@@ -1,7 +1,7 @@
 // Notices nobody asked for (a new version, newer engines) once appeared over full-screen games: one user took the card
 // for a virus and uninstalled Filee. While the user is busy (IPlatformServices.IsUserBusy, asked once, when the notice
-// is due) such a notice is held, with
-// no timer, until they next use Filee: the main window comes up, the donut opens, or a conversion they started ends.
+// is due) such a notice is held, with no timer, until they next use Filee: the main window comes up, the donut opens,
+// or a conversion they started ends.
 
 using Microsoft.Extensions.Logging;
 
