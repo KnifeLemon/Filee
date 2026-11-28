@@ -77,6 +77,8 @@ public static class AppHost
         services.AddSingleton<StagedFiles>();
         services.AddSingleton<TrayService>();
         services.AddSingleton<UpdateService>();
+        services.AddSingleton(sp => new QuietNotices(sp.GetRequiredService<IPlatformServices>().IsUserBusy,
+            sp.GetRequiredService<ILogger<QuietNotices>>()));
         services.AddSingleton<MemoryTrimmer>();
         services.AddSingleton<WindowService>();
         services.AddSingleton<WhatsNewService>();

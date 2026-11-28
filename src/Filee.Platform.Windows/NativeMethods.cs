@@ -147,6 +147,14 @@ internal static partial class NativeMethods
     [LibraryImport("shell32.dll")]
     public static partial int SHOpenWithDialog(nint owner, in OPENASINFO info);
 
+    /// <summary>The QUERY_USER_NOTIFICATION_STATE values of <see cref="SHQueryUserNotificationState"/>.</summary>
+    public const int QUNS_NOT_PRESENT = 1, QUNS_BUSY = 2, QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4,
+        QUNS_ACCEPTS_NOTIFICATIONS = 5, QUNS_QUIET_TIME = 6, QUNS_APP = 7;
+
+    /// <summary>Whether the shell would show a notification now, and why not; returns an HRESULT.</summary>
+    [LibraryImport("shell32.dll")]
+    public static partial int SHQueryUserNotificationState(out int state);
+
     /// <summary>Returns the Win32 class name of a window ("CabinetWClass" for Explorer, ...).</summary>
     public static string ClassNameOf(nint hwnd)
     {
