@@ -82,6 +82,56 @@ internal static class X11WindowSystem
         }
     }
 
+    /// <summary>
+    /// The window in front (_NET_ACTIVE_WINDOW) is full screen (_NET_WM_STATE_FULLSCREEN): a game or a video. False
+    /// when the window manager doesn't say.
+    /// </summary>
+    internal static bool ActiveWindowIsFullScreen()
+    {
+        if (!IsAvailable)
+            return false;
+        var display = OpenDisplay();
+        if (display == 0)
+            return false;
+        try
+        {
+            var active = XInternAtom(display, "_NET_ACTIVE_WINDOW", 1);
+            var state = XInternAtom(display, "_NET_WM_STATE", 1);
+            var fullScreen = XInternAtom(display, "_NET_WM_STATE_FULLSCREEN", 1);
+            if (active == 0 || state == 0 || fullScreen == 0)
+                return false;
+            var window = ReadLongs(display, XDefaultRootWindow(display), active, 1).FirstOrDefault();
+            return window != 0 && ReadLongs(display, window, state, 64).Contains(fullScreen);
+        }
+        finally
+        {
+            XCloseDisplay(display);
+        }
+    }
+
+    /// <summary>A format-32 property (window ids, atoms), at most <paramref name="max"/> of them; empty without one.</summary>
+    private static nuint[] ReadLongs(nint display, nuint window, nuint property, int max)
+    {
+        if (XGetWindowProperty(display, window, property, 0, max, 0, 0,
+                out _, out var format, out var count, out _, out var data) != 0)
+            return [];
+        try
+        {
+            if (data == 0 || format != 32)
+                return [];
+            // Format-32 properties come back as C longs.
+            var values = new nuint[Math.Min((int)count, max)];
+            for (var i = 0; i < values.Length; i++)
+                values[i] = (nuint)(ulong)Marshal.ReadIntPtr(data, i * IntPtr.Size);
+            return values;
+        }
+        finally
+        {
+            if (data != 0)
+                XFree(data);
+        }
+    }
+
     internal static void RaiseTopmost(nint window)
     {
         if (window == 0 || !IsAvailable)

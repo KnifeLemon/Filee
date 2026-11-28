@@ -82,7 +82,16 @@ ko: 명령줄에서 --to=jpg처럼 쓸 수 있고, 값 자리에 옵션이 오�
 en: The command line takes --to=jpg and says when an option's value is missing
 ko: HEIC 사진을 PDF로 바꾸거나 PDF 합치기로 묶으면 JPEG로 들어가서 PDF가 훨씬 작아져요
 en: HEIC photos merged or converted into a PDF keep their small size
+ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이트 알림이 뜨지 않고, 다음에 Filee를 쓸 때 보여요
+en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 -->
+
+- **No update notice over full-screen games**. The "new version" card in the bottom-right corner could appear
+  on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or
+  video, or a presentation, is in front, the card (and the one for newer engines) now waits until you next use Filee:
+  open its window, open the donut, or finish a conversion you started. It then shows once, and if you quit Filee
+  before that, it shows at the next start. The **new version** button in the sidebar and the tray menu still appears
+  right away. Windows and Linux on X11 can tell; on Wayland and macOS the card shows as before.
 
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no

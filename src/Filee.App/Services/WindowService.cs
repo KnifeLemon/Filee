@@ -855,6 +855,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         placement.ApplyTo(main);
         if (page is null && placement.Page.Length > 0)
             model.Navigate(placement.Page);
+        main.Activated += (_, _) => MainActivated?.Invoke(this, EventArgs.Empty);
         main.Closing += (_, _) =>
         {
             // While it is still on screen: the release closes it hidden, when its position may no longer be known.
@@ -883,6 +884,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>Raised whenever <see cref="ShowMain"/> showed the main window (the user opened Filee).</summary>
     public event EventHandler? MainShown;
+
+    /// <summary>Raised whenever the main window becomes the active window (shown, or the user switched to it).</summary>
+    public event EventHandler? MainActivated;
 
     /// <summary>
     /// Shows a version's "What's new" slides, centred on the main window when it is open; a second call replaces the

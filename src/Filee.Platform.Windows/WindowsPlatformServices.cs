@@ -248,6 +248,19 @@ public sealed class WindowsPlatformServices : IPlatformServices
         return root == 0 ? foreground : root;
     }
 
+    public bool IsUserBusy() =>
+        NativeMethods.SHQueryUserNotificationState(out var state) >= 0 && IsBusyState(state);
+
+    /// <summary>
+    /// The shell's notification states that mean a full-screen game or video, or presentation mode. Left out:
+    /// QUNS_APP is documented as "a Windows Store app is running", not as full screen: on Windows 10 and 11 those apps
+    /// run in windows, so it could hold the notice while the user works in any of them. QUNS_QUIET_TIME is the first
+    /// hour after a new account's first sign-in, not someone occupied. QUNS_NOT_PRESENT (locked, screen saver, another
+    /// user's session) leaves the card waiting on screen for when they come back.
+    /// </summary>
+    internal static bool IsBusyState(int state) =>
+        state is NativeMethods.QUNS_BUSY or NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN or NativeMethods.QUNS_PRESENTATION_MODE;
+
     public int SystemDragThreshold => Math.Max(2, NativeMethods.GetSystemMetrics(NativeMethods.SM_CXDRAG));
 
     public bool PrefersReducedMotion =>
