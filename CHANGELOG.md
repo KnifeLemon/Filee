@@ -276,7 +276,8 @@ en: HEIC photos merged or converted into a PDF keep their small size
   (by @adnan-bhaldar, #1848); with files of different kinds, only the preset.
 
 - **Theme page** (by @adnan-bhaldar): *Appearance* is three buttons, System, Light and Dark, instead of a list. The
-  preview's Save and Cancel buttons react to the mouse like real ones, and still save nothing.
+  preview's Save and Cancel buttons react to the mouse like real ones, and still save nothing. *System font*, *Reduce
+  animations* and *Window size* sit together in a *Display* card (#1828).
 
 - **Smooth scrolling** (by @adnan-bhaldar). Pages glide when scrolled with a mouse wheel or touchpad instead of
   jumping a notch at a time. It's off with *Reduce animations*. On macOS only mouse-wheel notches are smoothed, since
@@ -285,7 +286,7 @@ en: HEIC photos merged or converted into a PDF keep their small size
 - **Look** (by @adnan-bhaldar): the move up / down buttons are thin chevrons everywhere, like those of the number
   boxes. Flyouts (the icon picker, *Pick a running app*) take the theme's surface colour instead of grey, and so do
   the chip inputs under Material You. On the Toolbar page, the focus ring after Edit Donut Size or Done shows only
-  when you use the keyboard.
+  when you use the keyboard. Clicking outside a text box takes the focus off it (#1883).
 
 - **About page** (by @adnan-bhaldar): *Help Filee grow* has four tiles, Star, Report, Suggest and Sponsor. Report and
   Suggest open the bug report and the feature request form straight away.
