@@ -14,6 +14,686 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+<!-- update
+level: recommended
+ko: GitHub에서 업데이트 파일을 받지 못하면 Filee 다운로드 서버(dl.filee.sh)에서 받아요
+en: Updates come from Filee's download server (dl.filee.sh) when GitHub doesn't answer
+ko: Zstandard 압축 파일(.tar.zst, .tzst, .zst)을 풀거나 다른 압축 형식으로 바꿀 수 있어요
+en: Zstandard archives (.tar.zst, .tzst, .zst) unpack and convert to other archive formats
+ko: 모양 정보가 없는 주석(형광펜, 메모 등)이 있는 PDF도 PDF/A 검사를 통과해요
+en: PDFs with highlights or notes that carry no appearance now pass PDF/A checks
+ko: Word 문서를 PDF로 바꿀 때 머리글 아래 줄과 문단 사이 구분선이 그대로 나와요
+en: Word documents converted to PDF keep the line under the page header and the lines between paragraphs
+ko: 비스듬히 스캔하거나 찍은 페이지로 만든 검색 가능한 PDF도 TXT로 변환하면 텍스트가 나와요
+en: Searchable PDFs of pages scanned or photographed at an angle convert to TXT with their text
+ko: 클립 자르기에서 음악을 클립이 끝날 때까지 반복할 수 있어요
+en: Cut a clip can loop its music until the clip ends
+ko: 바로 가기를 변환하면 결과가 대상 파일 옆이 아니라 바로 가기 옆에 저장돼요
+en: A shortcut's results are saved next to the shortcut, not next to the file it points to
+ko: PowerPoint를 Markdown으로 바꾸면 슬라이드마다 한 구역이 되고 제목, 목록, 표, 그림, 발표자 노트가 남아요 (reveal.js)
+en: PowerPoint to Markdown keeps the slides, titles, lists, tables, pictures and speaker notes, ready for reveal.js
+ko: PNG를 ICO로 바꿀 때 256 크기를 PNG로 저장해서 아이콘 파일이 훨씬 작아져요
+en: Icons (ICO) are much smaller: the 256 px size is stored as PNG
+ko: Excel의 시스템 긴 날짜·시간 형식과 중국어·일본어·한국어 기본 날짜 형식이 PDF 등에서 Excel처럼 나와요
+en: Excel cells in the system long date or time, or in a Chinese, Japanese or Korean built-in date format, show as in Excel
+ko: 데이터 트랙 하나짜리 BIN/CUE 디스크 이미지를 ISO로 변환하고 압축을 풀 수 있어요
+en: Single-track BIN/CUE disc images convert to ISO (and extract or repack from there)
+ko: SRTM 고도 타일(.hgt)을 GeoTIFF나 흑백 이미지로 변환할 수 있어요
+en: SRTM elevation tiles (.hgt) convert to signed 16-bit GeoTIFF and grayscale images
+ko: 색상 팔레트(PAL, GIMP GPL, Adobe ACT)를 서로 바꾸거나 HEX 코드 목록, 색 견본 그림으로 만들어요
+en: Color palettes (PAL, GIMP GPL, Adobe ACT) convert to each other, a list of HEX codes or a swatch picture
+ko: 자노메 자수 디자인(.jef)을 실 색상 그대로 PNG, JPG, PDF, SVG로 바꿔요
+en: Janome embroidery designs (.jef) turn into PNG, JPG, PDF and SVG in their thread colours
+ko: 동영상 프리셋에서 휴대폰 세로 동영상을 화질 저하 없이 똑바로 돌려 저장할 수 있어요
+en: Video presets can turn vertical phone videos upright without lowering the quality
+ko: Garry's Mod 애드온(GMA), Valve 팩(VPK), Source 맵(BSP)의 압축을 풀고 폴더를 GMA로 묶을 수 있어요
+en: Garry's Mod addons (GMA), Valve paks (VPK) and Source maps (BSP) unpack, and folders pack into a GMA
+ko: Source 엔진 모델(MDL)을 GLB, OBJ 같은 3D 형식이나 QC + SMD로 바꿀 수 있어요
+en: Source engine models (MDL) convert to GLB, OBJ and the other 3D formats, or into a QC with its SMDs
+ko: Windows 앱 패키지(MSIX, AppX)의 압축을 풀거나 다른 압축 형식으로 바꿀 수 있어요
+en: Windows app packages (MSIX, AppX) extract and convert to other archive formats
+ko: 동영상을 WebP로 바꾸면 정지 사진이 아니라 움직이는 WebP가 돼요
+en: Videos converted to WebP become animated WebPs, not a still picture
+ko: 변환 형식의 '오디오와 같은 형식'으로 동영상의 소리를 다시 인코딩하지 않고 그대로 꺼내요
+en: Same format as the audio copies a video's sound track out without encoding it again
+ko: 클립 자르기의 '이 프레임에 주석'으로 지금 보이는 프레임을 주석에서 열어요
+en: Mark this frame in Cut a clip opens the frame shown in Annotate
+ko: PDF 페이지 편집에 PDF를 끌어다 놓을 수 있고, 저장해도 책갈피·링크·양식이 남아요
+en: Drop PDFs into Edit PDF pages, and saving keeps bookmarks, links and form fields
+ko: JSP 파일(.jsp)을 텍스트처럼 PDF, Word 등으로 바꿀 수 있어요
+en: JavaServer Pages (.jsp) convert like text, to PDF, Word and more
+ko: 생물정보학 서열 정렬 형식(NEXUS, FASTA, PHYLIP)을 서로 변환할 수 있어요
+en: NEXUS, FASTA and PHYLIP sequence alignments convert between each other
+ko: 16비트 정수·부동소수점 GeoTIFF 래스터를 PNG, JPG 같은 그림으로 변환하면 값 범위에 맞춰 선명하게 나와요
+en: 16-bit and floating-point GeoTIFF rasters convert to pictures stretched across their data range
+ko: 드래그 제스처가 드래그 중에 누른 수정키로는 도넛을 열지 않게 설정할 수 있어요
+en: A drag gesture can be set to open the donut only when its keys are held before you press the mouse button
+ko: Blizzard 텍스처(.blp)를 PNG, JPG 같은 이미지로 변환할 수 있어요
+en: Blizzard textures (.blp) convert to PNG, JPG and other image formats
+ko: 그림이 든 ZIP은 CBZ로, RAR은 CBR로 다시 압축하지 않고 이름만 바꿔 저장할 수 있어요
+en: A ZIP of pictures becomes a CBZ and a RAR a CBR as it is, without packing it again
+ko: CSV의 NaN, Infinity, 앞뒤에 공백이 있는 값, +007 같은 코드가 숫자로 바뀌지 않고 글자 그대로 남아요
+en: CSV cells like NaN, Infinity, " 007" or +007 stay as written instead of turning into numbers
+ko: 명령줄에서 --to=jpg처럼 쓸 수 있고, 값 자리에 옵션이 오면 값이 빠졌다고 알려 줘요
+en: The command line takes --to=jpg and says when an option's value is missing
+ko: HEIC 사진을 PDF로 바꾸거나 PDF 합치기로 묶으면 JPEG로 들어가서 PDF가 훨씬 작아져요
+en: HEIC photos merged or converted into a PDF keep their small size
+-->
+
+- **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
+  **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no
+  better. HEIC photos now go into the PDF as JPEG at high quality, like JPG photos already did, so the PDF stays close
+  to the photos' own size. A photo with transparency is still stored losslessly; AVIF and WebP pictures go in as
+  before.
+
+- **Keep Ctrl for copying during a drag** (#1863). A drag gesture also opens the donut when its modifier keys are
+  pressed after the drag started, so pressing Ctrl in the middle of a drag to copy in File Explorer opened the donut
+  instead. In **Settings → Shortcuts**, turn off **Also open when the keys are pressed during a drag** on that
+  gesture: it then opens only when the keys are already held as you press the mouse button, and a key pressed during
+  the drag goes to the file manager as usual. On by default, so nothing changes until you turn it off.
+
+- **PDF/A with highlights and notes that carry no appearance** (#1566). Some editors save markup (highlights,
+  rectangles, typed notes) without an appearance stream, which PDF/A requires, so the PDF/A preset's output was marked
+  PDF/A-2b but failed a validator such as veraPDF. Ghostscript now draws such markup into the page: it looks the same
+  but is no longer a separate annotation. Links stay clickable, and markup saved with an appearance stays an
+  annotation unless another one of its kind in the file has none.
+
+- **Zstandard archives open: `.tar.zst` / `.tzst` and `.zst`** (#1646). Extract unpacks a `.tar.zst` straight into
+  its files (no `.tar` left to open again), and it converts to ZIP, 7Z, TAR and the other archive formats like a
+  `.tar.xz`. A single `.zst` unpacks to the file inside, or becomes a `.gz`, `.bz2` or `.xz`. Filee reads Zstandard
+  but doesn't write it. The formats are in the Developer field, which is on by default.
+
+- **Updating from Settings → About works when GitHub's downloads don't answer** (#1593). The in-app update on Windows
+  gave up when GitHub's download link didn't answer within 20 seconds, which some networks hit every time. Filee now
+  takes the same file from its own download server (`dl.filee.sh`) instead, and the rest of that update goes there
+  first. Every file is still checked as before: the signed checksum list, the installer's checksum and its publisher,
+  so the server can only hand out the real installer. The log says where each file came from.
+  It helps from the update after this version on: on such a network, this version itself still comes from
+  [filee.sh](https://filee.sh/).
+
+- **Word → PDF keeps more paragraph lines** (#1700). In a DOCX, a bottom border on a paragraph in the page header
+  (the rule under a résumé's contact details) was missing from the PDF, and so was the line Word draws between
+  paragraphs that share one border (a "between" border). Both now come out in their colors, and the space Word
+  keeps between a paragraph and its bottom border is kept too, so headings with a rule are spaced as in Word.
+
+- **Searchable PDFs of pages scanned at an angle convert to text** (#1538). A PDF made with Searchable PDF from a page
+  scanned or photographed a few degrees askew failed to convert to TXT with "The PDF contains no text", although other
+  PDF readers select its text: Tesseract writes each line along its slanted baseline, and Filee only read level text.
+  The recognized text now comes out line by line, also in Markdown without pictures and in a DOCX or HWPX made with
+  "Recognize text". PDFs with visible text read as before.
+- **rustyfiles** counts as a file manager for gestures (#1714): with the default *File managers and desktop* scope, a
+  Ctrl + drag out of rustyfiles opens the donut, as in Explorer (Windows).
+- **ROX-Filer** counts as a file manager for gestures: with the default *File managers and desktop* scope, a
+  Ctrl + drag out of ROX-Filer (or its pinboard) opens the donut on Linux X11.
+- **A shortcut's results are saved next to the shortcut** (#1706). Converting a desktop shortcut (`.lnk`, or a Finder
+  alias on macOS) converts the file it points to, as before, but "next to the original" now means next to the
+  shortcut: a program's icon taken from its desktop shortcut lands on the desktop, not in the program's folder.
+  The same file dropped as itself is still saved next to itself.
+
+- **Cut a clip can loop its music** (#1432). With music on A2, **Loop music** next to **Music** plays the song again
+  from its start each time it ends, until the clip ends, and fades it out with the clip. Off, the music stops when the
+  song ends, as before. Several songs one after another on A2 are not there yet.
+
+- **PowerPoint → Markdown keeps the slides, ready for reveal.js** (#1702). A presentation converted to Markdown now
+  has one section per slide with `---` between them, the slide titles as headings, bullet and numbered lists at
+  their levels, links, bold and italic, tables, the pictures next to the file and the speaker notes after `Note:`,
+  which is what [reveal.js](https://revealjs.com/markdown/) reads. Before, the text of all slides ran together with
+  titles as plain paragraphs. Charts, SmartArt and equations aren't converted.
+
+- **Icons (ICO) are much smaller** (#1783). Filee stored every size of an `.ico` as an uncompressed bitmap, so a 10 KB
+  PNG became a 362 KB icon. The 256 px size is now stored as PNG, as Windows does it since Vista; the smaller sizes
+  stay bitmaps, which every program that reads icons opens. The same icon is now about a third of that size, most of
+  it the 128 px size. Cursors (CUR) are written as before.
+
+- **Excel dates in the system long date and the East Asian built-in formats** (#1795). A cell formatted as Excel's
+  *Long Date* (`[$-F800]`) or *Long Time* (`[$-F400]`) now follows the system's region format, as in Excel:
+  `2026年11月23日` with a Chinese region format, instead of the English `Monday, November 23, 2026` the file keeps
+  as a fallback. The built-in date and time formats of Chinese, Japanese and Korean Excel (ids 27–36 and 50–58)
+  came out as serial numbers such as `46349`; they now show as in that locale's Excel, with Japanese eras
+  (`令和8年11月23日`), Minguo years and 上午/下午. Their locale is the system's region format when it is Chinese,
+  Japanese or Korean, else the workbook's (from its fonts), else Simplified Chinese. XLSX and XLS files get both,
+  in every output (PDF, HWPX, CSV, ...).
+
+- **BIN/CUE disc images to ISO** (#1680). Drop a `.cue` sheet with its `.bin` beside it to copy a single data track
+  (`MODE1/2048`, `MODE1/2352`, `MODE2/2352` or `MODE2/2336`) straight into an ISO 9660 image without re-mastering, or
+  extract and repack its files through ISO. Multi-track discs (such as PlayStation 1 images with audio tracks), Mode 2
+  Form 2 sectors and non-ISO payloads are refused with a clear reason. CHD and CSO are not supported.
+
+- **SRTM elevation tiles (`.hgt`) convert to GeoTIFF and pictures** (#1793). Headerless NASA SRTM / DEM `.hgt` grids
+  (big-endian signed 16-bit metres) convert straight to single-channel signed 16-bit TIFFs that keep the exact
+  elevations, `-32768` voids (`GDAL_NODATA`), and WGS 84 GeoTIFF placement tags when the file name encodes a tile
+  corner such as `N37W122.hgt` or `S12E045.hgt`. Converting to PNG, JPG or other picture formats stretches the valid
+  elevations to grayscale with voids in black. The format is read-only and belongs to the Maps field.
+
+- **Color palettes: PAL, GIMP GPL and Adobe ACT** (#1615). A `.pal` (a raw 256-colour palette from DOS and retro
+  games, Paint Shop Pro's JASC-PAL or Microsoft's RIFF PAL), a GIMP `.gpl` or a Photoshop `.act` turns into the
+  others (GPL, ACT), a list of HEX codes (TXT, JSON) or a swatch picture (PNG, SVG, PDF, …). VGA palettes with 6 bits
+  per channel are scaled to full colour. A `.pal` in a layout of its own, which some old programs wrote, isn't read.
+  The formats are in the Design and Games fields.
+
+- **Janome embroidery designs (`.jef`) turn into PNG, JPG, PDF and SVG** (#1716), like Tajima `.dst` designs already
+  do: the stitches drawn as lines at the design's real size, each thread in its colour from Janome's thread chart.
+  Filee reads JEF but doesn't write it, and it doesn't make Wilcom `.emb` files. JEF is in the Design field.
+
+- **Turn phone videos upright** (#1586). A video preset can now turn vertical phone videos upright without lowering
+  their quality (*Turn phone videos upright* in the video card, off by default). Videos saved with a rotation note are
+  encoded again so the picture itself stands upright on TVs and players that ignore the note: at High quality (Small
+  stays Small), and an HEVC video stays HEVC with the default codec, so an iPhone's 10-bit HDR video keeps its 10 bits
+  and colour tags. Videos without a rotation note are still copied as usual.
+
+- **Garry's Mod addons, Valve paks and Source maps unpack (GMA, VPK, BSP)** (by @ltsammy, #1526). A `.gma` unpacks
+  to a folder or converts to another archive, with an `addon.json` beside the files that gmad reads to pack them
+  again. A `_dir.vpk` unpacks with the `_000.vpk`… parts next to it; a part dropped on its own is refused with the
+  name of the `_dir.vpk` to drop instead. A `.bsp` map gives the textures, models and sounds packed into it. Every
+  file's checksum is checked. The formats are in the Games field.
+
+- **Folders pack into a Garry's Mod addon (GMA)** (by @ltsammy, #1526). The **GMA** preset in the palette turns a
+  folder, or a ZIP of one, into a `.gma` the way gmad makes it, with the title and tags from its `addon.json` (else
+  the folder's name as the title). Only the files Garry's Mod loads go in: a `.psd` or `readme.txt` beside them is
+  left out. The preset isn't on the folders donut.
+
+- **Source engine models (MDL) to 3D formats, and SMD both ways** (by @ltsammy, #1526). A `.mdl` with its `.vvd`
+  and `.vtx` beside it converts to GLB, glTF, OBJ, STL, 3MF and PLY, or a PNG preview, in its bind pose (default
+  body groups, first skin, most detailed level); in an addon's `models` folder it takes its textures from
+  `materials`. Studiomdl data (`.smd`) is read and written: the **SMD** preset makes one from any model, and from an
+  MDL it keeps the skeleton and bone weights. The **QC + SMD** preset decompiles a model into the folder studiomdl
+  builds it from: a `.qc` with its sequences, body groups and collision model, and SMDs of the meshes, their levels
+  of detail, the physics and every animation. Flexes, eyeballs and IK rules aren't written, and compiling back to
+  MDL still needs Valve's studiomdl. Both formats are in the Games field.
+
+- **A VTF preset** (by @ltsammy): **VTF** in the palette (Games field) turns any picture into a Valve texture.
+  Before, making one needed a preset of your own.
+
+- **Windows app packages extract (MSIX, AppX)** (by @Stamina9, #1521). `.msix`, `.appx`, `.msixbundle` and
+  `.appxbundle` files extract or convert to ZIP, 7Z and the other archive formats; the packages inside a bundle stay
+  files. What comes out isn't an installer, and encrypted packages (`.emsix`, `.eappx`) aren't read. The formats are
+  in the Developer field.
+
+- **CrossOver logs (`.cxlog`)** convert like any `.log`, to PDF, DOCX, HTML, Markdown and the other text targets
+  (#1383).
+
+- **Videos to animated WebP** (by @adnan-bhaldar). Converting a video to WebP made a single still picture; it now
+  makes a looping animation through FFmpeg, at the preset's playback speed. The picture quality sets its quality, and
+  **Lossless WEBP** keeps every frame lossless (up to 30 fps). A lossy WebP is at most 1920, 1280 or 854 px wide,
+  depending on the video quality, and never larger than the video. *Ask every time* for the compression asks here too.
+
+- **Same format as the audio** (by @cre8ive-marketing, #1490). A new choice in **Convert to** copies a video's sound
+  track out as it is, without encoding it again: AAC becomes `.m4a`, MP3 `.mp3`, FLAC `.flac`, Opus `.opus`, Vorbis
+  `.ogg`, little-endian PCM `.wav`, and anything else (AC-3, DTS, TrueHD, …) `.mka`. It takes the default track, else the first.
+  A file without sound fails with "The file has no sound track". The command line has `--to same-audio`. The
+  built-in **Extract audio** still makes M4A.
+
+- **Mark this frame in Cut a clip** (by @lightscape-jm, #1205). **Mark this frame** under the picture, or F, opens
+  the frame shown in Annotate; a playing clip pauses first. Saving writes `<video> <time> Annotated.png` next to the
+  video. Cut a clip stays open, and a frame marked while Annotate is open becomes its next picture. The time beside
+  Play now shows the time of the frame in the picture, and the label that covered the picture is gone.
+
+- **Cut a clip cuts at the frame shown** (by @lightscape-jm, #1205). The picture, the timeline pictures, playback,
+  exact and copied clips and Live / Motion Photos now start and end at the frame shown for the time chosen. Before,
+  they could be a frame late in most MP4s and a whole group of pictures late in MPEG-TS, M2TS and MPEG-PS files, and
+  a copied clip could start a group early or late.
+
+- **Crop video offers 4:5 and 5:4** (#1602), next to 4:3 and 3:4 in *Crop the frame* of a Crop video preset. 4:5 is
+  the portrait post size of Instagram and Facebook.
+
+- **Whisper transcribes with the largest model it finds** (#1568, Windows). Filee used the `ggml-base.bin` it
+  downloads even when a larger model, such as `ggml-small.bin` or `ggml-medium.bin`, was next to it. Now the largest
+  model file in Whisper's folders is used, multilingual models before English-only (`.en`) ones.
+
+- **Drop PDFs into the page editor** (#1596). In *Edit PDF pages*, PDFs dragged in from Explorer, Finder or a Linux
+  file manager can be dropped between two pages to insert their pages there; a line shows where. Other files in the
+  drop are left out, and the status line says so.
+
+- **The PDF page editor keeps bookmarks, links and form fields** (by @SeoJCalive, #1379). Saving after deleting,
+  reordering, rotating, duplicating or adding pages dropped every bookmark and form field, and links could point at
+  the wrong page. Now bookmarks and links follow their page to its new place, fields keep their values, and the ones
+  pointing at deleted pages are gone. Extracting pages keeps them too.
+
+- **Push buttons that jump to a page keep working in merged PDFs** (by @SeoJCalive, #965). After Merge PDF or the
+  page editor, such a button in the second file jumped to a page of the first; it now goes to its own page, as
+  links already did.
+
+- **PDF/A keeps filled-in form fields visible** (by @SeoJCalive, #1496). Values typed into a form's fields
+  disappeared when the PDF was made PDF/A. They now stay on the page. The fields can't be filled in anymore, and the
+  job card says so when the file had any.
+
+- **ISO volume labels** (by @Feraris20, #1492). An ISO image's volume label (the disc name a file manager shows) now
+  comes from the folder or archive it's made from, fitted to the file system's limit, with `FILEE` when nothing
+  usable is left. The ISO preset has a **Volume label** field for a name of your own, and the command line
+  `--iso-label`. A label that doesn't fit Joliet or UDF shows an error instead of being changed. Joliet labels with
+  non-English letters are written correctly too.
+
+- **Remove one conversion from Recent conversions** (by @XXingmfy, #1678). Each card on Home has an × (*Remove from
+  history*) that forgets only that entry; its files stay where they are. **Clear** still empties the whole list.
+
+- **A progress ring with ticks** (by @adnan-bhaldar, #1747). *Settings → Theme → Progress ring* can show the ring
+  while a file converts as ticks that light up one by one around the percentage. *Arc*, the ring so far, stays the
+  default. In the middle of the ticks, under the percentage, the source format and the preset show, like `MP4 → WEBP`
+  (by @adnan-bhaldar, #1848); with files of different kinds, only the preset.
+
+- **Theme page** (by @adnan-bhaldar): *Appearance* is three buttons, System, Light and Dark, instead of a list. The
+  preview's Save and Cancel buttons react to the mouse like real ones, and still save nothing. *System font*, *Reduce
+  animations* and *Window size* sit together in a *Display* card (#1828).
+
+- **Smooth scrolling** (by @adnan-bhaldar). Pages glide when scrolled with a mouse wheel or touchpad instead of
+  jumping a notch at a time. It's off with *Reduce animations*. On macOS only mouse-wheel notches are smoothed, since
+  the system already glides trackpads.
+
+- **Look** (by @adnan-bhaldar): the move up / down buttons are thin chevrons everywhere, like those of the number
+  boxes. Flyouts (the icon picker, *Pick a running app*) take the theme's surface colour instead of grey, and so do
+  the chip inputs under Material You. On the Toolbar page, the focus ring after Edit Donut Size or Done shows only
+  when you use the keyboard. Clicking outside a text box takes the focus off it (#1883).
+
+- **About page** (by @adnan-bhaldar): *Help Filee grow* has four tiles, Star, Report, Suggest and Sponsor. Report and
+  Suggest open the bug report and the feature request form straight away.
+
+- **Edit Donut Size shows the donut the first time** (by @lightscape-jm, #1630). The donut on screen was placed for
+  the wrong size the first time it opened, and on macOS its window stayed empty.
+
+- **FFmpeg 9.1 on Windows** (by @adnan-bhaldar): the FFmpeg engine Filee downloads on Windows is now version 9.1.
+  Linux stays on 9.0.2 until its 9.1 builds are out.
+
+- **Linux:** [Flea](https://github.com/thisisgm/flea) counts as a file manager for gestures, and *Add "Convert with
+  Filee" to the file manager* puts a Filee script in Flea's scripts (by @manish0467). On GNOME, a copy installed with
+  `install.sh` shows Filee's icon in the taskbar and dock instead of a gear (by @lBRAHIM8323). INSTALL.txt tells
+  packagers to delete `filee.portable` from an installed copy, and the error Filee shows when its portable data
+  folder can't be written is readable in every language and says on the terminal which folder and why (#1590).
+
+- **macOS:** the menu bar icon has no tooltip, which on macOS 27.2 could stay on screen far from the icon (#1193).
+  Finder's right-click item and the permission explanations are in Arabic too (by @collodev21).
+
+- **Merging into one PDF or a multi-page TIFF** (by @Marouane-elfadli): cancelling the merge marks the files as
+  cancelled instead of failing the job, and an error during it (a full disk, a locked output file) now shows on each
+  file instead of leaving them without a message.
+
+- **16-bit pictures no longer make oversized files** (by @mohamedelghazali, #1547). A 16-bit PNG, TIFF or Camera RAW
+  converted to TIFF, PSD, PSB, PPM, PAM, MIFF, JPEG XL, JPEG 2000 or AVIF came out as a 16-bit (AVIF 12-bit) file
+  holding only 8 bits of detail, so it was larger for nothing. These are now 8-bit, with the same detail.
+
+- **Merge videos with a line break in a file name** (by @mohamedelghazali): such a name (possible on Linux and macOS)
+  could add instructions to the list FFmpeg joins the videos from. Those videos are now joined by encoding them;
+  other names are copied as before.
+
+- **Video codec tooltip** (#1482): it now says which videos are only rewrapped. With H.264 (VP9 for WebM), any video
+  the new format can hold as it is; with HEVC or AV1, only a video already in that codec.
+
+- **Turkish** (by @YusufMntm): one word each for install, original and metadata throughout, so buttons and the
+  messages that name them agree.
+
+- **JavaServer Pages (`.jsp`) convert like text** (#1789). A `.jsp` page is read as its source code, never run, so
+  it becomes a PDF, DOCX, HTML, Markdown or the other text formats, like Java and the other source files.
+
+- **NEXUS, FASTA and PHYLIP alignments** (#1798). Sequence alignments in NEXUS (`.nex`, `.nxs`, `.nexus`), FASTA
+  (`.fasta`, `.fa`, `.fas`, `.fna`, `.faa`) and PHYLIP (`.phy`, `.phylip`) convert between each other in the built-in
+  data engine, supporting sequential and interleaved layouts, nested NEXUS comments, quoted taxon names and `MATCHCHAR`.
+  Unaligned FASTA files with unequal sequence lengths are refused when targeting PHYLIP or NEXUS. The formats belong to
+  the Science & medical field (off by default in Settings → Fields). The **FASTA**, **PHYLIP** and **NEXUS** presets in
+  the palette make each one.
+
+- **16-bit and floating-point GeoTIFF rasters convert to pictures** (#155). GeoTIFF elevation and satellite rasters
+  (16- and 32-bit integers, 32- and 64-bit floats, striped or tiled, uncompressed, LZW, Deflate or PackBits, with
+  horizontal or floating-point predictors) are now read directly and stretched linearly per band to grayscale (1–2
+  bands) or RGB (3+ bands), with `GDAL_NODATA` and NaN cells drawn black instead of coming out nearly black or clipped
+  white. Ordinary 8-bit TIFFs and non-GeoTIFFs stay on ImageMagick unchanged.
+
+- **Blizzard textures (`.blp`)** (#644). Warcraft III (BLP1: JPEG and palette) and World of Warcraft (BLP2: palette,
+  DXT1/DXT3/DXT5 and uncompressed BGRA) textures now open on the images donut and convert to PNG, JPG, TGA, DDS and the
+  other image formats. Filee reads the largest mipmap and does not write BLP files; Warcraft III beta BLP0 files with
+  separate mipmap files are not supported.
+
+- **A ZIP of pictures becomes a CBZ, a RAR a CBR, as it is** (#1482). A comic in a ZIP or RAR is the same file as a CBZ
+  or CBR under another name, so the **CBZ** preset now takes a ZIP and the new **CBR** preset (in the palette) takes a
+  RAR, and both copy the file byte for byte with the comic extension: nothing is unpacked or packed again, and the
+  original stays. An archive with no pictures in it, or one protected with a password, is refused with a reason. Other
+  files next to the pictures (`ComicInfo.xml`, a readme) are kept. Filee still doesn't write RAR: a CBR comes only from
+  your own RAR. CB7 and CBT become CBZ as before.
+
+- **CSV cells that only look like numbers stay text** (by @trungduc22). Converting a CSV or TSV to XLSX or ODS turned
+  `NaN`, `Infinity`, a value too large to hold (`1e309`), a number with spaces around it (` 007`) and a code like
+  `+007` into numbers, so the leading zeros and the `+` were lost and the non-numbers came out broken. These cells are
+  now text, as written.
+
+- **Command line options** (by @yavuzmeteafsar, #1709). A long option takes its value after `=` too (`--to=jpg`,
+  `--iso-label=My disc`); a flag without a value, such as `--json=x`, is an unknown option. An option followed by
+  another option instead of its value, such as `-o --json`, now says it needs a value instead of saving into a folder
+  named `--json`. Everything after `--` is a file to convert, even if it starts with `-`. The examples in
+  `filee help` use Windows paths on Windows and `~/` paths on macOS and Linux.
+
+## 2.5.0
+
+<!-- update
+level: required
+ko: 보안 수정: 설치 프로그램의 권한 문제, 조작된 문서·압축 파일로 메모리·디스크를 고갈시키는 문제를 막았어요
+ko: 프리셋 갤러리: 다른 사람이 공유한 프리셋을 둘러보고 설치하거나 내 프리셋을 공유해요 (설정 → 프리셋)
+ko: Windows ARM64(Snapdragon 등)용 설치 파일과 포터블 ZIP이 따로 나와요
+ko: 새 형식: VTF, Gerber, JSON Canvas, G-code, Wisenet .nov, KuGou .krc, .nupkg·.apks·.aab, GIMP .xcf, Paint.NET .pdn, .ani, .xm, .osm, .ino·.pde 등
+ko: 새 언어: 몽골어
+ko: 변환한 뒤 원본을 휴지통으로 옮기는 옵션, 압축 정도를 매번 고르기, PDF/A 프리셋, PDF·동영상을 여러 개로 나누기
+ko: 소리 파일 자르기와 아이폰 벨소리(M4R), 동영상 합치기에 음악 넣기, 이미지 도넛에 PDF 합치기
+ko: 폴더를 다시 ZIP으로 묶고, 포터블 모드, 다운로드 프록시, Filee Connect(휴대폰과 주고받기)가 생겼어요
+ko: HWPX 줄바꿈, PPTX 제목 위치, Word 표 스타일, PDF/A 링크 등 여러 문제를 고쳤어요
+en: Security fixes: the installer no longer lets other programs abuse its admin rights, and crafted documents and archives can no longer exhaust memory or disk
+en: Preset gallery: browse and install presets other people shared, or share your own (Settings → Presets)
+en: Native Windows on ARM64 Setup and Portable ZIP
+en: New formats: VTF, Gerber, JSON Canvas, G-code, Wisenet .nov, KuGou .krc, .nupkg/.apks/.aab, GIMP .xcf, Paint.NET .pdn, .ani, .xm, .osm, .ino/.pde and more
+en: New language: Mongolian
+en: Move the original to the Trash after converting, choose the compression each time, a PDF/A preset, and splitting PDFs and videos into parts
+en: Cut sounds and make iPhone ringtones (M4R), music under Merge videos, and Merge PDF on the images donut
+en: Folders zip again, plus portable mode, a proxy for Filee's downloads and Filee Connect for your phone
+en: Fixes for HWPX line breaks, PPTX titles, Word table styles, PDF/A links and more
+zh: 安全修复：安装程序不再能被其他程序利用其管理员权限，构造的文档和压缩包也无法再耗尽内存或磁盘
+zh: 预设库：浏览并安装别人分享的预设，也可以分享自己的预设（设置 → 预设）
+zh: 提供原生 Windows ARM64 安装程序和便携版 ZIP
+zh: 新格式：VTF、Gerber、JSON Canvas、G-code、Wisenet .nov、酷狗 .krc、.nupkg/.apks/.aab、GIMP .xcf、Paint.NET .pdn、.ani、.xm、.osm、.ino/.pde 等
+zh: 新语言：蒙古语
+zh: 转换后把原文件移到回收站、每次选择压缩程度、PDF/A 预设，以及把 PDF 和视频拆分成多个部分
+zh: 剪辑音频并制作 iPhone 铃声（M4R），合并视频时加入音乐，图片圆环上也有合并 PDF
+zh: 文件夹可以重新压缩为 ZIP，并新增便携模式、下载代理和 Filee Connect（与手机互传）
+zh: 修复了 HWPX 换行、PPTX 标题位置、Word 表格样式、PDF/A 链接等问题
+-->
+
+### Security
+
+Fixes for three advisories: [GHSA-x2fp-2ch7-5fvx](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-x2fp-2ch7-5fvx) and [GHSA-vq2m-qq38-mxx3](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-vq2m-qq38-mxx3) (reported by @1ceS1amese, thank you), and [GHSA-vcp3-99h4-v3wx](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-vcp3-99h4-v3wx) (found in our own review). Please update.
+
+- **Setup and uninstall with admin rights:** when Setup or the uninstaller removes folders in your user profile, it no longer follows links or junctions placed there, so it can't be made to delete files elsewhere. The uninstaller now asks for admin rights before copying itself, and runs that copy only from a folder ordinary programs can't write to. The graphics libraries Setup loads are unpacked to a fresh folder each run and loaded by their full path.
+- **Files built to use up memory, disk or time:** spreadsheets, HWPX documents, MOBI e-books, deeply nested archives, re-zipped office files and PDF page contents that expand to far too much are now refused with a clear message instead of slowing Filee down or ending it. Pictures are read only by the image formats Filee needs.
+
+### Preset gallery
+
+- **Presets other people made, ready to install** (#1530): **Settings → Presets → Preset gallery** shows presets shared on [filee.sh/presets](https://filee.sh/presets), each with pictures of what it does. Sort them by Hot, Best (today, this week, … all time) or New, and filter by kind, format and tag. Presets written in your language come first, and *Only in my language* hides the rest.
+- **Installing only adds.** A preset from the gallery comes in as a new preset next to yours and never replaces one. A shared donut opens only for files none of your donuts takes. Filee contacts filee.sh only while the gallery window is open.
+- **Warnings before you install:** a preset that replaces your originals, moves them or sends them to the Trash, overwrites files, writes or removes metadata, copies into a folder or needs a particular translation model says so first. One that replaces, moves or trashes your originals waits until you tick that you understand.
+- **Share your own:** **Export for the gallery…** on the same page checks the presets you tick the way the gallery checks them and saves a `preset.json`. Send it with 1 to 4 pictures through the submission form it opens. Passwords, folders, your own pictures and sounds, and names or places written into metadata are never part of a shared preset. Everything in the gallery is CC0: free to use, change and share, and the gallery still shows who shared it.
+
+### Windows on ARM
+
+- **Native ARM64 downloads** (#236): the release page now has `Filee-2.5.0-win-arm64-Setup.exe` and `Filee-2.5.0-win-arm64-Portable.zip` next to the x64 files. They run natively on Snapdragon and other ARM PCs instead of under x64 emulation. An ARM64 install updates itself with the ARM64 Setup. An x64 install on an ARM PC stays x64: install the ARM64 Setup once to switch.
+
+### New tools and features
+
+- **Move the original to the Trash** (preset editor, output card; by @adnan-bhaldar, #1387): after a conversion to another format is complete, the original goes to the Recycle Bin / Trash, where you can restore it. It's off by default and never deletes for good. If the Trash refuses (a network drive, a file in use), the original stays and the result says so.
+- **Choose the compression each time** (by @Ugoyo, #1353): the four Compress tools can ask for the level when you drop files, with the size the files will roughly come to ("About 30.0 MB (70% smaller)"). It's on for them in new installs; elsewhere turn on *Ask every time* under the setting in the preset editor.
+- **PDF/A (archival)** (#1367): a new preset in the palette makes a PDF/A-2b of a PDF, or of anything Filee turns into PDF. The PDF/A box of a preset now works on every route, not only when LibreOffice writes the PDF. It needs Ghostscript; without it the result says the PDF isn't PDF/A. Links and markup that only lack the print flag are kept (by @SeoJCalive).
+- **Split PDFs and videos into parts** (#1259): *Choose pages* and the PDF card have *Several pages per file*, every N pages or N equal parts. A video can be saved as *Several parts*, every N seconds or minutes or N equal parts, by stream copy, so it takes seconds and nothing is re-encoded (a part ends at a key frame). The command line has `--split-every` and `--split-parts`.
+- **Merge PDF:** *Use one paper size for all merged pages* fits every page to A4, Letter, A3 or the first page's size, centred and still vector (by @SeoJCalive). *Add a bookmark per source file* puts each file's bookmarks under its name (by @SeoJCalive). **Merge PDF** is back on the images donut's front, next to PDF, for new installs and *Reset to default* (#1413).
+- **PDF to XLSX on the PDF donut** (#1187, #1343): new installs and *Reset to default* get **XLSX** next to DOCX. Existing libraries can drag the XLSX chip onto the PDF donut in *Settings → Donut toolbar*.
+- **Edit PDF pages** (#860): select several pages with Ctrl or Shift, drag them, *Insert PDF* before or after the selection and *Replace with PDF*.
+- **Word and web page tables to XLSX, ODS and CSV:** each table of a DOCX, HTML or MHTML file becomes its own sheet, with merged cells, borders and real numbers and dates (part of #1016).
+- **Spreadsheet Print Studio:** *One PDF per sheet* writes a PDF for each sheet instead of one combined file (#1249).
+- **Cut a clip on sounds** (by @adnan-bhaldar, #1291): MP3, WAV, FLAC, M4A and other sound files open in Cut a clip with their waveform, with pieces, volume, speed, fades and music as for video.
+- **iPhone ringtones** (by @adnan-bhaldar, #1291): an **iPhone ringtone** preset in the palette makes an M4R of at most 40 seconds, and it opens Cut a clip to choose the part.
+- **Music in Merge videos** (#1402): drop songs with the videos, or use *Add music…* in the merge order window. They play one after another under the videos, and *Loop music* repeats them until the video ends.
+- **Subtitles stay in converted videos** (#789): embedded subtitle tracks come along into MKV, MP4, MOV and WebM, with their language tags. Picture subtitles (Blu-ray, DVD) that MP4, MOV or WebM can't hold are left out with a note.
+- **Picture sizes** (#1270): *Never enlarge* makes width × height a maximum box, one side can be left empty with *Keep aspect ratio*, and *Keep the size, lower only the quality* fits a size limit without scaling the picture down.
+- **Folders zip again** (by @Feraris20, #1345): the folders donut offers ZIP and One ZIP next to ISO again, and the folder preset editor 7Z and the TAR formats. A folders donut you changed is left as it is.
+- **UDF 2.01 for ISO images** (by @Feraris20, #1443): a choice next to Joliet in the ISO preset and `--iso-filesystem udf201`, for long names and files over 4 GB.
+- **Portable mode** (by @Feraris20, #1196): the portable ZIP, and a copy made with Setup's `/PORTABLE=1`, keep settings, presets, history, engines and logs in a `data` folder next to Filee. On its first start it offers to copy your existing data and leaves the original alone.
+- **Proxy for Filee's downloads** (*Settings → General → Network*, #879): engine downloads, update checks, OCR languages and links dragged from a browser go through it, and other programs keep their own connection. `http`, `https`, `socks4` and `socks5` work, with a user name and password if needed.
+- **Engines without internet** (#447): every engine card Filee can download has *Offline*, with *Install from downloaded files…*, *Save the files for another computer…* and *Copy download links*, and the command line has `filee engines download` and `filee engines install --from`.
+- **Engines page** (by @lightscape-jm, #867, and @adnan-bhaldar): every working engine is **Ready**, with a line saying which copy Filee uses and where, and status pills and dots have colours.
+- **WeasyPrint** (Windows; by @Ugoyo, #1403): an optional engine in *Settings → Engines* that prints HTML, Markdown and e-mails to PDF as a browser does. It loads only pictures beside the document.
+- **Filee Connect** (by @rohitLovesKrishna): send text and files between Filee and a phone on the same Wi-Fi, through a QR code or a PIN, with nothing going through the internet. New installs open it with Ctrl + Alt + click where there is no file (Option + Shift + click on macOS); others add the gesture *Modifier + mouse click (Filee Connect)* in *Settings → Shortcuts*.
+- **Donut labels** (by @lightscape-jm, #870, #871, #872): names stay inside their slice and are shortened with "…" rather than run over. Slices can show icons (*Show*: Auto, Icon & text, Text only, Icon only), a group's ring grows with the donut, and its names follow the curve.
+- **Donut toolbar editor** (by @lightscape-jm, #873): *Edit Donut Size* shows the real donut on screen while you move the sliders, the sliders no longer stick, and groups open like folders.
+- **A gesture per face** (#195): each gesture in *Settings → Shortcuts* can open the donut on its front or its back (*Opens on*), for example Ctrl + drag for the front and Ctrl + Shift + drag for the back.
+- **Use the system font** (*Settings → Theme*, #1065): draw Filee in Segoe UI, San Francisco or your Linux desktop's font.
+- **Translate:** Ukrainian, Persian, Vietnamese and Bengali are target languages (#1344).
+- **Save button feedback** (*Settings → Presets*; by @Feraris20, #1505): a green tick after saving or a red cross when it fails, with the reason beside it.
+- **Notifications** (by @Feraris20): error messages can be selected, scrolled and copied with a Copy button. Notifications that don't fit wait their turn with an "N more" count.
+- **Extraction presets** (by @SeoJCalive, #1091): the donut centre and the Available presets tooltip say when a preset will only do an ordinary conversion for these files.
+- **New language:** Монгол (Mongolian, by @xGARIDx), in the app and in Setup.
+- **macOS:** the menu bar icon is one colour that follows the menu bar, like the system icons; *Show the menu bar icon in colour* brings the old one back (#724). The disk image window shows where to drag Filee (by @SeoJCalive).
+- **Linux:** a [Yazi](https://github.com/sxyazi/yazi) plugin in `installer/linux/yazi` converts from the terminal file manager (by @manish0467). INSTALL.txt lists the Arch Linux packages (by @manish0467).
+- **xplorer²** counts as a file manager for gestures (#1424).
+
+### New formats
+
+- **Valve textures (VTF)** (by @ltsammy, #1478): read and write the textures of Source engine games (Garry's Mod, Counter-Strike: Source, Team Fortress 2), so a PNG becomes a texture with a drag.
+- **Gerber PCB layers** (by @Ugoyo): copper, mask, silkscreen and outline layers become SVG, vector PDF, pictures and DXF/DWG at their real size.
+- **JSON Canvas** (Obsidian `.canvas`; by @Ugoyo): boards become SVG, PDF and pictures in Obsidian's look, and Markdown of their text.
+- **G-code** (`.gcode`, `.gco`, `.ngc`; by @Ugoyo): the toolpath of a 3D print or CNC job from above or isometric, or the slicer's preview picture.
+- **GIMP `.xcf` and Paint.NET `.pdn`** (by @Ugoyo): read and written by Filee itself, merged as GIMP and Paint.NET show them, with layers kept between XCF, PDN and PSD.
+- **Windows animated cursors (`.ani`)** (by @Ugoyo, #1365) become animated GIF, APNG or WebP, or their first frame.
+- **Security camera recordings** (by @Ugoyo): Wisenet WAVE / Nx Witness exports (`.nov`; password-protected ones are refused with a clear message) and Hikvision SD-card recordings with mu-law sound.
+- **KuGou lyrics (`.krc`)** (by @cre8ive-marketing, #1296) convert to LRC, SRT and the other subtitle formats.
+- **Packages read like ZIP:** NuGet (`.nupkg`, `.snupkg`), Android split APKs (`.apks`, `.xapk`, `.apkm`) and App Bundles (`.aab`) (#1464, #1465), and Adobe extensions (`.zxp`, #1382). They extract or convert to other archives.
+- **Tracker music** (`.xm`, `.it`, `.s3m`, #1376) converts to every audio format through FFmpeg.
+- **OpenStreetMap XML (`.osm`, #713)** becomes KML, KMZ, Shapefile, GeoJSON, GPX and CSV, with areas and multipolygons.
+- **Program icons** (#1188): a Windows `.exe` or `.dll` converts to its icon (ICO with every size, or PNG and the other pictures). Programs are only read, never run.
+- **Arduino and Processing sketches (`.ino`, `.pde`)** (by @Ugoyo) convert like text.
+- **Other names:** `.quicktime` opens as MOV (#1283), `.mpg4` as MP4 (#1397), and Insta360 `.insp` photos as JPEG (#711).
+
+### Word, HWPX, PowerPoint and PDF
+
+- **HWPX to TXT, Markdown and HTML** (#1416): line breaks inside a paragraph are kept, with their indentation, so code no longer ends up on one line.
+- **PowerPoint to PDF without LibreOffice** (#1352): titles aligned to the bottom or the middle of their box (the Title Slide layout) stay in it instead of dropping onto the subtitle.
+- **Word to PDF and HWPX with table styles** (#1152): cells take the table style's spacing, so rows are no longer twice as tall, and banded-row lines and the bottom line of merged cells appear.
+- **RTF to TXT** (by @yavuzmeteafsar, #1204): with LibreOffice installed it goes straight through LibreOffice, so code keeps its indentation and blank lines.
+- **Missing fonts** (#1422, #1423): *Get fonts* opens Microsoft's pages for Aptos and DengXian instead of a Google Fonts search that finds nothing.
+- **Merge PDF** (by @SeoJCalive): links whose target leaves out trailing values are kept, and a long destination name is written once instead of at every link.
+
+### Fixes
+
+- **LibreOffice downloads and the engine mirror** from 2.4.1 are in this version too (#1474).
+- **Ollama for Translate** (#1364): an Ollama started with `OLLAMA_HOST` on another local port is found, and a busy Ollama no longer shows as not available. An `OLLAMA_HOST` on another computer is ignored on purpose, since documents stay on this one.
+- **CUR files** (by @Ugoyo): every picture converted to CUR is now a real cursor with its hotspot, not an icon named `.cur`.
+- **Metadata** (#1288): a field of an XMP list that ExifTool read only partly is no longer offered for editing, and the location notice says Remove location can't check the unread entries.
+- **Donut** (by @Stamina9, #1374): a donut whose front has only unavailable slices can flip back to it from the back.
+- **Settings pages** (#1327): a page that fails to open shows a short note instead of leaving the previous page on screen, and the log has the details.
+- **Sidebar** (by @dal1wg, #1453): collapsing it no longer overshoots and shakes.
+- **Camera RAW** (by @Marouane-elfadli, #1545): mid and dark tones are no longer too dark; LibRaw's tone curve is turned into sRGB when the file is read.
+
+## 2.4.1
+
+<!-- update
+level: recommended
+ko: LibreOffice 엔진을 받을 때 "404 (Not Found)"로 실패하던 문제를 고쳤어요
+ko: 엔진 다운로드 주소가 사라져도 Filee 미러에서 받아요
+en: Fixed the LibreOffice engine download failing with "404 (Not Found)"
+en: Engine downloads now come from Filee's mirror when their own link stops working
+zh: 修复了下载 LibreOffice 引擎时出现 "404 (Not Found)" 的问题
+zh: 引擎的下载链接失效时，改从 Filee 的镜像下载
+-->
+
+A fix for engine downloads, on top of 2.4.0.
+
+- **LibreOffice downloads again** (#1474). LibreOffice took version 26.2.6 out of its "stable" download folder when 26.2.7 came out, so installing LibreOffice in **Settings → Engines** failed with *"Response status code does not indicate success: 404 (Not Found)"* on Windows and macOS. Filee now downloads the same 26.2.6 build from LibreOffice's permanent archive.
+- **A backup for every engine download.** When an engine's own download link stops working, times out or serves a different file, Filee now takes the same file from its own mirror (`dl.filee.sh`). Every file is still checked against the checksum Filee was built with, so the mirror can only ever hand out that exact file.
+
+## 2.4.0
+
+<!-- update
+level: required
+ko: 보안 수정: 업데이트 서명 확인, 문서가 PC·네트워크의 파일을 읽는 문제, 크기를 부풀린 파일 등을 막았어요
+ko: Calibre 엔진 설치·업데이트가 실패하던 문제를 고쳤어요
+ko: 업그레이드한 사용자에게 번역 프리셋이 보이지 않던 문제를 고쳤어요
+ko: 배경 넣기: 사진에 그라데이션, 색, 그림 배경과 여백, 둥근 모서리, 그림자를 더해요
+ko: 홈 화면에서 파일을 목록으로 모아 순서를 정한 뒤 변환해요
+ko: PDF 나누기: 끌어다 놓을 때마다 페이지 범위를 물어요
+ko: Word → PDF·HWPX: 머리글, 그림 자르기, 줄 간격, 각주 번호, 수식 번호 등 레이아웃을 많이 고쳤어요
+ko: 새 형식: 서명된 .p7m, FLIC 애니메이션, DBML, Krita 백업(.kra~), 속성 목록(.plist), .java, .jif
+ko: 새 도구: 오프라인 AI 이미지 확대(최대 4배), 폴더·압축 파일로 ISO 만들기, 메타데이터 보고 남길 항목 고르기
+ko: PDF 합치기: 책갈피, 문서 안 링크, 양식 필드를 지켜요
+ko: 새 언어: 벵골어, 페르시아어
+en: Security fixes: update signatures are checked, documents can't read other files on the PC or network, and inflated files are refused
+en: Installing or updating the Calibre engine no longer fails
+en: The Translate preset now reaches libraries upgraded from 2.2 or earlier
+en: Add background: gradient, colour or picture backgrounds with padding, rounded corners and a shadow
+en: Home page: collect files in a list and set their order before converting
+en: Split PDF asks for the pages each time you drop a file
+en: Word to PDF and HWPX: many layout fixes for headers, cropped pictures, line spacing, footnote and equation numbers
+en: New formats: signed .p7m, FLIC animations, DBML, Krita backups (.kra~), property lists (.plist), .java, .jif
+en: New tools: offline AI image upscaling (up to 4x), ISO images from folders and archives, and Metadata to see and choose what a file keeps
+en: Merge PDF keeps bookmarks, internal links and form fields
+en: New languages: Bengali and Persian
+zh: 安全修复：校验更新签名，文档不能再读取电脑或网络上的其他文件，并拒绝解压后过大的文件
+zh: 修复了 Calibre 引擎安装或更新失败的问题
+zh: 修复了升级用户看不到翻译预设的问题
+zh: 添加背景：为图片添加渐变、纯色或图片背景，以及边距、圆角和阴影
+zh: 主页：先把文件收集到列表并排好顺序，再开始转换
+zh: 拆分 PDF：每次拖入文件时询问页码范围
+zh: Word 转 PDF、HWPX：大量版面修复，包括页眉、裁剪图片、行距、脚注和公式编号
+zh: 新格式：签名的 .p7m、FLIC 动画、DBML、Krita 备份（.kra~）、属性列表（.plist）、.java、.jif
+zh: 新工具：离线 AI 图片放大（最高 4 倍）、用文件夹或压缩包制作 ISO、查看元数据并选择要保留的内容
+zh: 合并 PDF：保留书签、文档内链接和表单字段
+zh: 新语言：孟加拉语、波斯语
+-->
+
+### Security
+
+Fixes for two advisories, [GHSA-gw2f-hq9g-3jc2](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-gw2f-hq9g-3jc2) (reported by @indhuchocky-bit) and [GHSA-hfq7-46jj-38qw](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-hfq7-46jj-38qw) (reported by @jojofox0815 and @indhuchocky-bit). Thank you both. Please update.
+
+- **Updates:** from this version on, the updater checks a signature over the release's checksums with a key kept in Filee, and checks the publisher of the installer it downloaded.
+- **Pictures and links in documents:** HTML, Markdown and Pandoc documents only take pictures and style sheets from their own folder, and network shares are refused. LibreOffice gets a copy without outside links, and its macro and link settings are fixed for each conversion. If a document has macros, you get a notice that they weren't run.
+- **Links dropped from a browser:** downloads refuse this computer and the local network on every redirect. A new setting, *Allow links to this computer and the local network*, lifts this if you need it.
+- **Downloaded files:** Mark of the Web now stays on downloads, unpacked files and converted results, and on an archive packed from marked files ("One ZIP" and the other pack-into-one presets).
+- **Files built to do damage:** documents, e-books and archives that unpack to far too much, or are nested far too deep, are refused with a clear message instead of filling the disk or memory or ending Filee.
+- **Links on disk:** watch folders don't follow or convert symbolic links and junctions, and folder deletes and merges don't write through them.
+
+### New tools and features
+
+- **Upscale** (pictures, palette; by @rohitLovesKrishna): enlarge pictures 2× to 4× with AI models that run on this computer, never online. Choose a model and a scale, and see the new size before you start. It needs the *Upscayl* engine from *Settings → Engines* and a Vulkan graphics device, and models download when you first pick them.
+- **Create ISO images** (by @Feraris20): make an ISO (ISO 9660 with Joliet, or plain ISO 9660) from a folder or an archive. Folders can also become ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 or TAR.XZ. ISO isn't on the Archives donut by default; add it from the palette. If an ISO fails or is cancelled, a file already at that name is left as it was.
+- **Metadata** (palette, Edit tab; by @lightscape-jm): see every metadata field of a picture, PDF, video or sound file, grouped by where it lives with the location first, and choose what to keep. The **Remove metadata** preset stays for removing it all in one go. Very large metadata is summed up instead of read whole, so a small file can't freeze the window.
+- **Merge PDF keeps the document's structure** (by @SeoJCalive): bookmarks, links inside the document, named destinations and form fields come through, each pointing at its page in the merged file.
+- **OCR in several languages:** a preset's OCR can read more than one language at once, for scans that mix them (Simplified Chinese and English, for example).
+- **Subtitles and transcripts to TXT:** subtitle files (SRT, ASS, WebVTT, SAMI, LRC, TTML and more) convert to plain text with one line per cue and no times. With *Generate subtitles (Whisper)* turned on, a TXT preset turns speech in a video or sound file into text.
+- **Animated AVIF:** animated GIF, WebP, APNG and MNG keep every frame in AVIF, and an animated AVIF converts as an animation. With the FFmpeg engine installed, writing is much faster and can be cancelled.
+- **Show output format** (*Settings → Donut toolbar → Edit Donut Size*; by @lightscape-jm): turn it off to show only the slice names. It's on by default.
+- **New languages:** বাংলা (Bengali, by @fluentmoheshwar) and فارسی (Persian, by @nimazerobit).
+- **Engines page** (by @adnan-bhaldar): dragging an engine card is animated, with an outlined slot and a smaller copy that follows the pointer, and only the drag handle shows the move cursor. It follows *Reduce animations*.
+- **Settings → General** (by @adnan-bhaldar): the Settings folder card says what Filee keeps there, and each button of the Presets and toolbars card has an icon and a short description. *Clear history* and *Clear* on the Triggers page use the danger style.
+- **Add background** (pictures, palette; by @lightscape-jm): set pictures on a gradient, a colour or a picture of your own, with padding, rounded corners, a soft shadow and a canvas shape.
+- **File list on the Home page** (by @arielsrossi): files dropped on the Home page collect in a list with previews. Drag them or use the keyboard to set their order, then choose an action. A merge started from the list keeps its order.
+- **Split PDF asks for the pages:** drop a PDF and type a range like `1-3, 8, 12-`, then choose one PDF or one file per page. Other PDF presets can turn on "Ask every time" too, and the command line has `--pages`.
+- **Group slices have a mark** (by @lightscape-jm): a small chevron at the outer edge shows which slices open up to more actions.
+- **New formats:** signed `.p7m` files are read as the file inside them, FLIC animations (`.flc`, `.fli`) as video, and DBML database schemas as text. Krita's `.kra~` backups open like `.kra`. Property lists (`.plist`, XML and binary; by @senthan-07) convert to TXT, JSON, YAML, TOML, XML and CSV. Java source files (`.java`; by @adnan-bhaldar) convert like other code files, and `.jif` opens as JPEG (by @Stamina9).
+- **Command line** (by @yavuzmeteafsar): `convert --json` streams progress and file events to stderr, and `watch` has `--json`. A wrapper that reads stdout to the end before stderr can stall on a long conversion; `--quiet` avoids that.
+- **About page** (by @adnan-bhaldar): the version is now an accent-coloured pill.
+
+### Word, HWPX and PDF
+
+- **Word to PDF:** a header taller than the room above the body is no longer left out, and a floating picture in a header doesn't take the rest of the header with it.
+- **Word to HWPX:** the header of a continuous section and a first-page-only header are kept. Cropped pictures stay cropped, and lines around paragraphs and line spacing follow the document.
+- **Equations:** numbers sit at the right margin, and long equations break over several lines.
+- **Word to PDF through LibreOffice:** a footnote's number stays inside its brackets.
+- **HWPX:** spaces are as wide as the font makes them, and a section that restarts its page numbers restarts them in the PDF.
+- **Spreadsheet PDFs:** pages are redrawn when characters would have been left out.
+- **HWP and HWPX to PDF:** a picture alone in a header or footer paragraph is drawn, and the degree sign gets its full width in Chinese fonts.
+- **PDF reading:** right-to-left text keeps its brackets and letter forms. Pictures inside a table stay in their cell when converting to HWPX or DOCX.
+- **Markdown:** block quotes have a bar and a background. Without Pandoc or LibreOffice, English inside Chinese or Japanese text is set in a Latin font, so its letters are spaced right in the PDF (by @SeoJCalive).
+- **Word lists** (by @Marouane-elfadli): paragraphs of the same list style no longer keep the gap Word takes out between them, so lists are as long as in Word.
+- **HTML** (by @Marouane-elfadli): colours and backgrounds from `<style>` rules are used, not only from `style=""`, and an `@import` no longer makes the next rule get lost. Code coloured for a dark theme turns dark where it would be too pale to read.
+- **Damaged PDFs** (by @Marouane-elfadli, issue #1175): PDFs with broken internal structure are repaired before converting, merging or splitting.
+- **OCR:** small pictures such as screenshots are read from an enlarged copy, so small text comes through.
+
+### Fixes
+
+- **Transparent video to WebM** (issue #1198): a ProRes 4444 or QuickTime Animation video, an APNG or a GIF with a transparent background keeps its transparency in WebM (VP9). Other videos are encoded as before.
+- **Cyrillic, Greek and Central European text to PDF** (issue #1262): a TXT, Markdown, HTML or DOCX file with Russian, Greek, Polish, Turkish or Vietnamese text no longer comes out with its letters stuck together when LibreOffice isn't installed. Each letter now gets the width its font really gives it.
+- **Calibre:** installing or updating the engine no longer fails on its read-only files. Folders left behind by failed 2.3.0 installs (`~` and six characters, about 660 MB each, in the engines folder) can be deleted by hand.
+- **Translate** (by @SeoJCalive): the preset now reaches libraries upgraded from 2.2 or earlier, in *Settings → Presets* and in the Donut toolbar's Available presets. No donut gets a slot.
+- **Cut a clip** (by @SeoJCalive): a clip with music plays its preview again.
+- **Accent colours:** text on an accent fill now takes the colour with the better contrast, in every control and state. The default lavender and most accents now have dark text on buttons and checks.
+- **Donut toolbar** (by @lightscape-jm): changing profile or resetting while holding a slice can no longer remove or move the wrong preset.
+- **Selecting many files in Explorer:** the launches of one selection make one donut, and none of them are lost, also on macOS and Linux. On macOS and Linux one error can no longer lose the launches waiting in line or stop Filee from taking new ones (by @lightscape-jm).
+- **Donut toolbar editor** (by @lightscape-jm): a drag whose release got lost ends instead of staying on screen and acting on the next press.
+- **Points to CSV** (by @mertkayacs): an attribute named like a geometry column (`wkt`, `shape`, …) no longer takes over the points' position when the CSV is read back.
+- **Logs** are kept for 14 days instead of 7, so a log is still there when you report a problem a week later.
+- **Theme** (by @adnan-bhaldar): the number box's up and down buttons have a rounded hover, and the toggle switch track stays round at any Softness.
+- **Windows on ARM64:** Filee draws with the graphics card by default, so it scrolls smoothly. Set `FILEE_RENDERING=auto` to go back to the old choice.
+- **Watch folders:** a file is converted once its data has arrived, and a file that failed gets one more try.
+- **Uninstaller:** it reaches the signed-in user's Filee and never reports success with Filee left behind.
+- **Fonts:** Han text is drawn in the font of the interface language, and Filee uses less memory while it waits in the tray, because fonts now load when needed.
+- **macOS:** a move after the release no longer starts a second drag. The *Ask every time* save dialog opens on the full-screen Space you're in instead of switching to the desktop, and Option+drag no longer ends Show Desktop (by @AzrielTheHellrazor).
+- **Linux:** Fedora 45 and GNOME 51 are supported (by @yanscholze). Hyprland window rules for the donut come with the package, and INSTALL.txt shows how to turn them on (by @manish0467).
+
+## 2.3.0
+
+<!-- update
+level: recommended
+ko: 주석 달기: 사진에 화살표, 상자, 강조, 글자, 번호를 넣어요
+ko: 동영상 자르기: 검은 여백을 없애거나 원하는 비율로 잘라요
+ko: 모아찍기: PDF 2·4·6·8·9쪽을 한 장에 모아요
+ko: 설정 → 분야: 쓰지 않는 분야(CAD, 3D, 글꼴 등)의 형식을 목록과 원형 툴바에서 숨겨요
+ko: 문서·전자책·자막(SRT, WebVTT)을 내 PC의 AI로 번역하고, 동영상·음성에서 자막(SRT)을 만들어요
+ko: 인쇄용 CMYK 파일: PSD·TIFF·JPG → PDF, AI·PDF → JPG·TIFF가 CMYK 그대로 나와요
+ko: 폴더로 복사·이동, 이미지·동영상 크기 제한, 원근 보정 자르기, 합치기 전에 순서 정렬, 접히는 사이드바
+ko: 새 형식: Krita, 마인크래프트 팩, Modrinth 모드팩, Dart·HiveQL, 음성 메모(.qta), Bink, 사진 → 3D 부조, 이탈리아어·인도네시아어·베트남어
+ko: Ubuntu 22.04에서 OCR → PDF가 실패하던 문제, DOCX → PDF가 멈추던 문제, 움직이는 GIF → JXL이 한 장만 나오던 문제 등을 고쳤어요
+en: Annotate: arrows, boxes, highlights, text and numbers on a picture
+en: Crop video: remove black bars, or crop to a ratio
+en: Pages per sheet: 2, 4, 6, 8 or 9 PDF pages on each sheet
+en: Settings → Fields: hide the formats of fields you don't work in (CAD, 3D, fonts …)
+en: Translate documents, e-books and SRT / WebVTT subtitles with a local AI, and make captions (SRT) from video and audio
+en: CMYK print files stay CMYK: PSD, TIFF, JPG → PDF, and AI, PDF → JPG, TIFF
+en: Copy or move to a folder, size limits for pictures and videos, perspective crop, sort files before merging, a collapsible sidebar
+en: New formats: Krita, Minecraft packs, Modrinth modpacks, Dart and HiveQL, Voice Memos (.qta), Bink, pictures → 3D relief; Italian, Indonesian and Vietnamese
+en: Fixed OCR to PDF on Ubuntu 22.04, DOCX → PDF hanging, animated GIF → JPEG XL keeping one frame, and more
+zh: 标注：在图片上添加箭头、方框、高亮、文字和编号
+zh: 视频裁剪：去掉黑边，或按比例裁剪
+zh: 多页合一：每张纸放 2、4、6、8 或 9 页 PDF
+zh: 设置 → 领域：隐藏你不用的领域（CAD、3D、字体等）的格式
+zh: 用本机 AI 翻译文档、电子书和 SRT / WebVTT 字幕，并从视频和音频生成字幕（SRT）
+zh: 印刷用 CMYK 文件保持 CMYK：PSD、TIFF、JPG → PDF，以及 AI、PDF → JPG、TIFF
+zh: 复制或移动到文件夹、图片和视频大小限制、透视校正裁剪、合并前排序、可折叠侧边栏
+zh: 新格式：Krita、Minecraft 资源包、Modrinth 整合包、Dart 和 HiveQL、语音备忘录（.qta）、Bink、图片 → 3D 浮雕；新增意大利语、印度尼西亚语和越南语
+zh: 修复了 Ubuntu 22.04 上 OCR → PDF 失败、DOCX → PDF 卡住、动图 GIF → JPEG XL 只剩一帧等问题
+-->
+
+### New tools
+
+- **Annotate** (pictures, palette): arrows, boxes, highlights, freehand lines, text and numbered markers, drawn as you see them, in the picture's own colours (also CMYK and greyscale), with right-to-left and complex scripts shaped properly.
+- **Crop video** (video back face): remove black bars found automatically, or crop to 16:9, 9:16, 4:3, 1:1 or 21:9. HDR and 10-bit sources stay HDR and 10-bit.
+- **Pages per sheet** (PDF, palette): 2, 4, 6, 8 or 9 pages on each sheet, on A4, Letter, A3 or the first page's size, with margins, gaps, order and thin borders. Pages stay vector, so text stays text.
+- **Copy to folder / Move to folder** (back faces): send files to a folder you choose, as they are.
+- **Pixelate / blur**: a Black box style for each area.
+- **Pictures → 3D relief**: GLB, glTF, STL, OBJ, 3MF and PLY for printing or viewing.
+
+### Translation and captions (local AI)
+
+- Translate **documents, e-books and SRT / WebVTT subtitles** into 12 languages with a local model (Ollama). Nothing leaves the PC; timings of subtitles stay as they are.
+- Runs a model drops are asked for again, in order, and a model can be deleted from the model window.
+- **Captions**: SRT subtitles from a video or a recording, with Whisper.
+
+### Print work: CMYK
+
+- CMYK pictures (PSD, TIFF, JPG) → PDF stay **CMYK**, with their ICC profile. A CMYK JPEG → PDF no longer fails.
+- CMYK **Illustrator and PDF** files → JPG or TIFF keep their CMYK ink values, through Ghostscript (Settings → Engines). Without it the result is RGB and says why.
+
+### Settings
+
+- **Settings → Fields**: turn off fields you don't work in (CAD, 3D models, maps, fonts, games, design, science, video and audio production, old formats). Their formats leave the donut and the lists; a file you drop still offers its own field's formats. A new install starts with only Developer on.
+- Size limits: pictures as a range in KB or MB, videos in MB or as a percentage.
+- Edit pictures: width × height in px, cm, mm or inches. Crop: a perspective mode that straightens a tilted picture.
+- Merge: sort files by name or date first. The sidebar collapses to icons.
+- Delete and remove buttons turn red on hover.
+
+### Formats
+
+- New: Krita (.kra), Minecraft packs, add-ons, worlds and templates, Modrinth modpacks (.mrpack, in the Games field), Dart and HiveQL as text, C / C++ / C# source, Apple Voice Memos (.qta), Bink video (.bik), FreeMASTER oscilloscope text → CSV, standalone SVG text dropped from a browser.
+- Animated GIF, WebP, APNG and MNG → JPEG XL stay animated.
+- Languages: Italian, Indonesian and Vietnamese (by @dinhkarate).
+
+### Command line
+
+- `filee engines` lists, installs and removes the optional engines; `formats` and `presets` take `--json`.
+
+### Fixes
+
+- OCR to PDF failed with the Tesseract that Ubuntu 20.04 / 22.04 install (4.x).
+- DOCX → PDF could wait until its time limit when LibreOffice didn't exit.
+- Removing an engine in use no longer leaves it half deleted; interrupted downloads leave no partial files.
+- PDF → Word keeps ruled tables whose text runs past a cell, table-of-contents leaders and line spacing.
+- macOS: the donut opens and flips while another app holds Secure Input; the donut window class is restored.
+- Windows on ARM: `FILEE_RENDERING=gpu`, `vulkan` or `wgl` to try the GPU on Snapdragon PCs.
+- The installer shows the new rounded logo, and its "What's new" pictures as still images.
+
 ## 2.2.0
 
 <!-- update

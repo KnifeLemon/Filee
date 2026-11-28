@@ -96,6 +96,14 @@ public sealed class OutputRule
     public string? SourceFolder { get; set; }
 
     /// <summary>
+    /// The folder "next to the source" means for single sources of this job, by their full path, ahead of
+    /// <see cref="SourceFolder"/>: a file that came in through a shortcut is saved next to the shortcut, not next to
+    /// the file it points to (#1706). Set per job, never saved with a preset.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, string>? SourceFolders { get; set; }
+
+    /// <summary>
     /// Pack what a conversion writes for one file (a Shapefile's .shp, .shx, .dbf, .prj and .cpg, or a single file)
     /// into one ZIP named by the rule, instead of leaving the files themselves. The ZIP is the only output.
     /// </summary>
@@ -114,6 +122,22 @@ public sealed class OutputRule
     /// the result is saved as usual, with a note saying why.
     /// </summary>
     public bool ReplaceOriginal { get; set; }
+
+    /// <summary>
+    /// The original goes to the Recycle Bin / Trash once its result is complete (#1387). Off by default. Where
+    /// <see cref="ReplaceOriginal"/> covers a result of the source's own format, this covers one in another format
+    /// (DOCX → PDF). Never for watch folders, "Ask every time", files from a browser, the command line, merges and
+    /// packing (a ZIP result, a combined archive), or an "Only if smaller" copy of the source. Only ever moved to the
+    /// Recycle Bin / Trash, never deleted: when that isn't possible the original stays, with a note saying why.
+    /// </summary>
+    public bool TrashOriginalAfterConvert { get; set; }
+
+    /// <summary>
+    /// Copy to folder only (#856): the files are moved into <see cref="CustomFolder"/> instead of copied, so they are
+    /// gone from where they were. Off by default. An original is removed only once its copy is complete; files from a
+    /// browser have no original and are saved as when copying. A Filee from before it ignores it and copies.
+    /// </summary>
+    public bool MoveInsteadOfCopy { get; set; }
 
     public OutputRule Clone()
     {

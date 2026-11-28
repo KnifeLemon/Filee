@@ -99,6 +99,10 @@ internal sealed partial class HwpxWriter
         Count("numberings", "numbering");
         Count("borderFills", "borderFill");
         Count("tabProperties", "tabPr");
+        // Spaces as wide as the font makes them, as in Word and in a browser. 한글's default is half a character, about
+        // twice Calibri's or Times New Roman's: lines wrapped early and the text after tabs went past the margin (#510).
+        foreach (var shape in _head.Descendants(Hh + "charPr"))
+            shape.SetAttributeValue("useFontSpace", 1);
         _head.SetAttributeValue("secCnt", sectionCount);
         return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" + _head.ToString(SaveOptions.DisableFormatting);
     }
@@ -238,6 +242,9 @@ internal sealed partial class HwpxWriter
 
     // ───────────────────────── Paragraph shapes ─────────────────────────
 
+    /// <summary>Between a paragraph's text and its bar or the edge of its background: 2 mm.</summary>
+    private const int ParagraphBoxPadding = 567;
+
     /// <summary>Paragraph shape id for <paramref name="baseId"/> with a format and list numbering applied.</summary>
     private string ParaPr(string baseId, HParaFormat format, HListRef? list)
     {
@@ -302,10 +309,42 @@ internal sealed partial class HwpxWriter
             left = (list.Level + 1) * Hanging;
             firstLine ??= list.Numbered ? -Hanging : 0;
         }
-        SetSpacing(node, left, format.Right, firstLine, format.Before, format.After, format.LineSpacing);
+        var after = format.After;
+        if (_rhwpPdf && format.Borders is { Bottom.Style: not HBorderStyle.None } && format.BorderOffsets is { Bottom: > 0 } offset)
+            after = (after ?? 0) + offset.Bottom; // rhwp positions the rule but does not reserve its offset in the flow.
+        SetSpacing(node, left, format.Right, firstLine, format.Before, after, format.LineSpacing);
 
         if (format.Tabs is { Count: > 0 } tabs)
             node.SetAttributeValue("tabPrIDRef", TabPrId(tabs));
+
+        if (format.Borders is { } borders)
+        {
+            var offsets = format.BorderOffsets;
+            var border = node.Element(Hh + "border");
+            if (border is null)
+                node.Add(border = new XElement(Hh + "border"));
+            border.SetAttributeValue("borderFillIDRef", BorderFillId(borders, null));
+            border.SetAttributeValue("offsetLeft", offsets?.Left ?? (borders.Left.Style == HBorderStyle.None ? 0 : 400));
+            border.SetAttributeValue("offsetRight", offsets?.Right ?? (borders.Right.Style == HBorderStyle.None ? 0 : 400));
+            border.SetAttributeValue("offsetTop", offsets?.Top ?? 0);
+            border.SetAttributeValue("offsetBottom", offsets?.Bottom ?? 0);
+            border.SetAttributeValue("connect", 0);
+            border.SetAttributeValue("ignoreMargin", 0);
+        }
+
+        if (format.LeftBar is not null || format.Fill is not null)
+        {
+            var border = node.Element(Hh + "border");
+            if (border is null)
+                node.Add(border = new XElement(Hh + "border"));
+            border.SetAttributeValue("borderFillIDRef", BorderFillId(HBorders.Empty with { Left = format.LeftBar ?? HBorder.None }, format.Fill));
+            border.SetAttributeValue("offsetLeft", ParagraphBoxPadding);
+            border.SetAttributeValue("offsetRight", ParagraphBoxPadding);
+            border.SetAttributeValue("offsetTop", 0);
+            border.SetAttributeValue("offsetBottom", 0);
+            border.SetAttributeValue("connect", 1);
+            border.SetAttributeValue("ignoreMargin", 0);
+        }
 
         RefList("paraProperties").Add(node);
         _paraPrCache[key] = id;

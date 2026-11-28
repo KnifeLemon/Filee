@@ -36,6 +36,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         Scopes = Enum.GetValues<TriggerScope>()
             .Select(s => new Choice<TriggerScope>(s, loc[s == TriggerScope.FileManager ? $"triggers.scope.{s}{platform}" : $"triggers.scope.{s}"]))
             .ToList();
+        Faces = Enum.GetValues<DonutFace>().Select(f => new Choice<DonutFace>(f, loc[$"triggers.face.{f}"])).ToList();
         RecordLabel = loc["triggers.record"];
         RecordingLabel = loc["triggers.recording"];
         SystemLabel = loc["triggers.threshold_system"];
@@ -52,6 +53,8 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         HoldMilliseconds = gesture.HoldMilliseconds;
         Scope = Scopes.First(s => s.Value == gesture.Scope);
         Clipboard = gesture.Clipboard;
+        Face = Faces.First(f => f.Value == gesture.Face);
+        AllowLateModifier = gesture.AllowLateModifier;
         _loading = false;
     }
 
@@ -59,6 +62,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     public IReadOnlyList<Choice<TriggerKind>> Kinds { get; }
     public IReadOnlyList<Choice<TriggerMouseButton>> Buttons { get; }
     public IReadOnlyList<Choice<TriggerScope>> Scopes { get; }
+    public IReadOnlyList<Choice<DonutFace>> Faces { get; }
     public string RecordLabel { get; }
     public string RecordingLabel { get; }
     public string SystemLabel { get; }
@@ -67,19 +71,21 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
 
     [ObservableProperty] private bool _enabled;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesMouse), nameof(UsesKey), nameof(UsesThreshold), nameof(UsesHold), nameof(UsesClipboard))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesMouse), nameof(UsesKey), nameof(UsesThreshold), nameof(UsesHold), nameof(UsesClipboard), nameof(UsesLateModifier), nameof(IsConnectShortcut))]
     private Choice<TriggerKind> _kind = null!;
 
-    [ObservableProperty] private bool _ctrl;
-    [ObservableProperty] private bool _alt;
-    [ObservableProperty] private bool _shift;
-    [ObservableProperty] private bool _meta;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier))] private bool _ctrl;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier))] private bool _alt;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier))] private bool _shift;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier))] private bool _meta;
     [ObservableProperty] private Choice<TriggerMouseButton> _button = null!;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(KeyText))] private string? _key;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ThresholdText))] private int _dragThreshold;
     [ObservableProperty] private int _holdMilliseconds;
     [ObservableProperty] private Choice<TriggerScope> _scope = null!;
     [ObservableProperty] private bool _clipboard;
+    [ObservableProperty] private Choice<DonutFace> _face = null!;
+    [ObservableProperty] private bool _allowLateModifier;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(KeyText))] private bool _isRecording;
 
     public bool UsesMouse => Kind.Value != TriggerKind.KeyChord;
@@ -88,6 +94,9 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     public bool UsesHold => Kind.Value == TriggerKind.Hold;
     /// <summary>A keyboard shortcut where the clipboard can be read: it may convert what is on the clipboard.</summary>
     public bool UsesClipboard => UsesKey && ClipboardAvailable;
+    /// <summary>A drag with modifier keys: they may also be pressed once the drag is under way, unless turned off (#1863).</summary>
+    public bool UsesLateModifier => Kind?.Value == TriggerKind.Drag && (Ctrl || Alt || Shift || Meta);
+    public bool IsConnectShortcut => Kind?.Value == TriggerKind.Click;
     public string KeyText => IsRecording ? RecordingLabel : string.IsNullOrEmpty(Key) ? "—" : Key;
     public string ThresholdText => DragThreshold == 0 ? SystemLabel : $"{DragThreshold}px";
     public string Summary => GestureText.Describe(_gesture);
@@ -96,12 +105,14 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     partial void OnKindChanged(Choice<TriggerKind>? oldValue, Choice<TriggerKind> newValue) => Choices.Restore(oldValue, newValue, v => Kind = v);
     partial void OnButtonChanged(Choice<TriggerMouseButton>? oldValue, Choice<TriggerMouseButton> newValue) => Choices.Restore(oldValue, newValue, v => Button = v);
     partial void OnScopeChanged(Choice<TriggerScope>? oldValue, Choice<TriggerScope> newValue) => Choices.Restore(oldValue, newValue, v => Scope = v);
+    partial void OnFaceChanged(Choice<DonutFace>? oldValue, Choice<DonutFace> newValue) => Choices.Restore(oldValue, newValue, v => Face = v);
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
         if (_loading || e.PropertyName is nameof(IsRecording) or nameof(KeyText) or nameof(ThresholdText) or nameof(Summary)
-            or nameof(UsesMouse) or nameof(UsesKey) or nameof(UsesThreshold) or nameof(UsesHold) or nameof(UsesClipboard))
+            or nameof(UsesMouse) or nameof(UsesKey) or nameof(UsesThreshold) or nameof(UsesHold) or nameof(UsesClipboard)
+            or nameof(UsesLateModifier))
             return;
 
         _gesture.Enabled = Enabled;
@@ -114,6 +125,8 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         _gesture.HoldMilliseconds = Math.Clamp(HoldMilliseconds, 150, 3000);
         _gesture.Scope = Scope.Value;
         _gesture.Clipboard = Clipboard;
+        _gesture.Face = Face.Value;
+        _gesture.AllowLateModifier = AllowLateModifier;
         OnPropertyChanged(nameof(Summary));
         _save();
     }

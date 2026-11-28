@@ -297,9 +297,9 @@ public class RecentConversionTests
             Assert.False(undone.CanUndo);
             Assert.Equal("Undone: the results are in the Recycle Bin / Trash", undone.UndoneText);
 
-            // "Replace the original" sent the originals there first: the card says they're there too.
+            // "Replace the original" or "Move the original to the Recycle Bin / Trash" sent the originals there first: the card says they're there too.
             entry.OriginalsInTrash = true;
-            Assert.Equal("Undone: the results are in the Recycle Bin / Trash, and so are the originals they replaced",
+            Assert.Equal("Undone: the results are in the Recycle Bin / Trash, and so are the originals",
                 new HistoryItemViewModel(entry, loc, platform, store: store).UndoneText);
 
             // A result written again since (an edit, another conversion over it) is never moved.
@@ -325,6 +325,45 @@ public class RecentConversionTests
             Assert.True(File.Exists(d));
             Assert.DoesNotContain(d, platform.Trashed);
             Assert.False(open.CanUndo);
+        }
+        finally
+        {
+            store.ClearHistory();
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_card_can_be_removed_from_the_history_leaving_its_files()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var store = AppHost.Get<UserDataStore>();
+        var folder = Directory.CreateTempSubdirectory("filee-remove-").FullName;
+        store.ClearHistory();
+        try
+        {
+            var keep = Path.Combine(folder, "keep.png");
+            var gone = Path.Combine(folder, "gone.png");
+            File.WriteAllBytes(keep, [1]);
+            File.WriteAllBytes(gone, [2]);
+            store.AddHistory(Entry([keep], "PNG", [Path.Combine(folder, "keep.heic")]));
+            store.AddHistory(Entry([gone], "PNG", [Path.Combine(folder, "gone.heic")]));
+            Assert.Equal(2, store.History.Count);
+            var goneEntry = store.History[0]; // the newest, listed first
+
+            // The card's X forgets that entry only, and the file it made stays where it is.
+            var item = new HistoryItemViewModel(goneEntry, loc, new OpeningPlatform(false), store: store);
+            item.RemoveFromHistoryCommand.Execute(null);
+            Assert.DoesNotContain(goneEntry, store.History);
+            Assert.Single(store.History);
+            Assert.True(File.Exists(gone));
+
+            // It is saved: the next application loads it without that entry.
+            var reloaded = new UserDataStore(store.Directory);
+            reloaded.Load();
+            Assert.Single(reloaded.History);
+            Assert.DoesNotContain(goneEntry, reloaded.History);
         }
         finally
         {

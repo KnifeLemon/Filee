@@ -1,3 +1,5 @@
+using Filee.Core.Settings;
+
 namespace Filee.Core.Platform;
 
 /// <summary>Operating-system specific services.</summary>
@@ -37,6 +39,12 @@ public interface IPlatformServices
     ForegroundWindowInfo? GetForegroundWindow() => null;
 
     /// <summary>
+    /// The modifier keys held now, as the system reports them, for matching mouse gestures; null where the global hook's
+    /// own event mask is right (it isn't on macOS while another app holds Secure Input, see the macOS implementation).
+    /// </summary>
+    ModifierKeys? CurrentModifiers() => null;
+
+    /// <summary>
     /// Names of the apps that have a window open now, as <see cref="ProcessNameAt"/> reports them, sorted, without
     /// Filee. Windows reports a main window per process; macOS and Linux list the windows on screen.
     /// </summary>
@@ -62,16 +70,30 @@ public interface IPlatformServices
     /// <summary>
     /// <paramref name="paths"/> with every shortcut replaced by what it points to, for files that come into Filee
     /// (drops, the file manager's menu and selection). A broken shortcut stays, so it is reported as unsupported.
+    /// Where each shortcut was goes into <see cref="ShortcutFolders.Shared"/>, so its results are saved next to it.
     /// </summary>
-    IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths) => ResolveShortcuts(paths, ShortcutTarget);
+    IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths) =>
+        ResolveShortcuts(paths, ShortcutTarget, ShortcutFolders.Shared);
 
     /// <summary>
     /// Replaces each path by <paramref name="target"/>'s answer, if any, keeping the order. A shortcut and its target
-    /// brought in together, or two shortcuts to one file, give that file once.
+    /// brought in together, or two shortcuts to one file, give that file once. <paramref name="folders"/> learns the
+    /// folder of each shortcut; a file brought in as itself (also next to a shortcut to it) is saved next to itself.
     /// </summary>
-    static IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths, Func<string, string?> target)
+    static IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths, Func<string, string?> target,
+        ShortcutFolders? folders = null)
     {
         var resolved = paths.Select(p => target(p) ?? p).ToList();
+        if (folders is not null)
+        {
+            for (var i = 0; i < paths.Count; i++)
+            {
+                if (!ReferenceEquals(resolved[i], paths[i]))
+                    folders.Note(paths[i], resolved[i]);
+            }
+            foreach (var path in paths.Where((p, i) => ReferenceEquals(resolved[i], p)))
+                folders.Forget(path);
+        }
         return resolved.SequenceEqual(paths) ? paths : [.. resolved.Distinct(FileSystemPaths.Comparer)];
     }
 
@@ -154,6 +176,35 @@ public interface IPlatformServices
 
     /// <summary>Restores temporary native window configuration after a raised window hides or before it closes.</summary>
     void RestoreWindow(nint windowHandle) { }
+
+    /// <summary>
+    /// Remembers the app in front now, so <see cref="ReturnFocus"/> can give it the keyboard back: on macOS the donut
+    /// takes the keyboard during a drag. Elsewhere, and when this app is the one in front, nothing is remembered.
+    /// </summary>
+    void RememberFrontApp() { }
+
+    /// <summary>
+    /// Gives the keyboard back to the app <see cref="RememberFrontApp"/> remembered, if this app still has it (the user
+    /// didn't click elsewhere meanwhile) and that app still runs; forgets it either way.
+    /// </summary>
+    void ReturnFocus() { }
+
+    /// <summary>
+    /// Makes the window key without activating the entire application, so the window can receive key presses
+    /// (such as the flip key during a drag) while leaving macOS Desktop Reveal / Exposé mode uninterrupted.
+    /// </summary>
+    void TakeKeyWindow(nint windowHandle) { }
+
+    /// <summary>
+    /// Resigns key window status on a window previously made key, returning key events to the frontmost application.
+    /// </summary>
+    void ReleaseKeyWindow(nint windowHandle) { }
+
+    /// <summary>
+    /// Configures a dialog host window on macOS with full-screen auxiliary collection behavior and moves it to the
+    /// active space so that file and folder pickers open on the active full-screen Space without switching Spaces.
+    /// </summary>
+    void MoveToActiveSpace(nint windowHandle) { }
 }
 
 /// <summary>

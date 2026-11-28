@@ -52,7 +52,9 @@ public sealed class HwpxConverter : IConverter
         var output = step.Output.Allocate("hwpx");
         if (output is null)
             return [];
-        HwpxWriter.Write(document, output);
+        var rhwpPdf = step.NextConverterId == "rhwp" && step.Preset.TargetFormat == "pdf"
+            && step.From is "docx" or "docm" or "dotx" or "dotm";
+        HwpxWriter.Write(document, output, rhwpPdf: rhwpPdf);
         progress?.Report(1);
         return [output];
     }
@@ -60,6 +62,6 @@ public sealed class HwpxConverter : IConverter
     /// <summary>Plain text: one paragraph per line (see <see cref="DocumentReaders.TextDocument"/>).</summary>
     internal static HDocument TextDocument(byte[] bytes) => DocumentReaders.TextDocument(bytes);
 
-    /// <summary>Text in the encoding its PC used (see <see cref="DocumentReaders.DecodeText"/>).</summary>
+    /// <summary>Text in the encoding its PC used (see <see cref="DocumentReaders.DecodeText(byte[])"/>).</summary>
     internal static string DecodeText(byte[] bytes) => DocumentReaders.DecodeText(bytes);
 }
