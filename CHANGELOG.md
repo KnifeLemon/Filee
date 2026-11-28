@@ -86,7 +86,7 @@ ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 -->
 
-- **No update notice over full-screen games**. The "new version" card in the bottom-right corner could appear
+- **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or
   video, or a presentation, is in front, the card (and the one for newer engines) now waits until you next use Filee:
   open its window, open the donut, or finish a conversion you started. It then shows once, and if you quit Filee
