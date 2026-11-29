@@ -1247,6 +1247,7 @@
   "annotate.green": "हरियो",
   "annotate.blue": "निलो",
   "annotate.black": "कालो",
+  "annotate.white": "सेतो",
   "annotate.undo": "पूर्ववत (Ctrl+Z)",
   "annotate.redo": "फेरि गर्नुहोस् (Ctrl+Shift+Z)",
   "annotate.remove": "छानिएको चिन्ह हटाउनुहोस् (Del)",

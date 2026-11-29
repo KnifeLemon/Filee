@@ -1262,6 +1262,7 @@
   "annotate.green": "Зелёный",
   "annotate.blue": "Синий",
   "annotate.black": "Чёрный",
+  "annotate.white": "Белый",
   "annotate.undo": "Отменить (Ctrl+Z)",
   "annotate.redo": "Повторить (Ctrl+Shift+Z)",
   "annotate.remove": "Удалить выбранную пометку (Del)",

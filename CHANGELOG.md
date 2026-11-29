@@ -86,6 +86,8 @@ ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
+ko: 주석에 흰색이 생겨서 어두운 사진이나 스크린샷에도 잘 보이게 표시할 수 있어요
+en: Annotate offers white, for marks that stand out on dark pictures and screenshots
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -379,6 +381,10 @@ en: The update notice has Later (reminds you in 3 days) and Skip this version, a
   another option instead of its value, such as `-o --json`, now says it needs a value instead of saving into a folder
   named `--json`. Everything after `--` is a file to convert, even if it starts with `-`. The examples in
   `filee help` use Windows paths on Windows and `~/` paths on macOS and Linux.
+
+- **Annotate offers white** (#1855). A seventh colour after black, for arrows, boxes, numbers and text that stand out
+  on dark pictures and screenshots; a white text gets dark letters, like yellow. The colour circles in the bar have a
+  thin outline in both themes, so the white one stays visible on the light bar.
 
 ## 2.5.0
 

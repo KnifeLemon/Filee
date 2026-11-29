@@ -1247,6 +1247,7 @@
   "annotate.green": "Yeşil",
   "annotate.blue": "Mavi",
   "annotate.black": "Siyah",
+  "annotate.white": "Beyaz",
   "annotate.undo": "Geri al (Ctrl+Z)",
   "annotate.redo": "Yinele (Ctrl+Shift+Z)",
   "annotate.remove": "Seçili işareti kaldır (Del)",

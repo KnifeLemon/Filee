@@ -1247,6 +1247,7 @@
   "annotate.green": "أخضر",
   "annotate.blue": "أزرق",
   "annotate.black": "أسود",
+  "annotate.white": "أبيض",
   "annotate.undo": "تراجع (Ctrl+Z)",
   "annotate.redo": "إعادة (Ctrl+Shift+Z)",
   "annotate.remove": "إزالة العلامة المحددة (Del)",
