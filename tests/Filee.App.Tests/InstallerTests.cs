@@ -64,7 +64,7 @@ public class InstallerTests
     public void Engines_from_the_installer_start_only_when_something_is_left_to_install()
     {
         TestServices.EnsureInitialized("en");
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<ILocalizer>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<ILocalizer>(), AppHost.Get<Filee.Core.Settings.UserDataStore>());
         Assert.False(vm.InstallNow(["no-such-engine"]));
         Assert.False(vm.InstallNow([]));
         Assert.False(vm.Started);

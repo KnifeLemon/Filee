@@ -80,9 +80,34 @@ ko: CSV의 NaN, Infinity, 앞뒤에 공백이 있는 값, +007 같은 코드가 
 en: CSV cells like NaN, Infinity, " 007" or +007 stay as written instead of turning into numbers
 ko: 명령줄에서 --to=jpg처럼 쓸 수 있고, 값 자리에 옵션이 오면 값이 빠졌다고 알려 줘요
 en: The command line takes --to=jpg and says when an option's value is missing
+ko: HEIC 사진을 PDF로 바꾸거나 PDF 합치기로 묶으면 JPEG로 들어가서 PDF가 훨씬 작아져요
+en: HEIC photos merged or converted into a PDF keep their small size
+ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이트 알림이 뜨지 않고, 다음에 Filee를 쓸 때 보여요
+en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
+ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
+en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
 ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 PNG로 미리 볼 수 있어요
 en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
 -->
+
+- **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
+  on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or
+  video, or a presentation, is in front, the card (and the one for newer engines) now waits until you next use Filee:
+  open its window, open the donut, or finish a conversion you started. It then shows once, and if you quit Filee
+  before that, it shows at the next start. The **new version** button in the sidebar and the tray menu still appears
+  right away. Windows and Linux on X11 can tell; on Wayland and macOS the card shows as before.
+
+  The card also gives clear choices now (#1903). **Later** (or its X) brings a recommended update back after 3 days, also while
+  Filee keeps running in the tray, and a required one at the next start, as before. **Skip this version** keeps that
+  version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. Required
+  updates (security or wrong results) have no Skip. The first-run window now says up front that Filee lets you know
+  when a new version is out, with a switch to turn that off (also in **Settings → About**).
+
+- **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
+  **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no
+  better. HEIC photos now go into the PDF as JPEG at high quality, like JPG photos already did, so the PDF stays close
+  to the photos' own size. A photo with transparency is still stored losslessly; AVIF and WebP pictures go in as
+  before.
 
 - **Keep Ctrl for copying during a drag** (#1863). A drag gesture also opens the donut when its modifier keys are
   pressed after the drag started, so pressing Ctrl in the middle of a drag to copy in File Explorer opened the donut
@@ -270,7 +295,8 @@ en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previ
   (by @adnan-bhaldar, #1848); with files of different kinds, only the preset.
 
 - **Theme page** (by @adnan-bhaldar): *Appearance* is three buttons, System, Light and Dark, instead of a list. The
-  preview's Save and Cancel buttons react to the mouse like real ones, and still save nothing.
+  preview's Save and Cancel buttons react to the mouse like real ones, and still save nothing. *System font*, *Reduce
+  animations* and *Window size* sit together in a *Display* card (#1828).
 
 - **Smooth scrolling** (by @adnan-bhaldar). Pages glide when scrolled with a mouse wheel or touchpad instead of
   jumping a notch at a time. It's off with *Reduce animations*. On macOS only mouse-wheel notches are smoothed, since
@@ -279,7 +305,7 @@ en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previ
 - **Look** (by @adnan-bhaldar): the move up / down buttons are thin chevrons everywhere, like those of the number
   boxes. Flyouts (the icon picker, *Pick a running app*) take the theme's surface colour instead of grey, and so do
   the chip inputs under Material You. On the Toolbar page, the focus ring after Edit Donut Size or Done shows only
-  when you use the keyboard.
+  when you use the keyboard. Clicking outside a text box takes the focus off it (#1883).
 
 - **About page** (by @adnan-bhaldar): *Help Filee grow* has four tiles, Star, Report, Suggest and Sponsor. Report and
   Suggest open the bug report and the feature request form straight away.
