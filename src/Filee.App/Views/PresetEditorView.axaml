@@ -481,9 +481,7 @@
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IsoLabelHint}" />
           <TextBlock Grid.Column="1" Width="72" TextAlignment="Right" Classes="caption" Classes.danger="{Binding IsoLabelError, Converter={x:Static ObjectConverters.IsNotNull}}" Text="{Binding IsoLabelCounter}" />
         </Grid>
-        <CheckBox x:Name="AskIsoVolumeLabel" Content="{DynamicResource presets.ask_pages}" IsChecked="{Binding AskIsoVolumeLabel}"
-                  ToolTip.Tip="{DynamicResource presets.ask_iso_label_hint}" />
-        <Grid>
+        <Grid x:Name="IsoLabelValidation">
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IsoLabelLengthError}" Opacity="0"
                      IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IsoLabelCharactersError}" Opacity="0"
@@ -491,6 +489,8 @@
           <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{Binding IsoLabelError}"
                      IsVisible="{Binding IsoLabelError, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </Grid>
+        <CheckBox x:Name="AskIsoVolumeLabel" Content="{DynamicResource presets.ask_pages}" IsChecked="{Binding AskIsoVolumeLabel}"
+                  ToolTip.Tip="{DynamicResource presets.ask_iso_label_hint}" />
       </StackPanel>
     </Border>
 
