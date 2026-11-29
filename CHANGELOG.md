@@ -95,7 +95,7 @@ en: The update notice has Later (reminds you in 3 days) and Skip this version, a
   before that, it shows at the next start. The **new version** button in the sidebar and the tray menu still appears
   right away. Windows and Linux on X11 can tell; on Wayland and macOS the card shows as before.
 
-  The card also gives clear choices now. **Later** (or its X) brings a recommended update back after 3 days, also while
+  The card also gives clear choices now (#1903). **Later** (or its X) brings a recommended update back after 3 days, also while
   Filee keeps running in the tray, and a required one at the next start, as before. **Skip this version** keeps that
   version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. Required
   updates (security or wrong results) have no Skip. The first-run window now says up front that Filee lets you know
