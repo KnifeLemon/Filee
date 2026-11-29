@@ -80,6 +80,12 @@ public sealed class RadialController(
 
     public bool IsVisible => _visible;
 
+    /// <summary>
+    /// Raised when the donut opens for the user: for files dragged into it, for files in click mode, or for Connect.
+    /// A drag gesture that never brings files doesn't count.
+    /// </summary>
+    public event EventHandler? Opened;
+
     internal RadialWindow? Window => _window;
 
     /// <summary>
@@ -163,6 +169,7 @@ public sealed class RadialController(
         window.DonutControl.PlayOpenAnimation();
         PlaceAndShow(window, x, y, activate: true);
         WatchFlipKey();
+        Opened?.Invoke(this, EventArgs.Empty);
     }
 
     public void ShowForConnect(int x, int y)
@@ -179,6 +186,7 @@ public sealed class RadialController(
         window.DonutControl.AllowContextEdit = false;
         window.DonutControl.PlayOpenAnimation();
         PlaceAndShow(window, x, y, activate: true);
+        Opened?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -320,6 +328,7 @@ public sealed class RadialController(
             donut.PlayOpenAnimation();
             TakeKeyboard(window);
             WatchFlipKey();
+            Opened?.Invoke(this, EventArgs.Empty);
         };
         window.Dropped += (hit, dropped) =>
         {
