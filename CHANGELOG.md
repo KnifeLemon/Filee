@@ -80,6 +80,8 @@ ko: CSV의 NaN, Infinity, 앞뒤에 공백이 있는 값, +007 같은 코드가 
 en: CSV cells like NaN, Infinity, " 007" or +007 stay as written instead of turning into numbers
 ko: 명령줄에서 --to=jpg처럼 쓸 수 있고, 값 자리에 옵션이 오면 값이 빠졌다고 알려 줘요
 en: The command line takes --to=jpg and says when an option's value is missing
+ko: 일반 설정에서 네트워크와 변환 기록 카드가 나란히 놓여요
+en: The Network and Conversion history cards on General sit side by side
 -->
 
 - **Keep Ctrl for copying during a drag** (#1863). A drag gesture also opens the donut when its modifier keys are
@@ -353,6 +355,11 @@ en: The command line takes --to=jpg and says when an option's value is missing
   another option instead of its value, such as `-o --json`, now says it needs a value instead of saving into a folder
   named `--json`. Everything after `--` is a file to convert, even if it starts with `-`. The examples in
   `filee help` use Windows paths on Windows and `~/` paths on macOS and Linux.
+
+- **Network and History side by side on General** (by @adnan-bhaldar, #1915). In **Settings →
+  General**, *Network* and *Conversion history* now sit in two equal columns, like *Filee information* and *Updates*
+  in About, instead of one above the other with the right half empty. The proxy box fills its card. In a narrow
+  window (under about 760 px wide) the cards stack as before and the proxy box keeps its old width.
 
 ## 2.5.0
 
