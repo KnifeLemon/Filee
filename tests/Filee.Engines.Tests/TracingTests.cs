@@ -120,6 +120,35 @@ public class TracingTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return different / (a.Length / 4.0);
     }
 
+    /// <summary>
+    /// A busy grey photo-like picture gave ~175 000 path commands, which Flux Beam Studio refuses (it imports a black
+    /// placeholder). Tracing now simplifies itself until the SVG is under the command budget.
+    /// </summary>
+    [Fact]
+    public void Busy_picture_stays_under_the_command_budget()
+    {
+        const int size = 600;
+        var rgba = new byte[size * size * 4];
+        var random = new Random(7);
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                // Noisy gradient: thousands of small regions at every grey level.
+                var v = (byte)Math.Clamp((x + y) / 4 + random.Next(-40, 40), 0, 255);
+                var o = (y * size + x) * 4;
+                rgba[o] = rgba[o + 1] = rgba[o + 2] = v;
+                rgba[o + 3] = 255;
+            }
+        }
+        var settings = TraceSettings.From(new TracingOptions { Mode = TracingMode.Color, Colors = 16, Detail = 80 }, size);
+        var unlimited = ImageTracer.Trace(rgba, size, size, settings with { MaxCommands = 0 });
+        var limited = ImageTracer.Trace(rgba, size, size, settings);
+        Assert.True(unlimited.CommandCount > TraceSettings.DefaultMaxCommands, $"test picture too simple: {unlimited.CommandCount}");
+        Assert.True(limited.CommandCount <= TraceSettings.DefaultMaxCommands, $"{limited.CommandCount} commands");
+        Assert.True(limited.Retries > 0);
+    }
+
     private static XElement[] PathsOf(string svg) => XDocument.Load(svg).Descendants(Svg + "path").ToArray();
 
     private static int SubpathsOf(XElement path) => path.Attribute("d")!.Value.Count(c => c == 'M');
@@ -465,10 +494,10 @@ public class TracingTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(checkedRoutes > 1000);
     }
 
-    // SVGZ is unpacked, a plot file's pen moves (HpglPlot) and an embroidery design's stitches (DstEmbroidery) are
-    // drawn as lines: none of them is tracing.
+    // SVGZ is unpacked, a plot file's pen moves (HpglPlot) and an embroidery design's stitches (DstEmbroidery,
+    // JefEmbroidery) are drawn as lines, an Obsidian board (JSON Canvas) as its cards: none of them is tracing.
     private static bool IsTracing(RouteStep step) =>
-        step.Converter is VectorConverter && step.To == "svg" && step.From is not ("svgz" or "plt" or "dst");
+        step.Converter is VectorConverter && step.To == "svg" && step.From is not ("svgz" or "plt" or "dst" or "jef" or "gerber" or "canvas");
 
     /// <summary>The vector engine without its tracing edges.</summary>
     private sealed class WithoutTracing(IConverter inner) : IConverter
