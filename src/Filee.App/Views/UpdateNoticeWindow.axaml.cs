@@ -9,7 +9,8 @@ namespace Filee.App.Views;
 
 /// <summary>
 /// Bottom-right notice about a new version. "Update" downloads and runs the new installer and the card shows the
-/// download progress; a portable copy gets "Download", which opens the release page.
+/// download progress; a portable copy gets "Download", which opens the release page. "Later" (and the X) and "Skip
+/// this version" close it and tell <see cref="LaterChosen"/> and <see cref="SkipChosen"/>, which record the choice.
 /// </summary>
 public partial class UpdateNoticeWindow : Window
 {
@@ -35,6 +36,12 @@ public partial class UpdateNoticeWindow : Window
     /// <summary>Extra distance from the bottom of the screen, e.g. to stay above the conversion toast.</summary>
     public int BottomOffset { get; set; }
 
+    /// <summary>Later or the X was pressed (not when the card closes some other way, such as Filee quitting).</summary>
+    public Action? LaterChosen { get; set; }
+
+    /// <summary>Skip this version was pressed. The button is there only for updates that aren't required.</summary>
+    public Action? SkipChosen { get; set; }
+
     private async void OnDownload(object? sender, RoutedEventArgs e)
     {
         if (_updates is null)
@@ -49,7 +56,17 @@ public partial class UpdateNoticeWindow : Window
         await _updates.UpdateAsync();
     }
 
-    private void OnClose(object? sender, RoutedEventArgs e) => Close();
+    private void OnLater(object? sender, RoutedEventArgs e)
+    {
+        LaterChosen?.Invoke();
+        Close();
+    }
+
+    private void OnSkip(object? sender, RoutedEventArgs e)
+    {
+        SkipChosen?.Invoke();
+        Close();
+    }
 
     private void OnUpdatesChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -87,6 +104,7 @@ public partial class UpdateNoticeWindow : Window
         Progress.IsVisible = _updates.Step == UpdateStep.Downloading;
         Progress.Value = _updates.DownloadPercent;
         Buttons.IsVisible = !_updates.IsBusy;
+        SkipButton.IsVisible = UpdateNoticeRules.CanSkip(level);
     }
 
     /// <summary>A brush of the current light or dark theme (DangerBrush and the text colours depend on it).</summary>

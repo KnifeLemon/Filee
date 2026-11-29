@@ -855,6 +855,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         placement.ApplyTo(main);
         if (page is null && placement.Page.Length > 0)
             model.Navigate(placement.Page);
+        main.Activated += (_, _) => MainActivated?.Invoke(this, EventArgs.Empty);
         main.Closing += (_, _) =>
         {
             // While it is still on screen: the release closes it hidden, when its position may no longer be known.
@@ -883,6 +884,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>Raised whenever <see cref="ShowMain"/> showed the main window (the user opened Filee).</summary>
     public event EventHandler? MainShown;
+
+    /// <summary>Raised whenever the main window becomes the active window (shown, or the user switched to it).</summary>
+    public event EventHandler? MainActivated;
 
     /// <summary>
     /// Shows a version's "What's new" slides, centred on the main window when it is open; a second call replaces the
@@ -1044,8 +1048,11 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         }
     }
 
-    /// <summary>Shows the "new version available" card in the bottom-right corner (above a visible toast).</summary>
-    public void ShowUpdateNotice(string version)
+    /// <summary>
+    /// Shows the "new version available" card in the bottom-right corner (above a visible toast). <paramref name="later"/>
+    /// and <paramref name="skip"/> run when the user presses Later (or the X) and Skip this version.
+    /// </summary>
+    public void ShowUpdateNotice(string version, Action? later = null, Action? skip = null)
     {
         _updateNotice?.Close();
         var notice = new UpdateNoticeWindow(services.GetRequiredService<UpdateService>(), loc, loc.Format("update.notice_title", version))
@@ -1053,6 +1060,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             BottomOffset = _toast is { IsVisible: true } toast
                 ? (int)Math.Ceiling(toast.Bounds.Height * (toast.Screens.Primary?.Scaling ?? 1))
                 : 0,
+            LaterChosen = later,
+            SkipChosen = skip,
         };
         PrepareWindow(notice);
         notice.Closed += (_, _) =>

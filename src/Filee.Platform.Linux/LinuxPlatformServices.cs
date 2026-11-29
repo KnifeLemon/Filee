@@ -86,6 +86,8 @@ public sealed class LinuxPlatformServices : IPlatformServices
 
     public IReadOnlyList<string> RunningAppNames() => IPlatformServices.AppNames(X11WindowSystem.ClientProcessNames());
     public IReadOnlyList<string> GetFileManagerSelection() => throw new NotSupportedException(SelectionShortcutUnavailableReason);
+    // X11 only: Wayland doesn't tell other apps which window is in front.
+    public bool IsUserBusy() => X11WindowSystem.ActiveWindowIsFullScreen();
     public int SystemDragThreshold => 8;
 
     public bool PrefersReducedMotion

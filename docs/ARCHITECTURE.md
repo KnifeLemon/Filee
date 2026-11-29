@@ -614,6 +614,26 @@ The `<!-- update -->` lines of CHANGELOG.md are the other half: the update card 
 installed yet; the slides introduce the installed one. The demo animations are rendered by
 `tests/Filee.App.Tests/WhatsNewMedia.cs` from the real windows (see CONTRIBUTING.md, "Releasing").
 
+The update card (`UpdateNoticeWindow`, on `UpdateService.UpdateFound`) and the engine update card go through
+`QuietNotices`, because they answer nothing the user did: it asks `IPlatformServices.IsUserBusy` once, when the card is
+due. Busy means a full-screen game or video, or presentation mode: `SHQueryUserNotificationState` on Windows
+(`QUNS_BUSY`, `QUNS_RUNNING_D3D_FULL_SCREEN`, `QUNS_PRESENTATION_MODE`), an active window with
+`_NET_WM_STATE_FULLSCREEN` on X11, never on Wayland or macOS. A free user sees the card at once; otherwise it is held,
+with no timer, until the user next uses Filee (`WindowService.MainShown` or `MainActivated`,
+`RadialController.Opened`, `ConversionService.UserJobFinished`), and then shows once without asking again. A newer
+card replaces a held one of its kind. `NotifiedUpdateVersion` and `NotifiedEngineVersions` are saved only when the card
+shows, so one still held when Filee quits comes back at the next start. The sidebar and tray "new version" entries
+don't wait, and the cards that answer the user (update failed, rolled back, progress) don't go through it.
+
+Whether the update card is due is `UpdateNoticeRules.IsDue`, a pure function of the settings, the version, its level,
+the time and the version already shown in this run. A required update shows once per run and has no Skip. A
+recommended one shows once per version (`NotifiedUpdateVersion`); Later, or the card's X, keeps that version away for 3
+days (`SnoozedUpdateVersion`, `SnoozedUpdateUntil`), and Skip this version for good (`SkippedUpdateVersion`). An optional
+one has no card. Both hold one version only, so a newer one shows as usual, and the sidebar and tray entries stay.
+`UpdateFound` comes after every check that finds a newer version, not only the first, so the check every 6 hours brings
+a put-off card back while Filee keeps running in the tray, with no timer of its own. The first-run window
+(`EngineSetupWindow`) says that Filee announces new versions, with the `CheckForUpdates` switch of Settings → About.
+
 ## Command line and watch folders
 
 - `Filee.Cli` (`filee-cli.exe`, run as `filee` through `cli\filee.cmd`, which Setup can put on PATH) composes the same
