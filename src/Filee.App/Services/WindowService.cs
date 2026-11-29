@@ -1048,8 +1048,11 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         }
     }
 
-    /// <summary>Shows the "new version available" card in the bottom-right corner (above a visible toast).</summary>
-    public void ShowUpdateNotice(string version)
+    /// <summary>
+    /// Shows the "new version available" card in the bottom-right corner (above a visible toast). <paramref name="later"/>
+    /// and <paramref name="skip"/> run when the user presses Later (or the X) and Skip this version.
+    /// </summary>
+    public void ShowUpdateNotice(string version, Action? later = null, Action? skip = null)
     {
         _updateNotice?.Close();
         var notice = new UpdateNoticeWindow(services.GetRequiredService<UpdateService>(), loc, loc.Format("update.notice_title", version))
@@ -1057,6 +1060,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             BottomOffset = _toast is { IsVisible: true } toast
                 ? (int)Math.Ceiling(toast.Bounds.Height * (toast.Screens.Primary?.Scaling ?? 1))
                 : 0,
+            LaterChosen = later,
+            SkipChosen = skip,
         };
         PrepareWindow(notice);
         notice.Closed += (_, _) =>

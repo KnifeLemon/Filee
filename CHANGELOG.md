@@ -84,6 +84,8 @@ ko: HEIC 사진을 PDF로 바꾸거나 PDF 합치기로 묶으면 JPEG로 들어
 en: HEIC photos merged or converted into a PDF keep their small size
 ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이트 알림이 뜨지 않고, 다음에 Filee를 쓸 때 보여요
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
+ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
+en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -92,6 +94,12 @@ en: The update notice doesn't appear over full-screen games, videos or presentat
   open its window, open the donut, or finish a conversion you started. It then shows once, and if you quit Filee
   before that, it shows at the next start. The **new version** button in the sidebar and the tray menu still appears
   right away. Windows and Linux on X11 can tell; on Wayland and macOS the card shows as before.
+
+  The card also gives clear choices now (#1903). **Later** (or its X) brings a recommended update back after 3 days, also while
+  Filee keeps running in the tray, and a required one at the next start, as before. **Skip this version** keeps that
+  version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. Required
+  updates (security or wrong results) have no Skip. The first-run window now says up front that Filee lets you know
+  when a new version is out, with a switch to turn that off (also in **Settings → About**).
 
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no

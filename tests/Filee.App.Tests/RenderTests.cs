@@ -1043,7 +1043,7 @@ public class RenderTests
     public void First_run_engine_setup_renders(string language)
     {
         TestServices.EnsureInitialized(language);
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>(), AppHost.Get<UserDataStore>());
         var window = new EngineSetupWindow { DataContext = vm };
         window.Show();
         Pump();
@@ -1055,6 +1055,10 @@ public class RenderTests
         vm.Packages.First(p => p.CanInstall && !p.IsInstalled).Selected = true;
         Assert.True(vm.InstallCommand.CanExecute(null));
         vm.Packages.First(p => p.Selected).Selected = false;
+        // Said up front that Filee announces new versions, with the switch of Settings → About.
+        var updates = window.FindControl<ToggleSwitch>("UpdatesSwitch")!;
+        Assert.True(updates.IsVisible);
+        Assert.Equal(AppHost.Get<UserDataStore>().Settings.CheckForUpdates, updates.IsChecked);
         Save(window, $"engine-setup-{language}.png");
         window.Close();
     }
@@ -1066,7 +1070,7 @@ public class RenderTests
     public void Engine_setup_on_a_short_screen_scrolls_the_list_and_keeps_its_buttons(string language)
     {
         TestServices.EnsureInitialized(language);
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>(), AppHost.Get<UserDataStore>());
         var window = new EngineSetupWindow { DataContext = vm };
         var closed = false;
         window.Closed += (_, _) => closed = true;
@@ -2028,6 +2032,8 @@ public class RenderTests
             notice.Show();
             Pump();
             Save(notice, $"update-notice-{language}.png");
+            var skip = notice.FindControl<Button>("SkipButton")!;
+            Assert.True(skip.IsVisible); // Later and Skip this version
 
             // A required update: red pill on the card and in the sidebar; an optional one: plain button, grey pill.
             updates.Notes = [ReleaseNotes.Parse("9.9.9", """
@@ -2039,6 +2045,7 @@ public class RenderTests
                 -->
                 """)];
             Pump();
+            Assert.False(skip.IsVisible); // a required update can't be skipped
             Save(notice, $"update-notice-required-{language}.png");
             Save(window, $"sidebar-update-required-{language}.png");
             updates.Notes = [ReleaseNotes.Parse("9.9.9", "<!-- update\nlevel: optional\nko: 새 기능\nen: A new feature\n-->")];

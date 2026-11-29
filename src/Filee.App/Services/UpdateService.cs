@@ -256,7 +256,11 @@ public sealed partial class UpdateService : ObservableObject
 
     public bool IsBusy => Step is UpdateStep.Downloading or UpdateStep.Installing;
 
-    /// <summary>Raised on the UI thread when a check finds a newer version than before.</summary>
+    /// <summary>
+    /// Raised on the UI thread after every check that finds a newer version than this one (<see cref="CheckAsync"/>,
+    /// so every few hours too), also when the last check already found it: whoever shows a card decides whether it is
+    /// due (<see cref="UpdateNoticeRules"/>), so a card put off with Later comes back while Filee keeps running.
+    /// </summary>
     public event EventHandler<string>? UpdateFound;
 
     /// <summary>
@@ -281,7 +285,7 @@ public sealed partial class UpdateService : ObservableObject
 
     /// <summary>
     /// Asks GitHub for the latest release and keeps its files for <see cref="UpdateAsync"/>. With
-    /// <paramref name="announce"/>, a newer version than before raises <see cref="UpdateFound"/>. False when the
+    /// <paramref name="announce"/>, a newer version than this one raises <see cref="UpdateFound"/>. False when the
     /// answer didn't come (offline, an error): what the last check found stays.
     /// </summary>
     internal async Task<bool> RefreshAsync(bool announce, CancellationToken cancellationToken = default)
@@ -859,9 +863,8 @@ public sealed partial class UpdateService : ObservableObject
 
     private void Publish(string? newer, bool announce)
     {
-        var previous = LatestVersion;
         LatestVersion = newer;
-        if (announce && newer is not null && newer != previous)
+        if (announce && newer is not null)
             UpdateFound?.Invoke(this, newer);
     }
 
