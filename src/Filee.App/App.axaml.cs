@@ -330,9 +330,11 @@ public partial class App : Application
 
     /// <summary>
     /// Looks for new releases in the background. A new version shows up at once at the bottom of the navigation and in
-    /// the tray menu; the bottom-right notice appears once per version. During a full-screen game or video, or a
-    /// presentation, the notice (and the engine one) waits until the user next uses Filee (<see cref="QuietNotices"/>),
-    /// and only counts as shown once it is.
+    /// the tray menu; the bottom-right notice follows <see cref="UpdateNoticeRules"/>: a required update every start, a
+    /// recommended one once per version, again 3 days after Later and never after Skip this version. Every check (every
+    /// few hours) asks again, so a reminder comes while Filee keeps running in the tray. During a full-screen game or
+    /// video, or a presentation, the notice (and the engine one) waits until the user next uses Filee
+    /// (<see cref="QuietNotices"/>), and only counts as shown once it is.
     /// </summary>
     private static void WatchForUpdates(UserDataStore store)
     {
@@ -347,19 +349,35 @@ public partial class App : Application
         windows.MainActivated += UserIsBack;
         AppHost.Get<RadialController>().Opened += UserIsBack;
         AppHost.Get<ConversionService>().UserJobFinished += UserIsBack;
-        // Required: the card every time Filee starts (UpdateFound fires once per run). Recommended: once per version.
-        // Optional: no card, the sidebar button only. Frequent releases no longer ask every day.
+        // UpdateFound comes after every check that finds a newer version (every few hours), so the rules decide. A
+        // required card comes once per run: shownThisRun. Frequent releases no longer ask every day.
+        string? shownThisRun = null;
+        bool IsDue(string version) =>
+            UpdateNoticeRules.IsDue(store.Settings, version, updates.Level, DateTimeOffset.UtcNow, shownThisRun);
         updates.UpdateFound += (_, version) =>
         {
-            if (updates.Level == UpdateLevel.Optional
-                || updates.Level == UpdateLevel.Recommended && store.Settings.NotifiedUpdateVersion == version)
+            if (!IsDue(version))
                 return;
-            // Recorded only once it shows: a notice still waiting when Filee quits comes back next time.
+            // Recorded only once it shows: a notice still waiting when Filee quits comes back next time. It may have
+            // waited, so it asks again.
             notices.Show(QuietNotice.Update, () =>
             {
-                store.Settings.NotifiedUpdateVersion = version;
+                if (!IsDue(version))
+                    return;
+                shownThisRun = version;
+                UpdateNoticeRules.Shown(store.Settings, version);
                 store.SaveSettings();
-                windows.ShowUpdateNotice(version);
+                windows.ShowUpdateNotice(version,
+                    later: () =>
+                    {
+                        UpdateNoticeRules.Later(store.Settings, version, updates.Level, DateTimeOffset.UtcNow);
+                        store.SaveSettings();
+                    },
+                    skip: () =>
+                    {
+                        UpdateNoticeRules.Skip(store.Settings, version, updates.Level);
+                        store.SaveSettings();
+                    });
             });
         };
         updates.UpdateFailed += async (_, _) => await AppHost.Get<WindowService>().ShowUpdateFailedAsync();
