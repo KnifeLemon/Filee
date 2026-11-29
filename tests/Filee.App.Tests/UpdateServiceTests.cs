@@ -543,6 +543,21 @@ public class UpdateServiceTests
         Assert.Equal(0, announced); // no second notice while updating
     }
 
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task Every_check_that_finds_the_update_announces_it_so_a_put_off_card_can_come_back()
+    {
+        // Filee runs in the tray for days: the check every few hours finds the same version, and the card's rules
+        // (UpdateNoticeRules) decide whether Later's 3 days are over.
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new LatestRelease("v99.0.0")) { TargetPlatform = "win" };
+        var announced = new List<string>();
+        updates.UpdateFound += (_, version) => announced.Add(version);
+
+        await updates.CheckAsync(TestContext.Current.CancellationToken);
+        await updates.CheckAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["99.0.0", "99.0.0"], announced);
+    }
+
     /// <summary>GitHub's "latest release" answer for <paramref name="tag"/>, with its installer and checksums.</summary>
     private sealed class LatestRelease(string tag) : HttpMessageHandler
     {

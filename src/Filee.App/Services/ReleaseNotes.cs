@@ -19,10 +19,10 @@ public enum UpdateLevel
     /// <summary>New features: the sidebar button only, no card.</summary>
     Optional,
 
-    /// <summary>Bug fixes: a card once per version.</summary>
+    /// <summary>Bug fixes: a card once per version, again 3 days after Later, never after Skip this version.</summary>
     Recommended,
 
-    /// <summary>Wrong results, lost data, security: a highlighted card every time Filee starts.</summary>
+    /// <summary>Wrong results, lost data, security: a highlighted card every time Filee starts, with no Skip.</summary>
     Required,
 }
 
