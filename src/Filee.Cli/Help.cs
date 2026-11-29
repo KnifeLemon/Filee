@@ -15,7 +15,9 @@ internal static class Help
         "convert" => Convert,
         "watch" => Watch,
         "formats" => "Usage: filee formats [<format>] [--json]\n\nLists every format, or what one format converts to.\n" +
-                     "With --json, prints the same as JSON (for scripts and other programs).\n",
+                     "With --json, prints the same as JSON (for scripts and other programs). For one format, \"targets\" are\n" +
+                     "what it converts to now, \"withEngines\" what it converts to once an optional engine is installed, and\n" +
+                     "\"needsEngines\" the engines each of those needs, keyed by target (install them with 'filee engines').\n",
         "presets" => Presets,
         "engines" => Engines,
         _ => General,

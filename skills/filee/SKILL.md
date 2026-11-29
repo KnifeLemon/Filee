@@ -29,6 +29,7 @@ Look at two lists in the result:
 
 - `targets`: formats Filee can make right now.
 - `withEngines`: formats Filee can make once the user gets an extra engine in the app.
+- `needsEngines`: for each target in `withEngines`, the engines it needs, for example `{ "pptx": [ "pandoc" ] }`. If the user wants one of those targets, tell them which engine to get in Settings → Engines.
 
 If the target is in neither list, Filee can't do this conversion. Say so instead of trying.
 
