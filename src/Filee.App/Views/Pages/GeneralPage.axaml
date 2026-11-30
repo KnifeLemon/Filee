@@ -21,8 +21,11 @@
         <ToggleSwitch Content="{DynamicResource general.start_with_system}" IsChecked="{Binding StartWithSystem}" IsEnabled="{Binding CanChangeSystemIntegration}" />
         <ToggleSwitch x:Name="ShowInDockSwitch" Content="{DynamicResource general.show_in_dock}"
                       IsChecked="{Binding ShowInDock}" IsVisible="{Binding SupportsDockVisibility}" />
-        <ToggleSwitch x:Name="ShowMenuBarIconSwitch" Content="{DynamicResource general.show_menu_bar_icon}"
-                      IsChecked="{Binding ShowMenuBarIcon}" IsVisible="{Binding SupportsDockVisibility}" />
+        <ToggleSwitch x:Name="ShowMenuBarIconSwitch" Content="{Binding ShowIconText}"
+                      IsChecked="{Binding ShowMenuBarIcon}" />
+        <TextBlock x:Name="TrayIconHiddenHint" Classes="caption" TextWrapping="Wrap"
+                   Text="{DynamicResource general.tray_icon_hidden}"
+                   IsVisible="{Binding ShowTrayIconHiddenHint}" />
         <ToggleSwitch x:Name="ColoredMenuBarIconSwitch" Content="{DynamicResource general.colored_menu_bar_icon}"
                       IsChecked="{Binding ColoredMenuBarIcon}" IsVisible="{Binding ShowColoredMenuBarIconOption}" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding DockStatus}"

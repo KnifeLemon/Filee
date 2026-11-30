@@ -653,6 +653,8 @@
   "general.show_in_dock": "Pokazuj Filee w Docku",
   "general.show_menu_bar_icon": "Pokazuj ikonę Filee na pasku menu",
   "general.colored_menu_bar_icon": "Pokazuj kolorową ikonę na pasku menu",
+  "general.show_tray_icon": "Pokazuj ikonę Filee w zasobniku systemowym",
+  "general.tray_icon_hidden": "Filee nadal działa w tle. Otwórz go ponownie z menu Start lub uruchamiacza aplikacji, aby wrócić do jego okna.",
   "general.dock_failed": "Nie udało się zmienić ikony Filee w Docku.",
   "general.context_menu": "Pokazuj „Konwertuj w Filee” w menu kontekstowym Eksploratora",
   "general.context_menu_label": "Konwertuj w Filee",

@@ -86,6 +86,8 @@ ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
+ko: Windows와 Linux에서도 설정 → 일반에서 시스템 트레이 아이콘을 숨길 수 있어요
+en: Windows and Linux can hide the system tray icon in Settings → General
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -379,6 +381,10 @@ en: The update notice has Later (reminds you in 3 days) and Skip this version, a
   another option instead of its value, such as `-o --json`, now says it needs a value instead of saving into a folder
   named `--json`. Everything after `--` is a file to convert, even if it starts with `-`. The examples in
   `filee help` use Windows paths on Windows and `~/` paths on macOS and Linux.
+
+- **Hide the system tray icon on Windows and Linux** (#1867). **Settings → General → Show Filee in the system tray**
+  hides Filee's tray icon while Filee keeps running in the background, like macOS's menu bar switch already does. Open
+  Filee again from the Start menu or your app launcher whenever you want its window back.
 
 ## 2.5.0
 

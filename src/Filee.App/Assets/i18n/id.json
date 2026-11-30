@@ -641,6 +641,8 @@
   "general.show_in_dock": "Tampilkan Filee di Dock",
   "general.show_menu_bar_icon": "Tampilkan Filee di bilah menu",
   "general.colored_menu_bar_icon": "Tampilkan ikon bilah menu berwarna",
+  "general.show_tray_icon": "Tampilkan Filee di baki sistem",
+  "general.tray_icon_hidden": "Filee tetap berjalan. Buka lagi dari menu Start atau peluncur aplikasi Anda untuk membuka jendelanya.",
   "general.dock_failed": "Tidak dapat mengubah ikon Dock Filee.",
   "general.context_menu": "Tampilkan “Konversi dengan Filee” di menu konteks Explorer",
   "general.context_menu_label": "Konversi dengan Filee",

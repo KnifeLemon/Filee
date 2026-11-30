@@ -653,6 +653,8 @@
   "general.show_in_dock": "Mostrar o Filee na Dock",
   "general.show_menu_bar_icon": "Mostrar o Filee na barra de menus",
   "general.colored_menu_bar_icon": "Mostrar o ícone da barra de menus a cores",
+  "general.show_tray_icon": "Mostrar o Filee na área de notificação",
+  "general.tray_icon_hidden": "O Filee continua em execução. Abre-o novamente a partir do menu Iniciar ou do lançador de aplicações para aceder à janela.",
   "general.dock_failed": "Não foi possível alterar o ícone do Filee na Dock.",
   "general.context_menu": "Mostrar «Converter com o Filee» no menu de contexto do Explorador",
   "general.context_menu_label": "Converter com o Filee",
