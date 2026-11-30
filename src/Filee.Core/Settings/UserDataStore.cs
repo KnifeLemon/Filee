@@ -1243,6 +1243,9 @@ internal static class SettingsMigrations
         // v106: "CBR" (a RAR of pictures copied as a comic, #1482) joins the palette after "CBZ", not a donut.
         if (from < 106 && presets.All(p => p.Id != "to-cbr"))
             changed |= AddLikeNewLibrary(presets, "to-cbr");
+        // v107: Word backup copies (.wbk, #1840) learn the documents donut; custom claims stay put.
+        if (from < 107)
+            changed |= LearnExtensions(profiles, out _, ["wbk"]);
         return changed;
     }
 

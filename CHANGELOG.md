@@ -86,6 +86,8 @@ ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
+ko: Word 백업 파일(.wbk)을 문서 도넛에서 열어 DOCX나 DOC로 인식하고 변환할 수 있어요
+en: Word backup copies (.wbk) open on the documents donut and convert as the DOCX or DOC inside
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -379,6 +381,12 @@ en: The update notice has Later (reminds you in 3 days) and Skip this version, a
   another option instead of its value, such as `-o --json`, now says it needs a value instead of saving into a folder
   named `--json`. Everything after `--` is a file to convert, even if it starts with `-`. The examples in
   `filee help` use Windows paths on Windows and `~/` paths on macOS and Linux.
+
+- **Read Word backup copies (.wbk)** (#1840). Word backup files (`.wbk`, written when "Always create backup copy" is
+  on) now open on the documents donut. Filee checks the first bytes to tell a DOCX backup (ZIP containing
+  `word/document.xml`) from a Word 97–2003 DOC backup (OLE) and passes the unchanged copy on under that format, so
+  DOCX backups convert out of the box and DOC backups convert through LibreOffice. Files that don't hold a Word
+  document are refused with a clear reason.
 
 ## 2.5.0
 
