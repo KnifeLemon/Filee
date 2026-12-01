@@ -86,6 +86,8 @@ ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
+ko: 문서 정보 항목이 없는 개체를 가리키는 PDF(일부 전자 영수증 등)도 합치기나 PDF 변환이 실패하지 않아요
+en: PDFs whose document-info entry points to a missing object (such as some e-invoices) now merge and convert
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -379,6 +381,10 @@ en: The update notice has Later (reminds you in 3 days) and Skip this version, a
   another option instead of its value, such as `-o --json`, now says it needs a value instead of saving into a folder
   named `--json`. Everything after `--` is a file to convert, even if it starts with `-`. The examples in
   `filee help` use Windows paths on Windows and `~/` paths on macOS and Linux.
+
+- **PDFs with a missing document-info entry** (#1945). Merging or converting PDFs whose trailer `/Info` points at an
+  object the file never defines (such as some Chinese railway e-invoices) failed with a null-value error. Filee now
+  ignores the dangling `/Info` reference in memory while opening the file, leaving the original untouched on disk.
 
 ## 2.5.0
 

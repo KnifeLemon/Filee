@@ -6,7 +6,10 @@ using PdfSharp.Pdf.IO;
 
 namespace Filee.Engines.Tests;
 
-/// <summary>Issue #1175: a PDF with an object (the bookmarks in the original file) closed by one ">>" too many.</summary>
+/// <summary>
+/// Issues #1175 (an object closed by one ">>" too many) and #1945 (a classic trailer "/Info" pointing at a missing
+/// object or wrong generation).
+/// </summary>
 public class PdfRepairTests
 {
     private const string Catalog = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
@@ -293,6 +296,268 @@ public class PdfRepairTests
         {
             File.Delete(damaged);
             File.Delete(healthy);
+        }
+    }
+
+    private static byte[] PdfWithTrailerInfo(string infoRef, params (int Number, string Body)[] extra)
+    {
+        const string content = "0 0 100 100 re f";
+        (int Number, string Body)[] bodies =
+        [
+            (1, Catalog),
+            (2, "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"),
+            (3, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>\nendobj\n"),
+            (4, $"4 0 obj\n<< /Length {content.Length} >>\nstream\n{content}\nendstream\nendobj\n"),
+            .. extra,
+        ];
+
+        var text = new StringBuilder("%PDF-1.4\n");
+        var offsets = new List<(int Number, int Offset)>();
+        foreach (var (number, body) in bodies)
+        {
+            offsets.Add((number, text.Length));
+            text.Append(body);
+        }
+
+        var xref = text.Length;
+        text.Append("xref\n0 5\n");
+        text.Append("0000000000 65535 f\r\n");
+        for (var i = 0; i < 4; i++)
+            text.Append($"{offsets[i].Offset:D10} 00000 n\r\n");
+        for (var i = 4; i < offsets.Count; i++)
+            text.Append($"{offsets[i].Number} 1\n{offsets[i].Offset:D10} 00000 n\r\n");
+
+        var size = offsets.Max(o => o.Number) + 1;
+        text.Append($"trailer\n<< /Size {size} /Root 1 0 R /Info {infoRef} >>\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(text.ToString());
+    }
+
+    private static byte[] XrefStreamPdf(string infoRef)
+    {
+        const string content = "0 0 100 100 re f";
+        string[] bodies =
+        [
+            Catalog,
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>\nendobj\n",
+            $"4 0 obj\n<< /Length {content.Length} >>\nstream\n{content}\nendstream\nendobj\n",
+        ];
+
+        using var ms = new MemoryStream();
+        void WriteAscii(string s) => ms.Write(Encoding.Latin1.GetBytes(s));
+
+        WriteAscii("%PDF-1.5\n");
+        var offsets = new List<int>();
+        foreach (var body in bodies)
+        {
+            offsets.Add((int)ms.Position);
+            WriteAscii(body);
+        }
+
+        var xrefOffset = (int)ms.Position;
+        offsets.Add(xrefOffset);
+
+        var entryCount = offsets.Count + 1; // object 0 + bodies + xref stream itself
+        var streamData = new byte[entryCount * 7];
+        streamData[0] = 0;
+        streamData[5] = 0xFF;
+        streamData[6] = 0xFF;
+        for (var i = 0; i < offsets.Count; i++)
+        {
+            var pos = (i + 1) * 7;
+            var off = offsets[i];
+            streamData[pos] = 1;
+            streamData[pos + 1] = (byte)(off >> 24);
+            streamData[pos + 2] = (byte)(off >> 16);
+            streamData[pos + 3] = (byte)(off >> 8);
+            streamData[pos + 4] = (byte)off;
+            streamData[pos + 5] = 0;
+            streamData[pos + 6] = 0;
+        }
+
+        WriteAscii($"5 0 obj\n<< /Type /XRef /Size {entryCount} /W [1 4 2] /Root 1 0 R /Info {infoRef} /Length {streamData.Length} >>\nstream\n");
+        ms.Write(streamData);
+        WriteAscii($"\nendstream\nendobj\nstartxref\n{xrefOffset}\n%%EOF\n");
+        return ms.ToArray();
+    }
+
+    private static byte[] IncrementalPdf(string firstInfoRef, string secondInfoRef)
+    {
+        const string content = "0 0 100 100 re f";
+        string[] bodies =
+        [
+            Catalog,
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>\nendobj\n",
+            $"4 0 obj\n<< /Length {content.Length} >>\nstream\n{content}\nendstream\nendobj\n",
+            "5 0 obj\n<< /Title (Invoice) >>\nendobj\n",
+        ];
+
+        var text = new StringBuilder("%PDF-1.4\n");
+        var offsets = new List<int>();
+        foreach (var body in bodies)
+        {
+            offsets.Add(text.Length);
+            text.Append(body);
+        }
+
+        var firstXref = text.Length;
+        text.Append("xref\n0 6\n");
+        text.Append("0000000000 65535 f\r\n");
+        foreach (var offset in offsets)
+            text.Append($"{offset:D10} 00000 n\r\n");
+        text.Append($"trailer\n<< /Size 6 /Root 1 0 R /Info {firstInfoRef} >>\nstartxref\n{firstXref}\n%%EOF\n");
+
+        // Second revision updating object 5 and pointing /Prev at the first xref table
+        var updatedInfoOffset = text.Length;
+        text.Append("5 0 obj\n<< /Title (Updated invoice) >>\nendobj\n");
+        var secondXref = text.Length;
+        text.Append($"xref\n5 1\n{updatedInfoOffset:D10} 00000 n\r\n");
+        text.Append($"trailer\n<< /Size 6 /Prev {firstXref} /Root 1 0 R /Info {secondInfoRef} >>\nstartxref\n{secondXref}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(text.ToString());
+    }
+
+    [Fact]
+    public void Repair_blanks_dangling_info_in_classic_trailer_and_opens()
+    {
+        var damaged = PdfWithTrailerInfo("9 0 R");
+
+        var error = Assert.Throws<ArgumentNullException>(() =>
+            PdfReader.Open(new MemoryStream(damaged), PdfDocumentOpenMode.Import));
+        Assert.Contains("PdfTrailer.Finish", error.StackTrace, StringComparison.Ordinal);
+
+        var repaired = PdfRepair.Repair(damaged, TestContext.Current.CancellationToken);
+        Assert.NotNull(repaired);
+        Assert.Equal(damaged.Length, repaired.Length);
+        var text = Latin1(repaired);
+        Assert.DoesNotContain("/Info 9 0 R", text, StringComparison.Ordinal);
+        Assert.Contains("/Root 1 0 R", text, StringComparison.Ordinal);
+
+        using (var document = PdfReader.Open(new MemoryStream(repaired), PdfDocumentOpenMode.Import))
+            Assert.Equal(1, document.PageCount);
+
+        var path = TempPdf();
+        try
+        {
+            File.WriteAllBytes(path, damaged);
+            using var opened = PdfSharpConverter.Open(path, PdfDocumentOpenMode.Import, out var mended, TestContext.Current.CancellationToken);
+            Assert.NotNull(mended);
+            Assert.Equal(1, opened.PageCount);
+            Assert.Equal(damaged, File.ReadAllBytes(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Xref_stream_with_dangling_info_opens_without_repair()
+    {
+        var pdf = XrefStreamPdf("9 0 R");
+        Assert.Null(PdfRepair.Repair(pdf, TestContext.Current.CancellationToken));
+
+        var path = TempPdf();
+        try
+        {
+            File.WriteAllBytes(path, pdf);
+            using var opened = PdfSharpConverter.Open(path, PdfDocumentOpenMode.Import, out var mended, TestContext.Current.CancellationToken);
+            Assert.Null(mended);
+            Assert.Equal(1, opened.PageCount);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Repair_leaves_info_alone_when_its_object_exists()
+    {
+        var classic = PdfWithTrailerInfo("5 0 R", (5, "5 0 obj\n<< /Title (Invoice) >>\nendobj\n"));
+        Assert.Null(PdfRepair.Repair(classic, TestContext.Current.CancellationToken));
+
+        using var document = PdfReader.Open(new MemoryStream(classic), PdfDocumentOpenMode.Import);
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal("Invoice", document.Info.Title);
+    }
+
+    [Fact]
+    public void Repair_blanks_info_when_object_exists_with_another_generation()
+    {
+        var damaged = PdfWithTrailerInfo("9 1 R", (9, "9 0 obj\n<< /Title (Old) >>\nendobj\n"));
+
+        var error = Assert.Throws<ArgumentNullException>(() =>
+            PdfReader.Open(new MemoryStream(damaged), PdfDocumentOpenMode.Import));
+        Assert.Contains("PdfTrailer.Finish", error.StackTrace, StringComparison.Ordinal);
+
+        var repaired = PdfRepair.Repair(damaged, TestContext.Current.CancellationToken);
+        Assert.NotNull(repaired);
+        Assert.Equal(damaged.Length, repaired.Length);
+        Assert.DoesNotContain("/Info 9 1 R", Latin1(repaired), StringComparison.Ordinal);
+
+        using var document = PdfReader.Open(new MemoryStream(repaired), PdfDocumentOpenMode.Import);
+        Assert.Equal(1, document.PageCount);
+    }
+
+    [Theory]
+    [InlineData("5 0 R", "9 0 R")]
+    [InlineData("9 0 R", "5 0 R")]
+    public void Repair_only_blanks_the_dangling_info_in_incremental_trailers(string firstInfo, string secondInfo)
+    {
+        var damaged = IncrementalPdf(firstInfo, secondInfo);
+
+        var repaired = PdfRepair.Repair(damaged, TestContext.Current.CancellationToken);
+        Assert.NotNull(repaired);
+        Assert.Equal(damaged.Length, repaired.Length);
+
+        var text = Latin1(repaired);
+        Assert.DoesNotContain("/Info 9 0 R", text, StringComparison.Ordinal);
+        Assert.Contains("/Info 5 0 R", text, StringComparison.Ordinal);
+
+        using var document = PdfReader.Open(new MemoryStream(repaired), PdfDocumentOpenMode.Import);
+        Assert.Equal(1, document.PageCount);
+    }
+
+    [Fact]
+    public async Task Merge_takes_a_pdf_with_dangling_info()
+    {
+        var damaged = TempPdf();
+        var output = TempPdf();
+        try
+        {
+            await File.WriteAllBytesAsync(damaged, PdfWithTrailerInfo("9 0 R"), TestContext.Current.CancellationToken);
+            await new PdfSharpConverter().MergeAsync(
+                [new(damaged, Path.GetFileName(damaged)), new(damaged, Path.GetFileName(damaged))],
+                output, false, null, TestContext.Current.CancellationToken);
+
+            using var merged = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+            Assert.Equal(2, merged.PageCount);
+        }
+        finally
+        {
+            File.Delete(damaged);
+            File.Delete(output);
+        }
+    }
+
+    [Fact]
+    public void Pages_per_sheet_takes_a_pdf_with_dangling_info()
+    {
+        var damaged = TempPdf();
+        var output = TempPdf();
+        try
+        {
+            File.WriteAllBytes(damaged, PdfWithTrailerInfo("9 0 R"));
+            PdfSheets.Write(damaged, output, new PdfOptions { PagesPerSheet = 2 }, null, TestContext.Current.CancellationToken);
+
+            using var sheets = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+            Assert.Equal(1, sheets.PageCount);
+        }
+        finally
+        {
+            File.Delete(damaged);
+            File.Delete(output);
         }
     }
 }
