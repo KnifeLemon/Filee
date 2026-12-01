@@ -332,53 +332,65 @@ public class PdfRepairTests
         return Encoding.Latin1.GetBytes(text.ToString());
     }
 
-    private static byte[] XrefStreamPdf(string infoRef)
+    private readonly record struct XrefEntry(int Number, byte Type, int Field2, int Field3);
+
+    private static byte[] XrefStreamPdf(string infoRef, (int Number, string Body)[]? extraObjects = null, XrefEntry[]? extraEntries = null)
     {
         const string content = "0 0 100 100 re f";
-        string[] bodies =
+        (int Number, string Body)[] bodies =
         [
-            Catalog,
-            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>\nendobj\n",
-            $"4 0 obj\n<< /Length {content.Length} >>\nstream\n{content}\nendstream\nendobj\n",
+            (1, Catalog),
+            (2, "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"),
+            (3, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>\nendobj\n"),
+            (4, $"4 0 obj\n<< /Length {content.Length} >>\nstream\n{content}\nendstream\nendobj\n"),
+            .. extraObjects ?? [],
         ];
 
         using var ms = new MemoryStream();
         void WriteAscii(string s) => ms.Write(Encoding.Latin1.GetBytes(s));
 
         WriteAscii("%PDF-1.5\n");
-        var offsets = new List<int>();
-        foreach (var body in bodies)
+        var entries = new Dictionary<int, (byte Type, int Field2, int Field3)>
         {
-            offsets.Add((int)ms.Position);
+            [0] = (0, 0, 0xFFFF),
+        };
+        foreach (var (number, body) in bodies)
+        {
+            entries[number] = (1, (int)ms.Position, 0);
             WriteAscii(body);
         }
+        foreach (var entry in extraEntries ?? [])
+            entries[entry.Number] = (entry.Type, entry.Field2, entry.Field3);
 
+        var xrefNumber = entries.Keys.Max() + 1;
         var xrefOffset = (int)ms.Position;
-        offsets.Add(xrefOffset);
+        entries[xrefNumber] = (1, xrefOffset, 0);
 
-        var entryCount = offsets.Count + 1; // object 0 + bodies + xref stream itself
+        var entryCount = xrefNumber + 1;
         var streamData = new byte[entryCount * 7];
-        streamData[0] = 0;
-        streamData[5] = 0xFF;
-        streamData[6] = 0xFF;
-        for (var i = 0; i < offsets.Count; i++)
+        for (var i = 0; i < entryCount; i++)
         {
-            var pos = (i + 1) * 7;
-            var off = offsets[i];
-            streamData[pos] = 1;
-            streamData[pos + 1] = (byte)(off >> 24);
-            streamData[pos + 2] = (byte)(off >> 16);
-            streamData[pos + 3] = (byte)(off >> 8);
-            streamData[pos + 4] = (byte)off;
-            streamData[pos + 5] = 0;
-            streamData[pos + 6] = 0;
+            var (type, field2, field3) = entries.GetValueOrDefault(i, ((byte)0, 0, 0));
+            var pos = i * 7;
+            streamData[pos] = type;
+            streamData[pos + 1] = (byte)(field2 >> 24);
+            streamData[pos + 2] = (byte)(field2 >> 16);
+            streamData[pos + 3] = (byte)(field2 >> 8);
+            streamData[pos + 4] = (byte)field2;
+            streamData[pos + 5] = (byte)(field3 >> 8);
+            streamData[pos + 6] = (byte)field3;
         }
 
-        WriteAscii($"5 0 obj\n<< /Type /XRef /Size {entryCount} /W [1 4 2] /Root 1 0 R /Info {infoRef} /Length {streamData.Length} >>\nstream\n");
+        WriteAscii($"{xrefNumber} 0 obj\n<< /Type /XRef /Size {entryCount} /W [1 4 2] /Root 1 0 R /Info {infoRef} /Length {streamData.Length} >>\nstream\n");
         ms.Write(streamData);
         WriteAscii($"\nendstream\nendobj\nstartxref\n{xrefOffset}\n%%EOF\n");
         return ms.ToArray();
+    }
+
+    private static string ObjectStream(int number, string header, string body)
+    {
+        var data = header + body;
+        return $"{number} 0 obj\n<< /Type /ObjStm /N 1 /First {header.Length} /Length {data.Length} >>\nstream\n{data}\nendstream\nendobj\n";
     }
 
     private static byte[] IncrementalPdf(string firstInfoRef, string secondInfoRef)
@@ -455,6 +467,78 @@ public class PdfRepairTests
     public void Xref_stream_with_dangling_info_opens_without_repair()
     {
         var pdf = XrefStreamPdf("9 0 R");
+        Assert.Null(PdfRepair.Repair(pdf, TestContext.Current.CancellationToken));
+
+        var path = TempPdf();
+        try
+        {
+            File.WriteAllBytes(path, pdf);
+            using var opened = PdfSharpConverter.Open(path, PdfDocumentOpenMode.Import, out var mended, TestContext.Current.CancellationToken);
+            Assert.Null(mended);
+            Assert.Equal(1, opened.PageCount);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(65535)]
+    public void Xref_stream_with_free_in_range_info_opens_without_repair(int freeGeneration)
+    {
+        // /Info points at an in-range object (5 < /Size 7) marked free (type 0) and absent from the file.
+        var pdf = XrefStreamPdf("5 0 R", extraEntries: [new XrefEntry(5, 0, 0, freeGeneration)]);
+        Assert.Null(PdfRepair.Repair(pdf, TestContext.Current.CancellationToken));
+
+        var path = TempPdf();
+        try
+        {
+            File.WriteAllBytes(path, pdf);
+            using var opened = PdfSharpConverter.Open(path, PdfDocumentOpenMode.Import, out var mended, TestContext.Current.CancellationToken);
+            Assert.Null(mended);
+            Assert.Equal(1, opened.PageCount);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Xref_stream_with_info_in_object_stream_opens_without_repair()
+    {
+        // /Info points at a compressed object (type 2) actually present in /Type /ObjStm object 5.
+        var objStm = ObjectStream(5, "6 0 ", "<< /Title (StreamInfo) >>");
+        var pdf = XrefStreamPdf("6 0 R", extraObjects: [(5, objStm)], extraEntries: [new XrefEntry(6, 2, 5, 0)]);
+        Assert.Null(PdfRepair.Repair(pdf, TestContext.Current.CancellationToken));
+
+        var path = TempPdf();
+        try
+        {
+            File.WriteAllBytes(path, pdf);
+            using var opened = PdfSharpConverter.Open(path, PdfDocumentOpenMode.Import, out var mended, TestContext.Current.CancellationToken);
+            Assert.Null(mended);
+            Assert.Equal(1, opened.PageCount);
+            Assert.Equal("StreamInfo", opened.Info.Title);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)] // index 0 exists in the object stream, but holds object 7 rather than 6
+    [InlineData(1)] // index 1 is out of range for /N 1
+    public void Xref_stream_with_info_missing_from_object_stream_opens_without_repair(int objectStreamIndex)
+    {
+        var objStm = ObjectStream(5, "7 0 ", "<< /Title (Other) >>");
+        var pdf = XrefStreamPdf(
+            "6 0 R",
+            extraObjects: [(5, objStm)],
+            extraEntries: [new XrefEntry(6, 2, 5, objectStreamIndex), new XrefEntry(7, 2, 5, 0)]);
         Assert.Null(PdfRepair.Repair(pdf, TestContext.Current.CancellationToken));
 
         var path = TempPdf();
