@@ -1251,6 +1251,9 @@ internal static class SettingsMigrations
                 if (presets.All(p => p.Id != id))
                     changed |= AddLikeNewLibrary(presets, id);
         }
+        // v108: Word backup copies (.wbk, #1840) learn the documents donut; custom claims stay put.
+        if (from < 108)
+            changed |= LearnExtensions(profiles, out _, ["wbk"]);
         return changed;
     }
 
