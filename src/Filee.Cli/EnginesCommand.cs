@@ -19,10 +19,7 @@ internal static class EnginesCommand
             return List(options, host.Engines, output);
         var id = options.Inputs[1];
         if (EngineDownloads.Packages.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)) is not { } package)
-        {
-            errors.WriteLine($"filee: unknown engine '{id}'. Run 'filee engines' for the list.");
-            return Cli.UsageError;
-        }
+            return Cli.Fail(options, output, errors, Cli.ErrorKeys.UnknownEngine, $"unknown engine '{id}'. Run 'filee engines' for the list.");
         var result = options.Inputs[0].ToLowerInvariant() switch
         {
             "install" => await InstallAsync(package, options, host, errors, cancellationToken),

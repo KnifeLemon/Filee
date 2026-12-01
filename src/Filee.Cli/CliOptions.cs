@@ -206,7 +206,8 @@ internal sealed record CliOptions
                     options.Conflict = ConflictPolicy.Skip;
                     break;
                 case "--json":
-                    options.Json = true;
+                    if (attached is null)
+                        options.Json = true;
                     break;
                 case "--quiet":
                     options.Quiet = true;
