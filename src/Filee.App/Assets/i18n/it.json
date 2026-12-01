@@ -1267,6 +1267,7 @@
 "annotate.green": "Verde",
 "annotate.blue": "Blu",
 "annotate.black": "Nero",
+"annotate.white": "Bianco",
 "annotate.undo": "Annulla (Ctrl+Z)",
 "annotate.redo": "Ripeti (Ctrl+Maiusc+Z)",
 "annotate.remove": "Rimuovi il segno selezionato (Canc)",

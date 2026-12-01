@@ -1267,6 +1267,7 @@
   "annotate.green": "Ногоон",
   "annotate.blue": "Цэнхэр",
   "annotate.black": "Хар",
+  "annotate.white": "Цагаан",
   "annotate.undo": "Буцаах (Ctrl+Z)",
   "annotate.redo": "Дахин хийх (Ctrl+Shift+Z)",
   "annotate.remove": "Сонгосон тэмдэглэгээг устгах (Del)",

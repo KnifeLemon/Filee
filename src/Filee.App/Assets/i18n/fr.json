@@ -1283,6 +1283,7 @@
   "annotate.green": "Vert",
   "annotate.blue": "Bleu",
   "annotate.black": "Noir",
+  "annotate.white": "Blanc",
   "annotate.undo": "Annuler (Ctrl+Z)",
   "annotate.redo": "Rétablir (Ctrl+Maj+Z)",
   "annotate.remove": "Supprimer la marque sélectionnée (Suppr)",

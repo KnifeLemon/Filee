@@ -1268,6 +1268,7 @@
   "annotate.green": "Verde",
   "annotate.blue": "Azul",
   "annotate.black": "Negro",
+  "annotate.white": "Blanco",
   "annotate.undo": "Deshacer (Ctrl+Z)",
   "annotate.redo": "Rehacer (Ctrl+Mayús+Z)",
   "annotate.remove": "Quitar la marca seleccionada (Supr)",

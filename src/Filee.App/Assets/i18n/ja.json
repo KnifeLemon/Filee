@@ -1268,6 +1268,7 @@
   "annotate.green": "緑",
   "annotate.blue": "青",
   "annotate.black": "黒",
+  "annotate.white": "白",
   "annotate.undo": "元に戻す (Ctrl+Z)",
   "annotate.redo": "やり直し (Ctrl+Shift+Z)",
   "annotate.remove": "選択したマークを削除 (Del)",

@@ -1268,6 +1268,7 @@
   "annotate.green": "Grün",
   "annotate.blue": "Blau",
   "annotate.black": "Schwarz",
+  "annotate.white": "Weiß",
   "annotate.undo": "Rückgängig (Strg+Z)",
   "annotate.redo": "Wiederholen (Strg+Umschalt+Z)",
   "annotate.remove": "Ausgewählte Markierung entfernen (Entf)",

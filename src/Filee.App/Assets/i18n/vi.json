@@ -1283,6 +1283,7 @@
   "annotate.green": "Xanh lá",
   "annotate.blue": "Xanh dương",
   "annotate.black": "Đen",
+  "annotate.white": "Trắng",
   "annotate.undo": "Hoàn tác (Ctrl+Z)",
   "annotate.redo": "Làm lại (Ctrl+Shift+Z)",
   "annotate.remove": "Gỡ dấu đang chọn (Del)",

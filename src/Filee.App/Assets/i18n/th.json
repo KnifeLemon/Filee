@@ -1268,6 +1268,7 @@
   "annotate.green": "เขียว",
   "annotate.blue": "น้ำเงิน",
   "annotate.black": "ดำ",
+  "annotate.white": "ขาว",
   "annotate.undo": "เลิกทำ (Ctrl+Z)",
   "annotate.redo": "ทำซ้ำ (Ctrl+Shift+Z)",
   "annotate.remove": "ลบเครื่องหมายที่เลือก (Del)",

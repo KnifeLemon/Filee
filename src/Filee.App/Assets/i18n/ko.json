@@ -1283,6 +1283,7 @@
   "annotate.green": "초록",
   "annotate.blue": "파랑",
   "annotate.black": "검정",
+  "annotate.white": "하양",
   "annotate.undo": "되돌리기 (Ctrl+Z)",
   "annotate.redo": "다시 실행 (Ctrl+Shift+Z)",
   "annotate.remove": "선택한 표시 지우기 (Del)",

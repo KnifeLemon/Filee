@@ -1267,6 +1267,7 @@
   "annotate.green": "سبز",
   "annotate.blue": "آبی",
   "annotate.black": "سیاه",
+  "annotate.white": "سفید",
   "annotate.undo": "واگرد (Ctrl+Z)",
   "annotate.redo": "ازنو (Ctrl+Shift+Z)",
   "annotate.remove": "حذف علامت انتخابی (Del)",

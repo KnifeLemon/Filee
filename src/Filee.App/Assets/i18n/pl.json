@@ -1283,6 +1283,7 @@
   "annotate.green": "Zielony",
   "annotate.blue": "Niebieski",
   "annotate.black": "Czarny",
+  "annotate.white": "Biały",
   "annotate.undo": "Cofnij (Ctrl+Z)",
   "annotate.redo": "Ponów (Ctrl+Shift+Z)",
   "annotate.remove": "Usuń zaznaczony znak (Del)",

@@ -1267,6 +1267,7 @@
   "annotate.green": "সবুজ",
   "annotate.blue": "নীল",
   "annotate.black": "কালো",
+  "annotate.white": "সাদা",
   "annotate.undo": "পূর্বাবস্থায় ফেরান (Ctrl+Z)",
   "annotate.redo": "পুনরায় করুন (Ctrl+Shift+Z)",
   "annotate.remove": "নির্বাচিত চিহ্নটি সরান (Del)",

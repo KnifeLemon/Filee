@@ -1283,6 +1283,7 @@
   "annotate.green": "綠色",
   "annotate.blue": "藍色",
   "annotate.black": "黑色",
+  "annotate.white": "白色",
   "annotate.undo": "復原 (Ctrl+Z)",
   "annotate.redo": "重做 (Ctrl+Shift+Z)",
   "annotate.remove": "移除所選標記 (Del)",
