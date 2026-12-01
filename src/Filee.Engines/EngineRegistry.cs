@@ -66,6 +66,7 @@ public static class EngineRegistry
         new DocumentTablesConverter(),
         new EmlConverter(),
         new P7mConverter(),
+        new WordBackupConverter(),
         new DataConverter(),
         new SubtitleConverter(),
         new WicImageConverter(),
