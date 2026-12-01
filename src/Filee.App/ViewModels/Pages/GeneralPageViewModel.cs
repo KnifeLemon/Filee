@@ -72,6 +72,10 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     public bool HasSystemIntegration => _platform is not NullPlatformServices;
     /// <summary>Whether this platform supports changing Filee's Dock visibility.</summary>
     public bool SupportsDockVisibility => _platform.SupportsDockVisibility;
+    /// <summary>Label for the menu-bar (macOS) or system-tray (Windows/Linux) icon switch.</summary>
+    public string ShowIconText => _loc[SupportsDockVisibility ? "general.show_menu_bar_icon" : "general.show_tray_icon"];
+    /// <summary>Shown under the tray switch when the icon is hidden on Windows or Linux.</summary>
+    public bool ShowTrayIconHiddenHint => !SupportsDockVisibility && !ShowMenuBarIcon;
     /// <summary>The icon colour choice only matters while there is a menu bar icon.</summary>
     public bool ShowColoredMenuBarIconOption => SupportsDockVisibility && ShowMenuBarIcon;
     public string ContextMenuText => _loc[OperatingSystem.IsMacOS() ? "general.context_menu_macos"
@@ -169,7 +173,7 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private Choice<string> _language;
     [ObservableProperty] private bool _startWithSystem;
     [ObservableProperty] private bool _showInDock;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowColoredMenuBarIconOption))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowColoredMenuBarIconOption), nameof(ShowTrayIconHiddenHint))]
     private bool _showMenuBarIcon;
     [ObservableProperty] private bool _coloredMenuBarIcon;
     [ObservableProperty] private string? _dockStatus;

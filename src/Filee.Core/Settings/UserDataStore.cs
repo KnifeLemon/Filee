@@ -1251,9 +1251,12 @@ internal static class SettingsMigrations
                 if (presets.All(p => p.Id != id))
                     changed |= AddLikeNewLibrary(presets, id);
         }
-        // v108: Adobe Illustrator templates (.ait, #1726) learn the vector donut; custom claims stay put. (Schema 108
-        //       may be renumbered if another change takes it first.)
+        // v108: Word backup copies (.wbk, #1840) learn the documents donut; custom claims stay put.
         if (from < 108)
+            changed |= LearnExtensions(profiles, out _, ["wbk"]);
+        // v109: Adobe Illustrator templates (.ait, #1726) learn the vector donut; custom claims stay put. (Schema 109
+        //       may be renumbered if another change takes it first.)
+        if (from < 109)
             changed |= LearnExtensions(profiles, out _, ["ait"]);
         return changed;
     }

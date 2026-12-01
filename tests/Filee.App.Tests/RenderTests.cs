@@ -90,10 +90,11 @@ public class RenderTests
             store.Settings.ShowInDock = false;
             store.Settings.ShowMenuBarIcon = true;
             store.SaveSettings();
+            var loc = AppHost.Get<ILocalizer>();
             foreach (var supported in new[] { true, false })
             {
                 var platform = new IconPlatform { SupportsDockVisibility = supported };
-                using var vm = new GeneralPageViewModel(store, AppHost.Get<ILocalizer>(), platform,
+                using var vm = new GeneralPageViewModel(store, loc, platform,
                     NullLogger<GeneralPageViewModel>.Instance);
                 var page = new GeneralPage { DataContext = vm };
                 var window = new Window { Content = page, Width = 800, Height = 820 };
@@ -103,10 +104,13 @@ public class RenderTests
                     Pump();
                     var dock = page.FindControl<ToggleSwitch>("ShowInDockSwitch")!;
                     var menu = page.FindControl<ToggleSwitch>("ShowMenuBarIconSwitch")!;
-                    Assert.Equal(supported, dock.IsVisible);
-                    Assert.Equal(supported, menu.IsVisible);
+                    var hiddenHint = page.FindControl<TextBlock>("TrayIconHiddenHint")!;
                     var colored = page.FindControl<ToggleSwitch>("ColoredMenuBarIconSwitch")!;
+                    Assert.Equal(supported, dock.IsVisible);
+                    Assert.True(menu.IsVisible);
+                    Assert.Equal(loc[supported ? "general.show_menu_bar_icon" : "general.show_tray_icon"], menu.Content);
                     Assert.Equal(supported, colored.IsVisible);
+                    Assert.False(hiddenHint.IsVisible);
                     Assert.False(colored.IsChecked);
                     Assert.False(dock.IsChecked);
                     Assert.True(menu.IsChecked);
@@ -114,11 +118,17 @@ public class RenderTests
                     if (supported)
                         Save(window, "page-general-icons-en.png");
 
-                    // Without a menu bar icon there is no icon colour to pick.
+                    // Without a menu bar icon there is no icon colour to pick; on Windows/Linux the relaunch hint shows.
                     vm.ShowMenuBarIcon = false;
                     Pump();
                     Assert.False(colored.IsVisible);
+                    Assert.Equal(!supported, hiddenHint.IsVisible);
+                    Assert.Equal(loc["general.tray_icon_hidden"], hiddenHint.Text);
+                    Assert.False(store.Settings.ShowMenuBarIcon);
                     vm.ShowMenuBarIcon = true;
+                    Pump();
+                    Assert.False(hiddenHint.IsVisible);
+                    Assert.True(store.Settings.ShowMenuBarIcon);
                 }
                 finally
                 {
