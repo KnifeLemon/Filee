@@ -1647,6 +1647,7 @@ public sealed class CliTests : IDisposable
         Assert.Equal(["html"], Strings(formats.GetProperty("targets")));
         Assert.Equal(["pptx"], Strings(formats.GetProperty("withEngines")));
         var optional = Strings(formats.GetProperty("withEngines"));
+        var needs = formats.GetProperty("needsEngines");
         var source = Input("md");
         foreach (var target in FormatRegistry.Known.Where(t => t.Writable && t.Id != "md"))
         {
@@ -1654,11 +1655,61 @@ public sealed class CliTests : IDisposable
             var file = FileResultOf(output);
             var hasHints = file.TryGetProperty("needsEngines", out var hints);
             Assert.Equal(optional.Contains(target.Id), hasHints);
+            Assert.Equal(hasHints, needs.TryGetProperty(target.Id, out var listed));
             if (hasHints)
             {
                 Assert.NotEmpty(Strings(hints));
                 Hints(file, "pandoc");
+                Assert.Equal(Strings(hints), Strings(listed));
             }
+        }
+    }
+
+    [Fact]
+    public async Task Formats_names_the_engines_each_optional_target_needs()
+    {
+        var catalog = new ConverterCatalog([
+            new ControlledConverter("built-in", true, [new("md", "html")]),
+            Package("pandoc", false, new("md", "pptx"), new("md", "rtf")),
+            Package("ffmpeg", false, new("html", "mp3"), new("rtf", "wav")),
+        ]);
+        var (code, output, _) = await RunWith(catalog, "formats", "md", "--json");
+        Assert.Equal(Cli.Success, code);
+        var formats = Result(output);
+        Assert.Equal(["html"], Strings(formats.GetProperty("targets")));
+        var optional = Strings(formats.GetProperty("withEngines"));
+        var needs = formats.GetProperty("needsEngines").EnumerateObject().ToDictionary(p => p.Name, p => Strings(p.Value));
+        Assert.Equal(optional.Order(), needs.Keys.Order());
+        Assert.Equal(["pandoc"], needs["pptx"]);
+        Assert.Equal(["pandoc"], needs["rtf"]);
+        Assert.Equal(["ffmpeg"], needs["mp3"]);
+        Assert.Equal(["ffmpeg", "pandoc"], needs["wav"].Order().ToArray());
+
+        (code, var text, _) = await RunWith(catalog, "formats", "md");
+        Assert.Equal(Cli.Success, code);
+        var line = Assert.Single(text.Split('\n'), l => l.StartsWith("With optional engines: ", StringComparison.Ordinal));
+        Assert.Contains("pptx (pandoc)", line);
+        Assert.Contains("mp3 (ffmpeg)", line);
+        Assert.Contains($"wav ({string.Join(", ", needs["wav"])})", line);
+    }
+
+    [Fact]
+    public async Task Formats_without_optional_targets_has_empty_needs_engines_and_the_list_has_none()
+    {
+        var catalog = new ConverterCatalog([new ControlledConverter("built-in", true, [new("md", "html")])]);
+        var (_, output, _) = await RunWith(catalog, "formats", "md", "--json");
+        var formats = Result(output);
+        Assert.Empty(Strings(formats.GetProperty("withEngines")));
+        Assert.Equal(JsonValueKind.Object, formats.GetProperty("needsEngines").ValueKind);
+        Assert.Empty(formats.GetProperty("needsEngines").EnumerateObject());
+        var (_, text, _) = await RunWith(catalog, "formats", "md");
+        Assert.DoesNotContain("optional engines", text);
+
+        (_, output, _) = await RunWith(catalog, "formats", "--json");
+        foreach (var format in Result(output).GetProperty("formats").EnumerateArray())
+        {
+            Assert.False(format.TryGetProperty("needsEngines", out _));
+            Assert.False(format.TryGetProperty("withEngines", out _));
         }
     }
 

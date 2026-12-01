@@ -449,8 +449,10 @@ internal static class Cli
             var optional = new OptionalEngineRoutes(host.Catalog);
             var targets = FormatRegistry.Known.Where(t => t.Writable && t.Id != from.Id).ToList();
             var now = targets.Where(t => installed.CanConvert(from.Id, t.Id)).Select(t => t.Id).ToList();
-            var later = targets.Where(t => !now.Contains(t.Id)
-                && optional.MissingPackages(new RouteRequest(from.Id, t.Id)) is not null).Select(t => t.Id).ToList();
+            var later = new List<(string Target, IReadOnlyList<string> Packages)>();
+            foreach (var target in targets.Where(t => !now.Contains(t.Id)))
+                if (optional.MissingPackages(new RouteRequest(from.Id, target.Id)) is { } packages)
+                    later.Add((target.Id, packages));
             if (options.Json)
             {
                 WriteJsonDocument(output, json =>
@@ -458,7 +460,11 @@ internal static class Cli
                     json.WriteStartObject();
                     WriteFormatFields(json, from);
                     WriteStrings(json, "targets", now);
-                    WriteStrings(json, "withEngines", later);
+                    WriteStrings(json, "withEngines", later.Select(t => t.Target));
+                    json.WriteStartObject("needsEngines");
+                    foreach (var (target, packages) in later)
+                        WriteStrings(json, target, packages);
+                    json.WriteEndObject();
                     json.WriteEndObject();
                 });
                 return Success;
@@ -466,7 +472,7 @@ internal static class Cli
             output.WriteLine($"{from.DisplayName} ({string.Join(", ", from.Extensions)}) converts to:");
             output.WriteLine(now.Count > 0 ? "  " + string.Join(", ", now) : "  (nothing with the engines installed now)");
             if (later.Count > 0)
-                output.WriteLine($"With optional engines (install them with 'filee engines'):{Environment.NewLine}  {string.Join(", ", later)}");
+                output.WriteLine($"With optional engines: {string.Join(", ", later.Select(t => $"{t.Target} ({string.Join(", ", t.Packages)})"))}");
             return Success;
         }
 
