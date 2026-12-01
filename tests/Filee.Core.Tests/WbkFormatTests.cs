@@ -32,21 +32,21 @@ public class WbkFormatTests
     }
 
     [Fact]
-    public void Version_106_libraries_learn_wbk_without_taking_custom_claims()
+    public void Version_107_libraries_learn_wbk_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         var office = profiles.Single(p => p.Id == "office");
         office.Extensions.Remove("wbk");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(106, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(107, presets, profiles));
         Assert.Contains("wbk", office.Extensions);
-        Assert.False(SettingsMigrations.ApplyToLibrary(106, presets, profiles));
         Assert.False(SettingsMigrations.ApplyToLibrary(107, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(108, presets, profiles));
 
         office.Extensions.Remove("wbk");
         profiles.Insert(0, new ToolbarProfile { Id = "my-wbk", Extensions = ["WBK"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(106, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(107, presets, profiles));
         Assert.DoesNotContain("wbk", office.Extensions); // the user's own donut has it
         Assert.Equal("my-wbk", ProfileSelector.Select(profiles, ["Backup of Report.wbk"])?.Id);
     }
