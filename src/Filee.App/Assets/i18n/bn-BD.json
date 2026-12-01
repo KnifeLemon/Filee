@@ -644,6 +644,8 @@
   "general.show_in_dock": "Dock-এ ফাইলি দেখান",
   "general.show_menu_bar_icon": "মেনু বারে ফাইলি দেখান",
   "general.colored_menu_bar_icon": "মেনু বারের আইকন রঙিন দেখান",
+  "general.show_tray_icon": "সিস্টেম ট্রে-তে ফাইলি দেখান",
+  "general.tray_icon_hidden": "ফাইলি চালু থাকবে। এর উইন্ডো দেখতে স্টার্ট মেনু বা অ্যাপ লঞ্চার থেকে আবার খুলুন।",
   "general.dock_failed": "ফাইলি-র Dock আইকন পরিবর্তন করা যায়নি।",
   "general.context_menu": "Explorer-এর কনটেক্সট মেনুতে “Convert with Filee” দেখান",
   "general.context_menu_label": "ফাইলি দিয়ে রূপান্তর করুন",

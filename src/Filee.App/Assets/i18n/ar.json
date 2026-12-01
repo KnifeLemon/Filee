@@ -645,6 +645,8 @@
   "general.show_in_dock": "إظهار Filee في شريط Dock",
   "general.show_menu_bar_icon": "إظهار Filee في شريط القوائم",
   "general.colored_menu_bar_icon": "إظهار أيقونة شريط القوائم بالألوان",
+  "general.show_tray_icon": "إظهار Filee في منطقة الإعلام",
+  "general.tray_icon_hidden": "يستمر Filee في العمل. افتحه مجددًا من قائمة «ابدأ» أو مشغّل التطبيقات للوصول إلى نافذته.",
   "general.dock_failed": "تعذّر تغيير أيقونة Filee في Dock.",
   "general.context_menu": "إظهار «تحويل باستخدام Filee» في قائمة مستكشف الملفات",
   "general.context_menu_label": "تحويل باستخدام Filee",

@@ -645,6 +645,8 @@
   "general.show_in_dock": "แสดง Filee ใน Dock",
   "general.show_menu_bar_icon": "แสดง Filee ในแถบเมนู",
   "general.colored_menu_bar_icon": "แสดงไอคอนแถบเมนูแบบสี",
+  "general.show_tray_icon": "แสดง Filee ในถาดระบบ",
+  "general.tray_icon_hidden": "Filee จะยังคงทำงานอยู่ เปิดใหม่อีกครั้งจากเมนู Start หรือตัวเรียกใช้แอปเพื่อกลับไปยังหน้าต่างของโปรแกรม",
   "general.dock_failed": "ไม่สามารถเปลี่ยนไอคอน Dock ของ Filee ได้",
   "general.context_menu": "แสดง “แปลงไฟล์ด้วย Filee” ในเมนูคลิกขวาของ Explorer",
   "general.context_menu_label": "แปลงไฟล์ด้วย Filee",

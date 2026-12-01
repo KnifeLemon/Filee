@@ -657,6 +657,8 @@
   "general.show_in_dock": "Hiện Filee trong Dock",
   "general.show_menu_bar_icon": "Hiện Filee trên thanh menu",
   "general.colored_menu_bar_icon": "Hiện biểu tượng thanh menu có màu",
+  "general.show_tray_icon": "Hiện Filee trong khay hệ thống",
+  "general.tray_icon_hidden": "Filee vẫn tiếp tục chạy. Hãy mở lại từ menu Start hoặc trình khởi chạy ứng dụng để mở cửa sổ.",
   "general.dock_failed": "Không thể thay đổi biểu tượng Dock của Filee.",
   "general.context_menu": "Hiện “Chuyển đổi bằng Filee” trong menu ngữ cảnh của Explorer",
   "general.context_menu_label": "Chuyển đổi bằng Filee",

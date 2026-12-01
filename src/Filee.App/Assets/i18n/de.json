@@ -645,6 +645,8 @@
   "general.show_in_dock": "Filee im Dock anzeigen",
   "general.show_menu_bar_icon": "Filee in der Menüleiste anzeigen",
   "general.colored_menu_bar_icon": "Menüleistensymbol farbig anzeigen",
+  "general.show_tray_icon": "Filee im Infobereich anzeigen",
+  "general.tray_icon_hidden": "Filee läuft weiter. Öffne es erneut über das Startmenü oder deinen App-Starter, um das Fenster zu öffnen.",
   "general.dock_failed": "Das Dock-Symbol von Filee konnte nicht geändert werden.",
   "general.context_menu": "„Mit Filee konvertieren“ im Explorer-Kontextmenü anzeigen",
   "general.context_menu_label": "Mit Filee konvertieren",

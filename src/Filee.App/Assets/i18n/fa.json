@@ -644,6 +644,8 @@
   "general.show_in_dock": "نمایش Filee در Dock",
   "general.show_menu_bar_icon": "نمایش Filee در نوار منو",
   "general.colored_menu_bar_icon": "نمایش نماد نوار منو به‌صورت رنگی",
+  "general.show_tray_icon": "نمایش Filee در سینی سیستم",
+  "general.tray_icon_hidden": "Filee همچنان در حال اجرا می‌ماند. برای دسترسی به پنجرهٔ آن، دوباره از منوی Start یا اجرای برنامه‌ها بازش کنید.",
   "general.dock_failed": "امکان تغییر آیکون Dock برنامه Filee نبود.",
   "general.context_menu": "نمایش «تبدیل با Filee» در منوی راست‌کلیک فایل اکسپلورر",
   "general.context_menu_label": "تبدیل با Filee",

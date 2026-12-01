@@ -644,6 +644,8 @@
   "general.show_in_dock": "Filee-г Dock дээр харуулах",
   "general.show_menu_bar_icon": "Filee-г цэсний мөрөнд харуулах",
   "general.colored_menu_bar_icon": "Цэсний мөрийн дүрсийг өнгөтөөр харуулах",
+  "general.show_tray_icon": "Filee-г системийн тавиурт харуулах",
+  "general.tray_icon_hidden": "Filee ажилласан хэвээр байна. Цонхыг нь нээхийн тулд Start цэс эсвэл апп эхлүүлэгчээс дахин нээнэ үү.",
   "general.dock_failed": "Filee-ийн Dock дүрсийг өөрчилж чадсангүй.",
   "general.context_menu": "Explorer-ийн хулганы баруун товчны цэсэнд “Filee-ээр хөрвүүлэх”-ийг харуулах",
   "general.context_menu_label": "Filee-ээр хөрвүүлэх",
