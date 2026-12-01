@@ -154,6 +154,7 @@
   "error.engine_file_mismatch": "這個檔案不是 Filee 為此引擎下載的檔案：它已損毀，或是其他版本",
   "error.needs_shaping": "這種文字需要 LibreOffice 才能正確轉換，請在「設定 → 轉換引擎」中安裝",
   "error.runtime_missing": "此引擎所需的 Microsoft Visual C++ 執行階段程式庫檔案缺失或版本過舊。請更新或重新安裝 Filee，或安裝 Microsoft Visual C++ 可轉散發套件 (x64)",
+  "error.blocked_by_windows": "Windows 封鎖了此引擎所需的一個檔案（Smart App Control 或其他安全性原則）。在 Windows 封鎖期間，Filee 無法使用此引擎",
   "error.conversion_failed": "轉換引擎出錯",
   "error.pdf_no_tables": "此 PDF 沒有以線條繪製的表格，因此沒有可放入試算表的內容。掃描的 PDF 完全沒有文字。",
   "error.document_no_tables": "此檔案沒有表格，因此沒有可放入試算表的內容。以 Tab 鍵或空格對齊的欄不會被視為表格。",
@@ -244,6 +245,7 @@
 
   "engine.reason.not_installed": "未安裝",
   "engine.reason.error": "檢查時出錯",
+  "engine.reason.blocked_by_windows": "已遭 Windows 封鎖（Smart App Control 或其他安全性原則）",
   "engine.reason.unsupported_platform": "此平台不可用",
   "engine.reason.needs_package": "需要 {0}，請在「設定 → 轉換引擎」中安裝",
   "engine.reason.needs_perl": "需要 Perl，但這台電腦上沒有",

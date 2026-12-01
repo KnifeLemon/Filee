@@ -154,6 +154,7 @@
   "error.engine_file_mismatch": "Este ficheiro não é o que o Filee descarrega para este motor: está danificado ou é outra versão",
   "error.needs_shaping": "Este sistema de escrita precisa do LibreOffice para ser convertido corretamente. Instala-o em Definições → Motores",
   "error.runtime_missing": "Um componente de execução do Microsoft Visual C++ necessário a este motor está em falta ou desatualizado. Atualiza ou reinstala o Filee, ou instala o Microsoft Visual C++ Redistributable (x64)",
+  "error.blocked_by_windows": "O Windows bloqueou um ficheiro de que este motor precisa (Smart App Control ou outra política de segurança). O Filee não pode usar este motor enquanto o Windows o bloquear",
   "error.conversion_failed": "O motor comunicou um erro",
   "error.pdf_no_tables": "Este PDF não tem tabelas delimitadas por linhas para converter em folhas de cálculo. Um PDF digitalizado não contém texto.",
   "error.document_no_tables": "Este ficheiro não tem tabelas para converter em folhas de cálculo. As colunas alinhadas com tabulações ou espaços não são lidas como tabela.",
@@ -244,6 +245,7 @@
 
   "engine.reason.not_installed": "Não instalado",
   "engine.reason.error": "Erro na verificação",
+  "engine.reason.blocked_by_windows": "Bloqueado pelo Windows (Smart App Control ou outra política de segurança)",
   "engine.reason.unsupported_platform": "Indisponível nesta plataforma",
   "engine.reason.needs_package": "Precisa de {0}. Instala-o em Definições → Motores",
   "engine.reason.needs_perl": "Precisa do Perl, que não está neste computador",

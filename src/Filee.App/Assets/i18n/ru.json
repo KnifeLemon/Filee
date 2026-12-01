@@ -154,6 +154,7 @@
   "error.engine_file_mismatch": "Это не тот файл, который Filee скачивает для этого движка: он повреждён или другой версии",
   "error.needs_shaping": "Чтобы правильно сконвертировать текст в этой системе письма, нужен LibreOffice. Установите его в разделе «Настройки → Движки»",
   "error.runtime_missing": "Не хватает файла среды выполнения Microsoft Visual C++, нужного этому движку, или он устарел. Обновите или переустановите Filee либо установите Microsoft Visual C++ Redistributable (x64)",
+  "error.blocked_by_windows": "Windows заблокировал файл, нужный этому движку (Smart App Control или другая политика безопасности). Пока Windows его блокирует, Filee не может использовать этот движок",
   "error.conversion_failed": "Движок сообщил об ошибке",
   "error.pdf_no_tables": "В этом PDF нет таблиц, нарисованных линиями, поэтому в таблицу Excel нечего поместить. В отсканированном PDF вообще нет текста.",
   "error.document_no_tables": "В этом файле нет таблиц, поэтому в таблицу Excel нечего поместить. Столбцы, выровненные табуляцией или пробелами, таблицей не считаются.",
@@ -244,6 +245,7 @@
 
   "engine.reason.not_installed": "Не установлен",
   "engine.reason.error": "Ошибка при проверке",
+  "engine.reason.blocked_by_windows": "Заблокирован Windows (Smart App Control или другая политика безопасности)",
   "engine.reason.unsupported_platform": "Недоступен на этой платформе",
   "engine.reason.needs_package": "Нужен {0}. Установите его в разделе «Настройки → Движки»",
   "engine.reason.needs_perl": "Нужен Perl, которого нет на этом компьютере",

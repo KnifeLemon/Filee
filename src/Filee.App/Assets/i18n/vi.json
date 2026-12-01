@@ -154,6 +154,7 @@
   "error.engine_file_mismatch": "Tệp này không phải tệp Filee tải xuống cho bộ xử lý này: tệp bị hỏng hoặc là phiên bản khác",
   "error.needs_shaping": "Hệ chữ viết này cần LibreOffice để chuyển đổi đúng. Hãy cài LibreOffice trong Cài đặt → Bộ xử lý",
   "error.runtime_missing": "Một tệp thời gian chạy Microsoft Visual C++ mà bộ xử lý này cần bị thiếu hoặc đã cũ. Hãy cập nhật hoặc cài lại Filee, hoặc cài Microsoft Visual C++ Redistributable (x64)",
+  "error.blocked_by_windows": "Windows đã chặn một tệp mà bộ xử lý này cần (Smart App Control hoặc một chính sách bảo mật khác). Filee không thể dùng bộ xử lý này khi Windows còn chặn tệp đó",
   "error.conversion_failed": "Bộ xử lý báo lỗi",
   "error.pdf_no_tables": "PDF này không có bảng kẻ bằng đường kẻ nên không có gì để đưa vào bảng tính. PDF quét thì hoàn toàn không có văn bản.",
   "error.document_no_tables": "Tệp này không có bảng nên không có gì để đưa vào bảng tính. Các cột căn bằng tab hoặc dấu cách không được đọc là bảng.",
@@ -244,6 +245,7 @@
 
   "engine.reason.not_installed": "Chưa cài đặt",
   "engine.reason.error": "Lỗi khi kiểm tra",
+  "engine.reason.blocked_by_windows": "Bị Windows chặn (Smart App Control hoặc một chính sách bảo mật khác)",
   "engine.reason.unsupported_platform": "Không có trên nền tảng này",
   "engine.reason.needs_package": "Cần {0}. Hãy cài trong Cài đặt → Bộ xử lý",
   "engine.reason.needs_perl": "Cần Perl, nhưng máy tính này không có",

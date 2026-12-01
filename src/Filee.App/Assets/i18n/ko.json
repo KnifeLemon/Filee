@@ -154,6 +154,7 @@
   "error.engine_file_mismatch": "이 파일은 Filee가 이 엔진으로 내려받는 파일이 아니에요. 손상됐거나 다른 버전이에요",
   "error.needs_shaping": "이 문자는 LibreOffice가 있어야 제대로 변환돼요. 설정 → 변환 엔진에서 설치해 주세요",
   "error.runtime_missing": "이 엔진에 필요한 Microsoft Visual C++ 런타임 파일이 없거나 오래됐어요. Filee를 업데이트하거나 다시 설치하거나, Microsoft Visual C++ 재배포 가능 패키지(x64)를 설치해 주세요",
+  "error.blocked_by_windows": "Windows가 이 엔진에 필요한 파일을 차단했어요(Smart App Control 또는 다른 보안 정책). Windows가 차단하는 동안에는 Filee에서 이 엔진을 쓸 수 없어요",
   "error.conversion_failed": "엔진에서 오류가 발생했어요",
   "error.pdf_no_tables": "이 PDF에는 선으로 그린 표가 없어서 스프레드시트에 넣을 내용이 없어요. 스캔한 PDF에는 텍스트가 아예 없어요.",
   "error.document_no_tables": "이 파일에는 표가 없어서 스프레드시트에 넣을 내용이 없어요. 탭이나 공백으로 맞춘 열은 표로 읽지 않아요.",
@@ -244,6 +245,7 @@
 
   "engine.reason.not_installed": "설치되지 않음",
   "engine.reason.error": "확인 중 오류",
+  "engine.reason.blocked_by_windows": "Windows가 차단함(Smart App Control 또는 다른 보안 정책)",
   "engine.reason.unsupported_platform": "이 플랫폼에서는 사용할 수 없음",
   "engine.reason.needs_package": "{0} 필요 (설정 → 변환 엔진에서 설치)",
   "engine.reason.needs_perl": "Perl이 필요한데 이 컴퓨터에 없어요",
