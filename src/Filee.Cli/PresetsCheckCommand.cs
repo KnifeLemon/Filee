@@ -16,10 +16,7 @@ internal static class PresetsCheckCommand
     {
         var folder = options.Inputs[1];
         if (!Directory.Exists(folder))
-        {
-            errors.WriteLine($"filee: not a folder: {folder}");
-            return Cli.UsageError;
-        }
+            return Cli.Fail(options, output, errors, Cli.ErrorKeys.NotFound, $"not a folder: {folder}");
         var result = SharedPresetFolderCheck.Check(folder, new SkiaImageDecoder());
         if (options.Json)
             WriteJson(result, output);

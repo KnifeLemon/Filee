@@ -25,6 +25,7 @@ public sealed partial class UpscalerEngine
         string toFormat,
         string modelId,
         int scale,
+        int tileSize,
         string workDirectory,
         Preset preset,
         IProgress<double>? progress = null,
@@ -36,6 +37,7 @@ public sealed partial class UpscalerEngine
             toFormat,
             modelId,
             scale,
+            tileSize,
             workDirectory,
             preset,
             progress,
@@ -48,6 +50,7 @@ public sealed partial class UpscalerEngine
         string toFormat,
         string modelId,
         int scale,
+        int tileSize,
         string workDirectory,
         Preset preset,
         IProgress<double>? progress = null,
@@ -89,17 +92,7 @@ public sealed partial class UpscalerEngine
                 {
                     var (exif, icc) = PrepareFrame(frame, tempInput);
 
-                    var scaleValue = Math.Clamp(scale, 2, 4);
-                    var arguments = new List<string>
-                    {
-                        "-i", tempInput,
-                        "-o", tempOutput,
-                        "-m", modelFolder,
-                        "-n", model.Id,
-                        "-s", scaleValue.ToString(CultureInfo.InvariantCulture),
-                        "-f", "png",
-                        "-v"
-                    };
+                    var arguments = Arguments(tempInput, tempOutput, modelFolder, model.Id, scale, tileSize);
 
                     void ParseProgress(string line)
                     {
@@ -158,6 +151,38 @@ public sealed partial class UpscalerEngine
             foreach (var f in upscaledFrames)
                 f.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Builds the argument list for <c>upscayl-bin</c>. Passes <c>-t</c> only when <paramref name="tileSize"/> resolves
+    /// to a supported positive tile size, leaving the command line unchanged for automatic sizing (<c>0</c>).
+    /// </summary>
+    internal static List<string> Arguments(
+        string inputPath,
+        string outputPath,
+        string modelFolder,
+        string modelId,
+        int scale,
+        int tileSize = 0)
+    {
+        var scaleValue = Math.Clamp(scale, 2, 4);
+        var arguments = new List<string>
+        {
+            "-i", inputPath,
+            "-o", outputPath,
+            "-m", modelFolder,
+            "-n", modelId,
+            "-s", scaleValue.ToString(CultureInfo.InvariantCulture),
+            "-f", "png",
+        };
+        var effectiveTile = UpscaleOptions.EffectiveTileSize(tileSize);
+        if (effectiveTile > 0)
+        {
+            arguments.Add("-t");
+            arguments.Add(effectiveTile.ToString(CultureInfo.InvariantCulture));
+        }
+        arguments.Add("-v");
+        return arguments;
     }
 
     /// <summary>
