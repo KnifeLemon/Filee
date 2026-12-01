@@ -86,6 +86,8 @@ ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
+ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 PNG로 미리 볼 수 있어요
+en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -379,6 +381,12 @@ en: The update notice has Later (reminds you in 3 days) and Skip this version, a
   another option instead of its value, such as `-o --json`, now says it needs a value instead of saving into a folder
   named `--json`. Everything after `--` is a file to convert, even if it starts with `-`. The examples in
   `filee help` use Windows paths on Windows and `~/` paths on macOS and Linux.
+
+- **Colour previews of elevation and index rasters** (#155). Drop a single-band GeoTIFF (including 8-bit classified or
+  index rasters) or an SRTM `.hgt` elevation tile onto **Elevation colours** or **Value colours** to get a colour-mapped
+  PNG stretched across its valid data range, with `GDAL_NODATA`, NaN and SRTM void cells left transparent. Both presets
+  belong to the Maps field (off by default in Settings → Fields), and any PNG preset can pick the colour ramp in its
+  editor while Maps is on.
 
 ## 2.5.0
 
