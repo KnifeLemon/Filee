@@ -137,6 +137,9 @@ To undo it, remove the entries in Windows Security → App & browser control →
   - PDF pages and compression
   - video and audio
   - output folder and file names
+- The built-in **GIF** preset for video targets 12 fps and caps the width at 480 px while keeping the aspect ratio.
+  The preset editor lets you change *Playback speed*. Frame rate and resolution are set automatically.
+  See [FFmpeg encoding settings](docs/ENGINES.md#ffmpeg).
 - **A preset gallery**: *Settings → Presets → Preset gallery* installs presets other people shared on [filee.sh/presets](https://filee.sh/presets), next to yours.
   *Export for the gallery…* shares your own.
 - **Two sides to every donut**: press <kbd>Tab</kbd> or turn the mouse wheel while it is open to flip it over to less common formats and tools.
