@@ -30,7 +30,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
 | **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
-| 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX → each of them; → PNG, JPG, … (an isometric preview) |
+| 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities) and OpenStreetMap XML (`.osm`), both read only, → each of them and CSV; projected Shapefiles (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
 | rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF, **HWP → HWPX, HWPX → HWP** |
@@ -1505,18 +1505,18 @@ to draw). G-code is a read-only CAD format (fields: 3D models and CAD).
 
 ## 3D models
 
-`Filee.Engines/Models3D` converts GLB, glTF, STL, OBJ, 3MF and PLY into each other, FBX and Source engine models (MDL)
-into any of them, and studiomdl data (SMD) to and from them, in managed code: every reader
+`Filee.Engines/Models3D` converts GLB, glTF, STL, OBJ, 3MF and PLY into each other, FBX, 3DS and Source engine models
+(MDL) into any of them, and studiomdl data (SMD) to and from them, in managed code: every reader
 fills one in-memory model (`Model3D`: parts with positions, normals, UVs, vertex colours and triangles; materials
 with a base colour and a base colour texture) and every writer takes it, so each pair is one step. glTF and GLB are
-read and written with [SharpGLTF](https://github.com/vpenades/SharpGLTF) (MIT); STL, OBJ/MTL, PLY, 3MF and the FBX
-reader are Filee's own code. No native library (Assimp, the FBX SDK) and no download.
+read and written with [SharpGLTF](https://github.com/vpenades/SharpGLTF) (MIT); STL, OBJ/MTL, PLY, 3MF and the FBX and
+3DS readers are Filee's own code. No native library (Assimp, the FBX SDK) and no download.
 
-- **Units**: STL, OBJ and PLY have none; they are read and written as **millimetres**, as slicers and CAD programs
-  treat them. 3MF has a `unit` attribute (micron to metre) and is written in millimetres. glTF is metres. So a 20 mm
-  STL cube is 0.02 m in GLB and 20 mm again in STL. FBX has `UnitScaleFactor` (centimetres per unit, 1 when
-  missing). There is no preset option for another unit.
-- **Axes** follow Blender's defaults: STL, 3MF and PLY are Z up, OBJ and glTF Y up, so a part standing on a printer's
+- **Units**: STL, OBJ, PLY and 3DS have none; they are read and written as **millimetres**, as slicers and CAD programs
+  treat them (3DS's `0x0100` master scale has no unit tag and is skipped). 3MF has a `unit` attribute (micron to metre)
+  and is written in millimetres. glTF is metres. So a 20 mm STL cube is 0.02 m in GLB and 20 mm again in STL. FBX has
+  `UnitScaleFactor` (centimetres per unit, 1 when missing). There is no preset option for another unit.
+- **Axes** follow Blender's defaults: STL, 3MF, PLY and 3DS are Z up, OBJ and glTF Y up, so a part standing on a printer's
   bed stands upright in a glTF viewer and comes back on its base. FBX says which axis is up (`UpAxis`, `CoordAxis`
   and their signs in GlobalSettings; the front axis follows, as FBX is right-handed), so 3ds Max's Z-up files stand
   up too.
@@ -1540,6 +1540,7 @@ What each format keeps:
 | OBJ + MTL | `o` / `g` / `usemtl` as parts, `v` (+ r g b), `vt`, `vn`, faces of any size; `mtllib` with `Kd`, `d` / `Tr`, `map_Kd` (options skipped) next to the file | **the `.mtl` and the textures are written next to the `.obj`** (`name.obj`, `name.mtl`, `name_texture.png`, named like the output); vertex colours as `v x y z r g b` |
 | 3MF | objects, components (also in other model parts, as Bambu Studio writes them), build transforms, base materials, colour groups (materials extension); `support` / `other` objects skipped | one object per part, base materials from material colours, a colour group from vertex colours |
 | FBX (read only) | binary 6.x–7.x (64-bit records from 7.5, zlib-compressed arrays) and ASCII; mesh geometry with polygons of any size, the first normal, UV, colour and material layer (by polygon vertex, control point or polygon, or all the same; direct or indexed); the model hierarchy from the connections with translation, rotation (every Euler order, pre- / post-rotation, pivots and offsets), scaling and geometric transforms; property templates from Definitions; material `DiffuseColor` and `Opacity`; the diffuse texture embedded (Video `Content`) or named next to the file; animation, skins, blend shapes, NURBS, cameras and lights skipped (the rest pose is read) | — (not written) |
+| 3DS (read only) | named objects (`0x4000`) and their triangle meshes (`0x4100`: vertices, faces, per-face material groups, texture coordinates and smoothing groups used to split hard-edge normals); materials (`0xAFFF`: name, linear diffuse colour, transparency, two-sided flag and diffuse texture file next to the model, matched case-insensitively without leaving the model's folder); Z up turned to Y up, unitless millimetres; keyframer data (`0xB000`), local matrices (`0x4160`), master scale (`0x0100`), cameras, lights and unknown chunks skipped; non-3DS files (such as Nintendo 3DS ROMs) and damaged chunks refused | — (not written) |
 | SMD (studiomdl data) | the triangles of a reference SMD, one part per material (bones and weights not kept) | from an MDL: its bones, bind pose and weights (see below); from the others: a static prop with one root bone |
 | MDL (Source engine, read only) | versions 44–49 with the `.vvd` and `.dx90.vtx` (else `.vtx`, `.dx80.vtx`, `.sw.vtx`) beside it (see below) | — (needs Valve's studiomdl) |
 | PLY | ASCII, binary little / big endian; vertex position, normal, UV (`s`/`t`, `u`/`v`, `texture_u`/`texture_v`), colours of any type; face lists with per-corner `texcoord` and face colours; `comment TextureFile`; other elements skipped | binary little endian, one mesh; material colours become vertex colours |
@@ -1552,7 +1553,7 @@ lights, metallic / roughness / normal / emissive maps, and lines and points. Dra
 a clear message, as do damaged files ("cut short", an index that does not exist, no triangles).
 
 **Files a model refers to** (OBJ's `.mtl` and textures, glTF's separate buffers and pictures, PLY's `TextureFile`,
-FBX's texture names) are read only from the model's folder or a folder below it. A path that climbs out (`../`) or
+FBX's and 3DS's texture names) are read only from the model's folder or a folder below it. A path that climbs out (`../`) or
 points anywhere else is looked up by its name in the model's folder instead, so a downloaded model cannot pull a
 picture from elsewhere on the disk into its output.
 
@@ -1639,7 +1640,11 @@ colours and materials where both formats keep them; hand-written STL, OBJ, PLY, 
 details, and a generated 1,000,000-triangle STL the speed. `FbxTests.cs` writes FBX files in code (`FbxBuilder`:
 binary 7.4 and 7.5, plain and compressed arrays, ASCII): a cube under a moved parent, turned and scaled, with a
 templated material and an embedded or neighbouring texture, Z-up files in metres, rotation orders, concave polygons and
-materials by polygon, and every cut or flipped byte of a file, which must read or fail with a clear message. The relief
+materials by polygon, and every cut or flipped byte of a file, which must read or fail with a clear message.
+`ThreeDsTests.cs` builds `.3ds` chunk files in code to test multi-material cubes, transparency, UVs and case-insensitive
+neighbouring textures (refusing `..`, rooted and UNC paths), smoothing-group normal splits, Z-up to Y-up conversion,
+multiple objects, skipped unknown chunks, preview rendering, and refusal of truncated files, bad indices and Nintendo 3DS
+ROM headers. The relief
 tests draw pictures in code and check that the mesh is closed, the sizes and heights above, transparency, the 200-point
 grid and every output format.
 
