@@ -232,7 +232,7 @@ public sealed class AppSettings
     [JsonConverter(typeof(IconPreferenceJsonConverter))]
     public bool ShowInDock { get; set; } = true;
 
-    /// <summary>Whether the macOS menu bar shows Filee's status icon.</summary>
+    /// <summary>Whether the macOS menu bar or the Windows/Linux system tray shows Filee's icon.</summary>
     [JsonConverter(typeof(IconPreferenceJsonConverter))]
     public bool ShowMenuBarIcon { get; set; } = true;
 
