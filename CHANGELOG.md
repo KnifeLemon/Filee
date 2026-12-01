@@ -92,6 +92,8 @@ ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 P
 en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
 ko: 이미지 고화질 확대 결과를 JPEG XL(.jxl)로 저장할 수 있어요
 en: Upscale can save its results as JPEG XL (.jxl)
+ko: 터키어 등 특수 문자가 든 HTML을 PDF로 바꿀 때 넓은 표가 잘리거나 숨겨진 글자가 찍히지 않아요
+en: HTML with Turkish and similar text converts to PDF without cut-off tables or hidden text showing
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -109,6 +111,12 @@ en: Upscale can save its results as JPEG XL (.jxl)
 
 - **Upscale saves JPEG XL** (#1956). **JPEG XL (.jxl)** is in the Upscale window's *Format* list, after AVIF, with
   transparency kept. *Same format as the source* now keeps `.jxl` pictures as JPEG XL instead of writing PNG.
+
+- **HTML pages to PDF with Turkish and similar text** (#1957). When LibreOffice was installed, an HTML page whose text
+  Filee's own PDF engine can't draw (Turkish, Arabic, Indic scripts, …) went through LibreOffice's HTML import: it
+  ignored most of the page's stylesheet, printed text the page hides, and cut wide tables off at the page edge, so an
+  e-invoice lost its amounts column. Such a page now goes through Filee's HTML reader to a DOCX, with tables fitted
+  to the page, and LibreOffice makes the PDF from that. Merging several of them into one PDF gets the same pages.
 
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no

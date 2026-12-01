@@ -224,7 +224,7 @@ public sealed class PresetGalleryFolderTests : IDisposable
         ["languages"] = new JsonArray("en"),
         ["kinds"] = new JsonArray("convert"),
         ["formats"] = new JsonObject { ["from"] = new JsonArray(), ["to"] = new JsonArray("jpg") },
-        ["minVersion"] = "2.5.0",
+        ["minVersion"] = "2.6.0",
         ["created"] = "2026-11-15T00:00:00Z",
         ["updated"] = "2026-11-15T00:00:00Z",
         ["discussion"] = 12,

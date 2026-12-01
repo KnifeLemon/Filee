@@ -124,6 +124,8 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first. In short:
 2. `dotnet format && dotnet test`.
 3. Open a PR and fill in the template. Screenshots for UI changes, please.
 
+Write the PR title and description in English so reviewers and future contributors can follow the change (code comments are in English too). Issues can be in any language: add English too if you can, a machine translation is fine, and we reply in your language.
+
 ## Releasing (maintainers)
 
 Bump `<Version>` in `Directory.Build.props`, merge, then push a tag `vX.Y.Z`. `.github/workflows/release.yml` runs the
