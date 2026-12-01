@@ -90,6 +90,8 @@ ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 �
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
 ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 PNG로 미리 볼 수 있어요
 en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
+ko: 이미지 고화질 확대 결과를 JPEG XL(.jxl)로 저장할 수 있어요
+en: Upscale can save its results as JPEG XL (.jxl)
 ko: 터키어 등 특수 문자가 든 HTML을 PDF로 바꿀 때 넓은 표가 잘리거나 숨겨진 글자가 찍히지 않아요
 en: HTML with Turkish and similar text converts to PDF without cut-off tables or hidden text showing
 ko: Windows 포터블 버전도 설정 → 정보의 업데이트 버튼으로 스스로 업데이트해요
@@ -120,6 +122,9 @@ en: Upscale lets you pick a tile size (Automatic or 32–512 px) so large pictur
   version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. Required
   updates (security or wrong results) have no Skip. The first-run window now says up front that Filee lets you know
   when a new version is out, with a switch to turn that off (also in **Settings → About**).
+
+- **Upscale saves JPEG XL** (#1956). **JPEG XL (.jxl)** is in the Upscale window's *Format* list, after AVIF, with
+  transparency kept. *Same format as the source* now keeps `.jxl` pictures as JPEG XL instead of writing PNG.
 
 - **HTML pages to PDF with Turkish and similar text** (#1957). When LibreOffice was installed, an HTML page whose text
   Filee's own PDF engine can't draw (Turkish, Arabic, Indic scripts, …) went through LibreOffice's HTML import: it
