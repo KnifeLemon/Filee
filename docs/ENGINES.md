@@ -2686,7 +2686,8 @@ Filee upscales and restores images locally using an offline AI super-resolution 
   - Fast & lightweight models (integrated and entry-level GPUs): `4xLSDIRCompactC3`, `RealESRGAN_General_x4_v3`, `RealESRGAN_General_WDN_x4_v3`.
   - Detailed & high-fidelity models (recommended for dedicated GPUs): `4x_NMKD-Siax_200k`, `4x_NMKD-Superscale-SP_178000_G`, `4xLSDIR`, `4xLSDIRplusC`, `4xNomos8kSC`, `4xHFA2k`.
 - **Where it lives**:
-  - **Palette**: The **Upscale** preset opens the interactive Upscale dialog to select models, scale factors (2× to 4×), preview output resolution, and upscale directly.
-  - **Settings → Presets**: The "Upscale Image" tool preset can be configured with preferred default models and scale factors.
+  - **Palette**: The **Upscale** preset opens the interactive Upscale dialog to select models, scale factors (2× to 4×), tile size, preview output resolution, and upscale directly.
+  - **Settings → Presets**: The "Upscale Image" tool preset can be configured with preferred default models, scale factors, and tile sizes.
   - **Settings → Engines**: "Upscayl (AI image upscaler)" engine package provides the local `upscayl-bin` binary, with models downloaded on demand with live progress and uninstall support in the Upscale dialog.
+- **Tile size**: Leaving tile size on **Automatic** lets `upscayl-bin` pick on its own (no `-t` flag); choosing a smaller tile size (512 down to 32 px) passes `-t` so large images use less GPU memory at the cost of speed.
 - **Supported formats**: PNG, JPG, WEBP, ICO, AVIF, BMP, and TIFF.

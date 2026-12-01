@@ -327,7 +327,8 @@ internal static class SharedPresetRules
         ("upscale", Obj(
             ("enabled", Flag),
             ("model", new StringRule(80, SharedText.ModelId) { Nullable = true }),
-            ("scale", new IntRule(1, 8)))),
+            ("scale", new IntRule(1, 8)),
+            ("tileSize", new IntRule(0, 512, [.. UpscaleOptions.TileSizes.Select(n => (long)n)])))),
         ("metadata", Obj(
             ("set", new MapRule(200, SharedText.MetadataField, MetadataValue)),
             ("remove", new ListRule(new StringRule(100, SharedText.MetadataField), 500)),

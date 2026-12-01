@@ -326,6 +326,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _targetLanguage = TranslationLanguageChoices.FirstOrDefault(l => string.Equals(l.Value, _edit.Translate.TargetLanguage, StringComparison.OrdinalIgnoreCase))
             ?? TranslationLanguageChoices[0];
         _upscaleScale = _edit.Upscale.Scale > 0 ? _edit.Upscale.Scale : 4;
+        UpscaleTileSizes = UpscaleOptions.TileSizes
+            .Select(size => new Choice<int>(size, size == 0 ? loc["upscale.tile_auto"] : $"{size} px"))
+            .ToList();
+        var effectiveTile = UpscaleOptions.EffectiveTileSize(_edit.Upscale.TileSize);
+        _upscaleTileSize = UpscaleTileSizes.First(t => t.Value == effectiveTile);
         _selectedUpscaleModel = UpscaleModels.FirstOrDefault(m => string.Equals(m.Id, _edit.Upscale.Model, StringComparison.OrdinalIgnoreCase))
             ?? UpscaleModels.FirstOrDefault();
         _isoFileSystem = IsoFileSystems.First(v => v.Value == _edit.Archive.IsoFileSystem);
@@ -494,8 +499,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     public bool ShowUpscale => _original.IsUpscaleTool || _edit.Upscale.Enabled;
     public IReadOnlyList<UpscaleModel> UpscaleModels { get; } = Filee.Engines.Upscale.UpscaleModels.All;
+    public IReadOnlyList<Choice<int>> UpscaleTileSizes { get; }
     [ObservableProperty] private UpscaleModel? _selectedUpscaleModel;
     [ObservableProperty] private int _upscaleScale = 4;
+    [ObservableProperty] private Choice<int> _upscaleTileSize = null!;
 
 
     /// <summary>What "Recognize text" needs: Tesseract, or on a Mac Apple Vision (Tesseract only for other languages).</summary>
@@ -1181,6 +1188,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         Choices.Restore(oldValue, newValue, v => CompressionLevel = v);
     partial void OnAnimationSpeedChanged(Choice<double>? oldValue, Choice<double> newValue) =>
         Choices.Restore(oldValue, newValue, v => AnimationSpeed = v);
+    partial void OnUpscaleTileSizeChanged(Choice<int>? oldValue, Choice<int> newValue) =>
+        Choices.Restore(oldValue, newValue, v => UpscaleTileSize = v);
 
     private string TargetId => Target.Value;
     private FormatCategory? TargetCategory => FormatRegistry.FindById(TargetId)?.Category;
@@ -1584,6 +1593,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             _original.Upscale.Enabled = true;
             _original.Upscale.Model = SelectedUpscaleModel?.Id;
             _original.Upscale.Scale = UpscaleScale;
+            _original.Upscale.TileSize = UpscaleOptions.EffectiveTileSize(UpscaleTileSize.Value);
         }
 
         var output = _original.Output;
