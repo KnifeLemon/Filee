@@ -51,6 +51,10 @@ internal static class Help
         files included), 1 some failed or were cancelled, 2 wrong arguments or a missing input, 3 nothing to
         convert.
 
+        With --json, an error goes to stdout as one JSON document with "error" (the message) and "errorKey":
+        cli.usage, cli.not_found (with "paths", the inputs that don't exist), cli.no_files, cli.unknown_format,
+        cli.unknown_preset, cli.unknown_engine or cli.watch_failed. The exit code is the same as without --json.
+
         """;
 
     private static string ExampleFolder(string name) => OperatingSystem.IsWindows() ? $@"D:\{name}" : $"~/{name}";
@@ -166,7 +170,7 @@ internal static class Help
 
         With --json, stdout gets nothing but events: {"event":"started",…} with the folder, preset, target and output
         folder, {"event":"file",…} as each file is done (the fields of 'filee convert --json'), and
-        {"event":"stopped"} on Ctrl+C.
+        {"event":"stopped"} on Ctrl+C. An error is {"event":"error","error":…,"errorKey":…} instead, as in 'filee help'.
 
         """);
 }
