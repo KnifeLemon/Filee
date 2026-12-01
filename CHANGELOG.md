@@ -90,6 +90,8 @@ ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 �
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
 ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 PNG로 미리 볼 수 있어요
 en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
+ko: 터키어 등 특수 문자가 든 HTML을 PDF로 바꿀 때 넓은 표가 잘리거나 숨겨진 글자가 찍히지 않아요
+en: HTML with Turkish and similar text converts to PDF without cut-off tables or hidden text showing
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -104,6 +106,12 @@ en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previ
   version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. Required
   updates (security or wrong results) have no Skip. The first-run window now says up front that Filee lets you know
   when a new version is out, with a switch to turn that off (also in **Settings → About**).
+
+- **HTML pages to PDF with Turkish and similar text** (#1957). When LibreOffice was installed, an HTML page whose text
+  Filee's own PDF engine can't draw (Turkish, Arabic, Indic scripts, …) went through LibreOffice's HTML import: it
+  ignored most of the page's stylesheet, printed text the page hides, and cut wide tables off at the page edge, so an
+  e-invoice lost its amounts column. Such a page now goes through Filee's HTML reader to a DOCX, with tables fitted
+  to the page, and LibreOffice makes the PDF from that. Merging several of them into one PDF gets the same pages.
 
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no
