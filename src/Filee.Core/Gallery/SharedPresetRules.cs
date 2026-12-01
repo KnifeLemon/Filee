@@ -197,6 +197,7 @@ internal static class SharedPresetRules
             ("joinBackground", new StringRule(16, SharedText.JoinBackground)),
             ("fitsTiff", Enum<FitsTiffMode>()),
             ("fitsDebayer", Flag),
+            ("rasterColours", Enum<RasterColours>()),
             ("icoSizes", new ListRule(new IntRule(16, 256, IcoSizes), IcoSizes.Length)),
             ("hideStyle", Enum<HideStyle>()),
             ("hideStrength", new IntRule(HideTool.MinStrength, HideTool.MaxStrength)),
@@ -301,10 +302,12 @@ internal static class SharedPresetRules
             ("slideSeconds", new NumberRule(0, 600)),
             ("crossfade", Flag),
             ("copyAudioWhenPossible", Flag),
-            ("removeMetadata", Flag))),
+            ("removeMetadata", Flag),
+            ("dvd", new LeftOutRule("the title and tracks of one disc, chosen when it was dropped")))),
         ("archive", Obj(
             ("isoFileSystem", Enum<IsoFileSystem>()),
             ("isoVolumeLabel", new StringRule(30)),
+            ("askIsoVolumeLabel", Flag),
             ("combineIntoOne", Flag),
             ("level", Enum<ArchiveLevel>()))),
         ("trace", Obj(

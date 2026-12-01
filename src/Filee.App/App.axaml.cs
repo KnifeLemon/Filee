@@ -216,8 +216,8 @@ public partial class App : Application
         _ = Task.Run(() => Filee.Core.Web.WebDrop.DeleteStale(Filee.Core.Web.WebDrop.DefaultWorkRoot, TimeSpan.FromDays(1)));
         // Likewise the work folders of conversions that never got to clean up after themselves.
         _ = Task.Run(() => JobQueue.DeleteStaleWorkFolders(JobQueue.DefaultWorkRoot, TimeSpan.FromDays(1)));
-        // Leftover update workspaces from cancelled or failed in-app updates (Linux) or portable updates (Windows).
-        if (OperatingSystem.IsLinux())
+        // Leftover update workspaces from cancelled or failed archive updates (Linux, macOS) or portable updates (Windows).
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
             _ = Task.Run(() => UpdateService.DeleteStaleWorkspaces());
         else if (OperatingSystem.IsWindows())
             _ = Task.Run(() => UpdateService.CleanupPortableUpdateArtifacts(log: log));
@@ -383,7 +383,7 @@ public partial class App : Application
             });
         };
         updates.UpdateFailed += async (_, _) => await AppHost.Get<WindowService>().ShowUpdateFailedAsync();
-        // The last run's update failed after Filee closed (Linux): the installer rolled back and started this copy.
+        // The last run's archive update failed after Filee closed: the installer rolled back and started this copy.
         if (updates.CheckPendingFailure(store.Directory))
             Dispatcher.UIThread.Post(async () => await AppHost.Get<WindowService>().ShowUpdateRolledBackAsync(updates.LastFailureLogPath));
         updates.StartPeriodicChecks(() => store.Settings.CheckForUpdates, TimeSpan.FromSeconds(20));

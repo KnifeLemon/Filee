@@ -371,8 +371,15 @@ so a separate ARM64 one would break their updates.
     `(0, 0)` to `(lon, lat + 1)`, and `GeoKeyDirectoryTag` 34735 for WGS 84 geographic `EPSG:4326` with
     `PixelIsPoint`). Uncompressed, LZW or Deflate follows the preset's TIFF compression.
   - **PNG and every other picture target**: valid elevations stretched linearly from min..max to 8-bit grayscale with
-    voids in black. HGT → TIFF costs a little more than other edges so multi-step routes use the stretched picture.
-- **GeoTIFF** (`Magick/GeoTiff.cs`): 16/32-bit integer and 32/64-bit float GeoTIFF bands are read by Filee and stretched linearly to grayscale (1–2 bands) or RGB (3+ bands) pictures, with `GDAL_NODATA` and NaN cells drawn black; ordinary 8-bit TIFFs stay on ImageMagick.
+    voids in black, or colour-mapped RGBA PNG with voids transparent when `ImageOptions.RasterColours` is set
+    (`Magick/RasterColouring.cs`). HGT → TIFF costs a little more than other edges so multi-step routes use the
+    stretched picture.
+- **GeoTIFF** (`Magick/GeoTiff.cs`, `Magick/RasterColouring.cs`): 16/32-bit integer and 32/64-bit float GeoTIFF bands
+  are read by Filee and stretched linearly to grayscale (1–2 bands) or RGB (3+ bands) pictures, with `GDAL_NODATA` and
+  NaN cells drawn black; ordinary 8-bit TIFFs stay on ImageMagick. With `ImageOptions.RasterColours` (`Terrain` or
+  `Viridis`, built-in **Elevation colours** and **Value colours** presets in the Maps field) and a PNG target,
+  single-band GeoTIFFs (including 8-bit unsigned) and SRTM `.hgt` tiles render onto a 5-stop sRGB colour ramp with
+  no-data / NaN cells transparent (multi-band TIFFs and other formats are refused).
 - **Fujifilm HEIF** (`.hif`) is read as HEIC.
 - **Rotate and flip** happen after the EXIF orientation is applied, in the one step of a route that turns images
   (`IImageTransformer`). There is no lossless JPEG rotation: a turned JPEG is re-encoded, at its own estimated quality
@@ -1783,7 +1790,9 @@ parsed in the tests from the specification, not read back with the engine. `GeoR
 truncated at several lengths and with random bytes changed; `GeoHostileInputTests` keeps each input that once crashed the
 process, took minutes or used gigabytes.
 
-Not here yet: raster data (GeoTIFF, bands), GeoPackage, zipped Shapefiles as input, datum shifts, more projections.
+GeoTIFF rasters can be read into stretched pictures and colour-mapped single-band PNG previews (`Magick/GeoTiff.cs`,
+`Magick/RasterColouring.cs`). Not here yet: GeoTIFF band splitting and stacking, GeoPackage, zipped Shapefiles as
+input, datum shifts, more projections.
 
 ## HWPX reader
 
@@ -2078,6 +2087,10 @@ A dotted folder name keeps its suffix. Names are fitted to the selected filesyst
 when no usable label remains. Each input gets its own label, independently of the output filename.
 The ISO preset's **Volume label** field overrides this default; empty uses the input name. The CLI equivalent is
 `--iso-label "MY_DISC"`, which overrides the preset for that command without changing the saved preset.
+**Ask every time** is off by default. When enabled, the app asks for each input's label before starting the batch,
+prefilled with the custom label or the fitted source name. An empty answer uses the source name. Cancelling any
+label or save-location dialog starts none of the batch. Answers apply only to that conversion; the saved preset
+stays unchanged. Watch folders and the CLI never open this dialog and use the saved label or source name instead.
 Custom labels are validated rather than silently changed. Joliet preserves case, spaces, punctuation and BMP Unicode
 within its 16-character limit, excluding control characters and `*`, `/`, `:`, `;`, `?` and backslashes. Its primary
 ISO 9660 descriptor has a separate uppercase ASCII-compatible label for older readers. UDF accepts up to
@@ -2276,6 +2289,24 @@ password-protected export is encrypted (AES-256, keyed by the password) and refu
 without a recording (`error.nov_no_video`); a damaged index throws `InvalidDataException`, checked against the file's
 size before anything is allocated. The `.exe` export is the client's player with the same streams appended: it stays a
 Windows program (`.exe` is read for its icon) and is never run.
+DVD-Video disc images (`.iso`, refs #1606) go to every video and audio target (never further: no route from a disc to
+pictures or documents, `DirectOnly`), besides unpacking as an archive. FFmpeg's `dvdvideo` demuxer (libdvdnav and
+libdvdread) plays a title as a player does: the video, every audio track and every subtitle track (DVD subtitles are
+pictures, kept by MKV) with their languages, the chapters and the real playing time. Left alone it plays title 1, often
+a warning or a trailer, so `Media/DvdVideoIso.cs` picks the longest title from the disc's IFO files (the title table
+of `VIDEO_TS.IFO`, the program chain of each title in `VTS_nn_0.IFO`), read from the image's ISO 9660 file system
+(every DVD-Video disc has one beside its UDF one). `MediaInput.For` gives it as a `dvdvideo:<title>:<path>` marker that
+`MediaInput.Arguments` turns into `-f dvdvideo -title N -i <path>` wherever FFmpeg and ffprobe run. Other titles of a
+minute or more are left out and the user is told (`notice.dvd_titles_left_out`). Dropped on a video or audio slot in
+the app, a disc first opens "Choose the DVD title" (`AskDvdWindow`, `AskedDvd`): the titles from the IFO files (a
+number typed picks one), the longest chosen, and the title's tracks read by ffprobe, all ticked (subtitles only for
+MKV, the one target that holds DVD subtitles). The choice travels with the preset copy as `MediaOptions.Dvd`: the
+title goes to `-title`, `DvdVideoIso.Keep` drops the unticked tracks from what is mapped. Refused: an image without
+`VIDEO_TS` (`error.iso_no_dvd_video`, it still extracts), a disc whose video packs carry the PES scrambling bits, a
+straight copy of a CSS-protected disc (`error.dvd_scrambled`: Filee doesn't break copy protection, even where the
+FFmpeg build could), and an FFmpeg without the demuxer (`error.dvd_needs_dvdvideo`): gyan.dev's full build (Windows)
+and BtbN's GPL builds (Linux) have it, Homebrew's FFmpeg does not. Directories and IFO files are read with their sizes
+checked against the image and capped at 4 MiB.
 Bink videos (`.bik`, read only, #751), the cutscene format of many games, are read by FFmpeg's `bink` demuxer and
 decoder and go to every video and audio target. FFmpeg has no Bink encoder, so nothing writes `.bik`.
 FLIC animations (`.flc` and `.fli`, read only, #940), from Autodesk Animator and Animator Pro and the cutscenes of DOS
