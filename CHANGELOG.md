@@ -90,6 +90,8 @@ ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 �
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
 ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 PNG로 미리 볼 수 있어요
 en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
+ko: 이미지 고화질 확대 결과를 JPEG XL(.jxl)로 저장할 수 있어요
+en: Upscale can save its results as JPEG XL (.jxl)
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -104,6 +106,9 @@ en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previ
   version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. Required
   updates (security or wrong results) have no Skip. The first-run window now says up front that Filee lets you know
   when a new version is out, with a switch to turn that off (also in **Settings → About**).
+
+- **Upscale saves JPEG XL** (#1956). **JPEG XL (.jxl)** is in the Upscale window's *Format* list, after AVIF, with
+  transparency kept. *Same format as the source* now keeps `.jxl` pictures as JPEG XL instead of writing PNG.
 
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no

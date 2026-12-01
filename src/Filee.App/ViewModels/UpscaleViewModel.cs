@@ -154,6 +154,7 @@ public sealed partial class UpscaleViewModel : ObservableObject, IDisposable
         Targets.Add(new("jpg", "JPEG (.jpg)"));
         Targets.Add(new("webp", "WebP (.webp)"));
         Targets.Add(new("avif", "AVIF (.avif)"));
+        Targets.Add(new("jxl", "JPEG XL (.jxl)"));
         Targets.Add(new("bmp", "BMP (.bmp)"));
         Targets.Add(new("tiff", "TIFF (.tiff)"));
         Targets.Add(new("ico", "ICO (.ico)"));
