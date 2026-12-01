@@ -147,9 +147,9 @@
         },
         "ffmpeg": {
           "version": "9.1",
-          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-28-13-45/ffmpeg-n9.1-6-gb2efecda3d-linux64-gpl-9.1.tar.xz",
-          "sha256": "7D20703621DCE99B9CF62C5594C0DAC6DD7D9D026B82F56FF44182333D633ED0",
-          "size": 64470932,
+          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1.tar.xz",
+          "sha256": "1BAA4AB43583A6C9882E7C7E61ED3BF16F8F09254C9A4265D616C30FE1FDF173",
+          "size": 64532092,
           "kind": "tar.xz"
         },
         "calibre": {
@@ -200,9 +200,9 @@
         },
         "ffmpeg": {
           "version": "9.1",
-          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-28-13-45/ffmpeg-n9.1-6-gb2efecda3d-linuxarm64-gpl-9.1.tar.xz",
-          "sha256": "ABC61917184B0DBEFC50962D36BBE211E60B0F3407C80BD12502C17B1544402E",
-          "size": 54381880,
+          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linuxarm64-gpl-9.1.tar.xz",
+          "sha256": "4D1269102E02FC809D6564C8C914B955E8210C7CDA4A0AE6ABAA8601A6388C0F",
+          "size": 54513760,
           "kind": "tar.xz"
         },
         "calibre": {
