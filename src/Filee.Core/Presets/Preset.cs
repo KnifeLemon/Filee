@@ -1971,9 +1971,23 @@ public sealed class TranslateOptions
 /// <summary>Options for local AI image upscaling (Real-ESRGAN / NCNN).</summary>
 public sealed class UpscaleOptions
 {
+    /// <summary>Tile sizes offered in the UI, in pixels (0 = automatic, let the upscaler pick).</summary>
+    public static readonly IReadOnlyList<int> TileSizes = [0, 512, 256, 128, 64, 32];
+
     public bool Enabled { get; set; }
     public string? Model { get; set; }
     public int Scale { get; set; } = 4;
+
+    /// <summary>
+    /// Tile size in pixels passed to <c>upscayl-bin</c> via <c>-t</c>. <c>0</c> (the default) lets the upscaler pick
+    /// automatically; smaller tiles use less GPU memory at the cost of speed.
+    /// </summary>
+    public int TileSize { get; set; }
+
+    /// <summary>
+    /// Returns <paramref name="tileSize"/> when it is one of <see cref="TileSizes"/>, otherwise <c>0</c> (automatic).
+    /// </summary>
+    public static int EffectiveTileSize(int tileSize) => TileSizes.Contains(tileSize) ? tileSize : 0;
 
     public UpscaleOptions Clone() => (UpscaleOptions)MemberwiseClone();
 }

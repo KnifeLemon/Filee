@@ -333,6 +333,13 @@
             <Slider Minimum="2" Maximum="4" Value="{Binding UpscaleScale}" TickFrequency="1" IsSnapToTickEnabled="True" />
           </StackPanel>
         </Grid>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="label" Text="{DynamicResource upscale.tile_size}" />
+          <ComboBox x:Name="UpscaleTileSizeBox" ItemsSource="{Binding UpscaleTileSizes}" SelectedItem="{Binding UpscaleTileSize}"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{DynamicResource upscale.tile_size}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource upscale.tile_hint}" />
+        </StackPanel>
         <Border Background="{DynamicResource CardBackground}" CornerRadius="6" Padding="10,8"
                 IsVisible="{Binding SelectedUpscaleModel, Converter={x:Static ObjectConverters.IsNotNull}}">
           <StackPanel Spacing="4">
