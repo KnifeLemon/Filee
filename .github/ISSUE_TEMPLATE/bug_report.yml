@@ -3,6 +3,11 @@ description: Something doesn't convert or behaves wrongly
 title: "[Bug]: "
 labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!NOTE]
+        > You can write in any language. If you can, please add English too. A machine translation (DeepL, Google Translate) is fine, so more people can follow along. We'll reply in your language.
   - type: textarea
     id: what-happened
     attributes:

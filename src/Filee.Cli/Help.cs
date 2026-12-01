@@ -15,7 +15,9 @@ internal static class Help
         "convert" => Convert,
         "watch" => Watch,
         "formats" => "Usage: filee formats [<format>] [--json]\n\nLists every format, or what one format converts to.\n" +
-                     "With --json, prints the same as JSON (for scripts and other programs).\n",
+                     "With --json, prints the same as JSON (for scripts and other programs). For one format, \"targets\" are\n" +
+                     "what it converts to now, \"withEngines\" what it converts to once an optional engine is installed, and\n" +
+                     "\"needsEngines\" the engines each of those needs, keyed by target (install them with 'filee engines').\n",
         "presets" => Presets,
         "engines" => Engines,
         _ => General,
@@ -48,6 +50,10 @@ internal static class Help
         Presets and engines are the ones in the Filee app. Exit codes: 0 nothing failed (skipped
         files included), 1 some failed or were cancelled, 2 wrong arguments or a missing input, 3 nothing to
         convert.
+
+        With --json, an error goes to stdout as one JSON document with "error" (the message) and "errorKey":
+        cli.usage, cli.not_found (with "paths", the inputs that don't exist), cli.no_files, cli.unknown_format,
+        cli.unknown_preset, cli.unknown_engine or cli.watch_failed. The exit code is the same as without --json.
 
         """;
 
@@ -164,7 +170,7 @@ internal static class Help
 
         With --json, stdout gets nothing but events: {"event":"started",…} with the folder, preset, target and output
         folder, {"event":"file",…} as each file is done (the fields of 'filee convert --json'), and
-        {"event":"stopped"} on Ctrl+C.
+        {"event":"stopped"} on Ctrl+C. An error is {"event":"error","error":…,"errorKey":…} instead, as in 'filee help'.
 
         """);
 }

@@ -81,6 +81,15 @@
         </Grid>
       </StackPanel>
 
+      <!-- Tile Size -->
+      <StackPanel Spacing="4">
+        <TextBlock Classes="label" Text="{DynamicResource upscale.tile_size}" />
+        <ComboBox x:Name="TileSizeBox" ItemsSource="{Binding TileSizes}" SelectedItem="{Binding TileSize}"
+                  HorizontalAlignment="Stretch" IsEnabled="{Binding !IsProcessing}"
+                  AutomationProperties.Name="{DynamicResource upscale.tile_size}" />
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource upscale.tile_hint}" />
+      </StackPanel>
+
       <!-- Step C: Output Format -->
       <StackPanel Spacing="4">
         <TextBlock Classes="label" Text="{DynamicResource upscale.output_format}" />

@@ -204,6 +204,40 @@ public class UpscalerTests
         Assert.True(preset.Upscale.Enabled);
         Assert.Equal("4xLSDIRCompactC3", preset.Upscale.Model);
         Assert.Equal(4, preset.Upscale.Scale);
+        Assert.Equal(0, preset.Upscale.TileSize);
+
+        var tiled = UpscaleTool.ConversionOf(tool, "png", "4xLSDIRCompactC3", 4, 256);
+        Assert.Equal(256, tiled.Upscale.TileSize);
+
+        var invalidTile = UpscaleTool.ConversionOf(tool, "png", "4xLSDIRCompactC3", 4, 100);
+        Assert.Equal(0, invalidTile.Upscale.TileSize);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    [InlineData(-5)]
+    public void Arguments_omits_tile_flag_for_automatic_or_unsupported_tile_size(int tileSize)
+    {
+        var args = UpscalerEngine.Arguments("in.png", "out.png", "models", "4xLSDIRCompactC3", 4, tileSize);
+
+        Assert.DoesNotContain("-t", args);
+        Assert.Equal(["-i", "in.png", "-o", "out.png", "-m", "models", "-n", "4xLSDIRCompactC3", "-s", "4", "-f", "png", "-v"], args);
+    }
+
+    [Theory]
+    [InlineData(512)]
+    [InlineData(256)]
+    [InlineData(128)]
+    [InlineData(64)]
+    [InlineData(32)]
+    public void Arguments_passes_tile_flag_for_supported_tile_sizes(int tileSize)
+    {
+        var args = UpscalerEngine.Arguments("in.png", "out.png", "models", "4xLSDIRCompactC3", 4, tileSize);
+
+        var index = args.IndexOf("-t");
+        Assert.True(index >= 0);
+        Assert.Equal(tileSize.ToString(System.Globalization.CultureInfo.InvariantCulture), args[index + 1]);
     }
 
     [Fact]
@@ -302,6 +336,7 @@ public class UpscalerTests
                 "png",
                 installed[0].Id,
                 2,
+                tool.Upscale.TileSize,
                 workDir,
                 tool,
                 progress,

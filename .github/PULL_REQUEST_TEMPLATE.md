@@ -4,6 +4,9 @@
 
 ## What does this change?
 
+> [!NOTE]
+> Please write the title and description in English so reviewers and future contributors can follow the change. Code comments are in English too (see CONTRIBUTING.md).
+
 <!-- One or two sentences. Link the issue if there is one: Fixes #123 -->
 
 ## Type of change
