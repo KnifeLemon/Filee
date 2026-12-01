@@ -90,8 +90,6 @@ ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 �
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
 ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 PNG로 미리 볼 수 있어요
 en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
-ko: 주석에 흰색이 생겨서 어두운 사진이나 스크린샷에도 잘 보이게 표시할 수 있어요
-en: Annotate offers white, for marks that stand out on dark pictures and screenshots
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -399,10 +397,6 @@ en: Annotate offers white, for marks that stand out on dark pictures and screens
   PNG stretched across its valid data range, with `GDAL_NODATA`, NaN and SRTM void cells left transparent. Both presets
   belong to the Maps field (off by default in Settings → Fields), and any PNG preset can pick the colour ramp in its
   editor while Maps is on.
-
-- **Annotate offers white** (#1855). A seventh colour after black, for arrows, boxes, numbers and text that stand out
-  on dark pictures and screenshots; a white text gets dark letters, like yellow. The colour circles in the bar have a
-  thin outline in both themes, so the white one stays visible on the light bar.
 
 ## 2.5.0
 
