@@ -54,6 +54,7 @@ internal static class TestServices
 
         var store = AppHost.Get<UserDataStore>();
         store.Settings.Language = language;
+        LocalizationService.EarlyLanguageOverride.Value = language;
         AppHost.Get<LocalizationService>().SetLanguage(language);
         AppHost.Get<ThemeService>().Apply(store.Settings.Theme, language);
     }

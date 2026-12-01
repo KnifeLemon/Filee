@@ -1243,9 +1243,17 @@ internal static class SettingsMigrations
         // v106: "CBR" (a RAR of pictures copied as a comic, #1482) joins the palette after "CBZ", not a donut.
         if (from < 106 && presets.All(p => p.Id != "to-cbr"))
             changed |= AddLikeNewLibrary(presets, "to-cbr");
-        // v107: Adobe Illustrator templates (.ait, #1726) learn the vector donut; custom claims stay put. (Schema 107
-        //       may be renumbered if another change takes it first.)
+        // v107: Colour-mapped PNG previews of single-band rasters (#155) join the palette after the geospatial presets,
+        //       not a donut.
         if (from < 107)
+        {
+            foreach (var id in new[] { "geo-colours-terrain", "geo-colours-viridis" })
+                if (presets.All(p => p.Id != id))
+                    changed |= AddLikeNewLibrary(presets, id);
+        }
+        // v108: Adobe Illustrator templates (.ait, #1726) learn the vector donut; custom claims stay put. (Schema 108
+        //       may be renumbered if another change takes it first.)
+        if (from < 108)
             changed |= LearnExtensions(profiles, out _, ["ait"]);
         return changed;
     }
