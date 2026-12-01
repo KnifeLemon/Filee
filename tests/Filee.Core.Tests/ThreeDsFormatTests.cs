@@ -31,19 +31,19 @@ public class ThreeDsFormatTests
     }
 
     [Fact]
-    public void Version_107_libraries_learn_3ds_without_taking_custom_claims()
+    public void Version_108_libraries_learn_3ds_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         var models = profiles.Single(p => p.Id == "models");
         models.Extensions.Remove("3ds");
-        Assert.True(SettingsMigrations.ApplyToLibrary(107, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(108, presets, profiles));
         Assert.Contains("3ds", models.Extensions);
-        Assert.False(SettingsMigrations.ApplyToLibrary(107, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(108, presets, profiles));
 
         models.Extensions.Remove("3ds");
         profiles.Insert(0, new ToolbarProfile { Id = "my-3ds", Extensions = ["3DS"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(107, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(108, presets, profiles));
         Assert.DoesNotContain("3ds", models.Extensions); // the user's own donut has it
         Assert.Equal("my-3ds", ProfileSelector.Select(profiles, ["chair.3ds"])?.Id);
     }

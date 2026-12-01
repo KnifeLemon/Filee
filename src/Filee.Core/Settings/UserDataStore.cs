@@ -1251,8 +1251,11 @@ internal static class SettingsMigrations
                 if (presets.All(p => p.Id != id))
                     changed |= AddLikeNewLibrary(presets, id);
         }
-        // v108: 3D Studio models (.3ds, #1895) learn the 3D donut; custom claims stay put.
+        // v108: Word backup copies (.wbk, #1840) learn the documents donut; custom claims stay put.
         if (from < 108)
+            changed |= LearnExtensions(profiles, out _, ["wbk"]);
+        // v109: 3D Studio models (.3ds, #1895) learn the 3D donut; custom claims stay put.
+        if (from < 109)
             changed |= LearnExtensions(profiles, out _, ["3ds"]);
         return changed;
     }

@@ -1279,6 +1279,23 @@ signed again is opened again, up to 8 deep. Envelopes over 512 MB are refused.
   envelope (`error.p7m_encrypted`: EnvelopedData, only the recipient's key opens it) and anything that isn't a
   SignedData (`error.p7m_unreadable`).
 
+## Word backup copies (.wbk)
+
+A `.wbk` (#1840) is the backup copy Microsoft Word keeps when "Always create backup copy" is enabled: either an
+ordinary DOCX (a ZIP containing `word/document.xml`) or, when the original was a `.doc`, an OLE compound file
+(`D0 CF 11 E0 A1 B1 1A E1`) holding a Word 97–2003 document. `Office/WordBackupConverter.cs` (engine id `word-backup`)
+implements `IEnvelopeOpener` with edges `wbk → docx` and `wbk → doc`:
+
+- **Format detection**: reads the first 8 bytes. `PK\x03\x04` with `word/document.xml` in the ZIP resolves to `docx`;
+  the OLE signature resolves to `doc`. Anything else (including empty files or non-Word ZIPs) is refused with
+  `error.wbk_not_word`.
+- **The route**: `JobQueue` asks `InnerFormat` before planning and `RoutePlanner.PlanThrough` prepends the copy step
+  (`wbk → docx` or `wbk → doc`, written unchanged via a temp file and move) to the normal `docx` or `doc` route. DOCX
+  backups work out of the box through all built-in and optional DOCX engines; DOC backups convert through LibreOffice
+  (and report the missing `doc` route when LibreOffice is not installed).
+- **Names**: `.wbk` is not in `FormatRegistry.Envelopes`, so `Backup of Report.wbk` becomes `Backup of Report.docx` (or
+  `.pdf`, etc.).
+
 ## Data (JSON, YAML, TOML, XML, CSV, vCard, iCalendar, property lists)
 
 `Data/DataConverter.cs` (engine id `data`) reads every format into one tree (`Data/DataTree.cs`: objects with their
