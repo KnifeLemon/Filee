@@ -33,7 +33,7 @@ public sealed class PresetGalleryCheckTests
         Assert.Equal(["convert"], derived.Kinds);
         Assert.Equal(["jpg"], derived.To);
         Assert.Empty(derived.From);
-        Assert.Equal(SharedBundleCheck.BaselineVersion, derived.MinVersion);
+        Assert.Equal(SharedPresetVersions.Next, derived.MinVersion); // this Filee writes the fields and settings schema it added
         Assert.Equal(64, derived.Sha256.Length);
     }
 
