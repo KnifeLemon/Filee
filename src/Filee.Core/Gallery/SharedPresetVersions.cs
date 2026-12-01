@@ -35,6 +35,8 @@ internal static class SharedPresetVersions
         ["presets[].media.clip.music.loop"] = "2.6.0",
         ["presets[].media.dvd"] = "2.6.0",
         ["presets[].archive.isoVolumeLabel"] = "2.6.0",
+        ["presets[].archive.askIsoVolumeLabel"] = "2.6.0",
+        ["presets[].upscale.tileSize"] = "2.6.0",
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -58,6 +60,7 @@ internal static class SharedPresetVersions
         ["cue"] = "2.6.0",
         ["mdl"] = "2.6.0",
         ["smd"] = "2.6.0",
+        ["wbk"] = "2.6.0",
         ["3ds"] = "2.6.0",
     };
 
