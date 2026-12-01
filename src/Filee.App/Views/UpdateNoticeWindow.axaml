@@ -1,5 +1,9 @@
 <!-- "A new version is out" card in the bottom-right corner (UpdateService.UpdateFound): how much it matters and what
-     it changes. Required updates show it every start, recommended ones once per version, optional ones never. -->
+     it changes. Required updates show it every start, recommended ones once per version, optional ones never
+     (UpdateNoticeRules). Later, or the X, brings a recommended one back after 3 days and a required one at the next
+     start; Skip this version, not offered on required updates, keeps that version's card away for good. It goes
+     through QuietNotices: during a full-screen game or video, or a presentation, it waits until the user next uses
+     Filee (the main window, the donut, a conversion they started), so it never appears over the game. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Filee.App.Views.UpdateNoticeWindow"
@@ -19,7 +23,7 @@
              VerticalAlignment="Top" Margin="0,2,12,0" />
       <StackPanel Spacing="8">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Classes="icon" Padding="4" VerticalAlignment="Top" Click="OnClose"
+          <Button DockPanel.Dock="Right" Classes="icon" Padding="4" VerticalAlignment="Top" Click="OnLater"
                   AutomationProperties.Name="{DynamicResource common.close}">
             <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Close}" />
           </Button>
@@ -35,15 +39,17 @@
         <StackPanel x:Name="ChangesList" Spacing="3" />
         <TextBlock x:Name="CaptionText" Classes="caption" TextWrapping="Wrap" />
         <ProgressBar x:Name="Progress" Minimum="0" Maximum="100" IsVisible="False" />
-        <StackPanel x:Name="Buttons" Orientation="Horizontal" Spacing="8" Margin="0,2,0,0">
+        <!-- Wraps: three buttons don't fit on one line in every language. Skip is the quiet one. -->
+        <WrapPanel x:Name="Buttons" ItemSpacing="8" LineSpacing="6" Margin="0,2,0,0">
           <Button Classes="accent" Click="OnDownload" Padding="12,5">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Download}" />
               <TextBlock x:Name="DownloadText" />
             </StackPanel>
           </Button>
-          <Button Content="{DynamicResource update.later}" Click="OnClose" Padding="12,5" />
-        </StackPanel>
+          <Button Content="{DynamicResource update.later}" Click="OnLater" Padding="12,5" />
+          <Button x:Name="SkipButton" Classes="ghost" Content="{DynamicResource update.skip}" Click="OnSkip" Padding="8,5" />
+        </WrapPanel>
       </StackPanel>
     </DockPanel>
   </Border>

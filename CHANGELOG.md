@@ -58,6 +58,8 @@ ko: Windows 앱 패키지(MSIX, AppX)의 압축을 풀거나 다른 압축 형�
 en: Windows app packages (MSIX, AppX) extract and convert to other archive formats
 ko: 동영상을 WebP로 바꾸면 정지 사진이 아니라 움직이는 WebP가 돼요
 en: Videos converted to WebP become animated WebPs, not a still picture
+ko: DVD 디스크 이미지(ISO)를 MKV, MP4 같은 동영상으로 바꿀 수 있어요. 타이틀과 음성·자막 트랙을 고를 수 있고 챕터도 남아요
+en: DVD disc images (ISO) convert to MKV, MP4 and other videos: pick the title and the audio and subtitle tracks, chapters included
 ko: 변환 형식의 '오디오와 같은 형식'으로 동영상의 소리를 다시 인코딩하지 않고 그대로 꺼내요
 en: Same format as the audio copies a video's sound track out without encoding it again
 ko: 클립 자르기의 '이 프레임에 주석'으로 지금 보이는 프레임을 주석에서 열어요
@@ -82,7 +84,26 @@ ko: 명령줄에서 --to=jpg처럼 쓸 수 있고, 값 자리에 옵션이 오�
 en: The command line takes --to=jpg and says when an option's value is missing
 ko: HEIC 사진을 PDF로 바꾸거나 PDF 합치기로 묶으면 JPEG로 들어가서 PDF가 훨씬 작아져요
 en: HEIC photos merged or converted into a PDF keep their small size
+ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이트 알림이 뜨지 않고, 다음에 Filee를 쓸 때 보여요
+en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
+ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
+en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
+ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 PNG로 미리 볼 수 있어요
+en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
 -->
+
+- **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
+  on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or
+  video, or a presentation, is in front, the card (and the one for newer engines) now waits until you next use Filee:
+  open its window, open the donut, or finish a conversion you started. It then shows once, and if you quit Filee
+  before that, it shows at the next start. The **new version** button in the sidebar and the tray menu still appears
+  right away. Windows and Linux on X11 can tell; on Wayland and macOS the card shows as before.
+
+  The card also gives clear choices now (#1903). **Later** (or its X) brings a recommended update back after 3 days, also while
+  Filee keeps running in the tray, and a required one at the next start, as before. **Skip this version** keeps that
+  version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. Required
+  updates (security or wrong results) have no Skip. The first-run window now says up front that Filee lets you know
+  when a new version is out, with a switch to turn that off (also in **Settings → About**).
 
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no
@@ -157,6 +178,14 @@ en: HEIC photos merged or converted into a PDF keep their small size
   (`令和8年11月23日`), Minguo years and 上午/下午. Their locale is the system's region format when it is Chinese,
   Japanese or Korean, else the workbook's (from its fonts), else Simplified Chinese. XLSX and XLS files get both,
   in every output (PDF, HWPX, CSV, ...).
+
+- **DVD-Video disc images (`.iso`) convert to video** (#1606). Drop a DVD's ISO on MKV, MP4 or any other video or
+  audio slot: a window lists the disc's titles (length and chapters; type a number to pick one) with the film, the
+  longest, chosen, and the title's audio and subtitle tracks by language, all ticked. Enter converts the film with
+  every track and the chapters; MKV keeps the DVD subtitles, which are pictures, and the window says so for the other
+  targets. The command line converts the longest title with every track and says when other titles are left out.
+  Copy-protected (CSS) discs are refused, as are ISOs without a `VIDEO_TS` folder, which still extract as before. It needs FFmpeg's `dvdvideo` demuxer: Filee's FFmpeg download for
+  Windows and Linux has it, Homebrew's FFmpeg on macOS does not.
 
 - **BIN/CUE disc images to ISO** (#1680). Drop a `.cue` sheet with its `.bin` beside it to copy a single data track
   (`MODE1/2048`, `MODE1/2352`, `MODE2/2352` or `MODE2/2336`) straight into an ISO 9660 image without re-mastering, or
@@ -362,6 +391,12 @@ en: HEIC photos merged or converted into a PDF keep their small size
   another option instead of its value, such as `-o --json`, now says it needs a value instead of saving into a folder
   named `--json`. Everything after `--` is a file to convert, even if it starts with `-`. The examples in
   `filee help` use Windows paths on Windows and `~/` paths on macOS and Linux.
+
+- **Colour previews of elevation and index rasters** (#155). Drop a single-band GeoTIFF (including 8-bit classified or
+  index rasters) or an SRTM `.hgt` elevation tile onto **Elevation colours** or **Value colours** to get a colour-mapped
+  PNG stretched across its valid data range, with `GDAL_NODATA`, NaN and SRTM void cells left transparent. Both presets
+  belong to the Maps field (off by default in Settings → Fields), and any PNG preset can pick the colour ramp in its
+  editor while Maps is on.
 
 ## 2.5.0
 
