@@ -1,7 +1,7 @@
 // 3D models in managed code only (SharpGLTF for glTF, Filee's own readers and writers for the rest): GLB, glTF, STL,
-// OBJ, 3MF and PLY into each other through one in-memory model (Model3D), FBX and Source engine models (MDL, with their
-// textures; read only) into any of them, studiomdl data (SMD) to and from them (from an MDL with its bones and weights),
-// an MDL decompiled into the QC and SMDs studiomdl builds it from (SourceDecompiler),
+// OBJ, 3MF and PLY into each other through one in-memory model (Model3D), FBX, 3DS and Source engine models (MDL, with
+// their textures; read only) into any of them, studiomdl data (SMD) to and from them (from an MDL with its bones and
+// weights), an MDL decompiled into the QC and SMDs studiomdl builds it from (SourceDecompiler),
 // and an isometric preview picture.
 // See docs/ENGINES.md, "3D models", for units, axes and what each format keeps.
 
@@ -17,14 +17,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.Engines.Models3D;
 
-/// <summary>Converts 3D models between GLB, glTF, STL, OBJ, 3MF and PLY, reads FBX, and renders them to pictures.</summary>
+/// <summary>Converts 3D models between GLB, glTF, STL, OBJ, 3MF and PLY, reads FBX and 3DS, and renders them to pictures.</summary>
 public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageTransformer
 {
     /// <summary>The 3D formats, each readable and writable.</summary>
     public static readonly string[] Formats = ["glb", "gltf", "stl", "obj", "3mf", "ply"];
 
-    /// <summary>Every 3D format that can be read: <see cref="Formats"/>, FBX, Source engine models (MDL) and SMD.</summary>
-    public static readonly string[] InputFormats = [.. Formats, "fbx", "mdl", "smd"];
+    /// <summary>Every 3D format that can be read: <see cref="Formats"/>, FBX, 3DS, Source engine models (MDL) and SMD.</summary>
+    public static readonly string[] InputFormats = [.. Formats, "fbx", "3ds", "mdl", "smd"];
 
     /// <summary>Long edge of the preview picture before the preset's resize.</summary>
     internal const int PreviewSize = 1024;
@@ -50,7 +50,7 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
         .. from source in InputFormats from target in ImageEncoder.Writable select ImageEncoder.Edge(source, target),
     ];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("GLB, glTF, STL, OBJ, 3MF, PLY, SMD ↔ each other; FBX, MDL → each of them; MDL → QC and SMDs",
+    public EngineStatus GetStatus() => EngineStatus.Available("GLB, glTF, STL, OBJ, 3MF, PLY, SMD ↔ each other; FBX, 3DS, MDL → each of them; MDL → QC and SMDs",
         $"{EngineVersions.BuiltIn} · {EngineVersions.Library("SharpGLTF", typeof(SharpGLTF.Schema2.ModelRoot))}");
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
@@ -93,6 +93,7 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
             "3mf" => ThreeMfFormat.Read(path, progress, cancellationToken),
             "glb" or "gltf" => GltfFormat.Read(path, progress, cancellationToken),
             "fbx" => FbxFormat.Read(path, progress, cancellationToken),
+            "3ds" => ThreeDsFormat.Read(path, progress, cancellationToken),
             "mdl" => SourceModel.Load(path, cancellationToken).ToModel3D(path, cancellationToken),
             "smd" => SmdFormat.Read(path, progress, cancellationToken),
             _ => throw new NotSupportedException($"Unknown 3D format '{format}'."),
