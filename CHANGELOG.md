@@ -58,6 +58,8 @@ ko: Windows 앱 패키지(MSIX, AppX)의 압축을 풀거나 다른 압축 형�
 en: Windows app packages (MSIX, AppX) extract and convert to other archive formats
 ko: 동영상을 WebP로 바꾸면 정지 사진이 아니라 움직이는 WebP가 돼요
 en: Videos converted to WebP become animated WebPs, not a still picture
+ko: DVD 디스크 이미지(ISO)를 MKV, MP4 같은 동영상으로 바꿀 수 있어요. 타이틀과 음성·자막 트랙을 고를 수 있고 챕터도 남아요
+en: DVD disc images (ISO) convert to MKV, MP4 and other videos: pick the title and the audio and subtitle tracks, chapters included
 ko: 변환 형식의 '오디오와 같은 형식'으로 동영상의 소리를 다시 인코딩하지 않고 그대로 꺼내요
 en: Same format as the audio copies a video's sound track out without encoding it again
 ko: 클립 자르기의 '이 프레임에 주석'으로 지금 보이는 프레임을 주석에서 열어요
@@ -86,6 +88,8 @@ ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
+ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 PNG로 미리 볼 수 있어요
+en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
 ko: 주석에 흰색이 생겨서 어두운 사진이나 스크린샷에도 잘 보이게 표시할 수 있어요
 en: Annotate offers white, for marks that stand out on dark pictures and screenshots
 -->
@@ -176,6 +180,14 @@ en: Annotate offers white, for marks that stand out on dark pictures and screens
   (`令和8年11月23日`), Minguo years and 上午/下午. Their locale is the system's region format when it is Chinese,
   Japanese or Korean, else the workbook's (from its fonts), else Simplified Chinese. XLSX and XLS files get both,
   in every output (PDF, HWPX, CSV, ...).
+
+- **DVD-Video disc images (`.iso`) convert to video** (#1606). Drop a DVD's ISO on MKV, MP4 or any other video or
+  audio slot: a window lists the disc's titles (length and chapters; type a number to pick one) with the film, the
+  longest, chosen, and the title's audio and subtitle tracks by language, all ticked. Enter converts the film with
+  every track and the chapters; MKV keeps the DVD subtitles, which are pictures, and the window says so for the other
+  targets. The command line converts the longest title with every track and says when other titles are left out.
+  Copy-protected (CSS) discs are refused, as are ISOs without a `VIDEO_TS` folder, which still extract as before. It needs FFmpeg's `dvdvideo` demuxer: Filee's FFmpeg download for
+  Windows and Linux has it, Homebrew's FFmpeg on macOS does not.
 
 - **BIN/CUE disc images to ISO** (#1680). Drop a `.cue` sheet with its `.bin` beside it to copy a single data track
   (`MODE1/2048`, `MODE1/2352`, `MODE2/2352` or `MODE2/2336`) straight into an ISO 9660 image without re-mastering, or
@@ -381,6 +393,12 @@ en: Annotate offers white, for marks that stand out on dark pictures and screens
   another option instead of its value, such as `-o --json`, now says it needs a value instead of saving into a folder
   named `--json`. Everything after `--` is a file to convert, even if it starts with `-`. The examples in
   `filee help` use Windows paths on Windows and `~/` paths on macOS and Linux.
+
+- **Colour previews of elevation and index rasters** (#155). Drop a single-band GeoTIFF (including 8-bit classified or
+  index rasters) or an SRTM `.hgt` elevation tile onto **Elevation colours** or **Value colours** to get a colour-mapped
+  PNG stretched across its valid data range, with `GDAL_NODATA`, NaN and SRTM void cells left transparent. Both presets
+  belong to the Maps field (off by default in Settings → Fields), and any PNG preset can pick the colour ramp in its
+  editor while Maps is on.
 
 - **Annotate offers white** (#1855). A seventh colour after black, for arrows, boxes, numbers and text that stand out
   on dark pictures and screenshots; a white text gets dark letters, like yellow. The colour circles in the bar have a
