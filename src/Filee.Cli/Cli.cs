@@ -160,7 +160,8 @@ internal static class Cli
         JobEvents? events, CancellationToken cancellationToken, ArchivePassword? archivePassword = null)
     {
         var job = new ConversionJob(files, preset, host.Texts.DisplayName(preset),
-            folderSources: files.Where(Directory.Exists).ToHashSet(FileSystemPaths.Comparer)) { ArchivePassword = archivePassword };
+            folderSources: files.Where(Directory.Exists).ToHashSet(FileSystemPaths.Comparer));
+        job.ArchivePassword = archivePassword;
         var printed = new HashSet<FileResult>();
         void Print(object? sender, ConversionJob updated)
         {

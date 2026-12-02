@@ -95,9 +95,17 @@ public static class ProcessRunner
         Lower(process);
         // A line the program reads from its input, e.g. 7-Zip's password (#1791): not on the command line, where other
         // programs could see it.
-        if (standardInput is not null)
-            process.StandardInput.WriteLine(standardInput);
-        process.StandardInput.Close();
+        try
+        {
+            if (standardInput is not null)
+                process.StandardInput.WriteLine(standardInput);
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // The program ended or closed its input without reading it (on Linux: "Broken pipe"), e.g. 7-Zip listing a
+            // ZIP whose names aren't encrypted. Its exit code and output say how it went.
+        }
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 

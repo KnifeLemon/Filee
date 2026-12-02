@@ -48,9 +48,9 @@ public class ArchivePasswordTests(EngineFixture fx) : IClassFixture<EngineFixtur
         Assert.Equal(2, job.Outputs.Count());
         foreach (var folder in job.Outputs)
             Assert.Equal("hidden text", await File.ReadAllTextAsync(Path.Combine(folder, "secret.txt"), Ct));
-        // Asked once: the second archive opened with the password that worked.
+        // Asked once: the other archive opened with the password that worked. Either may ask first, as files run in
+        // parallel.
         var request = Assert.Single(asked);
-        Assert.EndsWith("locked.zip", request.ArchivePath);
         Assert.False(request.WrongPassword);
     }
 
