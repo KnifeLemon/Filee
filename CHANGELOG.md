@@ -125,8 +125,9 @@ en: Dragging a file over the donut's centre turns it red with a ✕, so you can 
 -->
 
 - **The donut's centre shows "cancel"** (#1446). While a dragged file is over the centre, the centre now turns
-  red with a red ring, a ✕ appears above its text, and **Drop here to cancel** is bold. It fades in and out (it
-  switches at once with animations off). The ⊘ cursor stays as before.
+  red with a red ring, a red ✕ appears above its text, and **Drop here to cancel** is bold. The tint and the ring
+  fade in and out (at once with animations off); the ✕ and the bold text switch at once. The ⊘ cursor stays as
+  before.
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or

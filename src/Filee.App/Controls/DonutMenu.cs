@@ -822,6 +822,7 @@ public sealed partial class DonutMenu : Control
         for (var i = 0; i < _hover.Length; i++)
             _hover[i] = new Spring { Value = i == ActiveIndex ? 1 : 0 };
         _centerPulse = default;
+        _cancel = new Spring { Value = _externalCenterHot ? 1 : 0 };
         _expand = new Spring { Value = _expanded >= 0 ? 1 : 0 };
         if (_expanded < 0)
             _shownExpanded = -1;
@@ -1107,7 +1108,8 @@ public sealed partial class DonutMenu : Control
         using var scaled = context.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y) * Matrix.CreateScale(scale, scale) *
                                                  Matrix.CreateTranslation(center.X, center.Y));
         var key = new CenterPlanKey(CenterNotice, CenterTitle, CenterSubtitle, CenterHint, CenterHintWheel,
-            radius, scale, bold, regular, Foreground, cancelHot ? DangerBrush : SecondaryForeground,
+            // The bold "cancel" line keeps the text colour: red on the red tint misses 4.5:1 in the Soft and light looks.
+            radius, scale, bold, regular, Foreground, cancelHot ? Foreground : SecondaryForeground,
             SecondaryForeground, CultureInfo.CurrentUICulture.Name, TextDirection, cancelHot);
         if (!_centerPlans.TryGetValue(key, out var plan))
         {

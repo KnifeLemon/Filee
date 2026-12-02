@@ -168,6 +168,13 @@ public class DonutHighlightTests
             donut.Advance(1 / 60.0);
         Assert.Equal(0, donut.CancelAmount, 2);
 
+        // Frames stop mid-fade (the window hides): the stalled-loop fallback snaps it, so no tint is left for next time.
+        donut.SetExternalHighlight(-1, centerHot: true);
+        donut.Advance(1 / 60.0);
+        donut.SetExternalHighlight(-1);
+        donut.FinishAnimations();
+        Assert.Equal(0, donut.CancelAmount);
+
         // Reduced motion: no fade.
         Filee.App.Services.Motion.Configure(true, () => false);
         donut.SetExternalHighlight(-1, centerHot: true);

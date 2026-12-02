@@ -436,8 +436,8 @@ public class AccentContrastTests
     }
 
     /// <summary>
-    /// #1446: with a file over the donut's centre, "Drop here to cancel" and its ✕ are drawn in DangerBrush on the centre
-    /// tinted with it. Both stay readable in every built-in look.
+    /// #1446: with a file over the donut's centre, its ✕ is drawn in DangerBrush on the centre tinted with it, and
+    /// "Drop here to cancel" in bold text colour. Both stay readable in every built-in look.
     /// </summary>
     [AvaloniaFact]
     public void The_donuts_cancel_centre_stays_readable()
@@ -447,6 +447,8 @@ public class AccentContrastTests
         {
             var worst = double.MaxValue;
             var worstName = "";
+            var worstText = double.MaxValue;
+            var worstTextName = "";
             foreach (var (theme, variant) in EveryLook())
             {
                 service.Apply(theme, "en");
@@ -457,9 +459,14 @@ public class AccentContrastTests
                 var ratio = MaterialYouPalette.ContrastRatio(danger, tinted);
                 if (ratio < worst)
                     (worst, worstName) = (ratio, Name(theme, variant));
+                var text = MaterialYouPalette.ContrastRatio(ColorOf("TextPrimaryBrush", variant), tinted);
+                if (text < worstText)
+                    (worstText, worstTextName) = (text, Name(theme, variant));
             }
-            // Bold text and a 2 px mark: WCAG's 3:1 for large text and graphics.
-            Assert.True(worst >= 3, $"{worstName}: DangerBrush on the tinted centre has contrast {worst:F2}");
+            // The ✕, a 2 px mark: WCAG's 3:1 for graphics.
+            Assert.True(worst >= 3, $"{worstName}: the ✕ on the tinted centre has contrast {worst:F2}");
+            // The text is 11.5 px bold, under WCAG's large-text size: 4.5:1.
+            Assert.True(worstText >= 4.5, $"{worstTextName}: the text on the tinted centre has contrast {worstText:F2}");
         }
         finally
         {
