@@ -44,6 +44,7 @@ internal static class DocumentReaders
         ["potx"] = PptxReader.Read,
         ["potm"] = PptxReader.Read,
         ["ppsx"] = PptxReader.Read,
+        ["ppsm"] = PptxReader.Read,
         ["pdf"] = PdfDocumentReader.Read,
         ["ofd"] = OfdReader.Read,
         // HWP comes here as HWPX, converted by rhwp first (the route planner adds that step).

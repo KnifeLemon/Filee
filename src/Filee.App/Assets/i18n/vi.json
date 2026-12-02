@@ -293,7 +293,7 @@
   "engine.gcode.name": "G-code (tích hợp)",
   "engine.gcode.description": "Đường chạy của máy in 3D và máy CNC (G-code) sang PDF, SVG và ảnh, hoặc ảnh xem trước của slicer.",
   "engine.slides-md.name": "Trang chiếu sang Markdown (tích hợp)",
-  "engine.slides-md.description": "Trang chiếu PowerPoint (PPTX, PPTM, POTX, POTM, PPSX) sang Markdown, mỗi trang một phần: tiêu đề, danh sách, bảng, hình ảnh và ghi chú của người thuyết trình, sẵn sàng cho reveal.js.",
+  "engine.slides-md.description": "Trang chiếu PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) sang Markdown, mỗi trang một phần: tiêu đề, danh sách, bảng, hình ảnh và ghi chú của người thuyết trình, sẵn sàng cho reveal.js.",
   "engine.palette.name": "Bảng màu (tích hợp)",
   "engine.palette.description": "Bảng màu (PAL, GIMP GPL, Adobe ACT) chuyển qua lại, thành danh sách mã HEX (TXT, JSON) hoặc ảnh mẫu màu.",
   "engine.model3d.name": "Mô hình 3D (tích hợp)",
