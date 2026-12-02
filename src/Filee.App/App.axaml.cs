@@ -377,7 +377,7 @@ public partial class App : Application
                     },
                     skip: () =>
                     {
-                        UpdateNoticeRules.Skip(store.Settings, version, updates.Level);
+                        UpdateNoticeRules.Skip(store.Settings, version);
                         store.SaveSettings();
                     });
             });

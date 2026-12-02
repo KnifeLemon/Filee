@@ -219,7 +219,14 @@ if ($publicKey) {
 $extraSums = @((gh release view $tag --json assets | ConvertFrom-Json).assets.name | Where-Object { $_ -like 'Filee-*-win-*SHA256SUMS.txt*' })
 if ($extraSums.Count) { throw "Remove from the draft of ${tag}: $($extraSums -join ', '). The Windows hashes all go in Filee-$Version-SHA256SUMS.txt." }
 if ($Publish) {
-    Invoke-Checked 'gh release edit' { gh release edit $tag --draft=false --latest }
+    # A test version ("3.0.0-beta.1") goes out as a pre-release and never as Latest: Filee's update check reads
+    # /releases/latest, so a Beta marked Latest would hide the stable release from it (the app refuses suffixed tags).
+    if (($Version -split '\+')[0] -match '-') {
+        Invoke-Checked 'gh release edit' { gh release edit $tag --draft=false --prerelease --latest=false }
+    }
+    else {
+        Invoke-Checked 'gh release edit' { gh release edit $tag --draft=false --latest }
+    }
     Write-Host "published $tag"
 }
 else {

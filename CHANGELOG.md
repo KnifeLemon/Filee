@@ -88,6 +88,8 @@ ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
+ko: '이 버전 건너뛰기'가 모든 업데이트 알림에 나오고, 베타 같은 테스트 버전은 업데이트로 알리지 않아요
+en: Skip this version is on every update notice, and test versions (Beta) are never offered as updates
 ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 PNG로 미리 볼 수 있어요
 en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
 ko: 이미지 고화질 확대 결과를 JPEG XL(.jxl)로 저장할 수 있어요
@@ -121,9 +123,14 @@ en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, a
 
   The card also gives clear choices now (#1903). **Later** (or its X) brings a recommended update back after 3 days, also while
   Filee keeps running in the tray, and a required one at the next start, as before. **Skip this version** keeps that
-  version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. Required
-  updates (security or wrong results) have no Skip. The first-run window now says up front that Filee lets you know
-  when a new version is out, with a switch to turn that off (also in **Settings → About**).
+  version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. The first-run
+  window now says up front that Filee lets you know when a new version is out, with a switch to turn that off (also in
+  **Settings → About**).
+
+- **Skip any update, and no Beta as an update** (#1970). **Skip this version** is now on every update card,
+  required updates (security or wrong results) included. Filee 2.x never offers a test version, such as the coming
+  3.0.0 Beta, as an update: a release marked as a pre-release on GitHub, or one whose version carries a suffix such as
+  `-beta.1` or `-rc.1`, is left out of the update check and of the list of changes on the card.
 
 - **Upscale saves JPEG XL** (#1956). **JPEG XL (.jxl)** is in the Upscale window's *Format* list, after AVIF, with
   transparency kept. *Same format as the source* now keeps `.jxl` pictures as JPEG XL instead of writing PNG.
