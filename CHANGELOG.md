@@ -88,6 +88,8 @@ ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
 en: The update notice has Later (reminds you in 3 days) and Skip this version, and first run says how to turn it off
+ko: '이 버전 건너뛰기'가 모든 업데이트 알림에 나오고, 베타 같은 테스트 버전은 업데이트로 알리지 않아요
+en: Skip this version is on every update notice, and test versions (Beta) are never offered as updates
 ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 PNG로 미리 볼 수 있어요
 en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
 ko: 이미지 고화질 확대 결과를 JPEG XL(.jxl)로 저장할 수 있어요
@@ -112,6 +114,8 @@ ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
 ko: Linux와 macOS에서도 직접 설치한 whisper-cli와 모델로 자막(Whisper)을 만들 수 있어요
 en: Subtitles with Whisper work on Linux and macOS with a whisper-cli and model you installed
+ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
+en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -123,9 +127,14 @@ en: Subtitles with Whisper work on Linux and macOS with a whisper-cli and model 
 
   The card also gives clear choices now (#1903). **Later** (or its X) brings a recommended update back after 3 days, also while
   Filee keeps running in the tray, and a required one at the next start, as before. **Skip this version** keeps that
-  version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. Required
-  updates (security or wrong results) have no Skip. The first-run window now says up front that Filee lets you know
-  when a new version is out, with a switch to turn that off (also in **Settings → About**).
+  version's card away for good; a newer version shows as usual, and the sidebar and tray button stays. The first-run
+  window now says up front that Filee lets you know when a new version is out, with a switch to turn that off (also in
+  **Settings → About**).
+
+- **Skip any update, and no Beta as an update** (#1970). **Skip this version** is now on every update card,
+  required updates (security or wrong results) included. Filee 2.x never offers a test version, such as the coming
+  3.0.0 Beta, as an update: a release marked as a pre-release on GitHub, or one whose version carries a suffix such as
+  `-beta.1` or `-rc.1`, is left out of the update check and of the list of changes on the card.
 
 - **Upscale saves JPEG XL** (#1956). **JPEG XL (.jxl)** is in the Upscale window's *Format* list, after AVIF, with
   transparency kept. *Same format as the source* now keeps `.jxl` pictures as JPEG XL instead of writing PNG.
@@ -207,6 +216,17 @@ en: Subtitles with Whisper work on Linux and macOS with a whisper-cli and model 
   downloads Whisper only on Windows, but on Linux and macOS a folder holding `whisper-cli` (from whisper.cpp, e.g.
   Homebrew's `whisper-cpp`) and a `ggml-*.bin` model can now be picked with *Use my copy…* in Settings → Engines, and
   video and audio turn into SRT subtitles or a TXT transcript as on Windows. Tested on Linux; macOS not yet.
+
+- **Merged cells in spreadsheets made from tables (PDF, DOCX, HTML → XLSX, ODS, CSV)** (by @Frotart, #1016). A new
+  *Merged cells* choice in the preset: **Smart** keeps the merges that help reading (the header rows, including
+  two-level headings and an empty corner, cells across columns such as a title or a "Grand total" label, and numbers
+  merged down the rows, such as a group total, so a column adds up as before) and fills the ones that get in the way of
+  working: text spanning rows below the header, such as a category beside its items, is unmerged and written into every
+  row, so each row reads whole for filters and pivot tables. The header rows of a PDF table are frozen. **Keep all
+  merged** is the earlier behaviour; **Unmerge and fill** leaves no merged cell. New presets (and `--to` on the command
+  line) start as Smart; the presets you already have stay on Keep all merged, so they convert as before until you pick
+  another choice. A merge whose text would be repeated more than 33,554,432 characters in all on one sheet stays merged.
+  On the command line: `--merged-cells smart|keep|fill`.
 
 - **PDF/A with highlights and notes that carry no appearance** (#1566). Some editors save markup (highlights,
   rectangles, typed notes) without an appearance stream, which PDF/A requires, so the PDF/A preset's output was marked

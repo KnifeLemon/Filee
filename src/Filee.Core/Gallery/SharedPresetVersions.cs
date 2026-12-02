@@ -37,6 +37,7 @@ internal static class SharedPresetVersions
         ["presets[].archive.isoVolumeLabel"] = "2.6.0",
         ["presets[].archive.askIsoVolumeLabel"] = "2.6.0",
         ["presets[].upscale.tileSize"] = "2.6.0",
+        ["presets[].document.mergedCells"] = "2.6.0",
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>

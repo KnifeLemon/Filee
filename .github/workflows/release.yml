@@ -256,4 +256,7 @@ jobs:
           if ($tail) { $parts += $tail }
           $notesFile = Join-Path $env:RUNNER_TEMP 'notes.md'
           Set-Content $notesFile ($parts -join "`n`n") -Encoding utf8
-          gh release create '${{ github.ref_name }}' --draft --title "Filee $version" --notes-file $notesFile --verify-tag @files
+          # A test version ("3.0.0-beta.1") is drafted as a pre-release: /releases/latest, which Filee's update check
+          # reads, never returns one, and the app also refuses suffixed tags (UpdateService.IsPreRelease).
+          $preRelease = if (($version -split '\+')[0] -match '-') { @('--prerelease') } else { @() }
+          gh release create '${{ github.ref_name }}' --draft @preRelease --title "Filee $version" --notes-file $notesFile --verify-tag @files
