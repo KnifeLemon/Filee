@@ -931,6 +931,8 @@ public sealed partial class JobQueue : IAsyncDisposable
         var motionPhoto = finalOutput && runWith.ExtractsMotionOf(from.Id);
         var livePhoto = finalOutput && runWith.MakesLivePhotoOf(from.Id);
         var caption = finalOutput && runWith.CaptionsVideo(from.Id);
+        // Captions, then translated (#1743): the translator's step comes after Whisper's in the same route.
+        var captionTranslate = caption && runWith.Media.TranslateCaptions;
         var translate = finalOutput && runWith.Translate.Enabled;
         if (translate && !runWith.TranslatesDocument(from.Id))
             return Fail(file, "error.no_route", $"{from.Id} → {target}", new RouteRequest(from.Id, target, Translate: true));
@@ -944,9 +946,9 @@ public sealed partial class JobQueue : IAsyncDisposable
         // An envelope has no such edge: opening it for the file inside would drop the changes without a word.
         var metadata = finalOutput && runWith.EditsMetadata;
         var route = opener is null || metadata
-            ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate,
+            ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 metadata: metadata, upscale: upscale)
-            : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate,
+            : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 upscale: upscale);
         if (route is null)
             return Fail(file, "error.no_route", $"{from.Id} → {target}",
@@ -1001,13 +1003,23 @@ public sealed partial class JobQueue : IAsyncDisposable
             IReadOnlyList<string> inputs = [file.SourcePath];
             // "Save as ZIP": the last step writes into the work folder and the files are packed into one ZIP afterwards.
             var zipResult = finalOutput && runWith.Output.ZipResult;
+            // Captions, then translated (#1743): Whisper's own files, kept when the translation can't run or when
+            // "Keep the original subtitles" asks for them.
+            IReadOnlyList<string>? captionOutputs = null;
+            var untranslated = false;
             for (var s = 0; s < route.Steps.Count; s++)
             {
                 var step = route.Steps[s];
                 var isLast = s == route.Steps.Count - 1;
-                IOutputAllocator allocator = isLast && finalOutput && !zipResult
+                IOutputAllocator plainAllocator = isLast && finalOutput && !zipResult
                     ? final = CreateFinalAllocator(job, file.SourcePath, index)
                     : new TempAllocator(workDir, file.IsFolder ? Path.GetFileName(Path.TrimEndingDirectorySeparator(file.SourcePath)) : FormatRegistry.NameWithoutExtension(file.SourcePath));
+                var translatesCaptions = step.Translate && s > 0 && route.Steps[s - 1].Caption;
+                // Translated captions are "{name}.{lang}.srt" unless the preset names its files itself; with the
+                // original kept too they always are, so the two never take the same name.
+                var allocator = translatesCaptions && (runWith.Output.FileNamePattern == "{name}" || runWith.Media.KeepOriginalCaptions)
+                    ? new SuffixAllocator(plainAllocator, "." + runWith.Translate.TargetLanguage)
+                    : plainAllocator;
 
                 var outputs = new List<string>();
                 foreach (var input in inputs)
@@ -1051,7 +1063,23 @@ public sealed partial class JobQueue : IAsyncDisposable
                         {
                             NextConverterId = isLast ? null : route.Steps[s + 1].Converter.Id,
                         };
-                        outputs.AddRange(await step.Converter.ConvertAsync(stepInfo, progress, ct));
+                        try
+                        {
+                            outputs.AddRange(await step.Converter.ConvertAsync(stepInfo, progress, ct));
+                        }
+                        catch (ConversionRefusedException ex) when (translatesCaptions && CaptionTranslationUnavailable(ex.ErrorKey))
+                        {
+                            // No local AI to translate with: the transcription isn't lost, its subtitles are saved
+                            // untranslated and the file says why.
+                            _log.LogInformation("Captions of {File} kept untranslated: {Reason}", file.SourcePath, ex.Message);
+                            if (plainAllocator.Allocate(FormatRegistry.FindById(step.To)?.PrimaryExtension ?? step.To) is { } kept)
+                            {
+                                File.Copy(input, kept, overwrite: true);
+                                outputs.Add(kept);
+                            }
+                            file.NoticeKey = "notice.captions_not_translated";
+                            untranslated = true;
+                        }
                     }
                     finally
                     {
@@ -1059,7 +1087,13 @@ public sealed partial class JobQueue : IAsyncDisposable
                     }
                 }
                 inputs = outputs;
+                if (step.Caption)
+                    captionOutputs = outputs;
             }
+
+            // "Keep the original subtitles": Whisper's own files go next to the translated ones.
+            if (finalOutput && runWith.Media.KeepOriginalCaptions && !untranslated && route.Steps[^1].Translate && captionOutputs is { Count: > 0 })
+                inputs = [.. KeepOriginalCaptions(captionOutputs, zipResult ? null : final), .. inputs];
 
             // Under "Save as ZIP" the output is still in the work folder: the source copied over it goes into the ZIP.
             // Never with hidden parts: the source copied over the result would show them again. Never for an envelope,
@@ -1170,6 +1204,35 @@ public sealed partial class JobQueue : IAsyncDisposable
             Notify(job);
             return [];
         }
+    }
+
+    /// <summary>The translator can't run here (no local AI, or no model in it): captions are then kept untranslated.</summary>
+    private static bool CaptionTranslationUnavailable(string errorKey) =>
+        errorKey is "error.translation_needs_engine" or "engines.package.translator.no_model";
+
+    /// <summary>
+    /// Whisper's untranslated captions as results: copied to names of the output rule, or, for a ZIP
+    /// (<paramref name="final"/> null), the work files themselves, which go into it.
+    /// </summary>
+    private static IReadOnlyList<string> KeepOriginalCaptions(IReadOnlyList<string> captions, FinalAllocator? final)
+    {
+        if (final is null)
+            return captions;
+        var kept = new List<string>();
+        foreach (var caption in captions)
+        {
+            if (final.Allocate(Path.GetExtension(caption).TrimStart('.')) is not { } path)
+                continue;
+            File.Copy(caption, path, overwrite: true);
+            kept.Add(path);
+        }
+        return kept;
+    }
+
+    /// <summary>Hands out the names of <paramref name="inner"/> with <paramref name="suffix"/> added, e.g. "clip.ar.srt".</summary>
+    private sealed class SuffixAllocator(IOutputAllocator inner, string suffix) : IOutputAllocator
+    {
+        public string? Allocate(string extension, string? more = null) => inner.Allocate(extension, suffix + more);
     }
 
     /// <summary>

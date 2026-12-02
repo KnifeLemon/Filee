@@ -114,7 +114,15 @@ ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
+ko: 자막 생성 프리셋이 영상의 자막을 바로 다른 언어로 번역해서 저장할 수 있어요
+en: The Caption preset can translate the subtitles into another language in the same step
 -->
+
+- **Video → translated subtitles in one step** (#1743). The **Generate subtitles (Whisper)** option has a new
+  **Translate the subtitles** box: Whisper writes the subtitles, then the local AI (Ollama) translates their text
+  into the chosen language, keeping the times. The file is named like `video.ar.srt` (a preset's own name pattern
+  still wins); **Also keep the subtitles in the spoken language** saves both. TXT works too. Without Ollama the
+  subtitles are saved untranslated, with a note saying why.
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or

@@ -266,6 +266,8 @@ internal static class SharedPresetRules
             ("extractMotionPhoto", Flag),
             ("caption", Flag),
             ("spokenLanguage", new StringRule(16, SharedText.SpokenLanguage)),
+            ("translateCaptions", Flag),
+            ("keepOriginalCaptions", Flag),
             ("livePhoto", Enum<LivePhotoKind>()),
             ("livePhotoStart", new NumberRule(0, 86_400)),
             ("livePhotoLength", new NumberRule(0, 60)),

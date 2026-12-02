@@ -270,6 +270,12 @@ public sealed class Preset
         && Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Video;
 
     /// <summary>
+    /// True if the captions of a <paramref name="sourceFormat"/> file are then translated
+    /// (<see cref="MediaOptions.TranslateCaptions"/>, #1743).
+    /// </summary>
+    public bool TranslatesCaptionsOf(string sourceFormat) => Media.TranslateCaptions && CaptionsVideo(sourceFormat);
+
+    /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file transcribes speech into captions
     /// (<see cref="MediaOptions.Caption"/>): the file is a video or audio and the target one of
     /// <see cref="MediaOptions.CaptionTargets"/>.
@@ -1622,6 +1628,16 @@ public sealed class MediaOptions
     /// Passed to whisper.cpp (-l). Defaults to "auto".
     /// </summary>
     public string SpokenLanguage { get; set; } = "auto";
+
+    /// <summary>
+    /// With <see cref="Caption"/>: the subtitles (or text) are then translated into <see cref="Preset.Translate"/>'s
+    /// target language by the local AI, cue text only, so the times stay (#1743). A field of its own, not
+    /// <see cref="TranslateOptions.Enabled"/>: a Filee without this option makes the plain subtitles instead of failing.
+    /// </summary>
+    public bool TranslateCaptions { get; set; }
+
+    /// <summary>With <see cref="TranslateCaptions"/>: the subtitles in the spoken language are saved too.</summary>
+    public bool KeepOriginalCaptions { get; set; }
 
     /// <summary>
     /// Video → JPG (or HEIC for an iPhone): a Live / Motion Photo of a short clip instead of one still frame. Only for

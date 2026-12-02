@@ -484,6 +484,17 @@
               </ComboBox>
             </StackPanel>
           </Grid>
+          <StackPanel Spacing="2" Margin="28,6,0,0" IsVisible="{Binding Caption}">
+            <CheckBox Content="{DynamicResource presets.translate_captions}" IsChecked="{Binding TranslateCaptions}" />
+            <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.translate_captions_hint}" />
+            <StackPanel Spacing="6" Margin="28,6,0,0" IsVisible="{Binding TranslateCaptions}">
+              <StackPanel>
+                <TextBlock Classes="label" Text="{DynamicResource presets.target_language}" />
+                <ComboBox ItemsSource="{Binding TranslationLanguageChoices}" SelectedItem="{Binding TargetLanguage}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.target_language}" />
+              </StackPanel>
+              <CheckBox Content="{DynamicResource presets.keep_original_captions}" IsChecked="{Binding KeepOriginalCaptions}" />
+            </StackPanel>
+          </StackPanel>
         </StackPanel>
       </StackPanel>
     </Border>
