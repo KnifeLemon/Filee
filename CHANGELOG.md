@@ -94,6 +94,8 @@ ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 P
 en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
 ko: 이미지 고화질 확대 결과를 JPEG XL(.jxl)로 저장할 수 있어요
 en: Upscale can save its results as JPEG XL (.jxl)
+ko: Windows에서 ImageMagick이 읽지 못하던 큰 TIFF(지도 등)도 Windows 코덱으로 읽어서 PDF나 JPG로 바꿀 수 있어요
+en: On Windows, large TIFFs (such as maps) that ImageMagick couldn't read convert to PDF and JPG through Windows' own codec
 ko: 터키어 등 특수 문자가 든 HTML을 PDF로 바꿀 때 넓은 표가 잘리거나 숨겨진 글자가 찍히지 않아요
 en: HTML with Turkish and similar text converts to PDF without cut-off tables or hidden text showing
 ko: Windows 포터블 버전도 설정 → 정보의 업데이트 버튼으로 스스로 업데이트해요
@@ -185,6 +187,13 @@ en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catm
   containing `word/document.xml`) from a Word 97–2003 DOC backup (OLE) and passes the unchanged copy on under that
   format, so DOCX backups convert out of the box and DOC backups convert through LibreOffice. Files that don't hold a
   Word document are refused with a clear reason.
+
+- **Large TIFFs that ImageMagick can't read convert on Windows** (by @wskakuj, #1598). Some TIFFs, such as
+  high-resolution forestry maps, have strips that ImageMagick's TIFF reader rejects ("Read error on strip",
+  `TIFFFillStrip`), so they failed to convert to PDF or JPG. On Windows, Filee now reads such a TIFF with Windows' own
+  codec instead: every page, in order, with its resolution, as 8-bit RGB. TIFFs that read normally take the usual path,
+  and a TIFF whose pages together hold more than 268 million pixels (256 × 1024 × 1024) is refused before anything is
+  decoded. Linux and macOS are unchanged.
 
 - **Upscale tile size** (by @YusufMntm, #1896). Both the Upscale window and the preset editor now offer a **Tile
   size** choice under the scale slider (**Automatic**, or 512, 256, 128, 64, 32 px). Automatic leaves `upscayl-bin` to
