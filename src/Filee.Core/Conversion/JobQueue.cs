@@ -950,10 +950,21 @@ public sealed partial class JobQueue : IAsyncDisposable
                 metadata: metadata, upscale: upscale)
             : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 upscale: upscale);
+        // No translator in the planner (Ollama not running): the captions are still written, untranslated, with a note.
+        var captionsUntranslated = false;
+        if (route is null && captionTranslate && !translate)
+        {
+            route = opener is null || metadata
+                ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
+                    metadata: metadata, upscale: upscale)
+                : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
+                    upscale: upscale);
+            captionsUntranslated = route is not null;
+        }
         if (route is null)
             return Fail(file, "error.no_route", $"{from.Id} → {target}",
-                new RouteRequest(from.Id, target, Frames: frames, MotionPhoto: motionPhoto, LivePhoto: livePhoto, Ocr: ocr, Translate: translate, Metadata: metadata,
-                    Upscale: upscale));
+                new RouteRequest(from.Id, target, Frames: frames, MotionPhoto: motionPhoto, LivePhoto: livePhoto, Ocr: ocr,
+                    Translate: translate || captionTranslate, Metadata: metadata, Upscale: upscale));
 
         // A step that draws text without shaping (rhwp) would break Arabic, Hebrew, Indic or Thai text: such a file
         // takes a route without it (LibreOffice), or is refused with the reason rather than written broken. One
@@ -1006,7 +1017,9 @@ public sealed partial class JobQueue : IAsyncDisposable
             // Captions, then translated (#1743): Whisper's own files, kept when the translation can't run or when
             // "Keep the original subtitles" asks for them.
             IReadOnlyList<string>? captionOutputs = null;
-            var untranslated = false;
+            var untranslated = captionsUntranslated;
+            if (untranslated)
+                file.NoticeKey = "notice.captions_not_translated";
             for (var s = 0; s < route.Steps.Count; s++)
             {
                 var step = route.Steps[s];
@@ -1017,7 +1030,9 @@ public sealed partial class JobQueue : IAsyncDisposable
                 var translatesCaptions = step.Translate && s > 0 && route.Steps[s - 1].Caption;
                 // Translated captions are "{name}.{lang}.srt" unless the preset names its files itself; with the
                 // original kept too they always are, so the two never take the same name.
+                // Only a known language code goes into the name: a hand-edited preset can't add "../" or a slash.
                 var allocator = translatesCaptions && (runWith.Output.FileNamePattern == "{name}" || runWith.Media.KeepOriginalCaptions)
+                    && WhisperLanguages.All.Any(l => l.Code == runWith.Translate.TargetLanguage)
                     ? new SuffixAllocator(plainAllocator, "." + runWith.Translate.TargetLanguage)
                     : plainAllocator;
 

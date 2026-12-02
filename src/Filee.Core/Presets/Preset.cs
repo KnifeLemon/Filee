@@ -270,12 +270,6 @@ public sealed class Preset
         && Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Video;
 
     /// <summary>
-    /// True if the captions of a <paramref name="sourceFormat"/> file are then translated
-    /// (<see cref="MediaOptions.TranslateCaptions"/>, #1743).
-    /// </summary>
-    public bool TranslatesCaptionsOf(string sourceFormat) => Media.TranslateCaptions && CaptionsVideo(sourceFormat);
-
-    /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file transcribes speech into captions
     /// (<see cref="MediaOptions.Caption"/>): the file is a video or audio and the target one of
     /// <see cref="MediaOptions.CaptionTargets"/>.

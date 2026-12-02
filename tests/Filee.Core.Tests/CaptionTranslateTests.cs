@@ -51,9 +51,6 @@ public class CaptionTranslateTests
         Assert.False(builtIn.Media.KeepOriginalCaptions);
         // Translate.Enabled stays off: an older Filee, which doesn't know the field, makes the plain subtitles.
         Assert.False(Captions().Translate.Enabled);
-        Assert.True(Captions().TranslatesCaptionsOf("mp4"));
-        Assert.False(Captions("pdf").TranslatesCaptionsOf("mp4"));
-        Assert.False(Captions().TranslatesCaptionsOf("png"));
     }
 
     [Fact]
@@ -135,6 +132,43 @@ public class CaptionTranslateTests
         Assert.Equal("clip.srt", Path.GetFileName(output));
         Assert.Contains("by whisper", File.ReadAllText(output));
         Assert.Equal("notice.captions_not_translated", Assert.Single(job.Files).NoticeKey);
+    }
+
+    [Fact]
+    public async Task Without_a_running_translator_the_captions_are_kept_with_a_notice()
+    {
+        using var dir = new TempDir();
+        var clip = dir.File("clip.mp4");
+        // Ollama not running: the translator isn't in the planner at all.
+        var translator = Translator();
+        translator.Available = false;
+
+        var job = await RunAsync(Captions(), clip, Whisper(), translator);
+
+        Assert.True(job.State == JobState.Completed, Problems(job));
+        var output = Assert.Single(job.Outputs);
+        Assert.Equal("clip.srt", Path.GetFileName(output));
+        Assert.Contains("by whisper", File.ReadAllText(output));
+        Assert.Equal("notice.captions_not_translated", Assert.Single(job.Files).NoticeKey);
+        Assert.Empty(translator.Presets);
+    }
+
+    [Theory]
+    [InlineData("../x")]
+    [InlineData("a/b")]
+    [InlineData("zz-not-a-language")]
+    public async Task A_hand_edited_language_code_is_not_put_in_the_name(string language)
+    {
+        using var dir = new TempDir();
+        var clip = dir.File("clip.mp4");
+        var preset = Captions();
+        preset.Translate.TargetLanguage = language;
+
+        var job = await RunAsync(preset, clip, Whisper(), Translator());
+
+        var output = Assert.Single(job.Outputs);
+        Assert.Equal("clip.srt", Path.GetFileName(output));
+        Assert.Equal(dir.Path, Path.GetDirectoryName(output));
     }
 
     [Fact]
