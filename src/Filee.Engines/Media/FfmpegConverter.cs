@@ -220,6 +220,24 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             }
         }
 
+        // A set video bitrate (#1616): software rate control, as for the size limit, and a size limit that needs less wins.
+        // Not for DVD (VOB) and DV, whose rates are fixed.
+        var bitrate = 0;
+        if (!still && media.VideoBitrateKbps > 0 && MediaEncoding.VideoTargets.ContainsKey(step.To) && step.To is not ("vob" or "dv"))
+        {
+            bitrate = media.VideoBitrateKbps;
+            if (kbps > 0 && kbps < bitrate)
+            {
+                bitrate = kbps;
+                step.Notice?.Invoke("notice.bitrate_lowered_for_size");
+            }
+            if (media.HardwareEncoding)
+            {
+                media = new Preset { Media = media }.Clone().Media;
+                media.HardwareEncoding = false;
+            }
+        }
+
         // "Crop video" (#830): the box inside the black bars is found before anything is encoded.
         var crop = !still && VideoCrop.Crops(media.CropFrame) && MediaEncoding.VideoTargets.ContainsKey(step.To) && info.Video is { } shown
             ? await CropFilterAsync(ffmpeg, input, media.CropFrame, shown, info.Duration, cancellationToken)
@@ -245,7 +263,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             : MediaEncoding.Plan(input, output, step.To, media, info, step.WorkDirectory, cover, encoders, encoder, speed, crop: crop,
                 subtitles: subtitles, image: step.Preset.Image);
         IReadOnlyList<FfmpegPass> Capped(bool subtitles) =>
-            kbps > 0 ? MediaEncoding.WithMaxRate(Plan(hardware, subtitles), kbps) : Plan(hardware, subtitles);
+            bitrate > 0 ? MediaEncoding.AtBitrate(Plan(hardware, subtitles), bitrate, media.ConstantBitrate)
+            : kbps > 0 ? MediaEncoding.WithMaxRate(Plan(hardware, subtitles), kbps) : Plan(hardware, subtitles);
         // Throws for a missing stream before anything is written (an existing file of that name stays untouched).
         var passes = Capped(subtitles: true);
         // FFmpeg reports the position in the output, which a speed change makes longer or shorter.

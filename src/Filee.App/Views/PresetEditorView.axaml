@@ -417,6 +417,17 @@
                         AutomationProperties.Name="{DynamicResource presets.size_unit}" />
             </Grid>
           </StackPanel>
+          <!-- #1616: a set video bitrate; parts are copied, never encoded, so splitting greys it. -->
+          <StackPanel IsVisible="{Binding ShowVideoBitrate}">
+            <TextBlock Classes="label" Text="{DynamicResource presets.video_bitrate}" />
+            <NumericUpDown Value="{Binding VideoBitrateMbps}" Minimum="0" Maximum="200" Increment="0.5" FormatString="0.#"
+                           IsEnabled="{Binding !VideoBitrateBlockedBySplit}"
+                           ToolTip.Tip="{DynamicResource presets.video_bitrate_hint}" AutomationProperties.Name="{DynamicResource presets.video_bitrate}" />
+            <CheckBox Content="{DynamicResource presets.constant_bitrate}" IsChecked="{Binding ConstantBitrate}" Margin="0,4,0,0"
+                      IsEnabled="{Binding CanConstantBitrate}" IsVisible="{Binding !VideoBitrateBlockedBySplit}"
+                      ToolTip.Tip="{DynamicResource presets.constant_bitrate_hint}" ToolTip.ShowOnDisabled="True" />
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.video_bitrate_split}" IsVisible="{Binding VideoBitrateBlockedBySplit}" />
+          </StackPanel>
           <StackPanel IsVisible="{Binding ShowVideoCodec}">
             <TextBlock Classes="label" Text="{DynamicResource presets.video_codec}" />
             <ComboBox ItemsSource="{Binding VideoCodecs}" SelectedItem="{Binding VideoCodecChoice}" HorizontalAlignment="Stretch"

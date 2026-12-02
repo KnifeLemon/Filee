@@ -1574,6 +1574,18 @@ public sealed class MediaOptions
     public bool HardwareEncoding { get; set; }
 
     /// <summary>
+    /// Encode the video at this many kbit/s instead of at <see cref="Quality"/> (#1616); 0 = off. The video is always
+    /// encoded then (never copied as it is), in software. A size limit that needs less wins.
+    /// </summary>
+    public int VideoBitrateKbps { get; set; }
+
+    /// <summary>
+    /// With <see cref="VideoBitrateKbps"/>: a constant bitrate (CBR) instead of an average one, for H.264 and HEVC.
+    /// Other codecs keep the average.
+    /// </summary>
+    public bool ConstantBitrate { get; set; }
+
+    /// <summary>
     /// Encode a video saved with a rotation note (phones record portrait video this way) again so its picture itself
     /// stands upright and plays upright on TVs and players that ignore the note (#1586), at High quality and, with the
     /// default codec, in HEVC for an HEVC video (MediaEncoding.UprightOptions). Videos without a rotation note are

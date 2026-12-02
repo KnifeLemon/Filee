@@ -114,7 +114,15 @@ ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
+ko: 영상 프리셋에 비트레이트를 직접 넣을 수 있어요 (H.264와 HEVC는 고정 비트레이트 CBR도 돼요)
+en: Video presets can set a bitrate, average or constant (CBR for H.264 and HEVC)
 -->
+
+- **Set a video bitrate** (#1616). A video preset has a **Video bitrate (Mbps)** box next to the size limit. With a
+  value, the video is encoded at that average bitrate instead of at the Quality level; **Constant bitrate (CBR)** keeps
+  it constant, for H.264 and HEVC for now. The video is then always encoded, in software. A size limit that needs a
+  lower bitrate wins, and the file says so. Splitting into parts copies the video, so the box is greyed there; DVD (VOB)
+  and DV keep their fixed rates.
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or

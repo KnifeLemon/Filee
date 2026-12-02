@@ -261,6 +261,8 @@ internal static class SharedPresetRules
             ("videoCodec", Enum<VideoCodec>()),
             ("audioCodec", Enum<AudioCodec>()),
             ("hardwareEncoding", Flag),
+            ("videoBitrateKbps", new IntRule(0, 200_000)),
+            ("constantBitrate", Flag),
             ("turnUpright", Flag),
             ("saveEveryFrame", Flag),
             ("extractMotionPhoto", Flag),
