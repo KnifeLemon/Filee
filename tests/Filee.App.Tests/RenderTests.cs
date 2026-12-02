@@ -2055,7 +2055,7 @@ public class RenderTests
                 -->
                 """)];
             Pump();
-            Assert.False(skip.IsVisible); // a required update can't be skipped
+            Assert.True(skip.IsVisible); // a required update can be skipped too
             Save(notice, $"update-notice-required-{language}.png");
             Save(window, $"sidebar-update-required-{language}.png");
             updates.Notes = [ReleaseNotes.Parse("9.9.9", "<!-- update\nlevel: optional\nko: 새 기능\nen: A new feature\n-->")];

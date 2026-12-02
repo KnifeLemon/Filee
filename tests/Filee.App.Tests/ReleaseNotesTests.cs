@@ -80,6 +80,38 @@ public class ReleaseNotesTests
         Assert.Equal(UpdateLevel.Recommended, ReleaseNotes.Highest([]));
     }
 
+    [Fact]
+    public void The_notes_leave_out_pre_release_tags()
+    {
+        // A Beta or release candidate (even one published without GitHub's pre-release flag) is not part of an update,
+        // also when it has the same version number as the release found.
+        var notes = ReleaseNotes.Between(
+        [
+            ("v9.9.11", "<!-- update\nlevel: optional\nko: 새 기능\n-->"),
+            ("v9.9.11-rc.1", "<!-- update\nlevel: required\nko: 테스트\n-->"),
+            ("v9.9.10-beta.1", "<!-- update\nlevel: required\nko: 테스트\n-->"),
+            ("v9.9.10+build.7", "<!-- update\nlevel: recommended\nko: 수정\n-->"), // build metadata alone is fine
+        ], current: "9.9.9", latest: "9.9.11");
+
+        Assert.Equal(["9.9.11", "9.9.10"], notes.Select(n => n.Version));
+        Assert.Equal(UpdateLevel.Optional, notes[0].Level);
+        Assert.Equal(UpdateLevel.Recommended, ReleaseNotes.Highest(notes));
+    }
+
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task The_check_leaves_a_beta_without_the_pre_release_flag_out_of_the_notes()
+    {
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new Releases(withBeta: true));
+
+        Assert.True(await updates.RefreshAsync(announce: false));
+
+        // A 9.9.10 Beta came out, no final 9.9.10, then 9.9.11: only 9.9.11's notes, and the Beta's level doesn't count.
+        Assert.Equal("9.9.11", updates.LatestVersion);
+        Assert.Equal(["9.9.11"], updates.Notes.Select(n => n.Version));
+        Assert.False(updates.IsRequired);
+        Assert.DoesNotContain("베타", UpdateTexts.Changes(updates, new KoreanOnly()), StringComparison.Ordinal);
+    }
+
     [AvaloniaFact] // the check publishes its answer on the UI thread
     public async Task The_check_reads_the_notes_of_every_newer_release()
     {
@@ -101,8 +133,11 @@ public class ReleaseNotesTests
         public event EventHandler? LanguageChanged { add { } remove { } }
     }
 
-    /// <summary>GitHub with 9.9.11 as the latest release, 9.9.10 required, a draft and an older release.</summary>
-    private sealed class Releases : HttpMessageHandler
+    /// <summary>
+    /// GitHub with 9.9.11 as the latest release, 9.9.10 required, a draft and an older release; with
+    /// <paramref name="withBeta"/>, a 9.9.10 Beta published without the pre-release flag instead of 9.9.10.
+    /// </summary>
+    private sealed class Releases(bool withBeta = false) : HttpMessageHandler
     {
         private static object Release(string tag, string body, bool draft = false) =>
             new { tag_name = tag, body, draft, prerelease = false, assets = Array.Empty<object>() };
@@ -117,7 +152,9 @@ public class ReleaseNotesTests
                     {
                         Release("v9.9.12", "<!-- update\nlevel: optional\n-->", draft: true),
                         Release("v9.9.11", "<!-- update\nlevel: optional\nko: 새 기능\n-->"),
-                        Release("v9.9.10", "<!-- update\nlevel: required\nko: 중요한 수정\n-->"),
+                        withBeta
+                            ? Release("v9.9.10-beta.1", "<!-- update\nlevel: required\nko: 베타 기능\n-->")
+                            : Release("v9.9.10", "<!-- update\nlevel: required\nko: 중요한 수정\n-->"),
                         Release("v1.0.0", "old"),
                     }
                     : null;
