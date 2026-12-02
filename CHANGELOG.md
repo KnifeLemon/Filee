@@ -127,7 +127,9 @@ en: The Grayscale preset turns a PDF gray and keeps its text, shapes and notes a
 - **Grayscale PDFs** (#1930). The **Grayscale** preset on a PDF used to give back the PDF in colour. It now
   comes out gray: text stays text you can select, shapes stay sharp, pictures become gray and notes stay notes, with
   no page turned into a picture. Page ranges, splitting, compression and PDF/A work on the gray file. This needs
-  Ghostscript (**Settings → Engines**); without it the file fails with that reason instead of staying in colour.
+  Ghostscript (**Settings → Engines**); without it the file fails with that reason instead of staying in colour. A
+  PDF locked with a password still fails with the "password-protected" message. **Merge PDFs** with Grayscale still
+  gives a merged PDF in colour; that is left for later.
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or

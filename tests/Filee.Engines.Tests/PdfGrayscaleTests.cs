@@ -3,6 +3,7 @@
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
+using Filee.Engines.Pdf;
 using Filee.Engines.Vector;
 using ImageMagick;
 using PdfSharp.Drawing;
@@ -68,7 +69,13 @@ public class PdfGrayscaleTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.All(page.Paths.Where(p => p.FillColor is not null), p => Assert.Equal(PigColorSpace.DeviceGray, p.FillColor!.ColorSpace));
         var picture = Assert.Single(page.GetImages());
         Assert.Equal(PigColorSpace.DeviceGray, picture.ColorSpaceDetails!.BaseType);
-        Assert.Contains(page.GetAnnotations(), a => a.Type == UglyToad.PdfPig.Annotations.AnnotationType.Text);
+        var note = Assert.Single(page.GetAnnotations(), a => a.Type == UglyToad.PdfPig.Annotations.AnnotationType.Text);
+        // Its colour is gray too (one value, or three equal ones), so a viewer doesn't draw it red.
+        if (note.AnnotationDictionary.TryGet(UglyToad.PdfPig.Tokens.NameToken.C, out UglyToad.PdfPig.Tokens.ArrayToken? colour))
+        {
+            var values = colour.Data.OfType<UglyToad.PdfPig.Tokens.NumericToken>().Select(n => Math.Round(n.Double, 3)).ToList();
+            Assert.True(values.Count == 1 || values.Distinct().Count() == 1, $"note colour [{string.Join(' ', values)}]");
+        }
     }
 
     [Fact]
@@ -115,6 +122,26 @@ public class PdfGrayscaleTests(EngineFixture fx) : IClassFixture<EngineFixture>
         for (var i = 0; i < pixels.Length; i += 3)
             worst = Math.Max(worst, Math.Max(Math.Abs(pixels[i] - pixels[i + 1]), Math.Abs(pixels[i + 1] - pixels[i + 2])));
         Assert.True(worst <= 3, $"a pixel is {worst} levels away from gray");
+    }
+
+    /// <summary>A locked PDF keeps the clear "password-protected" message, with Ghostscript or without.</summary>
+    [Fact]
+    public async Task A_locked_pdf_says_it_is_password_protected()
+    {
+        var dir = fx.NewFolder();
+        var path = ColourPdf(dir);
+        using (var document = PdfReader.Open(path, PdfDocumentOpenMode.Modify))
+        {
+            document.SecuritySettings.UserPassword = "secret";
+            document.SecuritySettings.OwnerPassword = "owner";
+            document.Save(path);
+        }
+
+        var job = await fx.ConvertAsync([path], Gray());
+
+        var file = Assert.Single(job.Files);
+        Assert.Equal(FileState.Failed, file.State);
+        Assert.Contains(PdfDocumentReader.PasswordProtected().Message, file.ErrorDetail);
     }
 
     [Fact]

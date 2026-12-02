@@ -4,8 +4,8 @@
 // SVG → EPS, …) is planned through PDF or PNG by the route planner. "Compress PDF" may also run a PDF through pdfwrite
 // (PdfSharpConverter calls CompressPdfAsync, and GrayPdfAsync for a Grayscale preset; there is no PDF → PDF edge here,
 // so routes don't change), and PdfiumConverter has CMYK pages rendered here for a CMYK JPG or TIFF (RenderCmykAsync).
-// The job queue has every PDF a
-// PDF/A preset writes made PDF/A-2b here (ArchiveAsync), so PDF → PDF/A is the PDFsharp step followed by this one;
+// The job queue has every PDF a PDF/A preset writes made PDF/A-2b here (ArchiveAsync), so PDF → PDF/A is the PDFsharp
+// step followed by this one;
 // links and markup that don't say they print get a copy where they do first (PdfPrintableAnnotations), or PDF/A drops them.
 
 using System.Text;
@@ -124,11 +124,12 @@ public sealed class GhostscriptConverter : IConverter, IImageTransformer, IPdfAr
     /// Rewrites a PDF in gray (#1930) with pdfwrite: text stays text, vectors stay vectors, pictures become
     /// /DeviceGray and annotations stay annotations. Pages are never turned into pictures.
     /// </summary>
-    internal static async Task GrayPdfAsync(string gs, string input, string output, string workDirectory, CancellationToken cancellationToken)
+    internal static async Task GrayPdfAsync(string gs, string input, string output, string workDirectory, CancellationToken cancellationToken,
+        IProgress<double>? progress = null)
     {
         var target = Path.Combine(NewScratch(workDirectory), "out.pdf");
         List<string> args = ["-sDEVICE=pdfwrite", "-sColorConversionStrategy=Gray", "-dProcessColorModel=/DeviceGray", "-dAutoRotatePages=/None"];
-        await RunAsync(gs, args, target, input, cancellationToken, progress: null);
+        await RunAsync(gs, args, target, input, cancellationToken, progress);
         File.Move(target, output, overwrite: true);
     }
 
