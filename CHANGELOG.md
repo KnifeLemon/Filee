@@ -127,7 +127,7 @@ en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, a
   window now says up front that Filee lets you know when a new version is out, with a switch to turn that off (also in
   **Settings → About**).
 
-- **Skip any update, and no Beta as an update** (#PRNUM). **Skip this version** is now on every update card,
+- **Skip any update, and no Beta as an update** (#1970). **Skip this version** is now on every update card,
   required updates (security or wrong results) included. Filee 2.x never offers a test version, such as the coming
   3.0.0 Beta, as an update: a release marked as a pre-release on GitHub, or one whose version carries a suffix such as
   `-beta.1` or `-rc.1`, is left out of the update check and of the list of changes on the card.
