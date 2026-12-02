@@ -1257,6 +1257,12 @@ internal static class SettingsMigrations
         // v109: 3D Studio models (.3ds, #1895) learn the 3D donut; custom claims stay put.
         if (from < 109)
             changed |= LearnExtensions(profiles, out _, ["3ds"]);
+        // v110: Adobe Illustrator templates (.ait, #1726) learn the vector donut; custom claims stay put.
+        if (from < 110)
+            changed |= LearnExtensions(profiles, out _, ["ait"]);
+        // v111: macro-enabled PowerPoint slide shows (.ppsm, #1950) learn the presentations donut; custom claims stay put.
+        if (from < 111)
+            changed |= LearnExtensions(profiles, out _, ["ppsm"]);
         return changed;
     }
 
