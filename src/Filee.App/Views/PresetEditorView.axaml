@@ -847,6 +847,9 @@
           <CheckBox Content="{DynamicResource presets.subfolder_only_several}" IsChecked="{Binding SubfolderOnlyForSeveralFiles}"
                     ToolTip.Tip="{DynamicResource presets.subfolder_only_several_hint}" Margin="0,6,0,0" />
         </StackPanel>
+        <!-- #1617: Copy to folder into the folder Settings → General names for files from a browser. -->
+        <CheckBox Content="{DynamicResource presets.browser_save_folder}" IsChecked="{Binding BrowserSaveFolder}" IsVisible="{Binding ShowBrowserSaveFolder}"
+                  ToolTip.Tip="{DynamicResource presets.browser_save_folder_hint}" />
         <StackPanel IsVisible="{Binding ShowCustomFolder}">
           <TextBlock Classes="label" Text="{DynamicResource presets.custom_folder}" />
           <DockPanel>

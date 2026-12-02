@@ -160,8 +160,9 @@ public class ToolbarPaletteViewTests
     /// tab, and every PDF, video or sound donut the Metadata tool, which a test of the tools would otherwise always
     /// see.
     /// </summary>
+    // "Save" (#1617), a copy to folder, is usable for every file and would sit in every palette these tests list.
     private static void WithoutPictureEditTools(PresetAvailabilityTests.Fixture f) =>
-        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool);
+        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool || p.IsCopyToFolder);
 
     private static ToolbarProfile Profile(string id, params string[] extensions) => new()
     {

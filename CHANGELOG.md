@@ -114,7 +114,13 @@ ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
+ko: 새 "저장" 프리셋이 파일을 바꾸지 않고 브라우저에서 끌어온 파일 폴더에 그대로 저장해요
+en: A new "Save" preset keeps a file as it is, in the folder for files dragged from a browser
 -->
+
+- **Save a file from the browser as it is** (#1617). A new built-in **Save** preset copies the file, unchanged,
+  into the folder set under Settings → General → Files dragged from a browser → Save to (Downloads when none is
+  set). Any "Copy to folder" preset can do the same with the new **Into the folder for files from a browser** box.
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or
