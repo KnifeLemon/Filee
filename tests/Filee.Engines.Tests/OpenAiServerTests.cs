@@ -40,8 +40,20 @@ public class OpenAiServerTests
     [InlineData("http://127.0.0.1.example.com/v1")]
     [InlineData("http://user@localhost:8080/v1")]
     [InlineData("ftp://127.0.0.1/v1")]
+    [InlineData("http://localhost:8080//example.com/v1")]
+    [InlineData("http://localhost:8080//192.168.1.10:8080/v1")]
+    [InlineData("http://localhost:8080///example.com/v1")]
     public void Refuses_an_address_off_this_computer(string? value) =>
         Assert.Null(OllamaEndpoint.ParseOpenAiBase(value));
+
+    [Theory]
+    [InlineData("localhost:8080/v1", "http://127.0.0.1:8080/v1")]
+    [InlineData("http://user:secret@localhost:8080/v1", "http://localhost:8080/v1")]
+    [InlineData("http://key@192.168.1.10:8080/v1", "http://192.168.1.10:8080/v1")]
+    [InlineData("http://example.com/a@b", "http://example.com/a@b")]
+    [InlineData("  ", null)]
+    public void Keeps_the_parsed_address_and_never_a_password(string value, string? expected) =>
+        Assert.Equal(expected, OllamaEndpoint.OpenAiAddressToKeep(value));
 
     [Fact]
     public async Task Translates_through_chat_completions()

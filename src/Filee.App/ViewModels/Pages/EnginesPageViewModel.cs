@@ -152,9 +152,32 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
         _store.SaveSettings(); // App.ApplySettings re-checks the translator
     }
 
+    // Saved after a short pause in typing, not on every key: each save makes the app ask the server again.
+    private DispatcherTimer? _openAiServerUrlSave;
+
     partial void OnOpenAiServerUrlChanged(string? value)
     {
-        _store.Settings.OpenAiServerUrl = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (_openAiServerUrlSave is null)
+        {
+            _openAiServerUrlSave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            _openAiServerUrlSave.Tick += (_, _) =>
+            {
+                _openAiServerUrlSave.Stop();
+                SaveOpenAiServerUrl();
+            };
+        }
+        _openAiServerUrlSave.Stop();
+        _openAiServerUrlSave.Start();
+    }
+
+    /// <summary>Saves the typed /v1 address now (only its parsed base, or the text without a password).</summary>
+    internal void SaveOpenAiServerUrl()
+    {
+        _openAiServerUrlSave?.Stop();
+        var keep = Filee.Engines.Translation.OllamaEndpoint.OpenAiAddressToKeep(OpenAiServerUrl);
+        if (keep == _store.Settings.OpenAiServerUrl)
+            return;
+        _store.Settings.OpenAiServerUrl = keep;
         _store.SaveSettings();
     }
 

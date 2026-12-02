@@ -104,8 +104,31 @@ public static class OllamaEndpoint
             return null;
         if (Parse(uri.GetLeftPart(UriPartial.Authority)) is not { } local)
             return null;
+        // A path starting with "//" reads as another host to some URL code: refused rather than guessed at.
+        if (uri.AbsolutePath.StartsWith("//", StringComparison.Ordinal))
+            return null;
         var path = uri.AbsolutePath.TrimEnd('/');
-        return new Uri(local, (path.Length == 0 ? "/v1" : path) + "/");
+        // UriBuilder sets the path as it is: new Uri(local, "//example.com/v1") would read it as another host.
+        var result = new UriBuilder(local) { Path = (path.Length == 0 ? "/v1" : path) + "/" }.Uri;
+        return result.Host == local.Host && result.Port == local.Port ? result : null;
+    }
+
+    /// <summary>
+    /// What is saved and shown of a typed /v1 address: the parsed base when it is local, otherwise the text without a
+    /// user name or password, so a pasted secret is neither kept in settings.json nor shown in a message.
+    /// </summary>
+    public static string? OpenAiAddressToKeep(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        if (ParseOpenAiBase(value) is { } local)
+            return local.ToString().TrimEnd('/');
+        var text = value.Trim();
+        var at = text.IndexOf('@');
+        var scheme = text.IndexOf("://", StringComparison.Ordinal);
+        var slash = text.IndexOf('/', scheme < 0 ? 0 : scheme + 3);
+        // A user name is between the scheme and the first '@' before the path.
+        return at >= 0 && (slash < 0 || at < slash) ? text[..(scheme < 0 ? 0 : scheme + 3)] + text[(at + 1)..] : text;
     }
 
     /// <summary>Splits <c>host:port</c>, <c>[v6]:port</c>, a bare host or a bare IPv6 address; the port may be empty.</summary>
