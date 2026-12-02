@@ -486,6 +486,10 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   display time: `KeyFrames.FrameNumberAsync`) and the note typed in Annotate, as one PNG text, `Filee:Frame`, holding
   ASCII JSON (`Core/Presets/FrameTags`; `ImageOptions.Frame`, written by `ImageEncoder.ApplyOptions` after metadata is
   dropped, and removed from any other picture made from a copy through the image step). The save waits for the number.
+  With Annotate set to remove metadata, the copy doesn't say which video it came from: the video's name, length and
+  size give way to a one-way key made from them (`FrameTags.WithoutVideo`, `VideoKey`), by which the list still
+  matches the copy to its video; the PDF export takes the name for each page's foot from the video it is run on
+  (`ImageOptions.FrameVideo`).
 - Cut a clip's "Marked frames" button lists a video's copies, found by that text (`FrameTags.ReadFile` reads the text
   chunks only) in the folder Annotate's rules, with the app-wide output settings, give a frame saved alone, and in the
   last 500 folders copies were saved to (`marked-frames.json` in Filee's data folder); ticks mark them on both

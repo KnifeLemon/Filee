@@ -120,6 +120,66 @@ public class FrameTagsTests
         var composed = Facts with { VideoName = "Caf\u00E9 \uD68C\uC758.mp4" };
         Assert.True(FrameTags.SameVideo(composed, "Cafe\u0301 \u1112\u116C\u110B\u1174.mp4", 312.4, 48_211_932));
     }
+
+    /// <summary>
+    /// A copy written with metadata removal on says nothing of where the frame came from (the video's name, length and
+    /// size), only a key the list matches it to its video by; the frame's time, number and note stay.
+    /// </summary>
+    [Theory]
+    [InlineData("Site walk \u914D\u7DDA.mp4")]
+    [InlineData("Quarry inspection.mov")]
+    public void Without_the_video_the_text_says_nothing_of_it_and_still_matches_it(string name)
+    {
+        var facts = new FrameFacts(name, 312.4, 48_211_932, 124.7, 3741, "Loose cable");
+        var text = FrameTags.ToText(FrameTags.WithoutVideo(facts));
+        var escaped = System.Text.Json.JsonSerializer.Serialize(name).Trim('"');
+        foreach (var said in new[] { name, escaped, Path.GetFileNameWithoutExtension(name), "Site walk", "Quarry", "48211932", "48,211,932", "312.4", "312400" })
+            Assert.DoesNotContain(said, text, StringComparison.OrdinalIgnoreCase);
+
+        var read = Assert.IsType<FrameFacts>(FrameTags.FromText(text));
+        Assert.Equal(FrameTags.WithoutVideo(facts), read);
+        Assert.Equal(("", 0.0, 0L), (read.VideoName, read.VideoSeconds, read.VideoBytes));
+        Assert.Equal((124.7, (long?)3741, "Loose cable"), (read.FrameSeconds, read.FrameNumber, read.Note));
+        Assert.Matches("^[0-9a-f]{32}$", read.VideoKey);
+
+        Assert.True(FrameTags.SameVideo(read, name, 312.4004, 48_211_932));
+        Assert.False(FrameTags.SameVideo(read, name, 312.4, 48_211_933));
+        Assert.False(FrameTags.SameVideo(read, name, 300, 48_211_932));
+        Assert.False(FrameTags.SameVideo(read, name.ToUpperInvariant(), 312.4, 48_211_932));
+        Assert.False(FrameTags.SameVideo(read, "Other " + name, 312.4, 48_211_932));
+        // Written once: a key isn't taken for a name and keyed again.
+        Assert.Equal(read, FrameTags.WithoutVideo(read));
+    }
+
+    [Fact]
+    public void A_keyed_copy_matches_its_video_in_another_unicode_form()
+    {
+        var composed = new FrameFacts("Caf\u00E9 \uD68C\uC758.mp4", 312.4, 48_211_932, 124.7, 3741, "");
+        var read = FrameTags.FromText(FrameTags.ToText(FrameTags.WithoutVideo(composed)))!;
+        Assert.True(FrameTags.SameVideo(read, "Cafe\u0301 \u1112\u116C\u110B\u1174.mp4", 312.4, 48_211_932));
+        Assert.True(FrameTags.SameVideo(read, "Caf\u00E9 \uD68C\uC758.mp4", 312.4, 48_211_932));
+    }
+
+    [Theory]
+    [InlineData("0123456789abcdef0123456789abcde")] // 31
+    [InlineData("0123456789abcdef0123456789abcdef0")] // 33
+    [InlineData("0123456789ABCDEF0123456789ABCDEF")]
+    [InlineData("0123456789abcdef0123456789abcdeg")]
+    [InlineData("0123456789abcdef 123456789abcdef")]
+    [InlineData("")]
+    public void A_malformed_key_reads_as_none(string key)
+    {
+        Assert.Null(FrameTags.FromText($"{{\"videoName\":\"\",\"videoSeconds\":0,\"videoBytes\":0,\"frameSeconds\":1,\"note\":\"\",\"videoKey\":\"{key}\"}}"));
+    }
+
+    [Fact]
+    public void A_key_reads_only_without_a_name()
+    {
+        const string key = "0123456789abcdef0123456789abcdef";
+        Assert.NotNull(FrameTags.FromText($"{{\"videoName\":\"\",\"videoSeconds\":0,\"videoBytes\":0,\"frameSeconds\":1,\"note\":\"\",\"videoKey\":\"{key}\"}}"));
+        Assert.Null(FrameTags.FromText($"{{\"videoName\":\"a.mp4\",\"videoSeconds\":0,\"videoBytes\":0,\"frameSeconds\":1,\"note\":\"\",\"videoKey\":\"{key}\"}}"));
+        Assert.Null(FrameTags.FromText($"{{\"videoName\":\"\",\"videoSeconds\":0,\"videoBytes\":0,\"frameSeconds\":1,\"note\":\"\",\"videoKey\":null}}"));
+    }
 }
 
 public class FrameTagsFileTests : IDisposable

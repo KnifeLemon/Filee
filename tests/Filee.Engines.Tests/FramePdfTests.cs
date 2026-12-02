@@ -13,14 +13,17 @@ public class FramePdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private static readonly MagickColor Blue = new("#3E63DD");
 
-    private string Picture(uint width, uint height, string? note)
+    private string Picture(uint width, uint height, string? note, bool withoutVideo = false)
     {
         var folder = fx.NewFolder();
         var path = Path.Combine(folder, $"frame {width}.png");
         using var image = new MagickImage(Blue, width, height);
         new ImageMagick.Drawing.Drawables().FillColor(new MagickColor("#F5A524")).Circle(width / 3.0, height / 3.0, width / 3.0 + height / 8.0, height / 3.0).Draw(image);
         if (note is not null)
-            image.SetAttribute(FrameTags.Key, FrameTags.ToText(new FrameFacts("Site walk.mp4", 312.4, 48_211_932, 124.7, 3741, note)));
+        {
+            var facts = new FrameFacts("Site walk.mp4", 312.4, 48_211_932, 124.7, 3741, note);
+            image.SetAttribute(FrameTags.Key, FrameTags.ToText(withoutVideo ? FrameTags.WithoutVideo(facts) : facts));
+        }
         image.Write(path, MagickFormat.Png);
         return path;
     }
@@ -105,6 +108,40 @@ public class FramePdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(labelOnly > 100, $"no time and number under the picture ({labelOnly} dark pixels)");
         Assert.True(ink > labelOnly * 3 / 2, $"no note under the picture ({ink} dark pixels against {labelOnly} without one)");
         Assert.Equal(0, Measure(plain).InkBelow);
+    }
+
+    /// <summary>
+    /// Dark pixels in the footer's left part, where the video's name goes (the page number is centred).
+    /// </summary>
+    private static int FooterInk(MagickImage page)
+    {
+        using var pixels = page.GetPixels();
+        var channels = (int)page.ChannelCount;
+        var ink = 0;
+        for (var y = (int)(page.Height - 14 / 25.4 * 100); y < (int)(page.Height - 6 / 25.4 * 100); y++)
+        {
+            var row = pixels.GetArea(0, y, page.Width / 3, 1)!;
+            for (var x = 0; x < page.Width / 3; x++)
+            {
+                if (row[x * channels] + row[x * channels + 1] + row[x * channels + 2] < 3 * 180)
+                    ink++;
+            }
+        }
+        return ink;
+    }
+
+    /// <summary>
+    /// A copy written with metadata removal on doesn't say which video it came from; the export knows, and the page
+    /// still names it at its foot, as for a copy that says it.
+    /// </summary>
+    [Fact]
+    public async Task A_copy_that_doesnt_name_its_video_still_has_the_videos_name_at_the_foot()
+    {
+        using var named = await Page(await PdfOf(Picture(640, 360, "Crack"), export: true));
+        using var unnamed = await Page(await PdfOf(Picture(640, 360, "Crack", withoutVideo: true), export: true));
+        var (namedInk, unnamedInk) = (FooterInk(named), FooterInk(unnamed));
+        Assert.True(namedInk > 50, $"no name at the foot of the page ({namedInk} dark pixels)");
+        Assert.Equal(namedInk, unnamedInk);
     }
 
     [Fact]

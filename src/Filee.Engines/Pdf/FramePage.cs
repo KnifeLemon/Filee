@@ -67,8 +67,12 @@ internal static class FramePage
         return new(picture, box.Left + (box.Width - room) / 2, top + height + Gap, room, lines);
     }
 
-    /// <summary>Draws the caption of <paramref name="layout"/>, and the video's name at the foot of the page.</summary>
-    internal static void Draw(XGraphics graphics, Layout layout, FrameFacts facts, double pageWidth, double pageHeight, double margin)
+    /// <summary>
+    /// Draws the caption of <paramref name="layout"/>, and <paramref name="name"/>, the video's, at the foot of the
+    /// page: the export's own (<see cref="ImageOptions.FrameVideo"/>), as a copy saved with metadata removal on doesn't
+    /// say it.
+    /// </summary>
+    internal static void Draw(XGraphics graphics, Layout layout, string name, double pageWidth, double pageHeight, double margin)
     {
         var top = layout.CaptionTop;
         foreach (var line in layout.Lines)
@@ -80,10 +84,9 @@ internal static class FramePage
             top += line.Size * FrameCaption.LineHeight;
         }
         // The video's name, on the page number's line (10 mm above the bottom edge), at the margin it reads from.
-        var name = facts.VideoName;
         var nameWidth = FrameCaption.Width(name, FooterSize, bold: false);
         var room = pageWidth / 2 - margin - 12 * PointsPerMm;
-        if (room <= 0)
+        if (room <= 0 || name.Length == 0)
             return;
         var shown = nameWidth <= room ? name : Shortened(name, room);
         var rightToLeft = AnnotationPainter.IsRightToLeft(name);

@@ -412,13 +412,17 @@ internal static class ImageEncoder
         // A marked video frame's copy says what it is (#1205), after the metadata is dropped so it stays: one plain
         // ASCII text (tEXt, or zTXt when long). Magick's Strip keeps the picture's other text (a title, an author) and
         // only tells the PNG writer to leave every text chunk out; so that text goes here, and the writer may write
-        // text again, which is then this alone.
+        // text again, which is then this alone. With metadata removal on, the video's name, length and size go too:
+        // they say where the frame came from, which is what removing metadata is for. The frame's time, number and
+        // note stay, and so does a key made from the video's name, length and size, which Cut a clip's list needs to
+        // match the copy to its video. It can't be read back to them, though someone who has the video can tell that a
+        // copy came from it, as the list does (FrameTags.WithoutVideo).
         if (options.Frame is { } frame)
         {
             if (!options.KeepMetadata)
                 foreach (var name in image.AttributeNames.ToList())
                     image.RemoveAttribute(name);
-            image.SetAttribute(FrameTags.Key, FrameTags.ToText(frame));
+            image.SetAttribute(FrameTags.Key, FrameTags.ToText(options.KeepMetadata ? frame : FrameTags.WithoutVideo(frame)));
             if (image.GetArtifact("png:exclude-chunk") is { } excluded)
                 image.SetArtifact("png:exclude-chunk", string.Join(',', excluded.Split(',')
                     .Where(chunk => chunk.Trim() is not ("tEXt" or "zTXt") && !chunk.Trim().Equals("all", StringComparison.OrdinalIgnoreCase))));

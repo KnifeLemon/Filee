@@ -1,7 +1,8 @@
 // A marked video frame's copy (#1205) through the real job queue and image engine: the Annotate tool's conversion with
 // the frame's facts writes them as one plain text that reads back as it was, notes of any length in any script
-// included, also when the tool drops metadata (and then nothing else is written) and when nothing is drawn on the
-// frame, leaving the picture's pixels alone; and a picture made from a marked frame's copy isn't taken for one.
+// included, also when the tool drops metadata (and then nothing else is written, and the text doesn't say which video
+// the frame came from) and when nothing is drawn on the frame, leaving the picture's pixels alone; and a picture made
+// from a marked frame's copy isn't taken for one.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -62,6 +63,40 @@ public class FrameTagsWriteTests(EngineFixture fx) : IClassFixture<EngineFixture
         return keywords;
     }
 
+    /// <summary>The text of every tEXt, zTXt and iTXt chunk of a PNG, unpacked when compressed.</summary>
+    private static List<string> TextsIn(string png)
+    {
+        var bytes = File.ReadAllBytes(png);
+        var texts = new List<string>();
+        static string Unpacked(byte[] data, int from)
+        {
+            using var zlib = new System.IO.Compression.ZLibStream(new MemoryStream(data, from, data.Length - from),
+                System.IO.Compression.CompressionMode.Decompress);
+            using var unpacked = new MemoryStream();
+            zlib.CopyTo(unpacked);
+            return System.Text.Encoding.UTF8.GetString(unpacked.ToArray());
+        }
+        for (var i = 8; i + 8 <= bytes.Length;)
+        {
+            var length = (bytes[i] << 24) | (bytes[i + 1] << 16) | (bytes[i + 2] << 8) | bytes[i + 3];
+            var type = System.Text.Encoding.ASCII.GetString(bytes, i + 4, 4);
+            var data = bytes.AsSpan(i + 8, length).ToArray();
+            var end = Array.IndexOf(data, (byte)0);
+            if (type == "tEXt")
+                texts.Add(System.Text.Encoding.Latin1.GetString(data, end + 1, data.Length - end - 1));
+            else if (type == "zTXt")
+                texts.Add(Unpacked(data, end + 2));
+            else if (type == "iTXt")
+            {
+                var language = Array.IndexOf(data, (byte)0, end + 3);
+                var start = Array.IndexOf(data, (byte)0, language + 1) + 1;
+                texts.Add(data[end + 1] == 1 ? Unpacked(data, start) : System.Text.Encoding.UTF8.GetString(data, start, data.Length - start));
+            }
+            i += 12 + length;
+        }
+        return texts;
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)] // the tool set to drop metadata
@@ -69,10 +104,11 @@ public class FrameTagsWriteTests(EngineFixture fx) : IClassFixture<EngineFixture
     {
         var path = Source();
         var output = await Save(path, Facts, keepMetadata);
+        var written = keepMetadata ? Facts : FrameTags.WithoutVideo(Facts);
         using var result = new MagickImage(output);
-        Assert.Equal(Facts, FrameTags.FromText(result.GetAttribute(FrameTags.Key)));
+        Assert.Equal(written, FrameTags.FromText(result.GetAttribute(FrameTags.Key)));
         // As Cut a clip's tray reads it: the text chunks alone, the picture left undecoded.
-        Assert.Equal(Facts, FrameTags.ReadFile(output));
+        Assert.Equal(written, FrameTags.ReadFile(output));
         using var original = new MagickImage(path);
         Assert.Equal(0, result.Compare(original, ErrorMetric.Absolute));
     }
@@ -103,6 +139,39 @@ public class FrameTagsWriteTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.Equal([FrameTags.Key], TextKeywords(output));
         using var result = new MagickImage(output);
         Assert.Null(result.GetExifProfile());
+    }
+
+    /// <summary>
+    /// With metadata removal on, the copy keeps the frame's note but not the video's name or size, in no form anywhere
+    /// in the file; with metadata kept, the name stays as before.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removing_metadata_drops_where_the_frame_came_from_and_keeps_its_note(bool keepMetadata)
+    {
+        var facts = new FrameFacts("Quarry inspection 配線.mp4", 312.4, 48_211_932, 124.7, 3741, "Loose cable");
+        var output = await Save(Source(ownText: true), facts, keepMetadata);
+        // The file's bytes as they are, and every text chunk's text unpacked (Magick may compress it).
+        var bytes = File.ReadAllBytes(output);
+        var texts = TextsIn(output);
+        bool Holds(string text) => bytes.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(text)) >= 0
+                                   || texts.Any(t => t.Contains(text, StringComparison.OrdinalIgnoreCase));
+        Assert.True(Holds("Loose cable"), "the note is gone");
+        var read = Assert.IsType<FrameFacts>(FrameTags.ReadFile(output));
+        Assert.Equal("Loose cable", read.Note);
+        Assert.True(FrameTags.SameVideo(read, facts.VideoName, facts.VideoSeconds, facts.VideoBytes));
+        var said = new[] { "Quarry", "inspection", "配線", "\\u914D", "\\u914d", "48211932", "312.4" }.Where(Holds).ToList();
+        if (keepMetadata)
+        {
+            Assert.True(Holds("Quarry inspection"), "the name is gone with metadata kept");
+            Assert.Equal(facts, read);
+        }
+        else
+        {
+            Assert.Empty(said);
+            Assert.Equal("", read.VideoName);
+        }
     }
 
     [Fact]

@@ -89,6 +89,7 @@ public static class FrameExport
     {
         var preset = new Preset { Name = Path.GetFileNameWithoutExtension(video), TargetFormat = target };
         preset.Image.FrameCaption = frameWord;
+        preset.Image.FrameVideo = Path.GetFileName(video);
         preset.Output.Location = OutputLocation.CustomFolder;
         preset.Output.KeepFoldersFrom = "";
         preset.Output.Conflict = ConflictPolicy.Rename;

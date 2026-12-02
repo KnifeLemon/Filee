@@ -1,7 +1,10 @@
 // What a marked video frame's copy says about itself (#1205): the video it came from, the frame's time and number, and
 // the note typed with it, as one PNG text, so Cut a clip finds the copies of a video again (by it, never by file name)
 // and the export writes the time and note under each picture. Times are written in the invariant culture, whatever the
-// user's regional format: the video's length to the millisecond, the frame's time as the playhead had it.
+// user's regional format: the video's length to the millisecond, the frame's time as the playhead had it. A copy saved
+// with Annotate set to remove metadata doesn't say which video it came from: its video's name, length and size give
+// way to a key made from them that can't be read back to them (WithoutVideo), which is all the list needs to match the
+// copy to its video; the frame's time, number and note stay.
 
 using System.Globalization;
 using System.Text.Json;
@@ -10,9 +13,12 @@ using System.Text.Json.Serialization;
 namespace Filee.Core.Presets;
 
 /// <summary>A marked frame's facts, as its copy carries them.</summary>
-/// <param name="VideoName">The video's file name, without its folder.</param>
-/// <param name="VideoSeconds">The video's length in seconds.</param>
-/// <param name="VideoBytes">The video's size in bytes.</param>
+/// <param name="VideoName">
+/// The video's file name, without its folder; empty in a copy that doesn't say which video it came from
+/// (<see cref="VideoKey"/>).
+/// </param>
+/// <param name="VideoSeconds">The video's length in seconds; 0 in a copy that doesn't say.</param>
+/// <param name="VideoBytes">The video's size in bytes; 0 in a copy that doesn't say.</param>
 /// <param name="FrameSeconds">
 /// The frame's time from the video's start, as the playhead had it; shown, named and compared to the millisecond.
 /// </param>
@@ -20,7 +26,13 @@ namespace Filee.Core.Presets;
 /// The frame's number, counted from 0 as FFmpeg counts; null when it couldn't be counted.
 /// </param>
 /// <param name="Note">The note typed with the frame; empty for none.</param>
-public sealed record FrameFacts(string VideoName, double VideoSeconds, long VideoBytes, double FrameSeconds, long? FrameNumber, string Note);
+/// <param name="VideoKey">
+/// In a copy saved with metadata removal on, in place of the video's name, length and size: the key
+/// <see cref="FrameTags.VideoKey"/> makes of them, by which the list still matches the copy to its video; null in a
+/// copy that names its video. Left out of the text when null, so such a copy's text is as it was.
+/// </param>
+public sealed record FrameFacts(string VideoName, double VideoSeconds, long VideoBytes, double FrameSeconds, long? FrameNumber, string Note,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? VideoKey = null);
 
 /// <summary>The PNG text a marked frame's copy carries, and reading and writing it.</summary>
 public static class FrameTags
@@ -49,8 +61,9 @@ public static class FrameTags
         }, FrameTagsJsonContext.Default.FrameFacts);
 
     /// <summary>
-    /// The facts <paramref name="text"/> holds; null unless it is a marked frame's: a video name, a length, size and
-    /// time that are real numbers, not below 0, and a number not below 0 when there is one.
+    /// The facts <paramref name="text"/> holds; null unless it is a marked frame's: a video name and no key, or no name
+    /// and a key as <see cref="VideoKey"/> writes it; a length, size and time that are real numbers, not below 0, and a
+    /// number not below 0 when there is one.
     /// </summary>
     public static FrameFacts? FromText(string? text)
     {
@@ -59,7 +72,8 @@ public static class FrameTags
         try
         {
             return JsonSerializer.Deserialize(text, FrameTagsJsonContext.Default.FrameFacts) is { } facts
-                   && !string.IsNullOrEmpty(facts.VideoName) && facts.VideoName.Length <= 1024 && facts.Note is { Length: <= 1000 }
+                   && (facts.VideoKey is null ? !string.IsNullOrEmpty(facts.VideoName) : facts.VideoName == "" && IsKey(facts.VideoKey))
+                   && facts.VideoName is { Length: <= 1024 } && facts.Note is { Length: <= 1000 }
                    && facts.VideoSeconds is >= 0 and <= MaxSeconds && facts.VideoBytes >= 0
                    && facts.FrameSeconds is >= 0 and <= MaxSeconds && facts.FrameNumber is null or >= 0
                 ? facts
@@ -183,13 +197,43 @@ public static class FrameTags
 
     /// <summary>
     /// <paramref name="facts"/> are of the video named <paramref name="videoName"/> of that length and size: a video of
-    /// the same name elsewhere is a different one.
+    /// the same name elsewhere is a different one. Facts that don't name their video are matched by their
+    /// <see cref="VideoKey"/>, which is made of the same three.
     /// </summary>
     public static bool SameVideo(FrameFacts facts, string videoName, double videoSeconds, long videoBytes) =>
-        // In one Unicode form: a synced folder can hand a Mac's "é" (e and an accent) to a PC as one letter. Case still
-        // counts: two names that differ only in case can be two files.
-        string.Equals(Composed(facts.VideoName), Composed(videoName), StringComparison.Ordinal)
-        && Math.Abs(facts.VideoSeconds - videoSeconds) < 0.001 && facts.VideoBytes == videoBytes;
+        facts.VideoKey is { } key
+            ? string.Equals(key, VideoKey(videoName, videoSeconds, videoBytes), StringComparison.Ordinal)
+            // In one Unicode form: a synced folder can hand a Mac's "é" (e and an accent) to a PC as one letter. Case
+            // still counts: two names that differ only in case can be two files.
+            : string.Equals(Composed(facts.VideoName), Composed(videoName), StringComparison.Ordinal)
+              && Math.Abs(facts.VideoSeconds - videoSeconds) < 0.001 && facts.VideoBytes == videoBytes;
+
+    /// <summary>
+    /// The key a copy that doesn't say which video it came from carries instead (<see cref="WithoutVideo"/>): the first
+    /// 16 bytes of the SHA-256 of the video's name (composed, as <see cref="SameVideo"/> compares names), its length to
+    /// the millisecond and its size, as 32 lowercase hex digits. One way: it tells the list whether a copy is of a
+    /// given video, never which video it is of.
+    /// </summary>
+    public static string VideoKey(string videoName, double videoSeconds, long videoBytes)
+    {
+        var text = string.Create(CultureInfo.InvariantCulture, $"{Composed(videoName)}\n{Milliseconds(videoSeconds)}\n{videoBytes}");
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text));
+        return Convert.ToHexStringLower(hash, 0, 16);
+    }
+
+    /// <summary>
+    /// <paramref name="facts"/> as a copy saved with metadata removal on carries them: without the video's name,
+    /// length and size, which say where the frame came from, and with the <see cref="VideoKey"/> made of them, which
+    /// the list needs to match the copy to its video; the frame's time, number and note as they are. Facts that have
+    /// a key already are given back as they are.
+    /// </summary>
+    public static FrameFacts WithoutVideo(FrameFacts facts) =>
+        facts.VideoKey is not null
+            ? facts
+            : facts with { VideoName = "", VideoSeconds = 0, VideoBytes = 0, VideoKey = VideoKey(facts.VideoName, facts.VideoSeconds, facts.VideoBytes) };
+
+    /// <summary>A key as <see cref="VideoKey"/> writes it: 32 lowercase hex digits.</summary>
+    private static bool IsKey(string key) => key.Length == 32 && key.All(char.IsAsciiHexDigitLower);
 
     /// <summary>
     /// The frame's time and number as the window and the export show them: "2:04.700 · frame 3,741" (the number grouped

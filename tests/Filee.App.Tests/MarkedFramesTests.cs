@@ -201,15 +201,17 @@ public sealed class MarkedFramesTests : IDisposable
     }
 
     /// <summary>
-    /// A marked copy of <paramref name="video"/>'s frame at <paramref name="seconds"/> in <paramref name="folder"/>.
+    /// A marked copy of <paramref name="video"/>'s frame at <paramref name="seconds"/> in <paramref name="folder"/>;
+    /// written as Annotate writes it with metadata removal on when <paramref name="withoutVideo"/>.
     /// </summary>
-    private static string Copy(string folder, string name, string video, double seconds, string note = "", double length = Length)
+    private static string Copy(string folder, string name, string video, double seconds, string note = "", double length = Length,
+        bool withoutVideo = false)
     {
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, name);
         using var image = new MagickImage(MagickColors.White, 8, 8);
-        image.SetAttribute(FrameTags.Key, FrameTags.ToText(new FrameFacts(Path.GetFileName(video), length, new FileInfo(video).Length, seconds,
-            (long)(seconds * 30), note)));
+        var facts = new FrameFacts(Path.GetFileName(video), length, new FileInfo(video).Length, seconds, (long)(seconds * 30), note);
+        image.SetAttribute(FrameTags.Key, FrameTags.ToText(withoutVideo ? FrameTags.WithoutVideo(facts) : facts));
         image.Write(path, MagickFormat.Png);
         return path;
     }
@@ -538,6 +540,54 @@ public sealed class MarkedFramesTests : IDisposable
         await marks.LastSaved;
         Assert.Equal([myEarlier], trash.Trashed);
         Assert.True(File.Exists(theirCopy));
+    }
+
+    /// <summary>
+    /// Copies saved with Annotate's metadata removal on don't name their video, and the list still finds them for it,
+    /// and for no other video of that name.
+    /// </summary>
+    [Fact]
+    public void Copies_saved_without_the_videos_name_are_listed_for_that_video_alone()
+    {
+        using var marks = new MarkedFrames(_root);
+        var shared = Path.Combine(_root, "all copies");
+        var mine = Video(Path.Combine(_root, "monday"), "clip 配線.mp4", 1000);
+        var theirs = Video(Path.Combine(_root, "tuesday"), "clip 配線.mp4", 2000);
+        var tool = Tool();
+        tool.Output.Location = OutputLocation.CustomFolder;
+        tool.Output.CustomFolder = shared;
+        var late = Copy(shared, "a.png", mine, 247.267, withoutVideo: true);
+        var early = Copy(shared, "b.png", mine, 124.7, "Loose cable", withoutVideo: true);
+        var copies = marks.CopiesOf(mine, Length, tool, TestContext.Current.CancellationToken);
+        Assert.Equal([early, late], copies.Select(c => c.Path));
+        Assert.Equal("Loose cable", copies[0].Facts.Note);
+        Assert.Equal("", copies[0].Facts.VideoName);
+        Assert.Empty(marks.CopiesOf(theirs, Length, tool, TestContext.Current.CancellationToken)); // same name, another size
+        Assert.Empty(marks.CopiesOf(mine, 100, tool, TestContext.Current.CancellationToken)); // same name and size, another length
+    }
+
+    /// <summary>
+    /// Marking a frame again replaces its earlier copy also when the copies don't name their video, and leaves a
+    /// same-named video's copy of that time alone.
+    /// </summary>
+    [Fact]
+    public async Task Marking_again_replaces_a_copy_saved_without_the_videos_name()
+    {
+        var trash = new FakeTrash();
+        Directory.CreateDirectory(Data);
+        using var marks = new MarkedFrames(_root, dataDirectory: Data, trash: trash.Move);
+        var shared = Path.Combine(_root, "all copies");
+        var mine = Video(Path.Combine(_root, "monday"), "clip.mp4", 1000);
+        var theirs = Video(Path.Combine(_root, "tuesday"), "clip.mp4", 2000);
+        marks.Remember(mine, shared);
+        var theirCopy = Aged(Copy(shared, "clip 0m10.000s Annotated.png", theirs, 10, withoutVideo: true));
+        var myEarlier = Aged(Copy(shared, "clip 0m10.000s Annotated (2).png", mine, 10, withoutVideo: true));
+        var saved = Copy(shared, "clip 0m10.000s Annotated (3).png", mine, 10, withoutVideo: true);
+        marks.OnJobFinished(await SavedJob(marks, marks.NewPath(mine, 10, Length, _ => Task.FromResult<long?>(300)), saved));
+        await marks.LastSaved;
+        Assert.Equal([myEarlier], trash.Trashed);
+        Assert.True(File.Exists(theirCopy));
+        Assert.True(File.Exists(saved));
     }
 
     /// <summary>

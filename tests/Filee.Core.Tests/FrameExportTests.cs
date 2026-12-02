@@ -24,6 +24,7 @@ public class FrameExportTests
         Assert.Equal(12, preset.Pdf.MarginMm);
         Assert.True(preset.Pdf.PageNumbers);
         Assert.Equal("frame {0}", preset.Image.FrameCaption);
+        Assert.Equal("Site walk.mp4", preset.Image.FrameVideo); // for each page's foot: a copy may not name its video
         Assert.Null(preset.Image.Frame);
         Assert.Equal(OutputLocation.CustomFolder, preset.Output.Location);
         Assert.Equal(Path.GetDirectoryName(Video), preset.Output.CustomFolder);

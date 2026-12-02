@@ -163,6 +163,7 @@ internal static class SharedPresetRules
             ("annotationColor", Colour with { Nullable = true }),
             ("frame", new LeftOutRule("set by the app on one marked video frame's save")),
             ("frameCaption", new LeftOutRule("set by the app on one export of marked video frames")),
+            ("frameVideo", new LeftOutRule("set by the app on one export of marked video frames")),
             ("annotationWidth", Enum<AnnotationWidth>()),
             ("backdrop", Backdrop with { Nullable = true }),
             ("backdropLook", Backdrop with { Nullable = true }),

@@ -168,7 +168,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             if (caption is not null)
             {
                 using var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
-                FramePage.Draw(gfx, caption, facts!, pageWidth, pageHeight, margin);
+                FramePage.Draw(gfx, caption, options.FrameVideo ?? facts!.VideoName, pageWidth, pageHeight, margin);
             }
 
             progress?.Report((i + 1.0) / frames.Count);

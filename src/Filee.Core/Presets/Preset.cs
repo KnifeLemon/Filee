@@ -841,6 +841,13 @@ public sealed class ImageOptions
     /// </summary>
     public string? FrameCaption { get; set; }
 
+    /// <summary>
+    /// The export of marked video frames to PDF (#1205): the video's file name, drawn at the foot of each page. Set by
+    /// the export, which knows the video, as a copy saved with metadata removal on doesn't name it
+    /// (<see cref="FrameTags.WithoutVideo"/>). Null for every other preset.
+    /// </summary>
+    public string? FrameVideo { get; set; }
+
     /// <summary>The picture is a marked video frame's copy (<see cref="Frame"/>).</summary>
     [JsonIgnore]
     public bool HasFrame => Frame is not null;

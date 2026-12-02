@@ -1110,6 +1110,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             copy.Image.Backdrop = null;
             copy.Image.Frame = null;
             copy.Image.FrameCaption = null;
+            copy.Image.FrameVideo = null;
             return copy;
         }
 
