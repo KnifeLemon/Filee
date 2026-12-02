@@ -12,8 +12,8 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
-using Filee.Engines.Magick;
-using ImageMagick;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.Engines.Hwp.Hwpx.Docx;
 
@@ -70,12 +70,13 @@ internal sealed partial class DocxWriter
     // ───────────────────────── Entry point ─────────────────────────
 
     /// <summary>Writes <paramref name="document"/> as a .docx file (replaced atomically).</summary>
-    public static void Write(HDocument document, string outputPath)
+    /// <param name="logger">Names the pictures that can't be decoded and became grey boxes.</param>
+    public static void Write(HDocument document, string outputPath, ILogger? logger = null)
     {
         Nesting.Limit(document); // the writer recurses per table, text box and note level
         var writer = new DocxWriter();
         var body = writer.Body(document);
-        writer.WritePackage(document, body, outputPath);
+        writer.WritePackage(document, body, outputPath, logger ?? NullLogger.Instance);
     }
 
     // ───────────────────────── Parts and relationships ─────────────────────────
@@ -130,7 +131,7 @@ internal sealed partial class DocxWriter
 
     // ───────────────────────── Package ─────────────────────────
 
-    private void WritePackage(HDocument document, string body, string outputPath)
+    private void WritePackage(HDocument document, string body, string outputPath, ILogger logger)
     {
         _document.Xml = $"<w:document {Namespaces}><w:body>{body}</w:body></w:document>";
         _document.Relate(RelationshipBase + "styles", "styles.xml");
@@ -202,10 +203,9 @@ internal sealed partial class DocxWriter
                     }
                     else
                     {
-                        // WEBP, TIFF, SVG, AVIF ... → PNG, which every Word version shows.
-                        using var image = new MagickImage(source);
-                        DdsChannelOrder.Correct(source, image);
-                        image.Write(target, MagickFormat.Png);
+                        // WEBP, TIFF, SVG, AVIF ... → PNG, which every Word version shows; a grey box when Magick
+                        // can't decode it after all.
+                        PicturePng.Write(source, target, logger);
                     }
                 }
             }

@@ -85,7 +85,7 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 writer.Write($"<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:t>{text}</a:t></p:sld>");
             return path;
         }
-        foreach (var format in new[] { "pptx", "pptm", "potx", "potm", "ppsx" })
+        foreach (var format in new[] { "pptx", "pptm", "potx", "potm", "ppsx", "ppsm" })
             Assert.Equal("Arabic", ComplexScripts.FindInFile(Slides($"arabic.{format}", "تقرير الربع الأول"), format));
     }
 
