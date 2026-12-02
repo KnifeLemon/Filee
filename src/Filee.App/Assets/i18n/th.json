@@ -286,7 +286,7 @@
   "engine.gcode.name": "G-code (built-in)",
   "engine.gcode.description": "เส้นทางของเครื่องพิมพ์ 3 มิติและเครื่อง CNC (G-code) เป็น PDF, SVG และรูปภาพ หรือภาพตัวอย่างของสไลเซอร์",
   "engine.slides-md.name": "สไลด์เป็น Markdown (built-in)",
-  "engine.slides-md.description": "สไลด์ PowerPoint (PPTX, PPTM, POTX, POTM, PPSX) เป็น Markdown หนึ่งส่วนต่อหนึ่งสไลด์ พร้อมหัวเรื่อง รายการ ตาราง รูปภาพ และบันทึกของผู้บรรยาย ใช้กับ reveal.js ได้ทันที",
+  "engine.slides-md.description": "สไลด์ PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) เป็น Markdown หนึ่งส่วนต่อหนึ่งสไลด์ พร้อมหัวเรื่อง รายการ ตาราง รูปภาพ และบันทึกของผู้บรรยาย ใช้กับ reveal.js ได้ทันที",
   "engine.palette.name": "จานสี (built-in)",
   "engine.palette.description": "จานสี (PAL, GIMP GPL, Adobe ACT) แปลงระหว่างกัน เป็นรายการรหัส HEX (TXT, JSON) หรือเป็นภาพตัวอย่างสี",
   "engine.model3d.name": "3D models (built-in)",

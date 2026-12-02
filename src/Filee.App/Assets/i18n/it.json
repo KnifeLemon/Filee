@@ -285,7 +285,7 @@
 "engine.gcode.name": "G-code (integrato)",
 "engine.gcode.description": "Percorsi di stampanti 3D e macchine CNC (G-code) in PDF, SVG e immagini, o l'anteprima dello slicer.",
 "engine.slides-md.name": "Diapositive in Markdown (integrato)",
-"engine.slides-md.description": "Diapositive di PowerPoint (PPTX, PPTM, POTX, POTM, PPSX) in Markdown, una sezione per diapositiva: titoli, elenchi, tabelle, immagini e note del relatore, pronto per reveal.js.",
+"engine.slides-md.description": "Diapositive di PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) in Markdown, una sezione per diapositiva: titoli, elenchi, tabelle, immagini e note del relatore, pronto per reveal.js.",
 "engine.palette.name": "Tavolozze di colori (integrato)",
 "engine.palette.description": "Tavolozze di colori (PAL, GIMP GPL, Adobe ACT) tra loro, come elenco di codici HEX (TXT, JSON) o come immagine dei campioni.",
 "engine.model3d.name": "Modelli 3D (integrato)",

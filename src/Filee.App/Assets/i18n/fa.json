@@ -300,7 +300,7 @@
   "engine.gcode.name": "G-code (داخلی)",
   "engine.gcode.description": "مسیرهای چاپگرهای سه‌بعدی و دستگاه‌های CNC (G-code) به PDF، SVG و تصویر، یا پیش‌نمایش خود اسلایسر.",
   "engine.slides-md.name": "اسلایدها به Markdown (داخلی)",
-  "engine.slides-md.description": "اسلایدهای PowerPoint (PPTX، PPTM، POTX، POTM، PPSX) به Markdown، یک بخش برای هر اسلاید: عنوان‌ها، فهرست‌ها، جدول‌ها، تصویرها و یادداشت‌های سخنران، آماده برای reveal.js.",
+  "engine.slides-md.description": "اسلایدهای PowerPoint (PPTX، PPTM، POTX، POTM، PPSX، PPSM) به Markdown، یک بخش برای هر اسلاید: عنوان‌ها، فهرست‌ها، جدول‌ها، تصویرها و یادداشت‌های سخنران، آماده برای reveal.js.",
   "engine.palette.name": "پالت‌های رنگ (داخلی)",
   "engine.palette.description": "پالت‌های رنگ (PAL، GIMP GPL، Adobe ACT) به یکدیگر، به‌صورت فهرست کدهای HEX (TXT، JSON) یا تصویری از نمونه‌رنگ‌ها.",
   "engine.model3d.name": "مدل‌های سه‌بعدی (داخلی)",

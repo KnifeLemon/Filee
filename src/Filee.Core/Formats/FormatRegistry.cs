@@ -168,6 +168,7 @@ public static class FormatRegistry
         new("potx", "POTX", FormatCategory.Presentation, ["potx"]),
         new("potm", "POTM", FormatCategory.Presentation, ["potm"]),
         new("ppsx", "PPSX", FormatCategory.Presentation, ["ppsx"]),
+        new("ppsm", "PPSM", FormatCategory.Presentation, ["ppsm"]),
         new("ppt", "PPT", FormatCategory.Presentation, ["ppt", "pps", "pot"]),
         new("odp", "ODP", FormatCategory.Presentation, ["odp"]),
         new("otp", "OTP", FormatCategory.Presentation, ["otp"]),

@@ -167,7 +167,7 @@ Pour annuler, supprimez ces entrées dans Sécurité Windows → Contrôle des a
 | **PDF** | DOCX, HWPX, TXT, PNG, JPG, TIFF, CBZ, PPTX (une image par page), SVG² ;<br>fusionner (dans l'ordre que vous choisissez d'abord), diviser, plages de pages, compresser (PDF plus légers) |
 | **Documents** : DOCX, DOCM, DOTX, EML, Outlook MSG ;<br>OFD (factures électroniques et documents officiels chinois) en lecture<br>DOC, ODT, FODT, OTT, RTF, WPS, WPD, Pages, ClarisWorks, MacWrite, T602, …² | PDF, DOCX, HWPX, EPUB, TXT, HTML ;<br>MSG → EML<br>ODT, FODT, OTT² |
 | **Feuilles de calcul** : XLSX, XLSM, XLS, XLT, ODS, CSV, TSV<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
-| **Présentations** : PPTX, PPTM, POTX, POTM, PPSX<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
+| **Présentations** : PPTX, PPTM, POTX, POTM, PPSX, PPSM<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
 | **HWP** : HWP, HWPX | PDF, PNG, DOCX, HWPX ↔ HWP, TXT, Markdown, HTML |
 | **Texte** : TXT, LOG, code source de scripts (PY, PAC, BAT, COMMAND ; lus, jamais exécutés), Markdown, HTML ;<br>MHTML (pages web enregistrées) en lecture<br>reStructuredText, LaTeX, Org, AsciiDoc, Typst, MediaWiki, DocBook, Jupyter, Textile, man, OPML³ | TXT UTF-8, PDF, DOCX, HWPX, EPUB<br>entre eux, diapositives PPTX³ |
 | **Livres numériques** : EPUB, KEPUB, MOBI, AZW3, AZW, AZW4, FB2, CBZ, CBR, CB7, HTMLZ, TXTZ<br>LIT, LRF, CHM, PDB, …⁴ | PDF, EPUB, KEPUB (Kobo), DOCX, TXT, HTML, HWPX<br>MOBI, AZW3⁴ |
