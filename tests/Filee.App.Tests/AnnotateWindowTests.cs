@@ -474,6 +474,26 @@ public sealed class AnnotateWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void White_comes_after_black_and_draws_white_marks()
+    {
+        var (window, vm, _) = Open();
+        try
+        {
+            Assert.Equal(7, vm.Swatches.Count);
+            vm.Swatches[^1].ChooseCommand.Execute(null);
+            Assert.True(vm.Swatches[^1].IsSelected);
+            vm.Mode = AnnotateMode.Box;
+            Drag(window, (0.2, 0.3), (0.6, 0.5));
+
+            Assert.Equal("#FFFFFF", vm.Marks.Marks.Single().Color);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void A_mark_being_drawn_shows_no_outline_or_handles_and_a_picked_one_does()
     {
         var (window, vm, _) = Open();
@@ -845,7 +865,7 @@ public sealed class AnnotateWindowTests : IDisposable
             var widths = window.GetVisualDescendants().OfType<RadioButton>().Where(r => r.GroupName == "AnnotateWidth").ToList();
             Assert.Equal([false, true, false], widths.Select(r => r.IsChecked == true));
             var colours = window.GetVisualDescendants().OfType<RadioButton>().Where(r => r.GroupName == "AnnotateColor").ToList();
-            Assert.Equal(6, colours.Count);
+            Assert.Equal(7, colours.Count);
             vm.Swatches[3].ChooseCommand.Execute(null);
             Assert.Equal(3, colours.FindIndex(r => r.IsChecked == true));
             Assert.Equal("Green", Avalonia.Automation.AutomationProperties.GetName(colours[3]));
@@ -903,6 +923,7 @@ public sealed class AnnotateWindowTests : IDisposable
     [AvaloniaTheory]
     [InlineData(0)] // red: white ink
     [InlineData(2)] // yellow: dark ink
+    [InlineData(6)] // white: dark ink
     public void Text_being_typed_in_place_looks_like_the_tag_it_will_be(int swatch)
     {
         var (window, vm, _) = Open();
@@ -1339,9 +1360,11 @@ public sealed class AnnotateWindowTests : IDisposable
         try
         {
             Assert.Equal("Red", vm.Swatches[0].Name);
+            Assert.Equal("White", vm.Swatches[^1].Name);
             languages.SetLanguage("ko");
             Dispatcher.UIThread.RunJobs();
             Assert.Equal("빨강", vm.Swatches[0].Name);
+            Assert.Equal("하양", vm.Swatches[^1].Name);
             Assert.Equal("저장하고 다음", window.FindControl<Button>("SaveButton")!.Content);
             Assert.Equal(AppHost.Get<ILocalizer>().Format("crop.page_counter", 1, 2), vm.CounterText);
 

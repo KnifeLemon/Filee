@@ -175,6 +175,7 @@ public static class BuiltInData
         .. ModelPresets(),
         .. SourceModelPresets(),
         .. GeoPresets(),
+        .. GeoRasterPresets(),
         .. TracePresets(),
     ];
 
@@ -633,6 +634,24 @@ public static class BuiltInData
     ];
 
     /// <summary>
+    /// Colour-mapped PNG previews of single-band rasters (#155, added in settings schema 107): in the palette only,
+    /// after the geospatial vector presets, in the Maps field (off in a new install).
+    /// </summary>
+    public static List<Preset> GeoRasterPresets() =>
+    [
+        new()
+        {
+            Id = "geo-colours-terrain", NameKey = "preset.geo_colours_terrain", TargetFormat = "png",
+            Image = { RasterColours = RasterColours.Terrain }, Output = { FileNamePattern = "{name}_colours" },
+        },
+        new()
+        {
+            Id = "geo-colours-viridis", NameKey = "preset.geo_colours_viridis", TargetFormat = "png",
+            Image = { RasterColours = RasterColours.Viridis }, Output = { FileNamePattern = "{name}_colours" },
+        },
+    ];
+
+    /// <summary>
     /// Targets of the formats added in settings schema 6: images, vector, office, e-books, video, audio, archives,
     /// CAD and fonts (see SettingsMigrations).
     /// </summary>
@@ -1026,7 +1045,7 @@ public static class BuiltInData
         return profiles;
     }
 
-    /// <summary>3D models: GLB, glTF, STL, OBJ, 3MF, PLY (added in settings schema 15, after "data"), FBX (schema 22).</summary>
+    /// <summary>3D models: GLB, glTF, STL, OBJ, 3MF, PLY (added in settings schema 15, after "data"), FBX (schema 22), 3DS (schema 109).</summary>
     public static ToolbarProfile ModelProfile() => new()
     {
         Id = "models",

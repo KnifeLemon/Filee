@@ -163,11 +163,14 @@ public class CloseActionTests
             store.Load();
             store.Settings.CloseAction = CloseAction.Quit;
             store.SaveSettings();
+            var localizer = AppHost.Get<ILocalizer>();
             var platform = new IconPlatform { SupportsDockVisibility = true };
-            using var page = new GeneralPageViewModel(store, AppHost.Get<ILocalizer>(), platform,
+            using var page = new GeneralPageViewModel(store, localizer, platform,
                 NullLogger<GeneralPageViewModel>.Instance);
             Assert.True(page.ShowInDock);
             Assert.True(page.ShowMenuBarIcon);
+            Assert.Equal(localizer["general.show_menu_bar_icon"], page.ShowIconText);
+            Assert.False(page.ShowTrayIconHiddenHint);
             Assert.Empty(platform.DockCalls);
 
             var saves = 0;
@@ -181,6 +184,7 @@ public class CloseActionTests
             page.ShowMenuBarIcon = false;
             Assert.Equal([false], platform.DockCalls);
             Assert.False(store.Settings.ShowMenuBarIcon);
+            Assert.False(page.ShowTrayIconHiddenHint);
             Assert.Equal(2, saves);
 
             page.ShowInDock = true;
@@ -201,9 +205,28 @@ public class CloseActionTests
             Assert.True(reloaded.Settings.ColoredMenuBarIcon);
             Assert.Equal(CloseAction.Quit, reloaded.Settings.CloseAction);
 
-            using var unsupported = new GeneralPageViewModel(store, AppHost.Get<ILocalizer>(),
+            using var unsupported = new GeneralPageViewModel(store, localizer,
                 new IconPlatform(), NullLogger<GeneralPageViewModel>.Instance);
             Assert.False(unsupported.SupportsDockVisibility);
+            Assert.Equal(localizer["general.show_tray_icon"], unsupported.ShowIconText);
+            Assert.False(unsupported.ShowMenuBarIcon);
+            Assert.True(unsupported.ShowTrayIconHiddenHint);
+            Assert.False(unsupported.ShowColoredMenuBarIconOption);
+
+            unsupported.ShowMenuBarIcon = true;
+            Assert.True(store.Settings.ShowMenuBarIcon);
+            Assert.False(unsupported.ShowTrayIconHiddenHint);
+            Assert.False(unsupported.ShowColoredMenuBarIconOption);
+            Assert.Equal(5, saves);
+
+            unsupported.ShowMenuBarIcon = false;
+            Assert.False(store.Settings.ShowMenuBarIcon);
+            Assert.True(unsupported.ShowTrayIconHiddenHint);
+            Assert.Equal(6, saves);
+            var reloadedNonMac = new UserDataStore(directory);
+            reloadedNonMac.Load();
+            Assert.False(reloadedNonMac.Settings.ShowMenuBarIcon);
+            Assert.Equal(CloseAction.Quit, reloadedNonMac.Settings.CloseAction);
         }
         finally
         {

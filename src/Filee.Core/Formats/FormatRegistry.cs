@@ -116,6 +116,9 @@ public static class FormatRegistry
         new("dotm", "DOTM", FormatCategory.Document, ["dotm"]),
         new("doc", "DOC", FormatCategory.Document, ["doc"]),
         new("dot", "DOT", FormatCategory.Document, ["dot"], Writable: false),
+        // Word backup copy ("Always create backup copy", #1840): either a DOCX (ZIP) or a Word 97–2003 DOC (OLE),
+        // opened as whichever format is inside (IEnvelopeOpener).
+        new("wbk", "WBK", FormatCategory.Document, ["wbk"], Writable: false),
         new("odt", "ODT", FormatCategory.Document, ["odt"]),
         new("fodt", "FODT", FormatCategory.Document, ["fodt"]),
         new("ott", "OTT", FormatCategory.Document, ["ott"]),
@@ -442,6 +445,7 @@ public static class FormatRegistry
         new("3mf", "3MF", FormatCategory.Model3D, ["3mf"]),
         new("ply", "PLY", FormatCategory.Model3D, ["ply"]),
         new("fbx", "FBX", FormatCategory.Model3D, ["fbx"], Writable: false),
+        new("3ds", "3DS", FormatCategory.Model3D, ["3ds"], Writable: false),
         // Source engine models (Garry's Mod and other Source games), read with the .vvd and .vtx beside them and their
         // textures from the "materials" folder above them.
         new("mdl", "Source model (MDL)", FormatCategory.Model3D, ["mdl"], Writable: false),
@@ -520,6 +524,12 @@ public static class FormatRegistry
         var stem = name[..^(extension.Length + 1)];
         return Envelopes.Contains(extension) && Detect(stem) is not null ? NameWithoutExtension(stem) : stem;
     }
+
+    /// <summary>
+    /// Whether a format is an envelope named after the file inside ("invoice.pdf.p7m"). Its opener declares an edge to
+    /// every format, so it needs no look at the formats it may hold.
+    /// </summary>
+    public static bool IsNamedEnvelope(string formatId) => Envelopes.Contains(formatId);
 
     /// <summary>Extensions of envelopes, which are named after the file inside (<see cref="NameWithoutExtension"/>).</summary>
     private static readonly HashSet<string> Envelopes = new(["p7m"], StringComparer.OrdinalIgnoreCase);

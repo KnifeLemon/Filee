@@ -129,6 +129,12 @@ public interface IPlatformServices
     /// </summary>
     string DownloadsFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
+    /// <summary>
+    /// A full-screen game or video, or presentation mode, is in front: not a time for notices the user didn't ask for
+    /// (a new version, say). False where the platform can't tell, and when asking failed.
+    /// </summary>
+    bool IsUserBusy() => false;
+
     /// <summary>System drag threshold in the same units as screen coordinates.</summary>
     int SystemDragThreshold { get; }
 
