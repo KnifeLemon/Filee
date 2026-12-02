@@ -280,6 +280,8 @@ without touching the file's content.
 - Remove location takes what ExifTool can write. What it can't reach is said, not hidden: a place kept whole with a
   block (a camera's maker notes, a C2PA manifest; `ExifTool.LocationOutOfReach`) is named in the window, and a video
   always says its tracks can hold location (an action camera's or a drone's route), which ExifTool can't remove.
+- `Engines/Metadata/RawExif` copies a camera RAW file's EXIF into the picture LibRaw decodes (#1545), with
+  `ExifTool.ExifBlockAsync`, for ImageMagick, the HEIC writer and the Upscale tool (see *Camera RAW* in ENGINES.md).
 - `Engines/Metadata/ExifToolConverter` is that engine (`exiftool` package: Windows build renamed from
   `exiftool(-k).exe`, the Perl version elsewhere, or one on the PATH). Its edges are the formats `exiftool -listwf`
   names; a file of an extension it doesn't write shows read-only, saying so. `ExifTool` reads with `-j -G0:1` (lists as
