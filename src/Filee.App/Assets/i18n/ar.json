@@ -1898,6 +1898,7 @@
   "engines.package.upscayl-bin.name": "Upscayl (ترقية دقة الصور بالذكاء الاصطناعي)",
   "engines.package.upscayl-bin.description": "ترقية دقة الصور والدقة الفائقة حتى 4 أضعاف بنماذج NCNN محلية.\nتُنزَّل النماذج عند استخدامها أول مرة.",
   "error.upscale_needs_engine": "ثبّت Upscayl من الإعدادات ← المحركات لاستخدام ترقية الدقة بالذكاء الاصطناعي.",
+  "error.grayscale_needs_ghostscript": "ثبّت Ghostscript من الإعدادات ← المحركات لتحويل ملفات PDF إلى تدرّج الرمادي.",
   "error.upscale_needs_vulkan": "يتطلب رفع دقة الصور بطاقة رسومات (GPU) متوافقة مع Vulkan.",
   "error.upscale_too_many_frames": "عدد الإطارات كبير جدًا لتكبير الدقة",
   "upscale.model_ready": "جاهز",

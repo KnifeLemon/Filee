@@ -1895,6 +1895,7 @@
   "engines.package.upscayl-bin.name": "Upscayl (افزایش وضوح تصویر با هوش مصنوعی)",
   "engines.package.upscayl-bin.description": "افزایش وضوح تصویر با هوش مصنوعی تا ۴ برابر، با مدل‌های محلی NCNN.\nمدل‌ها بار اولی که استفاده می‌شوند دانلود می‌شوند.",
   "error.upscale_needs_engine": "برای افزایش وضوح با هوش مصنوعی، Upscayl را در تنظیمات ← موتورها نصب کنید.",
+  "error.grayscale_needs_ghostscript": "برای خاکستری کردن PDF، نرم‌افزار Ghostscript را در تنظیمات ← موتورها نصب کنید.",
   "error.upscale_needs_vulkan": "افزایش وضوح به کارت گرافیک (GPU) سازگار با Vulkan نیاز دارد.",
   "error.upscale_too_many_frames": "تعداد فریم‌ها برای افزایش وضوح بیش از حد زیاد است",
   "upscale.model_ready": "آماده",

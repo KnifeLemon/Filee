@@ -1919,6 +1919,7 @@
   "engines.package.upscayl-bin.name": "Upscayl (skalowanie obrazu SI)",
   "engines.package.upscayl-bin.description": "Skalowanie obrazu SI i super-rozdzielczość do 4× za pomocą lokalnych modeli NCNN.\nModele są pobierane przy pierwszym użyciu.",
   "error.upscale_needs_engine": "Zainstaluj Upscayl w Ustawienia → Silniki, aby korzystać ze skalowania SI.",
+  "error.grayscale_needs_ghostscript": "Zainstaluj Ghostscript w Ustawienia → Silniki, aby zamieniać PDF na odcienie szarości.",
   "error.upscale_needs_vulkan": "Zwiększanie rozdzielczości wymaga karty graficznej (GPU) zgodnej z Vulkan.",
   "error.upscale_too_many_frames": "Za dużo klatek do zwiększenia rozdzielczości",
   "upscale.model_ready": "Gotowy",

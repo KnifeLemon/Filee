@@ -1895,6 +1895,7 @@
   "engines.package.upscayl-bin.name": "Upscayl (AI зураг томруулагч)",
   "engines.package.upscayl-bin.description": "Дотоод NCNN загваруудаар зургийн чанарыг 4× хүртэл AI ашиглан өсгөнө.\nЗагваруудыг анх удаа ашиглах үед татаж авна.",
   "error.upscale_needs_engine": "AI чанар сайжруулалтыг ашиглахын тулд Тохиргоо → Хөдөлгүүрүүд хэсгээс Upscayl суулгана уу.",
+  "error.grayscale_needs_ghostscript": "PDF-ийг саарал болгохын тулд Тохиргоо → Хөдөлгүүрүүд хэсгээс Ghostscript суулгана уу.",
   "error.upscale_needs_vulkan": "Нягтаршил өсгөхөд Vulkan дэмждэг график карт (GPU) шаардлагатай.",
   "error.upscale_too_many_frames": "Чанар сайжруулахад кадр хэт олон байна",
   "upscale.model_ready": "Бэлэн",

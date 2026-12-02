@@ -1896,6 +1896,7 @@
   "engines.package.upscayl-bin.name": "Upscayl (upscaling immagini IA)",
   "engines.package.upscayl-bin.description": "Upscaling e super-risoluzione immagini tramite IA fino a 4× con modelli NCNN locali.\nI modelli vengono scaricati la prima volta che li usi.",
   "error.upscale_needs_engine": "Installa Upscayl in Impostazioni → Motori per usare l'upscaling IA.",
+  "error.grayscale_needs_ghostscript": "Installa Ghostscript in Impostazioni → Motori per rendere i PDF in scala di grigi.",
   "error.upscale_needs_vulkan": "L'upscaling richiede una scheda grafica (GPU) compatibile con Vulkan.",
   "error.upscale_too_many_frames": "Troppi fotogrammi da ingrandire",
   "upscale.model_ready": "Pronto",

@@ -1899,6 +1899,7 @@
   "engines.package.upscayl-bin.name": "Upscayl（AI 画像アップスケーラー）",
   "engines.package.upscayl-bin.description": "ローカル NCNN モデルで最大 4 倍の AI 画像アップスケールと超解像処理を行います。\nモデルは初めて使うときにダウンロードされます。",
   "error.upscale_needs_engine": "AI アップスケールを使用するには、設定 → エンジンで Upscayl をインストールしてください。",
+  "error.grayscale_needs_ghostscript": "PDF をグレースケールにするには「設定」→「変換エンジン」で Ghostscript をインストールしてください。",
   "error.upscale_needs_vulkan": "アップスケールにはVulkan対応のグラフィックカード（GPU）が必要です。",
   "error.upscale_too_many_frames": "アップスケールするフレーム数が多すぎます",
   "upscale.model_ready": "準備完了",
