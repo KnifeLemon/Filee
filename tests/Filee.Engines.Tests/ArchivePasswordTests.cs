@@ -45,7 +45,10 @@ public class ArchivePasswordTests(EngineFixture fx) : IClassFixture<EngineFixtur
         });
 
         Assert.True(job.State == JobState.Completed, Problems(job));
-        Assert.Equal(2, job.Outputs.Count());
+        // The failed try's folder name is freed: "locked", never "locked (2)".
+        Assert.Equal(["locked", "locked7"], job.Outputs.Select(Path.GetFileName).Order());
+        // Kept only while the job runs.
+        Assert.Null(job.ArchivePassword);
         foreach (var folder in job.Outputs)
             Assert.Equal("hidden text", await File.ReadAllTextAsync(Path.Combine(folder, "secret.txt"), Ct));
         // Asked once: the other archive opened with the password that worked. Either may ask first, as files run in
@@ -99,6 +102,56 @@ public class ArchivePasswordTests(EngineFixture fx) : IClassFixture<EngineFixtur
             Assert.DoesNotContain("not it", file.ErrorDetail);
         });
         Assert.Equal("(hidden)", new ArchivePassword(Password).ToString());
+    }
+
+    [Fact]
+    public async Task With_skip_on_a_name_clash_the_retry_is_not_skipped()
+    {
+        var dir = fx.NewFolder();
+        var sevenZip = (await LockedAsync(dir))[1];
+        var preset = Extract;
+        preset.Output.Conflict = ConflictPolicy.Skip;
+
+        var job = await fx.ConvertAsync([sevenZip], preset, askArchivePassword: (_, _) => Task.FromResult<string?>(Password));
+
+        Assert.True(job.State == JobState.Completed, Problems(job));
+        var folder = Assert.Single(job.Outputs);
+        Assert.Equal("locked7", Path.GetFileName(folder));
+        Assert.Equal("hidden text", await File.ReadAllTextAsync(Path.Combine(folder, "secret.txt"), Ct));
+    }
+
+    [Fact]
+    public async Task A_korean_password_opens_a_7z()
+    {
+        var dir = fx.NewFolder();
+        await LockedAsync(dir);
+        const string korean = "비밀번호 열쇠";
+        var secret = Path.Combine(dir, "secret.txt");
+        await File.WriteAllTextAsync(secret, "hidden text", Ct);
+        var sevenZip = Path.Combine(dir, "korean.7z");
+        // 7z (AES) keeps any password; ZipCrypto refuses non-ASCII on the command line.
+        await Run7zAsync("a", "-t7z", "-sccUTF-8", "-p" + korean, "-mhe=on", sevenZip, secret);
+
+        var job = await fx.ConvertAsync([sevenZip], Extract, askArchivePassword: (_, _) => Task.FromResult<string?>(korean));
+
+        Assert.True(job.State == JobState.Completed, Problems(job));
+        Assert.Equal("hidden text", await File.ReadAllTextAsync(Path.Combine(Assert.Single(job.Outputs), "secret.txt"), Ct));
+    }
+
+    [Fact]
+    public async Task Cancelling_while_asked_ends_as_cancelled()
+    {
+        var dir = fx.NewFolder();
+        var sevenZip = (await LockedAsync(dir))[1];
+        ConversionJob? running = null;
+
+        var job = await fx.ConvertAsync([sevenZip], Extract, askArchivePassword: (_, _) =>
+        {
+            running!.Cancel();
+            return Task.FromResult<string?>(null);
+        }, onJob: j => running = j);
+
+        Assert.Equal(JobState.Cancelled, job.State);
     }
 
     [Fact]

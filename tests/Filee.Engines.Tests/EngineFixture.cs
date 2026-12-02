@@ -68,7 +68,8 @@ public sealed class EngineFixture : IDisposable
     /// <param name="askArchivePassword">Answers the password window of an encrypted archive (#1791).</param>
     /// <param name="archivePassword">The password given up front, as the CLI's --password.</param>
     public async Task<ConversionJob> ConvertAsync(IReadOnlyList<string> sources, Preset preset, ConverterCatalog? catalog = null,
-        Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? askArchivePassword = null, ArchivePassword? archivePassword = null)
+        Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? askArchivePassword = null, ArchivePassword? archivePassword = null,
+        Action<ConversionJob>? onJob = null)
     {
         await using var queue = new JobQueue(catalog ?? Catalog, EngineRegistry.FindPdfMerger(Converters),
             combiner: EngineRegistry.FindFileCombiner(Converters), tiffMerger: EngineRegistry.FindTiffMerger(Converters),
@@ -78,6 +79,7 @@ public sealed class EngineFixture : IDisposable
             AskArchivePassword = askArchivePassword,
             ArchivePassword = archivePassword,
         };
+        onJob?.Invoke(job);
         await queue.RunAsync(job);
         return job;
     }

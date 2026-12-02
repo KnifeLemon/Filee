@@ -2071,12 +2071,14 @@ bundled with the installer), never a 7-Zip installed on the PC. It runs as a sep
   file with the output pattern; files with the same name become `name (2).ext`. ZIP, TAR and TAR.GZ need no 7-Zip.
 - **Passwords** (#1791): an encrypted archive 7-Zip reads (ZIP, 7Z, RAR, …) throws `ArchivePasswordException`. In a
   job the user started, the app asks for the password (`WindowService.AskArchivePasswordAsync`, one window at a time)
-  and tries again, asking again while it is wrong; Cancel fails the file as before. The password that worked is kept
-  on the job (`ConversionJob.ArchivePassword`) and tried first on its next archives, then forgotten: never on the
+  and tries again, asking again while it is wrong; Cancel fails the file as before, cancelling the job while it asks
+  cancels the file. The folder name a failed try took is freed, so the retry unpacks into `name`, not `name (2)`, and
+  Skip doesn't skip it. The password that worked is kept on the job (`ConversionJob.ArchivePassword`) and tried first
+  on its next archives, then cleared when the job ends: never on the
   preset, in history, a message or the log. 7-Zip reads it from its standard input, not the command line, where other
   programs could see it. Watched folders don't ask. The CLI takes `--password <password>` (`--password -` reads it
   from the input). ALZ and EGG, which Filee reads itself, still refuse encrypted archives.
-- **Safety**: every archive is listed first. Encrypted entries or archives stop with "password-protected"; entries
+- **Safety**: every archive is listed first. Encrypted entries or archives stop with "password-protected" unless a password opens them (above); entries
   (or hard links) with `..`, a drive or a leading slash stop the job ("points outside the target folder", nothing is
   written); symbolic links are never unpacked and any link left afterwards is deleted; archives with more than
   1,000,000 entries or more data than the drive has free are refused (a listing without sizes still needs the 64 MB

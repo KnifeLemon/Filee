@@ -172,6 +172,8 @@ public sealed partial class JobQueue : IAsyncDisposable
             }
             TryDelete(workDir);
             Release(job);
+            // Kept only while the conversion runs (#1791): the finished job stays listed, the password doesn't.
+            job.ArchivePassword = null;
         }
 
         Notify(job);
@@ -1047,6 +1049,8 @@ public sealed partial class JobQueue : IAsyncDisposable
                                 {
                                     var answer = await job.AskArchivePassword!(
                                         new ArchivePasswordRequest(file.SourcePath, typed && locked.WrongPassword), ct);
+                                    // Cancelled while the window was open: the file is cancelled, not "password-protected".
+                                    ct.ThrowIfCancellationRequested();
                                     if (string.IsNullOrEmpty(answer))
                                         throw locked;
                                     password = new ArchivePassword(answer);
@@ -1073,6 +1077,9 @@ public sealed partial class JobQueue : IAsyncDisposable
                         }
                         catch (ArchivePasswordException ex) when (job.AskArchivePassword is not null)
                         {
+                            // The folder name the failed try took is free again: the retry unpacks into "name", not
+                            // "name (2)", and isn't skipped as taken.
+                            final?.Release(except: outputs);
                             return ex;
                         }
                     }
