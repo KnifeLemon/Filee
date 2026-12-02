@@ -54,7 +54,9 @@ public class FolderCopyTests
         TestServices.EnsureInitialized("en");
         var service = AppHost.Get<ConversionService>();
         var store = AppHost.Get<UserDataStore>();
-        var downloads = Directory.CreateTempSubdirectory("filee-save-browser-").FullName;
+        var root = Directory.CreateTempSubdirectory("filee-save-browser-").FullName;
+        // Not there yet: made like a normal browser save makes it.
+        var downloads = Path.Combine(root, "Downloads");
         store.Settings.BrowserDrops.Folder = downloads;
         try
         {
@@ -78,7 +80,7 @@ public class FolderCopyTests
         finally
         {
             store.Settings.BrowserDrops.Folder = "";
-            Directory.Delete(downloads, true);
+            Directory.Delete(root, true);
         }
     }
 

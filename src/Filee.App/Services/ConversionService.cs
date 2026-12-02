@@ -213,7 +213,6 @@ public sealed class ConversionService
         }
     }
 
-    /// <summary>Where files dragged from a browser are saved, as Settings › General says now.</summary>
     /// <summary>
     /// A Copy to folder that saves into the folder for files from a browser (#1617): that folder as it is set now, or
     /// Downloads.
@@ -225,9 +224,18 @@ public sealed class ConversionService
         var copy = preset.Clone();
         copy.Output.Location = OutputLocation.CustomFolder;
         copy.Output.CustomFolder = BrowserDropOptions().Folder;
+        // Made like a normal browser save makes it; if it can't be, the copy says the folder is missing.
+        try
+        {
+            Directory.CreateDirectory(copy.Output.CustomFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
         return copy;
     }
 
+    /// <summary>Where files dragged from a browser are saved, as Settings › General says now.</summary>
     public WebDropOptions BrowserDropOptions()
     {
         var settings = _store.Settings.BrowserDrops;
