@@ -108,12 +108,18 @@ ko: 일반 설정에서 네트워크와 변환 기록 카드가 나란히 놓여
 en: The Network and Conversion history cards on General sit side by side
 ko: Word 백업 파일(.wbk)을 문서 도넛에서 열어 DOCX나 DOC로 인식하고 변환할 수 있어요
 en: Word backup copies (.wbk) open on the documents donut and convert as the DOCX or DOC inside
+ko: Filee가 읽지 못하는 그림(macOS·Linux의 EMF 등)이 든 Word 문서도 실패하지 않고, 그 그림 자리에 회색 상자를 두고 변환돼요
+en: A Word file with a picture Filee can't read (such as EMF on macOS or Linux) now converts, with a grey box in its place
 ko: 이미지 고화질 확대에서 타일 크기(자동 또는 32–512 px)를 골라 그래픽 메모리가 적은 GPU에서도 큰 사진을 확대할 수 있어요
 en: Upscale lets you pick a tile size (Automatic or 32–512 px) so large pictures fit on GPUs with less memory
 ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보기로 변환할 수 있어요
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
+ko: Adobe Illustrator 템플릿(.ait)을 벡터 도넛에서 열어 AI 파일처럼 PDF나 PNG 등으로 변환할 수 있어요
+en: Adobe Illustrator templates (.ait) open on the vector donut and convert like AI files, to PDF, PNG and more
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
+ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 프레젠테이션 형식으로 변환할 수 있어요
+en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
 ko: 자막 생성 프리셋이 영상의 자막을 바로 다른 언어로 번역해서 저장할 수 있어요
 en: The Caption preset can translate the subtitles into another language in the same step
 -->
@@ -204,6 +210,20 @@ en: The Caption preset can translate the subtitles into another language in the 
   groups (for hard-edge normals), diffuse colours, transparency and diffuse texture files next to the model, turning
   Z-up scenes upright; keyframer animations, cameras and lights are skipped, and non-3DS files (such as Nintendo 3DS
   ROMs) or damaged chunks are refused. Filee reads `.3ds` only and does not write it.
+
+- **Adobe Illustrator templates (.ait)** (by @YusufMntm, #1726). An `.ait` template is an Illustrator file inside, so
+  it now opens on the vector donut and converts as an `.ai` does: PDF-compatible ones straight to PDF, PNG and the other
+  images, PostScript-based ones through Ghostscript. Filee reads `.ait` only and does not write it.
+
+- **Word files with pictures Filee can't read** (#1923). On macOS and Linux, a Word document with an EMF or WMF
+  picture failed as a whole with "no decode delegate for this image format", because those systems have no decoder
+  for these formats. Converting to HWPX, PDF or DOCX now goes on without such a picture: a light grey box of the same
+  size takes its place, the rest of the document comes out as before, and the log names the picture. A damaged
+  picture is handled the same way. On Windows, EMF and WMF pictures still come through.
+
+- **Macro-enabled PowerPoint slide shows (.ppsm)** (by @YusufMntm, #1950). `.ppsm` files now open on the presentations
+  donut and convert like `.pptm` and `.ppsx`: to PDF, pictures, DOCX, HWPX, Markdown and the other PowerPoint variants.
+  Macros are never run; converting to a macro-free type such as PPTX removes them, and PPTM keeps them.
 
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no

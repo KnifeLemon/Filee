@@ -31,26 +31,32 @@ public class WhatsNewTests
     private static SlideDeck Deck(string version) =>
         new(SlideDeck.TryParseVersion(version)!, [new Slide("a", new Uri("avares://Filee/a.webp"), "t", "x")]);
 
+    /// <summary>
+    /// The newest deck Filee ships, the one a current build shows. The tests that need a real deck use it (and the
+    /// rules about which deck is due use <see cref="Deck"/>), so a release doesn't send them to a version number.
+    /// </summary>
+    private static SlideDeck Newest() => SlideDeck.LoadAll("Filee").Last();
+
     // ───────────────────────── Manifests ─────────────────────────
 
-    [AvaloniaTheory]
-    [InlineData("2.0.0")]
-    [InlineData("2.3.0")]
-    [InlineData("2.5.0")]
-    public void A_deck_ships_with_its_media_and_texts(string version)
+    [AvaloniaFact]
+    public void Every_deck_ships_with_its_media_and_texts()
     {
         TestServices.EnsureInitialized("en");
         var decks = SlideDeck.LoadAll("Filee");
-        var deck = Assert.Single(decks, d => d.Version == new Version(version));
-        Assert.InRange(deck.Slides.Count, 5, 7);
-        Assert.Equal(deck.Slides.Count, deck.Slides.Select(s => s.Id).Distinct().Count());
+        Assert.NotEmpty(decks);
         var english = LoadStrings("en");
-        foreach (var slide in deck.Slides)
+        foreach (var deck in decks)
         {
-            Assert.True(AssetLoader.Exists(slide.Media), $"{slide.Media} is missing");
-            Assert.StartsWith($"avares://Filee/Assets/WhatsNew/{version}/", slide.Media.ToString(), StringComparison.Ordinal);
-            Assert.Contains(slide.TitleKey, english.Keys);
-            Assert.Contains(slide.TextKey, english.Keys);
+            Assert.InRange(deck.Slides.Count, 5, 7);
+            Assert.Equal(deck.Slides.Count, deck.Slides.Select(s => s.Id).Distinct().Count());
+            foreach (var slide in deck.Slides)
+            {
+                Assert.True(AssetLoader.Exists(slide.Media), $"{slide.Media} is missing");
+                Assert.StartsWith("avares://Filee/Assets/WhatsNew/", slide.Media.ToString(), StringComparison.Ordinal);
+                Assert.Contains(slide.TitleKey, english.Keys);
+                Assert.Contains(slide.TextKey, english.Keys);
+            }
         }
     }
 
@@ -65,8 +71,9 @@ public class WhatsNewTests
         Assert.All(media, f => Assert.True(f.Length <= 400 * 1024, $"{f.Name} is {f.Length / 1024} KB"));
         foreach (var pack in media.GroupBy(f => f.DirectoryName))
             Assert.True(pack.Sum(f => f.Length) <= 2 * 1024 * 1024, $"{pack.Key} adds up to more than 2 MB");
-        // Every deck stays in the installers (About → "What's new" shows the newest), about 2 MB a release.
-        Assert.True(media.Sum(f => f.Length) <= 8 * 1024 * 1024, "the shared and Portuguese media exceed 8 MB");
+        // Only the newest deck stays in the installers (About → "What's new" shows it): about 2 MB, with room for a
+        // localized set of recordings next to it.
+        Assert.True(media.Sum(f => f.Length) <= 4 * 1024 * 1024, "the media exceed 4 MB");
     }
 
     [Theory]
@@ -77,9 +84,9 @@ public class WhatsNewTests
     [InlineData(null, "crop.webp", 2)]
     public void Localized_media_use_an_exact_variant_and_their_own_poster(string? language, string path, int poster)
     {
-        var folder = new Uri("avares://Filee/Assets/WhatsNew/2.0.0/");
+        var folder = new Uri("avares://Filee/Assets/WhatsNew/3.1.0/");
         var deck = SlideDeck.Parse("""
-            { "version": "2.0.0", "slides": [
+            { "version": "3.1.0", "slides": [
               { "id": "crop", "media": "crop.webp", "poster": 2, "title": "t", "text": "x",
                 "localizedMedia": {
                   "pt-PT": { "media": "pt-PT/crop.webp", "poster": 4 },
@@ -93,24 +100,6 @@ public class WhatsNewTests
         var slide = Assert.Single(deck.Slides);
         Assert.Equal(2, slide.LocalizedMedia.Count);
         Assert.Equal(new SlideMedia(new Uri(folder, path), poster), slide.MediaFor(language));
-    }
-
-    [AvaloniaTheory]
-    [InlineData("pt-PT")]
-    [InlineData("pt-BR")]
-    public void Portuguese_recordings_preserve_the_desktop_context_and_localize_the_other_slides(string language)
-    {
-        TestServices.EnsureInitialized(language);
-        var deck = Assert.Single(SlideDeck.LoadAll("Filee"), d => d.Version == V2);
-        foreach (var slide in deck.Slides)
-        {
-            var media = slide.MediaFor(language);
-            Assert.True(AssetLoader.Exists(media.Source), $"{media.Source} is missing");
-            if (slide.Id is "languages" or "browser" or "flip")
-                Assert.Equal(slide.Media, media.Source);
-            else
-                Assert.Contains($"/{language}/", media.Source.AbsolutePath);
-        }
     }
 
     [AvaloniaFact]
@@ -239,17 +228,18 @@ public class WhatsNewTests
     public void Starting_in_the_background_waits_for_the_main_window()
     {
         TestServices.EnsureInitialized("en");
+        var newest = Newest().Version;
         var (service, store, windows) = (AppHost.Get<WhatsNewService>(), AppHost.Get<UserDataStore>(), AppHost.Get<WindowService>());
         var (seen, firstRun, version) = (store.Settings.WhatsNewSeenVersion, store.Settings.FirstRunCompleted, service.CurrentVersion);
         try
         {
-            service.CurrentVersion = V2;
+            service.CurrentVersion = newest;
             store.Settings.FirstRunCompleted = true;
             store.Settings.WhatsNewSeenVersion = null;
 
             service.CheckAtStartup(background: true);
             Pump();
-            Assert.Equal(V2, service.Pending?.Version);
+            Assert.Equal(newest, service.Pending?.Version);
             Assert.Null(windows.WhatsNew);
             Assert.Null(store.Settings.WhatsNewSeenVersion); // not seen yet: a quit now shows them next time
 
@@ -258,7 +248,7 @@ public class WhatsNewTests
             var window = Assert.IsType<WhatsNewWindow>(windows.WhatsNew);
             Assert.True(window.IsVisible);
             Assert.Null(service.Pending);
-            Assert.Equal("2.0.0", store.Settings.WhatsNewSeenVersion);
+            Assert.Equal(newest.ToString(3), store.Settings.WhatsNewSeenVersion);
             window.Close();
 
             // Shown once: the next start has nothing to show.
@@ -322,12 +312,11 @@ public class WhatsNewTests
 
     // ───────────────────────── The window ─────────────────────────
 
-    private static WhatsNewWindow Open(string language = "en", Action? beforeOpening = null, Version? version = null)
+    private static WhatsNewWindow Open(string language = "en", Action? beforeOpening = null)
     {
         TestServices.EnsureInitialized(language);
         beforeOpening?.Invoke();
-        var deck = SlideDeck.LoadAll("Filee").Single(d => d.Version == (version ?? V2));
-        var window = new WhatsNewWindow(deck, AppHost.Get<ILocalizer>());
+        var window = new WhatsNewWindow(Newest(), AppHost.Get<ILocalizer>());
         window.Show();
         window.Activate();
         Pump();
@@ -364,7 +353,7 @@ public class WhatsNewTests
             Assert.False(previous.IsEnabled);
             Assert.Equal(0, previous.Opacity);
             Assert.Equal(loc["whats_new.next"], primary.Content);
-            Assert.Equal(loc.Format("whats_new.title", "2.0"), window.Title);
+            Assert.Equal(loc.Format("whats_new.title", Newest().DisplayVersion), window.Title);
 
             Click(primary);
             Assert.Equal(1, slides.Index);
@@ -388,8 +377,7 @@ public class WhatsNewTests
 
     [AvaloniaTheory]
     [InlineData("en")]
-    [InlineData("pt-PT")]
-    [InlineData("pt-BR")]
+    [InlineData("es")]
     public void Arrow_keys_move_and_escape_closes(string language)
     {
         var window = Open(language);
@@ -453,8 +441,7 @@ public class WhatsNewTests
 
     [AvaloniaTheory]
     [InlineData("en")]
-    [InlineData("pt-PT")]
-    [InlineData("pt-BR")]
+    [InlineData("es")]
     public void Reduced_motion_shows_each_slides_poster_frame(string language)
     {
         var before = Motion.Enabled;
@@ -465,7 +452,7 @@ public class WhatsNewTests
             Assert.False(window.SlideShow.PlayAnimations);
             Assert.True(media.HasPicture);
             Assert.True(media.FrameCount > 1);
-            // Each recording has its own meaningful poster: the localized ones open with the donut already visible.
+            // Each recording has its own meaningful poster (a localized recording could have another).
             var poster = window.SlideShow.Slides[0].MediaFor(language).PosterFrame;
             if (language == "en")
                 Assert.True(poster > 0);
@@ -480,8 +467,6 @@ public class WhatsNewTests
                 Assert.Equal(expected, media.CurrentFrame);
                 Assert.True(media.HasPicture);
                 Assert.False(media.IsPlaying);
-                if (language is "pt-PT" or "pt-BR")
-                    RenderTests.Save(window, $"whatsnew-poster-{language}-{window.SlideShow.Slides[i].Id}.png");
             }
             window.SlideShow.GoTo(0);
             Pump();
@@ -534,14 +519,17 @@ public class WhatsNewTests
         var (version, seen) = (service.CurrentVersion, store.Settings.WhatsNewSeenVersion);
         try
         {
-            service.CurrentVersion = new Version(2, 0, 3);
+            var newest = Newest();
+            // A patch release after the deck's version: the newest deck up to it is still the one to offer.
+            var current = new Version(newest.Version.Major, newest.Version.Minor, newest.Version.Build + 3);
+            service.CurrentVersion = current;
             var vm = new MainWindowViewModel(AppHost.Services, AppHost.Get<ILocalizer>(), AppHost.Get<UpdateService>(), AppHost.Get<UserDataStore>());
             vm.Navigate("about");
             var window = new MainWindow { DataContext = vm, Width = 1080, Height = 820 };
             window.Show();
             Pump();
             var about = (AboutPageViewModel)vm.CurrentPage!;
-            Assert.Equal(AppHost.Get<ILocalizer>().Format("whats_new.about_link", "2.0"), about.WhatsNewText);
+            Assert.Equal(AppHost.Get<ILocalizer>().Format("whats_new.about_link", newest.DisplayVersion), about.WhatsNewText);
             var link = Named(window, "WhatsNewLink");
             Assert.True(link.IsEffectivelyVisible);
             Save(window, "page-about-whats-new-en.png");
@@ -549,7 +537,7 @@ public class WhatsNewTests
             link.Command!.Execute(null);
             Pump();
             Assert.IsType<WhatsNewWindow>(AppHost.Get<WindowService>().WhatsNew);
-            Assert.Equal("2.0.3", store.Settings.WhatsNewSeenVersion);
+            Assert.Equal(current.ToString(3), store.Settings.WhatsNewSeenVersion);
             AppHost.Get<WindowService>().WhatsNew!.Close();
             window.Close();
 
@@ -609,41 +597,36 @@ public class WhatsNewTests
     }
 
     /// <summary>
-    /// The 2.3.0 and 2.5.0 slides in a few languages: every slide's text fits and, with reduced motion, shows its
+    /// The newest deck's slides in a few languages: every slide's text fits and, with reduced motion, shows its
     /// poster frame (what the installer shows too). A screenshot of each slide.
     /// </summary>
     [AvaloniaTheory]
-    [InlineData("2.3.0", "en", false)]
-    [InlineData("2.3.0", "en", true)]
-    [InlineData("2.3.0", "ko", false)]
-    [InlineData("2.3.0", "ar", false)]
-    [InlineData("2.3.0", "de", false)]
-    [InlineData("2.3.0", "ja", false)]
-    [InlineData("2.3.0", "it", false)]
-    [InlineData("2.3.0", "id", false)]
-    [InlineData("2.5.0", "en", false)]
-    [InlineData("2.5.0", "en", true)]
-    [InlineData("2.5.0", "ko", false)]
-    [InlineData("2.5.0", "ar", false)]
-    [InlineData("2.5.0", "de", false)]
-    [InlineData("2.5.0", "ja", false)]
-    [InlineData("2.5.0", "ru", false)]
-    [InlineData("2.5.0", "mn", false)]
-    [InlineData("2.5.0", "ne", true)]
-    public void Slides_render_on_their_posters(string version, string language, bool dark)
+    [InlineData("en", false)]
+    [InlineData("en", true)]
+    [InlineData("ko", false)]
+    [InlineData("ar", false)]
+    [InlineData("de", false)]
+    [InlineData("ja", false)]
+    [InlineData("it", false)]
+    [InlineData("id", false)]
+    [InlineData("ru", false)]
+    [InlineData("mn", false)]
+    [InlineData("ne", true)]
+    public void Slides_render_on_their_posters(string language, bool dark)
     {
         TestServices.EnsureInitialized(language);
         var theme = AppHost.Get<ThemeService>();
         var motion = Motion.Enabled;
+        var version = Newest().Version.ToString(3);
         var window = Open(language, () =>
         {
             theme.Apply(new ThemeSettings { Mode = dark ? ThemeMode.Dark : ThemeMode.Light }, language);
             Motion.Set(false);
-        }, new Version(version));
+        });
         try
         {
             var slides = window.SlideShow;
-            Assert.Equal(6, slides.Slides.Count);
+            Assert.InRange(slides.Slides.Count, 5, 7);
             var heights = new HashSet<double>();
             for (var i = 0; i < slides.Slides.Count; i++)
             {
