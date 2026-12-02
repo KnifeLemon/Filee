@@ -69,6 +69,13 @@ public class SetupWindowTests
         new("calibre", ["calibre"], 226_000_000, 663_000_000, false),
     ];
 
+    /// <summary>
+    /// The version Setup installs in these tests: the newest "What's new" deck's, so Setup shows a real deck without a
+    /// test naming a version that the next release removes. Read when asked for: the resources need Avalonia.
+    /// </summary>
+    private static string InstallVersion =>
+        SlideDeck.LoadAll("Filee.Setup").Select(d => d.Version).DefaultIfEmpty(new Version(1, 0, 0)).Max()!.ToString(3);
+
     private static (SetupViewModel Model, SetupTexts Texts, FakeRunner Runner) Model(string language, bool update = false, bool uninstall = false)
     {
         var texts = new SetupTexts(language);
@@ -79,7 +86,7 @@ public class SetupWindowTests
             : null;
         var choices = new InstallChoices(@"C:\Program Files\Filee", InstallScope.Machine, SetupTasks.Defaults, ["pandoc"], texts.Language);
         var engines = update || uninstall ? [] : Offers.Select(o => (o, o.Id == "ffmpeg")).ToList();
-        var model = new SetupViewModel(texts, runner, "2.0.0", choices, previous, engines, modernMenuSupported: true,
+        var model = new SetupViewModel(texts, runner, InstallVersion, choices, previous, engines, modernMenuSupported: true,
             neededSpace: 420_000_000, uninstall: uninstall)
         {
             LogFile = @"C:\Users\me\AppData\Local\Temp\Filee-Setup-20261020-101500.log",
@@ -121,15 +128,6 @@ public class SetupWindowTests
         Assert.Equal(model.Deck!.Slides.Count, slides.Slides.Count);
         Assert.Equal(model.Deck.Slides[0].MediaFor(language).Source, slides.Media.Source);
         Assert.True(slides.Media.HasPicture);
-        if (language is "pt-PT" or "pt-BR")
-        {
-            // Browser and flip keep the complete shared desktop interaction; crop uses its own Portuguese media.
-            Assert.Equal(model.Deck.Slides[0].Media, slides.Media.Source);
-            slides.GoTo(3);
-            Pump();
-            Assert.Contains($"/{language}/crop.webp", slides.Media.Source!.AbsolutePath);
-            Assert.Equal(model.Deck.Slides[3].MediaFor(language).PosterFrame, slides.Media.PosterFrame);
-        }
         Check(window, $"setup-3-installing-{language}.png");
 
         runner.Result = new InstallResult(new LaunchRequest(@"C:\Program Files\Filee\Filee.exe", "--install-engines=pandoc"),
@@ -281,7 +279,7 @@ public class SetupWindowTests
     public void The_whats_new_slides_take_turns_while_installing()
     {
         var (model, texts, runner) = Model("en");
-        Assert.Equal(new Version(2, 0, 0), model.Deck!.Version);
+        Assert.Equal(SlideDeck.TryParseVersion(InstallVersion), model.Deck!.Version);
         var window = Show(model);
         runner.Hold = new TaskCompletionSource();
         _ = model.InstallAsync();
@@ -352,7 +350,7 @@ public class SetupWindowTests
         // Picking Arabic mirrors the card at once.
         Assert.Equal(SoftPalette.IsRightToLeft(language) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, window.FlowDirection);
         Assert.Equal(texts["installer.install"], model.PrimaryText);
-        Assert.Contains("2.0.0", model.WelcomeText);
+        Assert.Contains(InstallVersion, model.WelcomeText);
         var choices = model.Choices();
         Assert.Equal(language, choices.Language);
         Assert.True(choices.LanguagePicked);

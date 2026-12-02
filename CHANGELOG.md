@@ -94,12 +94,16 @@ ko: 단일 밴드 GeoTIFF와 SRTM 고도 타일(.hgt)을 고도·값 색상표 P
 en: Single-band GeoTIFF and SRTM .hgt rasters convert to colour-mapped PNG previews with transparent no-data cells
 ko: 이미지 고화질 확대 결과를 JPEG XL(.jxl)로 저장할 수 있어요
 en: Upscale can save its results as JPEG XL (.jxl)
+ko: Windows에서 ImageMagick이 읽지 못하던 큰 TIFF(지도 등)도 Windows 코덱으로 읽어서 PDF나 JPG로 바꿀 수 있어요
+en: On Windows, large TIFFs (such as maps) that ImageMagick couldn't read convert to PDF and JPG through Windows' own codec
 ko: 터키어 등 특수 문자가 든 HTML을 PDF로 바꿀 때 넓은 표가 잘리거나 숨겨진 글자가 찍히지 않아요
 en: HTML with Turkish and similar text converts to PDF without cut-off tables or hidden text showing
 ko: Windows 포터블 버전도 설정 → 정보의 업데이트 버튼으로 스스로 업데이트해요
 en: Portable copies on Windows update themselves from Settings → About
 ko: macOS에서도 업데이트 버튼을 누르면 Filee가 스스로 업데이트해요
 en: On macOS, Update installs the new version by itself
+ko: Linux와 macOS에서도 직접 설치한 whisper-cli와 모델로 자막(Whisper)을 만들 수 있어요
+en: Subtitles with Whisper work on Linux and macOS with a whisper-cli and model you installed
 ko: 주석에 흰색이 생겨서 어두운 사진이나 스크린샷에도 잘 보이게 표시할 수 있어요
 en: Annotate offers white, for marks that stand out on dark pictures and screenshots
 ko: Windows와 Linux에서도 설정 → 일반에서 시스템 트레이 아이콘을 숨길 수 있어요
@@ -108,10 +112,14 @@ ko: 일반 설정에서 네트워크와 변환 기록 카드가 나란히 놓여
 en: The Network and Conversion history cards on General sit side by side
 ko: Word 백업 파일(.wbk)을 문서 도넛에서 열어 DOCX나 DOC로 인식하고 변환할 수 있어요
 en: Word backup copies (.wbk) open on the documents donut and convert as the DOCX or DOC inside
+ko: Filee가 읽지 못하는 그림(macOS·Linux의 EMF 등)이 든 Word 문서도 실패하지 않고, 그 그림 자리에 회색 상자를 두고 변환돼요
+en: A Word file with a picture Filee can't read (such as EMF on macOS or Linux) now converts, with a grey box in its place
 ko: 이미지 고화질 확대에서 타일 크기(자동 또는 32–512 px)를 골라 그래픽 메모리가 적은 GPU에서도 큰 사진을 확대할 수 있어요
 en: Upscale lets you pick a tile size (Automatic or 32–512 px) so large pictures fit on GPUs with less memory
 ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보기로 변환할 수 있어요
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
+ko: Adobe Illustrator 템플릿(.ait)을 벡터 도넛에서 열어 AI 파일처럼 PDF나 PNG 등으로 변환할 수 있어요
+en: Adobe Illustrator templates (.ait) open on the vector donut and convert like AI files, to PDF, PNG and more
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
 ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 프레젠테이션 형식으로 변환할 수 있어요
@@ -121,6 +129,11 @@ en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catm
 ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
 en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
 -->
+
+- **Choose the resampling filter** (#1601). An image preset that resizes now has a **Resampling** box under
+  **Resize**: Automatic (as before: ImageMagick picks Lanczos for shrinking and Mitchell for enlarging), Lanczos,
+  Mitchell, Catmull-Rom (the sharp bicubic), Bilinear, Box, or Nearest neighbour for pixel art. The same filter is
+  used when a picture is scaled to fit a format's size limit or a maximum file size, and for icons and cursors (ICO, CUR and ICNS).
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or
@@ -177,6 +190,13 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   format, so DOCX backups convert out of the box and DOC backups convert through LibreOffice. Files that don't hold a
   Word document are refused with a clear reason.
 
+- **Large TIFFs that ImageMagick can't read convert on Windows** (by @wskakuj, #1598). Some TIFFs, such as
+  high-resolution forestry maps, have strips that ImageMagick's TIFF reader rejects ("Read error on strip",
+  `TIFFFillStrip`), so they failed to convert to PDF or JPG. On Windows, Filee now reads such a TIFF with Windows' own
+  codec instead: every page, in order, with its resolution, as 8-bit RGB. TIFFs that read normally take the usual path,
+  and a TIFF whose pages together hold more than 268 million pixels (256 × 1024 × 1024) is refused before anything is
+  decoded. Linux and macOS are unchanged.
+
 - **Upscale tile size** (by @YusufMntm, #1896). Both the Upscale window and the preset editor now offer a **Tile
   size** choice under the scale slider (**Automatic**, or 512, 256, 128, 64, 32 px). Automatic leaves `upscayl-bin` to
   pick its own tile size as before; smaller tiles pass `-t` so large images use less GPU memory at the cost of speed,
@@ -203,6 +223,20 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   Z-up scenes upright; keyframer animations, cameras and lights are skipped, and non-3DS files (such as Nintendo 3DS
   ROMs) or damaged chunks are refused. Filee reads `.3ds` only and does not write it.
 
+- **Adobe Illustrator templates (.ait)** (by @YusufMntm, #1726). An `.ait` template is an Illustrator file inside, so
+  it now opens on the vector donut and converts as an `.ai` does: PDF-compatible ones straight to PDF, PNG and the other
+  images, PostScript-based ones through Ghostscript. Filee reads `.ait` only and does not write it.
+
+- **Word files with pictures Filee can't read** (#1923). On macOS and Linux, a Word document with an EMF or WMF
+  picture failed as a whole with "no decode delegate for this image format", because those systems have no decoder
+  for these formats. Converting to HWPX, PDF or DOCX now goes on without such a picture: a light grey box of the same
+  size takes its place, the rest of the document comes out as before, and the log names the picture. A damaged
+  picture is handled the same way. On Windows, EMF and WMF pictures still come through.
+
+- **Macro-enabled PowerPoint slide shows (.ppsm)** (by @YusufMntm, #1950). `.ppsm` files now open on the presentations
+  donut and convert like `.pptm` and `.ppsx`: to PDF, pictures, DOCX, HWPX, Markdown and the other PowerPoint variants.
+  Macros are never run; converting to a macro-free type such as PPTX removes them, and PPTM keeps them.
+
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no
   better. HEIC photos now go into the PDF as JPEG at high quality, like JPG photos already did, so the PDF stays close
@@ -225,6 +259,12 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   line) start as Smart; the presets you already have stay on Keep all merged, so they convert as before until you pick
   another choice. A merge whose text would be repeated more than 33,554,432 characters in all on one sheet stays merged.
   On the command line: `--merged-cells smart|keep|fill`.
+
+- **Whisper subtitles on Linux and macOS, with a `whisper-cli` you installed** (by @eric-gpu, #1629). *Generate
+  subtitles (Whisper)* was greyed out with "Not available on this platform" everywhere but Windows. Filee still
+  downloads Whisper only on Windows, but on Linux and macOS a folder holding `whisper-cli` (from whisper.cpp, e.g.
+  Homebrew's `whisper-cpp`) and a `ggml-*.bin` model can now be picked with *Use my copy…* in Settings → Engines, and
+  video and audio turn into SRT subtitles or a TXT transcript as on Windows. Tested on Linux; macOS not yet.
 
 - **PDF/A with highlights and notes that carry no appearance** (#1566). Some editors save markup (highlights,
   rectangles, typed notes) without an appearance stream, which PDF/A requires, so the PDF/A preset's output was marked

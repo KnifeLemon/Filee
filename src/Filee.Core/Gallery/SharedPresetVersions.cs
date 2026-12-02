@@ -31,6 +31,7 @@ internal static class SharedPresetVersions
     public static readonly IReadOnlyDictionary<string, string> Fields = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["presets[].image.rasterColours"] = "2.6.0",
+        ["presets[].image.resizeFilter"] = "2.6.0",
         ["presets[].media.turnUpright"] = "2.6.0",
         ["presets[].media.clip.music.loop"] = "2.6.0",
         ["presets[].media.dvd"] = "2.6.0",
@@ -63,6 +64,7 @@ internal static class SharedPresetVersions
         ["smd"] = "2.6.0",
         ["wbk"] = "2.6.0",
         ["3ds"] = "2.6.0",
+        ["ppsm"] = "2.6.0",
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>
@@ -70,6 +72,7 @@ internal static class SharedPresetVersions
     {
         ["cxlog"] = "2.6.0",
         ["jsp"] = "2.6.0",
+        ["ait"] = "2.6.0",
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>
