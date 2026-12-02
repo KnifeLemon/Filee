@@ -5,14 +5,14 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 
 | Engine | How it gets there | Handles |
 |---|---|---|
-| ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (Windows), the photo of an iPhone LIVP, the merged picture of a Krita KRA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
+| ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (Windows), the photo of an iPhone LIVP, the merged picture of a Krita KRA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), a **Blizzard Texture BLP** (Filee's own reader, for Warcraft III and World of Warcraft), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
 | Windows Imaging Component | part of Windows (Windows only) | **JPEG XR** (JXR, WDP, HDP; HDR screenshots of Windows) → the images ImageMagick writes, and PDF, ICNS, HEIC and SVG through PNG; HDR tone-mapped to SDR |
 | Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST and Janome JEF embroidery → SVG** (stitches as lines; DST has no thread colours, so a palette colour per thread, JEF in its threads' Janome chart colours; → PNG, JPG, PDF from there), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
 | PDFium | built in (library) | PDF → images (multi-page TIFF/GIF supported); CMYK pages → CMYK JPG/TIFF through Ghostscript when it is installed |
 | Unhwp | built in (library) | HWP/HWPX → TXT, Markdown, HTML (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML) |
-| Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
+| Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
 | Spreadsheets (ExcelDataReader for XLS) | built in (library) | **XLSX, XLS, ODS, CSV, TSV → XLSX, ODS, CSV, TSV** (one CSV / TSV per sheet) |
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX ↔ PPTX** (macros removed for macro-free types) |
 | Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
@@ -24,13 +24,13 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Document tables | built in | **DOCX (+ DOCM/DOTX/DOTM), HTML, MHTML → XLSX, ODS, CSV** (#1016): each table on its own sheet, numbers and dates as real values, merged cells, borders and column widths kept |
 | E-mail | built in (MimeKit, MsgReader) | **EML, Outlook MSG → HTML** (headers + body, inline pictures), **TXT**, **ZIP** (the attachments); **MSG → EML**; **MHTML → HTML** (the saved page in one file, pictures inlined; on to PDF, DOCX, HWPX, TXT, Markdown, EPUB from there) |
 | Signed files | built in (System.Security.Cryptography.Pkcs) | **P7M → the signed file inside** (CMS / PKCS #7, CAdES: Italian e-invoices `*.xml.p7m`, signed PDFs `*.pdf.p7m`), then on from its format (P7M → PDF → JPG); the signature isn't checked |
-| Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **property lists (.plist, XML and binary) → each of them and TXT**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
-| **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
+| Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **property lists (.plist, XML and binary) → each of them and TXT**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
+| **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
 | **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
-| 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX → each of them; → PNG, JPG, … (an isometric preview) |
+| 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities) and OpenStreetMap XML (`.osm`), both read only, → each of them and CSV; projected Shapefiles (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
 | rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF, **HWP → HWPX, HWPX → HWP** |
@@ -371,7 +371,15 @@ so a separate ARM64 one would break their updates.
     `(0, 0)` to `(lon, lat + 1)`, and `GeoKeyDirectoryTag` 34735 for WGS 84 geographic `EPSG:4326` with
     `PixelIsPoint`). Uncompressed, LZW or Deflate follows the preset's TIFF compression.
   - **PNG and every other picture target**: valid elevations stretched linearly from min..max to 8-bit grayscale with
-    voids in black. HGT → TIFF costs a little more than other edges so multi-step routes use the stretched picture.
+    voids in black, or colour-mapped RGBA PNG with voids transparent when `ImageOptions.RasterColours` is set
+    (`Magick/RasterColouring.cs`). HGT → TIFF costs a little more than other edges so multi-step routes use the
+    stretched picture.
+- **GeoTIFF** (`Magick/GeoTiff.cs`, `Magick/RasterColouring.cs`): 16/32-bit integer and 32/64-bit float GeoTIFF bands
+  are read by Filee and stretched linearly to grayscale (1–2 bands) or RGB (3+ bands) pictures, with `GDAL_NODATA` and
+  NaN cells drawn black; ordinary 8-bit TIFFs stay on ImageMagick. With `ImageOptions.RasterColours` (`Terrain` or
+  `Viridis`, built-in **Elevation colours** and **Value colours** presets in the Maps field) and a PNG target,
+  single-band GeoTIFFs (including 8-bit unsigned) and SRTM `.hgt` tiles render onto a 5-stop sRGB colour ramp with
+  no-data / NaN cells transparent (multi-band TIFFs and other formats are refused).
 - **Fujifilm HEIF** (`.hif`) is read as HEIC.
 - **Rotate and flip** happen after the EXIF orientation is applied, in the one step of a route that turns images
   (`IImageTransformer`). There is no lossless JPEG rotation: a turned JPEG is re-encoded, at its own estimated quality
@@ -381,9 +389,13 @@ so a separate ARM64 one would break their updates.
 - **LIVP** (an iPhone Live Photo as iCloud downloads it: a ZIP of the photo, HEIC or JPEG, and its MOV) is read as its
   photo, taken out of the package in memory (`LivePhotoSource.ReadStill`, at most 64 MB); its video is FFmpeg's (see
   Live / Motion Photos there).
+- **Pictures → PDF** (`PdfSharpConverter.ImageToPdf`, also each picture of *Merge PDF*): lossy photos, JPEG and HEIC
+  (.heic, .heif, .hif), go in as JPEG at the preset's quality, never below 85 (#1873: a HEIC stored losslessly made a
+  PDF many times its size and looked no better). Every other picture, and a photo with transparency, goes in
+  losslessly as PNG. AVIF and WebP can be lossless, so they stay PNG.
 - **CMYK pictures → PDF** (#1027, #1055): print work keeps its colours. PDFsharp's image import takes grey and RGB
   only, so `Pdf/CmykPictures.cs` writes the image itself: CMYK, with the picture's own ICC profile as an ICCBased
-  colour space (else DeviceCMYK); a JPEG source as JPEG data (ImageMagick writes CMYK JPEGs inverted with Adobe's
+  colour space (else DeviceCMYK); a JPEG or HEIC source as JPEG data (ImageMagick writes CMYK JPEGs inverted with Adobe's
   APP14 marker, undone with a Decode array), others as their samples compressed losslessly; transparency as a soft
   mask. Grey and RGB pictures go in through PDFsharp as before.
 - **KRA** (Krita's own file, a ZIP of the layers) is read as the merged picture Krita stores at its top for other
@@ -449,6 +461,13 @@ so a separate ARM64 one would break their updates.
   writer keeps to the same budget (16 frames at 4096 × 4096), so Filee reads back every texture it writes. The `.vmt`
   material that points to a texture is not written: its path depends on where the texture goes under `materials/`. A
   VTF is a target only where the Games field is on.
+- **BLP** (Blizzard Texture, #644: Warcraft III's BLP1 and World of Warcraft's BLP2) is read by Filee itself (`Blp`,
+  read only). The largest mipmap (level 0) is decoded as one picture. **BLP1** reads palette-indexed textures (0, 1, 4
+  or 8 alpha bits) and JPEG-compressed textures (shared header plus mipmap 0 decoded by ImageMagick, blue-first 3- and
+  4-channel data mapped back to RGBA, opaque when `alphaBits` is 0). **BLP2** reads palette-indexed textures, DXT1,
+  DXT3 and DXT5 (reusing `Vtf`'s block decoder) and uncompressed BGRA textures, opaque when `alphaDepth` is 0. BLP0
+  (Warcraft III beta, mipmaps in separate files), dimensions of 0 or over 65,535 px, textures over the 256-million-pixel
+  budget and files whose offsets or sizes extend past the end are refused before allocating pixel buffers.
 - **EXE / DLL** (a Windows program or library, #1188) is read as its icon, the one Explorer shows: the first icon group
   of its resources, put back together as an `.ico` in memory (`ProgramIcon`, Filee's own reader for 32 and 64-bit PE
   files; only the headers and the icon are read, at most 64 MB, and the file is never loaded or run). To ICO it is
@@ -1260,6 +1279,23 @@ signed again is opened again, up to 8 deep. Envelopes over 512 MB are refused.
   envelope (`error.p7m_encrypted`: EnvelopedData, only the recipient's key opens it) and anything that isn't a
   SignedData (`error.p7m_unreadable`).
 
+## Word backup copies (.wbk)
+
+A `.wbk` (#1840) is the backup copy Microsoft Word keeps when "Always create backup copy" is enabled: either an
+ordinary DOCX (a ZIP containing `word/document.xml`) or, when the original was a `.doc`, an OLE compound file
+(`D0 CF 11 E0 A1 B1 1A E1`) holding a Word 97–2003 document. `Office/WordBackupConverter.cs` (engine id `word-backup`)
+implements `IEnvelopeOpener` with edges `wbk → docx` and `wbk → doc`:
+
+- **Format detection**: reads the first 8 bytes. `PK\x03\x04` with `word/document.xml` in the ZIP resolves to `docx`;
+  the OLE signature resolves to `doc`. Anything else (including empty files or non-Word ZIPs) is refused with
+  `error.wbk_not_word`.
+- **The route**: `JobQueue` asks `InnerFormat` before planning and `RoutePlanner.PlanThrough` prepends the copy step
+  (`wbk → docx` or `wbk → doc`, written unchanged via a temp file and move) to the normal `docx` or `doc` route. DOCX
+  backups work out of the box through all built-in and optional DOCX engines; DOC backups convert through LibreOffice
+  (and report the missing `doc` route when LibreOffice is not installed).
+- **Names**: `.wbk` is not in `FormatRegistry.Envelopes`, so `Backup of Report.wbk` becomes `Backup of Report.docx` (or
+  `.pdf`, etc.).
+
 ## Data (JSON, YAML, TOML, XML, CSV, vCard, iCalendar, property lists)
 
 `Data/DataConverter.cs` (engine id `data`) reads every format into one tree (`Data/DataTree.cs`: objects with their
@@ -1493,18 +1529,18 @@ to draw). G-code is a read-only CAD format (fields: 3D models and CAD).
 
 ## 3D models
 
-`Filee.Engines/Models3D` converts GLB, glTF, STL, OBJ, 3MF and PLY into each other, FBX and Source engine models (MDL)
-into any of them, and studiomdl data (SMD) to and from them, in managed code: every reader
+`Filee.Engines/Models3D` converts GLB, glTF, STL, OBJ, 3MF and PLY into each other, FBX, 3DS and Source engine models
+(MDL) into any of them, and studiomdl data (SMD) to and from them, in managed code: every reader
 fills one in-memory model (`Model3D`: parts with positions, normals, UVs, vertex colours and triangles; materials
 with a base colour and a base colour texture) and every writer takes it, so each pair is one step. glTF and GLB are
-read and written with [SharpGLTF](https://github.com/vpenades/SharpGLTF) (MIT); STL, OBJ/MTL, PLY, 3MF and the FBX
-reader are Filee's own code. No native library (Assimp, the FBX SDK) and no download.
+read and written with [SharpGLTF](https://github.com/vpenades/SharpGLTF) (MIT); STL, OBJ/MTL, PLY, 3MF and the FBX and
+3DS readers are Filee's own code. No native library (Assimp, the FBX SDK) and no download.
 
-- **Units**: STL, OBJ and PLY have none; they are read and written as **millimetres**, as slicers and CAD programs
-  treat them. 3MF has a `unit` attribute (micron to metre) and is written in millimetres. glTF is metres. So a 20 mm
-  STL cube is 0.02 m in GLB and 20 mm again in STL. FBX has `UnitScaleFactor` (centimetres per unit, 1 when
-  missing). There is no preset option for another unit.
-- **Axes** follow Blender's defaults: STL, 3MF and PLY are Z up, OBJ and glTF Y up, so a part standing on a printer's
+- **Units**: STL, OBJ, PLY and 3DS have none; they are read and written as **millimetres**, as slicers and CAD programs
+  treat them (3DS's `0x0100` master scale has no unit tag and is skipped). 3MF has a `unit` attribute (micron to metre)
+  and is written in millimetres. glTF is metres. So a 20 mm STL cube is 0.02 m in GLB and 20 mm again in STL. FBX has
+  `UnitScaleFactor` (centimetres per unit, 1 when missing). There is no preset option for another unit.
+- **Axes** follow Blender's defaults: STL, 3MF, PLY and 3DS are Z up, OBJ and glTF Y up, so a part standing on a printer's
   bed stands upright in a glTF viewer and comes back on its base. FBX says which axis is up (`UpAxis`, `CoordAxis`
   and their signs in GlobalSettings; the front axis follows, as FBX is right-handed), so 3ds Max's Z-up files stand
   up too.
@@ -1528,6 +1564,7 @@ What each format keeps:
 | OBJ + MTL | `o` / `g` / `usemtl` as parts, `v` (+ r g b), `vt`, `vn`, faces of any size; `mtllib` with `Kd`, `d` / `Tr`, `map_Kd` (options skipped) next to the file | **the `.mtl` and the textures are written next to the `.obj`** (`name.obj`, `name.mtl`, `name_texture.png`, named like the output); vertex colours as `v x y z r g b` |
 | 3MF | objects, components (also in other model parts, as Bambu Studio writes them), build transforms, base materials, colour groups (materials extension); `support` / `other` objects skipped | one object per part, base materials from material colours, a colour group from vertex colours |
 | FBX (read only) | binary 6.x–7.x (64-bit records from 7.5, zlib-compressed arrays) and ASCII; mesh geometry with polygons of any size, the first normal, UV, colour and material layer (by polygon vertex, control point or polygon, or all the same; direct or indexed); the model hierarchy from the connections with translation, rotation (every Euler order, pre- / post-rotation, pivots and offsets), scaling and geometric transforms; property templates from Definitions; material `DiffuseColor` and `Opacity`; the diffuse texture embedded (Video `Content`) or named next to the file; animation, skins, blend shapes, NURBS, cameras and lights skipped (the rest pose is read) | — (not written) |
+| 3DS (read only) | named objects (`0x4000`) and their triangle meshes (`0x4100`: vertices, faces, per-face material groups, texture coordinates and smoothing groups used to split hard-edge normals); materials (`0xAFFF`: name, linear diffuse colour, transparency, two-sided flag and diffuse texture file next to the model, matched case-insensitively without leaving the model's folder); Z up turned to Y up, unitless millimetres; keyframer data (`0xB000`), local matrices (`0x4160`), master scale (`0x0100`), cameras, lights and unknown chunks skipped; non-3DS files (such as Nintendo 3DS ROMs) and damaged chunks refused | — (not written) |
 | SMD (studiomdl data) | the triangles of a reference SMD, one part per material (bones and weights not kept) | from an MDL: its bones, bind pose and weights (see below); from the others: a static prop with one root bone |
 | MDL (Source engine, read only) | versions 44–49 with the `.vvd` and `.dx90.vtx` (else `.vtx`, `.dx80.vtx`, `.sw.vtx`) beside it (see below) | — (needs Valve's studiomdl) |
 | PLY | ASCII, binary little / big endian; vertex position, normal, UV (`s`/`t`, `u`/`v`, `texture_u`/`texture_v`), colours of any type; face lists with per-corner `texcoord` and face colours; `comment TextureFile`; other elements skipped | binary little endian, one mesh; material colours become vertex colours |
@@ -1540,7 +1577,7 @@ lights, metallic / roughness / normal / emissive maps, and lines and points. Dra
 a clear message, as do damaged files ("cut short", an index that does not exist, no triangles).
 
 **Files a model refers to** (OBJ's `.mtl` and textures, glTF's separate buffers and pictures, PLY's `TextureFile`,
-FBX's texture names) are read only from the model's folder or a folder below it. A path that climbs out (`../`) or
+FBX's and 3DS's texture names) are read only from the model's folder or a folder below it. A path that climbs out (`../`) or
 points anywhere else is looked up by its name in the model's folder instead, so a downloaded model cannot pull a
 picture from elsewhere on the disk into its output.
 
@@ -1627,7 +1664,11 @@ colours and materials where both formats keep them; hand-written STL, OBJ, PLY, 
 details, and a generated 1,000,000-triangle STL the speed. `FbxTests.cs` writes FBX files in code (`FbxBuilder`:
 binary 7.4 and 7.5, plain and compressed arrays, ASCII): a cube under a moved parent, turned and scaled, with a
 templated material and an embedded or neighbouring texture, Z-up files in metres, rotation orders, concave polygons and
-materials by polygon, and every cut or flipped byte of a file, which must read or fail with a clear message. The relief
+materials by polygon, and every cut or flipped byte of a file, which must read or fail with a clear message.
+`ThreeDsTests.cs` builds `.3ds` chunk files in code to test multi-material cubes, transparency, UVs and case-insensitive
+neighbouring textures (refusing `..`, rooted and UNC paths), smoothing-group normal splits, Z-up to Y-up conversion,
+multiple objects, skipped unknown chunks, preview rendering, and refusal of truncated files, bad indices and Nintendo 3DS
+ROM headers. The relief
 tests draw pictures in code and check that the mesh is closed, the sizes and heights above, transparency, the 200-point
 grid and every output format.
 
@@ -1771,7 +1812,9 @@ parsed in the tests from the specification, not read back with the engine. `GeoR
 truncated at several lengths and with random bytes changed; `GeoHostileInputTests` keeps each input that once crashed the
 process, took minutes or used gigabytes.
 
-Not here yet: raster data (GeoTIFF, bands), GeoPackage, zipped Shapefiles as input, datum shifts, more projections.
+GeoTIFF rasters can be read into stretched pictures and colour-mapped single-band PNG previews (`Magick/GeoTiff.cs`,
+`Magick/RasterColouring.cs`). Not here yet: GeoTIFF band splitting and stacking, GeoPackage, zipped Shapefiles as
+input, datum shifts, more projections.
 
 ## HWPX reader
 
@@ -1837,6 +1880,8 @@ writer, so every e-book also reaches HWPX, PDF and images. The document model is
 - **Comics**: CBZ, CBR, CB7, CBT and CBC (a ZIP of CBZ files) are opened with SharpCompress; pages are sorted
   naturally ("page2" before "page10"). → PDF has one page per picture sized like the picture (JPEGs are embedded
   as they are), → EPUB is fixed-layout, → CBZ repacks. PDF → CBZ renders the pages with PDFium at the preset DPI.
+  ZIP → CBZ and RAR → CBR copy the archive byte for byte under the comic extension (#1482), only as a route of their
+  own (`DirectOnly`); an archive with no picture or a password-protected entry is refused. Filee never writes RAR.
 - Books with DRM (Adobe, Apple, Kindle) are refused with a clear message; Filee does not remove DRM. KFX and
   Topaz books are recognised and refused too.
 
@@ -2064,6 +2109,10 @@ A dotted folder name keeps its suffix. Names are fitted to the selected filesyst
 when no usable label remains. Each input gets its own label, independently of the output filename.
 The ISO preset's **Volume label** field overrides this default; empty uses the input name. The CLI equivalent is
 `--iso-label "MY_DISC"`, which overrides the preset for that command without changing the saved preset.
+**Ask every time** is off by default. When enabled, the app asks for each input's label before starting the batch,
+prefilled with the custom label or the fitted source name. An empty answer uses the source name. Cancelling any
+label or save-location dialog starts none of the batch. Answers apply only to that conversion; the saved preset
+stays unchanged. Watch folders and the CLI never open this dialog and use the saved label or source name instead.
 Custom labels are validated rather than silently changed. Joliet preserves case, spaces, punctuation and BMP Unicode
 within its 16-character limit, excluding control characters and `*`, `/`, `:`, `;`, `?` and backslashes. Its primary
 ISO 9660 descriptor has a separate uppercase ASCII-compatible label for older readers. UDF accepts up to
@@ -2262,6 +2311,24 @@ password-protected export is encrypted (AES-256, keyed by the password) and refu
 without a recording (`error.nov_no_video`); a damaged index throws `InvalidDataException`, checked against the file's
 size before anything is allocated. The `.exe` export is the client's player with the same streams appended: it stays a
 Windows program (`.exe` is read for its icon) and is never run.
+DVD-Video disc images (`.iso`, refs #1606) go to every video and audio target (never further: no route from a disc to
+pictures or documents, `DirectOnly`), besides unpacking as an archive. FFmpeg's `dvdvideo` demuxer (libdvdnav and
+libdvdread) plays a title as a player does: the video, every audio track and every subtitle track (DVD subtitles are
+pictures, kept by MKV) with their languages, the chapters and the real playing time. Left alone it plays title 1, often
+a warning or a trailer, so `Media/DvdVideoIso.cs` picks the longest title from the disc's IFO files (the title table
+of `VIDEO_TS.IFO`, the program chain of each title in `VTS_nn_0.IFO`), read from the image's ISO 9660 file system
+(every DVD-Video disc has one beside its UDF one). `MediaInput.For` gives it as a `dvdvideo:<title>:<path>` marker that
+`MediaInput.Arguments` turns into `-f dvdvideo -title N -i <path>` wherever FFmpeg and ffprobe run. Other titles of a
+minute or more are left out and the user is told (`notice.dvd_titles_left_out`). Dropped on a video or audio slot in
+the app, a disc first opens "Choose the DVD title" (`AskDvdWindow`, `AskedDvd`): the titles from the IFO files (a
+number typed picks one), the longest chosen, and the title's tracks read by ffprobe, all ticked (subtitles only for
+MKV, the one target that holds DVD subtitles). The choice travels with the preset copy as `MediaOptions.Dvd`: the
+title goes to `-title`, `DvdVideoIso.Keep` drops the unticked tracks from what is mapped. Refused: an image without
+`VIDEO_TS` (`error.iso_no_dvd_video`, it still extracts), a disc whose video packs carry the PES scrambling bits, a
+straight copy of a CSS-protected disc (`error.dvd_scrambled`: Filee doesn't break copy protection, even where the
+FFmpeg build could), and an FFmpeg without the demuxer (`error.dvd_needs_dvdvideo`): gyan.dev's full build (Windows)
+and BtbN's GPL builds (Linux) have it, Homebrew's FFmpeg does not. Directories and IFO files are read with their sizes
+checked against the image and capped at 4 MiB.
 Bink videos (`.bik`, read only, #751), the cutscene format of many games, are read by FFmpeg's `bink` demuxer and
 decoder and go to every video and audio target. FFmpeg has no Bink encoder, so nothing writes `.bik`.
 FLIC animations (`.flc` and `.fli`, read only, #940), from Autodesk Animator and Animator Pro and the cutscenes of DOS
@@ -2643,7 +2710,8 @@ Filee upscales and restores images locally using an offline AI super-resolution 
   - Fast & lightweight models (integrated and entry-level GPUs): `4xLSDIRCompactC3`, `RealESRGAN_General_x4_v3`, `RealESRGAN_General_WDN_x4_v3`.
   - Detailed & high-fidelity models (recommended for dedicated GPUs): `4x_NMKD-Siax_200k`, `4x_NMKD-Superscale-SP_178000_G`, `4xLSDIR`, `4xLSDIRplusC`, `4xNomos8kSC`, `4xHFA2k`.
 - **Where it lives**:
-  - **Palette**: The **Upscale** preset opens the interactive Upscale dialog to select models, scale factors (2× to 4×), preview output resolution, and upscale directly.
-  - **Settings → Presets**: The "Upscale Image" tool preset can be configured with preferred default models and scale factors.
+  - **Palette**: The **Upscale** preset opens the interactive Upscale dialog to select models, scale factors (2× to 4×), tile size, preview output resolution, and upscale directly.
+  - **Settings → Presets**: The "Upscale Image" tool preset can be configured with preferred default models, scale factors, and tile sizes.
   - **Settings → Engines**: "Upscayl (AI image upscaler)" engine package provides the local `upscayl-bin` binary, with models downloaded on demand with live progress and uninstall support in the Upscale dialog.
+- **Tile size**: Leaving tile size on **Automatic** lets `upscayl-bin` pick on its own (no `-t` flag); choosing a smaller tile size (512 down to 32 px) passes `-t` so large images use less GPU memory at the cost of speed.
 - **Supported formats**: PNG, JPG, WEBP, ICO, AVIF, BMP, and TIFF.

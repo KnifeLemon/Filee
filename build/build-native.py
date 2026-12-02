@@ -288,6 +288,8 @@ def main(argv=None):
         output = os.path.abspath(options.output)
         if os.path.exists(output):
             raise BuildError(f"{output} already exists. Use a fresh output folder.")
+        if shutil.which("git") is None:
+            raise BuildError("Git is required to build native components. Install Git and add it to PATH.")
         work = os.path.abspath(options.work) if options.work else tempfile.mkdtemp(prefix=f"filee-{options.component}-")
         os.makedirs(work, exist_ok=True)
         if options.component == "rhwp":

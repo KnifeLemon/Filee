@@ -1,11 +1,13 @@
 // Engine choice: the installer only contains the small engines. The installer's engine page hands its choice over
-// (InstallNow, downloads start at once); otherwise Filee asks on first run which large ones to download.
+// (InstallNow, downloads start at once); otherwise Filee asks on first run which large ones to download. The same
+// window says that Filee announces new versions, with the switch to turn that off.
 
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Filee.App.Services;
 using Filee.Core.Localization;
+using Filee.Core.Settings;
 
 namespace Filee.App.ViewModels;
 
@@ -13,11 +15,14 @@ public sealed partial class EngineSetupViewModel : ObservableObject
 {
     private readonly EngineDownloadService _downloads;
     private readonly ILocalizer _loc;
+    private readonly UserDataStore _store;
 
-    public EngineSetupViewModel(EngineDownloadService downloads, ILocalizer loc)
+    public EngineSetupViewModel(EngineDownloadService downloads, ILocalizer loc, UserDataStore store)
     {
         _downloads = downloads;
         _loc = loc;
+        _store = store;
+        _checkForUpdates = store.Settings.CheckForUpdates;
         // Nothing is ticked: the user picks what they need (every engine is a download of its own).
         foreach (var package in Packages)
         {
@@ -27,6 +32,18 @@ public sealed partial class EngineSetupViewModel : ObservableObject
     }
 
     public IReadOnlyList<EnginePackageState> Packages => _downloads.Packages;
+
+    /// <summary>
+    /// The update check of Settings → About, said up front: an update card nobody expected made users think Filee was
+    /// a virus.
+    /// </summary>
+    [ObservableProperty] private bool _checkForUpdates;
+
+    partial void OnCheckForUpdatesChanged(bool value)
+    {
+        _store.Settings.CheckForUpdates = value;
+        _store.SaveSettings();
+    }
 
     /// <summary>Installation was started from this window (checkboxes lock, progress shows).</summary>
     [ObservableProperty]

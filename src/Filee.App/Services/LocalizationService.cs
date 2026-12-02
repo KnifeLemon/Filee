@@ -173,6 +173,9 @@ public sealed class LocalizationService : ILocalizer
         return JsonSerializer.Deserialize(stream, AppJsonContext.Default.DictionaryStringString) ?? [];
     }
 
+    // Headless tests pin startup text to their language without changing the choice in other test contexts.
+    internal static AsyncLocal<string?> EarlyLanguageOverride { get; } = new();
+
     /// <summary>
     /// One string in the system's language, before Avalonia (and the settings) are loaded: for the messages a launch
     /// shows when it can't reach the running Filee. Falls back to English, then to the key.
@@ -182,7 +185,7 @@ public sealed class LocalizationService : ILocalizer
         try
         {
             var loader = new StandardAssetLoader(typeof(LocalizationService).Assembly);
-            var code = Resolve("auto");
+            var code = Resolve(EarlyLanguageOverride.Value ?? "auto");
             if (LoadStrings(code, loader).TryGetValue(key, out var text) || LoadStrings("en", loader).TryGetValue(key, out text))
                 return text;
         }

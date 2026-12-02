@@ -74,6 +74,8 @@ public static class FormatRegistry
         // Valve's texture for the Source engine (Garry's Mod, Counter-Strike: Source, Team Fortress 2), read and written by
         // Filee: DXT1 or DXT5 with every mipmap, the frames of an animated texture.
         new("vtf", "Valve Texture (VTF)", FormatCategory.Image, ["vtf"]),
+        // Blizzard's texture for Warcraft III and World of Warcraft, read by Filee: JPEG, palette and DXT.
+        new("blp", "Blizzard Texture (BLP)", FormatCategory.Image, ["blp"], Writable: false),
         // iPhone Live Photo as one ZIP (iCloud downloads): the photo, or its video with FFmpeg.
         new("livp", "Live Photo (LIVP)", FormatCategory.Image, ["livp"], Writable: false),
         // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file.
@@ -114,6 +116,9 @@ public static class FormatRegistry
         new("dotm", "DOTM", FormatCategory.Document, ["dotm"]),
         new("doc", "DOC", FormatCategory.Document, ["doc"]),
         new("dot", "DOT", FormatCategory.Document, ["dot"], Writable: false),
+        // Word backup copy ("Always create backup copy", #1840): either a DOCX (ZIP) or a Word 97–2003 DOC (OLE),
+        // opened as whichever format is inside (IEnvelopeOpener).
+        new("wbk", "WBK", FormatCategory.Document, ["wbk"], Writable: false),
         new("odt", "ODT", FormatCategory.Document, ["odt"]),
         new("fodt", "FODT", FormatCategory.Document, ["fodt"]),
         new("ott", "OTT", FormatCategory.Document, ["ott"]),
@@ -171,12 +176,13 @@ public static class FormatRegistry
         new("sda", "SDA", FormatCategory.Presentation, ["sda", "sdd"], Writable: false),
 
         // Plain text / markup
-        // Text logs (CrossOver's .cxlog too), source code (Arduino and Processing sketches too), database schemas (DBML), proxy
-        // scripts, style sheets and settings files are read as plain text, never executed, compiled or translated (issues
-        // #273, #284, #254, #388, #368, #607, #536, #630, #661, #660, #864, #828, #980, #997, #854, #1176, #1383).
+        // Text logs (CrossOver's .cxlog too), source code (Arduino and Processing sketches, JavaServer Pages templates),
+        // database schemas (DBML), proxy scripts, style sheets and settings files are read as plain text, never executed,
+        // compiled or translated (issues #273, #284, #254, #388, #368, #607, #536, #630, #661, #660, #864, #828, #980,
+        // #997, #854, #1176, #1383, #1789).
         new("txt", "TXT", FormatCategory.Text,
             ["txt", "log", "cxlog", "py", "pac", "bat", "cmd", "command", "lua", "css", "ps1", "sql", "ahk", "ini", "rsc",
-             "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cs", "dart", "hql", "dbml", "java", "ino", "pde"]),
+             "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cs", "dart", "hql", "dbml", "java", "ino", "pde", "jsp"]),
         new("md", "Markdown", FormatCategory.Text, ["md", "markdown"]),
         new("html", "HTML", FormatCategory.Text, ["html", "htm", "xhtml"]),
         // A web page saved with its pictures in one MIME file (Chrome, Edge, Word); read as the page it holds.
@@ -215,6 +221,10 @@ public static class FormatRegistry
         new("ics", "iCalendar", FormatCategory.Data, ["ics", "ical"]),
         // The settings and data files of macOS and iOS apps, XML or binary, read into the data tree (issue #1256).
         new("plist", "Property list", FormatCategory.Data, ["plist"], Writable: false),
+        // Sequence alignments for phylogenetics and bioinformatics (issue #1798).
+        new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
+        new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),
+        new("phy", "PHYLIP", FormatCategory.Data, ["phy", "phylip"]),
 
         // E-books
         new("epub", "EPUB", FormatCategory.Ebook, ["epub"]),
@@ -226,7 +236,8 @@ public static class FormatRegistry
         new("prc", "PRC", FormatCategory.Ebook, ["prc"], Writable: false),
         new("fb2", "FB2", FormatCategory.Ebook, ["fb2"]),
         new("cbz", "CBZ", FormatCategory.Ebook, ["cbz"]),
-        new("cbr", "CBR", FormatCategory.Ebook, ["cbr"], Writable: false),
+        // Filee never writes RAR: a CBR comes only from a RAR of pictures, copied as it is under the comic name (#1482).
+        new("cbr", "CBR", FormatCategory.Ebook, ["cbr"]),
         new("cb7", "CB7", FormatCategory.Ebook, ["cb7"], Writable: false),
         new("cbt", "CBT", FormatCategory.Ebook, ["cbt"], Writable: false),
         new("cbc", "CBC", FormatCategory.Ebook, ["cbc"], Writable: false),
@@ -434,6 +445,7 @@ public static class FormatRegistry
         new("3mf", "3MF", FormatCategory.Model3D, ["3mf"]),
         new("ply", "PLY", FormatCategory.Model3D, ["ply"]),
         new("fbx", "FBX", FormatCategory.Model3D, ["fbx"], Writable: false),
+        new("3ds", "3DS", FormatCategory.Model3D, ["3ds"], Writable: false),
         // Source engine models (Garry's Mod and other Source games), read with the .vvd and .vtx beside them and their
         // textures from the "materials" folder above them.
         new("mdl", "Source model (MDL)", FormatCategory.Model3D, ["mdl"], Writable: false),
@@ -512,6 +524,12 @@ public static class FormatRegistry
         var stem = name[..^(extension.Length + 1)];
         return Envelopes.Contains(extension) && Detect(stem) is not null ? NameWithoutExtension(stem) : stem;
     }
+
+    /// <summary>
+    /// Whether a format is an envelope named after the file inside ("invoice.pdf.p7m"). Its opener declares an edge to
+    /// every format, so it needs no look at the formats it may hold.
+    /// </summary>
+    public static bool IsNamedEnvelope(string formatId) => Envelopes.Contains(formatId);
 
     /// <summary>Extensions of envelopes, which are named after the file inside (<see cref="NameWithoutExtension"/>).</summary>
     private static readonly HashSet<string> Envelopes = new(["p7m"], StringComparer.OrdinalIgnoreCase);
