@@ -348,7 +348,7 @@ internal static class Cli
         // The command line never moves an original to the Trash, whatever the saved preset says (#1387).
         preset.Output.TrashOriginalAfterConvert = false;
         if (preset.Translate.Enabled && string.IsNullOrWhiteSpace(preset.Translate.Model))
-            preset.Translate.Model = host.Store.Settings.PreferredOllamaModel;
+            preset.Translate.Model = host.Store.Settings.PreferredTranslateModel;
         if (options.Quality is { } quality)
             preset.Image.Quality = quality;
         // Refused rather than ignored for other targets, as --iso-label is: an option that does nothing is easy to miss

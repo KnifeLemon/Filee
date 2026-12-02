@@ -23,6 +23,8 @@ public sealed partial class EngineItemViewModel(IConverter converter, EngineStat
 
     public IConverter Converter { get; } = converter;
     public bool IsTranslator => Converter.Id == "translator";
+    /// <summary>Manage Ollama is for Ollama only: an OpenAI-compatible server manages its models itself (#1722).</summary>
+    public bool ShowManageOllama => IsTranslator && !Filee.Engines.Translation.AiServer.IsOpenAi;
     /// <summary>Localized descriptive name, retaining the engine's technical name for unregistered engines.</summary>
     public string Name
     {
@@ -88,6 +90,8 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
         _libreOfficeForHwp = store.Settings.LibreOfficeForHwp;
         _libreOfficeForDocuments = store.Settings.LibreOfficeForDocuments;
         _libreOfficeForSheets = store.Settings.LibreOfficeForSheets;
+        _useOpenAiServer = store.Settings.AiServer == AiServerKind.OpenAiCompatible;
+        _openAiServerUrl = store.Settings.OpenAiServerUrl;
         _catalog.Changed += OnCatalogChanged;
         Reload();
     }
@@ -125,6 +129,32 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
     partial void OnLibreOfficeForSheetsChanged(bool value)
     {
         _store.Settings.LibreOfficeForSheets = value;
+        _store.SaveSettings();
+    }
+
+    /// <summary>Translation talks to an OpenAI-compatible server (/v1) instead of Ollama (#1722).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OpenAiServerUrlRefused))]
+    private bool _useOpenAiServer;
+
+    /// <summary>The OpenAI-compatible server's address, e.g. http://localhost:8080/v1.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OpenAiServerUrlRefused))]
+    private string? _openAiServerUrl;
+
+    /// <summary>The typed address isn't on this computer (or can't be read), so it isn't used.</summary>
+    public bool OpenAiServerUrlRefused => UseOpenAiServer && !string.IsNullOrWhiteSpace(OpenAiServerUrl)
+                                          && Filee.Engines.Translation.OllamaEndpoint.ParseOpenAiBase(OpenAiServerUrl) is null;
+
+    partial void OnUseOpenAiServerChanged(bool value)
+    {
+        _store.Settings.AiServer = value ? AiServerKind.OpenAiCompatible : AiServerKind.Ollama;
+        _store.SaveSettings(); // App.ApplySettings re-checks the translator
+    }
+
+    partial void OnOpenAiServerUrlChanged(string? value)
+    {
+        _store.Settings.OpenAiServerUrl = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         _store.SaveSettings();
     }
 

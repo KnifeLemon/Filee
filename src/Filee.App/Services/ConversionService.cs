@@ -97,7 +97,7 @@ public sealed class ConversionService
         if (preset.Translate.Enabled && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredOllamaModel))
         {
             preset = preset.Clone();
-            preset.Translate.Model = _store.Settings.PreferredOllamaModel;
+            preset.Translate.Model = _store.Settings.PreferredTranslateModel;
         }
         WebDropFetcher? fetcher = null;
         if (web is not null)

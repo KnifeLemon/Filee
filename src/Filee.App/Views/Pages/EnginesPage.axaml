@@ -178,7 +178,9 @@
                 <StackPanel Spacing="10">
                   <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
-                      <Button Classes="accent" IsVisible="{Binding IsTranslator}" Click="OnManageOllama" Margin="0,0,6,0" VerticalAlignment="Center">
+                      <Button IsVisible="{Binding IsTranslator}" Click="OnAiServer" Margin="0,0,6,0" VerticalAlignment="Center"
+                              Content="{DynamicResource engines.ai_server.button}" />
+                      <Button Classes="accent" IsVisible="{Binding ShowManageOllama}" Click="OnManageOllama" Margin="0,0,6,0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Settings}" />
                           <TextBlock Text="{DynamicResource engines.ollama.manage}" />

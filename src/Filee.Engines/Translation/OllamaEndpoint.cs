@@ -88,6 +88,26 @@ public static class OllamaEndpoint
         return new Uri($"{scheme}://{hostText}:{port}");
     }
 
+    /// <summary>
+    /// The base address of an OpenAI-compatible server (#1722), with its path kept and ending in a slash, e.g.
+    /// <c>http://127.0.0.1:8080/v1/</c>; <c>/v1</c> when no path is given. The host is checked like <see cref="Parse"/>:
+    /// <c>localhost</c> (no DNS lookup) or a loopback IP. Null for an empty value, another host or an unreadable one.
+    /// </summary>
+    public static Uri? ParseOpenAiBase(string? value)
+    {
+        var text = value?.Trim().Trim('"', '\'').Trim();
+        if (string.IsNullOrEmpty(text))
+            return null;
+        if (!text.Contains("://", StringComparison.Ordinal))
+            text = "http://" + text;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length > 0)
+            return null;
+        if (Parse(uri.GetLeftPart(UriPartial.Authority)) is not { } local)
+            return null;
+        var path = uri.AbsolutePath.TrimEnd('/');
+        return new Uri(local, (path.Length == 0 ? "/v1" : path) + "/");
+    }
+
     /// <summary>Splits <c>host:port</c>, <c>[v6]:port</c>, a bare host or a bare IPv6 address; the port may be empty.</summary>
     private static bool SplitHostPort(string text, out string host, out string port)
     {

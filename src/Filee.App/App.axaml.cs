@@ -435,6 +435,10 @@ public partial class App : Application
         EngineEnvironment.LibreOfficeForHwp = settings.LibreOfficeForHwp;
         EngineEnvironment.LibreOfficeForDocuments = settings.LibreOfficeForDocuments;
         EngineEnvironment.LibreOfficeForSheets = settings.LibreOfficeForSheets;
+        var aiServerChanged = Filee.Engines.Translation.AiServer.Kind != settings.AiServer
+                              || Filee.Engines.Translation.AiServer.OpenAiUrl != settings.OpenAiServerUrl;
+        Filee.Engines.Translation.AiServer.Kind = settings.AiServer;
+        Filee.Engines.Translation.AiServer.OpenAiUrl = settings.OpenAiServerUrl;
 
         var loc = AppHost.Get<LocalizationService>();
         if (loc.NeedsUpdate(settings.Language))
@@ -448,6 +452,15 @@ public partial class App : Application
         {
             AppHost.Get<ConverterCatalog>().Refresh();
             AppHost.Get<EngineDownloadService>().RefreshStatus();
+        }
+        if (aiServerChanged)
+        {
+            // The translator's status is cached: ask the server now chosen, then show its answer.
+            _ = Task.Run(() =>
+            {
+                Filee.Engines.Translation.TranslatorConverter.PerformCheck();
+                Dispatcher.UIThread.Post(() => AppHost.Get<ConverterCatalog>().Refresh());
+            });
         }
         AppHost.Get<SystemIntegrationService>().Apply(settings);
     }

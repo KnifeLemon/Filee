@@ -478,7 +478,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         try
         {
             var targetLang = TargetLanguage?.Value ?? "es";
-            var preferred = AppHost.Get<UserDataStore>()?.Settings.PreferredOllamaModel;
+            var preferred = AppHost.Get<UserDataStore>()?.Settings.PreferredTranslateModel;
             var model = !string.IsNullOrWhiteSpace(_edit.Translate.Model) ? _edit.Translate.Model
                 : !string.IsNullOrWhiteSpace(preferred) ? preferred
                 : await TranslationService.GetPreferredLocalOllamaModelAsync();
