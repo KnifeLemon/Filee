@@ -150,6 +150,7 @@ internal static class SharedPresetRules
             ("maxSizeKeepsPixels", Flag),
             ("minSizeMb", new NumberRule(0, 10_000)),
             ("resize", Enum<ResizeMode>()),
+            ("resizeFilter", Enum<ResizeFilter>()),
             ("rotation", Enum<ImageRotation>()),
             ("flip", Enum<ImageFlip>()),
             ("annotations", new ListRule(Obj(
