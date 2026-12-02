@@ -108,6 +108,8 @@ ko: 일반 설정에서 네트워크와 변환 기록 카드가 나란히 놓여
 en: The Network and Conversion history cards on General sit side by side
 ko: Word 백업 파일(.wbk)을 문서 도넛에서 열어 DOCX나 DOC로 인식하고 변환할 수 있어요
 en: Word backup copies (.wbk) open on the documents donut and convert as the DOCX or DOC inside
+ko: Filee가 읽지 못하는 그림(macOS·Linux의 EMF 등)이 든 Word 문서도 실패하지 않고, 그 그림 자리에 회색 상자를 두고 변환돼요
+en: A Word file with a picture Filee can't read (such as EMF on macOS or Linux) now converts, with a grey box in its place
 ko: 이미지 고화질 확대에서 타일 크기(자동 또는 32–512 px)를 골라 그래픽 메모리가 적은 GPU에서도 큰 사진을 확대할 수 있어요
 en: Upscale lets you pick a tile size (Automatic or 32–512 px) so large pictures fit on GPUs with less memory
 ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보기로 변환할 수 있어요
@@ -202,6 +204,12 @@ en: Tables from PDF, Word and web pages can keep their header merges in Excel an
 - **Adobe Illustrator templates (.ait)** (by @YusufMntm, #1726). An `.ait` template is an Illustrator file inside, so
   it now opens on the vector donut and converts as an `.ai` does: PDF-compatible ones straight to PDF, PNG and the other
   images, PostScript-based ones through Ghostscript. Filee reads `.ait` only and does not write it.
+
+- **Word files with pictures Filee can't read** (#1923). On macOS and Linux, a Word document with an EMF or WMF
+  picture failed as a whole with "no decode delegate for this image format", because those systems have no decoder
+  for these formats. Converting to HWPX, PDF or DOCX now goes on without such a picture: a light grey box of the same
+  size takes its place, the rest of the document comes out as before, and the log names the picture. A damaged
+  picture is handled the same way. On Windows, EMF and WMF pictures still come through.
 
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no

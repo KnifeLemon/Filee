@@ -14,11 +14,13 @@
 using Filee.Core.Conversion;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Hwp.Hwpx;
 
 /// <summary>Writes HWPX files with the built-in OWPML writer.</summary>
-public sealed class HwpxConverter : IConverter
+/// <param name="logger">Names the pictures that can't be decoded (EMF outside Windows) and became grey boxes.</param>
+public sealed class HwpxConverter(ILogger? logger = null) : IConverter
 {
     private bool? _pandoc;
 
@@ -54,7 +56,7 @@ public sealed class HwpxConverter : IConverter
             return [];
         var rhwpPdf = step.NextConverterId == "rhwp" && step.Preset.TargetFormat == "pdf"
             && step.From is "docx" or "docm" or "dotx" or "dotm";
-        HwpxWriter.Write(document, output, rhwpPdf: rhwpPdf);
+        HwpxWriter.Write(document, output, rhwpPdf: rhwpPdf, logger: logger);
         progress?.Report(1);
         return [output];
     }
