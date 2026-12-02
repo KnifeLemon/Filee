@@ -216,7 +216,7 @@ public sealed class TranslatorConverter : IConverter
         if (output is null)
             return [];
 
-        Write(book, doc, step, output, work, cancellationToken);
+        Write(book, doc, step, output, work, _logger, cancellationToken);
         progress?.Report(1.0);
         return [output];
     }
@@ -271,7 +271,7 @@ public sealed class TranslatorConverter : IConverter
         }
     }
 
-    private static void Write(Book? book, HDocument? doc, ConversionStep step, string output, string work, CancellationToken cancellationToken)
+    private static void Write(Book? book, HDocument? doc, ConversionStep step, string output, string work, ILogger? logger, CancellationToken cancellationToken)
     {
         var document = doc ?? book?.Document ?? throw new InvalidOperationException("No document available to write.");
         var b = book ?? new Book(document, new BookMetadata { Title = document.Title });
@@ -289,10 +289,10 @@ public sealed class TranslatorConverter : IConverter
                     break;
                 }
             case "hwpx":
-                HwpxWriter.Write(document, output);
+                HwpxWriter.Write(document, output, logger: logger);
                 break;
             case "docx":
-                DocxWriter.Write(document, output);
+                DocxWriter.Write(document, output, logger);
                 break;
             case "txt":
                 File.WriteAllText(output, PlainTextWriter.Write(document), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
