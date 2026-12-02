@@ -127,7 +127,7 @@ en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catm
 - **Choose the resampling filter** (#1601). An image preset that resizes now has a **Resampling** box under
   **Resize**: Automatic (as before: ImageMagick picks Lanczos for shrinking and Mitchell for enlarging), Lanczos,
   Mitchell, Catmull-Rom (the sharp bicubic), Bilinear, Box, or Nearest neighbour for pixel art. The same filter is
-  used when a picture is scaled to fit a format's size limit or a maximum file size, and for icons and cursors.
+  used when a picture is scaled to fit a format's size limit or a maximum file size, and for icons and cursors (ICO, CUR and ICNS).
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or

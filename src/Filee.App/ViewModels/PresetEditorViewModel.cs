@@ -1457,7 +1457,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.KeepEnclosedBackground = KeepEnclosedBackground;
         image.Background = string.IsNullOrWhiteSpace(Background) ? "#FFFFFF" : Background.Trim();
         image.TiffCompression = TiffCompression.Value;
-        image.ResizeFilter = ResizeFilter.Value;
+        // A filter hidden with "Original size" isn't kept: it would still apply to the format caps and the size fit.
+        image.ResizeFilter = ShowResizeFilter ? ResizeFilter.Value : Filee.Core.Presets.ResizeFilter.Auto;
         image.WebpLossless = WebpLossless;
         image.MultiPageTiff = MultiPageTiff;
         image.FitsTiff = FitsTiffMode.Value;

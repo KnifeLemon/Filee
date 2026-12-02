@@ -929,6 +929,7 @@ public sealed class ImageOptions
     public int Width { get; set; } = 1200;
 
     /// <summary>The filter every resize of the picture uses, the format size caps included (issue #1601).</summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<ResizeFilter>))]
     public ResizeFilter ResizeFilter { get; set; } = ResizeFilter.Auto;
 
     /// <summary>

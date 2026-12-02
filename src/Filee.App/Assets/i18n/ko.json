@@ -976,7 +976,7 @@
   "presets.resize.Custom": "너비와 높이 맞추기",
   "presets.resize.MinShortEdge": "짧은 변 최소 길이",
   "presets.resize_filter": "리샘플링",
-  "presets.resize_filter_hint": "크기를 바꿀 때 픽셀을 섞는 방식입니다. 자동은 줄일 때 Lanczos, 키울 때 Mitchell을 씁니다.",
+  "presets.resize_filter_hint": "크기를 바꿀 때 픽셀을 섞는 방식이에요. 자동은 줄일 때 Lanczos, 키울 때 Mitchell을 써요.",
   "presets.resize_filter.Auto": "자동",
   "presets.resize_filter.Lanczos": "Lanczos",
   "presets.resize_filter.Mitchell": "Mitchell",
