@@ -370,8 +370,16 @@ public sealed partial class UpdateService : ObservableObject
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             var tag = json.RootElement.TryGetProperty("tag_name", out var value) ? value.GetString() : null;
+            // GitHub leaves pre-releases out of /releases/latest, but a test version (the 3.0.0 Beta) published without
+            // the flag, or tagged "v3.0.0-beta.1", would still come here, and TryParse reads that tag as 3.0.0. Such a
+            // release is never offered: the answer counts as "no update".
+            if (IsTrue(json.RootElement, "prerelease") || IsTrue(json.RootElement, "draft") || IsPreRelease(tag))
+            {
+                _log.LogInformation("Update check: {Tag} is a pre-release, not offered", tag);
+                tag = null;
+            }
             var newer = IsNewer(tag, CurrentVersion) ? Normalize(tag!) : null;
-            (_installer, _checksums) = TargetPlatform != "unsupported"
+            (_installer, _checksums) = tag is not null && TargetPlatform != "unsupported"
                 ? FindFiles(json.RootElement, TargetPlatform)
                 : (null, null);
             // No other platform's installer instead: on an ARM64 build, a release with only the x64 Setup would install
@@ -419,8 +427,7 @@ public sealed partial class UpdateService : ObservableObject
             if (json.RootElement.ValueKind != JsonValueKind.Array)
                 return null;
             var releases = json.RootElement.EnumerateArray()
-                .Where(r => !(r.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True)
-                            && !(r.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True))
+                .Where(r => !IsTrue(r, "draft") && !IsTrue(r, "prerelease"))
                 .Select(r => (Tag: r.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "",
                               Body: r.TryGetProperty("body", out var b) ? b.GetString() : null))
                 .ToList();
@@ -433,6 +440,10 @@ public sealed partial class UpdateService : ObservableObject
             return null;
         }
     }
+
+    /// <summary>Whether a release's <paramref name="flag"/> ("draft", "prerelease") is set.</summary>
+    private static bool IsTrue(JsonElement release, string flag) =>
+        release.TryGetProperty(flag, out var value) && value.ValueKind == JsonValueKind.True;
 
     /// <summary>Checks shortly after start and then every few hours while <paramref name="enabled"/> says so.</summary>
     public void StartPeriodicChecks(Func<bool> enabled, TimeSpan firstDelay)
@@ -1828,6 +1839,13 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>True when release tag <paramref name="tag"/> ("v1.2.0") is a higher version than <paramref name="current"/>.</summary>
     internal static bool IsNewer(string? tag, string current) =>
         TryParse(tag, out var latest) && TryParse(current, out var installed) && latest > installed;
+
+    /// <summary>
+    /// True when release tag <paramref name="tag"/> has a pre-release part ("v3.0.0-beta.1", "3.0.0-rc.1"): a test
+    /// version, never offered as an update. Build metadata alone ("2.6.0+abc") doesn't count.
+    /// </summary>
+    internal static bool IsPreRelease(string? tag) =>
+        !string.IsNullOrWhiteSpace(tag) && tag.Split('+')[0].Contains('-', StringComparison.Ordinal);
 
     /// <summary>"v1.2" / "1.2.0-beta+abc" → 1.2.0 (missing parts are 0, suffixes ignored).</summary>
     internal static bool TryParse(string? text, out Version version)
