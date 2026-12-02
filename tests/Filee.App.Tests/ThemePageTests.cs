@@ -125,7 +125,8 @@ public class ThemePageTests
             window.Show();
             RenderTests.Pump();
 
-            var buttons = page.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("mode-btn")).ToList();
+            // Only the Appearance buttons: the progress ring's time buttons share the mode-btn style but hold seconds, not a mode.
+            var buttons = page.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("mode-btn") && b.CommandParameter is ThemeMode).ToList();
             Assert.Equal(3, buttons.Count);
             Assert.Equal(new[] { ThemeMode.System, ThemeMode.Light, ThemeMode.Dark }, buttons.Select(b => (ThemeMode)b.CommandParameter!));
             Assert.Equal(new[] { false, false, true }, buttons.Select(b => b.Classes.Contains("selected")));
