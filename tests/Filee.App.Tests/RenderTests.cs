@@ -90,10 +90,11 @@ public class RenderTests
             store.Settings.ShowInDock = false;
             store.Settings.ShowMenuBarIcon = true;
             store.SaveSettings();
+            var loc = AppHost.Get<ILocalizer>();
             foreach (var supported in new[] { true, false })
             {
                 var platform = new IconPlatform { SupportsDockVisibility = supported };
-                using var vm = new GeneralPageViewModel(store, AppHost.Get<ILocalizer>(), platform,
+                using var vm = new GeneralPageViewModel(store, loc, platform,
                     NullLogger<GeneralPageViewModel>.Instance);
                 var page = new GeneralPage { DataContext = vm };
                 var window = new Window { Content = page, Width = 800, Height = 820 };
@@ -103,10 +104,13 @@ public class RenderTests
                     Pump();
                     var dock = page.FindControl<ToggleSwitch>("ShowInDockSwitch")!;
                     var menu = page.FindControl<ToggleSwitch>("ShowMenuBarIconSwitch")!;
-                    Assert.Equal(supported, dock.IsVisible);
-                    Assert.Equal(supported, menu.IsVisible);
+                    var hiddenHint = page.FindControl<TextBlock>("TrayIconHiddenHint")!;
                     var colored = page.FindControl<ToggleSwitch>("ColoredMenuBarIconSwitch")!;
+                    Assert.Equal(supported, dock.IsVisible);
+                    Assert.True(menu.IsVisible);
+                    Assert.Equal(loc[supported ? "general.show_menu_bar_icon" : "general.show_tray_icon"], menu.Content);
                     Assert.Equal(supported, colored.IsVisible);
+                    Assert.False(hiddenHint.IsVisible);
                     Assert.False(colored.IsChecked);
                     Assert.False(dock.IsChecked);
                     Assert.True(menu.IsChecked);
@@ -114,11 +118,17 @@ public class RenderTests
                     if (supported)
                         Save(window, "page-general-icons-en.png");
 
-                    // Without a menu bar icon there is no icon colour to pick.
+                    // Without a menu bar icon there is no icon colour to pick; on Windows/Linux the relaunch hint shows.
                     vm.ShowMenuBarIcon = false;
                     Pump();
                     Assert.False(colored.IsVisible);
+                    Assert.Equal(!supported, hiddenHint.IsVisible);
+                    Assert.Equal(loc["general.tray_icon_hidden"], hiddenHint.Text);
+                    Assert.False(store.Settings.ShowMenuBarIcon);
                     vm.ShowMenuBarIcon = true;
+                    Pump();
+                    Assert.False(hiddenHint.IsVisible);
+                    Assert.True(store.Settings.ShowMenuBarIcon);
                 }
                 finally
                 {
@@ -1043,7 +1053,7 @@ public class RenderTests
     public void First_run_engine_setup_renders(string language)
     {
         TestServices.EnsureInitialized(language);
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>(), AppHost.Get<UserDataStore>());
         var window = new EngineSetupWindow { DataContext = vm };
         window.Show();
         Pump();
@@ -1055,6 +1065,10 @@ public class RenderTests
         vm.Packages.First(p => p.CanInstall && !p.IsInstalled).Selected = true;
         Assert.True(vm.InstallCommand.CanExecute(null));
         vm.Packages.First(p => p.Selected).Selected = false;
+        // Said up front that Filee announces new versions, with the switch of Settings → About.
+        var updates = window.FindControl<ToggleSwitch>("UpdatesSwitch")!;
+        Assert.True(updates.IsVisible);
+        Assert.Equal(AppHost.Get<UserDataStore>().Settings.CheckForUpdates, updates.IsChecked);
         Save(window, $"engine-setup-{language}.png");
         window.Close();
     }
@@ -1066,7 +1080,7 @@ public class RenderTests
     public void Engine_setup_on_a_short_screen_scrolls_the_list_and_keeps_its_buttons(string language)
     {
         TestServices.EnsureInitialized(language);
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>(), AppHost.Get<UserDataStore>());
         var window = new EngineSetupWindow { DataContext = vm };
         var closed = false;
         window.Closed += (_, _) => closed = true;
@@ -2028,6 +2042,8 @@ public class RenderTests
             notice.Show();
             Pump();
             Save(notice, $"update-notice-{language}.png");
+            var skip = notice.FindControl<Button>("SkipButton")!;
+            Assert.True(skip.IsVisible); // Later and Skip this version
 
             // A required update: red pill on the card and in the sidebar; an optional one: plain button, grey pill.
             updates.Notes = [ReleaseNotes.Parse("9.9.9", """
@@ -2039,6 +2055,7 @@ public class RenderTests
                 -->
                 """)];
             Pump();
+            Assert.False(skip.IsVisible); // a required update can't be skipped
             Save(notice, $"update-notice-required-{language}.png");
             Save(window, $"sidebar-update-required-{language}.png");
             updates.Notes = [ReleaseNotes.Parse("9.9.9", "<!-- update\nlevel: optional\nko: 새 기능\nen: A new feature\n-->")];
@@ -2561,7 +2578,8 @@ public class RenderTests
         var vm = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
         Assert.Equal("*", vm.Targets[0].Value); // "Same as source" stays first
         Assert.Equal([0, 32, 48, 64, 96, 128, 192, 256, 320], vm.AudioBitrates.Select(b => b.Value)); // 32-64 for speech (#37)
-        Assert.All(vm.Targets.Skip(1), t => Assert.True(Filee.Core.Formats.FormatRegistry.Get(t.Value).Writable));
+        Assert.Equal(Filee.Core.Presets.BuiltInData.SameAsAudio, vm.Targets[1].Value); // then "Same format as the audio" (#1490)
+        Assert.All(vm.Targets.Skip(2), t => Assert.True(Filee.Core.Formats.FormatRegistry.Get(t.Value).Writable));
         Assert.Equal("Video", vm.Target.Detail);
 
         vm.MediaQuality = vm.MediaQualities.Single(q => q.Value == Filee.Core.Presets.MediaQuality.Small);
@@ -2625,6 +2643,37 @@ public class RenderTests
         Assert.False(webm.ShowHardwareEncoding);
         webm.VideoCodecChoice = webm.VideoCodecs.Single(c => c.Value == Filee.Core.Presets.VideoCodec.Av1);
         Assert.True(webm.ShowHardwareEncoding);
+    }
+
+    [AvaloniaFact]
+    public void Preset_editor_offers_turn_upright_for_video_targets_and_round_trips()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var preset = new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Phone" };
+        var vm = new PresetEditorViewModel(preset, loc);
+        Assert.True(vm.ShowTurnUpright);
+        Assert.False(vm.TurnUpright); // off unless asked for
+        vm.TurnUpright = true;
+
+        vm.Target = vm.Targets.Single(t => t.Value == "webm");
+        Assert.True(vm.ShowTurnUpright);
+        vm.Target = vm.Targets.Single(t => t.Value == "avi");
+        Assert.True(vm.ShowTurnUpright);
+        vm.Target = vm.Targets.Single(t => t.Value == "mp3");
+        Assert.False(vm.ShowTurnUpright);
+        vm.Target = vm.Targets.Single(t => t.Value == "png");
+        Assert.False(vm.ShowTurnUpright);
+        vm.Target = vm.Targets.Single(t => t.Value == "mp4");
+        Assert.True(vm.ShowTurnUpright);
+
+        Assert.True(vm.Apply());
+        Assert.True(preset.Media.TurnUpright);
+        Assert.True(new PresetEditorViewModel(preset, loc).TurnUpright);
+        Assert.Contains(loc["presets.turn_upright"], GallerySummaries.Describe(preset, [preset], loc).Options);
+
+        var audio = new Filee.Core.Presets.Preset { TargetFormat = "mp3", Name = "Audio", Media = { TurnUpright = true } };
+        Assert.DoesNotContain(loc["presets.turn_upright"], GallerySummaries.Describe(audio, [audio], loc).Options);
     }
 
     [AvaloniaFact]
@@ -3089,8 +3138,16 @@ public class RenderTests
             Assert.Equal(7.7 + 7 + 15.3 / 2, vm.Length, 6); // the gap stays until closed
             Assert.True(window.ClipTimeline.Bounds.Width > 600);
             Assert.True(window.ClipTimeline.XOf(vm.Start) < window.ClipTimeline.XOf(vm.End));
+            // "Mark this frame" under the picture, whole in every language, and clear of the picture and the card.
+            var mark = window.FindControl<Button>("MarkFrameButton")!;
+            Assert.True(mark.IsEffectivelyVisible);
+            var label = mark.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == AppHost.Get<ILocalizer>()["clip.mark_frame"]);
+            Assert.True(label.DesiredSize.Width <= label.Bounds.Width + 0.5, $"'{label.Text}' is cut off");
+            var markBox = new Avalonia.Rect(Avalonia.VisualExtensions.TranslatePoint(mark, default, window)!.Value, mark.Bounds.Size);
+            var picture = window.FindControl<Border>("PreviewFrame")!;
+            Assert.False(markBox.Intersects(new Avalonia.Rect(Avalonia.VisualExtensions.TranslatePoint(picture, default, window)!.Value, picture.Bounds.Size)));
             Save(window, $"clip-{language}-{(dark ? "dark" : "light")}.png");
-        });
+        }, annotate: (_, _) => { });
     }
 
     internal static void Pump()
@@ -3119,7 +3176,7 @@ public class RenderTests
         // trim runs one on another thread) would otherwise finalize its image under the encoder.
         using var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
-        using var stream = File.Create(Path.Combine(TestServices.ScreenshotDirectory, name));
+        using var stream = File.Create(TestServices.ScreenshotPath(name));
         frame.Save(stream, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 }

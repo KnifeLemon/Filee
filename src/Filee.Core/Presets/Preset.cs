@@ -213,6 +213,14 @@ public sealed class Preset
     [JsonIgnore]
     public bool IsGroup => Kind == PresetKind.Group;
 
+    /// <summary>
+    /// Extra field (<see cref="Formats.FormatFields"/>) a preset's options tie it to beyond its target format, or
+    /// <c>null</c>. Presets with <see cref="ImageOptions.RasterColours"/> follow the Maps (<c>geo</c>) field even
+    /// though their target is PNG.
+    /// </summary>
+    [JsonIgnore]
+    public string? FieldId => Image.RasterColours != RasterColours.Off ? "geo" : null;
+
     /// <summary>True for "Compress into one archive": files and folders go into one archive as they are.</summary>
     [JsonIgnore]
     public bool PacksIntoOneArchive =>
@@ -558,6 +566,17 @@ public enum FitsTiffMode
     Linear,
     /// <summary>Automatically stretched like a capture program's preview, at the file's own bit depth.</summary>
     Stretched,
+}
+
+/// <summary>Colour ramp applied to single-band elevation or index rasters as PNG (<see cref="ImageOptions.RasterColours"/>).</summary>
+public enum RasterColours
+{
+    /// <summary>Off: convert as a normal picture.</summary>
+    Off,
+    /// <summary>Hypsometric elevation colours: dark green, green, sand, brown, white.</summary>
+    Terrain,
+    /// <summary>Perceptually uniform viridis ramp for general scalar/index values.</summary>
+    Viridis,
 }
 
 /// <summary>How "Pixelate / blur" covers the parts of a picture it hides (<see cref="ImageOptions.HideStyle"/>).</summary>
@@ -1026,6 +1045,13 @@ public sealed class ImageOptions
     /// pattern in its header. Off keeps it mono. Mono cameras and three-plane colour files are not affected.
     /// </summary>
     public bool FitsDebayer { get; set; } = true;
+
+    /// <summary>
+    /// PNG target on a single-band GeoTIFF or SRTM <c>.hgt</c>: stretches valid values onto a colour ramp with
+    /// no-data/NaN pixels transparent. Off leaves conversions unchanged.
+    /// </summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<RasterColours>))]
+    public RasterColours RasterColours { get; set; }
 
     /// <summary>Icon sizes embedded in an ICO file.</summary>
     public List<int> IcoSizes { get; set; } = [256, 128, 64, 48, 32, 16];
@@ -1507,6 +1533,15 @@ public sealed class MediaOptions
     /// </summary>
     public bool HardwareEncoding { get; set; }
 
+    /// <summary>
+    /// Encode a video saved with a rotation note (phones record portrait video this way) again so its picture itself
+    /// stands upright and plays upright on TVs and players that ignore the note (#1586), at High quality and, with the
+    /// default codec, in HEVC for an HEVC video (MediaEncoding.UprightOptions). Videos without a rotation note are
+    /// still copied as usual. Off by default (and for presets saved before it existed), so
+    /// results never change without the user asking for it.
+    /// </summary>
+    public bool TurnUpright { get; set; }
+
     /// <summary>Picture formats a video's frames can be saved as (<see cref="SaveEveryFrame"/>).</summary>
     public static readonly IReadOnlyList<string> FrameTargets = ["png", "jpg"];
 
@@ -1716,6 +1751,14 @@ public sealed class MediaOptions
     /// </summary>
     public bool RemoveMetadata { get; set; }
 
+    /// <summary>
+    /// A DVD-Video disc image's title and tracks, chosen in the "Choose the DVD title" window for one drop; null converts
+    /// the longest title with every audio and subtitle track. Set on a copy for that drop only, never on a saved preset; a
+    /// retry from history converts the same title and tracks.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DvdChoice? Dvd { get; set; }
+
     /// <summary><see cref="SlideSeconds"/> within its limits (a hand-edited preset file may hold anything).</summary>
     [JsonIgnore]
     public double SlideDuration => double.IsFinite(SlideSeconds) ? Math.Clamp(SlideSeconds, MinSlideSeconds, MaxSlideSeconds) : 3;
@@ -1731,6 +1774,12 @@ public sealed class MediaOptions
         return copy;
     }
 }
+
+/// <summary>The title of a DVD-Video disc image to convert and the tracks it keeps (<see cref="MediaOptions.Dvd"/>).</summary>
+/// <param name="Title">The title, numbered from 1 as the disc's title table (and FFmpeg's <c>-title</c>) counts them.</param>
+/// <param name="AudioTracks">The audio tracks kept, by their number among the title's audio tracks (from 0).</param>
+/// <param name="SubtitleTracks">The subtitle tracks kept, by their stream index in the title.</param>
+public sealed record DvdChoice(int Title, IReadOnlyList<int> AudioTracks, IReadOnlyList<int> SubtitleTracks);
 
 /// <summary>The kind of moving photo a video becomes (<see cref="MediaOptions.LivePhoto"/>).</summary>
 public enum LivePhotoKind
@@ -1830,6 +1879,9 @@ public sealed class ArchiveOptions
 {
     /// <summary>Filesystem used for ISO creation; absent values retain Joliet.</summary>
     public IsoFileSystem IsoFileSystem { get; set; }
+    /// <summary>Custom ISO volume label; empty uses the input name.</summary>
+    public string IsoVolumeLabel { get; set; } = "";
+    public bool AskIsoVolumeLabel { get; set; }
     /// <summary>Put all dropped files into one archive instead of one archive per file.</summary>
     public bool CombineIntoOne { get; set; }
 
@@ -1960,9 +2012,23 @@ public sealed class TranslateOptions
 /// <summary>Options for local AI image upscaling (Real-ESRGAN / NCNN).</summary>
 public sealed class UpscaleOptions
 {
+    /// <summary>Tile sizes offered in the UI, in pixels (0 = automatic, let the upscaler pick).</summary>
+    public static readonly IReadOnlyList<int> TileSizes = [0, 512, 256, 128, 64, 32];
+
     public bool Enabled { get; set; }
     public string? Model { get; set; }
     public int Scale { get; set; } = 4;
+
+    /// <summary>
+    /// Tile size in pixels passed to <c>upscayl-bin</c> via <c>-t</c>. <c>0</c> (the default) lets the upscaler pick
+    /// automatically; smaller tiles use less GPU memory at the cost of speed.
+    /// </summary>
+    public int TileSize { get; set; }
+
+    /// <summary>
+    /// Returns <paramref name="tileSize"/> when it is one of <see cref="TileSizes"/>, otherwise <c>0</c> (automatic).
+    /// </summary>
+    public static int EffectiveTileSize(int tileSize) => TileSizes.Contains(tileSize) ? tileSize : 0;
 
     public UpscaleOptions Clone() => (UpscaleOptions)MemberwiseClone();
 }

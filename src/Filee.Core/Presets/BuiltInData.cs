@@ -11,6 +11,12 @@ public static class BuiltInData
     /// <summary>Special target format meaning "same format as the source file" (e.g. resize only).</summary>
     public const string SameAsSource = "*";
 
+    /// <summary>
+    /// Special target format for a video (#1490): its sound track copied out as it is, into the audio format that holds
+    /// its codec (AAC → M4A, Opus → OPUS, AC-3 or DTS → MKA, …), never encoded.
+    /// </summary>
+    public const string SameAsAudio = "*audio";
+
     /// <summary>The "iPhone ringtone" preset (#1291): an M4R of at most 40 seconds, from where its Start field says.</summary>
     public const string RingtoneId = "iphone-ringtone";
 
@@ -23,6 +29,9 @@ public static class BuiltInData
     /// <summary>Whether a preset accepts folders without converting their individual files.</summary>
     public static bool AcceptsFolders(Preset preset) => !preset.IsGroup
         && (preset.IsCopyToFolder || SupportsFolderTarget(preset.TargetFormat));
+
+    /// <summary>The preset that makes Valve textures (.vtf).</summary>
+    public const string VtfId = "to-vtf";
 
     /// <summary>Creates the default preset list.</summary>
     public static List<Preset> CreatePresets() =>
@@ -41,6 +50,9 @@ public static class BuiltInData
         new() { Id = "to-gif", Name = "GIF", TargetFormat = "gif" },
         new() { Id = "to-avif", Name = "AVIF", TargetFormat = "avif", Image = { Quality = 60 } },
         new() { Id = "to-heic", Name = "HEIC", TargetFormat = "heic", Image = { Quality = 80 } },
+        // Valve textures for Garry's Mod and other Source games (#1478, added to the library in settings schema 98): in
+        // the palette only, in the Games field (off in a new install).
+        new() { Id = VtfId, Name = "VTF", TargetFormat = "vtf" },
         new()
         {
             Id = "half-size", NameKey = "preset.half_size", TargetFormat = SameAsSource,
@@ -158,9 +170,12 @@ public static class BuiltInData
         .. SpreadsheetPresets(),
         .. CatalogPresets(),
         .. DataPresets(),
+        .. SequenceAlignmentPresets(),
         .. CodecAndSubtitlePresets(),
         .. ModelPresets(),
+        .. SourceModelPresets(),
         .. GeoPresets(),
+        .. GeoRasterPresets(),
         .. TracePresets(),
     ];
 
@@ -226,8 +241,8 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// Minecraft packs and Modrinth modpacks (#824, #898, added to the library in settings schema 62): in the palette
-    /// only, after "TAR", in the Games field (off in a new install).
+    /// Minecraft packs and Modrinth modpacks (#824, #898, added to the library in settings schema 62) and Garry's Mod
+    /// addons (#1526, schema 97): in the palette only, after "TAR", in the Games field (off in a new install).
     /// </summary>
     public static List<Preset> GamePackPresets() =>
     [
@@ -236,6 +251,7 @@ public static class BuiltInData
         new() { Id = "to-mcworld", Name = "MCWORLD", TargetFormat = "mcworld" },
         new() { Id = "to-mctemplate", Name = "MCTEMPLATE", TargetFormat = "mctemplate" },
         new() { Id = "to-mrpack", Name = "MRPACK", TargetFormat = "mrpack" },
+        new() { Id = "to-gma", Name = "GMA", TargetFormat = "gma" },
     ];
 
     /// <summary>
@@ -591,6 +607,20 @@ public static class BuiltInData
     ];
 
     /// <summary>
+    /// Studiomdl data for Source engine models (#1526, added to the library in settings schema 100): in the palette only,
+    /// after glTF, in the Games field (off in a new install). "QC + SMD" decompiles a model into the folder studiomdl
+    /// builds it from (settings schema 101); only a .mdl can take it.
+    /// </summary>
+    public static List<Preset> SourceModelPresets() =>
+    [
+        new() { Id = "to-smd", Name = "SMD", TargetFormat = "smd" },
+        new() { Id = DecompileModelId, Name = "QC + SMD", TargetFormat = FormatRegistry.Folder },
+    ];
+
+    /// <summary>The preset that decompiles a Source engine model (.mdl) into its QC and SMDs.</summary>
+    public const string DecompileModelId = "decompile-mdl";
+
+    /// <summary>
     /// Geospatial vector targets (added in settings schema 25, see SettingsMigrations). CSV, the sixth slice of the
     /// donut, is the spreadsheet preset. KMZ is a KML in a ZIP and is on no donut.
     /// </summary>
@@ -601,6 +631,24 @@ public static class BuiltInData
         new() { Id = "to-kml", Name = "KML", TargetFormat = "kml" },
         new() { Id = "to-gpx", Name = "GPX", TargetFormat = "gpx" },
         new() { Id = "to-kmz", Name = "KMZ", TargetFormat = "kmz" },
+    ];
+
+    /// <summary>
+    /// Colour-mapped PNG previews of single-band rasters (#155, added in settings schema 107): in the palette only,
+    /// after the geospatial vector presets, in the Maps field (off in a new install).
+    /// </summary>
+    public static List<Preset> GeoRasterPresets() =>
+    [
+        new()
+        {
+            Id = "geo-colours-terrain", NameKey = "preset.geo_colours_terrain", TargetFormat = "png",
+            Image = { RasterColours = RasterColours.Terrain }, Output = { FileNamePattern = "{name}_colours" },
+        },
+        new()
+        {
+            Id = "geo-colours-viridis", NameKey = "preset.geo_colours_viridis", TargetFormat = "png",
+            Image = { RasterColours = RasterColours.Viridis }, Output = { FileNamePattern = "{name}_colours" },
+        },
     ];
 
     /// <summary>
@@ -629,6 +677,8 @@ public static class BuiltInData
         new() { Id = "to-kepub", Name = "KEPUB", TargetFormat = "kepub" },
         new() { Id = "to-fb2", Name = "FB2", TargetFormat = "fb2" },
         new() { Id = "to-cbz", Name = "CBZ", TargetFormat = "cbz" },
+        // A RAR of pictures copied as a CBR (#1482, added to the library in settings schema 106); in the palette only.
+        new() { Id = "to-cbr", Name = "CBR", TargetFormat = "cbr" },
 
         // Video
         new() { Id = "to-mp4", Name = "MP4", TargetFormat = "mp4" },
@@ -741,6 +791,17 @@ public static class BuiltInData
         new() { Id = "to-eml", Name = "EML", TargetFormat = "eml" },
         new() { Id = "to-vcf", Name = "vCard", TargetFormat = "vcf" },
         new() { Id = "to-ics", Name = "iCalendar", TargetFormat = "ics" },
+    ];
+
+    /// <summary>
+    /// Sequence alignment targets (#1798): in the palette only, after the data presets, in the Science & medical field
+    /// (off in a new install). No donut slice converts from an alignment, so these are the way from one to another.
+    /// </summary>
+    public static List<Preset> SequenceAlignmentPresets() =>
+    [
+        new() { Id = "to-fasta", Name = "FASTA", TargetFormat = "fasta" },
+        new() { Id = "to-phy", Name = "PHYLIP", TargetFormat = "phy" },
+        new() { Id = "to-nex", Name = "NEXUS", TargetFormat = "nex" },
     ];
 
     /// <summary>
@@ -984,7 +1045,7 @@ public static class BuiltInData
         return profiles;
     }
 
-    /// <summary>3D models: GLB, glTF, STL, OBJ, 3MF, PLY (added in settings schema 15, after "data"), FBX (schema 22).</summary>
+    /// <summary>3D models: GLB, glTF, STL, OBJ, 3MF, PLY (added in settings schema 15, after "data"), FBX (schema 22), 3DS (schema 109).</summary>
     public static ToolbarProfile ModelProfile() => new()
     {
         Id = "models",

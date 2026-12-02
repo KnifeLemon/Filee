@@ -71,6 +71,9 @@ public sealed class ConversionService
     /// </summary>
     public event EventHandler? FeedbackDue;
 
+    /// <summary>Raised (UI thread) when a job the user started finished: any job but a watched folder's.</summary>
+    public event EventHandler? UserJobFinished;
+
     /// <summary>Starts converting files with a preset.</summary>
     /// <param name="files">Source files.</param>
     /// <param name="preset">Preset to apply.</param>
@@ -107,6 +110,11 @@ public sealed class ConversionService
             fetcher = web.CreateFetcher(options, _downloader);
             // "Next to the source" is the download folder, also when the original is only kept until converted.
             preset = fetcher.Apply(preset);
+        }
+        else
+        {
+            // A file that came in through a shortcut is saved next to the shortcut, not next to its target (#1706).
+            preset = Filee.Core.Platform.ShortcutFolders.Shared.Apply(preset, files);
         }
         var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
         var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders);
@@ -289,6 +297,8 @@ public sealed class ConversionService
         {
             if (toClipboard)
                 CopyResults(job);
+            if (entry.WatchRuleId is null)
+                UserJobFinished?.Invoke(this, EventArgs.Empty);
             if (!_byId.TryGetValue(job.Id, out var vm))
                 return;
             vm.Refresh();

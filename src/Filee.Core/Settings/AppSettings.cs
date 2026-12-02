@@ -19,6 +19,16 @@ public enum ThemeStyle
     MaterialYou,
 }
 
+/// <summary>How the donut's progress ring looks while a conversion runs (Settings → Theme).</summary>
+public enum ProgressRingStyle
+{
+    /// <summary>A round arc that grows around the percentage.</summary>
+    Arc,
+
+    /// <summary>A dial of 60 short ticks that light up clockwise.</summary>
+    Ticks,
+}
+
 /// <summary>What closing the main window does (Settings → General).</summary>
 public enum CloseAction
 {
@@ -60,6 +70,12 @@ public sealed class ThemeSettings
     /// value reads as off, so it needs no schema step.
     /// </summary>
     public bool UseSystemFont { get; set; }
+
+    /// <summary>
+    /// The look of the donut's progress ring: the arc as before, or a dial of ticks. A missing value (settings from
+    /// before it) reads as the arc, so it needs no schema step.
+    /// </summary>
+    public ProgressRingStyle ProgressRing { get; set; } = ProgressRingStyle.Arc;
 
     public ThemeSettings Clone() => (ThemeSettings)MemberwiseClone();
 }
@@ -170,7 +186,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 94;
+    public const int CurrentSchemaVersion = 109;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -216,7 +232,7 @@ public sealed class AppSettings
     [JsonConverter(typeof(IconPreferenceJsonConverter))]
     public bool ShowInDock { get; set; } = true;
 
-    /// <summary>Whether the macOS menu bar shows Filee's status icon.</summary>
+    /// <summary>Whether the macOS menu bar or the Windows/Linux system tray shows Filee's icon.</summary>
     [JsonConverter(typeof(IconPreferenceJsonConverter))]
     public bool ShowMenuBarIcon { get; set; } = true;
 
@@ -228,6 +244,15 @@ public sealed class AppSettings
 
     /// <summary>Newest version the user was already told about, so the update notice shows once per release.</summary>
     public string? NotifiedUpdateVersion { get; set; }
+
+    /// <summary>The version whose update card the user turned down with Skip this version; a newer one shows again.</summary>
+    public string? SkippedUpdateVersion { get; set; }
+
+    /// <summary>The version whose update card the user put off with Later, and when it comes back.</summary>
+    public string? SnoozedUpdateVersion { get; set; }
+
+    /// <inheritdoc cref="SnoozedUpdateVersion"/>
+    public DateTimeOffset? SnoozedUpdateUntil { get; set; }
 
     /// <summary>
     /// The version whose "What's new" slides were last shown (or that was installed fresh, which needs none). Null in
@@ -357,7 +382,7 @@ public sealed class AppSettings
     /// </summary>
     public List<string> TurnedOffFields { get; set; } = [];
 
-    /// <summary><see cref="TurnedOffFields"/> as a set that ignores case, for <see cref="Formats.FormatFields.IsShown"/>.</summary>
+    /// <summary><see cref="TurnedOffFields"/> as a set that ignores case, for <see cref="Formats.FormatFields.IsShown(string, IReadOnlySet{string})"/>.</summary>
     public IReadOnlySet<string> TurnedOffFieldSet() => TurnedOffFields.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>

@@ -48,13 +48,25 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--update-swap")
+        {
+            if (!CommandLine.TryParseUpdateSwap(args, out var swapOptions))
+            {
+                PortableUpdateHelper.LogAborted(
+                    args.Length >= 4 ? args[3] : null,
+                    "Update aborted: invalid --update-swap arguments");
+                return 1;
+            }
+            return PortableUpdateHelper.Run(swapOptions!);
+        }
+
         IDisposable? portable;
         try { portable = PortableMode.Initialize(); }
         catch (PortableStorageException ex)
         {
             var message = string.Format(System.Globalization.CultureInfo.CurrentCulture,
                 LocalizationService.EarlyText("startup.portable_unwritable"), ex.DataDirectory);
-            return PortableStartupFailure.Show(message);
+            return PortableStartupFailure.Show(message, ex);
         }
         using var portableScope = portable;
         // ImageMagick reads its policy once, at its first use; the app also calls it directly (crop, previews).

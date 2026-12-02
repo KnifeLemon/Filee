@@ -34,12 +34,19 @@ public sealed partial class UpscaleViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<UpscaleModel> Models { get; } = [];
     public ObservableCollection<Choice<string>> Targets { get; } = [];
+    public IReadOnlyList<Choice<int>> TileSizes { get; }
 
     private (int Width, int Height)? _initialDimensions;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ResolutionPreview))]
     private int _scale = 4;
+
+    [ObservableProperty]
+    private Choice<int> _tileSize = null!;
+
+    partial void OnTileSizeChanged(Choice<int>? oldValue, Choice<int> newValue) =>
+        Choices.Restore(oldValue, newValue, v => TileSize = v);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSelectedModelInstalled), nameof(ModelStatusText))]
@@ -120,6 +127,11 @@ public sealed partial class UpscaleViewModel : ObservableObject, IDisposable
         }
 
         Scale = tool.Upscale.Scale >= 2 ? Math.Clamp(tool.Upscale.Scale, 2, 4) : 4;
+        TileSizes = UpscaleOptions.TileSizes
+            .Select(size => new Choice<int>(size, size == 0 ? loc["upscale.tile_auto"] : $"{size} px"))
+            .ToList();
+        var effectiveTile = UpscaleOptions.EffectiveTileSize(tool.Upscale.TileSize);
+        TileSize = TileSizes.First(t => t.Value == effectiveTile);
 
         InitTargets();
         RefreshModels();
@@ -142,6 +154,7 @@ public sealed partial class UpscaleViewModel : ObservableObject, IDisposable
         Targets.Add(new("jpg", "JPEG (.jpg)"));
         Targets.Add(new("webp", "WebP (.webp)"));
         Targets.Add(new("avif", "AVIF (.avif)"));
+        Targets.Add(new("jxl", "JPEG XL (.jxl)"));
         Targets.Add(new("bmp", "BMP (.bmp)"));
         Targets.Add(new("tiff", "TIFF (.tiff)"));
         Targets.Add(new("ico", "ICO (.ico)"));
@@ -198,6 +211,7 @@ public sealed partial class UpscaleViewModel : ObservableObject, IDisposable
         var chosenTarget = Target.Value;
         var model = SelectedModel;
         var currentScale = Math.Clamp(Scale, 2, 4);
+        var currentTileSize = UpscaleOptions.EffectiveTileSize(TileSize.Value);
 
         try
         {
@@ -217,11 +231,11 @@ public sealed partial class UpscaleViewModel : ObservableObject, IDisposable
                 NotifyModelStatusChanged();
             }
 
-            Remember(model.Id, currentScale);
+            Remember(model.Id, currentScale, currentTileSize);
 
             foreach (var group in Pictures.GroupBy(path => UpscaleTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", chosenTarget)))
             {
-                _start([.. group], UpscaleTool.ConversionOf(_tool, group.Key, model.Id, currentScale));
+                _start([.. group], UpscaleTool.ConversionOf(_tool, group.Key, model.Id, currentScale, currentTileSize));
             }
 
             CloseRequested?.Invoke();
@@ -243,14 +257,17 @@ public sealed partial class UpscaleViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void Remember(string modelId, int scale)
+    internal void Remember(string modelId, int scale, int tileSize)
     {
+        var effectiveTile = UpscaleOptions.EffectiveTileSize(tileSize);
         _tool.Upscale.Model = modelId;
         _tool.Upscale.Scale = scale;
+        _tool.Upscale.TileSize = effectiveTile;
         if (_store.FindPreset(_tool.Id) is { IsUpscaleTool: true } saved)
         {
             saved.Upscale.Model = modelId;
             saved.Upscale.Scale = scale;
+            saved.Upscale.TileSize = effectiveTile;
             try
             {
                 _store.SaveLibrary();

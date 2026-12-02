@@ -70,16 +70,30 @@ public interface IPlatformServices
     /// <summary>
     /// <paramref name="paths"/> with every shortcut replaced by what it points to, for files that come into Filee
     /// (drops, the file manager's menu and selection). A broken shortcut stays, so it is reported as unsupported.
+    /// Where each shortcut was goes into <see cref="ShortcutFolders.Shared"/>, so its results are saved next to it.
     /// </summary>
-    IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths) => ResolveShortcuts(paths, ShortcutTarget);
+    IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths) =>
+        ResolveShortcuts(paths, ShortcutTarget, ShortcutFolders.Shared);
 
     /// <summary>
     /// Replaces each path by <paramref name="target"/>'s answer, if any, keeping the order. A shortcut and its target
-    /// brought in together, or two shortcuts to one file, give that file once.
+    /// brought in together, or two shortcuts to one file, give that file once. <paramref name="folders"/> learns the
+    /// folder of each shortcut; a file brought in as itself (also next to a shortcut to it) is saved next to itself.
     /// </summary>
-    static IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths, Func<string, string?> target)
+    static IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths, Func<string, string?> target,
+        ShortcutFolders? folders = null)
     {
         var resolved = paths.Select(p => target(p) ?? p).ToList();
+        if (folders is not null)
+        {
+            for (var i = 0; i < paths.Count; i++)
+            {
+                if (!ReferenceEquals(resolved[i], paths[i]))
+                    folders.Note(paths[i], resolved[i]);
+            }
+            foreach (var path in paths.Where((p, i) => ReferenceEquals(resolved[i], p)))
+                folders.Forget(path);
+        }
         return resolved.SequenceEqual(paths) ? paths : [.. resolved.Distinct(FileSystemPaths.Comparer)];
     }
 
@@ -114,6 +128,12 @@ public interface IPlatformServices
     /// Windows asks the shell (the folder can be moved); elsewhere ~/Downloads.
     /// </summary>
     string DownloadsFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+
+    /// <summary>
+    /// A full-screen game or video, or presentation mode, is in front: not a time for notices the user didn't ask for
+    /// (a new version, say). False where the platform can't tell, and when asking failed.
+    /// </summary>
+    bool IsUserBusy() => false;
 
     /// <summary>System drag threshold in the same units as screen coordinates.</summary>
     int SystemDragThreshold { get; }

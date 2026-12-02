@@ -29,6 +29,10 @@ internal static class Cli
         var options = CliOptions.Parse(args);
         if (options.Error is not null)
         {
+            if (!options.Json && !CliOptions.Commands.Contains(options.Command))
+                options.Json = args.Skip(1).TakeWhile(a => a != "--").Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
+            if (options.Json)
+                return Fail(options, output, errors, ErrorKeys.Usage, options.Error);
             errors.WriteLine($"filee: {options.Error}");
             errors.WriteLine("Run 'filee help' for usage.");
             return UsageError;
@@ -59,7 +63,7 @@ internal static class Cli
 
     private static async Task<int> ConvertAsync(CliOptions options, CliHost host, TextWriter output, TextWriter errors, CancellationToken cancellationToken)
     {
-        if (ResolvePreset(options, host, errors) is not { } preset)
+        if (ResolvePreset(options, host, output, errors) is not { } preset)
             return UsageError;
         if (options.Output is not null)
             UseFolder(preset, options.Output);
@@ -67,15 +71,16 @@ internal static class Cli
         var missing = new List<string>();
         var files = ExpandInputs(options.Inputs, options.Recursive, missing,
             foldersAsInputs: BuiltInData.AcceptsFolders(preset) || preset.PacksIntoOneArchive);
-        foreach (var path in missing)
-            errors.WriteLine($"filee: not found: {path}");
         if (missing.Count > 0)
-            return UsageError;
-        if (files.Count == 0)
         {
-            errors.WriteLine("filee: no files to convert.");
-            return NothingToDo;
+            if (options.Json)
+                return Fail(options, output, errors, ErrorKeys.NotFound, $"not found: {missing[0]}", paths: missing);
+            foreach (var path in missing)
+                errors.WriteLine($"filee: not found: {path}");
+            return UsageError;
         }
+        if (files.Count == 0)
+            return Fail(options, output, errors, ErrorKeys.NoFiles, "no files to convert.", NothingToDo);
         // Without it files stay as given, and a folder or wildcard as the file system lists it.
         IReadOnlyList<string> ordered = options.Sort is { } sort
             ? FileSorter.Sort(files.Select(FileStamp.Read).ToList(), file => file, sort, foldersTogether: true).Select(file => file.FilePath).ToList()
@@ -96,7 +101,7 @@ internal static class Cli
 
     private static async Task<int> WatchAsync(CliOptions options, CliHost host, TextWriter output, TextWriter errors, CancellationToken cancellationToken)
     {
-        if (ResolvePreset(options, host, errors) is not { } preset)
+        if (ResolvePreset(options, host, output, errors) is not { } preset)
             return UsageError;
         var rule = new WatchRule
         {
@@ -117,12 +122,9 @@ internal static class Cli
             async (files, token) => await RunJobAsync(files, preset, host, options.Quiet || options.Json ? null : output, events, token),
             settleTime: settle);
         if (!watcher.Start())
-        {
-            errors.WriteLine($"filee: {watcher.Error}");
-            return UsageError;
-        }
+            return Fail(options, output, errors, ErrorKeys.WatchFailed, watcher.Error ?? "");
         if (events is not null)
-            events.Started(rule.Folder, host.Texts.DisplayName(preset), preset.TargetFormat, rule.ResolvedOutputFolder);
+            events.Started(rule.Folder, host.Texts.DisplayName(preset), TargetName(preset.TargetFormat), rule.ResolvedOutputFolder);
         else if (!options.Quiet)
             output.WriteLine($"Watching {rule.Folder} → {host.Texts.DisplayName(preset)}, saving to {rule.ResolvedOutputFolder}. Press Ctrl+C to stop.");
         try
@@ -221,7 +223,7 @@ internal static class Cli
         {
             json.WriteStartObject();
             json.WriteString("preset", job.PresetDisplayName);
-            json.WriteString("target", job.Preset.TargetFormat);
+            json.WriteString("target", TargetName(job.Preset.TargetFormat));
             json.WriteNumber("converted", job.Files.Count(f => f.State == FileState.Done));
             json.WriteNumber("skipped", job.Files.Count(f => f.State == FileState.Skipped));
             json.WriteNumber("failed", job.Files.Count(f => f.State is FileState.Failed or FileState.Cancelled));
@@ -265,21 +267,33 @@ internal static class Cli
             WriteStrings(json, "needsEngines", packages);
     }
 
+    /// <summary>"--to same-audio": a video's sound as it is, in the format of its codec (#1490).</summary>
+    internal const string SameAudioName = "same-audio";
+
+    /// <summary>A preset's target as the CLI names it.</summary>
+    private static string TargetName(string target) => target == BuiltInData.SameAsAudio ? SameAudioName : target;
+
     /// <summary>The preset from --to or --preset, with --quality and --overwrite/--skip applied (a copy).</summary>
-    private static Preset? ResolvePreset(CliOptions options, CliHost host, TextWriter errors)
+    private static Preset? ResolvePreset(CliOptions options, CliHost host, TextWriter output, TextWriter errors)
     {
+        Preset? Refuse(string key, string message)
+        {
+            Fail(options, output, errors, key, message);
+            return null;
+        }
+
         Preset preset;
-        if (options.To is not null)
+        if (string.Equals(options.To, SameAudioName, StringComparison.OrdinalIgnoreCase))
+            preset = new Preset { TargetFormat = BuiltInData.SameAsAudio };
+        else if (options.To is not null)
         {
             if (FindFormat(options.To) is not { } format)
             {
-                errors.WriteLine($"filee: unknown format '{options.To}'. Run 'filee formats' for the list.");
-                return null;
+                return Refuse(ErrorKeys.UnknownFormat, $"unknown format '{options.To}'. Run 'filee formats' for the list.");
             }
             if (!format.Writable)
             {
-                errors.WriteLine($"filee: Filee reads {format.DisplayName} but can't write it.");
-                return null;
+                return Refuse(ErrorKeys.Usage, $"Filee reads {format.DisplayName} but can't write it.");
             }
             preset = new Preset { TargetFormat = format.Id };
         }
@@ -294,22 +308,19 @@ internal static class Cli
             var found = Find(host.Store.Presets.Where(p => !p.IsGroup && !p.IsTool)) ?? Find(host.Store.Presets);
             if (found is null)
             {
-                errors.WriteLine($"filee: no preset '{wanted}'. Run 'filee presets' for the list.");
-                return null;
+                return Refuse(ErrorKeys.UnknownPreset, $"no preset '{wanted}'. Run 'filee presets' for the list.");
             }
             if (found.IsGroup)
             {
                 // A donut group converts nothing; name what it holds so the right one is easy to pick.
                 var members = found.SubPresetIds.Select(host.Store.FindConversion).OfType<Preset>().Select(p => p.Id).ToList();
-                errors.WriteLine(members.Count > 0
-                    ? $"filee: '{wanted}' is a group on the donut, not a conversion. Use one of: {string.Join(", ", members)}"
-                    : $"filee: '{wanted}' is a group on the donut, not a conversion, and has no presets left. Run 'filee presets' for the list.");
-                return null;
+                return Refuse(ErrorKeys.UnknownPreset, members.Count > 0
+                    ? $"'{wanted}' is a group on the donut, not a conversion. Use one of: {string.Join(", ", members)}"
+                    : $"'{wanted}' is a group on the donut, not a conversion, and has no presets left. Run 'filee presets' for the list.");
             }
             if (found.IsTool)
             {
-                errors.WriteLine($"filee: '{wanted}' is an interactive tool, not a conversion.");
-                return null;
+                return Refuse(ErrorKeys.UnknownPreset, $"'{wanted}' is an interactive tool, not a conversion.");
             }
             preset = found.Clone();
         }
@@ -318,10 +329,21 @@ internal static class Cli
         {
             if (preset.TargetFormat != "iso")
             {
-                errors.WriteLine("filee: --iso-filesystem requires an ISO target.");
-                return null;
+                return Refuse(ErrorKeys.Usage, "--iso-filesystem requires an ISO target.");
             }
             preset.Archive.IsoFileSystem = filesystem;
+        }
+        if (options.IsoLabel is { } label)
+        {
+            if (preset.TargetFormat != "iso")
+            {
+                return Refuse(ErrorKeys.Usage, "--iso-label requires an ISO target.");
+            }
+            preset.Archive.IsoVolumeLabel = label;
+        }
+        if (preset.TargetFormat == "iso" && IsoVolumeLabels.ErrorKey(preset.Archive.IsoVolumeLabel, preset.Archive.IsoFileSystem) is { } labelError)
+        {
+            return Refuse(ErrorKeys.Usage, host.Texts[labelError]);
         }
         // The command line never moves an original to the Trash, whatever the saved preset says (#1387).
         preset.Output.TrashOriginalAfterConvert = false;
@@ -338,15 +360,13 @@ internal static class Cli
         var category = FormatRegistry.FindById(preset.TargetFormat)?.Category;
         if (options.SplitEvery is { } pagesEvery && category == FormatCategory.Video)
         {
-            errors.WriteLine($"filee: --split-every {options.SplitEveryText} is a number of pages, but this makes videos. "
+            return Refuse(ErrorKeys.Usage, $"--split-every {options.SplitEveryText} is a number of pages, but this makes videos. "
                 + $"Give a length, e.g. {pagesEvery}s or {pagesEvery}m.");
-            return null;
         }
         if (options.SplitEverySeconds is not null && preset.TargetFormat == "pdf")
         {
-            errors.WriteLine($"filee: --split-every {options.SplitEveryText} is a length of video, but this makes PDFs. "
+            return Refuse(ErrorKeys.Usage, $"--split-every {options.SplitEveryText} is a length of video, but this makes PDFs. "
                 + "Give a number of pages, e.g. --split-every 10.");
-            return null;
         }
         if (options.SplitEvery is { } every)
             (preset.Pdf.SplitPages, preset.Pdf.SplitEvery, preset.Pdf.SplitParts) = (true, every, 0);
@@ -419,16 +439,15 @@ internal static class Cli
         if (options.Inputs.FirstOrDefault() is { } name)
         {
             if (FindFormat(name) is not { } from)
-            {
-                errors.WriteLine($"filee: unknown format '{name}'.");
-                return UsageError;
-            }
+                return Fail(options, output, errors, ErrorKeys.UnknownFormat, $"unknown format '{name}'.");
             var installed = host.Catalog.CreatePlanner();
             var optional = new OptionalEngineRoutes(host.Catalog);
             var targets = FormatRegistry.Known.Where(t => t.Writable && t.Id != from.Id).ToList();
             var now = targets.Where(t => installed.CanConvert(from.Id, t.Id)).Select(t => t.Id).ToList();
-            var later = targets.Where(t => !now.Contains(t.Id)
-                && optional.MissingPackages(new RouteRequest(from.Id, t.Id)) is not null).Select(t => t.Id).ToList();
+            var later = new List<(string Target, IReadOnlyList<string> Packages)>();
+            foreach (var target in targets.Where(t => !now.Contains(t.Id)))
+                if (optional.MissingPackages(new RouteRequest(from.Id, target.Id)) is { } packages)
+                    later.Add((target.Id, packages));
             if (options.Json)
             {
                 WriteJsonDocument(output, json =>
@@ -436,7 +455,11 @@ internal static class Cli
                     json.WriteStartObject();
                     WriteFormatFields(json, from);
                     WriteStrings(json, "targets", now);
-                    WriteStrings(json, "withEngines", later);
+                    WriteStrings(json, "withEngines", later.Select(t => t.Target));
+                    json.WriteStartObject("needsEngines");
+                    foreach (var (target, packages) in later)
+                        WriteStrings(json, target, packages);
+                    json.WriteEndObject();
                     json.WriteEndObject();
                 });
                 return Success;
@@ -444,7 +467,7 @@ internal static class Cli
             output.WriteLine($"{from.DisplayName} ({string.Join(", ", from.Extensions)}) converts to:");
             output.WriteLine(now.Count > 0 ? "  " + string.Join(", ", now) : "  (nothing with the engines installed now)");
             if (later.Count > 0)
-                output.WriteLine($"With optional engines (install them with 'filee engines'):{Environment.NewLine}  {string.Join(", ", later)}");
+                output.WriteLine($"With optional engines: {string.Join(", ", later.Select(t => $"{t.Target} ({string.Join(", ", t.Packages)})"))}");
             return Success;
         }
 
@@ -495,6 +518,59 @@ internal static class Cli
         json.WriteEndArray();
     }
 
+    /// <summary>
+    /// A command line error: "filee: message" on stderr, or with --json an "error" and its "errorKey" on stdout (#1711):
+    /// one JSON document, or for 'watch --json' an "error" event line like its other events. Returns <paramref name="code"/>.
+    /// </summary>
+    internal static int Fail(CliOptions options, TextWriter output, TextWriter errors, string key, string message,
+        int code = UsageError, IReadOnlyList<string>? paths = null)
+    {
+        if (!options.Json)
+        {
+            errors.WriteLine($"filee: {message}");
+            return code;
+        }
+        void Fields(Utf8JsonWriter json)
+        {
+            json.WriteString("error", message);
+            json.WriteString("errorKey", key);
+            if (paths is not null)
+                WriteStrings(json, "paths", paths);
+        }
+        if (options.Command == "watch")
+        {
+            using var stream = new MemoryStream();
+            using (var json = new Utf8JsonWriter(stream))
+            {
+                json.WriteStartObject();
+                json.WriteString("event", "error");
+                Fields(json);
+                json.WriteEndObject();
+            }
+            output.WriteLine(System.Text.Encoding.UTF8.GetString(stream.ToArray()));
+        }
+        else
+            WriteJsonDocument(output, json =>
+            {
+                json.WriteStartObject();
+                Fields(json);
+                json.WriteEndObject();
+            });
+        return code;
+    }
+
+    /// <summary>The "errorKey" of a command line error with --json (#1711). Fixed: scripts and the docs rely on them.</summary>
+    internal static class ErrorKeys
+    {
+        public const string Usage = "cli.usage";
+        public const string NotFound = "cli.not_found";
+        public const string NoFiles = "cli.no_files";
+        public const string UnknownFormat = "cli.unknown_format";
+        public const string UnknownPreset = "cli.unknown_preset";
+        public const string UnknownEngine = "cli.unknown_engine";
+        public const string WatchFailed = "cli.watch_failed";
+    }
+
     internal static void WriteJsonDocument(TextWriter output, Action<Utf8JsonWriter> write)
     {
         using var stream = new MemoryStream();
@@ -516,7 +592,7 @@ internal static class Cli
                     json.WriteStartObject();
                     json.WriteString("id", preset.Id);
                     json.WriteString("name", host.Texts.DisplayName(preset));
-                    json.WriteString("target", preset.TargetFormat);
+                    json.WriteString("target", TargetName(preset.TargetFormat));
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();
@@ -526,7 +602,7 @@ internal static class Cli
         }
         output.WriteLine($"{"ID",-24} {"NAME",-28} TARGET");
         foreach (var preset in host.Store.Presets.Where(p => !p.IsGroup && !p.IsTool))
-            output.WriteLine($"{preset.Id,-24} {host.Texts.DisplayName(preset),-28} {preset.TargetFormat}");
+            output.WriteLine($"{preset.Id,-24} {host.Texts.DisplayName(preset),-28} {TargetName(preset.TargetFormat)}");
         output.WriteLine();
         output.WriteLine("Use one with: filee convert <files> --preset <id or name>");
         return Success;

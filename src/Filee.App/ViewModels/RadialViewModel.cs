@@ -23,12 +23,18 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
 
     /// <summary>The job the progress ring shows, for the download badge above it; null when the ring shows none.</summary>
     [ObservableProperty] private JobViewModel? _progressJob;
+
+    /// <summary>The label in the middle of the tick dial, "MP4 → WEBP"; set when a job starts and left until the next one.</summary>
+    [ObservableProperty] private string? _progressCaption;
     [ObservableProperty] private double _outerRadius = 150;
     [ObservableProperty] private double _holeRatio = 0.42;
     [ObservableProperty] private double _sliceOpacity = 0.96;
 
     /// <summary>The output format under the slices' names (Settings → Donut toolbar → Edit Donut Size).</summary>
     [ObservableProperty] private bool _showCaptions = true;
+
+    /// <summary>The progress ring is a dial of ticks (Settings → Theme → Progress ring).</summary>
+    [ObservableProperty] private bool _tickProgress;
 
     /// <summary>How large a group's ring is (Edit Donut Size → Group ring size).</summary>
     [ObservableProperty] private double _groupRingSize = 1;
@@ -440,7 +446,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         var presets = presetIds
             .Select(store.FindPreset)
             .OfType<Preset>()
-            .Where(p => FormatFields.IsShown(p.TargetFormat, off))
+            .Where(p => FormatFields.IsShown(p, off))
             .ToList();
 
         var subPresets = presets
@@ -454,7 +460,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         for (var i = presets.Count - 1; i >= 0; i--)
         {
             var children = subPresets[i];
-            subPresets[i] = children.Where(p => FormatFields.IsShown(p.TargetFormat, off)).ToList();
+            subPresets[i] = children.Where(p => FormatFields.IsShown(p, off)).ToList();
             if (presets[i].IsGroup && children.Count > 0 && subPresets[i].Count == 0)
             {
                 presets.RemoveAt(i);
@@ -555,6 +561,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         HoleRatio = store.Settings.Donut.HoleRatio;
         SliceOpacity = Math.Clamp(store.Settings.Donut.Opacity, DonutSettings.MinOpacity, 1);
         ShowCaptions = store.Settings.Donut.ShowCaptions;
+        TickProgress = store.Settings.Theme.ProgressRing == ProgressRingStyle.Ticks;
         GroupRingSize = DonutSettings.ClampGroupRingSize(store.Settings.Donut.GroupRingSize);
         GroupRingSpread = DonutSettings.ClampGroupRingSpread(store.Settings.Donut.GroupRingSpread);
         FlipKey = store.Settings.Donut.EffectiveFlipKey(store.Settings.Triggers);

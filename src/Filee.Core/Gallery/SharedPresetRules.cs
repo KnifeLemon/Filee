@@ -197,6 +197,7 @@ internal static class SharedPresetRules
             ("joinBackground", new StringRule(16, SharedText.JoinBackground)),
             ("fitsTiff", Enum<FitsTiffMode>()),
             ("fitsDebayer", Flag),
+            ("rasterColours", Enum<RasterColours>()),
             ("icoSizes", new ListRule(new IntRule(16, 256, IcoSizes), IcoSizes.Length)),
             ("hideStyle", Enum<HideStyle>()),
             ("hideStrength", new IntRule(HideTool.MinStrength, HideTool.MaxStrength)),
@@ -259,6 +260,7 @@ internal static class SharedPresetRules
             ("videoCodec", Enum<VideoCodec>()),
             ("audioCodec", Enum<AudioCodec>()),
             ("hardwareEncoding", Flag),
+            ("turnUpright", Flag),
             ("saveEveryFrame", Flag),
             ("extractMotionPhoto", Flag),
             ("caption", Flag),
@@ -290,7 +292,8 @@ internal static class SharedPresetRules
                     ("from", new NumberRule(0, 1_000_000)),
                     ("length", new NumberRule(0, 1_000_000)),
                     ("volume", new NumberRule(0, ClipPart.MaxVolume)),
-                    ("fade", Flag)) with
+                    ("fade", Flag),
+                    ("loop", Flag)) with
                 { Nullable = true })) with
             { Nullable = true }),
             ("joinIntoOne", Flag),
@@ -299,9 +302,12 @@ internal static class SharedPresetRules
             ("slideSeconds", new NumberRule(0, 600)),
             ("crossfade", Flag),
             ("copyAudioWhenPossible", Flag),
-            ("removeMetadata", Flag))),
+            ("removeMetadata", Flag),
+            ("dvd", new LeftOutRule("the title and tracks of one disc, chosen when it was dropped")))),
         ("archive", Obj(
             ("isoFileSystem", Enum<IsoFileSystem>()),
+            ("isoVolumeLabel", new StringRule(30)),
+            ("askIsoVolumeLabel", Flag),
             ("combineIntoOne", Flag),
             ("level", Enum<ArchiveLevel>()))),
         ("trace", Obj(
@@ -321,7 +327,8 @@ internal static class SharedPresetRules
         ("upscale", Obj(
             ("enabled", Flag),
             ("model", new StringRule(80, SharedText.ModelId) { Nullable = true }),
-            ("scale", new IntRule(1, 8)))),
+            ("scale", new IntRule(1, 8)),
+            ("tileSize", new IntRule(0, 512, [.. UpscaleOptions.TileSizes.Select(n => (long)n)])))),
         ("metadata", Obj(
             ("set", new MapRule(200, SharedText.MetadataField, MetadataValue)),
             ("remove", new ListRule(new StringRule(100, SharedText.MetadataField), 500)),

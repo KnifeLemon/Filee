@@ -231,10 +231,24 @@ public sealed class PresetAvailability
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
         }
 
+        // "Same format as the audio" (#1490) copies a video's sound: a picture or a song has no video to take it from.
+        if (preset.TargetFormat == BuiltInData.SameAsAudio)
+        {
+            formats = [.. formats.Where(f => f.Category == FormatCategory.Video)];
+            if (formats.Count == 0)
+                return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
+        }
+
         // "Trim transparent borders" on JPG and other formats without transparency would only re-encode them.
         if (preset.Image.TrimTransparent
             && formats.All(f => !Filee.Engines.Magick.ImageEncoder.HoldsAlpha(preset.TargetFormat == BuiltInData.SameAsSource ? f.Id : preset.TargetFormat)))
             return new(PresetUse.Unusable, _loc["error.no_transparency"]);
+
+        // Colour-mapped raster preview (#155): only GeoTIFF and SRTM .hgt carry raster elevation/index bands.
+        if (preset.Image.RasterColours != RasterColours.Off && preset.TargetFormat == "png")
+            return formats.Any(f => f.Id is "tiff" or "hgt")
+                ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
         // "Merge images": ImageMagick reads most pictures as they are; others need a route into PNG first.
         if (preset.JoinsImages)
         {
@@ -274,13 +288,18 @@ public sealed class PresetAvailability
         // "Translate": Ollama / Translator translates documents and e-books.
         if (preset.Translate.Enabled)
         {
-            var docFiles = formats.Where(f => preset.TranslatesDocument(f.Id)).ToList();
+            var docFiles = formats.Where(f => preset.TranslatesDocument(f.Id)
+                || EnvelopeInnerFormats(f.Id).Any(preset.TranslatesDocument)).ToList();
             if (docFiles.Count == 0)
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
             bool CanTranslate(RoutePlanner planner) => docFiles.Any(f =>
             {
-                var target = TargetFor(f);
-                return planner.CanConvert(f.Id, target, translate: true);
+                if (preset.TranslatesDocument(f.Id))
+                    return planner.CanConvert(f.Id, TargetForId(f.Id), translate: true);
+                return EnvelopeInnerFormats(f.Id).Any(inner =>
+                    preset.TranslatesDocument(inner)
+                    && planner.CanConvert(f.Id, inner)
+                    && planner.CanConvert(inner, TargetForId(inner), translate: true));
             });
             if (CanTranslate(installedPlanner()))
                 return new(PresetUse.Usable, null);
@@ -316,29 +335,35 @@ public sealed class PresetAvailability
 
         var merge = preset.Pdf.MergeIntoSingle && preset.TargetFormat == "pdf";
         var turns = preset.Image.TurnsOrMirrors;
-        string TargetFor(FileFormat f) => preset.TargetFormat != BuiltInData.SameAsSource ? preset.TargetFormat
-            : preset.CropsVideo ? VideoCrop.TargetFor(f.Id) : f.Id;
+        // The sound's own format is known only from the file: FFmpeg's video → MKA stands for every one of them.
+        string TargetForId(string formatId) => preset.TargetFormat == BuiltInData.SameAsAudio ? "mka"
+            : preset.TargetFormat != BuiltInData.SameAsSource ? preset.TargetFormat
+            : preset.CropsVideo ? VideoCrop.TargetFor(formatId) : formatId;
         var copiesUnturned = false;
-        bool Possible(RoutePlanner planner) => formats.Any(f =>
+        bool CanConvertOne(RoutePlanner planner, string fromId)
         {
-            var target = TargetFor(f);
-            if (merge && f.Id == "pdf" && !turns && !preset.RecognizesTextOf(f.Id))
+            var target = TargetForId(fromId);
+            if (merge && fromId == "pdf" && !turns && !preset.RecognizesTextOf(fromId))
                 return true; // merged as it is
-            var frames = preset.SavesFramesOf(f.Id);
-            var motion = preset.ExtractsMotionOf(f.Id);
-            var live = preset.MakesLivePhotoOf(f.Id);
-            var ocr = preset.RecognizesTextOf(f.Id);
-            var translate = preset.TranslatesDocument(f.Id);
+            var frames = preset.SavesFramesOf(fromId);
+            var motion = preset.ExtractsMotionOf(fromId);
+            var live = preset.MakesLivePhotoOf(fromId);
+            var ocr = preset.RecognizesTextOf(fromId);
+            var translate = preset.TranslatesDocument(fromId);
             if (!turns)
-                return planner.CanConvert(f.Id, target, frames, motionPhoto: motion, livePhoto: live, ocr: ocr, translate: translate);
+                return planner.CanConvert(fromId, target, frames, motionPhoto: motion, livePhoto: live, ocr: ocr, translate: translate);
             // Rotate / flip: a route only counts when an engine on it turns images (not a PDF or a video copied).
-            if (planner.Plan(f.Id, target, frames, motionPhoto: motion, livePhoto: live, ocr: ocr, translate: translate) is not { } route)
+            if (planner.Plan(fromId, target, frames, motionPhoto: motion, livePhoto: live, ocr: ocr, translate: translate) is not { } route)
                 return false;
             if (route.FirstTransformStep() >= 0)
                 return true;
             copiesUnturned = true;
             return false;
-        });
+        }
+        bool Possible(RoutePlanner planner) => formats.Any(f =>
+            CanConvertOne(planner, f.Id)
+            || (!copiesUnturned && EnvelopeInnerFormats(f.Id).Any(inner =>
+                planner.CanConvert(f.Id, inner) && CanConvertOne(planner, inner))));
 
         if (Possible(installedPlanner()))
             return new(PresetUse.Usable, null);
@@ -349,4 +374,12 @@ public sealed class PresetAvailability
             ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", package.Name))
             : new(PresetUse.Unusable, _loc["error.no_route"]);
     }
+
+    // The formats an envelope such as .wbk may hold, so a preset counts as usable when the format inside can reach its
+    // target. A named envelope (.p7m) already has an edge to every format and is left as it was.
+    private IEnumerable<string> EnvelopeInnerFormats(string formatId) => FormatRegistry.IsNamedEnvelope(formatId) ? []
+        : _catalog.All
+            .Where(c => c is IEnvelopeOpener opener && opener.Opens(formatId))
+            .SelectMany(c => c.Edges.Where(e => e.From.Equals(formatId, StringComparison.OrdinalIgnoreCase)).Select(e => e.To))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
 }

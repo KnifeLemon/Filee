@@ -818,10 +818,10 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     [Theory]
     [InlineData("mp4", "jpg", "magick")]
-    [InlineData("mkv", "webp", "magick")]
     [InlineData("mov", "pdf", "pdfsharp")]
     public void Video_to_images_goes_through_one_still_frame_not_an_animated_gif(string from, string to, string imageEngine)
     {
+        // WebP is not here: a video becomes an animated WebP directly (see Video_reaches_webp_directly_not_through_a_still_frame).
         var route = Planner().Plan(from, to);
         Assert.NotNull(route);
         Assert.Equal([("ffmpeg", from, "png"), (imageEngine, "png", to)], route.Steps.Select(s => (s.Converter.Id, s.From, s.To)));
@@ -1234,7 +1234,7 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal([(0.0, 5.0)], MediaEncoding.CropDetectStretches(4).ToList());
         Assert.Equal([(0.0, 5.0)], MediaEncoding.CropDetectStretches(null).ToList());
         var args = MediaEncoding.CropDetect("in.mp4", 6, 1, Hd);
-        Assert.Equal(("info", "6.000", "1.000"), (After(args, "-v"), After(args, "-ss"), After(args, "-t")));
+        Assert.Equal(("info", "6.000000", "1.000000"), (After(args, "-v"), After(args, "-ss"), After(args, "-t")));
         // A part of the range, not 24 of 255: the same black at 10 bits (#830 review).
         Assert.Contains("cropdetect=limit=0.094:", After(args, "-vf"));
     }
@@ -1340,6 +1340,81 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("aac", After(Args("mov", new MediaOptions { AudioBitrateKbps = 128 }, phone), "-c:a"));
         Assert.Equal("aac", After(Args("mov", new MediaOptions { AudioChannels = 1 }, phone), "-c:a"));
         Assert.Equal("copy", After(Args("mov", new MediaOptions { AudioChannels = 2 }, phone), "-c:a"));
+    }
+
+    [Fact]
+    public void Turn_upright_encodes_rotated_videos_and_copies_upright_ones()
+    {
+        var turnUpright = new MediaOptions { TurnUpright = true };
+        var defaults = new MediaOptions();
+
+        foreach (var rotation in new[] { 90, -90, 180, 270, -270 })
+        {
+            var rotated = new VideoStreamInfo(1920, 1080, 1, rotation, 30, "h264", "yuv420p", HeaderHash: "MD5:1");
+            Assert.False(MediaEncoding.CanCopyVideo("mp4", rotated, turnUpright));
+            Assert.True(MediaEncoding.CanCopyVideo("mp4", rotated, defaults));
+
+            var info = new MediaInfo(TimeSpan.FromSeconds(10), rotated, new AudioStreamInfo(2, 48000, "aac"), null);
+            Assert.Equal("libx264", After(Args("mp4", turnUpright, info), "-c:v"));
+            Assert.Equal("copy", After(Args("mp4", defaults, info), "-c:v"));
+            Assert.False(MediaJoining.CanCopyVideos([info, info], turnUpright));
+            Assert.True(MediaJoining.CanCopyVideos([info, info], defaults));
+        }
+
+        foreach (var rotation in new[] { 0, 360, -360 })
+        {
+            var upright = new VideoStreamInfo(1920, 1080, 1, rotation, 30, "h264", "yuv420p", HeaderHash: "MD5:1");
+            Assert.True(MediaEncoding.CanCopyVideo("mp4", upright, turnUpright));
+
+            var info = new MediaInfo(TimeSpan.FromSeconds(10), upright, new AudioStreamInfo(2, 48000, "aac"), null);
+            Assert.Equal("copy", After(Args("mp4", turnUpright, info), "-c:v"));
+            Assert.True(MediaJoining.CanCopyVideos([info, info], turnUpright));
+        }
+    }
+
+    [Fact]
+    public void Turning_a_video_upright_keeps_its_quality_and_an_hevc_video_in_hevc()
+    {
+        var sound = new AudioStreamInfo(2, 48000, "aac");
+        MediaInfo Phone(string codec, string pixelFormat) =>
+            new(TimeSpan.FromSeconds(10), new VideoStreamInfo(1920, 1080, 1, 90, 30, codec, pixelFormat, HeaderHash: "MD5:1"), sound, null);
+        var h264 = Phone("h264", "yuv420p");
+        var hevc10 = Phone("hevc", "yuv420p10le");
+
+        // Balanced (the built-in MP4 preset) is raised to High when only the switch forces the encode.
+        var balanced = Args("mp4", new MediaOptions { TurnUpright = true }, h264);
+        Assert.Equal(("libx264", "18"), (After(balanced, "-c:v"), After(balanced, "-crf")));
+
+        // An iPhone's 10-bit HEVC stays HEVC in 10 bits with the default codec.
+        var iphone = Args("mp4", new MediaOptions { TurnUpright = true }, hevc10);
+        Assert.Equal(("libx265", "22", "yuv420p10le", "hvc1"), (After(iphone, "-c:v"), After(iphone, "-crf"), After(iphone, "-pix_fmt"), After(iphone, "-tag:v")));
+        Assert.Equal("libx265", After(Args("mov", new MediaOptions { TurnUpright = true }, hevc10), "-c:v"));
+
+        // A WebM that could have been copied is encoded at High in its own codec; HEVC can't go into WebM, so that one
+        // is encoded anyway, at the preset's quality.
+        var vp9 = Args("webm", new MediaOptions { TurnUpright = true }, Phone("vp9", "yuv420p"));
+        Assert.Equal(("libvpx-vp9", "24"), (After(vp9, "-c:v"), After(vp9, "-crf")));
+        var webm = Args("webm", new MediaOptions { TurnUpright = true }, hevc10);
+        Assert.Equal(("libvpx-vp9", "32"), (After(webm, "-c:v"), After(webm, "-crf")));
+
+        // A codec the preset chose is kept: at High for a video in that codec, at the preset's quality for one that
+        // has to change codec anyway.
+        var av1 = Args("mp4", new MediaOptions { TurnUpright = true, VideoCodec = VideoCodec.Av1 }, Phone("av1", "yuv420p10le"));
+        Assert.Equal(("libsvtav1", "26"), (After(av1, "-c:v"), After(av1, "-crf")));
+        var toAv1 = Args("mp4", new MediaOptions { TurnUpright = true, VideoCodec = VideoCodec.Av1 }, hevc10);
+        Assert.Equal(("libsvtav1", "32"), (After(toAv1, "-c:v"), After(toAv1, "-crf")));
+
+        // Small keeps Small and the default codec: the preset asks for a small file anyway.
+        var small = Args("mp4", new MediaOptions { TurnUpright = true, Quality = MediaQuality.Small }, hevc10);
+        Assert.Equal(("libx264", "28"), (After(small, "-c:v"), After(small, "-crf")));
+
+        // A size limit encodes the video by itself, so the preset's quality and codec apply.
+        var smaller = MediaEncoding.UprightOptions("mp4", hevc10.Video!, new MediaOptions { TurnUpright = true, MaxHeight = 720 });
+        Assert.Equal((MediaQuality.Balanced, VideoCodec.Default), (smaller.Quality, smaller.VideoCodec));
+
+        // Off, nothing changes.
+        var off = new MediaOptions();
+        Assert.Same(off, MediaEncoding.UprightOptions("mp4", hevc10.Video!, off));
     }
 
     [Fact]
@@ -1534,6 +1609,61 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Webp_is_one_looping_animated_pass_with_higher_limits_than_gif()
+    {
+        var pass = Assert.Single(MediaEncoding.Plan("in.mkv", "out.webp", "webp", new MediaOptions { Quality = MediaQuality.High },
+            new MediaInfo(TimeSpan.FromSeconds(3), Hd, new AudioStreamInfo(2, 44100), null), "work"));
+        var args = pass.Arguments;
+        Assert.Equal("fps=20,scale=w='min(iw,1920)':h=ih:force_original_aspect_ratio=decrease:flags=lanczos", After(args, "-vf"));
+        Assert.Equal("libwebp_anim", After(args, "-c:v"));
+        Assert.Equal("0", After(args, "-loop"));
+        Assert.Equal("webp", After(args, "-f"));
+        Assert.Contains("-an", args);
+    }
+
+    [Fact]
+    public void Webp_lossless_keeps_the_full_width_and_writes_every_frame_losslessly()
+    {
+        var pass = Assert.Single(MediaEncoding.Plan("in.mkv", "out.webp", "webp", new MediaOptions { Quality = MediaQuality.Balanced },
+            new MediaInfo(TimeSpan.FromSeconds(3), Hd, new AudioStreamInfo(2, 44100), null), "work",
+            image: new ImageOptions { WebpLossless = true }));
+        var args = pass.Arguments;
+        Assert.Equal("1", After(args, "-lossless"));
+        Assert.Contains("min(iw,16383)", After(args, "-vf"));
+        Assert.StartsWith("fps=30,", After(args, "-vf"));
+    }
+
+    [Fact]
+    public void Webp_lossy_quality_follows_the_image_quality_slider()
+    {
+        var pass = Assert.Single(MediaEncoding.Plan("in.mkv", "out.webp", "webp", new MediaOptions(),
+            new MediaInfo(TimeSpan.FromSeconds(3), Hd, new AudioStreamInfo(2, 44100), null), "work",
+            image: new ImageOptions { Quality = 70 }));
+        Assert.Equal(("0", "70"), (After(pass.Arguments, "-lossless"), After(pass.Arguments, "-q:v")));
+    }
+
+    [Fact]
+    public void Video_reaches_webp_directly_not_through_a_still_frame()
+    {
+        var edge = Assert.Single(new FfmpegConverter().Edges, e => e is { From: "mp4", To: "webp" });
+        Assert.True(edge.Cost < 20); // video → PNG → WebP costs 10 + 10
+    }
+
+    [Theory]
+    [InlineData("mp4")]
+    [InlineData("mkv")]
+    [InlineData("mov")]
+    public void A_video_to_webp_is_one_animated_ffmpeg_step(string from)
+    {
+        // The planner takes the direct step, not the still frame it used to (video → PNG → WebP).
+        var route = Planner().Plan(from, "webp");
+        Assert.NotNull(route);
+        var step = Assert.Single(route.Steps);
+        Assert.Equal(("ffmpeg", from, "webp"), (step.Converter.Id, step.From, step.To));
+        Assert.False(step.FrameSequence);
+    }
+
+    [Fact]
     public void A_still_picture_is_shown_for_five_seconds_at_full_size()
     {
         var photo = new MediaInfo(null, new VideoStreamInfo(4033, 3025, 1, 0, 25), null, null);
@@ -1641,6 +1771,13 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Null(FfmpegRunner.ParsePosition("out_time_us=N/A"));
         Assert.Equal(1.25, FfmpegRunner.ParsePosition("frame_time=1.25"));
         Assert.Null(FfmpegRunner.ParsePosition("progress=continue"));
+        // A run that reports each picture's time writes -progress only to show it is working.
+        Assert.Null(FfmpegRunner.ParsePosition("out_time_us=2500000", byFrame: true));
+        Assert.Equal(1.25, FfmpegRunner.ParsePosition("frame_time=1.25", byFrame: true));
+        // FFmpeg before 6.0 has no -stats_enc_pre: those runs go without, on -progress alone.
+        Assert.Equal(["-i", "in.mp4", "-progress", "pipe:1", "out.mp4"],
+            FfmpegRunner.WithoutFrameStats(["-i", "in.mp4", .. MediaEncoding.FrameProgress, "out.mp4"]));
+        Assert.Null(FfmpegRunner.WithoutFrameStats(["-i", "in.mp4", "-progress", "pipe:1", "out.mp4"]));
         Assert.Equal("too many channels: got 6, need 2 or fewer Error while opening encoder",
             FfmpegRunner.Summarize("[wmav2 @ 000001e0] too many channels: got 6, need 2 or fewer\r\n" +
                                    "[aost#0:1/wmav2 @ 000001e0] [enc:wmav2 @ 000001e0] Error while opening encoder\r\n"));
@@ -1688,6 +1825,8 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal((240, 240), (square.Video!.Width, square.Video.Height));
         var portrait = await ProbeAsync(Assert.Single((await CropAsync(video, "9:16")).Outputs));
         Assert.Equal((134, 240), (portrait.Video!.Width, portrait.Video.Height));
+        var post = await ProbeAsync(Assert.Single((await CropAsync(video, "4:5")).Outputs)); // #1602
+        Assert.Equal((192, 240), (post.Video!.Width, post.Video.Height));
 
         // Already 4:3: refused, rather than encoded again as it was.
         var same = Assert.Single((await CropAsync(video, "4:3")).Files);
@@ -2368,7 +2507,7 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         SkipUnlessInstalled();
         var folder = fx.NewFolder();
-        // Long enough for several of FFmpeg's half-second progress reports.
+        // Leave time for FFmpeg to report progress during the encode.
         var source = await MakeClipAsync(folder, "long.mp4", seconds: 40, size: "640x360", extra: ["-c:v", "libx264", "-preset", "ultrafast"]);
         var converter = new FfmpegConverter();
         Assert.True(converter.GetStatus().IsAvailable);
@@ -2381,7 +2520,8 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var values = recorder.Values.ToList();
         Assert.Equal(1, values[^1]);
         Assert.True(values.Zip(values.Skip(1)).All(p => p.First <= p.Second), string.Join(", ", values));
-        Assert.True(values.Count(v => v is > 0.02 and < 1) >= 3, string.Join(", ", values));
+        // 0.02 is the starting value and 0.99 is FFmpeg's final report.
+        Assert.Contains(values, v => v is > 0.02 and < 0.99);
     }
 
     [Fact]
@@ -2538,5 +2678,34 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "mp4" });
         Assert.Equal(JobState.Failed, job.State);
         Assert.Empty(job.Outputs);
+    }
+
+    [Fact]
+    public async Task Turn_upright_rotates_the_picture_and_clears_the_display_matrix()
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var landscape = await MakeClipAsync(folder, "landscape.mp4", seconds: 1, size: "64x48", audio: false,
+            extra: ["-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+        var rotated = Path.Combine(folder, "rotated.mp4");
+        await RunAsync(Tools!.Value.Ffmpeg,
+            ["-hide_banner", "-nostdin", "-v", "error", "-y", "-display_rotation:v:0", "90", "-i", landscape, "-c", "copy", rotated]);
+
+        var sourceInfo = await MediaInfo.ProbeAsync(Tools.Value.Ffprobe, rotated, TestContext.Current.CancellationToken);
+        Assert.NotNull(sourceInfo.Video);
+        Assert.Equal((64, 48), (sourceInfo.Video.Width, sourceInfo.Video.Height));
+        Assert.NotEqual(0, sourceInfo.Video.Rotation % 360);
+
+        var uprightOutput = await ConvertAsync(rotated, "mp4", new MediaOptions { TurnUpright = true });
+        var uprightInfo = await MediaInfo.ProbeAsync(Tools.Value.Ffprobe, uprightOutput, TestContext.Current.CancellationToken);
+        Assert.NotNull(uprightInfo.Video);
+        Assert.Equal(0, uprightInfo.Video.Rotation);
+        Assert.Equal((48, 64), (uprightInfo.Video.Width, uprightInfo.Video.Height));
+
+        var copiedOutput = await ConvertAsync(rotated, "mp4", new MediaOptions { TurnUpright = false });
+        var copiedInfo = await MediaInfo.ProbeAsync(Tools.Value.Ffprobe, copiedOutput, TestContext.Current.CancellationToken);
+        Assert.NotNull(copiedInfo.Video);
+        Assert.NotEqual(0, copiedInfo.Video.Rotation % 360);
+        Assert.Equal((64, 48), (copiedInfo.Video.Width, copiedInfo.Video.Height));
     }
 }

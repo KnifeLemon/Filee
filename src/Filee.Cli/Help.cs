@@ -15,13 +15,15 @@ internal static class Help
         "convert" => Convert,
         "watch" => Watch,
         "formats" => "Usage: filee formats [<format>] [--json]\n\nLists every format, or what one format converts to.\n" +
-                     "With --json, prints the same as JSON (for scripts and other programs).\n",
+                     "With --json, prints the same as JSON (for scripts and other programs). For one format, \"targets\" are\n" +
+                     "what it converts to now, \"withEngines\" what it converts to once an optional engine is installed, and\n" +
+                     "\"needsEngines\" the engines each of those needs, keyed by target (install them with 'filee engines').\n",
         "presets" => Presets,
         "engines" => Engines,
         _ => General,
     };
 
-    private const string General = """
+    private static string General => $"""
         Filee: convert files offline from the command line.
 
         Usage:
@@ -41,15 +43,21 @@ internal static class Help
           filee convert folder --to iso --iso-filesystem udf201
           filee convert photo.heic --to jpg
           filee convert *.png --to webp --quality 80 -o converted
-          filee convert D:\Scans --recursive --preset to-pdf
-          filee watch D:\Inbox --to pdf --move-originals
+          filee convert {ExampleFolder("Scans")} --recursive --preset to-pdf
+          filee watch {ExampleFolder("Inbox")} --to pdf --move-originals
           filee engines install pandoc
 
         Presets and engines are the ones in the Filee app. Exit codes: 0 nothing failed (skipped
         files included), 1 some failed or were cancelled, 2 wrong arguments or a missing input, 3 nothing to
         convert.
 
+        With --json, an error goes to stdout as one JSON document with "error" (the message) and "errorKey":
+        cli.usage, cli.not_found (with "paths", the inputs that don't exist), cli.no_files, cli.unknown_format,
+        cli.unknown_preset, cli.unknown_engine or cli.watch_failed. The exit code is the same as without --json.
+
         """;
+
+    private static string ExampleFolder(string name) => OperatingSystem.IsWindows() ? $@"D:\{name}" : $"~/{name}";
 
     private const string Presets = """
         Usage: filee presets [--json]
@@ -109,10 +117,13 @@ internal static class Help
         Files can be wildcards (*.heic). Folders convert the files in them that Filee knows.
 
         Options:
-          -t, --to <format>      Target format, e.g. jpg, png, pdf, docx, mp4 (see 'filee formats')
+          -t, --to <format>      Target format, e.g. jpg, png, pdf, docx, mp4 (see 'filee formats'); same-audio
+                                 takes a video's sound out as it is (AAC → M4A, Opus → OPUS, DTS → MKA, …)
           -p, --preset <preset>  A preset from the app, by id or name (see 'filee presets')
               --iso-filesystem <joliet|udf201>
                                  ISO filesystem; an explicit choice overrides the preset (default: Joliet).
+              --iso-label <label>
+                                 ISO volume label; overrides the preset. Empty uses the input name.
           -o, --output <folder>  Save there instead of next to the sources
           -r, --recursive        Include sub folders
               --sort <order>     The order files merge in: name, name-desc, modified, modified-desc, created or
@@ -145,11 +156,11 @@ internal static class Help
         longer growing or open in another program). Output goes to a "converted" folder inside it unless -o is given.
 
         Options:
-          -t, --to <format>      Target format
+          -t, --to <format>      Target format, or same-audio (a video's sound as it is)
           -p, --preset <preset>  A preset from the app, by id or name
-          -o, --output <folder>  Where converted files go (default: <folder>\converted)
+          -o, --output <folder>  Where converted files go (default: <folder>{{Path.DirectorySeparatorChar}}converted)
           -r, --recursive        Also watch sub folders (their files keep the sub folder in the output)
-              --move-originals   Move converted sources to <folder>\originals; files already waiting are
+              --move-originals   Move converted sources to <folder>{{Path.DirectorySeparatorChar}}originals; files already waiting are
                                  converted at start
               --settle <seconds> How long a file must stay unchanged (default {{FolderWatcher.DefaultSettleTime.TotalSeconds}})
               --keep-dates       Give converted files the created and modified dates of the originals
@@ -159,7 +170,7 @@ internal static class Help
 
         With --json, stdout gets nothing but events: {"event":"started",…} with the folder, preset, target and output
         folder, {"event":"file",…} as each file is done (the fields of 'filee convert --json'), and
-        {"event":"stopped"} on Ctrl+C.
+        {"event":"stopped"} on Ctrl+C. An error is {"event":"error","error":…,"errorKey":…} instead, as in 'filee help'.
 
         """);
 }

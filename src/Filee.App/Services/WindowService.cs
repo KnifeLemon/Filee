@@ -13,6 +13,7 @@ using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
+using Filee.Engines.Media;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -228,6 +229,27 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         return dialog.Result;
     }
 
+    internal AskIsoLabelWindow? AskIsoLabel { get; private set; }
+
+    public async Task<string?> AskIsoLabelAsync(string path, Preset preset, int index = 0, int total = 1)
+    {
+        AskIsoLabel?.Close();
+        var dialog = new AskIsoLabelWindow { DataContext = new AskIsoLabelViewModel(path, preset, loc, index, total) };
+        dialog.StartIso.Content = loc.DisplayName(preset);
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (AskIsoLabel == dialog) AskIsoLabel = null;
+            closed.TrySetResult();
+        };
+        AskIsoLabel = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return dialog.Result;
+    }
+
     private AskPagesWindow? _askPages;
 
     internal AskPagesWindow? AskPages => _askPages;
@@ -252,6 +274,36 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             closed.TrySetResult();
         };
         _askPages = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return dialog.Result;
+    }
+
+    private AskDvdWindow? _askDvd;
+
+    internal AskDvdWindow? AskDvd => _askDvd;
+
+    /// <summary>
+    /// "Choose the DVD title" for one DVD-Video disc image dropped on <paramref name="preset"/>, with its
+    /// <paramref name="titles"/> (DvdVideoIso.TitlesOf): the title and the audio and subtitle tracks to keep.
+    /// <paramref name="index"/> of <paramref name="total"/> discs dropped together. Null when cancelled.
+    /// </summary>
+    internal async Task<DvdChoice?> AskDvdAsync(string path, IReadOnlyList<DvdVideoIso.Title> titles, Preset preset, int index = 0, int total = 1)
+    {
+        _askDvd?.Close();
+        using var vm = new AskDvdViewModel(path, titles, (title, token) => DvdVideoIso.TracksAsync(path, title, token), loc,
+            preset.TargetFormat, index, total);
+        var dialog = new AskDvdWindow { DataContext = vm };
+        dialog.StartDvd.Content = loc.DisplayName(preset);
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (_askDvd == dialog) _askDvd = null;
+            closed.TrySetResult();
+        };
+        _askDvd = dialog;
         dialog.Show();
         dialog.Activate();
         await closed.Task;
@@ -448,16 +500,19 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         var log = services.GetService<ILogger<ClipWindowViewModel>>();
         var vm = new ClipWindowViewModel(videos, preset, loc, store, new FfmpegFrameSource(),
             path => ClipTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? ClipTool.FallbackTarget, catalog.CreatePlanner()),
-            (path, conversion) => conversions.Start([path], conversion), log, ringtone);
+            (path, conversion) => conversions.Start([path], conversion), log, ringtone,
+            services.GetRequiredService<MarkedFrames>(), AnnotateFrame);
         var win = new ClipWindow { DataContext = vm };
         win.PositionOnScreen(near);
         win.Closed += (_, _) =>
         {
             if (_clipWindow == win)
                 _clipWindow = null;
+            KeepAnnotateAboveClip();
             trimmer.Request();
         };
         _clipWindow = win;
+        KeepAnnotateAboveClip();
         win.Show();
         win.Activate();
     }
@@ -560,31 +615,89 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>
     /// Opens the "Annotate" window on the pictures among the files. Each picture is written by an ordinary conversion,
-    /// shown in the toast.
+    /// shown in the toast; for a frame from "Mark this frame", "next to the source" is next to its video
+    /// (<see cref="MarkedFrames"/>).
     /// </summary>
-    public void ShowAnnotateWindow(IReadOnlyList<string> files, Preset preset)
+    public void ShowAnnotateWindow(IReadOnlyList<string> files, Preset preset) => OpenAnnotateWindow(files, preset);
+
+    private AnnotateViewModel? OpenAnnotateWindow(IReadOnlyList<string> files, Preset preset)
     {
         var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && HideService.CanOpen(format.Id)).ToList();
         if (pictures.Count == 0)
-            return;
+            return null;
         _annotateWindow?.Close();
         var conversions = services.GetRequiredService<ConversionService>();
+        var marks = services.GetRequiredService<MarkedFrames>();
         var planner = services.GetRequiredService<ConverterCatalog>().CreatePlanner();
         var vm = new AnnotateViewModel(pictures, preset, loc, services.GetRequiredService<UserDataStore>(),
             path => AnnotateTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),
-            (path, conversion) => conversions.Start([path], conversion), services.GetService<ILogger<AnnotateViewModel>>());
+            (path, conversion) => conversions.Start([path], marks.Apply(path, conversion)), services.GetService<ILogger<AnnotateViewModel>>());
         var win = new AnnotateWindow { DataContext = vm };
         PrepareWindow(win);
         win.Closed += (_, _) =>
         {
             if (_annotateWindow == win)
                 _annotateWindow = null;
+            // Frames left unsaved aren't needed any more; a picture of one's own is left alone.
+            foreach (var file in vm.UnsavedFiles)
+                marks.Discard(file);
             trimmer.Request();
         };
         _annotateWindow = win;
+        vm.PictureSkipped += marks.Discard; // nor is a frame skipped: there is no way back to it
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(AnnotateViewModel.CurrentIndex) or nameof(AnnotateViewModel.IsFinished) && _annotateWindow == win)
+                KeepAnnotateAboveClip();
+        };
+        if (pictures.Any(file => marks.VideoOf(file) is not null))
+            KeepAnnotateAboveClip(); // above the clip window from the start, not a moment after
         win.Show();
         win.Activate();
+        return vm;
     }
+
+    /// <summary>
+    /// "Mark this frame" in Cut a clip: opens <paramref name="frame"/> in Annotate with <paramref name="note"/> under
+    /// it, or, while Annotate is open on pictures still to mark, adds it as the next one, so the picture being marked
+    /// isn't lost. Annotate comes up over the clip window, which stays on top.
+    /// </summary>
+    internal void AnnotateFrame(string frame, string? note = null)
+    {
+        if (_annotateWindow is { DataContext: AnnotateViewModel { IsDone: false } open } window)
+        {
+            open.Add(frame, note);
+            KeepAnnotateAboveClip();
+            if (window.WindowState == WindowState.Minimized)
+                window.WindowState = WindowState.Normal;
+            window.Activate();
+            return;
+        }
+        var tool = services.GetRequiredService<UserDataStore>().FindPreset(BuiltInData.AnnotateId) is { IsAnnotateTool: true } saved
+            ? saved : BuiltInData.AnnotatePresets().Single();
+        if (OpenAnnotateWindow([frame], tool) is { } opened)
+            opened.SetNote(frame, note);
+        else
+            services.GetRequiredService<MarkedFrames>().Discard(frame); // nothing can open it: it isn't needed
+    }
+
+    /// <summary>
+    /// Annotate sits above the clip window, which stays on top, while it holds frames from it still to mark; otherwise
+    /// it is an ordinary window. Applied when a frame arrives, when Annotate moves to another picture and when a clip
+    /// window opens or closes.
+    /// </summary>
+    private void KeepAnnotateAboveClip()
+    {
+        if (_annotateWindow is not { DataContext: AnnotateViewModel vm } window)
+            return;
+        window.Topmost = AnnotateOnTop(_clipWindow is not null, vm.RemainingFiles, services.GetRequiredService<MarkedFrames>());
+    }
+
+    /// <summary>
+    /// The rule of <see cref="KeepAnnotateAboveClip"/>: a clip window is open, and frames from it wait.
+    /// </summary>
+    internal static bool AnnotateOnTop(bool clipWindowOpen, IEnumerable<string> unsaved, MarkedFrames marks) =>
+        clipWindowOpen && unsaved.Any(file => marks.VideoOf(file) is not null);
 
     /// <summary>
     /// Opens the "Add background" window on the pictures among the files. Each picture is written by an ordinary
@@ -794,6 +907,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         placement.ApplyTo(main);
         if (page is null && placement.Page.Length > 0)
             model.Navigate(placement.Page);
+        main.Activated += (_, _) => MainActivated?.Invoke(this, EventArgs.Empty);
         main.Closing += (_, _) =>
         {
             // While it is still on screen: the release closes it hidden, when its position may no longer be known.
@@ -822,6 +936,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>Raised whenever <see cref="ShowMain"/> showed the main window (the user opened Filee).</summary>
     public event EventHandler? MainShown;
+
+    /// <summary>Raised whenever the main window becomes the active window (shown, or the user switched to it).</summary>
+    public event EventHandler? MainActivated;
 
     /// <summary>
     /// Shows a version's "What's new" slides, centred on the main window when it is open; a second call replaces the
@@ -983,8 +1100,11 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         }
     }
 
-    /// <summary>Shows the "new version available" card in the bottom-right corner (above a visible toast).</summary>
-    public void ShowUpdateNotice(string version)
+    /// <summary>
+    /// Shows the "new version available" card in the bottom-right corner (above a visible toast). <paramref name="later"/>
+    /// and <paramref name="skip"/> run when the user presses Later (or the X) and Skip this version.
+    /// </summary>
+    public void ShowUpdateNotice(string version, Action? later = null, Action? skip = null)
     {
         _updateNotice?.Close();
         var notice = new UpdateNoticeWindow(services.GetRequiredService<UpdateService>(), loc, loc.Format("update.notice_title", version))
@@ -992,6 +1112,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             BottomOffset = _toast is { IsVisible: true } toast
                 ? (int)Math.Ceiling(toast.Bounds.Height * (toast.Screens.Primary?.Scaling ?? 1))
                 : 0,
+            LaterChosen = later,
+            SkipChosen = skip,
         };
         PrepareWindow(notice);
         notice.Closed += (_, _) =>
