@@ -167,7 +167,7 @@ Per annullare, rimuovi le voci in Sicurezza di Windows → Controllo app e brows
 | **PDF** | DOCX, HWPX, TXT, PNG, JPG, TIFF, CBZ, PPTX (un'immagine per ogni pagina), SVG²;<br>unione (nell'ordine che scegli prima), divisione, intervalli di pagine, compressione (PDF più piccoli) |
 | **Documenti**: DOCX, DOCM, DOTX, EML, Outlook MSG;<br>lettura OFD (fatture elettroniche cinesi, documenti ufficiali)<br>DOC, ODT, FODT, OTT, RTF, WPS, WPD, Pages, ClarisWorks, MacWrite, T602, …² | PDF, DOCX, HWPX, EPUB, TXT, HTML;<br>MSG → EML<br>ODT, FODT, OTT² |
 | **Fogli di calcolo**: XLSX, XLSM, XLS, XLT, ODS, CSV, TSV<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
-| **Presentazioni**: PPTX, PPTM, POTX, POTM, PPSX<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
+| **Presentazioni**: PPTX, PPTM, POTX, POTM, PPSX, PPSM<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
 | **HWP**: HWP, HWPX | PDF, PNG, DOCX, HWPX ↔ HWP, TXT, Markdown, HTML |
 | **Testo**: TXT, LOG, codice sorgente di script (PY, PAC, BAT, COMMAND; solo lettura, mai eseguito), Markdown, HTML;<br>lettura MHTML (pagine web salvate)<br>reStructuredText, LaTeX, Org, AsciiDoc, Typst, MediaWiki, DocBook, Jupyter, Textile, man, OPML³ | TXT UTF-8, PDF, DOCX, HWPX, EPUB<br>ciascuno negli altri, slide PPTX³ |
 | **E-book**: EPUB, KEPUB, MOBI, AZW3, AZW, AZW4, FB2, CBZ, CBR, CB7, HTMLZ, TXTZ<br>LIT, LRF, CHM, PDB, …⁴ | PDF, EPUB, KEPUB (Kobo), DOCX, TXT, HTML, HWPX<br>MOBI, AZW3⁴ |

@@ -4,6 +4,8 @@
 // belongs to a field that can be turned off, give it an Overlaps row. A new output format graded specialist or legacy
 // belongs only to fields that can be turned off and are off by default.
 
+using Filee.Core.Presets;
+
 namespace Filee.Core.Formats;
 
 /// <summary>
@@ -65,8 +67,8 @@ public static class FormatFields
         (FormatGrade.General,
         [
             "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg", "canvas",
-            "docm", "dotx", "dotm", "doc", "odt", "ott", "rtf", "wps", "ofd", "abw", "pages", "pub", "eml", "msg",
-            "p7m", "xlsm", "xltx", "xls", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppt",
+            "docm", "dotx", "dotm", "doc", "wbk", "odt", "ott", "rtf", "wps", "ofd", "abw", "pages", "pub", "eml", "msg",
+            "p7m", "xlsm", "xltx", "xls", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt",
             "odp", "otp", "key", "dps", "md", "html", "mhtml", "opml", "json", "xml", "vcf", "ics", "epub", "kepub",
             "azw3", "fb2", "cbz", "cbr", "cb7", "cbt", "cbc", "m4v", "mkv", "webm", "avi", "wmv", "mpg", "ts",
             "m2ts", "ogv", "m4b", "m4r", "aac", "flac", "ogg", "opus", "wma", "aiff", "weba", "mka", "qta", "7z", "rar",
@@ -83,7 +85,7 @@ public static class FormatFields
             "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
             "aab", "msix", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
             "cpio", "deb", "rpm", "dwg", "ttf", "otf", "woff", "woff2", "ass", "ssa", "ttml", "scc", "glb", "gltf",
-            "stl", "obj", "3mf", "ply", "fbx", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "xm", "it", "ani", "vtf", "gma", "vpk", "bsp", "mdl", "smd", "cue"
+            "stl", "obj", "3mf", "ply", "fbx", "3ds", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "xm", "it", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
         ]),
         (FormatGrade.Legacy,
         [
@@ -103,7 +105,7 @@ public static class FormatFields
         (["gpl", "act"], ["design"]),
         (["pal"], ["design", "game"]),
         // Game textures and cutscenes, Minecraft packs and modpacks, emulator disc images.
-        (["dds", "vtf", "usm", "bik", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd", "cue"], ["game"]),
+        (["dds", "vtf", "blp", "usm", "bik", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd", "cue"], ["game"]),
         // Medical imaging and astronomy.
         (["dcm", "fits"], ["science"]),
         // SRTM elevation tiles: read as images/GeoTIFFs, made for maps and GIS.
@@ -182,6 +184,19 @@ public static class FormatFields
         if (FormatRegistry.FindById(formatId) is not { } format || format.Id == FormatRegistry.Folder)
             return true;
         return Of(format).Any(field => !field.CanTurnOff || !turnedOff.Contains(field.Id, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Whether a preset is shown when the given fields are turned off: both its target format and any extra field its
+    /// options tie it to (<see cref="Preset.FieldId"/>) must be shown.
+    /// </summary>
+    public static bool IsShown(Preset preset, IReadOnlySet<string> turnedOff)
+    {
+        if (!IsShown(preset.TargetFormat, turnedOff))
+            return false;
+        if (preset.FieldId is { } fieldId && FieldsById.TryGetValue(fieldId, out var field))
+            return !field.CanTurnOff || !turnedOff.Contains(field.Id, StringComparer.OrdinalIgnoreCase);
+        return true;
     }
 
     private static Dictionary<string, FormatGrade> BuildGrades((FormatGrade Grade, string[] Ids)[] lists)
