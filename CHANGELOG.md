@@ -122,6 +122,8 @@ ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 �
 en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
 ko: 흑백 프리셋으로 PDF를 바꾸면 글자와 도형은 그대로 두고 흑백 PDF가 나와요 (Ghostscript 필요)
 en: The Grayscale preset turns a PDF gray and keeps its text, shapes and notes as they are (needs Ghostscript)
+ko: 이미지 프리셋에서 크기 조정 방식(Lanczos, Mitchell, Catmull-Rom, 바이리니어, 박스, 최근접 이웃)을 고를 수 있어요
+en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catmull-Rom, bilinear, box or nearest neighbour
 -->
 
 - **Grayscale PDFs** (#1930). The **Grayscale** preset on a PDF used to give back the PDF in colour. It now
@@ -130,6 +132,11 @@ en: The Grayscale preset turns a PDF gray and keeps its text, shapes and notes a
   Ghostscript (**Settings → Engines**); without it the file fails with that reason instead of staying in colour. A
   PDF locked with a password still fails with the "password-protected" message. **Merge PDFs** with Grayscale still
   gives a merged PDF in colour; that is left for later.
+
+- **Choose the resampling filter** (#1601). An image preset that resizes now has a **Resampling** box under
+  **Resize**: Automatic (as before: ImageMagick picks Lanczos for shrinking and Mitchell for enlarging), Lanczos,
+  Mitchell, Catmull-Rom (the sharp bicubic), Bilinear, Box, or Nearest neighbour for pixel art. The same filter is
+  used when a picture is scaled to fit a format's size limit or a maximum file size, and for icons and cursors (ICO, CUR and ICNS).
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or
