@@ -37,7 +37,7 @@ public sealed class TiffFallbackTests(EngineFixture fx) : IClassFixture<EngineFi
             pages.Write(path, MagickFormat.Tiff);
         }
 
-        using var decoded = WicImageReader.ReadTiff(path);
+        using var decoded = WicImageReader.ReadTiff(path, TestContext.Current.CancellationToken);
         Assert.Equal(2, decoded.Count);
         Assert.Equal((128u, 96u), (decoded[0].Width, decoded[0].Height));
         Assert.Equal((64u, 48u), (decoded[1].Width, decoded[1].Height));
@@ -86,6 +86,7 @@ public sealed class TiffFallbackTests(EngineFixture fx) : IClassFixture<EngineFi
     }
 
     [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")] // skips elsewhere
     public void A_tiff_over_the_budget_is_refused_before_a_page_is_decoded()
     {
         if (!OperatingSystem.IsWindows())
@@ -98,7 +99,7 @@ public sealed class TiffFallbackTests(EngineFixture fx) : IClassFixture<EngineFi
         var path = Path.Combine(fx.NewFolder(), "huge.tif");
         File.WriteAllBytes(path, BilevelTiff(16384, 16385));
 
-        var refused = Assert.Throws<InvalidDataException>(() => WicImageReader.ReadTiff(path));
+        var refused = Assert.Throws<InvalidDataException>(() => WicImageReader.ReadTiff(path, TestContext.Current.CancellationToken));
         Assert.Contains("too large", refused.Message);
     }
 
