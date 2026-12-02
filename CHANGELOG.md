@@ -114,6 +114,10 @@ ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
+ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 프레젠테이션 형식으로 변환할 수 있어요
+en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
+ko: 이미지 프리셋에서 크기 조정 방식(Lanczos, Mitchell, Catmull-Rom, 바이리니어, 박스, 최근접 이웃)을 고를 수 있어요
+en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catmull-Rom, bilinear, box or nearest neighbour
 ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
 en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
 -->
@@ -502,7 +506,7 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   belong to the Maps field (off by default in Settings → Fields), and any PNG preset can pick the colour ramp in its
   editor while Maps is on.
 
-- **Choose how long the progress ring stays** (by @adnan-bhaldar). After a drop, the ring at your cursor used to give
+- **Choose how long the progress ring stays** (by @adnan-bhaldar, #1884). After a drop, the ring at your cursor used to give
   way to the progress card at the bottom right after 5 seconds. In **Settings → Theme**, the *Progress ring* card now
   has **Show the ring for**, four buttons: **5 seconds** (as before, and still the default), **10 seconds**,
   **15 seconds** and **Always**. With *Always* the ring stays until the conversion ends and the card doesn't open for
