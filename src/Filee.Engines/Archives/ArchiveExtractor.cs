@@ -8,6 +8,7 @@
 
 using Filee.Core.Formats;
 using Filee.Core.Platform;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Archives;
 
@@ -16,7 +17,7 @@ namespace Filee.Engines.Archives;
 /// The most a single compressed stream may write into a folder; <see cref="ArchiveSafety.StreamLimit"/> unless a test
 /// sets a small one.
 /// </param>
-internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? streamLimit = null)
+internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? streamLimit = null, ILogger? logger = null)
 {
     /// <summary>Formats read by 7-Zip.</summary>
     public static readonly IReadOnlyList<string> SevenZipFormats =
@@ -27,7 +28,7 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
     ];
 
     /// <summary>Formats read by Filee's own code (lzip still needs 7-Zip's LZMA decoder).</summary>
-    public static readonly IReadOnlyList<string> BuiltInFormats = ["alz", "egg", "lz", "tlz", "gma", "vpk", "bsp"];
+    public static readonly IReadOnlyList<string> BuiltInFormats = ["alz", "egg", "lz", "tlz", "gma", "vpk", "bsp", "msi"];
 
     /// <summary>Everything that can be unpacked.</summary>
     public static IEnumerable<string> ReadableFormats => SevenZipFormats.Concat(BuiltInFormats);
@@ -119,6 +120,10 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
             case "tlz":
                 var output = FormatRegistry.NameWithoutExtension(archive) + (format == "tlz" ? ".tar" : "");
                 await LzipReader.DecompressAsync(archive, Path.Combine(folder, output), Require(), scratchRoot, cancellationToken);
+                PassOnMark(archive, folder);
+                break;
+            case "msi":
+                await MsiPackage.ExtractAsync(archive, folder, sevenZip, scratchRoot, streamLimit, logger, cancellationToken);
                 PassOnMark(archive, folder);
                 break;
             default:
