@@ -584,9 +584,10 @@ Bump `AppSettings.CurrentSchemaVersion` and add a step to `SettingsMigrations` w
 After an update, Filee shows the new version's features once as slides (an animation or picture, a title, a line or
 two). The pieces:
 
-- `Assets/WhatsNew/<version>/slides.json` lists the slides: `id`, `media` (a file next to it), and the i18n keys of
-  `title` and `text` (`whats_new.<version>.<id>.title`, in every language file). `SlideDeck` (Controls) reads every
-  manifest from the assembly's resources; a broken one is skipped.
+- `Assets/WhatsNew/latest/slides.json` lists the slides and the deck's `version`: `id`, `media` (a file next to it), and the i18n keys of
+  `title` and `text` (`whats_new.latest.<id>.title`, in every language file). `SlideDeck` (Controls) reads every
+  manifest from the assembly's resources; a broken one is skipped. Only the newest deck is kept in the repository:
+  the code never shows an older one, so each release replaces the deck in place (CONTRIBUTING.md, "Releasing").
 - `AnimatedImage` shows GIF, animated WebP or a still picture. Avalonia's `Image` shows only the first frame, so
   `AnimatedImageDecoder` decodes frames with Skia's `SKCodec`, which also says which earlier frame each one is drawn
   over (`RequiredFrame`, disposal included). The file is copied into an `SKData` and each frame is decoded straight
