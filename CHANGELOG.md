@@ -100,6 +100,8 @@ ko: Windows 포터블 버전도 설정 → 정보의 업데이트 버튼으로 �
 en: Portable copies on Windows update themselves from Settings → About
 ko: macOS에서도 업데이트 버튼을 누르면 Filee가 스스로 업데이트해요
 en: On macOS, Update installs the new version by itself
+ko: Linux와 macOS에서도 직접 설치한 whisper-cli와 모델로 자막(Whisper)을 만들 수 있어요
+en: Subtitles with Whisper work on Linux and macOS with a whisper-cli and model you installed
 ko: 주석에 흰색이 생겨서 어두운 사진이나 스크린샷에도 잘 보이게 표시할 수 있어요
 en: Annotate offers white, for marks that stand out on dark pictures and screenshots
 ko: Windows와 Linux에서도 설정 → 일반에서 시스템 트레이 아이콘을 숨길 수 있어요
@@ -246,6 +248,12 @@ en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catm
   line) start as Smart; the presets you already have stay on Keep all merged, so they convert as before until you pick
   another choice. A merge whose text would be repeated more than 33,554,432 characters in all on one sheet stays merged.
   On the command line: `--merged-cells smart|keep|fill`.
+
+- **Whisper subtitles on Linux and macOS, with a `whisper-cli` you installed** (by @eric-gpu, #1629). *Generate
+  subtitles (Whisper)* was greyed out with "Not available on this platform" everywhere but Windows. Filee still
+  downloads Whisper only on Windows, but on Linux and macOS a folder holding `whisper-cli` (from whisper.cpp, e.g.
+  Homebrew's `whisper-cpp`) and a `ggml-*.bin` model can now be picked with *Use my copy…* in Settings → Engines, and
+  video and audio turn into SRT subtitles or a TXT transcript as on Windows. Tested on Linux; macOS not yet.
 
 - **PDF/A with highlights and notes that carry no appearance** (#1566). Some editors save markup (highlights,
   rectangles, typed notes) without an appearance stream, which PDF/A requires, so the PDF/A preset's output was marked
