@@ -114,7 +114,17 @@ ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
+ko: 비밀번호가 걸린 압축 파일(ZIP, 7Z, RAR 등)을 풀 때 비밀번호를 물어보고, 틀리면 다시 물어봐요
+en: Password-protected archives (ZIP, 7Z, RAR, …) unpack: Filee asks for the password, and asks again when it is wrong
 -->
+
+- **Password-protected archives unpack** (#1791). A ZIP, 7Z, RAR or other archive with a password no longer just
+  fails: Filee asks for its password in a small window, and asks again when it is wrong. **Cancel** leaves the file
+  failed as before. The password that worked is tried first on the other archives of the same conversion, so a batch
+  locked with one password asks once. It is kept only until the conversion ends: never in the preset, the history or
+  the log, and it is handed to 7-Zip without appearing on its command line. Watched folders don't ask. The command
+  line takes `--password <password>`, or `--password -` to read it from the input. ALZ and EGG archives with a
+  password still can't be unpacked.
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or

@@ -1569,6 +1569,11 @@
 
   "common.ok": "OK",
   "common.cancel": "Anuluj",
+  "archive_password.title": "Wymagane hasło",
+  "archive_password.hint": "To archiwum jest chronione hasłem. Wpisz hasło, aby je rozpakować. Filee spróbuje go też dla innych archiwów tej konwersji, a potem je zapomni.",
+  "archive_password.field": "Hasło",
+  "archive_password.wrong": "Hasło jest nieprawidłowe. Spróbuj ponownie.",
+  "archive_password.unpack": "Rozpakuj",
   "common.save": "Zapisz",
   "common.close": "Zamknij",
   "common.delete": "Usuń",

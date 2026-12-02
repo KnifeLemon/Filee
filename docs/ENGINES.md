@@ -2069,6 +2069,13 @@ bundled with the installer), never a 7-Zip installed on the PC. It runs as a sep
 - **Compress into one archive** (`Archive.CombineIntoOne`, the "One ZIP" preset): `JobQueue` hands all dropped files,
   of any type and unconverted, to `IFileCombiner` (implemented by this engine). The archive is named after the first
   file with the output pattern; files with the same name become `name (2).ext`. ZIP, TAR and TAR.GZ need no 7-Zip.
+- **Passwords** (#1791): an encrypted archive 7-Zip reads (ZIP, 7Z, RAR, …) throws `ArchivePasswordException`. In a
+  job the user started, the app asks for the password (`WindowService.AskArchivePasswordAsync`, one window at a time)
+  and tries again, asking again while it is wrong; Cancel fails the file as before. The password that worked is kept
+  on the job (`ConversionJob.ArchivePassword`) and tried first on its next archives, then forgotten: never on the
+  preset, in history, a message or the log. 7-Zip reads it from its standard input, not the command line, where other
+  programs could see it. Watched folders don't ask. The CLI takes `--password <password>` (`--password -` reads it
+  from the input). ALZ and EGG, which Filee reads itself, still refuse encrypted archives.
 - **Safety**: every archive is listed first. Encrypted entries or archives stop with "password-protected"; entries
   (or hard links) with `..`, a drive or a leading slash stop the job ("points outside the target folder", nothing is
   written); symbolic links are never unpacked and any link left afterwards is deleted; archives with more than
