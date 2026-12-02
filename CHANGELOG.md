@@ -100,6 +100,8 @@ ko: Windows 포터블 버전도 설정 → 정보의 업데이트 버튼으로 �
 en: Portable copies on Windows update themselves from Settings → About
 ko: macOS에서도 업데이트 버튼을 누르면 Filee가 스스로 업데이트해요
 en: On macOS, Update installs the new version by itself
+ko: Linux와 macOS에서도 직접 설치한 whisper-cli와 모델로 자막(Whisper)을 만들 수 있어요
+en: Subtitles with Whisper work on Linux and macOS with a whisper-cli and model you installed
 ko: 주석에 흰색이 생겨서 어두운 사진이나 스크린샷에도 잘 보이게 표시할 수 있어요
 en: Annotate offers white, for marks that stand out on dark pictures and screenshots
 ko: Windows와 Linux에서도 설정 → 일반에서 시스템 트레이 아이콘을 숨길 수 있어요
@@ -112,8 +114,8 @@ ko: 이미지 고화질 확대에서 타일 크기(자동 또는 32–512 px)를
 en: Upscale lets you pick a tile size (Automatic or 32–512 px) so large pictures fit on GPUs with less memory
 ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보기로 변환할 수 있어요
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
-ko: Linux와 macOS에서도 직접 설치한 whisper-cli와 모델로 자막(Whisper)을 만들 수 있어요
-en: Subtitles with Whisper work on Linux and macOS with a whisper-cli and model you installed
+ko: Adobe Illustrator 템플릿(.ait)을 벡터 도넛에서 열어 AI 파일처럼 PDF나 PNG 등으로 변환할 수 있어요
+en: Adobe Illustrator templates (.ait) open on the vector donut and convert like AI files, to PDF, PNG and more
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
 -->
@@ -199,6 +201,10 @@ en: Tables from PDF, Word and web pages can keep their header merges in Excel an
   Z-up scenes upright; keyframer animations, cameras and lights are skipped, and non-3DS files (such as Nintendo 3DS
   ROMs) or damaged chunks are refused. Filee reads `.3ds` only and does not write it.
 
+- **Adobe Illustrator templates (.ait)** (by @YusufMntm, #1726). An `.ait` template is an Illustrator file inside, so
+  it now opens on the vector donut and converts as an `.ai` does: PDF-compatible ones straight to PDF, PNG and the other
+  images, PostScript-based ones through Ghostscript. Filee reads `.ait` only and does not write it.
+
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no
   better. HEIC photos now go into the PDF as JPEG at high quality, like JPG photos already did, so the PDF stays close
@@ -211,12 +217,6 @@ en: Tables from PDF, Word and web pages can keep their header merges in Excel an
   gesture: it then opens only when the keys are already held as you press the mouse button, and a key pressed during
   the drag goes to the file manager as usual. On by default, so nothing changes until you turn it off.
 
-- **Whisper subtitles on Linux and macOS, with a `whisper-cli` you installed** (by @eric-gpu, #1629). *Generate
-  subtitles (Whisper)* was greyed out with "Not available on this platform" everywhere but Windows. Filee still
-  downloads Whisper only on Windows, but on Linux and macOS a folder holding `whisper-cli` (from whisper.cpp, e.g.
-  Homebrew's `whisper-cpp`) and a `ggml-*.bin` model can now be picked with *Use my copy…* in Settings → Engines, and
-  video and audio turn into SRT subtitles or a TXT transcript as on Windows. Tested on Linux; macOS not yet.
-
 - **Merged cells in spreadsheets made from tables (PDF, DOCX, HTML → XLSX, ODS, CSV)** (by @Frotart, #1016). A new
   *Merged cells* choice in the preset: **Smart** keeps the merges that help reading (the header rows, including
   two-level headings and an empty corner, cells across columns such as a title or a "Grand total" label, and numbers
@@ -227,6 +227,12 @@ en: Tables from PDF, Word and web pages can keep their header merges in Excel an
   line) start as Smart; the presets you already have stay on Keep all merged, so they convert as before until you pick
   another choice. A merge whose text would be repeated more than 33,554,432 characters in all on one sheet stays merged.
   On the command line: `--merged-cells smart|keep|fill`.
+
+- **Whisper subtitles on Linux and macOS, with a `whisper-cli` you installed** (by @eric-gpu, #1629). *Generate
+  subtitles (Whisper)* was greyed out with "Not available on this platform" everywhere but Windows. Filee still
+  downloads Whisper only on Windows, but on Linux and macOS a folder holding `whisper-cli` (from whisper.cpp, e.g.
+  Homebrew's `whisper-cpp`) and a `ggml-*.bin` model can now be picked with *Use my copy…* in Settings → Engines, and
+  video and audio turn into SRT subtitles or a TXT transcript as on Windows. Tested on Linux; macOS not yet.
 
 - **PDF/A with highlights and notes that carry no appearance** (#1566). Some editors save markup (highlights,
   rectangles, typed notes) without an appearance stream, which PDF/A requires, so the PDF/A preset's output was marked
