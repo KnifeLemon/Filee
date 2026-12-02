@@ -1071,6 +1071,7 @@ public class ToolbarPaletteViewTests
     public void A_finger_drags_as_the_mouse_does_on_a_page_that_fits(bool chip)
     {
         using var f = new PresetAvailabilityTests.Fixture();
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder); // "Save" (#1617) would add a chip to the palette these drags cross
         using var vm = ThreeSlices(f, out var shown);
         using var view = TallView(vm);
         var to = chip ? view.Center(view.Donut) : view.Center(view.Box);
@@ -1370,6 +1371,7 @@ public class ToolbarPaletteViewTests
     public void A_finger_dragging_a_slice_ends_when_the_mouse_picks_another_donut()
     {
         using var f = new PresetAvailabilityTests.Fixture();
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder); // "Save" (#1617) would add a chip to the palette these drags cross
         var (page, shown, other) = TwoDonuts(f);
         using var vm = page;
         Dispatcher.UIThread.RunJobs();
