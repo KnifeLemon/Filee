@@ -170,7 +170,7 @@ Set-ProcessMitigation -Name filee-cli.exe -Disable UserShadowStack
 | **PDF** | DOCX、HWPX、TXT、PNG、JPG、TIFF、CBZ、PPTX（各ページを1枚の画像として）、SVG²。<br>結合（先に順番を選べます）、分割、ページ範囲、圧縮（PDFを軽量化） |
 | **文書**：DOCX、DOCM、DOTX、EML、Outlook MSG。<br>OFD（中国の電子インボイス、公文書）は読み込みのみ<br>DOC、ODT、FODT、OTT、RTF、WPS、WPD、Pages、ClarisWorks、MacWrite、T602 など² | PDF、DOCX、HWPX、EPUB、TXT、HTML。<br>MSG → EML<br>ODT、FODT、OTT² |
 | **表計算**：XLSX、XLSM、XLS、XLT、ODS、CSV、TSV<br>OTS、FODS、Numbers、ET² | PDF、XLSX、ODS、CSV、TSV、JSON、HWPX、HTML<br>XLT、OTS² |
-| **プレゼンテーション**：PPTX、PPTM、POTX、POTM、PPSX<br>PPT、ODP、OTP、FODP、Keynote² | PDF、PNG、JPG、DOCX、HWPX<br>OTP² |
+| **プレゼンテーション**：PPTX、PPTM、POTX、POTM、PPSX、PPSM<br>PPT、ODP、OTP、FODP、Keynote² | PDF、PNG、JPG、DOCX、HWPX<br>OTP² |
 | **HWP**：HWP、HWPX | PDF、PNG、DOCX、HWPX ↔ HWP、TXT、Markdown、HTML |
 | **テキスト**：TXT、LOG、スクリプトのソース（PY、PAC、BAT、COMMAND。実行はせず読み込むだけ）、Markdown、HTML。<br>MHTML（保存したウェブページ）は読み込みのみ<br>reStructuredText、LaTeX、Org、AsciiDoc、Typst、MediaWiki、DocBook、Jupyter、Textile、man、OPML³ | UTF-8のTXT、PDF、DOCX、HWPX、EPUB<br>相互変換、PPTXスライド³ |
 | **電子書籍**：EPUB、KEPUB、MOBI、AZW3、AZW、AZW4、FB2、CBZ、CBR、CB7、HTMLZ、TXTZ<br>LIT、LRF、CHM、PDB など⁴ | PDF、EPUB、KEPUB（Kobo）、DOCX、TXT、HTML、HWPX<br>MOBI、AZW3⁴ |

@@ -1,4 +1,4 @@
-// Office Open XML variants without Office: DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX and PPTM / POTX / POTM / PPSX ↔ PPTX.
+// Office Open XML variants without Office: DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX and PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX.
 // A variant is the same package with another content type for its main part, so the package is copied with that type
 // rewritten. Going to a macro-free type also drops the VBA project, its signatures and data, Word's key map
 // customisations and Excel 4.0 macro sheets, with every relationship pointing to them (Office refuses a macro-free
@@ -34,6 +34,7 @@ public sealed class OoxmlConverter : IConverter
         ["potx"] = ("powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml", false),
         ["potm"] = ("powerpoint", "application/vnd.ms-powerpoint.template.macroEnabled.main+xml", true),
         ["ppsx"] = ("powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml", false),
+        ["ppsm"] = ("powerpoint", "application/vnd.ms-powerpoint.slideshow.macroEnabled.main+xml", true),
     };
 
     /// <summary>Content types of macro parts, which only macro-enabled files may contain.</summary>
@@ -61,7 +62,7 @@ public sealed class OoxmlConverter : IConverter
            select new ConversionEdge(source.Key, target.Key),
     ];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("DOCM, DOTX, DOTM ↔ DOCX; XLSM, XLTX ↔ XLSX; PPTM, POTX, POTM, PPSX ↔ PPTX", EngineVersions.BuiltIn);
+    public EngineStatus GetStatus() => EngineStatus.Available("DOCM, DOTX, DOTM ↔ DOCX; XLSM, XLTX ↔ XLSX; PPTM, POTX, POTM, PPSX, PPSM ↔ PPTX", EngineVersions.BuiltIn);
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(() =>

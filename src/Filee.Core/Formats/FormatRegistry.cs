@@ -89,7 +89,8 @@ public static class FormatRegistry
         new("svgz", "SVGZ", FormatCategory.Vector, ["svgz"]),
         new("eps", "EPS", FormatCategory.Vector, ["eps", "epsf", "epsi"]),
         new("ps", "PS", FormatCategory.Vector, ["ps"]),
-        new("ai", "AI", FormatCategory.Vector, ["ai"], Writable: false),
+        // Illustrator templates (.ait, #1726) have the same PDF/PostScript structure as .ai.
+        new("ai", "AI", FormatCategory.Vector, ["ai", "ait"], Writable: false),
         new("emf", "EMF", FormatCategory.Vector, ["emf"]),
         new("wmf", "WMF", FormatCategory.Vector, ["wmf"]),
         new("cdr", "CDR", FormatCategory.Vector, ["cdr"], Writable: false),
@@ -167,6 +168,7 @@ public static class FormatRegistry
         new("potx", "POTX", FormatCategory.Presentation, ["potx"]),
         new("potm", "POTM", FormatCategory.Presentation, ["potm"]),
         new("ppsx", "PPSX", FormatCategory.Presentation, ["ppsx"]),
+        new("ppsm", "PPSM", FormatCategory.Presentation, ["ppsm"]),
         new("ppt", "PPT", FormatCategory.Presentation, ["ppt", "pps", "pot"]),
         new("odp", "ODP", FormatCategory.Presentation, ["odp"]),
         new("otp", "OTP", FormatCategory.Presentation, ["otp"]),
