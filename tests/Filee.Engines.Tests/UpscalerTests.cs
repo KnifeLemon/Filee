@@ -3,6 +3,7 @@ using Filee.Core.Presets;
 using Filee.Engines.Magick;
 using Filee.Engines.Upscale;
 using ImageMagick;
+using ImageMagick.Drawing;
 using Xunit;
 
 namespace Filee.Engines.Tests;
@@ -72,6 +73,44 @@ public class UpscalerTests
         Assert.Equal("jpg", UpscaleTool.TargetFor("jpg", BuiltInData.SameAsSource));
         Assert.Equal("webp", UpscaleTool.TargetFor("png", "webp"));
         Assert.Equal("jpg", UpscaleTool.TargetFor("png", "jpg"));
+        // #1956: JPEG XL pictures stay JPEG XL.
+        Assert.Equal("jxl", UpscaleTool.TargetFor("jxl", BuiltInData.SameAsSource));
+        Assert.Equal("jxl", UpscaleTool.TargetFor("png", "jxl"));
+    }
+
+    [Fact]
+    public void An_upscaled_picture_with_transparency_keeps_it_as_jpeg_xl()
+    {
+        // #1956: what the upscaler hands back is written like the other targets, alpha included.
+        var dir = Path.Combine(Path.GetTempPath(), $"test-upscale-jxl-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using var upscaled = new MagickImage(MagickColors.Transparent, 32, 32);
+            upscaled.Draw(new Drawables().FillColor(MagickColors.Red).Rectangle(8, 8, 23, 23));
+            var preset = BuiltInData.UpscalePresets().Single();
+            UpscalerEngine.FinishImage(upscaled, preset, "jxl", null, null);
+            var output = Path.Combine(dir, "out.jxl");
+
+            var written = ImageEncoder.Write([upscaled], "jxl", new SinglePath(output), preset.Image);
+
+            Assert.Equal(output, Assert.Single(written));
+            using var back = new MagickImage(output);
+            Assert.Equal(MagickFormat.Jxl, back.Format);
+            Assert.Equal(32u, back.Width);
+            Assert.True(back.HasAlpha);
+            Assert.True(back.GetPixels().GetPixel(0, 0).GetChannel(3) < 10); // a transparent corner
+            Assert.True(back.GetPixels().GetPixel(16, 16).GetChannel(3) > 245); // the opaque square
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private sealed class SinglePath(string path) : Filee.Core.Conversion.IOutputAllocator
+    {
+        public string? Allocate(string extension, string? suffix = null) => path;
     }
 
     [Fact]
@@ -81,7 +120,6 @@ public class UpscalerTests
         Assert.Equal("png", UpscaleTool.TargetFor("gif", BuiltInData.SameAsSource));
         Assert.Equal("png", UpscaleTool.TargetFor("psd", BuiltInData.SameAsSource));
         Assert.Equal("png", UpscaleTool.TargetFor("heic", BuiltInData.SameAsSource));
-        Assert.Equal("png", UpscaleTool.TargetFor("jxl", BuiltInData.SameAsSource));
         Assert.Equal("png", UpscaleTool.TargetFor("tga", BuiltInData.SameAsSource));
         Assert.Equal("png", UpscaleTool.TargetFor("jp2", BuiltInData.SameAsSource));
 
@@ -249,7 +287,7 @@ public class UpscalerTests
         Assert.Equal(1, converter.MaxParallelism);
         Assert.NotEmpty(converter.Edges);
 
-        // Edges exist for common readable formats to all 7 targets
+        // Edges exist for common readable formats to every target
         foreach (var target in UpscaleTool.Targets)
         {
             Assert.Contains(converter.Edges, e => e.From == "png" && e.To == target && e.Upscale);

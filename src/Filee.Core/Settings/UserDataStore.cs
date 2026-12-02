@@ -1254,9 +1254,11 @@ internal static class SettingsMigrations
         // v108: Word backup copies (.wbk, #1840) learn the documents donut; custom claims stay put.
         if (from < 108)
             changed |= LearnExtensions(profiles, out _, ["wbk"]);
-        // v109: Adobe Illustrator templates (.ait, #1726) learn the vector donut; custom claims stay put. (Schema 109
-        //       may be renumbered if another change takes it first.)
+        // v109: 3D Studio models (.3ds, #1895) learn the 3D donut; custom claims stay put.
         if (from < 109)
+            changed |= LearnExtensions(profiles, out _, ["3ds"]);
+        // v110: Adobe Illustrator templates (.ait, #1726) learn the vector donut; custom claims stay put.
+        if (from < 110)
             changed |= LearnExtensions(profiles, out _, ["ait"]);
         return changed;
     }
