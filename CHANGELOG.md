@@ -114,7 +114,13 @@ ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
+ko: 파일을 도넛 가운데로 끌어오면 가운데가 빨갛게 바뀌고 ✕가 나와서 놓으면 취소된다는 걸 알 수 있어요
+en: Dragging a file over the donut's centre turns it red with a ✕, so you can see that dropping there cancels
 -->
+
+- **The donut's centre shows "cancel"** (#1446). While a dragged file is over the centre, the centre now turns
+  red with a red ring, a ✕ appears above its text, and **Drop here to cancel** is bold. It fades in and out (it
+  switches at once with animations off). The ⊘ cursor stays as before.
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or

@@ -435,6 +435,38 @@ public class AccentContrastTests
         }
     }
 
+    /// <summary>
+    /// #1446: with a file over the donut's centre, "Drop here to cancel" and its ✕ are drawn in DangerBrush on the centre
+    /// tinted with it. Both stay readable in every built-in look.
+    /// </summary>
+    [AvaloniaFact]
+    public void The_donuts_cancel_centre_stays_readable()
+    {
+        var service = Theme();
+        try
+        {
+            var worst = double.MaxValue;
+            var worstName = "";
+            foreach (var (theme, variant) in EveryLook())
+            {
+                service.Apply(theme, "en");
+                var danger = ColorOf("DangerBrush", variant);
+                var surface = ColorOf("SurfaceBrush", variant);
+                static byte Over(byte under, byte over) => (byte)Math.Round(under + (over - under) * DonutMenu.CancelTint);
+                var tinted = Color.FromRgb(Over(surface.R, danger.R), Over(surface.G, danger.G), Over(surface.B, danger.B));
+                var ratio = MaterialYouPalette.ContrastRatio(danger, tinted);
+                if (ratio < worst)
+                    (worst, worstName) = (ratio, Name(theme, variant));
+            }
+            // Bold text and a 2 px mark: WCAG's 3:1 for large text and graphics.
+            Assert.True(worst >= 3, $"{worstName}: DangerBrush on the tinted centre has contrast {worst:F2}");
+        }
+        finally
+        {
+            service.Apply(new ThemeSettings(), "en");
+        }
+    }
+
     [AvaloniaFact]
     public void The_donuts_lit_slice_is_drawn_in_the_label_on_a_bright_accent()
     {
