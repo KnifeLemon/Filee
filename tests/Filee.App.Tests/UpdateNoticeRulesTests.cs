@@ -1,5 +1,6 @@
 // The update card has clear choices: Later (or the X) and Skip this version. An unexpected card made users think Filee
-// was a virus, so a card the user put off stays away, and one they skipped never comes back for that version.
+// was a virus, so a card the user put off stays away, and one they skipped never comes back for that version, whatever
+// its level.
 
 using Filee.App.Services;
 using Filee.Core.Settings;
@@ -58,7 +59,7 @@ public class UpdateNoticeRulesTests
         var settings = new AppSettings();
         UpdateNoticeRules.Shown(settings, "2.6.0");
         UpdateNoticeRules.Later(settings, "2.6.0", UpdateLevel.Recommended, Now);
-        UpdateNoticeRules.Skip(settings, "2.6.0", UpdateLevel.Recommended);
+        UpdateNoticeRules.Skip(settings, "2.6.0");
 
         Assert.Equal("2.6.0", settings.SkippedUpdateVersion);
         Assert.False(UpdateNoticeRules.IsDue(settings, "2.6.0", UpdateLevel.Recommended, Now.AddDays(4), null));
@@ -67,20 +68,15 @@ public class UpdateNoticeRulesTests
     }
 
     [Fact]
-    public void Required_has_no_skip_and_comes_back_at_the_next_start()
+    public void Required_comes_back_at_the_next_start_after_later()
     {
         var settings = new AppSettings();
-        Assert.False(UpdateNoticeRules.CanSkip(UpdateLevel.Required));
-        Assert.True(UpdateNoticeRules.CanSkip(UpdateLevel.Recommended));
-
         Assert.True(UpdateNoticeRules.IsDue(settings, "2.6.0", UpdateLevel.Required, Now, null));
         UpdateNoticeRules.Shown(settings, "2.6.0");
         UpdateNoticeRules.Later(settings, "2.6.0", UpdateLevel.Required, Now);
-        UpdateNoticeRules.Skip(settings, "2.6.0", UpdateLevel.Required); // no button, and ignored anyway
 
         Assert.Null(settings.SnoozedUpdateVersion);
-        Assert.Null(settings.SkippedUpdateVersion);
-        // Not again in this run (the check every 6 hours), but at the next start, Later or not.
+        // Not again in this run (the check every 6 hours), but at the next start.
         Assert.False(UpdateNoticeRules.IsDue(settings, "2.6.0", UpdateLevel.Required, Now.AddHours(6), "2.6.0"));
         Assert.True(UpdateNoticeRules.IsDue(settings, "2.6.0", UpdateLevel.Required, Now.AddHours(7), null));
         // A newer required version found in the same run shows at once.
@@ -88,12 +84,25 @@ public class UpdateNoticeRulesTests
     }
 
     [Fact]
-    public void A_skipped_version_that_turns_out_required_still_shows()
+    public void Required_can_be_skipped_like_the_others()
     {
-        // Skip is recorded while the update was only recommended; a required one never takes it.
+        var settings = new AppSettings();
+        UpdateNoticeRules.Shown(settings, "2.6.0");
+        UpdateNoticeRules.Skip(settings, "2.6.0");
+
+        Assert.Equal("2.6.0", settings.SkippedUpdateVersion);
+        Assert.False(UpdateNoticeRules.IsDue(settings, "2.6.0", UpdateLevel.Required, Now.AddHours(7), null));
+        Assert.False(UpdateNoticeRules.IsDue(settings, "2.6.0", UpdateLevel.Required, Now.AddDays(365), null));
+        Assert.True(UpdateNoticeRules.IsDue(settings, "2.6.1", UpdateLevel.Required, Now.AddHours(7), null));
+    }
+
+    [Fact]
+    public void A_skipped_version_stays_skipped_when_it_turns_out_required()
+    {
+        // Skip holds the version, whatever level its notes give it later.
         var settings = new AppSettings { SkippedUpdateVersion = "2.6.0" };
 
-        Assert.True(UpdateNoticeRules.IsDue(settings, "2.6.0", UpdateLevel.Required, Now, null));
+        Assert.False(UpdateNoticeRules.IsDue(settings, "2.6.0", UpdateLevel.Required, Now, null));
     }
 
     [Fact]
@@ -123,7 +132,7 @@ public class UpdateNoticeRulesTests
             var store = new UserDataStore(directory);
             store.Load();
             UpdateNoticeRules.Later(store.Settings, "2.6.0", UpdateLevel.Recommended, Now);
-            UpdateNoticeRules.Skip(store.Settings, "2.5.9", UpdateLevel.Recommended);
+            UpdateNoticeRules.Skip(store.Settings, "2.5.9");
             store.SaveSettings();
 
             var nextStart = new UserDataStore(directory);
