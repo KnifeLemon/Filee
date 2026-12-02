@@ -110,6 +110,8 @@ ko: 이미지 고화질 확대에서 타일 크기(자동 또는 32–512 px)를
 en: Upscale lets you pick a tile size (Automatic or 32–512 px) so large pictures fit on GPUs with less memory
 ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보기로 변환할 수 있어요
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
+ko: Filee가 읽지 못하는 그림(macOS·Linux의 EMF 등)이 든 Word 문서도 실패하지 않고, 그 그림 자리에 회색 상자를 두고 변환돼요
+en: A Word file with a picture Filee can't read (such as EMF on macOS or Linux) now converts, with a grey box in its place
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -133,6 +135,12 @@ en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, a
   ignored most of the page's stylesheet, printed text the page hides, and cut wide tables off at the page edge, so an
   e-invoice lost its amounts column. Such a page now goes through Filee's HTML reader to a DOCX, with tables fitted
   to the page, and LibreOffice makes the PDF from that. Merging several of them into one PDF gets the same pages.
+
+- **Word files with pictures Filee can't read** (#1923). On macOS and Linux, a Word document with an EMF or WMF
+  picture failed as a whole with "no decode delegate for this image format", because those systems have no decoder
+  for these formats. Converting to HWPX, PDF or DOCX now goes on without such a picture: a light grey box of the same
+  size takes its place, the rest of the document comes out as before, and the log names the picture. A damaged
+  picture is handled the same way. On Windows, EMF and WMF pictures still come through.
 
 - **Portable copies on Windows update themselves** (by @PramudithaN, #1605). **Update** in Settings → About now
   downloads the new portable zip, checks it against the signed checksum list like the Setup update, and replaces the
