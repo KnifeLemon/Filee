@@ -254,6 +254,18 @@ internal static class ImageEncoder
         return scale <= 1 ? 1 : Math.Max(1, Math.Min(scale, Math.Sqrt(MaxEnlargedPixels / (width * height))));
     }
 
+    /// <summary>The ImageMagick filter for <paramref name="filter"/>, or null for Auto (ImageMagick chooses).</summary>
+    public static FilterType? Filter(ResizeFilter filter) => filter switch
+    {
+        ResizeFilter.Lanczos => FilterType.Lanczos,
+        ResizeFilter.Mitchell => FilterType.Mitchell,
+        ResizeFilter.CatmullRom => FilterType.Catrom,
+        ResizeFilter.Bilinear => FilterType.Triangle,
+        ResizeFilter.Box => FilterType.Box,
+        ResizeFilter.Nearest => FilterType.Point,
+        _ => null,
+    };
+
     /// <summary>Turns and mirrors an image as <paramref name="options"/> say (part of <see cref="ApplyOptions"/>).</summary>
     public static void Turn(IMagickImage<byte> image, ImageOptions options)
     {
@@ -327,6 +339,11 @@ internal static class ImageEncoder
             exif.RemoveThumbnail();
             image.SetProfile(exif);
         }
+
+        // Set on the image, so every later resize uses it: the ones below, the format caps, icons and cursors, and the
+        // copies the file-size fit scales down. Auto leaves FilterType unset and ImageMagick picks (issue #1601).
+        if (Filter(options.ResizeFilter) is { } filter)
+            image.FilterType = filter;
 
         // A hand-edited presets.json or an imported bundle can carry sizes the editor would never write, and a
         // width of 0 or below would wrap to about 4 billion px in the (uint) casts below: such a size is skipped,
