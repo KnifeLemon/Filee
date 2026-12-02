@@ -438,6 +438,8 @@ public static class FormatRegistry
         new("ttml", "TTML", FormatCategory.Subtitle, ["ttml", "dfxp"]),
         new("sub", "MicroDVD", FormatCategory.Subtitle, ["sub"]),
         new("scc", "SCC", FormatCategory.Subtitle, ["scc"], Writable: false),
+        // Blu-ray picture subtitles (PGS, #1872): read by Filee, text recognized with Tesseract or Apple Vision.
+        new("sup", "Blu-ray subtitles (SUP)", FormatCategory.Subtitle, ["sup"], Writable: false),
 
         // 3D models
         new("glb", "GLB", FormatCategory.Model3D, ["glb"]),

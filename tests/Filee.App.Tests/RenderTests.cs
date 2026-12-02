@@ -1610,8 +1610,29 @@ public class RenderTests
         vm = new PresetEditorViewModel(preset, loc);
         vm.Target = vm.Targets.Single(t => t.Value == "png");
         Assert.False(vm.ShowOcr);
+        Assert.False(vm.ShowOcrLanguage);
+        Assert.False(vm.ShowOcrSection);
         Assert.True(vm.Apply());
         Assert.False(preset.Pdf.Ocr);
+
+        // Subtitle targets (#1872): show OCR language picker without the PDF OCR switch, and save the language.
+        var subPreset = new Filee.Core.Presets.Preset { Name = "SRT", TargetFormat = "srt" };
+        var subVm = new PresetEditorViewModel(subPreset, loc);
+        Assert.False(subVm.ShowOcr);
+        Assert.True(subVm.ShowSubtitleOcrLanguage);
+        Assert.True(subVm.ShowOcrLanguage);
+        Assert.True(subVm.ShowOcrSection);
+        subVm.OcrLanguage = subVm.OcrLanguageChoices.Single(l => l.Value == "jpn");
+        Assert.True(subVm.Apply());
+        Assert.False(subPreset.Pdf.Ocr);
+        Assert.Equal("jpn", subPreset.Pdf.OcrLanguage);
+
+        subVm = new PresetEditorViewModel(subPreset, loc);
+        subVm.Target = subVm.Targets.Single(t => t.Value == "ass");
+        Assert.False(subVm.ShowOcr);
+        Assert.True(subVm.ShowSubtitleOcrLanguage);
+        Assert.True(subVm.ShowOcrLanguage);
+        Assert.Equal("jpn", subVm.OcrLanguage.Value);
     }
 
     [AvaloniaTheory]

@@ -1263,6 +1263,9 @@ internal static class SettingsMigrations
         // v111: macro-enabled PowerPoint slide shows (.ppsm, #1950) learn the presentations donut; custom claims stay put.
         if (from < 111)
             changed |= LearnExtensions(profiles, out _, ["ppsm"]);
+        // v112: Blu-ray picture subtitles (.sup, #1872) learn the subtitles donut; custom claims stay put.
+        if (from < 112)
+            changed |= LearnExtensions(profiles, out _, ["sup"]);
         return changed;
     }
 
