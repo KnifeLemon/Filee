@@ -1578,7 +1578,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         media.AudioCodec = MediaCodecs.Effective(TargetId, _audioCodecValue);
         media.HardwareEncoding = HardwareEncoding;
         media.VideoBitrateKbps = ShowVideoBitrate && !VideoBitrateBlockedBySplit ? (int)Math.Clamp(Math.Round(VideoBitrateMbps * 1000), 0, 200_000) : 0;
-        media.ConstantBitrate = media.VideoBitrateKbps > 0 && ConstantBitrate;
+        media.ConstantBitrate = media.VideoBitrateKbps > 0 && CanConstantBitrate && ConstantBitrate;
         media.TurnUpright = ShowTurnUpright && TurnUpright;
         media.Caption = ShowCaption && Caption;
         media.SpokenLanguage = SpokenLanguage.Value;

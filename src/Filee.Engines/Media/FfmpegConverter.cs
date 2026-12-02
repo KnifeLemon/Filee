@@ -281,8 +281,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                     planned => RunPassesAsync(ffmpeg, planned, output, duration, encoding, cancellationToken), output, _logger, cancellationToken),
                 output, _logger, cancellationToken);
             if (limit > 0)
-                await FitAgainAsync(ffmpeg, step, input, output, media, info, encoders, cover, crop, limit, kbps, !withoutSubtitles, progress,
-                    cancellationToken);
+                // A set bitrate (#1616) is where the second try starts, and CBR stays CBR.
+                await FitAgainAsync(ffmpeg, step, input, output, media, info, encoders, cover, crop, limit, bitrate > 0 ? bitrate : kbps,
+                    bitrate > 0 && media.ConstantBitrate, !withoutSubtitles, progress, cancellationToken);
         }
         catch
         {
@@ -311,8 +312,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// when that still doesn't fit (or the length is unknown), rather than hand over a file too large.
     /// </summary>
     private static async Task FitAgainAsync(string ffmpeg, ConversionStep step, string input, string output, MediaOptions fitting,
-        MediaInfo info, IReadOnlySet<string>? encoders, CoverExtras? cover, string? crop, long limit, int kbps, bool subtitles,
-        IProgress<double>? progress, CancellationToken cancellationToken)
+        MediaInfo info, IReadOnlySet<string>? encoders, CoverExtras? cover, string? crop, long limit, int kbps, bool constant,
+        bool subtitles, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var size = new FileInfo(output).Length;
         if (size > limit && kbps > 0)
@@ -320,7 +321,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             kbps = (int)(kbps * (double)limit / size * 0.95);
             var again = progress is null ? null : new Progress<double>(p => progress.Report(0.9 + p * 0.1));
             var passes = MediaEncoding.AtBitrate(MediaEncoding.Plan(input, output, step.To, fitting, info, step.WorkDirectory, cover, encoders, null, 1, crop: crop,
-                subtitles: subtitles), kbps);
+                subtitles: subtitles), kbps, constant);
             await RunPassesAsync(ffmpeg, passes, output, info.Duration, again, cancellationToken);
             size = new FileInfo(output).Length;
         }

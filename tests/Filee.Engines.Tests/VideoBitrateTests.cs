@@ -25,7 +25,9 @@ public class VideoBitrateTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["-c:v", "libx264", "-b:v", "2000k", "-minrate", "2000k", "-maxrate", "2000k", "-bufsize", "2000k",
             "-x264-params", "nal-hrd=cbr", "out.mp4"], cbr[0].Arguments);
         Assert.Equal(["-c:v", "libx265", "-b:v", "2000k", "-minrate", "2000k", "-maxrate", "2000k", "-bufsize", "2000k",
-            "-x265-params", "log-level=error", "out.mp4"], cbr[1].Arguments);
+            "-x265-params", "log-level=error:strict-cbr=1", "out.mp4"], cbr[1].Arguments);
+        // An average leaves x265's own parameters alone.
+        Assert.Contains("log-level=error", MediaEncoding.AtBitrate(passes, 2000)[1].Arguments);
         // VP9 keeps the average shape the size limit uses.
         Assert.Equal(["-c:v", "libvpx-vp9", "-b:v", "2000k", "-maxrate", "3000k", "-bufsize", "4000k", "out.webm"], cbr[2].Arguments);
     }

@@ -809,6 +809,12 @@ internal static partial class MediaEncoding
                     result.AddRange(["-x264-params", "nal-hrd=cbr"]);
                 i++;
             }
+            // libx265 ignores -minrate: strict-cbr makes it hold the rate rather than only cap it.
+            else if (constant && encoder == "libx265" && args[i] == "-x265-params" && i + 1 < args.Count)
+            {
+                result.AddRange([args[i], args[i + 1] + ":strict-cbr=1"]);
+                i++;
+            }
             else if (args[i] == "-b:v" && i + 1 < args.Count && args[i + 1] == "0")
                 i++; // VP9 / libaom's "constant quality" switch
             else
