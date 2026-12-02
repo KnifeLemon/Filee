@@ -406,8 +406,7 @@ en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, a
 - **Edit Donut Size shows the donut the first time** (by @lightscape-jm, #1630). The donut on screen was placed for
   the wrong size the first time it opened, and on macOS its window stayed empty.
 
-- **FFmpeg 9.1 on Windows** (by @adnan-bhaldar): the FFmpeg engine Filee downloads on Windows is now version 9.1.
-  Linux stays on 9.0.2 until its 9.1 builds are out.
+- **FFmpeg 9.1** (by @adnan-bhaldar): the FFmpeg engine Filee downloads on Windows and Linux is now version 9.1.
 
 - **Linux:** [Flea](https://github.com/thisisgm/flea) counts as a file manager for gestures, and *Add "Convert with
   Filee" to the file manager* puts a Filee script in Flea's scripts (by @manish0467). On GNOME, a copy installed with
