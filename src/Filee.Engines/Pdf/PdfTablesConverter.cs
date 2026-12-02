@@ -4,7 +4,7 @@
 // - A table that goes on at the top of the next page with the same columns joins the one before it on one sheet; a
 //   header row repeated on the new page is left out.
 // - Numbers and dates become real values (TableSheets, shared with DOCX / HTML → XLSX).
-// - Merged cells follow the preset (DocumentOptions.MergedCells, Smart by default): the header's, the across-columns
+// - Merged cells follow the preset (DocumentOptions.MergedCells, Smart in a new preset): the header's, the across-columns
 //   ones and numbers stay merged, the header rows are frozen, and text spanning the body's rows is filled into each.
 // - A PDF without such a table (or a scan, which has no text) fails with a message instead of an empty workbook.
 //   Tables aligned by white space only aren't found, as in PDF → DOCX.

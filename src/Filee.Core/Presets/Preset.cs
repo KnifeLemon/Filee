@@ -1451,7 +1451,7 @@ public sealed class PdfOptions
 }
 
 /// <summary>Options for office and HWP documents.</summary>
-public sealed class DocumentOptions
+public sealed class DocumentOptions : IJsonOnDeserializing
 {
     /// <summary>Export PDF/A (archival) when producing PDF from documents.</summary>
     public bool PdfA { get; set; }
@@ -1463,11 +1463,20 @@ public sealed class DocumentOptions
 
     /// <summary>
     /// Spreadsheets made from the tables of a PDF, a Word document or a web page: which of the table's merged cells
-    /// stay merged (<see cref="MergedCells.Smart"/> by default). Read leniently: a value this version doesn't know
-    /// (from a newer Filee or a shared preset) reads as the default instead of failing the whole preset file.
+    /// stay merged. A new preset (the editor's, a built-in one, the command line's --to) starts as
+    /// <see cref="MergedCells.Smart"/>; a saved preset without the field, made before it existed, reads as
+    /// <see cref="MergedCells.Keep"/>, so it converts as it always did (<see cref="IJsonOnDeserializing.OnDeserializing"/>). Read leniently:
+    /// a value this version doesn't know (from a newer Filee or a shared preset) reads as Smart instead of failing the
+    /// whole preset file.
     /// </summary>
     [JsonConverter(typeof(LenientEnumJsonConverter<MergedCells>))]
     public MergedCells MergedCells { get; set; } = MergedCells.Smart;
+
+    /// <summary>
+    /// Before a saved preset's fields are read: a field the file doesn't have keeps this value, so a preset saved
+    /// before <see cref="MergedCells"/> existed keeps its tables' merged cells as they were. No migration rewrites it.
+    /// </summary>
+    void IJsonOnDeserializing.OnDeserializing() => MergedCells = MergedCells.Keep;
 
     public DocumentOptions Clone() => (DocumentOptions)MemberwiseClone();
 }
@@ -1479,11 +1488,13 @@ public enum MergedCells
     /// Merged where it helps reading, filled where it would get in the way of working: header rows, cells that span
     /// columns and numbers stay merged; text spanning rows below the header (a category beside its items) is unmerged
     /// and written into every row, so each row reads whole for filters and pivot tables. A column's total doesn't
-    /// change. The first value, so a preset without it, or with a value this version doesn't know, reads as Smart.
+    /// change. A new preset's choice, and the first value, so a value this version doesn't know reads as Smart.
     /// </summary>
     Smart,
 
-    /// <summary>Every merged cell stays merged, as the document draws it.</summary>
+    /// <summary>
+    /// Every merged cell stays merged, as the document draws it: what a preset saved before the choice existed does.
+    /// </summary>
     Keep,
 
     /// <summary>

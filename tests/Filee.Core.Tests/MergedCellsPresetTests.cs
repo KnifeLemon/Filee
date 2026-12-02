@@ -1,5 +1,6 @@
-// Merged cells in spreadsheets made from tables (#1846): the preset's default and how a presets file with a value this
-// version doesn't know reads.
+// Merged cells in spreadsheets made from tables (#1846): a new preset starts as Smart, a preset saved before the choice
+// existed reads as Keep (it converts as it always did), and how a presets file with a value this version doesn't know
+// reads.
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -36,15 +37,35 @@ public class MergedCellsPresetTests
     }
 
     [Fact]
-    public void A_preset_saved_before_the_option_reads_as_smart()
+    public void A_preset_saved_before_the_option_reads_as_keep()
     {
-        var json = JsonSerializer.Serialize([new Preset { Name = "Old", TargetFormat = "xlsx", Document = { MergedCells = MergedCells.Keep } }],
+        var json = JsonSerializer.Serialize([new Preset { Name = "Old", TargetFormat = "xlsx", Document = { MergedCells = MergedCells.Fill } }],
             FileeJsonContext.Default.ListPreset);
         var node = JsonNode.Parse(json)!;
         Assert.True(node[0]!["document"]!.AsObject().Remove("mergedCells"));
         var old = node.ToJsonString();
         Assert.DoesNotContain("mergedCells", old);
 
-        Assert.Equal(MergedCells.Smart, Assert.Single(JsonSerializer.Deserialize(old, FileeJsonContext.Default.ListPreset)!).Document.MergedCells);
+        Assert.Equal(MergedCells.Keep, Assert.Single(JsonSerializer.Deserialize(old, FileeJsonContext.Default.ListPreset)!).Document.MergedCells);
+    }
+
+    [Theory]
+    [InlineData(MergedCells.Smart)]
+    [InlineData(MergedCells.Keep)]
+    [InlineData(MergedCells.Fill)]
+    public void A_saved_choice_reads_back_as_it_was(MergedCells choice)
+    {
+        var json = JsonSerializer.Serialize([new Preset { Name = "Saved", TargetFormat = "xlsx", Document = { MergedCells = choice } }],
+            FileeJsonContext.Default.ListPreset);
+
+        Assert.Equal(choice, Assert.Single(JsonSerializer.Deserialize(json, FileeJsonContext.Default.ListPreset)!).Document.MergedCells);
+    }
+
+    [Fact]
+    public void Built_in_table_presets_start_as_smart()
+    {
+        var tables = BuiltInData.CreatePresets().Where(p => p.TargetFormat is "xlsx" or "ods" or "csv").ToList();
+        Assert.NotEmpty(tables);
+        Assert.All(tables, p => Assert.Equal(MergedCells.Smart, p.Document.MergedCells));
     }
 }
