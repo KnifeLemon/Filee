@@ -1465,8 +1465,8 @@ public sealed class DocumentOptions : IJsonOnDeserializing
     /// Spreadsheets made from the tables of a PDF, a Word document or a web page: which of the table's merged cells
     /// stay merged. A new preset (the editor's, a built-in one, the command line's --to) starts as
     /// <see cref="MergedCells.Smart"/>; a saved preset without the field, made before it existed, reads as
-    /// <see cref="MergedCells.Keep"/>, so it converts as it always did (<see cref="IJsonOnDeserializing.OnDeserializing"/>). Read leniently:
-    /// a value this version doesn't know (from a newer Filee or a shared preset) reads as Smart instead of failing the
+    /// <see cref="MergedCells.Keep"/>, so it converts as it always did (see OnDeserializing below). Read leniently: a
+    /// value this version doesn't know (from a newer Filee or a shared preset) reads as Smart instead of failing the
     /// whole preset file.
     /// </summary>
     [JsonConverter(typeof(LenientEnumJsonConverter<MergedCells>))]
