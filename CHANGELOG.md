@@ -110,6 +110,8 @@ ko: 이미지 고화질 확대에서 타일 크기(자동 또는 32–512 px)를
 en: Upscale lets you pick a tile size (Automatic or 32–512 px) so large pictures fit on GPUs with less memory
 ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보기로 변환할 수 있어요
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
+ko: Windows에서 ImageMagick이 읽지 못하던 큰 TIFF(지도 등)도 Windows 코덱으로 읽어서 PDF나 JPG로 바꿀 수 있어요
+en: On Windows, large TIFFs (such as maps) that ImageMagick couldn't read convert to PDF and JPG through Windows' own codec
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -187,6 +189,13 @@ en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, a
   groups (for hard-edge normals), diffuse colours, transparency and diffuse texture files next to the model, turning
   Z-up scenes upright; keyframer animations, cameras and lights are skipped, and non-3DS files (such as Nintendo 3DS
   ROMs) or damaged chunks are refused. Filee reads `.3ds` only and does not write it.
+
+- **Large TIFFs that ImageMagick can't read convert on Windows** (by @wskakuj, #1598). Some TIFFs, such as
+  high-resolution forestry maps, have strips that ImageMagick's TIFF reader rejects ("Read error on strip",
+  `TIFFFillStrip`), so they failed to convert to PDF or JPG. On Windows, Filee now reads such a TIFF with Windows' own
+  codec instead: every page, in order, with its resolution, as 8-bit RGB. TIFFs that read normally take the usual path,
+  and a TIFF whose pages together hold more than 268 million pixels (256 × 1024 × 1024) is refused before anything is
+  decoded. Linux and macOS are unchanged.
 
 - **HEIC photos make small PDFs** (#1873). Converting HEIC (or HEIF) photos to PDF, or putting them into one with
   **Merge PDF**, stored each photo losslessly, so a 1.7 MB phone photo made a PDF of about 13 MB that looked no

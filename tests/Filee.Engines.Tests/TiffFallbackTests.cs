@@ -1,4 +1,5 @@
-// TIFF strip decoding failures can use the Windows Imaging Component without changing normal TIFF conversions.
+// TIFF strip decoding failures can use the Windows Imaging Component without changing normal TIFF conversions, and the
+// fallback refuses a TIFF whose pages together are over the pixel budget before it decodes any.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -65,5 +66,90 @@ public sealed class TiffFallbackTests(EngineFixture fx) : IClassFixture<EngineFi
             using var image = new MagickImage(output);
             Assert.Equal((120u, 80u), (image.Width, image.Height));
         }
+    }
+
+    [Fact]
+    public void The_pages_count_together_against_the_pixel_budget()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows TIFF codec is required.");
+            return;
+        }
+
+        Assert.Equal(256L * 1024 * 1024, WicImageReader.MaxPixels);
+        Assert.True(WicImageReader.FitsBudget([(16384u, 16384u)])); // exactly the budget
+        Assert.False(WicImageReader.FitsBudget([(16384u, 16384u), (1u, 1u)]));
+        Assert.True(WicImageReader.FitsBudget(Enumerable.Repeat((4096u, 4096u), 16)));
+        Assert.False(WicImageReader.FitsBudget(Enumerable.Repeat((4096u, 4096u), 17)));
+        Assert.False(WicImageReader.FitsBudget([(uint.MaxValue, uint.MaxValue), (uint.MaxValue, uint.MaxValue)]));
+    }
+
+    [Fact]
+    public void A_tiff_over_the_budget_is_refused_before_a_page_is_decoded()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows TIFF codec is required.");
+            return;
+        }
+
+        // One bilevel page one row over the budget, PackBits-compressed to about 512 KB: decoded, it would take 1 GB.
+        var path = Path.Combine(fx.NewFolder(), "huge.tif");
+        File.WriteAllBytes(path, BilevelTiff(16384, 16385));
+
+        var refused = Assert.Throws<InvalidDataException>(() => WicImageReader.ReadTiff(path));
+        Assert.Contains("too large", refused.Message);
+    }
+
+    /// <summary>A black bilevel TIFF, each row 128-byte PackBits runs, in one strip.</summary>
+    private static byte[] BilevelTiff(int width, int height)
+    {
+        Assert.Equal(0, width % 1024); // whole runs of 128 bytes
+        var runs = width / 8 / 128;
+        var entries = new (ushort Tag, ushort Type, uint Value)[]
+        {
+            (256, 4, (uint)width), // ImageWidth
+            (257, 4, (uint)height), // ImageLength
+            (258, 3, 1), // BitsPerSample
+            (259, 3, 32773), // Compression: PackBits
+            (262, 3, 1), // PhotometricInterpretation: BlackIsZero
+            (273, 4, 0), // StripOffsets, set below
+            (277, 3, 1), // SamplesPerPixel
+            (278, 4, (uint)height), // RowsPerStrip
+            (279, 4, (uint)(height * runs * 2)), // StripByteCounts
+        };
+        var dataOffset = 8 + 2 + entries.Length * 12 + 4;
+        entries[5].Value = (uint)dataOffset;
+
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream))
+        {
+            writer.Write("II"u8);
+            writer.Write((ushort)42);
+            writer.Write(8u);
+            writer.Write((ushort)entries.Length);
+            foreach (var (tag, type, value) in entries)
+            {
+                writer.Write(tag);
+                writer.Write(type);
+                writer.Write(1u);
+                if (type == 3)
+                {
+                    writer.Write((ushort)value);
+                    writer.Write((ushort)0);
+                }
+                else
+                    writer.Write(value);
+            }
+            writer.Write(0u); // no next page
+            for (var row = 0; row < height; row++)
+                for (var run = 0; run < runs; run++)
+                {
+                    writer.Write(unchecked((byte)-127)); // the next byte 128 times
+                    writer.Write((byte)0);
+                }
+        }
+        return stream.ToArray();
     }
 }

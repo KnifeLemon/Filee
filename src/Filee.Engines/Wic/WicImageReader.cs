@@ -1,6 +1,7 @@
 // Reads JPEG XR (.jxr, .wdp, .hdp) with Windows' own codec through WIC. ImageMagick has no JPEG XR coder on any
-// platform, so this is the only reader. Also a fallback for TIFF strip decoding failures. The picture becomes an ordinary 8-bit sRGB MagickImage; resizing, rotating
-// and encoding are then ImageMagick's, as for every other image.
+// platform, so this is the only reader. Also the fallback for a TIFF whose strips libtiff rejects (ReadTiff): every
+// page, within a pixel budget for all pages together. The picture becomes an ordinary 8-bit sRGB MagickImage; resizing,
+// rotating and encoding are then ImageMagick's, as for every other image.
 //
 // Pixel formats with integer channels (8 or 16 bits, grey, RGB, CMYK) are converted by WIC to 8-bit BGRA. Fixed-point
 // and float ones are linear scRGB with values above 1.0 (HDR screenshots are 64-bit half floats): WIC's converter would
@@ -45,7 +46,17 @@ internal static class WicImageReader
         }
     }
 
-    /// <summary>Decodes every TIFF page with the Windows codec, preserving order and resolution.</summary>
+    /// <summary>
+    /// The most pixels <see cref="ReadTiff"/> decodes, every page counted, as for PDN, XCF and FITS: 1 GB of BGRA.
+    /// </summary>
+    internal const long MaxPixels = Filee.Engines.Magick.PaintNet.MaxPixels;
+
+    /// <summary>
+    /// Decodes every TIFF page with the Windows codec, preserving order and resolution. A TIFF is an untrusted file and
+    /// this path skips ImageMagick's limits, so the pages' sizes are read from their headers first and a TIFF over
+    /// <see cref="MaxPixels"/> in all is refused before any page is decoded.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The TIFF holds no page, or its pages are too large together.</exception>
     public static MagickImageCollection ReadTiff(string path, CancellationToken cancellationToken = default)
     {
         IWICImagingFactory? factory = null;
@@ -58,6 +69,8 @@ internal static class WicImageReader
             var count = decoder.GetFrameCount();
             if (count == 0)
                 throw new InvalidDataException("The TIFF holds no picture.");
+            if (!FitsBudget(PageSizes(decoder, count, cancellationToken)))
+                throw new InvalidDataException("This TIFF is too large to convert.");
             for (uint index = 0; index < count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -75,6 +88,44 @@ internal static class WicImageReader
         {
             Release(decoder);
             Release(factory);
+        }
+    }
+
+    /// <summary>
+    /// True when <paramref name="pages"/> (width × height each) hold no more than <see cref="MaxPixels"/> together.
+    /// Stops at the first page over it, so a file that claims thousands of pages isn't read to the end.
+    /// </summary>
+    internal static bool FitsBudget(IEnumerable<(uint Width, uint Height)> pages)
+    {
+        ulong pixels = 0;
+        foreach (var (width, height) in pages)
+        {
+            // At most (2^32 - 1)^2 + MaxPixels: no overflow in a ulong.
+            pixels += (ulong)width * height;
+            if (pixels > (ulong)MaxPixels)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>The size of each page, from its header only: nothing is decoded.</summary>
+    private static IEnumerable<(uint Width, uint Height)> PageSizes(IWICBitmapDecoder decoder, uint count,
+        CancellationToken cancellationToken)
+    {
+        for (uint index = 0; index < count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var frame = decoder.GetFrame(index);
+            uint width, height;
+            try
+            {
+                frame.GetSize(out width, out height);
+            }
+            finally
+            {
+                Release(frame);
+            }
+            yield return (width, height);
         }
     }
 
