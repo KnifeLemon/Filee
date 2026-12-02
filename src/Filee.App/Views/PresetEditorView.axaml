@@ -161,6 +161,12 @@
           <StackPanel>
             <TextBlock Classes="label" Text="{DynamicResource presets.resize}" />
             <ComboBox ItemsSource="{Binding ResizeModes}" SelectedItem="{Binding Resize}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.resize}" />
+            <!-- #1601: the resampling filter; Automatic lets ImageMagick choose, as before. -->
+            <StackPanel IsVisible="{Binding ShowResizeFilter}">
+              <TextBlock Classes="label" Margin="0,8,0,0" Text="{DynamicResource presets.resize_filter}" />
+              <ComboBox ItemsSource="{Binding ResizeFilters}" SelectedItem="{Binding ResizeFilter}" HorizontalAlignment="Stretch"
+                        ToolTip.Tip="{DynamicResource presets.resize_filter_hint}" AutomationProperties.Name="{DynamicResource presets.resize_filter}" />
+            </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="2" IsVisible="{Binding ShowPercent}">
             <TextBlock Classes="label" Text="{DynamicResource presets.percent}" />
@@ -262,6 +268,13 @@
         </Grid>
         <CheckBox Content="{DynamicResource presets.fits_debayer}" IsChecked="{Binding FitsDebayer}" IsVisible="{Binding ShowFitsDebayer}"
                   ToolTip.Tip="{DynamicResource presets.fits_debayer_hint}" />
+        <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowRasterColours}">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource presets.raster_colours}" />
+            <ComboBox ItemsSource="{Binding RasterColourModes}" SelectedItem="{Binding RasterColours}" HorizontalAlignment="Stretch"
+                      ToolTip.Tip="{DynamicResource presets.raster_colours_hint}" AutomationProperties.Name="{DynamicResource presets.raster_colours}" />
+          </StackPanel>
+        </Grid>
         <StackPanel Spacing="6" IsVisible="{Binding ShowSaveEveryFrame}">
           <CheckBox Content="{DynamicResource presets.save_every_frame}" IsChecked="{Binding SaveEveryFrame}"
                     ToolTip.Tip="{DynamicResource presets.save_every_frame_hint}" />
@@ -333,6 +346,13 @@
             <Slider Minimum="2" Maximum="4" Value="{Binding UpscaleScale}" TickFrequency="1" IsSnapToTickEnabled="True" />
           </StackPanel>
         </Grid>
+        <StackPanel Spacing="4">
+          <TextBlock Classes="label" Text="{DynamicResource upscale.tile_size}" />
+          <ComboBox x:Name="UpscaleTileSizeBox" ItemsSource="{Binding UpscaleTileSizes}" SelectedItem="{Binding UpscaleTileSize}"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{DynamicResource upscale.tile_size}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource upscale.tile_hint}" />
+        </StackPanel>
         <Border Background="{DynamicResource CardBackground}" CornerRadius="6" Padding="10,8"
                 IsVisible="{Binding SelectedUpscaleModel, Converter={x:Static ObjectConverters.IsNotNull}}">
           <StackPanel Spacing="4">
@@ -450,6 +470,10 @@
           <CheckBox Content="{DynamicResource presets.hardware_encoding}" IsChecked="{Binding HardwareEncoding}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.hardware_encoding_hint}" />
         </StackPanel>
+        <StackPanel Spacing="2" IsVisible="{Binding ShowTurnUpright}">
+          <CheckBox Content="{DynamicResource presets.turn_upright}" IsChecked="{Binding TurnUpright}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.turn_upright_hint}" />
+        </StackPanel>
         <StackPanel Spacing="2" IsVisible="{Binding ShowCaption}">
           <CheckBox Content="{DynamicResource presets.caption_video}" IsChecked="{Binding Caption}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.caption_video_hint}" />
@@ -476,10 +500,21 @@
         <ComboBox ItemsSource="{Binding IsoFileSystems}" SelectedItem="{Binding IsoFileSystem}"
                   HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.iso_filesystem}" />
         <TextBlock Classes="label" Text="{DynamicResource presets.iso_label}" />
-        <TextBox x:Name="IsoVolumeLabelBox" Text="{Binding IsoVolumeLabel}" AutomationProperties.Name="{DynamicResource presets.iso_label}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.iso_label_hint}" />
-        <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{Binding IsoLabelError}"
-                   IsVisible="{Binding IsoLabelError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <TextBox x:Name="IsoVolumeLabelBox" Height="38" Text="{Binding IsoVolumeLabel}" AutomationProperties.Name="{DynamicResource presets.iso_label}" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IsoLabelHint}" />
+          <TextBlock Grid.Column="1" Width="72" TextAlignment="Right" Classes="caption" Classes.danger="{Binding IsoLabelError, Converter={x:Static ObjectConverters.IsNotNull}}" Text="{Binding IsoLabelCounter}" />
+        </Grid>
+        <Grid x:Name="IsoLabelValidation">
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IsoLabelLengthError}" Opacity="0"
+                     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IsoLabelCharactersError}" Opacity="0"
+                     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+          <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{Binding IsoLabelError}"
+                     IsVisible="{Binding IsoLabelError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </Grid>
+        <CheckBox x:Name="AskIsoVolumeLabel" Content="{DynamicResource presets.ask_pages}" IsChecked="{Binding AskIsoVolumeLabel}"
+                  ToolTip.Tip="{DynamicResource presets.ask_iso_label_hint}" />
       </StackPanel>
     </Border>
 
@@ -596,6 +631,12 @@
         </StackPanel>
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_tables_note}" IsVisible="{Binding ShowPdfTablesNote}" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.document_tables_note}" IsVisible="{Binding ShowPdfTablesNote}" />
+        <!-- Tables → spreadsheet: which merged cells stay merged (DocumentOptions.MergedCells) -->
+        <StackPanel Spacing="4" IsVisible="{Binding ShowMergedCells}">
+          <TextBlock Classes="label" Text="{DynamicResource presets.merged_cells}" />
+          <ComboBox ItemsSource="{Binding MergedCellsChoices}" SelectedItem="{Binding MergedCells}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.merged_cells}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.merged_cells_hint}" />
+        </StackPanel>
         <!-- "Pages per sheet" (#737): several pages on each sheet -->
         <StackPanel Spacing="10" IsVisible="{Binding ShowSheets}">
           <Grid ColumnDefinitions="*,12,*">

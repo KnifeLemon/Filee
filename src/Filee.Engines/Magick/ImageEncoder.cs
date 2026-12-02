@@ -11,20 +11,22 @@ namespace Filee.Engines.Magick;
 internal static class ImageEncoder
 {
     /// <summary>
-    /// Image formats ImageMagick can read (see <see cref="ImageReader"/> for RAW, layered and metafile sources). Camera
-    /// RAW is decoded by LibRaw; HEIC, DICOM, Photo CD, OpenEXR, Radiance HDR and FITS are read only. EMF/WMF are
-    /// Windows metafiles, which ImageMagick renders through GDI+ on Windows only (<see cref="Metafiles"/>). APNG is
-    /// read and written by Filee's own <see cref="Apng"/> (its frames decoded and encoded by ImageMagick); FITS is read
-    /// by Filee's own <see cref="Fits"/> and written to TIFF by <see cref="FitsRendering"/>. ANI (an animated cursor) is
-    /// read by Filee's own <see cref="Ani"/>, its frames decoded by ImageMagick. GIMP's XCF is read and written by Filee's
-    /// own <see cref="Xcf"/> and <see cref="XcfWriter"/>.
+    /// Image formats ImageMagick can read (see <see cref="ImageReader"/> for RAW, layered and metafile sources).
+    /// Camera RAW is decoded by LibRaw; HEIC, DICOM, Photo CD, OpenEXR, Radiance HDR, FITS and SRTM HGT are read only.
+    /// EMF/WMF are Windows metafiles, which ImageMagick renders through GDI+ on Windows only
+    /// (<see cref="Metafiles"/>). APNG is read and written by Filee's own <see cref="Apng"/> (its frames decoded and
+    /// encoded by ImageMagick); FITS is read by Filee's own <see cref="Fits"/> and written to TIFF by
+    /// <see cref="FitsRendering"/>; SRTM HGT is read by Filee's own <see cref="Hgt"/> (signed 16-bit GeoTIFF via
+    /// <see cref="TiffWriter"/>, stretched grayscale for other targets).
+    /// ANI (an animated cursor) is read by Filee's own <see cref="Ani"/>, its frames decoded by ImageMagick. GIMP's XCF
+    /// is read and written by Filee's own <see cref="Xcf"/> and <see cref="XcfWriter"/>.
     /// </summary>
     public static readonly string[] Readable =
     [
         "png", "jpg", "webp", "tiff", "bmp", "gif", "ico", "avif", "heic",
         "jxl", "jp2", "psd", "psb", "tga", "ppm", "xcf", "raw",
         "apng", "mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff",
-        "dcm", "pcd", "exr", "hdr", "fits", "ani",
+        "dcm", "pcd", "exr", "hdr", "fits", "hgt", "ani",
     ];
 
     /// <summary>Vector metafiles ImageMagick rasterizes (Windows only: it uses GDI+).</summary>
@@ -59,13 +61,13 @@ internal static class ImageEncoder
     /// The edge an image engine offers from a picture in <paramref name="source"/> to <paramref name="target"/>. GIF
     /// holds 256 colours, so a still picture costs more there: it reaches video through a full-colour PNG instead
     /// (FFmpeg), while animations and multi-page files still go through GIF and keep their frames. Still picture → APNG
-    /// costs as much, so photos never reach video as a one-frame animation. FITS → TIFF is the data for further
-    /// processing (linear by default, 16 or 32 bits): it costs a little more, so FITS reaches other formats through a
+    /// costs as much, so photos never reach video as a one-frame animation. FITS → TIFF and HGT → TIFF keep raw
+    /// scientific/elevation data for further processing: they cost a little more, so other formats are reached through a
     /// stretched PNG or JPG instead.
     /// </summary>
     public static ConversionEdge Edge(string source, string target) =>
         new(source, target, target is "gif" or "apng" && !MultiFrame.Contains(source) && !Animated.Contains(source) ? 12
-            : source == "fits" && target == "tiff" ? 11 : 10);
+            : source is "fits" or "hgt" && target == "tiff" ? 11 : 10);
 
     /// <summary>True when frames of <paramref name="sourceFormat"/> are written as one animation in <paramref name="targetFormat"/>.</summary>
     public static bool KeepsAnimation(string sourceFormat, string targetFormat) =>
@@ -96,10 +98,10 @@ internal static class ImageEncoder
 
     /// <summary>
     /// Packages of a picture and more, of which the picture is read (<see cref="ImageReader"/>): an iPhone LIVP, a Krita
-    /// KRA, a Paint.NET PDN (<see cref="PaintNet"/>), a Valve texture (VTF, <see cref="Vtf"/>), the icon of a Windows
-    /// program or library (<see cref="ProgramIcon"/>).
+    /// KRA, a Paint.NET PDN (<see cref="PaintNet"/>), a Valve texture (VTF, <see cref="Vtf"/>), a Blizzard texture
+    /// (BLP, <see cref="Blp"/>), the icon of a Windows program or library (<see cref="ProgramIcon"/>).
     /// </summary>
-    public static readonly string[] Packages = ["livp", "kra", "pdn", "vtf", FormatRegistry.Program];
+    public static readonly string[] Packages = ["livp", "kra", "pdn", "vtf", "blp", FormatRegistry.Program];
 
     /// <summary>
     /// Every format ImageMagick reads as input: the raster formats, the picture of <see cref="Packages"/> and, on
@@ -252,6 +254,18 @@ internal static class ImageEncoder
         return scale <= 1 ? 1 : Math.Max(1, Math.Min(scale, Math.Sqrt(MaxEnlargedPixels / (width * height))));
     }
 
+    /// <summary>The ImageMagick filter for <paramref name="filter"/>, or null for Auto (ImageMagick chooses).</summary>
+    public static FilterType? Filter(ResizeFilter filter) => filter switch
+    {
+        ResizeFilter.Lanczos => FilterType.Lanczos,
+        ResizeFilter.Mitchell => FilterType.Mitchell,
+        ResizeFilter.CatmullRom => FilterType.Catrom,
+        ResizeFilter.Bilinear => FilterType.Triangle,
+        ResizeFilter.Box => FilterType.Box,
+        ResizeFilter.Nearest => FilterType.Point,
+        _ => null,
+    };
+
     /// <summary>Turns and mirrors an image as <paramref name="options"/> say (part of <see cref="ApplyOptions"/>).</summary>
     public static void Turn(IMagickImage<byte> image, ImageOptions options)
     {
@@ -331,6 +345,11 @@ internal static class ImageEncoder
             exif.RemoveThumbnail();
             image.SetProfile(exif);
         }
+
+        // Set on the image, so every later resize uses it: the ones below, the format caps, icons and cursors, and the
+        // copies the file-size fit scales down. Auto leaves FilterType unset and ImageMagick picks (issue #1601).
+        if (Filter(options.ResizeFilter) is { } filter)
+            image.FilterType = filter;
 
         // A hand-edited presets.json or an imported bundle can carry sizes the editor would never write, and a
         // width of 0 or below would wrap to about 4 billion px in the (uint) casts below: such a size is skipped,
@@ -712,6 +731,9 @@ internal static class ImageEncoder
         if (options.Resize != ResizeMode.None && side < 256)
             sizes = [(int)side, .. sizes.Where(s => s < side)];
         image.Settings.SetDefine(MagickFormat.Icon, "auto-resize", string.Join(',', sizes));
+        // ImageMagick stores only sizes over 256 px as PNG, so the 256 px size was a bitmap of up to 264 KB (#1783). Windows has
+        // stored that size as PNG since Vista; the smaller ones stay bitmaps, which every icon reader opens.
+        image.Settings.SetDefine(MagickFormat.Icon, "png-compression-size", "256");
     }
 
     private static MagickColor ParseColor(string hex)

@@ -14,6 +14,7 @@ using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
+using Filee.Engines.Media;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -229,6 +230,27 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         return dialog.Result;
     }
 
+    internal AskIsoLabelWindow? AskIsoLabel { get; private set; }
+
+    public async Task<string?> AskIsoLabelAsync(string path, Preset preset, int index = 0, int total = 1)
+    {
+        AskIsoLabel?.Close();
+        var dialog = new AskIsoLabelWindow { DataContext = new AskIsoLabelViewModel(path, preset, loc, index, total) };
+        dialog.StartIso.Content = loc.DisplayName(preset);
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (AskIsoLabel == dialog) AskIsoLabel = null;
+            closed.TrySetResult();
+        };
+        AskIsoLabel = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return dialog.Result;
+    }
+
     private AskPagesWindow? _askPages;
 
     internal AskPagesWindow? AskPages => _askPages;
@@ -253,6 +275,36 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             closed.TrySetResult();
         };
         _askPages = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return dialog.Result;
+    }
+
+    private AskDvdWindow? _askDvd;
+
+    internal AskDvdWindow? AskDvd => _askDvd;
+
+    /// <summary>
+    /// "Choose the DVD title" for one DVD-Video disc image dropped on <paramref name="preset"/>, with its
+    /// <paramref name="titles"/> (DvdVideoIso.TitlesOf): the title and the audio and subtitle tracks to keep.
+    /// <paramref name="index"/> of <paramref name="total"/> discs dropped together. Null when cancelled.
+    /// </summary>
+    internal async Task<DvdChoice?> AskDvdAsync(string path, IReadOnlyList<DvdVideoIso.Title> titles, Preset preset, int index = 0, int total = 1)
+    {
+        _askDvd?.Close();
+        using var vm = new AskDvdViewModel(path, titles, (title, token) => DvdVideoIso.TracksAsync(path, title, token), loc,
+            preset.TargetFormat, index, total);
+        var dialog = new AskDvdWindow { DataContext = vm };
+        dialog.StartDvd.Content = loc.DisplayName(preset);
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (_askDvd == dialog) _askDvd = null;
+            closed.TrySetResult();
+        };
+        _askDvd = dialog;
         dialog.Show();
         dialog.Activate();
         await closed.Task;
@@ -930,6 +982,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         placement.ApplyTo(main);
         if (page is null && placement.Page.Length > 0)
             model.Navigate(placement.Page);
+        main.Activated += (_, _) => MainActivated?.Invoke(this, EventArgs.Empty);
         main.Closing += (_, _) =>
         {
             // While it is still on screen: the release closes it hidden, when its position may no longer be known.
@@ -958,6 +1011,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>Raised whenever <see cref="ShowMain"/> showed the main window (the user opened Filee).</summary>
     public event EventHandler? MainShown;
+
+    /// <summary>Raised whenever the main window becomes the active window (shown, or the user switched to it).</summary>
+    public event EventHandler? MainActivated;
 
     /// <summary>
     /// Shows a version's "What's new" slides, centred on the main window when it is open; a second call replaces the
@@ -1119,8 +1175,11 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         }
     }
 
-    /// <summary>Shows the "new version available" card in the bottom-right corner (above a visible toast).</summary>
-    public void ShowUpdateNotice(string version)
+    /// <summary>
+    /// Shows the "new version available" card in the bottom-right corner (above a visible toast). <paramref name="later"/>
+    /// and <paramref name="skip"/> run when the user presses Later (or the X) and Skip this version.
+    /// </summary>
+    public void ShowUpdateNotice(string version, Action? later = null, Action? skip = null)
     {
         _updateNotice?.Close();
         var notice = new UpdateNoticeWindow(services.GetRequiredService<UpdateService>(), loc, loc.Format("update.notice_title", version))
@@ -1128,6 +1187,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             BottomOffset = _toast is { IsVisible: true } toast
                 ? (int)Math.Ceiling(toast.Bounds.Height * (toast.Screens.Primary?.Scaling ?? 1))
                 : 0,
+            LaterChosen = later,
+            SkipChosen = skip,
         };
         PrepareWindow(notice);
         notice.Closed += (_, _) =>

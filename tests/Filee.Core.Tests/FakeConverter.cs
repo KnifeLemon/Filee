@@ -35,6 +35,9 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
     /// <summary>A notice this test engine leaves on the file (<see cref="ConversionStep.Notice"/>), when set.</summary>
     public string? Notice { get; set; }
 
+    /// <summary>Converts only once this task is done, when set: keeps a job running while a test queues more.</summary>
+    public Task? Gate { get; set; }
+
     /// <summary>Document fonts this test engine reports before writing.</summary>
     public IReadOnlyList<string> FontsToReport { get; set; } = [];
     public ConcurrentQueue<string?> OriginalSources { get; } = new();
@@ -44,7 +47,17 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
 
     public EngineStatus GetStatus() => Available ? EngineStatus.Available() : EngineStatus.Unavailable("engine.reason.not_installed");
 
-    public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        Gate is { } gate ? ConvertAfterAsync(gate, step, progress, cancellationToken) : Task.FromResult(Convert(step, progress));
+
+    private async Task<IReadOnlyList<string>> ConvertAfterAsync(Task gate, ConversionStep step, IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken);
+        return Convert(step, progress);
+    }
+
+    private IReadOnlyList<string> Convert(ConversionStep step, IProgress<double>? progress)
     {
         OriginalSources.Enqueue(step.OriginalSourcePath);
         Presets.Enqueue(step.Preset);
@@ -81,7 +94,7 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
             }
         }
         progress?.Report(1);
-        return Task.FromResult<IReadOnlyList<string>>(written);
+        return written;
     }
 }
 

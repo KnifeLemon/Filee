@@ -170,10 +170,12 @@ public static class BuiltInData
         .. SpreadsheetPresets(),
         .. CatalogPresets(),
         .. DataPresets(),
+        .. SequenceAlignmentPresets(),
         .. CodecAndSubtitlePresets(),
         .. ModelPresets(),
         .. SourceModelPresets(),
         .. GeoPresets(),
+        .. GeoRasterPresets(),
         .. TracePresets(),
     ];
 
@@ -632,6 +634,24 @@ public static class BuiltInData
     ];
 
     /// <summary>
+    /// Colour-mapped PNG previews of single-band rasters (#155, added in settings schema 107): in the palette only,
+    /// after the geospatial vector presets, in the Maps field (off in a new install).
+    /// </summary>
+    public static List<Preset> GeoRasterPresets() =>
+    [
+        new()
+        {
+            Id = "geo-colours-terrain", NameKey = "preset.geo_colours_terrain", TargetFormat = "png",
+            Image = { RasterColours = RasterColours.Terrain }, Output = { FileNamePattern = "{name}_colours" },
+        },
+        new()
+        {
+            Id = "geo-colours-viridis", NameKey = "preset.geo_colours_viridis", TargetFormat = "png",
+            Image = { RasterColours = RasterColours.Viridis }, Output = { FileNamePattern = "{name}_colours" },
+        },
+    ];
+
+    /// <summary>
     /// Targets of the formats added in settings schema 6: images, vector, office, e-books, video, audio, archives,
     /// CAD and fonts (see SettingsMigrations).
     /// </summary>
@@ -657,6 +677,8 @@ public static class BuiltInData
         new() { Id = "to-kepub", Name = "KEPUB", TargetFormat = "kepub" },
         new() { Id = "to-fb2", Name = "FB2", TargetFormat = "fb2" },
         new() { Id = "to-cbz", Name = "CBZ", TargetFormat = "cbz" },
+        // A RAR of pictures copied as a CBR (#1482, added to the library in settings schema 106); in the palette only.
+        new() { Id = "to-cbr", Name = "CBR", TargetFormat = "cbr" },
 
         // Video
         new() { Id = "to-mp4", Name = "MP4", TargetFormat = "mp4" },
@@ -769,6 +791,17 @@ public static class BuiltInData
         new() { Id = "to-eml", Name = "EML", TargetFormat = "eml" },
         new() { Id = "to-vcf", Name = "vCard", TargetFormat = "vcf" },
         new() { Id = "to-ics", Name = "iCalendar", TargetFormat = "ics" },
+    ];
+
+    /// <summary>
+    /// Sequence alignment targets (#1798): in the palette only, after the data presets, in the Science & medical field
+    /// (off in a new install). No donut slice converts from an alignment, so these are the way from one to another.
+    /// </summary>
+    public static List<Preset> SequenceAlignmentPresets() =>
+    [
+        new() { Id = "to-fasta", Name = "FASTA", TargetFormat = "fasta" },
+        new() { Id = "to-phy", Name = "PHYLIP", TargetFormat = "phy" },
+        new() { Id = "to-nex", Name = "NEXUS", TargetFormat = "nex" },
     ];
 
     /// <summary>
@@ -1012,7 +1045,7 @@ public static class BuiltInData
         return profiles;
     }
 
-    /// <summary>3D models: GLB, glTF, STL, OBJ, 3MF, PLY (added in settings schema 15, after "data"), FBX (schema 22).</summary>
+    /// <summary>3D models: GLB, glTF, STL, OBJ, 3MF, PLY (added in settings schema 15, after "data"), FBX (schema 22), 3DS (schema 109).</summary>
     public static ToolbarProfile ModelProfile() => new()
     {
         Id = "models",

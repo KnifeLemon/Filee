@@ -12,7 +12,7 @@ public sealed class UpscalerConverter : IConverter
 {
     private static readonly string[] TargetFormats =
     [
-        "png", "jpg", "webp", "avif", "ico", "bmp", "tiff"
+        "png", "jpg", "webp", "avif", "jxl", "ico", "bmp", "tiff"
     ];
 
     private readonly UpscalerEngine _engine = new();
@@ -48,6 +48,7 @@ public sealed class UpscalerConverter : IConverter
         var options = step.Preset.Upscale;
         var modelId = string.IsNullOrWhiteSpace(options.Model) ? UpscaleModels.Default : options.Model;
         var scale = options.Scale > 0 ? options.Scale : 4;
+        var tileSize = UpscaleOptions.EffectiveTileSize(options.TileSize);
 
         return await _engine.UpscaleAsync(
             step.InputPath,
@@ -56,6 +57,7 @@ public sealed class UpscalerConverter : IConverter
             step.To,
             modelId,
             scale,
+            tileSize,
             step.WorkDirectory,
             step.Preset,
             progress,

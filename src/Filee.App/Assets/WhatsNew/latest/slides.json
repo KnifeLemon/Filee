@@ -1,0 +1,41 @@
+{
+  "version": "2.5.0",
+  "slides": [
+    {
+      "id": "gallery",
+      "media": "gallery.webp", "poster": 38,
+      "title": "whats_new.latest.gallery.title",
+      "text": "whats_new.latest.gallery.text"
+    },
+    {
+      "id": "share",
+      "media": "share.webp",
+      "title": "whats_new.latest.share.title",
+      "text": "whats_new.latest.share.text"
+    },
+    {
+      "id": "trash",
+      "media": "trash.webp", "poster": 20,
+      "title": "whats_new.latest.trash.title",
+      "text": "whats_new.latest.trash.text"
+    },
+    {
+      "id": "formats",
+      "media": "formats.webp",
+      "title": "whats_new.latest.formats.title",
+      "text": "whats_new.latest.formats.text"
+    },
+    {
+      "id": "mongolian",
+      "media": "mongolian.webp",
+      "title": "whats_new.latest.mongolian.title",
+      "text": "whats_new.latest.mongolian.text"
+    },
+    {
+      "id": "more",
+      "media": "more.webp",
+      "title": "whats_new.latest.more.title",
+      "text": "whats_new.latest.more.text"
+    }
+  ]
+}

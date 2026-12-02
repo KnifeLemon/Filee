@@ -90,6 +90,19 @@ public class LibreOfficeRouteTests(EngineFixture fx) : IClassFixture<EngineFixtu
     }
 
     [Fact]
+    public void Html_that_needs_shaping_reaches_libreoffice_as_docx()
+    {
+        // Issue #1957: LibreOffice's own HTML import printed hidden text and cut tables off at the page edge.
+        foreach (var planner in new[] { Planner(slides: false, hwpToPdf: false), Planner(slides: false, hwpToPdf: false, documents: true) })
+        {
+            var route = planner.Plan("html", "pdf", shaping: true)!;
+            Assert.Equal(["docx-writer", "libreoffice"], route.Steps.Select(s => s.Converter.Id));
+            Assert.DoesNotContain(route.Steps, s => s.From == "html" && s.Converter.Id == "libreoffice");
+        }
+        Assert.DoesNotContain(LibreOfficeConverter.BuildEdges(hwp: true, slides: true, hwpToPdf: true, documents: true, sheets: true), e => e.From == "html" && e.To == "pdf");
+    }
+
+    [Fact]
     public void Each_choice_moves_only_its_own_formats()
     {
         var documents = Planner(slides: false, hwpToPdf: false, documents: true);

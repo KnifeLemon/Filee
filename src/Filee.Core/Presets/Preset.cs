@@ -213,6 +213,14 @@ public sealed class Preset
     [JsonIgnore]
     public bool IsGroup => Kind == PresetKind.Group;
 
+    /// <summary>
+    /// Extra field (<see cref="Formats.FormatFields"/>) a preset's options tie it to beyond its target format, or
+    /// <c>null</c>. Presets with <see cref="ImageOptions.RasterColours"/> follow the Maps (<c>geo</c>) field even
+    /// though their target is PNG.
+    /// </summary>
+    [JsonIgnore]
+    public string? FieldId => Image.RasterColours != RasterColours.Off ? "geo" : null;
+
     /// <summary>True for "Compress into one archive": files and folders go into one archive as they are.</summary>
     [JsonIgnore]
     public bool PacksIntoOneArchive =>
@@ -504,6 +512,24 @@ public enum ResizeMode
     MinShortEdge,
 }
 
+/// <summary>
+/// The resampling filter a resize uses (issue #1601). <see cref="Auto"/> leaves it to ImageMagick: Mitchell when
+/// enlarging or for pictures with alpha or a palette, Lanczos when shrinking.
+/// </summary>
+public enum ResizeFilter
+{
+    Auto,
+    Lanczos,
+    Mitchell,
+    /// <summary>Catmull-Rom, the sharp bicubic most apps call "Bicubic".</summary>
+    CatmullRom,
+    /// <summary>Bilinear (ImageMagick's Triangle).</summary>
+    Bilinear,
+    Box,
+    /// <summary>Nearest neighbour (ImageMagick's Point): hard pixel edges, for pixel art.</summary>
+    Nearest,
+}
+
 /// <summary>How an image is turned, after its EXIF orientation is applied.</summary>
 public enum ImageRotation
 {
@@ -558,6 +584,17 @@ public enum FitsTiffMode
     Linear,
     /// <summary>Automatically stretched like a capture program's preview, at the file's own bit depth.</summary>
     Stretched,
+}
+
+/// <summary>Colour ramp applied to single-band elevation or index rasters as PNG (<see cref="ImageOptions.RasterColours"/>).</summary>
+public enum RasterColours
+{
+    /// <summary>Off: convert as a normal picture.</summary>
+    Off,
+    /// <summary>Hypsometric elevation colours: dark green, green, sand, brown, white.</summary>
+    Terrain,
+    /// <summary>Perceptually uniform viridis ramp for general scalar/index values.</summary>
+    Viridis,
 }
 
 /// <summary>How "Pixelate / blur" covers the parts of a picture it hides (<see cref="ImageOptions.HideStyle"/>).</summary>
@@ -915,6 +952,10 @@ public sealed class ImageOptions
     /// <summary>Target width in pixels when <see cref="Resize"/> is <see cref="ResizeMode.Width"/>.</summary>
     public int Width { get; set; } = 1200;
 
+    /// <summary>The filter every resize of the picture uses, the format size caps included (issue #1601).</summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<ResizeFilter>))]
+    public ResizeFilter ResizeFilter { get; set; } = ResizeFilter.Auto;
+
     /// <summary>
     /// Free width x height resizing (issue #576): stretched to exactly that size, or with
     /// <see cref="CustomImageSize.LockAspect"/> scaled (up or down, or with <see cref="CustomImageSize.ShrinkOnly"/> only
@@ -1050,6 +1091,13 @@ public sealed class ImageOptions
     /// pattern in its header. Off keeps it mono. Mono cameras and three-plane colour files are not affected.
     /// </summary>
     public bool FitsDebayer { get; set; } = true;
+
+    /// <summary>
+    /// PNG target on a single-band GeoTIFF or SRTM <c>.hgt</c>: stretches valid values onto a colour ramp with
+    /// no-data/NaN pixels transparent. Off leaves conversions unchanged.
+    /// </summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<RasterColours>))]
+    public RasterColours RasterColours { get; set; }
 
     /// <summary>Icon sizes embedded in an ICO file.</summary>
     public List<int> IcoSizes { get; set; } = [256, 128, 64, 48, 32, 16];
@@ -1455,7 +1503,7 @@ public sealed class PdfOptions
 }
 
 /// <summary>Options for office and HWP documents.</summary>
-public sealed class DocumentOptions
+public sealed class DocumentOptions : IJsonOnDeserializing
 {
     /// <summary>Export PDF/A (archival) when producing PDF from documents.</summary>
     public bool PdfA { get; set; }
@@ -1465,7 +1513,47 @@ public sealed class DocumentOptions
     /// </summary>
     public bool LeaveOutPictures { get; set; }
 
+    /// <summary>
+    /// Spreadsheets made from the tables of a PDF, a Word document or a web page: which of the table's merged cells
+    /// stay merged. A new preset (the editor's, a built-in one, the command line's --to) starts as
+    /// <see cref="MergedCells.Smart"/>; a saved preset without the field, made before it existed, reads as
+    /// <see cref="MergedCells.Keep"/>, so it converts as it always did (see OnDeserializing below). Read leniently: a
+    /// value this version doesn't know (from a newer Filee or a shared preset) reads as Smart instead of failing the
+    /// whole preset file.
+    /// </summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<MergedCells>))]
+    public MergedCells MergedCells { get; set; } = MergedCells.Smart;
+
+    /// <summary>
+    /// Before a saved preset's fields are read: a field the file doesn't have keeps this value, so a preset saved
+    /// before <see cref="MergedCells"/> existed keeps its tables' merged cells as they were. No migration rewrites it.
+    /// </summary>
+    void IJsonOnDeserializing.OnDeserializing() => MergedCells = MergedCells.Keep;
+
     public DocumentOptions Clone() => (DocumentOptions)MemberwiseClone();
+}
+
+/// <summary>What happens to a table's merged cells when it becomes a spreadsheet (PDF, DOCX, HTML → XLSX, ODS, CSV).</summary>
+public enum MergedCells
+{
+    /// <summary>
+    /// Merged where it helps reading, filled where it would get in the way of working: header rows, cells that span
+    /// columns and numbers stay merged; text spanning rows below the header (a category beside its items) is unmerged
+    /// and written into every row, so each row reads whole for filters and pivot tables. A column's total doesn't
+    /// change. A new preset's choice, and the first value, so a value this version doesn't know reads as Smart.
+    /// </summary>
+    Smart,
+
+    /// <summary>
+    /// Every merged cell stays merged, as the document draws it: what a preset saved before the choice existed does.
+    /// </summary>
+    Keep,
+
+    /// <summary>
+    /// No merged cells: each merged cell's value is written into every cell it covered (unless that would repeat more
+    /// text than a sheet should hold, as for <see cref="Smart"/>).
+    /// </summary>
+    Fill,
 }
 
 /// <summary>Trade-off between quality and file size for video and lossy audio.</summary>
@@ -1536,6 +1624,15 @@ public sealed class MediaOptions
     /// saved before it existed), so results never change without the user asking for it.
     /// </summary>
     public bool HardwareEncoding { get; set; }
+
+    /// <summary>
+    /// Encode a video saved with a rotation note (phones record portrait video this way) again so its picture itself
+    /// stands upright and plays upright on TVs and players that ignore the note (#1586), at High quality and, with the
+    /// default codec, in HEVC for an HEVC video (MediaEncoding.UprightOptions). Videos without a rotation note are
+    /// still copied as usual. Off by default (and for presets saved before it existed), so
+    /// results never change without the user asking for it.
+    /// </summary>
+    public bool TurnUpright { get; set; }
 
     /// <summary>Picture formats a video's frames can be saved as (<see cref="SaveEveryFrame"/>).</summary>
     public static readonly IReadOnlyList<string> FrameTargets = ["png", "jpg"];
@@ -1746,6 +1843,14 @@ public sealed class MediaOptions
     /// </summary>
     public bool RemoveMetadata { get; set; }
 
+    /// <summary>
+    /// A DVD-Video disc image's title and tracks, chosen in the "Choose the DVD title" window for one drop; null converts
+    /// the longest title with every audio and subtitle track. Set on a copy for that drop only, never on a saved preset; a
+    /// retry from history converts the same title and tracks.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DvdChoice? Dvd { get; set; }
+
     /// <summary><see cref="SlideSeconds"/> within its limits (a hand-edited preset file may hold anything).</summary>
     [JsonIgnore]
     public double SlideDuration => double.IsFinite(SlideSeconds) ? Math.Clamp(SlideSeconds, MinSlideSeconds, MaxSlideSeconds) : 3;
@@ -1761,6 +1866,12 @@ public sealed class MediaOptions
         return copy;
     }
 }
+
+/// <summary>The title of a DVD-Video disc image to convert and the tracks it keeps (<see cref="MediaOptions.Dvd"/>).</summary>
+/// <param name="Title">The title, numbered from 1 as the disc's title table (and FFmpeg's <c>-title</c>) counts them.</param>
+/// <param name="AudioTracks">The audio tracks kept, by their number among the title's audio tracks (from 0).</param>
+/// <param name="SubtitleTracks">The subtitle tracks kept, by their stream index in the title.</param>
+public sealed record DvdChoice(int Title, IReadOnlyList<int> AudioTracks, IReadOnlyList<int> SubtitleTracks);
 
 /// <summary>The kind of moving photo a video becomes (<see cref="MediaOptions.LivePhoto"/>).</summary>
 public enum LivePhotoKind
@@ -1862,6 +1973,7 @@ public sealed class ArchiveOptions
     public IsoFileSystem IsoFileSystem { get; set; }
     /// <summary>Custom ISO volume label; empty uses the input name.</summary>
     public string IsoVolumeLabel { get; set; } = "";
+    public bool AskIsoVolumeLabel { get; set; }
     /// <summary>Put all dropped files into one archive instead of one archive per file.</summary>
     public bool CombineIntoOne { get; set; }
 
@@ -1992,9 +2104,23 @@ public sealed class TranslateOptions
 /// <summary>Options for local AI image upscaling (Real-ESRGAN / NCNN).</summary>
 public sealed class UpscaleOptions
 {
+    /// <summary>Tile sizes offered in the UI, in pixels (0 = automatic, let the upscaler pick).</summary>
+    public static readonly IReadOnlyList<int> TileSizes = [0, 512, 256, 128, 64, 32];
+
     public bool Enabled { get; set; }
     public string? Model { get; set; }
     public int Scale { get; set; } = 4;
+
+    /// <summary>
+    /// Tile size in pixels passed to <c>upscayl-bin</c> via <c>-t</c>. <c>0</c> (the default) lets the upscaler pick
+    /// automatically; smaller tiles use less GPU memory at the cost of speed.
+    /// </summary>
+    public int TileSize { get; set; }
+
+    /// <summary>
+    /// Returns <paramref name="tileSize"/> when it is one of <see cref="TileSizes"/>, otherwise <c>0</c> (automatic).
+    /// </summary>
+    public static int EffectiveTileSize(int tileSize) => TileSizes.Contains(tileSize) ? tileSize : 0;
 
     public UpscaleOptions Clone() => (UpscaleOptions)MemberwiseClone();
 }

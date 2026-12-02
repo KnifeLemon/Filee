@@ -33,6 +33,9 @@
 
 1. **Trigger** – `TriggerService` receives global input from SharpHook and feeds `GestureDetector`.
    A drag gesture (modifier + drag past the threshold) opens the donut *before* files are known.
+   The modifier may also be pressed once the drag is under way (Explorer users often press Ctrl then); a gesture
+   with `TriggerGesture.AllowLateModifier` off counts it only when held as the button goes down, which leaves a key
+   pressed during a drag to the file manager (#1863).
 2. **Donut** – `RadialWindow` is transparent, topmost and not activated, so Explorer's drag continues.
    The first `DragEnter` delivers the file list; `RadialViewModel` picks a `ToolbarProfile` by extension
    (`ProfileSelector`: the first normal profile that has every file's extension; for a mix of types the first
@@ -600,9 +603,10 @@ Bump `AppSettings.CurrentSchemaVersion` and add a step to `SettingsMigrations` w
 After an update, Filee shows the new version's features once as slides (an animation or picture, a title, a line or
 two). The pieces:
 
-- `Assets/WhatsNew/<version>/slides.json` lists the slides: `id`, `media` (a file next to it), and the i18n keys of
-  `title` and `text` (`whats_new.<version>.<id>.title`, in every language file). `SlideDeck` (Controls) reads every
-  manifest from the assembly's resources; a broken one is skipped.
+- `Assets/WhatsNew/latest/slides.json` lists the slides and the deck's `version`: `id`, `media` (a file next to it), and the i18n keys of
+  `title` and `text` (`whats_new.latest.<id>.title`, in every language file). `SlideDeck` (Controls) reads every
+  manifest from the assembly's resources; a broken one is skipped. Only the newest deck is kept in the repository:
+  the code never shows an older one, so each release replaces the deck in place (CONTRIBUTING.md, "Releasing").
 - `AnimatedImage` shows GIF, animated WebP or a still picture. Avalonia's `Image` shows only the first frame, so
   `AnimatedImageDecoder` decodes frames with Skia's `SKCodec`, which also says which earlier frame each one is drawn
   over (`RequiredFrame`, disposal included). The file is copied into an `SKData` and each frame is decoded straight
@@ -629,6 +633,26 @@ two). The pieces:
 The `<!-- update -->` lines of CHANGELOG.md are the other half: the update card shows them for a version that isn't
 installed yet; the slides introduce the installed one. The demo animations are rendered by
 `tests/Filee.App.Tests/WhatsNewMedia.cs` from the real windows (see CONTRIBUTING.md, "Releasing").
+
+The update card (`UpdateNoticeWindow`, on `UpdateService.UpdateFound`) and the engine update card go through
+`QuietNotices`, because they answer nothing the user did: it asks `IPlatformServices.IsUserBusy` once, when the card is
+due. Busy means a full-screen game or video, or presentation mode: `SHQueryUserNotificationState` on Windows
+(`QUNS_BUSY`, `QUNS_RUNNING_D3D_FULL_SCREEN`, `QUNS_PRESENTATION_MODE`), an active window with
+`_NET_WM_STATE_FULLSCREEN` on X11, never on Wayland or macOS. A free user sees the card at once; otherwise it is held,
+with no timer, until the user next uses Filee (`WindowService.MainShown` or `MainActivated`,
+`RadialController.Opened`, `ConversionService.UserJobFinished`), and then shows once without asking again. A newer
+card replaces a held one of its kind. `NotifiedUpdateVersion` and `NotifiedEngineVersions` are saved only when the card
+shows, so one still held when Filee quits comes back at the next start. The sidebar and tray "new version" entries
+don't wait, and the cards that answer the user (update failed, rolled back, progress) don't go through it.
+
+Whether the update card is due is `UpdateNoticeRules.IsDue`, a pure function of the settings, the version, its level,
+the time and the version already shown in this run. A required update shows once per run. A recommended one shows once
+per version (`NotifiedUpdateVersion`); Later, or the card's X, keeps that version away for 3 days
+(`SnoozedUpdateVersion`, `SnoozedUpdateUntil`). Skip this version, on every card whatever its level, keeps it away for
+good (`SkippedUpdateVersion`). An optional one has no card. Both hold one version only, so a newer one shows as usual, and the sidebar and tray entries stay.
+`UpdateFound` comes after every check that finds a newer version, not only the first, so the check every 6 hours brings
+a put-off card back while Filee keeps running in the tray, with no timer of its own. The first-run window
+(`EngineSetupWindow`) says that Filee announces new versions, with the `CheckForUpdates` switch of Settings → About.
 
 ## Command line and watch folders
 
@@ -847,11 +871,17 @@ have no semibold) instead of the app's embedded Noto fonts.
   Inno Setup's: 0 done, 1 could not start, 2 cancelled before installing (also a declined UAC prompt), 4 failed.
 - **In-app updates** (`UpdateService`): an installed copy downloads `Filee-<v>-SHA256SUMS.txt`, its `.sig` and
   `Filee-<v>-win[-arm64]-Setup.exe` from the GitHub release, checks the signature with the update key, the Setup's
-  SHA-256 and its Authenticode publisher, and runs it with `/SILENT /NORESTART`. A file GitHub doesn't hand out (an
-  HTTP error, a timeout, a cut connection) is taken from the download mirror, `https://dl.filee.sh/<v>/<file name>`
-  (`UpdateService.MirrorRoot`, filled by `build/sign-release.ps1`); after one GitHub failure, the update's other files
-  try the mirror first. The checks don't depend on the source. A file that arrived and was refused is not fetched
-  again from the other source. Linux and macOS files aren't on the mirror.
+  SHA-256 and its Authenticode publisher, and runs it with `/SILENT /NORESTART`. Portable Windows copies
+  (`win-portable`, `win-arm64-portable`) marked with `filee.portable` download `Filee-<v>-win[-arm64]-Portable.zip`,
+  verify its SHA-256 (and `.sig`), safely extract the archive with path traversal checks, and delegate file
+  replacement to the staged `Filee.exe --update-swap` helper. The helper waits for the parent process to exit, moves
+  aside only the top-level files and folders that the new payload also has into `.backup-<pid>` (leaving `data`,
+  `filee.portable`, and any other files in place), copies the new files in, keeps `.backup-<pid>` until the new version
+  starts and cleans it up, and restarts Filee with `--background --whats-new` (or rolls back from `.backup-<pid>` on
+  failure). A file GitHub doesn't hand out (an HTTP error, a timeout, a cut connection) is taken from the download
+  mirror, `https://dl.filee.sh/<v>/<file name>` (`UpdateService.MirrorRoot`, filled by `build/sign-release.ps1`); after
+  one GitHub failure, the update's other files try the mirror first. The checks don't depend on the source. A file that
+  arrived and was refused is not fetched again from the other source. Linux and macOS files aren't on the mirror.
 - **Testing**: `Filee.Setup.Tests` runs installs, updates (also over a simulated 1.x installation) and uninstalls
   against `MemoryRegistry`, a fake `ISetupSystem` and scratch folders, and renders every page. `/SANDBOX=<folder>`
   runs the real Setup with a registry file and all folders inside `<folder>`; `build-installer.ps1 -CheckOnly` (CI)
@@ -890,3 +920,22 @@ Filee Connect (`Filee.App.Services.Connect`) is an embedded local Wi-Fi server p
 - **Security & Scope**: Runs locally without cloud dependencies. Secured with cryptographically random pairing tokens, LAN-only binding, and strict relative-path normalization preventing directory traversal.
 - **Shared Folder Manager**: Enforces a 2 GB total quota in `UserDataStore.Directory / ConnectShared` (fully supporting Portable mode) with instant ZIP streaming on folder download. Files outside the safe allowlist are stored as `{id}.bin` to prevent Explorer NTLM leak attacks.
 - **Workflow**: A global trigger gesture (`Ctrl + Alt + Left Click` on Windows/Linux, `⌥ Option + ⇧ Shift + Left Click` on macOS, or custom configuration for new installs) opens the Donut with the Filee Connect slice. Selecting it presents a QR code modal (`FileeConnectQrWindow`), and scanning it from any phone browser automatically transitions to the desktop Filee Connect application window (`FileeConnectWindow`) and mobile light-mode web client.
+
+## macOS installer and updates
+
+macOS packages contain a signed `Filee.app` in both the disk image and the architecture-specific archive. The archive's
+`install.sh` installs to `~/Applications/Filee.app` and adds the `filee` command; dragging from the disk image installs
+the app in `/Applications/Filee.app` without the command. Both locations are managed by the in-app updater.
+
+- **In-app updates** (`UpdateService`): Selects the matching `osx-x64` or `osx-arm64` archive and its
+  `<rid>-SHA256SUMS.txt`, then uses the system tar extractor so code-signature extended attributes are retained. The
+  extracted tree is checked for symlinks that escape the staging directory and for a `Filee.app` bundle with the
+  `com.filee.app` identifier. It waits for Filee to exit and runs `install.sh --upgrade` through a detached helper. The
+  script verifies the staged app with `codesign --verify --deep --strict` before replacement, rolls back if activation
+  fails, and restarts Filee with `--background --whats-new`.
+- **Permissions**: Updating `~/Applications` needs no elevation. Replacing an app in `/Applications` uses macOS's
+  administrator prompt; the privileged operation copies the payload to a root-owned temporary directory, verifies both
+  bundle IDs and the new code signature there, then swaps only the `/Applications/Filee.app` bundle. The update never
+  replaces an app outside those two documented locations.
+- **Trust**: Official builds also verify the release checksum signature with Filee's update key. macOS packages remain
+  a preview until Developer ID signing and notarization are available; the update path does not weaken that warning.

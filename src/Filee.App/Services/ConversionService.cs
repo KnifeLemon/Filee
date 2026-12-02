@@ -71,6 +71,9 @@ public sealed class ConversionService
     /// </summary>
     public event EventHandler? FeedbackDue;
 
+    /// <summary>Raised (UI thread) when a job the user started finished: any job but a watched folder's.</summary>
+    public event EventHandler? UserJobFinished;
+
     /// <summary>Starts converting files with a preset.</summary>
     /// <param name="files">Source files.</param>
     /// <param name="preset">Preset to apply.</param>
@@ -294,6 +297,8 @@ public sealed class ConversionService
         {
             if (toClipboard)
                 CopyResults(job);
+            if (entry.WatchRuleId is null)
+                UserJobFinished?.Invoke(this, EventArgs.Empty);
             if (!_byId.TryGetValue(job.Id, out var vm))
                 return;
             vm.Refresh();
