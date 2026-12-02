@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -6,6 +7,11 @@ using Xunit;
 
 namespace Filee.Engines.Tests;
 
+// The slow-answer test times a 2 s limit, so it runs on its own after the parallel classes, not beside them.
+[CollectionDefinition(nameof(OllamaTimingCollection), DisableParallelization = true)]
+public sealed class OllamaTimingCollection;
+
+[Collection(nameof(OllamaTimingCollection))]
 public class OllamaEndpointTests
 {
     [Theory]
@@ -76,13 +82,26 @@ public class OllamaEndpointTests
         // An Ollama that is busy loading a model can take a while to list its models. The old 250 ms limit called
         // that "not available"; the background check now waits long enough.
         // The short limit is checked against a much slower answer: on a busy test machine its cancellation can fire
-        // late, and a 600 ms answer then sometimes got in first.
-        using var slow = new SlowServer(TimeSpan.FromMilliseconds(600));
+        // late, and a quicker answer then sometimes got in first.
+        var firstCheckLimit = TimeSpan.FromMilliseconds(250);
+        var slowAnswer = TimeSpan.FromMilliseconds(400);
+        using var slow = new SlowServer(TimeSpan.Zero);
         using var slower = new SlowServer(TimeSpan.FromSeconds(5));
         var ct = TestContext.Current.CancellationToken;
 
-        Assert.False(await TranslatorConverter.IsOllamaAnsweringAsync(slower.Base, TimeSpan.FromMilliseconds(250), ct));
-        Assert.True(await TranslatorConverter.IsOllamaAnsweringAsync(slow.Base, TranslatorConverter.CheckLimit, ct));
+        Assert.False(await TranslatorConverter.IsOllamaAnsweringAsync(slower.Base, firstCheckLimit, ct));
+
+        // One quick answer first, so the timed check below measures the server's delay and not the listener
+        // starting up, the first connection or the first-call JIT on a busy runner.
+        await TranslatorConverter.IsOllamaAnsweringAsync(slow.Base, TranslatorConverter.CheckLimit, ct);
+        slow.Delay = slowAnswer;
+
+        var clock = Stopwatch.StartNew();
+        var answered = await TranslatorConverter.IsOllamaAnsweringAsync(slow.Base, TranslatorConverter.CheckLimit, ct);
+        clock.Stop();
+
+        Assert.True(answered, $"A {slowAnswer.TotalMilliseconds} ms answer was refused after {clock.ElapsedMilliseconds} ms");
+        Assert.True(clock.Elapsed > firstCheckLimit, $"The answer came after {clock.ElapsedMilliseconds} ms, not slower than the first check allows");
     }
 
     [Fact]
@@ -97,12 +116,19 @@ public class OllamaEndpointTests
     }
 
     /// <summary>Answers <c>/api/tags</c> with an empty model list after a delay, like a busy Ollama.</summary>
+    /// <remarks>
+    /// Accepting and answering run on threads of their own, not the thread pool: with the other test classes
+    /// running alongside, a pool-based server could start its delay late and answer well after it.
+    /// </remarks>
     private sealed class SlowServer : IDisposable
     {
         private readonly HttpListener _listener = new();
+        private long _delayTicks;
 
         public SlowServer(TimeSpan delay)
         {
+            Delay = delay;
+
             var probe = new TcpListener(IPAddress.Loopback, 0);
             probe.Start();
             var port = ((IPEndPoint)probe.LocalEndpoint).Port;
@@ -111,40 +137,53 @@ public class OllamaEndpointTests
             Base = new Uri($"http://127.0.0.1:{port}");
             _listener.Prefixes.Add($"{Base}");
             _listener.Start();
-            _ = Task.Run(async () =>
-            {
-                while (_listener.IsListening)
-                {
-                    HttpListenerContext context;
-                    try
-                    {
-                        context = await _listener.GetContextAsync();
-                    }
-                    catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException)
-                    {
-                        return;
-                    }
-                    _ = Task.Run(async () =>
-                    {
-                        try
-                        {
-                            await Task.Delay(delay);
-                            var body = Encoding.UTF8.GetBytes("""{"models":[]}""");
-                            context.Response.ContentType = "application/json";
-                            await context.Response.OutputStream.WriteAsync(body);
-                            context.Response.Close();
-                        }
-                        catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or IOException or InvalidOperationException)
-                        {
-                            // The client gave up first (the short-limit check).
-                        }
-                    });
-                }
-            });
+            new Thread(Accept) { IsBackground = true, Name = "SlowServer accept" }.Start();
         }
 
         public Uri Base { get; }
 
+        /// <summary>How long each request waits before its answer; read when the request arrives.</summary>
+        public TimeSpan Delay
+        {
+            get => TimeSpan.FromTicks(Interlocked.Read(ref _delayTicks));
+            set => Interlocked.Exchange(ref _delayTicks, value.Ticks);
+        }
+
         public void Dispose() => _listener.Close();
+
+        private void Accept()
+        {
+            while (true)
+            {
+                HttpListenerContext context;
+                try
+                {
+                    context = _listener.GetContext();
+                }
+                catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+                {
+                    return;
+                }
+                var delay = Delay;
+                new Thread(() => Answer(context, delay)) { IsBackground = true, Name = "SlowServer answer" }.Start();
+            }
+        }
+
+        private static void Answer(HttpListenerContext context, TimeSpan delay)
+        {
+            try
+            {
+                Thread.Sleep(delay);
+                var body = Encoding.UTF8.GetBytes("""{"models":[]}""");
+                context.Response.ContentType = "application/json";
+                context.Response.ContentLength64 = body.Length;
+                context.Response.OutputStream.Write(body);
+                context.Response.Close();
+            }
+            catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or IOException or InvalidOperationException)
+            {
+                // The client gave up first (the short-limit check), or the test is over.
+            }
+        }
     }
 }

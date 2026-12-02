@@ -1,11 +1,12 @@
 // When the bottom-right update card shows, and what its choices record. A card nobody expected made users think Filee
 // was a virus, so it has clear choices: Later (or its X) and Skip this version.
 //
-//   Required     every start, Later included; no Skip (security, wrong results)
-//   Recommended  once per version; Later brings it back after 3 days, Skip never for that version
+//   Required     every start, Later included (security, wrong results)
+//   Recommended  once per version; Later brings it back after 3 days
 //   Optional     no card, the sidebar and tray entries only
 //
-// Skip and Later hold one version: a newer one shows as usual. The sidebar and tray "Update to {0}" stay either way.
+// Skip this version, on every card whatever its level, keeps that version's card away for good. Skip and Later
+// hold one version: a newer one shows as usual. The sidebar and tray "Update to {0}" stay either way.
 
 using Filee.Core.Settings;
 
@@ -24,16 +25,13 @@ public static class UpdateNoticeRules
     public static bool IsDue(AppSettings settings, string version, UpdateLevel level, DateTimeOffset now, string? shownThisRun) =>
         level switch
         {
+            _ when settings.SkippedUpdateVersion == version => false,
             UpdateLevel.Required => shownThisRun != version,
-            UpdateLevel.Recommended when settings.SkippedUpdateVersion == version => false,
             UpdateLevel.Recommended when settings.SnoozedUpdateVersion == version =>
                 settings.SnoozedUpdateUntil is not { } until || now >= until,
             UpdateLevel.Recommended => settings.NotifiedUpdateVersion != version,
             _ => false,
         };
-
-    /// <summary>Whether the card offers Skip this version: not for required updates.</summary>
-    public static bool CanSkip(UpdateLevel level) => level != UpdateLevel.Required;
 
     /// <summary>The card for <paramref name="version"/> appeared: once per version, until Later asks again.</summary>
     public static void Shown(AppSettings settings, string version)
@@ -54,11 +52,9 @@ public static class UpdateNoticeRules
         (settings.SnoozedUpdateVersion, settings.SnoozedUpdateUntil) = (version, now + RemindAfter);
     }
 
-    /// <summary>Skip this version: its card never comes back. Ignored for a required update, which has no Skip.</summary>
-    public static void Skip(AppSettings settings, string version, UpdateLevel level)
+    /// <summary>Skip this version: its card never comes back, whatever its level.</summary>
+    public static void Skip(AppSettings settings, string version)
     {
-        if (!CanSkip(level))
-            return;
         settings.SkippedUpdateVersion = version;
         if (settings.SnoozedUpdateVersion == version)
             (settings.SnoozedUpdateVersion, settings.SnoozedUpdateUntil) = (null, null);

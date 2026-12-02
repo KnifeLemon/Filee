@@ -22,7 +22,7 @@ public enum UpdateLevel
     /// <summary>Bug fixes: a card once per version, again 3 days after Later, never after Skip this version.</summary>
     Recommended,
 
-    /// <summary>Wrong results, lost data, security: a highlighted card every time Filee starts, with no Skip.</summary>
+    /// <summary>Wrong results, lost data, security: a highlighted card every time Filee starts, until Skip this version.</summary>
     Required,
 }
 
@@ -84,12 +84,16 @@ public static class ReleaseNotes
         key is "zh" ? "zh-CN"
         : LocalizationService.Languages.FirstOrDefault(l => l.Code.Equals(key, StringComparison.OrdinalIgnoreCase)).Code;
 
-    /// <summary>The notes of the releases newer than <paramref name="current"/> up to <paramref name="latest"/>, newest first.</summary>
+    /// <summary>
+    /// The notes of the releases newer than <paramref name="current"/> up to <paramref name="latest"/>, newest first.
+    /// Pre-release tags ("v3.0.0-beta.1") are left out: a test version is never part of an update.
+    /// </summary>
     public static IReadOnlyList<ReleaseNote> Between(IEnumerable<(string Tag, string? Body)> releases, string current, string latest)
     {
         UpdateService.TryParse(latest, out var newest);
         return releases
-            .Where(r => UpdateService.IsNewer(r.Tag, current) && UpdateService.TryParse(r.Tag, out var v) && v <= newest)
+            .Where(r => !UpdateService.IsPreRelease(r.Tag) && UpdateService.IsNewer(r.Tag, current)
+                        && UpdateService.TryParse(r.Tag, out var v) && v <= newest)
             .Select(r => (Version: UpdateService.TryParse(r.Tag, out var v) ? v : new Version(), r.Tag, r.Body))
             .GroupBy(r => r.Version)
             .OrderByDescending(g => g.Key)

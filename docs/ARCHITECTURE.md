@@ -626,10 +626,10 @@ shows, so one still held when Filee quits comes back at the next start. The side
 don't wait, and the cards that answer the user (update failed, rolled back, progress) don't go through it.
 
 Whether the update card is due is `UpdateNoticeRules.IsDue`, a pure function of the settings, the version, its level,
-the time and the version already shown in this run. A required update shows once per run and has no Skip. A
-recommended one shows once per version (`NotifiedUpdateVersion`); Later, or the card's X, keeps that version away for 3
-days (`SnoozedUpdateVersion`, `SnoozedUpdateUntil`), and Skip this version for good (`SkippedUpdateVersion`). An optional
-one has no card. Both hold one version only, so a newer one shows as usual, and the sidebar and tray entries stay.
+the time and the version already shown in this run. A required update shows once per run. A recommended one shows once
+per version (`NotifiedUpdateVersion`); Later, or the card's X, keeps that version away for 3 days
+(`SnoozedUpdateVersion`, `SnoozedUpdateUntil`). Skip this version, on every card whatever its level, keeps it away for
+good (`SkippedUpdateVersion`). An optional one has no card. Both hold one version only, so a newer one shows as usual, and the sidebar and tray entries stay.
 `UpdateFound` comes after every check that finds a newer version, not only the first, so the check every 6 hours brings
 a put-off card back while Filee keeps running in the tray, with no timer of its own. The first-run window
 (`EngineSetupWindow`) says that Filee announces new versions, with the `CheckForUpdates` switch of Settings → About.
