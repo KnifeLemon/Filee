@@ -658,6 +658,7 @@
   "general.integration_linux": "Thunar, Nautilus, Nemo এবং Dolphin-এ ফাইল অ্যাকশন যোগ করে।\nThunar-এর শর্টকাট পরিবর্তন করতে প্রথমে Thunar বন্ধ করুন এবং পরে আবার খুলুন।",
   "general.integration_failed": "সিস্টেম ইন্টিগ্রেশন প্রয়োগ করা যায়নি: {0}",
   "general.startup_entry_missing": "সংরক্ষণের ঠিক পরপরই সাইন-ইন এন্ট্রিটি মুছে গেছে বা পরিবর্তিত হয়েছে। নিরাপত্তা সফটওয়্যার এটি আটকে দিতে পারে।",
+  "general.startup_blocked_background": "macOS-এ System Settings > General > Login Items & Extensions > Allow in the Background-এ ফাইলি বন্ধ করা আছে। আপনি সাইন ইন করলে যেন ফাইলি চালু হতে পারে, সেজন্য সেখানে এটি চালু করুন।",
   "general.modern_menu_hint": "Windows 11-এ এই এন্ট্রিটি “Show more options”-এর অধীনে থাকে।\nএটি প্রধান মেনুতেও রাখা যেতে পারে (Windows একবার প্রশাসকের অনুমতি চাইবে)।",
   "general.modern_menu_on": "“Convert with Filee” মূল Windows 11 মেনুতে রয়েছে।",
   "general.modern_menu_outdated": "প্রধান মেনুর এন্ট্রিটি ফাইলি-র পুরোনো বা স্থানান্তরিত কপির সাথে সম্পর্কিত।\nআপডেট করতে এটি আবার যোগ করুন।",

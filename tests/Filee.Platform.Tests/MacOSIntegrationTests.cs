@@ -93,6 +93,17 @@ public sealed class MacOSIntegrationTests
         Assert.Equal(["/tmp/ 한글 .txt", "/tmp/line\nbreak.txt", "/tmp/quote\".txt"], paths);
     }
 
+    [Theory]
+    [InlineData("disabled services = {\n\t\"com.apple.Siri.agent\" => enabled\n\t\"com.filee.app\" => disabled\n}\n", true)]
+    [InlineData("disabled services = {\n\t\"com.filee.app\" => enabled\n}\n", false)]
+    [InlineData("disabled services = {\n\t\"com.filee.app\" => true\n}\n", true)]
+    [InlineData("disabled services = {\n\t\"com.filee.app\" => false\n}\n", false)]
+    [InlineData("disabled services = {\n\t\"com.apple.Siri.agent\" => disabled\n}\n", false)]
+    [InlineData("disabled services = {\n\t\"com.filee.app.helper\" => disabled\n}\n", false)]
+    [InlineData("", false)]
+    public void LaunchctlPrintDisabledMatchesOnlyTheExactAgentLabel(string output, bool expected) =>
+        Assert.Equal(expected, MacOSIntegrationFiles.IsDisabled(output, MacOSIntegrationFiles.AgentLabel));
+
     private static XElement ReadPlist(string text)
     {
         var document = XDocument.Parse(text);

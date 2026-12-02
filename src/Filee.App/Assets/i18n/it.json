@@ -662,6 +662,7 @@
 "general.integration_linux": "Aggiunge azioni sui file a Thunar, Nautilus, Nemo e Dolphin.\nPer cambiare la scorciatoia di Thunar, chiudi prima Thunar e riaprilo dopo.",
 "general.integration_failed": "Impossibile applicare l'integrazione di sistema: {0}",
 "general.startup_entry_missing": "La voce di avvio all'accesso è stata rimossa o modificata subito dopo il salvataggio. Potrebbe essere bloccata da un software di sicurezza.",
+"general.startup_blocked_background": "macOS ha disattivato Filee in Impostazioni di Sistema > Generali > Elementi login ed estensioni > Consenti in background. Attivalo lì così Filee può avviarsi quando accedi.",
 "general.modern_menu_hint": "In Windows 11 questa voce si trova in “Mostra altre opzioni”.\nPuò comparire anche nel menu principale (Windows chiede una volta l'autorizzazione di amministratore).",
 "general.modern_menu_on": "“Converti con Filee” è nel menu principale di Windows 11.",
 "general.modern_menu_outdated": "La voce del menu principale appartiene a una copia di Filee più vecchia o spostata.\nAggiungila di nuovo per aggiornarla.",

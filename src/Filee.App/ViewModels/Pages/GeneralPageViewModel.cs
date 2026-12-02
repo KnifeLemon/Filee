@@ -39,6 +39,8 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
             .. LocalizationService.Languages.Select(l => new Choice<string>(l.Code, l.NativeName)),
         ];
         _language = Languages.FirstOrDefault(l => l.Value == store.Settings.Language) ?? Languages[0];
+        if (integration?.SyncFromSystem(store.Settings) == true)
+            store.SaveSettings();
         _startWithSystem = store.Settings.StartWithSystem;
         _showInDock = store.Settings.ShowInDock;
         _showMenuBarIcon = store.Settings.ShowMenuBarIcon;

@@ -12,6 +12,7 @@ internal static class NativeMethods
     private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
     private const string ApplicationServices = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
     private const string ObjC = "/usr/lib/libobjc.A.dylib";
+    private const string LibSystem = "/usr/lib/libSystem.B.dylib";
     private static readonly nint AppKit = NativeLibrary.Load("/System/Library/Frameworks/AppKit.framework/AppKit");
     private static readonly nint BoundsKey = CFStringCreateWithCString(0, "kCGWindowBounds", 0x08000100);
     private static readonly nint PidKey = CFStringCreateWithCString(0, "kCGWindowOwnerPID", 0x08000100);
@@ -423,6 +424,9 @@ internal static class NativeMethods
     {
         public double X, Y, Width, Height;
     }
+
+    [DllImport(LibSystem)]
+    internal static extern uint getuid();
 
     [DllImport(ApplicationServices)]
     [return: MarshalAs(UnmanagedType.I1)]

@@ -659,6 +659,7 @@
   "general.integration_linux": "Fügt Dateiaktionen zu Thunar, Nautilus, Nemo und Dolphin hinzu.\nUm das Tastenkürzel in Thunar zu ändern, schließe Thunar vorher und öffne es danach erneut.",
   "general.integration_failed": "Systemintegration konnte nicht eingerichtet werden: {0}",
   "general.startup_entry_missing": "Der Autostarteintrag wurde direkt nach dem Speichern entfernt oder geändert. Möglicherweise blockiert eine Sicherheitssoftware den Eintrag.",
+  "general.startup_blocked_background": "macOS hat Filee unter Systemeinstellungen > Allgemein > Anmeldeobjekte & Erweiterungen > Im Hintergrund erlauben deaktiviert. Schalte es dort ein, damit Filee bei der Anmeldung starten kann.",
   "general.modern_menu_hint": "Unter Windows 11 steht dieser Eintrag unter „Weitere Optionen anzeigen“.\nEr kann auch im Hauptmenü erscheinen (Windows fragt einmal nach Administratorrechten).",
   "general.modern_menu_on": "„Mit Filee konvertieren“ steht im Hauptmenü von Windows 11.",
   "general.modern_menu_outdated": "Der Eintrag im Hauptmenü gehört zu einer älteren oder verschobenen Filee-Installation.\nFüge ihn erneut hinzu, um ihn zu aktualisieren.",

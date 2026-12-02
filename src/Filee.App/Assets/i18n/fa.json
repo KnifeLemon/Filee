@@ -658,6 +658,7 @@
   "general.integration_linux": "اقدامات فایلی را به Thunar، Nautilus، Nemo و Dolphin اضافه می‌کند.\nبرای تغییر میانبر در Thunar، ابتدا Thunar را ببندید و پس از آن دوباره باز کنید.",
   "general.integration_failed": "امکان اعمال یکپارچه‌سازی با سیستم نبود: {0}",
   "general.startup_entry_missing": "ورودی ورود به سیستم بلافاصله پس از ذخیره حذف یا تغییر داده شد. نرم‌افزارهای امنیتی ممکن است مانع آن شده باشند.",
+  "general.startup_blocked_background": "سیستم‌عامل macOS برنامه Filee را در تنظیمات سیستم > عمومی > موارد ورود و افزونه‌ها (Login Items & Extensions) > اجازه در پس‌زمینه (Allow in the Background) غیرفعال کرده است. آن را در آنجا روشن کنید تا Filee هنگام ورود به سیستم اجرا شود.",
   "general.modern_menu_hint": "در ویندوز ۱۱ این ورودی زیر «Show more options» قرار دارد.\nهمچنین می‌تواند در منوی اصلی قرار گیرد (ویندوز یک بار مجوز مدیر درخواست می‌کند).",
   "general.modern_menu_on": "«تبدیل با Filee» در منوی اصلی ویندوز ۱۱ قرار دارد.",
   "general.modern_menu_outdated": "ورودی منوی اصلی مربوط به نسخه‌ای قدیمی‌تر یا جابه‌جا شده از Filee است.\nبرای به‌روزرسانی آن را دوباره اضافه کنید.",

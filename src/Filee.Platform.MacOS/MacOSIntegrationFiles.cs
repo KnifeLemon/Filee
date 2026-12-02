@@ -4,13 +4,37 @@ namespace Filee.Platform.MacOS;
 
 internal static class MacOSIntegrationFiles
 {
+    internal const string AgentLabel = "com.filee.app";
+
     internal static string LaunchAgent(string executablePath) => Plist(Dict(
-        ("Label", "com.filee.app"),
-        ("AssociatedBundleIdentifiers", Array("com.filee.app")),
+        ("Label", AgentLabel),
+        ("AssociatedBundleIdentifiers", Array(AgentLabel)),
         ("ProgramArguments", Array(executablePath, "--background")),
         ("LimitLoadToSessionType", "Aqua"),
         ("RunAtLoad", true),
         ("KeepAlive", false)));
+
+    /// <summary>
+    /// Whether <c>launchctl print-disabled</c> marks <paramref name="label"/> as disabled. macOS 13+ prints
+    /// <c>"label" => disabled</c> / <c>enabled</c>; older versions print <c>true</c> / <c>false</c>.
+    /// </summary>
+    internal static bool IsDisabled(string printDisabledOutput, string label)
+    {
+        var quoted = $"\"{label}\"";
+        foreach (var rawLine in printDisabledOutput.EnumerateLines())
+        {
+            var line = rawLine.Trim();
+            var arrow = line.IndexOf("=>", StringComparison.Ordinal);
+            if (arrow < 0)
+                continue;
+            if (!line[..arrow].Trim().Equals(quoted, StringComparison.Ordinal))
+                continue;
+            var value = line[(arrow + 2)..].Trim();
+            return value.Equals("disabled", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("true", StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
+    }
 
     /// <summary>
     /// The service's entry in the pbs NSServicesStatus preferences: "bundle id - menu title - message", quoted for

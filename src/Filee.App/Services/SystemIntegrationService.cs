@@ -24,6 +24,24 @@ public sealed class SystemIntegrationService(IPlatformServices platform, ILocali
     /// </summary>
     internal bool SeparateDataDirectory { get; init; } = UserDataStore.OverrideDirectory is not null;
 
+    /// <summary>
+    /// Brings <see cref="AppSettings.StartWithSystem"/> into line with the system when the platform can report it.
+    /// Returns true when the setting changed so the caller can save it.
+    /// </summary>
+    public bool SyncFromSystem(AppSettings settings)
+    {
+        if (SeparateDataDirectory || !RegistrationEnabled || ExecutablePath is not { } executable)
+            return false;
+        if (platform.StartsWithSystem() is not { } actual || actual == settings.StartWithSystem)
+            return false;
+        settings.StartWithSystem = actual;
+        // Leave the OS entry alone on the next Apply: when macOS has Filee turned off under Allow in the Background,
+        // deleting the plist would stop turning it back on in System Settings from working.
+        _startup = (actual, executable);
+        log.LogInformation("Start with the system synced from OS: {Enabled}", actual);
+        return true;
+    }
+
     public void Apply(AppSettings settings)
     {
         Error = null;
@@ -69,9 +87,9 @@ public sealed class SystemIntegrationService(IPlatformServices platform, ILocali
             try { action(); return true; }
             catch (StartupEntryNotKeptException ex)
             {
-                // Security software took the entry away (#450): one line, and the switch says it in the user's language.
+                // Entry was removed right after writing (#450) or blocked by the OS (#1940): one line, and the switch says it in the user's language.
                 log.LogWarning("Start with the system did not stay on: {Detail}", ex.Message);
-                errors.Add(loc["general.startup_entry_missing"]);
+                errors.Add(loc[ex.MessageKey]);
                 return false;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)

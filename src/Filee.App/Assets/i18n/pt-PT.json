@@ -675,6 +675,7 @@
   "general.integration_linux": "Adiciona ações de ficheiros ao Thunar, Nautilus, Nemo e Dolphin.\nPara alterar o atalho do Thunar, fecha-o primeiro e volta a abri-lo depois.",
   "general.integration_failed": "Não foi possível aplicar a integração com o sistema: {0}",
   "general.startup_entry_missing": "A entrada de arranque foi removida ou alterada logo após ter sido guardada. O software de segurança pode estar a bloqueá-la.",
+  "general.startup_blocked_background": "O macOS desativou o Filee em Definições do Sistema > Geral > Elementos de início de sessão e extensões > Permitir em segundo plano. Ativa-o lá para que o Filee possa abrir ao iniciar sessão.",
   "general.modern_menu_hint": "No Windows 11, esta opção está em «Mostrar mais opções».\nTambém pode aparecer no menu principal (o Windows pede permissão de administrador uma única vez).",
   "general.modern_menu_on": "«Converter com o Filee» está no menu principal do Windows 11.",
   "general.modern_menu_outdated": "A opção do menu principal pertence a uma cópia antiga ou movida do Filee.\nAdiciona-a novamente para a atualizar.",
