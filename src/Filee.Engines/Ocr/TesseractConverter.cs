@@ -252,7 +252,7 @@ public sealed class TesseractConverter : IConverter
     internal static async Task RecognizePdfAsync(ConversionStep step, string scratch, string output, int parallel,
         Func<string, string, CancellationToken, Task> recognize, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        var bytes = await File.ReadAllBytesAsync(step.InputPath, cancellationToken);
+        var bytes = PdfPreflight.Checked(await File.ReadAllBytesAsync(step.InputPath, cancellationToken), cancellationToken, forPdfPig: true);
         var hasText = PagesWithText(step.InputPath);
         var pages = PageRange.Parse(step.Preset.Pdf.PageRange, hasText.Count);
         var scans = pages.Where(p => !hasText[p]).ToList();

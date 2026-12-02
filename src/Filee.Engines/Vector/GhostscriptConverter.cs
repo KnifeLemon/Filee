@@ -225,6 +225,7 @@ public sealed class GhostscriptConverter : IConverter, IImageTransformer, IPdfAr
     {
         try
         {
+            Pdf.PdfPreflight.Check(path);
             using var document = PdfReader.Open(path, PdfDocumentOpenMode.Import);
             if (document.Internals.Catalog.Elements.GetDictionary("/Metadata")?.Stream?.UnfilteredValue is not { } xmp)
                 return false;
@@ -362,6 +363,7 @@ public sealed class GhostscriptConverter : IConverter, IImageTransformer, IPdfAr
             return null;
         try
         {
+            Pdf.PdfPreflight.Check(step.InputPath);
             using var document = PdfReader.Open(step.InputPath, PdfDocumentOpenMode.Import);
             return PageRange.Parse(step.Preset.Pdf.PageRange, document.PageCount);
         }

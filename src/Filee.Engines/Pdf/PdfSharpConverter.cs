@@ -443,6 +443,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     private static PdfDocument OpenTolerant(string path, PdfDocumentOpenMode mode, CancellationToken cancellationToken, out byte[]? mended)
     {
         mended = null;
+        PdfPreflight.Check(path, cancellationToken);
         try
         {
             return PdfReader.Open(path, mode);
@@ -452,6 +453,8 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         {
             if (PdfRepair.RepairFile(path, cancellationToken) is not { } repaired)
                 throw;
+            // The mend blanks surplus ">>", which can leave what follows nested deeper: checked again.
+            PdfPreflight.Check(repaired, cancellationToken);
             try
             {
                 var document = PdfReader.Open(new MemoryStream(repaired), mode);

@@ -36,6 +36,7 @@ internal static class PdfBlankPages
         try
         {
             int removed;
+            PdfPreflight.Check(fullPath);
             using (var document = PdfReader.Open(fullPath, PdfDocumentOpenMode.Modify))
             {
                 var blank = Enumerable.Range(0, document.PageCount).Where(i => IsBlank(document.Pages[i])).ToList();

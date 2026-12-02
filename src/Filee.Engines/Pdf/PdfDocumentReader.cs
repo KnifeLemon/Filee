@@ -236,6 +236,7 @@ internal sealed partial class PdfDocumentReader
     private HDocument ReadDocument()
     {
         PdfDocument pdf;
+        PdfPreflight.Check(_path, forPdfPig: true);
         try
         {
             pdf = PdfDocument.Open(_path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
@@ -276,6 +277,7 @@ internal sealed partial class PdfDocumentReader
     /// </summary>
     public static IReadOnlyList<string> PageTexts(string path, IReadOnlyList<int> pages, CancellationToken cancellationToken = default)
     {
+        PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
         var reader = new PdfDocumentReader(path, "", textOnly: true);
         try
         {
@@ -584,7 +586,7 @@ internal sealed partial class PdfDocumentReader
 
     private SKBitmap Render(int pageIndex)
     {
-        _pdfBytes ??= File.ReadAllBytes(_path);
+        _pdfBytes ??= PdfPreflight.Checked(File.ReadAllBytes(_path));
         return Conversion.ToImage(_pdfBytes, pageIndex, null,
             new RenderOptions(Dpi: RenderDpi, WithAnnotations: true, WithFormFill: true, BackgroundColor: SKColors.White));
     }
