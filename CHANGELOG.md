@@ -114,6 +114,8 @@ ko: 3D Studio 모델(.3ds)을 OBJ, GLB, STL 같은 3D 형식이나 PNG 미리보
 en: 3D Studio models (.3ds) convert to OBJ, GLB, STL and the other 3D formats, and to a PNG preview
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
+ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
+en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
 -->
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
@@ -499,6 +501,12 @@ en: Tables from PDF, Word and web pages can keep their header merges in Excel an
   PNG stretched across its valid data range, with `GDAL_NODATA`, NaN and SRTM void cells left transparent. Both presets
   belong to the Maps field (off by default in Settings → Fields), and any PNG preset can pick the colour ramp in its
   editor while Maps is on.
+
+- **Choose how long the progress ring stays** (by @adnan-bhaldar). After a drop, the ring at your cursor used to give
+  way to the progress card at the bottom right after 5 seconds. In **Settings → Theme**, the *Progress ring* card now
+  has **Show the ring for**, four buttons: **5 seconds** (as before, and still the default), **10 seconds**,
+  **15 seconds** and **Always**. With *Always* the ring stays until the conversion ends and the card doesn't open for
+  that job. A failed conversion, Esc, a click elsewhere or a new drag still hand the job to the progress card.
 
 ## 2.5.0
 
