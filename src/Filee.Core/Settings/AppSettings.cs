@@ -77,6 +77,24 @@ public sealed class ThemeSettings
     /// </summary>
     public ProgressRingStyle ProgressRing { get; set; } = ProgressRingStyle.Arc;
 
+    /// <summary>The seconds the progress ring stays at the cursor, unless the user changes it.</summary>
+    public const int DefaultProgressRingSeconds = 5;
+
+    /// <summary>The choices Settings → Theme offers for <see cref="ProgressRingSeconds"/>, in the order shown (0 = always).</summary>
+    public static readonly IReadOnlyList<int> ProgressRingSecondsChoices = [DefaultProgressRingSeconds, 10, 15, 0];
+
+    /// <summary>
+    /// How long the donut's progress ring stays at the cursor while a conversion runs, before the progress card at the
+    /// bottom right takes over: 5, 10 or 15 seconds, or 0 to keep the ring until the job finishes. A missing value
+    /// (settings from before it) reads as 5, today's time, so it needs no schema step. Any other number (a hand-edited
+    /// file) also reads as 5.
+    /// </summary>
+    public int ProgressRingSeconds { get; set; } = DefaultProgressRingSeconds;
+
+    /// <summary>The value <see cref="ProgressRingSeconds"/> stands for: itself when it is one of the choices, else 5.</summary>
+    public static int NormalizeProgressRingSeconds(int seconds) =>
+        ProgressRingSecondsChoices.Contains(seconds) ? seconds : DefaultProgressRingSeconds;
+
     public ThemeSettings Clone() => (ThemeSettings)MemberwiseClone();
 }
 

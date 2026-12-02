@@ -14,7 +14,8 @@
 // shows files.
 // After a drop / click the donut becomes a progress ring at the same spot (DonutMenu.Progress.cs):
 //   finished quickly → ✓ pops up in the centre, then the ring fades out;
-//   still running after HandOffAfter, failed, Esc, click elsewhere or a new gesture → the toast takes over.
+//   still running after the time set in Settings → Theme (5 seconds unless changed; never when set to Always), failed,
+//   Esc, click elsewhere or a new gesture → the toast takes over.
 
 using System.ComponentModel;
 using Avalonia;
@@ -44,10 +45,15 @@ public sealed class RadialController(
     ILogger<RadialController> log)
 {
     /// <summary>
-    /// How long the ring shows a running job before the toast window takes over. Long enough for a typical office
-    /// document (LibreOffice needs a few seconds), so the user sees it finish where they dropped it.
+    /// How long the ring shows a running job before the toast window takes over: the user's choice in Settings → Theme
+    /// (<see cref="ThemeSettings.ProgressRingSeconds"/>), 5 seconds unless changed. Long enough for a typical office
+    /// document (LibreOffice needs a few seconds), so the user sees it finish where they dropped it. Null for "Always":
+    /// the ring stays until the job ends, and only a failure, Esc, a click elsewhere or a new gesture hand it over.
     /// </summary>
-    private static readonly TimeSpan HandOffAfter = TimeSpan.FromSeconds(5);
+    internal static TimeSpan? HandOffDelay(int progressRingSeconds) =>
+        ThemeSettings.NormalizeProgressRingSeconds(progressRingSeconds) is var seconds and > 0
+            ? TimeSpan.FromSeconds(seconds)
+            : null;
 
     private RadialWindow? _window;
     private bool _visible;
@@ -948,11 +954,13 @@ public sealed class RadialController(
         donut.BeginProgress();
         donut.SetProgress(job.Progress / 100);
         job.PropertyChanged += OnProgressJobChanged;
+        if (HandOffDelay(store.Settings.Theme.ProgressRingSeconds) is not { } handOffAfter)
+            return;   // Always: no timer, the ring stays until the job ends
         _handOffTimer = DispatcherTimer.RunOnce(() =>
         {
             if (_progressJob == job && job.IsRunning)
                 HandOffToToast();
-        }, HandOffAfter);
+        }, handOffAfter);
     }
 
     private void OnProgressJobChanged(object? sender, PropertyChangedEventArgs e)

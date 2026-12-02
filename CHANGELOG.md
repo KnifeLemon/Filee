@@ -126,6 +126,8 @@ ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 �
 en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
 ko: 이미지 프리셋에서 크기 조정 방식(Lanczos, Mitchell, Catmull-Rom, 바이리니어, 박스, 최근접 이웃)을 고를 수 있어요
 en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catmull-Rom, bilinear, box or nearest neighbour
+ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
+en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
 -->
 
 - **Choose the resampling filter** (#1601). An image preset that resizes now has a **Resampling** box under
@@ -543,6 +545,12 @@ en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catm
   PNG stretched across its valid data range, with `GDAL_NODATA`, NaN and SRTM void cells left transparent. Both presets
   belong to the Maps field (off by default in Settings → Fields), and any PNG preset can pick the colour ramp in its
   editor while Maps is on.
+
+- **Choose how long the progress ring stays** (by @adnan-bhaldar, #1884). After a drop, the ring at your cursor used to give
+  way to the progress card at the bottom right after 5 seconds. In **Settings → Theme**, the *Progress ring* card now
+  has **Show the ring for**, four buttons: **5 seconds** (as before, and still the default), **10 seconds**,
+  **15 seconds** and **Always**. With *Always* the ring stays until the conversion ends and the card doesn't open for
+  that job. A failed conversion, Esc, a click elsewhere or a new drag still hand the job to the progress card.
 
 ## 2.5.0
 
