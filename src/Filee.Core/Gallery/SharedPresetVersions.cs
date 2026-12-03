@@ -31,6 +31,10 @@ internal static class SharedPresetVersions
     public static readonly IReadOnlyDictionary<string, string> Fields = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["presets[].image.rasterColours"] = "2.6.0",
+        ["presets[].image.resizeFilter"] = "2.6.0",
+        ["presets[].image.frame"] = "2.6.0",
+        ["presets[].image.frameCaption"] = "2.6.0",
+        ["presets[].image.frameVideo"] = "2.6.0",
         ["presets[].media.turnUpright"] = "2.6.0",
         ["presets[].media.clip.music.loop"] = "2.6.0",
         ["presets[].media.dvd"] = "2.6.0",
@@ -38,6 +42,7 @@ internal static class SharedPresetVersions
         ["presets[].archive.askIsoVolumeLabel"] = "2.6.0",
         ["presets[].upscale.tileSize"] = "2.6.0",
         ["presets[].document.mergedCells"] = "2.6.0",
+        ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -63,6 +68,7 @@ internal static class SharedPresetVersions
         ["smd"] = "2.6.0",
         ["wbk"] = "2.6.0",
         ["3ds"] = "2.6.0",
+        ["ppsm"] = "2.6.0",
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>

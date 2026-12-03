@@ -345,4 +345,26 @@ public class ImageFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
         ImageEncoder.ApplyOptions(high, new ImageOptions(), "tiff");
         Assert.Equal(8u, high.Depth);
     }
+
+    /// <summary>
+    /// #1601: the preset's resampling filter is the one the resize uses. A 2 x 2 checkerboard enlarged 4x stays pure
+    /// black and white with nearest neighbour, and Automatic (ImageMagick's own choice) blends the edges into greys.
+    /// </summary>
+    [Theory]
+    [InlineData(ResizeFilter.Nearest, 2)]
+    [InlineData(ResizeFilter.Auto, 3)]
+    public void ApplyOptions_resizes_with_the_chosen_filter(ResizeFilter filter, int minColours)
+    {
+        using var checker = new MagickImage(MagickColors.White, 2, 2);
+        checker.GetPixels().SetPixel(0, 0, [0, 0, 0]);
+        checker.GetPixels().SetPixel(1, 1, [0, 0, 0]);
+        ImageEncoder.ApplyOptions(checker, new ImageOptions { Resize = ResizeMode.Percent, ResizePercent = 400, ResizeFilter = filter }, "png");
+
+        Assert.Equal(8u, checker.Width);
+        var colours = checker.Histogram().Count;
+        if (filter == ResizeFilter.Nearest)
+            Assert.Equal(minColours, colours);
+        else
+            Assert.True(colours >= minColours, $"{filter} gave {colours} colours");
+    }
 }

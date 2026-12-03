@@ -392,6 +392,19 @@ public class RadialControllerTests
         }
     }
 
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(10, 10)]
+    [InlineData(15, 15)]
+    [InlineData(7, 5)]   // not one of the choices (a hand-edited file): today's 5 seconds
+    [InlineData(-1, 5)]
+    public void The_ring_hands_over_to_the_progress_card_after_the_time_chosen(int setting, int seconds) =>
+        Assert.Equal(TimeSpan.FromSeconds(seconds), RadialController.HandOffDelay(setting));
+
+    [Fact]
+    public void Always_keeps_the_ring_until_the_job_ends_so_no_hand_off_timer_starts() =>
+        Assert.Null(RadialController.HandOffDelay(0));
+
     [Fact]
     public void Folder_archive_presets_keep_folders_while_image_presets_take_only_files()
     {

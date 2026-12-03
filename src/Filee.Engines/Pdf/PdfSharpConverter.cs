@@ -2,6 +2,7 @@
 // compression itself is in PdfCompressor, with Ghostscript as an optional second try) and removes their metadata.
 // It also finishes every PDF a job writes with a watermark, page numbers or a password (PdfFinishing).
 
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -37,6 +38,63 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     public EngineStatus GetStatus() => EngineStatus.Available(version: EngineVersions.Library("PDFsharp", typeof(PdfDocument)));
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        step.From == "pdf" && step.Preset.Image.Grayscale ? GrayThenConvertAsync(step, progress, cancellationToken)
+        : Convert(step, progress, cancellationToken);
+
+    /// <summary>
+    /// "Grayscale" on a PDF (#1930): Ghostscript rewrites the whole file in gray first, text, vectors and annotations kept
+    /// as they are, and every PDF option (sheets, metadata, pages, compression) then works on that gray file. Without
+    /// Ghostscript the file fails instead of being copied in colour.
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> GrayThenConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
+    {
+        // A PDF locked with a password keeps its clear message: Ghostscript would only say it failed (exit 1).
+        using (Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
+        {
+        }
+        var gs = GhostscriptConverter.Locate() ?? throw new ConversionRefusedException("error.grayscale_needs_ghostscript");
+        var gray = Path.Combine(step.WorkDirectory, "gray-" + Guid.NewGuid().ToString("N")[..8] + ".pdf");
+        // The gray pass is most of the work: it reports the first 80 %, the PDF options the rest.
+        await GhostscriptConverter.GrayPdfAsync(gs, step.InputPath, gray, step.WorkDirectory, ct,
+            progress is null ? null : new Part(progress, 0, 0.8));
+        GrayNoteColours(gray, ct);
+        return await Convert(step with { InputPath = gray }, progress is null ? null : new Part(progress, 0.8, 0.2), ct);
+    }
+
+    /// <summary>
+    /// pdfwrite grays what annotations draw, but may keep their /C and /IC colours in RGB, which a viewer uses for the
+    /// note's icon and its list: they become the same gray.
+    /// </summary>
+    private static void GrayNoteColours(string path, CancellationToken ct)
+    {
+        using var document = Open(path, PdfDocumentOpenMode.Modify, ct);
+        var changed = false;
+        foreach (var page in document.Pages)
+        {
+            for (var i = 0; i < page.Annotations.Count; i++)
+            {
+                var note = page.Annotations[i];
+                foreach (var key in new[] { "/C", "/IC" })
+                {
+                    if (note.Elements.GetArray(key) is not { Elements.Count: 3 } rgb)
+                        continue;
+                    var gray = 0.299 * rgb.Elements.GetReal(0) + 0.587 * rgb.Elements.GetReal(1) + 0.114 * rgb.Elements.GetReal(2);
+                    note.Elements[key] = new PdfArray(document, new PdfReal(Math.Round(gray, 4)));
+                    changed = true;
+                }
+            }
+        }
+        if (changed)
+            document.Save(path);
+    }
+
+    /// <summary>Reports a step's progress as the part <paramref name="start"/> … start + share of the whole.</summary>
+    private sealed class Part(IProgress<double> whole, double start, double share) : IProgress<double>
+    {
+        public void Report(double value) => whole.Report(start + Math.Clamp(value, 0, 1) * share);
+    }
+
+    private static Task<IReadOnlyList<string>> Convert(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         step.From != "pdf" ? Task.Run(() => ImageToPdf(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf.MakesSheets ? Task.Run(() => Sheets(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf is { Compression: PdfCompression.None, RemoveMetadata: true, SplitPages: false, PageRange: "" }
@@ -101,7 +159,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             }
         }
         structure.Write(ct);
-        output.Save(outputPath);
+        SaveDated(output, outputPath);
     }
 
     /// <summary>Places every frame of an image (TIFF pages, ...) on its own PDF page.</summary>
@@ -120,6 +178,11 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             var dpi = frame.Density.Units == DensityUnit.PixelsPerInch && frame.Density.X > 0 ? frame.Density.X
                 : frame.Density.Units == DensityUnit.PixelsPerCentimeter && frame.Density.X > 0 ? frame.Density.X * 2.54
                 : 96.0;
+
+            // A marked video frame's time and note, drawn under it as outlines (#1205); read before its text is
+            // dropped.
+            var facts = options.FrameCaption is { } && pdfOptions.PageSize != PdfPageSize.FitImage
+                ? FrameTags.FromText(frame.GetAttribute(FrameTags.Key)) : null;
 
             // "pdf" as target: resize / grayscale / metadata apply, no format-specific encoding settings.
             ImageEncoder.ApplyOptions(frame, options, "pdf");
@@ -142,6 +205,13 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             var drawHeight = imageHeightPt * scale;
 
             var box = new XRect(margin + (boxWidth - drawWidth) / 2, margin + (boxHeight - drawHeight) / 2, drawWidth, drawHeight);
+            FramePage.Layout? caption = null;
+            if (facts is not null)
+            {
+                caption = FramePage.Place(new XRect(margin, margin, boxWidth, boxHeight - FramePage.FooterRoom), imageWidthPt, imageHeightPt,
+                    facts, options.FrameCaption!);
+                box = caption.Picture;
+            }
             if (CmykPictures.Keeps(frame))
             {
                 // Print work keeps its colours: CMYK (and its profile) in the PDF too (#1027).
@@ -149,10 +219,15 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             }
             else
             {
-                using var stream = EncodeForPdf(frame, step.From, options);
+                using var stream = EncodeForPdf(frame, step.From, options, pdfOptions);
                 using var ximage = XImage.FromStream(stream);
                 using var gfx = XGraphics.FromPdfPage(page);
                 gfx.DrawImage(ximage, box);
+            }
+            if (caption is not null)
+            {
+                using var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
+                FramePage.Draw(gfx, caption, options.FrameVideo ?? facts!.VideoName, pageWidth, pageHeight, margin);
             }
 
             progress?.Report((i + 1.0) / frames.Count);
@@ -161,8 +236,28 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var path = step.Output.Allocate("pdf");
         if (path is null)
             return [];
-        document.Save(path);
+        SaveDated(document, path);
         return [path];
+    }
+
+    /// <summary>
+    /// Saves <paramref name="document"/> with its dates written as the PDF format writes them. PDFsharp writes them in
+    /// the thread's calendar: under a regional format with another calendar (Umm al-Qura, Thai Buddhist, Persian) the
+    /// file got that calendar's year as a Gregorian one, and the next save of it threw where that year is outside the
+    /// calendar (1448 under Saudi Arabia's).
+    /// </summary>
+    internal static void SaveDated(PdfDocument document, string path)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            document.Save(path);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     /// <summary>"Pages per sheet" (PdfSheets): the pages of the range, several to a sheet, in one new PDF.</summary>
@@ -487,7 +582,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     /// Encodes a frame for embedding. Lossy photos (<see cref="IsLossyPhoto"/>) go in as JPEG (no generational loss
     /// beyond one re-encode at high quality); everything else, and any frame with transparency, losslessly as PNG.
     /// </summary>
-    private static MemoryStream EncodeForPdf(IMagickImage<byte> frame, string sourceFormat, ImageOptions options)
+    private static MemoryStream EncodeForPdf(IMagickImage<byte> frame, string sourceFormat, ImageOptions options, PdfOptions pdf)
     {
         // PDFsharp takes grey and RGB pictures; CMYK ones are placed by CmykPictures, this is only a safety net (#1055).
         PdfPictures.ToRgb(frame);
@@ -497,6 +592,13 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             frame.Quality = JpegQuality(options);
             frame.Write(stream, MagickFormat.Jpeg);
         }
+        else if (pdf.JpegAboveWidth is { } above && frame.Width > above && !frame.HasAlpha)
+        {
+            // Asked for (the export of marked video frames, #1205): wide pictures as a high-quality JPEG, four to five
+            // times smaller than lossless.
+            frame.Quality = JpegAboveQuality;
+            frame.Write(stream, MagickFormat.Jpeg);
+        }
         else
         {
             PdfPictures.WritePng(frame, stream);
@@ -504,6 +606,9 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         stream.Position = 0;
         return stream;
     }
+
+    /// <summary>The quality of a picture put in a PDF as JPEG for <see cref="PdfOptions.JpegAboveWidth"/>.</summary>
+    private const uint JpegAboveQuality = 92;
 
     /// <summary>
     /// A source already stored lossily as a photo: JPEG, and HEIC (the format id "heic" also covers .heif and .hif).

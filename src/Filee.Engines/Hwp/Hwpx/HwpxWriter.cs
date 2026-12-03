@@ -12,8 +12,8 @@ using System.IO.Compression;
 using System.Security;
 using System.Text;
 using System.Xml.Linq;
-using Filee.Engines.Magick;
-using ImageMagick;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.Engines.Hwp.Hwpx;
 
@@ -46,7 +46,8 @@ internal sealed partial class HwpxWriter
     /// <summary>Writes <paramref name="document"/> as an HWPX file.</summary>
     /// <param name="outputPath">HWPX file to create (replaced atomically).</param>
     /// <param name="template">Reference HWPX supplying styles and the default page; the built-in blank.hwpx when null.</param>
-    public static void Write(HDocument document, string outputPath, Stream? template = null, bool rhwpPdf = false)
+    /// <param name="logger">Names the pictures that can't be decoded and became grey boxes.</param>
+    public static void Write(HDocument document, string outputPath, Stream? template = null, bool rhwpPdf = false, ILogger? logger = null)
     {
         Nesting.Limit(document); // the writer recurses per table, text box and note level
         using var templateStream = template ?? OpenBuiltInTemplate();
@@ -61,7 +62,7 @@ internal sealed partial class HwpxWriter
 
         var sections = document.Sections.Count > 0 ? document.Sections : [new HSection()];
         var sectionXml = sections.Select(writer.Section).ToList();
-        writer.WritePackage(reference, outputPath, sectionXml, document.Title);
+        writer.WritePackage(reference, outputPath, sectionXml, document.Title, logger ?? NullLogger.Instance);
     }
 
     internal static Stream OpenBuiltInTemplate() =>
@@ -70,7 +71,7 @@ internal sealed partial class HwpxWriter
 
     // ───────────────────────── Package ─────────────────────────
 
-    private void WritePackage(ZipArchive reference, string outputPath, List<string> sections, string? title)
+    private void WritePackage(ZipArchive reference, string outputPath, List<string> sections, string? title, ILogger logger)
     {
         var header = SerializeHeader(sections.Count);
         var temp = outputPath + ".tmp";
@@ -123,10 +124,9 @@ internal sealed partial class HwpxWriter
                     }
                     else
                     {
-                        // WEBP, TIFF, SVG, EMF, WMF ... → PNG, which 한글 always displays.
-                        using var image = new MagickImage(path);
-                        DdsChannelOrder.Correct(path, image);
-                        image.Write(target, MagickFormat.Png);
+                        // WEBP, TIFF, SVG, EMF, WMF ... → PNG, which 한글 always displays; a grey box when Magick can't
+                        // decode it (EMF off Windows).
+                        PicturePng.Write(path, target, logger);
                     }
                 }
             }
