@@ -134,7 +134,17 @@ ko: Cut a clip에서 표시한 프레임을 목록으로 보고 메모를 달아
 en: Cut a clip lists a video's marked frames with a note each, and exports them as one PDF or a folder of PNGs
 ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
 en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
+ko: 모델 공간에 도면 틀(표제란)을 여러 개 나란히 그린 CAD 도면을 PDF로 바꾸면 틀마다 한 페이지가 돼요
+en: A CAD drawing with several sheet frames side by side in model space becomes one PDF page per frame
 -->
+
+- **One PDF page per sheet frame in model space** (#535). A DWG or DXF drawn only in model space, with several title-block
+  frames side by side, used to become one PDF page holding all of them. When the drawing has no layouts of its own,
+  each frame is now a page, top row first and left to right. A frame is a closed rectangle, or a title block
+  inserted as a block, the size of an ISO (A4–A0) or ANSI (A–E) sheet in the drawing's units, at 1:1 or a usual
+  drawing scale such as 1:100 or 1/4" = 1'-0". A frame inside another is part of it. With fewer than two frames,
+  model space stays one page as before, and drawings with layouts still get a page per layout. Pages use the
+  preset's paper size, like layout pages.
 
 - **Grayscale PDFs** (#1930). The **Grayscale** preset on a PDF used to give back the PDF in colour. It now
   comes out gray: text stays text you can select, shapes stay sharp, pictures become gray and notes stay notes, with

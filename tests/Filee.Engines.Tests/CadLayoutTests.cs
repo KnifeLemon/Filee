@@ -169,7 +169,7 @@ public class CadLayoutTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     /// <summary>Blue pixels of a rendered page in a box given as fractions of the page.</summary>
-    private static int Blue(string pdf, int page, double left, double top, double right, double bottom)
+    internal static int Blue(string pdf, int page, double left, double top, double right, double bottom)
     {
         using var bitmap = Conversion.ToImage(File.ReadAllBytes(pdf), page, null, new RenderOptions(Dpi: 40, BackgroundColor: SKColors.White));
         var count = 0;

@@ -76,6 +76,12 @@ public sealed class CadConverter(ILogger? logger = null) : IConverter, IImageTra
             var sheets = step.To == "pdf" ? CadSceneBuilder.BuildLayouts(document, cancellationToken) : [];
             if (sheets.Count > 0)
                 _logger.LogInformation("{File}: {Count} layout(s), one PDF page each", step.InputPath, sheets.Count);
+            // Without layouts of its own, sheet frames side by side in model space are a page each (#535).
+            else if (step.To == "pdf" && scene.Space == "model" && CadSceneBuilder.BuildFrames(document) is { Count: > 0 } frames)
+            {
+                sheets = frames;
+                _logger.LogInformation("{File}: {Count} sheet frames in model space, one PDF page each", step.InputPath, sheets.Count);
+            }
             if (scene.Items.Count == 0 && sheets.Count == 0)
                 throw new InvalidDataException(scene.Skipped.Count > 0
                     ? $"The drawing only contains objects Filee cannot draw ({string.Join(", ", scene.Skipped.Keys)})."

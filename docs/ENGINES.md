@@ -1414,6 +1414,14 @@ and writes the files; Filee's own renderer draws them with SkiaSharp (one drawin
     PDF stays one page of model space. Not followed: twisted views (drawn untwisted), views from another direction
     than the top (drawn from the top), layers frozen per viewport, non-rectangular viewports and the layout's plot
     settings (paper size, plot scale). Images and SVG stay one picture of model space.
+  - PDF of a model-space drawing with several sheet frames side by side (#535): when there are no layouts of the drawing's
+    own (as above), every frame is a page, top row first and left to right. A frame is a closed, straight,
+    axis-aligned four-corner LWPOLYLINE, or a block reference (not an array) whose block's largest such rectangle is
+    one, whose size is an ISO A4–A0 or ANSI A–E sheet (either way round) in the drawing's `$INSUNITS` (unitless: tried
+    as millimetres and as inches) at 1:1 or a usual drawing scale (metric 1:2 to 1:10000, imperial 1/4" = 1'-0" and
+    the like), within 1 %. Frames on hidden layers, and a frame inside another, don't count; fewer than two frames
+    keep one page of model space. Each page is drawn like a viewport at 1:1 onto its frame (plus 0.25 % room for
+    the border line), clipped to it, on the preset's paper size. Frames made of separate LINEs aren't found.
   - SVG: the drawing's aspect ratio with a 420 mm (A3) long edge at 96 px/inch, white background, text as `<text>`.
   - Images: the same page rendered at the preset's render resolution (150 dpi → 2480 px on the long edge, at most
     12 000 px / 80 MP), then the preset's image options (resize, grayscale, quality, DPI) as for other images.
