@@ -28,11 +28,25 @@ public sealed class SystemIntegrationService(IPlatformServices platform, ILocali
     /// Brings <see cref="AppSettings.StartWithSystem"/> into line with the system when the platform can report it.
     /// Returns true when the setting changed so the caller can save it.
     /// </summary>
-    public bool SyncFromSystem(AppSettings settings)
+    public bool SyncFromSystem(AppSettings settings) =>
+        ReadSystemStart() is { } actual && AdoptSystemStart(settings, actual);
+
+    /// <summary>
+    /// Whether the system starts Filee at sign-in, or null when this copy registers nothing or the platform can't
+    /// tell. May run a system tool (launchctl on macOS), so callers on the UI thread run it in the background.
+    /// </summary>
+    public bool? ReadSystemStart() =>
+        SeparateDataDirectory || !RegistrationEnabled || ExecutablePath is null ? null : platform.StartsWithSystem();
+
+    /// <summary>
+    /// Takes on <paramref name="actual"/> from <see cref="ReadSystemStart"/>. Returns true when the setting changed so
+    /// the caller can save it.
+    /// </summary>
+    public bool AdoptSystemStart(AppSettings settings, bool actual)
     {
         if (SeparateDataDirectory || !RegistrationEnabled || ExecutablePath is not { } executable)
             return false;
-        if (platform.StartsWithSystem() is not { } actual || actual == settings.StartWithSystem)
+        if (actual == settings.StartWithSystem)
             return false;
         settings.StartWithSystem = actual;
         // Leave the OS entry alone on the next Apply: when macOS has Filee turned off under Allow in the Background,
