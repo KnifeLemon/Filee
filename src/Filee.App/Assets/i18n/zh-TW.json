@@ -1848,6 +1848,7 @@
   "engines.ai_server.openai": "OpenAI 相容伺服器 (/v1)：llama.cpp、LM Studio、vLLM 等",
   "engines.ai_server.url": "伺服器位址",
   "engines.ai_server.url_hint": "例如 http://localhost:8080/v1。只能使用本機位址：localhost, 127.0.0.1, ::1。",
+  "engines.ai_server.api_key_hint": "如果伺服器需要金鑰，Filee 會從環境變數 FILEE_AI_API_KEY 讀取。設定後請重新啟動 Filee。",
   "engines.ai_server.not_local": "未使用：此位址不在本機。",
   "engine.reason.download_translator": "需要本地 Ollama (請見 設定 → 引擎)",
   "error.translation_needs_engine": "離線翻譯需要本地 Ollama。請參閱 設定 → 引擎。",

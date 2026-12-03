@@ -166,7 +166,8 @@ public sealed class TranslatorConverter : IConverter
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(limit);
-            using var res = await SharedStatusClient.GetAsync(modelsUri, cts.Token).ConfigureAwait(false);
+            using var request = AiServer.Request(HttpMethod.Get, modelsUri);
+            using var res = await SharedStatusClient.SendAsync(request, cts.Token).ConfigureAwait(false);
             return res.IsSuccessStatusCode;
         }
         catch

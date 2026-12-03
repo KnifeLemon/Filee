@@ -26,6 +26,7 @@
       <TextBox Text="{Binding OpenAiServerUrl}" Watermark="http://localhost:8080/v1"
                AutomationProperties.Name="{DynamicResource engines.ai_server.url}" />
       <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource engines.ai_server.url_hint}" />
+      <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource engines.ai_server.api_key_hint}" />
       <TextBlock Classes="caption" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}"
                  Text="{DynamicResource engines.ai_server.not_local}" IsVisible="{Binding OpenAiServerUrlRefused}" />
     </StackPanel>

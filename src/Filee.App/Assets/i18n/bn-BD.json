@@ -1825,6 +1825,7 @@
   "engines.ai_server.openai": "OpenAI-সামঞ্জস্যপূর্ণ সার্ভার (/v1): llama.cpp, LM Studio, vLLM ইত্যাদি",
   "engines.ai_server.url": "সার্ভারের ঠিকানা",
   "engines.ai_server.url_hint": "যেমন http://localhost:8080/v1। শুধু এই কম্পিউটারের ঠিকানা: localhost, 127.0.0.1, ::1।",
+  "engines.ai_server.api_key_hint": "সার্ভারের কী লাগলে Filee সেটি FILEE_AI_API_KEY এনভায়রনমেন্ট ভেরিয়েবল থেকে পড়ে। সেট করার পর Filee আবার চালু করুন।",
   "engines.ai_server.not_local": "ব্যবহার হচ্ছে না: এই ঠিকানা এই কম্পিউটারে নেই।",
   "engine.reason.download_translator": "লোকাল Ollama প্রয়োজন (সেটিংস → ইঞ্জিন দেখুন)",
   "error.translation_needs_engine": "অফলাইন অনুবাদের জন্য লোকাল Ollama প্রয়োজন। সেটআপ নির্দেশনার জন্য সেটিংস → ইঞ্জিন দেখুন।",

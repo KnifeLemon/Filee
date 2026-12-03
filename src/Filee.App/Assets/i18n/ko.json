@@ -1848,6 +1848,7 @@
   "engines.ai_server.openai": "OpenAI 호환 서버 (/v1): llama.cpp, LM Studio, vLLM 등",
   "engines.ai_server.url": "서버 주소",
   "engines.ai_server.url_hint": "예: http://localhost:8080/v1. 이 컴퓨터의 주소만 쓸 수 있어요: localhost, 127.0.0.1, ::1.",
+  "engines.ai_server.api_key_hint": "서버에 키가 필요하면 Filee가 FILEE_AI_API_KEY 환경 변수에서 읽어요. 설정한 뒤 Filee를 다시 시작하세요.",
   "engines.ai_server.not_local": "사용 안 함: 이 컴퓨터의 주소가 아니에요.",
   "engine.reason.download_translator": "로컬 Ollama가 필요해요 (설정 → 엔진 확인)",
   "error.translation_needs_engine": "오프라인 번역에는 로컬 Ollama가 필요해요. 설정 → 엔진을 확인해 주세요.",

@@ -1825,6 +1825,7 @@
   "engines.ai_server.openai": "سرور سازگار با OpenAI (/v1): llama.cpp، LM Studio، vLLM و دیگران",
   "engines.ai_server.url": "نشانی سرور",
   "engines.ai_server.url_hint": "برای مثال http://localhost:8080/v1. فقط نشانی‌ای روی همین رایانه: localhost, 127.0.0.1, ::1.",
+  "engines.ai_server.api_key_hint": "اگر سرور به کلید نیاز داشته باشد، Filee آن را از متغیر محیطی FILEE_AI_API_KEY می‌خواند. پس از تنظیم آن، Filee را دوباره راه‌اندازی کنید.",
   "engines.ai_server.not_local": "استفاده نمی‌شود: این نشانی روی این رایانه نیست.",
   "engine.reason.download_translator": "به Ollama محلی نیاز دارد (به تنظیمات ← موتورها مراجعه کنید)",
   "error.translation_needs_engine": "ترجمه آفلاین به Ollama محلی نیاز دارد. برای راهنمای راه‌اندازی تنظیمات ← موتورها را بررسی کنید.",

@@ -9,6 +9,7 @@ using System.Text.Json;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
+using Filee.Engines.Infrastructure;
 using Filee.Engines.Translation;
 using Xunit;
 
@@ -76,8 +77,85 @@ public class OpenAiServerTests
         Assert.Contains("Spanish", messages[0].GetProperty("content").GetString());
         Assert.Equal("user", messages[1].GetProperty("role").GetString());
         Assert.Equal("Hello", messages[1].GetProperty("content").GetString());
-        // No key is sent: there's no key setting yet.
+        // No key is sent when FILEE_AI_API_KEY wasn't set.
         Assert.Null(body.Authorization);
+    }
+
+    [Fact]
+    public async Task The_key_is_sent_as_a_bearer_to_the_v1_server()
+    {
+        using var server = new FakeV1Server("""{"data":[{"id":"my-model"}]}""",
+            """{"choices":[{"message":{"content":"Hola"}}]}""");
+        using var _ = UseServer(server.Base);
+        AiServer.ApiKey = "sk-local-test";
+
+        var service = new TranslationService(new TranslateOptions { Model = "my-model" });
+        Assert.Equal("Hola", await service.TranslateTextAsync("Hello", "es", cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal("Bearer sk-local-test", Assert.Single(server.Posts).Authorization);
+        Assert.NotNull(AiServer.Request(HttpMethod.Get, AiServer.ModelsUri!).Headers.Authorization);
+    }
+
+    [Fact]
+    public void The_key_never_goes_to_ollama_or_another_address()
+    {
+        AiServer.ApiKey = "sk-local-test";
+        try
+        {
+            // Ollama's own API.
+            Assert.Null(AiServer.Request(HttpMethod.Get, AiServer.ModelsUri!).Headers.Authorization);
+            Assert.Null(AiServer.Request(HttpMethod.Post, new Uri(OllamaEndpoint.Base, "/api/chat")).Headers.Authorization);
+
+            // A /v1 address that isn't on this computer, and a local one outside the /v1 base.
+            using (UseServer("http://192.168.1.10:8080/v1"))
+            {
+                AiServer.ApiKey = "sk-local-test";
+                Assert.Null(AiServer.Request(HttpMethod.Get, new Uri("http://192.168.1.10:8080/v1/models")).Headers.Authorization);
+            }
+            using (UseServer("http://127.0.0.1:8080/v1"))
+            {
+                AiServer.ApiKey = "sk-local-test";
+                Assert.Null(AiServer.Request(HttpMethod.Get, new Uri("http://127.0.0.1:8080/api/tags")).Headers.Authorization);
+                Assert.NotNull(AiServer.Request(HttpMethod.Get, new Uri("http://127.0.0.1:8080/v1/models")).Headers.Authorization);
+            }
+        }
+        finally
+        {
+            AiServer.ApiKey = null;
+        }
+    }
+
+    [Fact]
+    public void The_key_is_taken_out_of_the_environment_when_read()
+    {
+        Environment.SetEnvironmentVariable(AiServer.ApiKeyVariable, "  sk-local-test  ");
+        Assert.Equal("sk-local-test", AiServer.TakeApiKey());
+        Assert.Null(Environment.GetEnvironmentVariable(AiServer.ApiKeyVariable));
+
+        Environment.SetEnvironmentVariable(AiServer.ApiKeyVariable, " ");
+        Assert.Null(AiServer.TakeApiKey());
+    }
+
+    [Fact]
+    public async Task A_started_program_does_not_see_the_key()
+    {
+        Environment.SetEnvironmentVariable(AiServer.ApiKeyVariable, "sk-local-test");
+        try
+        {
+            var (program, args) = OperatingSystem.IsWindows()
+                ? (Path.Combine(Environment.SystemDirectory, "cmd.exe"), new[] { "/c", "set" })
+                : ("/usr/bin/env", Array.Empty<string>());
+            var result = await ProcessRunner.RunAsync(program, args, TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("PATH", result.StandardOutput, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("sk-local-test", result.StandardOutput);
+            Assert.DoesNotContain(AiServer.ApiKeyVariable, result.StandardOutput);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(AiServer.ApiKeyVariable, null);
+        }
     }
 
     [Fact]
@@ -143,6 +221,7 @@ public class OpenAiServerTests
         {
             AiServer.Kind = AiServerKind.Ollama;
             AiServer.OpenAiUrl = null;
+            AiServer.ApiKey = null;
         }
     }
 

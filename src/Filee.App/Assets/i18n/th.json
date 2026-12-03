@@ -1828,6 +1828,7 @@
   "engines.ai_server.openai": "เซิร์ฟเวอร์ที่รองรับ OpenAI (/v1): llama.cpp, LM Studio, vLLM และอื่นๆ",
   "engines.ai_server.url": "ที่อยู่เซิร์ฟเวอร์",
   "engines.ai_server.url_hint": "เช่น http://localhost:8080/v1 ใช้ได้เฉพาะที่อยู่บนคอมพิวเตอร์เครื่องนี้: localhost, 127.0.0.1, ::1",
+  "engines.ai_server.api_key_hint": "หากเซิร์ฟเวอร์ต้องใช้คีย์ Filee จะอ่านจากตัวแปรสภาพแวดล้อม FILEE_AI_API_KEY รีสตาร์ต Filee หลังจากตั้งค่า",
   "engines.ai_server.not_local": "ไม่ได้ใช้: ที่อยู่นี้ไม่ได้อยู่บนคอมพิวเตอร์เครื่องนี้",
   "engine.reason.download_translator": "ต้องใช้ Ollama ในเครื่อง (ดู การตั้งค่า → เอ็นจิ้น)",
   "error.translation_needs_engine": "การแปลแบบออฟไลน์ต้องใช้ Ollama ในเครื่อง ตรวจสอบ การตั้งค่า → เอ็นจิ้น",

@@ -1828,6 +1828,7 @@
   "engines.ai_server.openai": "OpenAI 互換サーバー (/v1): llama.cpp、LM Studio、vLLM など",
   "engines.ai_server.url": "サーバーのアドレス",
   "engines.ai_server.url_hint": "例: http://localhost:8080/v1。このコンピューターのアドレスのみ: localhost, 127.0.0.1, ::1。",
+  "engines.ai_server.api_key_hint": "サーバーにキーが必要な場合、Filee は環境変数 FILEE_AI_API_KEY から読み取ります。設定後に Filee を再起動してください。",
   "engines.ai_server.not_local": "使用されません: このコンピューターのアドレスではありません。",
   "engine.reason.download_translator": "ローカルのOllamaが必要です（設定 → エンジン を参照）",
   "error.translation_needs_engine": "オフライン翻訳にはローカルのOllamaが必要です。設定 → エンジン を確認してください。",

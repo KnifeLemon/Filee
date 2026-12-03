@@ -1826,6 +1826,7 @@
   "engines.ai_server.openai": "Server yang kompatibel dengan OpenAI (/v1): llama.cpp, LM Studio, vLLM, dan lainnya",
   "engines.ai_server.url": "Alamat server",
   "engines.ai_server.url_hint": "Misalnya http://localhost:8080/v1. Hanya alamat di komputer ini: localhost, 127.0.0.1, ::1.",
+  "engines.ai_server.api_key_hint": "Jika server memerlukan kunci, Filee membacanya dari variabel lingkungan FILEE_AI_API_KEY. Mulai ulang Filee setelah mengaturnya.",
   "engines.ai_server.not_local": "Tidak dipakai: alamat ini tidak ada di komputer ini.",
   "engine.reason.download_translator": "Memerlukan Ollama lokal (lihat Pengaturan → Mesin)",
   "error.translation_needs_engine": "Terjemahan offline memerlukan Ollama lokal. Periksa Pengaturan → Mesin.",

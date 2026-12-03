@@ -100,7 +100,8 @@ public sealed class TranslationService : ITranslationService
             cts.CancelAfter(TranslatorConverter.CheckLimit);
             if (AiServer.ModelsUri is not { } models)
                 return false;
-            using var res = await SharedPingClient.GetAsync(models, cts.Token);
+            using var request = AiServer.Request(HttpMethod.Get, models);
+            using var res = await SharedPingClient.SendAsync(request, cts.Token);
             return res.IsSuccessStatusCode;
         }
         catch
@@ -148,7 +149,8 @@ public sealed class TranslationService : ITranslationService
     {
         if (AiServer.ModelsUri is not { } uri)
             return null;
-        using var res = await client.GetAsync(uri, cancellationToken);
+        using var request = AiServer.Request(HttpMethod.Get, uri);
+        using var res = await client.SendAsync(request, cancellationToken);
         if (!res.IsSuccessStatusCode)
             return null;
 
@@ -325,7 +327,9 @@ public sealed class TranslationService : ITranslationService
         };
 
         var client = _http ?? SharedHttpClient;
-        using var response = await client.PostAsJsonAsync(new Uri(baseUri, "chat/completions"), requestBody, cancellationToken);
+        using var request = AiServer.Request(HttpMethod.Post, new Uri(baseUri, "chat/completions"));
+        request.Content = JsonContent.Create(requestBody);
+        using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);

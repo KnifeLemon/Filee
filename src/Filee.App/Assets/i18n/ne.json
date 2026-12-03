@@ -1828,6 +1828,7 @@
   "engines.ai_server.openai": "OpenAI-अनुकूल सर्भर (/v1): llama.cpp, LM Studio, vLLM आदि",
   "engines.ai_server.url": "सर्भरको ठेगाना",
   "engines.ai_server.url_hint": "जस्तै http://localhost:8080/v1। यही कम्प्युटरको ठेगाना मात्र: localhost, 127.0.0.1, ::1।",
+  "engines.ai_server.api_key_hint": "सर्भरलाई कुञ्जी चाहिए भने Filee ले यसलाई FILEE_AI_API_KEY वातावरण चरबाट पढ्छ। सेट गरेपछि Filee पुन: सुरु गर्नुहोस्।",
   "engines.ai_server.not_local": "प्रयोग भएन: यो ठेगाना यो कम्प्युटरमा छैन।",
   "engine.reason.download_translator": "स्थानीय ओलामा चाहिन्छ (सेटिङहरू → इन्जिनहरू हेर्नुहोस्)",
   "error.translation_needs_engine": "अफलाइन अनुवादका लागि स्थानीय ओलामा आवश्यक छ। सेटिङहरू → इन्जिनहरू हेर्नुहोस्।",

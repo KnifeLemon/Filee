@@ -1848,6 +1848,7 @@
   "engines.ai_server.openai": "Serveur compatible OpenAI (/v1) : llama.cpp, LM Studio, vLLM et d'autres",
   "engines.ai_server.url": "Adresse du serveur",
   "engines.ai_server.url_hint": "Par exemple http://localhost:8080/v1. Uniquement une adresse de cet ordinateur : localhost, 127.0.0.1, ::1.",
+  "engines.ai_server.api_key_hint": "Si le serveur demande une clé, Filee la lit dans la variable d'environnement FILEE_AI_API_KEY. Redémarrez Filee après l'avoir définie.",
   "engines.ai_server.not_local": "Non utilisée : cette adresse n'est pas sur cet ordinateur.",
   "engine.reason.download_translator": "Nécessite Ollama local (voir Paramètres → Moteurs)",
   "error.translation_needs_engine": "La traduction hors ligne nécessite Ollama local. Consultez Paramètres → Moteurs.",

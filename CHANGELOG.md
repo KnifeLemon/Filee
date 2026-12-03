@@ -127,7 +127,8 @@ en: Translation can use an OpenAI-compatible server on this computer (/v1, such 
 - **Translate with an OpenAI-compatible local server** (#1722). Settings → Engines → Translator → **AI server**
   switches translation from Ollama to a server with an OpenAI-compatible API (`/v1`), such as llama.cpp, LM Studio
   or vLLM, at an address like `http://localhost:8080/v1`. Only an address on this computer is used, so documents
-  stay here. Ollama stays the default, and nothing changes until you switch.
+  stay here. A server that needs a key gets it from the `FILEE_AI_API_KEY` environment variable, read when Filee
+  starts and passed to no other program. Ollama stays the default, and nothing changes until you switch.
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or

@@ -1825,6 +1825,7 @@
   "engines.ai_server.openai": "OpenAI-тай нийцтэй сервер (/v1): llama.cpp, LM Studio, vLLM гэх мэт",
   "engines.ai_server.url": "Серверийн хаяг",
   "engines.ai_server.url_hint": "Жишээ нь http://localhost:8080/v1. Зөвхөн энэ компьютерийн хаяг: localhost, 127.0.0.1, ::1.",
+  "engines.ai_server.api_key_hint": "Сервер түлхүүр шаарддаг бол Filee үүнийг FILEE_AI_API_KEY орчны хувьсагчаас уншина. Тохируулсны дараа Filee-г дахин эхлүүлнэ үү.",
   "engines.ai_server.not_local": "Ашиглагдахгүй: энэ хаяг энэ компьютер дээр биш.",
   "engine.reason.download_translator": "Дотоод Ollama шаардлагатай (Тохиргоо → Хөдөлгүүрүүд хэсгийг харна уу)",
   "error.translation_needs_engine": "Офлайн орчуулгад дотоод Ollama шаардлагатай. Тохируулах зааврыг Тохиргоо → Хөдөлгүүрүүд хэсгээс харна уу.",

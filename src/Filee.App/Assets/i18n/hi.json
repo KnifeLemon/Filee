@@ -1828,6 +1828,7 @@
   "engines.ai_server.openai": "OpenAI-संगत सर्वर (/v1): llama.cpp, LM Studio, vLLM आदि",
   "engines.ai_server.url": "सर्वर का पता",
   "engines.ai_server.url_hint": "जैसे http://localhost:8080/v1। केवल इसी कंप्यूटर का पता: localhost, 127.0.0.1, ::1।",
+  "engines.ai_server.api_key_hint": "अगर सर्वर को कुंजी चाहिए, तो Filee उसे FILEE_AI_API_KEY एनवायरनमेंट वेरिएबल से पढ़ता है। इसे सेट करने के बाद Filee फिर से शुरू करें।",
   "engines.ai_server.not_local": "उपयोग नहीं हुआ: यह पता इस कंप्यूटर पर नहीं है।",
   "engine.reason.download_translator": "स्थानीय ओलामा की आवश्यकता है (सेटिंग्स → इंजन देखें)",
   "error.translation_needs_engine": "ऑफ़लाइन अनुवाद के लिए स्थानीय ओलामा आवश्यक है। निर्देश के लिए सेटिंग्स → इंजन देखें।",

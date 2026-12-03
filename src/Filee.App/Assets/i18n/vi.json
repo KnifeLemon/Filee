@@ -1848,6 +1848,7 @@
   "engines.ai_server.openai": "Máy chủ tương thích OpenAI (/v1): llama.cpp, LM Studio, vLLM và các máy chủ khác",
   "engines.ai_server.url": "Địa chỉ máy chủ",
   "engines.ai_server.url_hint": "Ví dụ http://localhost:8080/v1. Chỉ địa chỉ trên máy tính này: localhost, 127.0.0.1, ::1.",
+  "engines.ai_server.api_key_hint": "Nếu máy chủ cần khóa, Filee đọc khóa từ biến môi trường FILEE_AI_API_KEY. Hãy khởi động lại Filee sau khi đặt.",
   "engines.ai_server.not_local": "Không dùng: địa chỉ này không nằm trên máy tính này.",
   "engine.reason.download_translator": "Cần Ollama cục bộ (xem Cài đặt → Bộ xử lý)",
   "error.translation_needs_engine": "Dịch ngoại tuyến cần Ollama cục bộ. Xem hướng dẫn thiết lập trong Cài đặt → Bộ xử lý.",

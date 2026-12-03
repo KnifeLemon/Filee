@@ -1827,6 +1827,7 @@
   "engines.ai_server.openai": "خادم متوافق مع OpenAI (/v1): llama.cpp وLM Studio وvLLM وغيرها",
   "engines.ai_server.url": "عنوان الخادم",
   "engines.ai_server.url_hint": "مثلًا http://localhost:8080/v1. عنوان على هذا الكمبيوتر فقط: localhost, 127.0.0.1, ::1.",
+  "engines.ai_server.api_key_hint": "إذا احتاج الخادم إلى مفتاح، يقرأه Filee من متغير البيئة FILEE_AI_API_KEY. أعد تشغيل Filee بعد تعيينه.",
   "engines.ai_server.not_local": "غير مستخدم: هذا العنوان ليس على هذا الكمبيوتر.",
   "engine.reason.download_translator": "يتطلب وجود Ollama محلي (انظر الإعدادات ← المحركات)",
   "error.translation_needs_engine": "تتطلب الترجمة دون اتصال وجود Ollama محلي. راجع الإعدادات ← المحركات.",
