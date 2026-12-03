@@ -132,6 +132,8 @@ ko: jamovi 데이터 파일(.omv)을 XLSX, ODS, CSV, TSV 같은 스프레드시�
 en: jamovi data files (.omv) convert to XLSX, ODS, CSV, TSV and the other spreadsheet formats
 ko: Windows Installer 패키지(.msi)를 실행하지 않고 안의 파일을 원래 이름과 폴더 그대로 풀거나 ZIP, 7Z 같은 압축 파일로 바꿀 수 있어요
 en: Windows Installer packages (.msi) unpack, or convert to ZIP, 7Z and other archives, with their real file names and folders, without running the installer
+ko: Blu-ray 그림 자막(.sup)을 OCR로 읽어 SRT, ASS 같은 텍스트 자막으로 바꿀 수 있어요
+en: Blu-ray picture subtitles (.sup) convert to SRT, ASS and the other text subtitle formats with OCR
 ko: 자막 생성 프리셋이 영상의 자막을 바로 다른 언어로 번역해서 저장할 수 있어요
 en: The Caption preset can translate the subtitles into another language in the same step
 ko: 비밀번호가 걸린 압축 파일(ZIP, 7Z, RAR 등)을 풀 때 비밀번호를 물어보고, 틀리면 다시 물어봐요
@@ -383,6 +385,10 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   (`MODE1/2048`, `MODE1/2352`, `MODE2/2352` or `MODE2/2336`) straight into an ISO 9660 image without re-mastering, or
   extract and repack its files through ISO. Multi-track discs (such as PlayStation 1 images with audio tracks), Mode 2
   Form 2 sectors and non-ISO payloads are refused with a clear reason. CHD and CSO are not supported.
+
+- **Blu-ray picture subtitles to text** (by @YusufMntm, #1872). `.sup` (Blu-ray PGS) files are read by Filee and their
+  pictures recognized with Tesseract (or Apple Vision on a Mac) into SRT, ASS, WebVTT, TTML, SAMI, LRC, MicroDVD or
+  text, in the preset's OCR language. Subtitle presets show the OCR language picker.
 
 - **Windows Installer packages** (by @YusufMntm, #1960). `.msi` files extract to a folder or convert to ZIP, 7Z,
   TAR and the other archive formats with their real names and folders: Filee reads the package's tables itself and
