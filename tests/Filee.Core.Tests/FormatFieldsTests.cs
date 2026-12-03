@@ -145,7 +145,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 101,
-                [FormatGrade.Specialist] = 147,
+                [FormatGrade.Specialist] = 148,
                 [FormatGrade.Legacy] = 52,
             },
             counts);
