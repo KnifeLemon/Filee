@@ -128,6 +128,8 @@ ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 �
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
 ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 프레젠테이션 형식으로 변환할 수 있어요
 en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
+ko: 자막 생성 프리셋이 영상의 자막을 바로 다른 언어로 번역해서 저장할 수 있어요
+en: The Caption preset can translate the subtitles into another language in the same step
 ko: 비밀번호가 걸린 압축 파일(ZIP, 7Z, RAR 등)을 풀 때 비밀번호를 물어보고, 틀리면 다시 물어봐요
 en: Password-protected archives (ZIP, 7Z, RAR, …) unpack: Filee asks for the password, and asks again when it is wrong
 ko: 새 "그대로 저장" 프리셋이 파일을 바꾸지 않고 브라우저에서 끌어온 파일 폴더에 그대로 저장해요
@@ -141,6 +143,12 @@ en: Cut a clip lists a video's marked frames with a note each, and exports them 
 ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
 en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
 -->
+
+- **Video → translated subtitles in one step** (#1743). The **Generate subtitles (Whisper)** option has a new
+  **Translate the subtitles** box: Whisper writes the subtitles, then the local AI (Ollama) translates their text
+  into the chosen language, keeping the times. The file is named like `video.ar.srt` (a preset's own name pattern
+  still wins); **Also keep the subtitles in the spoken language** saves both. TXT works too. Without Ollama the
+  subtitles are saved untranslated, with a note saying why.
 
 - **Password-protected archives unpack** (#1791). A ZIP, 7Z, RAR or other archive with a password no longer just
   fails: Filee asks for its password in a small window, and asks again when it is wrong. **Cancel** leaves the file

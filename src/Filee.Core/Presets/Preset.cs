@@ -1676,6 +1676,16 @@ public sealed class MediaOptions
     public string SpokenLanguage { get; set; } = "auto";
 
     /// <summary>
+    /// With <see cref="Caption"/>: the subtitles (or text) are then translated into <see cref="Preset.Translate"/>'s
+    /// target language by the local AI, cue text only, so the times stay (#1743). A field of its own, not
+    /// <see cref="TranslateOptions.Enabled"/>: a Filee without this option makes the plain subtitles instead of failing.
+    /// </summary>
+    public bool TranslateCaptions { get; set; }
+
+    /// <summary>With <see cref="TranslateCaptions"/>: the subtitles in the spoken language are saved too.</summary>
+    public bool KeepOriginalCaptions { get; set; }
+
+    /// <summary>
     /// Video → JPG (or HEIC for an iPhone): a Live / Motion Photo of a short clip instead of one still frame. Only for
     /// video sources and a target in <see cref="LivePhotoTargets"/> (<see cref="Preset.MakesLivePhotoOf"/>).
     /// </summary>

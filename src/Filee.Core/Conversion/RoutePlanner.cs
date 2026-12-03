@@ -104,6 +104,17 @@ public sealed class RoutePlanner
         if (ocr)
             return PlanWithOcr(from, to, shaping);
 
+        // Captions, then translated (#1743): Whisper writes the SRT or TXT, then the translator writes the same format
+        // in another language, its times unchanged.
+        if (caption && translate)
+        {
+            var captioned = Plan(from, to, caption: true);
+            var translator = EdgesFrom(to).Where(e => e.Edge.To == to && e.Edge.Translate).OrderBy(e => e.Cost).FirstOrDefault();
+            return captioned is null || translator.Converter is null
+                ? null
+                : new Route([.. captioned.Steps, new RouteStep(translator.Converter, to, to, Translate: true)], captioned.Cost + translator.Cost);
+        }
+
         if (translate)
             return PlanWithTranslate(from, to, shaping);
 
