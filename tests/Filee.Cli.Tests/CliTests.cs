@@ -491,6 +491,21 @@ public sealed class CliTests : IDisposable
         Assert.StartsWith(error, CliOptions.Parse(args).Error);
     }
 
+    /// <summary>--password (#1791): taken as it is, a leading dash too; "-" means read it from the input.</summary>
+    [Theory]
+    [InlineData("--password", "-", "-")]
+    [InlineData("--password", "-starts-with-dash", "-starts-with-dash")]
+    [InlineData("--password=a=b", null, "a=b")]
+    public void Password_is_taken_as_it_is(string option, string? value, string expected)
+    {
+        string[] args = value is null ? ["convert", "a.zip", "--to", "folder", option] : ["convert", "a.zip", "--to", "folder", option, value];
+        var options = CliOptions.Parse(args);
+        Assert.Null(options.Error);
+        Assert.Equal(expected, options.ArchivePassword);
+        Assert.Equal(["a.zip"], options.Inputs);
+        Assert.Equal("--password needs a value.", CliOptions.Parse(["convert", "a.zip", "--to", "folder", "--password"]).Error);
+    }
+
     /// <summary>--split-every with a length (#1259): parts of a video; a plain number stays pages of a PDF.</summary>
     [Theory]
     [InlineData("50", 50, null)]

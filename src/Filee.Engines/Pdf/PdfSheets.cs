@@ -130,7 +130,7 @@ internal static class PdfSheets
             }
             progress?.Report(Math.Min(1, (first + perSheet) / (double)pages.Count));
         }
-        document.Save(output);
+        PdfSharpConverter.SaveDated(document, output);
     }
 
     /// <summary>

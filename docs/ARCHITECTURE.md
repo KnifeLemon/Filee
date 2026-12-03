@@ -280,6 +280,8 @@ without touching the file's content.
 - Remove location takes what ExifTool can write. What it can't reach is said, not hidden: a place kept whole with a
   block (a camera's maker notes, a C2PA manifest; `ExifTool.LocationOutOfReach`) is named in the window, and a video
   always says its tracks can hold location (an action camera's or a drone's route), which ExifTool can't remove.
+- `Engines/Metadata/RawExif` copies a camera RAW file's EXIF into the picture LibRaw decodes (#1545), with
+  `ExifTool.ExifBlockAsync`, for ImageMagick, the HEIC writer and the Upscale tool (see *Camera RAW* in ENGINES.md).
 - `Engines/Metadata/ExifToolConverter` is that engine (`exiftool` package: Windows build renamed from
   `exiftool(-k).exe`, the Perl version elsewhere, or one on the PATH). Its edges are the formats `exiftool -listwf`
   names; a file of an extension it doesn't write shows read-only, saying so. `ExifTool` reads with `-j -G0:1` (lists as
@@ -484,6 +486,25 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   and never replaces or trashes the frame; the frame goes once its marked copy is saved, cancelled or skipped, when
   Annotate closes with it unsaved, and when Filee quits. Annotate sits above the clip window, which stays on top, while
   frames from it wait. The time beside Play is the time of the frame in the picture.
+- A marked copy says what it is (#1205 step 3): the video's name, length and size, the frame's time as the playhead had
+  it, its number (counted from 0 as FFmpeg's `n`, from packet times without decoding, or decoding where packets have no
+  display time: `KeyFrames.FrameNumberAsync`) and the note typed in Annotate, as one PNG text, `Filee:Frame`, holding
+  ASCII JSON (`Core/Presets/FrameTags`; `ImageOptions.Frame`, written by `ImageEncoder.ApplyOptions` after metadata is
+  dropped, and removed from any other picture made from a copy through the image step). The save waits for the number.
+  With Annotate set to remove metadata, the copy doesn't say which video it came from: the video's name, length and
+  size give way to a one-way key made from them (`FrameTags.WithoutVideo`, `VideoKey`), by which the list still
+  matches the copy to its video; the PDF export takes the name for each page's foot from the video it is run on
+  (`ImageOptions.FrameVideo`).
+- Cut a clip's "Marked frames" button lists a video's copies, found by that text (`FrameTags.ReadFile` reads the text
+  chunks only) in the folder Annotate's rules, with the app-wide output settings, give a frame saved alone, and in the
+  last 500 folders copies were saved to (`marked-frames.json` in Filee's data folder); ticks mark them on both
+  timelines. Marking a frame again replaces its copy: an earlier copy of that frame, named as Annotate named it, goes
+  to the Trash (with the Overwrite rule the new copy takes its place). The list's ✕ moves a copy to the Trash.
+- The export is two ordinary conversions over the copies (`Core/Presets/FrameExport`): one PDF (A4, Letter in the US,
+  pages numbered, frames wider than 1920 px as JPEG), each page drawing the frame's time, number and note under the
+  picture as outlines (`Engines/Pdf/FramePage`); or a folder of PNGs, each copy with a strip below the picture holding
+  the same (`ImageOptions.FrameCaption`, `Engines/Annotations/FrameCaption`). Both lay the text out as Annotate's labels
+  are (`LabelText`).
 
 ## Crop video
 
