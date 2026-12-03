@@ -172,7 +172,7 @@ Set-ProcessMitigation -Name filee-cli.exe -Disable UserShadowStack
 | **الرسومات المتجهية**: SVG, SVGZ, EMF, WMF, AI<br>EPS, PS¹<br>CDR, VSD, CGM, ODG, FODG² | PDF (متجهي)، PNG وصور أخرى،<br>SVG ↔ SVGZ، SVG → DXF/DWG، PDF → EPS/PS¹، SVG → EMF, WMF, ODG² |
 | **PDF** | DOCX, HWPX, TXT, PNG, JPG, TIFF, CBZ، PPTX (صورة لكل صفحة)، SVG²؛<br>الدمج (بترتيب تختاره أولًا)، التقسيم، نطاقات الصفحات، الضغط (ملفات PDF أصغر) |
 | **المستندات**: DOCX, DOCM, DOTX, EML, Outlook MSG؛<br>وOFD للقراءة (الفواتير الإلكترونية والمستندات الرسمية الصينية)<br>DOC, ODT, FODT, OTT, RTF, WPS, WPD, Pages, ClarisWorks, MacWrite, T602 وغيرها² | PDF, DOCX, HWPX, EPUB, TXT, HTML؛<br>MSG → EML<br>ODT, FODT, OTT² |
-| **جداول البيانات**: XLSX, XLSM, XLS, XLT, ODS, CSV, TSV<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
+| **جداول البيانات**: XLSX, XLSM, XLS, XLT, ODS, CSV, TSV؛<br>OMV (jamovi) للقراءة<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
 | **العروض التقديمية**: PPTX, PPTM, POTX, POTM, PPSX, PPSM<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
 | **HWP**: HWP, HWPX | PDF, PNG, DOCX, HWPX ↔ HWP, TXT, Markdown, HTML |
 | **النصوص**: TXT وLOG، والشيفرة المصدرية للسكربتات (PY, PAC, BAT, COMMAND؛ تُقرأ ولا تُشغَّل أبدًا)، وMarkdown وHTML؛<br>وMHTML للقراءة (صفحات الويب المحفوظة)<br>reStructuredText, LaTeX, Org, AsciiDoc, Typst, MediaWiki, DocBook, Jupyter, Textile, man, OPML³ | TXT بترميز UTF-8، PDF, DOCX, HWPX, EPUB<br>فيما بينها، شرائح PPTX³ |

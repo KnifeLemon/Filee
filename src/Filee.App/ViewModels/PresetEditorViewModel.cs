@@ -300,6 +300,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _hardwareEncoding = _edit.Media.HardwareEncoding;
         _turnUpright = _edit.Media.TurnUpright;
         _caption = _edit.Media.Caption;
+        _translateCaptions = _edit.Media.TranslateCaptions;
+        _keepOriginalCaptions = _edit.Media.KeepOriginalCaptions;
         _spokenLanguage = SpokenLanguageChoices.FirstOrDefault(l => string.Equals(l.Value, _edit.Media.SpokenLanguage, StringComparison.OrdinalIgnoreCase))
             ?? SpokenLanguageChoices[0];
         TranslationLanguageChoices =
@@ -1085,6 +1087,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _turnUpright;
     /// <summary>Burn subtitles from speech recognized by Whisper AI (MediaOptions.Caption).</summary>
     [ObservableProperty] private bool _caption;
+    /// <summary>Then translate the captions into <see cref="TargetLanguage"/> (MediaOptions.TranslateCaptions, #1743).</summary>
+    [ObservableProperty] private bool _translateCaptions;
+    /// <summary>Save the untranslated captions too (MediaOptions.KeepOriginalCaptions).</summary>
+    [ObservableProperty] private bool _keepOriginalCaptions;
     /// <summary>Language spoken in the audio for Whisper transcription (MediaOptions.SpokenLanguage).</summary>
     [ObservableProperty] private Choice<string> _spokenLanguage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsoLabelError), nameof(IsValid), nameof(IsoLabelCounter), nameof(IsoLabelHint), nameof(IsoLabelLengthError))] private Choice<IsoFileSystem> _isoFileSystem;
@@ -1579,6 +1585,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         media.HardwareEncoding = HardwareEncoding;
         media.TurnUpright = ShowTurnUpright && TurnUpright;
         media.Caption = ShowCaption && Caption;
+        // The language is the Translate one (TargetLanguage, saved below), so there's one list of languages.
+        media.TranslateCaptions = media.Caption && TranslateCaptions;
+        media.KeepOriginalCaptions = media.TranslateCaptions && KeepOriginalCaptions;
         media.SpokenLanguage = SpokenLanguage.Value;
         // Only where the option is shown: a box ticked for PNG and left behind by another target saves nothing.
         media.SaveEveryFrame = ShowSaveEveryFrame && SaveEveryFrame;

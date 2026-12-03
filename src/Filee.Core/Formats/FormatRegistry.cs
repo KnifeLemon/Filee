@@ -161,6 +161,8 @@ public static class FormatRegistry
         new("et", "ET", FormatCategory.Spreadsheet, ["et"], Writable: false),
         new("numbers", "Numbers", FormatCategory.Spreadsheet, ["numbers"], Writable: false),
         new("sdc", "SDC", FormatCategory.Spreadsheet, ["sdc"], Writable: false),
+        // jamovi statistical data sets (#1818): data columns read in-process; analyses and results are ignored.
+        new("omv", "OMV", FormatCategory.Spreadsheet, ["omv"], Writable: false),
 
         // Presentations
         new("pptx", "PPTX", FormatCategory.Presentation, ["pptx"]),

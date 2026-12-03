@@ -107,7 +107,7 @@ internal static class GallerySummaries
                 yield return loc["presets.turn_upright"];
         }
 
-        if (preset.Translate.Enabled)
+        if (preset.Translate.Enabled || (preset.Media.Caption && preset.Media.TranslateCaptions))
             yield return loc.Format("gallery.option.translate", LanguageName(preset.Translate.TargetLanguage));
         if (preset.AskCompression)
             yield return loc["gallery.option.ask_compression"];
