@@ -116,6 +116,8 @@ public class CaptionTranslateTests
     [Theory]
     [InlineData("error.translation_needs_engine")]
     [InlineData("engines.package.translator.no_model")]
+    [InlineData("error.translation_needs_server")]
+    [InlineData("error.ai_server_no_model")]
     public async Task Without_a_local_ai_the_transcription_is_kept_with_a_notice(string reason)
     {
         using var dir = new TempDir();

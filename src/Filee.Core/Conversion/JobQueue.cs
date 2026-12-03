@@ -1287,9 +1287,10 @@ public sealed partial class JobQueue : IAsyncDisposable
         }
     }
 
-    /// <summary>The translator can't run here (no local AI, or no model in it): captions are then kept untranslated.</summary>
+    /// <summary>The translator can't run here (no local AI server, or no model in it): captions are then kept untranslated.</summary>
     private static bool CaptionTranslationUnavailable(string errorKey) =>
-        errorKey is "error.translation_needs_engine" or "engines.package.translator.no_model";
+        errorKey is "error.translation_needs_engine" or "engines.package.translator.no_model"
+        or "error.translation_needs_server" or "error.ai_server_no_model"; // the same with an OpenAI-compatible server (#1722)
 
     /// <summary>
     /// Whisper's untranslated captions as results: copied to names of the output rule, or, for a ZIP

@@ -19,6 +19,16 @@ public enum ThemeStyle
     MaterialYou,
 }
 
+/// <summary>Which local AI server translation talks to (Settings → Engines → AI server, #1722).</summary>
+public enum AiServerKind
+{
+    /// <summary>Ollama's own API (/api/tags, /api/generate), at OLLAMA_HOST or 127.0.0.1:11434.</summary>
+    Ollama,
+
+    /// <summary>An OpenAI-compatible API (/v1/models, /v1/chat/completions): llama.cpp, LM Studio, vLLM, …</summary>
+    OpenAiCompatible,
+}
+
 /// <summary>How the donut's progress ring looks while a conversion runs (Settings → Theme).</summary>
 public enum ProgressRingStyle
 {
@@ -342,6 +352,22 @@ public sealed class AppSettings
 
     /// <summary>Active local model for offline translation (e.g. "llama3.2", "qwen2.5").</summary>
     public string? PreferredOllamaModel { get; set; }
+
+    /// <summary>The local AI server translation uses. Ollama unless the user switches (#1722).</summary>
+    public AiServerKind AiServer { get; set; }
+
+    /// <summary>
+    /// The OpenAI-compatible server's base address, e.g. <c>http://localhost:8080/v1</c>. Only an address on this
+    /// computer is used; anything else is refused and shown.
+    /// </summary>
+    public string? OpenAiServerUrl { get; set; }
+
+    /// <summary>
+    /// The model a translation uses when its preset names none: the one picked in Manage Ollama, or none (the
+    /// server's own pick) with an OpenAI-compatible server, whose model names differ from Ollama's.
+    /// </summary>
+    [JsonIgnore]
+    public string? PreferredTranslateModel => AiServer == AiServerKind.Ollama ? PreferredOllamaModel : null;
 
     /// <summary>
     /// With LibreOffice and H2Orestart installed, HWP / HWPX → PDF go through it instead of rhwp: a way around a

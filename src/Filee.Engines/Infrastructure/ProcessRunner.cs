@@ -73,6 +73,7 @@ public static class ProcessRunner
         };
         foreach (var arg in arguments)
             psi.ArgumentList.Add(arg);
+        psi.Environment.Remove(Translation.AiServer.ApiKeyVariable); // the AI server key is for Filee alone (#1722)
         if (environment is not null)
             foreach (var (key, value) in environment)
                 psi.Environment[key] = value;
@@ -190,6 +191,7 @@ public static class ProcessRunner
         };
         foreach (var arg in arguments)
             psi.ArgumentList.Add(arg);
+        psi.Environment.Remove(Translation.AiServer.ApiKeyVariable); // the AI server key is for Filee alone (#1722)
 
         using var process = new Process { StartInfo = psi };
         using var job = memoryLimit is { } jobLimit && OperatingSystem.IsWindows() ? ProcessJob.TryCreate(jobLimit) : null;

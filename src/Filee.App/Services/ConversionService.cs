@@ -100,10 +100,10 @@ public sealed class ConversionService
         }
         // A preset on "Default" saves where Settings > General says (read now, so a changed default applies at once).
         preset = WithBrowserSaveFolder(_store.Settings.WithDefaultOutput(preset));
-        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredOllamaModel))
+        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredTranslateModel))
         {
             preset = preset.Clone();
-            preset.Translate.Model = _store.Settings.PreferredOllamaModel;
+            preset.Translate.Model = _store.Settings.PreferredTranslateModel;
         }
         WebDropFetcher? fetcher = null;
         if (web is not null)
