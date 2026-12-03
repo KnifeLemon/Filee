@@ -36,6 +36,7 @@ public class FormatRegistryTests
     [InlineData("archive.zip.001", "split")]
     [InlineData("archive.tar.001", "split")]
     [InlineData("sketch.kra~", "kra")] // Krita's backup of the previous save
+    [InlineData("template.ait", "ai")] // Adobe Illustrator template
     public void Detects_formats(string path, string id) => Assert.Equal(id, FormatRegistry.Detect(path)?.Id);
 
     [Fact]
@@ -127,6 +128,8 @@ public class BuiltInDataTests
         {
             if (preset.IsGroup)
                 Assert.Equal(Preset.GroupTarget, preset.TargetFormat); // none an older Filee could run it with
+            else if (preset.IsCopyToFolder)
+                Assert.Equal(Preset.CopyTarget, preset.TargetFormat);
             else
                 Assert.True(preset.TargetFormat == BuiltInData.SameAsSource || FormatRegistry.FindById(preset.TargetFormat) is not null, preset.Id);
         }

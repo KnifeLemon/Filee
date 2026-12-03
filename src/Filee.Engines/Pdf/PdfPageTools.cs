@@ -138,6 +138,7 @@ public static class PdfPageTools
                     throw new InvalidDataException($"Page {item.PageIndex + 1} no longer exists in {Path.GetFileName(item.Path)}.");
                 var original = source.Pages[item.PageIndex];
                 var page = output.AddPage(original);
+                structure.Label(source, item.PageIndex, cancellationToken);
                 // PDFsharp maps a repeated source page to its last import; destinations use our first occurrence.
                 maps[source].TryAdd(original.Reference!.ObjectID, page);
                 occurrences.Add((source, original, page));
@@ -150,7 +151,7 @@ public static class PdfPageTools
             structure.Separate(output.Pages, cancellationToken);
             structure.Write(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            output.Save(outputPath);
+            PdfSharpConverter.SaveDated(output, outputPath);
         }
         finally
         {
@@ -205,7 +206,7 @@ public static class PdfPageTools
             PdfSharpConverter.CopyWritable(inputPath, outputPath);
         using var document = PdfSharpConverter.OpenForChanges(outputPath);
         change(document);
-        document.Save(outputPath);
+        PdfSharpConverter.SaveDated(document, outputPath);
     }
 
     private static int NormaliseRotation(int rotation) => ((rotation % 360) + 360) % 360;

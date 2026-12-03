@@ -71,6 +71,15 @@ public sealed class ConversionService
     /// </summary>
     public event EventHandler? FeedbackDue;
 
+    /// <summary>
+    /// Asks for the password of an encrypted archive in a job the user started (#1791). Watched folders don't ask: no
+    /// one may be at the computer, so such a file fails as before.
+    /// </summary>
+    public Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? AskArchivePassword { get; set; }
+
+    /// <summary>Raised (UI thread) when a job the user started finished: any job but a watched folder's.</summary>
+    public event EventHandler? UserJobFinished;
+
     /// <summary>Starts converting files with a preset.</summary>
     /// <param name="files">Source files.</param>
     /// <param name="preset">Preset to apply.</param>
@@ -90,8 +99,8 @@ public sealed class ConversionService
             return null;
         }
         // A preset on "Default" saves where Settings > General says (read now, so a changed default applies at once).
-        preset = _store.Settings.WithDefaultOutput(preset);
-        if (preset.Translate.Enabled && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredOllamaModel))
+        preset = WithBrowserSaveFolder(_store.Settings.WithDefaultOutput(preset));
+        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredOllamaModel))
         {
             preset = preset.Clone();
             preset.Translate.Model = _store.Settings.PreferredOllamaModel;
@@ -114,7 +123,7 @@ public sealed class ConversionService
             preset = Filee.Core.Platform.ShortcutFolders.Shared.Apply(preset, files);
         }
         var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
-        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders);
+        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders, AskArchivePassword);
         if (toClipboard)
         {
             _clipboardJobs[job.Id] = 0;
@@ -210,6 +219,28 @@ public sealed class ConversionService
         }
     }
 
+    /// <summary>
+    /// A Copy to folder that saves into the folder for files from a browser (#1617): that folder as it is set now, or
+    /// Downloads.
+    /// </summary>
+    internal Preset WithBrowserSaveFolder(Preset preset)
+    {
+        if (!preset.IsCopyToFolder || !preset.Output.BrowserSaveFolder)
+            return preset;
+        var copy = preset.Clone();
+        copy.Output.Location = OutputLocation.CustomFolder;
+        copy.Output.CustomFolder = BrowserDropOptions().Folder;
+        // Made like a normal browser save makes it; if it can't be, the copy says the folder is missing.
+        try
+        {
+            Directory.CreateDirectory(copy.Output.CustomFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+        return copy;
+    }
+
     /// <summary>Where files dragged from a browser are saved, as Settings › General says now.</summary>
     public WebDropOptions BrowserDropOptions()
     {
@@ -294,6 +325,8 @@ public sealed class ConversionService
         {
             if (toClipboard)
                 CopyResults(job);
+            if (entry.WatchRuleId is null)
+                UserJobFinished?.Invoke(this, EventArgs.Empty);
             if (!_byId.TryGetValue(job.Id, out var vm))
                 return;
             vm.Refresh();

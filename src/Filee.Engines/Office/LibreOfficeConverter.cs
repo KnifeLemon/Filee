@@ -256,7 +256,7 @@ public sealed class LibreOfficeConverter : IConverter
     /// The first page of the preset's page range as a PDF of its own: Draw's SVG export writes every page of a PDF on
     /// top of each other, so it gets one page (like the other drawings, whose SVG holds the first page).
     /// </summary>
-    private static string FirstPage(ConversionStep step)
+    internal static string FirstPage(ConversionStep step)
     {
         using var source = PdfReader.Open(step.InputPath, PdfDocumentOpenMode.Import);
         var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
@@ -267,7 +267,7 @@ public sealed class LibreOfficeConverter : IConverter
         var folder = Path.Combine(step.WorkDirectory, "lo-page-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, FormatRegistry.NameWithoutExtension(step.InputPath) + ".pdf");
-        single.Save(path);
+        PdfSharpConverter.SaveDated(single, path);
         return path;
     }
 
@@ -462,7 +462,11 @@ public sealed class LibreOfficeConverter : IConverter
         Add(Calc, ["pdf"], sheets ? Chosen : Fallback);
         Add(Impress, Impress, Fallback);
         Add(Impress, ["pdf"], slides ? Preferred : Fallback);
-        Add(["txt", "html"], ["docx", "odt", "pdf"], Fallback + 3);
+        Add(["txt"], ["docx", "odt", "pdf"], Fallback + 3);
+        // HTML never goes to PDF through LibreOffice's own HTML import (#1957): it ignores id and class rules,
+        // display:none and transforms, and lets fixed-width tables run off the page. Text that rhwp can't draw goes
+        // through the built-in reader and the DOCX writer instead (tables fitted to the page), then LibreOffice.
+        Add(["html"], ["docx", "odt"], Fallback + 3);
         // Formats only LibreOffice reads, to PDF and the editable formats of their kind.
         Add(WriterImport, [.. Writer, "pdf", "txt", "html"], Fallback);
         Add(CalcImport, [.. Calc, "pdf", "html"], Fallback);

@@ -69,10 +69,11 @@ public sealed partial class JobQueue : IAsyncDisposable
 
     /// <summary>Adds a job to the queue and returns it immediately.</summary>
     /// <param name="fetcher">Saves sources that aren't files yet (files from a browser) when the job runs.</param>
+    /// <param name="askArchivePassword">Asks for the password of an encrypted archive (#1791); null fails such a file.</param>
     public ConversionJob Enqueue(IReadOnlyList<string> sources, Preset preset, string presetDisplayName, ISourceFetcher? fetcher = null,
-        IReadOnlySet<string>? folderSources = null)
+        IReadOnlySet<string>? folderSources = null, Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? askArchivePassword = null)
     {
-        var job = new ConversionJob(sources, preset, presetDisplayName, fetcher, folderSources);
+        var job = new ConversionJob(sources, preset, presetDisplayName, fetcher, folderSources) { AskArchivePassword = askArchivePassword };
         Interlocked.Increment(ref _busy); // until the worker is done with it
         lock (_live)
             _live.Add(job);
@@ -171,6 +172,8 @@ public sealed partial class JobQueue : IAsyncDisposable
             }
             TryDelete(workDir);
             Release(job);
+            // Kept only while the conversion runs (#1791): the finished job stays listed, the password doesn't.
+            job.ArchivePassword = null;
         }
 
         Notify(job);
@@ -361,10 +364,23 @@ public sealed partial class JobQueue : IAsyncDisposable
                 FailFile(job, f, ex.ErrorKey, ex.Detail);
             return;
         }
-        catch
+        catch (OperationCanceledException) when (job.CancellationToken.IsCancellationRequested)
         {
+            // Only a real cancel counts: a timeout inside the merger is also an OperationCanceledException and is an error below.
             allocator.Discard();
-            throw;
+            foreach (var f in job.Files.Where(f => !Stopped(f)))
+                f.State = FileState.Cancelled;
+            Notify(job);
+            return;
+        }
+        catch (Exception ex)
+        {
+            // Disk full, a locked output, a PDF the merger can't read: told on the merged files instead of failing the job silently.
+            allocator.Discard();
+            _log.LogWarning(ex, "Merging {Count} file(s) into {Output} failed", inputs.Count, output);
+            foreach (var f in job.Files.Where(f => !Stopped(f)))
+                FailFile(job, f, "error.conversion_failed", ex.Message);
+            return;
         }
         first.Outputs.Add(output);
         foreach (var f in job.Files.Where(f => f.State != FileState.Failed))
@@ -413,10 +429,29 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             await _tiffMerger!.MergeAsync(inputs, output, job.Preset.Image, job.CancellationToken);
         }
-        catch
+        catch (OperationCanceledException) when (job.CancellationToken.IsCancellationRequested)
         {
             allocator.Discard();
-            throw;
+            foreach (var f in job.Files.Where(f => !Stopped(f)))
+                f.State = FileState.Cancelled;
+            Notify(job);
+            return;
+        }
+        catch (ConversionRefusedException ex)
+        {
+            allocator.Discard();
+            _log.LogInformation("Merging {Count} file(s) into {Output} was refused: {Reason}", inputs.Count, output, ex.Message);
+            foreach (var f in job.Files.Where(f => !Stopped(f)))
+                FailFile(job, f, ex.ErrorKey, ex.Detail);
+            return;
+        }
+        catch (Exception ex)
+        {
+            allocator.Discard();
+            _log.LogWarning(ex, "Merging {Count} page(s) into {Output} failed", inputs.Count, output);
+            foreach (var f in job.Files.Where(f => !Stopped(f)))
+                FailFile(job, f, "error.conversion_failed", ex.Message);
+            return;
         }
         // Not checked against the maximum (as before), but a picture under the minimum gets its notice (#662).
         if (SizeLimit.IsUnderMinimum(job.Preset, [output]))
@@ -899,6 +934,8 @@ public sealed partial class JobQueue : IAsyncDisposable
         var motionPhoto = finalOutput && runWith.ExtractsMotionOf(from.Id);
         var livePhoto = finalOutput && runWith.MakesLivePhotoOf(from.Id);
         var caption = finalOutput && runWith.CaptionsVideo(from.Id);
+        // Captions, then translated (#1743): the translator's step comes after Whisper's in the same route.
+        var captionTranslate = caption && runWith.Media.TranslateCaptions;
         var translate = finalOutput && runWith.Translate.Enabled;
         if (translate && !runWith.TranslatesDocument(from.Id))
             return Fail(file, "error.no_route", $"{from.Id} → {target}", new RouteRequest(from.Id, target, Translate: true));
@@ -912,14 +949,25 @@ public sealed partial class JobQueue : IAsyncDisposable
         // An envelope has no such edge: opening it for the file inside would drop the changes without a word.
         var metadata = finalOutput && runWith.EditsMetadata;
         var route = opener is null || metadata
-            ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate,
+            ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 metadata: metadata, upscale: upscale)
-            : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate,
+            : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 upscale: upscale);
+        // No translator in the planner (Ollama not running): the captions are still written, untranslated, with a note.
+        var captionsUntranslated = false;
+        if (route is null && captionTranslate && !translate)
+        {
+            route = opener is null || metadata
+                ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
+                    metadata: metadata, upscale: upscale)
+                : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
+                    upscale: upscale);
+            captionsUntranslated = route is not null;
+        }
         if (route is null)
             return Fail(file, "error.no_route", $"{from.Id} → {target}",
-                new RouteRequest(from.Id, target, Frames: frames, MotionPhoto: motionPhoto, LivePhoto: livePhoto, Ocr: ocr, Translate: translate, Metadata: metadata,
-                    Upscale: upscale));
+                new RouteRequest(from.Id, target, Frames: frames, MotionPhoto: motionPhoto, LivePhoto: livePhoto, Ocr: ocr,
+                    Translate: translate || captionTranslate, Metadata: metadata, Upscale: upscale));
 
         // A step that draws text without shaping (rhwp) would break Arabic, Hebrew, Indic or Thai text: such a file
         // takes a route without it (LibreOffice), or is refused with the reason rather than written broken. One
@@ -969,13 +1017,27 @@ public sealed partial class JobQueue : IAsyncDisposable
             IReadOnlyList<string> inputs = [file.SourcePath];
             // "Save as ZIP": the last step writes into the work folder and the files are packed into one ZIP afterwards.
             var zipResult = finalOutput && runWith.Output.ZipResult;
+            // Captions, then translated (#1743): Whisper's own files, kept when the translation can't run or when
+            // "Keep the original subtitles" asks for them.
+            IReadOnlyList<string>? captionOutputs = null;
+            var untranslated = captionsUntranslated;
+            if (untranslated)
+                file.NoticeKey = "notice.captions_not_translated";
             for (var s = 0; s < route.Steps.Count; s++)
             {
                 var step = route.Steps[s];
                 var isLast = s == route.Steps.Count - 1;
-                IOutputAllocator allocator = isLast && finalOutput && !zipResult
+                IOutputAllocator plainAllocator = isLast && finalOutput && !zipResult
                     ? final = CreateFinalAllocator(job, file.SourcePath, index)
                     : new TempAllocator(workDir, file.IsFolder ? Path.GetFileName(Path.TrimEndingDirectorySeparator(file.SourcePath)) : FormatRegistry.NameWithoutExtension(file.SourcePath));
+                var translatesCaptions = step.Translate && s > 0 && route.Steps[s - 1].Caption;
+                // Translated captions are "{name}.{lang}.srt" unless the preset names its files itself; with the
+                // original kept too they always are, so the two never take the same name.
+                // Only a known language code goes into the name: a hand-edited preset can't add "../" or a slash.
+                var allocator = translatesCaptions && (runWith.Output.FileNamePattern == "{name}" || runWith.Media.KeepOriginalCaptions)
+                    && WhisperLanguages.All.Any(l => l.Code == runWith.Translate.TargetLanguage)
+                    ? new SuffixAllocator(plainAllocator, "." + runWith.Translate.TargetLanguage)
+                    : plainAllocator;
 
                 var outputs = new List<string>();
                 foreach (var input in inputs)
@@ -992,42 +1054,124 @@ public sealed partial class JobQueue : IAsyncDisposable
                         Notify(job);
                     });
 
-                    var gate = GateFor(step.Converter);
-                    await gate.WaitAsync(ct);
-                    try
+                    // An encrypted archive (#1791): the password is asked for with the engine free, so the batch's other files
+                    // don't wait behind the window, and the step runs again with it. A wrong one is asked for again.
+                    var password = job.ArchivePassword;
+                    if (await TryConvertAsync(password) is { } locked)
                     {
-                        // Turned (and covered) once, in step turnAt: every other step gets the preset without rotation,
-                        // flip and hidden parts, also one before it whose engine applies image options but doesn't say
-                        // it turns.
-                        var preset = s == turnAt ? runWith : unturned;
-                        // Playback speed changes once, in the step that writes the output: an animation passed from one
-                        // engine to another would otherwise change speed in both.
-                        if (preset.Image.ChangesSpeed && !(isLast && finalOutput))
-                            preset = AtOriginalSpeed(preset);
-                        // Likewise the size limit: only the result has to fit, not a picture passed to the next engine.
-                        if ((preset.Image.MaxSizeMb > 0 || preset.Image.MinSizeMb > 0 || preset.Media.MaxSizeMb > 0 || preset.Media.MaxSizePercent > 0) && !(isLast && finalOutput))
-                            preset = WithoutSizeLimit(preset);
-                        var stepInfo = new ConversionStep(input, step.From, step.To, preset, allocator, workDir, step.FrameSequence,
-                            key => file.NoticeKey = key, step.MotionPhoto, step.LivePhoto, fonts =>
-                            {
-                                // Replace the collection as one value: the UI can enumerate its snapshot while this
-                                // worker reports another step without racing a mutable List.
-                                file.MissingFonts = file.MissingFonts.Concat(fonts)
-                                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                                Notify(job);
-                            }, file.SourcePath, Caption: step.Caption, Translate: step.Translate)
+                        // One archive of the job at a time from here, the retry included: the files running beside it wait
+                        // and then try the password that worked, instead of all asking at once.
+                        await job.ArchivePasswordGate.WaitAsync(ct);
+                        try
                         {
-                            NextConverterId = isLast ? null : route.Steps[s + 1].Converter.Id,
-                        };
-                        outputs.AddRange(await step.Converter.ConvertAsync(stepInfo, progress, ct));
+                            var typed = false;
+                            while (locked is not null)
+                            {
+                                if (job.ArchivePassword is { } known && known != password)
+                                {
+                                    password = known; // found by another archive of the job meanwhile
+                                    typed = false;
+                                }
+                                else
+                                {
+                                    var answer = await job.AskArchivePassword!(
+                                        new ArchivePasswordRequest(file.SourcePath, typed && locked.WrongPassword), ct);
+                                    // Cancelled while the window was open: the file is cancelled, not "password-protected".
+                                    ct.ThrowIfCancellationRequested();
+                                    if (string.IsNullOrEmpty(answer))
+                                        throw locked;
+                                    password = new ArchivePassword(answer);
+                                    typed = true;
+                                }
+                                locked = await TryConvertAsync(password);
+                            }
+                            // The next encrypted archive of this job tries it first.
+                            job.ArchivePassword = password;
+                        }
+                        finally
+                        {
+                            job.ArchivePasswordGate.Release();
+                        }
                     }
-                    finally
+
+                    // Null when converted, also when captions were kept untranslated; the password error when one
+                    // can be asked for.
+                    async Task<ArchivePasswordException?> TryConvertAsync(ArchivePassword? given)
                     {
-                        gate.Release();
+                        try
+                        {
+                            outputs.AddRange(await ConvertOnceAsync(given));
+                            return null;
+                        }
+                        catch (ArchivePasswordException ex) when (job.AskArchivePassword is not null)
+                        {
+                            // The folder name the failed try took is free again: the retry unpacks into "name", not
+                            // "name (2)", and isn't skipped as taken.
+                            final?.Release(except: outputs);
+                            return ex;
+                        }
+                        catch (ConversionRefusedException ex) when (translatesCaptions && CaptionTranslationUnavailable(ex.ErrorKey))
+                        {
+                            // No local AI to translate with: the transcription isn't lost, its subtitles are saved
+                            // untranslated and the file says why.
+                            _log.LogInformation("Captions of {File} kept untranslated: {Reason}", file.SourcePath, ex.Message);
+                            if (plainAllocator.Allocate(FormatRegistry.FindById(step.To)?.PrimaryExtension ?? step.To) is { } kept)
+                            {
+                                File.Copy(input, kept, overwrite: true);
+                                outputs.Add(kept);
+                            }
+                            file.NoticeKey = "notice.captions_not_translated";
+                            untranslated = true;
+                            return null;
+                        }
+                    }
+
+                    async Task<IReadOnlyList<string>> ConvertOnceAsync(ArchivePassword? given)
+                    {
+                        var gate = GateFor(step.Converter);
+                        await gate.WaitAsync(ct);
+                        try
+                        {
+                            // Turned (and covered) once, in step turnAt: every other step gets the preset without rotation,
+                            // flip and hidden parts, also one before it whose engine applies image options but doesn't say
+                            // it turns.
+                            var preset = s == turnAt ? runWith : unturned;
+                            // Playback speed changes once, in the step that writes the output: an animation passed from one
+                            // engine to another would otherwise change speed in both.
+                            if (preset.Image.ChangesSpeed && !(isLast && finalOutput))
+                                preset = AtOriginalSpeed(preset);
+                            // Likewise the size limit: only the result has to fit, not a picture passed to the next engine.
+                            if ((preset.Image.MaxSizeMb > 0 || preset.Image.MinSizeMb > 0 || preset.Media.MaxSizeMb > 0 || preset.Media.MaxSizePercent > 0) && !(isLast && finalOutput))
+                                preset = WithoutSizeLimit(preset);
+                            var stepInfo = new ConversionStep(input, step.From, step.To, preset, allocator, workDir, step.FrameSequence,
+                                key => file.NoticeKey = key, step.MotionPhoto, step.LivePhoto, fonts =>
+                                {
+                                    // Replace the collection as one value: the UI can enumerate its snapshot while this
+                                    // worker reports another step without racing a mutable List.
+                                    file.MissingFonts = file.MissingFonts.Concat(fonts)
+                                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                                    Notify(job);
+                                }, file.SourcePath, Caption: step.Caption, Translate: step.Translate)
+                            {
+                                NextConverterId = isLast ? null : route.Steps[s + 1].Converter.Id,
+                                ForJoining = !finalOutput,
+                            };
+                            return await step.Converter.ConvertAsync(stepInfo with { ArchivePassword = given }, progress, ct);
+                        }
+                        finally
+                        {
+                            gate.Release();
+                        }
                     }
                 }
                 inputs = outputs;
+                if (step.Caption)
+                    captionOutputs = outputs;
             }
+
+            // "Keep the original subtitles": Whisper's own files go next to the translated ones.
+            if (finalOutput && runWith.Media.KeepOriginalCaptions && !untranslated && route.Steps[^1].Translate && captionOutputs is { Count: > 0 })
+                inputs = [.. KeepOriginalCaptions(captionOutputs, zipResult ? null : final), .. inputs];
 
             // Under "Save as ZIP" the output is still in the work folder: the source copied over it goes into the ZIP.
             // Never with hidden parts: the source copied over the result would show them again. Never for an envelope,
@@ -1108,6 +1252,9 @@ public sealed partial class JobQueue : IAsyncDisposable
             copy.Image.HiddenAreas = null;
             copy.Image.Annotations = null;
             copy.Image.Backdrop = null;
+            copy.Image.Frame = null;
+            copy.Image.FrameCaption = null;
+            copy.Image.FrameVideo = null;
             return copy;
         }
 
@@ -1138,6 +1285,35 @@ public sealed partial class JobQueue : IAsyncDisposable
             Notify(job);
             return [];
         }
+    }
+
+    /// <summary>The translator can't run here (no local AI, or no model in it): captions are then kept untranslated.</summary>
+    private static bool CaptionTranslationUnavailable(string errorKey) =>
+        errorKey is "error.translation_needs_engine" or "engines.package.translator.no_model";
+
+    /// <summary>
+    /// Whisper's untranslated captions as results: copied to names of the output rule, or, for a ZIP
+    /// (<paramref name="final"/> null), the work files themselves, which go into it.
+    /// </summary>
+    private static IReadOnlyList<string> KeepOriginalCaptions(IReadOnlyList<string> captions, FinalAllocator? final)
+    {
+        if (final is null)
+            return captions;
+        var kept = new List<string>();
+        foreach (var caption in captions)
+        {
+            if (final.Allocate(Path.GetExtension(caption).TrimStart('.')) is not { } path)
+                continue;
+            File.Copy(caption, path, overwrite: true);
+            kept.Add(path);
+        }
+        return kept;
+    }
+
+    /// <summary>Hands out the names of <paramref name="inner"/> with <paramref name="suffix"/> added, e.g. "clip.ar.srt".</summary>
+    private sealed class SuffixAllocator(IOutputAllocator inner, string suffix) : IOutputAllocator
+    {
+        public string? Allocate(string extension, string? more = null) => inner.Allocate(extension, suffix + more);
     }
 
     /// <summary>
@@ -1219,18 +1395,8 @@ public sealed partial class JobQueue : IAsyncDisposable
             new OutputPathResolver.Tokens(sourcePath, job.PresetDisplayName, index, job.CreatedAt,
                 job.Files.Any(f => f.IsFolder && FileSystemPaths.Comparer.Equals(f.SourcePath, sourcePath))));
 
-    /// <summary>
-    /// The rule for a single output file: with <see cref="OutputRule.SubfolderOnlyForSeveralFiles"/> it is saved next to
-    /// the source instead of in the subfolder.
-    /// </summary>
-    private static OutputRule ForOneFile(OutputRule rule)
-    {
-        if (!rule.SubfolderOnlyForSeveralFiles || rule.Location != OutputLocation.Subfolder)
-            return rule;
-        var single = rule.Clone();
-        single.Location = OutputLocation.SameFolder;
-        return single;
-    }
+    /// <summary>The rule for a single output file (<see cref="OutputRule.ForOneFile"/>).</summary>
+    private static OutputRule ForOneFile(OutputRule rule) => rule.ForOneFile();
 
     /// <summary>
     /// With <see cref="OutputRule.SubfolderOnlyForSeveralFiles"/>: moves the one file a source became out of the

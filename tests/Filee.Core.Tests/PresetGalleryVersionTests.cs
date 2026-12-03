@@ -1,0 +1,120 @@
+// The lowest Filee a shared preset.json needs (#1530): 2.5.0, the first with the gallery, unless the file has a field,
+// format, extension or settings schema a later Filee added. 2.5.0 fails such a file (field.unknown and the like), so the
+// gallery must not list it as installable there.
+
+using System.Text.Json.Nodes;
+using Filee.Core.Formats;
+using Filee.Core.Gallery;
+using Filee.Core.Profiles;
+
+namespace Filee.Core.Tests;
+
+public sealed class PresetGalleryVersionTests
+{
+    /// <summary>
+    /// The Photo preset as Filee 2.5.0 exported it: its settings schema and none of the fields added since, which an
+    /// export of this Filee writes even when they are off.
+    /// </summary>
+    private static JsonObject AsTheFirstVersionWroteIt(ToolbarProfile? profile = null)
+    {
+        var root = GalleryFiles.Node(GalleryFiles.Bundle([GalleryFiles.Photo()], profile));
+        root["settingsSchema"] = SharedPresetVersions.Schemas[0].Schema;
+        var preset = root["presets"]![0]!.AsObject();
+        foreach (var path in SharedPresetVersions.Fields.Keys.Select(p => p["presets[].".Length..].Split('.')))
+        {
+            var node = preset;
+            foreach (var part in path[..^1])
+                node = node?[part] as JsonObject;
+            node?.Remove(path[^1]);
+        }
+        return root;
+    }
+
+    private static string MinVersion(JsonNode root)
+    {
+        var result = SharedBundleCheck.Check(GalleryFiles.Bytes(root));
+        Assert.True(result.Ok, string.Join("\n", result.Errors));
+        return result.Derived!.MinVersion;
+    }
+
+    [Fact]
+    public void A_preset_with_only_the_fields_of_2_5_0_needs_2_5_0()
+    {
+        Assert.Equal("2.5.0", MinVersion(AsTheFirstVersionWroteIt()));
+    }
+
+    [Fact]
+    public void A_preset_from_before_settings_schemas_needs_2_5_0()
+    {
+        var root = AsTheFirstVersionWroteIt();
+        root.Remove("settingsSchema");
+        Assert.Equal("2.5.0", MinVersion(root));
+    }
+
+    [Theory]
+    [InlineData("media.turnUpright", "true")]
+    [InlineData("media.turnUpright", "false")] // 2.5.0 fails the field itself, whatever its value
+    [InlineData("media.clip.music.loop", "true")]
+    [InlineData("media.dvd", "null")]
+    [InlineData("image.rasterColours", "\"Terrain\"")]
+    [InlineData("image.rasterColours", "\"Off\"")]
+    [InlineData("archive.isoVolumeLabel", "\"BACKUP\"")]
+    [InlineData("archive.isoVolumeLabel", "\"\"")]
+    public void A_preset_with_a_field_added_in_2_6_0_needs_2_6_0(string field, string value)
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), field, JsonNode.Parse(value));
+        Assert.Equal("2.6.0", MinVersion(root));
+    }
+
+    [Theory]
+    [InlineData("gpl")]
+    [InlineData("smd")]
+    [InlineData("nex")]
+    public void A_preset_that_writes_a_format_added_in_2_6_0_needs_2_6_0(string target)
+    {
+        var root = AsTheFirstVersionWroteIt();
+        root["presets"]![0]!["targetFormat"] = target;
+        Assert.Equal("2.6.0", MinVersion(root));
+    }
+
+    [Theory]
+    [InlineData("hgt")] // a format added in 2.6.0
+    [InlineData("fa")]
+    [InlineData("jsp")] // an extension added in 2.6.0 to a format 2.5.0 knew
+    [InlineData("CXLOG")]
+    public void A_donut_with_an_extension_added_in_2_6_0_needs_2_6_0(string extension)
+    {
+        static ToolbarProfile Donut(params List<string> extensions) =>
+            new() { Id = "d", Name = "D", Extensions = extensions, PresetIds = ["insta"], BackPresetIds = [] };
+        Assert.Equal("2.5.0", MinVersion(AsTheFirstVersionWroteIt(Donut("jpg"))));
+        Assert.Equal("2.6.0", MinVersion(AsTheFirstVersionWroteIt(Donut("jpg", extension))));
+    }
+
+    [Fact]
+    public void A_preset_with_a_settings_schema_newer_than_2_5_0_reads_needs_2_6_0()
+    {
+        var root = AsTheFirstVersionWroteIt();
+        root["settingsSchema"] = SharedPresetVersions.Schemas[0].Schema + 1;
+        Assert.Equal("2.6.0", MinVersion(root));
+    }
+
+    [Fact]
+    public void Every_listed_field_format_and_extension_is_one_the_app_knows()
+    {
+        var paths = SharedPresetRules.Paths(SharedPresetRules.BundleFields).Select(p => p.Path).ToHashSet(StringComparer.Ordinal);
+        Assert.All(SharedPresetVersions.Fields.Keys, field => Assert.Contains(field, paths));
+        Assert.All(SharedPresetVersions.Formats.Keys, id => Assert.NotNull(FormatRegistry.FindById(id)));
+        Assert.All(SharedPresetVersions.Extensions.Keys, extension =>
+            Assert.DoesNotContain(Assert.IsType<FileFormat>(FormatRegistry.FindByExtension(extension)).Id, SharedPresetVersions.Formats.Keys));
+    }
+
+    [Fact]
+    public void A_field_added_to_the_allow_list_says_which_filee_first_reads_it()
+    {
+        // The allow-list of 2.5.0 had this many fields; one added since must be listed in SharedPresetVersions.Fields with
+        // the version it ships in, or the gallery lists presets with it as installable on Filee that fails them.
+        const int fieldsIn2_5_0 = 249;
+        Assert.Equal(fieldsIn2_5_0, SharedPresetRules.Paths(SharedPresetRules.BundleFields).Count() - SharedPresetVersions.Fields.Count);
+    }
+}

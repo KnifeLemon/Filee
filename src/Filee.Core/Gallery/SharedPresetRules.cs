@@ -150,6 +150,7 @@ internal static class SharedPresetRules
             ("maxSizeKeepsPixels", Flag),
             ("minSizeMb", new NumberRule(0, 10_000)),
             ("resize", Enum<ResizeMode>()),
+            ("resizeFilter", Enum<ResizeFilter>()),
             ("rotation", Enum<ImageRotation>()),
             ("flip", Enum<ImageFlip>()),
             ("annotations", new ListRule(Obj(
@@ -161,6 +162,9 @@ internal static class SharedPresetRules
                 ("number", new IntRule(-9999, 9999))), 500)
             { Nullable = true }),
             ("annotationColor", Colour with { Nullable = true }),
+            ("frame", new LeftOutRule("set by the app on one marked video frame's save")),
+            ("frameCaption", new LeftOutRule("set by the app on one export of marked video frames")),
+            ("frameVideo", new LeftOutRule("set by the app on one export of marked video frames")),
             ("annotationWidth", Enum<AnnotationWidth>()),
             ("backdrop", Backdrop with { Nullable = true }),
             ("backdropLook", Backdrop with { Nullable = true }),
@@ -197,6 +201,7 @@ internal static class SharedPresetRules
             ("joinBackground", new StringRule(16, SharedText.JoinBackground)),
             ("fitsTiff", Enum<FitsTiffMode>()),
             ("fitsDebayer", Flag),
+            ("rasterColours", Enum<RasterColours>()),
             ("icoSizes", new ListRule(new IntRule(16, 256, IcoSizes), IcoSizes.Length)),
             ("hideStyle", Enum<HideStyle>()),
             ("hideStrength", new IntRule(HideTool.MinStrength, HideTool.MaxStrength)),
@@ -210,6 +215,7 @@ internal static class SharedPresetRules
             ("animationSpeed", new NumberRule(0.1, 10)))),
         ("pdf", Obj(
             ("mergeIntoSingle", Flag),
+            ("jpegAboveWidth", new LeftOutRule("set by the app on one export of marked video frames")),
             ("sourceBookmarks", Flag),
             ("normalizeMergePaper", Flag),
             ("mergePaper", Enum<PdfSheetPaper>()),
@@ -244,7 +250,8 @@ internal static class SharedPresetRules
             ("ocrLanguage", new StringRule(64, SharedText.OcrLanguages)))),
         ("document", Obj(
             ("pdfA", Flag),
-            ("leaveOutPictures", Flag))),
+            ("leaveOutPictures", Flag),
+            ("mergedCells", Enum<MergedCells>()))),
         ("media", Obj(
             ("quality", Enum<MediaQuality>()),
             ("maxHeight", new IntRule(0, 8640)),
@@ -259,10 +266,13 @@ internal static class SharedPresetRules
             ("videoCodec", Enum<VideoCodec>()),
             ("audioCodec", Enum<AudioCodec>()),
             ("hardwareEncoding", Flag),
+            ("turnUpright", Flag),
             ("saveEveryFrame", Flag),
             ("extractMotionPhoto", Flag),
             ("caption", Flag),
             ("spokenLanguage", new StringRule(16, SharedText.SpokenLanguage)),
+            ("translateCaptions", Flag),
+            ("keepOriginalCaptions", Flag),
             ("livePhoto", Enum<LivePhotoKind>()),
             ("livePhotoStart", new NumberRule(0, 86_400)),
             ("livePhotoLength", new NumberRule(0, 60)),
@@ -300,10 +310,12 @@ internal static class SharedPresetRules
             ("slideSeconds", new NumberRule(0, 600)),
             ("crossfade", Flag),
             ("copyAudioWhenPossible", Flag),
-            ("removeMetadata", Flag))),
+            ("removeMetadata", Flag),
+            ("dvd", new LeftOutRule("the title and tracks of one disc, chosen when it was dropped")))),
         ("archive", Obj(
             ("isoFileSystem", Enum<IsoFileSystem>()),
             ("isoVolumeLabel", new StringRule(30)),
+            ("askIsoVolumeLabel", Flag),
             ("combineIntoOne", Flag),
             ("level", Enum<ArchiveLevel>()))),
         ("trace", Obj(
@@ -323,7 +335,8 @@ internal static class SharedPresetRules
         ("upscale", Obj(
             ("enabled", Flag),
             ("model", new StringRule(80, SharedText.ModelId) { Nullable = true }),
-            ("scale", new IntRule(1, 8)))),
+            ("scale", new IntRule(1, 8)),
+            ("tileSize", new IntRule(0, 512, [.. UpscaleOptions.TileSizes.Select(n => (long)n)])))),
         ("metadata", Obj(
             ("set", new MapRule(200, SharedText.MetadataField, MetadataValue)),
             ("remove", new ListRule(new StringRule(100, SharedText.MetadataField), 500)),
@@ -350,7 +363,8 @@ internal static class SharedPresetRules
             ("onlyIfSmaller", Flag),
             ("replaceOriginal", Flag),
             ("trashOriginalAfterConvert", Flag),
-            ("moveInsteadOfCopy", Flag))));
+            ("moveInsteadOfCopy", Flag),
+            ("browserSaveFolder", Flag))));
 
     /// <summary>The fields of one toolbar profile (a donut).</summary>
     public static readonly ObjectRule ProfileFields = Obj(

@@ -473,14 +473,14 @@ public class SizeLimitTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["-c:v", "libvpx-vp9", "-b:v", "1000k", "-maxrate", "1500k", "-bufsize", "2000k"], fitted[1].Arguments);
     }
 
-    /// <summary>Eight seconds of a noisy 720p pattern with sound: several MB even as H.264.</summary>
-    private async Task<string> MakeVideoAsync()
+    /// <summary>Eight seconds with sound. The default noisy 720p input stays large even as H.264.</summary>
+    private async Task<string> MakeVideoAsync(string videoSource = "testsrc2=size=1280x720:rate=30:duration=8,noise=alls=40:allf=t")
     {
-        var path = Path.Combine(fx.NewFolder(), "noisy.mp4");
+        var path = Path.Combine(fx.NewFolder(), "video.mp4");
         var result = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg,
         [
             "-hide_banner", "-nostdin", "-v", "error", "-y",
-            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=8,noise=alls=40:allf=t",
+            "-f", "lavfi", "-i", videoSource,
             "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=8", "-ac", "2",
             "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", path,
         ], TimeSpan.FromMinutes(2), CancellationToken.None);
@@ -537,7 +537,10 @@ public class SizeLimitTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task A_video_too_long_for_its_percentage_limit_is_refused()
     {
         Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
-        var source = await MakeVideoAsync();
+        // A noisy fixture makes even 1% of its size large enough for a viable video bitrate.
+        var source = await MakeVideoAsync("color=blue:size=160x90:rate=30:duration=8");
+        var limit = SizeLimit.Bytes(new FileInfo(source).Length, 1);
+        Assert.Equal(0, MediaEncoding.FitBitrateKbps(limit, 8, 96));
 
         var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "mp4", Media = { MaxSizePercent = 1 }, Output = { FileNamePattern = "{name}_pct_fit" } });
 

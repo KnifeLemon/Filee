@@ -19,6 +19,16 @@ public enum ThemeStyle
     MaterialYou,
 }
 
+/// <summary>How the donut's progress ring looks while a conversion runs (Settings → Theme).</summary>
+public enum ProgressRingStyle
+{
+    /// <summary>A round arc that grows around the percentage.</summary>
+    Arc,
+
+    /// <summary>A dial of 60 short ticks that light up clockwise.</summary>
+    Ticks,
+}
+
 /// <summary>What closing the main window does (Settings → General).</summary>
 public enum CloseAction
 {
@@ -60,6 +70,30 @@ public sealed class ThemeSettings
     /// value reads as off, so it needs no schema step.
     /// </summary>
     public bool UseSystemFont { get; set; }
+
+    /// <summary>
+    /// The look of the donut's progress ring: the arc as before, or a dial of ticks. A missing value (settings from
+    /// before it) reads as the arc, so it needs no schema step.
+    /// </summary>
+    public ProgressRingStyle ProgressRing { get; set; } = ProgressRingStyle.Arc;
+
+    /// <summary>The seconds the progress ring stays at the cursor, unless the user changes it.</summary>
+    public const int DefaultProgressRingSeconds = 5;
+
+    /// <summary>The choices Settings → Theme offers for <see cref="ProgressRingSeconds"/>, in the order shown (0 = always).</summary>
+    public static readonly IReadOnlyList<int> ProgressRingSecondsChoices = [DefaultProgressRingSeconds, 10, 15, 0];
+
+    /// <summary>
+    /// How long the donut's progress ring stays at the cursor while a conversion runs, before the progress card at the
+    /// bottom right takes over: 5, 10 or 15 seconds, or 0 to keep the ring until the job finishes. A missing value
+    /// (settings from before it) reads as 5, today's time, so it needs no schema step. Any other number (a hand-edited
+    /// file) also reads as 5.
+    /// </summary>
+    public int ProgressRingSeconds { get; set; } = DefaultProgressRingSeconds;
+
+    /// <summary>The value <see cref="ProgressRingSeconds"/> stands for: itself when it is one of the choices, else 5.</summary>
+    public static int NormalizeProgressRingSeconds(int seconds) =>
+        ProgressRingSecondsChoices.Contains(seconds) ? seconds : DefaultProgressRingSeconds;
 
     public ThemeSettings Clone() => (ThemeSettings)MemberwiseClone();
 }
@@ -170,7 +204,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 101;
+    public const int CurrentSchemaVersion = 113;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -199,6 +233,12 @@ public sealed class AppSettings
     public bool KeepHistory { get; set; } = true;
 
     /// <summary>
+    /// Marked video frames (#1205) are exported as one PDF (true) or a folder of PNGs (false), as chosen last. Missing
+    /// in older settings, which reads as a PDF, so it needs no schema step.
+    /// </summary>
+    public bool FrameExportAsPdf { get; set; } = true;
+
+    /// <summary>
     /// How many finished conversions the history keeps, newest first (<see cref="MinHistoryLimit"/> to
     /// <see cref="MaxHistoryLimit"/>; a value outside is taken as the nearest end). The home page lists the latest
     /// ones and searches all of them.
@@ -216,7 +256,7 @@ public sealed class AppSettings
     [JsonConverter(typeof(IconPreferenceJsonConverter))]
     public bool ShowInDock { get; set; } = true;
 
-    /// <summary>Whether the macOS menu bar shows Filee's status icon.</summary>
+    /// <summary>Whether the macOS menu bar or the Windows/Linux system tray shows Filee's icon.</summary>
     [JsonConverter(typeof(IconPreferenceJsonConverter))]
     public bool ShowMenuBarIcon { get; set; } = true;
 
@@ -228,6 +268,15 @@ public sealed class AppSettings
 
     /// <summary>Newest version the user was already told about, so the update notice shows once per release.</summary>
     public string? NotifiedUpdateVersion { get; set; }
+
+    /// <summary>The version whose update card the user turned down with Skip this version; a newer one shows again.</summary>
+    public string? SkippedUpdateVersion { get; set; }
+
+    /// <summary>The version whose update card the user put off with Later, and when it comes back.</summary>
+    public string? SnoozedUpdateVersion { get; set; }
+
+    /// <inheritdoc cref="SnoozedUpdateVersion"/>
+    public DateTimeOffset? SnoozedUpdateUntil { get; set; }
 
     /// <summary>
     /// The version whose "What's new" slides were last shown (or that was installed fresh, which needs none). Null in
@@ -357,7 +406,7 @@ public sealed class AppSettings
     /// </summary>
     public List<string> TurnedOffFields { get; set; } = [];
 
-    /// <summary><see cref="TurnedOffFields"/> as a set that ignores case, for <see cref="Formats.FormatFields.IsShown"/>.</summary>
+    /// <summary><see cref="TurnedOffFields"/> as a set that ignores case, for <see cref="Formats.FormatFields.IsShown(string, IReadOnlySet{string})"/>.</summary>
     public IReadOnlySet<string> TurnedOffFieldSet() => TurnedOffFields.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>

@@ -1,5 +1,6 @@
 // Opens windows and dialogs: the main (settings) window, the preset popup, confirmations and toasts.
 
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -13,6 +14,7 @@ using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
+using Filee.Engines.Media;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -228,6 +230,64 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         return dialog.Result;
     }
 
+    private readonly SemaphoreSlim _askArchivePassword = new(1, 1);
+
+    internal AskArchivePasswordWindow? AskArchivePassword { get; private set; }
+
+    /// <summary>
+    /// Asks for the password of an encrypted archive (#1791), from a job's thread. One window at a time: jobs that ask
+    /// together wait their turn. Null when cancelled, or when the job is cancelled meanwhile.
+    /// </summary>
+    public async Task<string?> AskArchivePasswordAsync(ArchivePasswordRequest request, CancellationToken cancellationToken)
+    {
+        await _askArchivePassword.WaitAsync(cancellationToken);
+        try
+        {
+            return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                var dialog = new AskArchivePasswordWindow(request.ArchivePath, request.WrongPassword);
+                PrepareWindow(dialog);
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                dialog.Closed += (_, _) =>
+                {
+                    if (AskArchivePassword == dialog) AskArchivePassword = null;
+                    closed.TrySetResult();
+                };
+                await using var cancel = cancellationToken.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(dialog.Close));
+                AskArchivePassword = dialog;
+                dialog.Show();
+                dialog.Activate();
+                await closed.Task;
+                return cancellationToken.IsCancellationRequested ? null : dialog.Result;
+            });
+        }
+        finally
+        {
+            _askArchivePassword.Release();
+        }
+    }
+
+    internal AskIsoLabelWindow? AskIsoLabel { get; private set; }
+
+    public async Task<string?> AskIsoLabelAsync(string path, Preset preset, int index = 0, int total = 1)
+    {
+        AskIsoLabel?.Close();
+        var dialog = new AskIsoLabelWindow { DataContext = new AskIsoLabelViewModel(path, preset, loc, index, total) };
+        dialog.StartIso.Content = loc.DisplayName(preset);
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (AskIsoLabel == dialog) AskIsoLabel = null;
+            closed.TrySetResult();
+        };
+        AskIsoLabel = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return dialog.Result;
+    }
+
     private AskPagesWindow? _askPages;
 
     internal AskPagesWindow? AskPages => _askPages;
@@ -252,6 +312,36 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             closed.TrySetResult();
         };
         _askPages = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return dialog.Result;
+    }
+
+    private AskDvdWindow? _askDvd;
+
+    internal AskDvdWindow? AskDvd => _askDvd;
+
+    /// <summary>
+    /// "Choose the DVD title" for one DVD-Video disc image dropped on <paramref name="preset"/>, with its
+    /// <paramref name="titles"/> (DvdVideoIso.TitlesOf): the title and the audio and subtitle tracks to keep.
+    /// <paramref name="index"/> of <paramref name="total"/> discs dropped together. Null when cancelled.
+    /// </summary>
+    internal async Task<DvdChoice?> AskDvdAsync(string path, IReadOnlyList<DvdVideoIso.Title> titles, Preset preset, int index = 0, int total = 1)
+    {
+        _askDvd?.Close();
+        using var vm = new AskDvdViewModel(path, titles, (title, token) => DvdVideoIso.TracksAsync(path, title, token), loc,
+            preset.TargetFormat, index, total);
+        var dialog = new AskDvdWindow { DataContext = vm };
+        dialog.StartDvd.Content = loc.DisplayName(preset);
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (_askDvd == dialog) _askDvd = null;
+            closed.TrySetResult();
+        };
+        _askDvd = dialog;
         dialog.Show();
         dialog.Activate();
         await closed.Task;
@@ -449,7 +539,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         var vm = new ClipWindowViewModel(videos, preset, loc, store, new FfmpegFrameSource(),
             path => ClipTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? ClipTool.FallbackTarget, catalog.CreatePlanner()),
             (path, conversion) => conversions.Start([path], conversion), log, ringtone,
-            services.GetRequiredService<MarkedFrames>(), AnnotateFrame);
+            services.GetRequiredService<MarkedFrames>(), AnnotateFrame, (copies, export) => conversions.Start(copies, export));
         var win = new ClipWindow { DataContext = vm };
         win.PositionOnScreen(near);
         win.Closed += (_, _) =>
@@ -577,9 +667,16 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         var conversions = services.GetRequiredService<ConversionService>();
         var marks = services.GetRequiredService<MarkedFrames>();
         var planner = services.GetRequiredService<ConverterCatalog>().CreatePlanner();
-        var vm = new AnnotateViewModel(pictures, preset, loc, services.GetRequiredService<UserDataStore>(),
+        AnnotateViewModel? vm = null;
+        vm = new AnnotateViewModel(pictures, preset, loc, services.GetRequiredService<UserDataStore>(),
             path => AnnotateTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),
-            (path, conversion) => conversions.Start([path], marks.Apply(path, conversion)), services.GetService<ILogger<AnnotateViewModel>>());
+            (path, conversion) =>
+            {
+                if (marks.VideoOf(path) is null)
+                    conversions.Start([path], marks.Apply(path, conversion));
+                else
+                    _ = SaveFrameAsync(path, conversion, vm!.FrameNoteFor(path), marks, conversions);
+            }, services.GetService<ILogger<AnnotateViewModel>>());
         var win = new AnnotateWindow { DataContext = vm };
         PrepareWindow(win);
         win.Closed += (_, _) =>
@@ -600,6 +697,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         };
         if (pictures.Any(file => marks.VideoOf(file) is not null))
             KeepAnnotateAboveClip(); // above the clip window from the start, not a moment after
+        foreach (var picture in pictures)
+            PrepareFrame(vm, picture);
         win.Show();
         win.Activate();
         return vm;
@@ -615,18 +714,83 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         if (_annotateWindow is { DataContext: AnnotateViewModel { IsDone: false } open } window)
         {
             open.Add(frame, note);
+            PrepareFrame(open, frame);
             KeepAnnotateAboveClip();
             if (window.WindowState == WindowState.Minimized)
                 window.WindowState = WindowState.Normal;
             window.Activate();
             return;
         }
-        var tool = services.GetRequiredService<UserDataStore>().FindPreset(BuiltInData.AnnotateId) is { IsAnnotateTool: true } saved
-            ? saved : BuiltInData.AnnotatePresets().Single();
+        var tool = services.GetRequiredService<UserDataStore>().AnnotateTool();
         if (OpenAnnotateWindow([frame], tool) is { } opened)
             opened.SetNote(frame, note);
         else
             services.GetRequiredService<MarkedFrames>().Discard(frame); // nothing can open it: it isn't needed
+    }
+
+    /// <summary>
+    /// A frame's save (#1205 step 3): once its number is counted, the conversion with the frame's facts and the note
+    /// typed with it, so its copy is found again in Cut a clip's tray and exported with its time and note.
+    /// </summary>
+    private async Task SaveFrameAsync(string frame, Preset conversion, string note, MarkedFrames marks, ConversionService conversions)
+    {
+        try
+        {
+            conversions.Start([frame], await marks.ApplyAsync(frame, conversion, note, CancellationToken.None));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            services.GetService<ILogger<WindowService>>()?.LogError(ex, "Could not save the marked frame {Frame}", frame);
+            // Annotate has moved on by now: said here, as it would have said it (step 2's save started at once).
+            await MessageAsync(_annotateWindow, loc["error.conversion_failed"]);
+        }
+    }
+
+    /// <summary>
+    /// A frame from Cut a clip in Annotate: its time shows at once, its number once counted, and the note of an earlier
+    /// copy of the same frame is offered while none is typed; any other picture is left alone.
+    /// </summary>
+    private void PrepareFrame(AnnotateViewModel vm, string frame)
+    {
+        var marks = services.GetRequiredService<MarkedFrames>();
+        if (marks.FrameOf(frame) is not { } info)
+            return;
+        var word = loc["clip.frame_number"];
+        vm.SetFrame(frame, FrameTags.Label(info.Seconds, "…", word, CultureInfo.CurrentCulture));
+        _ = NumberAsync();
+        _ = EarlierNoteAsync();
+
+        // The number and the earlier note each as soon as found: the note isn't held up by a slow count.
+        async Task NumberAsync()
+        {
+            long? number;
+            try
+            {
+                number = await info.Number;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                number = null;
+            }
+            vm.SetFrameLabel(frame, FrameTags.Label(info.Seconds, number?.ToString("N0", CultureInfo.CurrentCulture), word, CultureInfo.CurrentCulture));
+        }
+
+        async Task EarlierNoteAsync()
+        {
+            try
+            {
+                var copies = await marks.CopiesOfAsync(info.Video, info.VideoSeconds, services.GetRequiredService<UserDataStore>().AnnotateToolAsSaved(),
+                    CancellationToken.None);
+                var at = FrameTags.Milliseconds(info.Seconds);
+                if (copies.FirstOrDefault(c => FrameTags.Milliseconds(c.Facts.FrameSeconds) == at) is { } earlier
+                    && !string.IsNullOrWhiteSpace(earlier.Facts.Note))
+                    vm.OfferEarlierNote(frame, earlier.Facts.Note);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                services.GetService<ILogger<WindowService>>()?.LogWarning(ex, "Could not read the earlier copies of the marked frame {Frame}", frame);
+            }
+        }
     }
 
     /// <summary>
@@ -855,6 +1019,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         placement.ApplyTo(main);
         if (page is null && placement.Page.Length > 0)
             model.Navigate(placement.Page);
+        main.Activated += (_, _) => MainActivated?.Invoke(this, EventArgs.Empty);
         main.Closing += (_, _) =>
         {
             // While it is still on screen: the release closes it hidden, when its position may no longer be known.
@@ -883,6 +1048,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>Raised whenever <see cref="ShowMain"/> showed the main window (the user opened Filee).</summary>
     public event EventHandler? MainShown;
+
+    /// <summary>Raised whenever the main window becomes the active window (shown, or the user switched to it).</summary>
+    public event EventHandler? MainActivated;
 
     /// <summary>
     /// Shows a version's "What's new" slides, centred on the main window when it is open; a second call replaces the
@@ -1044,8 +1212,11 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         }
     }
 
-    /// <summary>Shows the "new version available" card in the bottom-right corner (above a visible toast).</summary>
-    public void ShowUpdateNotice(string version)
+    /// <summary>
+    /// Shows the "new version available" card in the bottom-right corner (above a visible toast). <paramref name="later"/>
+    /// and <paramref name="skip"/> run when the user presses Later (or the X) and Skip this version.
+    /// </summary>
+    public void ShowUpdateNotice(string version, Action? later = null, Action? skip = null)
     {
         _updateNotice?.Close();
         var notice = new UpdateNoticeWindow(services.GetRequiredService<UpdateService>(), loc, loc.Format("update.notice_title", version))
@@ -1053,6 +1224,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             BottomOffset = _toast is { IsVisible: true } toast
                 ? (int)Math.Ceiling(toast.Bounds.Height * (toast.Screens.Primary?.Scaling ?? 1))
                 : 0,
+            LaterChosen = later,
+            SkipChosen = skip,
         };
         PrepareWindow(notice);
         notice.Closed += (_, _) =>

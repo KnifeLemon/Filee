@@ -637,6 +637,33 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
+    public void Turn_upright_is_saved_and_stays_off_for_presets_from_before_it()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+        Assert.All(store.Presets, p => Assert.False(p.Media.TurnUpright)); // no built-in preset turns it on
+        store.Presets.Add(new Preset { Id = "upright", Name = "Upright", TargetFormat = "mp4", Media = { TurnUpright = true } });
+        store.Presets.Add(new Preset { Id = "old", Name = "Old", TargetFormat = "mp4" });
+        store.SaveLibrary();
+
+        // A Filee from before the option saved no "turnUpright".
+        var path = Path.Combine(dir.Path, "presets.json");
+        var presets = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsArray();
+        Assert.True((bool)presets.Single(p => (string?)p!["id"] == "upright")!["media"]!["turnUpright"]!);
+        Assert.True(presets.Single(p => (string?)p!["id"] == "old")!["media"]!.AsObject().Remove("turnUpright"));
+        File.WriteAllText(path, presets.ToJsonString());
+
+        var reloaded = new UserDataStore(dir.Path);
+        reloaded.Load();
+
+        var upright = reloaded.FindPreset("upright")!;
+        Assert.True(upright.Media.TurnUpright);
+        Assert.True(upright.Clone().Media.TurnUpright);
+        Assert.False(reloaded.FindPreset("old")!.Media.TurnUpright);
+    }
+
+    [Fact]
     public void Animation_speed_is_saved_and_is_the_original_speed_for_presets_from_before_it()
     {
         using var dir = new TempDir();
@@ -686,6 +713,33 @@ public partial class UserDataStoreTests
         var reloaded = new UserDataStore(dir.Path);
         reloaded.Load();
         Assert.Empty(reloaded.History);
+    }
+
+    [Fact]
+    public void One_history_entry_can_be_removed_and_the_rest_are_saved()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+
+        var a = new Filee.Core.History.HistoryEntry { JobId = "a" };
+        var b = new Filee.Core.History.HistoryEntry { JobId = "b" };
+        var c = new Filee.Core.History.HistoryEntry { JobId = "c" };
+        store.AddHistory(a);
+        store.AddHistory(b);
+        store.AddHistory(c); // newest first: c, b, a
+        Assert.Equal(["c", "b", "a"], store.History.Select(e => e.JobId));
+
+        // Removing the middle one leaves the others, and is written to disk.
+        Assert.True(store.RemoveHistory(b));
+        Assert.Equal(["c", "a"], store.History.Select(e => e.JobId));
+        var reloaded = new UserDataStore(dir.Path);
+        reloaded.Load();
+        Assert.Equal(["c", "a"], reloaded.History.Select(e => e.JobId));
+
+        // Removing one that is no longer there changes nothing and says so.
+        Assert.False(store.RemoveHistory(b));
+        Assert.Equal(2, store.History.Count);
     }
 
     [Fact]
@@ -1060,7 +1114,7 @@ public partial class UserDataStoreTests
         Assert.Equal(ids.IndexOf("models") + 1, ids.IndexOf("geo")); // and, from schema 25, the geospatial donut
         Assert.Equal(ids.IndexOf("mixed") - 1, ids.IndexOf("geo"));
         var models = profiles.Single(p => p.Id == "models");
-        Assert.Equal(["glb", "gltf", "stl", "obj", "3mf", "ply", "fbx", "mdl", "smd"], models.Extensions);
+        Assert.Equal(["glb", "gltf", "stl", "obj", "3mf", "ply", "fbx", "3ds", "mdl", "smd"], models.Extensions);
         Assert.Equal(BuiltInData.ModelProfile().PresetIds, models.PresetIds);
         Assert.False(SettingsMigrations.ApplyToLibrary(14, presets, profiles)); // once only
     }
@@ -1074,7 +1128,7 @@ public partial class UserDataStoreTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(14, presets, profiles));
 
-        Assert.Equal(["glb", "gltf", "obj", "ply", "fbx", "mdl", "smd"], profiles.Single(p => p.Id == "models").Extensions);
+        Assert.Equal(["glb", "gltf", "obj", "ply", "fbx", "3ds", "mdl", "smd"], profiles.Single(p => p.Id == "models").Extensions);
     }
 
     [Fact]
@@ -1088,7 +1142,7 @@ public partial class UserDataStoreTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(21, presets, profiles));
 
-        Assert.Equal(["glb", "gltf", "stl", "obj", "3mf", "mdl", "smd", "fbx"], models.Extensions);
+        Assert.Equal(["glb", "gltf", "stl", "obj", "3mf", "3ds", "mdl", "smd", "fbx"], models.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(21, presets, profiles)); // once only
 
         // A donut of the user that already opens FBX files keeps them.
@@ -1938,5 +1992,24 @@ public partial class UserDataStoreTests
 
         Assert.NotNull(target.FindPreset("shared"));
         Assert.Single(target.Profiles, p => p.IsFallback);
+    }
+
+    [Fact]
+    public void Version_111_libraries_learn_omv_on_the_spreadsheets_donut_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var spreadsheets = profiles.Single(p => p.Id == "spreadsheets");
+        spreadsheets.Extensions.Remove("omv");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.Contains("omv", spreadsheets.Extensions);
+        Assert.False(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(112, presets, profiles));
+
+        spreadsheets.Extensions.Remove("omv");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-jamovi", Extensions = ["OMV"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.DoesNotContain("omv", spreadsheets.Extensions);
     }
 }

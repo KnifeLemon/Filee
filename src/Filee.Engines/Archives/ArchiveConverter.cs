@@ -9,11 +9,12 @@ using Filee.Core.Formats;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Archives;
 
 /// <summary>The archive engine.</summary>
-public sealed class ArchiveConverter : IConverter, IFileCombiner
+public sealed class ArchiveConverter(ILogger<ArchiveConverter>? logger = null) : IConverter, IFileCombiner
 {
     /// <summary>Archive formats Filee writes (plus <see cref="FormatRegistry.Folder"/>).</summary>
     private static readonly string[] ArchiveTargets = ["zip", "7z", "tar", "tgz", "tbz2", "txz", "gma", .. GamePacks.Formats];
@@ -38,6 +39,7 @@ public sealed class ArchiveConverter : IConverter, IFileCombiner
            from target in ArchivePacker.SingleFileFormats
            select new ConversionEdge(source, target),
         .. ArchiveExtractor.ReadableFormats.Select(source => new ConversionEdge(source, "iso", DirectOnly: true)),
+        new ConversionEdge("cue", "iso"),
         .. new[] { "zip", "7z", "tar", "tgz", "tbz2", "txz", "gma" }
             .Select(target => new ConversionEdge(FormatRegistry.Folder, target, DirectOnly: true)),
     ];
@@ -63,8 +65,10 @@ public sealed class ArchiveConverter : IConverter, IFileCombiner
             if (mark is not null) MarkOfTheWeb.TryWrite(output, mark);
             return [output];
         }
+        if (step.From == "cue" && step.To == "iso")
+            return await Task.Run(() => CueSheet.ConvertToIso(step, progress, cancellationToken), cancellationToken);
         var sevenZip = _sevenZip ??= SevenZip.Locate();
-        var extractor = new ArchiveExtractor(sevenZip);
+        var extractor = new ArchiveExtractor(sevenZip, logger: logger, password: step.ArchivePassword?.Value);
         if (step.To == FormatRegistry.Folder)
             return await ExtractToFolderAsync(step, extractor, progress, cancellationToken);
 

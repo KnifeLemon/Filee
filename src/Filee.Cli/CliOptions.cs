@@ -19,9 +19,14 @@ internal sealed record CliOptions
     public bool Recursive { get; set; }
     public FileSortOrder? Sort { get; set; }
     public int? Quality { get; set; }
+    /// <summary>--merged-cells: which merged cells of a document's tables stay merged in a spreadsheet.</summary>
+    public Filee.Core.Presets.MergedCells? MergedCells { get; set; }
     public string? Pages { get; set; }
     public Filee.Core.Presets.IsoFileSystem? IsoFileSystem { get; set; }
     public string? IsoLabel { get; set; }
+
+    /// <summary>--password: of the encrypted archives to unpack (#1791); "-" reads it from the input.</summary>
+    public string? ArchivePassword { get; set; }
 
     /// <summary>--split-every: PDF → PDF in files of this many pages (#1259).</summary>
     public int? SplitEvery { get; set; }
@@ -67,21 +72,66 @@ internal sealed record CliOptions
             return options;
         }
 
+        var onlyInputs = false;
         for (var i = 1; i < args.Count; i++)
         {
             var arg = args[i];
+            if (onlyInputs)
+            {
+                options.Inputs.Add(arg);
+                continue;
+            }
+            if (arg == "--")
+            {
+                onlyInputs = true;
+                continue;
+            }
+
+            var name = arg;
+            string? attached = null;
+            var equals = arg.StartsWith("--", StringComparison.Ordinal) ? arg.IndexOf('=') : -1;
+            if (equals > 2)
+            {
+                name = arg[..equals];
+                attached = arg[(equals + 1)..];
+            }
+            var attachedUsed = false;
+
             string? Value()
             {
-                if (i + 1 < args.Count)
+                if (attached is not null)
+                {
+                    attachedUsed = true;
+                    if (attached.Length > 0)
+                        return attached;
+                    options.Error ??= $"{name} needs a value.";
+                    return null;
+                }
+                if (i + 1 < args.Count && !args[i + 1].StartsWith('-'))
                     return args[++i];
                 options.Error ??= $"{arg} needs a value.";
                 return null;
             }
 
-            switch (arg.ToLowerInvariant())
+            switch (name.ToLowerInvariant())
             {
                 case "--iso-label":
                     options.IsoLabel = Value();
+                    break;
+                case "--password":
+                    // Taken as it is, also when it starts with a dash ("-" reads it from the input).
+                    if (attached is not null)
+                        attachedUsed = true;
+                    options.ArchivePassword = attached ?? (i + 1 < args.Count ? args[++i] : null);
+                    if (string.IsNullOrEmpty(options.ArchivePassword))
+                        options.Error ??= "--password needs a value.";
+                    break;
+                case "--merged-cells":
+                    var merged = Value()?.ToLowerInvariant();
+                    if (merged == "smart") options.MergedCells = Filee.Core.Presets.MergedCells.Smart;
+                    else if (merged == "keep") options.MergedCells = Filee.Core.Presets.MergedCells.Keep;
+                    else if (merged == "fill") options.MergedCells = Filee.Core.Presets.MergedCells.Fill;
+                    else options.Error ??= "--merged-cells must be smart, keep or fill.";
                     break;
                 case "--iso-filesystem":
                     var filesystem = Value()?.ToLowerInvariant();
@@ -176,7 +226,8 @@ internal sealed record CliOptions
                     options.Conflict = ConflictPolicy.Skip;
                     break;
                 case "--json":
-                    options.Json = true;
+                    if (attached is null)
+                        options.Json = true;
                     break;
                 case "--quiet":
                     options.Quiet = true;
@@ -201,6 +252,8 @@ internal sealed record CliOptions
                     }
                     break;
                 case "-h" or "--help":
+                    if (attached is not null)
+                        break;
                     options.Inputs.Insert(0, options.Command);
                     return options with { Command = "help" };
                 default:
@@ -210,6 +263,8 @@ internal sealed record CliOptions
                         options.Inputs.Add(arg);
                     break;
             }
+            if (attached is not null && !attachedUsed)
+                options.Error ??= $"Unknown option '{arg}'.";
         }
 
         options.Error ??= options.Command switch
