@@ -128,10 +128,14 @@ ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 �
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
 ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 프레젠테이션 형식으로 변환할 수 있어요
 en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
+ko: 파일을 도넛 가운데로 끌어오면 가운데가 빨갛게 바뀌고 ✕가 나와서 놓으면 취소된다는 걸 알 수 있어요
+en: Dragging a file over the donut's centre turns it red with a ✕, so you can see that dropping there cancels
 ko: jamovi 데이터 파일(.omv)을 XLSX, ODS, CSV, TSV 같은 스프레드시트로 바꿀 수 있어요
 en: jamovi data files (.omv) convert to XLSX, ODS, CSV, TSV and the other spreadsheet formats
 ko: Windows Installer 패키지(.msi)를 실행하지 않고 안의 파일을 원래 이름과 폴더 그대로 풀거나 ZIP, 7Z 같은 압축 파일로 바꿀 수 있어요
 en: Windows Installer packages (.msi) unpack, or convert to ZIP, 7Z and other archives, with their real file names and folders, without running the installer
+ko: Blu-ray 그림 자막(.sup)을 OCR로 읽어 SRT, ASS 같은 텍스트 자막으로 바꿀 수 있어요
+en: Blu-ray picture subtitles (.sup) convert to SRT, ASS and the other text subtitle formats with OCR
 ko: 자막 생성 프리셋이 영상의 자막을 바로 다른 언어로 번역해서 저장할 수 있어요
 en: The Caption preset can translate the subtitles into another language in the same step
 ko: 비밀번호가 걸린 압축 파일(ZIP, 7Z, RAR 등)을 풀 때 비밀번호를 물어보고, 틀리면 다시 물어봐요
@@ -147,6 +151,11 @@ en: Cut a clip lists a video's marked frames with a note each, and exports them 
 ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
 en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
 -->
+
+- **The donut's centre shows "cancel"** (by @cre8ive-marketing, #1446). While a dragged file is over the centre, the
+  centre now turns red with a red ring, a red ✕ appears above its text, and **Drop here to cancel** is bold. The tint
+  and the ring fade in and out (at once with animations off); the ✕ and the bold text switch at once. The ⊘ cursor
+  stays as before.
 
 - **Video → translated subtitles in one step** (#1743). The **Generate subtitles (Whisper)** option has a new
   **Translate the subtitles** box: Whisper writes the subtitles, then the local AI (Ollama) translates their text
@@ -383,6 +392,10 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   (`MODE1/2048`, `MODE1/2352`, `MODE2/2352` or `MODE2/2336`) straight into an ISO 9660 image without re-mastering, or
   extract and repack its files through ISO. Multi-track discs (such as PlayStation 1 images with audio tracks), Mode 2
   Form 2 sectors and non-ISO payloads are refused with a clear reason. CHD and CSO are not supported.
+
+- **Blu-ray picture subtitles to text** (by @YusufMntm, #1872). `.sup` (Blu-ray PGS) files are read by Filee and their
+  pictures recognized with Tesseract (or Apple Vision on a Mac) into SRT, ASS, WebVTT, TTML, SAMI, LRC, MicroDVD or
+  text, in the preset's OCR language. Subtitle presets show the OCR language picker.
 
 - **Windows Installer packages** (by @YusufMntm, #1960). `.msi` files extract to a folder or convert to ZIP, 7Z,
   TAR and the other archive formats with their real names and folders: Filee reads the package's tables itself and

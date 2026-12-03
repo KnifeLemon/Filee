@@ -642,7 +642,7 @@ public static class BuiltInData
 
     /// <summary>
     /// Geospatial raster presets (#155): colour-mapped PNG previews (added in settings schema 107) and GeoTIFF band
-    /// splitting / stacking (added in settings schema 114). In the palette only, after the geospatial vector presets,
+    /// splitting / stacking (added in settings schema 115). In the palette only, after the geospatial vector presets,
     /// in the Maps field (off in a new install).
     /// </summary>
     public static List<Preset> GeoRasterPresets() =>

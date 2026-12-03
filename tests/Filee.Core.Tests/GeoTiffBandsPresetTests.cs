@@ -1,5 +1,5 @@
 // GeoTIFF band split and stack presets (#155): RasterBands option serialization/cloning, Maps (geo) preset-level
-// field gating, built-in placement after geo-colours-viridis, schema 114 migration, StacksBands, AskedLocation /
+// field gating, built-in placement after geo-colours-viridis, schema 115 migration, StacksBands, AskedLocation /
 // AskedCompression, and JobQueue stacking through IRasterBandStacker.
 
 using System.Text.Json;
@@ -43,19 +43,19 @@ public class GeoTiffBandsPresetTests
     }
 
     [Fact]
-    public void Migration_from_113_adds_both_presets_once_without_changing_any_donut()
+    public void Migration_from_114_adds_both_presets_once_without_changing_any_donut()
     {
         var presets = BuiltInData.CreatePresets();
         presets.RemoveAll(p => p.Id is "geo-split-bands" or "geo-stack-bands");
         var profiles = BuiltInData.CreateProfiles();
         var beforeSlots = Slots(profiles);
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(113, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(114, presets, profiles));
         Assert.Equal(BuiltInData.CreatePresets().Select(p => p.Id), presets.Select(p => p.Id));
         Assert.Equal(beforeSlots, Slots(profiles));
 
         // Idempotent on a second run.
-        Assert.False(SettingsMigrations.ApplyToLibrary(113, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(114, presets, profiles));
     }
 
     [Fact]
