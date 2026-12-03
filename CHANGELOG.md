@@ -86,6 +86,8 @@ ko: HEIC 사진을 PDF로 바꾸거나 PDF 합치기로 묶으면 JPEG로 들어
 en: HEIC photos merged or converted into a PDF keep their small size
 ko: ExifTool이 있으면 카메라 RAW 사진을 JPG, PNG, WebP, AVIF, JPEG XL, HEIC로 바꿀 때 노출, 렌즈, 촬영 날짜, GPS 같은 카메라 정보(EXIF)가 남아요
 en: With ExifTool, camera RAW photos converted to JPG, PNG, WebP, AVIF, JPEG XL or HEIC keep their camera details (EXIF): exposure, lens, dates, GPS
+ko: 태국, 사우디아라비아, 이란 지역 형식에서도 PDF 날짜가 올해로 저장되고, PDF 도구가 날짜 때문에 실패하지 않아요
+en: PDFs saved under a Thai, Saudi or Iranian regional format get this year's date, and the PDF tools no longer fail there over dates
 ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이트 알림이 뜨지 않고, 다음에 Filee를 쓸 때 보여요
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
@@ -512,6 +514,13 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
 - **Merging into one PDF or a multi-page TIFF** (by @Marouane-elfadli): cancelling the merge marks the files as
   cancelled instead of failing the job, and an error during it (a full disk, a locked output file) now shows on each
   file instead of leaving them without a message.
+
+- **PDF dates under other calendars** (by @lightscape-jm, #1972). Under a regional format whose calendar isn't
+  Gregorian (Thailand, Saudi Arabia, Iran), every PDF Filee saved was dated with that calendar's year read as a
+  Gregorian one (2569, 1448, 1405 in 2026), and in Saudi Arabia and Iran watermark, page numbers, password, rotate,
+  crop, remove blank pages, compression and Remove metadata could fail with "Specified time is not supported in this
+  calendar". Every PDF tool now writes the dates in the Gregorian calendar, as the PDF format wants. A PDF keeps the
+  dates it already has.
 
 - **Camera RAW photos keep their EXIF** (by @lightscape-jm, #1545). With ExifTool installed (the optional download,
   or one on the computer) and Keep metadata (EXIF) on, a RAW converted to JPG, PNG, WebP, AVIF, JPEG XL or HEIC, or
