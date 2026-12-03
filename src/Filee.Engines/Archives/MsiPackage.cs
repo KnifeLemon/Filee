@@ -41,11 +41,12 @@ internal static class MsiPackage
             components.TryAdd(comp.Component, comp);
 
         // Validate every resolved output path before extracting anything so a malicious path cannot write outside.
+        var resolvedDirectories = new Dictionary<string, (string Path, int Hops)>(StringComparer.Ordinal);
         var planned = new List<PlannedFile>(db.Files.Count);
         foreach (var file in db.Files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var relative = ResolveRelativePath(file, components, directories);
+            var relative = ResolveRelativePath(file, components, directories, resolvedDirectories, archiveName);
             var destination = ArchiveSafety.ResolveEntryPath(targetDirectory, relative, archiveName);
             planned.Add(new PlannedFile(file, relative, destination));
         }
@@ -64,21 +65,40 @@ internal static class MsiPackage
         // that happens to sit beside the .msi under the same name.
         var inCabinets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var mediaList = db.Media.OrderBy(m => m.LastSequence).ThenBy(m => m.DiskId).ToList();
-        var previousLastSequence = int.MinValue;
+        var plannedBySequence = planned.OrderBy(f => f.Row.Sequence).ToList();
+
+        var cabinetGroups = new List<(string Cabinet, List<PlannedFile> Files)>();
+        var cabinetGroupByName = new Dictionary<string, List<PlannedFile>>(StringComparer.OrdinalIgnoreCase);
+        var fileIndex = 0;
 
         foreach (var media in mediaList)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var mediaFiles = planned
-                .Where(f => f.Row.Sequence > previousLastSequence && f.Row.Sequence <= media.LastSequence && !extracted.Contains(f.Row.FileKey))
-                .ToList();
-            previousLastSequence = media.LastSequence;
+            var start = fileIndex;
+            while (fileIndex < plannedBySequence.Count && plannedBySequence[fileIndex].Row.Sequence <= media.LastSequence)
+                fileIndex++;
 
-            if (mediaFiles.Count == 0 || string.IsNullOrWhiteSpace(media.Cabinet))
+            if (fileIndex == start || string.IsNullOrWhiteSpace(media.Cabinet))
                 continue;
-            inCabinets.UnionWith(mediaFiles.Select(f => f.Row.FileKey));
 
             var cabinet = media.Cabinet.Trim();
+            if (!cabinetGroupByName.TryGetValue(cabinet, out var group))
+            {
+                group = [];
+                cabinetGroupByName[cabinet] = group;
+                cabinetGroups.Add((cabinet, group));
+            }
+            for (var i = start; i < fileIndex; i++)
+            {
+                var file = plannedBySequence[i];
+                group.Add(file);
+                inCabinets.Add(file.Row.FileKey);
+            }
+        }
+
+        foreach (var (cabinet, mediaFiles) in cabinetGroups)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             if (cabinet.StartsWith('#'))
             {
                 var streamName = cabinet[1..];
@@ -107,7 +127,7 @@ internal static class MsiPackage
             var sourcePath = ArchiveSafety.ResolveEntryPath(fullMsiDirectory, item.RelativePath, archiveName);
             if (!File.Exists(sourcePath)
                 || string.Equals(sourcePath, fullMsiPath, StringComparison.OrdinalIgnoreCase)
-                || File.GetAttributes(sourcePath).HasFlag(FileAttributes.ReparsePoint))
+                || HasLinkBelow(fullMsiDirectory, sourcePath))
             {
                 continue;
             }
@@ -187,8 +207,12 @@ internal static class MsiPackage
             foreach (var item in mediaFiles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!byKey.TryGetValue(item.Row.FileKey, out var extractedFile) || !File.Exists(extractedFile))
+                if (extracted.Contains(item.Row.FileKey)
+                    || !byKey.TryGetValue(item.Row.FileKey, out var extractedFile)
+                    || !File.Exists(extractedFile))
+                {
                     continue;
+                }
                 Directory.CreateDirectory(Path.GetDirectoryName(item.DestinationPath)!);
                 MoveFile(extractedFile, ArchiveFiles.UniquePath(item.DestinationPath));
                 extracted.Add(item.Row.FileKey);
@@ -223,41 +247,92 @@ internal static class MsiPackage
         return candidate;
     }
 
+    /// <summary>
+    /// True if <paramref name="fullPath"/> or any directory strictly between <paramref name="rootDirectory"/> and
+    /// <paramref name="fullPath"/> is a reparse point (symbolic link or junction).
+    /// </summary>
+    private static bool HasLinkBelow(string rootDirectory, string fullPath)
+    {
+        var current = Path.TrimEndingDirectorySeparator(fullPath);
+        while (!string.IsNullOrEmpty(current)
+            && !string.Equals(current, rootDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            if (File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
+                return true;
+            var parent = Path.GetDirectoryName(current);
+            if (string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
+                break;
+            current = parent;
+        }
+        return !string.Equals(current, rootDirectory, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string ResolveRelativePath(
         MsiFileRow file,
         Dictionary<string, MsiComponentRow> components,
-        Dictionary<string, MsiDirectoryRow> directories)
+        Dictionary<string, MsiDirectoryRow> directories,
+        Dictionary<string, (string Path, int Hops)> resolvedDirectories,
+        string archiveName)
     {
-        var segments = new List<string>();
-        if (components.TryGetValue(file.Component, out var component))
-            CollectDirectorySegments(component.Directory, directories, segments);
-        segments.Add(LongName(file.FileName));
-        return string.Join('/', segments);
+        var fileName = LongName(file.FileName);
+        if (!components.TryGetValue(file.Component, out var component))
+            return fileName;
+        var dirPath = ResolveDirectoryPath(component.Directory, directories, resolvedDirectories, archiveName);
+        return dirPath.Length == 0 ? fileName : $"{dirPath}/{fileName}";
     }
 
-    private static void CollectDirectorySegments(
+    private static string ResolveDirectoryPath(
         string directoryId,
         Dictionary<string, MsiDirectoryRow> directories,
-        List<string> target)
+        Dictionary<string, (string Path, int Hops)> cache,
+        string archiveName)
     {
-        var chain = new List<string>();
+        if (cache.TryGetValue(directoryId, out var cached))
+            return cached.Path;
+
+        var walk = new List<(string Id, string Name)>();
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var current = directoryId;
+        var basePath = "";
+        var baseHops = 0;
 
-        while (!string.IsNullOrEmpty(current) && visited.Add(current) && directories.TryGetValue(current, out var row))
+        while (!string.IsNullOrEmpty(current))
         {
+            if (cache.TryGetValue(current, out var hit))
+            {
+                basePath = hit.Path;
+                baseHops = hit.Hops;
+                break;
+            }
+            if (!visited.Add(current) || !directories.TryGetValue(current, out var row))
+                break;
             // The root directory (no parent or self-parent, e.g. TARGETDIR/SourceDir) maps to the output folder itself.
             if (string.IsNullOrEmpty(row.Parent) || string.Equals(row.Parent, row.Directory, StringComparison.Ordinal))
                 break;
+            if (walk.Count >= ArchiveSafety.MaxPathDepth)
+                throw ArchiveSafety.TooDeep(archiveName);
 
             var name = SourceDirectoryName(row.DefaultDir);
-            if (name.Length > 0 && name != ".")
-                chain.Add(name);
+            walk.Add((current, name is "" or "." ? "" : name));
             current = row.Parent;
         }
 
-        chain.Reverse();
-        target.AddRange(chain);
+        if (baseHops + walk.Count > ArchiveSafety.MaxPathDepth)
+            throw ArchiveSafety.TooDeep(archiveName);
+
+        var path = basePath;
+        var hops = baseHops;
+        for (var i = walk.Count - 1; i >= 0; i--)
+        {
+            var (id, name) = walk[i];
+            if (name.Length > 0)
+                path = path.Length == 0 ? name : $"{path}/{name}";
+            hops++;
+            cache[id] = (path, hops);
+        }
+
+        cache.TryAdd(directoryId, (path, hops));
+        return path;
     }
 
     /// <summary>Source part of DefaultDir ("target:source"), then the long half of "short|long".</summary>

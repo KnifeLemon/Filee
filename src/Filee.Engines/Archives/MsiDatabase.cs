@@ -88,7 +88,7 @@ internal sealed class MsiDatabase
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var poolBytes = file.ReadBytes(poolEntry, cancellationToken: cancellationToken);
+        var poolBytes = file.ReadBytes(poolEntry, maxBytes: (2L * ArchiveSafety.MaxEntries + 1) * 4, cancellationToken: cancellationToken);
         var dataBytes = file.ReadBytes(dataEntry, cancellationToken: cancellationToken);
         var (strings, stringRefSize) = ReadStringPool(poolBytes, dataBytes, fileName);
 
@@ -112,20 +112,27 @@ internal sealed class MsiDatabase
         var header = BinaryPrimitives.ReadUInt32LittleEndian(pool);
         var codePage = (int)(header & 0xFFFFu);
         var stringRefSize = (header & 0x8000_0000u) != 0 ? 3 : 2;
-        var encoding = ResolveEncoding(codePage);
-
-        var strings = new Dictionary<int, string>();
+        // The highest ID a string reference can hold. A string of 64 KB or more takes two slots but one ID, so the
+        // pool may have up to twice as many slots; the IDs themselves are checked in the loop.
+        var maxStringId = Math.Min(stringRefSize == 3 ? 0xFF_FFFF : 0xFFFF, ArchiveSafety.MaxEntries);
         var slotCount = pool.Length / 4;
+        if (slotCount - 1 > 2L * maxStringId)
+            throw CompoundFile.Damaged(fileName, "too many strings in _StringPool");
+
+        var encoding = ResolveEncoding(codePage);
+        var strings = new Dictionary<int, string>();
         long dataOffset = 0;
 
-        for (var slot = 1; slot < slotCount; slot++)
+        var stringId = 1;
+        for (var slot = 1; slot < slotCount; slot++, stringId++)
         {
             var len = BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(slot * 4));
             var refs = BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(slot * 4 + 2));
             if (len == 0 && refs == 0)
                 continue;
+            if (stringId > maxStringId)
+                throw CompoundFile.Damaged(fileName, "too many strings in _StringPool");
 
-            var stringId = slot;
             uint byteLength = len;
             if (len == 0)
             {

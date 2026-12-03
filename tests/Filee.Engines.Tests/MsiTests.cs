@@ -344,4 +344,233 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var entry = Assert.Single(archive.Entries, e => !e.FullName.EndsWith('/'));
         Assert.Equal("packed.txt", entry.FullName);
     }
+
+    [Fact]
+    public async Task Strings_after_an_extended_length_string_keep_their_ids()
+    {
+        SkipWithout7Zip();
+        var dir = fx.NewFolder();
+        var appBytes = "app payload after 70 KB string"u8.ToArray();
+        var notesBytes = "release notes payload"u8.ToArray();
+        var cab = MsiBuilder.BuildCab(
+            ("F_App", appBytes),
+            ("F_Notes", notesBytes));
+
+        var msi = Path.Combine(dir, "long-string.msi");
+        MsiBuilder.WriteMsi(
+            msi,
+            directories:
+            [
+                // Interned first so its 70 KB DefaultDir takes two _StringPool slots ahead of all later strings.
+                new("UnusedLong", "TARGETDIR", new string('A', 70_000)),
+                new("TARGETDIR", null, "SourceDir"),
+                new("AppDir", "TARGETDIR", "CONTOSO|Contoso Suite"),
+                new("DocsDir", "TARGETDIR", "DOCS|User Guide"),
+            ],
+            components:
+            [
+                new("C_App", "AppDir"),
+                new("C_Docs", "DocsDir"),
+            ],
+            files:
+            [
+                new("F_App", "C_App", "APP~1.EXE|Contoso Tool.exe", appBytes.Length, 1),
+                new("F_Notes", "C_Docs", "NOTES~1.TXT|Release Notes.txt", notesBytes.Length, 2),
+            ],
+            media: [new(1, 2, "#payload.cab")],
+            embeddedCabs: [("payload.cab", cab)]);
+
+        var folder = await ConvertOkAsync(msi, "extract");
+        Assert.Equal(appBytes, File.ReadAllBytes(Path.Combine(folder, "Contoso Suite", "Contoso Tool.exe")));
+        Assert.Equal(notesBytes, File.ReadAllBytes(Path.Combine(folder, "User Guide", "Release Notes.txt")));
+    }
+
+    [Theory]
+    [InlineData(false, 65_536)]
+    [InlineData(true, ArchiveSafety.MaxEntries + 1)]
+    public void String_pool_declaring_more_slots_than_allowed_is_refused(bool longStringRefs, int declaredSlots)
+    {
+        var dir = fx.NewFolder();
+        var path = Path.Combine(dir, $"oversized-pool-{(longStringRefs ? 3 : 2)}.msi");
+        // Every slot is a one-byte string, so each takes an ID: the last one is past what a reference can hold.
+        var pool = new byte[(declaredSlots + 1) * 4];
+        var header = 65001u | (longStringRefs ? 0x8000_0000u : 0u);
+        BinaryPrimitives.WriteUInt32LittleEndian(pool, header);
+        for (var slot = 1; slot <= declaredSlots; slot++)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(pool.AsSpan(slot * 4), 1);
+            BinaryPrimitives.WriteUInt16LittleEndian(pool.AsSpan(slot * 4 + 2), 1);
+        }
+        var stringData = new byte[declaredSlots];
+        Array.Fill(stringData, (byte)'a');
+
+        MsiBuilder.WriteCompoundFile(
+            path,
+            [
+                (MsiBuilder.EncodeStreamName("_StringPool", isTable: true), pool),
+                (MsiBuilder.EncodeStreamName("_StringData", isTable: true), stringData),
+                (MsiBuilder.EncodeStreamName("_Columns", isTable: true), []),
+            ]);
+
+        using var cfb = Filee.Engines.Archives.CompoundFile.Open(path);
+        Assert.Throws<ConversionRefusedException>(() => MsiDatabase.Read(cfb, Path.GetFileName(path), Ct));
+    }
+
+    [Fact]
+    public async Task Deep_dot_directory_chain_exceeding_max_depth_is_refused()
+    {
+        var dir = fx.NewFolder();
+        var directories = new List<MsiDirectoryRow> { new("TARGETDIR", null, "SourceDir") };
+        var parent = "TARGETDIR";
+        for (var i = 0; i < ArchiveSafety.MaxPathDepth + 2; i++)
+        {
+            var id = $"Dot{i}";
+            directories.Add(new(id, parent, "."));
+            parent = id;
+        }
+
+        var msi = Path.Combine(dir, "deep-dots.msi");
+        MsiBuilder.WriteMsi(
+            msi,
+            directories: directories,
+            components: [new("C1", parent)],
+            files: [new("F1", "C1", "file.txt", 4, 1)],
+            media: [new(1, 1, null)]);
+
+        var target = Directory.CreateDirectory(Path.Combine(dir, "out")).FullName;
+        var scratch = Directory.CreateDirectory(Path.Combine(dir, "scratch")).FullName;
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            MsiPackage.ExtractAsync(msi, target, sevenZip: null, scratch, streamLimit: null, logger: null, Ct));
+    }
+
+    [Fact]
+    public async Task Multiple_media_rows_referencing_the_same_cabinet_extract_all_files()
+    {
+        SkipWithout7Zip();
+        var dir = fx.NewFolder();
+        var firstData = "first slice"u8.ToArray();
+        var secondData = "second slice"u8.ToArray();
+        var sharedCab = MsiBuilder.BuildCab(
+            ("F_First", firstData),
+            ("F_Second", secondData));
+
+        var msi = Path.Combine(dir, "shared-cab.msi");
+        MsiBuilder.WriteMsi(
+            msi,
+            directories: [new("TARGETDIR", null, "SourceDir")],
+            components: [new("C1", "TARGETDIR")],
+            files:
+            [
+                new("F_Second", "C1", "second.txt", secondData.Length, 2),
+                new("F_First", "C1", "first.txt", firstData.Length, 1),
+            ],
+            media:
+            [
+                new(1, 1, "#shared.cab"),
+                new(2, 2, "#SHARED.CAB"),
+            ],
+            embeddedCabs: [("shared.cab", sharedCab)]);
+
+        var folder = await ConvertOkAsync(msi, "extract");
+        Assert.Equal(firstData, File.ReadAllBytes(Path.Combine(folder, "first.txt")));
+        Assert.Equal(secondData, File.ReadAllBytes(Path.Combine(folder, "second.txt")));
+    }
+
+    [Fact]
+    public void CompoundFile_refuses_excessive_fat_sector_count_and_oversized_stream_declaration()
+    {
+        var dir = fx.NewFolder();
+        var payload = Noise(6000, seed: 7);
+
+        // Claim far more FAT sectors than maxSectors / (sectorSize / 4) + 1.
+        var badFatBytes = MsiBuilder.BuildCompoundFileBytes([("Big", payload)]);
+        var maxSectors = (uint)((badFatBytes.Length - 1) / 512);
+        Assert.True(maxSectors > 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(badFatBytes.AsSpan(44), maxSectors);
+        var badFatPath = Path.Combine(dir, "bad-fat-count.cfb");
+        File.WriteAllBytes(badFatPath, badFatBytes);
+        Assert.Throws<ConversionRefusedException>(() => Filee.Engines.Archives.CompoundFile.Open(badFatPath));
+
+        // Claim a stream size larger than the compound file itself (under DefaultMaxMemoryBytes).
+        var badSizeBytes = MsiBuilder.BuildCompoundFileBytes([("Big", payload)]);
+        var firstDirSector = BinaryPrimitives.ReadUInt32LittleEndian(badSizeBytes.AsSpan(48));
+        var entry1SizeOffset = (int)(firstDirSector + 1) * 512 + 128 + 120;
+        BinaryPrimitives.WriteUInt32LittleEndian(badSizeBytes.AsSpan(entry1SizeOffset), 200_000_000u);
+        var badSizePath = Path.Combine(dir, "oversized-stream.cfb");
+        File.WriteAllBytes(badSizePath, badSizeBytes);
+
+        using var cfb = Filee.Engines.Archives.CompoundFile.Open(badSizePath);
+        var entry = cfb.FindStream("Big")!;
+        Assert.Throws<ConversionRefusedException>(() => cfb.ReadBytes(entry, cancellationToken: Ct));
+    }
+
+    [Fact]
+    public async Task Loose_file_behind_linked_folder_beside_msi_is_skipped()
+    {
+        SkipWithout7Zip();
+        var root = fx.NewFolder();
+        var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+        File.WriteAllBytes(Path.Combine(outside, "secret.txt"), "do not copy"u8.ToArray());
+
+        var pkgDir = Directory.CreateDirectory(Path.Combine(root, "pkg")).FullName;
+        var okData = "safe loose file"u8.ToArray();
+        File.WriteAllBytes(Path.Combine(pkgDir, "ok.txt"), okData);
+        var linkedDir = Path.Combine(pkgDir, "LinkedDir");
+        LinkFolder(linkedDir, outside);
+        try
+        {
+            var msi = Path.Combine(pkgDir, "admin-link.msi");
+            MsiBuilder.WriteMsi(
+                msi,
+                directories:
+                [
+                    new("TARGETDIR", null, "SourceDir"),
+                    new("LinkDir", "TARGETDIR", "LinkedDir"),
+                ],
+                components:
+                [
+                    new("C_Ok", "TARGETDIR"),
+                    new("C_Link", "LinkDir"),
+                ],
+                files:
+                [
+                    new("F_Ok", "C_Ok", "ok.txt", okData.Length, 1),
+                    new("F_Secret", "C_Link", "secret.txt", 11, 2),
+                ],
+                media: [new(1, 2, null)]);
+
+            var folder = await ConvertOkAsync(msi, "extract");
+            Assert.Equal(okData, File.ReadAllBytes(Path.Combine(folder, "ok.txt")));
+            Assert.False(File.Exists(Path.Combine(folder, "LinkedDir", "secret.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(linkedDir))
+                Directory.Delete(linkedDir, recursive: false);
+        }
+    }
+
+    private static void LinkFolder(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(link, target);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Assert.Skip("This machine doesn't let the test make a symbolic link.");
+            }
+            return;
+        }
+        using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, target])
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+        })!;
+        mklink.WaitForExit();
+        Assert.SkipUnless(mklink.ExitCode == 0, "This drive can't hold a junction.");
+    }
 }

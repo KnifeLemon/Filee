@@ -97,13 +97,17 @@ internal sealed class CompoundFile : IDisposable
     /// <summary>Reads a stream fully into memory, refusing streams larger than <paramref name="maxBytes"/>.</summary>
     public byte[] ReadBytes(CompoundStreamEntry entry, long maxBytes = DefaultMaxMemoryBytes, CancellationToken cancellationToken = default)
     {
-        if (entry.Size < 0 || entry.Size > maxBytes)
+        if (entry.Size < 0 || entry.Size > maxBytes || entry.Size > Array.MaxLength)
             throw Damaged(_fileName, $"stream '{entry.Name}' exceeds the {ArchiveSafety.FormatSize(maxBytes)} limit");
         if (entry.Size == 0)
             return [];
-        using var buffer = new MemoryStream((int)entry.Size);
+        var available = entry.IsMini ? Math.Min(_miniStreamSize, _stream.Length) : _stream.Length;
+        if (entry.Size > available)
+            throw Damaged(_fileName, $"stream '{entry.Name}' exceeds compound file length");
+        var data = new byte[entry.Size];
+        using var buffer = new MemoryStream(data, writable: true);
         CopyTo(entry, buffer, maxBytes, cancellationToken);
-        return buffer.ToArray();
+        return data;
     }
 
     /// <summary>Copies a stream sector-by-sector to <paramref name="destination"/>, enforcing <paramref name="maxBytes"/>.</summary>
@@ -241,6 +245,8 @@ internal sealed class CompoundFile : IDisposable
             throw Damaged(fileName, "mini-sector size exceeds sector size");
 
         var maxSectors = (fileLength - 1) / sectorSize;
+        var entriesPerSector = sectorSize / 4;
+        var maxFatSectors = Math.Min(maxSectors, maxSectors / entriesPerSector + 1);
         var fatSectorCount = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(44));
         var firstDirSector = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(48));
         var miniStreamCutoff = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(56));
@@ -248,7 +254,7 @@ internal sealed class CompoundFile : IDisposable
         var miniFatSectorCount = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(64));
         var firstDifatSector = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(68));
 
-        if (fatSectorCount == 0 || fatSectorCount > maxSectors)
+        if (fatSectorCount == 0 || fatSectorCount > maxFatSectors)
             throw Damaged(fileName, "invalid FAT sector count");
 
         // Collect FAT sector numbers from the 109 header slots, then any chained DIFAT sectors.
@@ -266,7 +272,7 @@ internal sealed class CompoundFile : IDisposable
         var difatVisited = new HashSet<uint>();
         var difat = firstDifatSector;
         var difatBuffer = new byte[sectorSize];
-        var entriesPerDifat = sectorSize / 4 - 1;
+        var entriesPerDifat = entriesPerSector - 1;
         while (difat is not (EndOfChain or FreeSect) && fatSectors.Count < fatSectorCount)
         {
             if (difat >= MaxRegSect || difat >= maxSectors)
@@ -290,7 +296,6 @@ internal sealed class CompoundFile : IDisposable
         if (fatSectors.Count == 0)
             throw Damaged(fileName, "empty FAT");
 
-        var entriesPerSector = sectorSize / 4;
         var fat = new uint[(long)fatSectors.Count * entriesPerSector];
         var sectorBuffer = new byte[sectorSize];
         for (var i = 0; i < fatSectors.Count; i++)
