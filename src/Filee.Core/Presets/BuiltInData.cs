@@ -641,8 +641,9 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// Colour-mapped PNG previews of single-band rasters (#155, added in settings schema 107): in the palette only,
-    /// after the geospatial vector presets, in the Maps field (off in a new install).
+    /// Geospatial raster presets (#155): colour-mapped PNG previews (added in settings schema 107) and GeoTIFF band
+    /// splitting / stacking (added in settings schema 114). In the palette only, after the geospatial vector presets,
+    /// in the Maps field (off in a new install).
     /// </summary>
     public static List<Preset> GeoRasterPresets() =>
     [
@@ -655,6 +656,16 @@ public static class BuiltInData
         {
             Id = "geo-colours-viridis", NameKey = "preset.geo_colours_viridis", TargetFormat = "png",
             Image = { RasterColours = RasterColours.Viridis }, Output = { FileNamePattern = "{name}_colours" },
+        },
+        new()
+        {
+            Id = "geo-split-bands", NameKey = "preset.geo_split_bands", TargetFormat = "tiff",
+            Image = { RasterBands = RasterBands.Split }, Output = { Location = OutputLocation.Subfolder, SubfolderName = "{name}" },
+        },
+        new()
+        {
+            Id = "geo-stack-bands", NameKey = "preset.geo_stack_bands", TargetFormat = "tiff",
+            Image = { RasterBands = RasterBands.Stack }, Output = { FileNamePattern = "{name}_stacked" },
         },
     ];
 

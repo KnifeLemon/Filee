@@ -215,11 +215,11 @@ public sealed class Preset
 
     /// <summary>
     /// Extra field (<see cref="Formats.FormatFields"/>) a preset's options tie it to beyond its target format, or
-    /// <c>null</c>. Presets with <see cref="ImageOptions.RasterColours"/> follow the Maps (<c>geo</c>) field even
-    /// though their target is PNG.
+    /// <c>null</c>. Presets with <see cref="ImageOptions.RasterColours"/> or <see cref="ImageOptions.RasterBands"/>
+    /// follow the Maps (<c>geo</c>) field even though their target is PNG or TIFF.
     /// </summary>
     [JsonIgnore]
-    public string? FieldId => Image.RasterColours != RasterColours.Off ? "geo" : null;
+    public string? FieldId => Image.RasterColours != RasterColours.Off || Image.RasterBands != RasterBands.Off ? "geo" : null;
 
     /// <summary>True for "Compress into one archive": files and folders go into one archive as they are.</summary>
     [JsonIgnore]
@@ -306,6 +306,13 @@ public sealed class Preset
     public bool JoinsImages =>
         Image.JoinIntoOne
         && (TargetFormat == BuiltInData.SameAsSource || Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Image);
+
+    /// <summary>
+    /// True for "Stack bands": two or more GeoTIFFs go, in order, into one multi-band GeoTIFF
+    /// (<see cref="ImageOptions.RasterBands"/>).
+    /// </summary>
+    [JsonIgnore]
+    public bool StacksBands => Image.RasterBands == RasterBands.Stack && TargetFormat == "tiff";
 
     /// <summary>True for a <see cref="PresetKind.Tool"/>.</summary>
     [JsonIgnore]
@@ -595,6 +602,17 @@ public enum RasterColours
     Terrain,
     /// <summary>Perceptually uniform viridis ramp for general scalar/index values.</summary>
     Viridis,
+}
+
+/// <summary>Multi-band GeoTIFF band operation (<see cref="ImageOptions.RasterBands"/>).</summary>
+public enum RasterBands
+{
+    /// <summary>Off: convert as a normal picture.</summary>
+    Off,
+    /// <summary>Split a multi-band GeoTIFF into one single-band GeoTIFF per band.</summary>
+    Split,
+    /// <summary>Stack two or more GeoTIFFs, in order, into one multi-band GeoTIFF.</summary>
+    Stack,
 }
 
 /// <summary>How "Pixelate / blur" covers the parts of a picture it hides (<see cref="ImageOptions.HideStyle"/>).</summary>
@@ -1094,10 +1112,18 @@ public sealed class ImageOptions
 
     /// <summary>
     /// PNG target on a single-band GeoTIFF or SRTM <c>.hgt</c>: stretches valid values onto a colour ramp with
-    /// no-data/NaN pixels transparent. Off leaves conversions unchanged.
+    /// no-data/NaN pixels transparent. Off leaves conversions unchanged; ignored when <see cref="RasterBands"/> is set.
     /// </summary>
     [JsonConverter(typeof(LenientEnumJsonConverter<RasterColours>))]
     public RasterColours RasterColours { get; set; }
+
+    /// <summary>
+    /// TIFF target on GeoTIFF rasters: splits a multi-band GeoTIFF into one single-band GeoTIFF per band, or stacks
+    /// two or more GeoTIFFs into one multi-band GeoTIFF (<see cref="Preset.StacksBands"/>). Off leaves conversions
+    /// unchanged.
+    /// </summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<RasterBands>))]
+    public RasterBands RasterBands { get; set; }
 
     /// <summary>Icon sizes embedded in an ICO file.</summary>
     public List<int> IcoSizes { get; set; } = [256, 128, 64, 48, 32, 16];

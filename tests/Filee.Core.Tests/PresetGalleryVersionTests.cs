@@ -58,6 +58,8 @@ public sealed class PresetGalleryVersionTests
     [InlineData("media.dvd", "null")]
     [InlineData("image.rasterColours", "\"Terrain\"")]
     [InlineData("image.rasterColours", "\"Off\"")]
+    [InlineData("image.rasterBands", "\"Split\"")]
+    [InlineData("image.rasterBands", "\"Off\"")]
     [InlineData("archive.isoVolumeLabel", "\"BACKUP\"")]
     [InlineData("archive.isoVolumeLabel", "\"\"")]
     public void A_preset_with_a_field_added_in_2_6_0_needs_2_6_0(string field, string value)
