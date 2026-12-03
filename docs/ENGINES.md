@@ -9,6 +9,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Windows Imaging Component | part of Windows (Windows only) | **JPEG XR** (JXR, WDP, HDP; HDR screenshots of Windows) → the images ImageMagick writes, and PDF, ICNS, HEIC and SVG through PNG; HDR tone-mapped to SDR |
 | Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST and Janome JEF embroidery → SVG** (stitches as lines; DST has no thread colours, so a palette colour per thread, JEF in its threads' Janome chart colours; → PNG, JPG, PDF from there), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
+| XPS reader | built in (SkiaSharp) | **XPS and OpenXPS → PDF** (vector, text kept as text; → images through PDFium), see [below](#xps-reader) |
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
 | PDFium | built in (library) | PDF → images (multi-page TIFF/GIF supported); CMYK pages → CMYK JPG/TIFF through Ghostscript when it is installed |
 | Unhwp | built in (library) | HWP/HWPX → TXT, Markdown, HTML (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML) |
@@ -972,6 +973,31 @@ in tabbed rows), clipping. Two text blocks side by side without rules share thei
 differently inside an exact line (Word and LibreOffice at its foot, 한글 and rhwp at its head), so in the rhwp PDF
 text sits up to 0.2 sizes higher than on the page. LibreOffice adds cell borders to row heights: the DOCX of a
 full 140 mm invoice opened there puts its last line on a second page (rhwp's PDF keeps it on one).
+
+## XPS reader
+
+XPS (`.xps`) and OpenXPS (`.oxps`, ECMA-388) are Windows' print-to-file page formats. `Xps/XpsRenderer*.cs` draws
+their pages straight into a PDF with SkiaSharp (`SKDocument.CreatePdf`), with no external engine; PNG, JPG and the
+other images come from that PDF through PDFium. Both are read only (`Writable: false`) and have no donut of their
+own (they open with the catch-all donut).
+
+- **Package** (`Xps/XpsPackage.cs`, read like `Ofd/OfdPackage.cs`): `_rels/.rels` → the FixedDocumentSequence → its
+  documents → their pages. Part names are percent-decoded and compared case-insensitively, a part split into
+  interleaved pieces is read as one, and references are resolved against the referring part (or the root for "/…");
+  anything that leaves the package, a URL or a drive path finds nothing. XML is read without DTDs; a part may unpack
+  to 64 MB, a picture or font to 64 MB (larger ones are left out), the whole package to 1 GB, at most 100,000 parts.
+- **Pages**: each page keeps its FixedPage size (1/96 inch → points). Canvas, Path and Glyphs elements, with
+  RenderTransform, Clip and Opacity; `mc:AlternateContent` takes its Fallback. Resources come from inline and
+  external ResourceDictionaries (`{StaticResource key}`).
+- **Paths**: the abbreviated geometry syntax and PathGeometry / PathFigure segments (lines, Béziers, arcs), EvenOdd
+  or NonZero; strokes with thickness, caps, joins, miter limit and dashes.
+- **Brushes**: solid colours (#AARRGGBB, sc#), linear and radial gradients (mapping mode, spread, transform) and
+  ImageBrush (Viewbox, Viewport, tiling, transform; PNG, JPEG, TIFF, read at their own DPI).
+- **Text**: Glyphs draw their glyph ids and advances (Indices, clusters, right-to-left BidiLevel, style
+  simulations) from the embedded font, de-obfuscated with the GUID in its part name (ECMA-388 §9.1.7.3), so the PDF
+  keeps the text selectable in the document's own font.
+- **Left out**: VisualBrush, opacity masks and JPEG XR pictures. A shape with such a fill is drawn as a thin gray
+  outline (an opacity mask is ignored) and the file gets the notice `notice.xps_left_out`.
 
 ## PDF → XLSX
 

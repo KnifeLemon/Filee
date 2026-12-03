@@ -134,7 +134,17 @@ ko: Cut a clip에서 표시한 프레임을 목록으로 보고 메모를 달아
 en: Cut a clip lists a video's marked frames with a note each, and exports them as one PDF or a folder of PNGs
 ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
 en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
+ko: Windows에서 '파일로 인쇄'한 XPS·OXPS 문서를 PDF와 이미지로 바꿀 수 있어요
+en: XPS and OpenXPS documents (Windows' print to file) convert to PDF and images
 -->
+
+- **XPS and OpenXPS documents** (#613). `.xps` and `.oxps` files, which Windows writes when you print to the
+  Microsoft XPS Document Writer, now convert to PDF and, through the PDF, to PNG, JPG and the other image formats.
+  Filee draws them itself (no extra engine): page sizes, text in the document's own embedded fonts (so it stays
+  text you can select and search in the PDF), shapes, dashed lines, gradients, transparency and pictures. A few
+  rare things are not drawn yet: a shape filled with another drawing (VisualBrush), an opacity mask, and JPEG XR
+  pictures. Those show as a thin gray outline or are left out, and the file gets a notice that says so. XPS is read
+  only; Filee doesn't write it.
 
 - **Grayscale PDFs** (#1930). The **Grayscale** preset on a PDF used to give back the PDF in colour. It now
   comes out gray: text stays text you can select, shapes stay sharp, pictures become gray and notes stay notes, with
