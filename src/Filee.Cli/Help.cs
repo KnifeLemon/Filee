@@ -124,6 +124,9 @@ internal static class Help
                                  ISO filesystem; an explicit choice overrides the preset (default: Joliet).
               --iso-label <label>
                                  ISO volume label; overrides the preset. Empty uses the input name.
+              --password <password>
+                                 Password of encrypted archives (ZIP, 7Z, RAR) to unpack; - reads it from the
+                                 input, which keeps it out of the command line
           -o, --output <folder>  Save there instead of next to the sources
           -r, --recursive        Include sub folders
               --sort <order>     The order files merge in: name, name-desc, modified, modified-desc, created or

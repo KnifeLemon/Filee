@@ -353,7 +353,7 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
                 recognized.Add(scan);
                 result.AddPage(scan.Pages[0]);
             }
-            result.Save(output);
+            PdfSharpConverter.SaveDated(result, output);
         }
         finally
         {
@@ -519,7 +519,7 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
             gfx.DrawImage(image, 0, 0, width, height);
             gfx.DrawImage(text, 0, 0, width, height);
         }
-        document.Save(output);
+        PdfSharpConverter.SaveDated(document, output);
     }
 
     /// <summary>Copies the pinned language files into <c>{scratch}/tessdata</c> and returns that folder.</summary>

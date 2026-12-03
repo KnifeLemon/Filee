@@ -67,7 +67,7 @@ public sealed class ArchiveConverter : IConverter, IFileCombiner
         if (step.From == "cue" && step.To == "iso")
             return await Task.Run(() => CueSheet.ConvertToIso(step, progress, cancellationToken), cancellationToken);
         var sevenZip = _sevenZip ??= SevenZip.Locate();
-        var extractor = new ArchiveExtractor(sevenZip);
+        var extractor = new ArchiveExtractor(sevenZip, password: step.ArchivePassword?.Value);
         if (step.To == FormatRegistry.Folder)
             return await ExtractToFolderAsync(step, extractor, progress, cancellationToken);
 

@@ -1,6 +1,7 @@
 // Reads JPEG XR (.jxr, .wdp, .hdp) with Windows' own codec through WIC. ImageMagick has no JPEG XR coder on any
-// platform, so this is the only reader. The picture becomes an ordinary 8-bit sRGB MagickImage; resizing, rotating
-// and encoding are then ImageMagick's, as for every other image.
+// platform, so this is the only reader. Also the fallback for a TIFF whose strips libtiff rejects (ReadTiff): every
+// page, within a pixel budget for all pages together. The picture becomes an ordinary 8-bit sRGB MagickImage; resizing,
+// rotating and encoding are then ImageMagick's, as for every other image.
 //
 // Pixel formats with integer channels (8 or 16 bits, grey, RGB, CMYK) are converted by WIC to 8-bit BGRA. Fixed-point
 // and float ones are linear scRGB with values above 1.0 (HDR screenshots are 64-bit half floats): WIC's converter would
@@ -24,16 +25,119 @@ internal static class WicImageReader
     {
         IWICImagingFactory? factory = null;
         IWICBitmapDecoder? decoder = null;
-        IWICBitmapFrameDecode? frame = null;
-        IWICComponentInfo? info = null;
-        IWICFormatConverter? converter = null;
         try
         {
             factory = CreateFactory();
             decoder = factory.CreateDecoderFromFilename(path, IntPtr.Zero, GenericRead, DecodeMetadataCacheOnDemand);
             if (decoder.GetFrameCount() == 0)
                 throw new InvalidDataException("The file holds no picture.");
-            frame = decoder.GetFrame(0);
+            return ReadFrame(factory, decoder, 0);
+        }
+        catch (COMException ex)
+        {
+            throw new InvalidOperationException(ex.HResult == ComponentNotFound
+                ? "Windows can't read this file: it is not a JPEG XR picture, or Windows' JPEG XR codec is missing."
+                : $"Windows couldn't decode this JPEG XR picture (0x{ex.HResult:X8}): {ex.Message}", ex);
+        }
+        finally
+        {
+            Release(decoder);
+            Release(factory);
+        }
+    }
+
+    /// <summary>
+    /// The most pixels <see cref="ReadTiff"/> decodes, every page counted, as for PDN, XCF and FITS: 1 GB of BGRA.
+    /// </summary>
+    internal const long MaxPixels = Filee.Engines.Magick.PaintNet.MaxPixels;
+
+    /// <summary>
+    /// Decodes every TIFF page with the Windows codec, preserving order and resolution. A TIFF is an untrusted file and
+    /// this path skips ImageMagick's limits, so the pages' sizes are read from their headers first and a TIFF over
+    /// <see cref="MaxPixels"/> in all is refused before any page is decoded.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The TIFF holds no page, or its pages are too large together.</exception>
+    public static MagickImageCollection ReadTiff(string path, CancellationToken cancellationToken = default)
+    {
+        IWICImagingFactory? factory = null;
+        IWICBitmapDecoder? decoder = null;
+        var images = new MagickImageCollection();
+        try
+        {
+            factory = CreateFactory();
+            decoder = factory.CreateDecoderFromFilename(path, IntPtr.Zero, GenericRead, DecodeMetadataCacheOnDemand);
+            var count = decoder.GetFrameCount();
+            if (count == 0)
+                throw new InvalidDataException("The TIFF holds no picture.");
+            if (!FitsBudget(PageSizes(decoder, count, cancellationToken)))
+                throw new InvalidDataException("This TIFF is too large to convert.");
+            for (uint index = 0; index < count; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                images.Add(ReadFrame(factory, decoder, index));
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            return images;
+        }
+        catch
+        {
+            images.Dispose();
+            throw;
+        }
+        finally
+        {
+            Release(decoder);
+            Release(factory);
+        }
+    }
+
+    /// <summary>
+    /// True when <paramref name="pages"/> (width × height each) hold no more than <see cref="MaxPixels"/> together.
+    /// Stops at the first page over it, so a file that claims thousands of pages isn't read to the end.
+    /// </summary>
+    internal static bool FitsBudget(IEnumerable<(uint Width, uint Height)> pages)
+    {
+        ulong pixels = 0;
+        foreach (var (width, height) in pages)
+        {
+            // At most (2^32 - 1)^2 + MaxPixels: no overflow in a ulong.
+            pixels += (ulong)width * height;
+            if (pixels > (ulong)MaxPixels)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>The size of each page, from its header only: nothing is decoded.</summary>
+    private static IEnumerable<(uint Width, uint Height)> PageSizes(IWICBitmapDecoder decoder, uint count,
+        CancellationToken cancellationToken)
+    {
+        for (uint index = 0; index < count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var frame = decoder.GetFrame(index);
+            uint width, height;
+            try
+            {
+                frame.GetSize(out width, out height);
+            }
+            finally
+            {
+                Release(frame);
+            }
+            yield return (width, height);
+        }
+    }
+
+    private static MagickImage ReadFrame(IWICImagingFactory factory, IWICBitmapDecoder decoder, uint index)
+    {
+        IWICBitmapFrameDecode? frame = null;
+        IWICComponentInfo? info = null;
+        IWICFormatConverter? converter = null;
+        MagickImage? image = null;
+        try
+        {
+            frame = decoder.GetFrame(index);
             frame.GetSize(out var width, out var height);
             if (width == 0 || height == 0)
                 throw new InvalidDataException("The picture is empty.");
@@ -50,7 +154,7 @@ internal static class WicImageReader
             converter.Initialize((IWICBitmapSource)frame, ref target, BitmapDitherTypeNone, IntPtr.Zero, 0, BitmapPaletteTypeCustom);
 
             var pixels = hdr ? ToneMapped(converter, (int)width, (int)height) : Bgra(converter, (int)width, (int)height);
-            var image = new MagickImage();
+            image = new MagickImage();
             image.ReadPixels(pixels, new PixelReadSettings(width, height, StorageType.Char, hdr ? PixelMapping.RGBA : PixelMapping.BGRA));
             // HDR screenshots carry an alpha channel that is opaque everywhere: a PNG of them needs none.
             if (!pixelFormat.SupportsTransparency() || IsOpaque(pixels))
@@ -59,22 +163,16 @@ internal static class WicImageReader
             frame.GetResolution(out var dpiX, out var dpiY);
             if (dpiX is > 0 and < 100_000 && dpiY is > 0 and < 100_000)
                 image.Density = new Density(dpiX, dpiY, DensityUnit.PixelsPerInch);
-            return image;
-        }
-        catch (COMException ex)
-        {
-            throw new InvalidOperationException(ex.HResult == ComponentNotFound
-                ? "Windows can't read this file: it is not a JPEG XR picture, or Windows' JPEG XR codec is missing."
-                : $"Windows couldn't decode this JPEG XR picture (0x{ex.HResult:X8}): {ex.Message}", ex);
+            var result = image;
+            image = null; // ownership passes to the caller
+            return result;
         }
         finally
         {
-            // The decoder keeps the file open until it is released.
+            image?.Dispose();
             Release(converter);
             Release(info);
             Release(frame);
-            Release(decoder);
-            Release(factory);
         }
     }
 
