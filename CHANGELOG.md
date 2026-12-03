@@ -130,6 +130,8 @@ ko: 흑백 프리셋으로 PDF를 바꾸면 글자와 도형은 그대로 두고
 en: The Grayscale preset turns a PDF gray and keeps its text, shapes and notes as they are (needs Ghostscript)
 ko: 이미지 프리셋에서 크기 조정 방식(Lanczos, Mitchell, Catmull-Rom, 바이리니어, 박스, 최근접 이웃)을 고를 수 있어요
 en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catmull-Rom, bilinear, box or nearest neighbour
+ko: Cut a clip에서 표시한 프레임을 목록으로 보고 메모를 달아 PDF 한 개나 PNG 폴더로 내보낼 수 있어요
+en: Cut a clip lists a video's marked frames with a note each, and exports them as one PDF or a folder of PNGs
 ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
 en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
 -->
@@ -420,6 +422,13 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   the frame shown in Annotate; a playing clip pauses first. Saving writes `<video> <time> Annotated.png` next to the
   video. Cut a clip stays open, and a frame marked while Annotate is open becomes its next picture. The time beside
   Play now shows the time of the frame in the picture, and the label that covered the picture is gone.
+
+- **Marked frames in Cut a clip, with a note and an export** (by @lightscape-jm, #1205). In Annotate, a marked frame
+  shows its time and frame number and takes an optional note. **Marked frames** in Cut a clip lists a video's marked
+  frames in time order with their notes; a row moves the playhead there, and ticks on the timelines show where they
+  are. **Export … frames** saves them next to the video as one PDF (a page per frame) or a folder of PNGs, with the
+  time, the frame number and the note under each picture. A marked copy carries its note as PNG text. With Annotate
+  set to remove metadata, it doesn't name its video: only a one-way key the list uses to match it is kept.
 
 - **Cut a clip cuts at the frame shown** (by @lightscape-jm, #1205). The picture, the timeline pictures, playback,
   exact and copied clips and Live / Motion Photos now start and end at the frame shown for the time chosen. Before,
