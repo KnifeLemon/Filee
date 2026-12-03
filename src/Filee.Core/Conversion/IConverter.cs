@@ -162,6 +162,9 @@ public sealed record ConversionStep(
     /// <summary>The converter that will consume this step's output, if the route continues.</summary>
     public string? NextConverterId { get; init; }
 
+    /// <summary>The password of an encrypted archive, when one was given or asked for (#1791); null otherwise.</summary>
+    public ArchivePassword? ArchivePassword { get; init; }
+
     /// <summary>
     /// The route's result is a part the job joins with others (a merged PDF's pages, a multi-page TIFF's, a video's
     /// pictures, merged images), not a file of its own.

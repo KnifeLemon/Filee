@@ -1604,6 +1604,11 @@
 
   "common.ok": "確定",
   "common.cancel": "取消",
+  "archive_password.title": "需要密碼",
+  "archive_password.hint": "此壓縮檔受密碼保護。輸入密碼即可解壓縮。本次轉換中的其他壓縮檔也會嘗試使用它，結束後即忘記。",
+  "archive_password.field": "密碼",
+  "archive_password.wrong": "密碼錯誤，請再試一次。",
+  "archive_password.unpack": "解壓縮",
   "common.save": "儲存",
   "common.close": "關閉",
   "common.delete": "刪除",

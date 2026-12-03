@@ -58,14 +58,15 @@ internal static class ArchiveSafety
     /// Refuses a 7-Zip listing with encrypted entries, entries or hard links pointing outside the target folder,
     /// too many entries, or more data than the drive of <paramref name="targetDirectory"/> can hold.
     /// </summary>
-    public static void CheckListing(IReadOnlyList<SevenZipEntry> entries, string archiveName, string targetDirectory)
+    /// <param name="hasPassword">A password was given for it (#1791): encrypted entries are unpacked with it.</param>
+    public static void CheckListing(IReadOnlyList<SevenZipEntry> entries, string archiveName, string targetDirectory, bool hasPassword = false)
     {
         if (entries.Count > MaxEntries)
             throw new InvalidDataException($"{archiveName} has more than {MaxEntries:N0} entries; Filee does not unpack it.");
         foreach (var entry in entries)
         {
-            if (entry.IsEncrypted)
-                throw Encrypted(archiveName);
+            if (entry.IsEncrypted && !hasPassword)
+                throw PasswordNeeded(archiveName, wrongPassword: false);
             if (IsUnsafePath(entry.Path) || entry.HardLink is { Length: > 0 } link && IsUnsafePath(link))
                 throw Unsafe(archiveName, entry.Path);
             if (IsTooDeep(entry.Path) || entry.HardLink is { Length: > 0 } target && IsTooDeep(target))
@@ -170,8 +171,18 @@ internal static class ArchiveSafety
         }
     }
 
+    /// <summary>An encrypted archive Filee's own readers (ALZ, EGG) can't open, even with a password.</summary>
     public static Exception Encrypted(string archiveName) =>
         new InvalidDataException($"{archiveName} is password-protected. Filee cannot unpack encrypted archives.");
+
+    /// <summary>
+    /// An archive 7-Zip opens with its password (#1791): none was given, or <paramref name="wrongPassword"/>. The app
+    /// asks for one; elsewhere the file fails with the message, which never holds the password.
+    /// </summary>
+    public static Exception PasswordNeeded(string archiveName, bool wrongPassword) =>
+        new Filee.Core.Conversion.ArchivePasswordException(wrongPassword
+            ? $"{archiveName} could not be unpacked: the password is wrong."
+            : $"{archiveName} is password-protected. Filee cannot unpack encrypted archives without its password.", wrongPassword);
 
     public static Exception Unsafe(string archiveName, string entry) =>
         new InvalidDataException($"{archiveName} was not unpacked: the entry \"{entry}\" points outside the target folder.");
