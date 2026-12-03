@@ -25,6 +25,9 @@ internal sealed record CliOptions
     public Filee.Core.Presets.IsoFileSystem? IsoFileSystem { get; set; }
     public string? IsoLabel { get; set; }
 
+    /// <summary>--password: of the encrypted archives to unpack (#1791); "-" reads it from the input.</summary>
+    public string? ArchivePassword { get; set; }
+
     /// <summary>--split-every: PDF → PDF in files of this many pages (#1259).</summary>
     public int? SplitEvery { get; set; }
 
@@ -114,6 +117,14 @@ internal sealed record CliOptions
             {
                 case "--iso-label":
                     options.IsoLabel = Value();
+                    break;
+                case "--password":
+                    // Taken as it is, also when it starts with a dash ("-" reads it from the input).
+                    if (attached is not null)
+                        attachedUsed = true;
+                    options.ArchivePassword = attached ?? (i + 1 < args.Count ? args[++i] : null);
+                    if (string.IsNullOrEmpty(options.ArchivePassword))
+                        options.Error ??= "--password needs a value.";
                     break;
                 case "--merged-cells":
                     var merged = Value()?.ToLowerInvariant();

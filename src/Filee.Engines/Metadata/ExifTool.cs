@@ -261,36 +261,96 @@ public static partial class ExifTool
     /// </summary>
     public static async Task<IReadOnlyList<MetadataField>> ReadAsync(string exifTool, string path, CancellationToken cancellationToken = default)
     {
-        // Absolute, so the path can never start with "-" and be read as an option. No separator: a list comes as a
-        // JSON array, its entries whole.
+        // No separator: a list comes as a JSON array, its entries whole.
+        var (result, output) = await RunAsync(exifTool, ["-j", "-G0:1", "-a", "-s"], [], path, "filee-exiftool-", "fields", cancellationToken);
+        // Off the caller's thread, which can be the UI's: this can be megabytes of text.
+        var fields = await Task.Run(() =>
+        {
+            var json = Encoding.UTF8.GetString(output.AsSpan());
+            if (string.IsNullOrWhiteSpace(json))
+                throw new IOException(ErrorOf(result) ?? "ExifTool could not read the file.");
+            try
+            {
+                return Parse(json);
+            }
+            catch (JsonException ex)
+            {
+                throw new IOException("ExifTool stopped part way through the file's fields.", ex);
+            }
+        }, CancellationToken.None);
+        // A file it can't read still gets its JSON, the file's own facts and this.
+        return fields.FirstOrDefault(f => f is { Family: "ExifTool", Tag: "Error" }) is { } error ? throw new IOException(error.Value) : fields;
+    }
+
+    /// <summary>
+    /// The EXIF of <paramref name="path"/> as an EXIF block (a TIFF header and its directories) for a converted
+    /// picture: without the maker notes, the thumbnail (IFD1) and the previews, and with Orientation 1, as the picture
+    /// is turned upright. Null when the file has no EXIF. A block too long for a JPEG's EXIF segment (64 KB) is left
+    /// out of a JPEG by ImageMagick, and kept in a PNG or WebP, as a PNG's own EXIF is. Throws
+    /// <see cref="MetadataTooLargeException"/> when ExifTool prints or needs far more than a file's EXIF takes,
+    /// <see cref="IOException"/> when it can't copy it, <see cref="TimeoutException"/> after the time limit.
+    /// </summary>
+    public static async Task<byte[]?> ExifBlockAsync(string exifTool, string path, CancellationToken cancellationToken = default)
+    {
+        // "@" copies from the file being read, so its name stays an argument of its own ("%" in a name to copy from
+        // would be expanded). "-n" copies the values, not their print (1/1.3 s would become 0.8 s). A Samsung SRW's
+        // thumbnail sits outside IFD1, and ExifTool would move it into IFD1. A Panasonic RW2's CFAPattern in IFD0 is a
+        // number, which would be a broken EXIF CFAPattern. The decoded picture is sRGB, with no density and no gamma of
+        // its own: the RAW's colour space, gamma and resolution would be wrong for it (ImageMagick would write the
+        // resolution as 0), and older ExifTool versions add a resolution unless it is deleted (and a Panasonic's gamma
+        // is in IFD0, so it's deleted where it is copied to). "-if" copies nothing from a file with no EXIF (a Canon
+        // CRW keeps its camera fields in its own format), which would otherwise get a block holding only the fields
+        // ExifTool writes itself. "-o -.exif" writes a new EXIF file to the output, never beside the source.
+        string[] lines =
+        [
+            "-n", "-if", "$EXIF:all",
+            "-tagsFromFile", "@", "-EXIF:all", "--MakerNotes", "--IFD1:all", "--ThumbnailImage",
+            "--IFD0:CFAPattern", "-ExifIFD:Gamma=", "-IFD0:XResolution=", "-IFD0:YResolution=", "-IFD0:ResolutionUnit=",
+            "-IFD0:Orientation=1", "-ExifIFD:ColorSpace=1", "-o", "-.exif",
+        ];
+        var (result, output) = await RunAsync(exifTool, [], lines, path, ExifBlockWorkPrefix, "EXIF", cancellationToken);
+        var block = output.ToArray();
+        // ExifTool says 2 when "-if" left the file out: it has no EXIF, or ExifTool can't read it at all, which only
+        // its own error field tells apart.
+        if (result.ExitCode == 2)
+        {
+            var (_, error) = await RunAsync(exifTool, [], ["-s3", "-ExifTool:Error"], path, ExifBlockWorkPrefix, "EXIF",
+                cancellationToken);
+            return error.Count == 0 ? null : throw new IOException(Encoding.UTF8.GetString(error.AsSpan()).Trim());
+        }
+        if (result.ExitCode != 0 || block.Length == 0)
+            throw new IOException(ErrorOf(result) ?? "ExifTool could not copy the file's EXIF.");
+        return block is [(byte)'I', (byte)'I', 42, 0, ..] or [(byte)'M', (byte)'M', 0, 42, ..]
+            ? block
+            : throw new IOException("ExifTool's output isn't an EXIF block.");
+    }
+
+    /// <summary>
+    /// The start of the name of <see cref="ExifBlockAsync"/>'s work folder in the temporary folder: with the process's
+    /// id, so a folder left behind says whose it is.
+    /// </summary>
+    internal static readonly string ExifBlockWorkPrefix = $"filee-rawexif-{Environment.ProcessId}-";
+
+    /// <summary>
+    /// Runs ExifTool on <paramref name="path"/> with a work folder of its own, within the time, output and memory
+    /// limits of a read; what it printed. <paramref name="what"/> names what it prints, for the errors.
+    /// </summary>
+    private static async Task<(ProcessResult Result, ArraySegment<byte> Output)> RunAsync(string exifTool, string[] options, string[] lines, string path,
+        string workPrefix, string what, CancellationToken cancellationToken)
+    {
+        // Absolute, so the path can never start with "-" and be read as an option.
         path = Path.GetFullPath(path);
-        var work = Directory.CreateTempSubdirectory("filee-exiftool-").FullName;
+        var work = Directory.CreateTempSubdirectory(workPrefix).FullName;
         try
         {
             using var output = new MemoryStream();
-            var result = await ProcessRunner.RunWithOutputAsync(exifTool, await CommandAsync(work, ["-j", "-G0:1", "-a", "-s"], [], path, cancellationToken),
-                (from, token) => ArchiveFiles.CopyLimited(from, output, ReadOutputLimit, token, tooLarge: () => new MetadataTooLargeException("ExifTool printed more than a file's fields.")),
+            var result = await ProcessRunner.RunWithOutputAsync(exifTool, await CommandAsync(work, options, lines, path, cancellationToken),
+                (from, token) => ArchiveFiles.CopyLimited(from, output, ReadOutputLimit, token, tooLarge: () => new MetadataTooLargeException($"ExifTool printed more than a file's {what}.")),
                 ReadLimit, cancellationToken, work, ReadMemoryLimit);
             // What it printed stops where it was stopped, or is only that it ran out.
             if (result.StoppedForMemory)
-                throw new MetadataTooLargeException("ExifTool needed more memory than a file's fields take.");
-            // Off the caller's thread, which can be the UI's: this can be megabytes of text.
-            var fields = await Task.Run(() =>
-            {
-                var json = Encoding.UTF8.GetString(output.GetBuffer(), 0, (int)output.Length);
-                if (string.IsNullOrWhiteSpace(json))
-                    throw new IOException(ErrorOf(result) ?? "ExifTool could not read the file.");
-                try
-                {
-                    return Parse(json);
-                }
-                catch (JsonException ex)
-                {
-                    throw new IOException("ExifTool stopped part way through the file's fields.", ex);
-                }
-            }, CancellationToken.None);
-            // A file it can't read still gets its JSON, the file's own facts and this.
-            return fields.FirstOrDefault(f => f is { Family: "ExifTool", Tag: "Error" }) is { } error ? throw new IOException(error.Value) : fields;
+                throw new MetadataTooLargeException($"ExifTool needed more memory than a file's {what} need.");
+            return (result, new ArraySegment<byte>(output.GetBuffer(), 0, (int)output.Length));
         }
         finally
         {

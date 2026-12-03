@@ -139,6 +139,26 @@ public sealed class OutputRule
     /// </summary>
     public bool MoveInsteadOfCopy { get; set; }
 
+    /// <summary>
+    /// Copy to folder only (#1617): the destination is the folder Settings → General names for files dragged from a
+    /// browser (Downloads when none is set), read when the files are dropped, never copied into
+    /// <see cref="CustomFolder"/>. A Filee from before it sees an empty folder and asks for one.
+    /// </summary>
+    public bool BrowserSaveFolder { get; set; }
+
+    /// <summary>
+    /// This rule for a single output file: with <see cref="SubfolderOnlyForSeveralFiles"/> it is saved next to the
+    /// source instead of in the subfolder.
+    /// </summary>
+    public OutputRule ForOneFile()
+    {
+        if (!SubfolderOnlyForSeveralFiles || Location != OutputLocation.Subfolder)
+            return this;
+        var single = Clone();
+        single.Location = OutputLocation.SameFolder;
+        return single;
+    }
+
     public OutputRule Clone()
     {
         var clone = (OutputRule)MemberwiseClone();

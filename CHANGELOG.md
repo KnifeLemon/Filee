@@ -84,6 +84,10 @@ ko: 명령줄에서 --to=jpg처럼 쓸 수 있고, 값 자리에 옵션이 오�
 en: The command line takes --to=jpg and says when an option's value is missing
 ko: HEIC 사진을 PDF로 바꾸거나 PDF 합치기로 묶으면 JPEG로 들어가서 PDF가 훨씬 작아져요
 en: HEIC photos merged or converted into a PDF keep their small size
+ko: ExifTool이 있으면 카메라 RAW 사진을 JPG, PNG, WebP, AVIF, JPEG XL, HEIC로 바꿀 때 노출, 렌즈, 촬영 날짜, GPS 같은 카메라 정보(EXIF)가 남아요
+en: With ExifTool, camera RAW photos converted to JPG, PNG, WebP, AVIF, JPEG XL or HEIC keep their camera details (EXIF): exposure, lens, dates, GPS
+ko: 태국, 사우디아라비아, 이란 지역 형식에서도 PDF 날짜가 올해로 저장되고, PDF 도구가 날짜 때문에 실패하지 않아요
+en: PDFs saved under a Thai, Saudi or Iranian regional format get this year's date, and the PDF tools no longer fail there over dates
 ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이트 알림이 뜨지 않고, 다음에 Filee를 쓸 때 보여요
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
@@ -126,9 +130,46 @@ ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 �
 en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
 ko: jamovi 데이터 파일(.omv)을 XLSX, ODS, CSV, TSV 같은 스프레드시트로 바꿀 수 있어요
 en: jamovi data files (.omv) convert to XLSX, ODS, CSV, TSV and the other spreadsheet formats
+ko: 자막 생성 프리셋이 영상의 자막을 바로 다른 언어로 번역해서 저장할 수 있어요
+en: The Caption preset can translate the subtitles into another language in the same step
+ko: 비밀번호가 걸린 압축 파일(ZIP, 7Z, RAR 등)을 풀 때 비밀번호를 물어보고, 틀리면 다시 물어봐요
+en: Password-protected archives (ZIP, 7Z, RAR, …) unpack: Filee asks for the password, and asks again when it is wrong
+ko: 새 "그대로 저장" 프리셋이 파일을 바꾸지 않고 브라우저에서 끌어온 파일 폴더에 그대로 저장해요
+en: A new "Save as it is" preset keeps a file as it is, in the folder for files dragged from a browser
+ko: 흑백 프리셋으로 PDF를 바꾸면 글자와 도형은 그대로 두고 흑백 PDF가 나와요 (Ghostscript 필요)
+en: The Grayscale preset turns a PDF gray and keeps its text, shapes and notes as they are (needs Ghostscript)
 ko: 이미지 프리셋에서 크기 조정 방식(Lanczos, Mitchell, Catmull-Rom, 바이리니어, 박스, 최근접 이웃)을 고를 수 있어요
 en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catmull-Rom, bilinear, box or nearest neighbour
+ko: Cut a clip에서 표시한 프레임을 목록으로 보고 메모를 달아 PDF 한 개나 PNG 폴더로 내보낼 수 있어요
+en: Cut a clip lists a video's marked frames with a note each, and exports them as one PDF or a folder of PNGs
+ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
+en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
 -->
+
+- **Video → translated subtitles in one step** (#1743). The **Generate subtitles (Whisper)** option has a new
+  **Translate the subtitles** box: Whisper writes the subtitles, then the local AI (Ollama) translates their text
+  into the chosen language, keeping the times. The file is named like `video.ar.srt` (a preset's own name pattern
+  still wins); **Also keep the subtitles in the spoken language** saves both. TXT works too. Without Ollama the
+  subtitles are saved untranslated, with a note saying why.
+
+- **Password-protected archives unpack** (#1791). A ZIP, 7Z, RAR or other archive with a password no longer just
+  fails: Filee asks for its password in a small window, and asks again when it is wrong. **Cancel** leaves the file
+  failed as before. The password that worked is tried first on the other archives of the same conversion, so a batch
+  locked with one password asks once. It is kept only until the conversion ends: never in the preset, the history or
+  the log, and it is handed to 7-Zip without appearing on its command line. Watched folders don't ask. The command
+  line takes `--password <password>`, or `--password -` to read it from the input. ALZ and EGG archives with a
+  password still can't be unpacked.
+
+- **Save a file from the browser as it is** (#1617). A new built-in **Save as it is** preset copies the file, unchanged,
+  into the folder set under Settings → General → Files dragged from a browser → Save to (Downloads when none is
+  set). Any "Copy to folder" preset can do the same with the new **Into the folder for files from a browser** box.
+
+- **Grayscale PDFs** (#1930). The **Grayscale** preset on a PDF used to give back the PDF in colour. It now
+  comes out gray: text stays text you can select, shapes stay sharp, pictures become gray and notes stay notes, with
+  no page turned into a picture. Page ranges, splitting, compression and PDF/A work on the gray file. This needs
+  Ghostscript (**Settings → Engines**); without it the file fails with that reason instead of staying in colour. A
+  PDF locked with a password still fails with the "password-protected" message. **Merge PDFs** with Grayscale still
+  gives a merged PDF in colour; that is left for later.
 
 - **Choose the resampling filter** (#1601). An image preset that resizes now has a **Resampling** box under
   **Resize**: Automatic (as before: ImageMagick picks Lanczos for shrinking and Mitchell for enlarging), Lanczos,
@@ -415,6 +456,13 @@ en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catm
   video. Cut a clip stays open, and a frame marked while Annotate is open becomes its next picture. The time beside
   Play now shows the time of the frame in the picture, and the label that covered the picture is gone.
 
+- **Marked frames in Cut a clip, with a note and an export** (by @lightscape-jm, #1205). In Annotate, a marked frame
+  shows its time and frame number and takes an optional note. **Marked frames** in Cut a clip lists a video's marked
+  frames in time order with their notes; a row moves the playhead there, and ticks on the timelines show where they
+  are. **Export … frames** saves them next to the video as one PDF (a page per frame) or a folder of PNGs, with the
+  time, the frame number and the note under each picture. A marked copy carries its note as PNG text. With Annotate
+  set to remove metadata, it doesn't name its video: only a one-way key the list uses to match it is kept.
+
 - **Cut a clip cuts at the frame shown** (by @lightscape-jm, #1205). The picture, the timeline pictures, playback,
   exact and copied clips and Live / Motion Photos now start and end at the frame shown for the time chosen. Before,
   they could be a frame late in most MP4s and a whole group of pictures late in MPEG-TS, M2TS and MPEG-PS files, and
@@ -492,6 +540,20 @@ en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catm
   cancelled instead of failing the job, and an error during it (a full disk, a locked output file) now shows on each
   file instead of leaving them without a message.
 
+- **PDF dates under other calendars** (by @lightscape-jm, #1972). Under a regional format whose calendar isn't
+  Gregorian (Thailand, Saudi Arabia, Iran), every PDF Filee saved was dated with that calendar's year read as a
+  Gregorian one (2569, 1448, 1405 in 2026), and in Saudi Arabia and Iran watermark, page numbers, password, rotate,
+  crop, remove blank pages, compression and Remove metadata could fail with "Specified time is not supported in this
+  calendar". Every PDF tool now writes the dates in the Gregorian calendar, as the PDF format wants. A PDF keeps the
+  dates it already has.
+
+- **Camera RAW photos keep their EXIF** (by @lightscape-jm, #1545). With ExifTool installed (the optional download,
+  or one on the computer) and Keep metadata (EXIF) on, a RAW converted to JPG, PNG, WebP, AVIF, JPEG XL or HEIC, or
+  upscaled, now carries the camera's EXIF as a JPEG source does: exposure, lens, dates, GPS location, serial numbers,
+  Artist and Copyright. Before, these were lost. Maker notes and embedded previews are left out. Turn Keep metadata off
+  to leave the EXIF out, GPS included. Without ExifTool nothing changes; when ExifTool can't copy it, the picture still
+  converts and the file shows a note.
+
 - **16-bit pictures no longer make oversized files** (by @mohamedelghazali, #1547). A 16-bit PNG, TIFF or Camera RAW
   converted to TIFF, PSD, PSB, PPM, PAM, MIFF, JPEG XL, JPEG 2000 or AVIF came out as a 16-bit (AVIF 12-bit) file
   holding only 8 bits of detail, so it was larger for nothing. These are now 8-bit, with the same detail.
@@ -550,6 +612,12 @@ en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catm
   PNG stretched across its valid data range, with `GDAL_NODATA`, NaN and SRTM void cells left transparent. Both presets
   belong to the Maps field (off by default in Settings → Fields), and any PNG preset can pick the colour ramp in its
   editor while Maps is on.
+
+- **Choose how long the progress ring stays** (by @adnan-bhaldar, #1884). After a drop, the ring at your cursor used to give
+  way to the progress card at the bottom right after 5 seconds. In **Settings → Theme**, the *Progress ring* card now
+  has **Show the ring for**, four buttons: **5 seconds** (as before, and still the default), **10 seconds**,
+  **15 seconds** and **Always**. With *Always* the ring stays until the conversion ends and the card doesn't open for
+  that job. A failed conversion, Esc, a click elsewhere or a new drag still hand the job to the progress card.
 
 ## 2.5.0
 
