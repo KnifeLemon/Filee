@@ -1,5 +1,5 @@
-// Spreadsheets between XLSX, XLS, ODS, CSV and TSV without Excel or LibreOffice (XLS / XLT and the XLSM / XLTX
-// variants are read, not written).
+// Spreadsheets between XLSX, XLS, ODS, CSV, TSV and jamovi OMV without Excel or LibreOffice (XLS / XLT, OMV and the
+// XLSM / XLTX variants are read, not written).
 // XLSX / XLS / ODS / CSV / TSV → PDF, HWPX and HTML go through the HWPX writer (sheets become 한글 tables), see
 // HwpxConverter and SheetDocument.
 
@@ -12,7 +12,7 @@ namespace Filee.Engines.Office;
 /// <summary>Converts between spreadsheet formats in-process.</summary>
 public sealed class SpreadsheetConverter : IConverter
 {
-    private static readonly string[] Sources = ["xlsx", "xlsm", "xltx", "xls", "xlt", "ods", "csv", "tsv"];
+    private static readonly string[] Sources = ["xlsx", "xlsm", "xltx", "xls", "xlt", "ods", "csv", "tsv", "omv"];
     private static readonly string[] Targets = ["xlsx", "ods", "csv", "tsv"];
 
     public string Id => "spreadsheet";
@@ -25,14 +25,14 @@ public sealed class SpreadsheetConverter : IConverter
             .Select(to => new ConversionEdge(from, to)))];
 
     public EngineStatus GetStatus() =>
-        EngineStatus.Available("XLSX, XLS, ODS, CSV, TSV → XLSX, ODS, CSV, TSV",
+        EngineStatus.Available("XLSX, XLS, ODS, CSV, TSV, OMV (jamovi) → XLSX, ODS, CSV, TSV",
             $"{EngineVersions.BuiltIn} · {EngineVersions.Library("ExcelDataReader", typeof(ExcelDataReader.ExcelReaderFactory))}");
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(() =>
         {
             progress?.Report(0.1);
-            var book = Read(step.InputPath, step.From);
+            var book = Read(step.InputPath, step.From, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.6);
 
@@ -76,12 +76,13 @@ public sealed class SpreadsheetConverter : IConverter
     }
 
     /// <summary>Reads a spreadsheet of a format id this engine accepts.</summary>
-    internal static Workbook Read(string path, string format) => format switch
+    internal static Workbook Read(string path, string format, CancellationToken cancellationToken = default) => format switch
     {
         "xls" or "xlt" => XlsReader.Read(path),
         "ods" => OdsReader.Read(path),
         "csv" => CsvFormat.Read(path),
         "tsv" => CsvFormat.ReadTsv(path),
+        "omv" => OmvReader.Read(path, cancellationToken),
         _ => XlsxReader.Read(path),
     };
 

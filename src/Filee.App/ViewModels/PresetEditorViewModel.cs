@@ -152,6 +152,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         if (preset.IsCopyToFolder)
             Targets = [new Choice<string>(Preset.CopyTarget, loc["presets.copy_to_folder"])];
         ResizeModes = Enum.GetValues<ResizeMode>().Select(v => new Choice<ResizeMode>(v, loc[$"presets.resize.{v}"])).ToList();
+        ResizeFilters = Enum.GetValues<ResizeFilter>().Select(v => new Choice<ResizeFilter>(v, loc[$"presets.resize_filter.{v}"])).ToList();
         Rotations = Enum.GetValues<ImageRotation>().Select(v => new Choice<ImageRotation>(v, loc[$"presets.rotation.{v}"])).ToList();
         Flips = Enum.GetValues<ImageFlip>().Select(v => new Choice<ImageFlip>(v, loc[$"presets.flip.{v}"])).ToList();
         PageSizes = Enum.GetValues<PdfPageSize>().Select(v => new Choice<PdfPageSize>(v, loc[$"presets.page_size.{v}"])).ToList();
@@ -263,6 +264,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _location = _edit.Output.AskEveryTime ? Locations[^1] : Locations.First(l => l.Value == _edit.Output.Location);
         _conflict = Conflicts.First(c => c.Value == _edit.Output.Conflict);
         _tiffCompression = TiffCompressions.First(t => t.Value == _edit.Image.TiffCompression);
+        _resizeFilter = ResizeFilters.FirstOrDefault(f => f.Value == _edit.Image.ResizeFilter) ?? ResizeFilters[0];
         _fitsTiffMode = FitsTiffModes.FirstOrDefault(m => m.Value == _edit.Image.FitsTiff) ?? FitsTiffModes[0];
         _fitsDebayer = _edit.Image.FitsDebayer;
         _rasterColours = RasterColourModes.FirstOrDefault(m => m.Value == _edit.Image.RasterColours) ?? RasterColourModes[0];
@@ -300,6 +302,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _constantBitrate = _edit.Media.ConstantBitrate;
         _turnUpright = _edit.Media.TurnUpright;
         _caption = _edit.Media.Caption;
+        _translateCaptions = _edit.Media.TranslateCaptions;
+        _keepOriginalCaptions = _edit.Media.KeepOriginalCaptions;
         _spokenLanguage = SpokenLanguageChoices.FirstOrDefault(l => string.Equals(l.Value, _edit.Media.SpokenLanguage, StringComparison.OrdinalIgnoreCase))
             ?? SpokenLanguageChoices[0];
         TranslationLanguageChoices =
@@ -425,12 +429,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _replaceOriginal = _edit.Output.ReplaceOriginal;
         _trashOriginal = _edit.Output.TrashOriginalAfterConvert;
         _moveInsteadOfCopy = _edit.Output.MoveInsteadOfCopy;
+        _browserSaveFolder = _edit.Output.BrowserSaveFolder;
     }
 
     public string PresetId => _original.Id;
     public bool IsCopyToFolder => _original.IsCopyToFolder;
     public bool ShowConversionOutput => !IsCopyToFolder;
-    public string? DestinationError => IsCopyToFolder && Location.Value is not null && string.IsNullOrWhiteSpace(CustomFolder)
+    public string? DestinationError => IsCopyToFolder && Location.Value is not null && !BrowserSaveFolder && string.IsNullOrWhiteSpace(CustomFolder)
         ? _loc["presets.copy_choose_folder"] : null;
 
     public bool IsTool => _original.IsTool;
@@ -517,6 +522,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public IReadOnlyList<Choice<OutputLocation?>> Locations { get; }
     public IReadOnlyList<Choice<ConflictPolicy>> Conflicts { get; }
     public IReadOnlyList<Choice<TiffCompression>> TiffCompressions { get; }
+    public IReadOnlyList<Choice<ResizeFilter>> ResizeFilters { get; }
 
     /// <summary>FITS → TIFF: the data as it is, or stretched (ImageOptions.FitsTiff).</summary>
     public IReadOnlyList<Choice<FitsTiffMode>> FitsTiffModes { get; }
@@ -736,7 +742,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         }
     }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPercent), nameof(ShowLongEdge), nameof(ShowWidth), nameof(ShowCustom), nameof(ShowMinShortEdge))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPercent), nameof(ShowLongEdge), nameof(ShowWidth), nameof(ShowCustom), nameof(ShowMinShortEdge), nameof(ShowResizeFilter))]
     [NotifyPropertyChangedFor(nameof(CustomSizeError), nameof(IsValid))]
     private Choice<ResizeMode> _resize;
 
@@ -746,12 +752,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowMargin))]
     private Choice<PdfPageSize> _pageSize;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowSubfolder), nameof(ShowCustomFolder))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowSubfolder), nameof(ShowCustomFolder), nameof(ShowBrowserSaveFolder))]
     [NotifyPropertyChangedFor(nameof(DestinationError), nameof(IsValid))]
     private Choice<OutputLocation?> _location;
 
     [ObservableProperty] private Choice<ConflictPolicy> _conflict;
     [ObservableProperty] private Choice<TiffCompression> _tiffCompression;
+    [ObservableProperty] private Choice<ResizeFilter> _resizeFilter;
     [ObservableProperty] private Choice<FitsTiffMode> _fitsTiffMode;
 
     /// <summary>FITS → other pictures: debayer a colour camera's raw frame (ImageOptions.FitsDebayer).</summary>
@@ -1023,6 +1030,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Copy to folder: the files are moved instead of copied (OutputRule.MoveInsteadOfCopy, #856).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CopyHint), nameof(CopyAction))]
     private bool _moveInsteadOfCopy;
+    /// <summary>Copy to folder: into the folder for files from a browser (OutputRule.BrowserSaveFolder, #1617).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowCustomFolder), nameof(DestinationError), nameof(IsValid))]
+    private bool _browserSaveFolder;
 
     /// <summary>Copy to folder's Action: copy (the default) or move.</summary>
     public IReadOnlyList<Choice<bool>> CopyActions =>
@@ -1084,6 +1094,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _turnUpright;
     /// <summary>Burn subtitles from speech recognized by Whisper AI (MediaOptions.Caption).</summary>
     [ObservableProperty] private bool _caption;
+    /// <summary>Then translate the captions into <see cref="TargetLanguage"/> (MediaOptions.TranslateCaptions, #1743).</summary>
+    [ObservableProperty] private bool _translateCaptions;
+    /// <summary>Save the untranslated captions too (MediaOptions.KeepOriginalCaptions).</summary>
+    [ObservableProperty] private bool _keepOriginalCaptions;
     /// <summary>Language spoken in the audio for Whisper transcription (MediaOptions.SpokenLanguage).</summary>
     [ObservableProperty] private Choice<string> _spokenLanguage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsoLabelError), nameof(IsValid), nameof(IsoLabelCounter), nameof(IsoLabelHint), nameof(IsoLabelLengthError))] private Choice<IsoFileSystem> _isoFileSystem;
@@ -1170,6 +1184,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnPageSizeChanged(Choice<PdfPageSize>? oldValue, Choice<PdfPageSize> newValue) => Choices.Restore(oldValue, newValue, v => PageSize = v);
     partial void OnLocationChanged(Choice<OutputLocation?>? oldValue, Choice<OutputLocation?> newValue) => Choices.Restore(oldValue, newValue, v => Location = v);
     partial void OnConflictChanged(Choice<ConflictPolicy>? oldValue, Choice<ConflictPolicy> newValue) => Choices.Restore(oldValue, newValue, v => Conflict = v);
+    partial void OnResizeFilterChanged(Choice<ResizeFilter>? oldValue, Choice<ResizeFilter> newValue) =>
+        Choices.Restore(oldValue, newValue, v => ResizeFilter = v);
     partial void OnTiffCompressionChanged(Choice<TiffCompression>? oldValue, Choice<TiffCompression> newValue) =>
         Choices.Restore(oldValue, newValue, v => TiffCompression = v);
     partial void OnFitsTiffModeChanged(Choice<FitsTiffMode>? oldValue, Choice<FitsTiffMode> newValue) =>
@@ -1383,9 +1399,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowWidth => Resize.Value == ResizeMode.Width;
     public bool ShowCustom => Resize.Value == ResizeMode.Custom;
     public bool ShowMinShortEdge => Resize.Value == ResizeMode.MinShortEdge;
+    public bool ShowResizeFilter => Resize.Value != ResizeMode.None;
     public bool ShowMargin => PageSize.Value != PdfPageSize.FitImage;
     public bool ShowSubfolder => Location.Value == OutputLocation.Subfolder;
-    public bool ShowCustomFolder => Location.Value == OutputLocation.CustomFolder;
+    public bool ShowCustomFolder => Location.Value == OutputLocation.CustomFolder && !(IsCopyToFolder && BrowserSaveFolder);
+    /// <summary>Copy to folder can save into the folder for files from a browser instead of a folder of its own (#1617).</summary>
+    public bool ShowBrowserSaveFolder => IsCopyToFolder && Location.Value == OutputLocation.CustomFolder;
 
     /// <summary>An emptied box is no limit; at most 4 GB, the largest file FAT32 (and many sites) take.</summary>
     private static double SizeLimit(decimal? megabytes) => (double)Math.Clamp(megabytes ?? 0, 0, 4096);
@@ -1465,6 +1484,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.KeepEnclosedBackground = KeepEnclosedBackground;
         image.Background = string.IsNullOrWhiteSpace(Background) ? "#FFFFFF" : Background.Trim();
         image.TiffCompression = TiffCompression.Value;
+        // A filter hidden with "Original size" isn't kept: it would still apply to the format caps and the size fit.
+        image.ResizeFilter = ShowResizeFilter ? ResizeFilter.Value : Filee.Core.Presets.ResizeFilter.Auto;
         image.WebpLossless = WebpLossless;
         image.MultiPageTiff = MultiPageTiff;
         image.FitsTiff = FitsTiffMode.Value;
@@ -1581,6 +1602,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         media.ConstantBitrate = media.VideoBitrateKbps > 0 && CanConstantBitrate && ConstantBitrate;
         media.TurnUpright = ShowTurnUpright && TurnUpright;
         media.Caption = ShowCaption && Caption;
+        // The language is the Translate one (TargetLanguage, saved below), so there's one list of languages.
+        media.TranslateCaptions = media.Caption && TranslateCaptions;
+        media.KeepOriginalCaptions = media.TranslateCaptions && KeepOriginalCaptions;
         media.SpokenLanguage = SpokenLanguage.Value;
         // Only where the option is shown: a box ticked for PNG and left behind by another target saves nothing.
         media.SaveEveryFrame = ShowSaveEveryFrame && SaveEveryFrame;
@@ -1641,6 +1665,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         output.ReplaceOriginal = ShowReplaceOriginal && ReplaceOriginal;
         output.TrashOriginalAfterConvert = ShowReplaceOriginal && TrashOriginal;
         output.MoveInsteadOfCopy = IsCopyToFolder && MoveInsteadOfCopy;
+        output.BrowserSaveFolder = ShowBrowserSaveFolder && BrowserSaveFolder;
         return true;
     }
 

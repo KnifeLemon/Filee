@@ -17,6 +17,7 @@ using Filee.Core.Presets;
 using Filee.Engines.Heic;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
+using Filee.Engines.Metadata;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -40,6 +41,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// Tests put an encoder here that FFmpeg does not have, to see the software retry.
     /// </summary>
     internal Func<string, string, bool, IReadOnlySet<string>?, CancellationToken, Task<HardwareEncoder?>>? SelectHardware { get; init; }
+
+    /// <summary>
+    /// Finds the ExifTool that copies a camera RAW file's EXIF into a HEIC (<see cref="Metadata.RawExif"/>).
+    /// </summary>
+    internal Func<string?> LocateExifTool { get; init; } = RawExif.Locate;
 
     public string Id => "ffmpeg";
     public string DisplayName => "FFmpeg";
@@ -152,7 +158,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             return await LivePhotoWriter.ConvertAsync(ffmpeg, ffprobe, step, await EncodersOfAsync(ffmpeg), filter => HasFilter(ffmpeg, filter),
                 progress, cancellationToken);
         if (step.To == "heic")
-            return await HeicWriter.ConvertAsync(ffmpeg, step, progress, cancellationToken);
+            return await HeicWriter.ConvertAsync(ffmpeg, step, progress, LocateExifTool, _logger, cancellationToken);
         var input = MediaInput.For(step.InputPath, step.From, step.WorkDirectory, step.Notice, step.Preset.Media.Dvd?.Title);
         var info = await MediaInfo.ProbeAsync(ffprobe, input, cancellationToken);
         // The tracks chosen in the "Choose the DVD title" window; without a choice every track is kept.

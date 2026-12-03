@@ -512,6 +512,24 @@ public enum ResizeMode
     MinShortEdge,
 }
 
+/// <summary>
+/// The resampling filter a resize uses (issue #1601). <see cref="Auto"/> leaves it to ImageMagick: Mitchell when
+/// enlarging or for pictures with alpha or a palette, Lanczos when shrinking.
+/// </summary>
+public enum ResizeFilter
+{
+    Auto,
+    Lanczos,
+    Mitchell,
+    /// <summary>Catmull-Rom, the sharp bicubic most apps call "Bicubic".</summary>
+    CatmullRom,
+    /// <summary>Bilinear (ImageMagick's Triangle).</summary>
+    Bilinear,
+    Box,
+    /// <summary>Nearest neighbour (ImageMagick's Point): hard pixel edges, for pixel art.</summary>
+    Nearest,
+}
+
 /// <summary>How an image is turned, after its EXIF orientation is applied.</summary>
 public enum ImageRotation
 {
@@ -845,7 +863,31 @@ public sealed class ImageOptions
     /// as it is.
     /// </summary>
     [JsonIgnore]
-    public bool ReworksPixels => TurnsOrMirrors || HidesAreas || HasAnnotations || AddsBackdrop;
+    public bool ReworksPixels => TurnsOrMirrors || HidesAreas || HasAnnotations || AddsBackdrop || HasFrame || FrameCaption is not null;
+
+    /// <summary>
+    /// A marked video frame's copy (#1205): the facts it is written with, as PNG text (<see cref="FrameTags"/>), set
+    /// after any metadata is dropped; null for every other preset. A frame saved with no marks is written all the same.
+    /// </summary>
+    public FrameFacts? Frame { get; set; }
+
+    /// <summary>
+    /// The export of marked video frames (#1205): a marked frame's copy gets a white strip below the picture with its
+    /// time and number and its note, read from its own <see cref="FrameTags"/> text; this is the translated word for a
+    /// frame and its number, with <c>{0}</c> for the number ("frame {0}"). Null for every other preset.
+    /// </summary>
+    public string? FrameCaption { get; set; }
+
+    /// <summary>
+    /// The export of marked video frames to PDF (#1205): the video's file name, drawn at the foot of each page. Set by
+    /// the export, which knows the video, as a copy saved with metadata removal on doesn't name it
+    /// (<see cref="FrameTags.WithoutVideo"/>). Null for every other preset.
+    /// </summary>
+    public string? FrameVideo { get; set; }
+
+    /// <summary>The picture is a marked video frame's copy (<see cref="Frame"/>).</summary>
+    [JsonIgnore]
+    public bool HasFrame => Frame is not null;
 
     /// <summary>"Annotate": the marks drawn on the picture as it is seen; null for every other preset.</summary>
     public List<Annotation>? Annotations
@@ -909,6 +951,10 @@ public sealed class ImageOptions
 
     /// <summary>Target width in pixels when <see cref="Resize"/> is <see cref="ResizeMode.Width"/>.</summary>
     public int Width { get; set; } = 1200;
+
+    /// <summary>The filter every resize of the picture uses, the format size caps included (issue #1601).</summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<ResizeFilter>))]
+    public ResizeFilter ResizeFilter { get; set; } = ResizeFilter.Auto;
 
     /// <summary>
     /// Free width x height resizing (issue #576): stretched to exactly that size, or with
@@ -1301,6 +1347,12 @@ public sealed class PdfOptions
 
     public PdfPageSize PageSize { get; set; } = PdfPageSize.FitImage;
 
+    /// <summary>
+    /// Pictures wider than this many pixels go into a PDF as high-quality JPEG rather than lossless (the export of
+    /// marked video frames, #1205); null for every other preset.
+    /// </summary>
+    public int? JpegAboveWidth { get; set; }
+
     /// <summary>Page margin in millimetres (ignored for <see cref="PdfPageSize.FitImage"/>).</summary>
     public double MarginMm { get; set; }
 
@@ -1634,6 +1686,16 @@ public sealed class MediaOptions
     /// Passed to whisper.cpp (-l). Defaults to "auto".
     /// </summary>
     public string SpokenLanguage { get; set; } = "auto";
+
+    /// <summary>
+    /// With <see cref="Caption"/>: the subtitles (or text) are then translated into <see cref="Preset.Translate"/>'s
+    /// target language by the local AI, cue text only, so the times stay (#1743). A field of its own, not
+    /// <see cref="TranslateOptions.Enabled"/>: a Filee without this option makes the plain subtitles instead of failing.
+    /// </summary>
+    public bool TranslateCaptions { get; set; }
+
+    /// <summary>With <see cref="TranslateCaptions"/>: the subtitles in the spoken language are saved too.</summary>
+    public bool KeepOriginalCaptions { get; set; }
 
     /// <summary>
     /// Video → JPG (or HEIC for an iPhone): a Live / Motion Photo of a short clip instead of one still frame. Only for
