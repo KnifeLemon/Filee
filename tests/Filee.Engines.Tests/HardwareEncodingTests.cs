@@ -426,6 +426,30 @@ public class HardwareEncodingTests(EngineFixture fx) : IClassFixture<EngineFixtu
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("h264_filee_missing", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_set_bitrate_encodes_in_software_even_with_hardware_on()
+    {
+        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
+        var folder = fx.NewFolder();
+        var source = await MakeClipAsync(folder, "clip.mov");
+        var asked = false;
+        var converter = new FfmpegConverter(new ListLogger())
+        {
+            SelectHardware = (_, codec, _, _, _) =>
+            {
+                asked = true;
+                return Task.FromResult<HardwareEncoder?>(new HardwareEncoder($"{codec}_filee_missing", HardwareApi.Nvenc));
+            },
+        };
+
+        var outputs = await converter.ConvertAsync(Step(source, "mov", "mkv", folder,
+            new MediaOptions { HardwareEncoding = true, VideoBitrateKbps = 500, ConstantBitrate = true }), null, CancellationToken.None);
+
+        // No GPU encoder was even looked for (#1616): x264 wrote the stream.
+        Assert.False(asked);
+        Assert.Equal("h264", await CodecOfAsync(Assert.Single(outputs)));
+    }
+
     /// <summary>Runs only where a GPU encoder works (e.g. a laptop with Intel graphics); CI has none.</summary>
     [Theory]
     [InlineData(VideoCodec.Default, "h264")]

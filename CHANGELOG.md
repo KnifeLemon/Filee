@@ -130,6 +130,8 @@ ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 �
 en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
 ko: 번역에 Ollama 대신 이 컴퓨터의 OpenAI 호환 서버(/v1, 예: llama.cpp, LM Studio)를 쓸 수 있어요
 en: Translation can use an OpenAI-compatible server on this computer (/v1, such as llama.cpp or LM Studio) instead of Ollama
+ko: 영상 프리셋에 비트레이트를 직접 넣을 수 있어요 (H.264와 HEVC는 고정 비트레이트 CBR도 돼요)
+en: Video presets can set a bitrate, average or constant (CBR for H.264 and HEVC)
 ko: 파일을 도넛 가운데로 끌어오면 가운데가 빨갛게 바뀌고 ✕가 나와서 놓으면 취소된다는 걸 알 수 있어요
 en: Dragging a file over the donut's centre turns it red with a ✕, so you can see that dropping there cancels
 ko: jamovi 데이터 파일(.omv)을 XLSX, ODS, CSV, TSV 같은 스프레드시트로 바꿀 수 있어요
@@ -160,6 +162,12 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   used, so documents stay here. A server that needs a key gets it from the `FILEE_AI_API_KEY` environment variable,
   read when Filee starts and passed to no other program. Ollama stays the default, and nothing changes until you
   switch.
+
+- **Set a video bitrate** (by @cre8ive-marketing, #1616). A video preset has a **Video bitrate (Mbps)** box next to
+  the size limit. With a value, the video is encoded at that average bitrate instead of at the Quality level;
+  **Constant bitrate (CBR)** keeps it constant, for H.264 and HEVC for now. The video is then always encoded, in
+  software. A size limit that needs a lower bitrate wins, and the file says so. Splitting into parts copies the video,
+  so the box is greyed there; DVD (VOB) and DV keep their fixed rates.
 
 - **The donut's centre shows "cancel"** (by @cre8ive-marketing, #1446). While a dragged file is over the centre, the
   centre now turns red with a red ring, a red ✕ appears above its text, and **Drop here to cancel** is bold. The tint
