@@ -133,7 +133,7 @@
   "error.crop_same_frame": "The video already has this shape, so there's nothing to crop",
   "error.ocr_language_download": "Couldn't download the OCR language",
   "error.ocr_needs_tesseract": "Apple Vision can't read this language. Install Tesseract in Settings → Engines",
-  "error.sup_no_captions": "This file holds no Blu-ray subtitles (.sup) Filee can read.",
+  "error.sup_no_captions": "This file holds no Blu-ray subtitles (.sup) Filee can read",
   "error.too_many_frames": "Too many frames to save as pictures, raise \"Every Nth frame\"",
   "error.too_many_pictures": "Too many pictures for one video, split them into several",
   "error.too_many_parts": "Too many parts for one video, choose longer parts",

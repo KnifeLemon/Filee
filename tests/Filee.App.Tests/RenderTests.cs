@@ -1631,8 +1631,25 @@ public class RenderTests
         subVm.Target = subVm.Targets.Single(t => t.Value == "ass");
         Assert.False(subVm.ShowOcr);
         Assert.True(subVm.ShowSubtitleOcrLanguage);
+        Assert.True(subVm.ShowSubtitleOcrHeading);
+        Assert.True(subVm.ShowSubtitleOcrHint);
         Assert.True(subVm.ShowOcrLanguage);
         Assert.Equal("jpn", subVm.OcrLanguage.Value);
+
+        // TXT targets also read .sup subtitles: show the OCR language picker even when document OCR is off.
+        var txtPreset = new Filee.Core.Presets.Preset { Name = "TXT", TargetFormat = "txt" };
+        var txtVm = new PresetEditorViewModel(txtPreset, loc);
+        Assert.True(txtVm.ShowOcr);
+        Assert.False(txtVm.Ocr);
+        Assert.True(txtVm.ShowSubtitleOcrLanguage);
+        Assert.False(txtVm.ShowSubtitleOcrHeading);
+        Assert.True(txtVm.ShowSubtitleOcrHint);
+        Assert.True(txtVm.ShowOcrLanguage);
+        Assert.True(txtVm.ShowOcrSection);
+        txtVm.OcrLanguage = txtVm.OcrLanguageChoices.Single(l => l.Value == "kor");
+        Assert.True(txtVm.Apply());
+        Assert.False(txtPreset.Pdf.Ocr);
+        Assert.Equal("kor", txtPreset.Pdf.OcrLanguage);
     }
 
     [AvaloniaTheory]

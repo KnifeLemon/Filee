@@ -756,16 +756,16 @@
       </StackPanel>
     </Border>
 
-    <!-- Text recognition (OCR): scans/pictures for document targets, and picture subtitles (.sup) for subtitle targets -->
+    <!-- Text recognition (OCR): scans/pictures for document targets, and picture subtitles (.sup) for subtitle / TXT targets -->
     <Border x:Name="OcrCard" Classes="card" Padding="14" IsVisible="{Binding ShowOcrSection}">
       <StackPanel Spacing="6">
-        <TextBlock Classes="h2" Text="{DynamicResource presets.ocr}" IsVisible="{Binding ShowSubtitleOcrLanguage}" />
+        <TextBlock Classes="h2" Text="{DynamicResource presets.ocr}" IsVisible="{Binding ShowSubtitleOcrHeading}" />
         <StackPanel Spacing="2" IsVisible="{Binding ShowOcr}">
           <CheckBox Content="{DynamicResource presets.ocr}" IsChecked="{Binding Ocr}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{Binding OcrHint}" />
         </StackPanel>
         <StackPanel Spacing="6" IsVisible="{Binding ShowOcrLanguage}">
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.ocr_language_subtitles}" IsVisible="{Binding ShowSubtitleOcrLanguage}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.ocr_language_subtitles}" IsVisible="{Binding ShowSubtitleOcrHint}" />
           <Grid ColumnDefinitions="*,12,*">
             <StackPanel>
               <TextBlock Classes="label" Text="{DynamicResource presets.ocr_language}" />

@@ -1,6 +1,7 @@
 // Blu-ray PGS (.sup) reader, OCR preparation, Vision stand-in pipeline and real Tesseract end-to-end tests (#1872).
 
 using System.Buffers.Binary;
+using System.Diagnostics;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
@@ -447,6 +448,186 @@ public class PgsTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Empty_large_ods_segments_do_not_allocate_bitmaps_or_exceed_memory_budget()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        // DecodeRle must not allocate a width × height buffer for empty RLE data.
+        var beforeRle = GC.GetAllocatedBytesForCurrentThread();
+        var emptyDecoded = PgsReader.DecodeRle([], 4096, 4096);
+        var rleAllocated = GC.GetAllocatedBytesForCurrentThread() - beforeRle;
+        Assert.Empty(emptyDecoded);
+        Assert.True(rleAllocated < 1024, $"Expected negligible allocation for empty RLE, got {rleAllocated:N0} bytes.");
+
+        static byte[] EmptyOdsPayload(ushort id, ushort width, ushort height)
+        {
+            var payload = new byte[11];
+            BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(0, 2), id);
+            payload[3] = 0xC0; // first + last, 0 bytes of RLE data
+            payload[6] = 4;    // object_data_length = 4 (width + height only)
+            BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(7, 2), width);
+            BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9, 2), height);
+            return payload;
+        }
+
+        // 1,000 empty 4096×4096 ODS segments with distinct IDs and no PCS (~24 KB input).
+        var noPcsBuilder = new PgsBuilder();
+        for (ushort id = 0; id < 1000; id++)
+            noPcsBuilder.AddRawSegment(90_000, 0x15, EmptyOdsPayload(id, 4096, 4096));
+        var noPcsSup = noPcsBuilder.ToArray();
+
+        var beforeNoPcs = GC.GetAllocatedBytesForCurrentThread();
+        var ex = Assert.Throws<ConversionRefusedException>(() => ReadAll(noPcsSup, ct));
+        var noPcsAllocated = GC.GetAllocatedBytesForCurrentThread() - beforeNoPcs;
+        Assert.Equal("error.sup_no_captions", ex.ErrorKey);
+        Assert.True(noPcsAllocated < 16L * 1024 * 1024, $"Expected < 16 MB allocated without PCS, got {noPcsAllocated:N0} bytes.");
+
+        // 1,000 empty 4096×4096 ODS segments inside an epoch (with PCS and composition reference to object 0).
+        var withPcsBuilder = new PgsBuilder();
+        byte[] pcsPayload = [0x07, 0x80, 0x04, 0x38, 0x10, 0x00, 0x00, 0x80, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+        withPcsBuilder.AddRawSegment(90_000, 0x16, pcsPayload);
+        withPcsBuilder.AddRawSegment(90_000, 0x14, [0x00, 0x00, 0x01, 235, 128, 128, 255]);
+        for (ushort id = 0; id < 1000; id++)
+            withPcsBuilder.AddRawSegment(90_000, 0x15, EmptyOdsPayload(id, 4096, 4096));
+        withPcsBuilder.AddRawSegment(90_000, 0x80, []);
+        var withPcsSup = withPcsBuilder.ToArray();
+
+        var beforeWithPcs = GC.GetAllocatedBytesForCurrentThread();
+        ex = Assert.Throws<ConversionRefusedException>(() => ReadAll(withPcsSup, ct));
+        var withPcsAllocated = GC.GetAllocatedBytesForCurrentThread() - beforeWithPcs;
+        Assert.Equal("error.sup_no_captions", ex.ErrorKey);
+        Assert.True(withPcsAllocated < 16L * 1024 * 1024, $"Expected < 16 MB allocated with PCS, got {withPcsAllocated:N0} bytes.");
+    }
+
+    [Fact]
+    public void Epoch_caps_distinct_objects_at_64_and_resets_on_new_epoch()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var objects = Enumerable.Range(0, 65)
+            .Select(i => ((ushort)i, 2, 2, Solid(2, 2, 1), 0))
+            .ToList();
+
+        // Display set 1 defines 65 objects (IDs 0..64) and shows object 63 (64th, kept) + object 64 (65th, ignored).
+        // Display set 2 starts a new epoch, resetting the cap so object 64 is accepted.
+        var sup = new PgsBuilder()
+            .AddDisplaySet(TimeSpan.FromSeconds(1), 0x80, 0, PgsBuilder.DefaultPalette,
+                objects, [(63, 10, 10, null), (64, 20, 10, null)])
+            .Clear(TimeSpan.FromSeconds(2))
+            .AddDisplaySet(TimeSpan.FromSeconds(3), 0x80, 0, PgsBuilder.DefaultPalette,
+                [(64, 2, 2, Solid(2, 2, 1), 0)], [(64, 20, 10, null)])
+            .Clear(TimeSpan.FromSeconds(4))
+            .ToArray();
+
+        var captions = ReadAll(sup, ct);
+        Assert.Equal(2, captions.Count);
+        var firstBmp = Assert.Single(captions[0].Objects);
+        Assert.Equal(10, firstBmp.X); // object 63 kept, object 64 ignored in epoch 1
+        var secondBmp = Assert.Single(captions[1].Objects);
+        Assert.Equal(20, secondBmp.X); // object 64 accepted after epoch reset
+    }
+
+    [Fact]
+    public void Objects_exceeding_max_dimension_per_side_are_skipped()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        static byte[] RawOdsWithDimensions(ushort id, ushort width, ushort height)
+        {
+            var payload = new byte[15];
+            BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(0, 2), id);
+            payload[3] = 0xC0; // first + last
+            payload[6] = 8;    // 4 bytes dims + 4 bytes RLE
+            BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(7, 2), width);
+            BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9, 2), height);
+            payload[11] = 0x01;
+            payload[12] = 0x00;
+            payload[13] = 0x00;
+            payload[14] = 0x00;
+            return payload;
+        }
+
+        // 65535 × 256 passes the 4096×4096 pixel product check (16,776,960 <= 16,777,216) but exceeds MaxObjectDimension.
+        byte[] pcsForWide = [0x07, 0x80, 0x04, 0x38, 0x10, 0x00, 0x00, 0x80, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+        var wideOnly = new PgsBuilder()
+            .AddRawSegment(90_000, 0x16, pcsForWide)
+            .AddRawSegment(90_000, 0x14, [0x00, 0x00, 0x01, 235, 128, 128, 255])
+            .AddRawSegment(90_000, 0x15, RawOdsWithDimensions(1, 65535, 256))
+            .AddRawSegment(90_000, 0x80, [])
+            .ToArray();
+        var ex = Assert.Throws<ConversionRefusedException>(() => ReadAll(wideOnly, ct));
+        Assert.Equal("error.sup_no_captions", ex.ErrorKey);
+
+        // Tall (256 × 65535) is also skipped.
+        var tallOnly = new PgsBuilder()
+            .AddRawSegment(90_000, 0x16, pcsForWide)
+            .AddRawSegment(90_000, 0x14, [0x00, 0x00, 0x01, 235, 128, 128, 255])
+            .AddRawSegment(90_000, 0x15, RawOdsWithDimensions(1, 256, 65535))
+            .AddRawSegment(90_000, 0x80, [])
+            .ToArray();
+        ex = Assert.Throws<ConversionRefusedException>(() => ReadAll(tallOnly, ct));
+        Assert.Equal("error.sup_no_captions", ex.ErrorKey);
+
+        // A valid caption after a skipped oversized object still decodes cleanly.
+        var withValidAfter = new PgsBuilder()
+            .AddRawSegment(90_000, 0x16, pcsForWide)
+            .AddRawSegment(90_000, 0x14, [0x00, 0x00, 0x01, 235, 128, 128, 255])
+            .AddRawSegment(90_000, 0x15, RawOdsWithDimensions(1, 65535, 256))
+            .AddRawSegment(90_000, 0x80, [])
+            .AddDisplaySet(TimeSpan.FromSeconds(2), 0x80, 0, PgsBuilder.DefaultPalette,
+                [(2, 4, 2, Solid(4, 2, 1), 0)], [(2, 100, 900, null)])
+            .Clear(TimeSpan.FromSeconds(4))
+            .ToArray();
+        var caption = Assert.Single(ReadAll(withValidAfter, ct));
+        var bmp = Assert.Single(caption.Objects);
+        Assert.Equal(4, bmp.Width);
+        Assert.Equal(2, bmp.Height);
+    }
+
+    [Fact]
+    public void Many_palette_only_updates_convert_quickly_and_keep_peak_visibility()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var builder = new PgsBuilder()
+            .AddDisplaySet(TimeSpan.FromSeconds(1), 0x80, 0,
+                [(0, 16, 128, 128, 0), (1, 235, 128, 128, 16)],
+                [(1, 480, 80, Solid(480, 80, 1), 0)],
+                [(1, 200, 900, null)]);
+
+        // 5,000 palette-only updates: fade in to peak alpha 255, then fade out and oscillate.
+        for (var i = 1; i <= 5000; i++)
+        {
+            byte alpha = i <= 240 ? (byte)Math.Min(255, 16 + i) : (byte)(i % 200);
+            builder.AddDisplaySet(
+                TimeSpan.FromSeconds(1) + TimeSpan.FromMilliseconds(i),
+                0x00,
+                0,
+                [(0, 16, 128, 128, 0), (1, 235, 128, 128, alpha)],
+                null,
+                [],
+                paletteUpdateOnly: true);
+        }
+
+        // Replace directly with a new epoch-start caption (no Clear) to also exercise materializing before epoch clear.
+        builder
+            .AddDisplaySet(TimeSpan.FromSeconds(10), 0x80, 0, PgsBuilder.DefaultPalette,
+                [(2, 4, 2, Solid(4, 2, 1), 0)], [(2, 200, 900, null)])
+            .Clear(TimeSpan.FromSeconds(12));
+
+        var sup = builder.ToArray();
+        var sw = Stopwatch.StartNew();
+        var captions = ReadAll(sup, ct);
+        sw.Stop();
+
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"Expected < 1s for 5,000 palette updates, took {sw.Elapsed.TotalMilliseconds:F0} ms.");
+        Assert.Equal(2, captions.Count);
+        Assert.Equal(TimeSpan.FromSeconds(1), captions[0].Start);
+        Assert.Equal(TimeSpan.FromSeconds(10), captions[0].End);
+        Assert.Equal(255, captions[0].Objects[0].Rgba[3]);
+        Assert.Equal(TimeSpan.FromSeconds(10), captions[1].Start);
+        Assert.Equal(TimeSpan.FromSeconds(12), captions[1].End);
+    }
+
+    [Fact]
     public void Ocr_preparation_inverts_white_on_transparent_pads_and_scales_small_bitmaps()
     {
         // Small bitmap (8 × 8, height < 100): 4×4 white block at (0..3, 0..3), black outline at (4,0), transparent at (5,0)
@@ -522,6 +703,30 @@ public class PgsTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Sup_to_txt_uses_subtitle_ocr_language_without_enabling_document_ocr()
+    {
+        var folder = fx.NewFolder();
+        var supPath = Path.Combine(folder, "jpn.sup");
+        var sup = new PgsBuilder()
+            .AddDisplaySet(TimeSpan.FromSeconds(1), 0x80, 0, PgsBuilder.DefaultPalette,
+                [(1, 10, 10, Solid(10, 10, 1), 0)], [(1, 100, 900, null)])
+            .Clear(TimeSpan.FromSeconds(3))
+            .ToArray();
+        await File.WriteAllBytesAsync(supPath, sup, TestContext.Current.CancellationToken);
+
+        var recognizer = new RecordingRecognizer();
+        var catalog = new ConverterCatalog([new VisionConverter(recognizer, new VisionFakes.Tesseract(false)), new SubtitleConverter()]);
+
+        var preset = new Preset { TargetFormat = "txt", Pdf = { Ocr = false, OcrLanguage = "jpn" } };
+        var job = await fx.ConvertAsync([supPath], preset, catalog);
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        Assert.Contains("ja-JP", Assert.Single(recognizer.SeenLanguages));
+        var txt = await File.ReadAllTextAsync(job.Outputs.Single(), TestContext.Current.CancellationToken);
+        Assert.Contains("Caption line", txt);
+    }
+
+    [Fact]
     public async Task Real_tesseract_converts_two_caption_sup_to_srt_ass_and_txt()
     {
         Assert.SkipUnless(Installed, Skip);
@@ -578,6 +783,19 @@ public class PgsTests(EngineFixture fx) : IClassFixture<EngineFixture>
             info.Ping(picture);
             // Top object (width 10) becomes (10 + 32) * 2 = 84 px wide; bottom (width 20) becomes (20 + 32) * 2 = 104 px wide.
             return [OcrLine.Estimate(info.Width == 84 ? "Top line" : "Bottom line", 0.1, 0.5, 0.8, 0.1)];
+        }
+    }
+
+    private sealed class RecordingRecognizer : ITextRecognizer
+    {
+        public bool IsAvailable => true;
+        public IReadOnlyCollection<string> Languages => ["en-US", "ja-JP"];
+        public List<IReadOnlyList<string>> SeenLanguages { get; } = [];
+
+        public IReadOnlyList<OcrLine> Recognize(string picture, IReadOnlyList<string> languages, CancellationToken cancellationToken)
+        {
+            SeenLanguages.Add([.. languages]);
+            return [OcrLine.Estimate("Caption line", 0.1, 0.5, 0.8, 0.1)];
         }
     }
 }

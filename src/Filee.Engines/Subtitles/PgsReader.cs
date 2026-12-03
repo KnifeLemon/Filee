@@ -1,5 +1,6 @@
 // Blu-ray Presentation Graphic Stream (PGS, .sup) reader: streams display sets, BT.709 palettes and RLE bitmaps into timed captions.
 
+using System.Buffers;
 using System.Buffers.Binary;
 using Filee.Core.Conversion;
 
@@ -29,11 +30,23 @@ internal static class PgsReader
     /// <summary>Duration given to a final caption that is never cleared before end of file.</summary>
     internal static readonly TimeSpan DefaultLastDuration = TimeSpan.FromSeconds(5);
 
+    /// <summary>Largest width or height (in pixels) accepted for a single PGS bitmap to reject corrupt headers.</summary>
+    internal const int MaxObjectDimension = 4096;
+
     /// <summary>Largest single PGS bitmap accepted (4096 × 4096 pixels) to reject corrupt headers.</summary>
-    internal const long MaxObjectPixels = 4096L * 4096;
+    internal const long MaxObjectPixels = (long)MaxObjectDimension * MaxObjectDimension;
+
+    /// <summary>Maximum distinct object IDs retained within a single PGS epoch (per the Blu-ray PGS object buffer limit).</summary>
+    internal const int MaxObjectsPerEpoch = 64;
 
     /// <summary>Cap on assembled RLE payload per object (16 MB).</summary>
     internal const int MaxObjectDataBytes = 16 * 1024 * 1024;
+
+    /// <summary>Cap on total RLE payload bytes retained across all objects in a single epoch (32 MB).</summary>
+    internal const long MaxEpochRleBytes = 32L * 1024 * 1024;
+
+    /// <summary>Cap on fragment slices stored per object so hostile streams cannot inflate slice lists.</summary>
+    private const int MaxSlicesPerObject = 4096;
 
     /// <summary>Cap on RGBA bytes decoded for a single caption so live memory stays bounded.</summary>
     internal const long MaxCaptionBytes = 64L * 1024 * 1024;
@@ -52,10 +65,14 @@ internal static class PgsReader
         if (!ReadExact(stream, header) || header[0] != (byte)'P' || header[1] != (byte)'G')
             throw new ConversionRefusedException("error.sup_no_captions");
 
+        var canSeek = stream.CanSeek;
+        var epochRleLimit = canSeek ? Math.Min(MaxEpochRleBytes, stream.Length) : MaxEpochRleBytes;
+
         var payloadBuffer = new byte[ushort.MaxValue];
         var palettes = new Dictionary<byte, byte[]>();
-        var objects = new Dictionary<ushort, DecodedObject>();
+        var objects = new Dictionary<ushort, StoredObject>();
         var pendingObjects = new Dictionary<ushort, PendingObject>();
+        long epochRleBytes = 0;
 
         ParsedPcs? currentPcs = null;
         ActiveCaption? active = null;
@@ -68,6 +85,7 @@ internal static class PgsReader
             var pts = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(2, 4));
             var type = header[10];
             var size = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(11, 2));
+            var payloadOffset = canSeek ? stream.Position : 0;
             if (size > 0 && !ReadExact(stream, payloadBuffer.AsSpan(0, size)))
                 break; // truncated trailing segment
 
@@ -79,18 +97,23 @@ internal static class PgsReader
                     currentPcs = ParsePcs(payload, pts);
                     if (currentPcs is { State: StateEpochStart })
                     {
+                        if (active is { NeedsRerender: true })
+                            MaterializeActive(stream, active, objects);
                         palettes.Clear();
                         objects.Clear();
                         pendingObjects.Clear();
+                        epochRleBytes = 0;
                     }
                     break;
 
                 case SegmentPds:
-                    ParsePds(payload, palettes);
+                    if (currentPcs is not null)
+                        ParsePds(payload, palettes);
                     break;
 
                 case SegmentOds:
-                    ParseOds(payload, pendingObjects, objects);
+                    if (currentPcs is not null)
+                        ParseOds(payload, payloadOffset, canSeek, epochRleLimit, pendingObjects, objects, ref epochRleBytes, active, stream);
                     break;
 
                 case SegmentWds:
@@ -100,7 +123,7 @@ internal static class PgsReader
                 case SegmentEnd:
                     if (currentPcs is not null)
                     {
-                        var finished = ApplyDisplaySet(currentPcs, palettes, objects, ref active);
+                        var finished = ApplyDisplaySet(stream, currentPcs, palettes, objects, ref active);
                         currentPcs = null;
                         if (finished is not null)
                         {
@@ -119,6 +142,8 @@ internal static class PgsReader
 
         if (active is not null && yielded < MaxCaptions)
         {
+            if (active.NeedsRerender)
+                MaterializeActive(stream, active, objects);
             yielded++;
             yield return new PgsCaption(active.Start, active.Start + DefaultLastDuration, active.Bitmaps);
         }
@@ -146,6 +171,9 @@ internal static class PgsReader
     /// <summary>Decodes PGS run-length encoded palette indices into a <paramref name="width"/> × <paramref name="height"/> buffer.</summary>
     internal static byte[] DecodeRle(ReadOnlySpan<byte> rle, int width, int height)
     {
+        if (rle.IsEmpty || width <= 0 || height <= 0)
+            return [];
+
         var pixels = new byte[width * height];
         var x = 0;
         var y = 0;
@@ -281,7 +309,16 @@ internal static class PgsReader
         palettes[paletteId] = rgba;
     }
 
-    private static void ParseOds(ReadOnlySpan<byte> payload, Dictionary<ushort, PendingObject> pending, Dictionary<ushort, DecodedObject> objects)
+    private static void ParseOds(
+        ReadOnlySpan<byte> payload,
+        long payloadOffset,
+        bool canSeek,
+        long epochRleLimit,
+        Dictionary<ushort, PendingObject> pending,
+        Dictionary<ushort, StoredObject> objects,
+        ref long epochRleBytes,
+        ActiveCaption? active,
+        Stream stream)
     {
         if (payload.Length < 4)
             return;
@@ -291,98 +328,177 @@ internal static class PgsReader
         var isLast = (sequence & SequenceLast) != 0;
 
         PendingObject? state;
-        ReadOnlySpan<byte> fragment;
+        int fragmentOffsetInPayload;
         if (isFirst)
         {
             if (payload.Length < 11)
                 return;
             var width = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(7, 2));
             var height = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(9, 2));
-            if (width == 0 || height == 0 || (long)width * height > MaxObjectPixels)
+            if (width == 0 || height == 0 || width > MaxObjectDimension || height > MaxObjectDimension || (long)width * height > MaxObjectPixels)
             {
-                pending.Remove(objectId);
+                RemovePending(pending, objectId, ref epochRleBytes);
                 return;
             }
-            state = new PendingObject(width, height, new MemoryStream());
+            if (!objects.ContainsKey(objectId) && !pending.ContainsKey(objectId)
+                && CountDistinctObjects(objects, pending) >= MaxObjectsPerEpoch)
+                return;
+
+            RemovePending(pending, objectId, ref epochRleBytes);
+            state = new PendingObject(width, height, canSeek);
             pending[objectId] = state;
-            fragment = payload[11..];
+            fragmentOffsetInPayload = 11;
         }
         else
         {
             if (!pending.TryGetValue(objectId, out state))
                 return;
-            fragment = payload[4..];
+            fragmentOffsetInPayload = 4;
         }
 
-        if (state.Data.Length + fragment.Length > MaxObjectDataBytes)
+        var fragmentLength = payload.Length - fragmentOffsetInPayload;
+        if (fragmentLength > 0)
         {
-            pending.Remove(objectId);
-            return;
+            if (state.TotalBytes + fragmentLength > MaxObjectDataBytes
+                || epochRleBytes + fragmentLength > epochRleLimit
+                || (state.Slices is not null && state.Slices.Count >= MaxSlicesPerObject))
+            {
+                RemovePending(pending, objectId, ref epochRleBytes);
+                return;
+            }
+
+            if (state.CanSeek)
+            {
+                state.Slices ??= [];
+                state.Slices.Add((payloadOffset + fragmentOffsetInPayload, fragmentLength));
+            }
+            else
+            {
+                state.Buffer ??= new MemoryStream();
+                state.Buffer.Write(payload[fragmentOffsetInPayload..]);
+            }
+            state.TotalBytes += fragmentLength;
+            epochRleBytes += fragmentLength;
         }
-        state.Data.Write(fragment);
 
         if (isLast)
         {
             pending.Remove(objectId);
-            var indices = DecodeRle(state.Data.GetBuffer().AsSpan(0, (int)state.Data.Length), state.Width, state.Height);
-            objects[objectId] = new DecodedObject(state.Width, state.Height, indices);
+            if (active is { NeedsRerender: true } && active.UsesObject(objectId))
+                MaterializeActive(stream, active, objects);
+
+            if (objects.TryGetValue(objectId, out var existing))
+                epochRleBytes -= existing.TotalRleBytes;
+
+            var inlineRle = state.Buffer is { Length: > 0 } ? state.Buffer.ToArray() : null;
+            var slices = state.Slices is { Count: > 0 } ? state.Slices : null;
+            objects[objectId] = new StoredObject(state.Width, state.Height, state.TotalBytes, slices, inlineRle);
         }
     }
 
+    private static void RemovePending(Dictionary<ushort, PendingObject> pending, ushort objectId, ref long epochRleBytes)
+    {
+        if (pending.Remove(objectId, out var old))
+            epochRleBytes -= old.TotalBytes;
+    }
+
+    private static int CountDistinctObjects(Dictionary<ushort, StoredObject> objects, Dictionary<ushort, PendingObject> pending)
+    {
+        var count = objects.Count;
+        foreach (var id in pending.Keys)
+        {
+            if (!objects.ContainsKey(id))
+                count++;
+        }
+        return count;
+    }
+
     private static PgsCaption? ApplyDisplaySet(
+        Stream stream,
         ParsedPcs pcs,
         Dictionary<byte, byte[]> palettes,
-        Dictionary<ushort, DecodedObject> objects,
+        Dictionary<ushort, StoredObject> objects,
         ref ActiveCaption? active)
     {
         var pts = PtsToTimeSpan(pcs.Pts);
 
         // Palette-only updates animate fades or highlights on the current caption without splitting it.
+        // Compare alpha via the active caption's 256-entry palette-index histogram so fade frames do not re-render.
         if (pcs.PaletteUpdateOnly)
         {
             if (active is not null && palettes.TryGetValue(pcs.PaletteId, out var updatedPalette))
             {
-                var updated = RenderObjects(active.Specs, updatedPalette, objects);
-                if (TotalAlpha(updated) > TotalAlpha(active.Bitmaps))
-                    active = active with { Bitmaps = updated };
+                var updatedAlpha = PaletteAlphaSum(active.UsedIndexCounts, updatedPalette);
+                if (updatedAlpha > active.BestAlphaSum)
+                {
+                    active.BestAlphaSum = updatedAlpha;
+                    active.BestPalette = updatedPalette;
+                    active.NeedsRerender = true;
+                }
             }
             return null;
         }
 
         if (pcs.Objects.Count == 0)
-            return Flush(ref active, pts);
+            return Flush(stream, objects, ref active, pts);
 
-        var finished = Flush(ref active, pts);
+        var finished = Flush(stream, objects, ref active, pts);
 
         if (palettes.TryGetValue(pcs.PaletteId, out var palette))
         {
-            var rendered = RenderObjects(pcs.Objects, palette, objects);
+            var indexCounts = new long[256];
+            var rendered = RenderObjects(stream, pcs.Objects, palette, objects, indexCounts);
             if (rendered.Count > 0)
-                active = new ActiveCaption(pts, pcs.Objects, rendered);
+            {
+                var alphaSum = PaletteAlphaSum(indexCounts, palette);
+                active = new ActiveCaption(pts, pcs.Objects, rendered, indexCounts, palette, alphaSum);
+            }
         }
 
         return finished;
     }
 
-    private static PgsCaption? Flush(ref ActiveCaption? active, TimeSpan end)
+    private static PgsCaption? Flush(
+        Stream stream,
+        Dictionary<ushort, StoredObject> objects,
+        ref ActiveCaption? active,
+        TimeSpan end)
     {
         if (active is null)
             return null;
-        var completed = end > active.Start ? new PgsCaption(active.Start, end, active.Bitmaps) : null;
+        PgsCaption? completed = null;
+        if (end > active.Start)
+        {
+            if (active.NeedsRerender)
+                MaterializeActive(stream, active, objects);
+            completed = new PgsCaption(active.Start, end, active.Bitmaps);
+        }
         active = null;
         return completed;
     }
 
+    private static void MaterializeActive(
+        Stream stream,
+        ActiveCaption active,
+        Dictionary<ushort, StoredObject> objects)
+    {
+        active.Bitmaps = RenderObjects(stream, active.Specs, active.BestPalette, objects, indexCounts: null);
+        active.NeedsRerender = false;
+    }
+
     private static List<PgsBitmap> RenderObjects(
+        Stream stream,
         IReadOnlyList<CompositionObject> specs,
         byte[] palette,
-        Dictionary<ushort, DecodedObject> objects)
+        Dictionary<ushort, StoredObject> objects,
+        long[]? indexCounts)
     {
         var rendered = new List<PgsBitmap>(specs.Count);
+        Dictionary<ushort, byte[]>? decodedCache = specs.Count > 1 ? [] : null;
         long captionBytes = 0;
         foreach (var spec in specs)
         {
-            if (!objects.TryGetValue(spec.ObjectId, out var obj))
+            if (!objects.TryGetValue(spec.ObjectId, out var obj) || obj.TotalRleBytes == 0)
                 continue;
 
             int srcX = 0, srcY = 0, width = obj.Width, height = obj.Height;
@@ -400,6 +516,23 @@ internal static class PgsReader
             if (captionBytes + byteCount > MaxCaptionBytes)
                 break;
 
+            byte[] indices;
+            if (decodedCache is not null)
+            {
+                if (!decodedCache.TryGetValue(spec.ObjectId, out indices!))
+                {
+                    indices = DecodeObject(stream, obj);
+                    decodedCache[spec.ObjectId] = indices;
+                }
+            }
+            else
+            {
+                indices = DecodeObject(stream, obj);
+            }
+
+            if (indices.Length < obj.Width * obj.Height)
+                continue;
+
             var rgba = new byte[byteCount];
             for (var row = 0; row < height; row++)
             {
@@ -407,7 +540,10 @@ internal static class PgsReader
                 var dstRow = row * width * 4;
                 for (var col = 0; col < width; col++)
                 {
-                    var p = obj.Indices[srcRow + col] * 4;
+                    var index = indices[srcRow + col];
+                    if (indexCounts is not null)
+                        indexCounts[index]++;
+                    var p = index * 4;
                     var d = dstRow + col * 4;
                     rgba[d] = palette[p];
                     rgba[d + 1] = palette[p + 1];
@@ -422,15 +558,41 @@ internal static class PgsReader
         return rendered;
     }
 
-    private static long TotalAlpha(IReadOnlyList<PgsBitmap> bitmaps)
+    private static byte[] DecodeObject(Stream stream, StoredObject obj)
+    {
+        if (obj.TotalRleBytes == 0)
+            return [];
+        if (obj.InlineRle is not null)
+            return DecodeRle(obj.InlineRle, obj.Width, obj.Height);
+        if (obj.Slices is null)
+            return [];
+
+        var rented = ArrayPool<byte>.Shared.Rent(obj.TotalRleBytes);
+        var savedPosition = stream.Position;
+        try
+        {
+            var written = 0;
+            foreach (var (offset, length) in obj.Slices)
+            {
+                stream.Position = offset;
+                if (!ReadExact(stream, rented.AsSpan(written, length)))
+                    return [];
+                written += length;
+            }
+            return DecodeRle(rented.AsSpan(0, written), obj.Width, obj.Height);
+        }
+        finally
+        {
+            stream.Position = savedPosition;
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    private static long PaletteAlphaSum(long[] indexCounts, byte[] palette)
     {
         long sum = 0;
-        foreach (var bitmap in bitmaps)
-        {
-            var rgba = bitmap.Rgba;
-            for (var i = 3; i < rgba.Length; i += 4)
-                sum += rgba[i];
-        }
+        for (var i = 0; i < 256; i++)
+            sum += indexCounts[i] * palette[i * 4 + 3];
         return sum;
     }
 
@@ -438,7 +600,48 @@ internal static class PgsReader
 
     private sealed record CompositionObject(ushort ObjectId, int X, int Y, bool Cropped, int CropX, int CropY, int CropWidth, int CropHeight);
     private sealed record ParsedPcs(uint Pts, byte State, bool PaletteUpdateOnly, byte PaletteId, IReadOnlyList<CompositionObject> Objects);
-    private sealed record PendingObject(int Width, int Height, MemoryStream Data);
-    private sealed record DecodedObject(int Width, int Height, byte[] Indices);
-    private sealed record ActiveCaption(TimeSpan Start, IReadOnlyList<CompositionObject> Specs, IReadOnlyList<PgsBitmap> Bitmaps);
+
+    private sealed class PendingObject(int width, int height, bool canSeek)
+    {
+        public int Width { get; } = width;
+        public int Height { get; } = height;
+        public bool CanSeek { get; } = canSeek;
+        public int TotalBytes { get; set; }
+        public List<(long Offset, int Length)>? Slices { get; set; }
+        public MemoryStream? Buffer { get; set; }
+    }
+
+    private sealed record StoredObject(
+        int Width,
+        int Height,
+        int TotalRleBytes,
+        IReadOnlyList<(long Offset, int Length)>? Slices,
+        byte[]? InlineRle);
+
+    private sealed class ActiveCaption(
+        TimeSpan start,
+        IReadOnlyList<CompositionObject> specs,
+        IReadOnlyList<PgsBitmap> bitmaps,
+        long[] usedIndexCounts,
+        byte[] bestPalette,
+        long bestAlphaSum)
+    {
+        public TimeSpan Start { get; } = start;
+        public IReadOnlyList<CompositionObject> Specs { get; } = specs;
+        public IReadOnlyList<PgsBitmap> Bitmaps { get; set; } = bitmaps;
+        public long[] UsedIndexCounts { get; } = usedIndexCounts;
+        public byte[] BestPalette { get; set; } = bestPalette;
+        public long BestAlphaSum { get; set; } = bestAlphaSum;
+        public bool NeedsRerender { get; set; }
+
+        public bool UsesObject(ushort objectId)
+        {
+            foreach (var spec in Specs)
+            {
+                if (spec.ObjectId == objectId)
+                    return true;
+            }
+            return false;
+        }
+    }
 }
