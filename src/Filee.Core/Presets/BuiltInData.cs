@@ -177,6 +177,13 @@ public static class BuiltInData
         .. GeoPresets(),
         .. GeoRasterPresets(),
         .. TracePresets(),
+        // "Save as it is" (#1617): keeps a file as it is in the browser downloads folder. In the library only, on no donut, and
+        // only for new installs: no settings step adds it to an existing library.
+        new()
+        {
+            Id = "save-browser", NameKey = "preset.save_browser", TargetFormat = Preset.CopyTarget, Kind = PresetKind.CopyToFolder,
+            Output = { Location = OutputLocation.CustomFolder, BrowserSaveFolder = true },
+        },
     ];
 
     /// <summary>

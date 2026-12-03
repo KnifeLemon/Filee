@@ -93,7 +93,7 @@ public sealed class ConversionService
             return null;
         }
         // A preset on "Default" saves where Settings > General says (read now, so a changed default applies at once).
-        preset = _store.Settings.WithDefaultOutput(preset);
+        preset = WithBrowserSaveFolder(_store.Settings.WithDefaultOutput(preset));
         if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredOllamaModel))
         {
             preset = preset.Clone();
@@ -211,6 +211,28 @@ public sealed class ConversionService
         {
             web.Dispose();
         }
+    }
+
+    /// <summary>
+    /// A Copy to folder that saves into the folder for files from a browser (#1617): that folder as it is set now, or
+    /// Downloads.
+    /// </summary>
+    internal Preset WithBrowserSaveFolder(Preset preset)
+    {
+        if (!preset.IsCopyToFolder || !preset.Output.BrowserSaveFolder)
+            return preset;
+        var copy = preset.Clone();
+        copy.Output.Location = OutputLocation.CustomFolder;
+        copy.Output.CustomFolder = BrowserDropOptions().Folder;
+        // Made like a normal browser save makes it; if it can't be, the copy says the folder is missing.
+        try
+        {
+            Directory.CreateDirectory(copy.Output.CustomFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+        return copy;
     }
 
     /// <summary>Where files dragged from a browser are saved, as Settings › General says now.</summary>

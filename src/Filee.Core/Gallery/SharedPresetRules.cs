@@ -150,6 +150,7 @@ internal static class SharedPresetRules
             ("maxSizeKeepsPixels", Flag),
             ("minSizeMb", new NumberRule(0, 10_000)),
             ("resize", Enum<ResizeMode>()),
+            ("resizeFilter", Enum<ResizeFilter>()),
             ("rotation", Enum<ImageRotation>()),
             ("flip", Enum<ImageFlip>()),
             ("annotations", new ListRule(Obj(
@@ -161,6 +162,9 @@ internal static class SharedPresetRules
                 ("number", new IntRule(-9999, 9999))), 500)
             { Nullable = true }),
             ("annotationColor", Colour with { Nullable = true }),
+            ("frame", new LeftOutRule("set by the app on one marked video frame's save")),
+            ("frameCaption", new LeftOutRule("set by the app on one export of marked video frames")),
+            ("frameVideo", new LeftOutRule("set by the app on one export of marked video frames")),
             ("annotationWidth", Enum<AnnotationWidth>()),
             ("backdrop", Backdrop with { Nullable = true }),
             ("backdropLook", Backdrop with { Nullable = true }),
@@ -211,6 +215,7 @@ internal static class SharedPresetRules
             ("animationSpeed", new NumberRule(0.1, 10)))),
         ("pdf", Obj(
             ("mergeIntoSingle", Flag),
+            ("jpegAboveWidth", new LeftOutRule("set by the app on one export of marked video frames")),
             ("sourceBookmarks", Flag),
             ("normalizeMergePaper", Flag),
             ("mergePaper", Enum<PdfSheetPaper>()),
@@ -358,7 +363,8 @@ internal static class SharedPresetRules
             ("onlyIfSmaller", Flag),
             ("replaceOriginal", Flag),
             ("trashOriginalAfterConvert", Flag),
-            ("moveInsteadOfCopy", Flag))));
+            ("moveInsteadOfCopy", Flag),
+            ("browserSaveFolder", Flag))));
 
     /// <summary>The fields of one toolbar profile (a donut).</summary>
     public static readonly ObjectRule ProfileFields = Obj(
