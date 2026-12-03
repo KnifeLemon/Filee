@@ -10,8 +10,8 @@ public class DefaultOutputTests
     public void New_and_built_in_presets_follow_the_default()
     {
         Assert.Equal(OutputLocation.Default, new Preset().Output.Location);
-        // Only presets that need their own place keep it (PDF split pages go into a folder per document, "Save" into
-        // the folder for files from a browser).
+        // Only presets that need their own place keep it (PDF split pages go into a folder per document, "Save as
+        // it is" into the folder for files from a browser).
         Assert.All(BuiltInData.CreatePresets().Where(p => p.Id is not ("pdf-split" or "save-browser")),
             p => Assert.Equal(OutputLocation.Default, p.Output.Location));
     }

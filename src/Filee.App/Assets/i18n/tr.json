@@ -472,7 +472,7 @@
   "preset.half_size": "Yarı boyut",
   "preset.half_size.donut": "Yarı boyut",
   "preset.image_edit": "Görselleri düzenle",
-  "preset.save_browser": "Kaydet",
+  "preset.save_browser": "Olduğu gibi kaydet",
   "preset.image_edit.donut": "Görselleri düzenle",
   "image_edit.count": "{0} görsel",
   "image_edit.hint": "Bu görsellerin boyutunu, biçimini ve yönünü seçin. Filee seçimlerinizi bir dahaki sefere hatırlar.",

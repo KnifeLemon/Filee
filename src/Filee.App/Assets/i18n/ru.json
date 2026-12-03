@@ -482,7 +482,7 @@
   "preset.half_size": "Вдвое меньше",
   "preset.half_size.donut": "Вдвое меньше",
   "preset.image_edit": "Изменить изображения",
-  "preset.save_browser": "Сохранить",
+  "preset.save_browser": "Сохранить как есть",
   "preset.image_edit.donut": "Изменить",
   "image_edit.count": "Изображений: {0}",
   "image_edit.hint": "Выберите размер, формат и поворот для этих изображений. Filee запомнит выбор на следующий раз.",

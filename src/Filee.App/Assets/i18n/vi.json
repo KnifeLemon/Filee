@@ -482,7 +482,7 @@
   "preset.half_size": "Nửa kích thước",
   "preset.half_size.donut": "Nửa kích thước",
   "preset.image_edit": "Chỉnh sửa ảnh",
-  "preset.save_browser": "Lưu",
+  "preset.save_browser": "Lưu nguyên trạng",
   "preset.image_edit.donut": "Chỉnh sửa ảnh",
   "image_edit.count": "{0} ảnh",
   "image_edit.hint": "Chọn kích thước, định dạng và hướng xoay của các ảnh này. Filee sẽ nhớ lựa chọn của bạn cho lần sau.",

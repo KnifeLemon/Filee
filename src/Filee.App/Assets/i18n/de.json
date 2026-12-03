@@ -472,7 +472,7 @@
   "preset.half_size": "Halbe Größe",
   "preset.half_size.donut": "Halbe Größe",
   "preset.image_edit": "Bilder bearbeiten",
-  "preset.save_browser": "Speichern",
+  "preset.save_browser": "Unverändert speichern",
   "preset.image_edit.donut": "Bilder bearbeiten",
   "image_edit.count": "{0} Bilder",
   "image_edit.hint": "Wähle Größe, Format und Drehung für diese Bilder. Filee merkt sich deine Wahl für das nächste Mal.",

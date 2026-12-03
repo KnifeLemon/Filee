@@ -472,7 +472,7 @@
   "preset.half_size": "نصف الحجم",
   "preset.half_size.donut": "نصف الحجم",
   "preset.image_edit": "تعديل الصور",
-  "preset.save_browser": "حفظ",
+  "preset.save_browser": "حفظ كما هو",
   "preset.image_edit.donut": "تعديل الصور",
   "image_edit.count": "الصور: {0}",
   "image_edit.hint": "اختر الحجم والتنسيق والتدوير لهذه الصور. يحتفظ Filee باختياراتك للمرة القادمة.",

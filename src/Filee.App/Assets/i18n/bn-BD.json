@@ -486,7 +486,7 @@
   "preset.half_size": "অর্ধেক আকার",
   "preset.half_size.donut": "অর্ধেক আকার",
   "preset.image_edit": "ছবি সম্পাদনা করুন",
-  "preset.save_browser": "সংরক্ষণ",
+  "preset.save_browser": "যেমন আছে সংরক্ষণ",
   "preset.image_edit.donut": "ছবি সম্পাদনা",
   "image_edit.count": "{0}টি ছবি",
   "image_edit.hint": "এই ছবিগুলোর আকার, ফরম্যাট এবং রোটেশন নির্বাচন করুন। ফাইলি পরবর্তী ব্যবহারের জন্য আপনার পছন্দগুলো মনে রাখবে।",

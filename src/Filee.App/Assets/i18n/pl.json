@@ -482,7 +482,7 @@
   "preset.half_size": "Połowa rozmiaru",
   "preset.half_size.donut": "Połowa rozmiaru",
   "preset.image_edit": "Edytuj obrazy",
-  "preset.save_browser": "Zapisz",
+  "preset.save_browser": "Zapisz bez zmian",
   "preset.image_edit.donut": "Edytuj obrazy",
   "image_edit.count": "Obrazy: {0}",
   "image_edit.hint": "Wybierz rozmiar, format i obrót tych obrazów. Filee zapamięta wybór na następny raz.",

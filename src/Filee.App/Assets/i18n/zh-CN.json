@@ -482,7 +482,7 @@
   "preset.half_size": "缩小 50%",
   "preset.half_size.donut": "缩小 50%",
   "preset.image_edit": "编辑图片",
-  "preset.save_browser": "保存",
+  "preset.save_browser": "原样保存",
   "preset.image_edit.donut": "编辑图片",
   "image_edit.count": "{0} 张图片",
   "image_edit.hint": "为这些图片选择尺寸、格式和旋转。Filee 会记住你的选择，下次继续使用。",

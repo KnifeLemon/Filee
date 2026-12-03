@@ -482,7 +482,7 @@
   "preset.half_size": "Half size",
   "preset.half_size.donut": "Half size",
   "preset.image_edit": "Edit pictures",
-  "preset.save_browser": "Save",
+  "preset.save_browser": "Save as it is",
   "preset.image_edit.donut": "Edit pictures",
   "image_edit.count": "{0} pictures",
   "image_edit.hint": "Choose the size, format and rotation of these pictures. Filee keeps your choices for next time.",

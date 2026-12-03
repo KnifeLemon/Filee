@@ -472,7 +472,7 @@
   "preset.half_size": "आधा आकार",
   "preset.half_size.donut": "आधा आकार",
   "preset.image_edit": "इमेज संपादित करें",
-  "preset.save_browser": "सहेजें",
+  "preset.save_browser": "जैसा है वैसा सहेजें",
   "preset.image_edit.donut": "संपादन",
   "image_edit.count": "{0} इमेज",
   "image_edit.hint": "इन इमेज का आकार, फ़ॉर्मेट और घुमाव चुनें। Filee अगली बार के लिए आपकी पसंद याद रखता है।",

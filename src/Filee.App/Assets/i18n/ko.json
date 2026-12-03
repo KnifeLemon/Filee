@@ -482,7 +482,7 @@
   "preset.half_size": "50% 축소",
   "preset.half_size.donut": "50% 축소",
   "preset.image_edit": "이미지 편집",
-  "preset.save_browser": "저장",
+  "preset.save_browser": "그대로 저장",
   "preset.image_edit.donut": "이미지 편집",
   "image_edit.count": "이미지 {0}개",
   "image_edit.hint": "이 이미지들의 크기, 형식, 회전을 고르세요. 고른 값은 다음에도 그대로 쓰여요.",

@@ -45,7 +45,7 @@ public class FolderCopyTests
     }
 
     /// <summary>
-    /// #1617: "Save" on a browser drop keeps the file as it is in the browser folder, read when it is dropped: there
+    /// #1617: "Save as it is" on a browser drop keeps the file as it is in the browser folder, read when it is dropped: there
     /// once (no "name (2)"), and nothing is left in the drop's work folder.
     /// </summary>
     [AvaloniaFact]
@@ -118,8 +118,10 @@ public class FolderCopyTests
             Assert.Null(availability.Check(copy, [format]));
         Assert.True(copy.IsTool);
         Assert.False(copy.IsCropTool);
-        // The only built-in copy is "Save" (#1617), which saves into the folder for files from a browser.
+        // The only built-in copy is "Save as it is" (#1617), which saves into the folder for files from a browser. It sits
+        // in the library only: no built-in donut has it.
         Assert.Equal("save-browser", Assert.Single(BuiltInData.CreatePresets(), p => p.IsCopyToFolder).Id);
+        Assert.DoesNotContain(BuiltInData.CreateProfiles(), p => p.PresetIds.Contains("save-browser") || (p.BackPresetIds ?? []).Contains("save-browser"));
     }
 
     [AvaloniaTheory]

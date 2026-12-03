@@ -486,7 +486,7 @@
   "preset.half_size": "نصف اندازه",
   "preset.half_size.donut": "نصف اندازه",
   "preset.image_edit": "ویرایش تصاویر",
-  "preset.save_browser": "ذخیره",
+  "preset.save_browser": "ذخیره بدون تغییر",
   "preset.image_edit.donut": "ویرایش تصاویر",
   "image_edit.count": "{0} تصویر",
   "image_edit.hint": "اندازه، فرمت و چرخش این تصاویر را انتخاب کنید. Filee انتخاب‌های شما را برای دفعه بعد حفظ می‌کند.",

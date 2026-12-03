@@ -482,7 +482,7 @@
   "preset.half_size": "Metade do tamanho",
   "preset.half_size.donut": "Tamanho 50%",
   "preset.image_edit": "Editar imagens",
-  "preset.save_browser": "Guardar",
+  "preset.save_browser": "Guardar como está",
   "preset.image_edit.donut": "Editar imagens",
   "image_edit.count": "{0} imagens",
   "image_edit.hint": "Escolha o tamanho, o formato e a rotação destas imagens. O Filee guarda as suas escolhas para a próxima vez.",

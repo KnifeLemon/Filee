@@ -472,7 +472,7 @@
   "preset.half_size": "ขนาดครึ่งหนึ่ง",
   "preset.half_size.donut": "ขนาดครึ่งหนึ่ง",
   "preset.image_edit": "แก้ไขรูปภาพ",
-  "preset.save_browser": "บันทึก",
+  "preset.save_browser": "บันทึกตามเดิม",
   "preset.image_edit.donut": "แก้ไขภาพ",
   "image_edit.count": "รูปภาพ {0} รูป",
   "image_edit.hint": "เลือกขนาด รูปแบบ และการหมุนของรูปภาพเหล่านี้ Filee จะจำตัวเลือกไว้ใช้ครั้งหน้า",
