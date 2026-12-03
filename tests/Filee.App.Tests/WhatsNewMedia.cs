@@ -508,10 +508,11 @@ public class WhatsNewMedia
         store.Settings.TurnedOffFields = [];
         string[][] sets =
         [
+            // A donut with all its slots first, for reduced motion: the subtitles have two.
+            [@"C:\Models\teapot.3ds"],
             [@"C:\Movies\Extras\Commentary.sup"],
             [@"C:\Downloads\tools-setup.msi"],
             [@"C:\Research\survey-2026.omv"],
-            [@"C:\Models\teapot.3ds"],
             [@"C:\Games\textures\stone_wall.blp"],
             [@"C:\Embroidery\rose.jef"],
         ];
