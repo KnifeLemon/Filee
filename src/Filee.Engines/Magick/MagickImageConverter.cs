@@ -5,7 +5,9 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Media;
+using Filee.Engines.Metadata;
 using ImageMagick;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Magick;
 
@@ -15,7 +17,7 @@ namespace Filee.Engines.Magick;
 /// (Filee's own readers and writers, keeping layers between PDN, XCF and PSD), and reads HEIC, camera RAW, DICOM,
 /// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), animated cursors (ANI) and (on Windows) EMF/WMF.
 /// </summary>
-public sealed class MagickImageConverter : IConverter, ITiffMerger, IImageTransformer, IImageJoiner
+public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner
 {
     public string Id => "magick";
     public string DisplayName => "ImageMagick";
@@ -28,6 +30,11 @@ public sealed class MagickImageConverter : IConverter, ITiffMerger, IImageTransf
     /// Tests return null to check that route.
     /// </summary>
     internal Func<(string Ffmpeg, string Ffprobe)?> LocateFfmpeg { get; init; } = FfmpegConverter.Locate;
+
+    /// <summary>
+    /// Finds the ExifTool that copies a camera RAW file's EXIF (<see cref="Metadata.RawExif"/>); null: none.
+    /// </summary>
+    internal Func<string?> LocateExifTool { get; init; } = RawExif.Locate;
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
     [
@@ -130,7 +137,7 @@ public sealed class MagickImageConverter : IConverter, ITiffMerger, IImageTransf
             // Animated PNGs are often saved as .png: read them as APNG, so they stay animated as GIF or WebP. An AVIF is an
             // animation only when it is an image sequence.
             var from = step.From == "png" && Apng.IsAnimated(step.InputPath) ? "apng" : AvifSequence.SourceFormat(step.From, step.InputPath);
-            using var images = ImageReader.Read(step.InputPath, from, step.Preset, cancellationToken);
+            using var images = await RawExif.ReadImagesAsync(step.InputPath, from, step.WritesOutput ? step.To : null, step.Preset, LocateExifTool, logger, step.Notice, cancellationToken);
             var written = await WriteAsync(images, from, step, progress, cancellationToken, LocateFfmpeg);
             // From a cursor, the hotspot follows the picture into the new one (every CUR is already a cursor, its
             // hotspot at the top left).
