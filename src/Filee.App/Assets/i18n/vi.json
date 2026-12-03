@@ -689,6 +689,7 @@
   "general.integration_linux": "Thêm thao tác với tệp vào Thunar, Nautilus, Nemo và Dolphin.\nĐể thay đổi phím tắt của Thunar, hãy đóng Thunar trước và mở lại sau đó.",
   "general.integration_failed": "Không thể áp dụng tích hợp hệ thống: {0}",
   "general.startup_entry_missing": "Mục khởi động khi đăng nhập đã bị gỡ bỏ hoặc thay đổi ngay sau khi lưu. Có thể phần mềm bảo mật đang chặn mục này.",
+  "general.startup_blocked_background": "macOS đã tắt Filee trong Cài đặt hệ thống > Cài đặt chung > Mục đăng nhập & Phần mở rộng > Cho phép trong nền. Hãy bật lại ở đó để Filee có thể khởi động khi bạn đăng nhập.",
   "general.modern_menu_hint": "Trên Windows 11, mục này nằm trong “Hiển thị thêm tùy chọn”.\nMục này cũng có thể nằm trong menu chính (Windows sẽ hỏi quyền quản trị viên một lần).",
   "general.modern_menu_on": "“Chuyển đổi bằng Filee” đã có trong menu chính của Windows 11.",
   "general.modern_menu_outdated": "Mục trong menu chính thuộc về một bản Filee cũ hơn hoặc đã bị di chuyển.\nHãy thêm lại để cập nhật.",

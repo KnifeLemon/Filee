@@ -681,6 +681,7 @@
   "general.integration_linux": "Menambahkan tindakan file ke Thunar, Nautilus, Nemo, dan Dolphin.\nUntuk mengubah pintasan Thunar, tutup Thunar terlebih dahulu lalu buka kembali.",
   "general.integration_failed": "Tidak dapat menerapkan integrasi sistem: {0}",
   "general.startup_entry_missing": "Entri saat masuk dihapus atau diubah segera setelah disimpan. Perangkat lunak keamanan mungkin memblokirnya.",
+  "general.startup_blocked_background": "macOS menonaktifkan Filee di Pengaturan Sistem > Umum > Item Masuk & Ekstensi > Izinkan di Latar Belakang. Aktifkan di sana agar Filee dapat mulai saat Anda masuk.",
   "general.modern_menu_hint": "Di Windows 11 entri ini berada di bawah “Tampilkan opsi lainnya”.\nOpsi ini juga dapat dipasang di menu utama (Windows meminta izin administrator sekali).",
   "general.modern_menu_on": "“Konversi dengan Filee” ada di menu utama Windows 11.",
   "general.modern_menu_outdated": "Entri menu utama milik salinan Filee yang lebih lama atau telah dipindahkan.\nTambahkan lagi untuk memperbaruinya.",

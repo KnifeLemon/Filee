@@ -677,6 +677,7 @@
   "general.integration_linux": "إضافة إجراءات الملفات إلى Thunar وNautilus وNemo وDolphin.\nلتغيير اختصار Thunar، أغلقه أولًا ثم أعد فتحه.",
   "general.integration_failed": "تعذّر تطبيق التكامل مع النظام: {0}",
   "general.startup_entry_missing": "حُذف إدخال التشغيل عند تسجيل الدخول أو تغيّر فور حفظه. ربما يحظره برنامج حماية.",
+  "general.startup_blocked_background": "أوقف macOS تشغيل Filee ضمن إعدادات النظام > عام > عناصر تسجيل الدخول والملحقات > السماح في الخلفية. قم بتشغيله هناك ليتمكن Filee من البدء عند تسجيل الدخول.",
   "general.modern_menu_hint": "في Windows 11، يظهر هذا الخيار ضمن «إظهار المزيد من الخيارات».\nيمكن إضافته إلى القائمة الرئيسية أيضًا (يطلب Windows صلاحيات المسؤول مرة واحدة).",
   "general.modern_menu_on": "«تحويل باستخدام Filee» موجود في القائمة الرئيسية لـ Windows 11.",
   "general.modern_menu_outdated": "يرتبط خيار القائمة الرئيسية بنسخة قديمة من Filee أو نُقلت من مكانها.\nأضفه مجددًا لتحديثه.",

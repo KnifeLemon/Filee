@@ -676,6 +676,7 @@
   "general.integration_linux": "Thunar, Nautilus, Nemo болон Dolphin-д файлын үйлдэл нэмнэ.\nThunar-ийн товчлолыг өөрчлөхийн тулд эхлээд Thunar-ийг хаагаад дараа нь дахин нээнэ үү.",
   "general.integration_failed": "Системийн холболтыг хэрэгжүүлж чадсангүй: {0}",
   "general.startup_entry_missing": "Нэвтрэх үед эхлэх бүртгэл хадгалсны дараахан устгагдсан эсвэл өөрчлөгдсөн байна. Хамгаалалтын програм хааж байж болзошгүй.",
+  "general.startup_blocked_background": "macOS нь System Settings > General > Login Items & Extensions > Allow in the Background хэсэгт Filee-г унтраасан байна. Системд нэвтрэх үед Filee эхлэх боломжтой болгохын тулд тэнд асаана уу.",
   "general.modern_menu_hint": "Windows 11 дээр энэ сонголт “Бусад сонголтыг харуулах” (Show more options) дотор ордог.\nҮүнийг үндсэн цэс рүү гаргах боломжтой (Windows нэг удаа администраторын зөвшөөрөл асууна).",
   "general.modern_menu_on": "“Filee-ээр хөрвүүлэх” Windows 11-ийн үндсэн цэсэнд байна.",
   "general.modern_menu_outdated": "Үндсэн цэсний бүртгэл нь Filee-ийн хуучин эсвэл зөөгдсөн хувилбарт хамаарч байна.\nШинэчлэхийн тулд дахин нэмнэ үү.",

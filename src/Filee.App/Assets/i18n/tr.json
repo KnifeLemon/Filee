@@ -677,6 +677,7 @@
   "general.integration_linux": "Thunar, Nautilus, Nemo ve Dolphin'e dosya eylemleri ekler.\nThunar kısayolunu değiştirmek için önce Thunar'ı kapatıp sonra yeniden açın.",
   "general.integration_failed": "Sistem bütünleştirmesi uygulanamadı: {0}",
   "general.startup_entry_missing": "Oturum açma girdisi kaydedildikten hemen sonra kaldırıldı veya değiştirildi. Güvenlik yazılımı engelliyor olabilir.",
+  "general.startup_blocked_background": "macOS, Sistem Ayarları > Genel > Giriş Öğeleri ve Genişletmeler > Arka Planda İzin Ver altında Filee'yi kapatmış. Oturum açtığınızda Filee'nin başlayabilmesi için buradan açın.",
   "general.modern_menu_hint": "Windows 11'de bu öğe “Daha fazla seçenek göster” altındadır.\nAna menüye de eklenebilir (Windows bir kez yönetici izni ister).",
   "general.modern_menu_on": "“Filee ile dönüştür” Windows 11 ana menüsünde.",
   "general.modern_menu_outdated": "Ana menü öğesi eski veya taşınmış bir Filee kopyasına ait.\nGüncellemek için yeniden ekleyin.",
