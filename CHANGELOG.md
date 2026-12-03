@@ -578,6 +578,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   Extensions > Allow in the Background now shows in Settings > General, and turning the switch on while macOS blocks
   Filee says where to allow it.
 
+- **Filee Connect keeps a message the PC refused** (by @RubberDuck-OpenSourceTeam, #2017). A message sent from the
+  phone while the connection was coming back was cleared even when the PC turned it down, with no error. It now
+  stays in the box and the phone says the request failed.
+
 ## 2.5.0
 
 <!-- update
