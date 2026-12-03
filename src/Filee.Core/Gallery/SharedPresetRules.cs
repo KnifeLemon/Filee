@@ -361,7 +361,8 @@ internal static class SharedPresetRules
             ("onlyIfSmaller", Flag),
             ("replaceOriginal", Flag),
             ("trashOriginalAfterConvert", Flag),
-            ("moveInsteadOfCopy", Flag))));
+            ("moveInsteadOfCopy", Flag),
+            ("browserSaveFolder", Flag))));
 
     /// <summary>The fields of one toolbar profile (a donut).</summary>
     public static readonly ObjectRule ProfileFields = Obj(

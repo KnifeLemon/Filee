@@ -36,6 +36,7 @@ internal static class SharedPresetVersions
         ["presets[].image.frameCaption"] = "2.6.0",
         ["presets[].image.frameVideo"] = "2.6.0",
         ["presets[].media.turnUpright"] = "2.6.0",
+        ["presets[].output.browserSaveFolder"] = "2.6.0",
         ["presets[].media.clip.music.loop"] = "2.6.0",
         ["presets[].media.dvd"] = "2.6.0",
         ["presets[].archive.isoVolumeLabel"] = "2.6.0",

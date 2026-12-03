@@ -126,6 +126,8 @@ ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 �
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
 ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 프레젠테이션 형식으로 변환할 수 있어요
 en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
+ko: 새 "그대로 저장" 프리셋이 파일을 바꾸지 않고 브라우저에서 끌어온 파일 폴더에 그대로 저장해요
+en: A new "Save as it is" preset keeps a file as it is, in the folder for files dragged from a browser
 ko: 흑백 프리셋으로 PDF를 바꾸면 글자와 도형은 그대로 두고 흑백 PDF가 나와요 (Ghostscript 필요)
 en: The Grayscale preset turns a PDF gray and keeps its text, shapes and notes as they are (needs Ghostscript)
 ko: 이미지 프리셋에서 크기 조정 방식(Lanczos, Mitchell, Catmull-Rom, 바이리니어, 박스, 최근접 이웃)을 고를 수 있어요
@@ -135,6 +137,10 @@ en: Cut a clip lists a video's marked frames with a note each, and exports them 
 ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
 en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
 -->
+
+- **Save a file from the browser as it is** (#1617). A new built-in **Save as it is** preset copies the file, unchanged,
+  into the folder set under Settings → General → Files dragged from a browser → Save to (Downloads when none is
+  set). Any "Copy to folder" preset can do the same with the new **Into the folder for files from a browser** box.
 
 - **Grayscale PDFs** (#1930). The **Grayscale** preset on a PDF used to give back the PDF in colour. It now
   comes out gray: text stays text you can select, shapes stay sharp, pictures become gray and notes stay notes, with

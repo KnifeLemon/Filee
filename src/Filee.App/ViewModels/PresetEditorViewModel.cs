@@ -425,12 +425,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _replaceOriginal = _edit.Output.ReplaceOriginal;
         _trashOriginal = _edit.Output.TrashOriginalAfterConvert;
         _moveInsteadOfCopy = _edit.Output.MoveInsteadOfCopy;
+        _browserSaveFolder = _edit.Output.BrowserSaveFolder;
     }
 
     public string PresetId => _original.Id;
     public bool IsCopyToFolder => _original.IsCopyToFolder;
     public bool ShowConversionOutput => !IsCopyToFolder;
-    public string? DestinationError => IsCopyToFolder && Location.Value is not null && string.IsNullOrWhiteSpace(CustomFolder)
+    public string? DestinationError => IsCopyToFolder && Location.Value is not null && !BrowserSaveFolder && string.IsNullOrWhiteSpace(CustomFolder)
         ? _loc["presets.copy_choose_folder"] : null;
 
     public bool IsTool => _original.IsTool;
@@ -746,7 +747,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowMargin))]
     private Choice<PdfPageSize> _pageSize;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowSubfolder), nameof(ShowCustomFolder))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowSubfolder), nameof(ShowCustomFolder), nameof(ShowBrowserSaveFolder))]
     [NotifyPropertyChangedFor(nameof(DestinationError), nameof(IsValid))]
     private Choice<OutputLocation?> _location;
 
@@ -1024,6 +1025,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Copy to folder: the files are moved instead of copied (OutputRule.MoveInsteadOfCopy, #856).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CopyHint), nameof(CopyAction))]
     private bool _moveInsteadOfCopy;
+    /// <summary>Copy to folder: into the folder for files from a browser (OutputRule.BrowserSaveFolder, #1617).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowCustomFolder), nameof(DestinationError), nameof(IsValid))]
+    private bool _browserSaveFolder;
 
     /// <summary>Copy to folder's Action: copy (the default) or move.</summary>
     public IReadOnlyList<Choice<bool>> CopyActions =>
@@ -1377,7 +1381,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowResizeFilter => Resize.Value != ResizeMode.None;
     public bool ShowMargin => PageSize.Value != PdfPageSize.FitImage;
     public bool ShowSubfolder => Location.Value == OutputLocation.Subfolder;
-    public bool ShowCustomFolder => Location.Value == OutputLocation.CustomFolder;
+    public bool ShowCustomFolder => Location.Value == OutputLocation.CustomFolder && !(IsCopyToFolder && BrowserSaveFolder);
+    /// <summary>Copy to folder can save into the folder for files from a browser instead of a folder of its own (#1617).</summary>
+    public bool ShowBrowserSaveFolder => IsCopyToFolder && Location.Value == OutputLocation.CustomFolder;
 
     /// <summary>An emptied box is no limit; at most 4 GB, the largest file FAT32 (and many sites) take.</summary>
     private static double SizeLimit(decimal? megabytes) => (double)Math.Clamp(megabytes ?? 0, 0, 4096);
@@ -1633,6 +1639,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         output.ReplaceOriginal = ShowReplaceOriginal && ReplaceOriginal;
         output.TrashOriginalAfterConvert = ShowReplaceOriginal && TrashOriginal;
         output.MoveInsteadOfCopy = IsCopyToFolder && MoveInsteadOfCopy;
+        output.BrowserSaveFolder = ShowBrowserSaveFolder && BrowserSaveFolder;
         return true;
     }
 
