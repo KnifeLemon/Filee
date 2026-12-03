@@ -86,6 +86,8 @@ ko: HEIC 사진을 PDF로 바꾸거나 PDF 합치기로 묶으면 JPEG로 들어
 en: HEIC photos merged or converted into a PDF keep their small size
 ko: ExifTool이 있으면 카메라 RAW 사진을 JPG, PNG, WebP, AVIF, JPEG XL, HEIC로 바꿀 때 노출, 렌즈, 촬영 날짜, GPS 같은 카메라 정보(EXIF)가 남아요
 en: With ExifTool, camera RAW photos converted to JPG, PNG, WebP, AVIF, JPEG XL or HEIC keep their camera details (EXIF): exposure, lens, dates, GPS
+ko: 태국, 사우디아라비아, 이란 지역 형식에서도 PDF 날짜가 올해로 저장되고, PDF 도구가 날짜 때문에 실패하지 않아요
+en: PDFs saved under a Thai, Saudi or Iranian regional format get this year's date, and the PDF tools no longer fail there over dates
 ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이트 알림이 뜨지 않고, 다음에 Filee를 쓸 때 보여요
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
@@ -128,6 +130,8 @@ ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 �
 en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
 ko: 자막 생성 프리셋이 영상의 자막을 바로 다른 언어로 번역해서 저장할 수 있어요
 en: The Caption preset can translate the subtitles into another language in the same step
+ko: 비밀번호가 걸린 압축 파일(ZIP, 7Z, RAR 등)을 풀 때 비밀번호를 물어보고, 틀리면 다시 물어봐요
+en: Password-protected archives (ZIP, 7Z, RAR, …) unpack: Filee asks for the password, and asks again when it is wrong
 ko: 새 "그대로 저장" 프리셋이 파일을 바꾸지 않고 브라우저에서 끌어온 파일 폴더에 그대로 저장해요
 en: A new "Save as it is" preset keeps a file as it is, in the folder for files dragged from a browser
 ko: 흑백 프리셋으로 PDF를 바꾸면 글자와 도형은 그대로 두고 흑백 PDF가 나와요 (Ghostscript 필요)
@@ -145,6 +149,14 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   into the chosen language, keeping the times. The file is named like `video.ar.srt` (a preset's own name pattern
   still wins); **Also keep the subtitles in the spoken language** saves both. TXT works too. Without Ollama the
   subtitles are saved untranslated, with a note saying why.
+
+- **Password-protected archives unpack** (#1791). A ZIP, 7Z, RAR or other archive with a password no longer just
+  fails: Filee asks for its password in a small window, and asks again when it is wrong. **Cancel** leaves the file
+  failed as before. The password that worked is tried first on the other archives of the same conversion, so a batch
+  locked with one password asks once. It is kept only until the conversion ends: never in the preset, the history or
+  the log, and it is handed to 7-Zip without appearing on its command line. Watched folders don't ask. The command
+  line takes `--password <password>`, or `--password -` to read it from the input. ALZ and EGG archives with a
+  password still can't be unpacked.
 
 - **Save a file from the browser as it is** (#1617). A new built-in **Save as it is** preset copies the file, unchanged,
   into the folder set under Settings → General → Files dragged from a browser → Save to (Downloads when none is
@@ -520,6 +532,13 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
 - **Merging into one PDF or a multi-page TIFF** (by @Marouane-elfadli): cancelling the merge marks the files as
   cancelled instead of failing the job, and an error during it (a full disk, a locked output file) now shows on each
   file instead of leaving them without a message.
+
+- **PDF dates under other calendars** (by @lightscape-jm, #1972). Under a regional format whose calendar isn't
+  Gregorian (Thailand, Saudi Arabia, Iran), every PDF Filee saved was dated with that calendar's year read as a
+  Gregorian one (2569, 1448, 1405 in 2026), and in Saudi Arabia and Iran watermark, page numbers, password, rotate,
+  crop, remove blank pages, compression and Remove metadata could fail with "Specified time is not supported in this
+  calendar". Every PDF tool now writes the dates in the Gregorian calendar, as the PDF format wants. A PDF keeps the
+  dates it already has.
 
 - **Camera RAW photos keep their EXIF** (by @lightscape-jm, #1545). With ExifTool installed (the optional download,
   or one on the computer) and Keep metadata (EXIF) on, a RAW converted to JPG, PNG, WebP, AVIF, JPEG XL or HEIC, or

@@ -1608,6 +1608,11 @@
 
   "common.ok": "OK",
   "common.cancel": "Annuler",
+  "archive_password.title": "Mot de passe requis",
+  "archive_password.hint": "Cette archive est protégée par un mot de passe. Saisissez-le pour la décompresser. Filee l'essaie aussi sur les autres archives de cette conversion, puis l'oublie.",
+  "archive_password.field": "Mot de passe",
+  "archive_password.wrong": "Ce mot de passe est incorrect. Réessayez.",
+  "archive_password.unpack": "Décompresser",
   "common.save": "Enregistrer",
   "common.close": "Fermer",
   "common.delete": "Supprimer",

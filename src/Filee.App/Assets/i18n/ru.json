@@ -1608,6 +1608,11 @@
 
   "common.ok": "OK",
   "common.cancel": "Отмена",
+  "archive_password.title": "Нужен пароль",
+  "archive_password.hint": "Архив защищён паролем. Введите пароль, чтобы распаковать его. Filee попробует его и для других архивов этой конвертации, а потом забудет.",
+  "archive_password.field": "Пароль",
+  "archive_password.wrong": "Неверный пароль. Попробуйте ещё раз.",
+  "archive_password.unpack": "Распаковать",
   "common.save": "Сохранить",
   "common.close": "Закрыть",
   "common.delete": "Удалить",

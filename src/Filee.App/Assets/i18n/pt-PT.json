@@ -1608,6 +1608,11 @@
 
   "common.ok": "OK",
   "common.cancel": "Cancelar",
+  "archive_password.title": "Palavra-passe necessária",
+  "archive_password.hint": "Este arquivo está protegido por palavra-passe. Introduza-a para o extrair. O Filee também a experimenta nos outros arquivos desta conversão e depois esquece-a.",
+  "archive_password.field": "Palavra-passe",
+  "archive_password.wrong": "A palavra-passe está errada. Tente novamente.",
+  "archive_password.unpack": "Extrair",
   "common.save": "Guardar",
   "common.close": "Fechar",
   "common.delete": "Eliminar",

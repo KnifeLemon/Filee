@@ -1608,6 +1608,11 @@
 
   "common.ok": "OK",
   "common.cancel": "Hủy",
+  "archive_password.title": "Cần mật khẩu",
+  "archive_password.hint": "Tệp nén này được bảo vệ bằng mật khẩu. Nhập mật khẩu để giải nén. Filee cũng thử nó với các tệp nén khác trong lần chuyển đổi này, rồi quên nó đi.",
+  "archive_password.field": "Mật khẩu",
+  "archive_password.wrong": "Mật khẩu sai. Hãy thử lại.",
+  "archive_password.unpack": "Giải nén",
   "common.save": "Lưu",
   "common.close": "Đóng",
   "common.delete": "Xóa",

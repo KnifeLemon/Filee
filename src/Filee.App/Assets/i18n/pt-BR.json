@@ -1608,6 +1608,11 @@
 
   "common.ok": "OK",
   "common.cancel": "Cancelar",
+  "archive_password.title": "Senha necessária",
+  "archive_password.hint": "Este arquivo compactado é protegido por senha. Digite a senha para descompactá-lo. O Filee também a testa nos outros arquivos desta conversão e depois a esquece.",
+  "archive_password.field": "Senha",
+  "archive_password.wrong": "Senha incorreta. Tente novamente.",
+  "archive_password.unpack": "Descompactar",
   "common.save": "Salvar",
   "common.close": "Fechar",
   "common.delete": "Excluir",

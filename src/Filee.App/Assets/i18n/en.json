@@ -1608,6 +1608,11 @@
 
   "common.ok": "OK",
   "common.cancel": "Cancel",
+  "archive_password.title": "Password needed",
+  "archive_password.hint": "This archive is password-protected. Type its password to unpack it. Filee tries it on the other archives of this conversion too, then forgets it.",
+  "archive_password.field": "Password",
+  "archive_password.wrong": "That password is wrong. Try again.",
+  "archive_password.unpack": "Unpack",
   "common.save": "Save",
   "common.close": "Close",
   "common.delete": "Delete",

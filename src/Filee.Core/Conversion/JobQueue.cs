@@ -69,10 +69,11 @@ public sealed partial class JobQueue : IAsyncDisposable
 
     /// <summary>Adds a job to the queue and returns it immediately.</summary>
     /// <param name="fetcher">Saves sources that aren't files yet (files from a browser) when the job runs.</param>
+    /// <param name="askArchivePassword">Asks for the password of an encrypted archive (#1791); null fails such a file.</param>
     public ConversionJob Enqueue(IReadOnlyList<string> sources, Preset preset, string presetDisplayName, ISourceFetcher? fetcher = null,
-        IReadOnlySet<string>? folderSources = null)
+        IReadOnlySet<string>? folderSources = null, Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? askArchivePassword = null)
     {
-        var job = new ConversionJob(sources, preset, presetDisplayName, fetcher, folderSources);
+        var job = new ConversionJob(sources, preset, presetDisplayName, fetcher, folderSources) { AskArchivePassword = askArchivePassword };
         Interlocked.Increment(ref _busy); // until the worker is done with it
         lock (_live)
             _live.Add(job);
@@ -171,6 +172,8 @@ public sealed partial class JobQueue : IAsyncDisposable
             }
             TryDelete(workDir);
             Release(job);
+            // Kept only while the conversion runs (#1791): the finished job stays listed, the password doesn't.
+            job.ArchivePassword = null;
         }
 
         Notify(job);
@@ -1051,37 +1054,61 @@ public sealed partial class JobQueue : IAsyncDisposable
                         Notify(job);
                     });
 
-                    var gate = GateFor(step.Converter);
-                    await gate.WaitAsync(ct);
-                    try
+                    // An encrypted archive (#1791): the password is asked for with the engine free, so the batch's other files
+                    // don't wait behind the window, and the step runs again with it. A wrong one is asked for again.
+                    var password = job.ArchivePassword;
+                    if (await TryConvertAsync(password) is { } locked)
                     {
-                        // Turned (and covered) once, in step turnAt: every other step gets the preset without rotation,
-                        // flip and hidden parts, also one before it whose engine applies image options but doesn't say
-                        // it turns.
-                        var preset = s == turnAt ? runWith : unturned;
-                        // Playback speed changes once, in the step that writes the output: an animation passed from one
-                        // engine to another would otherwise change speed in both.
-                        if (preset.Image.ChangesSpeed && !(isLast && finalOutput))
-                            preset = AtOriginalSpeed(preset);
-                        // Likewise the size limit: only the result has to fit, not a picture passed to the next engine.
-                        if ((preset.Image.MaxSizeMb > 0 || preset.Image.MinSizeMb > 0 || preset.Media.MaxSizeMb > 0 || preset.Media.MaxSizePercent > 0) && !(isLast && finalOutput))
-                            preset = WithoutSizeLimit(preset);
-                        var stepInfo = new ConversionStep(input, step.From, step.To, preset, allocator, workDir, step.FrameSequence,
-                            key => file.NoticeKey = key, step.MotionPhoto, step.LivePhoto, fonts =>
-                            {
-                                // Replace the collection as one value: the UI can enumerate its snapshot while this
-                                // worker reports another step without racing a mutable List.
-                                file.MissingFonts = file.MissingFonts.Concat(fonts)
-                                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                                Notify(job);
-                            }, file.SourcePath, Caption: step.Caption, Translate: step.Translate)
-                        {
-                            NextConverterId = isLast ? null : route.Steps[s + 1].Converter.Id,
-                            ForJoining = !finalOutput,
-                        };
+                        // One archive of the job at a time from here, the retry included: the files running beside it wait
+                        // and then try the password that worked, instead of all asking at once.
+                        await job.ArchivePasswordGate.WaitAsync(ct);
                         try
                         {
-                            outputs.AddRange(await step.Converter.ConvertAsync(stepInfo, progress, ct));
+                            var typed = false;
+                            while (locked is not null)
+                            {
+                                if (job.ArchivePassword is { } known && known != password)
+                                {
+                                    password = known; // found by another archive of the job meanwhile
+                                    typed = false;
+                                }
+                                else
+                                {
+                                    var answer = await job.AskArchivePassword!(
+                                        new ArchivePasswordRequest(file.SourcePath, typed && locked.WrongPassword), ct);
+                                    // Cancelled while the window was open: the file is cancelled, not "password-protected".
+                                    ct.ThrowIfCancellationRequested();
+                                    if (string.IsNullOrEmpty(answer))
+                                        throw locked;
+                                    password = new ArchivePassword(answer);
+                                    typed = true;
+                                }
+                                locked = await TryConvertAsync(password);
+                            }
+                            // The next encrypted archive of this job tries it first.
+                            job.ArchivePassword = password;
+                        }
+                        finally
+                        {
+                            job.ArchivePasswordGate.Release();
+                        }
+                    }
+
+                    // Null when converted, also when captions were kept untranslated; the password error when one
+                    // can be asked for.
+                    async Task<ArchivePasswordException?> TryConvertAsync(ArchivePassword? given)
+                    {
+                        try
+                        {
+                            outputs.AddRange(await ConvertOnceAsync(given));
+                            return null;
+                        }
+                        catch (ArchivePasswordException ex) when (job.AskArchivePassword is not null)
+                        {
+                            // The folder name the failed try took is free again: the retry unpacks into "name", not
+                            // "name (2)", and isn't skipped as taken.
+                            final?.Release(except: outputs);
+                            return ex;
                         }
                         catch (ConversionRefusedException ex) when (translatesCaptions && CaptionTranslationUnavailable(ex.ErrorKey))
                         {
@@ -1095,11 +1122,46 @@ public sealed partial class JobQueue : IAsyncDisposable
                             }
                             file.NoticeKey = "notice.captions_not_translated";
                             untranslated = true;
+                            return null;
                         }
                     }
-                    finally
+
+                    async Task<IReadOnlyList<string>> ConvertOnceAsync(ArchivePassword? given)
                     {
-                        gate.Release();
+                        var gate = GateFor(step.Converter);
+                        await gate.WaitAsync(ct);
+                        try
+                        {
+                            // Turned (and covered) once, in step turnAt: every other step gets the preset without rotation,
+                            // flip and hidden parts, also one before it whose engine applies image options but doesn't say
+                            // it turns.
+                            var preset = s == turnAt ? runWith : unturned;
+                            // Playback speed changes once, in the step that writes the output: an animation passed from one
+                            // engine to another would otherwise change speed in both.
+                            if (preset.Image.ChangesSpeed && !(isLast && finalOutput))
+                                preset = AtOriginalSpeed(preset);
+                            // Likewise the size limit: only the result has to fit, not a picture passed to the next engine.
+                            if ((preset.Image.MaxSizeMb > 0 || preset.Image.MinSizeMb > 0 || preset.Media.MaxSizeMb > 0 || preset.Media.MaxSizePercent > 0) && !(isLast && finalOutput))
+                                preset = WithoutSizeLimit(preset);
+                            var stepInfo = new ConversionStep(input, step.From, step.To, preset, allocator, workDir, step.FrameSequence,
+                                key => file.NoticeKey = key, step.MotionPhoto, step.LivePhoto, fonts =>
+                                {
+                                    // Replace the collection as one value: the UI can enumerate its snapshot while this
+                                    // worker reports another step without racing a mutable List.
+                                    file.MissingFonts = file.MissingFonts.Concat(fonts)
+                                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                                    Notify(job);
+                                }, file.SourcePath, Caption: step.Caption, Translate: step.Translate)
+                            {
+                                NextConverterId = isLast ? null : route.Steps[s + 1].Converter.Id,
+                                ForJoining = !finalOutput,
+                            };
+                            return await step.Converter.ConvertAsync(stepInfo with { ArchivePassword = given }, progress, ct);
+                        }
+                        finally
+                        {
+                            gate.Release();
+                        }
                     }
                 }
                 inputs = outputs;
