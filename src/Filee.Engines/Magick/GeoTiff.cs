@@ -49,6 +49,9 @@ internal static class GeoTiff
     /// <summary>Largest accepted total sample count (width × height × samples), matching Hgt/Vtf memory budgets.</summary>
     internal const long MaxSamples = 128L * 1024 * 1024;
 
+    /// <summary>Largest accepted decoded raw byte budget (width × height × samples × bytes per sample), matching the float reader.</summary>
+    internal const long MaxRawBytes = MaxSamples * 4;
+
     /// <summary>Largest accepted uncompressed byte size of a single strip or tile (256 MB).</summary>
     private const long MaxChunkBytes = 256L * 1024 * 1024;
 
@@ -92,6 +95,7 @@ internal static class GeoTiff
     private const ushort CompressionPackBits = 32773;
     private const ushort CompressionLegacyDeflate = 32946;
 
+    private const ushort PhotometricMinIsWhite = 0;
     private const ushort PhotometricPalette = 3;
 
     private const ushort PlanarChunky = 1;
@@ -161,7 +165,7 @@ internal static class GeoTiff
         bool onlyPreviewBands = false)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
-        var ifd = TryParseIfd(stream, acceptEightBit, useDocumentTooLarge: false);
+        var ifd = TryParseIfd(stream, acceptEightBit, useDocumentTooLarge: false, out _);
         if (ifd is null)
             return null;
 
@@ -216,25 +220,42 @@ internal static class GeoTiff
     /// <summary>
     /// Reads the first IFD of a GeoTIFF (all 8 sample kinds including 8-bit unsigned) and returns exact little-endian
     /// raw sample planes per band plus its normalized little-endian GeoTIFF / <c>GDAL_NODATA</c> tags (dropping
-    /// <c>GDAL_METADATA</c> tag 42112). Returns <c>null</c> when the file is not a classic GeoTIFF or uses a layout
-    /// this reader does not handle.
+    /// <c>GDAL_METADATA</c> tag 42112). Returns <c>null</c> when the file is not a classic GeoTIFF.
     /// </summary>
     /// <exception cref="ConversionRefusedException">
-    /// The file exceeds a size or tag cap (<c>error.document_too_large</c>) or its TIFF structure is corrupt.
+    /// The file uses an unsupported layout (<c>error.raster_layout_unsupported</c>), exceeds a size or tag cap
+    /// (<c>error.document_too_large</c>), exceeds the caller's band or byte allowance
+    /// (<c>error.raster_too_many_bands</c>), or its TIFF structure is corrupt.
     /// </exception>
-    internal static GeoRawRaster? TryReadRaw(string path, CancellationToken cancellationToken = default)
+    internal static GeoRawRaster? TryReadRaw(
+        string path,
+        CancellationToken cancellationToken = default,
+        long maxBytes = MaxRawBytes,
+        int maxBands = int.MaxValue)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
-        var ifd = TryParseIfd(stream, acceptEightBit: true, useDocumentTooLarge: true);
+        var ifd = TryParseIfd(stream, acceptEightBit: true, useDocumentTooLarge: true, out var unsupportedLayout);
         if (ifd is null)
+        {
+            if (unsupportedLayout is not null)
+                throw new ConversionRefusedException("error.raster_layout_unsupported", unsupportedLayout);
             return null;
+        }
+        if (unsupportedLayout is not null)
+            throw new ConversionRefusedException("error.raster_layout_unsupported", unsupportedLayout);
+
+        // Enforce the single-file byte budget and the caller's remaining allowance before any allocation.
+        var bandByteLength = (long)ifd.Width * ifd.Height * ifd.BytesPerSample;
+        var totalBytes = bandByteLength * ifd.SamplesPerPixel;
+        if (totalBytes > MaxRawBytes)
+            throw RefuseTooLarge($"{ifd.Width}×{ifd.Height}×{ifd.SamplesPerPixel}");
+        if (ifd.SamplesPerPixel > maxBands)
+            throw new ConversionRefusedException("error.raster_too_many_bands", ifd.SamplesPerPixel.ToString(CultureInfo.InvariantCulture));
+        if (totalBytes > maxBytes)
+            throw new ConversionRefusedException("error.raster_too_many_bands", $"{ifd.Width}×{ifd.Height}×{ifd.SamplesPerPixel}");
 
         cancellationToken.ThrowIfCancellationRequested();
         var geoTags = ReadGeoTags(stream, ifd);
-
-        var bandByteLength = (long)ifd.Width * ifd.Height * ifd.BytesPerSample;
-        if (bandByteLength > int.MaxValue)
-            throw RefuseTooLarge($"{ifd.Width}×{ifd.Height}");
 
         var bands = new byte[ifd.SamplesPerPixel][];
         for (var b = 0; b < ifd.SamplesPerPixel; b++)
@@ -282,8 +303,9 @@ internal static class GeoTiff
         return new GeoRawRaster(ifd.Width, ifd.Height, ifd.Kind, bands, geoTags);
     }
 
-    private static ParsedIfd? TryParseIfd(FileStream stream, bool acceptEightBit, bool useDocumentTooLarge)
+    private static ParsedIfd? TryParseIfd(FileStream stream, bool acceptEightBit, bool useDocumentTooLarge, out string? unsupportedLayout)
     {
+        unsupportedLayout = null;
         var fileLength = stream.Length;
         if (fileLength < 8)
             return null;
@@ -300,7 +322,13 @@ internal static class GeoTiff
             return null;
 
         // Classic TIFF uses version 42; BigTIFF (43 / 0x2B) and anything else stay on ImageMagick.
-        if (ReadUInt16(header.Slice(2, 2), bigEndian) != 42)
+        var version = ReadUInt16(header.Slice(2, 2), bigEndian);
+        if (version == 43)
+        {
+            unsupportedLayout = "BigTIFF";
+            return null;
+        }
+        if (version != 42)
             return null;
 
         long ifdOffset = ReadUInt32(header.Slice(4, 4), bigEndian);
@@ -336,19 +364,35 @@ internal static class GeoTiff
 
         var compression = ReadOptionalUInt16(stream, fileLength, ifdBytes, entries, CompressionTag, CompressionNone, bigEndian);
         if (compression is not (CompressionNone or CompressionLzw or CompressionDeflate or CompressionLegacyDeflate or CompressionPackBits))
+        {
+            unsupportedLayout = UnsupportedCompressionName(compression);
             return null;
+        }
 
         var photometric = ReadOptionalUInt16(stream, fileLength, ifdBytes, entries, PhotometricTag, 1, bigEndian);
         if (photometric == PhotometricPalette)
+        {
+            unsupportedLayout = "palette";
             return null;
+        }
+        // MinIsWhite stays readable for previews (as before); only split/stack refuse it, since copying it as
+        // MinIsBlack would invert the meaning (TryReadRaw checks this marker on a parsed IFD).
+        if (photometric == PhotometricMinIsWhite)
+            unsupportedLayout = "MinIsWhite";
 
         var planarConfig = ReadOptionalUInt16(stream, fileLength, ifdBytes, entries, PlanarConfigurationTag, PlanarChunky, bigEndian);
         if (planarConfig is not (PlanarChunky or PlanarSeparate))
+        {
+            unsupportedLayout = $"planar {planarConfig}";
             return null;
+        }
 
         var predictor = ReadOptionalUInt16(stream, fileLength, ifdBytes, entries, PredictorTag, PredictorNone, bigEndian);
         if (predictor is not (PredictorNone or PredictorHorizontal or PredictorFloatingPoint))
+        {
+            unsupportedLayout = $"predictor {predictor}";
             return null;
+        }
 
         var samplesPerPixel = (int)ReadOptionalUInt16(stream, fileLength, ifdBytes, entries, SamplesPerPixelTag, 1, bigEndian);
         if (samplesPerPixel < 1)
@@ -364,7 +408,10 @@ internal static class GeoTiff
         for (var i = 1; i < Math.Min(bitsPerSampleArray.Length, samplesPerPixel); i++)
         {
             if (bitsPerSampleArray[i] != bitsPerSample)
+            {
+                unsupportedLayout = "mixed BitsPerSample";
                 return null;
+            }
         }
 
         ushort sampleFormat = SampleFormatUInt;
@@ -377,7 +424,10 @@ internal static class GeoTiff
             for (var i = 1; i < Math.Min(sampleFormatArray.Length, samplesPerPixel); i++)
             {
                 if (sampleFormatArray[i] != sampleFormat)
+                {
+                    unsupportedLayout = "mixed SampleFormat";
                     return null;
+                }
             }
         }
 
@@ -386,7 +436,10 @@ internal static class GeoTiff
             return null;
 
         if (TryMapSampleKind(sampleFormat, bitsPerSample, acceptEightBit) is not { } kind)
+        {
+            unsupportedLayout = $"{bitsPerSample}-bit";
             return null;
+        }
 
         if (predictor == PredictorFloatingPoint && sampleFormat != SampleFormatFloat)
             throw Refuse("GeoTIFF uses the floating-point predictor on non-floating-point samples");
@@ -1280,6 +1333,18 @@ internal static class GeoTiff
         else
             BinaryPrimitives.WriteUInt64LittleEndian(bytes, value);
     }
+
+    private static string UnsupportedCompressionName(ushort compression) => compression switch
+    {
+        6 or 7 => "JPEG",
+        34712 => "JPEG2000",
+        34887 => "LERC",
+        34925 => "LZMA",
+        50000 => "ZSTD",
+        50001 => "WebP",
+        50002 => "JPEG XL",
+        _ => $"compression {compression}",
+    };
 
     private static ConversionRefusedException Refuse(string reason) =>
         new("error.unsupported_source", reason);

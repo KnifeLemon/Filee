@@ -16,6 +16,38 @@ internal static class GeoTiffBands
     /// <summary>Largest accepted band count in one stacked GeoTIFF.</summary>
     internal const int MaxBands = 64;
 
+    /// <summary>Largest accepted band count when splitting one GeoTIFF (covers hyperspectral rasters).</summary>
+    internal const int MaxSplitBands = 512;
+
+    // Resolution tags (DPI) mean nothing for a georeferenced raster whose ground scale comes from GeoTIFF tags.
+    private const int DefaultDpi = 72;
+
+    private const ushort GtCitationGeoKey = 1026;
+    private const ushort GeogCitationGeoKey = 2049;
+    private const ushort PcsCitationGeoKey = 3073;
+
+    private enum GeoKeyValueKind { Short, Double, Ascii }
+
+    private readonly record struct GeoKeyValue(GeoKeyValueKind Kind, ushort[]? Shorts, double[]? Doubles, string? Ascii)
+    {
+        public static GeoKeyValue FromShorts(ushort[] values) => new(GeoKeyValueKind.Short, values, null, null);
+        public static GeoKeyValue FromDoubles(double[] values) => new(GeoKeyValueKind.Double, null, values, null);
+        public static GeoKeyValue FromAscii(string value) => new(GeoKeyValueKind.Ascii, null, null, value);
+
+        public bool Matches(GeoKeyValue other)
+        {
+            if (Kind != other.Kind)
+                return false;
+            return Kind switch
+            {
+                GeoKeyValueKind.Short => Shorts.AsSpan().SequenceEqual(other.Shorts),
+                GeoKeyValueKind.Double => DoublesMatchAll(Doubles!, other.Doubles!),
+                GeoKeyValueKind.Ascii => string.Equals(Ascii, other.Ascii, StringComparison.Ordinal),
+                _ => false,
+            };
+        }
+    }
+
     /// <summary>
     /// Splits one multi-band GeoTIFF into one single-band GeoTIFF per band (<c>_b1.tiff</c>, <c>_b2.tiff</c>, …),
     /// writing every band to a sibling temp file first and moving them into place only once all bands succeed.
@@ -31,7 +63,7 @@ internal static class GeoTiffBands
         if (step.From != "tiff")
             throw new ConversionRefusedException("error.raster_bands_not_geotiff");
 
-        var raster = GeoTiff.TryReadRaw(step.InputPath, cancellationToken);
+        var raster = GeoTiff.TryReadRaw(step.InputPath, cancellationToken, maxBands: MaxSplitBands);
         if (raster is null)
             throw new ConversionRefusedException("error.raster_bands_not_geotiff");
         if (raster.Bands.Length < 2)
@@ -53,7 +85,6 @@ internal static class GeoTiffBands
         if (planned.Count == 0)
             return [];
 
-        var dpi = step.Preset.Image.Dpi ?? 72;
         try
         {
             for (var k = 0; k < planned.Count; k++)
@@ -61,7 +92,7 @@ internal static class GeoTiffBands
                 cancellationToken.ThrowIfCancellationRequested();
                 var (band, _, temp) = planned[k];
                 TiffWriter.Write(temp, [raster.Bands[band]], raster.Width, raster.Height, raster.Kind,
-                    step.Preset.Image.TiffCompression, dpi, raster.GeoTags, cancellationToken);
+                    step.Preset.Image.TiffCompression, DefaultDpi, raster.GeoTags, cancellationToken);
                 progress?.Report(0.3 + 0.65 * (k + 1) / planned.Count);
             }
 
@@ -99,21 +130,36 @@ internal static class GeoTiffBands
 
         GeoRawRaster? first = null;
         string? firstNoData = null;
-        long pixelCount = 0;
+        long bytesAlreadyRead = 0;
         var stackedBands = new List<byte[]>();
 
         for (var i = 0; i < inputPaths.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var remainingBands = MaxBands - stackedBands.Count;
+            var remainingBytes = GeoTiff.MaxRawBytes - bytesAlreadyRead;
+            if (remainingBands <= 0)
+                throw new ConversionRefusedException("error.raster_too_many_bands", (stackedBands.Count + 1).ToString(CultureInfo.InvariantCulture));
+            if (remainingBytes <= 0)
+                throw new ConversionRefusedException("error.raster_too_many_bands", $"{first!.Width}×{first.Height}×{stackedBands.Count + 1}");
+
             var path = inputPaths[i];
-            var raster = GeoTiff.TryReadRaw(path, cancellationToken);
+            GeoRawRaster? raster;
+            try
+            {
+                raster = GeoTiff.TryReadRaw(path, cancellationToken, maxBytes: remainingBytes, maxBands: remainingBands);
+            }
+            catch (ConversionRefusedException ex) when (ex.ErrorKey == "error.raster_too_many_bands" && stackedBands.Count > 0)
+            {
+                throw WithCumulativeBandCount(ex, stackedBands.Count);
+            }
+
             if (raster is null)
                 throw new ConversionRefusedException("error.raster_bands_not_geotiff", Path.GetFileName(path));
 
             if (first is null)
             {
                 first = raster;
-                pixelCount = (long)first.Width * first.Height;
                 firstNoData = ReadNoDataText(first.GeoTags);
             }
             else
@@ -124,6 +170,8 @@ internal static class GeoTiffBands
                     throw new ConversionRefusedException("error.raster_type_mismatch", $"{first.Kind} vs {raster.Kind}");
                 if (!GridsMatch(first.GeoTags, raster.GeoTags))
                     throw new ConversionRefusedException("error.raster_grid_mismatch", Path.GetFileName(path));
+                if (!CrsMatch(first.GeoTags, raster.GeoTags))
+                    throw new ConversionRefusedException("error.raster_crs_mismatch", Path.GetFileName(path));
 
                 var otherNoData = ReadNoDataText(raster.GeoTags);
                 if (!NoDataMatches(firstNoData, otherNoData))
@@ -135,14 +183,8 @@ internal static class GeoTiffBands
                 }
             }
 
-            var totalBands = stackedBands.Count + raster.Bands.Length;
-            if (totalBands > MaxBands)
-                throw new ConversionRefusedException("error.raster_too_many_bands", totalBands.ToString(CultureInfo.InvariantCulture));
-            // Same memory budget as the float reader (MaxSamples 4-byte samples), so 64-bit bands count double.
-            if (totalBands > GeoTiff.MaxSamples / pixelCount
-                || (long)totalBands * TiffWriter.BytesPerSample(first.Kind) > GeoTiff.MaxSamples * 4 / pixelCount)
-                throw new ConversionRefusedException("error.raster_too_many_bands", $"{first.Width}×{first.Height}×{totalBands}");
-
+            foreach (var band in raster.Bands)
+                bytesAlreadyRead += band.LongLength;
             stackedBands.AddRange(raster.Bands);
             progress?.Report(0.6 * (i + 1) / inputPaths.Count);
         }
@@ -153,7 +195,7 @@ internal static class GeoTiffBands
         try
         {
             TiffWriter.Write(temp, stackedBands, first!.Width, first.Height, first.Kind,
-                options.TiffCompression, options.Dpi ?? 72, first.GeoTags, cancellationToken);
+                options.TiffCompression, DefaultDpi, first.GeoTags, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temp, outputPath, overwrite: true);
         }
@@ -163,6 +205,139 @@ internal static class GeoTiffBands
         }
 
         progress?.Report(1);
+    }
+
+    private static ConversionRefusedException WithCumulativeBandCount(ConversionRefusedException ex, int bandsSoFar)
+    {
+        if (ex.Detail is null)
+            return ex;
+        if (int.TryParse(ex.Detail, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fileBands))
+            return new ConversionRefusedException("error.raster_too_many_bands", (bandsSoFar + fileBands).ToString(CultureInfo.InvariantCulture));
+        var lastTimes = ex.Detail.LastIndexOf('×');
+        if (lastTimes >= 0 && int.TryParse(ex.Detail[(lastTimes + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var budgetBands))
+            return new ConversionRefusedException("error.raster_too_many_bands", $"{ex.Detail[..(lastTimes + 1)]}{bandsSoFar + budgetBands}");
+        return ex;
+    }
+
+    private static bool CrsMatch(IReadOnlyList<TiffTag> a, IReadOnlyList<TiffTag> b)
+    {
+        if (!TryParseGeoKeys(a, out var keysA) || !TryParseGeoKeys(b, out var keysB))
+            return false;
+        if (keysA.Count != keysB.Count)
+            return false;
+        foreach (var (keyId, valueA) in keysA)
+        {
+            if (!keysB.TryGetValue(keyId, out var valueB) || !valueA.Matches(valueB))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool TryParseGeoKeys(IReadOnlyList<TiffTag> tags, out Dictionary<ushort, GeoKeyValue> keys)
+    {
+        keys = [];
+        if (!TryFindTag(tags, GeoTiff.GeoKeyDirectoryTag, out var dirTag))
+            return true;
+        if ((dirTag.Value.Length & 1) != 0 || dirTag.Value.Length < 8)
+            return false;
+
+        var shortCount = dirTag.Value.Length / 2;
+        var shorts = new ushort[shortCount];
+        for (var i = 0; i < shortCount; i++)
+            shorts[i] = BinaryPrimitives.ReadUInt16LittleEndian(dirTag.Value.AsSpan(i * 2, 2));
+
+        // GeoTIFF 1.x header: KeyDirectoryVersion = 1, KeyRevision = 1, MinorRevision = x, NumberOfKeys.
+        if (shorts[0] != 1 || shorts[1] != 1)
+            return false;
+
+        var keyCount = shorts[3];
+        if (4L + (long)keyCount * 4 > shortCount)
+            return false;
+
+        var hasDoubleParams = TryFindTag(tags, GeoTiff.GeoDoubleParamsTag, out var doubleTag);
+        var hasAsciiParams = TryFindTag(tags, GeoTiff.GeoAsciiParamsTag, out var asciiTag);
+
+        keys = new Dictionary<ushort, GeoKeyValue>(keyCount);
+        for (var k = 0; k < keyCount; k++)
+        {
+            var entry = 4 + k * 4;
+            var keyId = shorts[entry];
+            var location = shorts[entry + 1];
+            var count = shorts[entry + 2];
+            var valueOffset = shorts[entry + 3];
+
+            GeoKeyValue resolved;
+            if (location == 0)
+            {
+                if (count > 1)
+                    return false;
+                resolved = GeoKeyValue.FromShorts([valueOffset]);
+            }
+            else if (location == GeoTiff.GeoKeyDirectoryTag)
+            {
+                if ((long)valueOffset + count > shortCount)
+                    return false;
+                var values = new ushort[count];
+                Array.Copy(shorts, valueOffset, values, 0, count);
+                resolved = GeoKeyValue.FromShorts(values);
+            }
+            else if (location == GeoTiff.GeoDoubleParamsTag)
+            {
+                if (count == 0)
+                {
+                    resolved = GeoKeyValue.FromDoubles([]);
+                }
+                else
+                {
+                    if (!hasDoubleParams || (doubleTag.Value.Length & 7) != 0 || (long)valueOffset + count > doubleTag.Value.Length / 8)
+                        return false;
+                    var values = new double[count];
+                    for (var j = 0; j < count; j++)
+                        values[j] = BinaryPrimitives.ReadDoubleLittleEndian(doubleTag.Value.AsSpan((valueOffset + j) * 8, 8));
+                    resolved = GeoKeyValue.FromDoubles(values);
+                }
+            }
+            else if (location == GeoTiff.GeoAsciiParamsTag)
+            {
+                if (count == 0)
+                {
+                    resolved = GeoKeyValue.FromAscii("");
+                }
+                else
+                {
+                    if (!hasAsciiParams || (long)valueOffset + count > asciiTag.Value.Length)
+                        return false;
+                    var text = Encoding.ASCII.GetString(asciiTag.Value, valueOffset, count).TrimEnd('\0');
+                    if (text.EndsWith('|'))
+                        text = text[..^1];
+                    resolved = GeoKeyValue.FromAscii(text);
+                }
+            }
+            else
+            {
+                return false;
+            }
+
+            // Free-text citation keys differ across tools for the same CRS and do not affect georeferencing.
+            if (keyId is GtCitationGeoKey or GeogCitationGeoKey or PcsCitationGeoKey)
+                continue;
+            if (!keys.TryAdd(keyId, resolved))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool DoublesMatchAll(double[] a, double[] b)
+    {
+        if (a.Length != b.Length)
+            return false;
+        for (var i = 0; i < a.Length; i++)
+        {
+            if (!DoublesMatch(a[i], b[i]))
+                return false;
+        }
+        return true;
     }
 
     private static bool GridsMatch(IReadOnlyList<TiffTag> a, IReadOnlyList<TiffTag> b)

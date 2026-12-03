@@ -578,7 +578,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public SliceLabelFields Labels { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowMultiPageTiff), nameof(ShowWebp), nameof(ShowIco),
+    [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowRasterBandsTiff), nameof(ShowMultiPageTiff), nameof(ShowWebp), nameof(ShowIco),
         nameof(ShowFitsTiff), nameof(ShowFitsDebayer), nameof(ShowRasterColours),
         nameof(ShowZipResult), nameof(ShowPdf), nameof(ShowPdfBuild), nameof(ShowSourceBookmarks), nameof(ShowMergePaper), nameof(ShowMergePaperSettings),
         nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCombine),
@@ -1224,8 +1224,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool TargetIsLossyMedia => TargetIsVideo
         || (TargetIsAudio && !LosslessAudioTargets.Contains(TargetId) && MediaCodecs.Effective(TargetId, _audioCodecValue) != AudioCodec.Alac);
 
-    /// <summary>GeoTIFF band split / stack presets are preset-driven; image quality, resize and PDF controls don't apply.</summary>
-    private bool IsRasterBands => _edit.Image.RasterBands != Core.Presets.RasterBands.Off;
+    /// <summary>GeoTIFF band split / stack presets are preset-driven while targeting TIFF; retargeting drops the band mode on save.</summary>
+    private bool IsRasterBands => !IsTool && _edit.Image.RasterBands != Core.Presets.RasterBands.Off && TargetId == "tiff";
 
     /// <summary>A tool (Crop) keeps the source as it is: none of the image options apply.</summary>
     public bool ShowImage => !IsTool && !IsRasterBands && TargetIsImage && !IsLivePhoto;
@@ -1242,6 +1242,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowTurnForPdf => TargetId == "pdf";
     public bool ShowQuality => !IsTool && !IsRasterBands && (TargetId == BuiltInData.SameAsSource || LossyTargets.Contains(TargetId));
     public bool ShowTiff => TargetId is "tiff" or BuiltInData.SameAsSource;
+    /// <summary>TIFF compression for GeoTIFF band split / stack presets, where the rest of the image card is hidden.</summary>
+    public bool ShowRasterBandsTiff => IsRasterBands && ShowTiff;
     public bool ShowWebp => TargetId is "webp" or BuiltInData.SameAsSource;
     public bool ShowMultiPageTiff => TargetId is "tiff";
     /// <summary>FITS (astronomy) → TIFF: linear or stretched, at the file's own depth.</summary>
@@ -1288,7 +1290,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// Only for the targets the window can estimate (AskedCompression.LossyImageTargets) or the source's own format:
     /// a HEIC target keeps its quality slider, but would never open the window.
     /// </summary>
-    public bool ShowAskCompressionImage => ShowImage && ShowQuality && !_original.JoinsImages && !_original.StacksBands && !IsRasterBands
+    public bool ShowAskCompressionImage => ShowImage && ShowQuality && !_original.JoinsImages && !IsRasterBands
         && (TargetId == BuiltInData.SameAsSource || AskedCompression.LossyImageTargets.Contains(TargetId));
     public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia;
     public bool ShowAskCompressionPdf => ShowPdfCompression && !Merge;
@@ -1498,6 +1500,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.FitsTiff = FitsTiffMode.Value;
         image.FitsDebayer = FitsDebayer;
         image.RasterColours = ShowRasterColours ? RasterColours.Value : Core.Presets.RasterColours.Off;
+        image.RasterBands = IsRasterBands ? _edit.Image.RasterBands : Core.Presets.RasterBands.Off;
         image.IcoSizes = IcoSizes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(s => int.TryParse(s, out var v) ? v : 0)
             .Where(v => v is > 0 and <= 256)

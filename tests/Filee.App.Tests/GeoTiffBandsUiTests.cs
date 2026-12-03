@@ -9,6 +9,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.App.ViewModels.Pages;
@@ -84,7 +85,7 @@ public class GeoTiffBandsUiTests
     }
 
     [AvaloniaFact]
-    public void Editor_hides_image_and_quality_controls_for_band_presets_and_preserves_mode()
+    public void Editor_hides_image_card_keeps_tiff_compression_visible_and_preserves_mode()
     {
         TestServices.EnsureInitialized("en");
         var loc = AppHost.Get<ILocalizer>();
@@ -97,16 +98,61 @@ public class GeoTiffBandsUiTests
             var vm = new PresetEditorViewModel(preset, loc, noneOff);
 
             Assert.False(vm.ShowImage);
+            Assert.True(vm.ShowTiff);
+            Assert.True(vm.ShowRasterBandsTiff);
             Assert.False(vm.ShowQuality);
             Assert.False(vm.ShowAskCompressionImage);
             Assert.False(vm.ShowRasterColours);
             Assert.False(vm.ShowPdf);
+
+            var window = new PresetEditorWindow { DataContext = vm, Height = 900 };
+            window.Show();
+            RenderTests.Pump();
+            try
+            {
+                var card = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "RasterBandsTiffCard");
+                var box = window.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "RasterBandsTiffCompressionBox");
+                Assert.True(card.IsVisible);
+                Assert.True(box.IsEffectivelyVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            vm.TiffCompression = vm.TiffCompressions.Single(c => c.Value == TiffCompression.Zip);
             Assert.True(vm.Apply());
             Assert.Equal(expectedMode, preset.Image.RasterBands);
+            Assert.Equal(TiffCompression.Zip, preset.Image.TiffCompression);
         }
 
         var stack = BuiltInData.CreatePresets().Single(p => p.Id == "geo-stack-bands");
         Assert.Contains(loc["gallery.option.merge"], GallerySummaries.Describe(stack, [stack], loc).Options);
+    }
+
+    [AvaloniaFact]
+    public void Editor_retargeting_band_preset_away_from_tiff_shows_image_card_and_drops_raster_bands_on_save()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var noneOff = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var id in new[] { "geo-split-bands", "geo-stack-bands" })
+        {
+            var preset = BuiltInData.CreatePresets().Single(p => p.Id == id).Clone();
+            var vm = new PresetEditorViewModel(preset, loc, noneOff);
+            Assert.False(vm.ShowImage);
+            Assert.True(vm.ShowRasterBandsTiff);
+
+            vm.Target = vm.Targets.Single(t => t.Value == "png");
+            Assert.True(vm.ShowImage);
+            Assert.False(vm.ShowRasterBandsTiff);
+            Assert.True(vm.ShowRasterColours);
+
+            Assert.True(vm.Apply());
+            Assert.Equal("png", preset.TargetFormat);
+            Assert.Equal(RasterBands.Off, preset.Image.RasterBands);
+        }
     }
 
     [AvaloniaFact]
