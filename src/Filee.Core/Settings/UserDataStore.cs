@@ -1278,6 +1278,9 @@ internal static class SettingsMigrations
         // v111: macro-enabled PowerPoint slide shows (.ppsm, #1950) learn the presentations donut; custom claims stay put.
         if (from < 111)
             changed |= LearnExtensions(profiles, out _, ["ppsm"]);
+        // v112: jamovi data files (.omv, #1818) learn the spreadsheets donut; custom claims stay put.
+        if (from < 112)
+            changed |= LearnExtensions(profiles, out _, ["omv"]);
         return changed;
     }
 

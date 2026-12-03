@@ -120,6 +120,7 @@
   "error.p7m_too_large": "O ficheiro assinado é demasiado grande para abrir",
   "error.wbk_not_word": "Este ficheiro .wbk não contém um documento do Word.",
   "error.document_too_large": "Este documento descomprime-se em demasiados dados ou está aninhado demasiado fundo para ser aberto em segurança",
+  "error.omv_newer_version": "Este ficheiro jamovi usa um formato de arquivo mais recente do que o Filee consegue ler",
   "error.merge_paper_geometry": "A página tem um tamanho, uma rotação ou unidades inválidos e não pode ser ajustada ao papel selecionado",
   "error.merge_paper_limit": "A página excede o limite de processamento para alterar o tamanho do papel",
   "format_request.request": "Pedir este formato",

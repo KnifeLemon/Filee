@@ -935,7 +935,7 @@ public static class BuiltInData
     public static readonly IReadOnlyList<string> PdfDonutBefore18 =
         ["to-png", "to-jpg", "pdf-long-image", "to-docx", "to-txt", "to-md", "to-epub", "to-hwpx", "to-hwp", "to-tiff", "pdf-split", "merge-pdf"];
 
-    /// <summary>Excel, OpenDocument and CSV sheets (split from "office" in settings schema 5).</summary>
+    /// <summary>Excel, OpenDocument, CSV and jamovi OMV sheets (split from "office" in settings schema 5; OMV in schema 112).</summary>
     public static ToolbarProfile SpreadsheetProfile() => new()
     {
         Id = "spreadsheets",

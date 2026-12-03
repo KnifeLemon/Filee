@@ -120,6 +120,7 @@
   "error.p7m_too_large": "The signed file is too large to open",
   "error.wbk_not_word": "This .wbk file doesn't hold a Word document.",
   "error.document_too_large": "This document unpacks to too much data or is nested too deeply to open safely",
+  "error.omv_newer_version": "This jamovi file uses a newer archive format than Filee can read",
   "format_request.request": "Request this format",
   "format_request.notice_title": "Filee can't convert {0} files yet",
   "format_request.notice_text": "Tell us which format you need.\nRequests decide what Filee supports next.\nEncrypted or copy-protected (DRM) files can't be converted, whatever the format.",
