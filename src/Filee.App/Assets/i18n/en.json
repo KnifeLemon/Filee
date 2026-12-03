@@ -1911,6 +1911,7 @@
   "engines.package.upscayl-bin.name": "Upscayl (AI image upscaler)",
   "engines.package.upscayl-bin.description": "AI image upscaling and super-resolution up to 4× with local NCNN models.\nModels download the first time they are used.",
   "error.upscale_needs_engine": "Install Upscayl in Settings → Engines to use AI upscaling.",
+  "error.grayscale_needs_ghostscript": "Install Ghostscript in Settings → Engines to turn PDFs grayscale.",
   "error.upscale_needs_vulkan": "Upscaling requires a Vulkan-compatible graphics card (GPU).",
   "error.upscale_too_many_frames": "Too many frames to upscale",
   "upscale.model_ready": "Ready",

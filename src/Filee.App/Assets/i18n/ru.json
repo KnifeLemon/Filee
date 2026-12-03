@@ -1911,6 +1911,7 @@
   "engines.package.upscayl-bin.name": "Upscayl (ИИ-апскейлер изображений)",
   "engines.package.upscayl-bin.description": "Апскейлинг и суперразрешение изображений до 4× с помощью локальных моделей NCNN.\nМодели скачиваются при первом использовании.",
   "error.upscale_needs_engine": "Установите Upscayl в меню Настройки → Движки для использования ИИ-апскейлинга.",
+  "error.grayscale_needs_ghostscript": "Чтобы делать PDF в оттенках серого, установите Ghostscript в разделе Настройки → Движки.",
   "error.upscale_needs_vulkan": "Для масштабирования требуется видеокарта (GPU) с поддержкой Vulkan.",
   "error.upscale_too_many_frames": "Слишком много кадров для масштабирования",
   "upscale.model_ready": "Готово",
