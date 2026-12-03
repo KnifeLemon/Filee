@@ -157,6 +157,9 @@ public sealed class LocalizationService : ILocalizer
         // "th" and "th-TH", but not Tharu "thl".
         if (ui.Equals("th", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("th-", StringComparison.OrdinalIgnoreCase))
             return "th";
+        // "uk" and "uk-UA", but not codes that only start with "uk".
+        if (ui.Equals("uk", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("uk-", StringComparison.OrdinalIgnoreCase))
+            return "uk";
         return "en";
     }
 

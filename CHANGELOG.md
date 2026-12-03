@@ -146,6 +146,8 @@ ko: Cut a clip에서 표시한 프레임을 목록으로 보고 메모를 달아
 en: Cut a clip lists a video's marked frames with a note each, and exports them as one PDF or a folder of PNGs
 ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
 en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
+ko: 새 언어: 우크라이나어
+en: New language: Ukrainian
 -->
 
 - **Video → translated subtitles in one step** (#1743). The **Generate subtitles (Whisper)** option has a new
@@ -624,6 +626,8 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   has **Show the ring for**, four buttons: **5 seconds** (as before, and still the default), **10 seconds**,
   **15 seconds** and **Always**. With *Always* the ring stays until the conversion ends and the card doesn't open for
   that job. A failed conversion, Esc, a click elsewhere or a new drag still hand the job to the progress card.
+
+- **New language:** Українська (Ukrainian, by @prodbysanya, #1771), in the app and in Setup.
 
 ## 2.5.0
 
