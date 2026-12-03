@@ -94,7 +94,7 @@ internal static class PdfPrintableAnnotations
             if (!document.Info.Elements.ContainsKey("/Creator"))
                 document.Info.Elements["/Creator"] = new PdfString("");
             cancellationToken.ThrowIfCancellationRequested();
-            document.Save(target);
+            PdfSharpConverter.SaveDated(document, target);
             return new(target, hasFormFields, withoutAppearance);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
