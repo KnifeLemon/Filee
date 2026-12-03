@@ -1223,7 +1223,7 @@ internal sealed partial class PdfDocumentReader
     }
 
     /// <summary>Chinese and Japanese text has no spaces between words (Korean does).</summary>
-    private static bool IsCjk(char ch) => ch is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '豈' and <= '﫿' or >= '＀' and <= '｠' or >= '　' and <= '〿';
+    internal static bool IsCjk(char ch) => ch is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '豈' and <= '﫿' or >= '＀' and <= '｠' or >= '　' and <= '〿';
 
     // ───────────────────────── Helpers ─────────────────────────
 

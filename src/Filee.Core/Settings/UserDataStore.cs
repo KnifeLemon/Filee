@@ -1284,6 +1284,9 @@ internal static class SettingsMigrations
         // v113: Windows Installer packages (.msi, #1960) learn the archives donut; custom claims stay put.
         if (from < 113)
             changed |= LearnExtensions(profiles, out _, ["msi"]);
+        // v114: Blu-ray picture subtitles (.sup, #1872) learn the subtitles donut; custom claims stay put.
+        if (from < 114)
+            changed |= LearnExtensions(profiles, out _, ["sup"]);
         return changed;
     }
 
