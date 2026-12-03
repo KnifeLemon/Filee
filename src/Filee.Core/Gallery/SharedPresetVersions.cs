@@ -36,6 +36,8 @@ internal static class SharedPresetVersions
         ["presets[].image.frameCaption"] = "2.6.0",
         ["presets[].image.frameVideo"] = "2.6.0",
         ["presets[].media.turnUpright"] = "2.6.0",
+        ["presets[].media.translateCaptions"] = "2.6.0",
+        ["presets[].media.keepOriginalCaptions"] = "2.6.0",
         ["presets[].output.browserSaveFolder"] = "2.6.0",
         ["presets[].media.clip.music.loop"] = "2.6.0",
         ["presets[].media.dvd"] = "2.6.0",
@@ -70,6 +72,8 @@ internal static class SharedPresetVersions
         ["wbk"] = "2.6.0",
         ["3ds"] = "2.6.0",
         ["ppsm"] = "2.6.0",
+        ["omv"] = "2.6.0",
+        ["msi"] = "2.6.0",
         ["sup"] = "2.6.0",
     };
 

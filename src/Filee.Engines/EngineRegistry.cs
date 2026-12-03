@@ -54,7 +54,7 @@ public static class EngineRegistry
         new Office.Slides.SlidesMarkdownConverter(),
         new HwpxConverter(loggers?.CreateLogger<HwpxConverter>()),
         new Translation.TranslatorConverter(loggers?.CreateLogger<Translation.TranslatorConverter>()),
-        new ArchiveConverter(),
+        new ArchiveConverter(loggers?.CreateLogger<ArchiveConverter>()),
         new VectorConverter(),
         new Palettes.PaletteConverter(),
         new IcnsConverter(),

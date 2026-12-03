@@ -1993,4 +1993,23 @@ public partial class UserDataStoreTests
         Assert.NotNull(target.FindPreset("shared"));
         Assert.Single(target.Profiles, p => p.IsFallback);
     }
+
+    [Fact]
+    public void Version_111_libraries_learn_omv_on_the_spreadsheets_donut_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var spreadsheets = profiles.Single(p => p.Id == "spreadsheets");
+        spreadsheets.Extensions.Remove("omv");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.Contains("omv", spreadsheets.Extensions);
+        Assert.False(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(112, presets, profiles));
+
+        spreadsheets.Extensions.Remove("omv");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-jamovi", Extensions = ["OMV"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.DoesNotContain("omv", spreadsheets.Extensions);
+    }
 }

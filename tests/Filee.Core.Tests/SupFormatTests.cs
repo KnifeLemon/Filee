@@ -30,21 +30,21 @@ public class SupFormatTests
     }
 
     [Fact]
-    public void Version_111_libraries_learn_sup_without_taking_custom_claims()
+    public void Version_113_libraries_learn_sup_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         var subtitles = profiles.Single(p => p.Id == "subtitles");
         subtitles.Extensions.Remove("sup");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(113, presets, profiles));
         Assert.Contains("sup", subtitles.Extensions);
-        Assert.False(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
-        Assert.False(SettingsMigrations.ApplyToLibrary(112, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(113, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(114, presets, profiles));
 
         subtitles.Extensions.Remove("sup");
         profiles.Insert(0, new ToolbarProfile { Id = "my-subs", Extensions = ["SUP"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(113, presets, profiles));
         Assert.DoesNotContain("sup", subtitles.Extensions); // the user's own donut has it
         Assert.Equal("my-subs", ProfileSelector.Select(profiles, ["movie.sup"])?.Id);
     }
