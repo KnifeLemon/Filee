@@ -161,6 +161,12 @@
           <StackPanel>
             <TextBlock Classes="label" Text="{DynamicResource presets.resize}" />
             <ComboBox ItemsSource="{Binding ResizeModes}" SelectedItem="{Binding Resize}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.resize}" />
+            <!-- #1601: the resampling filter; Automatic lets ImageMagick choose, as before. -->
+            <StackPanel IsVisible="{Binding ShowResizeFilter}">
+              <TextBlock Classes="label" Margin="0,8,0,0" Text="{DynamicResource presets.resize_filter}" />
+              <ComboBox ItemsSource="{Binding ResizeFilters}" SelectedItem="{Binding ResizeFilter}" HorizontalAlignment="Stretch"
+                        ToolTip.Tip="{DynamicResource presets.resize_filter_hint}" AutomationProperties.Name="{DynamicResource presets.resize_filter}" />
+            </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="2" IsVisible="{Binding ShowPercent}">
             <TextBlock Classes="label" Text="{DynamicResource presets.percent}" />

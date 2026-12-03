@@ -123,24 +123,23 @@ internal static class GraphicsBuilders
     /// A minimal "linear" DNG (demosaiced RGB, 16 bit, uncompressed) as written by raw converters: enough for LibRaw.
     /// The left half is red, the right half blue.
     /// </summary>
-    public static byte[] LinearDng(int width, int height, ushort orientation)
-    {
-        var pixels = new byte[width * height * 6];
-        for (var y = 0; y < height; y++)
-        {
-            for (var x = 0; x < width; x++)
-            {
-                var (r, g, b) = x < width / 2 ? (50000, 3000, 3000) : (3000, 3000, 50000);
-                var i = (y * width + x) * 6;
-                BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i), (ushort)r);
-                BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i + 2), (ushort)g);
-                BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i + 4), (ushort)b);
-            }
-        }
+    public static byte[] LinearDng(int width, int height, ushort orientation) => Dng(width, height, orientation, camera: null);
 
+    /// <summary>
+    /// <see cref="LinearDng"/> as a camera writes it: with an EXIF directory (exposure 10/13 s, f/6.3, ISO 100, 85 mm,
+    /// lens, date, a maker note and a wrong picture size), GPS (45° 30' N, 73° 34' W), artist and copyright, XMP
+    /// (rating 3), and a JPEG <paramref name="thumbnail"/> in IFD1 and again in a sub-directory of IFD1 (as Samsung's
+    /// SRW has it). <paramref name="description"/> fills the image description (a long one makes the EXIF large).
+    /// </summary>
+    public static byte[] CameraDng(int width, int height, ushort orientation, byte[] thumbnail, string? description = null) =>
+        Dng(width, height, orientation, (thumbnail, description));
+
+    private static byte[] Dng(int width, int height, ushort orientation, (byte[] Thumbnail, string? Description)? camera)
+    {
+        var pixels = RedBluePixels(width, height);
         // XYZ → camera: the camera is linear sRGB, so this is the XYZ → linear sRGB matrix.
         int[] colorMatrix = [32406, -15372, -4986, -9689, 18758, 415, 557, -2040, 10570];
-        var entries = new List<(ushort Tag, ushort Type, uint Count, byte[] Value)>
+        var ifd0 = new List<(ushort Tag, ushort Type, uint Count, byte[] Value)>
         {
             (254, 4, 1, U32(0)),
             (256, 4, 1, U32((uint)width)),
@@ -150,7 +149,7 @@ internal static class GraphicsBuilders
             (262, 3, 1, U16(34892)), // LinearRaw
             (271, 2, 6, "Filee\0"u8.ToArray()),
             (272, 2, 5, "Test\0"u8.ToArray()),
-            (273, 4, 1, U32(0)), // strip offset, patched below
+            (273, 4, 1, U32(0)), // strip offset, set below
             (274, 3, 1, U16(orientation)),
             (277, 3, 1, U16(3)),
             (278, 4, 1, U32((uint)height)),
@@ -164,47 +163,163 @@ internal static class GraphicsBuilders
             (50728, 5, 3, [.. U32(1), .. U32(1), .. U32(1), .. U32(1), .. U32(1), .. U32(1)]),
             (50778, 3, 1, U16(21)), // D65
         };
+        if (camera is not { } extras)
+        {
+            using var linear = new MemoryStream();
+            linear.Write("II*\0"u8);
+            linear.Write(U32(8));
+            Set(ifd0, 273, 8 + Size(ifd0));
+            Write(linear, ifd0, 8, next: 0);
+            linear.Write(pixels);
+            return linear.ToArray();
+        }
+
+        var (thumbnail, description) = extras;
+        var xmp = Encoding.UTF8.GetBytes("""
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="3"/></rdf:RDF></x:xmpmeta>
+            """);
+        if (description is not null)
+        {
+            var text = Encoding.ASCII.GetBytes(description + "\0");
+            ifd0.Add((270, 2, (uint)text.Length, text));
+        }
+        ifd0.AddRange(
+        [
+            (282, 5, 1, [.. U32(300), .. U32(1)]), // XResolution: 300 dpi, which the decoded picture doesn't keep
+            (283, 5, 1, [.. U32(300), .. U32(1)]), // YResolution
+            (296, 3, 1, U16(2)), // ResolutionUnit: inches
+            (315, 2, 9, "Kim Test\0"u8.ToArray()),
+            (700, 1, (uint)xmp.Length, xmp),
+            (33432, 2, 4, "CC0\0"u8.ToArray()),
+            // Gamma 2.2, which the decoded sRGB picture isn't: in IFD0, where a Panasonic RW2 keeps it (ExifTool copies
+            // it into the EXIF directory), and in the EXIF directory below.
+            (42240, 5, 1, [.. U32(22), .. U32(10)]),
+            (34665, 4, 1, U32(0)), // EXIF directory, set below
+            (34853, 4, 1, U32(0)), // GPS directory, set below
+        ]);
+        // A TIFF directory's entries are in tag order.
+        ifd0.Sort((a, b) => a.Tag.CompareTo(b.Tag));
+        var makerNote = "Filee test maker note\0"u8.ToArray();
+        var exif = new List<(ushort Tag, ushort Type, uint Count, byte[] Value)>
+        {
+            (33434, 5, 1, [.. U32(10), .. U32(13)]), // ExposureTime: 1/1.3 s, which ExifTool prints as 0.8
+            (33437, 5, 1, [.. U32(63), .. U32(10)]), // FNumber
+            (34855, 3, 1, U16(100)), // ISO
+            (36864, 7, 4, "0232"u8.ToArray()), // ExifVersion
+            (36867, 2, 20, "2024:05:06 07:08:09\0"u8.ToArray()), // DateTimeOriginal
+            (37386, 5, 1, [.. U32(85), .. U32(1)]), // FocalLength
+            (37500, 7, (uint)makerNote.Length, makerNote), // MakerNote
+            (40962, 4, 1, U32(9999)), // PixelXDimension, not the picture's
+            (40963, 4, 1, U32(9999)), // PixelYDimension
+            (42036, 2, 16, "Filee 85mm F1.8\0"u8.ToArray()), // LensModel
+            (42240, 5, 1, [.. U32(22), .. U32(10)]), // Gamma, here too (where cameras usually keep it)
+        };
+        var gps = new List<(ushort Tag, ushort Type, uint Count, byte[] Value)>
+        {
+            (0, 1, 4, [2, 3, 0, 0]),
+            (1, 2, 2, "N\0"u8.ToArray()),
+            (2, 5, 3, [.. U32(45), .. U32(1), .. U32(30), .. U32(1), .. U32(0), .. U32(1)]),
+            (3, 2, 2, "W\0"u8.ToArray()),
+            (4, 5, 3, [.. U32(73), .. U32(1), .. U32(34), .. U32(1), .. U32(0), .. U32(1)]),
+        };
+        var ifd1 = new List<(ushort Tag, ushort Type, uint Count, byte[] Value)>
+        {
+            (254, 4, 1, U32(1)),
+            (259, 3, 1, U16(6)),
+            (513, 4, 1, U32(0)), // thumbnail offset, set below
+            (514, 4, 1, U32((uint)thumbnail.Length)),
+        };
+        var sub = new List<(ushort Tag, ushort Type, uint Count, byte[] Value)>(ifd1);
+        ifd1.Add((330, 4, 1, U32(0))); // sub-directory, set below
+
+        // Layout: header, IFD0, the EXIF directory, GPS, IFD1, the sub-directory, the thumbnail, the pixels.
+        var at0 = 8u;
+        var atExif = at0 + Size(ifd0);
+        var atGps = atExif + Size(exif);
+        var at1 = atGps + Size(gps);
+        var atSub = at1 + Size(ifd1);
+        var atThumbnail = atSub + Size(sub);
+        var atPixels = atThumbnail + (uint)((thumbnail.Length + 1) & ~1);
+        Set(ifd0, 273, atPixels);
+        Set(ifd0, 34665, atExif);
+        Set(ifd0, 34853, atGps);
+        Set(ifd1, 330, atSub);
+        Set(ifd1, 513, atThumbnail);
+        Set(sub, 513, atThumbnail);
 
         using var stream = new MemoryStream();
-        var ifdSize = 2 + entries.Count * 12 + 4;
-        var extra = 8 + ifdSize;
-        var extraData = new MemoryStream();
-        var ifd = new byte[ifdSize];
-        BinaryPrimitives.WriteUInt16LittleEndian(ifd, (ushort)entries.Count);
-        var stripOffsetField = 0;
-        for (var e = 0; e < entries.Count; e++)
-        {
-            var (tag, type, count, value) = entries[e];
-            var at = 2 + e * 12;
-            BinaryPrimitives.WriteUInt16LittleEndian(ifd.AsSpan(at), tag);
-            BinaryPrimitives.WriteUInt16LittleEndian(ifd.AsSpan(at + 2), type);
-            BinaryPrimitives.WriteUInt32LittleEndian(ifd.AsSpan(at + 4), count);
-            if (value.Length <= 4)
-            {
-                value.CopyTo(ifd, at + 8);
-            }
-            else
-            {
-                BinaryPrimitives.WriteUInt32LittleEndian(ifd.AsSpan(at + 8), (uint)(extra + extraData.Length));
-                extraData.Write(value);
-                if (extraData.Length % 2 == 1)
-                    extraData.WriteByte(0);
-            }
-            if (tag == 273)
-                stripOffsetField = at + 8;
-        }
-        BinaryPrimitives.WriteUInt32LittleEndian(ifd.AsSpan(stripOffsetField), (uint)(extra + extraData.Length));
-
         stream.Write("II*\0"u8);
-        stream.Write(U32(8));
-        stream.Write(ifd);
-        extraData.Position = 0;
-        extraData.CopyTo(stream);
+        stream.Write(U32(at0));
+        Write(stream, ifd0, at0, next: at1);
+        Write(stream, exif, atExif, next: 0);
+        Write(stream, gps, atGps, next: 0);
+        Write(stream, ifd1, at1, next: 0);
+        Write(stream, sub, atSub, next: 0);
+        stream.Write(thumbnail);
+        if (thumbnail.Length % 2 == 1)
+            stream.WriteByte(0);
         stream.Write(pixels);
         return stream.ToArray();
 
+        static uint Size(List<(ushort Tag, ushort Type, uint Count, byte[] Value)> entries) =>
+            (uint)(2 + entries.Count * 12 + 4 + entries.Where(e => e.Value.Length > 4).Sum(e => (e.Value.Length + 1) & ~1));
+
+        static void Set(List<(ushort Tag, ushort Type, uint Count, byte[] Value)> entries, ushort tag, uint value)
+        {
+            var i = entries.FindIndex(e => e.Tag == tag);
+            entries[i] = entries[i] with { Value = U32(value) };
+        }
+
+        static void Write(Stream stream, List<(ushort Tag, ushort Type, uint Count, byte[] Value)> entries, uint at, uint next)
+        {
+            var extraAt = at + 2 + (uint)entries.Count * 12 + 4;
+            var extra = new MemoryStream();
+            stream.Write(U16((ushort)entries.Count));
+            foreach (var (tag, type, count, value) in entries)
+            {
+                stream.Write(U16(tag));
+                stream.Write(U16(type));
+                stream.Write(U32(count));
+                if (value.Length <= 4)
+                {
+                    var field = new byte[4];
+                    value.CopyTo(field, 0);
+                    stream.Write(field);
+                }
+                else
+                {
+                    stream.Write(U32(extraAt + (uint)extra.Length));
+                    extra.Write(value);
+                    if (extra.Length % 2 == 1)
+                        extra.WriteByte(0);
+                }
+            }
+            stream.Write(U32(next));
+            extra.Position = 0;
+            extra.CopyTo(stream);
+        }
+
         static byte[] U16(ushort v) => BitConverter.GetBytes(v);
         static byte[] U32(uint v) => BitConverter.GetBytes(v);
+    }
+
+    /// <summary>16-bit RGB pixels, the left half red and the right half blue.</summary>
+    private static byte[] RedBluePixels(int width, int height)
+    {
+        var pixels = new byte[width * height * 6];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var (r, g, b) = x < width / 2 ? (50000, 3000, 3000) : (3000, 3000, 50000);
+                var i = (y * width + x) * 6;
+                BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i), (ushort)r);
+                BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i + 2), (ushort)g);
+                BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i + 4), (ushort)b);
+            }
+        }
+        return pixels;
     }
 
     // ───────────────────────── ICNS ─────────────────────────
