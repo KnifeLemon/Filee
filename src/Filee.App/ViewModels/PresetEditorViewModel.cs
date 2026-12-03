@@ -298,6 +298,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _videoCodecValue = _edit.Media.VideoCodec;
         _audioCodecValue = _edit.Media.AudioCodec;
         _hardwareEncoding = _edit.Media.HardwareEncoding;
+        _videoBitrateMbps = _edit.Media.VideoBitrateKbps / 1000m;
+        _constantBitrate = _edit.Media.ConstantBitrate;
         _turnUpright = _edit.Media.TurnUpright;
         _caption = _edit.Media.Caption;
         _translateCaptions = _edit.Media.TranslateCaptions;
@@ -586,7 +588,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
         nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowMergedCells),
         nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
-        nameof(ShowVideoSplit), nameof(ShowVideoParts),
+        nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
@@ -712,6 +714,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             _videoCodecValue = value.Value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ShowHardwareEncoding));
+            OnPropertyChanged(nameof(CanConstantBitrate));
         }
     }
 
@@ -1068,7 +1071,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _removeAudio;
 
     /// <summary>One video or several parts (MediaOptions.SplitEverySeconds, SplitParts).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowVideoParts))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowVideoParts), nameof(VideoBitrateBlockedBySplit))]
     private Choice<bool> _videoOutput;
 
     partial void OnVideoOutputChanged(Choice<bool>? oldValue, Choice<bool> newValue) =>
@@ -1084,6 +1087,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Encode H.264 / HEVC / AV1 on the graphics chip when one works (MediaOptions.HardwareEncoding).</summary>
     [ObservableProperty] private bool _hardwareEncoding;
+    /// <summary>The video's bitrate in Mbit/s, 0 = off (MediaOptions.VideoBitrateKbps, #1616).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasVideoBitrate), nameof(CanConstantBitrate))] private decimal _videoBitrateMbps;
+    /// <summary>Constant instead of average bitrate (MediaOptions.ConstantBitrate).</summary>
+    [ObservableProperty] private bool _constantBitrate;
     /// <summary>Encode videos saved with a rotation note so they stand upright everywhere (MediaOptions.TurnUpright).</summary>
     [ObservableProperty] private bool _turnUpright;
     /// <summary>Burn subtitles from speech recognized by Whisper AI (MediaOptions.Caption).</summary>
@@ -1357,6 +1364,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         // Not where nothing fits it: a join or slideshow, or VOB and DV, which have a fixed bitrate.
         && !_original.Media.JoinIntoOne && !_isSlideshow && TargetId is not ("vob" or "dv");
     public bool ShowAudioBitrate => TargetIsLossyMedia;
+    /// <summary>A set video bitrate (#1616): where a size limit can be set too (not VOB or DV, whose rates are fixed).</summary>
+    public bool ShowVideoBitrate => ShowVideoMaxSize;
+    public bool HasVideoBitrate => VideoBitrateMbps > 0;
+    /// <summary>Parts are copied as they are, never encoded, so there's no bitrate to set.</summary>
+    public bool VideoBitrateBlockedBySplit => ShowVideoParts;
+    /// <summary>CBR is written for H.264 and HEVC (x264 / x265; the targets that take hardware encoding, but AV1).</summary>
+    public bool CanConstantBitrate => HasVideoBitrate && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue)
+        && MediaCodecs.Effective(TargetId, _videoCodecValue) != VideoCodec.Av1;
     public bool ShowRemoveAudio => TargetIsVideo;
 
     /// <summary>
@@ -1602,6 +1617,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             : MediaCodecs.Effective(TargetId, _videoCodecValue);
         media.AudioCodec = MediaCodecs.Effective(TargetId, _audioCodecValue);
         media.HardwareEncoding = HardwareEncoding;
+        media.VideoBitrateKbps = ShowVideoBitrate && !VideoBitrateBlockedBySplit ? (int)Math.Clamp(Math.Round(VideoBitrateMbps * 1000), 0, 200_000) : 0;
+        media.ConstantBitrate = media.VideoBitrateKbps > 0 && CanConstantBitrate && ConstantBitrate;
         media.TurnUpright = ShowTurnUpright && TurnUpright;
         media.Caption = ShowCaption && Caption;
         // The language is the Translate one (TargetLanguage, saved below), so there's one list of languages.
