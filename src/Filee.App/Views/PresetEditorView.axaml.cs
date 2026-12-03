@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Filee.App.Services;
 using Filee.App.ViewModels;
 
 namespace Filee.App.Views;
@@ -17,5 +18,12 @@ public partial class PresetEditorView : UserControl
         var path = folders.FirstOrDefault()?.TryGetLocalPath();
         if (path is not null)
             vm.CustomFolder = path;
+    }
+
+    private async void OnAddUpscaleModel(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is PresetEditorViewModel vm && TopLevel.GetTopLevel(this) is Window window
+            && await AppHost.Get<WindowService>().AddUpscaleModelAsync(window) is { } model)
+            vm.AddedUpscaleModel(model);
     }
 }

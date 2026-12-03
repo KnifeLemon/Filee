@@ -2705,7 +2705,8 @@ Filee upscales and restores images locally using an offline AI super-resolution 
 
 - **Offline privacy & local execution**: Like all Filee features, image upscaling processes every pixel locally on your machine via direct Vulkan GPU acceleration. No network connection is used during upscaling. Requires a Vulkan-compatible graphics device.
 - **Models catalog**: Curated selection of high-quality image models for photos, digital art, illustration, and restoration:
-  - Fast & lightweight models (integrated and entry-level GPUs): `4xLSDIRCompactC3`, `RealESRGAN_General_x4_v3`, `RealESRGAN_General_WDN_x4_v3`.
+  - Fast & lightweight models (integrated and entry-level GPUs): `4xLSDIRCompactC3`, `RealESRGAN_General_x4_v3`, `RealESRGAN_General_WDN_x4_v3`, `realesr-animevideov3-x4` (anime and cartoons).
+  - **Your own models**: "Add model…" in the Upscale window and the preset editor adds an NCNN model you have (a `.param` file and the `.bin` of the same name beside it) and asks once whether it upscales 2×, 3× or 4×. Its name must be letters, digits, dots, dashes and underscores, and can't be a built-in model's. Filee copies it into `upscale-models/_custom/`, records its SHA-256, and checks it before every run: a changed file is refused. A preset naming a custom model that isn't added on this computer is greyed out.
   - Detailed & high-fidelity models (recommended for dedicated GPUs): `4x_NMKD-Siax_200k`, `4x_NMKD-Superscale-SP_178000_G`, `4xLSDIR`, `4xLSDIRplusC`, `4xNomos8kSC`, `4xHFA2k`.
 - **Where it lives**:
   - **Palette**: The **Upscale** preset opens the interactive Upscale dialog to select models, scale factors (2× to 4×), tile size, preview output resolution, and upscale directly.

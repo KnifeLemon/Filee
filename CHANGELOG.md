@@ -116,7 +116,18 @@ ko: Adobe Illustrator 템플릿(.ait)을 벡터 도넛에서 열어 AI 파일처
 en: Adobe Illustrator templates (.ait) open on the vector donut and convert like AI files, to PDF, PNG and more
 ko: PDF·Word·웹 페이지의 표를 Excel로 바꿀 때 머리글 병합은 남기고 여러 행에 걸친 분류는 행마다 채우도록 고를 수 있어서 필터와 피벗 테이블에 쓰기 좋아요 (새 프리셋의 기본값)
 en: Tables from PDF, Word and web pages can keep their header merges in Excel and fill categories into every row, ready for filters and pivot tables (new presets do this by default)
+ko: 이미지 고화질 확대에서 직접 가진 NCNN 모델(.param + .bin)을 "모델 추가…"로 추가할 수 있고, 애니메이션용 모델도 새로 들어왔어요
+en: Upscale takes your own NCNN models (.param + .bin) with "Add model…", and a new built-in model for anime
 -->
+
+- **Your own upscaling models** (#1869). The Upscale window and the preset editor have an **Add model…** button: pick
+  an NCNN model's `.param` file (its `.bin` of the same name beside it) and say once whether it upscales 2×, 3× or
+  4×. The model is copied into Filee's engines folder and listed after the built-in ones, under its file name. Filee
+  records its checksum and checks it before each run, so a file changed afterwards is refused rather than run; add
+  it again to use the new one. A name that is a built-in model's, or that has spaces or other signs, is refused. A
+  preset naming a custom model that isn't added on this computer (for example one shared from another PC) is greyed
+  out with the reason. The trash button removes a custom model. Also new in the built-in list: **RealESRGAN Anime
+  Video v3** (`realesr-animevideov3-x4`, BSD-3-Clause), a small, fast model for anime and cartoon pictures.
 
 - **No update notice over full-screen games** (#1897). The "new version" card in the bottom-right corner could appear
   on top of a full-screen game, where it looked like something that didn't belong there. While a full-screen game or

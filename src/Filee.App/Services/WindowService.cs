@@ -1301,6 +1301,75 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         return await dialog.ShowDialog<bool>(visibleOwner);
     }
 
+    /// <summary>
+    /// "Add model…" of the Upscale window and the preset editor (#1869): picks a .param file (its .bin beside it), asks
+    /// once how many times the model upscales, and adds it. Null when cancelled or refused, after saying why.
+    /// </summary>
+    public async Task<Filee.Engines.Upscale.UpscaleModel?> AddUpscaleModelAsync(Window owner)
+    {
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = loc["upscale.add_model_title"],
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("NCNN (.param)") { Patterns = ["*.param"] }],
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path)
+            return null;
+        if (await AskModelScaleAsync(owner, Path.GetFileNameWithoutExtension(path)) is not { } scale)
+            return null;
+        try
+        {
+            return await Task.Run(() => Filee.Engines.Upscale.UpscaleModels.AddCustom(path, scale));
+        }
+        catch (ConversionRefusedException e)
+        {
+            await MessageAsync(owner, loc.Format(e.ErrorKey, e.Detail ?? ""));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            await MessageAsync(owner, e.Message);
+        }
+        return null;
+    }
+
+    /// <summary>Asks how many times a custom model upscales: 2, 3 or 4, or null when cancelled.</summary>
+    private async Task<int?> AskModelScaleAsync(Window owner, string name)
+    {
+        var dialog = new Window
+        {
+            Title = loc["app.name"],
+            Width = 400,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+        };
+        PrepareWindow(dialog);
+        Motion.Track(dialog);
+        int? answer = null;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
+        var cancel = new Button { Content = loc["common.cancel"], IsCancel = true };
+        cancel.Click += (_, _) => dialog.Close();
+        buttons.Children.Add(cancel);
+        foreach (var scale in new[] { 2, 3, 4 })
+        {
+            var button = new Button { Content = $"{scale}×", IsDefault = scale == 4 };
+            if (scale == 4)
+                button.Classes.Add("accent");
+            button.Click += (_, _) => { answer = scale; dialog.Close(); };
+            buttons.Children.Add(button);
+        }
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(22),
+            Spacing = 18,
+            Children = { new TextBlock { Text = loc.Format("upscale.add_model_scale", name), TextWrapping = TextWrapping.Wrap }, buttons },
+        };
+        UiZoom.Track(dialog);
+        await dialog.ShowDialog(owner);
+        return answer;
+    }
+
     /// <summary>Simple yes/no confirmation.</summary>
     public Task<bool> ConfirmAsync(Window owner, string message, bool destructive = false) =>
         ShowMessageAsync(owner, message, destructive, withCancel: true);
