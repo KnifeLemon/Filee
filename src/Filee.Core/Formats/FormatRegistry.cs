@@ -161,6 +161,8 @@ public static class FormatRegistry
         new("et", "ET", FormatCategory.Spreadsheet, ["et"], Writable: false),
         new("numbers", "Numbers", FormatCategory.Spreadsheet, ["numbers"], Writable: false),
         new("sdc", "SDC", FormatCategory.Spreadsheet, ["sdc"], Writable: false),
+        // jamovi statistical data sets (#1818): data columns read in-process; analyses and results are ignored.
+        new("omv", "OMV", FormatCategory.Spreadsheet, ["omv"], Writable: false),
 
         // Presentations
         new("pptx", "PPTX", FormatCategory.Presentation, ["pptx"]),
@@ -376,6 +378,8 @@ public static class FormatRegistry
         new("aab", "AAB (Android App Bundle)", FormatCategory.Archive, ["aab"], Writable: false),
         // Windows app packages and bundles are ZIP-based; signed installers are never written by Filee (#1521).
         new("msix", "MSIX / AppX (Windows app package)", FormatCategory.Archive, ["msix", "appx", "msixbundle", "appxbundle"], Writable: false),
+        // Windows Installer packages (#1960): OLE compound file whose database names the files inside its CABs; never run.
+        new("msi", "MSI (Windows Installer)", FormatCategory.Archive, ["msi"], Writable: false),
         // Minecraft Bedrock packs, add-ons, worlds and world templates, and Modrinth modpacks (#824, #898): ZIP archives
         // under their own extensions, written with their marker file (manifest.json, level.dat, modrinth.index.json) at
         // the top.

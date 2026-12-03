@@ -254,6 +254,18 @@ internal static class ImageEncoder
         return scale <= 1 ? 1 : Math.Max(1, Math.Min(scale, Math.Sqrt(MaxEnlargedPixels / (width * height))));
     }
 
+    /// <summary>The ImageMagick filter for <paramref name="filter"/>, or null for Auto (ImageMagick chooses).</summary>
+    public static FilterType? Filter(ResizeFilter filter) => filter switch
+    {
+        ResizeFilter.Lanczos => FilterType.Lanczos,
+        ResizeFilter.Mitchell => FilterType.Mitchell,
+        ResizeFilter.CatmullRom => FilterType.Catrom,
+        ResizeFilter.Bilinear => FilterType.Triangle,
+        ResizeFilter.Box => FilterType.Box,
+        ResizeFilter.Nearest => FilterType.Point,
+        _ => null,
+    };
+
     /// <summary>Turns and mirrors an image as <paramref name="options"/> say (part of <see cref="ApplyOptions"/>).</summary>
     public static void Turn(IMagickImage<byte> image, ImageOptions options)
     {
@@ -309,6 +321,12 @@ internal static class ImageEncoder
     /// <summary>Applies resize / colour / metadata options to one frame.</summary>
     public static void ApplyOptions(IMagickImage<byte> image, ImageOptions options, string targetFormat)
     {
+        // A marked video frame's copy (#1205): what it says about itself is for the export's strip only. A picture made
+        // from it through the image step (resized, converted, marked again as a picture of its own) isn't that frame's
+        // copy, so the text goes, and a frame being saved gets its own below. Routes that skip this step can keep it;
+        // MarkedFrames replaces only copies named as Annotate names them.
+        var carried = FrameTags.FromText(image.GetAttribute(FrameTags.Key));
+        image.RemoveAttribute(FrameTags.Key);
         var turned = options.TurnsOrMirrors || image.Orientation is not (Orientation.TopLeft or Orientation.Undefined);
         image.AutoOrient();
 
@@ -327,6 +345,11 @@ internal static class ImageEncoder
             exif.RemoveThumbnail();
             image.SetProfile(exif);
         }
+
+        // Set on the image, so every later resize uses it: the ones below, the format caps, icons and cursors, and the
+        // copies the file-size fit scales down. Auto leaves FilterType unset and ImageMagick picks (issue #1601).
+        if (Filter(options.ResizeFilter) is { } filter)
+            image.FilterType = filter;
 
         // A hand-edited presets.json or an imported bundle can carry sizes the editor would never write, and a
         // width of 0 or below would wrap to about 4 billion px in the (uint) casts below: such a size is skipped,
@@ -389,6 +412,11 @@ internal static class ImageEncoder
         if (options.Backdrop is { } look)
             BackdropComposer.Apply(image, look);
 
+        // The export of marked video frames: the time and note in a strip below the picture as it now is, read from its
+        // own text before the metadata goes. A PDF page draws them itself, as outlines (Pdf/FramePage).
+        if (targetFormat != "pdf")
+            Annotations.FrameCaption.Apply(image, options, carried);
+
         if (options.Dpi is > 0)
             image.Density = new Density(options.Dpi.Value, options.Dpi.Value, DensityUnit.PixelsPerInch);
 
@@ -398,6 +426,25 @@ internal static class ImageEncoder
             image.Strip();
             if (colorProfile is not null)
                 image.SetProfile(colorProfile);
+        }
+
+        // A marked video frame's copy says what it is (#1205), after the metadata is dropped so it stays: one plain
+        // ASCII text (tEXt, or zTXt when long). Magick's Strip keeps the picture's other text (a title, an author) and
+        // only tells the PNG writer to leave every text chunk out; so that text goes here, and the writer may write
+        // text again, which is then this alone. With metadata removal on, the video's name, length and size go too:
+        // they say where the frame came from, which is what removing metadata is for. The frame's time, number and
+        // note stay, and so does a key made from the video's name, length and size, which Cut a clip's list needs to
+        // match the copy to its video. It can't be read back to them, though someone who has the video can tell that a
+        // copy came from it, as the list does (FrameTags.WithoutVideo).
+        if (options.Frame is { } frame)
+        {
+            if (!options.KeepMetadata)
+                foreach (var name in image.AttributeNames.ToList())
+                    image.RemoveAttribute(name);
+            image.SetAttribute(FrameTags.Key, FrameTags.ToText(options.KeepMetadata ? frame : FrameTags.WithoutVideo(frame)));
+            if (image.GetArtifact("png:exclude-chunk") is { } excluded)
+                image.SetArtifact("png:exclude-chunk", string.Join(',', excluded.Split(',')
+                    .Where(chunk => chunk.Trim() is not ("tEXt" or "zTXt") && !chunk.Trim().Equals("all", StringComparison.OrdinalIgnoreCase))));
         }
 
         if (NoAlpha.Contains(targetFormat) && image.HasAlpha)

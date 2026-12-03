@@ -7,13 +7,17 @@ using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
 using ImageMagick;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Upscale;
 
-public sealed partial class UpscalerEngine
+public sealed partial class UpscalerEngine(ILogger? logger = null)
 {
     private static readonly TimeSpan StallTimeout = TimeSpan.FromMinutes(5);
     internal const int MaxFrames = 300;
+
+    /// <summary>Finds the ExifTool that copies a camera RAW's EXIF (#1545); tests swap it.</summary>
+    internal Func<string?> LocateExifTool { get; init; } = Metadata.RawExif.Locate;
 
     [GeneratedRegex(@"^(\d+(?:\.\d+)?)\s*%", RegexOptions.Compiled)]
     private static partial Regex PercentageRegex();
@@ -54,7 +58,8 @@ public sealed partial class UpscalerEngine
         string workDirectory,
         Preset preset,
         IProgress<double>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<string>? notice = null)
     {
         var executable = UpscalerConverter.LocateExecutable()
             ?? throw new ConversionRefusedException("error.upscale_needs_engine");
@@ -66,7 +71,7 @@ public sealed partial class UpscalerEngine
         Directory.CreateDirectory(workDirectory);
 
         var from = ReadFormat(fromFormat, inputPath);
-        using var images = ImageReader.Read(inputPath, from, preset, cancellationToken);
+        using var images = await ReadAsync(inputPath, from, toFormat, preset, notice, cancellationToken);
         var animation = ImageEncoder.KeepsAnimation(from, toFormat);
         var frames = ImageEncoder.SelectFrames(images, from, toFormat);
         if (frames.Count == 0)
@@ -191,6 +196,13 @@ public sealed partial class UpscalerEngine
     /// </summary>
     internal static string ReadFormat(string fromFormat, string inputPath) =>
         fromFormat == "png" && Apng.IsAnimated(inputPath) ? "apng" : AvifSequence.SourceFormat(fromFormat, inputPath);
+
+    /// <summary>
+    /// The picture to upscale, with a camera RAW's EXIF (#1545), kept through the upscale as a JPEG's is.
+    /// </summary>
+    internal Task<MagickImageCollection> ReadAsync(string inputPath, string from, string to, Preset preset, Action<string>? notice,
+        CancellationToken cancellationToken) =>
+        Metadata.RawExif.ReadImagesAsync(inputPath, from, to, preset, LocateExifTool, logger, notice, cancellationToken);
 
     internal static (IExifProfile? Exif, IColorProfile? Icc) PrepareFrame(IMagickImage<byte> frame, string tempInputPath)
     {

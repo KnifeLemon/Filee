@@ -65,12 +65,21 @@ public sealed class EngineFixture : IDisposable
     }
 
     /// <param name="catalog">Other engines than <see cref="Catalog"/>, e.g. one of them set up differently.</param>
-    public async Task<ConversionJob> ConvertAsync(IReadOnlyList<string> sources, Preset preset, ConverterCatalog? catalog = null)
+    /// <param name="askArchivePassword">Answers the password window of an encrypted archive (#1791).</param>
+    /// <param name="archivePassword">The password given up front, as the CLI's --password.</param>
+    public async Task<ConversionJob> ConvertAsync(IReadOnlyList<string> sources, Preset preset, ConverterCatalog? catalog = null,
+        Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? askArchivePassword = null, ArchivePassword? archivePassword = null,
+        Action<ConversionJob>? onJob = null)
     {
         await using var queue = new JobQueue(catalog ?? Catalog, EngineRegistry.FindPdfMerger(Converters),
             combiner: EngineRegistry.FindFileCombiner(Converters), tiffMerger: EngineRegistry.FindTiffMerger(Converters),
             mediaJoiner: EngineRegistry.FindMediaJoiner(Converters));
-        var job = new ConversionJob(sources, preset, preset.Name);
+        var job = new ConversionJob(sources, preset, preset.Name)
+        {
+            AskArchivePassword = askArchivePassword,
+            ArchivePassword = archivePassword,
+        };
+        onJob?.Invoke(job);
         await queue.RunAsync(job);
         return job;
     }

@@ -42,7 +42,7 @@ public static class EngineRegistry
     /// </param>
     public static IReadOnlyList<IConverter> CreateAll(EngineEnvironment env, ILoggerFactory? loggers = null) =>
     [
-        new MagickImageConverter(),
+        new MagickImageConverter(loggers?.CreateLogger<MagickImageConverter>()),
         new FolderIsoConverter(),
         new PdfSharpConverter(),
         new PdfiumConverter(),
@@ -54,7 +54,7 @@ public static class EngineRegistry
         new Office.Slides.SlidesMarkdownConverter(),
         new HwpxConverter(loggers?.CreateLogger<HwpxConverter>()),
         new Translation.TranslatorConverter(loggers?.CreateLogger<Translation.TranslatorConverter>()),
-        new ArchiveConverter(),
+        new ArchiveConverter(loggers?.CreateLogger<ArchiveConverter>()),
         new VectorConverter(),
         new Palettes.PaletteConverter(),
         new IcnsConverter(),
@@ -72,7 +72,7 @@ public static class EngineRegistry
         new WicImageConverter(),
         new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),
         new ExifToolConverter(),
-        new Upscale.UpscalerConverter(),
+        new Upscale.UpscalerConverter(loggers?.CreateLogger<Upscale.UpscalerConverter>()),
         new FfmpegConverter(loggers?.CreateLogger<FfmpegConverter>()),
         new CadConverter(),
         new Gcode.GcodeConverter(loggers?.CreateLogger<Gcode.GcodeConverter>()),
