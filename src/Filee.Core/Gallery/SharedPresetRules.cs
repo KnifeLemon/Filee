@@ -271,6 +271,8 @@ internal static class SharedPresetRules
             ("extractMotionPhoto", Flag),
             ("caption", Flag),
             ("spokenLanguage", new StringRule(16, SharedText.SpokenLanguage)),
+            ("translateCaptions", Flag),
+            ("keepOriginalCaptions", Flag),
             ("livePhoto", Enum<LivePhotoKind>()),
             ("livePhotoStart", new NumberRule(0, 86_400)),
             ("livePhotoLength", new NumberRule(0, 60)),
@@ -361,7 +363,8 @@ internal static class SharedPresetRules
             ("onlyIfSmaller", Flag),
             ("replaceOriginal", Flag),
             ("trashOriginalAfterConvert", Flag),
-            ("moveInsteadOfCopy", Flag))));
+            ("moveInsteadOfCopy", Flag),
+            ("browserSaveFolder", Flag))));
 
     /// <summary>The fields of one toolbar profile (a donut).</summary>
     public static readonly ObjectRule ProfileFields = Obj(

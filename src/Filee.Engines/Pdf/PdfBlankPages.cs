@@ -45,7 +45,7 @@ internal static class PdfBlankPages
                 for (var i = blank.Count - 1; i >= 0; i--)
                     document.Pages.RemoveAt(blank[i]);
                 removed = blank.Count;
-                document.Save(temp);
+                PdfSharpConverter.SaveDated(document, temp);
             }
             File.Move(temp, fullPath, overwrite: true);
             return removed;

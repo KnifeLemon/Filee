@@ -128,6 +128,8 @@ public class BuiltInDataTests
         {
             if (preset.IsGroup)
                 Assert.Equal(Preset.GroupTarget, preset.TargetFormat); // none an older Filee could run it with
+            else if (preset.IsCopyToFolder)
+                Assert.Equal(Preset.CopyTarget, preset.TargetFormat);
             else
                 Assert.True(preset.TargetFormat == BuiltInData.SameAsSource || FormatRegistry.FindById(preset.TargetFormat) is not null, preset.Id);
         }
