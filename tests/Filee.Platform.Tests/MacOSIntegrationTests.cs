@@ -94,15 +94,13 @@ public sealed class MacOSIntegrationTests
     }
 
     [Theory]
-    [InlineData("disabled services = {\n\t\"com.apple.Siri.agent\" => enabled\n\t\"com.filee.app\" => disabled\n}\n", true)]
-    [InlineData("disabled services = {\n\t\"com.filee.app\" => enabled\n}\n", false)]
-    [InlineData("disabled services = {\n\t\"com.filee.app\" => true\n}\n", true)]
-    [InlineData("disabled services = {\n\t\"com.filee.app\" => false\n}\n", false)]
-    [InlineData("disabled services = {\n\t\"com.apple.Siri.agent\" => disabled\n}\n", false)]
-    [InlineData("disabled services = {\n\t\"com.filee.app.helper\" => disabled\n}\n", false)]
-    [InlineData("", false)]
-    public void LaunchctlPrintDisabledMatchesOnlyTheExactAgentLabel(string output, bool expected) =>
-        Assert.Equal(expected, MacOSIntegrationFiles.IsDisabled(output, MacOSIntegrationFiles.AgentLabel));
+    [InlineData(0L, null)] // notRegistered
+    [InlineData(1L, true)] // enabled
+    [InlineData(2L, false)] // requiresApproval: Allow in the Background is off
+    [InlineData(3L, null)] // notFound
+    [InlineData(4L, null)] // a status macOS may add later
+    public void BackgroundTaskStatusDecidesTheSignInSwitch(long status, bool? expected) =>
+        Assert.Equal(expected, MacOSIntegrationFiles.StartsAtSignIn(status));
 
     private static XElement ReadPlist(string text)
     {

@@ -14,27 +14,22 @@ internal static class MacOSIntegrationFiles
         ("RunAtLoad", true),
         ("KeepAlive", false)));
 
+    /// <summary><c>SMAppServiceStatusEnabled</c>: the agent runs at sign-in.</summary>
+    internal const long StatusEnabled = 1;
+
+    /// <summary><c>SMAppServiceStatusRequiresApproval</c>: Allow in the Background is off for the agent.</summary>
+    internal const long StatusRequiresApproval = 2;
+
     /// <summary>
-    /// Whether <c>launchctl print-disabled</c> marks <paramref name="label"/> as disabled. macOS 13+ prints
-    /// <c>"label" => disabled</c> / <c>enabled</c>; older versions print <c>true</c> / <c>false</c>.
+    /// What an <c>SMAppServiceStatus</c> for the LaunchAgent says about starting at sign-in: on for enabled, off for
+    /// requires approval, and null (the setting stands) for not registered, not found or anything newer.
     /// </summary>
-    internal static bool IsDisabled(string printDisabledOutput, string label)
+    internal static bool? StartsAtSignIn(long status) => status switch
     {
-        var quoted = $"\"{label}\"";
-        foreach (var rawLine in printDisabledOutput.EnumerateLines())
-        {
-            var line = rawLine.Trim();
-            var arrow = line.IndexOf("=>", StringComparison.Ordinal);
-            if (arrow < 0)
-                continue;
-            if (!line[..arrow].Trim().Equals(quoted, StringComparison.Ordinal))
-                continue;
-            var value = line[(arrow + 2)..].Trim();
-            return value.Equals("disabled", StringComparison.OrdinalIgnoreCase)
-                || value.Equals("true", StringComparison.OrdinalIgnoreCase);
-        }
-        return false;
-    }
+        StatusEnabled => true,
+        StatusRequiresApproval => false,
+        _ => null,
+    };
 
     /// <summary>
     /// The service's entry in the pbs NSServicesStatus preferences: "bundle id - menu title - message", quoted for

@@ -205,7 +205,7 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     partial void OnStartWithSystemChanged(bool value) => Save(s => s.StartWithSystem = value);
 
     /// <summary>
-    /// Asks the system whether it starts Filee at sign-in off the UI thread (launchctl can take up to its timeout), then
+    /// Asks the system whether it starts Filee at sign-in off the UI thread (macOS answers through a system service), then
     /// shows and saves what it said, unless the switch was changed meanwhile.
     /// </summary>
     private async Task SyncStartWithSystemAsync(SystemIntegrationService integration)

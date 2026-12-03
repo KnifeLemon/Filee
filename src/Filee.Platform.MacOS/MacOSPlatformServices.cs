@@ -86,7 +86,9 @@ public sealed class MacOSPlatformServices : IPlatformServices
         // default of starting with the system. Only the switch in System Settings overrides it.
         if (!File.Exists(LaunchAgentPath))
             return null;
-        return IsLaunchAgentDisabled() is { } disabled ? !disabled : null;
+        return NativeMethods.LegacyAgentStatus(LaunchAgentPath) is { } status
+            ? MacOSIntegrationFiles.StartsAtSignIn(status)
+            : null;
     }
 
     public void SetStartWithSystem(bool enabled, string executablePath)
@@ -102,7 +104,7 @@ public sealed class MacOSPlatformServices : IPlatformServices
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, MacOSIntegrationFiles.LaunchAgent(executablePath), new UTF8Encoding(false));
         // macOS may still have the agent turned off under Login Items & Extensions > Allow in the Background.
-        if (IsLaunchAgentDisabled() == true)
+        if (NativeMethods.LegacyAgentStatus(path) == MacOSIntegrationFiles.StatusRequiresApproval)
             throw new StartupEntryNotKeptException(
                 $"LaunchAgent '{MacOSIntegrationFiles.AgentLabel}' is disabled in macOS Login Items & Extensions.",
                 "general.startup_blocked_background");
@@ -111,19 +113,6 @@ public sealed class MacOSPlatformServices : IPlatformServices
     private static string LaunchAgentPath =>
         Path.Combine(UserLibrary, "LaunchAgents", MacOSIntegrationFiles.AgentLabel + ".plist");
 
-    private static bool? IsLaunchAgentDisabled()
-    {
-        try
-        {
-            var output = Run("/bin/launchctl", ["print-disabled", $"gui/{NativeMethods.getuid()}"], 10_000);
-            return MacOSIntegrationFiles.IsDisabled(output, MacOSIntegrationFiles.AgentLabel);
-        }
-        catch (Exception ex) when (ex is IOException or TimeoutException or System.ComponentModel.Win32Exception)
-        {
-            Trace.TraceWarning($"Reading LaunchAgent state failed: {ex.Message}");
-            return null;
-        }
-    }
 
     /// <summary>
     /// Shows or hides Filee's own service in Finder's right-click menu (the same switch as System Settings >

@@ -33,7 +33,8 @@ public sealed class SystemIntegrationService(IPlatformServices platform, ILocali
 
     /// <summary>
     /// Whether the system starts Filee at sign-in, or null when this copy registers nothing or the platform can't
-    /// tell. May run a system tool (launchctl on macOS), so callers on the UI thread run it in the background.
+    /// tell. May wait on a system service (Background Task Management on macOS), so callers on the UI thread run it in
+    /// the background.
     /// </summary>
     public bool? ReadSystemStart() =>
         SeparateDataDirectory || !RegistrationEnabled || ExecutablePath is null ? null : platform.StartsWithSystem();
