@@ -127,6 +127,7 @@
   "error.no_route": "没有引擎可以完成此转换",
   "error.msi_busy": "另一个安装正在进行。请在它完成后重试",
   "error.msi_link": "Windows Installer 无法打开安装包：路径中的某个文件夹可能是指向其他驱动器的链接",
+  "error.msi_no_files": "此 Windows Installer 安装包中没有 Filee 可以提取的文件。它的文件可能位于未放在旁边的单独 .cab 文件中，或者它仅修改设置。",
   "error.cannot_turn": "只能旋转和翻转图片",
   "error.images_only": "只能用于图片",
   "error.no_transparency": "此格式没有透明部分，无需裁剪",

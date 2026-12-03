@@ -121,6 +121,7 @@
   "error.no_route": "Bu dönüştürmeyi yapabilen bir motor yok",
   "error.msi_busy": "Başka bir yükleme sürüyor. Bittiğinde yeniden deneyin",
   "error.msi_link": "Windows Installer paketi açamadı: yoldaki bir klasör başka bir sürücüye bağlantı olabilir",
+  "error.msi_no_files": "Bu Windows Installer paketinde Filee'nin çıkarabileceği bir dosya yok. Dosyaları yanında bulunmayan ayrı .cab dosyalarında olabilir veya yalnızca ayarları değiştiriyor olabilir.",
   "error.cannot_turn": "Döndürme ve çevirme yalnızca görsellerde çalışır",
   "error.images_only": "Yalnızca görsellerde çalışır",
   "error.no_transparency": "Bu biçim saydamlık içermediği için kırpılacak alan yok",

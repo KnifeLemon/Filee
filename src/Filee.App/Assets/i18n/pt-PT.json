@@ -129,6 +129,7 @@
   "error.no_route": "Nenhum motor consegue fazer esta conversão",
   "error.msi_busy": "Está a decorrer outra instalação. Tente novamente quando terminar",
   "error.msi_link": "O Windows Installer não conseguiu abrir o pacote: uma pasta no caminho pode ser uma ligação para outra unidade",
+  "error.msi_no_files": "Este pacote do Windows Installer não tem ficheiros que o Filee possa extrair. Os ficheiros podem estar em ficheiros .cab separados que não estão ao lado dele, ou apenas altera definições.",
   "error.cannot_turn": "Só é possível rodar e inverter imagens",
   "error.images_only": "Só funciona com imagens",
   "error.no_transparency": "Este formato não admite transparência, pelo que não há nada para recortar",

@@ -121,6 +121,7 @@
   "error.no_route": "Kein Modul kann diese Konvertierung ausführen",
   "error.msi_busy": "Eine andere Installation läuft gerade. Versuche es erneut, wenn sie fertig ist",
   "error.msi_link": "Windows Installer konnte das Paket nicht öffnen: Ein Ordner auf dem Weg ist vielleicht ein Link auf ein anderes Laufwerk",
+  "error.msi_no_files": "Dieses Windows-Installer-Paket enthält keine Dateien, die Filee entpacken kann. Die Dateien liegen vielleicht in separaten .cab-Dateien, die nicht danebenliegen, oder es ändert nur Einstellungen.",
   "error.cannot_turn": "Drehen und Spiegeln ist nur bei Bildern möglich",
   "error.images_only": "Nur bei Bildern möglich",
   "error.no_transparency": "Dieses Format unterstützt keine Transparenz. Es gibt daher keine transparenten Ränder zum Abschneiden",

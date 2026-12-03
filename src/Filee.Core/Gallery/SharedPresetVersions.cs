@@ -73,6 +73,7 @@ internal static class SharedPresetVersions
         ["3ds"] = "2.6.0",
         ["ppsm"] = "2.6.0",
         ["omv"] = "2.6.0",
+        ["msi"] = "2.6.0",
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>

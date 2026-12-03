@@ -1281,6 +1281,9 @@ internal static class SettingsMigrations
         // v112: jamovi data files (.omv, #1818) learn the spreadsheets donut; custom claims stay put.
         if (from < 112)
             changed |= LearnExtensions(profiles, out _, ["omv"]);
+        // v113: Windows Installer packages (.msi, #1960) learn the archives donut; custom claims stay put.
+        if (from < 113)
+            changed |= LearnExtensions(profiles, out _, ["msi"]);
         return changed;
     }
 

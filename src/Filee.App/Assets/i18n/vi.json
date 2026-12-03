@@ -127,6 +127,7 @@
   "error.no_route": "Không có bộ xử lý nào thực hiện được chuyển đổi này",
   "error.msi_busy": "Đang có một bản cài đặt khác chạy. Hãy thử lại khi nó đã xong",
   "error.msi_link": "Windows Installer không mở được gói: một thư mục trên đường dẫn có thể là liên kết tới ổ đĩa khác",
+  "error.msi_no_files": "Gói Windows Installer này không có tệp nào để Filee giải nén. Các tệp có thể nằm trong những tệp .cab riêng không đặt cạnh nó, hoặc gói chỉ thay đổi cài đặt.",
   "error.cannot_turn": "Xoay và lật chỉ áp dụng cho ảnh",
   "error.images_only": "Chỉ áp dụng cho ảnh",
   "error.no_transparency": "Định dạng này không có độ trong suốt nên không có gì để cắt bỏ",

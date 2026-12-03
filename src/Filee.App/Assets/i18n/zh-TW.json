@@ -127,6 +127,7 @@
   "error.no_route": "沒有引擎可以完成此轉換",
   "error.msi_busy": "另一個安裝正在進行。請在它完成後再試一次",
   "error.msi_link": "Windows Installer 無法開啟安裝套件：路徑中的某個資料夾可能是指向其他磁碟機的連結",
+  "error.msi_no_files": "此 Windows Installer 安裝套件中沒有 Filee 可以擷取的檔案。它的檔案可能位於未放在旁邊的獨立 .cab 檔案中，或者它僅變更設定。",
   "error.cannot_turn": "只能旋轉和翻轉圖片",
   "error.images_only": "只能用於圖片",
   "error.no_transparency": "此格式沒有透明部分，無需裁切",

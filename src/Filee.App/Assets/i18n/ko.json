@@ -127,6 +127,7 @@
   "error.no_route": "이 변환을 할 수 있는 엔진이 없어요",
   "error.msi_busy": "다른 설치가 진행 중입니다. 끝난 뒤 다시 시도하세요",
   "error.msi_link": "Windows Installer가 패키지를 열지 못했습니다. 경로의 폴더가 다른 드라이브로 연결된 링크일 수 있습니다",
+  "error.msi_no_files": "이 Windows Installer 패키지에는 Filee가 꺼낼 수 있는 파일이 없습니다. 파일이 옆에 없는 별도 .cab 파일에 들어 있거나 설정만 바꾸는 패키지일 수 있습니다.",
   "error.cannot_turn": "회전·반전은 이미지에만 할 수 있어요",
   "error.images_only": "이미지에만 쓸 수 있어요",
   "error.no_transparency": "이 형식에는 투명한 부분이 없어서 잘라낼 것이 없어요",

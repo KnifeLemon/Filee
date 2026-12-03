@@ -127,6 +127,7 @@
   "error.no_route": "No engine can do this conversion",
   "error.msi_busy": "Another installation is running. Try again when it has finished",
   "error.msi_link": "Windows Installer couldn't open the package: a folder on its way may be a link to another drive",
+  "error.msi_no_files": "This Windows Installer package has no files Filee can take out. Its files may be in separate .cab files that aren't next to it, or it only changes settings.",
   "error.cannot_turn": "Rotate and flip work on images only",
   "error.images_only": "Works on images only",
   "error.no_transparency": "This format has no transparency, so there's nothing to trim",

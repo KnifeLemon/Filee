@@ -121,6 +121,7 @@
   "error.no_route": "Tidak ada engine yang dapat melakukan konversi ini",
   "error.msi_busy": "Instalasi lain sedang berjalan. Coba lagi setelah selesai",
   "error.msi_link": "Windows Installer tidak dapat membuka paket: folder di jalurnya mungkin merupakan tautan (link) ke drive lain",
+  "error.msi_no_files": "Paket Windows Installer ini tidak memiliki file yang dapat diekstrak Filee. File-filenya mungkin berada di file .cab terpisah yang tidak ada di sebelahnya, atau paket ini hanya mengubah pengaturan.",
   "error.cannot_turn": "Rotasi dan pembalikan hanya berlaku pada gambar",
   "error.images_only": "Hanya berfungsi pada gambar",
   "error.no_transparency": "Format ini tidak mendukung transparansi, sehingga tidak ada yang perlu dipangkas",

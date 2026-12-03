@@ -130,6 +130,8 @@ ko: 매크로가 포함된 PowerPoint 슬라이드 쇼(.ppsm)를 PDF와 다른 �
 en: Macro-enabled PowerPoint slide shows (.ppsm) convert to PDF and the other presentation formats
 ko: jamovi 데이터 파일(.omv)을 XLSX, ODS, CSV, TSV 같은 스프레드시트로 바꿀 수 있어요
 en: jamovi data files (.omv) convert to XLSX, ODS, CSV, TSV and the other spreadsheet formats
+ko: Windows Installer 패키지(.msi)를 실행하지 않고 안의 파일을 원래 이름과 폴더 그대로 풀거나 ZIP, 7Z 같은 압축 파일로 바꿀 수 있어요
+en: Windows Installer packages (.msi) unpack, or convert to ZIP, 7Z and other archives, with their real file names and folders, without running the installer
 ko: 자막 생성 프리셋이 영상의 자막을 바로 다른 언어로 번역해서 저장할 수 있어요
 en: The Caption preset can translate the subtitles into another language in the same step
 ko: 비밀번호가 걸린 압축 파일(ZIP, 7Z, RAR 등)을 풀 때 비밀번호를 물어보고, 틀리면 다시 물어봐요
@@ -381,6 +383,10 @@ en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be 
   (`MODE1/2048`, `MODE1/2352`, `MODE2/2352` or `MODE2/2336`) straight into an ISO 9660 image without re-mastering, or
   extract and repack its files through ISO. Multi-track discs (such as PlayStation 1 images with audio tracks), Mode 2
   Form 2 sectors and non-ISO payloads are refused with a clear reason. CHD and CSO are not supported.
+
+- **Windows Installer packages** (by @YusufMntm, #1960). `.msi` files extract to a folder or convert to ZIP, 7Z,
+  TAR and the other archive formats with their real names and folders: Filee reads the package's tables itself and
+  unpacks its embedded or neighbouring cabinets with 7-Zip. Nothing is run.
 
 - **jamovi data files (`.omv`)** (by @YusufMntm, #1818). The data table of a jamovi file converts to XLSX, ODS, CSV
   and TSV, and on to everything a spreadsheet reaches (PDF, JSON, HTML, …). Numbers stay numbers, text columns show

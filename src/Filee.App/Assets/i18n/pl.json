@@ -129,6 +129,7 @@
   "error.no_route": "Żaden silnik nie wykona tej konwersji",
   "error.msi_busy": "Trwa inna instalacja. Spróbuj ponownie, gdy się zakończy",
   "error.msi_link": "Instalator Windows nie mógł otworzyć pakietu: folder na ścieżce może być łączem do innego dysku",
+  "error.msi_no_files": "Ten pakiet Instalatora Windows nie zawiera plików, które Filee może wypakować. Jego pliki mogą znajdować się w osobnych plikach .cab, których nie ma obok, albo pakiet zmienia tylko ustawienia.",
   "error.cannot_turn": "Obracanie i odbicie działają tylko na obrazach",
   "error.images_only": "Działa tylko na obrazach",
   "error.no_transparency": "Ten format nie ma przezroczystości, więc nie ma czego przycinać",

@@ -121,6 +121,7 @@
   "error.no_route": "この変換に対応するエンジンがありません",
   "error.msi_busy": "別のインストールが実行中です。終わってからもう一度お試しください",
   "error.msi_link": "Windows Installer がパッケージを開けませんでした。パスの途中のフォルダーが別のドライブへのリンクになっている可能性があります",
+  "error.msi_no_files": "この Windows Installer パッケージには Filee が取り出せるファイルがありません。ファイルが隣にない別の .cab ファイルに分かれているか、設定のみを変更するパッケージの可能性があります。",
   "error.cannot_turn": "回転と反転は画像でのみ使えます",
   "error.images_only": "画像でのみ使えます",
   "error.no_transparency": "この形式には透明部分がないため、切り取るものがありません",
