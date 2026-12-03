@@ -84,6 +84,8 @@ ko: 명령줄에서 --to=jpg처럼 쓸 수 있고, 값 자리에 옵션이 오�
 en: The command line takes --to=jpg and says when an option's value is missing
 ko: HEIC 사진을 PDF로 바꾸거나 PDF 합치기로 묶으면 JPEG로 들어가서 PDF가 훨씬 작아져요
 en: HEIC photos merged or converted into a PDF keep their small size
+ko: ExifTool이 있으면 카메라 RAW 사진을 JPG, PNG, WebP, AVIF, JPEG XL, HEIC로 바꿀 때 노출, 렌즈, 촬영 날짜, GPS 같은 카메라 정보(EXIF)가 남아요
+en: With ExifTool, camera RAW photos converted to JPG, PNG, WebP, AVIF, JPEG XL or HEIC keep their camera details (EXIF): exposure, lens, dates, GPS
 ko: 전체 화면 게임이나 동영상, 프레젠테이션 중에는 업데이트 알림이 뜨지 않고, 다음에 Filee를 쓸 때 보여요
 en: The update notice doesn't appear over full-screen games, videos or presentations: it waits until you next use Filee
 ko: 업데이트 알림에 '나중에'(3일 뒤 다시 알림)와 '이 버전 건너뛰기'가 생겼고, 처음 실행할 때 알림을 끄는 방법도 알려 줘요
@@ -128,6 +130,8 @@ ko: 이미지 프리셋에서 크기 조정 방식(Lanczos, Mitchell, Catmull-Ro
 en: Image presets can choose how a resize blends pixels: Lanczos, Mitchell, Catmull-Rom, bilinear, box or nearest neighbour
 ko: Cut a clip에서 표시한 프레임을 목록으로 보고 메모를 달아 PDF 한 개나 PNG 폴더로 내보낼 수 있어요
 en: Cut a clip lists a video's marked frames with a note each, and exports them as one PDF or a folder of PNGs
+ko: 설정 → 테마의 진행 링 카드에서 링을 보여 주는 시간(5·10·15초 또는 항상)을 고를 수 있어요
+en: The progress ring's time at the cursor (5, 10, 15 seconds or Always) can be set in Settings → Theme
 -->
 
 - **Choose the resampling filter** (#1601). An image preset that resizes now has a **Resampling** box under
@@ -494,6 +498,13 @@ en: Cut a clip lists a video's marked frames with a note each, and exports them 
   cancelled instead of failing the job, and an error during it (a full disk, a locked output file) now shows on each
   file instead of leaving them without a message.
 
+- **Camera RAW photos keep their EXIF** (by @lightscape-jm, #1545). With ExifTool installed (the optional download,
+  or one on the computer) and Keep metadata (EXIF) on, a RAW converted to JPG, PNG, WebP, AVIF, JPEG XL or HEIC, or
+  upscaled, now carries the camera's EXIF as a JPEG source does: exposure, lens, dates, GPS location, serial numbers,
+  Artist and Copyright. Before, these were lost. Maker notes and embedded previews are left out. Turn Keep metadata off
+  to leave the EXIF out, GPS included. Without ExifTool nothing changes; when ExifTool can't copy it, the picture still
+  converts and the file shows a note.
+
 - **16-bit pictures no longer make oversized files** (by @mohamedelghazali, #1547). A 16-bit PNG, TIFF or Camera RAW
   converted to TIFF, PSD, PSB, PPM, PAM, MIFF, JPEG XL, JPEG 2000 or AVIF came out as a 16-bit (AVIF 12-bit) file
   holding only 8 bits of detail, so it was larger for nothing. These are now 8-bit, with the same detail.
@@ -552,6 +563,12 @@ en: Cut a clip lists a video's marked frames with a note each, and exports them 
   PNG stretched across its valid data range, with `GDAL_NODATA`, NaN and SRTM void cells left transparent. Both presets
   belong to the Maps field (off by default in Settings → Fields), and any PNG preset can pick the colour ramp in its
   editor while Maps is on.
+
+- **Choose how long the progress ring stays** (by @adnan-bhaldar, #1884). After a drop, the ring at your cursor used to give
+  way to the progress card at the bottom right after 5 seconds. In **Settings → Theme**, the *Progress ring* card now
+  has **Show the ring for**, four buttons: **5 seconds** (as before, and still the default), **10 seconds**,
+  **15 seconds** and **Always**. With *Always* the ring stays until the conversion ends and the card doesn't open for
+  that job. A failed conversion, Esc, a click elsewhere or a new drag still hand the job to the progress card.
 
 ## 2.5.0
 
