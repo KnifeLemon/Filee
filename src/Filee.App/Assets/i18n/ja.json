@@ -114,6 +114,7 @@
   "error.p7m_too_large": "署名付きファイルが大きすぎて開けません",
   "error.wbk_not_word": "この .wbk ファイルには Word 文書が含まれていません。",
   "error.document_too_large": "この文書は展開するとデータが大きすぎるか、入れ子が深すぎるため、安全に開けません",
+  "error.omv_newer_version": "この jamovi ファイルは Filee が読み込めるより新しいアーカイブ形式を使用しています",
   "format_request.request": "この形式への対応をリクエスト",
   "format_request.notice_title": "Fileeはまだ{0}ファイルを変換できません",
   "format_request.notice_text": "必要な形式を教えてください。\nリクエストをもとに、今後Fileeが対応する形式を決めます。\n暗号化またはコピー保護（DRM）されたファイルは、形式にかかわらず変換できません。",

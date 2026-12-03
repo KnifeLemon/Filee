@@ -120,6 +120,7 @@
   "error.p7m_too_large": "Tệp đã ký quá lớn để mở",
   "error.wbk_not_word": "Tệp .wbk này không chứa tài liệu Word.",
   "error.document_too_large": "Tài liệu này giải nén ra quá nhiều dữ liệu hoặc lồng nhau quá sâu nên không thể mở an toàn",
+  "error.omv_newer_version": "Tệp jamovi này dùng định dạng lưu trữ mới hơn phiên bản mà Filee có thể đọc",
   "format_request.request": "Yêu cầu định dạng này",
   "format_request.notice_title": "Filee chưa thể chuyển đổi tệp {0}",
   "format_request.notice_text": "Hãy cho chúng tôi biết bạn cần định dạng nào.\nCác yêu cầu sẽ quyết định Filee hỗ trợ gì tiếp theo.\nTệp đã mã hóa hoặc có bảo vệ bản quyền (DRM) không thể chuyển đổi, dù ở định dạng nào.",

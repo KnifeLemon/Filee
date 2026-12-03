@@ -114,6 +114,7 @@
   "error.p7m_too_large": "File bertanda tangan terlalu besar untuk dibuka",
   "error.wbk_not_word": "File .wbk ini tidak berisi dokumen Word.",
   "error.document_too_large": "Dokumen ini terurai menjadi data yang terlalu besar atau bersarang terlalu dalam untuk dibuka dengan aman",
+  "error.omv_newer_version": "File jamovi ini menggunakan format arsip yang lebih baru daripada yang bisa dibaca Filee",
   "format_request.request": "Minta format ini",
   "format_request.notice_title": "Filee belum dapat mengonversi file {0}",
   "format_request.notice_text": "Beri tahu kami format apa yang Anda butuhkan.\nPermintaan menentukan format apa yang akan didukung Filee selanjutnya.\nFile yang dienkripsi atau dilindungi DRM tidak dapat dikonversi, apa pun formatnya.",

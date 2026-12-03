@@ -1,6 +1,7 @@
 // jamovi data files (.omv, #1818): reading integer, decimal, nominal text (xdata labels) and ID text (strings.bin)
-// columns into XLSX, ODS, CSV, TSV and downstream formats, omitting Filter columns while keeping all rows, supporting
-// legacy META-INF/MANIFEST.MF files without dataType, and refusing corrupt or non-jamovi archives cleanly.
+// columns into XLSX, ODS, CSV, TSV and downstream formats, omitting active Filter columns while keeping inactive
+// filters and all rows, supporting legacy META-INF/MANIFEST.MF files without dataType, capping cells and text
+// budgets, refusing newer archive major versions, and refusing corrupt or non-jamovi archives cleanly.
 
 using System.Buffers.Binary;
 using System.IO.Compression;
@@ -158,14 +159,16 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Filter_columns_are_omitted_computed_columns_are_kept_and_all_rows_stay()
+    public async Task Active_filter_columns_are_omitted_inactive_filters_and_computed_columns_stay_and_all_rows_stay()
     {
         var dir = fx.NewFolder();
         var path = Path.Combine(dir, "filtered.omv");
         new OmvBuilder(3)
             .IntColumn("X", [1, 2, 3])
-            .IntColumn("Filter 1", [1, 0, 1], columnType: "Filter")
-            .DecimalColumn("FilterDec", [1.0, 0.0, 1.0], columnType: "Filter")
+            .IntColumn("Filter 1", [1, 0, 1], columnType: "Filter", active: true)
+            .DecimalColumn("FilterDec", [1.0, 0.0, 1.0], columnType: "Filter", active: true)
+            .IntColumn("InactiveFilter", [1, 0, 0], columnType: "Filter", active: false)
+            .IntColumn("FlaglessFilter", [0, 1, 1], columnType: "Filter")
             .DecimalColumn("DoubleX", [2.0, 4.0, 6.0], columnType: "Computed")
             .IntColumn("RecodedX", [10, 20, 30], columnType: "Recoded")
             .Save(path);
@@ -173,11 +176,119 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var csv = Assert.Single(await ConvertAsync(path, "csv"));
         var csvText = (await File.ReadAllTextAsync(csv, TestContext.Current.CancellationToken)).TrimStart('\uFEFF');
         Assert.Equal(
-            "X,DoubleX,RecodedX\r\n" +
-            "1,2,10\r\n" +
-            "2,4,20\r\n" +
-            "3,6,30\r\n",
+            "X,InactiveFilter,FlaglessFilter,DoubleX,RecodedX\r\n" +
+            "1,1,0,2,10\r\n" +
+            "2,0,1,4,20\r\n" +
+            "3,0,1,6,30\r\n",
             csvText);
+    }
+
+    [Fact]
+    public async Task Archive_version_12_reads_and_13_is_refused_with_version_detail()
+    {
+        var dir = fx.NewFolder();
+
+        var v12 = Path.Combine(dir, "v12.omv");
+        new OmvBuilder(2)
+            .WithArchiveVersion("12.3")
+            .IntColumn("A", [10, 20])
+            .Save(v12);
+        var sheet = Assert.Single(OmvReader.Read(v12, TestContext.Current.CancellationToken).Sheets);
+        Assert.Equal(10.0, sheet.Get(1, 0)!.Value);
+        Assert.Equal(20.0, sheet.Get(2, 0)!.Value);
+
+        var v13 = Path.Combine(dir, "v13.omv");
+        new OmvBuilder(2)
+            .WithArchiveVersion("13.0")
+            .IntColumn("A", [10, 20])
+            .Save(v13);
+        var ex = Assert.Throws<ConversionRefusedException>(() => OmvReader.Read(v13, TestContext.Current.CancellationToken));
+        Assert.Equal("error.omv_newer_version", ex.ErrorKey);
+        Assert.Equal("13.0", ex.Detail);
+
+        var failed = await FailAsync(v13, "csv");
+        Assert.Equal("error.omv_newer_version", failed.ErrorKey);
+        Assert.Equal("13.0", failed.ErrorDetail);
+    }
+
+    [Fact]
+    public void Column_count_higher_than_fields_count_is_accepted()
+    {
+        var dir = fx.NewFolder();
+        var path = Path.Combine(dir, "virtual_cols.omv");
+        new OmvBuilder(2)
+            .WithDeclaredColumnCount(20_000)
+            .IntColumn("Score", [5, 6])
+            .Save(path);
+
+        var sheet = Assert.Single(OmvReader.Read(path, TestContext.Current.CancellationToken).Sheets);
+        Assert.Equal("Score", sheet.Get(0, 0)!.Text);
+        Assert.Equal(5.0, sheet.Get(1, 0)!.Value);
+        Assert.Equal(6.0, sheet.Get(2, 0)!.Value);
+    }
+
+    [Fact]
+    public void Header_exceeding_cell_budget_is_refused_before_reading_data()
+    {
+        var dir = fx.NewFolder();
+        var path = Path.Combine(dir, "too_many_cells.omv");
+        var fields = Enumerable.Range(0, 2_000)
+            .Select(i => new { name = $"C{i}", columnType = "Data", dataType = "Integer", measureType = "Nominal" })
+            .ToArray();
+        var metadata = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            dataSet = new
+            {
+                rowCount = OmvReader.MaxDataRows, // 2,000 × 1,048,575 = 2,097,150,000 > 10,000,000
+                columnCount = fields.Length,
+                fields,
+            },
+        });
+        WriteRawZip(path, [
+            ("meta", "jamovi-Archive-Version: 11.0\n"u8.ToArray()),
+            ("metadata.json", metadata),
+            ("data.bin", []),
+        ]);
+
+        var ex = Assert.Throws<ConversionRefusedException>(() => OmvReader.Read(path, TestContext.Current.CancellationToken));
+        Assert.Equal("error.document_too_large", ex.ErrorKey);
+    }
+
+    [Fact]
+    public void Text_budget_refuses_oversized_id_strings_and_repeated_labels()
+    {
+        var dir = fx.NewFolder();
+        const long budget = 1_000_000;
+
+        // Single large string in strings.bin refused before GetString allocates it.
+        var oneLarge = Path.Combine(dir, "one_large_string.omv");
+        new OmvBuilder(1)
+            .TextIdColumn("S", [new string('a', 2 * 1024 * 1024)])
+            .Save(oneLarge);
+        var ex1 = Assert.Throws<ConversionRefusedException>(
+            () => OmvReader.Read(oneLarge, TestContext.Current.CancellationToken, OmvReader.MaxCells, budget));
+        Assert.Equal("error.document_too_large", ex1.ErrorKey);
+
+        // Many rows pointing at the same long string in strings.bin exceed the cumulative text budget.
+        var repeatedId = Path.Combine(dir, "repeated_id_string.omv");
+        var repeatedStrings = new byte[300_000 + 1];
+        repeatedStrings.AsSpan(0, 300_000).Fill((byte)'x');
+        var repeatedOffsets = Enumerable.Repeat(0, 5).ToArray(); // 5 × 300,000 = 1,500,000 > 1,000,000
+        new OmvBuilder(repeatedOffsets.Length)
+            .RawTextIdColumn("S", repeatedOffsets, repeatedStrings)
+            .Save(repeatedId);
+        var ex2 = Assert.Throws<ConversionRefusedException>(
+            () => OmvReader.Read(repeatedId, TestContext.Current.CancellationToken, OmvReader.MaxCells, budget));
+        Assert.Equal("error.document_too_large", ex2.ErrorKey);
+
+        // Repeated xdata label across rows also spends from the text budget.
+        var repeatedLabel = Path.Combine(dir, "repeated_label.omv");
+        new OmvBuilder(5)
+            .TextNominalColumn("L", [1, 1, 1, 1, 1], [(1, new string('b', 300_000))])
+            .Save(repeatedLabel);
+        var ex3 = Assert.Throws<ConversionRefusedException>(
+            () => OmvReader.Read(repeatedLabel, TestContext.Current.CancellationToken, OmvReader.MaxCells, budget));
+        Assert.Equal("error.document_too_large", ex3.ErrorKey);
     }
 
     [Fact]
@@ -301,10 +412,10 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var f4 = await FailAsync(truncated, "csv");
         Assert.Equal("error.unsupported_source", f4.ErrorKey);
 
-        // 5. Truncated inside a Filter column
+        // 5. Truncated inside an active Filter column
         var truncatedFilter = Path.Combine(dir, "truncated_filter.omv");
         new OmvBuilder(4)
-            .IntColumn("F", [1, 1, 1, 1], columnType: "Filter")
+            .IntColumn("F", [1, 1, 1, 1], columnType: "Filter", active: true)
             .TruncateDataBin(8)
             .Save(truncatedFilter);
         Assert.Equal("error.unsupported_source", Assert.Throws<ConversionRefusedException>(() => OmvReader.Read(truncatedFilter, TestContext.Current.CancellationToken)).ErrorKey);
@@ -340,15 +451,16 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
             ("metadata.json", """{"dataSet":{"rowCount":1048576,"columnCount":0,"fields":[]}}"""u8.ToArray()),
             ("data.bin", []),
         ]);
-        Assert.Equal("error.unsupported_source", Assert.Throws<ConversionRefusedException>(() => OmvReader.Read(tooManyRows, TestContext.Current.CancellationToken)).ErrorKey);
+        Assert.Equal("error.document_too_large", Assert.Throws<ConversionRefusedException>(() => OmvReader.Read(tooManyRows, TestContext.Current.CancellationToken)).ErrorKey);
 
         var tooManyCols = Path.Combine(dir, "too_many_cols.omv");
+        var tooManyFields = Enumerable.Range(0, OmvReader.MaxColumns + 1).Select(i => new { name = $"C{i}" }).ToArray();
         WriteRawZip(tooManyCols, [
             ("meta", "jamovi-Archive-Version: 11.0\n"u8.ToArray()),
-            ("metadata.json", """{"dataSet":{"rowCount":0,"columnCount":16385,"fields":[]}}"""u8.ToArray()),
+            ("metadata.json", JsonSerializer.SerializeToUtf8Bytes(new { dataSet = new { rowCount = 0, fields = tooManyFields } })),
             ("data.bin", []),
         ]);
-        Assert.Equal("error.unsupported_source", Assert.Throws<ConversionRefusedException>(() => OmvReader.Read(tooManyCols, TestContext.Current.CancellationToken)).ErrorKey);
+        Assert.Equal("error.document_too_large", Assert.Throws<ConversionRefusedException>(() => OmvReader.Read(tooManyCols, TestContext.Current.CancellationToken)).ErrorKey);
 
         // 8. Existing output file is preserved when conversion is refused (even with ConflictPolicy.Overwrite)
         var existingXlsx = Path.Combine(dir, "truncated.xlsx");
@@ -392,6 +504,8 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
         private readonly MemoryStream _dataBin = new();
         private readonly MemoryStream _stringsBin = new();
         private bool _legacyManifest;
+        private string _archiveVersion = "11.0";
+        private int? _declaredColumnCount;
         private bool _omitXdata;
         private bool _omitStringsBin;
         private int? _truncateDataBin;
@@ -399,6 +513,18 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
         public OmvBuilder UseLegacyManifest()
         {
             _legacyManifest = true;
+            return this;
+        }
+
+        public OmvBuilder WithArchiveVersion(string version)
+        {
+            _archiveVersion = version;
+            return this;
+        }
+
+        public OmvBuilder WithDeclaredColumnCount(int columnCount)
+        {
+            _declaredColumnCount = columnCount;
             return this;
         }
 
@@ -421,30 +547,36 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
 
         public OmvBuilder IntColumn(string name, int[] values, string columnType = "Data", string measureType = "Nominal",
-            (int Raw, string Label)[]? labels = null)
+            (int Raw, string Label)[]? labels = null, bool? active = null)
         {
-            _fields.Add(new Dictionary<string, object?>
+            var field = new Dictionary<string, object?>
             {
                 ["name"] = name,
                 ["columnType"] = columnType,
                 ["dataType"] = "Integer",
                 ["measureType"] = measureType,
-            });
+            };
+            if (active is { } isActive)
+                field["active"] = isActive;
+            _fields.Add(field);
             WriteInts(values);
             if (labels is not null)
                 _xdata[name] = [.. labels.Select(l => new object[] { l.Raw, l.Label, l.Raw, false })];
             return this;
         }
 
-        public OmvBuilder DecimalColumn(string name, double[] values, string columnType = "Data")
+        public OmvBuilder DecimalColumn(string name, double[] values, string columnType = "Data", bool? active = null)
         {
-            _fields.Add(new Dictionary<string, object?>
+            var field = new Dictionary<string, object?>
             {
                 ["name"] = name,
                 ["columnType"] = columnType,
                 ["dataType"] = "Decimal",
                 ["measureType"] = "Continuous",
-            });
+            };
+            if (active is { } isActive)
+                field["active"] = isActive;
+            _fields.Add(field);
             WriteDoubles(values);
             return this;
         }
@@ -490,7 +622,7 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
             return this;
         }
 
-        public OmvBuilder RawTextIdColumn(string name, int[] offsets)
+        public OmvBuilder RawTextIdColumn(string name, int[] offsets, byte[]? stringsBin = null)
         {
             _fields.Add(new Dictionary<string, object?>
             {
@@ -500,6 +632,8 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 ["measureType"] = "ID",
             });
             WriteInts(offsets);
+            if (stringsBin is not null)
+                _stringsBin.Write(stringsBin);
             return this;
         }
 
@@ -526,7 +660,7 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 dataSet = new
                 {
                     rowCount,
-                    columnCount = _fields.Count,
+                    columnCount = _declaredColumnCount ?? _fields.Count,
                     fields = _fields,
                 },
             };
@@ -534,7 +668,7 @@ public class OmvTests(EngineFixture fx) : IClassFixture<EngineFixture>
             var entries = new List<(string Name, byte[] Content)>
             {
                 (_legacyManifest ? "META-INF/MANIFEST.MF" : "meta",
-                    Encoding.UTF8.GetBytes("Manifest-Version: 1.0\njamovi-Archive-Version: 11.0\n")),
+                    Encoding.UTF8.GetBytes($"Manifest-Version: 1.0\njamovi-Archive-Version: {_archiveVersion}\n")),
                 ("metadata.json", JsonSerializer.SerializeToUtf8Bytes(metadata)),
             };
 

@@ -1,12 +1,13 @@
 // jamovi data files (.omv) → Workbook, read directly from the ZIP package (meta or META-INF/MANIFEST.MF,
 // metadata.json, optional xdata.json, column-major data.bin and optional strings.bin). Only the data table is read;
-// analyses, results and Filter columns are ignored.
+// analyses, results and active Filter columns are ignored.
 
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Filee.Core.Conversion;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Office.Sheets;
 
@@ -18,6 +19,15 @@ internal static class OmvReader
     /// <summary>Excel's sheet column limit.</summary>
     internal const int MaxColumns = 16_384;
 
+    /// <summary>Most cells a workbook may hold, matching <see cref="OdsReader"/>.</summary>
+    internal const long MaxCells = 10_000_000;
+
+    /// <summary>Total cell text characters across the workbook, matching <see cref="OdsReader"/>.</summary>
+    internal const long MaxTextCharacters = BoundedXml.MaxPartBytes;
+
+    /// <summary>Highest jamovi archive major version supported; jamovi itself refuses newer archives.</summary>
+    internal const int MaxArchiveMajorVersion = 12;
+
     private const int MaxManifestBytes = 1024 * 1024;
     private const int MaxJsonBytes = 64 * 1024 * 1024;
     private const int MaxStringsBytes = 256 * 1024 * 1024;
@@ -26,16 +36,26 @@ internal static class OmvReader
     public static Workbook Read(string path) => Read(path, CancellationToken.None);
 
     /// <summary>Reads the data table of a jamovi <c>.omv</c> file into a single-sheet workbook.</summary>
-    public static Workbook Read(string path, CancellationToken cancellationToken)
+    public static Workbook Read(string path, CancellationToken cancellationToken) =>
+        Read(path, cancellationToken, MaxCells, MaxTextCharacters);
+
+    /// <summary>Reads the data table with explicit cell and text budgets (for tests).</summary>
+    internal static Workbook Read(string path, CancellationToken cancellationToken, long maxCells, long maxTextCharacters)
     {
         using var zip = OpenArchive(path);
 
-        if (!HasJamoviManifest(zip))
-            throw Refused("The archive does not contain a jamovi manifest (meta or META-INF/MANIFEST.MF with jamovi-Archive-Version).");
+        var archiveVersion = ReadArchiveVersion(zip)
+            ?? throw Refused("The archive does not contain a jamovi manifest (meta or META-INF/MANIFEST.MF with jamovi-Archive-Version).");
+        if (TryParseMajorVersion(archiveVersion, out var majorVersion) && majorVersion > MaxArchiveMajorVersion)
+            throw new ConversionRefusedException("error.omv_newer_version", archiveVersion);
 
         var metadataEntry = zip.GetEntry("metadata.json")
             ?? throw Refused("Missing metadata.json in jamovi archive.");
         var metadata = ReadMetadata(metadataEntry);
+
+        var keptColumns = metadata.Fields.Count(f => !f.IsActiveFilter);
+        if ((long)metadata.RowCount * keptColumns > maxCells)
+            throw TooLarge($"over {maxCells:N0} cells");
 
         var dataEntry = zip.GetEntry("data.bin")
             ?? throw Refused("Missing data.bin in jamovi archive.");
@@ -44,7 +64,7 @@ internal static class OmvReader
             ? ReadLabels(xdataEntry)
             : new Dictionary<string, Dictionary<int, string>>(StringComparer.Ordinal);
 
-        var needsStrings = metadata.RowCount > 0 && metadata.Fields.Any(f => !f.IsFilter && f.Kind == FieldKind.TextId);
+        var needsStrings = metadata.RowCount > 0 && metadata.Fields.Any(f => !f.IsActiveFilter && f.Kind == FieldKind.TextId);
         byte[]? stringsBytes = null;
         if (needsStrings && zip.GetEntry("strings.bin") is { } stringsEntry)
             stringsBytes = ReadBoundedBytes(stringsEntry, MaxStringsBytes, "strings.bin");
@@ -52,13 +72,14 @@ internal static class OmvReader
         var sheetName = Path.GetFileNameWithoutExtension(path);
         var sheet = new Worksheet(string.IsNullOrWhiteSpace(sheetName) ? "Data" : sheetName);
         var widths = new Dictionary<int, double>();
+        var textLeft = maxTextCharacters;
 
         var outputColumn = 0;
         var outputColumns = new int[metadata.Fields.Count];
         for (var i = 0; i < metadata.Fields.Count; i++)
         {
             var field = metadata.Fields[i];
-            if (field.IsFilter)
+            if (field.IsActiveFilter)
             {
                 outputColumns[i] = -1;
                 continue;
@@ -67,6 +88,7 @@ internal static class OmvReader
             outputColumns[i] = outputColumn;
             if (field.Name.Length > 0)
             {
+                SpendText(ref textLeft, field.Name.Length, maxTextCharacters);
                 sheet.Set(0, outputColumn, new SheetCell(field.Name, CellStyle.Default));
                 TrackWidth(widths, outputColumn, field.Name);
             }
@@ -74,7 +96,7 @@ internal static class OmvReader
         }
 
         if (metadata.RowCount > 0)
-            ReadData(dataEntry, metadata, outputColumns, labelsByColumn, stringsBytes, sheet, widths, cancellationToken);
+            ReadData(dataEntry, metadata, outputColumns, labelsByColumn, stringsBytes, sheet, widths, ref textLeft, maxTextCharacters, cancellationToken);
 
         foreach (var (column, width) in widths)
             sheet.ColumnWidths[column] = Math.Clamp(width + 1, 4, 50);
@@ -96,13 +118,13 @@ internal static class OmvReader
         }
     }
 
-    private static bool HasJamoviManifest(ZipArchive zip) =>
-        HasArchiveVersion(zip.GetEntry("meta")) || HasArchiveVersion(zip.GetEntry("META-INF/MANIFEST.MF"));
+    private static string? ReadArchiveVersion(ZipArchive zip) =>
+        ReadArchiveVersion(zip.GetEntry("meta")) ?? ReadArchiveVersion(zip.GetEntry("META-INF/MANIFEST.MF"));
 
-    private static bool HasArchiveVersion(ZipArchiveEntry? entry)
+    private static string? ReadArchiveVersion(ZipArchiveEntry? entry)
     {
         if (entry is null)
-            return false;
+            return null;
 
         var bytes = ReadBoundedBytes(entry, MaxManifestBytes, entry.FullName);
         using var stream = new MemoryStream(bytes, writable: false);
@@ -111,8 +133,26 @@ internal static class OmvReader
         {
             const string Prefix = "jamovi-Archive-Version:";
             var trimmed = line.TrimStart();
-            if (trimmed.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) && trimmed[Prefix.Length..].Trim().Length > 0)
-                return true;
+            if (trimmed.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                var value = trimmed[Prefix.Length..].Trim();
+                if (value.Length > 0)
+                    return value;
+            }
+        }
+        return null;
+    }
+
+    private static bool TryParseMajorVersion(string version, out int major)
+    {
+        var dot = version.IndexOf('.');
+        var majorPart = dot >= 0 ? version.AsSpan(0, dot) : version.AsSpan();
+        if (int.TryParse(majorPart, NumberStyles.None, CultureInfo.InvariantCulture, out major))
+            return true;
+        if (majorPart.Length > 0 && majorPart.IndexOfAnyExceptInRange('0', '9') < 0)
+        {
+            major = int.MaxValue;
+            return true;
         }
         return false;
     }
@@ -145,24 +185,14 @@ internal static class OmvReader
             if (rowCount < 0)
                 throw Refused("metadata.json has a negative rowCount.");
             if (rowCount > MaxDataRows)
-                throw Refused($"The jamovi data set has {rowCount:N0} rows, exceeding the spreadsheet limit of {MaxDataRows:N0} data rows.");
-
-            if (dataSet.TryGetProperty("columnCount", out var columnCountEl))
-            {
-                if (columnCountEl.ValueKind != JsonValueKind.Number || !columnCountEl.TryGetInt64(out var columnCount))
-                    throw Refused("metadata.json has an invalid columnCount.");
-                if (columnCount < 0)
-                    throw Refused("metadata.json has a negative columnCount.");
-                if (columnCount > MaxColumns)
-                    throw Refused($"The jamovi data set has {columnCount:N0} columns, exceeding the spreadsheet limit of {MaxColumns:N0} columns.");
-            }
+                throw TooLarge($"over {MaxDataRows:N0} rows");
 
             if (!dataSet.TryGetProperty("fields", out var fieldsEl) || fieldsEl.ValueKind != JsonValueKind.Array)
                 throw Refused("metadata.json is missing its fields array.");
 
             var fieldCount = fieldsEl.GetArrayLength();
             if (fieldCount > MaxColumns)
-                throw Refused($"The jamovi data set has {fieldCount:N0} columns, exceeding the spreadsheet limit of {MaxColumns:N0} columns.");
+                throw TooLarge($"over {MaxColumns:N0} columns");
 
             var fields = new List<Field>(fieldCount);
             foreach (var fieldEl in fieldsEl.EnumerateArray())
@@ -206,8 +236,9 @@ internal static class OmvReader
                             : FieldKind.TextLevels
                         : FieldKind.Integer;
 
-                var isFilter = string.Equals(columnType, "Filter", StringComparison.OrdinalIgnoreCase);
-                fields.Add(new Field(name, kind, isFilter));
+                var isActiveFilter = string.Equals(columnType, "Filter", StringComparison.OrdinalIgnoreCase)
+                    && OptionalBool(fieldEl, "active");
+                fields.Add(new Field(name, kind, isActiveFilter));
             }
 
             return new Metadata((int)rowCount, fields);
@@ -221,6 +252,15 @@ internal static class OmvReader
         if (value.ValueKind != JsonValueKind.String)
             throw Refused($"metadata.json field property '{property}' is not a string.");
         return value.GetString();
+    }
+
+    private static bool OptionalBool(JsonElement obj, string property)
+    {
+        if (!obj.TryGetProperty(property, out var value) || value.ValueKind == JsonValueKind.Null)
+            return false;
+        if (value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            return value.GetBoolean();
+        throw Refused($"metadata.json field property '{property}' is not a boolean.");
     }
 
     private static Dictionary<string, Dictionary<int, string>> ReadLabels(ZipArchiveEntry entry)
@@ -285,6 +325,8 @@ internal static class OmvReader
         byte[]? stringsBytes,
         Worksheet sheet,
         Dictionary<int, double> widths,
+        ref long textLeft,
+        long maxTextCharacters,
         CancellationToken cancellationToken)
     {
         var rowCount = metadata.RowCount;
@@ -300,10 +342,11 @@ internal static class OmvReader
                 cancellationToken.ThrowIfCancellationRequested();
                 var field = metadata.Fields[i];
 
-                // Filter columns are left out (jamovi's own CSV export leaves active filters out; we do not
-                // evaluate filter formulas, so every row is kept), but their block in data.bin must still be
-                // read through so later columns stay aligned and truncation is still detected.
-                if (field.IsFilter)
+                // Active filter columns are left out (jamovi's own CSV export leaves active filters out; inactive
+                // filter columns stay as ordinary columns, and we do not evaluate filter formulas so every row is
+                // kept), but their block in data.bin must still be read through so later columns stay aligned and
+                // truncation is still detected.
+                if (field.IsActiveFilter)
                 {
                     var bytesToSkip = (long)rowCount * (field.Kind == FieldKind.Decimal ? 8L : 4L);
                     SkipExact(stream, bytesToSkip, skipBuffer, cancellationToken);
@@ -330,7 +373,9 @@ internal static class OmvReader
                             }
                             else
                             {
-                                cell = new SheetCell(value.ToString(CultureInfo.InvariantCulture), CellStyle.Default);
+                                var text = value.ToString(CultureInfo.InvariantCulture);
+                                SpendText(ref textLeft, text.Length, maxTextCharacters);
+                                cell = new SheetCell(text, CellStyle.Default);
                             }
                             sheet.Set(r + 1, col, cell);
                             TrackWidth(widths, col, cell.Text);
@@ -369,6 +414,7 @@ internal static class OmvReader
                             if (text.Length == 0)
                                 continue;
 
+                            SpendText(ref textLeft, text.Length, maxTextCharacters);
                             sheet.Set(r + 1, col, new SheetCell(text, CellStyle.Default));
                             TrackWidth(widths, col, text);
                         }
@@ -383,9 +429,16 @@ internal static class OmvReader
                             if (offset == int.MinValue)
                                 continue;
 
-                            var text = stringsBytes is null
-                                ? offset.ToString(CultureInfo.InvariantCulture)
-                                : ReadNullTerminatedUtf8(stringsBytes, offset);
+                            string text;
+                            if (stringsBytes is null)
+                            {
+                                text = offset.ToString(CultureInfo.InvariantCulture);
+                                SpendText(ref textLeft, text.Length, maxTextCharacters);
+                            }
+                            else
+                            {
+                                text = ReadNullTerminatedUtf8(stringsBytes, offset, ref textLeft, maxTextCharacters);
+                            }
                             if (text.Length == 0)
                                 continue;
 
@@ -402,7 +455,7 @@ internal static class OmvReader
         }
     }
 
-    private static string ReadNullTerminatedUtf8(byte[] stringsBytes, int offset)
+    private static string ReadNullTerminatedUtf8(byte[] stringsBytes, int offset, ref long textLeft, long maxTextCharacters)
     {
         if (offset < 0 || offset >= stringsBytes.Length)
             throw Refused($"String offset {offset} is out of range for strings.bin ({stringsBytes.Length} bytes).");
@@ -411,7 +464,20 @@ internal static class OmvReader
         if (end < 0)
             throw Refused("Unterminated string entry in jamovi strings.bin.");
 
-        return end == offset ? "" : Encoding.UTF8.GetString(stringsBytes, offset, end - offset);
+        var byteLength = end - offset;
+        if (byteLength == 0)
+            return "";
+
+        // Check byte length against the remaining budget before GetString allocates the string (UTF-16 chars <= UTF-8 bytes).
+        SpendText(ref textLeft, byteLength, maxTextCharacters);
+        return Encoding.UTF8.GetString(stringsBytes, offset, byteLength);
+    }
+
+    private static void SpendText(ref long textLeft, long amount, long maxTextCharacters)
+    {
+        textLeft -= amount;
+        if (textLeft < 0)
+            throw TooLarge($"over {maxTextCharacters:N0} characters");
     }
 
     private static void SkipExact(Stream stream, long bytesToSkip, byte[] buffer, CancellationToken cancellationToken)
@@ -428,6 +494,9 @@ internal static class OmvReader
 
     private static byte[] ReadBoundedBytes(ZipArchiveEntry entry, int maxBytes, string name)
     {
+        if (entry.Length > maxBytes)
+            throw TooLarge($"{name}: over {BoundedXml.Size(maxBytes)}");
+
         try
         {
             using var stream = entry.Open();
@@ -437,7 +506,7 @@ internal static class OmvReader
             while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
             {
                 if (ms.Length + read > maxBytes)
-                    throw Refused($"{name} in jamovi archive exceeds the {maxBytes / (1024 * 1024)} MB limit.");
+                    throw TooLarge($"{name}: over {BoundedXml.Size(maxBytes)}");
                 ms.Write(buffer, 0, read);
             }
             return ms.ToArray();
@@ -462,6 +531,8 @@ internal static class OmvReader
 
     private static ConversionRefusedException Refused(string reason) => new("error.unsupported_source", reason);
 
+    private static ConversionRefusedException TooLarge(string detail) => new("error.document_too_large", detail);
+
     private enum FieldKind
     {
         Integer,
@@ -470,7 +541,7 @@ internal static class OmvReader
         TextId,
     }
 
-    private sealed record Field(string Name, FieldKind Kind, bool IsFilter);
+    private sealed record Field(string Name, FieldKind Kind, bool IsActiveFilter);
 
     private sealed record Metadata(int RowCount, List<Field> Fields);
 }
