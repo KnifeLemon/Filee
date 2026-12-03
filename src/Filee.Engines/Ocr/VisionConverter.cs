@@ -44,7 +44,12 @@ public sealed class VisionConverter : IConverter
     public int MaxParallelism => 1;
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
-        [.. TesseractConverter.ImageSources.Select(f => new ConversionEdge(f, "pdf", Ocr: true)), new("pdf", "pdf", Ocr: true)];
+    [
+        .. TesseractConverter.ImageSources.Select(f => new ConversionEdge(f, "pdf", Ocr: true)),
+        new("pdf", "pdf", Ocr: true),
+        new("sup", "srt"),
+        new("sup", "txt", DirectOnly: true),
+    ];
 
     public EngineStatus GetStatus()
     {
@@ -74,6 +79,10 @@ public sealed class VisionConverter : IConverter
             throw new ConversionRefusedException("error.ocr_needs_tesseract",
                 string.Join(", ", chosen.Where(l => VisionLanguages.For(l.Code, recognizer.Languages) is null).Select(l => l.NativeName)));
         }
+
+        if (step.From == "sup")
+            return await SubtitleOcr.ConvertSupAsync(step, (supScratch, names, onDone, ct) =>
+                RecognizePicturesAsync(recognizer, supScratch, names, languages, onDone, ct), progress, cancellationToken);
 
         var scratch = Path.Combine(step.WorkDirectory, "vision-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(scratch);
@@ -109,6 +118,53 @@ public sealed class VisionConverter : IConverter
         }
         progress?.Report(1);
         return [output];
+    }
+
+    private static async Task<IReadOnlyList<string>> RecognizePicturesAsync(
+        ITextRecognizer recognizer,
+        string scratch,
+        IReadOnlyList<string> names,
+        IReadOnlyList<string> languages,
+        Action<int> onDone,
+        CancellationToken cancellationToken)
+    {
+        var results = new string[names.Count];
+        using var gate = new SemaphoreSlim(Runs);
+        var tasks = new List<Task>(names.Count);
+        var done = 0;
+        try
+        {
+            for (var i = 0; i < names.Count; i++)
+            {
+                await gate.WaitAsync(cancellationToken);
+                if (tasks.Any(t => t.IsFaulted))
+                {
+                    gate.Release();
+                    break;
+                }
+                var index = i;
+                var path = Path.Combine(scratch, names[index]);
+                tasks.Add(Task.Run(() =>
+                {
+                    try
+                    {
+                        var lines = Recognize(recognizer, path, languages, cancellationToken);
+                        results[index] = string.Join('\n', lines.Select(l => string.Join(' ', l.Words.Select(w => w.Text))));
+                        onDone(Interlocked.Increment(ref done));
+                    }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                }, cancellationToken));
+            }
+        }
+        finally
+        {
+            await Task.WhenAll(tasks).ContinueWith(_ => { }, TaskScheduler.Default);
+        }
+        await Task.WhenAll(tasks);
+        return results;
     }
 
     /// <summary>
