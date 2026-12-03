@@ -28,7 +28,7 @@ public class MetadataTests(EngineFixture fx) : IClassFixture<EngineFixture>
             .Select(folder => Path.Combine(folder, name)).FirstOrDefault(File.Exists);
     }
 
-    private static string ExifToolOrSkip()
+    internal static string ExifToolOrSkip()
     {
         var exifTool = FindExifTool();
         if (exifTool is null)
@@ -80,7 +80,7 @@ public class MetadataTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return image.GetPixels().ToByteArray(PixelMapping.RGB)!;
     }
 
-    private static string? ValueOf(IReadOnlyList<MetadataField> fields, string key) => fields.FirstOrDefault(f => f.Key == key)?.Value;
+    internal static string? ValueOf(IReadOnlyList<MetadataField> fields, string key) => fields.FirstOrDefault(f => f.Key == key)?.Value;
 
     private string Target(string source, string name = "copy") =>
         Path.Combine(Path.GetDirectoryName(source)!, name + Path.GetExtension(source));

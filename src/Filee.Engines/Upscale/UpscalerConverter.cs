@@ -5,17 +5,18 @@ using Filee.Core.Formats;
 using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Upscale;
 
-public sealed class UpscalerConverter : IConverter
+public sealed class UpscalerConverter(ILogger? logger = null) : IConverter
 {
     private static readonly string[] TargetFormats =
     [
         "png", "jpg", "webp", "avif", "jxl", "ico", "bmp", "tiff"
     ];
 
-    private readonly UpscalerEngine _engine = new();
+    private readonly UpscalerEngine _engine = new(logger);
 
     public string Id => "upscaler";
     public string DisplayName => "Upscayl (AI image upscaler)";
@@ -61,6 +62,7 @@ public sealed class UpscalerConverter : IConverter
             step.WorkDirectory,
             step.Preset,
             progress,
-            cancellationToken);
+            cancellationToken,
+            step.Notice);
     }
 }
