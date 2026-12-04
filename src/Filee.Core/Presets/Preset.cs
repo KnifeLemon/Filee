@@ -615,6 +615,22 @@ public enum RasterBands
     Stack,
 }
 
+/// <summary>
+/// "Clean scan" (#1512, <see cref="ImageOptions.CleanScan"/>): a photo of a paper page made to look scanned. Every mode
+/// straightens the page and trims the border around it first, then evens out the light.
+/// </summary>
+public enum CleanScanMode
+{
+    /// <summary>Off: the picture as it is.</summary>
+    Off,
+    /// <summary>The light evened out, the colours kept (stamps, blue ink); JPEG in a PDF.</summary>
+    Colour,
+    /// <summary>The light evened out, then grey; JPEG in a PDF.</summary>
+    Grey,
+    /// <summary>The light evened out, then one global (Otsu) threshold; 1 bit in a PDF. Coloured stamps turn black.</summary>
+    BlackAndWhite,
+}
+
 /// <summary>How "Pixelate / blur" covers the parts of a picture it hides (<see cref="ImageOptions.HideStyle"/>).</summary>
 public enum HideStyle
 {
@@ -959,7 +975,7 @@ public sealed class ImageOptions
 
     /// <summary>Whether the preset edits picture content, size, or playback speed.</summary>
     [JsonIgnore]
-    public bool EditsPicture => Resize != ResizeMode.None || Grayscale || TrimTransparent || RemoveBackground || MaxCompression || ChangesSpeed || CustomSize is not null || MinShortEdge is not null;
+    public bool EditsPicture => Resize != ResizeMode.None || Grayscale || CleanScan != CleanScanMode.Off || TrimTransparent || RemoveBackground || MaxCompression || ChangesSpeed || CustomSize is not null || MinShortEdge is not null;
 
     /// <summary>Scale in percent when <see cref="Resize"/> is <see cref="ResizeMode.Percent"/>.</summary>
     public int ResizePercent { get; set; } = 50;
@@ -1027,6 +1043,13 @@ public sealed class ImageOptions
 
     /// <summary>Convert to grayscale.</summary>
     public bool Grayscale { get; set; }
+
+    /// <summary>
+    /// "Clean up as a scan" (#1512): straighten, trim and even out the light of a photo of a page. A field of its own,
+    /// so an older version skips it and converts the picture as it is; a mode from a newer one reads as Off.
+    /// </summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<CleanScanMode>))]
+    public CleanScanMode CleanScan { get; set; }
 
     /// <summary>
     /// Crop away the fully transparent padding around a picture's visible pixels (PNGs exported with a margin, sprites,

@@ -27,6 +27,7 @@ ko: PDF 흑백 변환, 크기 조정 방식 선택, 표를 Excel로 바꿀 때 �
 ko: 새 형식: Zstandard(.zst), Windows Installer(.msi), MSIX·AppX, OCR로 읽는 Blu-ray 자막(.sup), Source 게임의 GMA·VPK·BSP·MDL, BIN/CUE, jamovi .omv, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, 색상 팔레트 등
 ko: 도넛 가운데에 놓으면 취소된다는 표시, 눈금 진행 링, 주석의 흰색, 트레이 아이콘 숨기기 스위치가 생겼어요
 ko: 메타데이터 창이 필드가 많은 파일(최대 10만 개)도 열고, GeoTIFF 밴드를 나누거나 쌓을 수 있어요
+ko: 휴대폰으로 찍은 종이 사진을 반듯하게 펴고 그림자를 없애 스캔한 것 같은 PDF로 만드는 "깨끗한 스캔" 프리셋
 ko: 새 언어: 우크라이나어
 ko: HTML·Word의 PDF 변환, PDF/A 양식 값, PDF 페이지 편집의 책갈피, Excel 날짜, CSV 코드, 다른 달력의 PDF 날짜 문제를 고쳤고, macOS에서 시스템 설정의 "백그라운드에서 허용"에서 Filee를 끄면 로그인 시 시작 스위치도 꺼져요
 en: Translate with a local OpenAI-compatible server (llama.cpp, LM Studio), and generate subtitles translated into another language in one step
@@ -38,6 +39,7 @@ en: Grayscale PDFs, a choice of resize filter, smart merged cells for tables in 
 en: New formats: Zstandard (.zst), Windows Installer (.msi), MSIX/AppX, Blu-ray subtitles (.sup) with OCR, GMA/VPK/BSP and MDL from Source games, BIN/CUE, jamovi .omv, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, palettes and more
 en: The donut's centre shows when a drop cancels, a progress ring with ticks, white in Annotate, and a switch to hide the tray icon
 en: The Metadata window opens files with up to 100,000 fields, and GeoTIFF bands split and stack
+en: A Clean scan preset turns phone photos of paper pages into a straight, evenly lit PDF that looks scanned
 en: New language: Ukrainian
 en: Fixes for HTML and Word to PDF, PDF/A form fields, bookmarks in the PDF page editor, Excel dates, CSV codes and PDF dates under other calendars; on macOS, turning Filee off under Allow in the Background now turns off its sign-in switch too
 zh: 翻译可以使用本机上兼容 OpenAI 的服务器（llama.cpp、LM Studio 等），生成字幕时也能直接翻译成其他语言
@@ -49,11 +51,21 @@ zh: PDF 灰度转换、可选择缩放算法、表格转 Excel 时智能合并�
 zh: 新格式：Zstandard（.zst）、Windows Installer（.msi）、MSIX/AppX、用 OCR 读取的蓝光字幕（.sup）、Source 游戏的 GMA/VPK/BSP/MDL、BIN/CUE、jamovi .omv、3DS、.ait、.ppsm、.wbk、.blp、.jef、.hgt、调色板等
 zh: 圆环中心会提示放下即取消，新增带刻度的进度环、批注的白色和隐藏托盘图标的开关
 zh: 元数据窗口可以打开字段很多的文件（最多 10 万个），GeoTIFF 波段可以拆分和合并
+zh: 新的"清晰扫描"预设把手机拍的纸页照片拉直、去掉阴影，做成像扫描件一样的 PDF
 zh: 新语言：乌克兰语
 zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书签、Excel 日期、CSV 编码和其他历法下的 PDF 日期等问题；在 macOS 上，在"允许在后台"中关闭 Filee 后，登录时启动的开关也会关闭
 -->
 
 ### New tools and features
+
+- **Clean scan** (by @cre8ive-marketing, #1512). A new built-in **Clean scan** preset, in the library and the palette
+  (on no donut), turns phone photos of paper pages into a PDF that looks scanned: each page is straightened, a dark
+  border around it (a table) is trimmed, and shadows and uneven light are evened out so the paper is white. Several
+  photos go into one PDF in the order window, like **Merge PDF**. Pages are grey by default, on A4 paper at 200 dpi
+  (at most 2339 px, never enlarged). The same choice, **Clean up as a scan**, is in every picture preset: **Colour**
+  (stamps, blue ink), **Grey**, or **Black & white** (1 bit, smallest; coloured stamps turn black). Searchable text is
+  off; turned on, Tesseract reads the cleaned page, and without Tesseract the PDF is still made, with a notice. Page
+  corners (perspective) and two-page spreads are not handled yet.
 
 - **Translate with an OpenAI-compatible local server** (by @cre8ive-marketing, #1722). Settings → Engines → Translator
   → **AI server** switches translation from Ollama to a server with an OpenAI-compatible API (`/v1`), such as

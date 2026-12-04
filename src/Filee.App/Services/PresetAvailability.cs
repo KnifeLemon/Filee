@@ -350,12 +350,17 @@ public sealed class PresetAvailability
         bool CanConvertOne(RoutePlanner planner, string fromId)
         {
             var target = TargetForId(fromId);
+            // A clean scan into a PDF cleans photos only: a PDF or a document would just be merged or converted (#1512).
+            if (preset.TargetFormat == "pdf" && preset.Image.CleanScan != CleanScanMode.Off
+                && FormatRegistry.FindById(fromId)?.Category != FormatCategory.Image)
+                return false;
             if (merge && fromId == "pdf" && !turns && !preset.RecognizesTextOf(fromId))
                 return true; // merged as it is
             var frames = preset.SavesFramesOf(fromId);
             var motion = preset.ExtractsMotionOf(fromId);
             var live = preset.MakesLivePhotoOf(fromId);
-            var ocr = preset.RecognizesTextOf(fromId);
+            // A clean scan of a picture is made without Tesseract too, only without its text (#1512).
+            var ocr = preset.RecognizesTextOf(fromId) && (preset.Image.CleanScan == CleanScanMode.Off || fromId == "pdf");
             var translate = preset.TranslatesDocument(fromId);
             if (!turns)
                 return planner.CanConvert(fromId, target, frames, motionPhoto: motion, livePhoto: live, ocr: ocr, translate: translate);

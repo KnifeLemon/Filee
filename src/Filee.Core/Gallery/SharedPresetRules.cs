@@ -186,6 +186,7 @@ internal static class SharedPresetRules
             ("maxCompression", Flag),
             ("keepSourceQuality", Flag),
             ("grayscale", Flag),
+            ("cleanScan", Enum<CleanScanMode>()),
             ("trimTransparent", Flag),
             ("removeBackground", Flag),
             ("backgroundTolerance", new IntRule(0, 100)),
