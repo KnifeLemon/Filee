@@ -99,7 +99,7 @@ public static class Choices
 
 public sealed partial class PresetEditorViewModel : ObservableObject
 {
-    private static readonly HashSet<string> LossyTargets = ["jpg", "webp", "avif", "heic"];
+    private static readonly HashSet<string> LossyTargets = ["jpg", "webp", "avif", "heic", "jxl"];
 
     /// <summary>Audio targets without a bitrate or quality to choose.</summary>
     private static readonly HashSet<string> LosslessAudioTargets = ["wav", "flac", "aiff", "wv", "tta", "w64"];
