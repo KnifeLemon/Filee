@@ -477,9 +477,10 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
     };
 
     [Fact]
-    public void A_long_edit_puts_its_graph_into_a_file_and_a_short_one_stays_inline()
+    public void A_long_edit_puts_its_graph_into_a_file_on_windows_and_a_short_one_stays_inline()
     {
-        // #2031: about 390 characters a part, and Windows refuses a command line over 32,767.
+        // #2031: about 390 characters a part, and Windows refuses a command line over 32,767. Linux and macOS keep it
+        // on the command line, where an FFmpeg before 7.0 can read it (#2054).
         var work = Path.Combine(Path.GetTempPath(), "filee-tests", Guid.NewGuid().ToString("N")[..8]);
         try
         {
@@ -491,6 +492,12 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 MediaEncoding.ClipPreviewVideo("in.mp4", edit, Hd, 360, 25, out _, out _, workDirectory: work),
                 MediaEncoding.ClipPreviewAudio("in.mp4", edit, Hd, workDirectory: work),
             };
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.All(lists, args => Assert.Matches(@"\[[va]s?99\]", After(args, "-filter_complex")));
+                Assert.False(Directory.Exists(work));
+                return;
+            }
             foreach (var args in lists)
             {
                 Assert.DoesNotContain("-filter_complex", args);
@@ -578,7 +585,7 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
         SkipUnlessInstalled();
         var source = await MakeVideoAsync(fx.NewFolder(), "parts.mp4");
         var edit = ManyParts(90);
-        // Long enough to go into a file (#2031), which FFmpeg reads with -/filter_complex.
+        // Long enough to go into a file on Windows (#2031); Linux and macOS keep it on the command line (#2054).
         Assert.True(MediaEncoding.ClipGraphOf(source, edit, audio: true, 320, 240, "25", frameRate: 25).Filter.Length > MediaEncoding.MaxInlineGraph);
         var tool = BuiltInData.CreatePresets().Single(p => p.Id == "tool-clip");
 

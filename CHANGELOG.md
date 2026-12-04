@@ -624,7 +624,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Cut a clip saves clips of many parts on Windows** (#2031). A clip of about 85 parts or more failed on Windows
   before it started, because the instructions for FFmpeg were longer than Windows allows on a command line. Filee now
   hands FFmpeg a long clip's instructions in a file, as Merge videos already does, so a clip of any number of parts
-  saves and plays in the preview.
+  saves and plays in the preview. Only Windows needs the file: Linux and macOS keep the instructions on the command
+  line, where an FFmpeg older than 7.0 (Ubuntu 24.04 and 22.04 ship 6.1 and 4.4) reads them too, and on Windows such
+  an FFmpeg is handed the file the way it reads one (#2054). Long Merge videos jobs on those FFmpeg versions now work
+  as well.
 
 ## 2.5.0
 

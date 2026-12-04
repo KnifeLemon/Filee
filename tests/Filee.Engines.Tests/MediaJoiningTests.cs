@@ -285,6 +285,12 @@ public class MediaJoiningTests
             var slides = Enumerable.Range(1, 100).Select(i => $"{i}.jpg").ToList();
             var args = MediaJoining.Slideshow(slides, "out.mp4", new MediaOptions { Slideshow = true }, "libx264", work);
 
+            // Only Windows needs the file; elsewhere an FFmpeg before 7.0 reads the graph from the command line (#2054).
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Contains("[x98][s99]xfade", After(args, "-filter_complex"));
+                return;
+            }
             Assert.DoesNotContain("-filter_complex", args);
             var file = After(args, "-/filter_complex");
             Assert.Contains("[x98][s99]xfade", File.ReadAllText(file));
@@ -294,6 +300,19 @@ public class MediaJoiningTests
             if (Directory.Exists(work))
                 Directory.Delete(work, recursive: true);
         }
+    }
+
+    [Fact]
+    public void An_ffmpeg_before_7_reads_the_graph_file_with_filter_complex_script()
+    {
+        // #2054: -/filter_complex came in FFmpeg 7.0; -filter_complex_script is gone from FFmpeg 9.
+        List<string> args = ["-i", "in.mp4", "-/filter_complex", "graph.txt", "-map", "[v]", "out.mp4"];
+
+        Assert.Equal(["-i", "in.mp4", "-filter_complex_script", "graph.txt", "-map", "[v]", "out.mp4"],
+            FfmpegRunner.WithOldGraphOption(args));
+        // Without a graph file, no FFmpeg is asked its version.
+        List<string> inline = ["-filter_complex", "[0:v]null[v]"];
+        Assert.Same(inline, FfmpegRunner.ForVersion(Path.Combine("no", "such", "ffmpeg"), inline));
     }
 
     [Fact]
