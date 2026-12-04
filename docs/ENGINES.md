@@ -238,6 +238,21 @@ so a separate ARM64 one would break their updates.
 
 ## Images and vector graphics
 
+- **Clean scan** (preset *Clean scan*, `ImageOptions.CleanScan`, #1512) cleans a phone photo of a paper page with
+  ImageMagick alone (`Magick/ScanCleaner.cs`): no model and no download. Before the picture is resized, a border
+  clearly darker than the middle of the page (a table, a scanner lid) is trimmed with a 12 % fuzz; a shadow across
+  paper that fills the photo is not a border and stays. After resizing, the paper's light is estimated on a 200 px
+  copy (a morphological close with a disk wider than a 2.5 cm seal takes the ink away, then a blur) and the page is
+  divided by it, so shadows and a lamp's falloff go and the paper becomes white. The tilt is then measured with
+  `-deskew 40%` on an 800 px copy and the page turned within its own size (under 0.2° it is left alone, turning would
+  only soften 1 px lines), and a gentle level (8 %–92 %) follows. **Colour** stops there, **Grey** makes it grey, and
+  **Black & white** takes one global Otsu threshold: no local threshold, which eats thin lines and stamps; the
+  flattening already did the local part. Into a PDF (`PdfSharpConverter.EncodeForPdf`) colour and grey pages go as
+  JPEG at the preset's quality (80 in the preset), black and white as a 1-bit BMP, which PDFsharp keeps at 1 bit (its
+  PNG reader takes 8 bits only). With *Recognize text* on, the page is first cleaned into a JPEG (a 1-bit PNG for
+  black and white) and Tesseract reads that (`RoutePlanner.Plan(ocrThrough:)`); without Tesseract the PDF is made
+  without text and the file gets the notice `notice.scan_without_text`. A 12 MP photo takes about 1.5 s here.
+
 - **Trim transparent borders** (preset *Trim transparent borders*, `ImageOptions.TrimTransparent`, #332) crops a PNG,
   WebP, … to the box around its pixels that aren't fully transparent (`ImageEncoder.TrimTransparentBorders`) and saves
   `name_trimmed` in the same format; the source is never overwritten. Only alpha counts: ImageMagick's own trim

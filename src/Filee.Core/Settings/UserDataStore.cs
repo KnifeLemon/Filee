@@ -1287,6 +1287,10 @@ internal static class SettingsMigrations
         // v114: Blu-ray picture subtitles (.sup, #1872) learn the subtitles donut; custom claims stay put.
         if (from < 114)
             changed |= LearnExtensions(profiles, out _, ["sup"]);
+        // v117: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut. (115 and 116 are taken by
+        //      open pull requests; may be renumbered if main moves.)
+        if (from < 117 && presets.All(p => p.Id != "clean-scan"))
+            changed |= AddLikeNewLibrary(presets, "clean-scan");
         return changed;
     }
 

@@ -151,6 +151,7 @@ public static class BuiltInData
         .. PdfCompressionPresets(),
         .. OcrPresets(),
         .. PdfAPresets(),
+        .. CleanScanPresets(),
         .. PdfSlidesPresets(),
         .. FramePresets(),
         .. MotionPhotoPresets(),
@@ -509,6 +510,20 @@ public static class BuiltInData
         {
             Id = "searchable-pdf", NameKey = "preset.searchable_pdf", TargetFormat = "pdf",
             Pdf = { Ocr = true }, Output = { FileNamePattern = "{name}_searchable" },
+        },
+    ];
+
+    /// <summary>
+    /// "Clean scan" (#1512, added in settings schema 117): photos of paper pages straightened, trimmed and evened out,
+    /// in grey, merged into one PDF like "Merge PDF". A4 at 200 dpi at most, JPEG 80. On no donut, after "PDF/A".
+    /// </summary>
+    public static List<Preset> CleanScanPresets() =>
+    [
+        new()
+        {
+            Id = "clean-scan", NameKey = "preset.clean_scan", TargetFormat = "pdf",
+            Image = { CleanScan = CleanScanMode.Grey, Resize = ResizeMode.LongEdge, LongEdge = 2339, Quality = 80 },
+            Pdf = { MergeIntoSingle = true }, Output = { FileNamePattern = "{name}_scan" },
         },
     ];
 

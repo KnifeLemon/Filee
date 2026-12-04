@@ -945,12 +945,17 @@ public sealed partial class JobQueue : IAsyncDisposable
         // "Recognize text": Tesseract writes a searchable PDF first, read on into DOCX, TXT, … from there. Also for the
         // PDFs that are merged into one.
         var ocr = (finalOutput || target == "pdf") && runWith.RecognizesTextOf(from.Id);
+        // "Clean scan" (#1512): the page is cleaned into a picture first and the text recognized on that, a JPEG for colour
+        // and grey, a 1-bit PNG for black and white.
+        var cleanScan = runWith.Image.CleanScan;
+        var ocrThrough = !ocr || cleanScan == CleanScanMode.Off || FormatRegistry.FindById(from.Id)?.Category != FormatCategory.Image ? null
+            : cleanScan == CleanScanMode.BlackAndWhite ? "png" : "jpg";
         // "Metadata": only an engine that writes the metadata and nothing else, never a route that re-encodes the file.
         // An envelope has no such edge: opening it for the file inside would drop the changes without a word.
         var metadata = finalOutput && runWith.EditsMetadata;
         var route = opener is null || metadata
             ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
-                metadata: metadata, upscale: upscale)
+                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough)
             : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 upscale: upscale);
         // No translator in the planner (Ollama not running): the captions are still written, untranslated, with a note.
@@ -963,6 +968,15 @@ public sealed partial class JobQueue : IAsyncDisposable
                 : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
                     upscale: upscale);
             captionsUntranslated = route is not null;
+        }
+        // A clean scan without Tesseract is still made, without its text (#1512).
+        var scanWithoutText = false;
+        if (route is null && ocrThrough is not null && opener is null)
+        {
+            ocr = false;
+            route = planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, caption: caption, translate: translate || captionTranslate,
+                metadata: metadata, upscale: upscale);
+            scanWithoutText = route is not null;
         }
         if (route is null)
             return Fail(file, "error.no_route", $"{from.Id} → {target}",
@@ -1023,6 +1037,8 @@ public sealed partial class JobQueue : IAsyncDisposable
             var untranslated = captionsUntranslated;
             if (untranslated)
                 file.NoticeKey = "notice.captions_not_translated";
+            if (scanWithoutText)
+                file.NoticeKey = "notice.scan_without_text";
             for (var s = 0; s < route.Steps.Count; s++)
             {
                 var step = route.Steps[s];

@@ -351,6 +351,9 @@ internal static class ImageEncoder
         if (Filter(options.ResizeFilter) is { } filter)
             image.FilterType = filter;
 
+        // "Clean scan" (#1512): the border around the page trimmed before it is sized, so the page fills it.
+        ScanCleaner.TrimBorder(image, options.CleanScan);
+
         // A hand-edited presets.json or an imported bundle can carry sizes the editor would never write, and a
         // width of 0 or below would wrap to about 4 billion px in the (uint) casts below: such a size is skipped,
         // so the picture keeps the preset's own resize behavior (None for a Custom preset) instead. A size above the
@@ -403,6 +406,9 @@ internal static class ImageEncoder
         // Before grayscale (a blue signature stays blue until then) and before alpha is flattened for JPG and co.
         if (options.RemoveBackground)
             BackgroundRemover.Apply(image, options.BackgroundTolerance, options.KeepEnclosedBackground);
+
+        // After sizing: straightened, the light evened out; a black-and-white page is not made grey again by a resize.
+        ScanCleaner.Clean(image, options.CleanScan);
 
         if (options.Grayscale)
             image.Grayscale();

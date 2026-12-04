@@ -224,6 +224,11 @@
           <CheckBox Content="{DynamicResource presets.grayscale}" IsChecked="{Binding Grayscale}" Margin="0,0,18,0" />
           <CheckBox Content="{DynamicResource presets.webp_lossless}" IsChecked="{Binding WebpLossless}" IsVisible="{Binding ShowWebp}" />
         </WrapPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{DynamicResource presets.clean_scan}" />
+          <ComboBox ItemsSource="{Binding CleanScanModes}" SelectedItem="{Binding CleanScan}" HorizontalAlignment="Stretch"
+                    ToolTip.Tip="{DynamicResource presets.clean_scan_hint}" AutomationProperties.Name="{DynamicResource presets.clean_scan}" />
+        </StackPanel>
         <CheckBox Content="{DynamicResource presets.remove_background}" IsChecked="{Binding RemoveBackground}"
                   ToolTip.Tip="{DynamicResource presets.remove_background_hint}" />
         <StackPanel Spacing="6" IsVisible="{Binding RemoveBackground}">

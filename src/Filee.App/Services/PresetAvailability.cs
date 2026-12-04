@@ -345,7 +345,8 @@ public sealed class PresetAvailability
             var frames = preset.SavesFramesOf(fromId);
             var motion = preset.ExtractsMotionOf(fromId);
             var live = preset.MakesLivePhotoOf(fromId);
-            var ocr = preset.RecognizesTextOf(fromId);
+            // A clean scan of a picture is made without Tesseract too, only without its text (#1512).
+            var ocr = preset.RecognizesTextOf(fromId) && (preset.Image.CleanScan == CleanScanMode.Off || fromId == "pdf");
             var translate = preset.TranslatesDocument(fromId);
             if (!turns)
                 return planner.CanConvert(fromId, target, frames, motionPhoto: motion, livePhoto: live, ocr: ocr, translate: translate);
