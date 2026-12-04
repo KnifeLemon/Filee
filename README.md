@@ -206,6 +206,9 @@ filee watch D:\Inbox --to pdf --move-originals
 
 Every command and option: [filee.sh/cli](https://filee.sh/cli/) or `filee help`.
 
+Community project, not made by the Filee authors: [Remold](https://github.com/lBRAHIM8323/Remold), a VS Code extension that runs
+the `filee` command from the editor.
+
 ## Development
 
 Build with the .NET 10 SDK on Windows, macOS or Linux:

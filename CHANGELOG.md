@@ -112,10 +112,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   history*) that forgets only that entry; its files stay where they are. **Clear** still empties the whole list.
 
 - **ISO volume labels** (by @Feraris20, #1492). An ISO image's volume label (the disc name a file manager shows) now
-  comes from the folder or archive it's made from, fitted to the file system's limit, with `FILEE` when nothing
-  usable is left. The ISO preset has a **Volume label** field for a name of your own, and the command line
-  `--iso-label`. A label that doesn't fit Joliet or UDF shows an error instead of being changed. Joliet labels with
-  non-English letters are written correctly too.
+  comes from the folder or archive it's made from, fitted to the file system's limit, with `FILEE` when nothing usable
+  is left. The ISO preset has a **Volume label** field for a name of your own, and the command line `--iso-label`.
+  With **Ask every time** on, Filee asks for the label of each folder or archive before converting, filled in with the
+  saved label or the source name; watch folders and the command line don't ask. A label that doesn't fit Joliet or UDF
+  shows an error instead of being changed. Joliet labels with non-English letters are written correctly too.
 
 - **Command line: `needsEngines` and JSON errors** (by @yavuzmeteafsar, #1710, #1711). `filee formats <format> --json`
   names the engines each optional target needs (`"needsEngines": { "pptx": ["pandoc"] }`), and with `--json` a command
