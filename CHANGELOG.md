@@ -311,6 +311,9 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   Other files next to the pictures (`ComicInfo.xml`, a readme) are kept. Filee still doesn't write RAR: a CBR comes
   only from your own RAR. CB7 and CBT become CBZ as before.
 
+- **Satellite receiver recordings (`.trp`)** (#1649). A `.trp` is an MPEG transport stream, the same as a `.ts`
+  under another name, so it now opens on the video donut and converts to MP4, MKV, MP3 and the rest without renaming.
+
 ### Video and subtitles
 
 - **Video → translated subtitles in one step** (by @cre8ive-marketing, #1743). The **Generate subtitles (Whisper)**

@@ -1287,6 +1287,9 @@ internal static class SettingsMigrations
         // v114: Blu-ray picture subtitles (.sup, #1872) learn the subtitles donut; custom claims stay put.
         if (from < 114)
             changed |= LearnExtensions(profiles, out _, ["sup"]);
+        // v116: satellite receiver recordings (.trp, #1649) learn the video donut; custom claims stay put.
+        if (from < 116)
+            changed |= LearnExtensions(profiles, out _, ["trp"]);
         return changed;
     }
 
