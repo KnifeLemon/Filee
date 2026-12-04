@@ -1159,7 +1159,14 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("aac", After(args, "-c:a"));
         Assert.Equal("ipod", After(args, "-f"));
         Assert.Equal("0:2", args[args.ToList().LastIndexOf("-map") + 1]);
+        Assert.Equal("copy", After(args, "-c:v"));
         Assert.Equal("attached_pic", After(args, "-disposition:v:0"));
+
+        var webpArgs = MediaEncoding.ClipSoundArguments("in.flac", "out.mp3", "mp3", ClipEdit.Of(new ClipRange(0, 20)), new MediaOptions(),
+            info with { CoverCodec = "webp" });
+        Assert.Equal("mjpeg", After(webpArgs, "-c:v"));
+        Assert.Equal("yuvj420p", After(webpArgs, "-pix_fmt"));
+        Assert.Equal("attached_pic", After(webpArgs, "-disposition:v:0"));
     }
 
     [Fact]

@@ -229,8 +229,7 @@ internal static partial class MediaEncoding
         var graph = ClipGraphOf(input, edit, audio: true, width: 0, height: 0, fps: "1", video: false, music: true,
             audioTrack: audio.Ordinal, musicTrack: musicTrack);
         List<string> args = [.. Common, .. graph.Inputs, .. GraphArguments(graph.Filter, workDirectory), "-map", "[a]"];
-        if (info.CoverStreamIndex is { } cover && CoverTargets.Contains(target))
-            args.AddRange(["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
+        args.AddRange(CoverArguments(info, target));
         var codec = AudioEncoder(target, spec.AudioCodec, options);
         args.AddRange(AudioCodecArguments(target, codec, options, audio, inVideo: false));
         args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
