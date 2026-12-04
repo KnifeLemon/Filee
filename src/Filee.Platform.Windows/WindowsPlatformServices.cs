@@ -307,14 +307,21 @@ public sealed class WindowsPlatformServices : IPlatformServices
         if (!enabled)
         {
             RemoveClassicVerb();
+            RemoveBgVerb.Remove(Registry.CurrentUser);
             TryDelete(SendToShortcutPath);
             return;
         }
 
         if (GetModernContextMenuState(executablePath) == ModernContextMenuState.On)
+        {
             RemoveClassicVerb();
+            RemoveBgVerb.Remove(Registry.CurrentUser);
+        }
         else
+        {
             WriteClassicVerb(executablePath, label);
+            RemoveBgVerb.Write(Registry.CurrentUser, executablePath);
+        }
 
         CreateShortcut(SendToShortcutPath, executablePath, "--convert", label);
     }
@@ -357,9 +364,15 @@ public sealed class WindowsPlatformServices : IPlatformServices
         if (ExplorerMenuRegistration.ReadTitle() is { Length: > 0 } title)
         {
             if (GetModernContextMenuState(executablePath) == ModernContextMenuState.On)
+            {
                 RemoveClassicVerb();
+                RemoveBgVerb.Remove(Registry.CurrentUser);
+            }
             else
+            {
                 WriteClassicVerb(executablePath, title);
+                RemoveBgVerb.Write(Registry.CurrentUser, executablePath);
+            }
         }
         return result;
     });

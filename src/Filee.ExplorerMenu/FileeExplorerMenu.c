@@ -17,6 +17,8 @@
 
 // {6DB0E670-807F-4D22-BE3F-20492D0F4AB1}; must match ExplorerMenuPackage.ClassId (C#) and the package manifest.
 static const CLSID kClsidCommand = {0x6db0e670, 0x807f, 0x4d22, {0xbe, 0x3f, 0x20, 0x49, 0x2d, 0x0f, 0x4a, 0xb1}};
+// {B3A1F5C2-9D4E-4A7B-8C36-1E5F7A2D90C4}; "Remove BG" (ExplorerMenuPackage.RemoveBgClassId).
+static const CLSID kClsidRemoveBg = {0xb3a1f5c2, 0x9d4e, 0x4a7b, {0x8c, 0x36, 0x1e, 0x5f, 0x7a, 0x2d, 0x90, 0xc4}};
 // Local copies of the interface and folder ids, so the DLL does not need libuuid.
 static const IID kIidUnknown = {0x00000000, 0x0000, 0x0000, {0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}};
 static const IID kIidClassFactory = {0x00000001, 0x0000, 0x0000, {0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}};
@@ -221,6 +223,7 @@ typedef struct Command
 {
     IExplorerCommand iface;
     volatile LONG refs;
+    BOOL removeBg;
 } Command;
 
 static HRESULT STDMETHODCALLTYPE Command_QueryInterface(IExplorerCommand *self, REFIID riid, void **result)
@@ -255,11 +258,12 @@ static ULONG STDMETHODCALLTYPE Command_Release(IExplorerCommand *self)
 
 static HRESULT STDMETHODCALLTYPE Command_GetTitle(IExplorerCommand *self, IShellItemArray *items, LPWSTR *name)
 {
-    (void)self;
     (void)items;
     if (!name)
         return E_POINTER;
     *name = NULL;
+    if (((Command *)self)->removeBg)
+        return SHStrDupW(L"Remove BG", name);
     WCHAR title[128];
     if (!ReadTitle(title, ARRAYSIZE(title)))
         lstrcpyW(title, DEFAULT_TITLE);
@@ -290,11 +294,39 @@ static HRESULT STDMETHODCALLTYPE Command_GetToolTip(IExplorerCommand *self, IShe
 
 static HRESULT STDMETHODCALLTYPE Command_GetCanonicalName(IExplorerCommand *self, GUID *name)
 {
-    (void)self;
     if (!name)
         return E_POINTER;
-    *name = kClsidCommand;
+    *name = ((Command *)self)->removeBg ? kClsidRemoveBg : kClsidCommand;
     return S_OK;
+}
+
+/// TRUE when every selected file has a picture extension "Remove BG" reads.
+static BOOL AllPictures(IShellItemArray *items)
+{
+    static const WCHAR *const kPictures[] = {L".png", L".jpg", L".jpeg", L".webp", L".bmp", L".tif", L".tiff", L".gif"};
+    DWORD count = 0;
+    if (FAILED(IShellItemArray_GetCount(items, &count)) || count == 0)
+        return FALSE;
+    // Menu construction must stay quick: a huge selection is checked by the app instead.
+    for (DWORD i = 0; i < count && i < 64; i++)
+    {
+        IShellItem *item = NULL;
+        if (FAILED(IShellItemArray_GetItemAt(items, i, &item)))
+            return FALSE;
+        LPWSTR path = NULL;
+        BOOL picture = FALSE;
+        if (SUCCEEDED(IShellItem_GetDisplayName(item, SIGDN_FILESYSPATH, &path)) && path)
+        {
+            const WCHAR *extension = PathFindExtensionW(path);
+            for (int e = 0; e < (int)ARRAYSIZE(kPictures) && !picture; e++)
+                picture = lstrcmpiW(extension, kPictures[e]) == 0;
+            CoTaskMemFree(path);
+        }
+        IShellItem_Release(item);
+        if (!picture)
+            return FALSE;
+    }
+    return TRUE;
 }
 
 /// Shown only while the app's setting is on (the title file exists) and every selected item is a file on disk:
@@ -302,7 +334,6 @@ static HRESULT STDMETHODCALLTYPE Command_GetCanonicalName(IExplorerCommand *self
 static HRESULT STDMETHODCALLTYPE Command_GetState(IExplorerCommand *self, IShellItemArray *items, BOOL okToBeSlow,
                                                   EXPCMDSTATE *state)
 {
-    (void)self;
     (void)okToBeSlow;
     if (!state)
         return E_POINTER;
@@ -313,15 +344,15 @@ static HRESULT STDMETHODCALLTYPE Command_GetState(IExplorerCommand *self, IShell
     const SFGAOF wanted = SFGAO_FILESYSTEM | SFGAO_STREAM;
     SFGAOF attributes = 0;
     if (items && SUCCEEDED(IShellItemArray_GetAttributes(items, SIATTRIBFLAGS_AND, wanted, &attributes))
-        && (attributes & wanted) == wanted)
+        && (attributes & wanted) == wanted && (!((Command *)self)->removeBg || AllPictures(items)))
         *state = ECS_ENABLED;
     return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE Command_Invoke(IExplorerCommand *self, IShellItemArray *items, IBindCtx *context)
 {
-    (void)self;
     (void)context;
+    BOOL removeBg = ((Command *)self)->removeBg;
     if (!items)
         return E_INVALIDARG;
     WCHAR exe[1024];
@@ -338,7 +369,7 @@ static HRESULT STDMETHODCALLTYPE Command_Invoke(IExplorerCommand *self, IShellIt
     Text lines = {0};
     TextAppend(&args, L"\"");
     TextAppend(&args, exe);
-    TextAppend(&args, L"\" --convert");
+    TextAppend(&args, removeBg ? L"\" --remove-bg" : L"\" --convert");
     DWORD added = 0;
     for (DWORD i = 0; i < count; i++)
     {
@@ -374,7 +405,7 @@ static HRESULT STDMETHODCALLTYPE Command_Invoke(IExplorerCommand *self, IShellIt
             Text command = {0};
             TextAppend(&command, L"\"");
             TextAppend(&command, exe);
-            TextAppend(&command, L"\" --convert-list \"");
+            TextAppend(&command, removeBg ? L"\" --remove-bg-list \"" : L"\" --convert-list \"");
             TextAppend(&command, list);
             TextAppend(&command, L"\"");
             hr = command.failed ? E_OUTOFMEMORY : StartFilee(exe, command.data);
@@ -447,9 +478,10 @@ static ULONG STDMETHODCALLTYPE Factory_Release(IClassFactory *self)
     return (ULONG)InterlockedDecrement(&g_locks);
 }
 
+static IClassFactory g_removeBgFactory;
+
 static HRESULT STDMETHODCALLTYPE Factory_CreateInstance(IClassFactory *self, IUnknown *outer, REFIID riid, void **result)
 {
-    (void)self;
     if (!result)
         return E_POINTER;
     *result = NULL;
@@ -460,6 +492,7 @@ static HRESULT STDMETHODCALLTYPE Factory_CreateInstance(IClassFactory *self, IUn
         return E_OUTOFMEMORY;
     command->iface.lpVtbl = &g_commandVtbl;
     command->refs = 1;
+    command->removeBg = self == &g_removeBgFactory;
     InterlockedIncrement(&g_locks);
     HRESULT hr = Command_QueryInterface(&command->iface, riid, result);
     Command_Release(&command->iface); // the caller's reference (if any) keeps it alive
@@ -484,6 +517,7 @@ static IClassFactoryVtbl g_factoryVtbl = {
     Factory_LockServer,
 };
 static IClassFactory g_factory = {&g_factoryVtbl};
+static IClassFactory g_removeBgFactory = {&g_factoryVtbl};
 
 // ---- DLL exports -----------------------------------------------------------------------------------------------
 
@@ -492,9 +526,11 @@ HRESULT __stdcall DllGetClassObject(REFCLSID clsid, REFIID riid, void **result)
     if (!result)
         return E_POINTER;
     *result = NULL;
-    if (!SameGuid(clsid, &kClsidCommand))
-        return CLASS_E_CLASSNOTAVAILABLE;
-    return Factory_QueryInterface(&g_factory, riid, result);
+    if (SameGuid(clsid, &kClsidCommand))
+        return Factory_QueryInterface(&g_factory, riid, result);
+    if (SameGuid(clsid, &kClsidRemoveBg))
+        return Factory_QueryInterface(&g_removeBgFactory, riid, result);
+    return CLASS_E_CLASSNOTAVAILABLE;
 }
 
 HRESULT __stdcall DllCanUnloadNow(void)

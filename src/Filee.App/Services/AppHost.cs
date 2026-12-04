@@ -79,6 +79,7 @@ public static class AppHost
         services.AddSingleton<TriggerService>();
         services.AddSingleton<RadialController>();
         services.AddSingleton<StagedFiles>();
+        services.AddSingleton<RemoveBgService>();
         services.AddSingleton<TrayService>();
         services.AddSingleton<UpdateService>();
         services.AddSingleton(sp => new QuietNotices(sp.GetRequiredService<IPlatformServices>().IsUserBusy,

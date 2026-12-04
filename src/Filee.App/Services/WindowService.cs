@@ -480,7 +480,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// </summary>
     public void ShowTool(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null)
     {
-        if (preset.IsClipTool)
+        if (preset.IsRemoveBgTool)
+            ShowRemoveBg(files);
+        else if (preset.IsClipTool)
             ShowClipWindow(files, preset, near);
         else if (preset.IsHideTool)
             ShowHideWindow(files, preset, near);
@@ -507,6 +509,15 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             ShowPdfPageEditor(files, preset, addPages: true);
         else if (preset.IsCropTool)
             ShowCropOverlay(files, preset, near);
+    }
+
+    /// <summary>Opens the "Remove BG" page with the pictures among the files and starts on them (once set up).</summary>
+    public void ShowRemoveBg(IReadOnlyList<string> files)
+    {
+        var removeBg = services.GetRequiredService<RemoveBgService>();
+        removeBg.Add(files);
+        ShowMain("removebg");
+        _ = removeBg.ProcessAsync();
     }
 
     /// <summary>

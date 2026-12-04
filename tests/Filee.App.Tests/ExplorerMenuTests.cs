@@ -63,9 +63,10 @@ public class ExplorerMenuTests
         var clsid = ExplorerMenuPackage.ClassId.ToString("D");
         var itemType = app.Descendants(Desktop4 + "FileExplorerContextMenus").Single().Element(Desktop5 + "ItemType")!;
         Assert.Equal("*", (string?)itemType.Attribute("Type"));
-        Assert.Equal(clsid, (string?)itemType.Element(Desktop5 + "Verb")!.Attribute("Clsid"), ignoreCase: true);
+        Assert.Equal(clsid, (string?)itemType.Elements(Desktop5 + "Verb").First().Attribute("Clsid"), ignoreCase: true);
 
-        var comClass = app.Descendants(Com + "Class").Single();
+        Assert.Equal(2, itemType.Elements(Desktop5 + "Verb").Count());
+        var comClass = app.Descendants(Com + "Class").First();
         Assert.Equal(clsid, (string?)comClass.Attribute("Id"), ignoreCase: true);
         Assert.Equal(ExplorerMenuPackage.DllFileName, (string?)comClass.Attribute("Path"));
     }

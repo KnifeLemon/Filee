@@ -34,10 +34,13 @@ public static class ExplorerMenuPackage
     /// loaded from the install folder and is updated with the app). Bump it only when the manifest changes; the app
     /// then offers to register again.
     /// </summary>
-    public static readonly Version ManifestVersion = new(1, 0, 0, 0);
+    public static readonly Version ManifestVersion = new(1, 1, 0, 0);
 
     /// <summary>CLSID of the IExplorerCommand in FileeExplorerMenu.dll (kClsidCommand in FileeExplorerMenu.c).</summary>
     public static readonly Guid ClassId = new("6DB0E670-807F-4D22-BE3F-20492D0F4AB1");
+
+    /// <summary>CLSID of "Remove BG" in the same DLL (kClsidRemoveBg).</summary>
+    public static readonly Guid RemoveBgClassId = new("B3A1F5C2-9D4E-4A7B-8C36-1E5F7A2D90C4");
 
     /// <summary>The native COM server next to Filee.exe.</summary>
     public const string DllFileName = "FileeExplorerMenu.dll";
@@ -84,6 +87,7 @@ public static class ExplorerMenuPackage
         if (!Architectures.Contains(architecture))
             throw new ArgumentOutOfRangeException(nameof(architecture), architecture, $"Expected one of {string.Join(", ", Architectures)}.");
         var clsid = ClassId.ToString("D").ToUpperInvariant();
+        var removeBg = RemoveBgClassId.ToString("D").ToUpperInvariant();
         var package = new XElement(Foundation + "Package",
             new XAttribute("xmlns", Foundation.NamespaceName),
             new XAttribute(XNamespace.Xmlns + "uap", Uap),
@@ -137,7 +141,10 @@ public static class ExplorerMenuPackage
                                     new XAttribute("Type", "*"),
                                     new XElement(Desktop5 + "Verb",
                                         new XAttribute("Id", "ConvertWithFilee"),
-                                        new XAttribute("Clsid", clsid))))),
+                                        new XAttribute("Clsid", clsid)),
+                                    new XElement(Desktop5 + "Verb",
+                                        new XAttribute("Id", "RemoveBgWithFilee"),
+                                        new XAttribute("Clsid", removeBg))))),
                         new XElement(Com + "Extension",
                             new XAttribute("Category", "windows.comServer"),
                             new XElement(Com + "ComServer",
@@ -145,6 +152,10 @@ public static class ExplorerMenuPackage
                                     new XAttribute("DisplayName", "Filee context menu"),
                                     new XElement(Com + "Class",
                                         new XAttribute("Id", clsid),
+                                        new XAttribute("Path", DllFileName),
+                                        new XAttribute("ThreadingModel", "STA")),
+                                    new XElement(Com + "Class",
+                                        new XAttribute("Id", removeBg),
                                         new XAttribute("Path", DllFileName),
                                         new XAttribute("ThreadingModel", "STA")))))))));
 

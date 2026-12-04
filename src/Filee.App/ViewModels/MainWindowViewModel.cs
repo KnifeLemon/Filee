@@ -82,6 +82,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         [
             new("home", "nav.home", "Icon.Home", typeof(HomePageViewModel)),
             new("general", "nav.general", "Icon.Settings", typeof(GeneralPageViewModel)),
+            new("removebg", "nav.removebg", "Icon.RemoveBg", typeof(RemoveBgPageViewModel)),
             new("triggers", "nav.triggers", "Icon.Keyboard", typeof(TriggersPageViewModel)),
             new("toolbar", "nav.toolbar", "Icon.Donut", typeof(ToolbarPageViewModel)),
             new("presets", "nav.presets", "Icon.Tune", typeof(PresetsPageViewModel)),

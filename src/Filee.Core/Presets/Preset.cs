@@ -363,6 +363,13 @@ public sealed class Preset
     /// </summary>
     public const string UpscaleTool = "upscale";
 
+    /// <summary><see cref="Tool"/> of "Remove BG" (settings schema 117): AI background removal with rembg.</summary>
+    public const string RemoveBgTool = "remove-bg";
+
+    /// <summary>True for "Remove BG" (not the plain-backdrop <see cref="ImageOptions.RemoveBackground"/> conversion).</summary>
+    [JsonIgnore]
+    public bool IsRemoveBgTool => IsTool && Tool == RemoveBgTool;
+
     /// <summary>
     /// <see cref="PresetKind.Tool"/>: which window it opens, <see cref="CropTool"/> (or null, as saved before there
     /// were other tools), <see cref="ClipTool"/>, <see cref="ImageEditTool"/>, <see cref="HideTool"/>,

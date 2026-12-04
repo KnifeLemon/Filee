@@ -8,6 +8,8 @@
 //   Filee.exe --convert a b ...        open the donut for these files (Explorer context menu / Send To)
 //   Filee.exe --convert-list <file>    same, with one path per line in a UTF-8 file (Windows 11 Explorer menu, for
 //                                      selections too long for a command line); the app deletes the file afterwards
+//   Filee.exe --remove-bg a b ...      remove the background of these pictures (donut: the Remove BG page)
+//   Filee.exe --remove-bg-list <file>  same, with the paths in a list file like --convert-list
 //   Filee.exe --update-swap <pid> <targetDir> <logFile> <markerFile> <stagingDir>
 //                                      run as detached helper to swap portable files after <pid> exits
 // Used by the installer (src/Filee.Setup, Installer.LaunchArguments):
@@ -46,7 +48,8 @@ public sealed record CommandLine(
     bool? ContextMenu = null,
     string? Language = null,
     bool WhatsNew = false,
-    string? UpdatedFrom = null)
+    string? UpdatedFrom = null,
+    bool RemoveBackground = false)
 {
     /// <summary>File name prefix of list files written by FileeExplorerMenu.dll (LIST_PREFIX there) into %TEMP%.</summary>
     public const string ListFilePrefix = "Filee-convert-";
@@ -67,6 +70,7 @@ public sealed record CommandLine(
         string? language = null;
         var whatsNew = false;
         string? updatedFrom = null;
+        var removeBg = false;
 
         foreach (var arg in args)
         {
@@ -115,6 +119,12 @@ public sealed record CommandLine(
                 case "--convert-list":
                     expectList = true;
                     break;
+                case "--remove-bg":
+                    removeBg = collecting = true;
+                    break;
+                case "--remove-bg-list":
+                    removeBg = expectList = true;
+                    break;
                 default:
                     // Ignore anything unknown that isn't a file (e.g. options of a newer version).
                     if (collecting && !arg.StartsWith("--", StringComparison.Ordinal) && Exists(arg))
@@ -122,7 +132,7 @@ public sealed record CommandLine(
                     break;
             }
         }
-        return new CommandLine(background, settings, files, listFile, quit, cleanup, engines, startWithWindows, contextMenu, language, whatsNew, updatedFrom);
+        return new CommandLine(background, settings, files, listFile, quit, cleanup, engines, startWithWindows, contextMenu, language, whatsNew, updatedFrom, removeBg);
     }
 
     /// <summary>"--Name=Value" → ("--name", "Value"); "--name" → ("--name", null).</summary>

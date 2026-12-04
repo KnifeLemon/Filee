@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Filee.App.ViewModels.Pages"
+             xmlns:s="using:Filee.App.Services"
+             x:Class="Filee.App.Views.Pages.RemoveBgPage"
+             x:DataType="vm:RemoveBgPageViewModel">
+  <StackPanel Spacing="18">
+    <TextBlock Classes="h1" Text="{DynamicResource removebg.title}" />
+    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{DynamicResource removebg.description}" />
+
+    <!-- First use: rembg is not in the installer, it is set up on request. -->
+    <Border Classes="card" IsVisible="{Binding !Service.IsInstalled}">
+      <StackPanel Spacing="10">
+        <TextBlock TextWrapping="Wrap" Text="{DynamicResource removebg.setup_hint}" />
+        <Button Classes="accent" HorizontalAlignment="Left" Content="{DynamicResource removebg.setup}"
+                Command="{Binding InstallCommand}" IsEnabled="{Binding !Service.IsBusy}" />
+      </StackPanel>
+    </Border>
+
+    <Border x:Name="DropArea" Classes="card" DragDrop.AllowDrop="True" MinHeight="180" Cursor="Hand">
+      <StackPanel Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <PathIcon Width="30" Height="30" Data="{StaticResource Icon.Upload}" Foreground="{DynamicResource AccentBrush}" />
+        <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="{DynamicResource removebg.drop}" />
+        <Button HorizontalAlignment="Center" Content="{DynamicResource removebg.choose}" Click="OnChoose" />
+      </StackPanel>
+    </Border>
+
+    <ProgressBar IsIndeterminate="True" IsVisible="{Binding Service.IsBusy}" />
+    <TextBlock TextWrapping="Wrap" Text="{Binding Service.Message}" />
+
+    <Button Classes="ghost" HorizontalAlignment="Right" Content="{DynamicResource removebg.clear}"
+            Command="{Binding ClearCommand}" IsVisible="{Binding !!Service.Items.Count}" />
+
+    <ItemsControl ItemsSource="{Binding Service.Items}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="s:RemoveBgItem">
+          <Border Classes="card" Margin="0,0,0,8">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Margin="8,0,0,0" IsVisible="{Binding IsDone}" Content="{DynamicResource removebg.open_folder}"
+                      Command="{Binding $parent[UserControl].((vm:RemoveBgPageViewModel)DataContext).OpenFolderCommand}"
+                      CommandParameter="{Binding}" />
+              <StackPanel Spacing="2">
+                <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="caption" Text="{Binding Status}" TextWrapping="Wrap" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

@@ -88,6 +88,7 @@ public static class BuiltInData
         .. BackgroundPresets(),
         .. MetadataPresets(),
         .. UpscalePresets(),
+        .. RemoveBgPresets(),
         new()
         {
             Id = "tool-sheet-studio", NameKey = "preset.sheet_studio", TargetFormat = "pdf",
@@ -388,6 +389,16 @@ public static class BuiltInData
 
     /// <summary>Id of the built-in "Upscale" tool (settings schema 73): in the palette, on no donut.</summary>
     public const string UpscaleId = "tool-upscale";
+
+    /// <summary>"Remove BG" (settings schema 117), on the images donut's front face.</summary>
+    public static List<Preset> RemoveBgPresets() =>
+    [
+        new()
+        {
+            Id = "tool-remove-bg", NameKey = "preset.ai_remove_bg", TargetFormat = "png",
+            Kind = PresetKind.Tool, Tool = Preset.RemoveBgTool, Output = { FileNamePattern = "{name}_nobg" },
+        },
+    ];
 
     /// <summary>
     /// "Upscale Quality" (settings schema 73): upscale images using local AI models (Real-ESRGAN / NCNN).
@@ -851,7 +862,7 @@ public static class BuiltInData
         {
             (List<string> Front, List<string> Back) layout = profile.Id switch
             {
-                "images" => (["to-png", "to-jpg", "to-webp", "to-gif", "to-pdf", "merge-pdf", "trace-svg"],
+                "images" => (["to-png", "to-jpg", "to-webp", "to-gif", "to-pdf", "merge-pdf", "trace-svg", "tool-remove-bg"],
                     ["tool-crop", "rotate", "remove-background", "merge-images", "compress-image", "half-size", "tool-image-edit", "zip-all"]),
                 "pdf" => (["to-png", "to-jpg", "to-docx", "to-xlsx", "pdf-slides", "to-txt", "to-hwpx", "to-hwp"],
                     ["pdf-edit", "pdf-split", "merge-pdf", "compress-pdf", "remove-metadata", "to-tiff", "to-html", "zip-all"]),

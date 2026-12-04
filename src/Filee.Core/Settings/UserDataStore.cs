@@ -1297,6 +1297,18 @@ internal static class SettingsMigrations
         // v116: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut.
         if (from < 116 && presets.All(p => p.Id != "clean-scan"))
             changed |= AddLikeNewLibrary(presets, "clean-scan");
+        // v117: "Remove BG", on the front of the images donut, else on its back, when there is room.
+        if (from < 117 && presets.All(p => p.Id != "tool-remove-bg"))
+        {
+            changed |= AddLikeNewLibrary(presets, "tool-remove-bg");
+            if (profiles.FirstOrDefault(p => p.Id == "images") is { } images)
+            {
+                var face = images.PresetIds.Count < ToolbarProfile.MaxSlices ? images.PresetIds
+                    : images.BackPresetIds.Count < ToolbarProfile.MaxSlices ? images.BackPresetIds : null;
+                face?.Add("tool-remove-bg");
+                changed |= face is not null;
+            }
+        }
         return changed;
     }
 

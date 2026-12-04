@@ -483,6 +483,12 @@ public partial class App : Application
         }
         // The Windows 11 Explorer menu hands over huge selections in a temp file; its paths are in ConvertFiles now.
         options.DeleteListFile();
+        if (options.RemoveBackground && options.ConvertFiles.Count > 0)
+        {
+            // "Remove BG" in the file manager. One launch per file is fine: they all join the same list.
+            AppHost.Get<WindowService>().ShowRemoveBg(options.ConvertFiles);
+            return;
+        }
         if (options.ConvertFiles.Count > 0)
         {
             // Explorer may start one process per selected file: the first one brings the selection, or (when it can't

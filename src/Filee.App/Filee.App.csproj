@@ -106,5 +106,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <EmbeddedResource Include="Resources\Connect\**" />
+    <EmbeddedResource Include="Resources\RemoveBg\remove_bg.py" LogicalName="Filee.App.Resources.RemoveBg.remove_bg.py" />
   </ItemGroup>
 </Project>

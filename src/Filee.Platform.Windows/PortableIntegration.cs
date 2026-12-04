@@ -18,6 +18,7 @@ public static class PortableIntegration
 
     public static async Task RemoveOwnedEntriesAsync(string executable)
     {
+        if (HasRegistryEntries(Registry.CurrentUser, executable)) RemoveBgVerb.Remove(Registry.CurrentUser);
         RemoveRegistryEntries(Registry.CurrentUser, executable);
         if (SameExecutable(ShellLinks.TargetOf(Shortcut), executable)) File.Delete(Shortcut);
         if (OwnsModernPackage(executable))

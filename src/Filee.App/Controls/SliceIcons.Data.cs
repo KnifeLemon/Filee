@@ -201,6 +201,7 @@ internal static partial class SliceIcons
         ["tool-background"] = "palette-outline",
         ["tool-metadata"] = "tag-outline",
         ["tool-upscale"] = "arrow-expand-all",
+        ["tool-remove-bg"] = "auto-fix",
         ["pdf-nup"] = "book-open-variant",
         ["crop-video"] = "crop-landscape",
     };

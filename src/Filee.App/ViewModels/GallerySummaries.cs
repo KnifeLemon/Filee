@@ -22,6 +22,7 @@ internal static class GallerySummaries
         [Preset.AnnotateTool] = "preset.annotate",
         [Preset.BackgroundTool] = "preset.background",
         [Preset.UpscaleTool] = "preset.upscale",
+        [Preset.RemoveBgTool] = "preset.ai_remove_bg",
     };
 
     private static readonly HashSet<string> LossyPictures = ["jpg", "webp", "avif", "heic", "jxl"];

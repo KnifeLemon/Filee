@@ -3,6 +3,11 @@
 Filee is MIT-licensed. It uses and redistributes the following third-party software.
 Each component remains under its own license.
 
+## rembg (Remove BG)
+
+Not shipped with Filee: "Set up Remove BG" installs it with pip. https://github.com/danielgatis/rembg (MIT). The model
+`isnet-general-use` (https://github.com/xuebinqin/DIS, Apache-2.0) is downloaded on first use.
+
 ## Libraries (NuGet)
 
 | Component | License | Project |
