@@ -14,21 +14,6 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
-## Unreleased
-
-Rename this heading to the version number when you release it.
-
-<!-- update
-level: recommended
-ko: Windows에서 클립 자르기로 구간이 85개쯤 이상인 클립도 저장하고 미리 볼 수 있어요
-en: Cut a clip on Windows saves and previews clips of about 85 parts or more
--->
-
-- **Cut a clip saves clips of many parts on Windows** (#2031). A clip of about 85 parts or more failed on Windows
-  before it started, because the instructions for FFmpeg were longer than Windows allows on a command line. Filee now
-  hands FFmpeg a long clip's instructions in a file, as Merge videos already does, so a clip of any number of parts
-  saves and plays in the preview.
-
 ## 2.6.0
 
 <!-- update
@@ -127,10 +112,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   history*) that forgets only that entry; its files stay where they are. **Clear** still empties the whole list.
 
 - **ISO volume labels** (by @Feraris20, #1492). An ISO image's volume label (the disc name a file manager shows) now
-  comes from the folder or archive it's made from, fitted to the file system's limit, with `FILEE` when nothing
-  usable is left. The ISO preset has a **Volume label** field for a name of your own, and the command line
-  `--iso-label`. A label that doesn't fit Joliet or UDF shows an error instead of being changed. Joliet labels with
-  non-English letters are written correctly too.
+  comes from the folder or archive it's made from, fitted to the file system's limit, with `FILEE` when nothing usable
+  is left. The ISO preset has a **Volume label** field for a name of your own, and the command line `--iso-label`.
+  With **Ask every time** on, Filee asks for the label of each folder or archive before converting, filled in with the
+  saved label or the source name; watch folders and the command line don't ask. A label that doesn't fit Joliet or UDF
+  shows an error instead of being changed. Joliet labels with non-English letters are written correctly too.
 
 - **Command line: `needsEngines` and JSON errors** (by @yavuzmeteafsar, #1710, #1711). `filee formats <format> --json`
   names the engines each optional target needs (`"needsEngines": { "pptx": ["pandoc"] }`), and with `--json` a command
