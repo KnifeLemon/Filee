@@ -14,6 +14,19 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+<!-- update
+level: optional
+ko: Arke 파일 관리자에서 Ctrl을 누르고 파일을 끌면 탐색기처럼 도넛이 열려요
+en: A Ctrl + drag out of the Arke file manager opens the donut, as in Explorer
+-->
+
+- **Arke counts as a file manager** (#1790). With the default *File managers and desktop* scope, a Ctrl + drag out
+  of Arke opens the donut, as in Explorer, without setting **Active in** to **Everywhere** first (Windows).
+
 ## 2.6.0
 
 <!-- update
