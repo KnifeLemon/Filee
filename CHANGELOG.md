@@ -29,6 +29,7 @@ ko: 도넛 가운데에 놓으면 취소된다는 표시, 눈금 진행 링, 주
 ko: 메타데이터 창이 필드가 많은 파일(최대 10만 개)도 열고, GeoTIFF 밴드를 나누거나 쌓을 수 있어요
 ko: 새 언어: 우크라이나어
 ko: HTML·Word의 PDF 변환, PDF/A 양식 값, PDF 페이지 편집의 책갈피, Excel 날짜, CSV 코드, 다른 달력의 PDF 날짜 문제를 고쳤고, macOS에서 시스템 설정의 "백그라운드에서 허용"에서 Filee를 끄면 로그인 시 시작 스위치도 꺼져요
+ko: 넓은 창에서 일반 설정 카드가 두 열로 배치되어 드롭다운과 저장 위치 설정 옆에 토글이 나란히 표시되며, 창 너비가 좁아지면 자동으로 한 열로 전환돼요.
 en: Translate with a local OpenAI-compatible server (llama.cpp, LM Studio), and generate subtitles translated into another language in one step
 en: Password-protected archives unpack (Filee asks for the password), and a "Save as it is" preset keeps files from the browser unchanged
 en: Update notices have Later and Skip this version and wait out full-screen games; updates come from dl.filee.sh when GitHub doesn't answer, and portable copies and macOS update themselves
@@ -40,6 +41,7 @@ en: The donut's centre shows when a drop cancels, a progress ring with ticks, wh
 en: The Metadata window opens files with up to 100,000 fields, and GeoTIFF bands split and stack
 en: New language: Ukrainian
 en: Fixes for HTML and Word to PDF, PDF/A form fields, bookmarks in the PDF page editor, Excel dates, CSV codes and PDF dates under other calendars; on macOS, turning Filee off under Allow in the Background now turns off its sign-in switch too
+en: Lay out the General settings cards in two columns on wider windows so dropdowns and save-location controls sit beside the toggles instead of leaving empty space on the right, collapsing cleanly to one column when narrowed.
 zh: 翻译可以使用本机上兼容 OpenAI 的服务器（llama.cpp、LM Studio 等），生成字幕时也能直接翻译成其他语言
 zh: 解压有密码的压缩文件时会询问密码，新的"原样保存"预设把从浏览器拖来的文件原样保存
 zh: 更新通知新增"稍后"和"跳过此版本"，全屏游戏时会等待；GitHub 没有响应时改从 dl.filee.sh 下载，便携版和 macOS 也能自行更新
@@ -51,6 +53,7 @@ zh: 圆环中心会提示放下即取消，新增带刻度的进度环、批注�
 zh: 元数据窗口可以打开字段很多的文件（最多 10 万个），GeoTIFF 波段可以拆分和合并
 zh: 新语言：乌克兰语
 zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书签、Excel 日期、CSV 编码和其他历法下的 PDF 日期等问题；在 macOS 上，在"允许在后台"中关闭 Filee 后，登录时启动的开关也会关闭
+zh: 在较宽的窗口中将“常规”设置卡片改为双栏布局，让下拉菜单和保存位置选项与开关并排显示，减少右侧留白；当窗口变窄时会自动恢复为单栏显示。
 -->
 
 ### New tools and features
@@ -609,6 +612,12 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   before it started, because the instructions for FFmpeg were longer than Windows allows on a command line. Filee now
   hands FFmpeg a long clip's instructions in a file, as Merge videos already does, so a clip of any number of parts
   saves and plays in the preview.
+
+- **Two-column General settings cards** (by @adnan-bhaldar). In **Settings → General**, the *General* and *Default
+save location* cards now use a two-column layout instead of leaving the right half empty: dropdowns and folder
+location inputs sit on the left, while toggles (startup, tray, Explorer context menu, and save options) sit on the
+right. In a narrow window, each card collapses back to a single column as before, and right-to-left languages flip
+automatically.
 
 ## 2.5.0
 
