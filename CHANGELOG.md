@@ -14,22 +14,6 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
-## Unreleased
-
-Rename this heading to the version number when you release it.
-
-<!-- update
-level: recommended
-ko: 메타데이터 창에서 텍스트가 아주 많은 파일을 검색해도 창이 멈추지 않아요(텍스트는 최대 400만 자)
-en: Searching the Metadata window no longer freezes it on files with a great deal of text (up to 4 million characters)
--->
-
-- **Searching the Metadata window stays quick on files with a great deal of text** (#2028). 2.6.0 opens files with up to
-  16 million characters of text, and at that size each pause in typing a search held the window for up to 0.6 s in our
-  Windows test, likely more on a slower PC. The limit is now 4 million characters, about 20 times a 200-page TIFF's,
-  where a search holds it for 0.2 s at most. Removing a field you added at the top of the list also keeps the list
-  where it was, instead of jumping.
-
 ## 2.6.0
 
 <!-- update
@@ -185,7 +169,7 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 - **The Metadata window opens files with thousands of fields** (by @lightscape-jm, #1289). It used to refuse a file
   with more than 3,000 fields or 256 KB of text, such as a 200-page TIFF with a colour profile on every page. It now
-  lays out only the rows on screen and opens files with up to 100,000 fields and 16 million characters of text.
+  lays out only the rows on screen and opens files with up to 100,000 fields and 4 million characters of text.
   Search, Tab and screen readers work as before.
 
 - **Arke counts as a file manager** (#1790). With the default *File managers and desktop* scope, a Ctrl + drag out
