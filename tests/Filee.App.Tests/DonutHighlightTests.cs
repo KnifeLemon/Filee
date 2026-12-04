@@ -29,7 +29,9 @@ public class DonutHighlightTests
         Set(donut, "_lastTick", Environment.TickCount64 - DonutMenu.StalledLoopMs * 4);
 
         donut.SetExternalHighlight(2);
-        for (var i = 0; i < 90 && donut.LitAmount(2) < 0.9; i++)
+        // Frames carry real time, so wait by the clock: a fixed number of fast frames can end before the fade does.
+        var until = Environment.TickCount64 + 5000;
+        while (donut.LitAmount(2) < 0.9 && Environment.TickCount64 < until)
         {
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
