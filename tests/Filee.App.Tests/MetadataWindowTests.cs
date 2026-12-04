@@ -1576,6 +1576,35 @@ public sealed class MetadataWindowTests : IDisposable
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(20)]
+    public void A_change_near_the_top_keeps_the_first_group_header_where_it_was(int scrolled)
+    {
+        // The item at the top is a group's header (taller than a row here: GPS's has its warning), above the first row.
+        var (window, _, _) = Open(files: 2, installed: true);
+        var languages = AppHost.Get<LocalizationService>();
+        try
+        {
+            var list = FieldList(window);
+            var items = window.FindControl<ItemsControl>("FieldItems")!;
+            list.Offset = new Vector(0, scrolled);
+            RenderTests.Pump();
+            foreach (var language in new[] { "de", "en" })
+            {
+                languages.SetLanguage(language);
+                RenderTests.Pump();
+                Assert.Equal(scrolled, list.Offset.Y, 1);
+                Assert.Equal(-scrolled, items.ContainerFromIndex(0)!.TranslatePoint(default, list)!.Value.Y, 1);
+            }
+        }
+        finally
+        {
+            languages.SetLanguage("en");
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void The_row_with_the_keyboard_keeps_it_while_scrolled_away()
     {

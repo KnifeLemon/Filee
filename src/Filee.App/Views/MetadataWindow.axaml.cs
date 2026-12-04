@@ -48,7 +48,7 @@ public partial class MetadataWindow : Window
             vm.PropertyChanging += (_, e) =>
             {
                 if (e.PropertyName == nameof(MetadataViewModel.Items))
-                    _anchor = RowAtTheTop();
+                    _anchor = ItemAtTheTop();
             };
             vm.PropertyChanged += (_, e) =>
             {
@@ -74,8 +74,11 @@ public partial class MetadataWindow : Window
 
     private MetadataViewModel? ViewModel => DataContext as MetadataViewModel;
 
-    /// <summary>The row at the top of the list before it was made again, and how far below the top it was.</summary>
-    private (MetadataRowViewModel Row, double Y)? _anchor;
+    /// <summary>
+    /// The item at the top of the list before it was made again (a row, or a group's header or end, as
+    /// <see cref="KeyOf"/> tells it), and how far below the top it was.
+    /// </summary>
+    private (object Key, double Y)? _anchor;
 
     /// <summary>
     /// The row holding <paramref name="focused"/> stays laid out while it is scrolled away, its box open, so the keys
@@ -100,15 +103,30 @@ public partial class MetadataWindow : Window
             FieldItems.ScrollIntoView(holder.Index);
     }
 
-    private (MetadataRowViewModel Row, double Y)? RowAtTheTop()
+    /// <summary>
+    /// Any item, not only a row: near the top the first is a group's header, and a row below it would be put back
+    /// where the panel reckons it by an average height, leaving the header cut off above the list's top.
+    /// </summary>
+    private (object Key, double Y)? ItemAtTheTop()
     {
         var shown = new Rect(Fields.Viewport);
         return FieldItems.GetRealizedContainers().OfType<Control>()
-            .Where(c => c is { IsEffectivelyVisible: true, DataContext: MetadataRowViewModel } && c.TransformToVisual(Fields) is not null)
-            .Select(c => (Row: (MetadataRowViewModel)c.DataContext!, At: new Rect(c.Bounds.Size).TransformToAABB(c.TransformToVisual(Fields)!.Value)))
+            .Where(c => c is { IsEffectivelyVisible: true, DataContext: not null } && c.TransformToVisual(Fields) is not null)
+            .Select(c => (Item: c.DataContext!, At: new Rect(c.Bounds.Size).TransformToAABB(c.TransformToVisual(Fields)!.Value)))
             .Where(c => c.At.Bottom > 0 && c.At.Top < shown.Bottom).OrderBy(c => c.At.Top)
-            .Select(c => ((MetadataRowViewModel, double)?)(c.Row, c.At.Top)).FirstOrDefault();
+            .Select(c => ((object, double)?)(KeyOf(c.Item), c.At.Top)).FirstOrDefault();
     }
+
+    /// <summary>
+    /// What an item is across a list made again: a row is the same object; a group's header and end are made anew,
+    /// so they are told by their group.
+    /// </summary>
+    private static object KeyOf(object item) => item switch
+    {
+        MetadataGroupViewModel group => (nameof(MetadataGroupViewModel), group.Family, group.Raw),
+        MetadataGroupEndViewModel end => (nameof(MetadataGroupEndViewModel), end.Group.Family, end.Group.Raw),
+        _ => item,
+    };
 
     /// <summary>
     /// A list made again with the same rows (the language changed, a field dropped) shows the same rows: the panel
@@ -128,7 +146,7 @@ public partial class MetadataWindow : Window
         _anchor = null;
         if (!ReferenceEquals(FieldItems.ItemsSource, vm.Items))
             return;
-        var index = Enumerable.Range(0, vm.Items.Count).FirstOrDefault(i => ReferenceEquals(vm.Items[i], anchor.Row), -1);
+        var index = Enumerable.Range(0, vm.Items.Count).FirstOrDefault(i => Equals(KeyOf(vm.Items[i]), anchor.Key), -1);
         if (index < 0)
             return;
         FieldItems.ScrollIntoView(index);

@@ -733,6 +733,8 @@ public sealed partial class MetadataGroupViewModel(string title, string raw, str
     /// <summary>The group's own name (GPS, IFD0, XMP-dc), and the family it belongs to.</summary>
     public string Raw { get; } = raw;
 
+    public string Family { get; } = family;
+
     /// <summary>Beside the title: the group's own name, or its family's when the title is the name itself.</summary>
     public string Origin { get; } = raw == title ? family : raw;
 
