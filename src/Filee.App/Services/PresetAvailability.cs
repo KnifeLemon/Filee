@@ -244,8 +244,18 @@ public sealed class PresetAvailability
             && formats.All(f => !Filee.Engines.Magick.ImageEncoder.HoldsAlpha(preset.TargetFormat == BuiltInData.SameAsSource ? f.Id : preset.TargetFormat)))
             return new(PresetUse.Unusable, _loc["error.no_transparency"]);
 
+        // GeoTIFF band split / stack (#155): only GeoTIFF (.tif/.tiff) sources; stack also needs the band stacker.
+        if (preset.Image.RasterBands != RasterBands.Off && preset.TargetFormat == "tiff")
+        {
+            if (preset.StacksBands && _catalog.All.OfType<IRasterBandStacker>().FirstOrDefault() is null)
+                return new(PresetUse.Unusable, _loc["error.no_route"]);
+            return formats.Any(f => f.Id == "tiff")
+                ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
+        }
+
         // Colour-mapped raster preview (#155): only GeoTIFF and SRTM .hgt carry raster elevation/index bands.
-        if (preset.Image.RasterColours != RasterColours.Off && preset.TargetFormat == "png")
+        if (preset.Image.RasterBands == RasterBands.Off && preset.Image.RasterColours != RasterColours.Off && preset.TargetFormat == "png")
             return formats.Any(f => f.Id is "tiff" or "hgt")
                 ? new(PresetUse.Usable, null)
                 : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
