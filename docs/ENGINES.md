@@ -2363,6 +2363,8 @@ games, are read by FFmpeg's `flic` demuxer and decoder (8-bit palette pictures, 
 target and PNG frames. FFmpeg has no FLIC encoder, so nothing writes them.
 A Video CD's `MPEGAV/AVSEQ01.DAT` (MPEG-1 in a RIFF/CDXA wrapper) counts as MPEG: `.dat` is an extension of that
 format, and FFmpeg reads what the file holds, so a `.dat` with no video in it fails instead of making a file.
+Satellite receivers save their recordings as `.trp` (#1649), an MPEG transport stream under another name: `.trp` is
+an extension of TS, so it goes to every target a `.ts` goes to, with no renaming. TS output is still written as `.ts`.
 
 - The download is the gyan.dev **9.1 "full_build-shared"** Windows build (GPL-3.0, run as a separate program).
   It is smaller than the "essentials" build (100 vs 115 MB download, 272 vs 329 MB on disk, because ffmpeg.exe and
