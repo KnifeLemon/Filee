@@ -217,6 +217,8 @@ public partial class LocalizationTests
     [InlineData("mn-Cyrl-MN", "mn")]
     [InlineData("mn-Mong-CN", "en")] // the traditional script isn't this Cyrillic translation
     [InlineData("mni", "en")]
+    [InlineData("uk", "uk")]
+    [InlineData("uk-UA", "uk")]
     [InlineData("fr-CA", "fr")]
     [InlineData("frr-DE", "en")]
     [InlineData("ne-NP", "ne")]
