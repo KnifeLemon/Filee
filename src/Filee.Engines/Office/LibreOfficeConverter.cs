@@ -45,13 +45,15 @@ public sealed class LibreOfficeConverter : IConverter
     // Read and written: FODT (flat XML) and the OpenDocument templates (OTT, OTS, OTP), XLT (Excel 97 template).
     private static readonly string[] Writer = ["docx", "doc", "odt", "rtf", "fodt", "ott"];
     private static readonly string[] Calc = ["xlsx", "xls", "ods", "csv", "xlt", "ots"];
+    // Read by both the built-in spreadsheet engine and Calc, never written: honours LibreOfficeForSheets like Calc.
+    private static readonly string[] CalcReadOnly = ["xlsb"];
     private static readonly string[] Impress = ["pptx", "ppt", "odp", "otp"];
 
     // Formats LibreOffice only reads, by the application that opens them (checked against the filter registry of
     // LibreOffice 26.2: the DocumentService of each type's preferred import filter). ClarisWorks / AppleWorks files can
     // also be spreadsheets or drawings; they are taken as word processor files, the common case.
     private static readonly string[] WriterImport = ["dot", "wps", "wpd", "lwp", "abw", "pages", "sdw", "cwk", "mcw", "602", "psw"];
-    private static readonly string[] CalcImport = ["xlsb", "et", "numbers", "sdc", "fods"];
+    private static readonly string[] CalcImport = ["et", "numbers", "sdc", "fods"];
 
     /// <summary>"sda" also covers .sdd: StarDraw files (.sda) open in Draw, StarImpress files (.sdd) in Impress.</summary>
     private static readonly string[] ImpressImport = ["key", "dps", "sda", "fodp"];
@@ -256,7 +258,7 @@ public sealed class LibreOfficeConverter : IConverter
     /// The first page of the preset's page range as a PDF of its own: Draw's SVG export writes every page of a PDF on
     /// top of each other, so it gets one page (like the other drawings, whose SVG holds the first page).
     /// </summary>
-    private static string FirstPage(ConversionStep step)
+    internal static string FirstPage(ConversionStep step)
     {
         using var source = PdfReader.Open(step.InputPath, PdfDocumentOpenMode.Import);
         var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
@@ -267,7 +269,7 @@ public sealed class LibreOfficeConverter : IConverter
         var folder = Path.Combine(step.WorkDirectory, "lo-page-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, FormatRegistry.NameWithoutExtension(step.InputPath) + ".pdf");
-        single.Save(path);
+        PdfSharpConverter.SaveDated(single, path);
         return path;
     }
 
@@ -416,7 +418,7 @@ public sealed class LibreOfficeConverter : IConverter
     {
         if (from == "sda")
             return string.Equals(extension, "sda", StringComparison.OrdinalIgnoreCase) ? "draw" : "impress";
-        if (Calc.Contains(from) || CalcImport.Contains(from))
+        if (Calc.Contains(from) || CalcReadOnly.Contains(from) || CalcImport.Contains(from))
             return "calc";
         if (Impress.Contains(from) || ImpressImport.Contains(from) || ImpressGraphics.Contains(from))
             return "impress";
@@ -458,11 +460,15 @@ public sealed class LibreOfficeConverter : IConverter
         // Direct only, so it stays the fallback as a step towards other formats.
         edges.Add(new ConversionEdge("rtf", "txt", Chosen, DirectOnly: true));
         Add(Writer, ["pdf"], documents ? Chosen : Fallback);
-        Add(Calc, [.. Calc, "html"], Fallback);
-        Add(Calc, ["pdf"], sheets ? Chosen : Fallback);
+        Add([.. Calc, .. CalcReadOnly], [.. Calc, "html"], Fallback);
+        Add([.. Calc, .. CalcReadOnly], ["pdf"], sheets ? Chosen : Fallback);
         Add(Impress, Impress, Fallback);
         Add(Impress, ["pdf"], slides ? Preferred : Fallback);
-        Add(["txt", "html"], ["docx", "odt", "pdf"], Fallback + 3);
+        Add(["txt"], ["docx", "odt", "pdf"], Fallback + 3);
+        // HTML never goes to PDF through LibreOffice's own HTML import (#1957): it ignores id and class rules,
+        // display:none and transforms, and lets fixed-width tables run off the page. Text that rhwp can't draw goes
+        // through the built-in reader and the DOCX writer instead (tables fitted to the page), then LibreOffice.
+        Add(["html"], ["docx", "odt"], Fallback + 3);
         // Formats only LibreOffice reads, to PDF and the editable formats of their kind.
         Add(WriterImport, [.. Writer, "pdf", "txt", "html"], Fallback);
         Add(CalcImport, [.. Calc, "pdf", "html"], Fallback);

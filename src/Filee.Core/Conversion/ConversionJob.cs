@@ -124,6 +124,21 @@ public sealed class ConversionJob
     public ISourceFetcher? Fetcher { get; }
     public Preset Preset { get; }
     public string PresetDisplayName { get; }
+
+    /// <summary>
+    /// Asks for the password of an encrypted archive while the job runs (#1791); null (or an empty answer) gives up and
+    /// the file fails as before. Null for a job nobody can be asked about (the command line, watched folders).
+    /// </summary>
+    public Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? AskArchivePassword { get; init; }
+
+    /// <summary>
+    /// The archive password tried first: the one given beforehand (<c>filee --password</c>), then the last one that
+    /// opened an archive of this job, so a batch with one password asks once. In memory only.
+    /// </summary>
+    public ArchivePassword? ArchivePassword { get; set; }
+
+    /// <summary>Lets one archive of the job at a time ask for its password and try it.</summary>
+    internal SemaphoreSlim ArchivePasswordGate { get; } = new(1, 1);
     public IReadOnlyList<FileResult> Files { get; }
     public JobState State { get; internal set; } = JobState.Queued;
 

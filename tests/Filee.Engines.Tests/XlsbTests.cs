@@ -2,11 +2,13 @@
 // booleans, errors, merged cells, hidden sheets and empty sheets, converting to XLSX / CSV / HWPX / PDF, complex
 // script detection, error handling for encrypted or invalid files, and format / MIME / content detection.
 
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Presets;
+using Filee.Core.Settings;
 using Filee.Core.Web;
 using Filee.Engines.Hwp;
 using Filee.Engines.Infrastructure;
@@ -186,6 +188,101 @@ public class XlsbTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Xls_renamed_to_xlsb_converts_via_xls_reader()
+    {
+        var dir = fx.NewFolder();
+        var xls = new XlsBuilder();
+        xls.Sheet("Sales")
+            .Text(0, 0, "Seoul").Number(0, 1, 1350000, XlsBuilder.Won).Number(0, 2, October1, XlsBuilder.Date)
+            .Width(0, 18);
+        var renamed = xls.Save(Path.Combine(dir, "misnamed-legacy.xlsb"));
+
+        var sales = XlsbReader.Read(renamed).Sheets[0];
+        Assert.Equal("Seoul", sales.Get(0, 0)!.Text);
+        Assert.Equal(("1,350,000원", 1350000.0), (sales.Get(0, 1)!.Text, sales.Get(0, 1)!.Value));
+        Assert.Equal(("2026-10-01", October1), (sales.Get(0, 2)!.Text, sales.Get(0, 2)!.Value));
+        Assert.Equal(18.0, sales.ColumnWidth(0));
+
+        var xlsx = Assert.Single(await ConvertAsync(renamed, "xlsx"));
+        Assert.Equal("1,350,000원", XlsxReader.Read(xlsx).Sheets[0].Get(0, 1)!.Text);
+    }
+
+    [Fact]
+    public void Oversized_xlsb_parts_packages_and_cell_budgets_are_refused()
+    {
+        var dir = fx.NewFolder();
+        var sample = SampleXlsb(dir);
+
+        // Part size limit (declared and inflated bytes).
+        var bigPart = Path.Combine(dir, "big-part.xlsb");
+        using (var zip = ZipFile.Open(bigPart, ZipArchiveMode.Create))
+        {
+            using (var wb = zip.CreateEntry("xl/workbook.bin").Open())
+                wb.Write([0x83, 0x00, 0x84, 0x00]);
+            using (var sheet = zip.CreateEntry("xl/worksheets/sheet1.bin", CompressionLevel.Optimal).Open())
+                sheet.Write(new byte[4096]);
+        }
+        var partEx = Assert.Throws<ConversionRefusedException>(
+            () => XlsbReader.Read(bigPart, maxPartBytes: 1024, maxPackageBytes: 1024 * 1024, maxCells: XlsReader.MaxCells, maxTextCharacters: XlsReader.MaxTextCharacters));
+        Assert.Equal("error.document_too_large", partEx.ErrorKey);
+
+        // Lying ZIP header: central directory claims 1 byte uncompressed while the deflate stream holds 5 MB of zeros.
+        // .NET's ZipArchive ends the entry's stream at the declared size (as in HwpxReaderTests), so it never inflates
+        // past the limit; any runtime that reads past the declared size hits our streaming cap with document_too_large.
+        var lying = Path.Combine(dir, "lying-header.xlsb");
+        using (var zip = ZipFile.Open(lying, ZipArchiveMode.Create))
+        {
+            using (var wb = zip.CreateEntry("xl/workbook.bin").Open())
+                wb.Write([0x83, 0x00, 0x84, 0x00]);
+            using (var sheet = zip.CreateEntry("xl/worksheets/sheet1.bin", CompressionLevel.Optimal).Open())
+                sheet.Write(new byte[5_000_000]);
+        }
+        var rawZip = File.ReadAllBytes(lying);
+        PatchCentralDirectoryUncompressedSize(rawZip, "xl/worksheets/sheet1.bin", 1);
+        File.WriteAllBytes(lying, rawZip);
+        try
+        {
+            var empty = XlsbReader.Read(lying, maxPartBytes: 1024, maxPackageBytes: 1024 * 1024, maxCells: XlsReader.MaxCells, maxTextCharacters: XlsReader.MaxTextCharacters);
+            Assert.All(empty.Sheets, s => Assert.Null(s.UsedRange()));
+        }
+        catch (ConversionRefusedException ex)
+        {
+            Assert.Equal("error.document_too_large", ex.ErrorKey);
+        }
+
+        // Package total limit across multiple entries that each fit inside maxPartBytes.
+        var pkgEx = Assert.Throws<ConversionRefusedException>(
+            () => XlsbReader.Read(sample, maxPartBytes: 64 * 1024, maxPackageBytes: 256, maxCells: XlsReader.MaxCells, maxTextCharacters: XlsReader.MaxTextCharacters));
+        Assert.Equal("error.document_too_large", pkgEx.ErrorKey);
+
+        // Cell count budget.
+        var cellsEx = Assert.Throws<ConversionRefusedException>(
+            () => XlsbReader.Read(sample, BoundedXml.MaxPartBytes, BoundedXml.MaxPackageBytes, maxCells: 3, maxTextCharacters: XlsReader.MaxTextCharacters));
+        Assert.Equal("error.document_too_large", cellsEx.ErrorKey);
+
+        // Text character budget.
+        var textEx = Assert.Throws<ConversionRefusedException>(
+            () => XlsbReader.Read(sample, BoundedXml.MaxPartBytes, BoundedXml.MaxPackageBytes, maxCells: XlsReader.MaxCells, maxTextCharacters: 10));
+        Assert.Equal("error.document_too_large", textEx.ErrorKey);
+    }
+
+    [Fact]
+    public void Xlsb_to_pdf_honours_libreoffice_for_sheets_setting()
+    {
+        RoutePlanner WithLibreOffice(bool sheets)
+        {
+            var lo = new StubLibreOffice(LibreOfficeConverter.BuildEdges(hwp: true, slides: true, hwpToPdf: false, documents: false, sheets: sheets));
+            var converters = fx.Converters.Where(c => c.Id is not ("libreoffice" or "weasyprint")).Append(lo).ToList();
+            var priority = new AppSettings().EnginePriority;
+            return new RoutePlanner(converters, c => Math.Min(priority.IndexOf(c.Id) is >= 0 and var i ? i : priority.Count, 9));
+        }
+
+        Assert.Equal(["hwpx-writer", "rhwp"], WithLibreOffice(sheets: false).Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal(["libreoffice"], WithLibreOffice(sheets: true).Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal(["libreoffice"], WithLibreOffice(sheets: false).Plan("xlsb", "pdf", shaping: true)!.Steps.Select(s => s.Converter.Id));
+    }
+
+    [Fact]
     public void Invalid_and_encrypted_xlsb_fail_with_clear_messages()
     {
         var dir = fx.NewFolder();
@@ -202,8 +299,9 @@ public class XlsbTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
         Assert.Equal("The file is not an Excel binary workbook (XLSB).", Assert.Throws<InvalidDataException>(() => XlsbReader.Read(plainZip)).Message);
 
+        // Truly encrypted OOXML wrapped in an OLE compound file with an EncryptedPackage stream.
         var encrypted = Path.Combine(dir, "encrypted.xlsb");
-        File.WriteAllBytes(encrypted, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0, 0, 0, 0, 0, 0, 0]);
+        CompoundFile.Write(encrypted, "EncryptedPackage", [0x01, 0x02, 0x03, 0x04]);
         Assert.Equal(
             "The workbook is protected with a password (encrypted). Remove the password in Excel and convert it again.",
             Assert.Throws<InvalidDataException>(() => XlsbReader.Read(encrypted)).Message);
@@ -245,5 +343,34 @@ public class XlsbTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 w.Write([0x83, 0x00, 0x84, 0x00]);
         }
         Assert.Equal("xlsb", P7mConverter.Sniff(ms.ToArray()));
+    }
+
+    /// <summary>Overwrites the uncompressed size field of <paramref name="entryName"/> in the ZIP central directory.</summary>
+    private static void PatchCentralDirectoryUncompressedSize(byte[] zipBytes, string entryName, uint fakeSize)
+    {
+        var nameBytes = System.Text.Encoding.ASCII.GetBytes(entryName);
+        for (var i = 0; i <= zipBytes.Length - 46 - nameBytes.Length; i++)
+        {
+            if (zipBytes[i] == 0x50 && zipBytes[i + 1] == 0x4B && zipBytes[i + 2] == 0x01 && zipBytes[i + 3] == 0x02
+                && BinaryPrimitives.ReadUInt16LittleEndian(zipBytes.AsSpan(i + 28)) == nameBytes.Length
+                && zipBytes.AsSpan(i + 46, nameBytes.Length).SequenceEqual(nameBytes))
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(zipBytes.AsSpan(i + 24), fakeSize);
+                return;
+            }
+        }
+        throw new InvalidOperationException($"Entry '{entryName}' not found in ZIP central directory.");
+    }
+
+    private sealed class StubLibreOffice(IReadOnlyList<ConversionEdge> edges) : IConverter
+    {
+        public string Id => "libreoffice";
+        public string DisplayName => "LibreOffice";
+        public IReadOnlyList<ConversionEdge> Edges => edges;
+        public int MaxParallelism => 1;
+        public EngineStatus GetStatus() => EngineStatus.Available("test");
+
+        public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }

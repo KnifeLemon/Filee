@@ -3,6 +3,32 @@
              xmlns:vm="using:Filee.App.ViewModels.Pages"
              x:Class="Filee.App.Views.Pages.GeneralPage"
              x:DataType="vm:GeneralPageViewModel">
+  <UserControl.Styles>
+    <!-- Wide: two equal columns with an 18 px gap (9 px either side of the middle). -->
+    <Style Selector="Grid#NetworkHistoryGrid > Border.network-card">
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Margin" Value="0,0,9,0" />
+    </Style>
+    <Style Selector="Grid#NetworkHistoryGrid > Border.history-card">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Margin" Value="9,0,0,0" />
+    </Style>
+    <!-- Narrow: stacked as before, and the proxy box goes back to its fixed 440 px width. Side by side it fills the card. -->
+    <Style Selector="Grid#NetworkHistoryGrid.stacked > Border.network-card">
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="Grid#NetworkHistoryGrid.stacked > Border.history-card">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Margin" Value="0,18,0,0" />
+    </Style>
+    <Style Selector="Grid#NetworkHistoryGrid.stacked TextBox.proxy-box">
+      <Setter Property="Width" Value="440" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+  </UserControl.Styles>
   <StackPanel Spacing="18">
     <TextBlock Classes="h1" Text="{DynamicResource general.title}" />
     <Border Classes="card" IsVisible="{Binding IsPortable}">
@@ -21,8 +47,11 @@
         <ToggleSwitch Content="{DynamicResource general.start_with_system}" IsChecked="{Binding StartWithSystem}" IsEnabled="{Binding CanChangeSystemIntegration}" />
         <ToggleSwitch x:Name="ShowInDockSwitch" Content="{DynamicResource general.show_in_dock}"
                       IsChecked="{Binding ShowInDock}" IsVisible="{Binding SupportsDockVisibility}" />
-        <ToggleSwitch x:Name="ShowMenuBarIconSwitch" Content="{DynamicResource general.show_menu_bar_icon}"
-                      IsChecked="{Binding ShowMenuBarIcon}" IsVisible="{Binding SupportsDockVisibility}" />
+        <ToggleSwitch x:Name="ShowMenuBarIconSwitch" Content="{Binding ShowIconText}"
+                      IsChecked="{Binding ShowMenuBarIcon}" />
+        <TextBlock x:Name="TrayIconHiddenHint" Classes="caption" TextWrapping="Wrap"
+                   Text="{DynamicResource general.tray_icon_hidden}"
+                   IsVisible="{Binding ShowTrayIconHiddenHint}" />
         <ToggleSwitch x:Name="ColoredMenuBarIconSwitch" Content="{DynamicResource general.colored_menu_bar_icon}"
                       IsChecked="{Binding ColoredMenuBarIcon}" IsVisible="{Binding ShowColoredMenuBarIconOption}" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding DockStatus}"
@@ -91,36 +120,42 @@
       </StackPanel>
     </Border>
 
-    <!-- The proxy for Filee's own downloads (AppSettings.Proxy, ProxySetting): engines, updates, dragged links. -->
-    <Border Classes="card">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="h2" Text="{DynamicResource general.network}" />
-        <StackPanel>
-          <TextBlock Classes="label" Text="{DynamicResource general.proxy}" />
-          <TextBox Text="{Binding Proxy}" PlaceholderText="http://127.0.0.1:7890" Width="440" HorizontalAlignment="Left"
-                   AutomationProperties.Name="{DynamicResource general.proxy}" />
+    <!-- Network and History sit side by side with equal widths, like Filee information and Updates on the About page.
+         Below StackBelowWidth (see the code-behind) the grid gets the "stacked" class and the cards go back to one above
+         the other. -->
+    <Grid x:Name="NetworkHistoryGrid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
+      <!-- The proxy for Filee's own downloads (AppSettings.Proxy, ProxySetting): engines, updates, dragged links. -->
+      <Border Classes="card network-card">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="h2" Text="{DynamicResource general.network}" />
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource general.proxy}" />
+            <TextBox Classes="proxy-box" Text="{Binding Proxy}" PlaceholderText="http://127.0.0.1:7890"
+                     AutomationProperties.Name="{DynamicResource general.proxy}" />
+          </StackPanel>
+          <TextBlock Classes="caption" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Text="{DynamicResource general.proxy_invalid}"
+                     IsVisible="{Binding ProxyInvalid}" Margin="0,-6,0,0" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.proxy_hint}" />
         </StackPanel>
-        <TextBlock Classes="caption" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Text="{DynamicResource general.proxy_invalid}"
-                   IsVisible="{Binding ProxyInvalid}" Margin="0,-6,0,0" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.proxy_hint}" />
-      </StackPanel>
-    </Border>
+      </Border>
 
-    <Border Classes="card">
-      <StackPanel Spacing="12">
-        <TextBlock Classes="h2" Text="{DynamicResource general.history}" />
-        <ToggleSwitch Content="{DynamicResource general.no_history}" IsChecked="{Binding NoHistory}" />
-        <StackPanel IsVisible="{Binding !NoHistory}">
-          <TextBlock Classes="label" Text="{DynamicResource general.history_limit}" />
-          <NumericUpDown Value="{Binding HistoryLimit}" Minimum="50" Maximum="2000" Increment="50" FormatString="0"
-                         HorizontalAlignment="Left" MinWidth="160" AutomationProperties.Name="{DynamicResource general.history_limit}" />
+      <Border Classes="card history-card">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h2" Text="{DynamicResource general.history}" />
+          <ToggleSwitch Content="{DynamicResource general.no_history}" IsChecked="{Binding NoHistory}" />
+          <StackPanel IsVisible="{Binding !NoHistory}">
+            <TextBlock Classes="label" Text="{DynamicResource general.history_limit}" />
+            <NumericUpDown Value="{Binding HistoryLimit}" Minimum="50" Maximum="2000" Increment="50" FormatString="0"
+                           HorizontalAlignment="Left" MinWidth="160" AutomationProperties.Name="{DynamicResource general.history_limit}" />
+          </StackPanel>
+          <!-- The count wraps beside the button, so a long translation still fits the half-width card. -->
+          <DockPanel>
+            <Button DockPanel.Dock="Left" Classes="danger" Content="{DynamicResource general.clear_history}" Command="{Binding ClearHistoryCommand}" Margin="0,0,10,0" />
+            <TextBlock Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding HistoryText}" />
+          </DockPanel>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="10">
-          <Button Classes="danger" Content="{DynamicResource general.clear_history}" Command="{Binding ClearHistoryCommand}" />
-          <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding HistoryText}" />
-        </StackPanel>
-      </StackPanel>
-    </Border>
+      </Border>
+    </Grid>
 
     <Border Classes="card">
       <StackPanel Spacing="14">

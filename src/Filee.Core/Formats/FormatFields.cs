@@ -4,6 +4,8 @@
 // belongs to a field that can be turned off, give it an Overlaps row. A new output format graded specialist or legacy
 // belongs only to fields that can be turned off and are off by default.
 
+using Filee.Core.Presets;
+
 namespace Filee.Core.Formats;
 
 /// <summary>
@@ -65,8 +67,8 @@ public static class FormatFields
         (FormatGrade.General,
         [
             "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg", "canvas",
-            "docm", "dotx", "dotm", "doc", "odt", "ott", "rtf", "wps", "ofd", "abw", "pages", "pub", "eml", "msg",
-            "p7m", "xlsm", "xltx", "xls", "xlsb", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppt",
+            "docm", "dotx", "dotm", "doc", "wbk", "odt", "ott", "rtf", "wps", "ofd", "abw", "pages", "pub", "eml", "msg",
+            "p7m", "xlsm", "xltx", "xls", "xlsb", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt",
             "odp", "otp", "key", "dps", "md", "html", "mhtml", "opml", "json", "xml", "vcf", "ics", "epub", "kepub",
             "azw3", "fb2", "cbz", "cbr", "cb7", "cbt", "cbc", "m4v", "mkv", "webm", "avi", "wmv", "mpg", "ts",
             "m2ts", "ogv", "m4b", "m4r", "aac", "flac", "ogg", "opus", "wma", "aiff", "weba", "mka", "qta", "7z", "rar",
@@ -76,14 +78,14 @@ public static class FormatFields
         (FormatGrade.Specialist,
         [
             "jp2", "psd", "psb", "ppm", "icns", "qoi", "dds", "cur", "xpm", "xbm", "pam", "pfm", "miff", "dcm",
-            "exr", "hdr", "fits", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "fodg",
-            "fodt", "fods", "fodp", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "htmlz", "txtz", "chm", "dv", "mxf", "cavs", "usm", "m4s", "dav", "nov", "bik",
+            "exr", "hdr", "fits", "hgt", "xcf", "kra", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "jef", "fodg",
+            "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
+            "jsonl", "yaml", "toml", "har", "plist", "nex", "fasta", "phy", "htmlz", "txtz", "chm", "dv", "mxf", "cavs", "usm", "m4s", "dav", "nov", "bik",
             "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
-            "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "gz", "bz2", "xz", "lz", "lzma", "jar", "zxp", "nupkg", "apks",
-            "aab", "msix", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
-            "cpio", "deb", "rpm", "dwg", "ttf", "otf", "woff", "woff2", "ass", "ssa", "ttml", "scc", "glb", "gltf",
-            "stl", "obj", "3mf", "ply", "fbx", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "xm", "it", "ani", "vtf", "gma", "vpk", "bsp", "mdl", "smd"
+            "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
+            "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
+            "cpio", "deb", "rpm", "dwg", "ttf", "otf", "woff", "woff2", "ass", "ssa", "ttml", "scc", "sup", "glb", "gltf",
+            "stl", "obj", "3mf", "ply", "fbx", "3ds", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "xm", "it", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
         ]),
         (FormatGrade.Legacy,
         [
@@ -98,24 +100,33 @@ public static class FormatFields
     private static readonly Dictionary<string, FormatField[]> Overlaps = BuildOverlaps(
     [
         // Layout, print, photo post-production, signs and embroidery.
-        (["psd", "psb", "exr", "hdr", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr", "plt", "dst"], ["design"]),
-        // Game textures and cutscenes, Minecraft packs and modpacks.
-        (["dds", "vtf", "usm", "bik", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd"], ["game"]),
+        (["psd", "psb", "exr", "hdr", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr", "plt", "dst", "jef"], ["design"]),
+        // Colour palettes: GIMP's and Photoshop's for design work; .pal also from retro games and their mods.
+        (["gpl", "act"], ["design"]),
+        (["pal"], ["design", "game"]),
+        // Game textures and cutscenes, Minecraft packs and modpacks, emulator disc images.
+        (["dds", "vtf", "blp", "usm", "bik", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd", "cue"], ["game"]),
         // Medical imaging and astronomy.
         (["dcm", "fits"], ["science"]),
+        // SRTM elevation tiles: read as images/GeoTIFFs, made for maps and GIS.
+        (["hgt"], ["geo"]),
+        // Sequence alignments: phylogenetics and bioinformatics.
+        (["nex", "fasta", "phy"], ["science"]),
+        // jamovi statistical data sets (statistics).
+        (["omv"], ["science"]),
         // Software work: raw image formats of graphics tools, app icons and cursors, config and data files, flat XML
         // ODF for version control, man pages, streaming segments, packages and compressed archives.
         ([
             "ppm", "icns", "qoi", "cur", "ani", "xpm", "xbm", "pam", "pfm", "miff", "fodg", "fodt", "fods", "fodp", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "m4s", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "gz", "bz2", "xz",
-            "lz", "lzma", "jar", "zxp", "nupkg", "apks", "aab", "msix", "cab", "cpio", "deb", "rpm"
+            "jsonl", "yaml", "toml", "har", "plist", "m4s", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz",
+            "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks", "aab", "msix", "msi", "cab", "cpio", "deb", "rpm"
         ], ["developer"]),
         // Markup sources, papers and outlines, maintenance-doc drawings (CGM), Calibre's ebook formats.
         (["cgm", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "textile", "htmlz", "txtz"], ["writing"]),
         // Broadcast and editing masters, broadcast audio and captions, fansub and delivery subtitles, CCTV and
         // raw streams.
         ([
-            "dv", "mxf", "cavs", "dav", "nov", "h265", "h264", "ac3", "mp2", "eac3", "dts", "ass", "ssa", "ttml", "scc"
+            "dv", "mxf", "cavs", "dav", "nov", "h265", "h264", "ac3", "mp2", "eac3", "dts", "ass", "ssa", "ttml", "scc", "sup"
         ], ["video-pro"]),
         // Lossless archiving and recorders.
         (["dss", "wv", "tta", "w64", "ape", "tak", "dsf", "dff"], ["audio-pro"]),
@@ -175,6 +186,19 @@ public static class FormatFields
         if (FormatRegistry.FindById(formatId) is not { } format || format.Id == FormatRegistry.Folder)
             return true;
         return Of(format).Any(field => !field.CanTurnOff || !turnedOff.Contains(field.Id, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Whether a preset is shown when the given fields are turned off: both its target format and any extra field its
+    /// options tie it to (<see cref="Preset.FieldId"/>) must be shown.
+    /// </summary>
+    public static bool IsShown(Preset preset, IReadOnlySet<string> turnedOff)
+    {
+        if (!IsShown(preset.TargetFormat, turnedOff))
+            return false;
+        if (preset.FieldId is { } fieldId && FieldsById.TryGetValue(fieldId, out var field))
+            return !field.CanTurnOff || !turnedOff.Contains(field.Id, StringComparer.OrdinalIgnoreCase);
+        return true;
     }
 
     private static Dictionary<string, FormatGrade> BuildGrades((FormatGrade Grade, string[] Ids)[] lists)

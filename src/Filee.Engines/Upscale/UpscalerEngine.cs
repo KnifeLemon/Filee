@@ -7,13 +7,17 @@ using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
 using ImageMagick;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Upscale;
 
-public sealed partial class UpscalerEngine
+public sealed partial class UpscalerEngine(ILogger? logger = null)
 {
     private static readonly TimeSpan StallTimeout = TimeSpan.FromMinutes(5);
     internal const int MaxFrames = 300;
+
+    /// <summary>Finds the ExifTool that copies a camera RAW's EXIF (#1545); tests swap it.</summary>
+    internal Func<string?> LocateExifTool { get; init; } = Metadata.RawExif.Locate;
 
     [GeneratedRegex(@"^(\d+(?:\.\d+)?)\s*%", RegexOptions.Compiled)]
     private static partial Regex PercentageRegex();
@@ -25,6 +29,7 @@ public sealed partial class UpscalerEngine
         string toFormat,
         string modelId,
         int scale,
+        int tileSize,
         string workDirectory,
         Preset preset,
         IProgress<double>? progress = null,
@@ -36,6 +41,7 @@ public sealed partial class UpscalerEngine
             toFormat,
             modelId,
             scale,
+            tileSize,
             workDirectory,
             preset,
             progress,
@@ -48,10 +54,12 @@ public sealed partial class UpscalerEngine
         string toFormat,
         string modelId,
         int scale,
+        int tileSize,
         string workDirectory,
         Preset preset,
         IProgress<double>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<string>? notice = null)
     {
         var executable = UpscalerConverter.LocateExecutable()
             ?? throw new ConversionRefusedException("error.upscale_needs_engine");
@@ -63,7 +71,7 @@ public sealed partial class UpscalerEngine
         Directory.CreateDirectory(workDirectory);
 
         var from = ReadFormat(fromFormat, inputPath);
-        using var images = ImageReader.Read(inputPath, from, preset, cancellationToken);
+        using var images = await ReadAsync(inputPath, from, toFormat, preset, notice, cancellationToken);
         var animation = ImageEncoder.KeepsAnimation(from, toFormat);
         var frames = ImageEncoder.SelectFrames(images, from, toFormat);
         if (frames.Count == 0)
@@ -89,17 +97,7 @@ public sealed partial class UpscalerEngine
                 {
                     var (exif, icc) = PrepareFrame(frame, tempInput);
 
-                    var scaleValue = Math.Clamp(scale, 2, 4);
-                    var arguments = new List<string>
-                    {
-                        "-i", tempInput,
-                        "-o", tempOutput,
-                        "-m", modelFolder,
-                        "-n", model.Id,
-                        "-s", scaleValue.ToString(CultureInfo.InvariantCulture),
-                        "-f", "png",
-                        "-v"
-                    };
+                    var arguments = Arguments(tempInput, tempOutput, modelFolder, model.Id, scale, tileSize);
 
                     void ParseProgress(string line)
                     {
@@ -161,11 +159,50 @@ public sealed partial class UpscalerEngine
     }
 
     /// <summary>
+    /// Builds the argument list for <c>upscayl-bin</c>. Passes <c>-t</c> only when <paramref name="tileSize"/> resolves
+    /// to a supported positive tile size, leaving the command line unchanged for automatic sizing (<c>0</c>).
+    /// </summary>
+    internal static List<string> Arguments(
+        string inputPath,
+        string outputPath,
+        string modelFolder,
+        string modelId,
+        int scale,
+        int tileSize = 0)
+    {
+        var scaleValue = Math.Clamp(scale, 2, 4);
+        var arguments = new List<string>
+        {
+            "-i", inputPath,
+            "-o", outputPath,
+            "-m", modelFolder,
+            "-n", modelId,
+            "-s", scaleValue.ToString(CultureInfo.InvariantCulture),
+            "-f", "png",
+        };
+        var effectiveTile = UpscaleOptions.EffectiveTileSize(tileSize);
+        if (effectiveTile > 0)
+        {
+            arguments.Add("-t");
+            arguments.Add(effectiveTile.ToString(CultureInfo.InvariantCulture));
+        }
+        arguments.Add("-v");
+        return arguments;
+    }
+
+    /// <summary>
     /// The format the frames are read as, as MagickImageConverter reads them: an animated PNG saved as .png is "apng",
     /// an AVIF image sequence "avis" (<see cref="AvifSequence"/>), so both keep their frames and timing.
     /// </summary>
     internal static string ReadFormat(string fromFormat, string inputPath) =>
         fromFormat == "png" && Apng.IsAnimated(inputPath) ? "apng" : AvifSequence.SourceFormat(fromFormat, inputPath);
+
+    /// <summary>
+    /// The picture to upscale, with a camera RAW's EXIF (#1545), kept through the upscale as a JPEG's is.
+    /// </summary>
+    internal Task<MagickImageCollection> ReadAsync(string inputPath, string from, string to, Preset preset, Action<string>? notice,
+        CancellationToken cancellationToken) =>
+        Metadata.RawExif.ReadImagesAsync(inputPath, from, to, preset, LocateExifTool, logger, notice, cancellationToken);
 
     internal static (IExifProfile? Exif, IColorProfile? Icc) PrepareFrame(IMagickImage<byte> frame, string tempInputPath)
     {

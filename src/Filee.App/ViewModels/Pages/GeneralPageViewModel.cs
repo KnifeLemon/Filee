@@ -40,6 +40,8 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
         ];
         _language = Languages.FirstOrDefault(l => l.Value == store.Settings.Language) ?? Languages[0];
         _startWithSystem = store.Settings.StartWithSystem;
+        if (integration is not null)
+            _ = SyncStartWithSystemAsync(integration);
         _showInDock = store.Settings.ShowInDock;
         _showMenuBarIcon = store.Settings.ShowMenuBarIcon;
         _coloredMenuBarIcon = store.Settings.ColoredMenuBarIcon;
@@ -72,6 +74,10 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     public bool HasSystemIntegration => _platform is not NullPlatformServices;
     /// <summary>Whether this platform supports changing Filee's Dock visibility.</summary>
     public bool SupportsDockVisibility => _platform.SupportsDockVisibility;
+    /// <summary>Label for the menu-bar (macOS) or system-tray (Windows/Linux) icon switch.</summary>
+    public string ShowIconText => _loc[SupportsDockVisibility ? "general.show_menu_bar_icon" : "general.show_tray_icon"];
+    /// <summary>Shown under the tray switch when the icon is hidden on Windows or Linux.</summary>
+    public bool ShowTrayIconHiddenHint => !SupportsDockVisibility && !ShowMenuBarIcon;
     /// <summary>The icon colour choice only matters while there is a menu bar icon.</summary>
     public bool ShowColoredMenuBarIconOption => SupportsDockVisibility && ShowMenuBarIcon;
     public string ContextMenuText => _loc[OperatingSystem.IsMacOS() ? "general.context_menu_macos"
@@ -169,7 +175,7 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private Choice<string> _language;
     [ObservableProperty] private bool _startWithSystem;
     [ObservableProperty] private bool _showInDock;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowColoredMenuBarIconOption))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowColoredMenuBarIconOption), nameof(ShowTrayIconHiddenHint))]
     private bool _showMenuBarIcon;
     [ObservableProperty] private bool _coloredMenuBarIcon;
     [ObservableProperty] private string? _dockStatus;
@@ -197,6 +203,28 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
             Save(s => s.Language = newValue.Value);
     }
     partial void OnStartWithSystemChanged(bool value) => Save(s => s.StartWithSystem = value);
+
+    /// <summary>
+    /// Asks the system whether it starts Filee at sign-in off the UI thread (macOS answers through a system service), then
+    /// shows and saves what it said, unless the switch was changed meanwhile.
+    /// </summary>
+    private async Task SyncStartWithSystemAsync(SystemIntegrationService integration)
+    {
+        var shown = StartWithSystem;
+        bool? actual;
+        try
+        {
+            actual = await Task.Run(integration.ReadSystemStart);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _log.LogWarning(ex, "Could not read whether the system starts Filee at sign-in");
+            return;
+        }
+        if (actual is not { } value || StartWithSystem != shown || !integration.AdoptSystemStart(_store.Settings, value))
+            return;
+        StartWithSystem = value; // saves the adopted value through OnStartWithSystemChanged
+    }
 
     partial void OnShowInDockChanged(bool value)
     {

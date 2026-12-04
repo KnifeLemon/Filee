@@ -32,6 +32,7 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
         SingleSelectionGuard.Register();
+        ClickAwayFocus.Register();
     }
 
     public override async void OnFrameworkInitializationCompleted()
@@ -87,6 +88,8 @@ public partial class App : Application
 
         var loc = AppHost.Get<LocalizationService>();
         loc.Attach(this);
+        if (AppHost.Get<SystemIntegrationService>().SyncFromSystem(store.Settings))
+            store.SaveSettings();
         ApplySettings(store.Settings);
         // Window zoom: set once here, not with the other settings, since the zoom saves itself (UiZoom) without
         // raising SettingsChanged.
@@ -210,14 +213,17 @@ public partial class App : Application
         AppHost.Get<TrayService>().Create(this);
         AppHost.Get<WindowService>().EnsureToast();
         AppHost.Get<ConversionService>().FeedbackDue += (_, _) => AppHost.Get<WindowService>().ShowFeedbackNotice();
+        AppHost.Get<ConversionService>().AskArchivePassword = AppHost.Get<WindowService>().AskArchivePasswordAsync;
         AppHost.Get<WatchFolderService>().Start();
         // Originals of files from a browser that a crash kept from being deleted ("Save only the converted file").
         _ = Task.Run(() => Filee.Core.Web.WebDrop.DeleteStale(Filee.Core.Web.WebDrop.DefaultWorkRoot, TimeSpan.FromDays(1)));
         // Likewise the work folders of conversions that never got to clean up after themselves.
         _ = Task.Run(() => JobQueue.DeleteStaleWorkFolders(JobQueue.DefaultWorkRoot, TimeSpan.FromDays(1)));
-        // Leftover update workspaces from cancelled or failed in-app updates (Linux only).
-        if (OperatingSystem.IsLinux())
+        // Leftover update workspaces from cancelled or failed archive updates (Linux, macOS) or portable updates (Windows).
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
             _ = Task.Run(() => UpdateService.DeleteStaleWorkspaces());
+        else if (OperatingSystem.IsWindows())
+            _ = Task.Run(() => UpdateService.CleanupPortableUpdateArtifacts(log: log));
         // Once LibreOffice is installed: prepare its profiles while the user isn't converting yet.
         AppHost.Get<EngineDownloadService>().WarmUpInBackground(TimeSpan.FromSeconds(10));
 
@@ -328,26 +334,59 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Looks for new releases in the background. A new version shows up at the bottom of the navigation and in the
-    /// tray menu; the bottom-right notice appears once per version.
+    /// Looks for new releases in the background. A new version shows up at once at the bottom of the navigation and in
+    /// the tray menu; the bottom-right notice follows <see cref="UpdateNoticeRules"/>: a required update every start, a
+    /// recommended one once per version, again 3 days after Later and never after Skip this version. Every check (every
+    /// few hours) asks again, so a reminder comes while Filee keeps running in the tray. During a full-screen game or
+    /// video, or a presentation, the notice (and the engine one) waits until the user next uses Filee
+    /// (<see cref="QuietNotices"/>), and only counts as shown once it is.
     /// </summary>
     private static void WatchForUpdates(UserDataStore store)
     {
         var updates = AppHost.Get<UpdateService>();
         updates.RequestApplicationShutdown = Quit;
-        // Required: the card every time Filee starts (UpdateFound fires once per run). Recommended: once per version.
-        // Optional: no card, the sidebar button only. Frequent releases no longer ask every day.
+        var notices = AppHost.Get<QuietNotices>();
+        var windows = AppHost.Get<WindowService>();
+        // Using Filee again: the main window comes up, the donut opens, or a conversion the user started ends. Posted,
+        // so a notice doesn't open in the middle of a drag over the donut.
+        void UserIsBack(object? sender, EventArgs e) => Dispatcher.UIThread.Post(notices.UserIsBack, DispatcherPriority.Background);
+        windows.MainShown += UserIsBack;
+        windows.MainActivated += UserIsBack;
+        AppHost.Get<RadialController>().Opened += UserIsBack;
+        AppHost.Get<ConversionService>().UserJobFinished += UserIsBack;
+        // UpdateFound comes after every check that finds a newer version (every few hours), so the rules decide. A
+        // required card comes once per run: shownThisRun. Frequent releases no longer ask every day.
+        string? shownThisRun = null;
+        bool IsDue(string version) =>
+            UpdateNoticeRules.IsDue(store.Settings, version, updates.Level, DateTimeOffset.UtcNow, shownThisRun);
         updates.UpdateFound += (_, version) =>
         {
-            if (updates.Level == UpdateLevel.Optional
-                || updates.Level == UpdateLevel.Recommended && store.Settings.NotifiedUpdateVersion == version)
+            if (!IsDue(version))
                 return;
-            store.Settings.NotifiedUpdateVersion = version;
-            store.SaveSettings();
-            AppHost.Get<WindowService>().ShowUpdateNotice(version);
+            // Recorded only once it shows: a notice still waiting when Filee quits comes back next time. It may have
+            // waited, so it asks again.
+            notices.Show(QuietNotice.Update, () =>
+            {
+                if (!IsDue(version))
+                    return;
+                shownThisRun = version;
+                UpdateNoticeRules.Shown(store.Settings, version);
+                store.SaveSettings();
+                windows.ShowUpdateNotice(version,
+                    later: () =>
+                    {
+                        UpdateNoticeRules.Later(store.Settings, version, updates.Level, DateTimeOffset.UtcNow);
+                        store.SaveSettings();
+                    },
+                    skip: () =>
+                    {
+                        UpdateNoticeRules.Skip(store.Settings, version);
+                        store.SaveSettings();
+                    });
+            });
         };
         updates.UpdateFailed += async (_, _) => await AppHost.Get<WindowService>().ShowUpdateFailedAsync();
-        // The last run's update failed after Filee closed (Linux): the installer rolled back and started this copy.
+        // The last run's archive update failed after Filee closed: the installer rolled back and started this copy.
         if (updates.CheckPendingFailure(store.Directory))
             Dispatcher.UIThread.Post(async () => await AppHost.Get<WindowService>().ShowUpdateRolledBackAsync(updates.LastFailureLogPath));
         updates.StartPeriodicChecks(() => store.Settings.CheckForUpdates, TimeSpan.FromSeconds(20));
@@ -356,7 +395,8 @@ public partial class App : Application
 
     /// <summary>
     /// Engines the user downloaded that are older than the versions this Filee pins (it was updated since): one
-    /// notice per new version, only to people who installed that engine, and only while update checks are on.
+    /// notice per new version, only to people who installed that engine, and only while update checks are on. Like
+    /// the update notice it waits while the user is busy, and the versions count as notified only once it shows.
     /// </summary>
     private static void NotifyEngineUpdates(UserDataStore store)
     {
@@ -364,14 +404,24 @@ public partial class App : Application
             return;
         var downloads = AppHost.Get<EngineDownloadService>();
         downloads.RefreshStatus();
-        var outdated = downloads.Outdated;
-        if (!outdated.Any(p => store.Settings.NotifiedEngineVersions.GetValueOrDefault(p.Package.Id) != p.Version))
+        if (!HasUnnotifiedEngines(store, downloads.Outdated))
             return;
-        foreach (var package in outdated)
-            store.Settings.NotifiedEngineVersions[package.Package.Id] = package.Version ?? "";
-        store.SaveSettings();
-        AppHost.Get<WindowService>().ShowEngineUpdateNotice(outdated);
+        AppHost.Get<QuietNotices>().Show(QuietNotice.EngineUpdate, () =>
+        {
+            // It may have waited, and the user may have updated some meanwhile (Settings, Engines).
+            downloads.RefreshStatus();
+            var outdated = downloads.Outdated;
+            if (!HasUnnotifiedEngines(store, outdated))
+                return;
+            foreach (var package in outdated)
+                store.Settings.NotifiedEngineVersions[package.Package.Id] = package.Version ?? "";
+            store.SaveSettings();
+            AppHost.Get<WindowService>().ShowEngineUpdateNotice(outdated);
+        });
     }
+
+    private static bool HasUnnotifiedEngines(UserDataStore store, IEnumerable<EnginePackageState> outdated) =>
+        outdated.Any(p => store.Settings.NotifiedEngineVersions.GetValueOrDefault(p.Package.Id) != p.Version);
 
     /// <summary>Applies everything derived from settings. Called at start-up and whenever settings are saved.</summary>
     private static void ApplySettings(AppSettings settings)
@@ -388,6 +438,10 @@ public partial class App : Application
         EngineEnvironment.LibreOfficeForHwp = settings.LibreOfficeForHwp;
         EngineEnvironment.LibreOfficeForDocuments = settings.LibreOfficeForDocuments;
         EngineEnvironment.LibreOfficeForSheets = settings.LibreOfficeForSheets;
+        var aiServerChanged = Filee.Engines.Translation.AiServer.Kind != settings.AiServer
+                              || Filee.Engines.Translation.AiServer.OpenAiUrl != settings.OpenAiServerUrl;
+        Filee.Engines.Translation.AiServer.Kind = settings.AiServer;
+        Filee.Engines.Translation.AiServer.OpenAiUrl = settings.OpenAiServerUrl;
 
         var loc = AppHost.Get<LocalizationService>();
         if (loc.NeedsUpdate(settings.Language))
@@ -401,6 +455,15 @@ public partial class App : Application
         {
             AppHost.Get<ConverterCatalog>().Refresh();
             AppHost.Get<EngineDownloadService>().RefreshStatus();
+        }
+        if (aiServerChanged)
+        {
+            // The translator's status is cached: ask the server now chosen, then show its answer.
+            _ = Task.Run(() =>
+            {
+                Filee.Engines.Translation.TranslatorConverter.PerformCheck();
+                Dispatcher.UIThread.Post(() => AppHost.Get<ConverterCatalog>().Refresh());
+            });
         }
         AppHost.Get<SystemIntegrationService>().Apply(settings);
     }

@@ -12,7 +12,7 @@ namespace Filee.Engines.Media;
 /// <param name="Inputs">
 /// The input options: the video from the first part's start to the last one's end, and the music's file when there is one.
 /// </param>
-/// <param name="Filter">The <c>-filter_complex</c> graph.</param>
+/// <param name="Filter">The <c>-filter_complex</c> graph (<see cref="MediaEncoding.GraphArguments"/>).</param>
 /// <param name="HasAudio">True when the graph has <c>[a]</c> (the video's sound, the music, or both).</param>
 /// <param name="HasVideo">True when the graph has <c>[v]</c> (false for the preview's sound alone).</param>
 /// <param name="Length">How long the clip plays, in seconds.</param>
@@ -29,7 +29,7 @@ internal static partial class MediaEncoding
     /// (when <paramref name="audio"/>; muted parts silent) with the clip's music mixed under it. The video is read once,
     /// from the first part on: <c>-ss</c> before <c>-i</c> (see <paramref name="seek"/>), the parts cut out of it with
     /// <c>trim</c>, so a clip late in a long video starts at once. The music is the second input, read from where it
-    /// starts playing.
+    /// starts playing, or read again and again from its start when it repeats.
     /// </summary>
     /// <param name="edit">The clip, already <see cref="ClipEdit.Clamped"/> to the video.</param>
     /// <param name="seek">
@@ -58,7 +58,11 @@ internal static partial class MediaEncoding
         // Each part's trims end its streams, and FFmpeg stops reading once every output has ended.
         var at = seek ?? SeekPoint.Plain(sourceParts[0].Start);
         List<string> inputs = [.. at.EncodeInput, "-i", input];
-        if (song is not null)
+        // Music that repeats is read over and over from the file's start (-stream_loop starts each pass there, not at
+        // -ss), and its first pass is cut to start where it plays from (atrim below).
+        if (song is { Repeats: true })
+            inputs.AddRange(["-stream_loop", "-1", "-i", song.Path]);
+        else if (song is not null)
             inputs.AddRange(["-ss", ClipRange.Ffmpeg(song.From), "-i", song.Path]);
 
         var graph = new StringBuilder();
@@ -120,7 +124,12 @@ internal static partial class MediaEncoding
                     graph.Append($",atempo={Seconds(tempo)}");
                 if (part.PlayVolume != 1)
                     graph.Append($",volume={Seconds(part.PlayVolume)}");
-                graph.Append($",{ClipAudioFormat}[a{i}];");
+                // Silence to the part's end where the video's sound ends first (#2029): concat pads a part's sound
+                // only when another part follows, so the clip's sound stopped early, and FFmpeg wrote nothing at all
+                // when no part had any. The silence is cut at the part's end by time: counted in samples, it ran a part
+                // whose sound starts late past its end. It has no times when the part has no sound at all: it is timed
+                // from the part's start, or concat refuses or misplaces it.
+                graph.Append($",{ClipAudioFormat},apad,asetpts='if(isnan(PTS),N/SR/TB,PTS)',atrim=end={length}[a{i}];");
             }
             source++;
         }
@@ -143,7 +152,8 @@ internal static partial class MediaEncoding
             var length = song.PlayLength(total);
             var fade = song.Fade ? Math.Min(ClipMusic.FadeSeconds, length / 2) : 0;
             var delay = (long)Math.Round(song.Offset * 1000);
-            var chain = $"[1:a:{musicTrack}]atrim=duration={Seconds(length)},asetpts=PTS-STARTPTS";
+            var skip = song.Repeats ? $"start={Seconds(song.From)}:" : "";
+            var chain = $"[1:a:{musicTrack}]atrim={skip}duration={Seconds(length)},asetpts=PTS-STARTPTS";
             if (song.PlayVolume != 1)
                 chain += $",volume={Seconds(song.PlayVolume)}";
             if (fade > 0)
@@ -165,10 +175,11 @@ internal static partial class MediaEncoding
     /// encoded with the preset's quality, largest height and codec, at the video's size and frame rate.
     /// </summary>
     /// <param name="seek">Where reading the video starts (<see cref="ClipGraphOf"/>).</param>
+    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MaxInlineGraph"/>).</param>
     /// <exception cref="InvalidOperationException">The file has no video stream.</exception>
     /// <exception cref="NotSupportedException">FFmpeg cannot write <paramref name="target"/>.</exception>
     internal static List<string> ClipEditArguments(string input, string output, string target, ClipEdit edit, MediaOptions options,
-        MediaInfo info, IReadOnlySet<string>? encoders = null, int musicTrack = 0, SeekPoint? seek = null)
+        MediaInfo info, IReadOnlySet<string>? encoders = null, int musicTrack = 0, SeekPoint? seek = null, string workDirectory = "")
     {
         var video = info.Video ?? throw new InvalidOperationException("The file has no video stream.");
         if (!VideoTargets.TryGetValue(target, out var spec))
@@ -186,7 +197,7 @@ internal static partial class MediaEncoding
             ? graph.Filter.Replace("[v]", "[vd]", StringComparison.Ordinal) + $";[vd]{DvdOrDvFilter(video, pal)}[v]"
             : graph.Filter;
 
-        List<string> args = [.. Common, .. graph.Inputs, "-filter_complex", filter, "-map", "[v]"];
+        List<string> args = [.. Common, .. graph.Inputs, .. GraphArguments(filter, workDirectory), "-map", "[v]"];
         args.AddRange(VideoCodecArguments(target, encoder, options.Quality, video, pal));
         if (audio)
         {
@@ -206,17 +217,18 @@ internal static partial class MediaEncoding
     /// <paramref name="target"/>: the parts through one filter graph, the picture of the file's cover kept where the
     /// format holds one, encoded with the preset's quality and bitrate. The sound is mixed to 48 kHz stereo by the graph.
     /// </summary>
+    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MaxInlineGraph"/>).</param>
     /// <exception cref="InvalidOperationException">The file has no sound.</exception>
     /// <exception cref="NotSupportedException">FFmpeg cannot write <paramref name="target"/>.</exception>
     internal static List<string> ClipSoundArguments(string input, string output, string target, ClipEdit edit, MediaOptions options,
-        MediaInfo info, int musicTrack = 0)
+        MediaInfo info, int musicTrack = 0, string workDirectory = "")
     {
         var audio = info.Audio ?? throw new InvalidOperationException("The file has no audio track.");
         if (!AudioTargets.TryGetValue(target, out var spec))
             throw new NotSupportedException($"FFmpeg cannot write '{target}'.");
         var graph = ClipGraphOf(input, edit, audio: true, width: 0, height: 0, fps: "1", video: false, music: true,
             audioTrack: audio.Ordinal, musicTrack: musicTrack);
-        List<string> args = [.. Common, .. graph.Inputs, "-filter_complex", graph.Filter, "-map", "[a]"];
+        List<string> args = [.. Common, .. graph.Inputs, .. GraphArguments(graph.Filter, workDirectory), "-map", "[a]"];
         if (info.CoverStreamIndex is { } cover && CoverTargets.Contains(target))
             args.AddRange(["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
         var codec = AudioEncoder(target, spec.AudioCodec, options);
@@ -233,14 +245,15 @@ internal static partial class MediaEncoding
     /// pixels high as raw BGRA frames at <paramref name="fps"/> on stdout.
     /// </summary>
     /// <param name="seek">Where reading the video starts (<see cref="ClipGraphOf"/>).</param>
+    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MaxInlineGraph"/>).</param>
     internal static List<string> ClipPreviewVideo(string input, ClipEdit edit, VideoStreamInfo video, int height, int fps,
-        out int width, out int frameHeight, SeekPoint? seek = null)
+        out int width, out int frameHeight, SeekPoint? seek = null, string workDirectory = "")
     {
         (width, frameHeight) = ClipSize(video, height);
         // Pictures only: FFmpeg refuses a graph with a sound output nothing takes, the music's included.
         var graph = ClipGraphOf(input, edit, false, width, frameHeight, fps.ToString(CultureInfo.InvariantCulture), "bgra", music: false,
             seek: seek, frameRate: video.FrameRate);
-        return [.. Common, .. graph.Inputs, "-filter_complex", graph.Filter, "-map", "[v]", "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"];
+        return [.. Common, .. graph.Inputs, .. GraphArguments(graph.Filter, workDirectory), "-map", "[v]", "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"];
     }
 
     /// <summary>The arguments that play the sound of <paramref name="edit"/>: a WAV stream on stdout (for ffplay).</summary>
@@ -249,14 +262,15 @@ internal static partial class MediaEncoding
     /// <param name="audioTrack">The selected audio track's ordinal in the input file.</param>
     /// <param name="musicTrack">The music file's audio track ordinal.</param>
     /// <param name="seek">Where reading the video starts (<see cref="ClipGraphOf"/>), as for its pictures.</param>
+    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MaxInlineGraph"/>).</param>
     internal static List<string> ClipPreviewAudio(string input, ClipEdit edit, VideoStreamInfo? video, bool hasAudio = true, int audioTrack = 0,
-        int musicTrack = 0, SeekPoint? seek = null)
+        int musicTrack = 0, SeekPoint? seek = null, string workDirectory = "")
     {
         // A sound has no picture: the graph has none either, so any size will do.
         var (width, height) = video is null ? (2, 2) : ClipSize(video, 90);
         var graph = ClipGraphOf(input, edit, hasAudio, width, height, "10", video: false, audioTrack: audioTrack, musicTrack: musicTrack,
             seek: seek);
-        return [.. Common, .. graph.Inputs, "-filter_complex", graph.Filter, "-map", "[a]", "-c:a", "pcm_s16le", "-f", "wav", "pipe:1"];
+        return [.. Common, .. graph.Inputs, .. GraphArguments(graph.Filter, workDirectory), "-map", "[a]", "-c:a", "pcm_s16le", "-f", "wav", "pipe:1"];
     }
 
     /// <summary>

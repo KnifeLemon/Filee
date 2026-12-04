@@ -5,7 +5,9 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Media;
+using Filee.Engines.Metadata;
 using ImageMagick;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Magick;
 
@@ -13,9 +15,9 @@ namespace Filee.Engines.Magick;
 /// Converts between PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, APNG, MNG, QOI,
 /// DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster and MIFF, reads and writes Paint.NET's PDN and GIMP's XCF
 /// (Filee's own readers and writers, keeping layers between PDN, XCF and PSD), and reads HEIC, camera RAW, DICOM,
-/// Photo CD, OpenEXR, Radiance HDR, FITS, animated cursors (ANI) and (on Windows) EMF/WMF.
+/// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), animated cursors (ANI) and (on Windows) EMF/WMF.
 /// </summary>
-public sealed class MagickImageConverter : IConverter, ITiffMerger, IImageTransformer, IImageJoiner
+public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner, IRasterBandStacker
 {
     public string Id => "magick";
     public string DisplayName => "ImageMagick";
@@ -28,6 +30,11 @@ public sealed class MagickImageConverter : IConverter, ITiffMerger, IImageTransf
     /// Tests return null to check that route.
     /// </summary>
     internal Func<(string Ffmpeg, string Ffprobe)?> LocateFfmpeg { get; init; } = FfmpegConverter.Locate;
+
+    /// <summary>
+    /// Finds the ExifTool that copies a camera RAW file's EXIF (<see cref="Metadata.RawExif"/>); null: none.
+    /// </summary>
+    internal Func<string?> LocateExifTool { get; init; } = RawExif.Locate;
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
     [
@@ -93,6 +100,11 @@ public sealed class MagickImageConverter : IConverter, ITiffMerger, IImageTransf
         Filee.Core.Presets.ImageOptions options, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run(() => ImageJoiner.Join(inputs, outputPath, format, options, progress, cancellationToken), cancellationToken);
 
+    /// <summary>"Stack bands": two or more matching GeoTIFFs stacked, in order, into one multi-band GeoTIFF (<see cref="GeoTiffBands"/>).</summary>
+    public Task StackAsync(IReadOnlyList<string> inputPaths, string outputPath, Filee.Core.Presets.ImageOptions options,
+        IProgress<double>? progress, CancellationToken cancellationToken) =>
+        Task.Run(() => GeoTiffBands.Stack(inputPaths, outputPath, options, progress, cancellationToken), cancellationToken);
+
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(async () =>
         {
@@ -103,6 +115,17 @@ public sealed class MagickImageConverter : IConverter, ITiffMerger, IImageTransf
             // FITS → TIFF keeps the file's depth (16 or 32 bits), which the Q8 build can't: Filee writes it.
             if (step.From == "fits" && step.To == "tiff")
                 return FitsRendering.WriteTiff(step, progress, cancellationToken);
+            // SRTM .hgt → TIFF keeps signed 16-bit elevations, voids and GeoTIFF placement, which the Q8 build can't.
+            if (step.From == "hgt" && step.To == "tiff")
+                return Hgt.WriteTiff(step, progress, cancellationToken);
+            // Split a multi-band GeoTIFF into one single-band GeoTIFF per band (#155).
+            if (step.Preset.Image.RasterBands == Filee.Core.Presets.RasterBands.Split && step.To == "tiff")
+                return GeoTiffBands.Split(step, progress, cancellationToken);
+            // Colour-mapped PNG preview of a single-band GeoTIFF or SRTM .hgt raster (#155).
+            if (step.Preset.Image.RasterBands == Filee.Core.Presets.RasterBands.Off
+                && step.Preset.Image.RasterColours != Filee.Core.Presets.RasterColours.Off
+                && step.To == "png")
+                return RasterColouring.WritePng(step, progress, cancellationToken);
             // A program's icon as ICO is the icon itself, with the sizes drawn for it, unless the preset changes it.
             if (step.From == FormatRegistry.Program && step.To == "ico" && ProgramIcon.KeptAsItIs(step.Preset.Image))
                 return ProgramIcon.Save(step, progress);
@@ -124,7 +147,7 @@ public sealed class MagickImageConverter : IConverter, ITiffMerger, IImageTransf
             // Animated PNGs are often saved as .png: read them as APNG, so they stay animated as GIF or WebP. An AVIF is an
             // animation only when it is an image sequence.
             var from = step.From == "png" && Apng.IsAnimated(step.InputPath) ? "apng" : AvifSequence.SourceFormat(step.From, step.InputPath);
-            using var images = ImageReader.Read(step.InputPath, from, step.Preset, cancellationToken);
+            using var images = await RawExif.ReadImagesAsync(step.InputPath, from, step.WritesOutput ? step.To : null, step.Preset, LocateExifTool, logger, step.Notice, cancellationToken);
             var written = await WriteAsync(images, from, step, progress, cancellationToken, LocateFfmpeg);
             // From a cursor, the hotspot follows the picture into the new one (every CUR is already a cursor, its
             // hotspot at the top left).

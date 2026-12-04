@@ -33,6 +33,7 @@
     <StreamGeometry x:Key="Clip.FadeOut">M2 4v16h20z</StreamGeometry>
     <StreamGeometry x:Key="Clip.Silence">M2 11h2v2H2z M5.5 8h2v8h-2z M9 5h2v14H9z M17 8h2v8h-2z M20 11h2v2h-2z M12.6 11.3h2.8v1.4h-2.8z</StreamGeometry>
     <StreamGeometry x:Key="Clip.Music">M12,3V12.26C11.5,12.09 11,12 10.5,12C8,12 6,14 6,16.5C6,19 8,21 10.5,21C13,21 15,19 15,16.5V6H19V3H12Z</StreamGeometry>
+    <StreamGeometry x:Key="Clip.Loop">M17,17H7V14L3,18L7,22V19H19V13H17M7,7H17V10L21,6L17,2V5H5V11H7V7Z</StreamGeometry>
     <StreamGeometry x:Key="Clip.Muted">M12,4L9.91,6.09L12,8.18M4.27,3L3,4.27L7.73,9H3V15H7L12,20V13.27L16.25,17.53C15.58,18.04 14.83,18.46 14,18.7V20.77C15.38,20.45 16.63,19.82 17.68,18.96L19.73,21L21,19.73L12,10.73M19,12C19,12.94 18.8,13.82 18.46,14.64L19.97,16.15C20.62,14.91 21,13.5 21,12C21,7.72 18,4.14 14,3.23V5.29C16.89,6.15 19,8.83 19,12M16.5,12C16.5,10.23 15.5,8.71 14,7.97V10.18L16.45,12.63C16.5,12.43 16.5,12.21 16.5,12Z</StreamGeometry>
     <!-- Annotate's own brush (its slice icon), for the button that opens a frame there -->
     <StreamGeometry x:Key="Clip.Mark">M7 16C7.55 16 8 16.45 8 17C8 18.1 7.1 19 6 19C5.83 19 5.67 19 5.5 18.95C5.81 18.4 6 17.74 6 17C6 16.45 6.45 16 7 16M18.67 3C18.41 3 18.16 3.1 17.96 3.29L9 12.25L11.75 15L20.71 6.04C21.1 5.65 21.1 5 20.71 4.63L19.37 3.29C19.17 3.09 18.92 3 18.67 3M7 14C5.34 14 4 15.34 4 17C4 18.31 2.84 19 2 19C2.92 20.22 4.5 21 6 21C8.21 21 10 19.21 10 17C10 15.34 8.66 14 7 14Z</StreamGeometry>
@@ -225,17 +226,31 @@
                          Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
           </Panel>
-          <!-- Opens the frame in the picture in Annotate (F): outlined, apart from the solid Save clip -->
-          <Button x:Name="MarkFrameButton" Grid.Row="1" Classes="mark" HorizontalAlignment="Center" Margin="0,6,0,0"
-                  Command="{Binding MarkFrameCommand}" IsVisible="{Binding ShowsMarkFrame}"
-                  ToolTip.Tip="{DynamicResource clip.mark_frame_hint}" AutomationProperties.Name="{DynamicResource clip.mark_frame}">
-            <StackPanel Orientation="Horizontal" Spacing="7">
-              <PathIcon Width="14" Height="14" Data="{StaticResource Clip.Mark}" Foreground="{DynamicResource AccentBrush}" />
-              <TextBlock Text="{DynamicResource clip.mark_frame}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
-                         Foreground="{DynamicResource TextPrimaryBrush}" />
-              <Border Classes="key"><TextBlock Text="F" /></Border>
-            </StackPanel>
-          </Button>
+          <!-- Opens the frame in the picture in Annotate (F): outlined, apart from the solid Save clip; beside it the
+               video's marked frames, with how many -->
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
+            <Button x:Name="MarkFrameButton" Classes="mark"
+                    Command="{Binding MarkFrameCommand}" IsVisible="{Binding ShowsMarkFrame}"
+                    ToolTip.Tip="{DynamicResource clip.mark_frame_hint}" AutomationProperties.Name="{DynamicResource clip.mark_frame}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Width="14" Height="14" Data="{StaticResource Clip.Mark}" Foreground="{DynamicResource AccentBrush}" />
+                <TextBlock Text="{DynamicResource clip.mark_frame}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <Border Classes="key"><TextBlock Text="F" /></Border>
+              </StackPanel>
+            </Button>
+            <Button x:Name="MarkedFramesButton" Classes="mark" Padding="8,6,12,6" Command="{Binding ToggleTrayCommand}"
+                    IsVisible="{Binding HasMarkedFrames}" AutomationProperties.Name="{Binding MarkedFramesSpoken}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Border CornerRadius="999" Background="{DynamicResource AccentBrush}" MinWidth="20" Padding="6,1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding MarkedCount}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center"
+                             VerticalAlignment="Center" Foreground="{DynamicResource OnAccentBrush}" />
+                </Border>
+                <TextBlock Text="{DynamicResource clip.marked_frames}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
         </Grid>
 
         <!-- The clip: start, length, end and the timeline; then the toolbar and the keys -->
@@ -276,7 +291,7 @@
               <c:ClipTimeline x:Name="Timeline" Height="{Binding TimelineHeight}" Waveform="{Binding IsSoundOnly}" Margin="2,0"
                               AutomationProperties.Name="{DynamicResource clip.timeline}"
                               Duration="{Binding Duration}" Start="{Binding Start}" End="{Binding End}"
-                              Playhead="{Binding Playhead}" ActiveHandle="{Binding ActiveHandle}"
+                              Playhead="{Binding Playhead}" ActiveHandle="{Binding ActiveHandle}" MarkedTimes="{Binding MarkedTimes}"
                               Pieces="{Binding Pieces}" SelectedIndex="{Binding SelectedIndex}" Loudness="{Binding Loudness}"
                               FadeIn="{Binding HasFadeIn}" FadeOut="{Binding HasFadeOut}" Snap="{Binding IsMagnet}"
                               ViewStart="{Binding ViewStart}" ViewEnd="{Binding ViewEnd}"
@@ -293,7 +308,7 @@
               <!-- The clip as it plays: pictures (V1), its sound (A1) and the music (A2) -->
               <c:ClipSequence x:Name="Sequence" Margin="2,4,2,0" IsVisible="{Binding ShowsEditor}"
                               AutomationProperties.Name="{DynamicResource clip.sequence}"
-                              Pieces="{Binding Pieces}" Playhead="{Binding SequencePlayhead}"
+                              Pieces="{Binding Pieces}" Playhead="{Binding SequencePlayhead}" MarkedTimes="{Binding SequenceMarkedTimes}"
                               SelectedIndex="{Binding SelectedIndex}" SelectedIndices="{Binding SelectedIndices}"
                               SelectedLane="{Binding SelectedLane}"
                               Thumbnails="{Binding DetailThumbnails}" Loudness="{Binding DetailLoudness}"
@@ -413,6 +428,13 @@
                   <TextBlock Text="{DynamicResource clip.music}" FontSize="13" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
+              <ToggleButton Classes="tool" IsChecked="{Binding LoopMusic}" IsVisible="{Binding HasMusic}" Padding="10,8"
+                            ToolTip.Tip="{DynamicResource clip.loop_music_hint}" AutomationProperties.Name="{DynamicResource clip.loop_music}">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <PathIcon Width="14" Height="14" Data="{StaticResource Clip.Loop}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBlock Text="{DynamicResource clip.loop_music}" FontSize="13" VerticalAlignment="Center" />
+                </StackPanel>
+              </ToggleButton>
               <Button Classes="tool" Command="{Binding CloseGapsCommand}" IsVisible="{Binding HasGaps}" Padding="10,8"
                       ToolTip.Tip="{DynamicResource clip.close_gaps_hint}" AutomationProperties.Name="{DynamicResource clip.close_gaps}">
                 <StackPanel Orientation="Horizontal" Spacing="7">
@@ -496,6 +518,47 @@
                        TextWrapping="Wrap" MaxWidth="820" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding HasMessage}" />
           </Panel>
         </StackPanel>
+        <!-- The video's marked frames (#1205): each with its picture as marked, its time and number, its note and a
+             remove button, and the export; below the buttons, over the timeline, which has room at every size -->
+        <Border x:Name="MarkedFramesList" Grid.Row="1" Classes="card" IsVisible="{Binding IsTrayOpen}" HorizontalAlignment="Center"
+                VerticalAlignment="Top" Width="380" MaxHeight="320" Padding="10" Margin="0,2,0,0" ZIndex="10"
+                KeyboardNavigation.TabNavigation="Cycle">
+          <DockPanel>
+            <Button x:Name="ExportFramesButton" DockPanel.Dock="Bottom" Classes="accent" HorizontalAlignment="Right" Margin="0,8,0,0"
+                    Padding="14,6" CornerRadius="999" Content="{Binding ExportFramesText}" Command="{Binding OpenExportCommand}" />
+            <ScrollViewer>
+              <ItemsControl ItemsSource="{Binding MarkedFrames}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MarkedFrameItem">
+                    <DockPanel Margin="0,3">
+                      <Button DockPanel.Dock="Right" Classes="tool" Padding="8" VerticalAlignment="Center"
+                              Command="{Binding $parent[ItemsControl].((vm:ClipWindowViewModel)DataContext).RemoveMarkedFrameCommand}"
+                              CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource clip.remove_marked}"
+                              AutomationProperties.Name="{Binding RemoveSpokenName}">
+                        <PathIcon Width="10" Height="10" Data="{StaticResource Icon.Close}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      </Button>
+                      <Button Classes="row" Padding="4" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0"
+                              Command="{Binding $parent[ItemsControl].((vm:ClipWindowViewModel)DataContext).GoToMarkedFrameCommand}"
+                              CommandParameter="{Binding}" AutomationProperties.Name="{Binding SpokenName}">
+                        <DockPanel>
+                          <Border DockPanel.Dock="Left" Width="72" Height="40" CornerRadius="6" ClipToBounds="True"
+                                  Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1">
+                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                          </Border>
+                          <StackPanel Margin="10,1,0,0" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{Binding Note}" FontSize="11.5" TextTrimming="CharacterEllipsis" MaxLines="1"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                          </StackPanel>
+                        </DockPanel>
+                      </Button>
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
       </Grid>
 
       <!-- Top: the file and close -->
@@ -565,6 +628,34 @@
           </Border>
           <Button x:Name="CloseButton" Classes="accent primary" HorizontalAlignment="Center" MinWidth="120"
                   HorizontalContentAlignment="Center" Content="{DynamicResource common.close}" Command="{Binding CancelCommand}" />
+        </StackPanel>
+      </Border>
+
+      <!-- The export of the marked frames: one PDF or a folder of PNGs, next to the video -->
+      <Border x:Name="ExportScrim" Background="#66000000" IsVisible="{Binding IsExporting}" />
+      <Border x:Name="ExportCard" Classes="card" IsVisible="{Binding IsExporting}" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Width="460" Margin="24" Padding="26,22" KeyboardNavigation.TabNavigation="Cycle">
+        <StackPanel Spacing="14">
+          <TextBlock Text="{DynamicResource clip.export_title}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+          <RadioButton x:Name="ExportPdfChoice" GroupName="FrameExport" IsChecked="{Binding ExportAsPdf}">
+            <TextBlock Text="{DynamicResource clip.export_pdf}" TextWrapping="Wrap" />
+          </RadioButton>
+          <RadioButton x:Name="ExportPngsChoice" GroupName="FrameExport" IsChecked="{Binding ExportAsPngs}">
+            <TextBlock Text="{DynamicResource clip.export_pngs}" TextWrapping="Wrap" />
+          </RadioButton>
+          <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="{DynamicResource SoftRadiusSmall}" Padding="12,9">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{DynamicResource clip.export_where}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Text="{Binding ExportTarget}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+            </StackPanel>
+          </Border>
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Content="{DynamicResource common.cancel}" Command="{Binding CancelExportCommand}" CornerRadius="999" Padding="16,8" />
+            <Button x:Name="ExportButton" Classes="accent" Content="{DynamicResource clip.export}" Command="{Binding ExportCommand}"
+                    CornerRadius="999" Padding="16,8" />
+          </StackPanel>
         </StackPanel>
       </Border>
 

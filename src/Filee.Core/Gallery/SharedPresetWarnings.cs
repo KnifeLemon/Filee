@@ -66,7 +66,7 @@ public static class SharedPresetWarnings
         if (!preset.Image.KeepMetadata || preset.Pdf.RemoveMetadata || preset.Media.RemoveMetadata
             || preset.Metadata is { Remove.Count: > 0 } or { RemoveLocation: true } or { RemoveAll: true })
             yield return "strips_metadata";
-        if (preset.Translate.Enabled && !string.IsNullOrWhiteSpace(preset.Translate.Model))
+        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && !string.IsNullOrWhiteSpace(preset.Translate.Model))
             yield return "uses_translate_model";
     }
 }

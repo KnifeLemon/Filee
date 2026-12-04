@@ -174,6 +174,7 @@ internal static partial class SliceIcons
         ["pdf-split"] = "call-split",
         ["compress-pdf"] = "arrow-collapse-all",
         ["searchable-pdf"] = "text-recognition",
+        ["clean-scan"] = "file-document-outline",
         ["pdf-slides"] = "presentation",
         ["extract-frames-png"] = "filmstrip",
         ["extract-frames-jpg"] = "filmstrip",

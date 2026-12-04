@@ -9,10 +9,10 @@ namespace Filee.Core.Presets;
 public static class AnnotateTool
 {
     /// <summary>The colours the window offers, in order (the first is the one it starts with).</summary>
-    public static readonly string[] Colors = ["#E5484D", "#F5A524", "#F9D84A", "#30A46C", "#3E63DD", "#1C1C1C"];
+    public static readonly string[] Colors = ["#E5484D", "#F5A524", "#F9D84A", "#30A46C", "#3E63DD", "#1C1C1C", "#FFFFFF"];
 
     /// <summary>The names of <see cref="Colors"/>, in order: what a screen reader says for each.</summary>
-    public static readonly string[] ColorNameKeys = ["annotate.red", "annotate.orange", "annotate.yellow", "annotate.green", "annotate.blue", "annotate.black"];
+    public static readonly string[] ColorNameKeys = ["annotate.red", "annotate.orange", "annotate.yellow", "annotate.green", "annotate.blue", "annotate.black", "annotate.white"];
 
     /// <summary>Marks too small to mean anything (a click, not a drag), in parts of the picture's side.</summary>
     public const double MinSize = 0.004;

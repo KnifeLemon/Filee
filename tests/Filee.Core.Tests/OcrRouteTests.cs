@@ -137,6 +137,34 @@ public class OcrRouteTests
     }
 
     [Fact]
+    public void Blu_ray_sup_routes_to_srt_and_chains_through_subtitle_engine_without_pdf_ocr_flag()
+    {
+        var planner = new RoutePlanner([
+            new FakeConverter("tesseract", [.. OcrEdges, new("sup", "srt"), new("sup", "txt", DirectOnly: true)]),
+            new FakeConverter("subtitle",
+                new ConversionEdge("srt", "ass"),
+                new ConversionEdge("srt", "vtt"),
+                new ConversionEdge("srt", "ttml"),
+                new ConversionEdge("srt", "smi"),
+                new ConversionEdge("srt", "lrc"),
+                new ConversionEdge("srt", "sub"),
+                new ConversionEdge("srt", "txt", DirectOnly: true)),
+            new FakeConverter("docx", new ConversionEdge("txt", "docx")),
+        ]);
+
+        Assert.Equal("tesseract:sup→srt", Steps(planner.Plan("sup", "srt")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→ass", Steps(planner.Plan("sup", "ass")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→vtt", Steps(planner.Plan("sup", "vtt")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→ttml", Steps(planner.Plan("sup", "ttml")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→smi", Steps(planner.Plan("sup", "smi")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→lrc", Steps(planner.Plan("sup", "lrc")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→sub", Steps(planner.Plan("sup", "sub")));
+        Assert.Equal("tesseract:sup→txt", Steps(planner.Plan("sup", "txt")));
+        // DirectOnly on sup → txt prevents chaining subtitles into documents.
+        Assert.Null(planner.Plan("sup", "docx"));
+    }
+
+    [Fact]
     public void A_version_39_library_gets_searchable_pdf_after_compress_pdf()
     {
         var presets = BuiltInData.CreatePresets();

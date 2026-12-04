@@ -8,6 +8,7 @@
 
 using Filee.Core.Formats;
 using Filee.Core.Platform;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Archives;
 
@@ -16,30 +17,31 @@ namespace Filee.Engines.Archives;
 /// The most a single compressed stream may write into a folder; <see cref="ArchiveSafety.StreamLimit"/> unless a test
 /// sets a small one.
 /// </param>
-internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? streamLimit = null)
+/// <param name="password">The password of an encrypted archive 7-Zip reads (#1791); null when none was given.</param>
+internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? streamLimit = null, ILogger? logger = null, string? password = null)
 {
     /// <summary>Formats read by 7-Zip.</summary>
     public static readonly IReadOnlyList<string> SevenZipFormats =
     [
-        "zip", "jar", "zxp", "nupkg", "apks", "aab", "msix", "7z", "rar", "tar", "tgz", "tbz2", "txz", "tar7z", "tz", "gz", "bz2", "xz", "lzma", "z",
+        "zip", "jar", "zxp", "nupkg", "apks", "aab", "msix", "7z", "rar", "tar", "tgz", "tbz2", "txz", "tar7z", "tz", "tzst", "gz", "bz2", "xz", "lzma", "z", "zst",
         "cab", "cpio", "deb", "rpm", "dmg", "iso", "img", "lha", "arj", "split",
         "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack",
     ];
 
     /// <summary>Formats read by Filee's own code (lzip still needs 7-Zip's LZMA decoder).</summary>
-    public static readonly IReadOnlyList<string> BuiltInFormats = ["alz", "egg", "lz", "tlz", "gma", "vpk", "bsp"];
+    public static readonly IReadOnlyList<string> BuiltInFormats = ["alz", "egg", "lz", "tlz", "gma", "vpk", "bsp", "msi"];
 
     /// <summary>Everything that can be unpacked.</summary>
     public static IEnumerable<string> ReadableFormats => SevenZipFormats.Concat(BuiltInFormats);
 
     /// <summary>A TAR inside a compressed stream (or a 7z): unpacking the outer layer yields one .tar file.</summary>
-    private static readonly HashSet<string> TarWrapped = ["tgz", "tbz2", "txz", "tar7z", "tz", "tlz"];
+    private static readonly HashSet<string> TarWrapped = ["tgz", "tbz2", "txz", "tar7z", "tz", "tlz", "tzst"];
 
     /// <summary>
     /// One compressed stream, no names or sizes to check beforehand (bzip2 states no size, gzip one modulo 4 GiB that
     /// its author chose).
     /// </summary>
-    private static readonly HashSet<string> SingleStream = ["gz", "bz2", "xz", "lzma", "z", "zst", "tgz", "tbz2", "txz", "tz"];
+    private static readonly HashSet<string> SingleStream = ["gz", "bz2", "xz", "lzma", "z", "zst", "tgz", "tbz2", "txz", "tz", "tzst"];
 
     /// <summary>Formats an RPM payload comes in (7-Zip shows it as one compressed CPIO file).</summary>
     private static readonly HashSet<string> RpmPayload = ["cpio", "gz", "bz2", "xz", "lzma", "z", "zst"];
@@ -121,10 +123,14 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
                 await LzipReader.DecompressAsync(archive, Path.Combine(folder, output), Require(), scratchRoot, cancellationToken);
                 PassOnMark(archive, folder);
                 break;
+            case "msi":
+                await MsiPackage.ExtractAsync(archive, folder, sevenZip, scratchRoot, streamLimit, logger, cancellationToken);
+                PassOnMark(archive, folder);
+                break;
             default:
                 var tool = Require();
-                var entries = await tool.ListAsync(archive, cancellationToken);
-                ArchiveSafety.CheckListing(entries, name, folder);
+                var entries = await tool.ListAsync(archive, cancellationToken, password);
+                ArchiveSafety.CheckListing(entries, name, folder, hasPassword: password is not null);
                 // 7-Zip lists no name for some (.bz2, .xz), and never more than one file.
                 if (SingleStream.Contains(format) && entries.Count(e => !e.IsFolder) <= 1)
                 {
@@ -133,7 +139,7 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
                     break;
                 }
                 var links = entries.Where(e => e.IsSymbolicLink).Select(e => e.Path).ToList();
-                await tool.ExtractAsync(archive, folder, links, scratchRoot, cancellationToken);
+                await tool.ExtractAsync(archive, folder, links, scratchRoot, cancellationToken, password);
                 break;
         }
     }

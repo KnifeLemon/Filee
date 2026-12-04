@@ -24,7 +24,7 @@ public class PortugueseRenderTests
     public void First_run_engine_names_and_statuses_fit_their_cards(string language)
     {
         TestServices.EnsureInitialized(language);
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<ILocalizer>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<ILocalizer>(), AppHost.Get<UserDataStore>());
         var calibre = vm.Packages.Single(p => p.Package.Id == "calibre");
         var beforeStatus = calibre.Status;
         var beforeSystem = calibre.FromSystem;

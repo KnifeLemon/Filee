@@ -110,7 +110,7 @@ public sealed class PresetsCheckTests : IDisposable
         var derived = json.RootElement.GetProperty("derived");
         Assert.Equal(["convert"], derived.GetProperty("kinds").EnumerateArray().Select(e => e.GetString()));
         Assert.Equal(["jpg"], derived.GetProperty("formats").GetProperty("to").EnumerateArray().Select(e => e.GetString()));
-        Assert.Equal("2.5.0", derived.GetProperty("minVersion").GetString());
+        Assert.Equal("2.6.0", derived.GetProperty("minVersion").GetString()); // this Filee writes the fields 2.6.0 added
         Assert.Equal(64, derived.GetProperty("sha256").GetString()!.Length);
         Assert.Empty(json.RootElement.GetProperty("errors").EnumerateArray());
         Assert.Empty(derived.GetProperty("languages").EnumerateArray()); // no meta.json

@@ -76,7 +76,7 @@ internal static class GallerySummaries
         }
 
         var pdf = preset.Pdf;
-        if (pdf.MergeIntoSingle || image.JoinIntoOne || preset.Media.JoinIntoOne || preset.Archive.CombineIntoOne)
+        if (pdf.MergeIntoSingle || image.JoinIntoOne || preset.Media.JoinIntoOne || preset.Archive.CombineIntoOne || preset.StacksBands)
             yield return loc["gallery.option.merge"];
         if (preset.TargetFormat == "pdf")
         {
@@ -103,9 +103,11 @@ internal static class GallerySummaries
                 yield return loc.Format("gallery.option.max_height", media.MaxHeight);
             if (media.RemoveAudio)
                 yield return loc["presets.remove_audio"];
+            if (category == FormatCategory.Video && media.TurnUpright)
+                yield return loc["presets.turn_upright"];
         }
 
-        if (preset.Translate.Enabled)
+        if (preset.Translate.Enabled || (preset.Media.Caption && preset.Media.TranslateCaptions))
             yield return loc.Format("gallery.option.translate", LanguageName(preset.Translate.TargetLanguage));
         if (preset.AskCompression)
             yield return loc["gallery.option.ask_compression"];

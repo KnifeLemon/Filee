@@ -96,6 +96,14 @@ public sealed class OutputRule
     public string? SourceFolder { get; set; }
 
     /// <summary>
+    /// The folder "next to the source" means for single sources of this job, by their full path, ahead of
+    /// <see cref="SourceFolder"/>: a file that came in through a shortcut is saved next to the shortcut, not next to
+    /// the file it points to (#1706). Set per job, never saved with a preset.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, string>? SourceFolders { get; set; }
+
+    /// <summary>
     /// Pack what a conversion writes for one file (a Shapefile's .shp, .shx, .dbf, .prj and .cpg, or a single file)
     /// into one ZIP named by the rule, instead of leaving the files themselves. The ZIP is the only output.
     /// </summary>
@@ -130,6 +138,26 @@ public sealed class OutputRule
     /// browser have no original and are saved as when copying. A Filee from before it ignores it and copies.
     /// </summary>
     public bool MoveInsteadOfCopy { get; set; }
+
+    /// <summary>
+    /// Copy to folder only (#1617): the destination is the folder Settings → General names for files dragged from a
+    /// browser (Downloads when none is set), read when the files are dropped, never copied into
+    /// <see cref="CustomFolder"/>. A Filee from before it sees an empty folder and asks for one.
+    /// </summary>
+    public bool BrowserSaveFolder { get; set; }
+
+    /// <summary>
+    /// This rule for a single output file: with <see cref="SubfolderOnlyForSeveralFiles"/> it is saved next to the
+    /// source instead of in the subfolder.
+    /// </summary>
+    public OutputRule ForOneFile()
+    {
+        if (!SubfolderOnlyForSeveralFiles || Location != OutputLocation.Subfolder)
+            return this;
+        var single = Clone();
+        single.Location = OutputLocation.SameFolder;
+        return single;
+    }
 
     public OutputRule Clone()
     {

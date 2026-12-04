@@ -16,7 +16,8 @@ public static class AskedLocation
         || preset.Image.MultiPageTiff && preset.TargetFormat == "tiff"
         || preset.PacksIntoOneArchive
         || preset.JoinsIntoOneMedia
-        || preset.JoinsImages;
+        || preset.JoinsImages
+        || preset.StacksBands;
 
     /// <summary>
     /// The name the save dialog suggests for <paramref name="source"/>: the preset's name pattern and renames, and the

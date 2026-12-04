@@ -19,6 +19,26 @@ public enum ThemeStyle
     MaterialYou,
 }
 
+/// <summary>Which local AI server translation talks to (Settings → Engines → AI server, #1722).</summary>
+public enum AiServerKind
+{
+    /// <summary>Ollama's own API (/api/tags, /api/generate), at OLLAMA_HOST or 127.0.0.1:11434.</summary>
+    Ollama,
+
+    /// <summary>An OpenAI-compatible API (/v1/models, /v1/chat/completions): llama.cpp, LM Studio, vLLM, …</summary>
+    OpenAiCompatible,
+}
+
+/// <summary>How the donut's progress ring looks while a conversion runs (Settings → Theme).</summary>
+public enum ProgressRingStyle
+{
+    /// <summary>A round arc that grows around the percentage.</summary>
+    Arc,
+
+    /// <summary>A dial of 60 short ticks that light up clockwise.</summary>
+    Ticks,
+}
+
 /// <summary>What closing the main window does (Settings → General).</summary>
 public enum CloseAction
 {
@@ -60,6 +80,30 @@ public sealed class ThemeSettings
     /// value reads as off, so it needs no schema step.
     /// </summary>
     public bool UseSystemFont { get; set; }
+
+    /// <summary>
+    /// The look of the donut's progress ring: the arc as before, or a dial of ticks. A missing value (settings from
+    /// before it) reads as the arc, so it needs no schema step.
+    /// </summary>
+    public ProgressRingStyle ProgressRing { get; set; } = ProgressRingStyle.Arc;
+
+    /// <summary>The seconds the progress ring stays at the cursor, unless the user changes it.</summary>
+    public const int DefaultProgressRingSeconds = 5;
+
+    /// <summary>The choices Settings → Theme offers for <see cref="ProgressRingSeconds"/>, in the order shown (0 = always).</summary>
+    public static readonly IReadOnlyList<int> ProgressRingSecondsChoices = [DefaultProgressRingSeconds, 10, 15, 0];
+
+    /// <summary>
+    /// How long the donut's progress ring stays at the cursor while a conversion runs, before the progress card at the
+    /// bottom right takes over: 5, 10 or 15 seconds, or 0 to keep the ring until the job finishes. A missing value
+    /// (settings from before it) reads as 5, today's time, so it needs no schema step. Any other number (a hand-edited
+    /// file) also reads as 5.
+    /// </summary>
+    public int ProgressRingSeconds { get; set; } = DefaultProgressRingSeconds;
+
+    /// <summary>The value <see cref="ProgressRingSeconds"/> stands for: itself when it is one of the choices, else 5.</summary>
+    public static int NormalizeProgressRingSeconds(int seconds) =>
+        ProgressRingSecondsChoices.Contains(seconds) ? seconds : DefaultProgressRingSeconds;
 
     public ThemeSettings Clone() => (ThemeSettings)MemberwiseClone();
 }
@@ -170,7 +214,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 101;
+    public const int CurrentSchemaVersion = 117;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -199,6 +243,12 @@ public sealed class AppSettings
     public bool KeepHistory { get; set; } = true;
 
     /// <summary>
+    /// Marked video frames (#1205) are exported as one PDF (true) or a folder of PNGs (false), as chosen last. Missing
+    /// in older settings, which reads as a PDF, so it needs no schema step.
+    /// </summary>
+    public bool FrameExportAsPdf { get; set; } = true;
+
+    /// <summary>
     /// How many finished conversions the history keeps, newest first (<see cref="MinHistoryLimit"/> to
     /// <see cref="MaxHistoryLimit"/>; a value outside is taken as the nearest end). The home page lists the latest
     /// ones and searches all of them.
@@ -216,7 +266,7 @@ public sealed class AppSettings
     [JsonConverter(typeof(IconPreferenceJsonConverter))]
     public bool ShowInDock { get; set; } = true;
 
-    /// <summary>Whether the macOS menu bar shows Filee's status icon.</summary>
+    /// <summary>Whether the macOS menu bar or the Windows/Linux system tray shows Filee's icon.</summary>
     [JsonConverter(typeof(IconPreferenceJsonConverter))]
     public bool ShowMenuBarIcon { get; set; } = true;
 
@@ -228,6 +278,15 @@ public sealed class AppSettings
 
     /// <summary>Newest version the user was already told about, so the update notice shows once per release.</summary>
     public string? NotifiedUpdateVersion { get; set; }
+
+    /// <summary>The version whose update card the user turned down with Skip this version; a newer one shows again.</summary>
+    public string? SkippedUpdateVersion { get; set; }
+
+    /// <summary>The version whose update card the user put off with Later, and when it comes back.</summary>
+    public string? SnoozedUpdateVersion { get; set; }
+
+    /// <inheritdoc cref="SnoozedUpdateVersion"/>
+    public DateTimeOffset? SnoozedUpdateUntil { get; set; }
 
     /// <summary>
     /// The version whose "What's new" slides were last shown (or that was installed fresh, which needs none). Null in
@@ -294,6 +353,22 @@ public sealed class AppSettings
     /// <summary>Active local model for offline translation (e.g. "llama3.2", "qwen2.5").</summary>
     public string? PreferredOllamaModel { get; set; }
 
+    /// <summary>The local AI server translation uses. Ollama unless the user switches (#1722).</summary>
+    public AiServerKind AiServer { get; set; }
+
+    /// <summary>
+    /// The OpenAI-compatible server's base address, e.g. <c>http://localhost:8080/v1</c>. Only an address on this
+    /// computer is used; anything else is refused and shown.
+    /// </summary>
+    public string? OpenAiServerUrl { get; set; }
+
+    /// <summary>
+    /// The model a translation uses when its preset names none: the one picked in Manage Ollama, or none (the
+    /// server's own pick) with an OpenAI-compatible server, whose model names differ from Ollama's.
+    /// </summary>
+    [JsonIgnore]
+    public string? PreferredTranslateModel => AiServer == AiServerKind.Ollama ? PreferredOllamaModel : null;
+
     /// <summary>
     /// With LibreOffice and H2Orestart installed, HWP / HWPX → PDF go through it instead of rhwp: a way around a
     /// document rhwp lays out wrong (each engine gets different documents right).
@@ -357,7 +432,7 @@ public sealed class AppSettings
     /// </summary>
     public List<string> TurnedOffFields { get; set; } = [];
 
-    /// <summary><see cref="TurnedOffFields"/> as a set that ignores case, for <see cref="Formats.FormatFields.IsShown"/>.</summary>
+    /// <summary><see cref="TurnedOffFields"/> as a set that ignores case, for <see cref="Formats.FormatFields.IsShown(string, IReadOnlySet{string})"/>.</summary>
     public IReadOnlySet<string> TurnedOffFieldSet() => TurnedOffFields.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>

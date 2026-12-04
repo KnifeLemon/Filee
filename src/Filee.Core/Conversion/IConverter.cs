@@ -157,7 +157,23 @@ public sealed record ConversionStep(
     Action<IReadOnlyList<string>>? MissingFonts = null,
     string? OriginalSourcePath = null,
     bool Caption = false,
-    bool Translate = false);
+    bool Translate = false)
+{
+    /// <summary>The converter that will consume this step's output, if the route continues.</summary>
+    public string? NextConverterId { get; init; }
+
+    /// <summary>The password of an encrypted archive, when one was given or asked for (#1791); null otherwise.</summary>
+    public ArchivePassword? ArchivePassword { get; init; }
+
+    /// <summary>
+    /// The route's result is a part the job joins with others (a merged PDF's pages, a multi-page TIFF's, a video's
+    /// pictures, merged images), not a file of its own.
+    /// </summary>
+    public bool ForJoining { get; init; }
+
+    /// <summary>The step writes the conversion's output: the route ends here and the job joins nothing.</summary>
+    public bool WritesOutput => NextConverterId is null && !ForJoining;
+}
 
 /// <summary>
 /// A conversion engine (ImageMagick, LibreOffice, rhwp, ...).
@@ -375,6 +391,24 @@ public interface IImageJoiner
     /// <param name="outputPath">File to create.</param>
     /// <param name="format">Target format id, one <see cref="CanWrite"/> takes.</param>
     Task JoinAsync(IReadOnlyList<(string Path, string Format)> inputs, string outputPath, string format, ImageOptions options,
+        IProgress<double>? progress, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Stacks the bands of two or more GeoTIFF rasters, in order, into one multi-band GeoTIFF ("Stack bands"). Implemented
+/// by the ImageMagick engine; <see cref="JobQueue"/> uses it when a preset stacks bands (<see cref="Preset.StacksBands"/>).
+/// </summary>
+public interface IRasterBandStacker
+{
+    /// <summary>
+    /// Reads the GeoTIFFs of <paramref name="inputPaths"/> in order, checks that their size, sample type, grid and
+    /// no-data value match, and writes every band in order into <paramref name="outputPath"/> with the first file's
+    /// GeoTIFF tags.
+    /// </summary>
+    /// <param name="inputPaths">GeoTIFF files to stack, in band order.</param>
+    /// <param name="outputPath">File to create.</param>
+    /// <param name="options">TIFF output options (compression, DPI).</param>
+    Task StackAsync(IReadOnlyList<string> inputPaths, string outputPath, ImageOptions options,
         IProgress<double>? progress, CancellationToken cancellationToken);
 }
 

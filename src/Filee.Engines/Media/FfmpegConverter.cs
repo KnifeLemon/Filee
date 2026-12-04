@@ -17,6 +17,7 @@ using Filee.Core.Presets;
 using Filee.Engines.Heic;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
+using Filee.Engines.Metadata;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -40,6 +41,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// Tests put an encoder here that FFmpeg does not have, to see the software retry.
     /// </summary>
     internal Func<string, string, bool, IReadOnlySet<string>?, CancellationToken, Task<HardwareEncoder?>>? SelectHardware { get; init; }
+
+    /// <summary>
+    /// Finds the ExifTool that copies a camera RAW file's EXIF into a HEIC (<see cref="Metadata.RawExif"/>).
+    /// </summary>
+    internal Func<string?> LocateExifTool { get; init; } = RawExif.Locate;
 
     public string Id => "ffmpeg";
     public string DisplayName => "FFmpeg";
@@ -90,6 +96,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             // one-frame picture of the video; it also beats going through an animated GIF or APNG (15 + 10).
             .. videos.Select(source => new ConversionEdge(source, "webp", 15)),
             .. from source in audios from target in MediaEncoding.AudioTargets.Keys select new ConversionEdge(source, target),
+            // A DVD-Video disc image is read as its main title (DvdVideoIso); a data disc is refused there and still
+            // unpacks as an archive. Its video and its sound only, never as a step of a longer route: a disc image isn't
+            // a source of pictures, documents or text subtitles (a DVD's subtitles are pictures, kept in MKV).
+            .. MediaEncoding.VideoTargets.Keys.Select(target => new ConversionEdge(DvdVideoIso.Format, target, DirectOnly: true)),
+            .. MediaEncoding.AudioTargets.Keys.Select(target => new ConversionEdge(DvdVideoIso.Format, target, DirectOnly: true, NotForImageSources: true)),
             .. MediaEncoding.PictureToVideoTargets.Select(target => new ConversionEdge("gif", target)),
             .. MediaEncoding.PictureToVideoTargets.Select(target => new ConversionEdge("apng", target, 11)),
             .. MediaEncoding.PictureToVideoTargets.Select(target => new ConversionEdge("png", target, 11)),
@@ -114,6 +125,15 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         {
             return EngineStatus.Available(tools.Ffmpeg, $"FFmpeg {VersionOf(tools.Ffmpeg)}");
         }
+        catch (ConversionRefusedException ex) when (ex.ErrorKey == AppLocalRuntime.BlockedErrorKey)
+        {
+            // Windows (Smart App Control) blocked ffmpeg.exe or one of its unsigned DLLs (#1847).
+            return EngineStatus.Unavailable(AppLocalRuntime.BlockedReasonKey, ex.Detail);
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (AppLocalRuntime.IsBlockedByWindows(ex))
+        {
+            return EngineStatus.Unavailable(AppLocalRuntime.BlockedReasonKey, $"{Path.GetFileName(tools.Ffmpeg)}, {ex.Message}");
+        }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
         {
             // Present but broken, e.g. a DLL next to ffmpeg.exe is missing.
@@ -131,16 +151,19 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var (ffmpeg, ffprobe) = _tools ?? Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
-        await RequireTrackerDemuxerAsync(ffmpeg, step.From);
+        await RequireDemuxerAsync(ffmpeg, step.From);
         if (step.MotionPhoto)
             return await ExtractMotionAsync(step, progress, cancellationToken);
         if (step.LivePhoto)
             return await LivePhotoWriter.ConvertAsync(ffmpeg, ffprobe, step, await EncodersOfAsync(ffmpeg), filter => HasFilter(ffmpeg, filter),
                 progress, cancellationToken);
         if (step.To == "heic")
-            return await HeicWriter.ConvertAsync(ffmpeg, step, progress, cancellationToken);
-        var input = MediaInput.For(step.InputPath, step.From, step.WorkDirectory, step.Notice);
+            return await HeicWriter.ConvertAsync(ffmpeg, step, progress, LocateExifTool, _logger, cancellationToken);
+        var input = MediaInput.For(step.InputPath, step.From, step.WorkDirectory, step.Notice, step.Preset.Media.Dvd?.Title);
         var info = await MediaInfo.ProbeAsync(ffprobe, input, cancellationToken);
+        // The tracks chosen in the "Choose the DVD title" window; without a choice every track is kept.
+        if (step.Preset.Media.Dvd is { } dvd && MediaInput.IsDvdVideo(input))
+            info = DvdVideoIso.Keep(info, dvd);
         progress?.Report(0.02);
 
         if (step.FrameSequence)
@@ -203,6 +226,24 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             }
         }
 
+        // A set video bitrate (#1616): software rate control, as for the size limit, and a size limit that needs less wins.
+        // Not for DVD (VOB) and DV, whose rates are fixed.
+        var bitrate = 0;
+        if (!still && media.VideoBitrateKbps > 0 && MediaEncoding.VideoTargets.ContainsKey(step.To) && step.To is not ("vob" or "dv"))
+        {
+            bitrate = media.VideoBitrateKbps;
+            if (kbps > 0 && kbps < bitrate)
+            {
+                bitrate = kbps;
+                step.Notice?.Invoke("notice.bitrate_lowered_for_size");
+            }
+            if (media.HardwareEncoding)
+            {
+                media = new Preset { Media = media }.Clone().Media;
+                media.HardwareEncoding = false;
+            }
+        }
+
         // "Crop video" (#830): the box inside the black bars is found before anything is encoded.
         var crop = !still && VideoCrop.Crops(media.CropFrame) && MediaEncoding.VideoTargets.ContainsKey(step.To) && info.Video is { } shown
             ? await CropFilterAsync(ffmpeg, input, media.CropFrame, shown, info.Duration, cancellationToken)
@@ -228,7 +269,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             : MediaEncoding.Plan(input, output, step.To, media, info, step.WorkDirectory, cover, encoders, encoder, speed, crop: crop,
                 subtitles: subtitles, image: step.Preset.Image);
         IReadOnlyList<FfmpegPass> Capped(bool subtitles) =>
-            kbps > 0 ? MediaEncoding.WithMaxRate(Plan(hardware, subtitles), kbps) : Plan(hardware, subtitles);
+            bitrate > 0 ? MediaEncoding.AtBitrate(Plan(hardware, subtitles), bitrate, media.ConstantBitrate)
+            : kbps > 0 ? MediaEncoding.WithMaxRate(Plan(hardware, subtitles), kbps) : Plan(hardware, subtitles);
         // Throws for a missing stream before anything is written (an existing file of that name stays untouched).
         var passes = Capped(subtitles: true);
         // FFmpeg reports the position in the output, which a speed change makes longer or shorter.
@@ -245,8 +287,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                     planned => RunPassesAsync(ffmpeg, planned, output, duration, encoding, cancellationToken), output, _logger, cancellationToken),
                 output, _logger, cancellationToken);
             if (limit > 0)
-                await FitAgainAsync(ffmpeg, step, input, output, media, info, encoders, cover, crop, limit, kbps, !withoutSubtitles, progress,
-                    cancellationToken);
+                // A set bitrate (#1616) is where the second try starts, and CBR stays CBR.
+                await FitAgainAsync(ffmpeg, step, input, output, media, info, encoders, cover, crop, limit, bitrate > 0 ? bitrate : kbps,
+                    bitrate > 0 && media.ConstantBitrate, !withoutSubtitles, progress, cancellationToken);
         }
         catch
         {
@@ -275,8 +318,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// when that still doesn't fit (or the length is unknown), rather than hand over a file too large.
     /// </summary>
     private static async Task FitAgainAsync(string ffmpeg, ConversionStep step, string input, string output, MediaOptions fitting,
-        MediaInfo info, IReadOnlySet<string>? encoders, CoverExtras? cover, string? crop, long limit, int kbps, bool subtitles,
-        IProgress<double>? progress, CancellationToken cancellationToken)
+        MediaInfo info, IReadOnlySet<string>? encoders, CoverExtras? cover, string? crop, long limit, int kbps, bool constant,
+        bool subtitles, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var size = new FileInfo(output).Length;
         if (size > limit && kbps > 0)
@@ -284,7 +327,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             kbps = (int)(kbps * (double)limit / size * 0.95);
             var again = progress is null ? null : new Progress<double>(p => progress.Report(0.9 + p * 0.1));
             var passes = MediaEncoding.AtBitrate(MediaEncoding.Plan(input, output, step.To, fitting, info, step.WorkDirectory, cover, encoders, null, 1, crop: crop,
-                subtitles: subtitles), kbps);
+                subtitles: subtitles), kbps, constant);
             await RunPassesAsync(ffmpeg, passes, output, info.Duration, again, cancellationToken);
             size = new FileInfo(output).Length;
         }
@@ -361,7 +404,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             for (var i = 0; i < inputPaths.Count; i++)
             {
                 var clipFormat = FormatRegistry.Detect(inputPaths[i])?.Id;
-                await RequireTrackerDemuxerAsync(ffmpeg, clipFormat);
+                await RequireDemuxerAsync(ffmpeg, clipFormat);
                 var path = MediaInput.For(inputPaths[i], clipFormat, scratch);
                 clips.Add((path, await MediaInfo.ProbeAsync(ffprobe, path, cancellationToken)));
                 progress?.Report(0.05 * (i + 1) / inputPaths.Count);
@@ -404,7 +447,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                         start += 0.05;
                     }
                 }
-                if (MediaJoining.CanCopyVideos([.. videos.Select(c => c.Info)], media))
+                if (MediaJoining.CanCopyVideos([.. videos.Select(c => c.Info)], media)
+                && MediaJoining.CanUseConcatList(videos.Select(c => c.Path)))
                 {
                     var list = Path.Combine(scratch, "clips.txt");
                     await File.WriteAllTextAsync(list, MediaJoining.ConcatList(videos.Select(c => c.Path)), cancellationToken);
@@ -493,7 +537,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                 var musicTrack = edit.Music is { } song && !media.RemoveAudio
                     ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken) : 0;
                 var pass = new FfmpegPass(MediaEncoding.ClipEditArguments(input, output, step.To, edit, media, info,
-                    await EncodersOfAsync(ffmpeg), musicTrack, seek), 1);
+                    await EncodersOfAsync(ffmpeg), musicTrack, seek, step.WorkDirectory), 1);
                 await RunPassesAsync(ffmpeg, [pass], output, duration, progress, cancellationToken);
             }
             catch
@@ -567,7 +611,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         {
             var musicTrack = edit.Music is { } song
                 ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken) : 0;
-            var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info, musicTrack), 1);
+            var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info, musicTrack,
+                step.WorkDirectory), 1);
             await RunPassesAsync(ffmpeg, [pass], output, TimeSpan.FromSeconds(edit.Length), progress, cancellationToken);
         }
         catch
@@ -796,6 +841,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             {
                 throw new InvalidOperationException("FFmpeg did not start in time.");
             }
+            if (AppLocalRuntime.IsBlockedByWindows(result.ExitCode))
+                throw AppLocalRuntime.Blocked(ffmpeg, $"0x{result.ExitCode:X8}");
             if (result.ExitCode != 0)
                 throw new InvalidOperationException($"FFmpeg does not start (exit code {result.ExitCode}).");
             // "ffmpeg version 9.1-full_build-www.gyan.dev Copyright …" → "9.1"
@@ -847,12 +894,17 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         demuxers is null || demuxers.Contains("libopenmpt") || demuxers.Contains("libmodplug");
 
     /// <summary>
-    /// Refuses a tracker module with Filee's message before FFmpeg reports "Invalid data found when processing input".
+    /// Refuses a tracker module, or a DVD disc image, with Filee's message when this FFmpeg has no demuxer for it, before
+    /// FFmpeg reports "Invalid data found when processing input" or "Unknown input format".
     /// </summary>
-    private static async Task RequireTrackerDemuxerAsync(string ffmpeg, string? format)
+    private static async Task RequireDemuxerAsync(string ffmpeg, string? format)
     {
         if (format is not null && TrackerModules.Contains(format) && !ReadsTrackerModules(await DemuxersOfAsync(ffmpeg)))
             throw new ConversionRefusedException("error.tracker_needs_openmpt");
+        // A DVD-Video disc image is read by the dvdvideo demuxer (libdvdnav, libdvdread): Filee's Windows (gyan.dev full) and
+        // Linux (BtbN GPL) downloads have it, Homebrew's FFmpeg does not.
+        if (format == DvdVideoIso.Format && await DemuxersOfAsync(ffmpeg) is { } demuxers && !demuxers.Contains(DvdVideoIso.Demuxer))
+            throw new ConversionRefusedException("error.dvd_needs_dvdvideo");
     }
 
     private static async Task<IReadOnlySet<string>?> QueryOnceAsync(

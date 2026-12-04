@@ -1,5 +1,8 @@
 // ISO label editing validates the active filesystem and survives reopening the shared editor.
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.App.Views;
@@ -33,12 +36,19 @@ public sealed class IsoVolumeLabelTests
         var theme = AppHost.Get<UserDataStore>().Settings.Theme;
         var motion = Motion.Enabled;
         var window = new PresetEditorWindow { DataContext = editor };
+        editor.AskIsoVolumeLabel = true;
         try
         {
-            AppHost.Get<ThemeService>().Apply(new ThemeSettings { Mode = ThemeMode.Dark, ReduceMotion = true }, "en");
             window.Show();
-            RenderTests.Pump();
-            RenderTests.Save(window, "iso-volume-label.png");
+            foreach (var mode in new[] { ThemeMode.Light, ThemeMode.Dark })
+            {
+                AppHost.Get<ThemeService>().Apply(new ThemeSettings { Mode = mode, ReduceMotion = true }, "en");
+                RenderTests.Pump();
+                var error = window.GetVisualDescendants().OfType<Grid>().Single(c => c.Name == "IsoLabelValidation");
+                var checkbox = window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "AskIsoVolumeLabel");
+                Assert.True(error.TranslatePoint(default, window)!.Value.Y + error.Bounds.Height <= checkbox.TranslatePoint(default, window)!.Value.Y);
+                RenderTests.Save(window, $"iso-label-editor-{mode.ToString().ToLowerInvariant()}.png");
+            }
         }
         finally
         {
@@ -54,7 +64,9 @@ public sealed class IsoVolumeLabelTests
         foreach (var language in LocalizationService.Languages)
         {
             var strings = LocalizationService.LoadStrings(language.Code);
-            foreach (var key in new[] { "presets.iso_label", "presets.iso_label_hint", "error.iso_label" })
+            Assert.False(strings.ContainsKey("presets.iso_label_hint"));
+            foreach (var key in new[] { "presets.iso_label", "error.iso_label", "presets.ask_iso_label_hint",
+                "presets.iso_label_joliet_hint", "presets.iso_label_udf_hint", "error.iso_label_length", "error.iso_label_characters" })
                 Assert.False(string.IsNullOrWhiteSpace(strings[key]), language.Code + ": " + key);
         }
     }
