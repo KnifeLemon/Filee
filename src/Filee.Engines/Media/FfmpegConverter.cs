@@ -537,7 +537,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                 var musicTrack = edit.Music is { } song && !media.RemoveAudio
                     ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken) : 0;
                 var pass = new FfmpegPass(MediaEncoding.ClipEditArguments(input, output, step.To, edit, media, info,
-                    await EncodersOfAsync(ffmpeg), musicTrack, seek), 1);
+                    await EncodersOfAsync(ffmpeg), musicTrack, seek, step.WorkDirectory), 1);
                 await RunPassesAsync(ffmpeg, [pass], output, duration, progress, cancellationToken);
             }
             catch
@@ -611,7 +611,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         {
             var musicTrack = edit.Music is { } song
                 ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken) : 0;
-            var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info, musicTrack), 1);
+            var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info, musicTrack,
+                step.WorkDirectory), 1);
             await RunPassesAsync(ffmpeg, [pass], output, TimeSpan.FromSeconds(edit.Length), progress, cancellationToken);
         }
         catch

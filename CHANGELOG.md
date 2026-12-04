@@ -14,6 +14,21 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+<!-- update
+level: recommended
+ko: Windows에서 클립 자르기로 구간이 85개쯤 이상인 클립도 저장하고 미리 볼 수 있어요
+en: Cut a clip on Windows saves and previews clips of about 85 parts or more
+-->
+
+- **Cut a clip saves clips of many parts on Windows** (#2031). A clip of about 85 parts or more failed on Windows
+  before it started, because the instructions for FFmpeg were longer than Windows allows on a command line. Filee now
+  hands FFmpeg a long clip's instructions in a file, as Merge videos already does, so a clip of any number of parts
+  saves and plays in the preview.
+
 ## 2.6.0
 
 <!-- update

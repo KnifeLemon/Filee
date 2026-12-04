@@ -25,12 +25,6 @@ internal static class MediaJoining
     /// <summary>The rate every clip's sound is brought to before the clips are joined (what video uses most).</summary>
     private const int JoinSampleRate = 48000;
 
-    /// <summary>
-    /// A filter graph longer than this goes into a file (<c>-/filter_complex</c>): Windows limits a whole command line
-    /// to 32,767 characters, and every clip adds a chain to the graph.
-    /// </summary>
-    internal const int MaxInlineGraph = 8000;
-
     // ───────────────────────── Videos ─────────────────────────
 
     /// <summary>A self-contained video-only and audio-only M4S pair, in either selection order.</summary>
@@ -117,7 +111,7 @@ internal static class MediaJoining
     /// Clips that share codecs and size, copied one after the other into one MP4 (<see cref="CanCopyVideos"/>). With
     /// <paramref name="music"/>, the pictures are still copied; the sound is mixed with the music and encoded.
     /// </summary>
-    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MaxInlineGraph"/>).</param>
+    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MediaEncoding.MaxInlineGraph"/>).</param>
     public static List<string> CopyVideos(string listFile, string output, MediaInfo first, JoinMusic? music = null,
         MediaOptions? options = null, string workDirectory = "")
     {
@@ -131,7 +125,7 @@ internal static class MediaJoining
                 graph.Add($"[0:a:{own.Ordinal}]{Resample("stereo")}[va]");
             graph.AddRange(MusicGraph(music, 1, first.Audio is null ? null : "va"));
             args.AddRange(MusicInputs(music));
-            args.AddRange(GraphArguments(string.Join(';', graph), workDirectory));
+            args.AddRange(MediaEncoding.GraphArguments(string.Join(';', graph), workDirectory));
             args.AddRange(["-map", "0:V:0", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", Text(AacKbps(options ?? new(), 2)) + "k"]);
         }
         else
@@ -167,7 +161,7 @@ internal static class MediaJoining
     /// others have sound.
     /// </summary>
     /// <param name="encoder">The video encoder (<see cref="MediaEncoding.VideoEncoder"/>).</param>
-    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MaxInlineGraph"/>).</param>
+    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MediaEncoding.MaxInlineGraph"/>).</param>
     /// <param name="music">Songs played under the clips, or null.</param>
     /// <exception cref="InvalidOperationException">A clip has no video, or FFmpeg can't tell how long a silent one is.</exception>
     public static List<string> EncodeVideos(IReadOnlyList<(string Path, MediaInfo Info)> clips, string output, MediaOptions options,
@@ -202,7 +196,7 @@ internal static class MediaJoining
             args.AddRange(["-i", path]);
         if (music is not null)
             args.AddRange(MusicInputs(music));
-        args.AddRange(GraphArguments(string.Join(';', graph), workDirectory));
+        args.AddRange(MediaEncoding.GraphArguments(string.Join(';', graph), workDirectory));
         args.AddRange(["-map", "[v]"]);
         args.AddRange(MediaEncoding.VideoCodecArguments("mp4", encoder, options.Quality, first, pal: false));
         if (withSound || music is not null)
@@ -321,7 +315,7 @@ internal static class MediaJoining
         List<string> args = [.. MediaEncoding.Common];
         foreach (var (path, _) in clips)
             args.AddRange(["-i", path]);
-        args.AddRange(GraphArguments(string.Join(';', graph), workDirectory));
+        args.AddRange(MediaEncoding.GraphArguments(string.Join(';', graph), workDirectory));
         args.AddRange(["-map", "[a]", "-vn"]);
         if (MediaCodecs.Effective("m4a", options.AudioCodec) == AudioCodec.Alac)
             args.AddRange(["-c:a", "alac"]);
@@ -378,7 +372,7 @@ internal static class MediaJoining
     /// 30 frames per second, no sound.
     /// </summary>
     /// <param name="encoder">The video encoder (<see cref="MediaEncoding.VideoEncoder"/>).</param>
-    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MaxInlineGraph"/>).</param>
+    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MediaEncoding.MaxInlineGraph"/>).</param>
     public static List<string> Slideshow(IReadOnlyList<string> slides, string output, MediaOptions options, string encoder, string workDirectory)
     {
         var (width, height) = (SlideshowWidth, SlideshowHeight);
@@ -414,7 +408,7 @@ internal static class MediaJoining
         List<string> args = [.. MediaEncoding.Common];
         foreach (var slide in slides)
             args.AddRange(["-i", slide]);
-        args.AddRange(GraphArguments(string.Join(';', graph), workDirectory));
+        args.AddRange(MediaEncoding.GraphArguments(string.Join(';', graph), workDirectory));
         args.AddRange(["-map", "[out]"]);
         // Pictures cost an encoder little: one step above the preset's quality, as a single picture's video does.
         var quality = options.Quality == MediaQuality.Small ? MediaQuality.Balanced : MediaQuality.High;
@@ -433,20 +427,6 @@ internal static class MediaJoining
     private static string Fit(int width, int height, string scaleOptions = "") =>
         $"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2{scaleOptions}," +
         $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1";
-
-    /// <summary>
-    /// <c>-filter_complex</c> with the graph, or <c>-/filter_complex</c> with a file holding it when it is long
-    /// (<see cref="MaxInlineGraph"/>).
-    /// </summary>
-    internal static string[] GraphArguments(string graph, string workDirectory)
-    {
-        if (graph.Length <= MaxInlineGraph)
-            return ["-filter_complex", graph];
-        Directory.CreateDirectory(workDirectory);
-        var file = Path.Combine(workDirectory, $"graph-{Guid.NewGuid():N}.txt");
-        File.WriteAllText(file, graph);
-        return ["-/filter_complex", file];
-    }
 
     private static string Seconds(double seconds) => seconds.ToString("0.###", CultureInfo.InvariantCulture);
 

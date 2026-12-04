@@ -467,6 +467,54 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("wav", After(sound, "-f"));
     }
 
+    /// <summary>
+    /// <paramref name="count"/> parts of a tenth of a second and a bit, with a short gap between them (a part shorter
+    /// than <see cref="ClipRange.MinLength"/> would be dropped).
+    /// </summary>
+    private static ClipEdit ManyParts(int count) => new()
+    {
+        Parts = [.. Enumerable.Range(0, count).Select(i => new ClipPart { Start = i * 0.11, End = i * 0.11 + 0.101 })],
+    };
+
+    [Fact]
+    public void A_long_edit_puts_its_graph_into_a_file_and_a_short_one_stays_inline()
+    {
+        // #2031: about 390 characters a part, and Windows refuses a command line over 32,767.
+        var work = Path.Combine(Path.GetTempPath(), "filee-tests", Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var edit = ManyParts(100);
+            var lists = new[]
+            {
+                MediaEncoding.ClipEditArguments("in.mp4", "out.mp4", "mp4", edit, new MediaOptions(), Movie, workDirectory: work),
+                MediaEncoding.ClipSoundArguments("in.mp3", "out.mp3", "mp3", edit, new MediaOptions(), Song, workDirectory: work),
+                MediaEncoding.ClipPreviewVideo("in.mp4", edit, Hd, 360, 25, out _, out _, workDirectory: work),
+                MediaEncoding.ClipPreviewAudio("in.mp4", edit, Hd, workDirectory: work),
+            };
+            foreach (var args in lists)
+            {
+                Assert.DoesNotContain("-filter_complex", args);
+                var file = After(args, "-/filter_complex");
+                Assert.Equal(work, Path.GetDirectoryName(file));
+                var graph = File.ReadAllText(file);
+                Assert.Matches(@"\[[va]s?99\]", graph); // the last part's chain
+                Assert.True(graph.Length > MediaEncoding.MaxInlineGraph);
+                Assert.True(string.Join(' ', args).Length < 2000);
+            }
+            Assert.True(File.ReadAllText(After(lists[0], "-/filter_complex")).Length > 32767);
+
+            var inline = MediaEncoding.ClipEditArguments("in.mp4", "out.mp4", "mp4", Parts(), new MediaOptions(), Movie, workDirectory: work);
+            Assert.DoesNotContain("-/filter_complex", inline);
+            Assert.Contains("[0:V:0]split=2", After(inline, "-filter_complex"));
+            Assert.Equal(4, Directory.GetFiles(work).Length);
+        }
+        finally
+        {
+            if (Directory.Exists(work))
+                Directory.Delete(work, recursive: true);
+        }
+    }
+
     [Fact]
     public void Silences_are_read_from_silencedetect()
     {
@@ -522,6 +570,26 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // 2 s + a 1 s pause + 2 s of video at double speed.
         Assert.InRange(probed.Duration, 3.9, 4.15);
         Assert.InRange(probed.Frames, 98, 102);
+    }
+
+    [Fact]
+    public async Task An_edit_of_ninety_parts_is_cut_with_its_graph_in_a_file()
+    {
+        SkipUnlessInstalled();
+        var source = await MakeVideoAsync(fx.NewFolder(), "parts.mp4");
+        var edit = ManyParts(90);
+        // Long enough to go into a file (#2031), which FFmpeg reads with -/filter_complex.
+        Assert.True(MediaEncoding.ClipGraphOf(source, edit, audio: true, 320, 240, "25", frameRate: 25).Filter.Length > MediaEncoding.MaxInlineGraph);
+        var tool = BuiltInData.CreatePresets().Single(p => p.Id == "tool-clip");
+
+        var job = await fx.ConvertAsync([source], ClipTool.ConversionOf(tool, "mp4", edit));
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var probed = await ProbeAsync(Assert.Single(job.Outputs));
+        Assert.Equal(("h264", "aac"), (probed.VideoCodec, probed.AudioCodec));
+        // Every part of 0.101 s takes whole frames: 3 at 25 a second, 270 in all.
+        Assert.InRange(probed.Frames, 266, 274);
+        Assert.InRange(probed.Duration, 10.6, 11);
     }
 
     [Fact]
