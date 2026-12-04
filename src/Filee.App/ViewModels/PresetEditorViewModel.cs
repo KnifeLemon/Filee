@@ -298,6 +298,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _videoCodecValue = _edit.Media.VideoCodec;
         _audioCodecValue = _edit.Media.AudioCodec;
         _hardwareEncoding = _edit.Media.HardwareEncoding;
+        _videoBitrateMbps = _edit.Media.VideoBitrateKbps / 1000m;
+        _constantBitrate = _edit.Media.ConstantBitrate;
         _turnUpright = _edit.Media.TurnUpright;
         _caption = _edit.Media.Caption;
         _translateCaptions = _edit.Media.TranslateCaptions;
@@ -483,7 +485,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         try
         {
             var targetLang = TargetLanguage?.Value ?? "es";
-            var preferred = AppHost.Get<UserDataStore>()?.Settings.PreferredOllamaModel;
+            var preferred = AppHost.Get<UserDataStore>()?.Settings.PreferredTranslateModel;
             var model = !string.IsNullOrWhiteSpace(_edit.Translate.Model) ? _edit.Translate.Model
                 : !string.IsNullOrWhiteSpace(preferred) ? preferred
                 : await TranslationService.GetPreferredLocalOllamaModelAsync();
@@ -578,14 +580,15 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public SliceLabelFields Labels { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowMultiPageTiff), nameof(ShowWebp), nameof(ShowIco),
+    [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowRasterBandsTiff), nameof(ShowMultiPageTiff), nameof(ShowWebp), nameof(ShowIco),
         nameof(ShowFitsTiff), nameof(ShowFitsDebayer), nameof(ShowRasterColours),
         nameof(ShowZipResult), nameof(ShowPdf), nameof(ShowPdfBuild), nameof(ShowSourceBookmarks), nameof(ShowMergePaper), nameof(ShowMergePaperSettings),
         nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCombine),
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
-        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowMergedCells),
+        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
+        nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowMergedCells),
         nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
-        nameof(ShowVideoSplit), nameof(ShowVideoParts),
+        nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
@@ -711,6 +714,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             _videoCodecValue = value.Value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ShowHardwareEncoding));
+            OnPropertyChanged(nameof(CanConstantBitrate));
         }
     }
 
@@ -927,7 +931,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Recognize the text of scans and pictures (PdfOptions.Ocr), in <see cref="OcrLanguage"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPageSize))]
+    [NotifyPropertyChangedFor(nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPageSize), nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrHint))]
     private bool _ocr;
 
     /// <summary>
@@ -1067,7 +1071,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _removeAudio;
 
     /// <summary>One video or several parts (MediaOptions.SplitEverySeconds, SplitParts).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowVideoParts))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowVideoParts), nameof(VideoBitrateBlockedBySplit))]
     private Choice<bool> _videoOutput;
 
     partial void OnVideoOutputChanged(Choice<bool>? oldValue, Choice<bool> newValue) =>
@@ -1083,6 +1087,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Encode H.264 / HEVC / AV1 on the graphics chip when one works (MediaOptions.HardwareEncoding).</summary>
     [ObservableProperty] private bool _hardwareEncoding;
+    /// <summary>The video's bitrate in Mbit/s, 0 = off (MediaOptions.VideoBitrateKbps, #1616).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasVideoBitrate), nameof(CanConstantBitrate))] private decimal _videoBitrateMbps;
+    /// <summary>Constant instead of average bitrate (MediaOptions.ConstantBitrate).</summary>
+    [ObservableProperty] private bool _constantBitrate;
     /// <summary>Encode videos saved with a rotation note so they stand upright everywhere (MediaOptions.TurnUpright).</summary>
     [ObservableProperty] private bool _turnUpright;
     /// <summary>Burn subtitles from speech recognized by Whisper AI (MediaOptions.Caption).</summary>
@@ -1223,8 +1231,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool TargetIsLossyMedia => TargetIsVideo
         || (TargetIsAudio && !LosslessAudioTargets.Contains(TargetId) && MediaCodecs.Effective(TargetId, _audioCodecValue) != AudioCodec.Alac);
 
+    /// <summary>GeoTIFF band split / stack presets are preset-driven while targeting TIFF; retargeting drops the band mode on save.</summary>
+    private bool IsRasterBands => !IsTool && _edit.Image.RasterBands != Core.Presets.RasterBands.Off && TargetId == "tiff";
+
     /// <summary>A tool (Crop) keeps the source as it is: none of the image options apply.</summary>
-    public bool ShowImage => !IsTool && TargetIsImage && !IsLivePhoto;
+    public bool ShowImage => !IsTool && !IsRasterBands && TargetIsImage && !IsLivePhoto;
     /// <summary>JPG and HEIC: a video can become a Live / Motion Photo instead of one still frame.</summary>
     public bool ShowLivePhotoChoice => !IsTool && LivePhotoKinds.Count > 1;
     /// <summary>A Live / Motion Photo is chosen and the target can be written as it: its clip options are shown.</summary>
@@ -1236,8 +1247,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool CanTurn => TargetIsImage || TargetId == "pdf";
     /// <summary>Rotate and flip for a PDF target, which has no image card to show them in.</summary>
     public bool ShowTurnForPdf => TargetId == "pdf";
-    public bool ShowQuality => !IsTool && (TargetId == BuiltInData.SameAsSource || LossyTargets.Contains(TargetId));
+    public bool ShowQuality => !IsTool && !IsRasterBands && (TargetId == BuiltInData.SameAsSource || LossyTargets.Contains(TargetId));
     public bool ShowTiff => TargetId is "tiff" or BuiltInData.SameAsSource;
+    /// <summary>TIFF compression for GeoTIFF band split / stack presets, where the rest of the image card is hidden.</summary>
+    public bool ShowRasterBandsTiff => IsRasterBands && ShowTiff;
     public bool ShowWebp => TargetId is "webp" or BuiltInData.SameAsSource;
     public bool ShowMultiPageTiff => TargetId is "tiff";
     /// <summary>FITS (astronomy) → TIFF: linear or stretched, at the file's own depth.</summary>
@@ -1245,10 +1258,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>FITS → any other picture is stretched; a colour camera's raw frame can be debayered or kept mono.</summary>
     public bool ShowFitsDebayer => !IsTool && TargetCategory == FormatCategory.Image && TargetId != "tiff";
     /// <summary>Colour-mapped PNG preview for single-band GeoTIFF / .hgt rasters (#155): shown when PNG and Maps is on (or already set).</summary>
-    public bool ShowRasterColours => !IsTool && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
+    public bool ShowRasterColours => !IsTool && !IsRasterBands && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
     public bool ShowIco => TargetId == "ico";
     /// <summary>PDF options (also used when a PDF source becomes images) mean nothing for media, archive, font, subtitle, data, e-mail, 3D and geospatial targets.</summary>
-    public bool ShowPdf => !IsTool && !IsLivePhoto && TargetCategory is not (FormatCategory.Video or FormatCategory.Audio or FormatCategory.Archive or FormatCategory.Font
+    public bool ShowPdf => !IsTool && !IsLivePhoto && !IsRasterBands && TargetCategory is not (FormatCategory.Video or FormatCategory.Audio or FormatCategory.Archive or FormatCategory.Font
         or FormatCategory.Subtitle or FormatCategory.Data or FormatCategory.Model3D or FormatCategory.Geo) && TargetId != "eml";
     /// <summary>"Save as ZIP" is offered for geospatial targets, whose results are several files (a Shapefile) or travel zipped.</summary>
     public bool ShowZipResult => TargetCategory == FormatCategory.Geo;
@@ -1284,7 +1297,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// Only for the targets the window can estimate (AskedCompression.LossyImageTargets) or the source's own format:
     /// a HEIC target keeps its quality slider, but would never open the window.
     /// </summary>
-    public bool ShowAskCompressionImage => ShowImage && ShowQuality && !_original.JoinsImages
+    public bool ShowAskCompressionImage => ShowImage && ShowQuality && !_original.JoinsImages && !IsRasterBands
         && (TargetId == BuiltInData.SameAsSource || AskedCompression.LossyImageTargets.Contains(TargetId));
     public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia;
     public bool ShowAskCompressionPdf => ShowPdfCompression && !Merge;
@@ -1301,6 +1314,24 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Text from scans goes into the formats Filee writes from a PDF's text itself (PdfOptions.OcrTargets).</summary>
     public bool ShowOcr => !IsTool && PdfOptions.OcrTargets.Contains(TargetId);
+
+    /// <summary>
+    /// Targets that read picture subtitles (.sup) with OCR without needing the document OCR switch: subtitle formats and
+    /// TXT (<see cref="TesseractConverter"/> / <see cref="VisionConverter"/>).
+    /// </summary>
+    public bool ShowSubtitleOcrLanguage => !IsTool && (TargetCategory == FormatCategory.Subtitle || TargetId == "txt");
+
+    /// <summary>Card heading when the "Recognize text" switch itself is hidden (subtitle targets).</summary>
+    public bool ShowSubtitleOcrHeading => ShowSubtitleOcrLanguage && !ShowOcr;
+
+    /// <summary>Subtitle-specific hint for the OCR language picker while document OCR is not switched on.</summary>
+    public bool ShowSubtitleOcrHint => ShowSubtitleOcrLanguage && !Recognizes;
+
+    /// <summary>OCR language rows: shown when PDF/document OCR is switched on, or always for subtitle and TXT targets.</summary>
+    public bool ShowOcrLanguage => (ShowOcr && Ocr) || ShowSubtitleOcrLanguage;
+
+    /// <summary>Shows the OCR card when either the document OCR switch or the subtitle OCR language picker applies.</summary>
+    public bool ShowOcrSection => ShowOcr || ShowSubtitleOcrLanguage;
 
     /// <summary>PDF → a single-image format: the pages can be stacked into one tall image (TIFF, GIF, APNG and MNG keep pages).</summary>
     public bool ShowPdfCombine => TargetCategory == FormatCategory.Image
@@ -1338,6 +1369,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         // Not where nothing fits it: a join or slideshow, or VOB and DV, which have a fixed bitrate.
         && !_original.Media.JoinIntoOne && !_isSlideshow && TargetId is not ("vob" or "dv");
     public bool ShowAudioBitrate => TargetIsLossyMedia;
+    /// <summary>A set video bitrate (#1616): where a size limit can be set too (not VOB or DV, whose rates are fixed).</summary>
+    public bool ShowVideoBitrate => ShowVideoMaxSize;
+    public bool HasVideoBitrate => VideoBitrateMbps > 0;
+    /// <summary>Parts are copied as they are, never encoded, so there's no bitrate to set.</summary>
+    public bool VideoBitrateBlockedBySplit => ShowVideoParts;
+    /// <summary>CBR is written for H.264 and HEVC (x264 / x265; the targets that take hardware encoding, but AV1).</summary>
+    public bool CanConstantBitrate => HasVideoBitrate && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue)
+        && MediaCodecs.Effective(TargetId, _videoCodecValue) != VideoCodec.Av1;
     public bool ShowRemoveAudio => TargetIsVideo;
 
     /// <summary>
@@ -1374,7 +1413,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowCad => !IsTool && TargetId is "dxf" or "dwg";
 
     /// <summary>The colours, for the targets a DWG or DXF is drawn into: PDF, SVG and pictures.</summary>
-    public bool ShowCadColors => !IsTool && (TargetId is "pdf" or "svg" || TargetCategory == FormatCategory.Image);
+    public bool ShowCadColors => !IsTool && !IsRasterBands && (TargetId is "pdf" or "svg" || TargetCategory == FormatCategory.Image);
 
     /// <summary>The G-code view, for the targets a toolpath is drawn into, while the 3D or CAD field is on.</summary>
     public bool ShowGcode => _gcodeShown && ShowCadColors;
@@ -1476,6 +1515,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.FitsTiff = FitsTiffMode.Value;
         image.FitsDebayer = FitsDebayer;
         image.RasterColours = ShowRasterColours ? RasterColours.Value : Core.Presets.RasterColours.Off;
+        image.RasterBands = IsRasterBands ? _edit.Image.RasterBands : Core.Presets.RasterBands.Off;
         image.IcoSizes = IcoSizes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(s => int.TryParse(s, out var v) ? v : 0)
             .Where(v => v is > 0 and <= 256)
@@ -1583,6 +1623,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             : MediaCodecs.Effective(TargetId, _videoCodecValue);
         media.AudioCodec = MediaCodecs.Effective(TargetId, _audioCodecValue);
         media.HardwareEncoding = HardwareEncoding;
+        media.VideoBitrateKbps = ShowVideoBitrate && !VideoBitrateBlockedBySplit ? (int)Math.Clamp(Math.Round(VideoBitrateMbps * 1000), 0, 200_000) : 0;
+        media.ConstantBitrate = media.VideoBitrateKbps > 0 && CanConstantBitrate && ConstantBitrate;
         media.TurnUpright = ShowTurnUpright && TurnUpright;
         media.Caption = ShowCaption && Caption;
         // The language is the Translate one (TargetLanguage, saved below), so there's one list of languages.

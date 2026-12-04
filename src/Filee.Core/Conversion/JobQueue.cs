@@ -133,11 +133,15 @@ public sealed partial class JobQueue : IAsyncDisposable
                 var join = job.Preset.JoinsIntoOneMedia && _mediaJoiner is not null;
                 // Pictures one under another or side by side, in the order they were dropped.
                 var imageJoiner = job.Preset.JoinsImages ? _catalog.All.OfType<IImageJoiner>().FirstOrDefault() : null;
+                // GeoTIFF bands stacked into one multi-band GeoTIFF, in the order they were dropped.
+                var bandStacker = job.Preset.StacksBands ? _catalog.All.OfType<IRasterBandStacker>().FirstOrDefault() : null;
 
                 if (join)
                     await RunJoinedMediaAsync(job, planner, workDir);
                 else if (imageJoiner is not null)
                     await RunMergedImagesAsync(job, planner, workDir, imageJoiner);
+                else if (bandStacker is not null)
+                    await RunStackedBandsAsync(job, bandStacker);
                 else if (merge)
                     await RunMergedAsync(job, planner, workDir);
                 else if (multiPageTiff)
@@ -600,6 +604,22 @@ public sealed partial class JobQueue : IAsyncDisposable
 
         await WriteJoinedAsync(job, joined, inputs.Count, FormatRegistry.Get(target).PrimaryExtension,
             (output, progress) => joiner.JoinAsync(inputs, output, target, job.Preset.Image, progress, job.CancellationToken));
+    }
+
+    /// <summary>
+    /// "Stack bands": two or more GeoTIFFs go, in order, into one multi-band GeoTIFF named after the first.
+    /// </summary>
+    private async Task RunStackedBandsAsync(ConversionJob job, IRasterBandStacker stacker)
+    {
+        var files = job.Files.Where(f => !Stopped(f)).ToList();
+        if (files.Count == 0 || job.CancellationToken.IsCancellationRequested)
+        {
+            Notify(job);
+            return;
+        }
+        var inputs = files.Select(f => f.SourcePath).ToList();
+        await WriteJoinedAsync(job, files, inputs.Count, "tiff",
+            (output, progress) => stacker.StackAsync(inputs, output, job.Preset.Image, progress, job.CancellationToken));
     }
 
     /// <summary>
@@ -1287,9 +1307,10 @@ public sealed partial class JobQueue : IAsyncDisposable
         }
     }
 
-    /// <summary>The translator can't run here (no local AI, or no model in it): captions are then kept untranslated.</summary>
+    /// <summary>The translator can't run here (no local AI server, or no model in it): captions are then kept untranslated.</summary>
     private static bool CaptionTranslationUnavailable(string errorKey) =>
-        errorKey is "error.translation_needs_engine" or "engines.package.translator.no_model";
+        errorKey is "error.translation_needs_engine" or "engines.package.translator.no_model"
+        or "error.translation_needs_server" or "error.ai_server_no_model"; // the same with an OpenAI-compatible server (#1722)
 
     /// <summary>
     /// Whisper's untranslated captions as results: copied to names of the output rule, or, for a ZIP

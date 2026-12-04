@@ -114,6 +114,71 @@ public sealed class SystemIntegrationTests
         Assert.Equal(0, platform.MenuCalls);
     }
 
+    [Fact]
+    public void SyncFromSystem_follows_system_off_without_deleting_the_agent_on_next_apply()
+    {
+        var platform = new RecordingPlatform { ReportedStartsWithSystem = false };
+        var service = Create(platform);
+        var settings = new AppSettings { StartWithSystem = true };
+
+        Assert.True(service.SyncFromSystem(settings));
+        Assert.False(settings.StartWithSystem);
+
+        service.Apply(settings);
+        Assert.Equal(0, platform.StartupCalls);
+    }
+
+    [Fact]
+    public void SyncFromSystem_leaves_setting_alone_when_platform_cannot_tell()
+    {
+        var platform = new RecordingPlatform { ReportedStartsWithSystem = null };
+        var service = Create(platform);
+        var settings = new AppSettings { StartWithSystem = true };
+
+        Assert.False(service.SyncFromSystem(settings));
+        Assert.True(settings.StartWithSystem);
+    }
+
+    [Fact]
+    public void SyncFromSystem_returns_false_when_system_already_matches()
+    {
+        var platform = new RecordingPlatform { ReportedStartsWithSystem = true };
+        var service = Create(platform);
+        var settings = new AppSettings { StartWithSystem = true };
+
+        Assert.False(service.SyncFromSystem(settings));
+        Assert.True(settings.StartWithSystem);
+    }
+
+    [Fact]
+    public void SyncFromSystem_skips_copies_with_a_separate_data_folder()
+    {
+        var platform = new RecordingPlatform { ReportedStartsWithSystem = false };
+        var service = new SystemIntegrationService(platform, new Texts(), NullLogger<SystemIntegrationService>.Instance)
+        {
+            RegistrationEnabled = true,
+            SeparateDataDirectory = true,
+            ExecutablePath = Path.Combine(Path.GetTempPath(), "Filee test", "Filee"),
+        };
+        var settings = new AppSettings { StartWithSystem = true };
+
+        Assert.False(service.SyncFromSystem(settings));
+        Assert.True(settings.StartWithSystem);
+    }
+
+    [Fact]
+    public void Startup_exception_uses_its_own_message_key()
+    {
+        var platform = new RecordingPlatform
+        {
+            LoseStartupEntry = true,
+            StartupFailureKey = "general.startup_blocked_background",
+        };
+        var service = Create(platform);
+        service.Apply(new AppSettings { StartWithSystem = true });
+        Assert.Equal("general.integration_failed: general.startup_blocked_background", service.Error);
+    }
+
     private static SystemIntegrationService Create(RecordingPlatform platform) =>
         new(platform, new Texts(), NullLogger<SystemIntegrationService>.Instance)
         {
@@ -136,11 +201,16 @@ public sealed class SystemIntegrationTests
         public int MenuCalls { get; private set; }
         public bool FailMenu { get; set; }
         public bool LoseStartupEntry { get; set; }
+        public string? StartupFailureKey { get; set; }
+        public bool? ReportedStartsWithSystem { get; set; }
+        public bool? StartsWithSystem() => ReportedStartsWithSystem;
         public void SetStartWithSystem(bool enabled, string executablePath)
         {
             StartupCalls++;
             if (LoseStartupEntry)
-                throw new StartupEntryNotKeptException("gone");
+                throw StartupFailureKey is null
+                    ? new StartupEntryNotKeptException("gone")
+                    : new StartupEntryNotKeptException("blocked", StartupFailureKey);
         }
         public void SetContextMenu(bool enabled, string executablePath, string label)
         {

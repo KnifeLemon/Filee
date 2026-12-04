@@ -1284,6 +1284,16 @@ internal static class SettingsMigrations
         // v113: Windows Installer packages (.msi, #1960) learn the archives donut; custom claims stay put.
         if (from < 113)
             changed |= LearnExtensions(profiles, out _, ["msi"]);
+        // v114: Blu-ray picture subtitles (.sup, #1872) learn the subtitles donut; custom claims stay put.
+        if (from < 114)
+            changed |= LearnExtensions(profiles, out _, ["sup"]);
+        // v115: GeoTIFF band split and stack (#155) join the palette after the colour-mapped raster presets, not a donut.
+        if (from < 115)
+        {
+            foreach (var id in new[] { "geo-split-bands", "geo-stack-bands" })
+                if (presets.All(p => p.Id != id))
+                    changed |= AddLikeNewLibrary(presets, id);
+        }
         return changed;
     }
 

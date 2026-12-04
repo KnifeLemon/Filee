@@ -37,7 +37,7 @@ body:
     attributes:
       label: Filee version
       description: Settings → About
-      placeholder: "2.5.0"
+      placeholder: "2.6.0"
     validations:
       required: true
   - type: input

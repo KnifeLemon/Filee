@@ -89,15 +89,15 @@ public class OllamaEndpointTests
         using var slower = new SlowServer(TimeSpan.FromSeconds(5));
         var ct = TestContext.Current.CancellationToken;
 
-        Assert.False(await TranslatorConverter.IsOllamaAnsweringAsync(slower.Base, firstCheckLimit, ct));
+        Assert.False(await TranslatorConverter.IsServerAnsweringAsync(new Uri(slower.Base, "/api/tags"), firstCheckLimit, ct));
 
         // One quick answer first, so the timed check below measures the server's delay and not the listener
         // starting up, the first connection or the first-call JIT on a busy runner.
-        await TranslatorConverter.IsOllamaAnsweringAsync(slow.Base, TranslatorConverter.CheckLimit, ct);
+        await TranslatorConverter.IsServerAnsweringAsync(new Uri(slow.Base, "/api/tags"), TranslatorConverter.CheckLimit, ct);
         slow.Delay = slowAnswer;
 
         var clock = Stopwatch.StartNew();
-        var answered = await TranslatorConverter.IsOllamaAnsweringAsync(slow.Base, TranslatorConverter.CheckLimit, ct);
+        var answered = await TranslatorConverter.IsServerAnsweringAsync(new Uri(slow.Base, "/api/tags"), TranslatorConverter.CheckLimit, ct);
         clock.Stop();
 
         Assert.True(answered, $"A {slowAnswer.TotalMilliseconds} ms answer was refused after {clock.ElapsedMilliseconds} ms");
@@ -112,7 +112,7 @@ public class OllamaEndpointTests
         var port = ((IPEndPoint)probe.LocalEndpoint).Port;
         probe.Stop();
 
-        Assert.False(await TranslatorConverter.IsOllamaAnsweringAsync(new Uri($"http://127.0.0.1:{port}"), TranslatorConverter.CheckLimit, TestContext.Current.CancellationToken));
+        Assert.False(await TranslatorConverter.IsServerAnsweringAsync(new Uri($"http://127.0.0.1:{port}/api/tags"), TranslatorConverter.CheckLimit, TestContext.Current.CancellationToken));
     }
 
     /// <summary>Answers <c>/api/tags</c> with an empty model list after a delay, like a busy Ollama.</summary>

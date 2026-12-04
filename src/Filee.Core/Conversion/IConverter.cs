@@ -395,6 +395,24 @@ public interface IImageJoiner
 }
 
 /// <summary>
+/// Stacks the bands of two or more GeoTIFF rasters, in order, into one multi-band GeoTIFF ("Stack bands"). Implemented
+/// by the ImageMagick engine; <see cref="JobQueue"/> uses it when a preset stacks bands (<see cref="Preset.StacksBands"/>).
+/// </summary>
+public interface IRasterBandStacker
+{
+    /// <summary>
+    /// Reads the GeoTIFFs of <paramref name="inputPaths"/> in order, checks that their size, sample type, grid and
+    /// no-data value match, and writes every band in order into <paramref name="outputPath"/> with the first file's
+    /// GeoTIFF tags.
+    /// </summary>
+    /// <param name="inputPaths">GeoTIFF files to stack, in band order.</param>
+    /// <param name="outputPath">File to create.</param>
+    /// <param name="options">TIFF output options (compression, DPI).</param>
+    Task StackAsync(IReadOnlyList<string> inputPaths, string outputPath, ImageOptions options,
+        IProgress<double>? progress, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Packs several files, unchanged, into one archive ("Compress into one archive"). Implemented by the archive engine;
 /// <see cref="JobQueue"/> uses it when a preset sets <see cref="ArchiveOptions.CombineIntoOne"/>.
 /// </summary>

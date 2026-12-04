@@ -31,11 +31,14 @@ internal static class SharedPresetVersions
     public static readonly IReadOnlyDictionary<string, string> Fields = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["presets[].image.rasterColours"] = "2.6.0",
+        ["presets[].image.rasterBands"] = "2.6.0",
         ["presets[].image.resizeFilter"] = "2.6.0",
         ["presets[].image.frame"] = "2.6.0",
         ["presets[].image.frameCaption"] = "2.6.0",
         ["presets[].image.frameVideo"] = "2.6.0",
         ["presets[].media.turnUpright"] = "2.6.0",
+        ["presets[].media.videoBitrateKbps"] = "2.6.0",
+        ["presets[].media.constantBitrate"] = "2.6.0",
         ["presets[].media.translateCaptions"] = "2.6.0",
         ["presets[].media.keepOriginalCaptions"] = "2.6.0",
         ["presets[].output.browserSaveFolder"] = "2.6.0",
@@ -74,6 +77,7 @@ internal static class SharedPresetVersions
         ["ppsm"] = "2.6.0",
         ["omv"] = "2.6.0",
         ["msi"] = "2.6.0",
+        ["sup"] = "2.6.0",
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>
