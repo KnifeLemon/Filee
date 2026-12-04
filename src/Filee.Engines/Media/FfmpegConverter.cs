@@ -397,6 +397,24 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             duration = MediaJoining.SlideshowDuration(slides.Count, media);
             start = 0.2;
         }
+        else if (media.FrameSequence)
+        {
+            if (inputPaths.Count > MediaOptions.MaxSequenceFrames)
+                throw new ConversionRefusedException("error.too_many_sequence_frames", $"{inputPaths.Count} > {MediaOptions.MaxSequenceFrames}");
+            if (!MediaEncoding.VideoTargets.TryGetValue(format, out var targetSpec) || targetSpec.VideoCodec is null)
+                throw new InvalidOperationException($"FFmpeg cannot write a frame sequence as '{format}'.");
+            var firstInfo = await MediaInfo.ProbeAsync(ffprobe, Path.GetFullPath(inputPaths[0]), cancellationToken);
+            var firstVideo = firstInfo.Video ?? throw new InvalidOperationException($"{Path.GetFileName(inputPaths[0])} has no image stream.");
+            var list = Path.Combine(scratch, "frames.ffconcat");
+            var fps = media.EffectiveSequenceFrameRate;
+            await File.WriteAllTextAsync(list, MediaJoining.FrameSequenceConcatList(inputPaths, fps),
+                new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
+            var encoder = MediaEncoding.VideoEncoder(format, targetSpec.VideoCodec, media.VideoCodec, await EncodersOfAsync(ffmpeg));
+            var (frameWidth, frameHeight) = firstVideo.IsRotated ? (firstVideo.Height, firstVideo.Width) : (firstVideo.Width, firstVideo.Height);
+            args = MediaJoining.FrameSequence(list, inputPaths.Count, frameWidth, frameHeight, outputPath, format, media, encoder);
+            duration = MediaJoining.FrameSequenceDuration(inputPaths.Count, media);
+            start = 0.05;
+        }
         else
         {
             // Probing takes the first few percent.

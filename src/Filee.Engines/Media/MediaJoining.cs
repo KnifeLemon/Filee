@@ -420,6 +420,71 @@ internal static class MediaJoining
         return args;
     }
 
+    // ───────────────────────── Frame sequences ─────────────────────────
+
+    /// <summary>How long a frame sequence of <paramref name="count"/> frames plays at its frame rate.</summary>
+    public static TimeSpan FrameSequenceDuration(int count, MediaOptions options) => count <= 0
+        ? TimeSpan.Zero
+        : TimeSpan.FromSeconds((double)count / options.EffectiveSequenceFrameRate);
+
+    /// <summary>
+    /// Builds an FFmpeg <c>ffconcat</c> manifest listing every frame with <c>duration 1/fps</c>, repeating the last
+    /// frame without duration per ffconcat rules so its display duration is honoured.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="frames"/> is empty or a path contains a line break or null character.</exception>
+    public static string FrameSequenceConcatList(IReadOnlyList<string> frames, int fps)
+    {
+        if (frames.Count == 0)
+            throw new ArgumentException("Frame sequence cannot be empty.", nameof(frames));
+        var rate = Math.Clamp(fps, MediaOptions.MinSequenceFrameRate, MediaOptions.MaxSequenceFrameRate);
+        var duration = (1.0 / rate).ToString("0.######", CultureInfo.InvariantCulture);
+        var sb = new System.Text.StringBuilder("ffconcat version 1.0\n");
+        string? lastEscaped = null;
+        foreach (var path in frames)
+        {
+            if (path.IndexOfAny(ForbiddenConcatCharacters) >= 0)
+                throw new ArgumentException("Concat manifest paths cannot contain line breaks or null characters.", nameof(frames));
+            var resolved = MediaInput.IsUrl(path) ? path : Path.GetFullPath(path);
+            if (resolved.IndexOfAny(ForbiddenConcatCharacters) >= 0)
+                throw new ArgumentException("Concat manifest paths cannot contain line breaks or null characters.", nameof(frames));
+            var escaped = resolved.Replace("'", @"'\''", StringComparison.Ordinal);
+            sb.Append("file '").Append(escaped).Append("'\nduration ").Append(duration).Append('\n');
+            lastEscaped = escaped;
+        }
+        sb.Append("file '").Append(lastEscaped).Append("'\n");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Encodes a numbered image sequence (<paramref name="listFile"/> from <see cref="FrameSequenceConcatList"/>) into
+    /// one video at <see cref="MediaOptions.EffectiveSequenceFrameRate"/>. Keeps the first frame's own size rounded to
+    /// even dimensions for 4:2:0 encoding, scaling and padding any differently sized frame to match, with no sound.
+    /// </summary>
+    public static List<string> FrameSequence(string listFile, int frameCount, int width, int height, string output,
+        string format, MediaOptions options, string encoder)
+    {
+        var target = MediaEncoding.VideoTargets[format];
+        var fps = options.EffectiveSequenceFrameRate;
+        var evenWidth = MediaEncoding.Even(Math.Max(2, width));
+        var evenHeight = MediaEncoding.Even(Math.Max(2, height));
+        var filter = $"premultiply=inplace=1,{Fit(evenWidth, evenHeight, ":flags=lanczos")}," +
+                     "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1";
+
+        List<string> args =
+        [
+            .. MediaEncoding.Common,
+            "-f", "concat", "-safe", "0", "-i", listFile,
+            "-vf", filter,
+            "-frames:v", Text(frameCount),
+        ];
+        var frame = new VideoStreamInfo(evenWidth, evenHeight, 1, 0, fps, PixelFormat: "yuv420p");
+        args.AddRange(MediaEncoding.VideoCodecArguments(format, encoder, options.Quality, frame, pal: false));
+        args.AddRange(["-r", Text(fps), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-an"]);
+        args.AddRange(MediaEncoding.ContainerArguments(format));
+        args.AddRange(["-f", target.Muxer, "-progress", "pipe:1", output]);
+        return args;
+    }
+
     // ───────────────────────── Helpers ─────────────────────────
 
     /// <summary>Fits a picture into <paramref name="width"/> × <paramref name="height"/>, centred, with black bars.</summary>

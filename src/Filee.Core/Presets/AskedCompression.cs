@@ -44,7 +44,7 @@ public static class AskedCompression
     /// </summary>
     public static bool Asks(Preset preset) =>
         preset.AskCompression && !preset.IsGroup && !preset.IsTool
-        && !preset.JoinsIntoOneMedia && !preset.JoinsImages && !preset.StacksBands
+        && !preset.JoinsIntoOneMedia && !preset.EncodesFrameSequence && !preset.JoinsImages && !preset.StacksBands
         && preset.Image.RasterBands == RasterBands.Off
         && !(preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle);
 
