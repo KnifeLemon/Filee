@@ -617,6 +617,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   phone while the connection was coming back was cleared even when the PC turned it down, with no error. It now
   stays in the box and the phone says the request failed.
 
+- **Fonts installed while Filee runs are found** (by @adgjmptw2, #2041). Filee read the installed fonts once, when it
+  started, so a font installed after the missing-fonts warning stayed on the warning until Filee was restarted. When a
+  document names a missing font, Filee now reads the installed fonts again once and checks it before warning.
+
 - **Cut a clip saves clips of many parts on Windows** (#2031). A clip of about 85 parts or more failed on Windows
   before it started, because the instructions for FFmpeg were longer than Windows allows on a command line. Filee now
   hands FFmpeg a long clip's instructions in a file, as Merge videos already does, so a clip of any number of parts
