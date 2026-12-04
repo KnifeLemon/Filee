@@ -169,7 +169,7 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 - **The Metadata window opens files with thousands of fields** (by @lightscape-jm, #1289). It used to refuse a file
   with more than 3,000 fields or 256 KB of text, such as a 200-page TIFF with a colour profile on every page. It now
-  lays out only the rows on screen and opens files with up to 100,000 fields and 16 million characters of text.
+  lays out only the rows on screen and opens files with up to 100,000 fields and 4 million characters of text.
   Search, Tab and screen readers work as before.
 
 - **Arke counts as a file manager** (#1790). With the default *File managers and desktop* scope, a Ctrl + drag out
