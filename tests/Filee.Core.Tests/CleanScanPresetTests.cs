@@ -30,6 +30,8 @@ public class CleanScanPresetTests
         Assert.Equal(ResizeMode.LongEdge, preset.Image.Resize);
         Assert.Equal(2339, preset.Image.LongEdge);
         Assert.Equal(80, preset.Image.Quality);
+        Assert.Equal(200, preset.Image.Dpi);
+        Assert.Equal(PdfPageSize.A4, preset.Pdf.PageSize);
         Assert.Equal("{name}_scan", preset.Output.FileNamePattern);
         Assert.True(preset.Image.EditsPicture);
     }

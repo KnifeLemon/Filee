@@ -1294,8 +1294,7 @@ internal static class SettingsMigrations
                 if (presets.All(p => p.Id != id))
                     changed |= AddLikeNewLibrary(presets, id);
         }
-        // v117: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut. (116 is taken by an open pull
-        //      request; may be renumbered if main moves.)
+        // v117: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut.
         if (from < 117 && presets.All(p => p.Id != "clean-scan"))
             changed |= AddLikeNewLibrary(presets, "clean-scan");
         return changed;

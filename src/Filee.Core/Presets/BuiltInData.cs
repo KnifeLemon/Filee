@@ -515,15 +515,16 @@ public static class BuiltInData
 
     /// <summary>
     /// "Clean scan" (#1512, added in settings schema 117): photos of paper pages straightened, trimmed and evened out,
-    /// in grey, merged into one PDF like "Merge PDF". A4 at 200 dpi at most, JPEG 80. On no donut, after "PDF/A".
+    /// in grey, merged into one PDF like "Merge PDF". A4 at 200 dpi at most, JPEG 80, on A4 pages (each its own way up)
+    /// rather than at the photo's own 72 or 96 dpi. On no donut, after "PDF/A".
     /// </summary>
     public static List<Preset> CleanScanPresets() =>
     [
         new()
         {
             Id = "clean-scan", NameKey = "preset.clean_scan", TargetFormat = "pdf",
-            Image = { CleanScan = CleanScanMode.Grey, Resize = ResizeMode.LongEdge, LongEdge = 2339, Quality = 80 },
-            Pdf = { MergeIntoSingle = true }, Output = { FileNamePattern = "{name}_scan" },
+            Image = { CleanScan = CleanScanMode.Grey, Resize = ResizeMode.LongEdge, LongEdge = 2339, Quality = 80, Dpi = 200 },
+            Pdf = { MergeIntoSingle = true, PageSize = PdfPageSize.A4 }, Output = { FileNamePattern = "{name}_scan" },
         },
     ];
 

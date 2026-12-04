@@ -221,6 +221,9 @@ public class CleanScanTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.All(pictures, p => Assert.Equal("/DeviceGray", p.Elements.GetName("/ColorSpace")));
         var length = new FileInfo(merged).Length;
         Assert.True(length < 1_500_000, $"three pages are {length} bytes");
+        // A4 paper, each page its own way up: not the photo's 72 or 96 dpi, which made pages 60-80 cm tall.
+        var paper = document.Pages.Cast<PdfPage>().Select(page => (Width: (int)Math.Round(page.Width.Point), Height: (int)Math.Round(page.Height.Point))).ToList();
+        Assert.Equal([(595, 842), (842, 595), (595, 842)], paper);
     }
 
     [Fact]
@@ -232,9 +235,15 @@ public class CleanScanTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var grey = new FileInfo(await ToPdfAsync(Photo("g.jpg", 1240, 1754, 0), BuiltInData.CreatePresets().Single(p => p.Id == "clean-scan"))).Length;
         var pdf = await ToPdfAsync(Photo("bw.jpg", 1240, 1754, 0), preset);
 
-        using var document = PdfReader.Open(pdf, PdfDocumentOpenMode.Import);
-        Assert.Equal(1, Pictures(document).Single().Elements.GetInteger("/BitsPerComponent"));
+        using (var document = PdfReader.Open(pdf, PdfDocumentOpenMode.Import))
+            Assert.Equal(1, Pictures(document).Single().Elements.GetInteger("/BitsPerComponent"));
         Assert.True(new FileInfo(pdf).Length < grey, $"black and white {new FileInfo(pdf).Length} bytes, grey {grey}");
+        // Shown the right way round, not inverted: white paper, black ink.
+        var shown = PdfPreviewDocument.Open(pdf).RenderPage(1, 800, TestContext.Current.CancellationToken);
+        using var page = new MagickImage(shown.Png);
+        Assert.True(Mean(page, 4, 4, 16) > 240, $"paper is {Mean(page, 4, 4, 16):0}");
+        var whole = Mean(page, 0, 0, (int)Math.Min(page.Width, page.Height));
+        Assert.True(whole < 250, $"the page is all white ({whole:0}): no ink");
     }
 
     [Fact]
@@ -251,6 +260,50 @@ public class CleanScanTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.InRange((int)cleaned.Height, 1754, 1774);
         Assert.True(Mean(cleaned, 2, 2, 8) > 235, $"corner is {Mean(cleaned, 2, 2, 8):0}");
         Assert.Equal((1240u, 1754u), (filling.Width, filling.Height)); // a shadow across the paper is not a border
+    }
+
+    [Fact]
+    public void Paper_filling_the_photo_with_its_shadow_in_the_top_left_corner_keeps_its_size()
+    {
+        using var page = Page();
+        page.Flip();
+        page.Flop(); // the darkest corner is now the top-left one
+
+        using var cleaned = Cleaned(page, CleanScanMode.Grey);
+
+        Assert.Equal((1240u, 1754u), (cleaned.Width, cleaned.Height));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(-7)]
+    public void A_crooked_page_on_a_dark_table_comes_out_straight_with_no_table_left(double degrees)
+    {
+        var table = new MagickColor("#3A3530");
+        using var photo = new MagickImage(table, 1700, 2200);
+        using (var page = Page(shadow: false))
+            photo.Composite(page, Gravity.Center);
+        photo.BackgroundColor = table;
+        photo.Rotate(degrees);
+        photo.ResetPage();
+        photo.Crop(new MagickGeometry(1700, 2200), Gravity.Center);
+        photo.ResetPage();
+
+        using var cleaned = Cleaned(photo, CleanScanMode.Grey);
+
+        Assert.InRange(Tilt(cleaned), -0.5, 0.5);
+        Assert.InRange((int)cleaned.Width, 1220, 1290);
+        Assert.InRange((int)cleaned.Height, 1730, 1810);
+        // A strip along each edge, not only the corners: wedges of table would show as dark slivers there.
+        var (w, h) = ((int)cleaned.Width, (int)cleaned.Height);
+        foreach (var (x, y, sw, sh) in new[] { (3, 3, w - 6, 6), (3, h - 9, w - 6, 6), (3, 3, 6, h - 6), (w - 9, 3, 6, h - 6) })
+        {
+            using var strip = cleaned.CloneArea(new MagickGeometry(x, y, (uint)sw, (uint)sh));
+            var darkest = strip.GetPixels().ToByteArray(PixelMapping.RGB)!.Chunk(3).Select(p => p.Average(b => (double)b))
+                .Chunk(Math.Max(sw, sh) / 20).Select(part => part.Average()).Min();
+            Assert.True(darkest > 220, $"{degrees}°: the edge strip at {x},{y} has a part at {darkest:0}");
+        }
     }
 
     private sealed class SinglePath(string path) : IOutputAllocator

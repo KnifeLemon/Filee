@@ -1032,7 +1032,9 @@ public sealed partial class JobQueue : IAsyncDisposable
         // Rotate / flip: only an engine that turns images does it. Without one the file would come out unturned
         // (a PDF or a video re-encoded "as rotated"); with two in the route (EPS → PNG → JPG) it would turn twice.
         // Parts of a picture to hide likewise, once: a route that can't cover them must not write the picture uncovered.
-        var turnAt = runWith.Image.ReworksPixels ? route.FirstTransformStep() : -1;
+        // "Clean scan" likewise once (#1512): its level run twice would crush the page; a route without such a step
+        // simply doesn't clean.
+        var turnAt = runWith.Image.ReworksPixels || runWith.Image.CleanScan != CleanScanMode.Off ? route.FirstTransformStep() : -1;
         if (runWith.Image.ReworksPixels && turnAt < 0)
             return Fail(file, CannotReworkKey(runWith.Image), $"{source.Id} → {target}");
         var unturned = turnAt < 0 ? runWith : Unturned(runWith);
@@ -1291,6 +1293,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             copy.Image.Frame = null;
             copy.Image.FrameCaption = null;
             copy.Image.FrameVideo = null;
+            copy.Image.CleanScan = CleanScanMode.Off;
             return copy;
         }
 

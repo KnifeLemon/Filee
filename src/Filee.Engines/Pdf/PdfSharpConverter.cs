@@ -599,7 +599,6 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         {
             // "Clean scan" (#1512): a 1-bit BMP, which PDFsharp keeps at 1 bit (its PNG reader takes 8 bits only).
             frame.ColorType = ColorType.Bilevel;
-            frame.Settings.SetDefine(MagickFormat.Bmp3, "format", "bmp3");
             frame.Write(stream, MagickFormat.Bmp3);
         }
         else if (options.CleanScan != CleanScanMode.Off)
