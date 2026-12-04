@@ -1,5 +1,5 @@
 // "Clean scan" (#1512): a built-in PDF preset merging photos of pages like "Merge PDF", brought to existing libraries
-// by settings schema 117 on no donut. With "Recognize text" the page is cleaned before Tesseract reads it, and without
+// by settings schema 116 on no donut. With "Recognize text" the page is cleaned before Tesseract reads it, and without
 // Tesseract the PDF is still made, with a notice.
 
 using Filee.Core.Conversion;
@@ -37,13 +37,13 @@ public class CleanScanPresetTests
     }
 
     [Fact]
-    public void Version_116_libraries_get_the_preset_after_pdf_a_on_no_donut()
+    public void Version_115_libraries_get_the_preset_after_pdf_a_on_no_donut()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         presets.RemoveAll(p => p.Id == "clean-scan");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(116, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(115, presets, profiles));
 
         Assert.Equal(presets.FindIndex(p => p.Id == BuiltInData.PdfAId) + 1, presets.FindIndex(p => p.Id == "clean-scan"));
         Assert.DoesNotContain(profiles, p => p.PresetIds.Contains("clean-scan") || p.BackPresetIds?.Contains("clean-scan") == true);

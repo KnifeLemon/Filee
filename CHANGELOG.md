@@ -62,10 +62,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   (on no donut), turns phone photos of paper pages into a PDF that looks scanned: each page is straightened, a dark
   border around it (a table) is trimmed, and shadows and uneven light are evened out so the paper is white. Several
   photos go into one PDF in the order window, like **Merge PDF**. Pages are grey by default, on A4 paper at 200 dpi
-  (at most 2339 px, never enlarged). The same choice, **Clean up as a scan**, is in every picture preset: **Colour** (stamps,
-  blue ink), **Grey**, or **Black & white** (1 bit, smallest; coloured stamps turn black). Searchable text is off; turned
-  on, Tesseract reads the cleaned page, and without Tesseract the PDF is still made, with a notice. Page corners
-  (perspective) and two-page spreads are not handled yet.
+  (at most 2339 px, never enlarged). The same choice, **Clean up as a scan**, is in every picture preset: **Colour**
+  (stamps, blue ink), **Grey**, or **Black & white** (1 bit, smallest; coloured stamps turn black). Searchable text is
+  off; turned on, Tesseract reads the cleaned page, and without Tesseract the PDF is still made, with a notice. Page
+  corners (perspective) and two-page spreads are not handled yet.
 
 - **Translate with an OpenAI-compatible local server** (by @cre8ive-marketing, #1722). Settings → Engines → Translator
   → **AI server** switches translation from Ollama to a server with an OpenAI-compatible API (`/v1`), such as

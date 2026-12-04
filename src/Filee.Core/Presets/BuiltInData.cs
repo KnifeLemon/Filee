@@ -514,7 +514,7 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// "Clean scan" (#1512, added in settings schema 117): photos of paper pages straightened, trimmed and evened out,
+    /// "Clean scan" (#1512, added in settings schema 116): photos of paper pages straightened, trimmed and evened out,
     /// in grey, merged into one PDF like "Merge PDF". A4 at 200 dpi at most, JPEG 80, on A4 pages (each its own way up)
     /// rather than at the photo's own 72 or 96 dpi. On no donut, after "PDF/A".
     /// </summary>
