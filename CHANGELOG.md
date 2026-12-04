@@ -626,6 +626,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   hands FFmpeg a long clip's instructions in a file, as Merge videos already does, so a clip of any number of parts
   saves and plays in the preview.
 
+- **Cut a clip past the end of a video's sound** (by @lightscape-jm, #2029). A clip whose parts came after the video's
+  sound had ended failed ("at least one of its streams received no packets") when its volume or speed was changed,
+  it was muted or faded, music was added or it had several parts; with some sound, the clip's sound stopped early.
+  Such a clip is now made, silent where the video has no sound, to its end.
+
 ## 2.5.0
 
 <!-- update
