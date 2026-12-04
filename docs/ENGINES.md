@@ -389,12 +389,20 @@ so a separate ARM64 one would break their updates.
     voids in black, or colour-mapped RGBA PNG with voids transparent when `ImageOptions.RasterColours` is set
     (`Magick/RasterColouring.cs`). HGT → TIFF costs a little more than other edges so multi-step routes use the
     stretched picture.
-- **GeoTIFF** (`Magick/GeoTiff.cs`, `Magick/RasterColouring.cs`): 16/32-bit integer and 32/64-bit float GeoTIFF bands
-  are read by Filee and stretched linearly to grayscale (1–2 bands) or RGB (3+ bands) pictures, with `GDAL_NODATA` and
-  NaN cells drawn black; ordinary 8-bit TIFFs stay on ImageMagick. With `ImageOptions.RasterColours` (`Terrain` or
-  `Viridis`, built-in **Elevation colours** and **Value colours** presets in the Maps field) and a PNG target,
-  single-band GeoTIFFs (including 8-bit unsigned) and SRTM `.hgt` tiles render onto a 5-stop sRGB colour ramp with
-  no-data / NaN cells transparent (multi-band TIFFs and other formats are refused).
+- **GeoTIFF** (`Magick/GeoTiff.cs`, `Magick/RasterColouring.cs`, `Magick/GeoTiffBands.cs`): 16/32-bit integer and
+  32/64-bit float GeoTIFF bands are read by Filee and stretched linearly to grayscale (1–2 bands) or RGB (3+ bands)
+  pictures, with `GDAL_NODATA` and NaN cells drawn black; ordinary 8-bit TIFFs stay on ImageMagick. With
+  `ImageOptions.RasterColours` (`Terrain` or `Viridis`, built-in **Elevation colours** and **Value colours** presets in
+  the Maps field) and a PNG target, single-band GeoTIFFs (including 8-bit unsigned) and SRTM `.hgt` tiles render onto a
+  5-stop sRGB colour ramp with no-data / NaN cells transparent (multi-band TIFFs and other formats are refused). With
+  `ImageOptions.RasterBands` (`Split` or `Stack`, built-in **Split bands** and **Stack bands** presets in the Maps
+  field) and a TIFF target, multi-band GeoTIFFs of any supported sample type (8/16/32-bit signed or unsigned integer,
+  32/64-bit float) split losslessly into one single-band GeoTIFF per band (`_b1.tiff`, `_b2.tiff`, …) in a subfolder,
+  and two or more GeoTIFFs with matching dimensions, sample type, map grid (`33550`/`33922`/`34264`) and `GDAL_NODATA`
+  stack in user-chosen order into one multi-band GeoTIFF (`{name}_stacked.tiff`). Georeferencing tags (`33550`, `33922`,
+  `34264`, `34735`, `34736`, `34737`) and `GDAL_NODATA` (`42113`) are kept; per-band `GDAL_METADATA` (`42112`) is
+  dropped so band-indexed items do not become wrong. Caps: 64M pixels, 128M total samples, 256 MB per strip/tile, 64
+  stacked bands, 64 KB per geo tag, 1024 B `GDAL_NODATA`, and 4096 GeoKeys.
 - **Fujifilm HEIF** (`.hif`) is read as HEIC.
 - **Rotate and flip** happen after the EXIF orientation is applied, in the one step of a route that turns images
   (`IImageTransformer`). There is no lossless JPEG rotation: a turned JPEG is re-encoded, at its own estimated quality
@@ -1842,9 +1850,9 @@ parsed in the tests from the specification, not read back with the engine. `GeoR
 truncated at several lengths and with random bytes changed; `GeoHostileInputTests` keeps each input that once crashed the
 process, took minutes or used gigabytes.
 
-GeoTIFF rasters can be read into stretched pictures and colour-mapped single-band PNG previews (`Magick/GeoTiff.cs`,
-`Magick/RasterColouring.cs`). Not here yet: GeoTIFF band splitting and stacking, GeoPackage, zipped Shapefiles as
-input, datum shifts, more projections.
+GeoTIFF rasters can be read into stretched pictures, colour-mapped single-band PNG previews, and split or stacked
+losslessly by band (`Magick/GeoTiff.cs`, `Magick/RasterColouring.cs`, `Magick/GeoTiffBands.cs`). Not here yet:
+GeoPackage, zipped Shapefiles as input, datum shifts, more projections.
 
 ## HWPX reader
 

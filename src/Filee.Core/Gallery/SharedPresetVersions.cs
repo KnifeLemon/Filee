@@ -31,6 +31,7 @@ internal static class SharedPresetVersions
     public static readonly IReadOnlyDictionary<string, string> Fields = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["presets[].image.rasterColours"] = "2.6.0",
+        ["presets[].image.rasterBands"] = "2.6.0",
         ["presets[].image.cleanScan"] = "2.6.0",
         ["presets[].image.resizeFilter"] = "2.6.0",
         ["presets[].image.frame"] = "2.6.0",

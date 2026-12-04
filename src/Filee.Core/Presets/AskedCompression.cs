@@ -44,7 +44,9 @@ public static class AskedCompression
     /// </summary>
     public static bool Asks(Preset preset) =>
         preset.AskCompression && !preset.IsGroup && !preset.IsTool
-        && !preset.JoinsIntoOneMedia && !preset.JoinsImages && !(preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle);
+        && !preset.JoinsIntoOneMedia && !preset.JoinsImages && !preset.StacksBands
+        && preset.Image.RasterBands == RasterBands.Off
+        && !(preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle);
 
     /// <summary>
     /// What the window sets for <paramref name="path"/> on <paramref name="preset"/>, or null when the preset converts

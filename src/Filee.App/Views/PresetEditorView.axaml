@@ -294,6 +294,19 @@
       </StackPanel>
     </Border>
 
+    <!-- GeoTIFF band split / stack: only TIFF compression applies, the rest of the image card stays hidden -->
+    <Border x:Name="RasterBandsTiffCard" Classes="card" IsVisible="{Binding ShowRasterBandsTiff}" Padding="14">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="{DynamicResource presets.group.image}" />
+        <Grid ColumnDefinitions="*,12,*">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource presets.tiff_compression}" />
+            <ComboBox x:Name="RasterBandsTiffCompressionBox" ItemsSource="{Binding TiffCompressions}" SelectedItem="{Binding TiffCompression}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.tiff_compression}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+
     <!-- Translation options -->
     <Border x:Name="TranslateCard" Classes="card" IsVisible="{Binding ShowTranslate}" Padding="14">
       <StackPanel Spacing="10">

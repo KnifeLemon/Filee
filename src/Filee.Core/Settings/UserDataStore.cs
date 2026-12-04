@@ -1287,8 +1287,15 @@ internal static class SettingsMigrations
         // v114: Blu-ray picture subtitles (.sup, #1872) learn the subtitles donut; custom claims stay put.
         if (from < 114)
             changed |= LearnExtensions(profiles, out _, ["sup"]);
-        // v117: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut. (115 and 116 are taken by
-        //      open pull requests; may be renumbered if main moves.)
+        // v115: GeoTIFF band split and stack (#155) join the palette after the colour-mapped raster presets, not a donut.
+        if (from < 115)
+        {
+            foreach (var id in new[] { "geo-split-bands", "geo-stack-bands" })
+                if (presets.All(p => p.Id != id))
+                    changed |= AddLikeNewLibrary(presets, id);
+        }
+        // v117: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut. (116 is taken by an open pull
+        //      request; may be renumbered if main moves.)
         if (from < 117 && presets.All(p => p.Id != "clean-scan"))
             changed |= AddLikeNewLibrary(presets, "clean-scan");
         return changed;

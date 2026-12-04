@@ -26,6 +26,8 @@ ko: 클립 자르기에서 프레임에 표시와 메모를 남겨 PDF나 PNG로
 ko: PDF 흑백 변환, 크기 조정 방식 선택, 표를 Excel로 바꿀 때 똑똑한 셀 병합, 고화질 확대의 JPEG XL 저장과 타일 크기 선택
 ko: 새 형식: Zstandard(.zst), Windows Installer(.msi), MSIX·AppX, OCR로 읽는 Blu-ray 자막(.sup), Source 게임의 GMA·VPK·BSP·MDL, BIN/CUE, jamovi .omv, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, 색상 팔레트 등
 ko: 도넛 가운데에 놓으면 취소된다는 표시, 눈금 진행 링, 주석의 흰색, 트레이 아이콘 숨기기 스위치가 생겼어요
+ko: 메타데이터 창이 필드가 많은 파일(최대 10만 개)도 열고, GeoTIFF 밴드를 나누거나 쌓을 수 있어요
+ko: 새 언어: 우크라이나어
 ko: HTML·Word의 PDF 변환, PDF/A 양식 값, PDF 페이지 편집의 책갈피, Excel 날짜, CSV 코드, 다른 달력의 PDF 날짜 문제를 고쳤고, macOS에서 시스템 설정의 "백그라운드에서 허용"에서 Filee를 끄면 로그인 시 시작 스위치도 꺼져요
 en: Translate with a local OpenAI-compatible server (llama.cpp, LM Studio), and generate subtitles translated into another language in one step
 en: Password-protected archives unpack (Filee asks for the password), and a "Save as it is" preset keeps files from the browser unchanged
@@ -35,6 +37,8 @@ en: Cut a clip marks frames with notes and exports them as PDF or PNG, cuts at t
 en: Grayscale PDFs, a choice of resize filter, smart merged cells for tables in Excel, and Upscale to JPEG XL with a tile size for smaller GPUs
 en: New formats: Zstandard (.zst), Windows Installer (.msi), MSIX/AppX, Blu-ray subtitles (.sup) with OCR, GMA/VPK/BSP and MDL from Source games, BIN/CUE, jamovi .omv, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, palettes and more
 en: The donut's centre shows when a drop cancels, a progress ring with ticks, white in Annotate, and a switch to hide the tray icon
+en: The Metadata window opens files with up to 100,000 fields, and GeoTIFF bands split and stack
+en: New language: Ukrainian
 en: Fixes for HTML and Word to PDF, PDF/A form fields, bookmarks in the PDF page editor, Excel dates, CSV codes and PDF dates under other calendars; on macOS, turning Filee off under Allow in the Background now turns off its sign-in switch too
 zh: 翻译可以使用本机上兼容 OpenAI 的服务器（llama.cpp、LM Studio 等），生成字幕时也能直接翻译成其他语言
 zh: 解压有密码的压缩文件时会询问密码，新的"原样保存"预设把从浏览器拖来的文件原样保存
@@ -44,6 +48,8 @@ zh: 剪切片段可以标记帧并添加备注，导出为 PDF 或 PNG，在显�
 zh: PDF 灰度转换、可选择缩放算法、表格转 Excel 时智能合并单元格，以及超分辨率放大保存为 JPEG XL 和选择分块大小
 zh: 新格式：Zstandard（.zst）、Windows Installer（.msi）、MSIX/AppX、用 OCR 读取的蓝光字幕（.sup）、Source 游戏的 GMA/VPK/BSP/MDL、BIN/CUE、jamovi .omv、3DS、.ait、.ppsm、.wbk、.blp、.jef、.hgt、调色板等
 zh: 圆环中心会提示放下即取消，新增带刻度的进度环、批注的白色和隐藏托盘图标的开关
+zh: 元数据窗口可以打开字段很多的文件（最多 10 万个），GeoTIFF 波段可以拆分和合并
+zh: 新语言：乌克兰语
 zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书签、Excel 日期、CSV 编码和其他历法下的 PDF 日期等问题；在 macOS 上，在"允许在后台"中关闭 Filee 后，登录时启动的开关也会关闭
 -->
 
@@ -157,6 +163,14 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 - **macOS:** the menu bar icon has no tooltip, which on macOS 27.2 could stay on screen far from the icon (#1193).
   Finder's right-click item and the permission explanations are in Arabic too (by @collodev21).
+
+- **The Metadata window opens files with thousands of fields** (by @lightscape-jm, #1289). It used to refuse a file
+  with more than 3,000 fields or 256 KB of text, such as a 200-page TIFF with a colour profile on every page. It now
+  lays out only the rows on screen and opens files with up to 100,000 fields and 16 million characters of text.
+  Search, Tab and screen readers work as before.
+
+- **Arke counts as a file manager** (#1790). With the default *File managers and desktop* scope, a Ctrl + drag out
+  of Arke opens the donut, as in Explorer, without setting **Active in** to **Everywhere** first (Windows).
 
 ### Updates
 
@@ -319,6 +333,12 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   the original stays. An archive with no pictures in it, or one protected with a password, is refused with a reason.
   Other files next to the pictures (`ComicInfo.xml`, a readme) are kept. Filee still doesn't write RAR: a CBR comes
   only from your own RAR. CB7 and CBT become CBZ as before.
+
+- **Split and stack GeoTIFF bands** (by @YusufMntm, #155). Two presets in the Maps field: **Split bands** writes one
+  single-band GeoTIFF per band (`name_b1.tiff`, `name_b2.tiff`, …) into a subfolder, and **Stack bands** puts two or
+  more GeoTIFFs of the same size, sample type, grid and no-data value into one multi-band GeoTIFF, in the order picked
+  when they are dropped. Samples are copied bit for bit and the georeferencing tags are kept; GDAL_METADATA is dropped
+  because its items are numbered by band.
 
 ### Video and subtitles
 
@@ -552,6 +572,8 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Turkish** (by @YusufMntm): one word each for install, original and metadata throughout, so buttons and the
   messages that name them agree.
 
+- **New language:** Українська (Ukrainian, by @prodbysanya, #1771), in the app and in Setup.
+
 ### Fixes
 
 - **Large TIFFs that ImageMagick can't read convert on Windows** (by @wskakuj, #1598). Some TIFFs, such as
@@ -591,6 +613,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Filee Connect keeps a message the PC refused** (by @RubberDuck-OpenSourceTeam, #2017). A message sent from the
   phone while the connection was coming back was cleared even when the PC turned it down, with no error. It now
   stays in the box and the phone says the request failed.
+
+- **Cut a clip saves clips of many parts on Windows** (#2031). A clip of about 85 parts or more failed on Windows
+  before it started, because the instructions for FFmpeg were longer than Windows allows on a command line. Filee now
+  hands FFmpeg a long clip's instructions in a file, as Merge videos already does, so a clip of any number of parts
+  saves and plays in the preview.
 
 ## 2.5.0
 
