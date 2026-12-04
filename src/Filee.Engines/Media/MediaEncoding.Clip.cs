@@ -124,7 +124,12 @@ internal static partial class MediaEncoding
                     graph.Append($",atempo={Seconds(tempo)}");
                 if (part.PlayVolume != 1)
                     graph.Append($",volume={Seconds(part.PlayVolume)}");
-                graph.Append($",{ClipAudioFormat}[a{i}];");
+                // Silence to the part's end where the video's sound ends first (#2029): concat pads a part's sound
+                // only when another part follows, so the clip's sound stopped early, and FFmpeg wrote nothing at all
+                // when no part had any. The silence is cut at the part's end by time: counted in samples, it ran a part
+                // whose sound starts late past its end. It has no times when the part has no sound at all: it is timed
+                // from the part's start, or concat refuses or misplaces it.
+                graph.Append($",{ClipAudioFormat},apad,asetpts='if(isnan(PTS),N/SR/TB,PTS)',atrim=end={length}[a{i}];");
             }
             source++;
         }
