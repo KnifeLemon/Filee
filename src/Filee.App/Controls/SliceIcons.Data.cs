@@ -185,6 +185,7 @@ internal static partial class SliceIcons
         ["compress-image"] = "arrow-collapse-all",
         ["compress-video"] = "arrow-collapse-all",
         ["video-from-images"] = "movie-open-outline",
+        ["frames-to-video"] = "filmstrip",
         ["extract-audio"] = "music-note-outline",
         ["merge-videos"] = "filmstrip-box-multiple",
         ["compress-audio"] = "arrow-collapse-all",

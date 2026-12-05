@@ -67,6 +67,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   off; turned on, Tesseract reads the cleaned page, and without Tesseract the PDF is still made, with a notice. Page
   corners (perspective) and two-page spreads are not handled yet.
 
+- **Frames to video** (by @YusufMntm, #2033). A new built-in **Frames to video** tool, in the library and the
+  command palette and on no donut: numbered pictures dropped together (`render_0000.png`, `render_0001.png`, …)
+  become one video per sequence, grouped by folder, name and extension, at 25 fps (1–120). MP4 by default; MOV,
+  MKV and WebM in the preset editor. Missing frame numbers are reported when it finishes.
+
 - **Translate with an OpenAI-compatible local server** (by @cre8ive-marketing, #1722). Settings → Engines → Translator
   → **AI server** switches translation from Ollama to a server with an OpenAI-compatible API (`/v1`), such as
   llama.cpp, LM Studio or vLLM, at an address like `http://localhost:8080/v1`. Only an address on this computer is
