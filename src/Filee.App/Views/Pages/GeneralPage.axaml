@@ -3,7 +3,30 @@
              xmlns:vm="using:Filee.App.ViewModels.Pages"
              x:Class="Filee.App.Views.Pages.GeneralPage"
              x:DataType="vm:GeneralPageViewModel">
+  <UserControl.Resources>
+    <!-- A toggle's label wraps instead of running past the half-width column (long translations). -->
+    <DataTemplate x:Key="WrappingToggleLabel" x:DataType="x:String">
+      <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+    </DataTemplate>
+  </UserControl.Resources>
   <UserControl.Styles>
+    <!-- Cards with two columns inside (Grid.split): wide, the left and right stacks sit side by side. Below
+         SplitBelowWidth (see the code-behind) the grid gets the "stacked" class and the right stack goes under the left one. -->
+    <Style Selector="Grid.split > StackPanel.col-left">
+      <Setter Property="Grid.Column" Value="0" />
+    </Style>
+    <Style Selector="Grid.split > StackPanel.col-right">
+      <Setter Property="Grid.Column" Value="1" />
+    </Style>
+    <Style Selector="Grid.split.stacked > StackPanel.col-left">
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
+    <Style Selector="Grid.split.stacked > StackPanel.col-right">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Margin" Value="0,14,0,0" />
+    </Style>
     <!-- Wide: two equal columns with an 18 px gap (9 px either side of the middle). -->
     <Style Selector="Grid#NetworkHistoryGrid > Border.network-card">
       <Setter Property="Grid.Column" Value="0" />
@@ -38,67 +61,78 @@
       </StackPanel>
     </Border>
 
+    <!-- Language and the close action (dropdowns) on the left, the switches on the right. -->
     <Border Classes="card">
-      <StackPanel Spacing="14">
-        <StackPanel>
-          <TextBlock Classes="label" Text="{DynamicResource general.language}" />
-          <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" MinWidth="240" AutomationProperties.Name="{DynamicResource general.language}" />
-        </StackPanel>
-        <ToggleSwitch Content="{DynamicResource general.start_with_system}" IsChecked="{Binding StartWithSystem}" IsEnabled="{Binding CanChangeSystemIntegration}" />
-        <ToggleSwitch x:Name="ShowInDockSwitch" Content="{DynamicResource general.show_in_dock}"
-                      IsChecked="{Binding ShowInDock}" IsVisible="{Binding SupportsDockVisibility}" />
-        <ToggleSwitch x:Name="ShowMenuBarIconSwitch" Content="{Binding ShowIconText}"
-                      IsChecked="{Binding ShowMenuBarIcon}" />
-        <TextBlock x:Name="TrayIconHiddenHint" Classes="caption" TextWrapping="Wrap"
-                   Text="{DynamicResource general.tray_icon_hidden}"
-                   IsVisible="{Binding ShowTrayIconHiddenHint}" />
-        <ToggleSwitch x:Name="ColoredMenuBarIconSwitch" Content="{DynamicResource general.colored_menu_bar_icon}"
-                      IsChecked="{Binding ColoredMenuBarIcon}" IsVisible="{Binding ShowColoredMenuBarIconOption}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding DockStatus}"
-                   IsVisible="{Binding DockStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <StackPanel>
-          <TextBlock Classes="label" Text="{DynamicResource general.close_action}" />
-          <ComboBox ItemsSource="{Binding CloseChoices}" SelectedItem="{Binding CloseChoice}" MinWidth="240" AutomationProperties.Name="{DynamicResource general.close_action}" />
-        </StackPanel>
-        <ToggleSwitch Content="{Binding ContextMenuText}" IsChecked="{Binding ContextMenu}" IsVisible="{Binding HasSystemIntegration}" IsEnabled="{Binding CanChangeSystemIntegration}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IntegrationMessage}"
-                   IsVisible="{Binding IntegrationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <!-- Windows 11: optional top-level entry (needs one administrator prompt), see ExplorerMenuRegistration. -->
-        <StackPanel Spacing="8" IsVisible="{Binding ShowModernMenu}">
-          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ModernMenuStatus}" />
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="{DynamicResource general.modern_menu_add}" Command="{Binding AddModernMenuCommand}" IsVisible="{Binding CanAddModernMenu}" />
-            <Button Content="{DynamicResource general.modern_menu_remove}" Command="{Binding RemoveModernMenuCommand}" IsVisible="{Binding CanRemoveModernMenu}" />
+      <Grid x:Name="StartupSplitGrid" Classes="split" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="28">
+        <StackPanel Classes="col-left" Spacing="14">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource general.language}" />
+            <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" MinWidth="240" AutomationProperties.Name="{DynamicResource general.language}" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource general.close_action}" />
+            <ComboBox ItemsSource="{Binding CloseChoices}" SelectedItem="{Binding CloseChoice}" MinWidth="240" AutomationProperties.Name="{DynamicResource general.close_action}" />
           </StackPanel>
         </StackPanel>
-      </StackPanel>
+        <StackPanel Classes="col-right" Spacing="14">
+          <ToggleSwitch Content="{DynamicResource general.start_with_system}" ContentTemplate="{StaticResource WrappingToggleLabel}"
+                        IsChecked="{Binding StartWithSystem}" IsEnabled="{Binding CanChangeSystemIntegration}" />
+          <ToggleSwitch x:Name="ShowInDockSwitch" Content="{DynamicResource general.show_in_dock}" ContentTemplate="{StaticResource WrappingToggleLabel}"
+                        IsChecked="{Binding ShowInDock}" IsVisible="{Binding SupportsDockVisibility}" />
+          <ToggleSwitch x:Name="ShowMenuBarIconSwitch" Content="{Binding ShowIconText}" ContentTemplate="{StaticResource WrappingToggleLabel}"
+                        IsChecked="{Binding ShowMenuBarIcon}" />
+          <TextBlock x:Name="TrayIconHiddenHint" Classes="caption" TextWrapping="Wrap"
+                     Text="{DynamicResource general.tray_icon_hidden}"
+                     IsVisible="{Binding ShowTrayIconHiddenHint}" />
+          <ToggleSwitch x:Name="ColoredMenuBarIconSwitch" Content="{DynamicResource general.colored_menu_bar_icon}" ContentTemplate="{StaticResource WrappingToggleLabel}"
+                        IsChecked="{Binding ColoredMenuBarIcon}" IsVisible="{Binding ShowColoredMenuBarIconOption}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding DockStatus}"
+                     IsVisible="{Binding DockStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <ToggleSwitch Content="{Binding ContextMenuText}" ContentTemplate="{StaticResource WrappingToggleLabel}"
+                        IsChecked="{Binding ContextMenu}" IsVisible="{Binding HasSystemIntegration}" IsEnabled="{Binding CanChangeSystemIntegration}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IntegrationMessage}"
+                     IsVisible="{Binding IntegrationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <!-- Windows 11: optional top-level entry (needs one administrator prompt), see ExplorerMenuRegistration. -->
+          <StackPanel Spacing="8" IsVisible="{Binding ShowModernMenu}">
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ModernMenuStatus}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="{DynamicResource general.modern_menu_add}" Command="{Binding AddModernMenuCommand}" IsVisible="{Binding CanAddModernMenu}" />
+              <Button Content="{DynamicResource general.modern_menu_remove}" Command="{Binding RemoveModernMenuCommand}" IsVisible="{Binding CanRemoveModernMenu}" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
     </Border>
 
     <!-- Where presets set to "Default" save (AppSettings.DefaultOutput). -->
     <Border Classes="card">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="h2" Text="{DynamicResource general.default_output}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.default_output_hint}" />
-        <ComboBox ItemsSource="{Binding OutputLocations}" SelectedItem="{Binding DefaultLocation}" MinWidth="240" AutomationProperties.Name="{DynamicResource general.default_output}" />
-        <StackPanel IsVisible="{Binding ShowDefaultSubfolder}">
-          <TextBlock Classes="label" Text="{DynamicResource presets.subfolder}" />
-          <TextBox Text="{Binding DefaultSubfolder}" PlaceholderText="converted" MaxWidth="420" HorizontalAlignment="Left" MinWidth="240"
-                   AutomationProperties.Name="{DynamicResource presets.subfolder}" />
+      <Grid x:Name="SaveSplitGrid" Classes="split" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="28">
+        <StackPanel Classes="col-left" Spacing="10">
+          <TextBlock Classes="h2" Text="{DynamicResource general.default_output}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.default_output_hint}" />
+          <ComboBox ItemsSource="{Binding OutputLocations}" SelectedItem="{Binding DefaultLocation}" MinWidth="240" AutomationProperties.Name="{DynamicResource general.default_output}" />
+          <StackPanel IsVisible="{Binding ShowDefaultSubfolder}">
+            <TextBlock Classes="label" Text="{DynamicResource presets.subfolder}" />
+            <TextBox Text="{Binding DefaultSubfolder}" PlaceholderText="converted" MaxWidth="420" HorizontalAlignment="Left" MinWidth="240"
+                     AutomationProperties.Name="{DynamicResource presets.subfolder}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowDefaultFolder}">
+            <TextBlock Classes="label" Text="{DynamicResource presets.custom_folder}" />
+            <DockPanel MaxWidth="560" HorizontalAlignment="Stretch">
+              <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{DynamicResource presets.browse}" Click="OnBrowseDefaultFolder" />
+              <TextBox Text="{Binding DefaultFolder}" AutomationProperties.Name="{DynamicResource presets.custom_folder}" />
+            </DockPanel>
+          </StackPanel>
         </StackPanel>
-        <StackPanel IsVisible="{Binding ShowDefaultFolder}">
-          <TextBlock Classes="label" Text="{DynamicResource presets.custom_folder}" />
-          <DockPanel MaxWidth="560" HorizontalAlignment="Stretch">
-            <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{DynamicResource presets.browse}" Click="OnBrowseDefaultFolder" />
-            <TextBox Text="{Binding DefaultFolder}" AutomationProperties.Name="{DynamicResource presets.custom_folder}" />
-          </DockPanel>
+        <StackPanel Classes="col-right" Spacing="10">
+          <ToggleSwitch Content="{DynamicResource general.keep_dates}" ContentTemplate="{StaticResource WrappingToggleLabel}" IsChecked="{Binding KeepFileDates}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.keep_dates_hint}" Margin="0,-6,0,0" />
+          <ToggleSwitch Content="{DynamicResource general.collect_dropped}" ContentTemplate="{StaticResource WrappingToggleLabel}" IsChecked="{Binding CollectDroppedFiles}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.collect_dropped_hint}" Margin="0,-6,0,0" />
+          <ToggleSwitch Content="{DynamicResource general.zip_geo}" ContentTemplate="{StaticResource WrappingToggleLabel}" IsChecked="{Binding ZipGeoResults}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.zip_geo_hint}" Margin="0,-6,0,0" />
         </StackPanel>
-        <ToggleSwitch Content="{DynamicResource general.keep_dates}" IsChecked="{Binding KeepFileDates}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.keep_dates_hint}" Margin="0,-6,0,0" />
-        <ToggleSwitch Content="{DynamicResource general.collect_dropped}" IsChecked="{Binding CollectDroppedFiles}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.collect_dropped_hint}" Margin="0,-6,0,0" />
-        <ToggleSwitch Content="{DynamicResource general.zip_geo}" IsChecked="{Binding ZipGeoResults}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.zip_geo_hint}" Margin="0,-6,0,0" />
-      </StackPanel>
+      </Grid>
     </Border>
 
     <!-- Pictures, links and downloads dragged out of a web browser (AppSettings.BrowserDrops). -->
