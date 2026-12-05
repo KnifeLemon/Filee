@@ -2562,8 +2562,26 @@ public class PdfMergeStructureTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData("two-long-dests")]
     [InlineData("shared-action")]
     [InlineData("wide-page-resource")]
+    [InlineData("attachment-shared-kids")]
+    [InlineData("attachment-shared-names")]
+    [InlineData("attachment-cycle")]
+    [InlineData("attachment-wide-kids")]
+    [InlineData("attachment-collisions")]
+    [InlineData("attachment-suffix-rejections")]
+    [InlineData("attachment-suffix-progress")]
+    [InlineData("attachment-long-key-rejections")]
+    [InlineData("attachment-overlap-retries")]
+    [InlineData("attachment-shared-filter")]
+    [InlineData("attachment-shared-rf")]
+    [InlineData("attachment-aliases")]
+    [InlineData("attachment-rejected-aliases")]
     public void Structure_beyond_the_limits_is_cut_in_bounded_time_and_memory(string kind)
     {
+        if (kind.StartsWith("attachment-", StringComparison.Ordinal))
+        {
+            new PdfMergeAttachmentTests(fx).CheckStress(kind);
+            return;
+        }
         var source = Source(document =>
         {
             switch (kind)
@@ -2910,8 +2928,19 @@ public class PdfMergeStructureTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData("resources")]
     [InlineData("strings")]
     [InlineData("appearance-length")]
+    [InlineData("attachment-files")]
+    [InlineData("attachment-objects")]
+    [InlineData("attachment-depth")]
+    [InlineData("attachment-items")]
+    [InlineData("attachment-strings")]
+    [InlineData("attachment-bytes")]
     public void Each_limit_cuts_exactly_at_its_value(string kind)
     {
+        if (kind.StartsWith("attachment-", StringComparison.Ordinal))
+        {
+            new PdfMergeAttachmentTests(fx).CheckLimit(kind);
+            return;
+        }
         if (kind == "appearance-length")
         {
             var seed = Source(document =>

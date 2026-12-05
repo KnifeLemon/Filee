@@ -125,7 +125,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void T1_Merge_preserves_labels_and_restarts_unlabelled_sources(bool reverse)
+    public void Merge_preserves_labels_and_restarts_unlabelled_sources(bool reverse)
     {
         var labelled = Source(4, d => Tree(d, new PdfInteger(0), Section(d, "/r"), new PdfInteger(2), Section(d)));
         var plain = Source();
@@ -138,7 +138,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void T2_Styles_prefixes_and_unnumbered_sections_have_minimal_structure()
+    public void Styles_prefixes_and_unnumbered_sections_have_minimal_structure()
     {
         var input = Source(13, d => Tree(d,
             new PdfInteger(0), Section(d, "/R"),
@@ -166,7 +166,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [Theory]
     [InlineData(4, 1)]
     [InlineData(3, 2)]
-    public void T3_Only_consecutive_numbers_join_across_sources(int start, int sections)
+    public void Only_consecutive_numbers_join_across_sources(int start, int sections)
     {
         var first = Source(3, d => Tree(d, new PdfInteger(0), Section(d)));
         var second = Source(2, d => Tree(d, new PdfInteger(0), Section(d, start: start)));
@@ -180,7 +180,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData("reorder")]
     [InlineData("repeat")]
     [InlineData("mixed")]
-    public void T4_Rebuild_preserves_each_page_occurrence(string kind)
+    public void Rebuild_preserves_each_page_occurrence(string kind)
     {
         var input = Source(4, d => Tree(d, new PdfInteger(0), Section(d, "/r"), new PdfInteger(2), Section(d, prefix: "A-")));
         var other = Source(2, d => Tree(d, new PdfInteger(0), Section(d, "/A", start: 26)));
@@ -202,7 +202,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData("/P", true)]
     [InlineData("/St", false)]
     [InlineData("/St", true)]
-    public void T5_Null_entries_are_absent(string key, bool indirect)
+    public void Null_entries_are_absent(string key, bool indirect)
     {
         var input = Source(2, d =>
         {
@@ -231,7 +231,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData("not-dictionary")]
     [InlineData("empty")]
     [InlineData("invalid-out-of-range")]
-    public void T6_Invalid_pairs_do_not_make_a_labelled_source(string kind)
+    public void Invalid_pairs_do_not_make_a_labelled_source(string kind)
     {
         var input = Source(2, d =>
         {
@@ -266,7 +266,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void T6_Kids_unsorted_duplicate_keys_cycles_and_limits_use_traversal_order()
+    public void Kids_unsorted_duplicate_keys_cycles_and_limits_use_traversal_order()
     {
         var input = Source(5, d =>
         {
@@ -289,7 +289,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void T6_Out_of_range_valid_keys_enable_labels_without_applying_a_section()
+    public void Out_of_range_valid_keys_enable_labels_without_applying_a_section()
     {
         var input = Source(2, d => Tree(d, new PdfInteger(2), Section(d, "/r"),
             new PdfLongInteger(long.MaxValue), Section(d, "/A")));
@@ -299,7 +299,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void T6_Indirect_keys_and_entries_are_resolved()
+    public void Indirect_keys_and_entries_are_resolved()
     {
         var input = Source(2, d =>
         {
@@ -329,7 +329,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData(true, true, 2147483648L)]
     [InlineData(true, false, 9223372036854775807L)]
     [InlineData(false, true, 9223372036854775807L)]
-    public void T6_Number_overflow_falls_back_only_for_numbered_sections(bool unnumbered, bool indirect, long start)
+    public void Number_overflow_falls_back_only_for_numbered_sections(bool unnumbered, bool indirect, long start)
     {
         var input = Source(2, d =>
         {
@@ -349,7 +349,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void T7_Node_and_depth_limits_keep_already_accepted_ranges(bool depth)
+    public void Node_and_depth_limits_keep_already_accepted_ranges(bool depth)
     {
         var input = Source(4, d =>
         {
@@ -373,7 +373,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData(null)]
     [InlineData("")]
     [InlineData("unicode-empty")]
-    public void T7_Empty_prefixes_cost_nothing(string? prefix)
+    public void Empty_prefixes_cost_nothing(string? prefix)
     {
         var first = Source(1, d => Tree(d, new PdfInteger(0), Section(d, prefix: prefix is null ? null : "",
             encoding: prefix == "unicode-empty" ? PdfStringEncoding.Unicode : PdfStringEncoding.RawEncoding)));
@@ -386,7 +386,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData(false, 1)]
     [InlineData(true, 4)]
     [InlineData(true, 3)]
-    public void T7_Grouping_uses_display_text_and_the_first_prefix_cost(bool unicodeFirst, int budget)
+    public void Grouping_uses_display_text_and_the_first_prefix_cost(bool unicodeFirst, int budget)
     {
         var raw = Source(1, d => Tree(d, new PdfInteger(0), Section(d, prefix: "\u00A0", start: unicodeFirst ? 2 : 1)));
         var unicode = Source(1, d => Tree(d, new PdfInteger(0), Section(d, prefix: "\u20AC", start: unicodeFirst ? 1 : 2, encoding: PdfStringEncoding.Unicode)));
@@ -398,7 +398,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void T7_Different_display_text_does_not_group()
+    public void Different_display_text_does_not_group()
     {
         var raw = Source(1, d => Tree(d, new PdfInteger(0), Section(d, prefix: "\u00A0")));
         var unicode = Source(1, d => Tree(d, new PdfInteger(0), Section(d, prefix: "\u00A0", start: 2, encoding: PdfStringEncoding.Unicode)));
@@ -412,7 +412,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData("\u0080\u0081\u0082\u0083\u0084\u0085\u0086\u0087\u0088\u0089\u008A\u008B\u008C\u008D\u008E\u008F\u0090\u0091\u0092\u0093\u0094\u0095\u0096\u0097\u0098\u0099\u009A\u009B\u009C\u009D\u009E",
         "\u2022\u2020\u2021\u2026\u2014\u2013\u0192\u2044\u2039\u203A\u2212\u2030\u201E\u201C\u201D\u2018\u2019\u201A\u2122\uFB01\uFB02\u0141\u0152\u0160\u0178\u017D\u0131\u0142\u0153\u0161\u017E")]
     [InlineData("\u00A0", "\u20AC")]
-    public void T7_PdfDocEncoding_differences_group_with_their_unicode_display_text(string rawText, string displayText)
+    public void PdfDocEncoding_differences_group_with_their_unicode_display_text(string rawText, string displayText)
     {
         var raw = Source(1, d => Tree(d, new PdfInteger(0), Section(d, prefix: rawText)));
         var unicode = Source(1, d => Tree(d, new PdfInteger(0), Section(d, prefix: displayText, start: 2, encoding: PdfStringEncoding.Unicode)));
@@ -425,7 +425,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData(false, 1)]
     [InlineData(true, 12)]
     [InlineData(true, 11)]
-    public void T7_Language_markers_do_not_change_display_text(bool unicodeFirst, int budget)
+    public void Language_markers_do_not_change_display_text(bool unicodeFirst, int budget)
     {
         const string Marked = "\u001Ben\u001BA";
         var raw = Source(1, d => Tree(d, new PdfInteger(0), Section(d, prefix: "A", start: unicodeFirst ? 2 : 1)));
@@ -438,7 +438,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void T7_Removed_prefixes_regroup_and_do_not_spend_the_remaining_budget()
+    public void Removed_prefixes_regroup_and_do_not_spend_the_remaining_budget()
     {
         var input = Source(4, d => Tree(d,
             new PdfInteger(0), Section(d),
@@ -451,7 +451,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void T7_Prefix_budget_is_independent_of_bookmark_strings()
+    public void Prefix_budget_is_independent_of_bookmark_strings()
     {
         var input = Source(2, d => Tree(d, new PdfInteger(0), Section(d, prefix: "AB")));
         using var result = PdfReader.Open(Merge([input], new() { StringBytes = 6 }, bookmarks: true), PdfDocumentOpenMode.Import);
@@ -460,7 +460,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void T7_Repeated_prefixes_in_separate_ranges_each_spend_budget()
+    public void Repeated_prefixes_in_separate_ranges_each_spend_budget()
     {
         var input = Source(3, d => Tree(d, new PdfInteger(0), Section(d, prefix: "A")));
         var path = Path.Combine(fx.NewFolder(), "edited.pdf");
@@ -472,7 +472,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void T7_Unnumbered_sections_regroup_after_prefixes_are_removed()
+    public void Unnumbered_sections_regroup_after_prefixes_are_removed()
     {
         var input = Source(3, d => Tree(d,
             new PdfInteger(0), Section(d, null, ""),
@@ -485,7 +485,7 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void T9_Unlabelled_merge_and_rebuild_do_not_write_page_labels()
+    public void Unlabelled_merge_and_rebuild_do_not_write_page_labels()
     {
         var first = Source();
         var second = Source();
