@@ -1,0 +1,22 @@
+# Weekly update pull requests, one per ecosystem: every update of the week grouped together, so they arrive as one
+# review instead of one each. NuGet versions live in Directory.Packages.props; actions in .github/workflows.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    labels: [build]
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ['*']
+    labels: [build]
+    open-pull-requests-limit: 5
