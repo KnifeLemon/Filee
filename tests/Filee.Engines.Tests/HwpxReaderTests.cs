@@ -651,7 +651,7 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     /// one missing), a group, equation, compose, ruby text, notes, a chart with an OLE fallback, and in the second
     /// section other namespace prefixes.
     /// </summary>
-    private static string HangulStylePackage(string folder)
+    internal static string HangulStylePackage(string folder, bool twoCaptions = false)
     {
         const string Namespaces =
             "xmlns:ha=\"http://www.hancom.co.kr/hwpml/2011/app\" xmlns:hp=\"http://www.hancom.co.kr/hwpml/2011/paragraph\" " +
@@ -824,7 +824,9 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
                      "<hp:default><hp:ole id=\"51\" objectType=\"EMBEDDED\" binaryItemIDRef=\"ole1\"/></hp:default></hp:switch>" + T("차트 뒤"))) +
             P("0", R(T("다음 단")), columnBreak: true) +
             P("0", R(T("그림 앞 ")) + R(Picture("image1", 5000, 2500, Pos(false, 0, 0),
-                "<hp:caption side=\"BOTTOM\">" + SubList(P("0", R(T("그림 설명"))) + P("0", R(T("설명 둘째 줄")))) + "</hp:caption>")) + R(T("그림 뒤"))) +
+                "<hp:caption side=\"BOTTOM\">" + SubList(P("0", R(T("그림 설명"))) + P("0", R(T("설명 둘째 줄")))) + "</hp:caption>")) +
+                R(twoCaptions ? Picture("image1", 3000, 2000, Pos(true, 0, 0),
+                    "<hp:caption side=\"BOTTOM\">" + SubList(P("0", R(T("둘째 그림 설명")))) + "</hp:caption>") : "") + R(T("그림 뒤"))) +
             P("0", R(T("다음 문단"))) +
             "</hs:sec>";
 
