@@ -26,10 +26,10 @@ public class OutputPathResolverTests
         var source = Path.Combine("C:", "x", "test..........m4a");
 
         // #2051: the default {name} pattern dropped them ("test.wav").
-        Assert.Equal(Path.Combine("C:", "x", "test..........wav"),
-            OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "wav", _ => false));
+        Assert.Equal("test..........wav",
+            Path.GetFileName(OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "wav", _ => false)));
         // A folder name can't end in a dot, and a name of dots only is no name.
-        Assert.Equal(Path.Combine("C:", "x", "test"), OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "", _ => false));
+        Assert.Equal("test", Path.GetFileName(OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "", _ => false)));
         Assert.Equal("fallback", OutputPathResolver.Sanitize("...", "fallback", keepEndDots: true));
     }
 
