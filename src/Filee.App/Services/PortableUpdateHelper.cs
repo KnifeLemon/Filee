@@ -1,5 +1,5 @@
-// Transactional file replacement helper for Windows portable in-app updates.
-// Runs as a lightweight subprocess (staging/Filee.exe --update-swap ...) without UI, Avalonia,
+// Transactional file replacement helper for portable in-app updates.
+// Runs as a lightweight subprocess (--update-swap) without UI, Avalonia,
 // or PowerShell script execution dependencies.
 
 using System.Diagnostics;
@@ -34,12 +34,27 @@ internal static class PortableUpdateHelper
             return 1;
         }
 
-        var targetExe = Path.Combine(targetDir, "Filee.exe");
+        var linux = OperatingSystem.IsLinux() && Path.GetFileName(effectiveProcessPath) == "Filee";
+        var targetExe = Path.Combine(targetDir, linux ? "Filee" : "Filee.exe");
         var portableMarker = Path.Combine(targetDir, "filee.portable");
         if (!File.Exists(targetExe) || !File.Exists(portableMarker))
         {
-            AppendLog(logFile, $"Update aborted: target directory '{targetDir}' is missing Filee.exe or filee.portable");
+            AppendLog(logFile, $"Update aborted: target directory '{targetDir}' is missing {Path.GetFileName(targetExe)} or filee.portable");
             return 1;
+        }
+
+        if (linux)
+        {
+            try
+            {
+                UnixPortableUpdatePaths.Resolve(targetExe, macOS: false);
+                UnixPortableUpdatePaths.RejectLinks(stagingDir);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                AppendLog(logFile, $"Update aborted: {ex.Message}");
+                return 1;
+            }
         }
 
         // 1. Wait for Filee (targetPid) to exit within 60 seconds
@@ -60,22 +75,24 @@ internal static class PortableUpdateHelper
         var movedDirs = new List<(string OriginalPath, string BackupPath)>();
         var copiedFiles = new List<string>();
         var copiedDirs = new List<string>();
+        var ownsBackup = false;
 
         try
         {
             // 2. Move aside only top-level files and folders that the new payload also has,
             //    leaving user files (e.g. when unpacked in Downloads/Desktop) and 'data' untouched.
-            if (Directory.Exists(backupDir))
-            {
-                Directory.Delete(backupDir, recursive: true);
-            }
+            if (Path.Exists(backupDir) || new DirectoryInfo(backupDir).LinkTarget is not null)
+                throw new IOException($"The update backup already exists: '{backupDir}'.");
             Directory.CreateDirectory(backupDir);
+            ownsBackup = true;
 
             var stagingInfo = new DirectoryInfo(stagingDir);
             foreach (var payloadFile in stagingInfo.EnumerateFiles())
             {
+                if (linux && IsProtected(payloadFile.Name))
+                    continue;
                 var targetFile = Path.Combine(targetDir, payloadFile.Name);
-                if (File.Exists(targetFile))
+                if (File.Exists(targetFile) || linux && new FileInfo(targetFile).LinkTarget is not null)
                 {
                     var backupPath = Path.Combine(backupDir, payloadFile.Name);
                     File.Move(targetFile, backupPath, overwrite: true);
@@ -84,6 +101,8 @@ internal static class PortableUpdateHelper
             }
             foreach (var payloadDir in stagingInfo.EnumerateDirectories())
             {
+                if (linux && IsProtected(payloadDir.Name))
+                    continue;
                 if (payloadDir.Name.Equals("data", StringComparison.OrdinalIgnoreCase)
                     || payloadDir.Name.Equals(Path.GetFileName(backupDir), StringComparison.OrdinalIgnoreCase)
                     || payloadDir.Name.StartsWith(".update-", StringComparison.OrdinalIgnoreCase))
@@ -101,7 +120,7 @@ internal static class PortableUpdateHelper
             }
 
             // 3. Copy new files from stagingDir to targetDir
-            CopyDirectory(stagingDir, targetDir, copiedFiles, copiedDirs);
+            CopyDirectory(stagingDir, targetDir, copiedFiles, copiedDirs, linux, linux);
 
             // 4. Restart updated Filee; keep backupDir until the new version starts and cleans it up.
             var launchPsi = new ProcessStartInfo(targetExe)
@@ -111,11 +130,13 @@ internal static class PortableUpdateHelper
             };
             if (processStarter is not null)
             {
-                processStarter(launchPsi);
+                if (!processStarter(launchPsi))
+                    throw new IOException("Could not start the updated Filee.");
             }
             else
             {
-                StartProcess(launchPsi);
+                if (StartProcess(launchPsi) is null)
+                    throw new IOException("Could not start the updated Filee.");
             }
             return 0;
         }
@@ -130,7 +151,7 @@ internal static class PortableUpdateHelper
                 {
                     try
                     {
-                        if (File.Exists(copiedFile))
+                        if (File.Exists(copiedFile) || linux && new FileInfo(copiedFile).LinkTarget is not null)
                             File.Delete(copiedFile);
                     }
                     catch { }
@@ -151,7 +172,7 @@ internal static class PortableUpdateHelper
                 {
                     try
                     {
-                        if (File.Exists(backupPath))
+                        if (File.Exists(backupPath) || linux && new FileInfo(backupPath).LinkTarget is not null)
                             File.Move(backupPath, originalPath, overwrite: true);
                     }
                     catch (Exception restoreEx)
@@ -175,7 +196,7 @@ internal static class PortableUpdateHelper
                     }
                 }
 
-                if (allRestored && Directory.Exists(backupDir))
+                if (allRestored && ownsBackup && Directory.Exists(backupDir))
                 {
                     try { Directory.Delete(backupDir, recursive: true); } catch { }
                 }
@@ -210,11 +231,18 @@ internal static class PortableUpdateHelper
         }
     }
 
+    private static bool IsProtected(string name) =>
+        name is "data" or "filee.portable" or ".filee-package"
+        || name.StartsWith(".backup-", StringComparison.Ordinal)
+        || name.StartsWith(".update-", StringComparison.Ordinal);
+
     internal static void CopyDirectory(
         string sourceDir,
         string targetDir,
         ICollection<string>? copiedFiles = null,
-        ICollection<string>? copiedDirs = null)
+        ICollection<string>? copiedDirs = null,
+        bool preserveLinks = false,
+        bool portableRoot = false)
     {
         if (!Directory.Exists(targetDir))
         {
@@ -226,14 +254,27 @@ internal static class PortableUpdateHelper
 
         foreach (var file in sourceInfo.EnumerateFiles())
         {
+            if (portableRoot && IsProtected(file.Name))
+                continue;
             var destFile = Path.Combine(targetDir, file.Name);
+            if (preserveLinks && (Path.Exists(destFile) || new FileInfo(destFile).LinkTarget is not null))
+                throw new IOException($"The update destination already exists: '{destFile}'.");
             copiedFiles?.Add(destFile);
-            file.CopyTo(destFile, overwrite: true);
+            if (preserveLinks && file.LinkTarget is { } link)
+                File.CreateSymbolicLink(destFile, link);
+            else
+                file.CopyTo(destFile, overwrite: !preserveLinks);
         }
 
         foreach (var subDir in sourceInfo.EnumerateDirectories())
         {
-            CopyDirectory(subDir.FullName, Path.Combine(targetDir, subDir.Name), copiedFiles, copiedDirs);
+            if (!portableRoot || !IsProtected(subDir.Name))
+            {
+                var destination = Path.Combine(targetDir, subDir.Name);
+                if (preserveLinks && (Path.Exists(destination) || new DirectoryInfo(destination).LinkTarget is not null))
+                    throw new IOException($"The update destination already exists: '{destination}'.");
+                CopyDirectory(subDir.FullName, destination, copiedFiles, copiedDirs, preserveLinks);
+            }
         }
     }
 
