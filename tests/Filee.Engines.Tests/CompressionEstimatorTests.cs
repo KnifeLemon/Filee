@@ -97,6 +97,19 @@ public class CompressionEstimatorTests(EngineFixture fx) : IClassFixture<EngineF
     }
 
     [Fact]
+    public async Task A_jxl_target_is_estimated_smaller_at_a_lower_quality()
+    {
+        var source = Photo(1200, 800);
+        var preset = new Preset { TargetFormat = "jxl", AskCompression = true };
+        using var estimator = await CompressionEstimator.ReadAsync([source], preset, cancellationToken: Ct);
+
+        Assert.Equal(1, estimator.FileCount);
+        var low = Assert.NotNull(await estimator.EstimateAsync(With(preset, 40), Ct));
+        var high = Assert.NotNull(await estimator.EstimateAsync(With(preset, 90), Ct));
+        Assert.True(low < high, $"{low} vs {high}");
+    }
+
+    [Fact]
     public async Task Pictures_past_the_first_ones_count_at_their_ratio()
     {
         var preset = BuiltIn("compress-image");

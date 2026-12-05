@@ -107,6 +107,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Upscale saves JPEG XL** (#1956). **JPEG XL (.jxl)** is in the Upscale window's *Format* list, after AVIF, with
   transparency kept. *Same format as the source* now keeps `.jxl` pictures as JPEG XL instead of writing PNG.
 
+- **A quality slider for JPEG XL** (by @YusufMntm, #2045). JPEG XL presets, *Edit pictures*, *Compress image* and
+  *Ask every time* now offer the 1–100 **Quality** slider and the file size range, as JPG does; 100 is lossless. The
+  built-in JPEG XL preset keeps its quality of 85.
+
 - **Upscale tile size** (by @YusufMntm, #1896). Both the Upscale window and the preset editor now offer a **Tile
   size** choice under the scale slider (**Automatic**, or 512, 256, 128, 64, 32 px). Automatic leaves `upscayl-bin` to
   pick its own tile size as before; smaller tiles pass `-t` so large images use less GPU memory at the cost of speed,
@@ -169,7 +173,7 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 - **The Metadata window opens files with thousands of fields** (by @lightscape-jm, #1289). It used to refuse a file
   with more than 3,000 fields or 256 KB of text, such as a 200-page TIFF with a colour profile on every page. It now
-  lays out only the rows on screen and opens files with up to 100,000 fields and 16 million characters of text.
+  lays out only the rows on screen and opens files with up to 100,000 fields and 4 million characters of text.
   Search, Tab and screen readers work as before.
 
 - **Arke counts as a file manager** (#1790). With the default *File managers and desktop* scope, a Ctrl + drag out
@@ -222,6 +226,9 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Windows Installer packages** (by @YusufMntm, #1960). `.msi` files extract to a folder or convert to ZIP, 7Z,
   TAR and the other archive formats with their real names and folders: Filee reads the package's tables itself and
   unpacks its embedded or neighbouring cabinets with 7-Zip. Nothing is run.
+
+- **AI agent skill packages (`.skill`) open as ZIP** (by @YusufMntm, #2014). A `.skill` file is a ZIP of the skill's
+  folder with its `SKILL.md`, so it now extracts or converts to the other archive formats without being renamed first.
 
 - **Windows app packages extract (MSIX, AppX)** (by @Stamina9, #1521). `.msix`, `.appx`, `.msixbundle` and
   `.appxbundle` files extract or convert to ZIP, 7Z and the other archive formats; the packages inside a bundle stay
@@ -628,6 +635,16 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   line, where an FFmpeg older than 7.0 (Ubuntu 24.04 and 22.04 ship 6.1 and 4.4) reads them too, and on Windows such
   an FFmpeg is handed the file the way it reads one (#2054). Long Merge videos jobs on those FFmpeg versions now work
   as well.
+
+- **Cut a clip past the end of a video's sound** (by @lightscape-jm, #2029). A clip whose parts came after the video's
+  sound had ended failed ("at least one of its streams received no packets") when its volume or speed was changed,
+  it was muted or faded, music was added or it had several parts; with some sound, the clip's sound stopped early.
+  Such a clip is now made, silent where the video has no sound, to its end.
+
+- **Album art kept when a file has several pictures** (by @YusufMntm, #2046). Converting audio took the first picture
+  in the file, so a FLAC with a small icon before its 1200×1200 front cover came out with only the icon, and WebP, BMP,
+  GIF and TIFF covers were dropped. Filee now keeps the front cover (or the largest picture), and turns covers that
+  aren't JPEG or PNG into JPEG.
 
 ## 2.5.0
 

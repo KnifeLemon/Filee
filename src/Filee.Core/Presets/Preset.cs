@@ -847,7 +847,7 @@ public sealed class BackdropOptions
 /// <summary>Raster image encoding options.</summary>
 public sealed class ImageOptions
 {
-    /// <summary>Lossy quality 1-100 (JPG, WEBP, AVIF, HEIC).</summary>
+    /// <summary>Lossy quality 1-100 (JPG, WEBP, AVIF, HEIC, JPEG XL; 100 is lossless for JPEG XL).</summary>
     public int Quality { get; set; } = 90;
 
     /// <summary>

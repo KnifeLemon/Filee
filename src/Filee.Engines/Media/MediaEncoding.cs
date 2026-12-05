@@ -1005,8 +1005,7 @@ internal static partial class MediaEncoding
         args.AddRange(["-map", $"0:a:{audio.Ordinal}"]);
         if (ringtone is { } window)
             args.AddRange(["-t", ClipRange.Ffmpeg(window.Length)]);
-        if (info.CoverStreamIndex is { } cover && CoverTargets.Contains(target))
-            args.AddRange(["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
+        args.AddRange(CoverArguments(info, target));
         if (extras is { AttachmentFile: { } picture, AttachmentMime: { } mime })
             args.AddRange(["-attach", picture, "-metadata:s:t", "mimetype=" + mime, "-metadata:s:t", "filename=" + Path.GetFileName(picture)]);
         if (CanCopyIntoAudio(target, audio, options))
@@ -1024,6 +1023,20 @@ internal static partial class MediaEncoding
         args.AddRange(ContainerArguments(target));
         args.AddRange(["-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;
+    }
+
+    /// <summary>
+    /// Maps the chosen cover picture into a target that holds a picture stream (<see cref="CoverTargets"/>): JPEG and
+    /// PNG are copied as they are, while other codecs (WebP, BMP, GIF, TIFF) are re-encoded to JPEG so containers and
+    /// players accept them.
+    /// </summary>
+    internal static IEnumerable<string> CoverArguments(MediaInfo info, string target)
+    {
+        if (info.CoverStreamIndex is not { } cover || !CoverTargets.Contains(target))
+            return [];
+        if (info.CoverCodec is null or "mjpeg" or "png")
+            return ["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"];
+        return ["-map", $"0:{cover}", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", "-disposition:v:0", "attached_pic"];
     }
 
     /// <summary>
