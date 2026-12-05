@@ -99,9 +99,12 @@ internal sealed record AudioStreamInfo(int Channels, int SampleRate, string? Cod
 /// <param name="CopyAudio">The track "Same format as the audio" copies (#1490): the one marked default, else the first,
 /// decodable or not; null for none.</param>
 /// <param name="CoverCodec">FFmpeg's codec name for <paramref name="CoverStreamIndex"/> (<c>mjpeg</c>, <c>png</c>, <c>webp</c>, …), null when none or unknown.</param>
+/// <param name="Lyrics">The file's lyrics tag (#2077): its name as FFmpeg reads it (<c>LYRICS</c>, <c>UNSYNCEDLYRICS</c>,
+/// <c>lyrics-eng</c> from an MP3, …) and the text; null when there is none.</param>
 internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, AudioStreamInfo? Audio, int? CoverStreamIndex,
     IReadOnlyList<SubtitleStreamInfo>? SubtitleStreams = null, bool RawStream = false, bool HasAttachments = false,
-    IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null, string? CoverCodec = null)
+    IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null, string? CoverCodec = null,
+    (string Key, string Text)? Lyrics = null)
 {
     /// <summary>Decodable audio streams in file order (all when none can be decoded): <see cref="Audio"/> first;
     /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</summary>
@@ -232,8 +235,27 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
             seconds = longestStream;
         var raw = root.TryGetProperty("format", out var container) && Text(container, "format_name") is "h264" or "hevc";
         return new MediaInfo(seconds > 0 ? TimeSpan.FromSeconds(seconds) : null, video, audio, cover?.Index,
-            subtitles.Count > 0 ? subtitles : null, raw, attachments, audios.Count > 1 ? audios : null, copy, cover?.Codec);
+            subtitles.Count > 0 ? subtitles : null, raw, attachments, audios.Count > 1 ? audios : null, copy, cover?.Codec,
+            container.ValueKind == JsonValueKind.Object ? LyricsOf(container) : null);
     }
+
+    /// <summary>The first lyrics tag of the file (#2077), by any of the names taggers and FFmpeg give it.</summary>
+    private static (string Key, string Text)? LyricsOf(JsonElement format)
+    {
+        if (!format.TryGetProperty("tags", out var tags) || tags.ValueKind != JsonValueKind.Object)
+            return null;
+        foreach (var tag in tags.EnumerateObject())
+        {
+            if (tag.Value.ValueKind == JsonValueKind.String && tag.Value.GetString() is { Length: > 0 } text && IsLyricsTag(tag.Name))
+                return (tag.Name, text);
+        }
+        return null;
+    }
+
+    internal static bool IsLyricsTag(string name) =>
+        name.Equals("lyrics", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("unsyncedlyrics", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("lyrics-", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The colour tags of a video stream; null when it has none ("unknown" counts as none).</summary>
     private static VideoColor? ColorOf(JsonElement stream)

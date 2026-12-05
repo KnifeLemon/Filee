@@ -298,6 +298,19 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             throw;
         }
 
+        // MP3 lyrics as the USLT frame players read (#2077); the file is fine without, so a failure only leaves them as they are.
+        if (step.To == "mp3" && info.Lyrics is not null && !still)
+        {
+            try
+            {
+                Id3Lyrics.ToUslt(output);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Couldn't write the lyrics of {Output} as a USLT frame", output);
+            }
+        }
+
         // The user learns that the subtitles are gone (#789); Blu-ray and DVD subtitles can't go into MP4, MOV or WebM,
         // and MKV keeps them.
         if (withoutSubtitles)

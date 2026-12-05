@@ -662,6 +662,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   to WAV came out as `test.wav`; it is `test.....wav` now. Only a folder (an unpacked archive) still drops dots at the
   end of its name, which Windows doesn't allow.
 
+- **Lyrics kept when converting music** (#2077). FFmpeg wrote an MP3's lyrics as a custom text frame that players don't
+  show, so FLAC → MP3 looked like it dropped them. MP3s now get a real lyrics (USLT) frame, and lyrics saved as
+  `UNSYNCEDLYRICS` (foobar2000, MusicBee) or read from an MP3 carry over to M4A, FLAC, Ogg and Opus as well.
+
 ## 2.5.0
 
 <!-- update
