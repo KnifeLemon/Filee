@@ -4,6 +4,7 @@
 // Works on a clone; Apply() copies the edits back into the original preset (Cancel = just drop the VM).
 
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Filee.App.Services;
@@ -270,6 +271,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _fitsTiffMode = FitsTiffModes.FirstOrDefault(m => m.Value == _edit.Image.FitsTiff) ?? FitsTiffModes[0];
         _fitsDebayer = _edit.Image.FitsDebayer;
         _raw = _edit.Image.RawSettings;
+        _rawOpened = JsonSerializer.Serialize(_raw);
         _rawPicture = RawPictures.First(p => p.Value == _raw.Picture);
         _rawAdjustEach = _edit.Image.AdjustEachRaw;
         _rasterColours = RasterColourModes.FirstOrDefault(m => m.Value == _edit.Image.RasterColours) ?? RasterColourModes[0];
@@ -779,6 +781,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// The Camera RAW settings (#1551, ImageOptions.Raw): the picture here, the rest set in "Develop RAW".
     /// </summary>
     private RawDevelopOptions _raw;
+
+    /// <summary>
+    /// The settings as the editor opened or last saved them: a card left unchanged since doesn't write them back, so
+    /// what "Save to preset" in Develop RAW saved meanwhile stays.
+    /// </summary>
+    private string _rawOpened;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RawSummary), nameof(IsRawCameraJpeg))]
     private Choice<RawPicture> _rawPicture;
@@ -1609,7 +1617,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.FitsTiff = FitsTiffMode.Value;
         image.FitsDebayer = FitsDebayer;
         // Kept while hidden (another target): they come back with a picture target, and only a picture develops them.
-        image.Raw = _raw.IsNeutral ? null : _raw.Clone();
+        // Written only when the card changed them, so settings saved from Develop RAW meanwhile aren't put back.
+        if (JsonSerializer.Serialize(_raw) is var raw && raw != _rawOpened)
+            (image.Raw, _rawOpened) = (_raw.IsNeutral ? null : _raw.Clone(), raw);
         image.AdjustEachRaw = RawAdjustEach;
         image.RasterColours = ShowRasterColours ? RasterColours.Value : Core.Presets.RasterColours.Off;
         image.RasterBands = IsRasterBands ? _edit.Image.RasterBands : Core.Presets.RasterBands.Off;

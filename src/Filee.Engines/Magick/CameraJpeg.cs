@@ -59,7 +59,9 @@ internal static class CameraJpeg
                 .MaxBy(image => (long)image.Width * image.Height);
             if (largest is null || Math.Max(largest.Width, largest.Height) < MinimumSize * Math.Max(width, height))
                 return null;
-            var picture = largest.Clone();
+            // Taken out of the collection rather than copied, so the picture is held once.
+            embedded.Remove(largest);
+            var picture = largest;
             try
             {
                 picture.Orientation = orientation;

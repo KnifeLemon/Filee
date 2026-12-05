@@ -31,7 +31,7 @@ public sealed class RawDevelopTests
     private static int[] Develop(RawDevelopOptions options)
     {
         using var image = Ramp();
-        RawDevelop.Apply(image, options);
+        RawDevelop.Apply(image, options, cancellationToken: TestContext.Current.CancellationToken);
         var rgb = Rgb(image);
         return [.. Enumerable.Range(0, 256).Select(x => (int)rgb[x * 3 + 1])];
     }
@@ -39,7 +39,7 @@ public sealed class RawDevelopTests
     private static (int R, int G, int B) DevelopColour(RawDevelopOptions options, byte r, byte g, byte b)
     {
         using var image = Solid(r, g, b);
-        RawDevelop.Apply(image, options);
+        RawDevelop.Apply(image, options, cancellationToken: TestContext.Current.CancellationToken);
         var rgb = Rgb(image);
         return (rgb[0], rgb[1], rgb[2]);
     }
@@ -49,7 +49,7 @@ public sealed class RawDevelopTests
     {
         using var image = Ramp();
         var before = Rgb(image);
-        RawDevelop.Apply(image, new RawDevelopOptions());
+        RawDevelop.Apply(image, new RawDevelopOptions(), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(before, Rgb(image));
     }
 
@@ -186,7 +186,7 @@ public sealed class RawDevelopTests
     public void Sharpening_overshoots_an_edge_and_leaves_flat_areas()
     {
         using var image = Edge();
-        RawDevelop.Apply(image, new RawDevelopOptions { Sharpening = 100 });
+        RawDevelop.Apply(image, new RawDevelopOptions { Sharpening = 100 }, cancellationToken: TestContext.Current.CancellationToken);
         var row = Rgb(image).Where((_, i) => i % 3 == 0).Skip(64 * 8).Take(64).Select(v => (int)v).ToArray();
         Assert.True(row[31] < 80 && row[32] > 170, $"{row[31]} {row[32]}"); // dark side darker, light side lighter
         Assert.InRange(row[4], 79, 81);
@@ -200,8 +200,8 @@ public sealed class RawDevelopTests
         // preview would look sharper than the saved file.
         using var full = Edge();
         using var preview = Edge();
-        RawDevelop.Apply(full, new RawDevelopOptions { Sharpening = 100 }, detailScale: 1);
-        RawDevelop.Apply(preview, new RawDevelopOptions { Sharpening = 100 }, detailScale: 0.25);
+        RawDevelop.Apply(full, new RawDevelopOptions { Sharpening = 100 }, detailScale: 1, cancellationToken: TestContext.Current.CancellationToken);
+        RawDevelop.Apply(preview, new RawDevelopOptions { Sharpening = 100 }, detailScale: 0.25, cancellationToken: TestContext.Current.CancellationToken);
         static int Reach(IMagickImage<byte> image)
         {
             var row = Rgb(image).Where((_, i) => i % 3 == 0).Skip(64 * 8).Take(64).ToArray();
@@ -226,11 +226,30 @@ public sealed class RawDevelopTests
         }
         var before = Deviation(Rgb(image));
 
-        RawDevelop.Apply(image, new RawDevelopOptions { NoiseReduction = 100 });
+        RawDevelop.Apply(image, new RawDevelopOptions { NoiseReduction = 100 }, cancellationToken: TestContext.Current.CancellationToken);
 
         var after = Deviation(Rgb(image));
         Assert.True(after < before * 0.6, $"{before:F1} → {after:F1}");
         Assert.InRange(Rgb(image).Average(v => (double)v), 124, 132); // the same brightness
+    }
+
+    /// <summary>
+    /// A cancelled conversion doesn't wait for noise reduction or sharpening, which take longest on a 50–100 MP picture
+    /// (KnifeLemon's review of #2069): each is asked about the cancel before it starts.
+    /// </summary>
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(0, 100)]
+    public void A_cancelled_conversion_doesn_t_reduce_noise_or_sharpen(int noiseReduction, int sharpening)
+    {
+        using var image = Ramp();
+        var before = Rgb(image);
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            RawDevelop.Apply(image, new RawDevelopOptions { NoiseReduction = noiseReduction, Sharpening = sharpening }, 1, cancel.Token));
+        Assert.Equal(before, Rgb(image));
     }
 
     /// <summary>
@@ -258,11 +277,11 @@ public sealed class RawDevelopTests
         var options = new RawDevelopOptions { NoiseReduction = 60 };
 
         using var converted = image.Clone();
-        RawDevelop.Apply(converted, options);
+        RawDevelop.Apply(converted, options, cancellationToken: TestContext.Current.CancellationToken);
         converted.Resize(300, 200);
         using var preview = image.Clone();
         preview.Resize(300, 200);
-        RawDevelop.Apply(preview, options, detailScale: 0.25);
+        RawDevelop.Apply(preview, options, detailScale: 0.25, cancellationToken: TestContext.Current.CancellationToken);
 
         // 0.79 on this white noise, 0.45 with the full threshold; real cameras' noise came within 7%.
         Assert.InRange(Detail(preview) / Detail(converted), 0.7, 1.3);
@@ -272,7 +291,7 @@ public sealed class RawDevelopTests
     public void A_transparent_picture_keeps_its_alpha()
     {
         using var image = new MagickImage(new MagickColor(100, 100, 100, 77), 4, 4);
-        RawDevelop.Apply(image, new RawDevelopOptions { Exposure = 1, Saturation = 20 });
+        RawDevelop.Apply(image, new RawDevelopOptions { Exposure = 1, Saturation = 20 }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(image.HasAlpha);
         Assert.Equal(77, image.GetPixels().GetPixel(1, 1).GetChannel(3));
     }
@@ -289,7 +308,7 @@ public sealed class RawDevelopTests
             using var image = new MagickImage(new MagickColor("#808080"), 8, 8);
             image.ColorType = ColorType.Grayscale;
             Assert.Equal(1u, image.ChannelCount);
-            RawDevelop.Apply(image, options);
+            RawDevelop.Apply(image, options, cancellationToken: TestContext.Current.CancellationToken);
             return image.GetPixels().ToByteArray("R")!.Average(v => (double)v);
         }
 

@@ -56,7 +56,7 @@ public sealed class RawPreviewTests(EngineFixture fx) : IClassFixture<EngineFixt
     {
         var dng = Dng(120, 80);
         var options = new RawDevelopOptions { Exposure = exposure, Contrast = contrast, Saturation = saturation };
-        using var full = ImageReader.Read(dng, "raw", new Preset { TargetFormat = "jpg", Image = new ImageOptions { Raw = options } });
+        using var full = ImageReader.Read(dng, "raw", new Preset { TargetFormat = "jpg", Image = new ImageOptions { Raw = options } }, TestContext.Current.CancellationToken);
         using var decoded = RawPreview.Decode(dng, options, 1000);
         using var developed = RawPreview.Develop(decoded, options);
         Assert.Equal(Mean(full[0]), Mean(developed), 1);

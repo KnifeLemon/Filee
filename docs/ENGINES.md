@@ -539,7 +539,8 @@ so a separate ARM64 one would break their updates.
   (`RawDevelop`): exposure and the temperature and tint fine-tuning in linear light, the tone sliders (highlights,
   shadows, whites, blacks) and contrast as curves that never turn back, saturation around the Rec. 709 luma, then
   wavelet noise reduction and an unsharp mask. Their curves and strengths are Filee's own, not a match for another
-  program. Settings that change nothing decode as before, and the settings apply only when the target is a picture (not
+  program. They work on the 8-bit picture LibRaw gives after its automatic brightness (the Q8 build), so a negative
+  exposure darkens highlights that were already clipped but can't bring back their detail. Settings that change nothing decode as before, and the settings apply only when the target is a picture (not
   a PDF, a video or a vector), from the donut, watch folders and the command line alike. With "Adjust each picture
   before converting" the RAWs dropped on the donut open **Develop RAW** first (`RawDevelopWindow`), after the save
   dialog when the preset asks where to save; other files convert with the saved settings. It isn't offered for files

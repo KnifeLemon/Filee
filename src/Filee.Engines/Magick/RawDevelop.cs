@@ -51,9 +51,11 @@ internal static class RawDevelop
     /// Develops <paramref name="image"/> (8 bits a channel, sRGB) with <paramref name="options"/>. Neutral settings
     /// change no pixel. <paramref name="detailScale"/> is the picture's size against the full picture (below 1 on a
     /// preview), so sharpening reaches as far in proportion and noise reduction looks as it will. Alpha, if any, is
-    /// kept.
+    /// kept. <paramref name="cancellationToken"/> is asked before noise reduction and before sharpening, the longest
+    /// steps on a large picture.
     /// </summary>
-    public static void Apply(IMagickImage<byte> image, RawDevelopOptions options, double detailScale = 1)
+    public static void Apply(IMagickImage<byte> image, RawDevelopOptions options, double detailScale = 1,
+        CancellationToken cancellationToken = default)
     {
         var o = options.Clamped();
         if (image.ChannelCount - (image.HasAlpha ? 1 : 0) == 1)
@@ -95,12 +97,14 @@ internal static class RawDevelop
 
         if (o.NoiseReduction > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var threshold = DenoisePercent * o.NoiseReduction / 100.0 * Math.Pow(Math.Clamp(detailScale, 0.01, 1), DenoiseScalePower);
             image.WaveletDenoise(new Percentage(threshold));
         }
 
         if (o.Sharpening > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var sigma = Math.Max(0.3, SharpenSigma * Math.Clamp(detailScale, 0, 1));
             image.UnsharpMask(0, sigma, SharpenAmount * o.Sharpening / 100.0, 0, Channels.RGB);
         }

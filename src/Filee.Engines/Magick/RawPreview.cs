@@ -41,7 +41,9 @@ internal static class RawPreview
         var decode = new RawDevelopOptions { Picture = options.Picture, WhiteBalance = options.WhiteBalance, Demosaic = options.Demosaic };
         using var images = ImageReader.ReadRaw(path, decode);
         var isCamera = options.Picture == RawPicture.CameraJpeg && images[0].Format is MagickFormat.Jpeg or MagickFormat.Jpg;
-        var picture = (MagickImage)images[0].Clone();
+        // Taken out of the collection rather than copied, so a full-size picture is held once.
+        var picture = (MagickImage)images[0];
+        images.RemoveAt(0);
         try
         {
             picture.AutoOrient();

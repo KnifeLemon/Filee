@@ -562,7 +562,8 @@ public sealed partial class RawDevelopViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Reads file <paramref name="index"/> for <paramref name="options"/>: as without the settings (before) when that
-    /// isn't read yet, and with what LibRaw is told when that is something else, both at once.
+    /// isn't read yet, then with what LibRaw is told when that is something else. One after the other, not at once:
+    /// each is a full-size decode, so a large RAW never has two in memory together.
     /// </summary>
     private async Task ReadAsync(int index, RawDevelopOptions options)
     {
@@ -572,35 +573,36 @@ public sealed partial class RawDevelopViewModel : ObservableObject, IDisposable
             DisposeRead();
             (_readIndex, _noCameraJpeg) = (index, false);
         }
-        var neutral = _neutral is null ? Task.Run(() => ReadBefore(path)) : null;
-        var other = KeyOf(options) != NeutralKey ? Task.Run(() => _decode(path, options)) : null;
+        (RawPreviewPicture Picture, Bitmap Bitmap)? neutral = null;
+        RawPreviewPicture? read = null;
         try
         {
-            await Task.WhenAll(new Task?[] { neutral, other }.OfType<Task>());
+            if (_neutral is null)
+                neutral = await Task.Run(() => ReadBefore(path));
+            if (KeyOf(options) != NeutralKey && !_closed)
+                read = await Task.Run(() => _decode(path, options));
         }
         catch
         {
-            if (neutral is { IsCompletedSuccessfully: true })
-                DisposeBefore(neutral.Result);
-            if (other is { IsCompletedSuccessfully: true })
-                other.Result.Dispose();
+            if (neutral is { } before)
+                DisposeBefore(before);
             throw;
         }
         if (_closed)
         {
-            if (neutral is not null)
-                DisposeBefore(neutral.Result);
-            other?.Result.Dispose();
+            if (neutral is { } before)
+                DisposeBefore(before);
+            read?.Dispose();
             return;
         }
-        if (neutral is not null)
+        if (neutral is { } shown)
         {
-            _neutral = neutral.Result.Picture;
+            _neutral = shown.Picture;
             var oldBefore = BeforeImage;
-            BeforeImage = neutral.Result.Bitmap;
+            BeforeImage = shown.Bitmap;
             oldBefore?.Dispose();
         }
-        if (other?.Result is not { } read)
+        if (read is null)
             return;
         if (options.Picture == RawPicture.CameraJpeg && !read.IsCameraJpeg)
             _noCameraJpeg = true;

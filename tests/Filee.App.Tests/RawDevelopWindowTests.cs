@@ -54,7 +54,9 @@ public sealed class RawDevelopWindowTests : IDisposable
 
     private static Preset Preset(RawDevelopOptions? raw = null) => new()
     {
-        Id = "raw-test", Name = "RAW to JPG", TargetFormat = "jpg",
+        Id = "raw-test",
+        Name = "RAW to JPG",
+        TargetFormat = "jpg",
         Image = new ImageOptions { Raw = raw, AdjustEachRaw = true },
     };
 
@@ -590,6 +592,53 @@ public sealed class RawDevelopWindowTests : IDisposable
     }
 
     /// <summary>
+    /// A file whose settings need a second read (here auto white balance) is read as before and with the settings one
+    /// after the other, never both at once: each is a full-size decode, and a 100 MP RAW read twice at once would hold
+    /// about twice the memory (KnifeLemon's review of #2069).
+    /// </summary>
+    [AvaloniaFact]
+    public void The_two_reads_of_a_file_run_one_after_the_other()
+    {
+        TestServices.EnsureInitialized();
+        var (running, most, reads) = (0, 0, 0);
+        var vm = new RawDevelopViewModel([Dng("shot.dng")], Preset(new RawDevelopOptions { WhiteBalance = RawWhiteBalance.Auto }),
+            AppHost.Get<ILocalizer>(), AppHost.Get<UserDataStore>(), (_, _) => { },
+            decode: (path, options) =>
+            {
+                var now = Interlocked.Increment(ref running);
+                InterlockedMax(ref most, now);
+                try
+                {
+                    Thread.Sleep(300);
+                    return Filee.Engines.Magick.RawPreview.Decode(path, options, 200);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref running);
+                    Interlocked.Increment(ref reads);
+                }
+            });
+        try
+        {
+            Wait(() => !vm.IsReading && vm.AfterImage is not null && vm.BeforeImage is not null);
+            Assert.Equal(2, Volatile.Read(ref reads));
+            Assert.Equal(1, Volatile.Read(ref most));
+        }
+        finally
+        {
+            vm.Dispose();
+        }
+
+        static void InterlockedMax(ref int target, int value)
+        {
+            int seen;
+            while ((seen = Volatile.Read(ref target)) < value && Interlocked.CompareExchange(ref target, value, seen) != seen)
+            {
+            }
+        }
+    }
+
+    /// <summary>
     /// "Save to preset" that can't write the library says so in the words the Presets page uses, and leaves the preset
     /// as it was, so a later save of anything else doesn't write the settings after all.
     /// </summary>
@@ -1006,6 +1055,42 @@ public sealed class RawDevelopWindowTests : IDisposable
             Assert.Equal(AppHost.Get<ILocalizer>().Format("raw.saved_to_preset", "RAW to JPG"), vm.StatusNotice);
             Assert.False(vm.StatusIsProblem);
             Assert.True(window.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            store.Presets.Remove(preset);
+            store.SaveLibrary();
+        }
+    }
+
+    /// <summary>
+    /// "Save to preset" while the preset editor is open on the same preset: saving the editor afterwards keeps the
+    /// settings saved from the window when its card wasn't changed, and writes the card's when it was (KnifeLemon's
+    /// review of #2069).
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Saving_the_editor_after_save_to_preset_keeps_the_newer_settings(bool cardChanged)
+    {
+        TestServices.EnsureInitialized();
+        var store = AppHost.Get<UserDataStore>();
+        var preset = Preset(new RawDevelopOptions { Exposure = 1 });
+        store.Presets.Add(preset);
+        var editor = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
+        var (window, vm) = OpenOn([Dng("shot.dng")], preset, (_, _) => { });
+        try
+        {
+            vm.Slider("raw.saturation").Value = 25;
+            vm.SaveToPresetCommand.Execute(null);
+            if (cardChanged)
+                editor.UseRawSettings(new RawDevelopOptions { Contrast = 10 });
+
+            Assert.True(editor.Apply());
+
+            var raw = store.FindPreset("raw-test")!.Image.Raw!;
+            Assert.Equal(cardChanged ? (0, 0.0, 10) : (25, 1.0, 0), (raw.Saturation, raw.Exposure, raw.Contrast));
         }
         finally
         {

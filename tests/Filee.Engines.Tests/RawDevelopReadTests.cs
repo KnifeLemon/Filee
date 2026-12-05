@@ -115,6 +115,20 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
         Assert.Equal(ReadRgb(dng, "raw", Preset()), ReadRgb(dng, "raw", asking));
     }
 
+    /// <summary>
+    /// Cancelling a conversion reaches the Camera RAW settings: a cancelled read with noise reduction stops instead of
+    /// developing the picture (KnifeLemon's review of #2069).
+    /// </summary>
+    [Fact]
+    public void A_cancelled_read_with_settings_stops()
+    {
+        var dng = Dng();
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            ImageReader.Read(dng, "raw", Preset("jpg", new RawDevelopOptions { NoiseReduction = 50 }), cancel.Token).Dispose());
+    }
+
     [Fact]
     public void A_picture_preset_develops_the_RAW()
     {
@@ -224,7 +238,7 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
     public void The_camera_JPEG_is_used_when_it_is_the_picture_s_size(int width, int height)
     {
         var dng = CameraDng(120, 80, Jpeg(width, height, MagickColors.Lime));
-        using var images = ImageReader.Read(dng, "raw", CameraJpeg());
+        using var images = ImageReader.Read(dng, "raw", CameraJpeg(), TestContext.Current.CancellationToken);
         Assert.Single(images);
         Assert.Equal(((uint)width, (uint)height), (images[0].Width, images[0].Height));
         var (r, g, b) = Mean(images[0].GetPixels().ToByteArray(PixelMapping.RGB)!);
@@ -249,7 +263,7 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
     public void A_noticeably_smaller_camera_JPEG_decodes_the_RAW_instead(int width, int height)
     {
         var dng = CameraDng(120, 80, Jpeg(width, height, MagickColors.Lime));
-        using var images = ImageReader.Read(dng, "raw", CameraJpeg());
+        using var images = ImageReader.Read(dng, "raw", CameraJpeg(), TestContext.Current.CancellationToken);
         Assert.Equal((120u, 80u), (images[0].Width, images[0].Height));
         var (r, g, b) = Mean(images[0].GetPixels().ToByteArray(PixelMapping.RGB)!);
         Assert.True(r > g && b > g, $"the RAW's red and blue: {r:F0} {g:F0} {b:F0}");
@@ -296,14 +310,14 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
     {
         byte[] broken = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
         var dng = CameraDng(120, 80, broken);
-        using var images = ImageReader.Read(dng, "raw", CameraJpeg());
+        using var images = ImageReader.Read(dng, "raw", CameraJpeg(), TestContext.Current.CancellationToken);
         Assert.Equal((120u, 80u), (images[0].Width, images[0].Height));
     }
 
     [Fact]
     public void A_RAW_without_a_JPEG_decodes_the_RAW()
     {
-        using var images = ImageReader.Read(Dng(120, 80), "raw", CameraJpeg());
+        using var images = ImageReader.Read(Dng(120, 80), "raw", CameraJpeg(), TestContext.Current.CancellationToken);
         Assert.Equal((120u, 80u), (images[0].Width, images[0].Height));
     }
 
@@ -314,8 +328,8 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
     public void The_camera_JPEG_turns_as_the_RAW_does(ushort orientation)
     {
         var dng = CameraDng(120, 80, Jpeg(120, 80, MagickColors.Lime), orientation);
-        using var developed = ImageReader.Read(dng, "raw", Preset("jpg"));
-        using var camera = ImageReader.Read(dng, "raw", CameraJpeg());
+        using var developed = ImageReader.Read(dng, "raw", Preset("jpg"), TestContext.Current.CancellationToken);
+        using var camera = ImageReader.Read(dng, "raw", CameraJpeg(), TestContext.Current.CancellationToken);
         Assert.Equal(developed[0].Orientation, camera[0].Orientation);
         Assert.NotEqual(ImageMagick.Orientation.Undefined, camera[0].Orientation);
     }
@@ -324,8 +338,8 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
     public void The_camera_JPEG_keeps_the_RAW_s_XMP()
     {
         var dng = CameraDng(120, 80, Jpeg(120, 80, MagickColors.Lime));
-        using var developed = ImageReader.Read(dng, "raw", Preset("jpg"));
-        using var camera = ImageReader.Read(dng, "raw", CameraJpeg());
+        using var developed = ImageReader.Read(dng, "raw", Preset("jpg"), TestContext.Current.CancellationToken);
+        using var camera = ImageReader.Read(dng, "raw", CameraJpeg(), TestContext.Current.CancellationToken);
         var xmp = developed[0].GetXmpProfile();
         Assert.NotNull(xmp);
         Assert.Equal(xmp.ToByteArray(), camera[0].GetXmpProfile()?.ToByteArray());

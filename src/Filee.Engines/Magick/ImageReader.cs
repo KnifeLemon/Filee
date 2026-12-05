@@ -58,7 +58,7 @@ internal static class ImageReader
             return [geoTiff];
 
         if (formatId == "raw")
-            return ReadRaw(path, preset.RawDevelopment);
+            return ReadRaw(path, preset.RawDevelopment, cancellationToken);
 
         var settings = Settings(formatId, preset);
         var images = new MagickImageCollection();
@@ -129,9 +129,10 @@ internal static class ImageReader
     /// A camera RAW developed with <paramref name="raw"/> (#1551): the camera's JPEG when it is asked for and there is
     /// one of the picture's size, otherwise the RAW data decoded by LibRaw with the white balance and demosaicing,
     /// LibRaw's BT.709 curve turned into sRGB, which Filee would otherwise take it for (#1545), then the other
-    /// settings.
+    /// settings, which stop at <paramref name="cancellationToken"/> before their longest steps.
     /// </summary>
-    internal static MagickImageCollection ReadRaw(string path, RawDevelopOptions raw)
+    internal static MagickImageCollection ReadRaw(string path, RawDevelopOptions raw,
+        CancellationToken cancellationToken = default)
     {
         var settings = new MagickReadSettings();
         SetRawDefines(settings, raw);
@@ -143,7 +144,7 @@ internal static class ImageReader
             images.Read(path, settings);
             RawTone.ToSrgb(images);
             foreach (var image in images)
-                RawDevelop.Apply(image, raw);
+                RawDevelop.Apply(image, raw, cancellationToken: cancellationToken);
             return images;
         }
         catch
