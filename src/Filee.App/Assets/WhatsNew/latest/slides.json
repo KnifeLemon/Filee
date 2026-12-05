@@ -1,41 +1,41 @@
 {
-  "version": "2.5.0",
+  "version": "2.6.0",
   "slides": [
     {
-      "id": "gallery",
-      "media": "gallery.webp", "poster": 38,
-      "title": "whats_new.latest.gallery.title",
-      "text": "whats_new.latest.gallery.text"
+      "id": "password",
+      "media": "password.webp", "poster": 22,
+      "title": "whats_new.latest.password.title",
+      "text": "whats_new.latest.password.text"
     },
     {
-      "id": "share",
-      "media": "share.webp",
-      "title": "whats_new.latest.share.title",
-      "text": "whats_new.latest.share.text"
+      "id": "dvd",
+      "media": "dvd.webp",
+      "title": "whats_new.latest.dvd.title",
+      "text": "whats_new.latest.dvd.text"
     },
     {
-      "id": "trash",
-      "media": "trash.webp", "poster": 20,
-      "title": "whats_new.latest.trash.title",
-      "text": "whats_new.latest.trash.text"
+      "id": "captions",
+      "media": "captions.webp", "poster": 28,
+      "title": "whats_new.latest.captions.title",
+      "text": "whats_new.latest.captions.text"
+    },
+    {
+      "id": "frames",
+      "media": "frames.webp", "poster": 9,
+      "title": "whats_new.latest.frames.title",
+      "text": "whats_new.latest.frames.text"
+    },
+    {
+      "id": "updates",
+      "media": "updates.webp",
+      "title": "whats_new.latest.updates.title",
+      "text": "whats_new.latest.updates.text"
     },
     {
       "id": "formats",
       "media": "formats.webp",
       "title": "whats_new.latest.formats.title",
       "text": "whats_new.latest.formats.text"
-    },
-    {
-      "id": "mongolian",
-      "media": "mongolian.webp",
-      "title": "whats_new.latest.mongolian.title",
-      "text": "whats_new.latest.mongolian.text"
-    },
-    {
-      "id": "more",
-      "media": "more.webp",
-      "title": "whats_new.latest.more.title",
-      "text": "whats_new.latest.more.text"
     }
   ]
 }

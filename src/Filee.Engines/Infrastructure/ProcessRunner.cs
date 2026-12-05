@@ -54,7 +54,8 @@ public static class ProcessRunner
         IDictionary<string, string>? environment = null,
         Action<string>? onOutput = null,
         TimeSpan? stallTimeout = null,
-        Func<bool>? outputReady = null)
+        Func<bool>? outputReady = null,
+        string? standardInput = null)
     {
         var psi = new ProcessStartInfo(executable)
         {
@@ -65,12 +66,14 @@ public static class ProcessRunner
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardInputEncoding = standardInput is null ? null : new UTF8Encoding(false),
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = workingDirectory ?? Path.GetDirectoryName(executable) ?? "",
         };
         foreach (var arg in arguments)
             psi.ArgumentList.Add(arg);
+        psi.Environment.Remove(Translation.AiServer.ApiKeyVariable); // the AI server key is for Filee alone (#1722)
         if (environment is not null)
             foreach (var (key, value) in environment)
                 psi.Environment[key] = value;
@@ -91,7 +94,19 @@ public static class ProcessRunner
         if (job is not null && !job.TryAssign(process))
             job.Dispose();
         Lower(process);
-        process.StandardInput.Close();
+        // A line the program reads from its input, e.g. 7-Zip's password (#1791): not on the command line, where other
+        // programs could see it.
+        try
+        {
+            if (standardInput is not null)
+                process.StandardInput.WriteLine(standardInput);
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // The program ended or closed its input without reading it (on Linux: "Broken pipe"), e.g. 7-Zip listing a
+            // ZIP whose names aren't encrypted. Its exit code and output say how it went.
+        }
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
@@ -176,6 +191,7 @@ public static class ProcessRunner
         };
         foreach (var arg in arguments)
             psi.ArgumentList.Add(arg);
+        psi.Environment.Remove(Translation.AiServer.ApiKeyVariable); // the AI server key is for Filee alone (#1722)
 
         using var process = new Process { StartInfo = psi };
         using var job = memoryLimit is { } jobLimit && OperatingSystem.IsWindows() ? ProcessJob.TryCreate(jobLimit) : null;

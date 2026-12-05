@@ -230,6 +230,43 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         return dialog.Result;
     }
 
+    private readonly SemaphoreSlim _askArchivePassword = new(1, 1);
+
+    internal AskArchivePasswordWindow? AskArchivePassword { get; private set; }
+
+    /// <summary>
+    /// Asks for the password of an encrypted archive (#1791), from a job's thread. One window at a time: jobs that ask
+    /// together wait their turn. Null when cancelled, or when the job is cancelled meanwhile.
+    /// </summary>
+    public async Task<string?> AskArchivePasswordAsync(ArchivePasswordRequest request, CancellationToken cancellationToken)
+    {
+        await _askArchivePassword.WaitAsync(cancellationToken);
+        try
+        {
+            return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                var dialog = new AskArchivePasswordWindow(request.ArchivePath, request.WrongPassword);
+                PrepareWindow(dialog);
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                dialog.Closed += (_, _) =>
+                {
+                    if (AskArchivePassword == dialog) AskArchivePassword = null;
+                    closed.TrySetResult();
+                };
+                await using var cancel = cancellationToken.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(dialog.Close));
+                AskArchivePassword = dialog;
+                dialog.Show();
+                dialog.Activate();
+                await closed.Task;
+                return cancellationToken.IsCancellationRequested ? null : dialog.Result;
+            });
+        }
+        finally
+        {
+            _askArchivePassword.Release();
+        }
+    }
+
     internal AskIsoLabelWindow? AskIsoLabel { get; private set; }
 
     public async Task<string?> AskIsoLabelAsync(string path, Preset preset, int index = 0, int total = 1)

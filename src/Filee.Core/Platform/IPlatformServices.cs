@@ -142,6 +142,12 @@ public interface IPlatformServices
     bool PrefersReducedMotion { get; }
 
     /// <summary>
+    /// Whether the system will start Filee at sign-in, read from the system (macOS: Allow in the Background), or null
+    /// where Filee can't tell or hasn't registered anything yet (then the setting stands).
+    /// </summary>
+    bool? StartsWithSystem() => null;
+
+    /// <summary>
     /// Adds or removes "start with the system". Throws <see cref="StartupEntryNotKeptException"/> where the platform can
     /// tell that the entry it added didn't stay.
     /// </summary>
@@ -214,10 +220,16 @@ public interface IPlatformServices
 }
 
 /// <summary>
-/// The "start with the system" entry read back after writing it was gone or different: something (security software,
-/// usually) took it away. The message is English, for the log; the UI says it in the user's language.
+/// The "start with the system" entry did not take effect: it was removed or changed right after writing it, or the
+/// system has background launch disabled for Filee. The message is English, for the log; <see cref="MessageKey"/>
+/// names the text shown in the UI.
 /// </summary>
-public sealed class StartupEntryNotKeptException(string message) : IOException(message);
+public sealed class StartupEntryNotKeptException(string message, string messageKey = "general.startup_entry_missing")
+    : IOException(message)
+{
+    /// <summary>Localization key for the message shown under the switch.</summary>
+    public string MessageKey { get; } = messageKey;
+}
 
 /// <summary>
 /// What <see cref="IPlatformServices.ReadClipboard"/> found: <see cref="Files"/>, or else the bytes of a picture in

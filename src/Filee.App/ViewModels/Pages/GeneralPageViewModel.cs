@@ -40,6 +40,8 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
         ];
         _language = Languages.FirstOrDefault(l => l.Value == store.Settings.Language) ?? Languages[0];
         _startWithSystem = store.Settings.StartWithSystem;
+        if (integration is not null)
+            _ = SyncStartWithSystemAsync(integration);
         _showInDock = store.Settings.ShowInDock;
         _showMenuBarIcon = store.Settings.ShowMenuBarIcon;
         _coloredMenuBarIcon = store.Settings.ColoredMenuBarIcon;
@@ -201,6 +203,28 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
             Save(s => s.Language = newValue.Value);
     }
     partial void OnStartWithSystemChanged(bool value) => Save(s => s.StartWithSystem = value);
+
+    /// <summary>
+    /// Asks the system whether it starts Filee at sign-in off the UI thread (macOS answers through a system service), then
+    /// shows and saves what it said, unless the switch was changed meanwhile.
+    /// </summary>
+    private async Task SyncStartWithSystemAsync(SystemIntegrationService integration)
+    {
+        var shown = StartWithSystem;
+        bool? actual;
+        try
+        {
+            actual = await Task.Run(integration.ReadSystemStart);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _log.LogWarning(ex, "Could not read whether the system starts Filee at sign-in");
+            return;
+        }
+        if (actual is not { } value || StartWithSystem != shown || !integration.AdoptSystemStart(_store.Settings, value))
+            return;
+        StartWithSystem = value; // saves the adopted value through OnStartWithSystemChanged
+    }
 
     partial void OnShowInDockChanged(bool value)
     {

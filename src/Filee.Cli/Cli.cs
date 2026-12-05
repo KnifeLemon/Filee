@@ -86,8 +86,18 @@ internal static class Cli
             ? FileSorter.Sort(files.Select(FileStamp.Read).ToList(), file => file, sort, foldersTogether: true).Select(file => file.FilePath).ToList()
             : files;
 
+        ArchivePassword? password = null;
+        if (options.ArchivePassword is { } typed)
+        {
+            // "-" keeps it out of the command line, where other programs (and the shell's history) could read it.
+            typed = typed == "-" ? Console.In.ReadLine() ?? "" : typed;
+            if (typed.Length == 0)
+                return Fail(options, output, errors, ErrorKeys.Usage, "--password -: no password on the input.");
+            password = new ArchivePassword(typed);
+        }
+
         var events = options.Json && !options.Quiet ? new JobEvents(errors, host.Texts, host.Catalog, progress: true) : null;
-        var job = await RunJobAsync(ordered, preset, host, options.Json || options.Quiet ? null : output, events, cancellationToken);
+        var job = await RunJobAsync(ordered, preset, host, options.Json || options.Quiet ? null : output, events, cancellationToken, password);
         var done = job.Files.Count(f => f.State == FileState.Done);
         var failed = job.Files.Count(f => f.State is FileState.Failed or FileState.Cancelled);
         if (options.Json)
@@ -147,10 +157,11 @@ internal static class Cli
     /// event to <paramref name="events"/> (each when given), with "progress" events while files run.
     /// </summary>
     private static async Task<ConversionJob> RunJobAsync(IReadOnlyList<string> files, Preset preset, CliHost host, TextWriter? output,
-        JobEvents? events, CancellationToken cancellationToken)
+        JobEvents? events, CancellationToken cancellationToken, ArchivePassword? archivePassword = null)
     {
         var job = new ConversionJob(files, preset, host.Texts.DisplayName(preset),
             folderSources: files.Where(Directory.Exists).ToHashSet(FileSystemPaths.Comparer));
+        job.ArchivePassword = archivePassword;
         var printed = new HashSet<FileResult>();
         void Print(object? sender, ConversionJob updated)
         {
@@ -347,8 +358,8 @@ internal static class Cli
         }
         // The command line never moves an original to the Trash, whatever the saved preset says (#1387).
         preset.Output.TrashOriginalAfterConvert = false;
-        if (preset.Translate.Enabled && string.IsNullOrWhiteSpace(preset.Translate.Model))
-            preset.Translate.Model = host.Store.Settings.PreferredOllamaModel;
+        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && string.IsNullOrWhiteSpace(preset.Translate.Model))
+            preset.Translate.Model = host.Store.Settings.PreferredTranslateModel;
         if (options.Quality is { } quality)
             preset.Image.Quality = quality;
         // Refused rather than ignored for other targets, as --iso-label is: an option that does nothing is easy to miss

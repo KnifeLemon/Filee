@@ -37,17 +37,22 @@ public sealed class MetadataEngines
 public sealed partial class MetadataViewModel : ObservableObject, IDisposable
 {
     /// <summary>
-    /// The most fields opened, as every row costs memory and time on the UI thread: 2,000 take about 4 s and most of a
-    /// GB. Six times the richest of ExifTool's own sample files, but a TIFF of about 200 pages is over it, and doesn't
-    /// open: rows laid out as they scroll into view would let this go up.
+    /// The most fields opened. Only the rows on screen are laid out, but each field still has its row, and a search
+    /// goes through them all. Measured on a Mac with 100,000 short fields: made into rows in about 0.3 s (from a
+    /// stand-in for ExifTool's read, whose own time is left out), the window then shown in about 0.04 s, and a search
+    /// done in a few hundredths after the pause in the typing. A TIFF of 200 pages, each with its colour profile, has
+    /// about 10,600.
     /// </summary>
-    internal const int FieldLimit = 3000;
+    internal const int FieldLimit = 100_000;
 
     /// <summary>
-    /// The most text the rows may show together, as all of it is laid out: mixed scripts take 10 µs a character or so.
-    /// Ten times what the richest of ExifTool's own sample files prints.
+    /// The most text the rows may hold together, each counted up to what it shows: only the rows on screen are laid
+    /// out, but a search goes through all of it on the UI thread, once, after the pause in the typing. Measured with
+    /// 4 M mixed-script characters (100,000 values of 40, or 128 of 32 K): a search holds the window for 0.08 to 0.15 s
+    /// on a Mac and 0.11 to 0.21 s in a Windows 11 ARM64 virtual machine, where 16 M took up to 0.38 and 0.62 s. A
+    /// screen of the longest values is laid out in about 0.2 to 0.45 s, as one was when the window held all its rows.
     /// </summary>
-    internal const int ShownTextLimit = 256 * 1024;
+    internal const int ShownTextLimit = 4 * 1024 * 1024;
 
     /// <summary>
     /// The longest "Group:Tag" opened. A file can name a field whatever it likes, the richest of ExifTool's own sample
@@ -90,8 +95,17 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     private bool _closed;
     private readonly CancellationTokenSource _closing = new();
 
-    /// <summary>Above this many rows search waits for a pause in the typing: each search lays them all out.</summary>
-    private const int RowsArrangedAtOnce = 500;
+    /// <summary>Above this many rows search waits for a pause in the typing: each search reads every row.</summary>
+    private const int RowsSearchedAtOnce = 500;
+
+    /// <summary>
+    /// Above this much text too (as <see cref="ShownTextLimit"/> counts it): a few rows of long values cost as much as
+    /// many short ones. A million characters of mixed scripts are searched in about 25 ms (2.6 M in 60 ms, measured).
+    /// </summary>
+    private const int TextSearchedAtOnce = 1024 * 1024;
+
+    /// <summary>The text of this file's rows, as <see cref="ShownTextLimit"/> counts it.</summary>
+    private long _shownText;
 
     private int _keysTyped;
 
@@ -196,10 +210,27 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
 
     public bool IsEditing => !IsFinished;
 
-    /// <summary>The groups shown (those with a row matching the search).</summary>
-    public ObservableCollection<MetadataGroupViewModel> Groups { get; } = [];
+    /// <summary>The groups shown (those with a row matching the search), in the order of <see cref="Items"/>.</summary>
+    internal IReadOnlyList<MetadataGroupViewModel> Groups { get; private set; } = [];
 
-    public bool IsEmpty => Groups.Count == 0 && !NeedsExifTool;
+    /// <summary>
+    /// What the window lists, as one list: each group's header (<see cref="MetadataGroupViewModel"/>), its rows, and
+    /// its end (<see cref="MetadataGroupEndViewModel"/>, Add field). One list, so the window lays out only the rows on
+    /// screen, however many the file has.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    private IReadOnlyList<object> _items = [];
+
+    /// <summary>The list is a new one, another file's or a search's: it is shown from its top.</summary>
+    public event Action? ListRestarted;
+
+    /// <summary>A field was just added: its row is brought on screen, so its box can take the keyboard.</summary>
+    public event Action<MetadataRowViewModel>? RowAdded;
+
+    private bool _restartList;
+
+    public bool IsEmpty => Items.Count == 0 && !NeedsExifTool;
     public bool IsReadOnly => !CanEdit;
     public bool HasChanges => ChangeCount > 0;
     public string ChangesText => ChangeCount == 1 ? _loc["metadata.changes_one"] : _loc.Format("metadata.changes", ChangeCount);
@@ -235,7 +266,8 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
 
     partial void OnSearchTextChanged(string value)
     {
-        if (_rows.Count <= RowsArrangedAtOnce)
+        _restartList = true;
+        if (_rows.Count <= RowsSearchedAtOnce && _shownText <= TextSearchedAtOnce)
             Arrange();
         else
             _ = ArrangeAfterAPauseAsync();
@@ -290,8 +322,8 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         {
             if (exifTool is not null)
                 fields = await _engines.Read(exifTool, path, _closing.Token);
-            if (fields.Count > FieldLimit || fields.Any(f => f.Key.Length > LongestName)
-                || fields.Sum(f => (long)Math.Min(f.Items.Sum(item => item.Length), MetadataRowViewModel.LongestShown)) > ShownTextLimit)
+            _shownText = fields.Sum(f => (long)Math.Min(f.Items.Sum(item => item.Length), MetadataRowViewModel.LongestShown));
+            if (fields.Count > FieldLimit || fields.Any(f => f.Group.Length + 1 + f.Tag.Length > LongestName) || _shownText > ShownTextLimit)
                 throw new MetadataTooLargeException("More than the window opens.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -316,9 +348,13 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         _cutShort = CanEdit ? ExifTool.CutShortLists(fields) : [];
         _isVideo = CanEdit && FormatRegistry.Detect(path)?.Category == FormatCategory.Video;
         ShowLocationNotice();
-        _rows = [.. fields.Where(f => !ExifTool.NotInTheFile.Contains(f.Group)).Select(f => new MetadataRowViewModel(f, LabelOf(f.Tag), _loc, CanEdit && f.Editable,
-            CanEdit && !f.Editable, OnRowChanged))];
+        // A tag comes again and again (on every page of a TIFF): its label is made once.
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        Action<MetadataRowViewModel> changed = OnRowChanged;
+        _rows = [.. fields.Where(f => !ExifTool.NotInTheFile.Contains(f.Group)).Select(f => new MetadataRowViewModel(f,
+            labels.TryGetValue(f.Tag, out var label) ? label : labels[f.Tag] = LabelOf(f.Tag), _loc, CanEdit && f.Editable, CanEdit && !f.Editable, changed))];
         ShowDetails();
+        _restartList = true;
         Arrange();
         Recount();
         RemoveLocationCommand.NotifyCanExecuteChanged();
@@ -356,7 +392,8 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     private void Arrange()
     {
         _keysTyped++;
-        // Clearing the groups can take the focus from a box, whose row then asks for this again: done once more after.
+        // A new list can take the focus from a box (its row goes with the old list), and the row then asks for this
+        // again: done once more after.
         if (_arranging)
         {
             _arrangeAgain = true;
@@ -413,10 +450,20 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
                 continue;
             arranged.Add((Order(groupName, ""), groupName, new MetadataGroupViewModel(TitleOf("", groupName), groupName, "", [], null, [.. tags], AddField)));
         }
-        Groups.Clear();
-        foreach (var (_, _, view) in arranged.OrderBy(a => a.Order).ThenBy(a => a.Group, StringComparer.Ordinal))
-            Groups.Add(view);
-        OnPropertyChanged(nameof(IsEmpty));
+        Groups = [.. arranged.OrderBy(a => a.Order).ThenBy(a => a.Group, StringComparer.Ordinal).Select(a => a.View)];
+        var items = new List<object>();
+        foreach (var view in Groups)
+        {
+            items.Add(view);
+            items.AddRange(view.Rows);
+            items.Add(new MetadataGroupEndViewModel(view));
+        }
+        Items = items;
+        if (_restartList)
+        {
+            _restartList = false;
+            ListRestarted?.Invoke();
+        }
     }
 
     private string TitleOf(string family, string group) =>
@@ -445,6 +492,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         _rows.Add(row);
         Arrange();
         row.IsEditing = true;
+        RowAdded?.Invoke(row);
         Recount();
     }
 
@@ -502,13 +550,15 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     /// <summary>What the rows say changed, for the conversion.</summary>
     internal MetadataEdits Changes()
     {
-        var changes = new MetadataEdits { RemoveLocation = RemovesLocation, RemoveAll = RemovesAll };
+        // Each goes through every row: read once, not once a row.
+        var (removesAll, removesLocation) = (RemovesAll, RemovesLocation);
+        var changes = new MetadataEdits { RemoveLocation = removesLocation, RemoveAll = removesAll };
         foreach (var row in _rows)
         {
             if (row is { IsRemoved: true, IsAdded: false })
             {
                 // Taken by Remove location / Remove everything already.
-                if (!(RemovesAll && !ExifTool.KeptByRemoveAll(row.Field) || RemovesLocation && ExifTool.IsLocation(row.Field)))
+                if (!(removesAll && !ExifTool.KeptByRemoveAll(row.Field) || removesLocation && ExifTool.IsLocation(row.Field)))
                     changes.Remove.Add(row.Field.Key);
             }
             else if (!row.IsRemoved && (row.IsChanged || row.IsAdded && row.Value.Length > 0))
@@ -615,7 +665,8 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         HasMultipleFiles = false;
         IsBusy = false;
         _rows = [];
-        Groups.Clear();
+        Groups = [];
+        Items = [];
         IsFinished = true;
     }
 
@@ -654,7 +705,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
             return;
         }
         // The groups made again: their titles, and every row drawn again with what a screen reader says for it.
-        if (_rows.Count > 0 || Groups.Count > 0)
+        if (_rows.Count > 0 || Items.Count > 0)
         {
             ShowDetails();
             Arrange();
@@ -684,6 +735,8 @@ public sealed partial class MetadataGroupViewModel(string title, string raw, str
     /// <summary>The group's own name (GPS, IFD0, XMP-dc), and the family it belongs to.</summary>
     public string Raw { get; } = raw;
 
+    public string Family { get; } = family;
+
     /// <summary>Beside the title: the group's own name, or its family's when the title is the name itself.</summary>
     public string Origin { get; } = raw == title ? family : raw;
 
@@ -697,12 +750,21 @@ public sealed partial class MetadataGroupViewModel(string title, string raw, str
     private void Add(string tag) => add(this, tag);
 }
 
+/// <summary>Where a group ends in the list: the space after it, and its Add field.</summary>
+public sealed class MetadataGroupEndViewModel(MetadataGroupViewModel group)
+{
+    public MetadataGroupViewModel Group { get; } = group;
+}
+
 /// <summary>One field as its row shows it: edited in place, removed, put back.</summary>
 public sealed partial class MetadataRowViewModel : ObservableObject
 {
     private readonly Action<MetadataRowViewModel> _changed;
     private readonly ILocalizer _loc;
     private string _before = "";
+
+    /// <summary>The value as read, made once: <see cref="MetadataField.Value"/> joins a list each time.</summary>
+    private readonly string _original;
 
     /// <param name="showsLock">A lock beside the value: the file decides it, while other fields can be edited.</param>
     public MetadataRowViewModel(MetadataField field, string label, ILocalizer loc, bool canEdit, bool showsLock, Action<MetadataRowViewModel> changed)
@@ -712,7 +774,8 @@ public sealed partial class MetadataRowViewModel : ObservableObject
         _loc = loc;
         CanEdit = canEdit;
         ShowsLock = showsLock;
-        _value = field.Value;
+        _original = field.Value;
+        _value = _original;
         _changed = changed;
     }
 
@@ -730,7 +793,7 @@ public sealed partial class MetadataRowViewModel : ObservableObject
     /// Not a value to type in: a text box lays all of it out (32 KB takes most of a second, 1 MB about 16 s). It can
     /// still be selected and removed.
     /// </summary>
-    private bool FitsABox => Field.Value.Length <= LongestEditable;
+    private bool FitsABox => _original.Length <= LongestEditable;
 
     /// <summary>
     /// The value opens in a box when pressed; otherwise it is text to select. Not a list ExifTool read only part of:
@@ -762,7 +825,7 @@ public sealed partial class MetadataRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanRemove), nameof(CanUndo), nameof(SpokenValue))]
     private bool _isRemoved;
 
-    public bool IsChanged => !IsAdded && Value != Field.Value;
+    public bool IsChanged => !IsAdded && Value != _original;
     public bool ShowsValue => !IsEditing;
     public bool CanRemove => CanEdit && !IsRemoved;
     public bool CanUndo => !IsAdded && (IsRemoved || IsChanged);
@@ -864,7 +927,7 @@ public sealed partial class MetadataRowViewModel : ObservableObject
     private void Undo()
     {
         IsRemoved = false;
-        Value = Field.Value;
+        Value = _original;
         _changed(this);
     }
 }

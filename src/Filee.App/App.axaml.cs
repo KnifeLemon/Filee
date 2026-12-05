@@ -88,6 +88,8 @@ public partial class App : Application
 
         var loc = AppHost.Get<LocalizationService>();
         loc.Attach(this);
+        if (AppHost.Get<SystemIntegrationService>().SyncFromSystem(store.Settings))
+            store.SaveSettings();
         ApplySettings(store.Settings);
         // Window zoom: set once here, not with the other settings, since the zoom saves itself (UiZoom) without
         // raising SettingsChanged.
@@ -211,6 +213,7 @@ public partial class App : Application
         AppHost.Get<TrayService>().Create(this);
         AppHost.Get<WindowService>().EnsureToast();
         AppHost.Get<ConversionService>().FeedbackDue += (_, _) => AppHost.Get<WindowService>().ShowFeedbackNotice();
+        AppHost.Get<ConversionService>().AskArchivePassword = AppHost.Get<WindowService>().AskArchivePasswordAsync;
         AppHost.Get<WatchFolderService>().Start();
         // Originals of files from a browser that a crash kept from being deleted ("Save only the converted file").
         _ = Task.Run(() => Filee.Core.Web.WebDrop.DeleteStale(Filee.Core.Web.WebDrop.DefaultWorkRoot, TimeSpan.FromDays(1)));
@@ -435,6 +438,10 @@ public partial class App : Application
         EngineEnvironment.LibreOfficeForHwp = settings.LibreOfficeForHwp;
         EngineEnvironment.LibreOfficeForDocuments = settings.LibreOfficeForDocuments;
         EngineEnvironment.LibreOfficeForSheets = settings.LibreOfficeForSheets;
+        var aiServerChanged = Filee.Engines.Translation.AiServer.Kind != settings.AiServer
+                              || Filee.Engines.Translation.AiServer.OpenAiUrl != settings.OpenAiServerUrl;
+        Filee.Engines.Translation.AiServer.Kind = settings.AiServer;
+        Filee.Engines.Translation.AiServer.OpenAiUrl = settings.OpenAiServerUrl;
 
         var loc = AppHost.Get<LocalizationService>();
         if (loc.NeedsUpdate(settings.Language))
@@ -448,6 +455,15 @@ public partial class App : Application
         {
             AppHost.Get<ConverterCatalog>().Refresh();
             AppHost.Get<EngineDownloadService>().RefreshStatus();
+        }
+        if (aiServerChanged)
+        {
+            // The translator's status is cached: ask the server now chosen, then show its answer.
+            _ = Task.Run(() =>
+            {
+                Filee.Engines.Translation.TranslatorConverter.PerformCheck();
+                Dispatcher.UIThread.Post(() => AppHost.Get<ConverterCatalog>().Refresh());
+            });
         }
         AppHost.Get<SystemIntegrationService>().Apply(settings);
     }

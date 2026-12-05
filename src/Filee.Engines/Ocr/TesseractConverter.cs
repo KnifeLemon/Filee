@@ -16,6 +16,7 @@ using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Pdf;
 using ImageMagick;
+using Microsoft.Extensions.Logging;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
@@ -29,8 +30,8 @@ using UglyToad.PdfPig.Exceptions;
 
 namespace Filee.Engines.Ocr;
 
-/// <summary>Scans and pictures → searchable PDF through Tesseract.</summary>
-public sealed class TesseractConverter : IConverter
+/// <summary>Scans and pictures → searchable PDF, and Blu-ray picture subtitles (.sup) → SRT / TXT, through Tesseract.</summary>
+public sealed class TesseractConverter(ILogger? logger = null) : IConverter
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
@@ -67,7 +68,13 @@ public sealed class TesseractConverter : IConverter
     public int MaxParallelism => 1;
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
-        [.. ImageSources.Select(f => new ConversionEdge(f, "pdf", Ocr: true)), new("pdf", "pdf", Ocr: true)];
+    [
+        .. ImageSources.Select(f => new ConversionEdge(f, "pdf", Ocr: true)),
+        new("pdf", "pdf", Ocr: true),
+        // Blu-ray picture subtitles (.sup) always need OCR, so these are ordinary edges (not gated by PdfOptions.Ocr).
+        new("sup", "srt"),
+        new("sup", "txt", DirectOnly: true),
+    ];
 
     public EngineStatus GetStatus()
     {
@@ -85,12 +92,20 @@ public sealed class TesseractConverter : IConverter
     {
         var tesseract = _executable ?? Locate() ?? throw new InvalidOperationException("Tesseract is not installed.");
         var languages = OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage);
+        if (step.From == "sup")
+        {
+            var dataFiles = await LanguageDataAsync(languages, OcrLanguages.EnsureAsync, cancellationToken);
+            var joinedCodes = OcrLanguages.Join(languages.Select(l => l.Code));
+            return await SubtitleOcr.ConvertSupAsync(step, (supScratch, names, onDone, ct) =>
+            {
+                CopyTessdata(supScratch, dataFiles);
+                return SubtitleOcr.RecognizeWithTesseractAsync(tesseract, supScratch, joinedCodes, names, onDone, ct);
+            }, progress, cancellationToken, logger);
+        }
+
         var data = await LanguageDataAsync(languages, OcrLanguages.EnsureAsync, cancellationToken);
         var scratch = Path.Combine(step.WorkDirectory, "ocr-" + Guid.NewGuid().ToString("N")[..8]);
-        var tessdata = Path.Combine(scratch, "tessdata");
-        Directory.CreateDirectory(tessdata);
-        foreach (var file in data)
-            File.Copy(file, Path.Combine(tessdata, Path.GetFileName(file)));
+        var tessdata = CopyTessdata(scratch, data);
         CopyPdfFont(tessdata, PdfFontFolders(tesseract, System.Environment.GetEnvironmentVariable("TESSDATA_PREFIX")));
         var ocr = new Run(tesseract, scratch, OcrLanguages.Join(languages.Select(l => l.Code)));
         progress?.Report(0.05);
@@ -338,7 +353,7 @@ public sealed class TesseractConverter : IConverter
                 recognized.Add(scan);
                 result.AddPage(scan.Pages[0]);
             }
-            result.Save(output);
+            PdfSharpConverter.SaveDated(result, output);
         }
         finally
         {
@@ -504,8 +519,23 @@ public sealed class TesseractConverter : IConverter
             gfx.DrawImage(image, 0, 0, width, height);
             gfx.DrawImage(text, 0, 0, width, height);
         }
-        document.Save(output);
+        PdfSharpConverter.SaveDated(document, output);
     }
+
+    /// <summary>Copies the pinned language files into <c>{scratch}/tessdata</c> and returns that folder.</summary>
+    private static string CopyTessdata(string scratch, IReadOnlyList<string> dataFiles)
+    {
+        var tessdata = Path.Combine(scratch, "tessdata");
+        Directory.CreateDirectory(tessdata);
+        foreach (var file in dataFiles)
+            File.Copy(file, Path.Combine(tessdata, Path.GetFileName(file)));
+        return tessdata;
+    }
+
+    /// <summary>Runs Tesseract inside <paramref name="folder"/> with Filee's shared timeout and environment.</summary>
+    internal static Task<ProcessResult> RunTesseractAsync(string executable, string folder, IEnumerable<string> args,
+        CancellationToken cancellationToken) =>
+        ProcessRunner.RunAsync(executable, args, Timeout, cancellationToken, workingDirectory: folder, environment: Environment);
 
     /// <summary>
     /// One Tesseract reading <paramref name="Languages"/> (joined as its <c>-l</c> takes them), working in
@@ -527,7 +557,7 @@ public sealed class TesseractConverter : IConverter
                 args.AddRange(["-c", "textonly_pdf=1"]);
             if (dpi is { } value)
                 args.AddRange(["--dpi", value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-            var result = await ProcessRunner.RunAsync(Executable, args, Timeout, cancellationToken, workingDirectory: Folder, environment: Environment);
+            var result = await RunTesseractAsync(Executable, Folder, args, cancellationToken);
             if (result.ExitCode != 0 || !File.Exists(Path.Combine(Folder, outputBase + ".pdf")))
                 throw new InvalidOperationException($"Tesseract failed (exit {result.ExitCode}). {result.StandardError.Trim()}");
         }
