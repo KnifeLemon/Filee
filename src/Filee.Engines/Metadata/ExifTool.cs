@@ -326,6 +326,37 @@ public static partial class ExifTool
     }
 
     /// <summary>
+    /// Whether the camera's JPEG in <paramref name="path"/> holds Adobe RGB. A DNG says what its preview holds
+    /// (PreviewColorSpace), which decides when it's there. Otherwise: a colour space ExifTool prints as "Adobe RGB"
+    /// (Canon's, Nikon's, Pentax's maker notes, an EXIF colour space of 2), or the EXIF's "Uncalibrated" with the Adobe
+    /// RGB interoperability index R03 (Sony), unless the EXIF says sRGB: a Samsung NX300's maker notes say Adobe RGB
+    /// beside it, and its JPEG is sRGB (measured, research/raw-develop-1551/adobe-rgb). "Uncalibrated" alone isn't
+    /// taken for it: a Canon EOS 6D set to Adobe RGB pairs it with the sRGB index R98, and says Adobe RGB only in its
+    /// maker notes. Throws when ExifTool can't run or prints something other than its JSON.
+    /// </summary>
+    public static async Task<bool> IsAdobeRgbAsync(string exifTool, string path, CancellationToken cancellationToken = default)
+    {
+        var (_, output) = await RunAsync(exifTool, ["-j", "-G1", "-a", "-ColorSpace", "-InteropIndex", "-PreviewColorSpace"],
+            [], path, "filee-exiftool-", "colour space", cancellationToken).ConfigureAwait(false);
+        if (output.Count == 0)
+            return false;
+        using var document = JsonDocument.Parse(output.AsMemory());
+        if (document.RootElement.ValueKind != JsonValueKind.Array || document.RootElement.GetArrayLength() == 0)
+            return false;
+        var fields = document.RootElement[0].EnumerateObject()
+            .Where(p => p.Value.ValueKind == JsonValueKind.String)
+            .Select(p => (Name: p.Name, Value: p.Value.GetString()!)).ToList();
+        if (fields.FirstOrDefault(f => f.Name.EndsWith(":PreviewColorSpace", StringComparison.Ordinal) && f.Value != "Unknown")
+            is { Name: not null } preview)
+            return preview.Value == "Adobe RGB";
+        if (fields.Contains(("ExifIFD:ColorSpace", "sRGB")))
+            return false;
+        return fields.Any(f => f.Name.EndsWith(":ColorSpace", StringComparison.Ordinal) && f.Value == "Adobe RGB")
+            || (fields.Contains(("ExifIFD:ColorSpace", "Uncalibrated"))
+                && fields.Any(f => f.Name.EndsWith(":InteropIndex", StringComparison.Ordinal) && f.Value.StartsWith("R03", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
     /// The start of the name of <see cref="ExifBlockAsync"/>'s work folder in the temporary folder: with the process's
     /// id, so a folder left behind says whose it is.
     /// </summary>

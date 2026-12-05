@@ -3,7 +3,9 @@
 // returns every picture embedded in the file; the largest JPEG is used when it is about the RAW picture's size, which a
 // header-only read gives. The embedded pictures carry no orientation and no metadata, so both come from that header
 // read (the EXIF, with ExifTool, is copied as for a decoded RAW: RawExif). Anything else (no JPEG, a smaller one, one
-// that can't be read) gives null, and the RAW data is decoded instead.
+// that can't be read) gives null, and the RAW data is decoded instead. A camera set to Adobe RGB writes its JPEG in
+// Adobe RGB with no profile, and says so only in the RAW's EXIF or maker notes, which ExifTool reads: that JPEG is
+// turned into sRGB, which the picture then says it is, as a decoded one does. Without ExifTool it's used as it is.
 
 using ImageMagick;
 
@@ -21,7 +23,9 @@ internal static class CameraJpeg
     /// <summary>
     /// The camera's JPEG of <paramref name="path"/>, or null when there's none of about the picture's size.
     /// </summary>
-    public static MagickImageCollection? TryRead(string path, MagickReadSettings rawSettings)
+    /// <param name="locateExifTool">Finds the ExifTool that reads the RAW's colour space, or gives null.</param>
+    public static MagickImageCollection? TryRead(string path, MagickReadSettings rawSettings, Func<string?> locateExifTool,
+        CancellationToken cancellationToken = default)
     {
         uint width, height;
         Orientation orientation;
@@ -65,6 +69,11 @@ internal static class CameraJpeg
             try
             {
                 picture.Orientation = orientation;
+                if (picture.GetColorProfile() is null && IsAdobeRgb(path, locateExifTool, cancellationToken))
+                {
+                    picture.TransformColorSpace(ColorProfiles.AdobeRGB1998, ColorProfiles.SRGB);
+                    picture.RemoveProfile("icc");
+                }
                 if (xmp is not null)
                     picture.SetProfile(xmp);
                 return [picture];
@@ -74,6 +83,25 @@ internal static class CameraJpeg
                 picture.Dispose();
                 throw;
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="path"/> was shot in Adobe RGB (<see cref="Metadata.ExifTool.IsAdobeRgbAsync"/>); false
+    /// without ExifTool, or when it can't read the file.
+    /// </summary>
+    private static bool IsAdobeRgb(string path, Func<string?> locateExifTool, CancellationToken cancellationToken)
+    {
+        if (locateExifTool() is not { } exifTool)
+            return false;
+        try
+        {
+            // Read on a worker thread, as every read of a RAW is (the conversion's, the "Develop RAW" window's).
+            return Metadata.ExifTool.IsAdobeRgbAsync(exifTool, path, cancellationToken).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
         }
     }
 }

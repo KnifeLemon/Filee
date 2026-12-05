@@ -131,6 +131,132 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
         AssertSaysThePicturesOwn(fields);
     }
 
+    /// <summary>The colour of the JPEG in <see cref="TaggedCameraRaw"/>, which it holds in Adobe RGB or sRGB.</summary>
+    private static readonly MagickColor CameraGreen = MagickColor.FromRgb(60, 160, 60);
+
+    /// <summary>
+    /// A camera DNG whose JPEG is <see cref="CameraGreen"/>, with its own colour <paramref name="profile"/> or none,
+    /// and the RAW's colour space set to <paramref name="tags"/> by ExifTool.
+    /// </summary>
+    private async Task<string> TaggedCameraRaw(string exifTool, IColorProfile? profile, params string[] tags)
+    {
+        using var jpeg = new MagickImage(CameraGreen, 60, 40);
+        if (profile is not null)
+            jpeg.SetProfile(profile);
+        var raw = Path.Combine(fx.NewFolder(), "camera.dng");
+        File.WriteAllBytes(raw, GraphicsBuilders.CameraDng(60, 40, 1, jpeg.ToByteArray(MagickFormat.Jpeg)));
+        var result = await Infrastructure.ProcessRunner.RunAsync(exifTool, ["-overwrite_original", .. tags, raw],
+            TimeSpan.FromMinutes(1), Token);
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        return raw;
+    }
+
+    /// <summary>The camera's JPEG of <paramref name="raw"/>, read as a conversion reads it; its middle pixel.</summary>
+    private static (byte R, byte G, byte B, bool HasProfile) CameraJpegPixel(string raw, Func<string?> locate)
+    {
+        using var images = ImageReader.ReadRaw(raw, new RawDevelopOptions { Picture = RawPicture.CameraJpeg }, Token, locate);
+        Assert.True(images[0].Format is MagickFormat.Jpeg or MagickFormat.Jpg, "the camera's JPEG was read");
+        var pixel = images[0].GetPixels().GetPixel(30, 20).ToColor()!;
+        return (pixel.R, pixel.G, pixel.B, images[0].GetColorProfile() is not null);
+    }
+
+    /// <summary><see cref="CameraGreen"/> held in Adobe RGB, as sRGB.</summary>
+    private static (byte R, byte G, byte B) AdobeGreenInSrgb()
+    {
+        using var image = new MagickImage(CameraGreen, 1, 1);
+        image.SetProfile(ColorProfiles.AdobeRGB1998);
+        image.TransformColorSpace(ColorProfiles.SRGB);
+        var pixel = image.GetPixels().GetPixel(0, 0).ToColor()!;
+        return (pixel.R, pixel.G, pixel.B);
+    }
+
+    private static void AssertNear((byte R, byte G, byte B) expected, (byte R, byte G, byte B, bool) actual) =>
+        Assert.True(Math.Abs(expected.R - actual.R) <= 3 && Math.Abs(expected.G - actual.G) <= 3 && Math.Abs(expected.B - actual.B) <= 3,
+            $"expected about {expected}, got {actual}");
+
+    /// <summary>
+    /// A camera set to Adobe RGB records it in its EXIF (Sony: "Uncalibrated" and the interoperability index R03) or
+    /// in its maker notes (Canon, Nikon, Pentax, which ExifTool prints as "Adobe RGB", as it does an EXIF colour space
+    /// of 2). Its JPEG holds Adobe RGB values with no profile, and the converted picture says sRGB, so they're turned
+    /// into sRGB: measured on a Canon EOS 6D's CR2, whose JPEG came out 18% less colourful without
+    /// (research/raw-develop-1551/adobe-rgb).
+    /// </summary>
+    [Theory]
+    [InlineData("-ExifIFD:ColorSpace#=65535", "-InteropIFD:InteropIndex=R03")]
+    [InlineData("-ExifIFD:ColorSpace#=2")]
+    // A Canon EOS 6D's: "Uncalibrated" with the sRGB index R98, its maker notes saying Adobe RGB (the XMP stands in).
+    [InlineData("-ExifIFD:ColorSpace#=65535", "-InteropIFD:InteropIndex=R98", "-XMP-exif:ColorSpace#=2")]
+    // A DNG says what its preview holds, which wins over the camera's own setting.
+    [InlineData("-ExifIFD:ColorSpace#=1", "-PreviewColorSpace#=3")]
+    public async Task The_camera_JPEG_of_an_Adobe_RGB_shot_is_turned_into_sRGB(params string[] tags)
+    {
+        var exifTool = ExifToolOrSkip();
+        var raw = await TaggedCameraRaw(exifTool, null, tags);
+
+        var pixel = CameraJpegPixel(raw, () => exifTool);
+
+        var srgb = AdobeGreenInSrgb();
+        Assert.True(Math.Abs(srgb.R - CameraGreen.R) > 10, "the test colour differs between the two");
+        AssertNear(srgb, pixel);
+        Assert.False(pixel.HasProfile, "sRGB like a decoded picture, which carries no profile");
+    }
+
+    /// <summary>
+    /// An sRGB shot's JPEG is used as it is, and so is one whose colour space isn't known to be Adobe RGB
+    /// ("Uncalibrated" alone, with the sRGB index R98). An EXIF saying sRGB wins over another field saying Adobe RGB: a
+    /// Samsung NX300's maker notes do, and its JPEG measured sRGB (research/raw-develop-1551/adobe-rgb); the XMP stands
+    /// in for them here. A DNG's preview said to be sRGB is used as it is, as an Adobe-converted DNG of an Adobe RGB
+    /// shot can have one.
+    /// </summary>
+    [Theory]
+    [InlineData("-ExifIFD:ColorSpace#=1")]
+    [InlineData("-ExifIFD:ColorSpace#=65535", "-InteropIFD:InteropIndex=R98")]
+    [InlineData("-ExifIFD:ColorSpace#=1", "-XMP-exif:ColorSpace#=2")]
+    [InlineData("-ExifIFD:ColorSpace#=65535", "-InteropIFD:InteropIndex=R03", "-PreviewColorSpace#=2")]
+    public async Task The_camera_JPEG_of_an_sRGB_shot_is_used_as_it_is(params string[] tags)
+    {
+        var exifTool = ExifToolOrSkip();
+        var raw = await TaggedCameraRaw(exifTool, null, tags);
+
+        AssertNear((CameraGreen.R, CameraGreen.G, CameraGreen.B), CameraJpegPixel(raw, () => exifTool));
+    }
+
+    /// <summary>A read cancelled while ExifTool reads the colour space stops, not going on with the JPEG.</summary>
+    [Fact]
+    public async Task A_cancelled_camera_JPEG_read_stops()
+    {
+        var exifTool = ExifToolOrSkip();
+        var raw = await TaggedCameraRaw(exifTool, null, "-ExifIFD:ColorSpace#=2");
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => ImageReader.ReadRaw(raw,
+            new RawDevelopOptions { Picture = RawPicture.CameraJpeg }, cancelled.Token, () => exifTool).Dispose());
+    }
+
+    /// <summary>A JPEG with a colour profile of its own says what it holds, so it's kept with it.</summary>
+    [Fact]
+    public async Task A_camera_JPEG_with_its_own_profile_keeps_it()
+    {
+        var exifTool = ExifToolOrSkip();
+        var raw = await TaggedCameraRaw(exifTool, ColorProfiles.AppleRGB, "-ExifIFD:ColorSpace#=2");
+
+        var pixel = CameraJpegPixel(raw, () => exifTool);
+
+        AssertNear((CameraGreen.R, CameraGreen.G, CameraGreen.B), pixel);
+        Assert.True(pixel.HasProfile);
+    }
+
+    /// <summary>Without ExifTool the colour space can't be read, so the JPEG is used as it is (ENGINES.md).</summary>
+    [Fact]
+    public async Task Without_ExifTool_the_camera_JPEG_is_used_as_it_is()
+    {
+        var exifTool = ExifToolOrSkip();
+        var raw = await TaggedCameraRaw(exifTool, null, "-ExifIFD:ColorSpace#=2");
+
+        AssertNear((CameraGreen.R, CameraGreen.G, CameraGreen.B), CameraJpegPixel(raw, () => null));
+    }
+
     /// <summary>
     /// The output's resolution and colour space are the decoded picture's, not the RAW's: the picture has no density,
     /// so never 0 dpi (ImageMagick rewrites a copied resolution to its own), and LibRaw decodes to sRGB.

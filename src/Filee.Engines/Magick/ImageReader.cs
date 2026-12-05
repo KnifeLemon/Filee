@@ -131,12 +131,17 @@ internal static class ImageReader
     /// LibRaw's BT.709 curve turned into sRGB, which Filee would otherwise take it for (#1545), then the other
     /// settings, which stop at <paramref name="cancellationToken"/> before their longest steps.
     /// </summary>
+    /// <param name="locateExifTool">
+    /// Finds the ExifTool that reads whether the camera's JPEG is Adobe RGB (<see cref="CameraJpeg"/>); Filee's by
+    /// default.
+    /// </param>
     internal static MagickImageCollection ReadRaw(string path, RawDevelopOptions raw,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Func<string?>? locateExifTool = null)
     {
         var settings = new MagickReadSettings();
         SetRawDefines(settings, raw);
-        if (raw.Picture == RawPicture.CameraJpeg && CameraJpeg.TryRead(path, settings) is { } camera)
+        if (raw.Picture == RawPicture.CameraJpeg
+            && CameraJpeg.TryRead(path, settings, locateExifTool ?? Metadata.RawExif.Locate, cancellationToken) is { } camera)
             return camera;
         var images = new MagickImageCollection();
         try

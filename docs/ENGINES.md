@@ -44,7 +44,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Calibre | **optional download** (~216 MB, 660 MB on disk) | rare e-book formats: LIT, LRF, CHM, PDB, PML, RB, SNB, TCR, OEB → EPUB; EPUB → MOBI, AZW3, LIT, LRF, PDB, PML, RB, SNB, TCR; e-books → PDF (ranked above the HWPX writer, see below) |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
-| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it. Also copies **a camera RAW file's EXIF** into the pictures converted from it, see *Camera RAW* below |
+| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it. Also copies **a camera RAW file's EXIF** into the pictures converted from it, and reads whether its camera's JPEG is Adobe RGB, see *Camera RAW* below |
 
 DOCX, XLSX, XLS, XLSB, ODS and PPTX → PDF need neither Microsoft Office nor LibreOffice: they are read in-process, written as HWPX
 and rendered by rhwp. Anything the built-in readers understand (including PDF) is written as DOCX by the DOCX writer.
@@ -524,7 +524,7 @@ so a separate ARM64 one would break their updates.
   picture is upright. The values are copied as they are, not as ExifTool prints them. What describes the RAW rather than
   the decoded picture is left out or set: no resolution (ImageMagick would write it as 0 dpi), no gamma, no Panasonic
   IFD0 CFA pattern (a number, not an EXIF table), ColorSpace sRGB. The picture's width and height in the EXIF are its
-  own, in a HEIC too. ExifTool runs only for those targets, when the picture is the conversion's output (not a picture
+  own, in a HEIC too. The EXIF is copied only for those targets, when the picture is the conversion's output (not a picture
   on its way to another engine, nor a page or frame joined into a PDF, a multi-page TIFF, a video or merged images). A
   RAW with no EXIF (Canon CRW, old Sigma X3F, Kyocera `.raw`) has nothing to copy; one ExifTool can't read at all is
   told apart from it by ExifTool's own error and counts as a failure. ImageMagick leaves an EXIF block longer than a
@@ -534,21 +534,25 @@ so a separate ARM64 one would break their updates.
   card): the picture is either the RAW data developed or the **camera's JPEG**, the largest JPEG LibRaw finds in the
   file (`CameraJpeg`), used when its longer side is at least 0.9 of the picture's, given the RAW's orientation and XMP
   (and its EXIF, as above) and not changed further; otherwise the RAW data is developed, and the conversion says so
-  (merged pictures can't say it). LibRaw is told the white balance (as shot or auto) and the demosaicing (AHD, modified
-  AHD, DHT, DCB, PPG, VNG or linear); the other settings are applied to the decoded picture after its sRGB curve
-  (`RawDevelop`): exposure and the temperature and tint fine-tuning in linear light, the tone sliders (highlights,
-  shadows, whites, blacks) and contrast as curves that never turn back, saturation around the Rec. 709 luma, then
-  wavelet noise reduction and an unsharp mask. Their curves and strengths are Filee's own, not a match for another
-  program. They work on the 8-bit picture LibRaw gives after its automatic brightness (the Q8 build), so a negative
-  exposure darkens highlights that were already clipped but can't bring back their detail. Settings that change nothing decode as before, and the settings apply only when the target is a picture (not
-  a PDF, a video or a vector), from the donut, watch folders and the command line alike. With "Adjust each picture
-  before converting" the RAWs dropped on the donut open **Develop RAW** first (`RawDevelopWindow`), after the save
-  dialog when the preset asks where to save; other files convert with the saved settings. It isn't offered for files
-  from a browser, results for the clipboard, or a preset that makes one file of all the pictures. The RAW is read at
-  full size and scaled to 1600 px (`RawPreview`), again only when the white balance, demosaicing or picture change; each
-  slider develops a copy with the same steps, shown before, after, or split by a handle. The preset editor's "Adjust
-  with a preview…" opens it on a RAW of one's own to set the preset's settings. Watch folders and the command line use
-  the saved settings without asking.
+  (merged pictures can't say it). A camera set to Adobe RGB writes its JPEG in Adobe RGB with no profile and says so
+  only in the RAW's EXIF or maker notes (a DNG in its preview's colour space): ExifTool reads them, whenever the
+  camera's JPEG is read (Keep metadata on or off, the Develop RAW window too), and that JPEG is turned into sRGB, which
+  is what viewers take a picture without a profile for and what the copied EXIF says. Without ExifTool, or when it can't
+  read the file, the JPEG is used as it is and looks less colourful. LibRaw is told the white balance (as shot or auto)
+  and the demosaicing (AHD, modified AHD, DHT, DCB, PPG, VNG or linear); the other settings are applied to the decoded
+  picture after its sRGB curve (`RawDevelop`): exposure and the temperature and tint fine-tuning in linear light, the
+  tone sliders (highlights, shadows, whites, blacks) and contrast as curves that never turn back, saturation around the
+  Rec. 709 luma, then wavelet noise reduction and an unsharp mask. Their curves and strengths are Filee's own, not a
+  match for another program. They work on the 8-bit picture LibRaw gives after its automatic brightness (the Q8 build),
+  so a negative exposure darkens highlights that were already clipped but can't bring back their detail. Settings that
+  change nothing decode as before, and the settings apply only when the target is a picture (not a PDF, a video or a
+  vector), from the donut, watch folders and the command line alike. With "Adjust each picture before converting" the
+  RAWs dropped on the donut open **Develop RAW** first (`RawDevelopWindow`), after the save dialog when the preset asks
+  where to save; other files convert with the saved settings. It isn't offered for files from a browser, results for the
+  clipboard, or a preset that makes one file of all the pictures. The RAW is read at full size and scaled to 1600 px
+  (`RawPreview`), again only when the white balance, demosaicing or picture change; each slider develops a copy with the
+  same steps, shown before, after, or split by a handle. The preset editor's "Adjust with a preview…" opens it on a RAW
+  of one's own to set the preset's settings. Watch folders and the command line use the saved settings without asking.
 - **EMF/WMF** are rendered through GDI+ (Windows only) at the preset's render DPI (at least 150), keeping their
   physical size in PDF output.
 - **SVG → PDF** replays the drawing into Skia's PDF backend: paths, gradients and clips stay vector. Text is written
