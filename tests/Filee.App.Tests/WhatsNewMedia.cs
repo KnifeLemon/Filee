@@ -30,6 +30,7 @@ using Filee.Core.History;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
+using Filee.Engines.Media;
 using ImageMagick;
 using ImageMagick.Drawing;
 using static Avalonia.VisualExtensions;
@@ -77,13 +78,12 @@ public class WhatsNewMedia
         try
         {
             theme.Apply(new ThemeSettings { ReduceMotion = false, Mode = ThemeMode.Light }, "en");
-            // The gallery clips read the published presets from a copy of the gallery's repository (LoadGallery).
-            Write(folder, "gallery.webp", PresetGallery);
-            Write(folder, "share.webp", ShareForGallery);
-            Write(folder, "trash.webp", TrashOriginal);
+            Write(folder, "password.webp", ArchivePassword);
+            Write(folder, "dvd.webp", DvdTitles);
+            Write(folder, "captions.webp", TranslatedCaptions);
+            Write(folder, "frames.webp", MarkedFrameList);
+            Write(folder, "updates.webp", UpdateCard);
             Write(folder, "formats.webp", NewFormats);
-            Write(folder, "mongolian.webp", Mongolian);
-            Write(folder, "more.webp", AndMore);
         }
         finally
         {
@@ -95,155 +95,94 @@ public class WhatsNewMedia
 
     // ───────────────────────── Scenes of the newest deck ─────────────────────────
 
-    /// <summary>
-    /// The preset gallery (#1530): "Preset gallery" on the Presets page, then the gallery window with the presets
-    /// published on filee.sh (<see cref="LocalGallery"/>): "Only in my language" ticked, the cards scrolled, one chosen,
-    /// its second picture, the warning it comes with, and Install. The gallery's own window opened by the button would
-    /// go to filee.sh, so the press is only shown and this window is opened on the local copy instead.
-    /// </summary>
-    private static Clip PresetGallery()
-    {
-        var clip = new Clip { Quality = 68 };
-        var store = AppHost.Get<UserDataStore>();
-        var loc = AppHost.Get<ILocalizer>();
-        var (presets, profiles) = (store.Presets.ToList(), store.Profiles.ToList());
-        var (vm, client) = LoadGallery();
-        var main = new MainWindowViewModel(AppHost.Services, loc, AppHost.Get<UpdateService>(), store);
-        MainWindow? page = null;
-        PresetGalleryWindow? window = null;
-        try
-        {
-            // Frame 0: the Presets page, the pointer on its way to "Preset gallery".
-            main.Navigate("presets");
-            page = new MainWindow { DataContext = main, Width = 1120, Height = 630 };
-            page.Show();
-            Pump();
-            var scene = new Scene(page, clip, "2.5.0") { FrameLength = 1 / 15.0 };
-            var button = Named<Button>(page, "GalleryButton");
-            scene.Place(Middle(page, button) + new Avalonia.Vector(150, 170));
-            scene.Hold(0.7);
-            scene.MoveTo(Middle(page, button) + new Avalonia.Vector(2, 3), 0.6);
-            scene.Hold(0.15);
-            Press(scene);
-            page.Close();
-
-            window = new PresetGalleryWindow { DataContext = vm, Width = 960, Height = 540 };
-            ShowGallery(window);
-            scene = new Scene(window, clip) { FrameLength = 1 / 12.0, Direct = true };
-            var list = Named<ListBox>(window, "CardList");
-            scene.Place(Middle(window, list) + new Avalonia.Vector(40, 30));
-            scene.Hold(1.0);
-
-            // Only the presets written in the app's language.
-            Click(scene, window, Named<CheckBox>(window, "OnlyMyLanguage"), new Avalonia.Point(10, 0.5));
-            scene.Hold(0.5);
-
-            // Down the cards to one, and its pictures and what it does.
-            var scroller = list.GetVisualDescendants().OfType<ScrollViewer>().First();
-            var item = list.GetVisualDescendants().OfType<ListBoxItem>()
-                .Single(i => i.DataContext is PresetGalleryCardViewModel { Entry.Id: "photos-for-social-media" });
-            scene.MoveTo(Middle(window, list) + new Avalonia.Vector(60, 60), 0.4);
-            var top = Math.Clamp(item.Bounds.Y - 14, 0, Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height));
-            for (var f = 1; f <= 5; f++)
-            {
-                scroller.Offset = new Avalonia.Vector(0, top * Scene.EaseInOut(f / 5.0));
-                scene.Tick();
-            }
-            scene.Hold(0.3);
-            Click(scene, window, item, new Avalonia.Point(0.5, 0.35));
-            WaitFor(() => vm.Detail is { Installable: true } d && d.Images.All(i => i.Bitmap is not null));
-            Pump();
-            scene.Hold(1.0);
-            // Shown with reduced motion: the chosen preset beside the cards.
-            clip.MarkPoster();
-            scene.Hold(0.4);
-
-            var second = window.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is PresetGalleryImageViewModel).ElementAt(1);
-            Click(scene, window, second, new Avalonia.Point(0.5, 0.5));
-            scene.Hold(1.0);
-            Assert.True(vm.Detail!.HasWarnings);
-
-            Click(scene, window, Named<Button>(window, "InstallButton"), new Avalonia.Point(0.5, 0.5));
-            WaitFor(() => vm.Detail!.InstallState != GalleryInstallState.Installing);
-            Assert.Equal(GalleryInstallState.Installed, vm.Detail!.InstallState);
-            Pump();
-            scene.Hold(2.2);
-        }
-        finally
-        {
-            page?.Close();
-            window?.Close();
-            main.Dispose();
-            vm.Dispose();
-            client.Dispose();
-            store.Presets.Clear();
-            store.Presets.AddRange(presets);
-            store.Profiles.Clear();
-            store.Profiles.AddRange(profiles);
-            store.SaveLibrary();
-        }
-        return clip;
-    }
+    /// <summary>The version the clips of this deck show in the sidebar (they are made before the version is bumped).</summary>
+    private const string DeckVersion = "2.6.0";
 
     /// <summary>
-    /// "Export for the gallery…" (#1530): a preset of one's own ticked and found ready to share with the warning the
-    /// gallery will show, a second one that saves into a folder of its own ticked and listed as what can't be shared,
-    /// left out again, and preset.json saved.
+    /// Password-protected archives (#1791): the password window for a ZIP, a password typed and Unpack, the window again
+    /// saying the password is wrong, the right one, and the Home page's card for the folder it unpacked to. Unpack is
+    /// pressed on the window itself; the archive isn't opened, so the windows are shown one after the other.
     /// </summary>
-    private static Clip ShareForGallery()
+    private static Clip ArchivePassword()
     {
         var clip = new Clip { Quality = 78 };
         var store = AppHost.Get<UserDataStore>();
         var loc = AppHost.Get<ILocalizer>();
-        var folder = Directory.CreateTempSubdirectory("filee-whatsnew-share-").FullName;
-        var blog = new Preset
-        {
-            Id = "whatsnew-blog",
-            Name = "Blog photos",
-            TargetFormat = "webp",
-            Image = { Quality = 80, Resize = ResizeMode.LongEdge, LongEdge = 1600, KeepMetadata = false },
-            Output = { FileNamePattern = "{name}_blog" },
-        };
-        var handOff = new Preset
-        {
-            Id = "whatsnew-hand-off",
-            Name = "Client hand-off PDF",
-            TargetFormat = "pdf",
-            Output = { Location = OutputLocation.CustomFolder, CustomFolder = @"D:\Clients\Out" },
-        };
-        store.Presets.InsertRange(0, [blog, handOff]);
-        var vm = new GalleryExportViewModel(store, loc, blog, _ => Task.CompletedTask, () => Task.FromResult<string?>(Path.Combine(folder, "preset.json")));
-        var window = new GalleryExportWindow { DataContext = vm, Width = 818, Height = 460 };
+        var folder = Directory.CreateTempSubdirectory("filee-whatsnew-password-").FullName;
+        var zip = Path.Combine(folder, "Tax papers 2025.zip");
+        store.ClearHistory();
+        var main = new MainWindowViewModel(AppHost.Services, loc, AppHost.Get<UpdateService>(), store);
+        MainWindow? home = null;
         try
         {
-            window.Show();
-            Pump();
-            CheckBox Box(Preset preset) => window.GetVisualDescendants().OfType<CheckBox>()
-                .Single(c => c.DataContext is GalleryExportChoice choice && choice.Preset == preset);
-            var scene = new Scene(window, clip) { FrameLength = 1 / 15.0 };
-            // Frame 0: one preset ticked, ready to share, with its warning.
-            Assert.True(vm.CanSave);
-            Assert.True(vm.HasWarnings);
-            scene.Place(Middle(window, Box(blog)) + new Avalonia.Vector(90, 60));
-            scene.Hold(1.5);
+            foreach (var (wrong, typed) in new[] { (false, "summer2025"), (true, "Summer2025!") })
+            {
+                var window = new AskArchivePasswordWindow(zip, wrong);
+                try
+                {
+                    window.Show();
+                    Pump();
+                    var box = Named<TextBox>(window, "PasswordBox");
+                    // The caret blinks on a wall-clock timer: it would come and go at random in the clip.
+                    box.CaretBlinkInterval = TimeSpan.FromHours(1);
+                    if (!box.IsFocused)
+                        box.Focus();
+                    Pump();
+                    var unpack = Named<Button>(window, "UnpackButton");
+                    var scene = new Scene(window, clip) { FrameLength = 1 / 15.0 };
+                    scene.Place(Middle(window, unpack) + new Avalonia.Vector(-150, -70));
+                    scene.Hold(wrong ? 1.6 : 1.0);
+                    // Shown with reduced motion: the window asking again after a wrong password.
+                    if (wrong)
+                        clip.MarkPoster();
+                    foreach (var letter in typed)
+                    {
+                        window.KeyTextInput(letter.ToString());
+                        scene.Tick();
+                        scene.Tick();
+                    }
+                    Assert.Equal(typed, box.Text);
+                    scene.Hold(0.4);
+                    scene.MoveTo(Middle(window, unpack) + new Avalonia.Vector(2, 3), 0.6);
+                    scene.Hold(0.12);
+                    scene.Press();
+                    scene.Tick();
+                    scene.Tick();
+                    // Released: Unpack closes the window with the password.
+                    scene.Release();
+                    Assert.Equal(typed, window.Result);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
 
-            Click(scene, window, Box(handOff), new Avalonia.Point(10, 0.5));
-            Assert.True(vm.HasProblems);
-            scene.Hold(2.0);
-            Click(scene, window, Box(handOff), new Avalonia.Point(10, 0.5));
-            Assert.True(vm.CanSave);
-            scene.Hold(0.7);
-
-            Click(scene, window, Named<Button>(window, "SaveButton"), new Avalonia.Point(0.5, 0.5));
-            WaitFor(() => vm.Status == loc["gallery.export_saved"]);
+            // Unpacked: the folder on the Home page.
+            var output = Path.Combine(folder, "Tax papers 2025");
+            Directory.CreateDirectory(output);
+            File.WriteAllBytes(Path.Combine(output, "Receipts.pdf"), [0]);
+            store.AddHistory(new HistoryEntry
+            {
+                FinishedAt = DateTime.Now,
+                PresetName = loc["preset.extract"],
+                State = Filee.Core.Conversion.JobState.Completed,
+                Sources = [zip],
+                Outputs = [output],
+            });
+            main.Navigate("home");
+            home = new MainWindow { DataContext = main, Width = 1120, Height = 630 };
+            home.Show();
+            var page = (HomePageViewModel)main.CurrentPage!;
+            Assert.True(page.ThumbnailsLoaded.Wait(TimeSpan.FromSeconds(20)));
             Pump();
-            scene.Hold(2.0);
+            clip.Add(Capture(home, DeckVersion), 2600);
         }
         finally
         {
-            window.Close();
-            store.Presets.Remove(blog);
-            store.Presets.Remove(handOff);
+            home?.Close();
+            main.Dispose();
+            store.ClearHistory();
             try
             {
                 Directory.Delete(folder, recursive: true);
@@ -254,115 +193,215 @@ public class WhatsNewMedia
     }
 
     /// <summary>
-    /// "Move the original to the Recycle Bin / Trash after converting" (#1387): ticked in a Word to PDF preset on the
-    /// Presets page and saved (the Save button's tick, #1505), then the Home page's card for such a conversion, whose
-    /// Undo says the original is in the Recycle Bin / Trash too. Undo would move a file, so the press is only shown.
+    /// DVD disc images to video (#1606): "Choose the DVD title" for an ISO dropped on MKV, the film chosen with every
+    /// track, a commentary and two subtitles left out, and Start. The titles and tracks are given as ffprobe reads them.
     /// </summary>
-    private static Clip TrashOriginal()
+    private static Clip DvdTitles()
     {
-        var clip = new Clip { Quality = 72 };
+        var clip = new Clip { Quality = 80 };
+        var loc = AppHost.Get<ILocalizer>();
+        DvdVideoIso.Title[] titles =
+        [
+            new(1, 1, TimeSpan.FromSeconds(24), 1),
+            new(2, 2, new TimeSpan(1, 47, 32), 28),
+            new(3, 3, new TimeSpan(0, 18, 5), 6),
+            new(4, 1, new TimeSpan(0, 2, 10), 1),
+        ];
+        static Task<DvdVideoIso.Tracks> Tracks(int title, CancellationToken _) => Task.FromResult(title == 2
+            ? new DvdVideoIso.Tracks(
+                [new(0, "eng", "ac3", 6), new(1, "ger", "ac3", 6), new(2, "fre", "ac3", 6), new(3, "eng", "ac3", 2)],
+                [new(5, "eng", "dvd_subtitle"), new(6, "ger", "dvd_subtitle"), new(7, "fre", "dvd_subtitle"),
+                    new(8, "spa", "dvd_subtitle"), new(9, "dut", "dvd_subtitle")])
+            : new DvdVideoIso.Tracks([new(0, "eng", "ac3", 2)], []));
+        using var vm = new AskDvdViewModel(@"D:\Discs\Summer 2009.iso", titles, Tracks, loc, "mkv");
+        var window = new AskDvdWindow { DataContext = vm };
+        window.StartDvd.Content = loc.DisplayName(BuiltInData.CreatePresets().Single(p => p.Id == "to-mkv"));
+        try
+        {
+            window.Show();
+            WaitFor(() => !vm.IsReading);
+            // The title box has the focus: its text not selected, and its caret not blinking (on a wall-clock timer, it
+            // would come and go at random in the clip).
+            var titleText = Named<ComboBox>(window, "TitleBox").GetVisualDescendants().OfType<TextBox>().First();
+            titleText.ClearSelection();
+            titleText.CaretBlinkInterval = TimeSpan.FromHours(1);
+            Pump();
+            CheckBox Track(string label, int skip = 0) => window.GetVisualDescendants().OfType<CheckBox>()
+                .Where(c => c.DataContext is DvdTrackChoice t && t.Label == label).ElementAt(skip);
+            var scene = new Scene(window, clip) { FrameLength = 1 / 15.0 };
+            // Frame 0: the film chosen, every track ticked.
+            scene.Place(Middle(window, Named<Control>(window, "TitleBox")) + new Avalonia.Vector(140, 30));
+            scene.Hold(1.6);
+            Click(scene, window, Track("English · AC-3 2.0"), new Avalonia.Point(10, 0.5));
+            scene.Hold(0.3);
+            Click(scene, window, Track("Español"), new Avalonia.Point(10, 0.5));
+            Click(scene, window, Track("Nederlands"), new Avalonia.Point(10, 0.5));
+            scene.Hold(0.8);
+            var choice = vm.Result()!;
+            Assert.Equal(2, choice.Title);
+            Assert.Equal([0, 1, 2], choice.AudioTracks);
+            Assert.Equal([5, 6, 7], choice.SubtitleTracks);
+            scene.MoveTo(Middle(window, window.StartDvd) + new Avalonia.Vector(2, 3), 0.6);
+            scene.Hold(0.15);
+            scene.Press();
+            scene.Tick();
+            scene.Tick();
+            clip.Hold(1200);
+            scene.Release();
+        }
+        finally
+        {
+            window.Close();
+        }
+        return clip;
+    }
+
+    /// <summary>
+    /// Translated subtitles (#1743): a preset with "Generate subtitles (Whisper)" on the Presets page, "Translate the
+    /// subtitles" ticked, its language (set in the preset: the list would open a pop-up the clip can't show), "Also keep
+    /// the subtitles in the spoken language", and Save.
+    /// </summary>
+    private static Clip TranslatedCaptions()
+    {
+        var clip = new Clip { Quality = 74 };
         var store = AppHost.Get<UserDataStore>();
         var loc = AppHost.Get<ILocalizer>();
-        var folder = Directory.CreateTempSubdirectory("filee-whatsnew-trash-").FullName;
-        var word = new Preset { Id = "whatsnew-word-pdf", Name = "Word to PDF", TargetFormat = "pdf" };
-        store.Presets.Insert(0, word);
-        store.ClearHistory();
+        var preset = new Preset
+        {
+            Id = "whatsnew-captions",
+            Name = "Lecture subtitles",
+            TargetFormat = "srt",
+            Media = { Caption = true, SpokenLanguage = "en" },
+            Translate = { TargetLanguage = "es" },
+        };
+        store.Presets.Insert(0, preset);
         var main = new MainWindowViewModel(AppHost.Services, loc, AppHost.Get<UpdateService>(), store);
         MainWindow? window = null;
         try
         {
             main.Navigate("presets");
             var presets = (PresetsPageViewModel)main.CurrentPage!;
-            presets.SelectedPreset = presets.VisiblePresets.First(p => p.Preset == word);
-            // Wide enough for the whole editor and its Save button.
+            presets.SelectedPreset = presets.VisiblePresets.First(p => p.Preset == preset);
             window = new MainWindow { DataContext = main, Width = 1120, Height = 630 };
             window.Show();
             Pump();
-            var scene = new Scene(window, clip, "2.5.0") { FrameLength = 1 / 12.0 };
-            var box = window.GetVisualDescendants().OfType<CheckBox>().Single(c => Equals(c.Content, loc["presets.trash_original"]));
+            CheckBox Box(string key) => window.GetVisualDescendants().OfType<CheckBox>().Single(c => Equals(c.Content, loc[key]));
             var scroller = Named<Control>(window, "PresetEditor").FindAncestorOfType<ScrollViewer>()!;
-            // Frame 0: the preset, the option further down its Output card.
+            var scene = new Scene(window, clip, DeckVersion) { FrameLength = 1 / 12.0 };
+
+            // Scrolls the editor until <control> is <share> of the way down, in <frames> frames.
+            void ScrollTo(Control control, double share, int frames)
+            {
+                window.UpdateLayout();
+                var at = control.TranslatePoint(default, (Avalonia.Visual)scroller.Content!)!.Value.Y;
+                var target = Math.Clamp(at - scroller.Viewport.Height * share, 0, Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height));
+                var start = scroller.Offset.Y;
+                for (var f = 1; f <= frames; f++)
+                {
+                    scroller.Offset = new Avalonia.Vector(0, start + (target - start) * Scene.EaseInOut(f / (double)frames));
+                    scene.Tick();
+                }
+            }
+
+            // Frame 0: the preset, its subtitles further down.
             scene.Place(Middle(window, scroller) + new Avalonia.Vector(80, 40));
             scene.Hold(1.0);
-            var at = box.TranslatePoint(default, (Avalonia.Visual)scroller.Content!)!.Value.Y;
-            var target = Math.Clamp(at - scroller.Viewport.Height * 0.3, 0, Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height));
-            var start = scroller.Offset.Y;
-            for (var f = 1; f <= 8; f++)
-            {
-                scroller.Offset = new Avalonia.Vector(0, start + (target - start) * Scene.EaseInOut(f / 8.0));
-                scene.Tick();
-            }
+            ScrollTo(Box("presets.caption_video"), 0.12, 8);
+            scene.Hold(0.4);
+            Click(scene, window, Box("presets.translate_captions"), new Avalonia.Point(10, 0.5));
             scene.Hold(0.3);
-            Click(scene, window, box, new Avalonia.Point(10, 0.5));
-            // The note under it comes in: down to the end of the card.
-            scene.Hold(0.2);
-            window.UpdateLayout();
-            start = scroller.Offset.Y;
-            var end = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height);
-            for (var f = 1; f <= 4; f++)
-            {
-                scroller.Offset = new Avalonia.Vector(0, start + (end - start) * Scene.EaseInOut(f / 4.0));
-                scene.Tick();
-            }
+            ScrollTo(Box("presets.keep_original_captions"), 0.75, 4);
+            scene.Hold(0.4);
+            Click(scene, window, Box("presets.keep_original_captions"), new Avalonia.Point(10, 0.5));
             scene.Hold(1.2);
-            // Shown with reduced motion: the option ticked, and what it does.
+            // Shown with reduced motion: the subtitles translated into Spanish, the English ones kept too.
             clip.MarkPoster();
             Click(scene, window, Named<Button>(window, "SavePresetButton"), new Avalonia.Point(0.5, 0.5));
             Assert.Equal(SaveResult.Succeeded, presets.SaveResult);
-            Assert.True(store.Presets.Single(p => p.Id == word.Id).Output.TrashOriginalAfterConvert);
-            scene.Hold(1.4);
-
-            // The conversion on the Home page: the PDF, and Undo.
-            var pdf = Path.Combine(folder, "Quarterly report.pdf");
-            File.WriteAllBytes(pdf, [0]);
-            var photo = Path.Combine(folder, "harbour.jpg");
-            DrawLandscape(photo);
-            var info = new FileInfo(pdf);
-            store.AddHistory(new HistoryEntry
-            {
-                FinishedAt = DateTime.Now.AddMinutes(-40),
-                PresetName = "JPG",
-                State = Filee.Core.Conversion.JobState.Completed,
-                Sources = [Path.Combine(folder, "harbour.heic")],
-                Outputs = [photo],
-            });
-            var entry = new HistoryEntry
-            {
-                FinishedAt = DateTime.Now,
-                PresetName = word.Name,
-                State = Filee.Core.Conversion.JobState.Completed,
-                Sources = [Path.Combine(folder, "Quarterly report.docx")],
-                Outputs = [pdf],
-                Undoable = [new HistoryOutput { Path = pdf, Length = info.Length, WrittenUtc = info.LastWriteTimeUtc }],
-                OriginalsInTrash = true,
-            };
-            store.AddHistory(entry);
-            main.Navigate("home");
-            var home = (HomePageViewModel)main.CurrentPage!;
-            Assert.True(home.ThumbnailsLoaded.Wait(TimeSpan.FromSeconds(20)));
-            Pump();
-            Assert.True(home.History[0].CanUndo);
-            var undo = window.GetVisualDescendants().OfType<Button>().First(b => b.Command == home.History[0].UndoCommand);
-            scene.Place(Middle(window, undo) + new Avalonia.Vector(-160, 90));
-            scene.Hold(0.8);
-            scene.MoveTo(Middle(window, undo) + new Avalonia.Vector(2, 3), 0.6);
-            scene.Hold(0.2);
-            var undoAt = Middle(window, undo);
-            Press(scene);
-            entry.Undone = true;
-            store.SaveHistory();
-            WaitFor(() => home.History.Count > 0 && home.History[0].IsUndone);
-            Pump();
-            scene.MoveTo(undoAt + new Avalonia.Vector(60, 50), 0.4);
-            scene.Hold(2.2);
+            var saved = store.Presets.Single(p => p.Id == preset.Id);
+            Assert.True(saved.Media.TranslateCaptions);
+            Assert.True(saved.Media.KeepOriginalCaptions);
+            scene.Hold(1.6);
         }
         finally
         {
             window?.Close();
             main.Dispose();
-            store.ClearHistory();
-            store.Presets.RemoveAll(p => p.Id == word.Id);
+            store.Presets.RemoveAll(p => p.Id == preset.Id);
             store.SaveLibrary();
+        }
+        return clip;
+    }
+
+    /// <summary>
+    /// Marked frames in Cut a clip (#1205): a video with three marked frames and their notes, the list opened from
+    /// "Marked frames", and Export: a folder of PNGs or one PDF. The frames come from ClipWindowTests' stand-in for
+    /// FFmpeg, and the export goes nowhere.
+    /// </summary>
+    private static Clip MarkedFrameList()
+    {
+        var clip = new Clip { Quality = 74 };
+        var store = AppHost.Get<UserDataStore>();
+        var loc = AppHost.Get<ILocalizer>();
+        var asPdf = store.Settings.FrameExportAsPdf;
+        var folder = Directory.CreateTempSubdirectory("filee-whatsnew-frames-").FullName;
+        var video = Path.Combine(folder, "Site walk.mp4");
+        File.WriteAllBytes(video, [0]);
+        const double length = 312.4;
+        var frames = new ClipWindowTests.PaintedFrames(length);
+        var marks = new MarkedFrames(Path.Combine(folder, "work"));
+        var exported = new List<IReadOnlyList<string>>();
+        var vm = new ClipWindowViewModel([video], BuiltInData.CreatePresets().Single(p => p.Id == "tool-clip"), loc, store, frames,
+            _ => "mp4", (_, _) => { }, marks: marks, annotate: (_, _) => { }, exportFrames: (copies, _) => exported.Add(copies));
+        ClipWindow? window = null;
+        try
+        {
+            foreach (var (seconds, note) in new[] { (41.633, "Loose cable at the door"), (124.7, "Crack above the window"), (247.267, "Fire exit blocked by boxes") })
+                MarkedCopy(video, frames, length, seconds, note);
+            store.Settings.FrameExportAsPdf = true;
+            // Its smallest size, 16:9. The headless platform has no transparent windows: the page colour in the corners.
+            window = new ClipWindow
+            {
+                DataContext = vm,
+                Width = 1209,
+                Height = 680,
+                Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(Page)),
+            };
+            window.Show();
+            WaitFor(() => !vm.IsLoading && vm.Thumbnails.All(t => t is not null) && vm.DetailThumbnails.Count == ClipWindowViewModel.DetailCount);
+            var reading = vm.ReloadMarkedFramesAsync();
+            WaitFor(() => reading.IsCompleted && vm.MarkedCount == 3);
+            Pump();
+
+            var scene = new Scene(window, clip) { FrameLength = 1 / 12.0 };
+            var button = Named<Button>(window, "MarkedFramesButton");
+            scene.Place(Middle(window, button) + new Avalonia.Vector(170, -110));
+            scene.Hold(1.0);
+            Click(scene, window, button, new Avalonia.Point(0.5, 0.5));
+            Assert.True(vm.IsTrayOpen);
+            scene.Hold(1.4);
+            // Shown with reduced motion: the marked frames with their notes, and Export.
+            clip.MarkPoster();
+            scene.MoveTo(Middle(window, Named<Border>(window, "MarkedFramesList")) + new Avalonia.Vector(30, 6), 0.6);
+            scene.Hold(0.8);
+            Click(scene, window, Named<Button>(window, "ExportFramesButton"), new Avalonia.Point(0.5, 0.5));
+            Assert.True(vm.IsExporting);
+            scene.Hold(0.9);
+            Click(scene, window, Named<RadioButton>(window, "ExportPngsChoice"), new Avalonia.Point(12, 0.5));
+            scene.Hold(0.9);
+            Click(scene, window, Named<RadioButton>(window, "ExportPdfChoice"), new Avalonia.Point(12, 0.5));
+            scene.Hold(0.6);
+            Click(scene, window, Named<Button>(window, "ExportButton"), new Avalonia.Point(0.5, 0.5));
+            WaitFor(() => exported.Count == 1);
+            Assert.Equal(3, exported[0].Count);
+            Pump();
+            scene.Hold(1.6);
+        }
+        finally
+        {
+            store.Settings.FrameExportAsPdf = asPdf;
+            window?.Close();
+            marks.Dispose();
             try
             {
                 Directory.Delete(folder, recursive: true);
@@ -372,7 +411,95 @@ public class WhatsNewMedia
         return clip;
     }
 
-    /// <summary>The donut opening for one new format of 2.5.0 after another, with every field on.</summary>
+    /// <summary>
+    /// A marked copy of <paramref name="video"/>'s frame at <paramref name="seconds"/> with its note, next to it, as
+    /// Annotate saves one: the stand-in's picture of that time, with the facts the list reads.
+    /// </summary>
+    private static void MarkedCopy(string video, IVideoFrameSource frames, double length, double seconds, string note)
+    {
+        var path = Path.Combine(Path.GetDirectoryName(video)!,
+            MarkedFrames.NameFor(video, seconds).Replace(".png", " Annotated.png", StringComparison.Ordinal));
+        var picture = Path.Combine(Path.GetTempPath(), $"filee-whatsnew-frame-{Guid.NewGuid():N}.jpg");
+        try
+        {
+            Assert.True(frames.WriteFrameAsync(video, seconds, picture, 216, CancellationToken.None).GetAwaiter().GetResult());
+            using var image = new MagickImage(picture);
+            image.SetAttribute(FrameTags.Key, FrameTags.ToText(new FrameFacts(Path.GetFileName(video), length, new FileInfo(video).Length,
+                seconds, (long)(seconds * 30), note)));
+            image.Write(path, MagickFormat.Png);
+        }
+        finally
+        {
+            File.Delete(picture);
+        }
+    }
+
+    /// <summary>
+    /// The update card (#1897, #1903) over the Home page, with this release's own summary from CHANGELOG.md: Later,
+    /// then Skip this version, which closes it while the sidebar's button stays. The card is drawn on the main window
+    /// where it would sit in the screen's corner.
+    /// </summary>
+    private static Clip UpdateCard()
+    {
+        var clip = new Clip { Quality = 78 };
+        var updates = AppHost.Get<UpdateService>();
+        var loc = AppHost.Get<ILocalizer>();
+        var store = AppHost.Get<UserDataStore>();
+        var changelog = File.ReadAllText(Path.Combine(RepositoryRoot, "CHANGELOG.md"));
+        updates.Notes = [ReleaseNotes.Parse(DeckVersion, changelog[changelog.IndexOf("## Unreleased", StringComparison.Ordinal)..])];
+        Assert.NotEmpty(updates.Notes[0].In("en"));
+        updates.LatestVersion = DeckVersion;
+        var main = new MainWindowViewModel(AppHost.Services, loc, updates, store);
+        MainWindow? window = null;
+        UpdateNoticeWindow? notice = null;
+        try
+        {
+            main.Navigate("home");
+            window = new MainWindow { DataContext = main, Width = 1120, Height = 630 };
+            window.Show();
+            Pump();
+            notice = new UpdateNoticeWindow(updates, loc, loc.Format("update.notice_title", DeckVersion));
+            // As a copy that updates itself sees it (installed, or portable on Windows since this release): the test
+            // host is neither, and its card would offer the download page instead.
+            notice.DownloadText.Text = loc["update.install"];
+            notice.CaptionText.Text = loc["update.notice_text"];
+            notice.Show();
+            Pump();
+            var corner = new Avalonia.Point(window.Bounds.Width - notice.Bounds.Width, window.Bounds.Height - notice.Bounds.Height);
+            var scene = new Scene(notice, clip) { FrameLength = 1 / 12.0, Direct = true, Backdrop = (window, corner) };
+            var later = notice.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, loc["update.later"]));
+            var skip = Named<Button>(notice, "SkipButton");
+            // Frame 0: the card in the corner, with Later and Skip this version.
+            scene.Place(Middle(notice, later) + new Avalonia.Vector(-170, -60));
+            scene.Hold(1.4);
+            scene.MoveTo(Middle(notice, later) + new Avalonia.Vector(2, 3), 0.6);
+            scene.Hold(1.0);
+            scene.MoveTo(Middle(notice, skip) + new Avalonia.Vector(2, 3), 0.5);
+            scene.Hold(0.5);
+            scene.Press();
+            scene.Tick();
+            scene.Tick();
+            var pointer = scene.Pointer + corner;
+            scene.Release(); // Skip this version: the card closes
+
+            var after = new Scene(window, clip, "2.5.0") { FrameLength = 1 / 12.0 };
+            after.Place(pointer);
+            after.Hold(0.6);
+            after.MoveTo(Middle(window, Named<Button>(window, "UpdateButton")) + new Avalonia.Vector(30, 4), 1.0);
+            after.Hold(1.8);
+        }
+        finally
+        {
+            notice?.Close();
+            window?.Close();
+            main.Dispose();
+            updates.LatestVersion = null;
+            updates.Notes = [];
+        }
+        return clip;
+    }
+
+    /// <summary>The donut opening for one new format of this release after another, with every field on.</summary>
     private static Clip NewFormats()
     {
         var clip = new Clip { Quality = 80 };
@@ -381,11 +508,13 @@ public class WhatsNewMedia
         store.Settings.TurnedOffFields = [];
         string[][] sets =
         [
-            [@"C:\Games\materials\crate.vtf"],
-            [@"C:\Boards\sensor\top_copper.gbr"],
-            [@"C:\Notes\project-map.canvas"],
-            [@"C:\Printer\bracket.gcode"],
-            [@"C:\CCTV\entrance.nov"],
+            // A donut with all its slots first, for reduced motion: the subtitles have two.
+            [@"C:\Models\teapot.3ds"],
+            [@"C:\Movies\Extras\Commentary.sup"],
+            [@"C:\Downloads\tools-setup.msi"],
+            [@"C:\Research\survey-2026.omv"],
+            [@"C:\Games\textures\stone_wall.blp"],
+            [@"C:\Embroidery\rose.jef"],
         ];
         try
         {
@@ -422,190 +551,6 @@ public class WhatsNewMedia
             store.Settings.TurnedOffFields = turnedOff;
         }
         return clip;
-    }
-
-    /// <summary>Mongolian (#1471): the Home page, and the preset gallery with the presets' Mongolian titles and pictures.</summary>
-    private static Clip Mongolian()
-    {
-        var clip = new Clip { Quality = 80 };
-        var theme = AppHost.Get<ThemeService>();
-        try
-        {
-            TestServices.EnsureInitialized("mn");
-            theme.Apply(new ThemeSettings { ReduceMotion = false, Mode = ThemeMode.Light }, "mn");
-            var main = new MainWindowViewModel(AppHost.Services, AppHost.Get<ILocalizer>(), AppHost.Get<UpdateService>(), AppHost.Get<UserDataStore>());
-            main.Navigate("home");
-            var home = new MainWindow { DataContext = main, Width = 960, Height = 540 };
-            home.Show();
-            Pump();
-            clip.Add(Capture(home, "2.5.0"), 2000);
-            home.Close();
-            main.Dispose();
-
-            var (vm, client) = LoadGallery();
-            using (client)
-            using (vm)
-            {
-                vm.Selected = vm.Cards[0];
-                WaitFor(() => vm.Detail is { Installable: true } d && d.Images.All(i => i.Bitmap is not null));
-                var window = new PresetGalleryWindow { DataContext = vm, Width = 960, Height = 540 };
-                ShowGallery(window);
-                clip.Add(Capture(window, direct: true), 2400);
-                window.Close();
-            }
-        }
-        finally
-        {
-            TestServices.EnsureInitialized("en");
-            theme.Apply(new ThemeSettings { ReduceMotion = false, Mode = ThemeMode.Light }, "en");
-        }
-        return clip;
-    }
-
-    /// <summary>
-    /// "And more": the ISO preset with UDF 2.01 (#1443), a merged PDF fitted to one paper size (#1451), and Merge PDF
-    /// on the pictures donut (#1413).
-    /// </summary>
-    private static Clip AndMore()
-    {
-        var clip = new Clip { Quality = 80 };
-        var loc = AppHost.Get<ILocalizer>();
-
-        var iso = new Preset { Name = "ISO image", TargetFormat = "iso", Archive = { IsoFileSystem = IsoFileSystem.Udf201 } };
-        Editor(iso, window =>
-        {
-            var vm = (PresetEditorViewModel)window.DataContext!;
-            return window.GetVisualDescendants().OfType<ComboBox>().First(c => ReferenceEquals(c.ItemsSource, vm.IsoFileSystems));
-        });
-
-        var merge = new Preset { Name = "Merge PDF", TargetFormat = "pdf" };
-        merge.Pdf.MergeIntoSingle = true;
-        merge.Pdf.NormalizeMergePaper = true;
-        merge.Pdf.MergePaper = PdfSheetPaper.A4;
-        Editor(merge, window => Named<Control>(window, "MergePaperSettings"));
-
-        var (donut, vm) = OpenDonut([@"C:\Scans\page-1.jpg", @"C:\Scans\page-2.jpg", @"C:\Scans\page-3.jpg"], clickMode: true);
-        try
-        {
-            donut.DonutControl.PlayOpenAnimation();
-            Run(clip, donut, 0.4);
-            Highlight(donut, vm, vm.Items.ToList().FindIndex(i => i.Id == "merge-pdf"));
-            clip.Add(Capture(donut), 1800);
-        }
-        finally
-        {
-            donut.Close();
-        }
-        return clip;
-
-        // The preset editor scrolled to <shown>, the part of it around that control.
-        void Editor(Preset preset, Func<PresetEditorWindow, Control> shown)
-        {
-            var window = new PresetEditorWindow { DataContext = new PresetEditorViewModel(preset, loc), Width = 560, Height = 680 };
-            try
-            {
-                window.Show();
-                Pump();
-                var control = shown(window);
-                control.BringIntoView();
-                Pump();
-                var card = (Control?)control.GetVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("card")) ?? control;
-                var bounds = new Avalonia.Rect(card.TranslatePoint(default, window)!.Value, card.Bounds.Size);
-                var around = new Avalonia.Rect(control.TranslatePoint(default, window)!.Value, control.Bounds.Size);
-                var width = Math.Min(window.Bounds.Width, bounds.Width + 24);
-                var height = Math.Min(window.Bounds.Height, width * CanvasHeight / CanvasWidth);
-                var region = new Avalonia.Rect(bounds.Center.X - width / 2, around.Center.Y - height / 2, width, height);
-                clip.Add(Capture(window, region: region), 1800);
-            }
-            finally
-            {
-                window.Close();
-            }
-        }
-    }
-
-    /// <summary>
-    /// The presets published in the gallery, read from a copy of its repository (KnifeLemon/Filee-Presets) next to this
-    /// one, or where FILEE_WHATSNEW_PRESETS says: the clips show the real presets, pictures and texts without a network.
-    /// </summary>
-    private static (PresetGalleryViewModel Vm, PresetGalleryClient Client) LoadGallery()
-    {
-        var copy = Environment.GetEnvironmentVariable("FILEE_WHATSNEW_PRESETS") ?? Path.Combine(RepositoryRoot, "..", "Filee-Presets");
-        Assert.True(File.Exists(Path.Combine(copy, "index.json")),
-            $"No gallery at {copy}: clone https://github.com/KnifeLemon/Filee-Presets there or set FILEE_WHATSNEW_PRESETS");
-        var client = new PresetGalleryClient(new LocalGallery(copy), cacheFolder: "");
-        var vm = new PresetGalleryViewModel(client, AppHost.Get<UserDataStore>(), AppHost.Get<ILocalizer>(), new Version(2, 5, 0), _ => Task.CompletedTask);
-        _ = vm.LoadAsync();
-        WaitFor(() => vm.State != GalleryState.Loading);
-        Assert.Equal(GalleryState.Ready, vm.State);
-        WaitFor(() => vm.Cards.All(c => c.Thumb is not null));
-        return (vm, client);
-    }
-
-    /// <summary>
-    /// filee.sh answered from a copy of the gallery's repository: its index.json as the site serves it (the paths under
-    /// files/, the counted download link), the pictures and each preset.json. Nothing else is answered.
-    /// </summary>
-    private sealed class LocalGallery(string root) : HttpMessageHandler
-    {
-        private readonly string _root = Path.GetFullPath(root);
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var uri = request.RequestUri!;
-            var path = Uri.UnescapeDataString(uri.AbsolutePath);
-            var data = uri.Host != "filee.sh" ? null
-                : path == "/presets/index.json" ? SiteIndex()
-                : path.StartsWith("/presets/files/", StringComparison.Ordinal) ? Read(path["/presets/files/".Length..])
-                : path.StartsWith("/presets/download/", StringComparison.Ordinal) ? Read($"presets/{path["/presets/download/".Length..]}/preset.json")
-                : null;
-            return Task.FromResult(data is null
-                ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { RequestMessage = request }
-                : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(data), RequestMessage = request });
-        }
-
-        private byte[]? Read(string relative)
-        {
-            var file = Path.GetFullPath(Path.Combine(_root, relative));
-            return file.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(file)
-                ? File.ReadAllBytes(file)
-                : null;
-        }
-
-        private byte[] SiteIndex()
-        {
-            static JsonNode Files(JsonNode? path) => "files/" + path!.GetValue<string>();
-            var index = JsonNode.Parse(File.ReadAllBytes(Path.Combine(_root, "index.json")))!;
-            foreach (var entry in index["presets"]!.AsArray().Select(e => e!.AsObject()))
-            {
-                entry["images"] = new JsonArray([.. entry["images"]!.AsArray().Select(Files)]);
-                entry["thumb"] = Files(entry["thumb"]);
-                entry["preset"] = Files(entry["preset"]);
-                entry["download"] = "https://filee.sh/presets/download/" + entry["id"]!.GetValue<string>();
-                if (entry["imagesByLang"] is JsonObject images)
-                    foreach (var (language, list) in images.ToList())
-                        images[language] = new JsonArray([.. list!.AsArray().Select(Files)]);
-                if (entry["thumbByLang"] is JsonObject thumbs)
-                    foreach (var (language, thumb) in thumbs.ToList())
-                        thumbs[language] = Files(thumb);
-            }
-            return System.Text.Encoding.UTF8.GetBytes(index.ToJsonString());
-        }
-    }
-
-    /// <summary>
-    /// Shows the gallery with its cards from the top (a chosen card scrolls into view), without the focus in the search
-    /// box, whose caret would blink through the clip. Its frames are drawn directly (<see cref="Scene.Direct"/>).
-    /// </summary>
-    private static void ShowGallery(PresetGalleryWindow window)
-    {
-        window.Show();
-        var search = Named<TextBox>(window, "SearchBox");
-        for (var i = 0; i < 10 && !search.IsFocused; i++)
-            Pump(); // the window puts the focus there once it is open
-        window.Focus();
-        Named<ListBox>(window, "CardList").GetVisualDescendants().OfType<ScrollViewer>().First().Offset = default;
-        Pump();
     }
 
     private static T Named<T>(TopLevel window, string name) where T : Control =>
@@ -671,6 +616,12 @@ public class WhatsNewMedia
         /// </summary>
         public bool Direct { get; init; }
 
+        /// <summary>
+        /// A window drawn behind this one, with this one's top left at <c>At</c> in it: a card that sits in the screen's
+        /// corner, over Filee. The pointer is in this window, as its input is.
+        /// </summary>
+        public (TopLevel Window, Avalonia.Point At)? Backdrop { get; init; }
+
         /// <summary>Puts the pointer somewhere at once (before the first frame).</summary>
         public void Place(Avalonia.Point at)
         {
@@ -694,7 +645,7 @@ public class WhatsNewMedia
             }
             if (pointer is not null)
                 Pointer = pointer();
-            var frame = Capture(window, version, Region, Pointer, Pressed || _grabbed, Direct);
+            var frame = Capture(window, version, Region, Pointer, Pressed || _grabbed, Direct, Backdrop);
             var shown = _key.Step(_keyCap.Shown ? 1 : 0, FrameLength);
             if (shown > 0.01)
                 DrawKeyCap(frame, _keyCap.Label, shown, _keyCap.Down);
@@ -859,13 +810,13 @@ public class WhatsNewMedia
     /// before the version is bumped). With <paramref name="pointer"/> (in the window), a mouse pointer is drawn there.
     /// </summary>
     private static MagickImage Capture(TopLevel window, string? version = null, Avalonia.Rect? region = null,
-        Avalonia.Point? pointer = null, bool pressed = false, bool direct = false)
+        Avalonia.Point? pointer = null, bool pressed = false, bool direct = false, (TopLevel Window, Avalonia.Point At)? backdrop = null)
     {
         if (window is RadialWindow radial)
             KeepFramesComing(radial.DonutControl);
         try
         {
-            return CaptureCore(window, version, region, pointer, pressed, direct);
+            return CaptureCore(window, version, region, pointer, pressed, direct, backdrop);
         }
         finally
         {
@@ -913,7 +864,7 @@ public class WhatsNewMedia
     }
 
     private static MagickImage CaptureCore(TopLevel window, string? version, Avalonia.Rect? region, Avalonia.Point? pointer, bool pressed,
-        bool direct)
+        bool direct, (TopLevel Window, Avalonia.Point At)? backdrop = null)
     {
         if (version is not null)
         {
@@ -923,8 +874,9 @@ public class WhatsNewMedia
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
-        using var shot = Snapshot(window, direct);
-        var corner = new Avalonia.Point(0, 0);
+        using var shot = backdrop is { } behind ? Over(behind.Window, window, behind.At, direct) : Snapshot(window, direct);
+        // Where the window's top left is drawn; the pointer is in the window.
+        var corner = backdrop is { } b ? new Avalonia.Point(-b.At.X, -b.At.Y) : new Avalonia.Point(0, 0);
         if (region is { } r)
         {
             var x = (int)Math.Clamp(r.X, 0, Math.Max(0, shot.Width - r.Width));
@@ -948,6 +900,15 @@ public class WhatsNewMedia
             DrawPointer(canvas, new PointD(left + (p.X - corner.X) * scale, top + (p.Y - corner.Y) * scale), pressed);
         }
         return canvas;
+    }
+
+    /// <summary><paramref name="window"/> drawn over <paramref name="backdrop"/>, its top left at <paramref name="at"/>.</summary>
+    private static MagickImage Over(TopLevel backdrop, TopLevel window, Avalonia.Point at, bool direct)
+    {
+        var behind = Snapshot(backdrop);
+        using var front = Snapshot(window, direct);
+        behind.Composite(front, (int)Math.Round(at.X), (int)Math.Round(at.Y), CompositeOperator.Over);
+        return behind;
     }
 
     /// <summary>A keyboard key at the bottom left of the canvas, <paramref name="opacity"/> 0 to 1, pressed or not.</summary>
@@ -987,35 +948,8 @@ public class WhatsNewMedia
     }
 
     /// <summary>
-    /// A made-up photo to crop (1600 × 1000): a harbour (sky, sun, sea, hills, a sail), a meadow at noon or dunes at
-    /// dusk. Generated, so no picture is kept in the repository.
-    /// </summary>
-    private static void DrawLandscape(string path, int variant = 0)
-    {
-        var (sky, sun, ground, near, far) = variant switch
-        {
-            1 => ("gradient:#9FD3F2-#E9F6E4", "#FFF7D6", "#7DB65A", "#4E8F3C", "#A5CC7A"),
-            2 => ("gradient:#F6B98A-#FCE3C4", "#FFF1D0", "#D9925A", "#B86E3E", "#E7B07A"),
-            _ => ("gradient:#8EC5FC-#F8D2A6", "#FFF2C2", "#4F7CAC", "#3F6E4A", "#6C9A5B"),
-        };
-        using var image = new MagickImage(sky, 1600, 1000);
-        var drawing = new Drawables()
-            .FillColor(new MagickColor(sun)).Circle(1080, 360, 1080, 460)
-            .FillColor(new MagickColor(ground)).Rectangle(0, 640, 1600, 1000)
-            .FillColor(new MagickColor(far)).Polygon(new PointD(0, 700), new PointD(380, 470), new PointD(760, 690), new PointD(0, 760))
-            .FillColor(new MagickColor(near)).Polygon(new PointD(600, 700), new PointD(1000, 520), new PointD(1600, 700), new PointD(1600, 760), new PointD(600, 760));
-        if (variant == 0)
-            drawing
-                .FillColor(new MagickColor("#F2F2F2")).Polygon(new PointD(1180, 760), new PointD(1260, 600), new PointD(1260, 760))
-                .FillColor(new MagickColor("#7A4E2D")).Rectangle(1150, 760, 1300, 790);
-        drawing.Draw(image);
-        image.Quality = 92;
-        image.Write(path, MagickFormat.Jpeg);
-    }
-
-    /// <summary>
     /// Renders and writes one clip. FILEE_WHATSNEW_ONLY (names without extension, comma-separated) limits a run to some
-    /// clips, e.g. <c>FILEE_WHATSNEW_ONLY=gallery,share</c>; <paramref name="onRequestOnly"/> clips (made elsewhere) are
+    /// clips, e.g. <c>FILEE_WHATSNEW_ONLY=password,dvd</c>; <paramref name="onRequestOnly"/> clips (made elsewhere) are
     /// written only when named there.
     /// </summary>
     private static void Write(string folder, string name, Func<Clip> render, bool onRequestOnly = false)

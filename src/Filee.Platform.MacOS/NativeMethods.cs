@@ -12,6 +12,7 @@ internal static class NativeMethods
     private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
     private const string ApplicationServices = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
     private const string ObjC = "/usr/lib/libobjc.A.dylib";
+    private const string ServiceManagement = "/System/Library/Frameworks/ServiceManagement.framework/ServiceManagement";
     private static readonly nint AppKit = NativeLibrary.Load("/System/Library/Frameworks/AppKit.framework/AppKit");
     private static readonly nint BoundsKey = CFStringCreateWithCString(0, "kCGWindowBounds", 0x08000100);
     private static readonly nint PidKey = CFStringCreateWithCString(0, "kCGWindowOwnerPID", 0x08000100);
@@ -261,6 +262,32 @@ internal static class NativeMethods
     }
 
     /// <summary>
+    /// <c>+[SMAppService statusForLegacyURL:]</c> (macOS 13+) for the legacy LaunchAgent plist at
+    /// <paramref name="plistPath"/>: an <c>SMAppServiceStatus</c>, which follows the Allow in the Background switch in
+    /// System Settings. Null where ServiceManagement has no SMAppService (macOS 12) or doesn't answer the selector.
+    /// </summary>
+    public static nint? LegacyAgentStatus(string plistPath)
+    {
+        if (!NativeLibrary.TryLoad(ServiceManagement, out _))
+            return null;
+        var service = objc_getClass("SMAppService");
+        var selector = sel_registerName("statusForLegacyURL:");
+        if (service == 0 || !SendBool(service, sel_registerName("respondsToSelector:"), selector))
+            return null;
+        using var pool = new AutoreleasePool();
+        var text = CFStringCreateWithCString(0, Path.GetFullPath(plistPath), 0x08000100);
+        try
+        {
+            var url = Send(objc_getClass("NSURL"), sel_registerName("fileURLWithPath:"), text);
+            return Send(service, selector, url);
+        }
+        finally
+        {
+            CFRelease(text);
+        }
+    }
+
+    /// <summary>
     /// NSFileManager trashItemAtURL: the file goes to the Trash of its volume, where Finder can put it back. Null when
     /// it worked, else the reason macOS gives.
     /// </summary>
@@ -423,6 +450,7 @@ internal static class NativeMethods
     {
         public double X, Y, Width, Height;
     }
+
 
     [DllImport(ApplicationServices)]
     [return: MarshalAs(UnmanagedType.I1)]

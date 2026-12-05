@@ -256,7 +256,7 @@ public sealed class LibreOfficeConverter : IConverter
     /// The first page of the preset's page range as a PDF of its own: Draw's SVG export writes every page of a PDF on
     /// top of each other, so it gets one page (like the other drawings, whose SVG holds the first page).
     /// </summary>
-    private static string FirstPage(ConversionStep step)
+    internal static string FirstPage(ConversionStep step)
     {
         using var source = PdfReader.Open(step.InputPath, PdfDocumentOpenMode.Import);
         var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
@@ -267,7 +267,7 @@ public sealed class LibreOfficeConverter : IConverter
         var folder = Path.Combine(step.WorkDirectory, "lo-page-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, FormatRegistry.NameWithoutExtension(step.InputPath) + ".pdf");
-        single.Save(path);
+        PdfSharpConverter.SaveDated(single, path);
         return path;
     }
 

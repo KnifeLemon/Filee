@@ -162,6 +162,27 @@ internal static partial class MediaEncoding
     internal static readonly string[] Common = ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-y"];
 
     /// <summary>
+    /// A filter graph longer than this goes into a file (<c>-/filter_complex</c>) on Windows, which limits a whole
+    /// command line to 32,767 characters; every joined clip or clip part adds a chain to the graph. Linux and macOS allow
+    /// far longer ones, and their FFmpeg may be older than 7.0, which has no <c>-/filter_complex</c> (#2054).
+    /// </summary>
+    internal const int MaxInlineGraph = 8000;
+
+    /// <summary>
+    /// <c>-filter_complex</c> with the graph, or on Windows <c>-/filter_complex</c> with a file holding it when it is
+    /// long (<see cref="MaxInlineGraph"/>). The file goes into <paramref name="workDirectory"/>, which the caller deletes.
+    /// </summary>
+    internal static string[] GraphArguments(string graph, string workDirectory)
+    {
+        if (graph.Length <= MaxInlineGraph || !OperatingSystem.IsWindows())
+            return ["-filter_complex", graph];
+        Directory.CreateDirectory(workDirectory);
+        var file = Path.Combine(workDirectory, $"graph-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(file, graph);
+        return ["-/filter_complex", file];
+    }
+
+    /// <summary>
     /// The ffmpeg runs that convert <paramref name="input"/> into <paramref name="output"/> in format
     /// <paramref name="target"/>.
     /// </summary>
@@ -655,8 +676,8 @@ internal static partial class MediaEncoding
     /// </summary>
     internal static bool CanCopyVideo(string target, VideoStreamInfo video, MediaOptions options)
     {
-        // A size limit encodes the video, so its bitrate can be capped (ForSizeLimit).
-        if (options.Quality == MediaQuality.Small || options.MaxSizeMb > 0 || options.MaxSizePercent > 0 || options.MaxHeight > 0 && video.DisplayHeight > Math.Max(16, options.MaxHeight)
+        // A size limit or a set bitrate encodes the video, so its bitrate can be capped or set (ForSizeLimit, AtBitrate).
+        if (options.Quality == MediaQuality.Small || options.MaxSizeMb > 0 || options.VideoBitrateKbps > 0 || options.MaxSizePercent > 0 || options.MaxHeight > 0 && video.DisplayHeight > Math.Max(16, options.MaxHeight)
             || options.TurnUpright && video.Rotation % 360 != 0
             || video.Codec is not { } codec || !Remuxable.TryGetValue(target, out var codecs))
             return false;
@@ -782,18 +803,37 @@ internal static partial class MediaEncoding
         return result;
     }
 
-    /// <summary>The passes with the video at <paramref name="kbps"/> instead of a constant quality (CRF or quantizer).</summary>
-    internal static IReadOnlyList<FfmpegPass> AtBitrate(IReadOnlyList<FfmpegPass> passes, int kbps) =>
-        [.. passes.Select(pass => pass with { Arguments = AtBitrate(pass.Arguments, kbps) })];
+    /// <summary>
+    /// The passes with the video at <paramref name="kbps"/> instead of a constant quality (CRF or quantizer): an average
+    /// bitrate, or with <paramref name="constant"/> a constant one (CBR) where the encoder is x264 or x265 (#1616).
+    /// </summary>
+    internal static IReadOnlyList<FfmpegPass> AtBitrate(IReadOnlyList<FfmpegPass> passes, int kbps, bool constant = false) =>
+        [.. passes.Select(pass => pass with { Arguments = AtBitrate(pass.Arguments, kbps, constant) })];
 
-    private static List<string> AtBitrate(IReadOnlyList<string> args, int kbps)
+    /// <summary>Whether <see cref="AtBitrate(IReadOnlyList{FfmpegPass}, int, bool)"/> can write CBR for this encoder.</summary>
+    internal static bool TakesConstantBitrate(string encoder) => encoder is "libx264" or "libx265";
+
+    private static List<string> AtBitrate(IReadOnlyList<string> args, int kbps, bool constant)
     {
         var result = new List<string>();
+        var encoder = args.SkipWhile(a => a != "-c:v").Skip(1).FirstOrDefault();
+        constant &= encoder is not null && TakesConstantBitrate(encoder);
         for (var i = 0; i < args.Count; i++)
         {
             if (args[i] is "-crf" or "-q:v" && i + 1 < args.Count)
             {
-                result.AddRange(["-b:v", $"{kbps}k", "-maxrate", $"{kbps * 3 / 2}k", "-bufsize", $"{kbps * 2}k"]);
+                result.AddRange(constant
+                    ? ["-b:v", $"{kbps}k", "-minrate", $"{kbps}k", "-maxrate", $"{kbps}k", "-bufsize", $"{kbps}k"]
+                    : ["-b:v", $"{kbps}k", "-maxrate", $"{kbps * 3 / 2}k", "-bufsize", $"{kbps * 2}k"]);
+                // x264 marks the stream CBR in its HRD data, which broadcast checkers read.
+                if (constant && encoder == "libx264")
+                    result.AddRange(["-x264-params", "nal-hrd=cbr"]);
+                i++;
+            }
+            // libx265 ignores -minrate: strict-cbr makes it hold the rate rather than only cap it.
+            else if (constant && encoder == "libx265" && args[i] == "-x265-params" && i + 1 < args.Count)
+            {
+                result.AddRange([args[i], args[i + 1] + ":strict-cbr=1"]);
                 i++;
             }
             else if (args[i] == "-b:v" && i + 1 < args.Count && args[i + 1] == "0")
@@ -965,8 +1005,7 @@ internal static partial class MediaEncoding
         args.AddRange(["-map", $"0:a:{audio.Ordinal}"]);
         if (ringtone is { } window)
             args.AddRange(["-t", ClipRange.Ffmpeg(window.Length)]);
-        if (info.CoverStreamIndex is { } cover && CoverTargets.Contains(target))
-            args.AddRange(["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
+        args.AddRange(CoverArguments(info, target));
         if (extras is { AttachmentFile: { } picture, AttachmentMime: { } mime })
             args.AddRange(["-attach", picture, "-metadata:s:t", "mimetype=" + mime, "-metadata:s:t", "filename=" + Path.GetFileName(picture)]);
         if (CanCopyIntoAudio(target, audio, options))
@@ -984,6 +1023,20 @@ internal static partial class MediaEncoding
         args.AddRange(ContainerArguments(target));
         args.AddRange(["-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;
+    }
+
+    /// <summary>
+    /// Maps the chosen cover picture into a target that holds a picture stream (<see cref="CoverTargets"/>): JPEG and
+    /// PNG are copied as they are, while other codecs (WebP, BMP, GIF, TIFF) are re-encoded to JPEG so containers and
+    /// players accept them.
+    /// </summary>
+    internal static IEnumerable<string> CoverArguments(MediaInfo info, string target)
+    {
+        if (info.CoverStreamIndex is not { } cover || !CoverTargets.Contains(target))
+            return [];
+        if (info.CoverCodec is null or "mjpeg" or "png")
+            return ["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"];
+        return ["-map", $"0:{cover}", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", "-disposition:v:0", "attached_pic"];
     }
 
     /// <summary>

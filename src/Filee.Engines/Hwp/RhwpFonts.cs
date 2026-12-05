@@ -64,11 +64,26 @@ internal static class RhwpFonts
 
     private static readonly ConcurrentDictionary<string, InstalledFont?> Fonts = new(StringComparer.OrdinalIgnoreCase);
 
+    // SKFontManager.Default lists the installed fonts once per process, so a font installed while Filee runs is not in
+    // it. Refresh swaps in a manager that lists them again (#2041). The one it replaces is not disposed: typefaces it
+    // made may still be in use (see Find).
+    private static SKFontManager _manager = SKFontManager.Default;
+
     /// <summary>Forgets the fonts looked up so far (<see cref="Infrastructure.EngineCaches.Release"/>).</summary>
     internal static void ReleaseCache() => Fonts.Clear();
 
     /// <summary>Rechecks one family after the user may have installed it during this session.</summary>
     internal static void Forget(string face) => Fonts.TryRemove(face, out _);
+
+    /// <summary>
+    /// Reads the installed fonts again, so a font installed since Filee started (or since the last refresh) is found.
+    /// Costs a new font manager: for when a document's font is missing, not for every lookup.
+    /// </summary>
+    internal static void Refresh()
+    {
+        Volatile.Write(ref _manager, SKFontManager.CreateDefault());
+        Fonts.Clear();
+    }
 
     /// <summary>Replacements by (slot, face): the language, coverage and CFF2 rules above.</summary>
     internal static Dictionary<(string Slot, string Face), string> Plan(
@@ -206,7 +221,7 @@ internal static class RhwpFonts
     {
         foreach (var candidate in Names(name))
         {
-            var typeface = SKFontManager.Default.MatchFamily(candidate);
+            var typeface = Volatile.Read(ref _manager).MatchFamily(candidate);
             // Windows matches localized names ("思源宋体 VF") and returns nothing for unknown ones; fontconfig always
             // returns some font, so elsewhere only a font with the requested name counts.
             if (typeface is null)

@@ -28,20 +28,41 @@ internal sealed record GeoRaster(
     double[] Maxs,
     bool[] HasValid);
 
-/// <summary>Reads 16/32-bit integer and 32/64-bit float GeoTIFF rasters into stretched 8-bit pictures.</summary>
+/// <summary>
+/// Raw little-endian GeoTIFF raster bands and georeferencing tags (<c>33550</c>, <c>33922</c>, <c>34264</c>,
+/// <c>34735</c>, <c>34736</c>, <c>34737</c> and <c>42113</c>), preserving exact sample bit patterns and dropping
+/// per-band <c>GDAL_METADATA</c> (<c>42112</c>).
+/// </summary>
+internal sealed record GeoRawRaster(
+    int Width,
+    int Height,
+    TiffSampleKind Kind,
+    byte[][] Bands,
+    IReadOnlyList<TiffTag> GeoTags);
+
+/// <summary>Reads GeoTIFF rasters into stretched 8-bit pictures, decoded float bands, or raw little-endian band planes.</summary>
 internal static class GeoTiff
 {
-    /// <summary>Largest accepted decoded pixel count (width × height), keeping float band memory bounded.</summary>
+    /// <summary>Largest accepted decoded pixel count (width × height), keeping band memory bounded.</summary>
     internal const long MaxPixels = 64L * 1024 * 1024;
 
     /// <summary>Largest accepted total sample count (width × height × samples), matching Hgt/Vtf memory budgets.</summary>
     internal const long MaxSamples = 128L * 1024 * 1024;
 
+    /// <summary>Largest accepted decoded raw byte budget (width × height × samples × bytes per sample), matching the float reader.</summary>
+    internal const long MaxRawBytes = MaxSamples * 4;
+
     /// <summary>Largest accepted uncompressed byte size of a single strip or tile (256 MB).</summary>
     private const long MaxChunkBytes = 256L * 1024 * 1024;
 
     /// <summary>Largest accepted GDAL_NODATA ASCII tag length in bytes.</summary>
-    private const long MaxNoDataTagBytes = 1024;
+    internal const long MaxNoDataTagBytes = 1024;
+
+    /// <summary>Largest accepted byte length for copied GeoTIFF placement/parameter tags (33550/33922/34264/34736/34737).</summary>
+    internal const long MaxGeoTagBytes = 64 * 1024;
+
+    /// <summary>Largest accepted GeoKey count in <c>GeoKeyDirectoryTag</c> (34735).</summary>
+    internal const int MaxGeoKeyCount = 4096;
 
     private const ushort ImageWidthTag = 256;
     private const ushort ImageLengthTag = 257;
@@ -60,11 +81,13 @@ internal static class GeoTiff
     private const ushort TileByteCountsTag = 325;
     private const ushort SampleFormatTag = 339;
 
-    private const ushort ModelPixelScaleTag = 33550;
-    private const ushort ModelTiepointTag = 33922;
-    private const ushort ModelTransformationTag = 34264;
-    private const ushort GeoKeyDirectoryTag = 34735;
-    private const ushort GdalNoDataTag = 42113;
+    internal const ushort ModelPixelScaleTag = 33550;
+    internal const ushort ModelTiepointTag = 33922;
+    internal const ushort ModelTransformationTag = 34264;
+    internal const ushort GeoKeyDirectoryTag = 34735;
+    internal const ushort GeoDoubleParamsTag = 34736;
+    internal const ushort GeoAsciiParamsTag = 34737;
+    internal const ushort GdalNoDataTag = 42113;
 
     private const ushort CompressionNone = 1;
     private const ushort CompressionLzw = 5;
@@ -72,6 +95,7 @@ internal static class GeoTiff
     private const ushort CompressionPackBits = 32773;
     private const ushort CompressionLegacyDeflate = 32946;
 
+    private const ushort PhotometricMinIsWhite = 0;
     private const ushort PhotometricPalette = 3;
 
     private const ushort PlanarChunky = 1;
@@ -86,6 +110,25 @@ internal static class GeoTiff
     private const ushort SampleFormatFloat = 3;
 
     private readonly record struct IfdEntry(ushort Type, uint Count, int EntryOffset);
+
+    private sealed record ParsedIfd(
+        long FileLength,
+        bool BigEndian,
+        byte[] IfdBytes,
+        Dictionary<ushort, IfdEntry> Entries,
+        int Width,
+        int Height,
+        int SamplesPerPixel,
+        ushort Compression,
+        ushort PlanarConfig,
+        ushort Predictor,
+        ushort SampleFormat,
+        int BitsPerSample,
+        int BytesPerSample,
+        TiffSampleKind Kind,
+        bool IsTiled);
+
+    private delegate void ChunkRowConsumer(ReadOnlySpan<byte> rowSpan, int dstY, int dstX0, int copyCols, int planarBand);
 
     /// <summary>
     /// Reads the first IFD of a high-depth GeoTIFF and renders it as a linearly stretched 8-bit image, or returns
@@ -122,6 +165,147 @@ internal static class GeoTiff
         bool onlyPreviewBands = false)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+        var ifd = TryParseIfd(stream, acceptEightBit, useDocumentTooLarge: false, out _);
+        if (ifd is null)
+            return null;
+
+        var hasNoData = TryReadNoData(stream, ifd.FileLength, ifd.IfdBytes, ifd.Entries,
+            ifd.SampleFormat, ifd.BitsPerSample, ifd.BigEndian, out var noDataValue);
+
+        var pixelCount = (long)ifd.Width * ifd.Height;
+        var outputBands = onlyPreviewBands ? (ifd.SamplesPerPixel >= 3 ? 3 : 1) : ifd.SamplesPerPixel;
+        var bands = new float[outputBands][];
+        for (var b = 0; b < outputBands; b++)
+            bands[b] = new float[pixelCount];
+
+        var mins = new double[outputBands];
+        var maxs = new double[outputBands];
+        var hasValid = new bool[outputBands];
+        Array.Fill(mins, double.PositiveInfinity);
+        Array.Fill(maxs, double.NegativeInfinity);
+
+        var pixelStrideBytes = ifd.SamplesPerPixel * ifd.BytesPerSample;
+        ReadRaster(stream, ifd, outputBands, useDocumentTooLarge: false, (rowSpan, dstY, dstX0, copyCols, planarBand) =>
+        {
+            var rowDstBase = dstY * ifd.Width + dstX0;
+            if (planarBand < 0)
+            {
+                for (var x = 0; x < copyCols; x++)
+                {
+                    var pixelSpan = rowSpan.Slice(x * pixelStrideBytes, pixelStrideBytes);
+                    var dstIndex = rowDstBase + x;
+                    for (var b = 0; b < outputBands; b++)
+                    {
+                        var value = ReadSample(pixelSpan.Slice(b * ifd.BytesPerSample, ifd.BytesPerSample),
+                            ifd.SampleFormat, ifd.BitsPerSample, ifd.BigEndian);
+                        StoreSample(bands[b], dstIndex, value, hasNoData, noDataValue, ref mins[b], ref maxs[b], ref hasValid[b]);
+                    }
+                }
+            }
+            else
+            {
+                for (var x = 0; x < copyCols; x++)
+                {
+                    var value = ReadSample(rowSpan.Slice(x * ifd.BytesPerSample, ifd.BytesPerSample),
+                        ifd.SampleFormat, ifd.BitsPerSample, ifd.BigEndian);
+                    StoreSample(bands[planarBand], rowDstBase + x, value, hasNoData, noDataValue,
+                        ref mins[planarBand], ref maxs[planarBand], ref hasValid[planarBand]);
+                }
+            }
+        }, cancellationToken);
+
+        return new GeoRaster(ifd.Width, ifd.Height, ifd.SamplesPerPixel, bands, mins, maxs, hasValid);
+    }
+
+    /// <summary>
+    /// Reads the first IFD of a GeoTIFF (all 8 sample kinds including 8-bit unsigned) and returns exact little-endian
+    /// raw sample planes per band plus its normalized little-endian GeoTIFF / <c>GDAL_NODATA</c> tags (dropping
+    /// <c>GDAL_METADATA</c> tag 42112). Returns <c>null</c> when the file is not a classic GeoTIFF.
+    /// </summary>
+    /// <exception cref="ConversionRefusedException">
+    /// The file uses an unsupported layout (<c>error.raster_layout_unsupported</c>), exceeds a size or tag cap
+    /// (<c>error.document_too_large</c>), exceeds the caller's band or byte allowance
+    /// (<c>error.raster_too_many_bands</c>), or its TIFF structure is corrupt.
+    /// </exception>
+    internal static GeoRawRaster? TryReadRaw(
+        string path,
+        CancellationToken cancellationToken = default,
+        long maxBytes = MaxRawBytes,
+        int maxBands = int.MaxValue)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+        var ifd = TryParseIfd(stream, acceptEightBit: true, useDocumentTooLarge: true, out var unsupportedLayout);
+        if (ifd is null)
+        {
+            if (unsupportedLayout is not null)
+                throw new ConversionRefusedException("error.raster_layout_unsupported", unsupportedLayout);
+            return null;
+        }
+        if (unsupportedLayout is not null)
+            throw new ConversionRefusedException("error.raster_layout_unsupported", unsupportedLayout);
+
+        // Enforce the single-file byte budget and the caller's remaining allowance before any allocation.
+        var bandByteLength = (long)ifd.Width * ifd.Height * ifd.BytesPerSample;
+        var totalBytes = bandByteLength * ifd.SamplesPerPixel;
+        if (totalBytes > MaxRawBytes)
+            throw RefuseTooLarge($"{ifd.Width}×{ifd.Height}×{ifd.SamplesPerPixel}");
+        if (ifd.SamplesPerPixel > maxBands)
+            throw new ConversionRefusedException("error.raster_too_many_bands", ifd.SamplesPerPixel.ToString(CultureInfo.InvariantCulture));
+        if (totalBytes > maxBytes)
+            throw new ConversionRefusedException("error.raster_too_many_bands", $"{ifd.Width}×{ifd.Height}×{ifd.SamplesPerPixel}");
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var geoTags = ReadGeoTags(stream, ifd);
+
+        var bands = new byte[ifd.SamplesPerPixel][];
+        for (var b = 0; b < ifd.SamplesPerPixel; b++)
+            bands[b] = new byte[(int)bandByteLength];
+
+        var bytesPerSample = ifd.BytesPerSample;
+        var pixelStrideBytes = ifd.SamplesPerPixel * bytesPerSample;
+        var bigEndian = ifd.BigEndian;
+
+        ReadRaster(stream, ifd, ifd.SamplesPerPixel, useDocumentTooLarge: true, (rowSpan, dstY, dstX0, copyCols, planarBand) =>
+        {
+            var rowDstBase = (dstY * ifd.Width + dstX0) * bytesPerSample;
+            if (planarBand < 0)
+            {
+                for (var x = 0; x < copyCols; x++)
+                {
+                    var pixelSpan = rowSpan.Slice(x * pixelStrideBytes, pixelStrideBytes);
+                    var dstOffset = rowDstBase + x * bytesPerSample;
+                    for (var b = 0; b < ifd.SamplesPerPixel; b++)
+                    {
+                        CopySampleLittleEndian(
+                            pixelSpan.Slice(b * bytesPerSample, bytesPerSample),
+                            bands[b].AsSpan(dstOffset, bytesPerSample),
+                            bytesPerSample,
+                            bigEndian);
+                    }
+                }
+            }
+            else if (!bigEndian || bytesPerSample == 1)
+            {
+                rowSpan.Slice(0, copyCols * bytesPerSample).CopyTo(bands[planarBand].AsSpan(rowDstBase, copyCols * bytesPerSample));
+            }
+            else
+            {
+                var bandSpan = bands[planarBand].AsSpan(rowDstBase, copyCols * bytesPerSample);
+                for (var x = 0; x < copyCols; x++)
+                {
+                    var offset = x * bytesPerSample;
+                    CopySampleLittleEndian(rowSpan.Slice(offset, bytesPerSample), bandSpan.Slice(offset, bytesPerSample),
+                        bytesPerSample, bigEndian: true);
+                }
+            }
+        }, cancellationToken);
+
+        return new GeoRawRaster(ifd.Width, ifd.Height, ifd.Kind, bands, geoTags);
+    }
+
+    private static ParsedIfd? TryParseIfd(FileStream stream, bool acceptEightBit, bool useDocumentTooLarge, out string? unsupportedLayout)
+    {
+        unsupportedLayout = null;
         var fileLength = stream.Length;
         if (fileLength < 8)
             return null;
@@ -138,7 +322,13 @@ internal static class GeoTiff
             return null;
 
         // Classic TIFF uses version 42; BigTIFF (43 / 0x2B) and anything else stay on ImageMagick.
-        if (ReadUInt16(header.Slice(2, 2), bigEndian) != 42)
+        var version = ReadUInt16(header.Slice(2, 2), bigEndian);
+        if (version == 43)
+        {
+            unsupportedLayout = "BigTIFF";
+            return null;
+        }
+        if (version != 42)
             return null;
 
         long ifdOffset = ReadUInt32(header.Slice(4, 4), bigEndian);
@@ -174,19 +364,35 @@ internal static class GeoTiff
 
         var compression = ReadOptionalUInt16(stream, fileLength, ifdBytes, entries, CompressionTag, CompressionNone, bigEndian);
         if (compression is not (CompressionNone or CompressionLzw or CompressionDeflate or CompressionLegacyDeflate or CompressionPackBits))
+        {
+            unsupportedLayout = UnsupportedCompressionName(compression);
             return null;
+        }
 
         var photometric = ReadOptionalUInt16(stream, fileLength, ifdBytes, entries, PhotometricTag, 1, bigEndian);
         if (photometric == PhotometricPalette)
+        {
+            unsupportedLayout = "palette";
             return null;
+        }
+        // MinIsWhite stays readable for previews (as before); only split/stack refuse it, since copying it as
+        // MinIsBlack would invert the meaning (TryReadRaw checks this marker on a parsed IFD).
+        if (photometric == PhotometricMinIsWhite)
+            unsupportedLayout = "MinIsWhite";
 
         var planarConfig = ReadOptionalUInt16(stream, fileLength, ifdBytes, entries, PlanarConfigurationTag, PlanarChunky, bigEndian);
         if (planarConfig is not (PlanarChunky or PlanarSeparate))
+        {
+            unsupportedLayout = $"planar {planarConfig}";
             return null;
+        }
 
         var predictor = ReadOptionalUInt16(stream, fileLength, ifdBytes, entries, PredictorTag, PredictorNone, bigEndian);
         if (predictor is not (PredictorNone or PredictorHorizontal or PredictorFloatingPoint))
+        {
+            unsupportedLayout = $"predictor {predictor}";
             return null;
+        }
 
         var samplesPerPixel = (int)ReadOptionalUInt16(stream, fileLength, ifdBytes, entries, SamplesPerPixelTag, 1, bigEndian);
         if (samplesPerPixel < 1)
@@ -202,7 +408,10 @@ internal static class GeoTiff
         for (var i = 1; i < Math.Min(bitsPerSampleArray.Length, samplesPerPixel); i++)
         {
             if (bitsPerSampleArray[i] != bitsPerSample)
+            {
+                unsupportedLayout = "mixed BitsPerSample";
                 return null;
+            }
         }
 
         ushort sampleFormat = SampleFormatUInt;
@@ -215,7 +424,10 @@ internal static class GeoTiff
             for (var i = 1; i < Math.Min(sampleFormatArray.Length, samplesPerPixel); i++)
             {
                 if (sampleFormatArray[i] != sampleFormat)
+                {
+                    unsupportedLayout = "mixed SampleFormat";
                     return null;
+                }
             }
         }
 
@@ -223,8 +435,11 @@ internal static class GeoTiff
         if (!acceptEightBit && sampleFormat == SampleFormatUInt && bitsPerSample == 8)
             return null;
 
-        if (!IsSupportedSampleFormat(sampleFormat, bitsPerSample, acceptEightBit))
+        if (TryMapSampleKind(sampleFormat, bitsPerSample, acceptEightBit) is not { } kind)
+        {
+            unsupportedLayout = $"{bitsPerSample}-bit";
             return null;
+        }
 
         if (predictor == PredictorFloatingPoint && sampleFormat != SampleFormatFloat)
             throw Refuse("GeoTIFF uses the floating-point predictor on non-floating-point samples");
@@ -235,118 +450,166 @@ internal static class GeoTiff
             throw Refuse($"GeoTIFF has invalid dimensions ({widthLong}×{heightLong})");
 
         if (widthLong > MaxPixels || heightLong > MaxPixels / widthLong)
-            throw Refuse($"GeoTIFF dimensions ({widthLong}×{heightLong}) exceed the supported limit ({MaxPixels:N0} pixels)");
+            throw useDocumentTooLarge
+                ? RefuseTooLarge($"{widthLong}×{heightLong}")
+                : Refuse($"GeoTIFF dimensions ({widthLong}×{heightLong}) exceed the supported limit ({MaxPixels:N0} pixels)");
 
         var pixelCount = widthLong * heightLong;
         if (samplesPerPixel > MaxSamples / pixelCount)
-            throw Refuse($"GeoTIFF sample count ({widthLong}×{heightLong}×{samplesPerPixel}) exceeds the supported limit ({MaxSamples:N0} samples)");
-
-        var width = (int)widthLong;
-        var height = (int)heightLong;
-        var bytesPerSample = bitsPerSample / 8;
-
-        var hasNoData = TryReadNoData(stream, fileLength, ifdBytes, entries, sampleFormat, bitsPerSample, bigEndian, out var noDataValue);
+            throw useDocumentTooLarge
+                ? RefuseTooLarge($"{widthLong}×{heightLong}×{samplesPerPixel}")
+                : Refuse($"GeoTIFF sample count ({widthLong}×{heightLong}×{samplesPerPixel}) exceeds the supported limit ({MaxSamples:N0} samples)");
 
         var isTiled = entries.ContainsKey(TileOffsetsTag) || entries.ContainsKey(TileWidthTag) || entries.ContainsKey(TileLengthTag);
         var isStriped = entries.ContainsKey(StripOffsetsTag);
         if (!isTiled && !isStriped)
             throw Refuse("GeoTIFF has neither strip nor tile data offsets");
 
-        var outputBands = onlyPreviewBands ? (samplesPerPixel >= 3 ? 3 : 1) : samplesPerPixel;
-        var bands = new float[outputBands][];
-        for (var b = 0; b < outputBands; b++)
-            bands[b] = new float[pixelCount];
+        return new ParsedIfd(
+            fileLength,
+            bigEndian,
+            ifdBytes,
+            entries,
+            (int)widthLong,
+            (int)heightLong,
+            samplesPerPixel,
+            compression,
+            planarConfig,
+            predictor,
+            sampleFormat,
+            bitsPerSample,
+            bitsPerSample / 8,
+            kind,
+            isTiled);
+    }
 
-        var mins = new double[outputBands];
-        var maxs = new double[outputBands];
-        var hasValid = new bool[outputBands];
-        Array.Fill(mins, double.PositiveInfinity);
-        Array.Fill(maxs, double.NegativeInfinity);
+    private static IReadOnlyList<TiffTag> ReadGeoTags(FileStream stream, ParsedIfd ifd)
+    {
+        // Only georeferencing tags and GDAL_NODATA are preserved; GDAL_METADATA (42112) is intentionally dropped
+        // because its XML items are indexed by band number and would become wrong after split or stack.
+        ReadOnlySpan<(ushort Tag, ushort ExpectedType, int UnitSize, long MaxBytes)> specs =
+        [
+            (ModelPixelScaleTag, 12, 8, MaxGeoTagBytes),
+            (ModelTiepointTag, 12, 8, MaxGeoTagBytes),
+            (ModelTransformationTag, 12, 8, MaxGeoTagBytes),
+            (GeoKeyDirectoryTag, 3, 2, (4L + MaxGeoKeyCount * 4L) * 2),
+            (GeoDoubleParamsTag, 12, 8, MaxGeoTagBytes),
+            (GeoAsciiParamsTag, 2, 1, MaxGeoTagBytes),
+            (GdalNoDataTag, 2, 1, MaxNoDataTagBytes),
+        ];
 
-        if (isTiled)
+        var tags = new List<TiffTag>(specs.Length);
+        foreach (var (tag, expectedType, unitSize, maxBytes) in specs)
         {
-            ReadTiled(stream, fileLength, ifdBytes, entries, width, height, samplesPerPixel, outputBands,
-                planarConfig, compression, predictor, sampleFormat, bitsPerSample, bytesPerSample, bigEndian,
-                hasNoData, noDataValue, bands, mins, maxs, hasValid, cancellationToken);
+            if (!ifd.Entries.TryGetValue(tag, out var entry) || entry.Count == 0)
+                continue;
+            if (entry.Type != expectedType)
+                throw Refuse($"GeoTIFF tag {tag} has unexpected type {entry.Type}");
+
+            var byteCount = (long)entry.Count * unitSize;
+            if (byteCount > maxBytes)
+                throw RefuseTooLarge(byteCount.ToString(CultureInfo.InvariantCulture));
+
+            var raw = ReadTagBytes(stream, ifd.FileLength, ifd.IfdBytes, entry, unitSize, ifd.BigEndian);
+            if (ifd.BigEndian)
+            {
+                if (unitSize == 2)
+                {
+                    for (var i = 0; i < raw.Length; i += 2)
+                        (raw[i], raw[i + 1]) = (raw[i + 1], raw[i]);
+                }
+                else if (unitSize == 8)
+                {
+                    for (var i = 0; i < raw.Length; i += 8)
+                        raw.AsSpan(i, 8).Reverse();
+                }
+            }
+
+            if (tag == GeoKeyDirectoryTag && entry.Count >= 4)
+            {
+                var keyCount = BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(6, 2));
+                if (keyCount > MaxGeoKeyCount)
+                    throw RefuseTooLarge(keyCount.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (expectedType == 2 && raw[^1] != 0)
+            {
+                var terminated = new byte[raw.Length + 1];
+                raw.CopyTo(terminated, 0);
+                raw = terminated;
+            }
+
+            tags.Add(new TiffTag(tag, expectedType, (uint)(raw.Length / unitSize), raw));
         }
+
+        return tags;
+    }
+
+    private static void ReadRaster(
+        FileStream stream, ParsedIfd ifd, int outputBands, bool useDocumentTooLarge,
+        ChunkRowConsumer consumeRow, CancellationToken cancellationToken)
+    {
+        if (ifd.IsTiled)
+            ReadTiled(stream, ifd, outputBands, useDocumentTooLarge, consumeRow, cancellationToken);
         else
-        {
-            ReadStriped(stream, fileLength, ifdBytes, entries, width, height, samplesPerPixel, outputBands,
-                planarConfig, compression, predictor, sampleFormat, bitsPerSample, bytesPerSample, bigEndian,
-                hasNoData, noDataValue, bands, mins, maxs, hasValid, cancellationToken);
-        }
-
-        return new GeoRaster(width, height, samplesPerPixel, bands, mins, maxs, hasValid);
+            ReadStriped(stream, ifd, outputBands, useDocumentTooLarge, consumeRow, cancellationToken);
     }
 
     private static void ReadStriped(
-        FileStream stream, long fileLength, byte[] ifdBytes, Dictionary<ushort, IfdEntry> entries,
-        int width, int height, int samplesPerPixel, int outputBands,
-        ushort planarConfig, ushort compression, ushort predictor, ushort sampleFormat, int bitsPerSample, int bytesPerSample,
-        bool bigEndian, bool hasNoData, double noDataValue,
-        float[][] bands, double[] mins, double[] maxs, bool[] hasValid, CancellationToken cancellationToken)
+        FileStream stream, ParsedIfd ifd, int outputBands, bool useDocumentTooLarge,
+        ChunkRowConsumer consumeRow, CancellationToken cancellationToken)
     {
-        var rowsPerStripLong = entries.ContainsKey(RowsPerStripTag)
-            ? ReadRequiredUInt32(stream, fileLength, ifdBytes, entries, RowsPerStripTag, bigEndian, "RowsPerStrip")
-            : (long)height;
+        var rowsPerStripLong = ifd.Entries.ContainsKey(RowsPerStripTag)
+            ? ReadRequiredUInt32(stream, ifd.FileLength, ifd.IfdBytes, ifd.Entries, RowsPerStripTag, ifd.BigEndian, "RowsPerStrip")
+            : (long)ifd.Height;
         if (rowsPerStripLong <= 0)
             throw Refuse("GeoTIFF declares zero rows per strip");
-        var rowsPerStrip = (int)Math.Min(rowsPerStripLong, height);
+        var rowsPerStrip = (int)Math.Min(rowsPerStripLong, ifd.Height);
 
-        var stripsPerPlane = ((long)height + rowsPerStrip - 1) / rowsPerStrip;
-        var expectedStrips = planarConfig == PlanarSeparate ? stripsPerPlane * samplesPerPixel : stripsPerPlane;
+        var stripsPerPlane = ((long)ifd.Height + rowsPerStrip - 1) / rowsPerStrip;
+        var expectedStrips = ifd.PlanarConfig == PlanarSeparate ? stripsPerPlane * ifd.SamplesPerPixel : stripsPerPlane;
 
-        if (!entries.TryGetValue(StripOffsetsTag, out var offsetsEntry) || !entries.TryGetValue(StripByteCountsTag, out var countsEntry))
+        if (!ifd.Entries.TryGetValue(StripOffsetsTag, out var offsetsEntry) || !ifd.Entries.TryGetValue(StripByteCountsTag, out var countsEntry))
             throw Refuse("GeoTIFF is missing StripOffsets or StripByteCounts");
 
-        var offsets = ReadUInt32Array(stream, fileLength, ifdBytes, offsetsEntry, bigEndian, expectedStrips);
-        var byteCounts = ReadUInt32Array(stream, fileLength, ifdBytes, countsEntry, bigEndian, expectedStrips);
+        var offsets = ReadUInt32Array(stream, ifd.FileLength, ifd.IfdBytes, offsetsEntry, ifd.BigEndian, expectedStrips);
+        var byteCounts = ReadUInt32Array(stream, ifd.FileLength, ifd.IfdBytes, countsEntry, ifd.BigEndian, expectedStrips);
         if (offsets.Length < expectedStrips || byteCounts.Length < expectedStrips)
             throw Refuse($"GeoTIFF has fewer strips ({Math.Min(offsets.Length, byteCounts.Length)}) than expected ({expectedStrips})");
 
-        ValidateChunkRanges(offsets, byteCounts, expectedStrips, fileLength, "strip");
+        ValidateChunkRanges(offsets, byteCounts, expectedStrips, ifd.FileLength, "strip");
 
-        var chunkSamples = planarConfig == PlanarSeparate ? 1 : samplesPerPixel;
-        var maxStripBytes = ComputeChunkBytes(width, rowsPerStrip, chunkSamples, bytesPerSample);
+        var chunkSamples = ifd.PlanarConfig == PlanarSeparate ? 1 : ifd.SamplesPerPixel;
+        var maxStripBytes = ComputeChunkBytes(ifd.Width, rowsPerStrip, chunkSamples, ifd.BytesPerSample, useDocumentTooLarge);
         var decodedBuffer = new byte[maxStripBytes];
         byte[]? compressedBuffer = null;
-        byte[]? predictorScratch = predictor == PredictorFloatingPoint ? new byte[(long)width * chunkSamples * bytesPerSample] : null;
+        byte[]? predictorScratch = ifd.Predictor == PredictorFloatingPoint ? new byte[(long)ifd.Width * chunkSamples * ifd.BytesPerSample] : null;
 
-        if (planarConfig == PlanarChunky)
+        if (ifd.PlanarConfig == PlanarChunky)
         {
+            var rowBytes = ifd.Width * ifd.SamplesPerPixel * ifd.BytesPerSample;
             for (var s = 0; s < stripsPerPlane; s++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var firstRow = s * rowsPerStrip;
-                var stripRows = Math.Min(rowsPerStrip, height - firstRow);
-                var expectedBytes = (int)((long)width * stripRows * chunkSamples * bytesPerSample);
+                var stripRows = Math.Min(rowsPerStrip, ifd.Height - firstRow);
+                var expectedBytes = (int)((long)ifd.Width * stripRows * chunkSamples * ifd.BytesPerSample);
                 var chunk = decodedBuffer.AsSpan(0, expectedBytes);
 
-                DecodeChunk(stream, offsets[s], byteCounts[s], compression, chunk, ref compressedBuffer, cancellationToken);
-                UndoPredictor(chunk, stripRows, width, chunkSamples, predictor, bytesPerSample, bigEndian, predictorScratch);
+                DecodeChunk(stream, offsets[s], byteCounts[s], ifd.Compression, chunk, ref compressedBuffer, useDocumentTooLarge, cancellationToken);
+                UndoPredictor(chunk, stripRows, ifd.Width, chunkSamples, ifd.Predictor, ifd.BytesPerSample, ifd.BigEndian, predictorScratch);
 
-                var pixelStrideBytes = samplesPerPixel * bytesPerSample;
                 for (var r = 0; r < stripRows; r++)
                 {
                     if ((r & 63) == 0)
                         cancellationToken.ThrowIfCancellationRequested();
-                    var rowSpan = chunk.Slice(r * width * pixelStrideBytes, width * pixelStrideBytes);
-                    var rowDstBase = (firstRow + r) * width;
-                    for (var x = 0; x < width; x++)
-                    {
-                        var pixelSpan = rowSpan.Slice(x * pixelStrideBytes, pixelStrideBytes);
-                        var dstIndex = rowDstBase + x;
-                        for (var b = 0; b < outputBands; b++)
-                        {
-                            var value = ReadSample(pixelSpan.Slice(b * bytesPerSample, bytesPerSample), sampleFormat, bitsPerSample, bigEndian);
-                            StoreSample(bands[b], dstIndex, value, hasNoData, noDataValue, ref mins[b], ref maxs[b], ref hasValid[b]);
-                        }
-                    }
+                    consumeRow(chunk.Slice(r * rowBytes, rowBytes), firstRow + r, 0, ifd.Width, -1);
                 }
             }
         }
         else
         {
+            var rowBytes = ifd.Width * ifd.BytesPerSample;
             for (var b = 0; b < outputBands; b++)
             {
                 var planeStripBase = b * (int)stripsPerPlane;
@@ -355,25 +618,18 @@ internal static class GeoTiff
                     cancellationToken.ThrowIfCancellationRequested();
                     var stripIndex = planeStripBase + s;
                     var firstRow = s * rowsPerStrip;
-                    var stripRows = Math.Min(rowsPerStrip, height - firstRow);
-                    var expectedBytes = (int)((long)width * stripRows * bytesPerSample);
+                    var stripRows = Math.Min(rowsPerStrip, ifd.Height - firstRow);
+                    var expectedBytes = (int)((long)ifd.Width * stripRows * ifd.BytesPerSample);
                     var chunk = decodedBuffer.AsSpan(0, expectedBytes);
 
-                    DecodeChunk(stream, offsets[stripIndex], byteCounts[stripIndex], compression, chunk, ref compressedBuffer, cancellationToken);
-                    UndoPredictor(chunk, stripRows, width, 1, predictor, bytesPerSample, bigEndian, predictorScratch);
+                    DecodeChunk(stream, offsets[stripIndex], byteCounts[stripIndex], ifd.Compression, chunk, ref compressedBuffer, useDocumentTooLarge, cancellationToken);
+                    UndoPredictor(chunk, stripRows, ifd.Width, 1, ifd.Predictor, ifd.BytesPerSample, ifd.BigEndian, predictorScratch);
 
-                    var rowBytes = width * bytesPerSample;
                     for (var r = 0; r < stripRows; r++)
                     {
                         if ((r & 63) == 0)
                             cancellationToken.ThrowIfCancellationRequested();
-                        var rowSpan = chunk.Slice(r * rowBytes, rowBytes);
-                        var rowDstBase = (firstRow + r) * width;
-                        for (var x = 0; x < width; x++)
-                        {
-                            var value = ReadSample(rowSpan.Slice(x * bytesPerSample, bytesPerSample), sampleFormat, bitsPerSample, bigEndian);
-                            StoreSample(bands[b], rowDstBase + x, value, hasNoData, noDataValue, ref mins[b], ref maxs[b], ref hasValid[b]);
-                        }
+                        consumeRow(chunk.Slice(r * rowBytes, rowBytes), firstRow + r, 0, ifd.Width, b);
                     }
                 }
             }
@@ -381,127 +637,110 @@ internal static class GeoTiff
     }
 
     private static void ReadTiled(
-        FileStream stream, long fileLength, byte[] ifdBytes, Dictionary<ushort, IfdEntry> entries,
-        int width, int height, int samplesPerPixel, int outputBands,
-        ushort planarConfig, ushort compression, ushort predictor, ushort sampleFormat, int bitsPerSample, int bytesPerSample,
-        bool bigEndian, bool hasNoData, double noDataValue,
-        float[][] bands, double[] mins, double[] maxs, bool[] hasValid, CancellationToken cancellationToken)
+        FileStream stream, ParsedIfd ifd, int outputBands, bool useDocumentTooLarge,
+        ChunkRowConsumer consumeRow, CancellationToken cancellationToken)
     {
-        var tileWidthLong = ReadRequiredUInt32(stream, fileLength, ifdBytes, entries, TileWidthTag, bigEndian, "TileWidth");
-        var tileLengthLong = ReadRequiredUInt32(stream, fileLength, ifdBytes, entries, TileLengthTag, bigEndian, "TileLength");
+        var tileWidthLong = ReadRequiredUInt32(stream, ifd.FileLength, ifd.IfdBytes, ifd.Entries, TileWidthTag, ifd.BigEndian, "TileWidth");
+        var tileLengthLong = ReadRequiredUInt32(stream, ifd.FileLength, ifd.IfdBytes, ifd.Entries, TileLengthTag, ifd.BigEndian, "TileLength");
         if (tileWidthLong <= 0 || tileLengthLong <= 0)
             throw Refuse($"GeoTIFF has invalid tile dimensions ({tileWidthLong}×{tileLengthLong})");
 
-        var chunkSamples = planarConfig == PlanarSeparate ? 1 : samplesPerPixel;
-        var tileBytes = ComputeChunkBytes(tileWidthLong, tileLengthLong, chunkSamples, bytesPerSample);
+        var chunkSamples = ifd.PlanarConfig == PlanarSeparate ? 1 : ifd.SamplesPerPixel;
+        var tileBytes = ComputeChunkBytes(tileWidthLong, tileLengthLong, chunkSamples, ifd.BytesPerSample, useDocumentTooLarge);
         var tileWidth = (int)tileWidthLong;
         var tileLength = (int)tileLengthLong;
 
-        var tilesAcross = (width + (long)tileWidth - 1) / tileWidth;
-        var tilesDown = (height + (long)tileLength - 1) / tileLength;
+        var tilesAcross = (ifd.Width + (long)tileWidth - 1) / tileWidth;
+        var tilesDown = (ifd.Height + (long)tileLength - 1) / tileLength;
         if (tilesAcross > MaxSamples / tilesDown)
-            throw Refuse("GeoTIFF tile grid exceeds the supported limit");
+            throw useDocumentTooLarge
+                ? RefuseTooLarge($"{tilesAcross}×{tilesDown}")
+                : Refuse("GeoTIFF tile grid exceeds the supported limit");
         var tilesPerPlane = tilesAcross * tilesDown;
-        if (planarConfig == PlanarSeparate && samplesPerPixel > MaxSamples / tilesPerPlane)
-            throw Refuse("GeoTIFF tile count exceeds the supported limit");
-        var expectedTiles = planarConfig == PlanarSeparate ? tilesPerPlane * samplesPerPixel : tilesPerPlane;
+        if (ifd.PlanarConfig == PlanarSeparate && ifd.SamplesPerPixel > MaxSamples / tilesPerPlane)
+            throw useDocumentTooLarge
+                ? RefuseTooLarge($"{tilesPerPlane}×{ifd.SamplesPerPixel}")
+                : Refuse("GeoTIFF tile count exceeds the supported limit");
+        var expectedTiles = ifd.PlanarConfig == PlanarSeparate ? tilesPerPlane * ifd.SamplesPerPixel : tilesPerPlane;
 
-        if (!entries.TryGetValue(TileOffsetsTag, out var offsetsEntry) || !entries.TryGetValue(TileByteCountsTag, out var countsEntry))
+        if (!ifd.Entries.TryGetValue(TileOffsetsTag, out var offsetsEntry) || !ifd.Entries.TryGetValue(TileByteCountsTag, out var countsEntry))
             throw Refuse("GeoTIFF is missing TileOffsets or TileByteCounts");
 
-        var offsets = ReadUInt32Array(stream, fileLength, ifdBytes, offsetsEntry, bigEndian, expectedTiles);
-        var byteCounts = ReadUInt32Array(stream, fileLength, ifdBytes, countsEntry, bigEndian, expectedTiles);
+        var offsets = ReadUInt32Array(stream, ifd.FileLength, ifd.IfdBytes, offsetsEntry, ifd.BigEndian, expectedTiles);
+        var byteCounts = ReadUInt32Array(stream, ifd.FileLength, ifd.IfdBytes, countsEntry, ifd.BigEndian, expectedTiles);
         if (offsets.Length < expectedTiles || byteCounts.Length < expectedTiles)
             throw Refuse($"GeoTIFF has fewer tiles ({Math.Min(offsets.Length, byteCounts.Length)}) than expected ({expectedTiles})");
 
-        ValidateChunkRanges(offsets, byteCounts, expectedTiles, fileLength, "tile");
+        ValidateChunkRanges(offsets, byteCounts, expectedTiles, ifd.FileLength, "tile");
 
         var decodedBuffer = new byte[tileBytes];
         byte[]? compressedBuffer = null;
-        byte[]? predictorScratch = predictor == PredictorFloatingPoint ? new byte[(long)tileWidth * chunkSamples * bytesPerSample] : null;
+        byte[]? predictorScratch = ifd.Predictor == PredictorFloatingPoint ? new byte[(long)tileWidth * chunkSamples * ifd.BytesPerSample] : null;
 
-        if (planarConfig == PlanarChunky)
+        if (ifd.PlanarConfig == PlanarChunky)
         {
-            var pixelStrideBytes = samplesPerPixel * bytesPerSample;
-            var tileRowBytes = tileWidth * pixelStrideBytes;
+            var tileRowBytes = tileWidth * ifd.SamplesPerPixel * ifd.BytesPerSample;
             for (var ty = 0; ty < tilesDown; ty++)
             {
                 var dstY0 = ty * tileLength;
-                var copyRows = Math.Min(tileLength, height - dstY0);
+                var copyRows = Math.Min(tileLength, ifd.Height - dstY0);
                 for (var tx = 0; tx < tilesAcross; tx++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var tileIndex = (int)(ty * tilesAcross + tx);
                     var chunk = decodedBuffer.AsSpan();
 
-                    DecodeChunk(stream, offsets[tileIndex], byteCounts[tileIndex], compression, chunk, ref compressedBuffer, cancellationToken);
-                    UndoPredictor(chunk, copyRows, tileWidth, chunkSamples, predictor, bytesPerSample, bigEndian, predictorScratch);
+                    DecodeChunk(stream, offsets[tileIndex], byteCounts[tileIndex], ifd.Compression, chunk, ref compressedBuffer, useDocumentTooLarge, cancellationToken);
+                    UndoPredictor(chunk, copyRows, tileWidth, chunkSamples, ifd.Predictor, ifd.BytesPerSample, ifd.BigEndian, predictorScratch);
 
                     var dstX0 = tx * tileWidth;
-                    var copyCols = Math.Min(tileWidth, width - dstX0);
+                    var copyCols = Math.Min(tileWidth, ifd.Width - dstX0);
                     for (var r = 0; r < copyRows; r++)
-                    {
-                        var rowSpan = chunk.Slice(r * tileRowBytes, tileRowBytes);
-                        var rowDstBase = (dstY0 + r) * width + dstX0;
-                        for (var x = 0; x < copyCols; x++)
-                        {
-                            var pixelSpan = rowSpan.Slice(x * pixelStrideBytes, pixelStrideBytes);
-                            var dstIndex = rowDstBase + x;
-                            for (var b = 0; b < outputBands; b++)
-                            {
-                                var value = ReadSample(pixelSpan.Slice(b * bytesPerSample, bytesPerSample), sampleFormat, bitsPerSample, bigEndian);
-                                StoreSample(bands[b], dstIndex, value, hasNoData, noDataValue, ref mins[b], ref maxs[b], ref hasValid[b]);
-                            }
-                        }
-                    }
+                        consumeRow(chunk.Slice(r * tileRowBytes, tileRowBytes), dstY0 + r, dstX0, copyCols, -1);
                 }
             }
         }
         else
         {
-            var tileRowBytes = tileWidth * bytesPerSample;
+            var tileRowBytes = tileWidth * ifd.BytesPerSample;
             for (var b = 0; b < outputBands; b++)
             {
                 var planeTileBase = b * tilesPerPlane;
                 for (var ty = 0; ty < tilesDown; ty++)
                 {
                     var dstY0 = ty * tileLength;
-                    var copyRows = Math.Min(tileLength, height - dstY0);
+                    var copyRows = Math.Min(tileLength, ifd.Height - dstY0);
                     for (var tx = 0; tx < tilesAcross; tx++)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         var tileIndex = (int)(planeTileBase + ty * tilesAcross + tx);
                         var chunk = decodedBuffer.AsSpan();
 
-                        DecodeChunk(stream, offsets[tileIndex], byteCounts[tileIndex], compression, chunk, ref compressedBuffer, cancellationToken);
-                        UndoPredictor(chunk, copyRows, tileWidth, 1, predictor, bytesPerSample, bigEndian, predictorScratch);
+                        DecodeChunk(stream, offsets[tileIndex], byteCounts[tileIndex], ifd.Compression, chunk, ref compressedBuffer, useDocumentTooLarge, cancellationToken);
+                        UndoPredictor(chunk, copyRows, tileWidth, 1, ifd.Predictor, ifd.BytesPerSample, ifd.BigEndian, predictorScratch);
 
                         var dstX0 = tx * tileWidth;
-                        var copyCols = Math.Min(tileWidth, width - dstX0);
+                        var copyCols = Math.Min(tileWidth, ifd.Width - dstX0);
                         for (var r = 0; r < copyRows; r++)
-                        {
-                            var rowSpan = chunk.Slice(r * tileRowBytes, tileRowBytes);
-                            var rowDstBase = (dstY0 + r) * width + dstX0;
-                            for (var x = 0; x < copyCols; x++)
-                            {
-                                var value = ReadSample(rowSpan.Slice(x * bytesPerSample, bytesPerSample), sampleFormat, bitsPerSample, bigEndian);
-                                StoreSample(bands[b], rowDstBase + x, value, hasNoData, noDataValue, ref mins[b], ref maxs[b], ref hasValid[b]);
-                            }
-                        }
+                            consumeRow(chunk.Slice(r * tileRowBytes, tileRowBytes), dstY0 + r, dstX0, copyCols, b);
                     }
                 }
             }
         }
     }
 
-    private static int ComputeChunkBytes(long chunkWidth, long chunkHeight, int chunkSamples, int bytesPerSample)
+    private static int ComputeChunkBytes(long chunkWidth, long chunkHeight, int chunkSamples, int bytesPerSample, bool useDocumentTooLarge)
     {
         if (chunkWidth <= 0 || chunkHeight <= 0 || chunkWidth > MaxChunkBytes / chunkHeight)
-            throw Refuse("GeoTIFF strip or tile size exceeds the supported memory limit");
+            throw useDocumentTooLarge
+                ? RefuseTooLarge($"{chunkWidth}×{chunkHeight}")
+                : Refuse("GeoTIFF strip or tile size exceeds the supported memory limit");
         var pixels = chunkWidth * chunkHeight;
         long bytesPerPixel = (long)chunkSamples * bytesPerSample;
         if (bytesPerPixel <= 0 || pixels > MaxChunkBytes / bytesPerPixel)
-            throw Refuse("GeoTIFF strip or tile byte size exceeds the supported memory limit");
+            throw useDocumentTooLarge
+                ? RefuseTooLarge($"{chunkWidth}×{chunkHeight}×{bytesPerPixel}")
+                : Refuse("GeoTIFF strip or tile byte size exceeds the supported memory limit");
         return (int)(pixels * bytesPerPixel);
     }
 
@@ -518,7 +757,7 @@ internal static class GeoTiff
 
     private static void DecodeChunk(
         FileStream stream, uint offset, uint byteCount, ushort compression,
-        Span<byte> destination, ref byte[]? compressedBuffer, CancellationToken cancellationToken)
+        Span<byte> destination, ref byte[]? compressedBuffer, bool useDocumentTooLarge, CancellationToken cancellationToken)
     {
         // Sparse GeoTIFF tile/strip (GDAL convention: offset 0, byte count 0) decodes as all zeroes.
         if (offset == 0 && byteCount == 0)
@@ -539,7 +778,9 @@ internal static class GeoTiff
         }
 
         if (byteCount > MaxChunkBytes)
-            throw Refuse($"GeoTIFF compressed strip or tile ({byteCount} bytes) exceeds the supported memory limit");
+            throw useDocumentTooLarge
+                ? RefuseTooLarge(byteCount.ToString(CultureInfo.InvariantCulture))
+                : Refuse($"GeoTIFF compressed strip or tile ({byteCount} bytes) exceeds the supported memory limit");
 
         if (compressedBuffer is null || compressedBuffer.Length < byteCount)
             compressedBuffer = new byte[byteCount];
@@ -901,14 +1142,44 @@ internal static class GeoTiff
         return 128;
     }
 
-    private static bool IsSupportedSampleFormat(ushort sampleFormat, ushort bitsPerSample, bool acceptEightBit) =>
+    private static void CopySampleLittleEndian(ReadOnlySpan<byte> src, Span<byte> dst, int bytesPerSample, bool bigEndian)
+    {
+        if (!bigEndian || bytesPerSample == 1)
+        {
+            src.CopyTo(dst);
+            return;
+        }
+        switch (bytesPerSample)
+        {
+            case 2:
+                dst[0] = src[1];
+                dst[1] = src[0];
+                break;
+            case 4:
+                dst[0] = src[3];
+                dst[1] = src[2];
+                dst[2] = src[1];
+                dst[3] = src[0];
+                break;
+            case 8:
+                for (var i = 0; i < 8; i++)
+                    dst[i] = src[7 - i];
+                break;
+        }
+    }
+
+    private static TiffSampleKind? TryMapSampleKind(ushort sampleFormat, ushort bitsPerSample, bool acceptEightBit) =>
         (sampleFormat, bitsPerSample) switch
         {
-            (SampleFormatUInt, 8) => acceptEightBit,
-            (SampleFormatUInt, 16 or 32) => true,
-            (SampleFormatInt, 8 or 16 or 32) => true,
-            (SampleFormatFloat, 32 or 64) => true,
-            _ => false,
+            (SampleFormatUInt, 8) => acceptEightBit ? TiffSampleKind.UInt8 : null,
+            (SampleFormatUInt, 16) => TiffSampleKind.UInt16,
+            (SampleFormatUInt, 32) => TiffSampleKind.UInt32,
+            (SampleFormatInt, 8) => TiffSampleKind.Int8,
+            (SampleFormatInt, 16) => TiffSampleKind.Int16,
+            (SampleFormatInt, 32) => TiffSampleKind.Int32,
+            (SampleFormatFloat, 32) => TiffSampleKind.Float32,
+            (SampleFormatFloat, 64) => TiffSampleKind.Float64,
+            _ => null,
         };
 
     private static bool TryReadNoData(
@@ -1063,6 +1334,21 @@ internal static class GeoTiff
             BinaryPrimitives.WriteUInt64LittleEndian(bytes, value);
     }
 
+    private static string UnsupportedCompressionName(ushort compression) => compression switch
+    {
+        6 or 7 => "JPEG",
+        34712 => "JPEG2000",
+        34887 => "LERC",
+        34925 => "LZMA",
+        50000 => "ZSTD",
+        50001 => "WebP",
+        50002 => "JPEG XL",
+        _ => $"compression {compression}",
+    };
+
     private static ConversionRefusedException Refuse(string reason) =>
         new("error.unsupported_source", reason);
+
+    private static ConversionRefusedException RefuseTooLarge(string detail) =>
+        new("error.document_too_large", detail);
 }

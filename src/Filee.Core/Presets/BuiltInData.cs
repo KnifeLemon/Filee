@@ -23,6 +23,9 @@ public static class BuiltInData
     /// <summary>The "PDF/A" preset (#1367): any PDF Filee writes, PDF → PDF too, made PDF/A-2b for archiving.</summary>
     public const string PdfAId = "pdf-a";
 
+    /// <summary>The "Frames to video" preset (#2033): numbered image sequences into one video per sequence.</summary>
+    public const string FramesToVideoId = "frames-to-video";
+
     /// <summary>Whether a conversion target accepts a folder directly.</summary>
     public static bool SupportsFolderTarget(string target) => target is "iso" or "zip" or "7z" or "tar" or "tgz" or "tbz2" or "txz";
 
@@ -151,6 +154,7 @@ public static class BuiltInData
         .. PdfCompressionPresets(),
         .. OcrPresets(),
         .. PdfAPresets(),
+        .. CleanScanPresets(),
         .. PdfSlidesPresets(),
         .. FramePresets(),
         .. MotionPhotoPresets(),
@@ -158,6 +162,7 @@ public static class BuiltInData
         .. ClipPresets(),
         .. CropVideoPresets(),
         .. MediaToolPresets(),
+        .. FrameSequencePresets(),
         .. MergeImagesPresets(),
         new() { Id = "to-docx", Name = "DOCX", TargetFormat = "docx" },
         new() { Id = "to-hwpx", Name = "HWPX", TargetFormat = "hwpx" },
@@ -177,6 +182,13 @@ public static class BuiltInData
         .. GeoPresets(),
         .. GeoRasterPresets(),
         .. TracePresets(),
+        // "Save as it is" (#1617): keeps a file as it is in the browser downloads folder. In the library only, on no donut, and
+        // only for new installs: no settings step adds it to an existing library.
+        new()
+        {
+            Id = "save-browser", NameKey = "preset.save_browser", TargetFormat = Preset.CopyTarget, Kind = PresetKind.CopyToFolder,
+            Output = { Location = OutputLocation.CustomFolder, BrowserSaveFolder = true },
+        },
     ];
 
     /// <summary>
@@ -466,6 +478,19 @@ public static class BuiltInData
     ];
 
     /// <summary>
+    /// "Frames to video" (#2033, added in settings schema 118): numbered image sequences grouped by folder, prefix and
+    /// extension, sorted numerically and encoded at a fixed frame rate (25 fps by default). On no donut, in the palette.
+    /// </summary>
+    public static List<Preset> FrameSequencePresets() =>
+    [
+        new()
+        {
+            Id = FramesToVideoId, NameKey = "preset.frames_to_video", TargetFormat = "mp4",
+            Media = { FrameSequence = true },
+        },
+    ];
+
+    /// <summary>
     /// "Merge images" (issue #645, added in settings schema 53): the dropped pictures, in the order set in the merge
     /// order window, as one image, one under another or side by side, in the first picture's format. Quality 90 as the
     /// JPG preset. On the back of the images donut next to "Merge PDF", where it took the slot of "GIF".
@@ -502,6 +527,21 @@ public static class BuiltInData
         {
             Id = "searchable-pdf", NameKey = "preset.searchable_pdf", TargetFormat = "pdf",
             Pdf = { Ocr = true }, Output = { FileNamePattern = "{name}_searchable" },
+        },
+    ];
+
+    /// <summary>
+    /// "Clean scan" (#1512, added in settings schema 116): photos of paper pages straightened, trimmed and evened out,
+    /// in grey, merged into one PDF like "Merge PDF". A4 at 200 dpi at most, JPEG 80, on A4 pages (each its own way up)
+    /// rather than at the photo's own 72 or 96 dpi. On no donut, after "PDF/A".
+    /// </summary>
+    public static List<Preset> CleanScanPresets() =>
+    [
+        new()
+        {
+            Id = "clean-scan", NameKey = "preset.clean_scan", TargetFormat = "pdf",
+            Image = { CleanScan = CleanScanMode.Grey, Resize = ResizeMode.LongEdge, LongEdge = 2339, Quality = 80, Dpi = 200 },
+            Pdf = { MergeIntoSingle = true, PageSize = PdfPageSize.A4 }, Output = { FileNamePattern = "{name}_scan" },
         },
     ];
 
@@ -634,8 +674,9 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// Colour-mapped PNG previews of single-band rasters (#155, added in settings schema 107): in the palette only,
-    /// after the geospatial vector presets, in the Maps field (off in a new install).
+    /// Geospatial raster presets (#155): colour-mapped PNG previews (added in settings schema 107) and GeoTIFF band
+    /// splitting / stacking (added in settings schema 115). In the palette only, after the geospatial vector presets,
+    /// in the Maps field (off in a new install).
     /// </summary>
     public static List<Preset> GeoRasterPresets() =>
     [
@@ -648,6 +689,16 @@ public static class BuiltInData
         {
             Id = "geo-colours-viridis", NameKey = "preset.geo_colours_viridis", TargetFormat = "png",
             Image = { RasterColours = RasterColours.Viridis }, Output = { FileNamePattern = "{name}_colours" },
+        },
+        new()
+        {
+            Id = "geo-split-bands", NameKey = "preset.geo_split_bands", TargetFormat = "tiff",
+            Image = { RasterBands = RasterBands.Split }, Output = { Location = OutputLocation.Subfolder, SubfolderName = "{name}" },
+        },
+        new()
+        {
+            Id = "geo-stack-bands", NameKey = "preset.geo_stack_bands", TargetFormat = "tiff",
+            Image = { RasterBands = RasterBands.Stack }, Output = { FileNamePattern = "{name}_stacked" },
         },
     ];
 
@@ -928,7 +979,7 @@ public static class BuiltInData
     public static readonly IReadOnlyList<string> PdfDonutBefore18 =
         ["to-png", "to-jpg", "pdf-long-image", "to-docx", "to-txt", "to-md", "to-epub", "to-hwpx", "to-hwp", "to-tiff", "pdf-split", "merge-pdf"];
 
-    /// <summary>Excel, OpenDocument and CSV sheets (split from "office" in settings schema 5).</summary>
+    /// <summary>Excel, OpenDocument, CSV and jamovi OMV sheets (split from "office" in settings schema 5; OMV in schema 112).</summary>
     public static ToolbarProfile SpreadsheetProfile() => new()
     {
         Id = "spreadsheets",

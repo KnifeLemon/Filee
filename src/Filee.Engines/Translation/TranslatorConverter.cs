@@ -109,7 +109,7 @@ public sealed class TranslatorConverter : IConverter
         try
         {
             Interlocked.Exchange(ref _lastCheckedTicks, Environment.TickCount64);
-            var isAvailable = IsOllamaAnsweringAsync(OllamaEndpoint.Base, limit, CancellationToken.None).GetAwaiter().GetResult();
+            var isAvailable = IsServerAnsweringAsync(AiServer.ModelsUri, limit, CancellationToken.None).GetAwaiter().GetResult();
             Publish(StatusFor(isAvailable));
         }
         catch
@@ -127,7 +127,7 @@ public sealed class TranslatorConverter : IConverter
                 try
                 {
                     Interlocked.Exchange(ref _lastCheckedTicks, Environment.TickCount64);
-                    var isAvailable = await IsOllamaAnsweringAsync(OllamaEndpoint.Base, CheckLimit, CancellationToken.None);
+                    var isAvailable = await IsServerAnsweringAsync(AiServer.ModelsUri, CheckLimit, CancellationToken.None);
                     Publish(StatusFor(isAvailable));
                 }
                 catch
@@ -151,17 +151,23 @@ public sealed class TranslatorConverter : IConverter
     }
 
     private static EngineStatus StatusFor(bool isAvailable) => isAvailable
-        ? EngineStatus.Available(OllamaEndpoint.Address, "Ollama (Local Offline)")
-        : EngineStatus.Unavailable("engine.reason.download_translator", detail: OllamaEndpoint.Address);
+        ? EngineStatus.Available(AiServer.Address, AiServer.IsOpenAi ? "OpenAI-compatible (Local Offline)" : "Ollama (Local Offline)")
+        : EngineStatus.Unavailable(AiServer.IsOpenAi ? "engine.reason.ai_server" : "engine.reason.download_translator", detail: AiServer.Address);
 
-    /// <summary>True when the Ollama server at <paramref name="baseUri"/> lists its models within <paramref name="limit"/>.</summary>
-    internal static async Task<bool> IsOllamaAnsweringAsync(Uri baseUri, TimeSpan limit, CancellationToken cancellationToken)
+    /// <summary>
+    /// True when the server lists its models at <paramref name="modelsUri"/> (<c>/api/tags</c> or <c>/v1/models</c>)
+    /// within <paramref name="limit"/>. False for a null address (a /v1 one that isn't on this computer).
+    /// </summary>
+    internal static async Task<bool> IsServerAnsweringAsync(Uri? modelsUri, TimeSpan limit, CancellationToken cancellationToken)
     {
+        if (modelsUri is null)
+            return false;
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(limit);
-            using var res = await SharedStatusClient.GetAsync(new Uri(baseUri, "/api/tags"), cts.Token).ConfigureAwait(false);
+            using var request = AiServer.Request(HttpMethod.Get, modelsUri);
+            using var res = await SharedStatusClient.SendAsync(request, cts.Token).ConfigureAwait(false);
             return res.IsSuccessStatusCode;
         }
         catch
@@ -172,13 +178,16 @@ public sealed class TranslatorConverter : IConverter
 
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        if (_translationService is null && OllamaEndpoint.IgnoredValue is { } ignored)
+        if (_translationService is null && !AiServer.IsOpenAi && OllamaEndpoint.IgnoredValue is { } ignored)
             _logger?.LogWarning("Ignored {Variable}={Value}: Filee only uses an Ollama on this computer, so it uses {Address}",
                 OllamaEndpoint.Variable, ignored, OllamaEndpoint.Address);
+        // A /v1 address on another computer is refused, never replaced: the document text would leave this one.
+        if (_translationService is null && AiServer.IsOpenAi && AiServer.OpenAiBase is null)
+            throw new ConversionRefusedException("error.ai_server_not_local", AiServer.Address);
 
         var isAvailable = _translationService is not null || await TranslationService.IsLocalOllamaAvailableAsync(cancellationToken);
         if (!isAvailable)
-            throw new ConversionRefusedException("error.translation_needs_engine", OllamaEndpoint.Address);
+            throw new ConversionRefusedException(AiServer.IsOpenAi ? "error.translation_needs_server" : "error.translation_needs_engine", AiServer.Address);
 
         progress?.Report(0.05);
         var work = EbookFiles.NewFolder(step.WorkDirectory, "translate");

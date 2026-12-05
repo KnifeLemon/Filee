@@ -160,8 +160,9 @@ public class ToolbarPaletteViewTests
     /// tab, and every PDF, video or sound donut the Metadata tool, which a test of the tools would otherwise always
     /// see.
     /// </summary>
+    // "Save as it is" (#1617), a copy to folder, is usable for every file and would sit in every palette these tests list.
     private static void WithoutPictureEditTools(PresetAvailabilityTests.Fixture f) =>
-        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool);
+        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool || p.IsCopyToFolder);
 
     private static ToolbarProfile Profile(string id, params string[] extensions) => new()
     {
@@ -1070,6 +1071,8 @@ public class ToolbarPaletteViewTests
     public void A_finger_drags_as_the_mouse_does_on_a_page_that_fits(bool chip)
     {
         using var f = new PresetAvailabilityTests.Fixture();
+        // "Save as it is" (#1617) and "Frames to video" (#2033) would add chips to the palette these drags cross
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id == BuiltInData.FramesToVideoId);
         using var vm = ThreeSlices(f, out var shown);
         using var view = TallView(vm);
         var to = chip ? view.Center(view.Donut) : view.Center(view.Box);
@@ -1369,6 +1372,8 @@ public class ToolbarPaletteViewTests
     public void A_finger_dragging_a_slice_ends_when_the_mouse_picks_another_donut()
     {
         using var f = new PresetAvailabilityTests.Fixture();
+        // "Save as it is" (#1617) and "Frames to video" (#2033) would add chips to the palette these drags cross
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id == BuiltInData.FramesToVideoId);
         var (page, shown, other) = TwoDonuts(f);
         using var vm = page;
         Dispatcher.UIThread.RunJobs();

@@ -44,6 +44,63 @@ public class FolderCopyTests
         Assert.True(owner.Disposed); Assert.False(Directory.Exists(drop.WorkFolder));
     }
 
+    /// <summary>
+    /// #1617: "Save as it is" on a browser drop keeps the file as it is in the browser folder, read when it is dropped: there
+    /// once (no "name (2)"), and nothing is left in the drop's work folder.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Save_keeps_a_browser_file_once_in_the_browser_folder()
+    {
+        TestServices.EnsureInitialized("en");
+        var service = AppHost.Get<ConversionService>();
+        var store = AppHost.Get<UserDataStore>();
+        var root = Directory.CreateTempSubdirectory("filee-save-browser-").FullName;
+        // Not there yet: made like a normal browser save makes it.
+        var downloads = Path.Combine(root, "Downloads");
+        store.Settings.BrowserDrops.Folder = downloads;
+        try
+        {
+            byte[] bytes = "hello"u8.ToArray();
+            var drop = new WebDrop([WebDropItem.FromStream("note.txt", _ => Task.FromResult<Stream>(new MemoryStream(bytes)))], WebDrop.DefaultWorkRoot);
+            var preset = BuiltInData.CreatePresets().Single(p => p.Id == "save-browser");
+            Assert.Equal("", preset.Output.CustomFolder); // the path is never copied into the preset
+
+            var vm = service.Start(drop.Placeholders, preset, showInToast: false, web: drop);
+            Assert.NotNull(vm);
+            for (var i = 0; i < 500 && vm.Job.State is Filee.Core.Conversion.JobState.Queued or Filee.Core.Conversion.JobState.Running; i++)
+                await Task.Delay(10);
+
+            Assert.True(vm.Job.State == Filee.Core.Conversion.JobState.Completed,
+                $"{vm.Job.State}: {string.Join("; ", vm.Job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}"))}");
+            var saved = Assert.Single(Directory.GetFiles(downloads));
+            Assert.Equal("note.txt", Path.GetFileName(saved));
+            Assert.Equal(bytes, File.ReadAllBytes(saved));
+            Assert.False(Directory.Exists(drop.WorkFolder) && Directory.EnumerateFiles(drop.WorkFolder, "*", SearchOption.AllDirectories).Any());
+        }
+        finally
+        {
+            store.Settings.BrowserDrops.Folder = "";
+            Directory.Delete(root, true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void The_editor_offers_the_browser_folder_and_needs_no_path_for_it()
+    {
+        TestServices.EnsureInitialized("en");
+        var preset = Copy("Save", "");
+        var editor = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
+        Assert.True(editor.ShowBrowserSaveFolder);
+        Assert.False(editor.Apply()); // no folder yet
+
+        editor.BrowserSaveFolder = true;
+        Assert.False(editor.ShowCustomFolder);
+        Assert.Null(editor.DestinationError);
+        Assert.True(editor.Apply());
+        Assert.True(preset.Output.BrowserSaveFolder);
+        Assert.Equal("", preset.Output.CustomFolder);
+    }
+
     private sealed class Owner : IDisposable
     {
         public bool Disposed { get; private set; }
@@ -61,7 +118,10 @@ public class FolderCopyTests
             Assert.Null(availability.Check(copy, [format]));
         Assert.True(copy.IsTool);
         Assert.False(copy.IsCropTool);
-        Assert.DoesNotContain(BuiltInData.CreatePresets(), p => p.IsCopyToFolder);
+        // The only built-in copy is "Save as it is" (#1617), which saves into the folder for files from a browser. It sits
+        // in the library only: no built-in donut has it.
+        Assert.Equal("save-browser", Assert.Single(BuiltInData.CreatePresets(), p => p.IsCopyToFolder).Id);
+        Assert.DoesNotContain(BuiltInData.CreateProfiles(), p => p.PresetIds.Contains("save-browser") || (p.BackPresetIds ?? []).Contains("save-browser"));
     }
 
     [AvaloniaTheory]

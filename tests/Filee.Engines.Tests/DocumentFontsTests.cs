@@ -41,6 +41,46 @@ public class DocumentFontsTests
     }
 
     [Fact]
+    public void A_font_installed_after_filee_started_is_found_after_one_refresh()
+    {
+        var path = Package(new Dictionary<string, string>
+        {
+            ["ppt/slides/slide1.xml"] = "<root><latin typeface=\"Roboto\"/><latin typeface=\"Roboto Mono\"/><latin typeface=\"Still Absent\"/></root>",
+        });
+        try
+        {
+            // The font list Filee read at start doesn't have Roboto; the one read again does (#2041).
+            var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var refreshes = 0;
+            void Refresh()
+            {
+                refreshes++;
+                installed.UnionWith(["Roboto", "Roboto Mono"]);
+            }
+
+            Assert.Equal(["Still Absent"], DocumentFonts.Missing(path, installed.Contains, Refresh));
+            Assert.Equal(1, refreshes);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Fonts_are_not_read_again_when_none_is_missing()
+    {
+        var path = Package(new Dictionary<string, string>
+        {
+            ["word/document.xml"] = "<root><rFonts ascii=\"Calibri\"/></root>",
+        });
+        try
+        {
+            var refreshes = 0;
+            Assert.Empty(DocumentFonts.Missing(path, _ => true, () => refreshes++));
+            Assert.Equal(0, refreshes);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void A_non_package_never_prevents_conversion()
     {
         var path = Path.GetTempFileName();

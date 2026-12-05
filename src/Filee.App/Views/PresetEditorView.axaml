@@ -224,6 +224,11 @@
           <CheckBox Content="{DynamicResource presets.grayscale}" IsChecked="{Binding Grayscale}" Margin="0,0,18,0" />
           <CheckBox Content="{DynamicResource presets.webp_lossless}" IsChecked="{Binding WebpLossless}" IsVisible="{Binding ShowWebp}" />
         </WrapPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{DynamicResource presets.clean_scan}" />
+          <ComboBox ItemsSource="{Binding CleanScanModes}" SelectedItem="{Binding CleanScan}" HorizontalAlignment="Stretch"
+                    ToolTip.Tip="{DynamicResource presets.clean_scan_hint}" AutomationProperties.Name="{DynamicResource presets.clean_scan}" />
+        </StackPanel>
         <CheckBox Content="{DynamicResource presets.remove_background}" IsChecked="{Binding RemoveBackground}"
                   ToolTip.Tip="{DynamicResource presets.remove_background_hint}" />
         <StackPanel Spacing="6" IsVisible="{Binding RemoveBackground}">
@@ -286,6 +291,19 @@
             <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding FrameEstimate}" />
           </StackPanel>
         </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- GeoTIFF band split / stack: only TIFF compression applies, the rest of the image card stays hidden -->
+    <Border x:Name="RasterBandsTiffCard" Classes="card" IsVisible="{Binding ShowRasterBandsTiff}" Padding="14">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="{DynamicResource presets.group.image}" />
+        <Grid ColumnDefinitions="*,12,*">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource presets.tiff_compression}" />
+            <ComboBox x:Name="RasterBandsTiffCompressionBox" ItemsSource="{Binding TiffCompressions}" SelectedItem="{Binding TiffCompression}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.tiff_compression}" />
+          </StackPanel>
+        </Grid>
       </StackPanel>
     </Border>
 
@@ -385,6 +403,14 @@
           <CheckBox Content="{DynamicResource presets.crossfade}" IsChecked="{Binding Crossfade}"
                     ToolTip.Tip="{DynamicResource presets.crossfade_hint}" />
         </StackPanel>
+        <StackPanel Spacing="4" IsVisible="{Binding ShowFrameSequence}">
+          <Grid ColumnDefinitions="Auto,12,120">
+            <TextBlock Classes="label" VerticalAlignment="Center" Text="{DynamicResource presets.sequence_fps}" />
+            <NumericUpDown Grid.Column="2" Value="{Binding SequenceFrameRate}" Minimum="1" Maximum="120" Increment="1" FormatString="0"
+                           AutomationProperties.Name="{DynamicResource presets.sequence_fps}" />
+          </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.sequence_fps_hint}" />
+        </StackPanel>
         <StackPanel IsVisible="{Binding ShowCropFrame}">
           <TextBlock Classes="label" Text="{DynamicResource presets.crop_frame}" />
           <ComboBox ItemsSource="{Binding CropFrames}" SelectedItem="{Binding CropFrame}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.crop_frame}" />
@@ -427,6 +453,17 @@
               <ComboBox Grid.Column="2" ItemsSource="{Binding VideoSizeUnits}" SelectedItem="{Binding VideoSizeUnitChoice}"
                         AutomationProperties.Name="{DynamicResource presets.size_unit}" />
             </Grid>
+          </StackPanel>
+          <!-- #1616: a set video bitrate; parts are copied, never encoded, so splitting greys it. -->
+          <StackPanel IsVisible="{Binding ShowVideoBitrate}">
+            <TextBlock Classes="label" Text="{DynamicResource presets.video_bitrate}" />
+            <NumericUpDown Value="{Binding VideoBitrateMbps}" Minimum="0" Maximum="200" Increment="0.5" FormatString="0.#"
+                           IsEnabled="{Binding !VideoBitrateBlockedBySplit}"
+                           ToolTip.Tip="{DynamicResource presets.video_bitrate_hint}" AutomationProperties.Name="{DynamicResource presets.video_bitrate}" />
+            <CheckBox Content="{DynamicResource presets.constant_bitrate}" IsChecked="{Binding ConstantBitrate}" Margin="0,4,0,0"
+                      IsEnabled="{Binding CanConstantBitrate}" IsVisible="{Binding !VideoBitrateBlockedBySplit}"
+                      ToolTip.Tip="{DynamicResource presets.constant_bitrate_hint}" ToolTip.ShowOnDisabled="True" />
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.video_bitrate_split}" IsVisible="{Binding VideoBitrateBlockedBySplit}" />
           </StackPanel>
           <StackPanel IsVisible="{Binding ShowVideoCodec}">
             <TextBlock Classes="label" Text="{DynamicResource presets.video_codec}" />
@@ -495,6 +532,17 @@
               </ComboBox>
             </StackPanel>
           </Grid>
+          <StackPanel Spacing="2" Margin="28,6,0,0" IsVisible="{Binding Caption}">
+            <CheckBox Content="{DynamicResource presets.translate_captions}" IsChecked="{Binding TranslateCaptions}" />
+            <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.translate_captions_hint}" />
+            <StackPanel Spacing="6" Margin="28,6,0,0" IsVisible="{Binding TranslateCaptions}">
+              <StackPanel>
+                <TextBlock Classes="label" Text="{DynamicResource presets.target_language}" />
+                <ComboBox ItemsSource="{Binding TranslationLanguageChoices}" SelectedItem="{Binding TargetLanguage}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.target_language}" />
+              </StackPanel>
+              <CheckBox Content="{DynamicResource presets.keep_original_captions}" IsChecked="{Binding KeepOriginalCaptions}" />
+            </StackPanel>
+          </StackPanel>
         </StackPanel>
       </StackPanel>
     </Border>
@@ -696,49 +744,6 @@
             <CheckBox Content="{DynamicResource presets.pdf_keep_metadata}" IsChecked="{Binding KeepMetadata}" />
           </StackPanel>
         </StackPanel>
-        <!-- Scans and pictures → searchable PDF, DOCX, TXT, … with Tesseract (Apple Vision on a Mac) -->
-        <StackPanel Spacing="2" IsVisible="{Binding ShowOcr}">
-          <CheckBox Content="{DynamicResource presets.ocr}" IsChecked="{Binding Ocr}" />
-          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{Binding OcrHint}" />
-          <Grid ColumnDefinitions="*,12,*" Margin="28,6,0,0" IsVisible="{Binding Ocr}">
-            <StackPanel>
-              <TextBlock Classes="label" Text="{DynamicResource presets.ocr_language}" />
-              <ComboBox ItemsSource="{Binding OcrLanguageChoices}" SelectedItem="{Binding OcrLanguage}" HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Stretch" MaxDropDownHeight="420" AutomationProperties.Name="{DynamicResource presets.ocr_language}"
-                        ItemTemplate="{StaticResource OcrLanguageItem}" />
-            </StackPanel>
-          </Grid>
-          <!-- Text that mixes languages (#1123) -->
-          <StackPanel Spacing="4" Margin="28,6,0,0" IsVisible="{Binding Ocr}">
-            <TextBlock Classes="label" Text="{DynamicResource presets.ocr_more_languages}" />
-            <ItemsControl ItemsSource="{Binding MoreOcrLanguages}" IsVisible="{Binding HasMoreOcrLanguages}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:IChoice">
-                  <DockPanel>
-                    <Button DockPanel.Dock="Right" Classes="icon danger" ToolTip.Tip="{DynamicResource presets.ocr_remove_language}" AutomationProperties.Name="{DynamicResource presets.ocr_remove_language}"
-                            Command="{Binding $parent[ItemsControl].((vm:PresetEditorViewModel)DataContext).RemoveOcrLanguageCommand}" CommandParameter="{Binding}">
-                      <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Close}" />
-                    </Button>
-                    <TextBlock DockPanel.Dock="Right" Classes="caption" Text="{Binding Detail}" Margin="12,0,4,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  </DockPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <Grid ColumnDefinitions="*,8,Auto">
-              <ComboBox ItemsSource="{Binding OcrLanguagesToAdd}" SelectedItem="{Binding OcrLanguageToAdd}" HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Stretch" MaxDropDownHeight="420" PlaceholderText="{DynamicResource presets.ocr_add_language}"
-                        AutomationProperties.Name="{DynamicResource presets.ocr_more_languages}" ItemTemplate="{StaticResource OcrLanguageItem}" />
-              <Button Grid.Column="2" Command="{Binding AddOcrLanguageCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Plus}" />
-                  <TextBlock Text="{DynamicResource group.add}" />
-                </StackPanel>
-              </Button>
-            </Grid>
-            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.ocr_languages_hint}" IsVisible="{Binding HasMoreOcrLanguages}" />
-          </StackPanel>
-        </StackPanel>
         <StackPanel Spacing="2" IsVisible="{Binding ShowPdfCombine}">
           <CheckBox Content="{DynamicResource presets.combine_pages}" IsChecked="{Binding CombinePages}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.combine_pages_hint}" />
@@ -804,6 +809,58 @@
       </StackPanel>
     </Border>
 
+    <!-- Text recognition (OCR): scans/pictures for document targets, and picture subtitles (.sup) for subtitle / TXT targets -->
+    <Border x:Name="OcrCard" Classes="card" Padding="14" IsVisible="{Binding ShowOcrSection}">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="h2" Text="{DynamicResource presets.ocr}" IsVisible="{Binding ShowSubtitleOcrHeading}" />
+        <StackPanel Spacing="2" IsVisible="{Binding ShowOcr}">
+          <CheckBox Content="{DynamicResource presets.ocr}" IsChecked="{Binding Ocr}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{Binding OcrHint}" />
+        </StackPanel>
+        <StackPanel Spacing="6" IsVisible="{Binding ShowOcrLanguage}">
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.ocr_language_subtitles}" IsVisible="{Binding ShowSubtitleOcrHint}" />
+          <Grid ColumnDefinitions="*,12,*">
+            <StackPanel>
+              <TextBlock Classes="label" Text="{DynamicResource presets.ocr_language}" />
+              <ComboBox ItemsSource="{Binding OcrLanguageChoices}" SelectedItem="{Binding OcrLanguage}" HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch" MaxDropDownHeight="420" AutomationProperties.Name="{DynamicResource presets.ocr_language}"
+                        ItemTemplate="{StaticResource OcrLanguageItem}" />
+            </StackPanel>
+          </Grid>
+          <!-- Text that mixes languages (#1123) -->
+          <StackPanel Spacing="4">
+            <TextBlock Classes="label" Text="{DynamicResource presets.ocr_more_languages}" />
+            <ItemsControl ItemsSource="{Binding MoreOcrLanguages}" IsVisible="{Binding HasMoreOcrLanguages}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:IChoice">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Classes="icon danger" ToolTip.Tip="{DynamicResource presets.ocr_remove_language}" AutomationProperties.Name="{DynamicResource presets.ocr_remove_language}"
+                            Command="{Binding $parent[ItemsControl].((vm:PresetEditorViewModel)DataContext).RemoveOcrLanguageCommand}" CommandParameter="{Binding}">
+                      <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Close}" />
+                    </Button>
+                    <TextBlock DockPanel.Dock="Right" Classes="caption" Text="{Binding Detail}" Margin="12,0,4,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Grid ColumnDefinitions="*,8,Auto">
+              <ComboBox ItemsSource="{Binding OcrLanguagesToAdd}" SelectedItem="{Binding OcrLanguageToAdd}" HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch" MaxDropDownHeight="420" PlaceholderText="{DynamicResource presets.ocr_add_language}"
+                        AutomationProperties.Name="{DynamicResource presets.ocr_more_languages}" ItemTemplate="{StaticResource OcrLanguageItem}" />
+              <Button Grid.Column="2" Command="{Binding AddOcrLanguageCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Plus}" />
+                  <TextBlock Text="{DynamicResource group.add}" />
+                </StackPanel>
+              </Button>
+            </Grid>
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.ocr_languages_hint}" IsVisible="{Binding HasMoreOcrLanguages}" />
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
     <!-- DWG / DXF drawn into a PDF, SVG or picture: as drawn, black and white or grayscale (#411). After the PDF card:
          most PDFs and pictures aren't made from drawings. -->
     <Border x:Name="CadColorsCard" Classes="card" IsVisible="{Binding ShowCadColors}" Padding="14">
@@ -858,6 +915,9 @@
           <CheckBox Content="{DynamicResource presets.subfolder_only_several}" IsChecked="{Binding SubfolderOnlyForSeveralFiles}"
                     ToolTip.Tip="{DynamicResource presets.subfolder_only_several_hint}" Margin="0,6,0,0" />
         </StackPanel>
+        <!-- #1617: Copy to folder into the folder Settings → General names for files from a browser. -->
+        <CheckBox Content="{DynamicResource presets.browser_save_folder}" IsChecked="{Binding BrowserSaveFolder}" IsVisible="{Binding ShowBrowserSaveFolder}"
+                  ToolTip.Tip="{DynamicResource presets.browser_save_folder_hint}" />
         <StackPanel IsVisible="{Binding ShowCustomFolder}">
           <TextBlock Classes="label" Text="{DynamicResource presets.custom_folder}" />
           <DockPanel>

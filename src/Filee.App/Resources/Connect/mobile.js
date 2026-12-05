@@ -265,13 +265,20 @@
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ text })
-      }).then(() => {
+      }).then((res) => {
+        if (!res.ok) {
+          throw new Error(`Request failed (${res.status})`);
+        }
         if (input) {
           input.value = '';
           input.focus();
         }
-      }).catch(() => {
-        alert('Could not send message. Connection lost.');
+      }).catch((err) => {
+        if (err instanceof TypeError) {
+          alert('Could not send message. Connection lost.');
+        } else {
+          alert(`Could not send message. ${err.message}`);
+        }
       });
     }
   }
