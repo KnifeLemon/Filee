@@ -109,7 +109,7 @@ public sealed class ImageTo3DConverter : IConverter
         if (w < 2 || h < 2)
             throw new InvalidDataException("The picture is too small for a relief: it needs at least 2 × 2 pixels.");
 
-        var rgba = image.GetPixels().ToByteArray(PixelMapping.RGBA)
+        var rgba = PixelBytes.Read(image, PixelMapping.RGBA)
             ?? throw new InvalidDataException("The picture's pixels could not be read.");
         return Build(rgba, w, h, texture, cancellationToken);
     }
