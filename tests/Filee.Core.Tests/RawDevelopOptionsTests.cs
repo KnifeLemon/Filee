@@ -121,9 +121,20 @@ public sealed class RawDevelopOptionsTests
     {
         var clamped = new RawDevelopOptions
         {
-            Temperature = 500, Tint = -500, Exposure = 9, Contrast = 101, Highlights = -101, Shadows = 1000,
-            Whites = -1000, Blacks = 200, Saturation = -200, Sharpening = -5, NoiseReduction = 250,
-            Picture = (RawPicture)42, WhiteBalance = (RawWhiteBalance)42, Demosaic = (RawDemosaic)42,
+            Temperature = 500,
+            Tint = -500,
+            Exposure = 9,
+            Contrast = 101,
+            Highlights = -101,
+            Shadows = 1000,
+            Whites = -1000,
+            Blacks = 200,
+            Saturation = -200,
+            Sharpening = -5,
+            NoiseReduction = 250,
+            Picture = (RawPicture)42,
+            WhiteBalance = (RawWhiteBalance)42,
+            Demosaic = (RawDemosaic)42,
         }.Clamped();
 
         Assert.Equal((100, -100, RawDevelopOptions.MaxExposure, 100, -100, 100, -100, 100, -100, 0, 100),

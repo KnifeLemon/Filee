@@ -53,7 +53,9 @@ public sealed class CliTests : IDisposable
         foreach (var (id, exposure) in new[] { ("raw-plain", 0.0), ("raw-darker", -1.0) })
             store.Presets.Add(new Filee.Core.Presets.Preset
             {
-                Id = id, Name = id, TargetFormat = "png",
+                Id = id,
+                Name = id,
+                TargetFormat = "png",
                 Image = { Raw = new Filee.Core.Presets.RawDevelopOptions { Exposure = exposure }, AdjustEachRaw = true },
             });
         store.SaveLibrary();

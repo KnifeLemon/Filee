@@ -219,7 +219,8 @@ internal static class SharedPresetRules
                 ("saturation", Adjust),
                 ("sharpening", new IntRule(0, RawDevelopOptions.MaxDetail)),
                 ("noiseReduction", new IntRule(0, RawDevelopOptions.MaxDetail)),
-                ("demosaic", Enum<RawDemosaic>())) with { Nullable = true }),
+                ("demosaic", Enum<RawDemosaic>())) with
+            { Nullable = true }),
             ("adjustEachRaw", Flag),
             ("rasterColours", Enum<RasterColours>()),
             ("rasterBands", Enum<RasterBands>()),

@@ -244,14 +244,27 @@ public sealed class PresetGalleryCheckTests
     {
         var preset = new Preset
         {
-            Id = "raw", Name = "RAW", TargetFormat = "jpg",
+            Id = "raw",
+            Name = "RAW",
+            TargetFormat = "jpg",
             Image = new ImageOptions
             {
                 Raw = new RawDevelopOptions
                 {
-                    Picture = RawPicture.CameraJpeg, WhiteBalance = RawWhiteBalance.Auto, Temperature = -100, Tint = 100,
-                    Exposure = -3, Contrast = 30, Highlights = -40, Shadows = 25, Whites = 10, Blacks = -15, Saturation = 20,
-                    Sharpening = 100, NoiseReduction = 0, Demosaic = RawDemosaic.ModifiedAhd,
+                    Picture = RawPicture.CameraJpeg,
+                    WhiteBalance = RawWhiteBalance.Auto,
+                    Temperature = -100,
+                    Tint = 100,
+                    Exposure = -3,
+                    Contrast = 30,
+                    Highlights = -40,
+                    Shadows = 25,
+                    Whites = 10,
+                    Blacks = -15,
+                    Saturation = 20,
+                    Sharpening = 100,
+                    NoiseReduction = 0,
+                    Demosaic = RawDemosaic.ModifiedAhd,
                 },
                 AdjustEachRaw = true,
             },
