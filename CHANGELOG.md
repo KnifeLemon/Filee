@@ -67,6 +67,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   off; turned on, Tesseract reads the cleaned page, and without Tesseract the PDF is still made, with a notice. Page
   corners (perspective) and two-page spreads are not handled yet.
 
+- **Frames to video** (by @YusufMntm, #2033). A new built-in **Frames to video** tool, in the library and the
+  command palette and on no donut: numbered pictures dropped together (`render_0000.png`, `render_0001.png`, …)
+  become one video per sequence, grouped by folder, name and extension, at 25 fps (1–120). MP4 by default; MOV,
+  MKV and WebM in the preset editor. Missing frame numbers are reported when it finishes.
+
 - **Translate with an OpenAI-compatible local server** (by @cre8ive-marketing, #1722). Settings → Engines → Translator
   → **AI server** switches translation from Ollama to a server with an OpenAI-compatible API (`/v1`), such as
   llama.cpp, LM Studio or vLLM, at an address like `http://localhost:8080/v1`. Only an address on this computer is
@@ -106,6 +111,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 - **Upscale saves JPEG XL** (#1956). **JPEG XL (.jxl)** is in the Upscale window's *Format* list, after AVIF, with
   transparency kept. *Same format as the source* now keeps `.jxl` pictures as JPEG XL instead of writing PNG.
+
+- **A quality slider for JPEG XL** (by @YusufMntm, #2045). JPEG XL presets, *Edit pictures*, *Compress image* and
+  *Ask every time* now offer the 1–100 **Quality** slider and the file size range, as JPG does; 100 is lossless. The
+  built-in JPEG XL preset keeps its quality of 85.
 
 - **Upscale tile size** (by @YusufMntm, #1896). Both the Upscale window and the preset editor now offer a **Tile
   size** choice under the scale slider (**Automatic**, or 512, 256, 128, 64, 32 px). Automatic leaves `upscayl-bin` to
@@ -222,6 +231,9 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Windows Installer packages** (by @YusufMntm, #1960). `.msi` files extract to a folder or convert to ZIP, 7Z,
   TAR and the other archive formats with their real names and folders: Filee reads the package's tables itself and
   unpacks its embedded or neighbouring cabinets with 7-Zip. Nothing is run.
+
+- **AI agent skill packages (`.skill`) open as ZIP** (by @YusufMntm, #2014). A `.skill` file is a ZIP of the skill's
+  folder with its `SKILL.md`, so it now extracts or converts to the other archive formats without being renamed first.
 
 - **Windows app packages extract (MSIX, AppX)** (by @Stamina9, #1521). `.msix`, `.appx`, `.msixbundle` and
   `.appxbundle` files extract or convert to ZIP, 7Z and the other archive formats; the packages inside a bundle stay

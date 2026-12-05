@@ -156,14 +156,14 @@ public class FrameSequencesTests
         var profiles = BuiltInData.CreateProfiles();
         presets.RemoveAll(p => p.Id == BuiltInData.FramesToVideoId);
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(116, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(117, presets, profiles));
 
         Assert.Equal(presets.FindIndex(p => p.Id == "remove-metadata") + 1,
             presets.FindIndex(p => p.Id == BuiltInData.FramesToVideoId));
         Assert.DoesNotContain(profiles, p =>
             p.PresetIds.Contains(BuiltInData.FramesToVideoId) || p.BackPresetIds?.Contains(BuiltInData.FramesToVideoId) == true);
 
-        // Deleted after schema 117 stays deleted.
+        // Deleted after schema 118 stays deleted.
         presets.RemoveAll(p => p.Id == BuiltInData.FramesToVideoId);
         Assert.False(SettingsMigrations.ApplyToLibrary(AppSettings.CurrentSchemaVersion, presets, profiles));
         Assert.DoesNotContain(presets, p => p.Id == BuiltInData.FramesToVideoId);

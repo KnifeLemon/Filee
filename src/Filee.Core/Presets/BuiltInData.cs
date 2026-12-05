@@ -478,7 +478,7 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// "Frames to video" (#2033, added in settings schema 117): numbered image sequences grouped by folder, prefix and
+    /// "Frames to video" (#2033, added in settings schema 118): numbered image sequences grouped by folder, prefix and
     /// extension, sorted numerically and encoded at a fixed frame rate (25 fps by default). On no donut, in the palette.
     /// </summary>
     public static List<Preset> FrameSequencePresets() =>
