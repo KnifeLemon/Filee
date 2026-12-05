@@ -59,6 +59,8 @@ internal static class SharedPresetVersions
     {
         ["hgt"] = "2.6.0",
         ["blp"] = "2.6.0",
+        ["xps"] = "2.6.0",
+        ["oxps"] = "2.6.0",
         ["jef"] = "2.6.0",
         ["pal"] = "2.6.0",
         ["gpl"] = "2.6.0",
