@@ -635,6 +635,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   it was muted or faded, music was added or it had several parts; with some sound, the clip's sound stopped early.
   Such a clip is now made, silent where the video has no sound, to its end.
 
+- **Album art kept when a file has several pictures** (by @YusufMntm, #2046). Converting audio took the first picture
+  in the file, so a FLAC with a small icon before its 1200×1200 front cover came out with only the icon, and WebP, BMP,
+  GIF and TIFF covers were dropped. Filee now keeps the front cover (or the largest picture), and turns covers that
+  aren't JPEG or PNG into JPEG.
+
 ## 2.5.0
 
 <!-- update
