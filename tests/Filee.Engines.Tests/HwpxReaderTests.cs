@@ -525,6 +525,20 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(new Dictionary<string, int> { ["ole"] = 1, ["pic"] = 1 }, skipped);
     }
 
+    [Fact]
+    public async Task A_picture_caption_follows_its_complete_anchor_paragraph_in_docx()
+    {
+        var hwpx = HangulStylePackage(fx.NewFolder());
+        var job = await fx.ConvertAsync([hwpx], new Preset { TargetFormat = "docx" });
+        Assert.Equal(JobState.Completed, job.State);
+        var w = DocxAssert.W;
+        var paragraphs = DocxAssert.Body(Assert.Single(job.Outputs)).Element(w + "body")!.Elements(w + "p").ToList();
+        static string Words(XElement p) => string.Concat(p.Descendants(DocxAssert.W + "t").Select(t => t.Value));
+        var anchor = Assert.Single(paragraphs, p => Words(p) == "그림 앞 그림 뒤");
+        Assert.Single(anchor.Descendants(DocxAssert.Wp + "anchor"));
+        Assert.Equal(["그림 설명", "설명 둘째 줄", "다음 문단"], anchor.ElementsAfterSelf(w + "p").Take(3).Select(Words));
+    }
+
     private static HParagraph ParagraphOf(IEnumerable<HInline> inlines)
     {
         var paragraph = new HParagraph();
@@ -725,13 +739,13 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "<hp:cellMargin left=\"141\" right=\"141\" top=\"141\" bottom=\"141\"/></hp:tc>";
         static string Pos(bool inline, int x, int y, string horzAlign = "LEFT") =>
             $"<hp:pos treatAsChar=\"{(inline ? 1 : 0)}\" affectLSpacing=\"0\" flowWithText=\"1\" allowOverlap=\"0\" holdAnchorAndSO=\"0\" vertRelTo=\"PARA\" horzRelTo=\"COLUMN\" vertAlign=\"TOP\" horzAlign=\"{horzAlign}\" vertOffset=\"{y}\" horzOffset=\"{x}\"/>";
-        static string Picture(string item, int width, int height, string pos) =>
+        static string Picture(string item, int width, int height, string pos, string caption = "") =>
             $"<hp:pic id=\"5\" zOrder=\"0\" numberingType=\"PICTURE\" textWrap=\"SQUARE\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"6\" reverse=\"0\">" +
             $"<hp:offset x=\"0\" y=\"0\"/><hp:orgSz width=\"{width}\" height=\"{height}\"/><hp:curSz width=\"{width}\" height=\"{height}\"/><hp:flip horizontal=\"0\" vertical=\"0\"/>" +
             $"<hp:imgRect><hc:pt0 x=\"0\" y=\"0\"/><hc:pt1 x=\"{width}\" y=\"0\"/><hc:pt2 x=\"{width}\" y=\"{height}\"/><hc:pt3 x=\"0\" y=\"{height}\"/></hp:imgRect>" +
             $"<hp:imgClip left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/><hp:inMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/><hp:imgDim dimwidth=\"0\" dimheight=\"0\"/>" +
             $"<hc:img binaryItemIDRef=\"{item}\" bright=\"0\" contrast=\"0\" effect=\"REAL_PIC\" alpha=\"0\"/><hp:effects/>" +
-            $"<hp:sz width=\"{width}\" widthRelTo=\"ABSOLUTE\" height=\"{height}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>{pos}<hp:outMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/></hp:pic>";
+            $"<hp:sz width=\"{width}\" widthRelTo=\"ABSOLUTE\" height=\"{height}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>{pos}<hp:outMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/>{caption}</hp:pic>";
         static string Note(string kind, string text) =>
             $"<hp:ctrl><hp:{kind} number=\"1\" suffixChar=\"41\" instId=\"77\">" +
             SubList(P("0", R($"<hp:ctrl><hp:autoNum num=\"1\" numType=\"{(kind == "footNote" ? "FOOTNOTE" : "ENDNOTE")}\"><hp:autoNumFormat type=\"DIGIT\" userChar=\"\" prefixChar=\"\" suffixChar=\")\" supscript=\"0\"/></hp:autoNum></hp:ctrl>" + T(" " + text)))) +
@@ -809,6 +823,9 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             P("0", R("<hp:switch><hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/ooxmlchart\"><hp:chart id=\"50\" chartIDRef=\"Chart/chart1.xml\"/></hp:case>" +
                      "<hp:default><hp:ole id=\"51\" objectType=\"EMBEDDED\" binaryItemIDRef=\"ole1\"/></hp:default></hp:switch>" + T("차트 뒤"))) +
             P("0", R(T("다음 단")), columnBreak: true) +
+            P("0", R(T("그림 앞 ")) + R(Picture("image1", 5000, 2500, Pos(false, 0, 0),
+                "<hp:caption side=\"BOTTOM\">" + SubList(P("0", R(T("그림 설명"))) + P("0", R(T("설명 둘째 줄")))) + "</hp:caption>")) + R(T("그림 뒤"))) +
+            P("0", R(T("다음 문단"))) +
             "</hs:sec>";
 
         // Other prefixes: a default namespace for the section and "p:" for paragraphs.
