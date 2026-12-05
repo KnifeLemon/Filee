@@ -2058,4 +2058,23 @@ public partial class UserDataStoreTests
         reloaded.Load();
         Assert.DoesNotContain("skill", reloaded.Profiles.Single(p => p.Id == "archives").Extensions);
     }
+
+    [Fact]
+    public void Version_118_libraries_learn_xlsb_on_the_spreadsheets_donut_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var spreadsheets = profiles.Single(p => p.Id == "spreadsheets");
+        spreadsheets.Extensions.Remove("xlsb");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(118, presets, profiles));
+        Assert.Contains("xlsb", spreadsheets.Extensions);
+        Assert.False(SettingsMigrations.ApplyToLibrary(118, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+
+        spreadsheets.Extensions.Remove("xlsb");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-xlsb", Extensions = ["XLSB"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(118, presets, profiles));
+        Assert.DoesNotContain("xlsb", spreadsheets.Extensions);
+    }
 }

@@ -83,6 +83,7 @@ public sealed class PresetGalleryVersionTests
     [Theory]
     [InlineData("hgt")] // a format added in 2.6.0
     [InlineData("fa")]
+    [InlineData("xlsb")]
     [InlineData("jsp")] // an extension added in 2.6.0 to a format 2.5.0 knew
     [InlineData("CXLOG")]
     [InlineData("skill")]
