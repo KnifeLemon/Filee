@@ -1303,6 +1303,9 @@ internal static class SettingsMigrations
         // v118: "Frames to video" (#2033), after the media tools as in a new library, on no donut.
         if (from < 118 && presets.All(p => p.Id != BuiltInData.FramesToVideoId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.FramesToVideoId);
+        // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
+        if (from < 119)
+            changed |= LearnExtensions(profiles, out _, ["xlsb"]);
         return changed;
     }
 
