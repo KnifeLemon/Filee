@@ -131,12 +131,16 @@ public sealed partial class JobQueue : IAsyncDisposable
                 var multiPageTiff = job.Preset.Image.MultiPageTiff && job.Preset.TargetFormat == "tiff" && _tiffMerger is not null;
                 // Clips back to back, or pictures one after the other, in the order they were dropped.
                 var join = job.Preset.JoinsIntoOneMedia && _mediaJoiner is not null;
+                // Numbered image sequences grouped by folder, prefix and extension, into one video per sequence (#2033).
+                var frameSequence = job.Preset.EncodesFrameSequence && _mediaJoiner is not null;
                 // Pictures one under another or side by side, in the order they were dropped.
                 var imageJoiner = job.Preset.JoinsImages ? _catalog.All.OfType<IImageJoiner>().FirstOrDefault() : null;
                 // GeoTIFF bands stacked into one multi-band GeoTIFF, in the order they were dropped.
                 var bandStacker = job.Preset.StacksBands ? _catalog.All.OfType<IRasterBandStacker>().FirstOrDefault() : null;
 
-                if (join)
+                if (frameSequence)
+                    await RunFrameSequencesAsync(job, planner, workDir);
+                else if (join)
                     await RunJoinedMediaAsync(job, planner, workDir);
                 else if (imageJoiner is not null)
                     await RunMergedImagesAsync(job, planner, workDir, imageJoiner);
@@ -552,6 +556,226 @@ public sealed partial class JobQueue : IAsyncDisposable
 
         await WriteJoinedAsync(job, joined, inputs.Count, target.PrimaryExtension,
             (output, progress) => _mediaJoiner!.JoinAsync(inputs, output, target.Id, job.Preset, workDir, progress, job.CancellationToken));
+    }
+
+    /// <summary>Image formats FFmpeg decodes directly in a concat manifest without copying or converting to PNG first.</summary>
+    private static readonly HashSet<string> DirectFrameSequenceFormats = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "png", "jpg", "bmp", "tga", "ppm", "webp",
+    };
+
+    /// <summary>
+    /// "Frames to video" (#2033): groups dropped image files into numbered sequences by folder, prefix and extension,
+    /// sorts each sequence numerically and encodes one video per sequence. Native image formats are passed directly to
+    /// FFmpeg without copying; other image/vector formats (or presets that rework pixels) become intermediate PNGs
+    /// first. Missing frame numbers produce a finished-job notice on the output's primary file result.
+    /// </summary>
+    private async Task RunFrameSequencesAsync(ConversionJob job, RoutePlanner planner, string workDir)
+    {
+        var candidates = new List<(FileResult File, FileFormat Format)>();
+        foreach (var file in job.Files)
+        {
+            if (Stopped(file))
+                continue;
+            if (file.IsFolder)
+            {
+                FailFile(job, file, "error.images_only", null);
+                continue;
+            }
+            var source = FormatRegistry.Detect(file.SourcePath);
+            if (source is null)
+            {
+                FailFile(job, file, "error.unsupported_source", "." + FormatRegistry.ExtensionOf(file.SourcePath));
+                continue;
+            }
+            if (IsEmptyFile(file.SourcePath))
+            {
+                FailFile(job, file, "error.empty_file", null);
+                continue;
+            }
+            if (source.Category is not (FormatCategory.Image or FormatCategory.Vector))
+            {
+                FailFile(job, file, "error.images_only", null);
+                continue;
+            }
+            candidates.Add((file, source));
+        }
+
+        if (candidates.Count == 0 || job.CancellationToken.IsCancellationRequested)
+        {
+            Notify(job);
+            return;
+        }
+
+        var plan = FrameSequences.Group(candidates.Select(c => c.File.SourcePath).ToList());
+        foreach (var refused in plan.Refused)
+            FailFile(job, candidates[refused.SourceIndex].File, refused.ErrorKey, null);
+
+        if (plan.Sequences.Count == 0 || job.CancellationToken.IsCancellationRequested)
+        {
+            Notify(job);
+            return;
+        }
+
+        var target = FormatRegistry.Get(job.Preset.TargetFormat);
+        var singleSequence = plan.Sequences.Count == 1;
+
+        for (var seqIndex = 0; seqIndex < plan.Sequences.Count; seqIndex++)
+        {
+            var seq = plan.Sequences[seqIndex];
+            var seqItems = seq.Frames.Select(f => candidates[f.SourceIndex]).ToList();
+            if (job.CancellationToken.IsCancellationRequested)
+            {
+                foreach (var (f, _) in seqItems)
+                    f.State = FileState.Cancelled;
+                continue;
+            }
+
+            if (seqItems.Count > MediaOptions.MaxSequenceFrames)
+            {
+                foreach (var (f, _) in seqItems)
+                    FailFile(job, f, "error.too_many_sequence_frames", $"{seqItems.Count} > {MediaOptions.MaxSequenceFrames}");
+                continue;
+            }
+
+            List<FileResult> joined;
+            List<string> inputs;
+            if (!job.Preset.Image.ReworksPixels && seqItems.All(x => DirectFrameSequenceFormats.Contains(x.Format.Id)))
+            {
+                joined = seqItems.Select(x => x.File).ToList();
+                inputs = seqItems.Select(x => x.File.SourcePath).ToList();
+            }
+            else
+            {
+                var parts = new IReadOnlyList<string>?[seqItems.Count];
+                await Parallel.ForEachAsync(Enumerable.Range(0, seqItems.Count),
+                    new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount },
+                    async (i, _) =>
+                    {
+                        var (file, format) = seqItems[i];
+                        if (Stopped(file))
+                            return;
+                        parts[i] = !job.Preset.Image.ReworksPixels && DirectFrameSequenceFormats.Contains(format.Id)
+                            ? [file.SourcePath]
+                            : await RunFileAsync(job, file, i + 1, planner, workDir, finalOutput: false, intermediate: "png",
+                                ceiling: PicturesReadyShare);
+                    });
+
+                joined = seqItems.Where((x, i) => parts[i] is { Count: > 0 } && x.File.State != FileState.Failed).Select(x => x.File).ToList();
+                inputs = parts.Where(p => p is not null).SelectMany(p => p!).ToList();
+                if (inputs.Count < 2 || job.CancellationToken.IsCancellationRequested)
+                {
+                    if (!job.CancellationToken.IsCancellationRequested && joined.Count == 1)
+                        FailFile(job, joined[0], FrameSequences.SingleFrameErrorKey, null);
+                    Notify(job);
+                    continue;
+                }
+            }
+
+            await WriteFrameSequenceAsync(job, seq, seqIndex + 1, singleSequence, joined, inputs, target, workDir);
+        }
+        Notify(job);
+    }
+
+    /// <summary>
+    /// Encodes one frame sequence to a temporary file in <paramref name="workDir"/> and moves it into the allocated
+    /// final path on success so a failure or cancellation never deletes or corrupts an existing output file.
+    /// </summary>
+    private async Task WriteFrameSequenceAsync(ConversionJob job, FrameSequence seq, int sequenceNumber, bool singleSequence,
+        List<FileResult> joined, List<string> inputs, FileFormat target, string workDir)
+    {
+        var first = joined[0];
+        var rule = singleSequence ? ForOneFile(job.Preset.Output) : job.Preset.Output;
+        if (rule.SourceFolders?.GetValueOrDefault(Path.GetFullPath(first.SourcePath)) is { } shortcutFolder)
+        {
+            rule = rule.Clone();
+            rule.SourceFolder = shortcutFolder;
+        }
+        var syntheticSource = Path.Combine(seq.Folder, seq.OutputName + seq.Extension);
+        var allocator = new FinalAllocator(this, rule,
+            new OutputPathResolver.Tokens(syntheticSource, job.PresetDisplayName, sequenceNumber, job.CreatedAt));
+        var extension = target.PrimaryExtension;
+        var output = allocator.Allocate(extension);
+        if (output is null)
+        {
+            foreach (var f in joined)
+            {
+                f.State = FileState.Skipped;
+                f.Progress = 1;
+            }
+            Notify(job);
+            return;
+        }
+
+        foreach (var f in joined)
+            f.State = FileState.Running;
+        Notify(job);
+        var floor = joined.Min(f => f.Progress);
+        var progress = new Progress<double>(p =>
+        {
+            var value = floor + (1 - floor) * Math.Clamp(p, 0, 1);
+            if (value <= first.Progress)
+                return;
+            foreach (var f in joined)
+                f.Progress = value;
+            Notify(job);
+        });
+
+        var tempOutput = Path.Combine(workDir, $"seq-{sequenceNumber}-{Guid.NewGuid():N}.{extension}");
+        try
+        {
+            await _mediaJoiner!.JoinAsync(inputs, tempOutput, target.Id, job.Preset, workDir, progress, job.CancellationToken);
+            SizeLimit.Check(job.Preset, [tempOutput], joined.Select(f => f.SourcePath));
+            File.Move(tempOutput, output, overwrite: true);
+            if (SizeLimit.IsUnderMinimum(job.Preset, [output]))
+                first.UnderMinimumSize = true;
+            if (seq.HasMissingFrames)
+            {
+                first.NoticeKey = FrameSequences.MissingFramesNoticeKey;
+                first.NoticeDetail = seq.MissingDetail;
+            }
+            first.Outputs.Add(output);
+            foreach (var f in joined)
+            {
+                f.State = FileState.Done;
+                f.Progress = 1;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            foreach (var f in joined)
+                f.State = FileState.Cancelled;
+        }
+        catch (ConversionRefusedException ex)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            _log.LogInformation("Encoding {Count} frame(s) into {Output} was refused: {Reason}", inputs.Count, output, ex.Message);
+            foreach (var f in joined)
+                FailFile(job, f, ex.ErrorKey, ex.Detail);
+        }
+        catch (Exception ex)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            _log.LogWarning(ex, "Encoding {Count} frame(s) into {Output} failed", inputs.Count, output);
+            foreach (var f in joined)
+                FailFile(job, f, "error.conversion_failed", ex.Message);
+        }
+        Notify(job);
+    }
+
+    private static void TryDeleteTempFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>

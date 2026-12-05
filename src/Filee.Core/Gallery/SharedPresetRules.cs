@@ -313,6 +313,8 @@ internal static class SharedPresetRules
             ("slideshow", Flag),
             ("slideSeconds", new NumberRule(0, 600)),
             ("crossfade", Flag),
+            ("frameSequence", Flag),
+            ("sequenceFrameRate", new IntRule(MediaOptions.MinSequenceFrameRate, MediaOptions.MaxSequenceFrameRate)),
             ("copyAudioWhenPossible", Flag),
             ("removeMetadata", Flag),
             ("dvd", new LeftOutRule("the title and tracks of one disc, chosen when it was dropped")))),

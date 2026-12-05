@@ -305,6 +305,41 @@ public class MediaJoiningTests
     }
 
     [Fact]
+    public void Frame_sequence_concat_list_writes_durations_escapes_quotes_and_repeats_last_frame()
+    {
+        var list = MediaJoining.FrameSequenceConcatList(["frame_001.png", "it's_002.png"], 25);
+        var lines = list.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal("ffconcat version 1.0", lines[0]);
+        Assert.StartsWith("file '", lines[1]);
+        Assert.Equal("duration 0.04", lines[2]);
+        Assert.Contains(@"it'\''s_002.png'", lines[3]);
+        Assert.Equal("duration 0.04", lines[4]);
+        // Last frame repeated without duration per ffconcat rules.
+        Assert.Equal(lines[3], lines[5]);
+        Assert.Equal(6, lines.Length);
+    }
+
+    [Fact]
+    public void Frame_sequence_arguments_keep_even_first_frame_size_and_target_container()
+    {
+        var options = new MediaOptions { FrameSequence = true, SequenceFrameRate = 24 };
+        var args = MediaJoining.FrameSequence("frames.ffconcat", 30, 641, 481, "out.mov", "mov", options, "libx264");
+
+        Assert.Equal("concat", After(args, "-f"));
+        Assert.Equal("frames.ffconcat", After(args, "-i"));
+        Assert.Equal("30", After(args, "-frames:v"));
+        Assert.Equal("24", After(args, "-r"));
+        Assert.Equal("libx264", After(args, "-c:v"));
+        var vf = After(args, "-vf");
+        // Rounded down to even 640x480, never forced to 1080p.
+        Assert.Contains("scale=640:480:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad=640:480", vf);
+        Assert.DoesNotContain("1920:1080", vf);
+        Assert.Equal("mov", args[^4]);
+        Assert.Equal(TimeSpan.FromSeconds(30.0 / 24), MediaJoining.FrameSequenceDuration(30, options));
+    }
+
+    [Fact]
     public void Concat_lists_preserve_spaces_quotes_and_unicode()
     {
         string[] paths = ["clip 1.mp4", "it's a clip.mp4", "vidéo_日本語.mp4", "my 'clip' 日本語.mp4"];

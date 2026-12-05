@@ -86,6 +86,7 @@ public sealed class PresetGalleryVersionTests
     [InlineData("xlsb")]
     [InlineData("jsp")] // an extension added in 2.6.0 to a format 2.5.0 knew
     [InlineData("CXLOG")]
+    [InlineData("skill")]
     public void A_donut_with_an_extension_added_in_2_6_0_needs_2_6_0(string extension)
     {
         static ToolbarProfile Donut(params List<string> extensions) =>

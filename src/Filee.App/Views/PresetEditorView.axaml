@@ -398,6 +398,14 @@
           <CheckBox Content="{DynamicResource presets.crossfade}" IsChecked="{Binding Crossfade}"
                     ToolTip.Tip="{DynamicResource presets.crossfade_hint}" />
         </StackPanel>
+        <StackPanel Spacing="4" IsVisible="{Binding ShowFrameSequence}">
+          <Grid ColumnDefinitions="Auto,12,120">
+            <TextBlock Classes="label" VerticalAlignment="Center" Text="{DynamicResource presets.sequence_fps}" />
+            <NumericUpDown Grid.Column="2" Value="{Binding SequenceFrameRate}" Minimum="1" Maximum="120" Increment="1" FormatString="0"
+                           AutomationProperties.Name="{DynamicResource presets.sequence_fps}" />
+          </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.sequence_fps_hint}" />
+        </StackPanel>
         <StackPanel IsVisible="{Binding ShowCropFrame}">
           <TextBlock Classes="label" Text="{DynamicResource presets.crop_frame}" />
           <ComboBox ItemsSource="{Binding CropFrames}" SelectedItem="{Binding CropFrame}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.crop_frame}" />

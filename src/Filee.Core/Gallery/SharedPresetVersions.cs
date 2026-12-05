@@ -50,6 +50,8 @@ internal static class SharedPresetVersions
         ["presets[].upscale.tileSize"] = "2.6.0",
         ["presets[].document.mergedCells"] = "2.6.0",
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
+        ["presets[].media.frameSequence"] = "2.6.0",
+        ["presets[].media.sequenceFrameRate"] = "2.6.0",
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -88,6 +90,7 @@ internal static class SharedPresetVersions
         ["cxlog"] = "2.6.0",
         ["jsp"] = "2.6.0",
         ["ait"] = "2.6.0",
+        ["skill"] = "2.6.0",
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>

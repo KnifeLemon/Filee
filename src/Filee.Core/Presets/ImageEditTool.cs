@@ -17,7 +17,7 @@ public static class ImageEditTool
     public static readonly IReadOnlyList<string> Targets = ["png", "jpg", "webp", "avif", "heic", "gif", "bmp", "tiff", "ico"];
 
     /// <summary>Formats the quality slider is shown for.</summary>
-    public static readonly IReadOnlySet<string> LossyTargets = new HashSet<string> { "jpg", "webp", "avif", "heic" };
+    public static readonly IReadOnlySet<string> LossyTargets = new HashSet<string> { "jpg", "webp", "avif", "heic", "jxl" };
 
     /// <summary>
     /// The resizes the window offers, named rather than every <see cref="ResizeMode"/>: a mode added later needs fields
