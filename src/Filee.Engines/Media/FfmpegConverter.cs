@@ -182,7 +182,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
         // Album art for targets FFmpeg can't put a picture stream into (Ogg, Matroska): prepared on the side.
         var cover = !still && info.CoverStreamIndex is { } coverStream && MediaEncoding.AudioTargets.ContainsKey(step.To)
-            ? await CoverArt.PrepareAsync(ffmpeg, input, coverStream, step.To, step.WorkDirectory, cancellationToken)
+            ? await CoverArt.PrepareAsync(ffmpeg, input, coverStream, step.To, step.WorkDirectory, cancellationToken, info.CoverCodec)
             : null;
 
         var media = step.Preset.Media;
@@ -226,6 +226,24 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             }
         }
 
+        // A set video bitrate (#1616): software rate control, as for the size limit, and a size limit that needs less wins.
+        // Not for DVD (VOB) and DV, whose rates are fixed.
+        var bitrate = 0;
+        if (!still && media.VideoBitrateKbps > 0 && MediaEncoding.VideoTargets.ContainsKey(step.To) && step.To is not ("vob" or "dv"))
+        {
+            bitrate = media.VideoBitrateKbps;
+            if (kbps > 0 && kbps < bitrate)
+            {
+                bitrate = kbps;
+                step.Notice?.Invoke("notice.bitrate_lowered_for_size");
+            }
+            if (media.HardwareEncoding)
+            {
+                media = new Preset { Media = media }.Clone().Media;
+                media.HardwareEncoding = false;
+            }
+        }
+
         // "Crop video" (#830): the box inside the black bars is found before anything is encoded.
         var crop = !still && VideoCrop.Crops(media.CropFrame) && MediaEncoding.VideoTargets.ContainsKey(step.To) && info.Video is { } shown
             ? await CropFilterAsync(ffmpeg, input, media.CropFrame, shown, info.Duration, cancellationToken)
@@ -251,7 +269,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             : MediaEncoding.Plan(input, output, step.To, media, info, step.WorkDirectory, cover, encoders, encoder, speed, crop: crop,
                 subtitles: subtitles, image: step.Preset.Image);
         IReadOnlyList<FfmpegPass> Capped(bool subtitles) =>
-            kbps > 0 ? MediaEncoding.WithMaxRate(Plan(hardware, subtitles), kbps) : Plan(hardware, subtitles);
+            bitrate > 0 ? MediaEncoding.AtBitrate(Plan(hardware, subtitles), bitrate, media.ConstantBitrate)
+            : kbps > 0 ? MediaEncoding.WithMaxRate(Plan(hardware, subtitles), kbps) : Plan(hardware, subtitles);
         // Throws for a missing stream before anything is written (an existing file of that name stays untouched).
         var passes = Capped(subtitles: true);
         // FFmpeg reports the position in the output, which a speed change makes longer or shorter.
@@ -268,8 +287,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                     planned => RunPassesAsync(ffmpeg, planned, output, duration, encoding, cancellationToken), output, _logger, cancellationToken),
                 output, _logger, cancellationToken);
             if (limit > 0)
-                await FitAgainAsync(ffmpeg, step, input, output, media, info, encoders, cover, crop, limit, kbps, !withoutSubtitles, progress,
-                    cancellationToken);
+                // A set bitrate (#1616) is where the second try starts, and CBR stays CBR.
+                await FitAgainAsync(ffmpeg, step, input, output, media, info, encoders, cover, crop, limit, bitrate > 0 ? bitrate : kbps,
+                    bitrate > 0 && media.ConstantBitrate, !withoutSubtitles, progress, cancellationToken);
         }
         catch
         {
@@ -298,8 +318,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// when that still doesn't fit (or the length is unknown), rather than hand over a file too large.
     /// </summary>
     private static async Task FitAgainAsync(string ffmpeg, ConversionStep step, string input, string output, MediaOptions fitting,
-        MediaInfo info, IReadOnlySet<string>? encoders, CoverExtras? cover, string? crop, long limit, int kbps, bool subtitles,
-        IProgress<double>? progress, CancellationToken cancellationToken)
+        MediaInfo info, IReadOnlySet<string>? encoders, CoverExtras? cover, string? crop, long limit, int kbps, bool constant,
+        bool subtitles, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var size = new FileInfo(output).Length;
         if (size > limit && kbps > 0)
@@ -307,7 +327,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             kbps = (int)(kbps * (double)limit / size * 0.95);
             var again = progress is null ? null : new Progress<double>(p => progress.Report(0.9 + p * 0.1));
             var passes = MediaEncoding.AtBitrate(MediaEncoding.Plan(input, output, step.To, fitting, info, step.WorkDirectory, cover, encoders, null, 1, crop: crop,
-                subtitles: subtitles), kbps);
+                subtitles: subtitles), kbps, constant);
             await RunPassesAsync(ffmpeg, passes, output, info.Duration, again, cancellationToken);
             size = new FileInfo(output).Length;
         }
@@ -376,6 +396,24 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             args = MediaJoining.Slideshow(slides, outputPath, media, encoder, scratch);
             duration = MediaJoining.SlideshowDuration(slides.Count, media);
             start = 0.2;
+        }
+        else if (media.FrameSequence)
+        {
+            if (inputPaths.Count > MediaOptions.MaxSequenceFrames)
+                throw new ConversionRefusedException("error.too_many_sequence_frames", $"{inputPaths.Count} > {MediaOptions.MaxSequenceFrames}");
+            if (!MediaEncoding.VideoTargets.TryGetValue(format, out var targetSpec) || targetSpec.VideoCodec is null)
+                throw new InvalidOperationException($"FFmpeg cannot write a frame sequence as '{format}'.");
+            var firstInfo = await MediaInfo.ProbeAsync(ffprobe, Path.GetFullPath(inputPaths[0]), cancellationToken);
+            var firstVideo = firstInfo.Video ?? throw new InvalidOperationException($"{Path.GetFileName(inputPaths[0])} has no image stream.");
+            var list = Path.Combine(scratch, "frames.ffconcat");
+            var fps = media.EffectiveSequenceFrameRate;
+            await File.WriteAllTextAsync(list, MediaJoining.FrameSequenceConcatList(inputPaths, fps),
+                new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
+            var encoder = MediaEncoding.VideoEncoder(format, targetSpec.VideoCodec, media.VideoCodec, await EncodersOfAsync(ffmpeg));
+            var (frameWidth, frameHeight) = firstVideo.IsRotated ? (firstVideo.Height, firstVideo.Width) : (firstVideo.Width, firstVideo.Height);
+            args = MediaJoining.FrameSequence(list, inputPaths.Count, frameWidth, frameHeight, outputPath, format, media, encoder);
+            duration = MediaJoining.FrameSequenceDuration(inputPaths.Count, media);
+            start = 0.05;
         }
         else
         {
@@ -517,7 +555,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                 var musicTrack = edit.Music is { } song && !media.RemoveAudio
                     ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken) : 0;
                 var pass = new FfmpegPass(MediaEncoding.ClipEditArguments(input, output, step.To, edit, media, info,
-                    await EncodersOfAsync(ffmpeg), musicTrack, seek), 1);
+                    await EncodersOfAsync(ffmpeg), musicTrack, seek, step.WorkDirectory), 1);
                 await RunPassesAsync(ffmpeg, [pass], output, duration, progress, cancellationToken);
             }
             catch
@@ -591,7 +629,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         {
             var musicTrack = edit.Music is { } song
                 ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken) : 0;
-            var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info, musicTrack), 1);
+            var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info, musicTrack,
+                step.WorkDirectory), 1);
             await RunPassesAsync(ffmpeg, [pass], output, TimeSpan.FromSeconds(edit.Length), progress, cancellationToken);
         }
         catch

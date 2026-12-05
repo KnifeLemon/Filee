@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace Filee.Engines.Translation;
 
 /// <summary>
-/// Offline document and text translation service powered by local AI (Ollama).
+/// Offline document and text translation service powered by local AI (Ollama, or an OpenAI-compatible server, #1722).
 /// Strictly runs on the user's computer: no text is ever uploaded or sent to third-party web services.
 /// </summary>
 public sealed class TranslationService : ITranslationService
@@ -98,7 +98,10 @@ public sealed class TranslationService : ITranslationService
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TranslatorConverter.CheckLimit);
-            using var res = await SharedPingClient.GetAsync(new Uri(OllamaEndpoint.Base, "/api/tags"), cts.Token);
+            if (AiServer.ModelsUri is not { } models)
+                return false;
+            using var request = AiServer.Request(HttpMethod.Get, models);
+            using var res = await SharedPingClient.SendAsync(request, cts.Token);
             return res.IsSuccessStatusCode;
         }
         catch
@@ -113,20 +116,9 @@ public sealed class TranslationService : ITranslationService
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(2));
-            using var res = await SharedPingClient.GetAsync(new Uri(OllamaEndpoint.Base, "/api/tags"), cts.Token);
-            if (!res.IsSuccessStatusCode)
-                return null;
-
-            using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(cts.Token), cancellationToken: cts.Token);
-            if (doc.RootElement.TryGetProperty("models", out var models) && models.ValueKind == JsonValueKind.Array)
+            var names = await ListLocalModelsAsync(SharedPingClient, cts.Token);
+            if (names is not null)
             {
-                var names = models.EnumerateArray()
-                    .Where(m => !IsCloudModelElement(m))
-                    .Select(m => m.TryGetProperty("name", out var n) ? n.GetString() : null)
-                    .Where(n => !string.IsNullOrEmpty(n))
-                    .Select(n => n!)
-                    .ToList();
-
                 if (names.Count == 0)
                     return null;
 
@@ -148,10 +140,39 @@ public sealed class TranslationService : ITranslationService
         return null;
     }
 
+    /// <summary>
+    /// The server's models that run on this computer: Ollama's <c>/api/tags</c> (<c>models[].name</c>) or an
+    /// OpenAI-compatible <c>/v1/models</c> (<c>data[].id</c>), cloud-forwarded ones left out. Null when the server
+    /// doesn't answer with a list.
+    /// </summary>
+    private static async Task<List<string>?> ListLocalModelsAsync(HttpClient client, CancellationToken cancellationToken)
+    {
+        if (AiServer.ModelsUri is not { } uri)
+            return null;
+        using var request = AiServer.Request(HttpMethod.Get, uri);
+        using var res = await client.SendAsync(request, cancellationToken);
+        if (!res.IsSuccessStatusCode)
+            return null;
+
+        using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+        var (list, key) = AiServer.IsOpenAi ? ("data", "id") : ("models", "name");
+        if (doc.RootElement.ValueKind != JsonValueKind.Object
+            || !doc.RootElement.TryGetProperty(list, out var models) || models.ValueKind != JsonValueKind.Array)
+            return null;
+        return models.EnumerateArray()
+            .Where(m => m.ValueKind == JsonValueKind.Object && !IsCloudModelElement(m))
+            .Select(m => m.TryGetProperty(key, out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null)
+            .Where(n => !string.IsNullOrEmpty(n) && !IsCloudModel(n))
+            .Select(n => n!)
+            .ToList();
+    }
+
     private async Task<string> EnsureModelResolvedAsync(CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(_resolvedModel))
             return _resolvedModel;
+        if (AiServer.IsOpenAi && AiServer.OpenAiBase is null)
+            throw new ConversionRefusedException("error.ai_server_not_local", AiServer.Address);
 
         if (!string.IsNullOrWhiteSpace(_options.Model))
         {
@@ -163,7 +184,7 @@ public sealed class TranslationService : ITranslationService
 
         var preferred = await GetPreferredLocalOllamaModelAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(preferred))
-            throw new ConversionRefusedException("engines.package.translator.no_model", OllamaEndpoint.Address);
+            throw new ConversionRefusedException(AiServer.IsOpenAi ? "error.ai_server_no_model" : "engines.package.translator.no_model", AiServer.Address);
 
         if (IsCloudModel(preferred) || await CheckModelRemoteCloudAsync(preferred, cancellationToken))
             throw new ConversionRefusedException("error.translation_cloud_model_forbidden");
@@ -174,6 +195,8 @@ public sealed class TranslationService : ITranslationService
 
     private async Task<bool> CheckModelRemoteCloudAsync(string modelName, CancellationToken cancellationToken)
     {
+        if (AiServer.IsOpenAi)
+            return await CheckModelListedAsync(modelName, cancellationToken);
         try
         {
             var client = _http ?? SharedHttpClient;
@@ -196,6 +219,28 @@ public sealed class TranslationService : ITranslationService
         {
             return true;
         }
+    }
+
+    /// <summary>
+    /// An OpenAI-compatible server has no <c>/api/show</c>: a model it doesn't list is a missing model, as in Ollama.
+    /// Returns false (not cloud-forwarded) when it's listed; a server that doesn't answer with a list is a missing server.
+    /// </summary>
+    private async Task<bool> CheckModelListedAsync(string modelName, CancellationToken cancellationToken)
+    {
+        List<string>? names;
+        try
+        {
+            names = await ListLocalModelsAsync(_http ?? SharedHttpClient, cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            names = null;
+        }
+        if (names is null)
+            throw new ConversionRefusedException("error.translation_needs_server", AiServer.Address);
+        if (!names.Contains(modelName, StringComparer.Ordinal))
+            throw new ConversionRefusedException("error.ai_server_model_not_found");
+        return false;
     }
 
     public async Task<string> TranslateTextAsync(string text, string toLang, string fromLang = "auto", CancellationToken cancellationToken = default)
@@ -237,6 +282,9 @@ public sealed class TranslationService : ITranslationService
                      "- Maintain the exact same paragraph and line structure.\n" +
                      "- Output ONLY the translated text without commentary, intro, rules, or explanation.";
 
+        if (AiServer.IsOpenAi)
+            return await TranslateWithOpenAiAsync(text, system, model, cancellationToken);
+
         var requestBody = new
         {
             model,
@@ -258,6 +306,44 @@ public sealed class TranslationService : ITranslationService
         }
 
         throw new ConversionRefusedException("error.translation_empty_response");
+    }
+
+    /// <summary>The same prompt through an OpenAI-compatible <c>/v1/chat/completions</c>, not streamed.</summary>
+    private async Task<string> TranslateWithOpenAiAsync(string text, string system, string model, CancellationToken cancellationToken)
+    {
+        if (AiServer.OpenAiBase is not { } baseUri)
+            throw new ConversionRefusedException("error.ai_server_not_local", AiServer.Address);
+
+        var requestBody = new
+        {
+            model,
+            messages = new[]
+            {
+                new { role = "system", content = system },
+                new { role = "user", content = text },
+            },
+            stream = false,
+            temperature = 0.1,
+        };
+
+        var client = _http ?? SharedHttpClient;
+        using var request = AiServer.Request(HttpMethod.Post, new Uri(baseUri, "chat/completions"));
+        request.Content = JsonContent.Create(requestBody);
+        using var response = await client.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+        if (json.RootElement.ValueKind == JsonValueKind.Object
+            && json.RootElement.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array
+            && choices.GetArrayLength() > 0
+            && choices[0].TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object
+            && message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String
+            && content.GetString() is { } result && !string.IsNullOrWhiteSpace(result))
+        {
+            return StripThinkTags(result).Trim();
+        }
+
+        throw new ConversionRefusedException("error.ai_server_empty_response");
     }
 
     private static string StripThinkTags(string text) =>

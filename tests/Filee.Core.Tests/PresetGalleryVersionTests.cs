@@ -58,6 +58,8 @@ public sealed class PresetGalleryVersionTests
     [InlineData("media.dvd", "null")]
     [InlineData("image.rasterColours", "\"Terrain\"")]
     [InlineData("image.rasterColours", "\"Off\"")]
+    [InlineData("image.rasterBands", "\"Split\"")]
+    [InlineData("image.rasterBands", "\"Off\"")]
     [InlineData("archive.isoVolumeLabel", "\"BACKUP\"")]
     [InlineData("archive.isoVolumeLabel", "\"\"")]
     public void A_preset_with_a_field_added_in_2_6_0_needs_2_6_0(string field, string value)
@@ -83,6 +85,7 @@ public sealed class PresetGalleryVersionTests
     [InlineData("fa")]
     [InlineData("jsp")] // an extension added in 2.6.0 to a format 2.5.0 knew
     [InlineData("CXLOG")]
+    [InlineData("skill")]
     public void A_donut_with_an_extension_added_in_2_6_0_needs_2_6_0(string extension)
     {
         static ToolbarProfile Donut(params List<string> extensions) =>

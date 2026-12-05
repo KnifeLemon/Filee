@@ -37,6 +37,8 @@ public class FormatRegistryTests
     [InlineData("archive.tar.001", "split")]
     [InlineData("sketch.kra~", "kra")] // Krita's backup of the previous save
     [InlineData("template.ait", "ai")] // Adobe Illustrator template
+    [InlineData("my-skill.skill", "zip")] // AI agent skill package
+    [InlineData("MY-SKILL.SKILL", "zip")]
     public void Detects_formats(string path, string id) => Assert.Equal(id, FormatRegistry.Detect(path)?.Id);
 
     [Fact]

@@ -171,7 +171,7 @@ Set-ProcessMitigation -Name filee-cli.exe -Disable UserShadowStack
 | **وکتور**: SVG، SVGZ، EMF، WMF، AI<br>EPS، PS¹<br>CDR، VSD، CGM، ODG، FODG² | PDF (وکتور)، PNG و سایر تصاویر،<br>SVG ↔ SVGZ، SVG → DXF/DWG، PDF → EPS/PS¹، SVG → EMF، WMF، ODG² |
 | **PDF** | DOCX، HWPX، TXT، PNG، JPG، TIFF، CBZ، PPTX (تصویر هر صفحه)، SVG²؛<br>ادغام (با انتخاب ترتیب)، تقسیم، محدوده صفحات، فشرده‌سازی (کاهش حجم PDF) |
 | **اسناد**: DOCX، DOCM، DOTX، EML، پیام Outlook MSG؛<br>خواندن OFD (فاکتورهای الکترونیکی و اسناد رسمی چینی)<br>DOC، ODT، FODT، OTT، RTF، WPS، WPD، Pages، ClarisWorks، MacWrite، T602، …² | PDF، DOCX، HWPX، EPUB، TXT، HTML؛<br>MSG → EML<br>ODT، FODT، OTT² |
-| **صفحات گسترده**: XLSX، XLSM، XLS، XLT، ODS، CSV، TSV<br>OTS، FODS، Numbers، ET² | PDF، XLSX، ODS، CSV، TSV، JSON، HWPX، HTML<br>XLT، OTS² |
+| **صفحات گسترده**: XLSX، XLSM، XLS، XLT، ODS، CSV، TSV؛<br>خواندن OMV (jamovi)<br>OTS، FODS، Numbers، ET² | PDF، XLSX، ODS، CSV، TSV، JSON، HWPX، HTML<br>XLT، OTS² |
 | **ارائه‌ها**: PPTX، PPTM، POTX، POTM، PPSX، PPSM<br>PPT، ODP، OTP، FODP، Keynote² | PDF، PNG، JPG، DOCX، HWPX<br>OTP² |
 | **HWP**: HWP، HWPX | PDF، PNG، DOCX، HWPX ↔ HWP، TXT، Markdown، HTML |
 | **متن**: TXT، LOG، کدهای اسکریپت (PY، PAC، BAT، COMMAND؛ فقط خواندن، هرگز اجرا نمی‌شود)، Markdown، HTML؛<br>خواندن MHTML (صفحات وب ذخیره‌شده)<br>reStructuredText، LaTeX، Org، AsciiDoc، Typst، MediaWiki، DocBook، Jupyter، Textile، man، OPML³ | UTF-8 TXT، PDF، DOCX، HWPX، EPUB<br>تبدیل به یکدیگر، اسلایدهای PPTX³ |

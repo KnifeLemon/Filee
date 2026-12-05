@@ -164,6 +164,8 @@ public static class FormatRegistry
         new("et", "ET", FormatCategory.Spreadsheet, ["et"], Writable: false),
         new("numbers", "Numbers", FormatCategory.Spreadsheet, ["numbers"], Writable: false),
         new("sdc", "SDC", FormatCategory.Spreadsheet, ["sdc"], Writable: false),
+        // jamovi statistical data sets (#1818): data columns read in-process; analyses and results are ignored.
+        new("omv", "OMV", FormatCategory.Spreadsheet, ["omv"], Writable: false),
 
         // Presentations
         new("pptx", "PPTX", FormatCategory.Presentation, ["pptx"]),
@@ -347,8 +349,8 @@ public static class FormatRegistry
         new("s3m", "S3M (Scream Tracker 3 module)", FormatCategory.Audio, ["s3m"], Writable: false),
 
         // Archives
-        // ANSYS Workbench project archives use the ZIP container (issue #294).
-        new("zip", "ZIP", FormatCategory.Archive, ["zip", "wbpz"]),
+        // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
+        new("zip", "ZIP", FormatCategory.Archive, ["zip", "wbpz", "skill"]),
         new("7z", "7Z", FormatCategory.Archive, ["7z"]),
         new("rar", "RAR", FormatCategory.Archive, ["rar"], Writable: false),
         new("tar", "TAR", FormatCategory.Archive, ["tar"]),
@@ -379,6 +381,8 @@ public static class FormatRegistry
         new("aab", "AAB (Android App Bundle)", FormatCategory.Archive, ["aab"], Writable: false),
         // Windows app packages and bundles are ZIP-based; signed installers are never written by Filee (#1521).
         new("msix", "MSIX / AppX (Windows app package)", FormatCategory.Archive, ["msix", "appx", "msixbundle", "appxbundle"], Writable: false),
+        // Windows Installer packages (#1960): OLE compound file whose database names the files inside its CABs; never run.
+        new("msi", "MSI (Windows Installer)", FormatCategory.Archive, ["msi"], Writable: false),
         // Minecraft Bedrock packs, add-ons, worlds and world templates, and Modrinth modpacks (#824, #898): ZIP archives
         // under their own extensions, written with their marker file (manifest.json, level.dat, modrinth.index.json) at
         // the top.
@@ -441,6 +445,8 @@ public static class FormatRegistry
         new("ttml", "TTML", FormatCategory.Subtitle, ["ttml", "dfxp"]),
         new("sub", "MicroDVD", FormatCategory.Subtitle, ["sub"]),
         new("scc", "SCC", FormatCategory.Subtitle, ["scc"], Writable: false),
+        // Blu-ray picture subtitles (PGS, #1872): read by Filee, text recognized with Tesseract or Apple Vision.
+        new("sup", "Blu-ray subtitles (SUP)", FormatCategory.Subtitle, ["sup"], Writable: false),
 
         // 3D models
         new("glb", "GLB", FormatCategory.Model3D, ["glb"]),

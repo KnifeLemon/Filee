@@ -85,7 +85,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             }
         }
         if (changed)
-            document.Save(path);
+            SaveDated(document, path);
     }
 
     /// <summary>Reports a step's progress as the part <paramref name="start"/> … start + share of the whole.</summary>
@@ -241,18 +241,25 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     }
 
     /// <summary>
-    /// Saves <paramref name="document"/> with its dates written as the PDF format writes them. PDFsharp writes them in
-    /// the thread's calendar: under a regional format with another calendar (Umm al-Qura, Thai Buddhist, Persian) the
-    /// file got that calendar's year as a Gregorian one, and the next save of it threw where that year is outside the
-    /// calendar (1448 under Saudi Arabia's).
+    /// Saves <paramref name="document"/> with its dates in the Gregorian calendar, as the PDF format wants them.
+    /// PDFsharp writes them in the thread's calendar: under a regional format with another calendar (Umm al-Qura, Thai
+    /// Buddhist, Persian) the file got that calendar's year as a Gregorian one (1448 in Saudi Arabia in 2026), and a
+    /// save threw where a date is outside that calendar: such a year from an earlier save, or the year 1 PDFsharp
+    /// writes for a PDF without a creation date, under Saudi Arabia's and Iran's calendars.
     /// </summary>
-    internal static void SaveDated(PdfDocument document, string path)
+    internal static void SaveDated(PdfDocument document, string path) => InvariantDates(() => document.Save(path));
+
+    /// <inheritdoc cref="SaveDated(PdfDocument, string)"/>
+    internal static void SaveDated(PdfDocument document, Stream stream, bool closeStream) =>
+        InvariantDates(() => document.Save(stream, closeStream));
+
+    private static void InvariantDates(Action save)
     {
         var culture = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-            document.Save(path);
+            save();
         }
         finally
         {
@@ -283,13 +290,14 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var output = step.Output.Allocate("pdf");
         if (output is null)
             return [];
-        document.Save(output);
+        SaveDated(document, output);
         return [output];
     }
 
     /// <summary>
     /// Drops the document information and every XMP packet (document, pages, pictures, forms) and the private data of
-    /// the apps that made the file. PDFsharp writes a new XMP packet with only its own name and the save date.
+    /// the apps that made the file. PDFsharp writes a new XMP packet with only its own name and, as there is no
+    /// creation date left, the year 1 for its dates.
     /// </summary>
     internal static void StripMetadata(PdfDocument document)
     {
@@ -328,7 +336,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 var path = step.Output.Allocate("pdf", PageGroups.Suffix(groups[i]));
                 if (path is null)
                     continue;
-                part.Save(path);
+                SaveDated(part, path);
                 written.Add(path);
                 progress?.Report((i + 1.0) / groups.Count);
             }
@@ -356,7 +364,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var output = step.Output.Allocate("pdf");
         if (output is null)
             return [];
-        extract.Save(output);
+        SaveDated(extract, output);
         return [output];
     }
 
@@ -403,7 +411,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                     foreach (var index in groups[i])
                         Rotate(part.AddPage(source.Pages[index]), options.Rotation);
                     var path = Path.Combine(scratch, $"part-{i + 1}.pdf");
-                    part.Save(path);
+                    SaveDated(part, path);
                     parts.Add((path, PageGroups.Suffix(groups[i])));
                 }
             }
@@ -426,7 +434,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 foreach (var index in pages)
                     Rotate(extract.AddPage(source.Pages[index]), options.Rotation);
                 var path = Path.Combine(scratch, "pages.pdf");
-                extract.Save(path);
+                SaveDated(extract, path);
                 parts.Add((path, null));
             }
         }
@@ -461,7 +469,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         {
             using var document = OpenForChanges(plain, ct);
             PdfCompressor.Compress(document, level, preset.Image.KeepMetadata, ct);
-            document.Save(builtIn);
+            SaveDated(document, builtIn);
             candidates.Add(builtIn);
         }
         catch (Exception ex) when (gs is not null && ex is not OperationCanceledException)
@@ -587,7 +595,19 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         // PDFsharp takes grey and RGB pictures; CMYK ones are placed by CmykPictures, this is only a safety net (#1055).
         PdfPictures.ToRgb(frame);
         var stream = new MemoryStream();
-        if (IsLossyPhoto(sourceFormat) && !frame.HasAlpha)
+        if (options.CleanScan == CleanScanMode.BlackAndWhite)
+        {
+            // "Clean scan" (#1512): a 1-bit BMP, which PDFsharp keeps at 1 bit (its PNG reader takes 8 bits only).
+            frame.ColorType = ColorType.Bilevel;
+            frame.Write(stream, MagickFormat.Bmp3);
+        }
+        else if (options.CleanScan != CleanScanMode.Off)
+        {
+            // Colour and grey pages as JPEG at the preset's quality, whatever the photo was saved as.
+            frame.Quality = (uint)Math.Clamp(options.Quality, 1, 100);
+            frame.Write(stream, MagickFormat.Jpeg);
+        }
+        else if (IsLossyPhoto(sourceFormat) && !frame.HasAlpha)
         {
             frame.Quality = JpegQuality(options);
             frame.Write(stream, MagickFormat.Jpeg);

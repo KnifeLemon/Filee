@@ -453,8 +453,8 @@ public sealed class RadialController(
             return;
         }
 
-        // Merged PDFs, joined clips, slideshows and merged pictures follow the order the user picks.
-        if ((preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle || preset.JoinsIntoOneMedia || preset.JoinsImages) && sources.Count > 1)
+        // Merged PDFs, joined clips, slideshows, merged pictures and stacked GeoTIFF bands follow the order the user picks.
+        if ((preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle || preset.JoinsIntoOneMedia || preset.JoinsImages || preset.StacksBands) && sources.Count > 1)
         {
             KeepKeyboard(); // for the order window
             Close(animate: false);

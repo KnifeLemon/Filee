@@ -93,6 +93,15 @@ public sealed class MacOSIntegrationTests
         Assert.Equal(["/tmp/ 한글 .txt", "/tmp/line\nbreak.txt", "/tmp/quote\".txt"], paths);
     }
 
+    [Theory]
+    [InlineData(0L, null)] // notRegistered
+    [InlineData(1L, true)] // enabled
+    [InlineData(2L, false)] // requiresApproval: Allow in the Background is off
+    [InlineData(3L, null)] // notFound
+    [InlineData(4L, null)] // a status macOS may add later
+    public void BackgroundTaskStatusDecidesTheSignInSwitch(long status, bool? expected) =>
+        Assert.Equal(expected, MacOSIntegrationFiles.StartsAtSignIn(status));
+
     private static XElement ReadPlist(string text)
     {
         var document = XDocument.Parse(text);

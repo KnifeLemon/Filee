@@ -244,8 +244,18 @@ public sealed class PresetAvailability
             && formats.All(f => !Filee.Engines.Magick.ImageEncoder.HoldsAlpha(preset.TargetFormat == BuiltInData.SameAsSource ? f.Id : preset.TargetFormat)))
             return new(PresetUse.Unusable, _loc["error.no_transparency"]);
 
+        // GeoTIFF band split / stack (#155): only GeoTIFF (.tif/.tiff) sources; stack also needs the band stacker.
+        if (preset.Image.RasterBands != RasterBands.Off && preset.TargetFormat == "tiff")
+        {
+            if (preset.StacksBands && _catalog.All.OfType<IRasterBandStacker>().FirstOrDefault() is null)
+                return new(PresetUse.Unusable, _loc["error.no_route"]);
+            return formats.Any(f => f.Id == "tiff")
+                ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
+        }
+
         // Colour-mapped raster preview (#155): only GeoTIFF and SRTM .hgt carry raster elevation/index bands.
-        if (preset.Image.RasterColours != RasterColours.Off && preset.TargetFormat == "png")
+        if (preset.Image.RasterBands == RasterBands.Off && preset.Image.RasterColours != RasterColours.Off && preset.TargetFormat == "png")
             return formats.Any(f => f.Id is "tiff" or "hgt")
                 ? new(PresetUse.Usable, null)
                 : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
@@ -305,6 +315,18 @@ public sealed class PresetAvailability
                 : new(PresetUse.Unusable, _loc["error.no_route"]);
         }
 
+        if (preset.EncodesFrameSequence)
+        {
+            bool CanEncodeSequence(RoutePlanner planner) => planner.Includes("ffmpeg") && formats.Any(f =>
+                f.Category is FormatCategory.Image or FormatCategory.Vector
+                && (f.Id == "png" || planner.CanConvert(f.Id, "png")));
+            if (CanEncodeSequence(installedPlanner()))
+                return new(PresetUse.Usable, null);
+            return packageEnabling(CanEncodeSequence) is { } encoder
+                ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", encoder.Name))
+                : new(PresetUse.Unusable, _loc["error.no_route"]);
+        }
+
         if (preset.JoinsIntoOneMedia)
         {
             var target = preset.TargetFormat;
@@ -340,12 +362,17 @@ public sealed class PresetAvailability
         bool CanConvertOne(RoutePlanner planner, string fromId)
         {
             var target = TargetForId(fromId);
+            // A clean scan into a PDF cleans photos only: a PDF or a document would just be merged or converted (#1512).
+            if (preset.TargetFormat == "pdf" && preset.Image.CleanScan != CleanScanMode.Off
+                && FormatRegistry.FindById(fromId)?.Category != FormatCategory.Image)
+                return false;
             if (merge && fromId == "pdf" && !turns && !preset.RecognizesTextOf(fromId))
                 return true; // merged as it is
             var frames = preset.SavesFramesOf(fromId);
             var motion = preset.ExtractsMotionOf(fromId);
             var live = preset.MakesLivePhotoOf(fromId);
-            var ocr = preset.RecognizesTextOf(fromId);
+            // A clean scan of a picture is made without Tesseract too, only without its text (#1512).
+            var ocr = preset.RecognizesTextOf(fromId) && (preset.Image.CleanScan == CleanScanMode.Off || fromId == "pdf");
             var translate = preset.TranslatesDocument(fromId);
             if (!turns)
                 return planner.CanConvert(fromId, target, frames, motionPhoto: motion, livePhoto: live, ocr: ocr, translate: translate);

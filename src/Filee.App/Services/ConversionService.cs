@@ -71,6 +71,12 @@ public sealed class ConversionService
     /// </summary>
     public event EventHandler? FeedbackDue;
 
+    /// <summary>
+    /// Asks for the password of an encrypted archive in a job the user started (#1791). Watched folders don't ask: no
+    /// one may be at the computer, so such a file fails as before.
+    /// </summary>
+    public Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? AskArchivePassword { get; set; }
+
     /// <summary>Raised (UI thread) when a job the user started finished: any job but a watched folder's.</summary>
     public event EventHandler? UserJobFinished;
 
@@ -94,10 +100,10 @@ public sealed class ConversionService
         }
         // A preset on "Default" saves where Settings > General says (read now, so a changed default applies at once).
         preset = WithBrowserSaveFolder(_store.Settings.WithDefaultOutput(preset));
-        if (preset.Translate.Enabled && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredOllamaModel))
+        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredTranslateModel))
         {
             preset = preset.Clone();
-            preset.Translate.Model = _store.Settings.PreferredOllamaModel;
+            preset.Translate.Model = _store.Settings.PreferredTranslateModel;
         }
         WebDropFetcher? fetcher = null;
         if (web is not null)
@@ -117,7 +123,7 @@ public sealed class ConversionService
             preset = Filee.Core.Platform.ShortcutFolders.Shared.Apply(preset, files);
         }
         var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
-        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders);
+        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders, AskArchivePassword);
         if (toClipboard)
         {
             _clipboardJobs[job.Id] = 0;

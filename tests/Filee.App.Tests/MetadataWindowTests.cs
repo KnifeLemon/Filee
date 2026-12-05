@@ -105,10 +105,15 @@ public sealed class MetadataWindowTests : IDisposable
         string extension = "jpg", Avalonia.Media.FlowDirection direction = Avalonia.Media.FlowDirection.LeftToRight)
     {
         var (vm, _, exported) = Create(files, installed, extension);
+        return (Shown(vm, direction), vm, exported);
+    }
+
+    private static MetadataWindow Shown(MetadataViewModel vm, Avalonia.Media.FlowDirection direction = Avalonia.Media.FlowDirection.LeftToRight)
+    {
         var window = new MetadataWindow { DataContext = vm, Width = 760, Height = 820, FlowDirection = direction };
         window.Show();
         RenderTests.Pump();
-        return (window, vm, exported);
+        return window;
     }
 
     private static void Wait(Func<bool> done, int seconds = 5)
@@ -712,7 +717,7 @@ public sealed class MetadataWindowTests : IDisposable
     [InlineData(MetadataViewModel.FieldLimit + 1, 1)]
     public void A_file_with_more_fields_than_the_window_can_take_goes_to_the_summary(int count, int failed)
     {
-        var vm = Reading([.. Enumerable.Range(0, count).Select(i => new MetadataField("XMP", "XMP-dc", $"Tag{i}", "x", true))], "many.jpg");
+        var vm = Reading(OneGroupOf(count, "x"), "many.jpg");
 
         Wait(() => !vm.IsBusy);
 
@@ -722,14 +727,15 @@ public sealed class MetadataWindowTests : IDisposable
     }
 
     [AvaloniaTheory]
-    [InlineData(291, 900, 0)]
-    [InlineData(292, 900, 1)] // the text to lay out, each row counted up to what it shows
-    [InlineData(2900, 90, 0)]
-    [InlineData(2900, 100, 1)]
-    public void A_file_with_more_text_than_the_window_can_lay_out_goes_to_the_summary(int rows, int length, int failed)
+    [InlineData(128, 32 * 1024, 0)]
+    [InlineData(129, 32 * 1024, 1)]
+    [InlineData(128, 40_000, 0)] // each row counted up to what it shows
+    [InlineData(5000, 838, 0)]
+    [InlineData(5000, 839, 1)]
+    public void A_file_with_more_text_than_the_window_opens_goes_to_the_summary(int rows, int length, int failed)
     {
         var value = new string('a', length);
-        var vm = Reading([.. Enumerable.Range(0, rows).Select(i => new MetadataField("XMP", "XMP-dc", $"Tag{i}", value, true))], "text.jpg");
+        var vm = Reading(OneGroupOf(rows, value), "text.jpg");
 
         Wait(() => !vm.IsBusy, 30);
 
@@ -1510,6 +1516,1063 @@ public sealed class MetadataWindowTests : IDisposable
         {
             System.Globalization.CultureInfo.CurrentUICulture = culture;
         }
+    }
+
+    // ───────── Many fields: only the rows on screen are laid out ─────────
+
+    /// <summary>One line, six lines (as many as a row shows), and a list of three, by turns.</summary>
+    private static List<MetadataField> MixedHeights(int count) =>
+    [
+        .. Enumerable.Range(0, count).Select(i => (i % 3) switch
+        {
+            0 => new MetadataField("XMP", "XMP-dc", $"Tag{i}", $"value {i}", true),
+            1 => new MetadataField("XMP", "XMP-dc", $"Tag{i}", string.Join("\n", Enumerable.Range(1, 6).Select(line => $"line {line} of {i}")), true),
+            _ => new MetadataField("XMP", "XMP-dc", $"Tag{i}", ["one", "two", $"three of {i}"], true, true),
+        }),
+    ];
+
+    /// <summary>The row at the top of what the list shows, and how far below the list's top it starts.</summary>
+    private static (string Key, double Y) TopRow(Window window)
+    {
+        var row = RowsLaidOut(window).Where(row => OnScreen(window, row)).MinBy(row => row.TranslatePoint(default, FieldList(window))!.Value.Y)!;
+        return (KeyOf(row), row.TranslatePoint(default, FieldList(window))!.Value.Y);
+    }
+
+    private static string? FocusedKey(Window window) => ((Focused(window) as Control)?.DataContext as MetadataRowViewModel)?.Field.Key;
+
+    [AvaloniaFact]
+    public void A_change_keeps_the_rows_shown_among_rows_of_different_heights()
+    {
+        var (window, vm) = Showing(MixedHeights(600));
+        try
+        {
+            var list = FieldList(window);
+            list.Offset = new Vector(0, 12_345);
+            RenderTests.Pump();
+            var top = TopRow(window);
+
+            // The list made again: the language changed and back, a field added and dropped.
+            var languages = AppHost.Get<LocalizationService>();
+            languages.SetLanguage("de");
+            RenderTests.Pump();
+            Assert.Equal(top, TopRow(window));
+            languages.SetLanguage("en");
+            RenderTests.Pump();
+            Assert.Equal(top, TopRow(window));
+
+            vm.Groups.Single(g => g.Raw == "XMP-dc").AddCommand.Execute("Rights");
+            RenderTests.Pump();
+            list.Offset = new Vector(0, 12_345);
+            RenderTests.Pump();
+            top = TopRow(window);
+            vm.Items.OfType<MetadataRowViewModel>().Single(r => r.Field.Key == "XMP-dc:Rights").CancelEditCommand.Execute(null);
+            RenderTests.Pump();
+            Assert.DoesNotContain(vm.Items, item => item is MetadataRowViewModel { Field.Key: "XMP-dc:Rights" });
+            Assert.Equal(top, TopRow(window));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(20)]
+    public void A_change_near_the_top_keeps_the_first_group_header_where_it_was(int scrolled)
+    {
+        // The item at the top is a group's header (taller than a row here: GPS's has its warning), above the first row.
+        var (window, _, _) = Open(files: 2, installed: true);
+        var languages = AppHost.Get<LocalizationService>();
+        try
+        {
+            var list = FieldList(window);
+            var items = window.FindControl<ItemsControl>("FieldItems")!;
+            list.Offset = new Vector(0, scrolled);
+            RenderTests.Pump();
+            foreach (var language in new[] { "de", "en" })
+            {
+                languages.SetLanguage(language);
+                RenderTests.Pump();
+                Assert.Equal(scrolled, list.Offset.Y, 1);
+                Assert.Equal(-scrolled, items.ContainerFromIndex(0)!.TranslatePoint(default, list)!.Value.Y, 1);
+            }
+        }
+        finally
+        {
+            languages.SetLanguage("en");
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void The_rows_shown_stay_when_the_item_at_the_top_is_the_one_that_goes()
+    {
+        // An added field left empty is dropped when its box closes: here it is the item at the top of what is shown. A
+        // group after Dublin Core leaves room below it to be scrolled to the top.
+        var (window, vm) = Showing([.. MixedHeights(600), .. MixedHeights(600).Select(f => f with { Group = "XMP-xmp" })], "many.png");
+        try
+        {
+            var list = FieldList(window);
+            var items = window.FindControl<ItemsControl>("FieldItems")!;
+            vm.Groups.Single(g => g.Raw == "XMP-dc").AddCommand.Execute("Rights");
+            RenderTests.Pump();
+            var added = vm.Items.OfType<MetadataRowViewModel>().Single(r => r.Field.Key == "XMP-dc:Rights");
+            var index = vm.Items.ToList().IndexOf(added);
+            var at = items.ContainerFromIndex(index)!.TranslatePoint(default, list)!.Value.Y;
+            list.Offset = new Vector(0, list.Offset.Y + at);
+            RenderTests.Pump();
+            Assert.Equal("XMP-dc:Rights", TopRow(window).Key);
+            var below = RowsLaidOut(window).Where(row => OnScreen(window, row) && KeyOf(row) != "XMP-dc:Rights")
+                .Select(row => (Key: KeyOf(row), Y: row.TranslatePoint(default, list)!.Value.Y)).MinBy(row => row.Y);
+
+            added.CancelEditCommand.Execute(null);
+            RenderTests.Pump();
+
+            Assert.DoesNotContain(vm.Items, item => item is MetadataRowViewModel { Field.Key: "XMP-dc:Rights" });
+            var row = RowsLaidOut(window).SingleOrDefault(r => KeyOf(r) == below.Key && OnScreen(window, r));
+            Assert.True(row is not null, $"{below.Key} is no longer on screen; {TopRow(window).Key} is at the top");
+            Assert.Equal(below.Y, row.TranslatePoint(default, list)!.Value.Y, 1);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void The_row_with_the_keyboard_keeps_it_while_scrolled_away()
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            window.Activate();
+            var list = FieldList(window);
+            ValueButton(window, "XMP-dc:Tag0").Focus(NavigationMethod.Tab);
+            // A little at a time, as a wheel does.
+            for (var y = 0; y <= 20_000; y += 340)
+            {
+                list.Offset = new Vector(0, y);
+                RenderTests.Pump();
+            }
+            Assert.Equal("XMP-dc:Tag0", FocusedKey(window));
+
+            // Tab goes on from it, in the list.
+            Key(window, Avalonia.Input.Key.Tab);
+            RenderTests.Pump();
+            Assert.True(InTheList(window), $"Tab after a scroll went to {Focused(window)}");
+            Assert.True(FocusedKey(window) is "XMP-dc:Tag0" or "XMP-dc:Tag1", $"focus on {FocusedKey(window)}");
+            Assert.True(OnScreen(window, (Control)Focused(window)!));
+
+            // Page Down, again and again.
+            for (var i = 0; i < 3; i++)
+            {
+                var before = list.Offset.Y;
+                Key(window, Avalonia.Input.Key.PageDown);
+                RenderTests.Pump();
+                Assert.True(list.Offset.Y > before, $"Page Down {i + 1} left the list at {list.Offset.Y}");
+            }
+            Assert.Equal(0, vm.ChangeCount);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// A key pressed on the row with the keyboard while it is scrolled away, and where the focus goes.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("Enter in the box")]
+    [InlineData("Esc in the box")]
+    [InlineData("Enter on the value")]
+    [InlineData("Space on the value")]
+    [InlineData("Space on ×, then on the arrow")]
+    [InlineData("Space on Add field")]
+    public void A_key_on_the_row_with_the_keyboard_while_scrolled_away_keeps_it_there(string what)
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            window.Activate();
+            if (what == "Space on Add field")
+            {
+                // The group's end, at the list's end, and the menu it opens beside it, not off screen.
+                var bottom = FieldList(window);
+                bottom.ScrollToEnd();
+                RenderTests.Pump();
+                var add = window.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext is MetadataGroupEndViewModel { Group.Raw: "XMP-dc" } && b.IsEffectivelyVisible);
+                add.Focus(NavigationMethod.Tab);
+                for (var y = bottom.Offset.Y; y >= bottom.Offset.Y - 20_000; y -= 340)
+                {
+                    bottom.Offset = new Vector(0, Math.Max(0, y));
+                    RenderTests.Pump();
+                }
+                Assert.False(OnScreen(window, add));
+                Key(window, Avalonia.Input.Key.Space);
+                RenderTests.Pump();
+                Assert.True(add.Flyout?.IsOpen, "Space didn't open the menu");
+                Assert.True(OnScreen(window, add), "the menu opened beside Add field off screen");
+                add.Flyout!.Hide();
+                return;
+            }
+            var row = Row(vm, "XMP-dc:Tag0");
+            var inTheBox = what.EndsWith("in the box", StringComparison.Ordinal);
+            if (what.StartsWith("Space on ×", StringComparison.Ordinal))
+                window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("remove") && b.DataContext == row).Focus(NavigationMethod.Tab);
+            else
+                ValueButton(window, "XMP-dc:Tag0").Focus(NavigationMethod.Tab);
+            if (inTheBox)
+            {
+                Key(window, Avalonia.Input.Key.Enter);
+                RenderTests.Pump();
+                Assert.IsType<TextBox>(Focused(window)).SelectAll();
+                window.KeyTextInput("Nikon");
+            }
+            var list = FieldList(window);
+            for (var y = 0; y <= 20_000; y += 340)
+            {
+                list.Offset = new Vector(0, y);
+                RenderTests.Pump();
+            }
+
+            void Then(Func<object?, bool> focusIsRight)
+            {
+                RenderTests.Pump();
+                Assert.True(focusIsRight(Focused(window)), $"{what}: focus on {Focused(window)}");
+                Assert.True(OnScreen(window, (Control)Focused(window)!), $"{what}: the focus is off screen");
+            }
+            var onTheValue = (object? f) => f is Button b && b.Classes.Contains("value") && b.DataContext == row;
+            switch (what)
+            {
+                case "Enter in the box":
+                    Key(window, Avalonia.Input.Key.Enter);
+                    Then(onTheValue);
+                    Assert.Equal("Nikon", row.Value);
+                    break;
+                case "Esc in the box":
+                    Key(window, Avalonia.Input.Key.Escape);
+                    Then(onTheValue);
+                    Assert.Equal("value 0", row.Value);
+                    break;
+                case "Enter on the value":
+                    Key(window, Avalonia.Input.Key.Enter);
+                    Then(f => f is TextBox { DataContext: MetadataRowViewModel { IsEditing: true } r } && r == row);
+                    break;
+                case "Space on the value":
+                    Key(window, Avalonia.Input.Key.Space);
+                    Then(f => f is TextBox { DataContext: MetadataRowViewModel { IsEditing: true } r } && r == row);
+                    break;
+                default:
+                    Key(window, Avalonia.Input.Key.Space);
+                    Then(f => f is Button b && b.Command == row.UndoCommand);
+                    Assert.True(row.IsRemoved);
+                    for (var y = list.Offset.Y; y <= list.Offset.Y + 20_000; y += 340)
+                    {
+                        list.Offset = new Vector(0, y);
+                        RenderTests.Pump();
+                    }
+                    Key(window, Avalonia.Input.Key.Space);
+                    Then(f => f is Button b && b.Classes.Contains("remove") && b.DataContext == row);
+                    Assert.False(row.IsRemoved);
+                    break;
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(20)]
+    [InlineData(40)]
+    public void A_click_on_x_of_a_tall_row_with_the_keyboard_partly_scrolled_away_removes_it(double hidden)
+    {
+        var (window, vm) = Showing(MixedHeights(90));
+        try
+        {
+            window.Activate();
+            var row = Row(vm, "XMP-dc:Tag22");
+            FieldList(window).Offset = new Vector(0, 1500);
+            RenderTests.Pump();
+            ValueButton(window, "XMP-dc:Tag22").Focus(NavigationMethod.Tab);
+            RenderTests.Pump();
+            var list = FieldList(window);
+            var grid = RowsLaidOut(window).Single(g => KeyOf(g) == "XMP-dc:Tag22");
+            var top = grid.TranslatePoint(default, list)!.Value.Y + list.Offset.Y;
+            // Its lower part below the list's bottom edge, × still whole on screen.
+            list.Offset = new Vector(0, Math.Max(0, top + grid.Bounds.Height - hidden - list.Viewport.Height));
+            RenderTests.Pump();
+            var remove = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("remove") && b.DataContext == row);
+            Assert.True(OnScreen(window, remove), "× is off screen");
+            // Its left edge: at its middle the list's scroll bar lies over it.
+            var at = remove.TranslatePoint(new Point(3, remove.Bounds.Height / 2), window)!.Value;
+            var before = list.Offset.Y;
+            window.MouseMove(at);
+            window.MouseDown(at, MouseButton.Left);
+            RenderTests.Pump();
+            window.MouseUp(at, MouseButton.Left);
+            RenderTests.Pump();
+            Assert.True(row.IsRemoved, $"the click on × did nothing (the list moved from {before} to {list.Offset.Y})");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void An_empty_field_just_added_and_scrolled_out_of_view_stays_with_its_box_open()
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            window.Activate();
+            var list = FieldList(window);
+            vm.Groups.Single(g => g.Raw == "XMP-dc").AddCommand.Execute("Rights");
+            RenderTests.Pump();
+            Assert.IsType<TextBox>(Focused(window));
+
+            // Up a little at a time, until it has gone, and back.
+            var start = list.Offset.Y;
+            for (var y = start; y >= start - 3000; y -= 100)
+            {
+                list.Offset = new Vector(0, y);
+                RenderTests.Pump();
+            }
+            Assert.Contains(vm.Items, item => item is MetadataRowViewModel { Field.Key: "XMP-dc:Rights", IsEditing: true });
+            Assert.Equal("XMP-dc:Rights", FocusedKey(window));
+            list.ScrollToEnd();
+            RenderTests.Pump();
+            Assert.IsType<TextBox>(Focused(window));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(Avalonia.Input.Key.Down)]
+    [InlineData(Avalonia.Input.Key.Up)]
+    [InlineData(Avalonia.Input.Key.Home)]
+    [InlineData(Avalonia.Input.Key.End)]
+    public void Arrow_keys_Home_and_End_in_a_row_leave_the_list_as_it_is(Key key)
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            window.Activate();
+            var list = FieldList(window);
+            // On a value, and in its box (one line: the caret has nowhere to go up or down).
+            foreach (var inBox in new[] { false, true })
+            {
+                ValueButton(window, "XMP-dc:Tag3").Focus(NavigationMethod.Tab);
+                if (inBox)
+                {
+                    Key(window, Avalonia.Input.Key.Enter);
+                    RenderTests.Pump();
+                    Assert.IsType<TextBox>(Focused(window));
+                }
+                var focused = Focused(window);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                Key(window, key);
+                RenderTests.Pump();
+                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"{key} took {clock.Elapsed}");
+                Assert.Equal(0, list.Offset.Y);
+                Assert.Same(focused, Focused(window));
+                if (inBox)
+                    Key(window, Avalonia.Input.Key.Escape);
+            }
+            Assert.Equal(0, vm.ChangeCount);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Tab_from_a_search_that_matches_nothing_goes_on_to_the_footer()
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            window.Activate();
+            ValueButton(window, "XMP-dc:Tag2").Focus(NavigationMethod.Tab);
+            Key(window, Avalonia.Input.Key.F, RawInputModifiers.Meta);
+            var search = window.FindControl<TextBox>("Search")!;
+            Assert.Same(search, Focused(window));
+            window.KeyTextInput("nothing has this");
+            Wait(() => vm.Items.Count < 3000);
+            RenderTests.Pump();
+
+            Key(window, Avalonia.Input.Key.Tab);
+            Assert.NotSame(search, Focused(window));
+            Assert.False(InTheList(window));
+            Key(window, Avalonia.Input.Key.Tab, RawInputModifiers.Shift);
+            Assert.Same(search, Focused(window));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Much_text_on_few_rows_waits_for_a_pause_in_the_typing()
+    {
+        var vm = Reading(OneGroupOf(100, new string('a', 32 * 1024)), "text.jpg");
+        Wait(() => !vm.IsBusy, 30);
+        var items = vm.Items.Count;
+
+        vm.SearchText = "b";
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(items, vm.Items.Count);
+        Wait(() => vm.Items.Count < items);
+    }
+
+    [AvaloniaFact]
+    public void A_file_at_the_text_limit_opens_in_the_window_and_scrolls()
+    {
+        // Mixed scripts, each value as long as a row shows: the most text, and the costliest to lay out.
+        string[] parts = ["Old Port at sunset ", "مرحبا بالعالم ", "नमस्ते दुनिया ", "東京の夕焼け ", "สวัสดีชาวโลก ", "😀🌇 "];
+        var value = string.Concat(Enumerable.Range(0, 4000).Select(i => parts[i % parts.Length]))[..MetadataRowViewModel.LongestShown];
+        var count = MetadataViewModel.ShownTextLimit / MetadataRowViewModel.LongestShown;
+        var (window, vm) = Showing(OneGroupOf(count, value));
+        try
+        {
+            Assert.Empty(vm.Problems);
+            FieldList(window).ScrollToEnd();
+            RenderTests.Pump();
+            Assert.Contains(RowsLaidOut(window), row => KeyOf(row) == $"XMP-dc:Tag{count - 1}" && OnScreen(window, row));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_screen_reader_gets_the_rows_on_screen_in_the_lists_order_after_a_scroll()
+    {
+        var (window, _) = Showing(OneGroupOf(3000));
+        try
+        {
+            // The values a screen reader reaches, in the order it reaches them.
+            var spoken = new List<string>();
+            void Walk(Avalonia.Automation.Peers.AutomationPeer peer)
+            {
+                if (peer.GetName() is { } name && name.StartsWith("Tag", StringComparison.Ordinal) && name.Contains(':'))
+                    spoken.Add(name);
+                foreach (var child in peer.GetChildren())
+                    Walk(child);
+            }
+            var items = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(window.FindControl<ItemsControl>("FieldItems")!);
+            var list = FieldList(window);
+            list.Offset = new Vector(0, 20_000);
+            RenderTests.Pump();
+            // Read once already, as a screen reader would have, before the rows are laid out again.
+            Walk(items);
+            // Up a little at a time: rows laid out above the others, in the panel's own order.
+            for (var y = 20_000; y >= 18_000; y -= 340)
+            {
+                list.Offset = new Vector(0, y);
+                RenderTests.Pump();
+            }
+            spoken.Clear();
+            Walk(items);
+            Assert.True(spoken.Count > 10, $"{spoken.Count} rows given");
+            Assert.Equal(spoken.OrderBy(name => int.Parse(name["Tag".Length..name.IndexOf(':')])), spoken);
+
+            // And nothing between the list and its rows, as with any panel: no unnamed element to pass on the way.
+            var panel = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(window.FindControl<ItemsControl>("FieldItems")!.ItemsPanelRoot!);
+            Assert.False(panel.IsControlElement());
+            Assert.False(panel.IsContentElement());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary><paramref name="count"/> Dublin Core fields, each <paramref name="value"/> or "value n".</summary>
+    private static List<MetadataField> OneGroupOf(int count, string? value = null) =>
+        [.. Enumerable.Range(0, count).Select(i => new MetadataField("XMP", "XMP-dc", $"Tag{i}", value ?? $"value {i}", true))];
+
+    private static readonly string[] PageTags =
+    [
+        "ImageWidth", "ImageHeight", "BitsPerSample", "Compression", "PhotometricInterpretation", "FillOrder", "StripOffsets",
+        "Orientation", "SamplesPerPixel", "RowsPerStrip", "StripByteCounts", "PlanarConfiguration", "ResolutionUnit", "SampleFormat",
+    ];
+
+    /// <summary>
+    /// What ExifTool 12.58 reads from a TIFF of 200 pages, each with its colour profile (10,615 fields, here 10,601):
+    /// the 14 tags of each page's IFD, and the profile's 39 in four groups of their own, numbered from the second page.
+    /// </summary>
+    private static List<MetadataField> TiffOf200Pages()
+    {
+        var fields = new List<MetadataField> { new("File", "File", "FileType", "TIFF", false) };
+        for (var page = 0; page < 200; page++)
+        {
+            fields.AddRange(PageTags.Select(tag => new MetadataField("EXIF", $"IFD{page}", tag, "1", true)));
+            var n = page == 0 ? "" : $"{page + 1}";
+            foreach (var (group, tags) in new[] { ($"ICC-header{n}", 16), ($"ICC_Profile{n}", 15), ($"ICC-view{n}", 3), ($"ICC-meas{n}", 5) })
+                fields.AddRange(Enumerable.Range(0, tags).Select(i => new MetadataField("ICC_Profile", group, $"Profile{i}", "x", false)));
+        }
+        return fields;
+    }
+
+    private (MetadataWindow Window, MetadataViewModel Vm) Showing(IReadOnlyList<MetadataField> fields, params string[] files)
+    {
+        var vm = Reading(fields, files.Length > 0 ? files : ["many.jpg"]);
+        Wait(() => !vm.IsBusy, 60);
+        return (Shown(vm), vm);
+    }
+
+    /// <summary>The rows the window has laid out (each a row of the list on screen, or next to it).</summary>
+    private static List<Grid> RowsLaidOut(Window window) =>
+        [.. window.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("row") && g.IsEffectivelyVisible)];
+
+    private static ScrollViewer FieldList(Window window) => window.FindControl<ScrollViewer>("Fields")!;
+
+    /// <summary><paramref name="control"/> is inside what the field list shows.</summary>
+    private static bool OnScreen(Window window, Control control)
+    {
+        var list = FieldList(window);
+        var at = new Rect(control.Bounds.Size).TransformToAABB(control.TransformToVisual(list)!.Value);
+        return at.Top >= -1 && at.Bottom <= list.Viewport.Height + 1;
+    }
+
+    private static string KeyOf(Grid row) => ((MetadataRowViewModel)row.DataContext!).Field.Key;
+
+    [AvaloniaFact]
+    public void Three_thousand_fields_in_one_group_open_with_only_the_rows_on_screen_laid_out()
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            Assert.Empty(vm.Problems);
+            var laidOut = RowsLaidOut(window);
+            Assert.InRange(laidOut.Count, 1, 100);
+            Assert.Contains(laidOut, row => KeyOf(row) == "XMP-dc:Tag0");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_TIFF_of_200_pages_opens_with_every_page_and_its_end_is_reached()
+    {
+        var (window, vm) = Showing(TiffOf200Pages(), "scan.tif");
+        try
+        {
+            Assert.Empty(vm.Problems);
+            Assert.InRange(RowsLaidOut(window).Count, 1, 100);
+
+            FieldList(window).ScrollToEnd();
+            RenderTests.Pump();
+
+            // Every page's group, File last and the last page's before it, on screen at the end.
+            Assert.Equal(200, vm.Groups.Count(g => g.Raw.StartsWith("IFD", StringComparison.Ordinal)));
+            var lastPage = vm.Items.OfType<MetadataRowViewModel>().Last(r => r.Field.Group.StartsWith("IFD", StringComparison.Ordinal)).Field.Key;
+            var laidOut = RowsLaidOut(window);
+            Assert.Contains(laidOut, row => KeyOf(row) == "File:FileType" && OnScreen(window, row));
+            Assert.Contains(laidOut, row => KeyOf(row) == lastPage && OnScreen(window, row));
+            Assert.InRange(laidOut.Count, 1, 100);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Search_filters_the_one_list_keeping_the_headers_of_groups_with_a_match()
+    {
+        var (vm, _, _) = Create();
+        string Describe(object item) => item switch
+        {
+            MetadataGroupViewModel group => $"[{group.Raw}]",
+            MetadataRowViewModel row => row.Field.Key,
+            MetadataGroupEndViewModel end => $"[/{end.Group.Raw}]",
+            _ => item.GetType().Name,
+        };
+
+        vm.SearchText = "iphone";
+
+        Assert.Equal(["[IFD0]", "IFD0:Model", "[/IFD0]"], vm.Items.Select(Describe));
+
+        vm.SearchText = "orientation";
+
+        Assert.Equal(["[IFD0]", "IFD0:Orientation", "[/IFD0]", "[XMP-tiff]", "XMP-tiff:Orientation", "[/XMP-tiff]"], vm.Items.Select(Describe));
+
+        vm.SearchText = "";
+
+        // Every row of every group, each group between its header and its end.
+        Assert.Equal(vm.Groups.SelectMany(g => new[] { $"[{g.Raw}]" }.Concat(g.Rows.Select(r => r.Field.Key)).Append($"[/{g.Raw}]")), vm.Items.Select(Describe));
+    }
+
+    [AvaloniaFact]
+    public void A_new_list_starts_at_its_top_but_a_change_to_a_row_keeps_the_place()
+    {
+        var (window, vm) = Showing(OneGroupOf(3000), "first.jpg", "second.jpg");
+        try
+        {
+            var list = FieldList(window);
+            void ScrollDown()
+            {
+                list.Offset = new Vector(0, 20_000);
+                RenderTests.Pump();
+                Assert.Equal(20_000, list.Offset.Y, 1);
+            }
+
+            ScrollDown();
+            vm.SearchText = "Tag1";
+            Wait(() => vm.Items.Count < 3000);
+            RenderTests.Pump();
+            Assert.Equal(0, list.Offset.Y);
+
+            list.Offset = new Vector(0, 2_000);
+            RenderTests.Pump();
+            Assert.True(list.Offset.Y > 0);
+            vm.SearchText = "";
+            Wait(() => vm.Items.Count > 3000);
+            RenderTests.Pump();
+            Assert.Equal(0, list.Offset.Y);
+
+            ScrollDown();
+            var row = Row(vm, "XMP-dc:Tag5");
+            row.RemoveCommand.Execute(null);
+            row.UndoCommand.Execute(null);
+            row.Value = "changed";
+            RenderTests.Pump();
+            Assert.Equal(20_000, list.Offset.Y, 1);
+
+            // The list made again, in the same order: the language changed, a field added and left empty. The same rows
+            // stay on screen (the offset may move by what the rows not laid out are reckoned to take).
+            var top = TopRow(window);
+            var languages = AppHost.Get<LocalizationService>();
+            languages.SetLanguage("de");
+            try
+            {
+                RenderTests.Pump();
+                Assert.Equal(top, TopRow(window));
+            }
+            finally
+            {
+                languages.SetLanguage("en");
+            }
+            RenderTests.Pump();
+            Assert.Equal(top, TopRow(window));
+            vm.Groups.Single(g => g.Raw == "XMP-dc").AddCommand.Execute("Rights");
+            RenderTests.Pump();
+            ScrollDown();
+            top = TopRow(window);
+            vm.Items.OfType<MetadataRowViewModel>().Single(r => r.Field.Key == "XMP-dc:Rights").CancelEditCommand.Execute(null);
+            RenderTests.Pump();
+            Assert.DoesNotContain(vm.Items, item => item is MetadataRowViewModel { Field.Key: "XMP-dc:Rights" });
+            Assert.Equal(top, TopRow(window));
+
+            vm.SkipCommand.Execute(null);
+            Wait(() => vm.CurrentIndex == 1 && !vm.IsBusy, 60);
+            RenderTests.Pump();
+            Assert.Equal(0, list.Offset.Y);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Rows_of_different_heights_are_all_reached_scrolling_down_and_back()
+    {
+        var (window, _) = Showing(MixedHeights(600));
+        try
+        {
+            var list = FieldList(window);
+            // A part of a screen at a time, down and back up: each row comes on screen, in the list's order.
+            foreach (var down in new[] { true, false })
+            {
+                var seen = new List<string>();
+                for (var step = 0; step < 2000; step++)
+                {
+                    foreach (var row in RowsLaidOut(window).Where(row => OnScreen(window, row)).OrderBy(row => row.TranslatePoint(default, list)!.Value.Y))
+                        if (!seen.Contains(KeyOf(row)))
+                            seen.Add(KeyOf(row));
+                    var end = down ? list.Extent.Height - list.Viewport.Height : 0;
+                    if (Math.Abs(list.Offset.Y - end) < 1)
+                        break;
+                    list.Offset = new Vector(0, down ? Math.Min(end, list.Offset.Y + list.Viewport.Height / 3) : Math.Max(0, list.Offset.Y - list.Viewport.Height / 3));
+                    RenderTests.Pump();
+                }
+                // Down, in the list's order; up, each again (seen from the bottom of each screen up).
+                var order = Enumerable.Range(0, 600).Select(i => $"XMP-dc:Tag{i}").ToList();
+                Assert.Equal(order, down ? seen : [.. seen.OrderBy(key => int.Parse(key["XMP-dc:Tag".Length..]))]);
+            }
+
+            list.ScrollToEnd();
+            RenderTests.Pump();
+            Assert.Contains(RowsLaidOut(window), row => KeyOf(row) == "XMP-dc:Tag599" && OnScreen(window, row));
+            Assert.Equal(list.Extent.Height - list.Viewport.Height, list.Offset.Y, 1);
+
+            list.ScrollToHome();
+            RenderTests.Pump();
+            Assert.Contains(RowsLaidOut(window), row => KeyOf(row) == "XMP-dc:Tag0" && OnScreen(window, row));
+            Assert.Equal(0, list.Offset.Y);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_row_removed_stays_struck_through_and_the_rows_that_reuse_its_place_dont()
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            var list = FieldList(window);
+            void EachRowShowsItsOwnState()
+            {
+                foreach (var grid in RowsLaidOut(window))
+                {
+                    var row = (MetadataRowViewModel)grid.DataContext!;
+                    Assert.Equal(row.IsRemoved, grid.Classes.Contains("removed"));
+                    var value = grid.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("value"));
+                    Assert.Equal(row.IsChanged, value.Classes.Contains("changed"));
+                }
+            }
+
+            Row(vm, "XMP-dc:Tag0").RemoveCommand.Execute(null);
+            Row(vm, "XMP-dc:Tag22").Value = "edited";
+            RenderTests.Pump();
+            EachRowShowsItsOwnState();
+
+            list.ScrollToEnd();
+            RenderTests.Pump();
+            Assert.DoesNotContain(RowsLaidOut(window), row => KeyOf(row) is "XMP-dc:Tag0" or "XMP-dc:Tag1" && OnScreen(window, row));
+            EachRowShowsItsOwnState();
+
+            list.ScrollToHome();
+            RenderTests.Pump();
+            Assert.Contains(RowsLaidOut(window), row => KeyOf(row) == "XMP-dc:Tag0" && row.Classes.Contains("removed"));
+            EachRowShowsItsOwnState();
+
+            // Remove everything takes the rows not laid out yet too.
+            vm.RemoveAllCommand.Execute(null);
+            list.ScrollToEnd();
+            RenderTests.Pump();
+            Assert.All(RowsLaidOut(window), row => Assert.True(row.Classes.Contains("removed"), KeyOf(row)));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_value_being_typed_is_kept_when_its_row_scrolls_away()
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            window.Activate();
+            ValueButton(window, "XMP-dc:Tag0").Focus(NavigationMethod.Tab);
+            Key(window, Avalonia.Input.Key.Enter);
+            RenderTests.Pump();
+            Assert.IsType<TextBox>(Focused(window)).SelectAll();
+            window.KeyTextInput("Nikon");
+
+            var list = FieldList(window);
+            list.ScrollToEnd();
+            RenderTests.Pump();
+            list.ScrollToHome();
+            RenderTests.Pump();
+
+            // Still in its box, which Esc can still undo.
+            Assert.Equal("Nikon", Assert.IsType<TextBox>(Focused(window)).Text);
+            Assert.Equal("Nikon", Row(vm, "XMP-dc:Tag0").Value);
+            Assert.Equal(1, vm.ChangeCount);
+            Key(window, Avalonia.Input.Key.Escape);
+            Assert.Equal("value 0", Row(vm, "XMP-dc:Tag0").Value);
+            Assert.Equal(0, vm.ChangeCount);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_field_added_to_a_long_list_while_searching_takes_the_keyboard()
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            window.Activate();
+            vm.SearchText = "Tag2999";
+            Wait(() => vm.Items.Count < 10);
+
+            vm.Groups.Single(g => g.Raw == "XMP-dc").AddCommand.Execute("Rights");
+            RenderTests.Pump();
+
+            var box = Assert.IsType<TextBox>(Focused(window));
+            Assert.Same(Row(vm, "XMP-dc:Rights"), box.DataContext);
+            Assert.True(OnScreen(window, box));
+            window.KeyTextInput("© Kim");
+            Key(window, Avalonia.Input.Key.Enter);
+            Assert.Equal("© Kim", Row(vm, "XMP-dc:Rights").Value);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Tab_goes_on_past_the_rows_laid_out_and_brings_each_on_screen()
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            window.Activate();
+            var first = RowsLaidOut(window).Select(KeyOf).ToHashSet();
+            ValueButton(window, "XMP-dc:Tag0").Focus(NavigationMethod.Tab);
+
+            // Each row has its value and its ×.
+            for (var i = 0; i < 200; i++)
+            {
+                Key(window, Avalonia.Input.Key.Tab);
+                RenderTests.Pump();
+                var focused = Assert.IsAssignableFrom<Control>(Focused(window));
+                Assert.True(focused.DataContext is MetadataRowViewModel, $"Tab {i + 1} left the rows for {focused}");
+                Assert.True(OnScreen(window, focused), $"Tab {i + 1}: {((MetadataRowViewModel)focused.DataContext!).Field.Key} is off screen");
+            }
+            var reached = ((MetadataRowViewModel)((Control)Focused(window)!).DataContext!).Field.Key;
+            Assert.Equal("XMP-dc:Tag100", reached);
+            Assert.DoesNotContain(reached, first);
+            // What a screen reader says for it, as for any row.
+            Assert.Equal("Tag100: value 100", Avalonia.Automation.AutomationProperties.GetName(ValueButton(window, "XMP-dc:Tag100")));
+
+            for (var i = 0; i < 200; i++)
+            {
+                Key(window, Avalonia.Input.Key.Tab, RawInputModifiers.Shift);
+                RenderTests.Pump();
+                var focused = Assert.IsAssignableFrom<Control>(Focused(window));
+                Assert.True(OnScreen(window, focused), $"Shift+Tab {i + 1}: {focused} is off screen");
+            }
+            Assert.Same(ValueButton(window, "XMP-dc:Tag0"), Focused(window));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Tab_and_Shift_Tab_cross_a_group_header()
+    {
+        // Two groups with rows: Tab goes from the first group's last row, past its Add field and the second group's
+        // header, to that group's first value; Shift+Tab goes back over the header.
+        var fields = OneGroupOf(60).Concat(Enumerable.Range(0, 60).Select(i => new MetadataField("XMP", "XMP-xmp", $"Other{i}", $"other {i}", true))).ToList();
+        var (window, vm) = Showing(fields, "many.png");
+        try
+        {
+            window.Activate();
+            Assert.Equal(2, vm.Groups.Count);
+            var (first, second) = (vm.Groups[0], vm.Groups[1]);
+            var firstStart = first.Rows[0].Field.Key;
+            var (firstLast, firstBeforeLast) = (first.Rows[^1].Field.Key, first.Rows[^2].Field.Key);
+            var (secondStart, secondNext) = (second.Rows[0].Field.Key, second.Rows[1].Field.Key);
+            ValueButton(window, firstStart).Focus(NavigationMethod.Tab);
+            var keys = new List<string>();
+            for (var i = 0; i < 200 && keys.LastOrDefault() != secondNext; i++)
+            {
+                Key(window, Avalonia.Input.Key.Tab);
+                RenderTests.Pump();
+                var focused = Assert.IsAssignableFrom<Control>(Focused(window));
+                Assert.True(InTheList(window), $"Tab {i + 1} left the list for {focused}");
+                Assert.True(OnScreen(window, focused), $"Tab {i + 1}: {focused} is off screen");
+                keys.Add(focused.DataContext switch { MetadataRowViewModel row => row.Field.Key, MetadataGroupEndViewModel end => "end " + end.Group.Raw, var other => $"{other}" });
+            }
+            Assert.Equal(secondNext, keys[^1]);
+            var crossing = keys.IndexOf("end " + first.Raw);
+            Assert.True(crossing > 0, string.Join(", ", keys));
+            Assert.Equal([firstLast, "end " + first.Raw, secondStart], keys[(crossing - 1)..(crossing + 2)]);
+
+            var back = new List<string>();
+            for (var i = 0; i < 200 && back.LastOrDefault() != firstBeforeLast; i++)
+            {
+                Key(window, Avalonia.Input.Key.Tab, RawInputModifiers.Shift);
+                RenderTests.Pump();
+                var focused = Assert.IsAssignableFrom<Control>(Focused(window));
+                Assert.True(InTheList(window), $"Shift+Tab {i + 1} left the list for {focused}");
+                Assert.True(OnScreen(window, focused), $"Shift+Tab {i + 1}: {focused} is off screen");
+                back.Add(focused.DataContext switch { MetadataRowViewModel row => row.Field.Key, MetadataGroupEndViewModel end => "end " + end.Group.Raw, var other => $"{other}" });
+            }
+            var over = back.IndexOf("end " + first.Raw);
+            Assert.True(over > 0, string.Join(", ", back));
+            Assert.Equal([secondStart, "end " + first.Raw, firstLast], back[(over - 1)..(over + 2)]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Tab_goes_through_a_read_only_files_rows()
+    {
+        // A file Filee can't write: each row's value is selectable text, its only stop.
+        var (window, vm) = Showing(OneGroupOf(3000), "song.mp3");
+        try
+        {
+            window.Activate();
+            Assert.False(vm.CanEdit);
+            SelectableTextBlock Text(string key) => window.GetVisualDescendants().OfType<SelectableTextBlock>()
+                .Single(t => t.DataContext is MetadataRowViewModel row && row.Field.Key == key);
+            Text("XMP-dc:Tag0").Focus(NavigationMethod.Tab);
+            for (var i = 1; i <= 100; i++)
+            {
+                Key(window, Avalonia.Input.Key.Tab);
+                RenderTests.Pump();
+                var focused = Assert.IsType<SelectableTextBlock>(Focused(window));
+                Assert.Equal($"XMP-dc:Tag{i}", ((MetadataRowViewModel)focused.DataContext!).Field.Key);
+                Assert.True(OnScreen(window, focused), $"Tab {i}: off screen");
+            }
+            for (var i = 99; i >= 0; i--)
+            {
+                Key(window, Avalonia.Input.Key.Tab, RawInputModifiers.Shift);
+                RenderTests.Pump();
+                var focused = Assert.IsType<SelectableTextBlock>(Focused(window));
+                Assert.Equal($"XMP-dc:Tag{i}", ((MetadataRowViewModel)focused.DataContext!).Field.Key);
+                Assert.True(OnScreen(window, focused), $"Shift+Tab back to {i}: off screen");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>The control with the focus is one of the list's.</summary>
+    private static bool InTheList(Window window) =>
+        Focused(window) is Visual focused && focused.GetVisualAncestors().Contains(FieldList(window));
+
+    [AvaloniaFact]
+    public void Tab_comes_into_the_list_at_the_rows_on_screen_and_leaves_it_at_either_end_after_a_scroll()
+    {
+        var (window, vm) = Showing(OneGroupOf(3000));
+        try
+        {
+            window.Activate();
+            var list = FieldList(window);
+            var search = window.FindControl<TextBox>("Search")!;
+            // Scrolled a little at a time, so the rows laid out take each other's places in the panel.
+            for (var y = 0; y <= 20_000; y += 340)
+            {
+                list.Offset = new Vector(0, y);
+                RenderTests.Pump();
+            }
+            var top = RowsLaidOut(window).Where(row => OnScreen(window, row)).OrderBy(row => row.TranslatePoint(default, list)!.Value.Y).First();
+
+            search.Focus(NavigationMethod.Tab);
+            Key(window, Avalonia.Input.Key.Tab);
+            RenderTests.Pump();
+            Assert.True(InTheList(window), $"Tab from the search went to {Focused(window)}");
+            Assert.Equal(KeyOf(top), ((MetadataRowViewModel)((Control)Focused(window)!).DataContext!).Field.Key);
+
+            // Back, the row above it, in the list's order.
+            Key(window, Avalonia.Input.Key.Tab, RawInputModifiers.Shift);
+            RenderTests.Pump();
+            var above = $"XMP-dc:Tag{int.Parse(KeyOf(top)["XMP-dc:Tag".Length..]) - 1}";
+            Assert.Equal(above, ((MetadataRowViewModel)((Control)Focused(window)!).DataContext!).Field.Key);
+
+            // The last row, its ×, the Add fields of the groups after it, and out.
+            list.ScrollToEnd();
+            RenderTests.Pump();
+            ValueButton(window, "XMP-dc:Tag2999").Focus(NavigationMethod.Tab);
+            object? last = null;
+            for (var i = 0; i < 10 && InTheList(window); i++)
+            {
+                last = ((Control)Focused(window)!).DataContext;
+                Key(window, Avalonia.Input.Key.Tab);
+                RenderTests.Pump();
+            }
+            Assert.False(InTheList(window), $"Tab after the last row stayed in the list, on {Focused(window)}");
+            Assert.Same(vm.Items[^1], last);
+
+            // Back in at the bottom of what is on screen.
+            Key(window, Avalonia.Input.Key.Tab, RawInputModifiers.Shift);
+            RenderTests.Pump();
+            Assert.Same(vm.Items[^1], ((Control)Focused(window)!).DataContext);
+
+            // Out again, the list scrolled meanwhile, and back in: at the bottom of what it shows now, not where the
+            // focus was.
+            Key(window, Avalonia.Input.Key.Tab);
+            RenderTests.Pump();
+            Assert.False(InTheList(window));
+            list.Offset = new Vector(0, 30_000);
+            RenderTests.Pump();
+            var bottom = RowsLaidOut(window).Where(row => OnScreen(window, row)).MaxBy(row => row.TranslatePoint(default, list)!.Value.Y)!;
+            Key(window, Avalonia.Input.Key.Tab, RawInputModifiers.Shift);
+            RenderTests.Pump();
+            Assert.Equal(KeyOf(bottom), FocusedKey(window));
+
+            // The first row, and out to the search.
+            list.ScrollToHome();
+            RenderTests.Pump();
+            ValueButton(window, "XMP-dc:Tag0").Focus(NavigationMethod.Tab);
+            Key(window, Avalonia.Input.Key.Tab, RawInputModifiers.Shift);
+            RenderTests.Pump();
+            Assert.Same(search, Focused(window));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Saving_after_Remove_everything_on_the_most_fields_goes_through_them_once()
+    {
+        var vm = Reading(OneGroupOf(MetadataViewModel.FieldLimit), "many.jpg");
+        Wait(() => !vm.IsBusy, 60);
+        vm.RemoveAllCommand.Execute(null);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var changes = vm.Changes();
+        clock.Stop();
+
+        Assert.True(changes is { RemoveAll: true, Remove.Count: 0 });
+        // Every row against every other was about a minute (61.8 s).
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"{clock.Elapsed.TotalSeconds:0.0} s");
+    }
+
+    [AvaloniaFact]
+    public void A_key_typed_among_the_most_fields_doesnt_make_every_value_again()
+    {
+        // As many lists of two entries as the window opens: each value is made from its entries.
+        var vm = Reading([.. Enumerable.Range(0, MetadataViewModel.FieldLimit).Select(i => new MetadataField("XMP", "XMP-dc", $"Tag{i}", ["one", $"two {i}"], true, true))],
+            "lists.jpg");
+        Wait(() => !vm.IsBusy, 60);
+        var row = Row(vm, "XMP-dc:Tag0");
+        row.Value = "one\ntwo";
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        row.Value = "one\ntwo x";
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(1, vm.ChangeCount);
+        Assert.True(allocated < 1024 * 1024, $"{allocated:N0} bytes for one key");
     }
 
     [AvaloniaTheory]

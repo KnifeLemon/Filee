@@ -1278,6 +1278,31 @@ internal static class SettingsMigrations
         // v111: macro-enabled PowerPoint slide shows (.ppsm, #1950) learn the presentations donut; custom claims stay put.
         if (from < 111)
             changed |= LearnExtensions(profiles, out _, ["ppsm"]);
+        // v112: jamovi data files (.omv, #1818) learn the spreadsheets donut; custom claims stay put.
+        if (from < 112)
+            changed |= LearnExtensions(profiles, out _, ["omv"]);
+        // v113: Windows Installer packages (.msi, #1960) learn the archives donut; custom claims stay put.
+        if (from < 113)
+            changed |= LearnExtensions(profiles, out _, ["msi"]);
+        // v114: Blu-ray picture subtitles (.sup, #1872) learn the subtitles donut; custom claims stay put.
+        if (from < 114)
+            changed |= LearnExtensions(profiles, out _, ["sup"]);
+        // v115: GeoTIFF band split and stack (#155) join the palette after the colour-mapped raster presets, not a donut.
+        if (from < 115)
+        {
+            foreach (var id in new[] { "geo-split-bands", "geo-stack-bands" })
+                if (presets.All(p => p.Id != id))
+                    changed |= AddLikeNewLibrary(presets, id);
+        }
+        // v116: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut.
+        if (from < 116 && presets.All(p => p.Id != "clean-scan"))
+            changed |= AddLikeNewLibrary(presets, "clean-scan");
+        // v117: AI agent skill packages (.skill, #2014) learn the archives donut; custom claims stay put.
+        if (from < 117)
+            changed |= LearnExtensions(profiles, out _, ["skill"]);
+        // v118: "Frames to video" (#2033), after the media tools as in a new library, on no donut.
+        if (from < 118 && presets.All(p => p.Id != BuiltInData.FramesToVideoId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.FramesToVideoId);
         return changed;
     }
 

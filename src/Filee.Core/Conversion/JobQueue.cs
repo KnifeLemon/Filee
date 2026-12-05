@@ -69,10 +69,11 @@ public sealed partial class JobQueue : IAsyncDisposable
 
     /// <summary>Adds a job to the queue and returns it immediately.</summary>
     /// <param name="fetcher">Saves sources that aren't files yet (files from a browser) when the job runs.</param>
+    /// <param name="askArchivePassword">Asks for the password of an encrypted archive (#1791); null fails such a file.</param>
     public ConversionJob Enqueue(IReadOnlyList<string> sources, Preset preset, string presetDisplayName, ISourceFetcher? fetcher = null,
-        IReadOnlySet<string>? folderSources = null)
+        IReadOnlySet<string>? folderSources = null, Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? askArchivePassword = null)
     {
-        var job = new ConversionJob(sources, preset, presetDisplayName, fetcher, folderSources);
+        var job = new ConversionJob(sources, preset, presetDisplayName, fetcher, folderSources) { AskArchivePassword = askArchivePassword };
         Interlocked.Increment(ref _busy); // until the worker is done with it
         lock (_live)
             _live.Add(job);
@@ -130,13 +131,21 @@ public sealed partial class JobQueue : IAsyncDisposable
                 var multiPageTiff = job.Preset.Image.MultiPageTiff && job.Preset.TargetFormat == "tiff" && _tiffMerger is not null;
                 // Clips back to back, or pictures one after the other, in the order they were dropped.
                 var join = job.Preset.JoinsIntoOneMedia && _mediaJoiner is not null;
+                // Numbered image sequences grouped by folder, prefix and extension, into one video per sequence (#2033).
+                var frameSequence = job.Preset.EncodesFrameSequence && _mediaJoiner is not null;
                 // Pictures one under another or side by side, in the order they were dropped.
                 var imageJoiner = job.Preset.JoinsImages ? _catalog.All.OfType<IImageJoiner>().FirstOrDefault() : null;
+                // GeoTIFF bands stacked into one multi-band GeoTIFF, in the order they were dropped.
+                var bandStacker = job.Preset.StacksBands ? _catalog.All.OfType<IRasterBandStacker>().FirstOrDefault() : null;
 
-                if (join)
+                if (frameSequence)
+                    await RunFrameSequencesAsync(job, planner, workDir);
+                else if (join)
                     await RunJoinedMediaAsync(job, planner, workDir);
                 else if (imageJoiner is not null)
                     await RunMergedImagesAsync(job, planner, workDir, imageJoiner);
+                else if (bandStacker is not null)
+                    await RunStackedBandsAsync(job, bandStacker);
                 else if (merge)
                     await RunMergedAsync(job, planner, workDir);
                 else if (multiPageTiff)
@@ -171,6 +180,8 @@ public sealed partial class JobQueue : IAsyncDisposable
             }
             TryDelete(workDir);
             Release(job);
+            // Kept only while the conversion runs (#1791): the finished job stays listed, the password doesn't.
+            job.ArchivePassword = null;
         }
 
         Notify(job);
@@ -547,6 +558,226 @@ public sealed partial class JobQueue : IAsyncDisposable
             (output, progress) => _mediaJoiner!.JoinAsync(inputs, output, target.Id, job.Preset, workDir, progress, job.CancellationToken));
     }
 
+    /// <summary>Image formats FFmpeg decodes directly in a concat manifest without copying or converting to PNG first.</summary>
+    private static readonly HashSet<string> DirectFrameSequenceFormats = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "png", "jpg", "bmp", "tga", "ppm", "webp",
+    };
+
+    /// <summary>
+    /// "Frames to video" (#2033): groups dropped image files into numbered sequences by folder, prefix and extension,
+    /// sorts each sequence numerically and encodes one video per sequence. Native image formats are passed directly to
+    /// FFmpeg without copying; other image/vector formats (or presets that rework pixels) become intermediate PNGs
+    /// first. Missing frame numbers produce a finished-job notice on the output's primary file result.
+    /// </summary>
+    private async Task RunFrameSequencesAsync(ConversionJob job, RoutePlanner planner, string workDir)
+    {
+        var candidates = new List<(FileResult File, FileFormat Format)>();
+        foreach (var file in job.Files)
+        {
+            if (Stopped(file))
+                continue;
+            if (file.IsFolder)
+            {
+                FailFile(job, file, "error.images_only", null);
+                continue;
+            }
+            var source = FormatRegistry.Detect(file.SourcePath);
+            if (source is null)
+            {
+                FailFile(job, file, "error.unsupported_source", "." + FormatRegistry.ExtensionOf(file.SourcePath));
+                continue;
+            }
+            if (IsEmptyFile(file.SourcePath))
+            {
+                FailFile(job, file, "error.empty_file", null);
+                continue;
+            }
+            if (source.Category is not (FormatCategory.Image or FormatCategory.Vector))
+            {
+                FailFile(job, file, "error.images_only", null);
+                continue;
+            }
+            candidates.Add((file, source));
+        }
+
+        if (candidates.Count == 0 || job.CancellationToken.IsCancellationRequested)
+        {
+            Notify(job);
+            return;
+        }
+
+        var plan = FrameSequences.Group(candidates.Select(c => c.File.SourcePath).ToList());
+        foreach (var refused in plan.Refused)
+            FailFile(job, candidates[refused.SourceIndex].File, refused.ErrorKey, null);
+
+        if (plan.Sequences.Count == 0 || job.CancellationToken.IsCancellationRequested)
+        {
+            Notify(job);
+            return;
+        }
+
+        var target = FormatRegistry.Get(job.Preset.TargetFormat);
+        var singleSequence = plan.Sequences.Count == 1;
+
+        for (var seqIndex = 0; seqIndex < plan.Sequences.Count; seqIndex++)
+        {
+            var seq = plan.Sequences[seqIndex];
+            var seqItems = seq.Frames.Select(f => candidates[f.SourceIndex]).ToList();
+            if (job.CancellationToken.IsCancellationRequested)
+            {
+                foreach (var (f, _) in seqItems)
+                    f.State = FileState.Cancelled;
+                continue;
+            }
+
+            if (seqItems.Count > MediaOptions.MaxSequenceFrames)
+            {
+                foreach (var (f, _) in seqItems)
+                    FailFile(job, f, "error.too_many_sequence_frames", $"{seqItems.Count} > {MediaOptions.MaxSequenceFrames}");
+                continue;
+            }
+
+            List<FileResult> joined;
+            List<string> inputs;
+            if (!job.Preset.Image.ReworksPixels && seqItems.All(x => DirectFrameSequenceFormats.Contains(x.Format.Id)))
+            {
+                joined = seqItems.Select(x => x.File).ToList();
+                inputs = seqItems.Select(x => x.File.SourcePath).ToList();
+            }
+            else
+            {
+                var parts = new IReadOnlyList<string>?[seqItems.Count];
+                await Parallel.ForEachAsync(Enumerable.Range(0, seqItems.Count),
+                    new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount },
+                    async (i, _) =>
+                    {
+                        var (file, format) = seqItems[i];
+                        if (Stopped(file))
+                            return;
+                        parts[i] = !job.Preset.Image.ReworksPixels && DirectFrameSequenceFormats.Contains(format.Id)
+                            ? [file.SourcePath]
+                            : await RunFileAsync(job, file, i + 1, planner, workDir, finalOutput: false, intermediate: "png",
+                                ceiling: PicturesReadyShare);
+                    });
+
+                joined = seqItems.Where((x, i) => parts[i] is { Count: > 0 } && x.File.State != FileState.Failed).Select(x => x.File).ToList();
+                inputs = parts.Where(p => p is not null).SelectMany(p => p!).ToList();
+                if (inputs.Count < 2 || job.CancellationToken.IsCancellationRequested)
+                {
+                    if (!job.CancellationToken.IsCancellationRequested && joined.Count == 1)
+                        FailFile(job, joined[0], FrameSequences.SingleFrameErrorKey, null);
+                    Notify(job);
+                    continue;
+                }
+            }
+
+            await WriteFrameSequenceAsync(job, seq, seqIndex + 1, singleSequence, joined, inputs, target, workDir);
+        }
+        Notify(job);
+    }
+
+    /// <summary>
+    /// Encodes one frame sequence to a temporary file in <paramref name="workDir"/> and moves it into the allocated
+    /// final path on success so a failure or cancellation never deletes or corrupts an existing output file.
+    /// </summary>
+    private async Task WriteFrameSequenceAsync(ConversionJob job, FrameSequence seq, int sequenceNumber, bool singleSequence,
+        List<FileResult> joined, List<string> inputs, FileFormat target, string workDir)
+    {
+        var first = joined[0];
+        var rule = singleSequence ? ForOneFile(job.Preset.Output) : job.Preset.Output;
+        if (rule.SourceFolders?.GetValueOrDefault(Path.GetFullPath(first.SourcePath)) is { } shortcutFolder)
+        {
+            rule = rule.Clone();
+            rule.SourceFolder = shortcutFolder;
+        }
+        var syntheticSource = Path.Combine(seq.Folder, seq.OutputName + seq.Extension);
+        var allocator = new FinalAllocator(this, rule,
+            new OutputPathResolver.Tokens(syntheticSource, job.PresetDisplayName, sequenceNumber, job.CreatedAt));
+        var extension = target.PrimaryExtension;
+        var output = allocator.Allocate(extension);
+        if (output is null)
+        {
+            foreach (var f in joined)
+            {
+                f.State = FileState.Skipped;
+                f.Progress = 1;
+            }
+            Notify(job);
+            return;
+        }
+
+        foreach (var f in joined)
+            f.State = FileState.Running;
+        Notify(job);
+        var floor = joined.Min(f => f.Progress);
+        var progress = new Progress<double>(p =>
+        {
+            var value = floor + (1 - floor) * Math.Clamp(p, 0, 1);
+            if (value <= first.Progress)
+                return;
+            foreach (var f in joined)
+                f.Progress = value;
+            Notify(job);
+        });
+
+        var tempOutput = Path.Combine(workDir, $"seq-{sequenceNumber}-{Guid.NewGuid():N}.{extension}");
+        try
+        {
+            await _mediaJoiner!.JoinAsync(inputs, tempOutput, target.Id, job.Preset, workDir, progress, job.CancellationToken);
+            SizeLimit.Check(job.Preset, [tempOutput], joined.Select(f => f.SourcePath));
+            File.Move(tempOutput, output, overwrite: true);
+            if (SizeLimit.IsUnderMinimum(job.Preset, [output]))
+                first.UnderMinimumSize = true;
+            if (seq.HasMissingFrames)
+            {
+                first.NoticeKey = FrameSequences.MissingFramesNoticeKey;
+                first.NoticeDetail = seq.MissingDetail;
+            }
+            first.Outputs.Add(output);
+            foreach (var f in joined)
+            {
+                f.State = FileState.Done;
+                f.Progress = 1;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            foreach (var f in joined)
+                f.State = FileState.Cancelled;
+        }
+        catch (ConversionRefusedException ex)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            _log.LogInformation("Encoding {Count} frame(s) into {Output} was refused: {Reason}", inputs.Count, output, ex.Message);
+            foreach (var f in joined)
+                FailFile(job, f, ex.ErrorKey, ex.Detail);
+        }
+        catch (Exception ex)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            _log.LogWarning(ex, "Encoding {Count} frame(s) into {Output} failed", inputs.Count, output);
+            foreach (var f in joined)
+                FailFile(job, f, "error.conversion_failed", ex.Message);
+        }
+        Notify(job);
+    }
+
+    private static void TryDeleteTempFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     /// <summary>
     /// "Merge images": the pictures go, in order, into one image named after the first, in the first one's format for
     /// "same as source" (PNG when that one can't be written). A picture the joiner doesn't read as it is (ICNS, JPEG XR,
@@ -597,6 +828,22 @@ public sealed partial class JobQueue : IAsyncDisposable
 
         await WriteJoinedAsync(job, joined, inputs.Count, FormatRegistry.Get(target).PrimaryExtension,
             (output, progress) => joiner.JoinAsync(inputs, output, target, job.Preset.Image, progress, job.CancellationToken));
+    }
+
+    /// <summary>
+    /// "Stack bands": two or more GeoTIFFs go, in order, into one multi-band GeoTIFF named after the first.
+    /// </summary>
+    private async Task RunStackedBandsAsync(ConversionJob job, IRasterBandStacker stacker)
+    {
+        var files = job.Files.Where(f => !Stopped(f)).ToList();
+        if (files.Count == 0 || job.CancellationToken.IsCancellationRequested)
+        {
+            Notify(job);
+            return;
+        }
+        var inputs = files.Select(f => f.SourcePath).ToList();
+        await WriteJoinedAsync(job, files, inputs.Count, "tiff",
+            (output, progress) => stacker.StackAsync(inputs, output, job.Preset.Image, progress, job.CancellationToken));
     }
 
     /// <summary>
@@ -931,6 +1178,8 @@ public sealed partial class JobQueue : IAsyncDisposable
         var motionPhoto = finalOutput && runWith.ExtractsMotionOf(from.Id);
         var livePhoto = finalOutput && runWith.MakesLivePhotoOf(from.Id);
         var caption = finalOutput && runWith.CaptionsVideo(from.Id);
+        // Captions, then translated (#1743): the translator's step comes after Whisper's in the same route.
+        var captionTranslate = caption && runWith.Media.TranslateCaptions;
         var translate = finalOutput && runWith.Translate.Enabled;
         if (translate && !runWith.TranslatesDocument(from.Id))
             return Fail(file, "error.no_route", $"{from.Id} → {target}", new RouteRequest(from.Id, target, Translate: true));
@@ -940,18 +1189,43 @@ public sealed partial class JobQueue : IAsyncDisposable
         // "Recognize text": Tesseract writes a searchable PDF first, read on into DOCX, TXT, … from there. Also for the
         // PDFs that are merged into one.
         var ocr = (finalOutput || target == "pdf") && runWith.RecognizesTextOf(from.Id);
+        // "Clean scan" (#1512): the page is cleaned into a picture first and the text recognized on that, a JPEG for colour
+        // and grey, a 1-bit PNG for black and white.
+        var cleanScan = runWith.Image.CleanScan;
+        var ocrThrough = !ocr || cleanScan == CleanScanMode.Off || FormatRegistry.FindById(from.Id)?.Category != FormatCategory.Image ? null
+            : cleanScan == CleanScanMode.BlackAndWhite ? "png" : "jpg";
         // "Metadata": only an engine that writes the metadata and nothing else, never a route that re-encodes the file.
         // An envelope has no such edge: opening it for the file inside would drop the changes without a word.
         var metadata = finalOutput && runWith.EditsMetadata;
         var route = opener is null || metadata
-            ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate,
-                metadata: metadata, upscale: upscale)
-            : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate,
+            ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
+                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough)
+            : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 upscale: upscale);
+        // No translator in the planner (Ollama not running): the captions are still written, untranslated, with a note.
+        var captionsUntranslated = false;
+        if (route is null && captionTranslate && !translate)
+        {
+            route = opener is null || metadata
+                ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
+                    metadata: metadata, upscale: upscale)
+                : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
+                    upscale: upscale);
+            captionsUntranslated = route is not null;
+        }
+        // A clean scan without Tesseract is still made, without its text (#1512).
+        var scanWithoutText = false;
+        if (route is null && ocrThrough is not null && opener is null)
+        {
+            ocr = false;
+            route = planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, caption: caption, translate: translate || captionTranslate,
+                metadata: metadata, upscale: upscale);
+            scanWithoutText = route is not null;
+        }
         if (route is null)
             return Fail(file, "error.no_route", $"{from.Id} → {target}",
-                new RouteRequest(from.Id, target, Frames: frames, MotionPhoto: motionPhoto, LivePhoto: livePhoto, Ocr: ocr, Translate: translate, Metadata: metadata,
-                    Upscale: upscale));
+                new RouteRequest(from.Id, target, Frames: frames, MotionPhoto: motionPhoto, LivePhoto: livePhoto, Ocr: ocr,
+                    Translate: translate || captionTranslate, Metadata: metadata, Upscale: upscale));
 
         // A step that draws text without shaping (rhwp) would break Arabic, Hebrew, Indic or Thai text: such a file
         // takes a route without it (LibreOffice), or is refused with the reason rather than written broken. One
@@ -982,7 +1256,9 @@ public sealed partial class JobQueue : IAsyncDisposable
         // Rotate / flip: only an engine that turns images does it. Without one the file would come out unturned
         // (a PDF or a video re-encoded "as rotated"); with two in the route (EPS → PNG → JPG) it would turn twice.
         // Parts of a picture to hide likewise, once: a route that can't cover them must not write the picture uncovered.
-        var turnAt = runWith.Image.ReworksPixels ? route.FirstTransformStep() : -1;
+        // "Clean scan" likewise once (#1512): its level run twice would crush the page; a route without such a step
+        // simply doesn't clean.
+        var turnAt = runWith.Image.ReworksPixels || runWith.Image.CleanScan != CleanScanMode.Off ? route.FirstTransformStep() : -1;
         if (runWith.Image.ReworksPixels && turnAt < 0)
             return Fail(file, CannotReworkKey(runWith.Image), $"{source.Id} → {target}");
         var unturned = turnAt < 0 ? runWith : Unturned(runWith);
@@ -1001,13 +1277,29 @@ public sealed partial class JobQueue : IAsyncDisposable
             IReadOnlyList<string> inputs = [file.SourcePath];
             // "Save as ZIP": the last step writes into the work folder and the files are packed into one ZIP afterwards.
             var zipResult = finalOutput && runWith.Output.ZipResult;
+            // Captions, then translated (#1743): Whisper's own files, kept when the translation can't run or when
+            // "Keep the original subtitles" asks for them.
+            IReadOnlyList<string>? captionOutputs = null;
+            var untranslated = captionsUntranslated;
+            if (untranslated)
+                file.NoticeKey = "notice.captions_not_translated";
+            if (scanWithoutText)
+                file.NoticeKey = "notice.scan_without_text";
             for (var s = 0; s < route.Steps.Count; s++)
             {
                 var step = route.Steps[s];
                 var isLast = s == route.Steps.Count - 1;
-                IOutputAllocator allocator = isLast && finalOutput && !zipResult
+                IOutputAllocator plainAllocator = isLast && finalOutput && !zipResult
                     ? final = CreateFinalAllocator(job, file.SourcePath, index)
                     : new TempAllocator(workDir, file.IsFolder ? Path.GetFileName(Path.TrimEndingDirectorySeparator(file.SourcePath)) : FormatRegistry.NameWithoutExtension(file.SourcePath));
+                var translatesCaptions = step.Translate && s > 0 && route.Steps[s - 1].Caption;
+                // Translated captions are "{name}.{lang}.srt" unless the preset names its files itself; with the
+                // original kept too they always are, so the two never take the same name.
+                // Only a known language code goes into the name: a hand-edited preset can't add "../" or a slash.
+                var allocator = translatesCaptions && (runWith.Output.FileNamePattern == "{name}" || runWith.Media.KeepOriginalCaptions)
+                    && WhisperLanguages.All.Any(l => l.Code == runWith.Translate.TargetLanguage)
+                    ? new SuffixAllocator(plainAllocator, "." + runWith.Translate.TargetLanguage)
+                    : plainAllocator;
 
                 var outputs = new List<string>();
                 foreach (var input in inputs)
@@ -1024,43 +1316,124 @@ public sealed partial class JobQueue : IAsyncDisposable
                         Notify(job);
                     });
 
-                    var gate = GateFor(step.Converter);
-                    await gate.WaitAsync(ct);
-                    try
+                    // An encrypted archive (#1791): the password is asked for with the engine free, so the batch's other files
+                    // don't wait behind the window, and the step runs again with it. A wrong one is asked for again.
+                    var password = job.ArchivePassword;
+                    if (await TryConvertAsync(password) is { } locked)
                     {
-                        // Turned (and covered) once, in step turnAt: every other step gets the preset without rotation,
-                        // flip and hidden parts, also one before it whose engine applies image options but doesn't say
-                        // it turns.
-                        var preset = s == turnAt ? runWith : unturned;
-                        // Playback speed changes once, in the step that writes the output: an animation passed from one
-                        // engine to another would otherwise change speed in both.
-                        if (preset.Image.ChangesSpeed && !(isLast && finalOutput))
-                            preset = AtOriginalSpeed(preset);
-                        // Likewise the size limit: only the result has to fit, not a picture passed to the next engine.
-                        if ((preset.Image.MaxSizeMb > 0 || preset.Image.MinSizeMb > 0 || preset.Media.MaxSizeMb > 0 || preset.Media.MaxSizePercent > 0) && !(isLast && finalOutput))
-                            preset = WithoutSizeLimit(preset);
-                        var stepInfo = new ConversionStep(input, step.From, step.To, preset, allocator, workDir, step.FrameSequence,
-                            key => file.NoticeKey = key, step.MotionPhoto, step.LivePhoto, fonts =>
-                            {
-                                // Replace the collection as one value: the UI can enumerate its snapshot while this
-                                // worker reports another step without racing a mutable List.
-                                file.MissingFonts = file.MissingFonts.Concat(fonts)
-                                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                                Notify(job);
-                            }, file.SourcePath, Caption: step.Caption, Translate: step.Translate)
+                        // One archive of the job at a time from here, the retry included: the files running beside it wait
+                        // and then try the password that worked, instead of all asking at once.
+                        await job.ArchivePasswordGate.WaitAsync(ct);
+                        try
                         {
-                            NextConverterId = isLast ? null : route.Steps[s + 1].Converter.Id,
-                            ForJoining = !finalOutput,
-                        };
-                        outputs.AddRange(await step.Converter.ConvertAsync(stepInfo, progress, ct));
+                            var typed = false;
+                            while (locked is not null)
+                            {
+                                if (job.ArchivePassword is { } known && known != password)
+                                {
+                                    password = known; // found by another archive of the job meanwhile
+                                    typed = false;
+                                }
+                                else
+                                {
+                                    var answer = await job.AskArchivePassword!(
+                                        new ArchivePasswordRequest(file.SourcePath, typed && locked.WrongPassword), ct);
+                                    // Cancelled while the window was open: the file is cancelled, not "password-protected".
+                                    ct.ThrowIfCancellationRequested();
+                                    if (string.IsNullOrEmpty(answer))
+                                        throw locked;
+                                    password = new ArchivePassword(answer);
+                                    typed = true;
+                                }
+                                locked = await TryConvertAsync(password);
+                            }
+                            // The next encrypted archive of this job tries it first.
+                            job.ArchivePassword = password;
+                        }
+                        finally
+                        {
+                            job.ArchivePasswordGate.Release();
+                        }
                     }
-                    finally
+
+                    // Null when converted, also when captions were kept untranslated; the password error when one
+                    // can be asked for.
+                    async Task<ArchivePasswordException?> TryConvertAsync(ArchivePassword? given)
                     {
-                        gate.Release();
+                        try
+                        {
+                            outputs.AddRange(await ConvertOnceAsync(given));
+                            return null;
+                        }
+                        catch (ArchivePasswordException ex) when (job.AskArchivePassword is not null)
+                        {
+                            // The folder name the failed try took is free again: the retry unpacks into "name", not
+                            // "name (2)", and isn't skipped as taken.
+                            final?.Release(except: outputs);
+                            return ex;
+                        }
+                        catch (ConversionRefusedException ex) when (translatesCaptions && CaptionTranslationUnavailable(ex.ErrorKey))
+                        {
+                            // No local AI to translate with: the transcription isn't lost, its subtitles are saved
+                            // untranslated and the file says why.
+                            _log.LogInformation("Captions of {File} kept untranslated: {Reason}", file.SourcePath, ex.Message);
+                            if (plainAllocator.Allocate(FormatRegistry.FindById(step.To)?.PrimaryExtension ?? step.To) is { } kept)
+                            {
+                                File.Copy(input, kept, overwrite: true);
+                                outputs.Add(kept);
+                            }
+                            file.NoticeKey = "notice.captions_not_translated";
+                            untranslated = true;
+                            return null;
+                        }
+                    }
+
+                    async Task<IReadOnlyList<string>> ConvertOnceAsync(ArchivePassword? given)
+                    {
+                        var gate = GateFor(step.Converter);
+                        await gate.WaitAsync(ct);
+                        try
+                        {
+                            // Turned (and covered) once, in step turnAt: every other step gets the preset without rotation,
+                            // flip and hidden parts, also one before it whose engine applies image options but doesn't say
+                            // it turns.
+                            var preset = s == turnAt ? runWith : unturned;
+                            // Playback speed changes once, in the step that writes the output: an animation passed from one
+                            // engine to another would otherwise change speed in both.
+                            if (preset.Image.ChangesSpeed && !(isLast && finalOutput))
+                                preset = AtOriginalSpeed(preset);
+                            // Likewise the size limit: only the result has to fit, not a picture passed to the next engine.
+                            if ((preset.Image.MaxSizeMb > 0 || preset.Image.MinSizeMb > 0 || preset.Media.MaxSizeMb > 0 || preset.Media.MaxSizePercent > 0) && !(isLast && finalOutput))
+                                preset = WithoutSizeLimit(preset);
+                            var stepInfo = new ConversionStep(input, step.From, step.To, preset, allocator, workDir, step.FrameSequence,
+                                key => file.NoticeKey = key, step.MotionPhoto, step.LivePhoto, fonts =>
+                                {
+                                    // Replace the collection as one value: the UI can enumerate its snapshot while this
+                                    // worker reports another step without racing a mutable List.
+                                    file.MissingFonts = file.MissingFonts.Concat(fonts)
+                                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                                    Notify(job);
+                                }, file.SourcePath, Caption: step.Caption, Translate: step.Translate)
+                            {
+                                NextConverterId = isLast ? null : route.Steps[s + 1].Converter.Id,
+                                ForJoining = !finalOutput,
+                            };
+                            return await step.Converter.ConvertAsync(stepInfo with { ArchivePassword = given }, progress, ct);
+                        }
+                        finally
+                        {
+                            gate.Release();
+                        }
                     }
                 }
                 inputs = outputs;
+                if (step.Caption)
+                    captionOutputs = outputs;
             }
+
+            // "Keep the original subtitles": Whisper's own files go next to the translated ones.
+            if (finalOutput && runWith.Media.KeepOriginalCaptions && !untranslated && route.Steps[^1].Translate && captionOutputs is { Count: > 0 })
+                inputs = [.. KeepOriginalCaptions(captionOutputs, zipResult ? null : final), .. inputs];
 
             // Under "Save as ZIP" the output is still in the work folder: the source copied over it goes into the ZIP.
             // Never with hidden parts: the source copied over the result would show them again. Never for an envelope,
@@ -1144,6 +1517,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             copy.Image.Frame = null;
             copy.Image.FrameCaption = null;
             copy.Image.FrameVideo = null;
+            copy.Image.CleanScan = CleanScanMode.Off;
             return copy;
         }
 
@@ -1174,6 +1548,36 @@ public sealed partial class JobQueue : IAsyncDisposable
             Notify(job);
             return [];
         }
+    }
+
+    /// <summary>The translator can't run here (no local AI server, or no model in it): captions are then kept untranslated.</summary>
+    private static bool CaptionTranslationUnavailable(string errorKey) =>
+        errorKey is "error.translation_needs_engine" or "engines.package.translator.no_model"
+        or "error.translation_needs_server" or "error.ai_server_no_model"; // the same with an OpenAI-compatible server (#1722)
+
+    /// <summary>
+    /// Whisper's untranslated captions as results: copied to names of the output rule, or, for a ZIP
+    /// (<paramref name="final"/> null), the work files themselves, which go into it.
+    /// </summary>
+    private static IReadOnlyList<string> KeepOriginalCaptions(IReadOnlyList<string> captions, FinalAllocator? final)
+    {
+        if (final is null)
+            return captions;
+        var kept = new List<string>();
+        foreach (var caption in captions)
+        {
+            if (final.Allocate(Path.GetExtension(caption).TrimStart('.')) is not { } path)
+                continue;
+            File.Copy(caption, path, overwrite: true);
+            kept.Add(path);
+        }
+        return kept;
+    }
+
+    /// <summary>Hands out the names of <paramref name="inner"/> with <paramref name="suffix"/> added, e.g. "clip.ar.srt".</summary>
+    private sealed class SuffixAllocator(IOutputAllocator inner, string suffix) : IOutputAllocator
+    {
+        public string? Allocate(string extension, string? more = null) => inner.Allocate(extension, suffix + more);
     }
 
     /// <summary>
