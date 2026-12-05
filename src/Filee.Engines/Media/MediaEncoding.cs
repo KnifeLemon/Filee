@@ -162,18 +162,19 @@ internal static partial class MediaEncoding
     internal static readonly string[] Common = ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-y"];
 
     /// <summary>
-    /// A filter graph longer than this goes into a file (<c>-/filter_complex</c>): Windows limits a whole command line
-    /// to 32,767 characters, and every joined clip or clip part adds a chain to the graph.
+    /// A filter graph longer than this goes into a file (<c>-/filter_complex</c>) on Windows, which limits a whole
+    /// command line to 32,767 characters; every joined clip or clip part adds a chain to the graph. Linux and macOS allow
+    /// far longer ones, and their FFmpeg may be older than 7.0, which has no <c>-/filter_complex</c> (#2054).
     /// </summary>
     internal const int MaxInlineGraph = 8000;
 
     /// <summary>
-    /// <c>-filter_complex</c> with the graph, or <c>-/filter_complex</c> with a file holding it when it is long
-    /// (<see cref="MaxInlineGraph"/>). The file goes into <paramref name="workDirectory"/>, which the caller deletes.
+    /// <c>-filter_complex</c> with the graph, or on Windows <c>-/filter_complex</c> with a file holding it when it is
+    /// long (<see cref="MaxInlineGraph"/>). The file goes into <paramref name="workDirectory"/>, which the caller deletes.
     /// </summary>
     internal static string[] GraphArguments(string graph, string workDirectory)
     {
-        if (graph.Length <= MaxInlineGraph)
+        if (graph.Length <= MaxInlineGraph || !OperatingSystem.IsWindows())
             return ["-filter_complex", graph];
         Directory.CreateDirectory(workDirectory);
         var file = Path.Combine(workDirectory, $"graph-{Guid.NewGuid():N}.txt");
