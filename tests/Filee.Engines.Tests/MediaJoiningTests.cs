@@ -285,6 +285,12 @@ public class MediaJoiningTests
             var slides = Enumerable.Range(1, 100).Select(i => $"{i}.jpg").ToList();
             var args = MediaJoining.Slideshow(slides, "out.mp4", new MediaOptions { Slideshow = true }, "libx264", work);
 
+            // Only Windows needs the file; elsewhere an FFmpeg before 7.0 reads the graph from the command line (#2054).
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Contains("[x98][s99]xfade", After(args, "-filter_complex"));
+                return;
+            }
             Assert.DoesNotContain("-filter_complex", args);
             var file = After(args, "-/filter_complex");
             Assert.Contains("[x98][s99]xfade", File.ReadAllText(file));
@@ -297,11 +303,59 @@ public class MediaJoiningTests
     }
 
     [Fact]
+    public void An_ffmpeg_before_7_reads_the_graph_file_with_filter_complex_script()
+    {
+        // #2054: -/filter_complex came in FFmpeg 7.0; -filter_complex_script is gone from FFmpeg 9.
+        List<string> args = ["-i", "in.mp4", "-/filter_complex", "graph.txt", "-map", "[v]", "out.mp4"];
+
+        Assert.Equal(["-i", "in.mp4", "-filter_complex_script", "graph.txt", "-map", "[v]", "out.mp4"],
+            FfmpegRunner.WithOldGraphOption(args));
+        // Without a graph file, no FFmpeg is asked its version.
+        List<string> inline = ["-filter_complex", "[0:v]null[v]"];
+        Assert.Same(inline, FfmpegRunner.ForVersion(Path.Combine("no", "such", "ffmpeg"), inline));
+    }
+
+    [Fact]
     public void Concat_lists_quote_every_path()
     {
         var list = MediaJoining.ConcatList(["it's.mp4"]);
         Assert.StartsWith("file '", list);
         Assert.EndsWith(@"it'\''s.mp4'" + "\n", list);
+    }
+
+    [Fact]
+    public void Frame_sequence_concat_list_writes_durations_escapes_quotes_and_repeats_last_frame()
+    {
+        var list = MediaJoining.FrameSequenceConcatList(["frame_001.png", "it's_002.png"], 25);
+        var lines = list.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal("ffconcat version 1.0", lines[0]);
+        Assert.StartsWith("file '", lines[1]);
+        Assert.Equal("duration 0.04", lines[2]);
+        Assert.Contains(@"it'\''s_002.png'", lines[3]);
+        Assert.Equal("duration 0.04", lines[4]);
+        // Last frame repeated without duration per ffconcat rules.
+        Assert.Equal(lines[3], lines[5]);
+        Assert.Equal(6, lines.Length);
+    }
+
+    [Fact]
+    public void Frame_sequence_arguments_keep_even_first_frame_size_and_target_container()
+    {
+        var options = new MediaOptions { FrameSequence = true, SequenceFrameRate = 24 };
+        var args = MediaJoining.FrameSequence("frames.ffconcat", 30, 641, 481, "out.mov", "mov", options, "libx264");
+
+        Assert.Equal("concat", After(args, "-f"));
+        Assert.Equal("frames.ffconcat", After(args, "-i"));
+        Assert.Equal("30", After(args, "-frames:v"));
+        Assert.Equal("24", After(args, "-r"));
+        Assert.Equal("libx264", After(args, "-c:v"));
+        var vf = After(args, "-vf");
+        // Rounded down to even 640x480, never forced to 1080p.
+        Assert.Contains("scale=640:480:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad=640:480", vf);
+        Assert.DoesNotContain("1920:1080", vf);
+        Assert.Equal("mov", args[^4]);
+        Assert.Equal(TimeSpan.FromSeconds(30.0 / 24), MediaJoining.FrameSequenceDuration(30, options));
     }
 
     [Fact]

@@ -299,6 +299,14 @@ public sealed class Preset
         (Media.JoinIntoOne || Media.Slideshow) && MediaOptions.JoinTargets.Contains(TargetFormat);
 
     /// <summary>
+    /// True for "Frames to video" (#2033): dropped numbered image files are grouped into sequences by folder, prefix
+    /// and extension, sorted numerically, and encoded into one video per sequence (<see cref="MediaOptions.FrameSequence"/>).
+    /// </summary>
+    [JsonIgnore]
+    public bool EncodesFrameSequence =>
+        Media.FrameSequence && MediaOptions.FrameSequenceTargets.Contains(TargetFormat);
+
+    /// <summary>
     /// True for "Merge images": every dropped picture goes, in order, into one image (<see cref="ImageOptions.JoinIntoOne"/>)
     /// of a picture format, or of the first picture's format for <see cref="BuiltInData.SameAsSource"/>.
     /// </summary>
@@ -436,7 +444,7 @@ public sealed class Preset
     /// target a video format. A clip, a crop, a join or a photo of a video does what it does instead.
     /// </summary>
     public bool SplitsVideoOf(string sourceFormat) =>
-        Media.Splits && !CutsClipOf(sourceFormat) && !CropsVideo && !JoinsIntoOneMedia
+        Media.Splits && !CutsClipOf(sourceFormat) && !CropsVideo && !JoinsIntoOneMedia && !EncodesFrameSequence
         && Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Video
         && Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Video;
 
@@ -1903,6 +1911,31 @@ public sealed class MediaOptions
 
     /// <summary>Targets the dropped files can be joined into (<see cref="JoinIntoOne"/>, <see cref="Slideshow"/>).</summary>
     public static readonly IReadOnlyList<string> JoinTargets = ["mp4", "m4a"];
+
+    /// <summary>Video targets a numbered image sequence can be encoded into (<see cref="FrameSequence"/>).</summary>
+    public static readonly IReadOnlyList<string> FrameSequenceTargets = ["mp4", "mov", "mkv", "webm"];
+
+    /// <summary>
+    /// Video target (<see cref="FrameSequenceTargets"/>): dropped numbered images are grouped into sequences by folder,
+    /// prefix and extension, sorted numerically, and encoded into one video per sequence at
+    /// <see cref="SequenceFrameRate"/> frames per second (#2033).
+    /// </summary>
+    public bool FrameSequence { get; set; }
+
+    /// <summary>Most frames one <see cref="FrameSequence"/> accepts.</summary>
+    public const int MaxSequenceFrames = 100_000;
+
+    /// <summary>Default, lowest and highest frame rates of a <see cref="FrameSequence"/>, in frames per second.</summary>
+    public const int DefaultSequenceFrameRate = 25, MinSequenceFrameRate = 1, MaxSequenceFrameRate = 120;
+
+    /// <summary>With <see cref="FrameSequence"/>: output video frame rate in frames per second (1..120, default 25).</summary>
+    public int SequenceFrameRate { get; set; } = DefaultSequenceFrameRate;
+
+    /// <summary><see cref="SequenceFrameRate"/> within its limits (a hand-edited preset file may hold anything).</summary>
+    [JsonIgnore]
+    public int EffectiveSequenceFrameRate => SequenceFrameRate > 0
+        ? Math.Clamp(SequenceFrameRate, MinSequenceFrameRate, MaxSequenceFrameRate)
+        : DefaultSequenceFrameRate;
 
     /// <summary>
     /// MP4 or M4A: every dropped video (or audio file) goes, in order and without gaps, into one file named after the

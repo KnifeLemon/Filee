@@ -50,6 +50,8 @@ internal static class SharedPresetVersions
         ["presets[].upscale.tileSize"] = "2.6.0",
         ["presets[].document.mergedCells"] = "2.6.0",
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
+        ["presets[].media.frameSequence"] = "2.6.0",
+        ["presets[].media.sequenceFrameRate"] = "2.6.0",
         ["presets[].image.raw"] = "2.6.0",
         ["presets[].image.raw.picture"] = "2.6.0",
         ["presets[].image.raw.whiteBalance"] = "2.6.0",
@@ -95,6 +97,7 @@ internal static class SharedPresetVersions
         ["omv"] = "2.6.0",
         ["msi"] = "2.6.0",
         ["sup"] = "2.6.0",
+        ["xlsb"] = "2.6.0",
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>
