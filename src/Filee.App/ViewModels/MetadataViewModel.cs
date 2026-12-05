@@ -38,19 +38,21 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
 {
     /// <summary>
     /// The most fields opened. Only the rows on screen are laid out, but each field still has its row, and a search
-    /// goes through them all. Measured on a Mac (ExifTool's own read left out): 100,000 short fields are listed in
-    /// about 0.3 s and searched in a few hundredths after the pause in the typing. A TIFF of 200 pages, each with its
-    /// colour profile, has about 10,600.
+    /// goes through them all. Measured on a Mac with 100,000 short fields: made into rows in about 0.3 s (from a
+    /// stand-in for ExifTool's read, whose own time is left out), the window then shown in about 0.04 s, and a search
+    /// done in a few hundredths after the pause in the typing. A TIFF of 200 pages, each with its colour profile, has
+    /// about 10,600.
     /// </summary>
     internal const int FieldLimit = 100_000;
 
     /// <summary>
     /// The most text the rows may hold together, each counted up to what it shows: only the rows on screen are laid
-    /// out, but a search goes through all of it. Measured on a Mac with mixed scripts: 16 M characters are searched in
-    /// 0.35 s (512 rows) to 0.8 s (100,000 rows), once, after the pause in the typing; a screen of the longest values
-    /// is laid out in about 0.2 to 0.45 s, as one was when the window held all its rows.
+    /// out, but a search goes through all of it on the UI thread, once, after the pause in the typing. Measured with
+    /// 4 M mixed-script characters (100,000 values of 40, or 128 of 32 K): a search holds the window for 0.08 to 0.15 s
+    /// on a Mac and 0.11 to 0.21 s in a Windows 11 ARM64 virtual machine, where 16 M took up to 0.38 and 0.62 s. A
+    /// screen of the longest values is laid out in about 0.2 to 0.45 s, as one was when the window held all its rows.
     /// </summary>
-    internal const int ShownTextLimit = 16 * 1024 * 1024;
+    internal const int ShownTextLimit = 4 * 1024 * 1024;
 
     /// <summary>
     /// The longest "Group:Tag" opened. A file can name a field whatever it likes, the richest of ExifTool's own sample
@@ -209,7 +211,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     public bool IsEditing => !IsFinished;
 
     /// <summary>The groups shown (those with a row matching the search), in the order of <see cref="Items"/>.</summary>
-    public IReadOnlyList<MetadataGroupViewModel> Groups { get; private set; } = [];
+    internal IReadOnlyList<MetadataGroupViewModel> Groups { get; private set; } = [];
 
     /// <summary>
     /// What the window lists, as one list: each group's header (<see cref="MetadataGroupViewModel"/>), its rows, and

@@ -124,7 +124,12 @@ internal static partial class MediaEncoding
                     graph.Append($",atempo={Seconds(tempo)}");
                 if (part.PlayVolume != 1)
                     graph.Append($",volume={Seconds(part.PlayVolume)}");
-                graph.Append($",{ClipAudioFormat}[a{i}];");
+                // Silence to the part's end where the video's sound ends first (#2029): concat pads a part's sound
+                // only when another part follows, so the clip's sound stopped early, and FFmpeg wrote nothing at all
+                // when no part had any. The silence is cut at the part's end by time: counted in samples, it ran a part
+                // whose sound starts late past its end. It has no times when the part has no sound at all: it is timed
+                // from the part's start, or concat refuses or misplaces it.
+                graph.Append($",{ClipAudioFormat},apad,asetpts='if(isnan(PTS),N/SR/TB,PTS)',atrim=end={length}[a{i}];");
             }
             source++;
         }
@@ -224,8 +229,7 @@ internal static partial class MediaEncoding
         var graph = ClipGraphOf(input, edit, audio: true, width: 0, height: 0, fps: "1", video: false, music: true,
             audioTrack: audio.Ordinal, musicTrack: musicTrack);
         List<string> args = [.. Common, .. graph.Inputs, .. GraphArguments(graph.Filter, workDirectory), "-map", "[a]"];
-        if (info.CoverStreamIndex is { } cover && CoverTargets.Contains(target))
-            args.AddRange(["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
+        args.AddRange(CoverArguments(info, target));
         var codec = AudioEncoder(target, spec.AudioCodec, options);
         args.AddRange(AudioCodecArguments(target, codec, options, audio, inVideo: false));
         args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
