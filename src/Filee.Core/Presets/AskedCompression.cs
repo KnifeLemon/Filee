@@ -36,7 +36,7 @@ public static class AskedCompression
     /// has a quality for it: Filee writes it through FFmpeg, and ImageMagick can't encode the tile the estimate rests
     /// on. A HEIC file converts with the preset's own quality, as a PNG does.
     /// </summary>
-    public static readonly IReadOnlySet<string> LossyImageTargets = new HashSet<string>(["jpg", "webp", "avif"]);
+    public static readonly IReadOnlySet<string> LossyImageTargets = new HashSet<string>(["jpg", "webp", "avif", "jxl"]);
 
     /// <summary>
     /// The preset asks for the compression of the files dropped on it (<see cref="Preset.AskCompression"/>). Not a
