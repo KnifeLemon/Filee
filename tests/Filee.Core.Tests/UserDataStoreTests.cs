@@ -2012,4 +2012,50 @@ public partial class UserDataStoreTests
         Assert.False(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
         Assert.DoesNotContain("omv", spreadsheets.Extensions);
     }
+
+    [Fact]
+    public void Version_116_libraries_learn_skill_on_the_archives_donut_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var archives = profiles.Single(p => p.Id == "archives");
+        archives.Extensions.Remove("skill");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(116, presets, profiles));
+        Assert.Contains("skill", archives.Extensions);
+        Assert.False(SettingsMigrations.ApplyToLibrary(116, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(117, presets, profiles));
+
+        archives.Extensions.Remove("skill");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-skills", Extensions = ["SKILL"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(116, presets, profiles));
+        Assert.DoesNotContain("skill", archives.Extensions);
+        Assert.Equal("my-skills", ProfileSelector.Select(profiles, ["my-skill.skill"])?.Id);
+    }
+
+    [Fact]
+    public void Saved_version_116_libraries_learn_skill_once()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+        store.Settings.SchemaVersion = 116;
+        foreach (var profile in store.Profiles)
+            profile.Extensions.Remove("skill");
+        store.SaveLibrary();
+        store.SaveSettings();
+
+        var upgraded = new UserDataStore(dir.Path);
+        upgraded.Load();
+        var archives = upgraded.Profiles.Single(p => p.Id == "archives").Extensions;
+        Assert.Contains("skill", archives);
+        Assert.Equal(AppSettings.CurrentSchemaVersion, upgraded.Settings.SchemaVersion);
+
+        archives.Remove("skill");
+        upgraded.SaveLibrary();
+        upgraded.SaveSettings();
+        var reloaded = new UserDataStore(dir.Path);
+        reloaded.Load();
+        Assert.DoesNotContain("skill", reloaded.Profiles.Single(p => p.Id == "archives").Extensions);
+    }
 }

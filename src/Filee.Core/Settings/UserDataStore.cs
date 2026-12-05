@@ -1297,6 +1297,9 @@ internal static class SettingsMigrations
         // v116: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut.
         if (from < 116 && presets.All(p => p.Id != "clean-scan"))
             changed |= AddLikeNewLibrary(presets, "clean-scan");
+        // v117: AI agent skill packages (.skill, #2014) learn the archives donut; custom claims stay put.
+        if (from < 117)
+            changed |= LearnExtensions(profiles, out _, ["skill"]);
         return changed;
     }
 
