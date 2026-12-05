@@ -367,4 +367,40 @@ public class ImageFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
         else
             Assert.True(colours >= minColours, $"{filter} gave {colours} colours");
     }
+
+    /// <summary>
+    /// #2045: JPEG XL honours <see cref="ImageOptions.Quality"/> (1-100): lower quality shrinks the file, and 100
+    /// encodes losslessly (distance 0), decoding back to identical pixels.
+    /// </summary>
+    [Fact]
+    public async Task Jxl_quality_controls_size_and_100_is_lossless()
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "gradient.png");
+        byte[] originalRgb;
+        using (var img = new MagickImage("gradient:#C04020-#2060C0", 160, 120))
+        {
+            img.AddNoise(NoiseType.Gaussian, 0.4);
+            img.Write(source, MagickFormat.Png);
+            using var reloaded = new MagickImage(source);
+            originalRgb = reloaded.GetPixels().ToByteArray(PixelMapping.RGB)!;
+        }
+
+        var low = await fx.ConvertAsync([source], new Preset { TargetFormat = "jxl", Image = { Quality = 40 }, Output = { FileNamePattern = "{name}_40" } });
+        var lossless = await fx.ConvertAsync([source], new Preset { TargetFormat = "jxl", Image = { Quality = 100 }, Output = { FileNamePattern = "{name}_100" } });
+
+        AssertDone(low);
+        AssertDone(lossless);
+        var lowPath = low.Outputs.Single();
+        var losslessPath = lossless.Outputs.Single();
+        Assert.True(new FileInfo(lowPath).Length < new FileInfo(losslessPath).Length,
+            $"q40 ({new FileInfo(lowPath).Length}) should be smaller than q100 ({new FileInfo(losslessPath).Length})");
+
+        using var decodedLossless = new MagickImage(losslessPath);
+        Assert.Equal(MagickFormat.Jxl, decodedLossless.Format);
+        Assert.Equal(originalRgb, decodedLossless.GetPixels().ToByteArray(PixelMapping.RGB));
+
+        using var decodedLow = new MagickImage(lowPath);
+        Assert.NotEqual(originalRgb, decodedLow.GetPixels().ToByteArray(PixelMapping.RGB));
+    }
 }
