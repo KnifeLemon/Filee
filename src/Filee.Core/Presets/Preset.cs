@@ -2211,6 +2211,9 @@ public sealed class UpscaleOptions
     /// <summary>Tile sizes offered in the UI, in pixels (0 = automatic, let the upscaler pick).</summary>
     public static readonly IReadOnlyList<int> TileSizes = [0, 512, 256, 128, 64, 32];
 
+    /// <summary>True for a name a model id can have, the shared-preset rule; a custom model's name is checked with it (#1869).</summary>
+    public static bool IsModelId(string id) => Gallery.SharedText.ModelId(id) is null;
+
     public bool Enabled { get; set; }
     public string? Model { get; set; }
     public int Scale { get; set; } = 4;
