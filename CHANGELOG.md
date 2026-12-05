@@ -651,6 +651,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   GIF and TIFF covers were dropped. Filee now keeps the front cover (or the largest picture), and turns covers that
   aren't JPEG or PNG into JPEG.
 
+- **Dots before the extension stay in the name** (#2051). With the usual `{name}` file name, `test.....m4a` converted
+  to WAV came out as `test.wav`; it is `test.....wav` now. Only a folder (an unpacked archive) still drops dots at the
+  end of its name, which Windows doesn't allow.
+
 ## 2.5.0
 
 <!-- update
