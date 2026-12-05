@@ -662,6 +662,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   to WAV came out as `test.wav`; it is `test.....wav` now. Only a folder (an unpacked archive) still drops dots at the
   end of its name, which Windows doesn't allow.
 
+- **Picture captions kept from HWP and HWPX** (by @RionHwang0, #2080). A caption under a picture that floats beside
+  the text was dropped when converting to DOCX and the other formats. It now comes right after the paragraph the
+  picture sits in, as its own paragraphs.
+
 ## 2.5.0
 
 <!-- update
