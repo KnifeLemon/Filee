@@ -62,27 +62,46 @@ internal static class RhwpFonts
     private const string SimplifiedOnly = "这们说为时个对发经过还进动东车长门间问见现实从开关书无让应该话样";
     private const string TraditionalOnly = "這們說為時個對發經過還進動東車長門間問見現實從開關書無讓應該話樣";
 
-    private static readonly ConcurrentDictionary<string, InstalledFont?> Fonts = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>A font manager and the lookups made with it.</summary>
+    private sealed record FontList(SKFontManager Manager, ConcurrentDictionary<string, InstalledFont?> Fonts);
 
     // SKFontManager.Default lists the installed fonts once per process, so a font installed while Filee runs is not in
-    // it. Refresh swaps in a manager that lists them again (#2041). The one it replaces is not disposed: typefaces it
-    // made may still be in use (see Find).
-    private static SKFontManager _manager = SKFontManager.Default;
+    // it. Refresh swaps in a manager that lists them again (#2041), together with a cache of its own: a lookup that
+    // started with the old manager can only store its answer in the old cache, never where lookups with the new one
+    // look. The old manager is not disposed: typefaces it made may still be in use (see Find).
+    private static FontList _list = new(SKFontManager.Default, new(StringComparer.OrdinalIgnoreCase));
+
+    private static readonly Lock RefreshLock = new();
+    private static long? _refreshedAt;
+
+    /// <summary>A batch of documents that all name a font that really isn't installed refreshes once in this time.</summary>
+    internal const long RefreshIntervalMs = 3000;
 
     /// <summary>Forgets the fonts looked up so far (<see cref="Infrastructure.EngineCaches.Release"/>).</summary>
-    internal static void ReleaseCache() => Fonts.Clear();
+    internal static void ReleaseCache() => Volatile.Read(ref _list).Fonts.Clear();
 
     /// <summary>Rechecks one family after the user may have installed it during this session.</summary>
-    internal static void Forget(string face) => Fonts.TryRemove(face, out _);
+    internal static void Forget(string face) => Volatile.Read(ref _list).Fonts.TryRemove(face, out _);
 
     /// <summary>
     /// Reads the installed fonts again, so a font installed since Filee started (or since the last refresh) is found.
-    /// Costs a new font manager: for when a document's font is missing, not for every lookup.
+    /// Costs a new font manager: for when a document's font is missing, not for every lookup, and at most once per
+    /// <see cref="RefreshIntervalMs"/>. False when the list was read too recently to read it again.
     /// </summary>
-    internal static void Refresh()
+    internal static bool Refresh() => Refresh(Environment.TickCount64);
+
+    internal static bool Refresh(long nowMs)
     {
-        Volatile.Write(ref _manager, SKFontManager.CreateDefault());
-        Fonts.Clear();
+        // Two conversions can refresh at once (LibreOffice runs two). Making and publishing the list under one lock
+        // means the list published last is also the one read last, never an older one that was slower to finish.
+        lock (RefreshLock)
+        {
+            if (_refreshedAt is { } last && nowMs - last >= 0 && nowMs - last < RefreshIntervalMs)
+                return false;
+            Volatile.Write(ref _list, new FontList(SKFontManager.CreateDefault(), new(StringComparer.OrdinalIgnoreCase)));
+            _refreshedAt = nowMs;
+            return true;
+        }
     }
 
     /// <summary>Replacements by (slot, face): the language, coverage and CFF2 rules above.</summary>
@@ -217,11 +236,20 @@ internal static class RhwpFonts
     /// An installed font by name, or null. "思源宋体 VF Medium" names a style of "思源宋体 VF", so trailing style words
     /// are tried off too.
     /// </summary>
-    internal static InstalledFont? Find(string face) => Fonts.GetOrAdd(face, static name =>
+    internal static InstalledFont? Find(string face)
+    {
+        var list = Volatile.Read(ref _list);
+        return list.Fonts.GetOrAdd(face, static (name, manager) => Lookup(name, manager), list.Manager);
+    }
+
+    private static InstalledFont? Lookup(string name, SKFontManager manager)
     {
         foreach (var candidate in Names(name))
         {
-            var typeface = Volatile.Read(ref _manager).MatchFamily(candidate);
+            var typeface = manager.MatchFamily(candidate);
+            // SkiaSharp passes only the manager's handle to native code. Once Refresh has replaced it, nothing else may
+            // hold this manager, and its finalizer must not release the handle while the native lookup still uses it.
+            GC.KeepAlive(manager);
             // Windows matches localized names ("思源宋体 VF") and returns nothing for unknown ones; fontconfig always
             // returns some font, so elsewhere only a font with the requested name counts.
             if (typeface is null)
@@ -233,7 +261,7 @@ internal static class RhwpFonts
             // null handle (a native crash on their next call); the finalizer releases it once nobody uses it.
         }
         return null;
-    });
+    }
 
     private static double? Advance(SKTypeface typeface, int codePoint)
     {
