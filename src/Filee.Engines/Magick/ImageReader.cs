@@ -57,16 +57,16 @@ internal static class ImageReader
         if (formatId == "tiff" && GeoTiff.TryRead(path, cancellationToken) is { } geoTiff)
             return [geoTiff];
 
-        var images = new MagickImageCollection();
+        if (formatId == "raw")
+            return ReadRaw(path, preset.RawDevelopment);
+
         var settings = Settings(formatId, preset);
+        var images = new MagickImageCollection();
         try
         {
             images.Read(path, settings);
             if (formatId == "dds")
                 DdsChannelOrder.Correct(path, images);
-            // LibRaw writes its BT.709 curve, which Filee would otherwise treat as sRGB (#1545).
-            if (formatId == "raw")
-                RawTone.ToSrgb(images);
         }
         catch (MagickException ex) when (formatId == "tiff" && IsTiffStripReadError(ex.Message))
         {
@@ -125,6 +125,34 @@ internal static class ImageReader
         return images;
     }
 
+    /// <summary>
+    /// A camera RAW developed with <paramref name="raw"/> (#1551): the camera's JPEG when it is asked for and there is
+    /// one of the picture's size, otherwise the RAW data decoded by LibRaw with the white balance and demosaicing,
+    /// LibRaw's BT.709 curve turned into sRGB, which Filee would otherwise take it for (#1545), then the other
+    /// settings.
+    /// </summary>
+    internal static MagickImageCollection ReadRaw(string path, RawDevelopOptions raw)
+    {
+        var settings = new MagickReadSettings();
+        SetRawDefines(settings, raw);
+        if (raw.Picture == RawPicture.CameraJpeg && CameraJpeg.TryRead(path, settings) is { } camera)
+            return camera;
+        var images = new MagickImageCollection();
+        try
+        {
+            images.Read(path, settings);
+            RawTone.ToSrgb(images);
+            foreach (var image in images)
+                RawDevelop.Apply(image, raw);
+            return images;
+        }
+        catch
+        {
+            images.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>Only retry strip decoding failures, not resource limits or unrelated conversion errors.</summary>
     internal static bool IsTiffStripReadError(string message) =>
         message.Contains("TIFFFillStrip", StringComparison.OrdinalIgnoreCase)
@@ -165,18 +193,7 @@ internal static class ImageReader
         switch (formatId)
         {
             case "raw":
-                // LibRaw decodes every camera format; forcing the DNG coder also covers extensions ImageMagick doesn't
-                // register (.srw) and ".raw", which ImageMagick would otherwise read as headerless pixel data.
-                // LibRaw doesn't rotate (ImageMagick records the orientation), so ApplyOptions' AutoOrient turns it.
-                settings.Format = MagickFormat.Dng;
-                settings.SetDefines(new DngReadDefines
-                {
-                    UseCameraWhiteBalance = true,
-                    UseAutoWhiteBalance = false,
-                    OutputColor = DngOutputColor.SRGB,
-                    InterpolationQuality = DngInterpolation.Ahd,
-                    DisableAutoBrightness = false,
-                });
+                SetRawDefines(settings, preset.RawDevelopment);
                 break;
             case "psd":
             case "psb":
@@ -193,5 +210,33 @@ internal static class ImageReader
                 break;
         }
         return settings;
+    }
+
+    /// <summary>
+    /// Camera RAW: LibRaw decodes every camera format; forcing the DNG coder also covers extensions ImageMagick doesn't
+    /// register (.srw) and ".raw", which ImageMagick would otherwise read as headerless pixel data. LibRaw doesn't
+    /// rotate (ImageMagick records the orientation), so ApplyOptions' AutoOrient turns it. The white balance and
+    /// demosaicing of <paramref name="raw"/> (#1551) are the only Camera RAW settings LibRaw takes.
+    /// </summary>
+    private static void SetRawDefines(MagickReadSettings settings, RawDevelopOptions raw)
+    {
+        settings.Format = MagickFormat.Dng;
+        settings.SetDefines(new DngReadDefines
+        {
+            UseCameraWhiteBalance = raw.WhiteBalance == RawWhiteBalance.AsShot,
+            UseAutoWhiteBalance = raw.WhiteBalance == RawWhiteBalance.Auto,
+            OutputColor = DngOutputColor.SRGB,
+            InterpolationQuality = raw.Demosaic switch
+            {
+                RawDemosaic.Linear => DngInterpolation.Linear,
+                RawDemosaic.Vng => DngInterpolation.Vng,
+                RawDemosaic.Ppg => DngInterpolation.Ppg,
+                RawDemosaic.Dcb => DngInterpolation.Dcb,
+                RawDemosaic.Dht => DngInterpolation.Dht,
+                RawDemosaic.ModifiedAhd => DngInterpolation.ModifiedAhd,
+                _ => DngInterpolation.Ahd,
+            },
+            DisableAutoBrightness = false,
+        });
     }
 }

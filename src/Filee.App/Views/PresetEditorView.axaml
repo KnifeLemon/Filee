@@ -294,6 +294,33 @@
       </StackPanel>
     </Border>
 
+    <!-- Camera RAW (#1551): which picture of a RAW is used and, for its RAW data, the settings set in "Develop RAW" on
+         a RAW of one's own (in a line here); whether each dropped RAW opens "Develop RAW" first. -->
+    <Border x:Name="CameraRawCard" Classes="card" IsVisible="{Binding ShowCameraRaw}" Padding="14">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="{DynamicResource raw.card}" />
+        <TextBlock Classes="caption" Text="{DynamicResource raw.card_note}" TextWrapping="Wrap" />
+        <StackPanel>
+          <TextBlock Classes="label" Text="{DynamicResource raw.picture}" />
+          <ComboBox ItemsSource="{Binding RawPictures}" SelectedItem="{Binding RawPicture}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{DynamicResource raw.picture}" />
+        </StackPanel>
+        <TextBlock Classes="caption" Text="{DynamicResource raw.camera_jpeg_fallback}" TextWrapping="Wrap" IsVisible="{Binding IsRawCameraJpeg}" />
+        <StackPanel Spacing="10">
+          <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="{DynamicResource SoftRadiusSmall}" Padding="12,10">
+            <TextBlock Text="{Binding RawSummary}" TextWrapping="Wrap" />
+          </Border>
+          <WrapPanel>
+            <Button Content="{DynamicResource raw.adjust_preview}" Click="OnAdjustRaw" Margin="0,0,8,6" />
+            <Button Content="{DynamicResource raw.reset}" Command="{Binding ResetRawCommand}" Margin="0,0,12,6" />
+            <TextBlock Classes="caption" Text="{DynamicResource raw.adjust_preview_note}" VerticalAlignment="Center" Margin="0,0,0,6" />
+          </WrapPanel>
+        </StackPanel>
+        <CheckBox Content="{DynamicResource raw.adjust_each}" IsChecked="{Binding RawAdjustEach}" IsVisible="{Binding ShowRawAdjustEach}"
+                  ToolTip.Tip="{DynamicResource raw.adjust_each_note}" />
+      </StackPanel>
+    </Border>
+
     <!-- GeoTIFF band split / stack: only TIFF compression applies, the rest of the image card stays hidden -->
     <Border x:Name="RasterBandsTiffCard" Classes="card" IsVisible="{Binding ShowRasterBandsTiff}" Padding="14">
       <StackPanel Spacing="10">

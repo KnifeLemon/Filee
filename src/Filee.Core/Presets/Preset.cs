@@ -303,9 +303,29 @@ public sealed class Preset
     /// of a picture format, or of the first picture's format for <see cref="BuiltInData.SameAsSource"/>.
     /// </summary>
     [JsonIgnore]
-    public bool JoinsImages =>
-        Image.JoinIntoOne
-        && (TargetFormat == BuiltInData.SameAsSource || Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Image);
+    public bool JoinsImages => Image.JoinIntoOne && MakesPictures;
+
+    /// <summary>The target is a picture format, or the source's own (a picture's, for a picture).</summary>
+    private bool MakesPictures =>
+        TargetFormat == BuiltInData.SameAsSource || Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Image;
+
+    /// <summary>
+    /// A camera RAW dropped on the preset is developed with its Camera RAW settings (#1551): a conversion into a
+    /// picture format, where the Camera RAW card shows. A tool or any other target (PDF, video, vector, 3D) decodes a
+    /// RAW as before; "same as source" would keep a RAW a RAW, which nothing writes. Nor does a TIFF preset that splits
+    /// or stacks a GeoTIFF's bands (<see cref="ImageOptions.RasterBands"/>): a RAW has none.
+    /// </summary>
+    [JsonIgnore]
+    public bool DevelopsRaw =>
+        !IsTool && !(Image.RasterBands != RasterBands.Off && TargetFormat == "tiff")
+        && Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Image;
+
+    /// <summary>
+    /// The Camera RAW settings a RAW source is developed with: the preset's where it <see cref="DevelopsRaw"/>,
+    /// otherwise the neutral ones.
+    /// </summary>
+    [JsonIgnore]
+    public RawDevelopOptions RawDevelopment => DevelopsRaw ? Image.RawSettings : new RawDevelopOptions();
 
     /// <summary>
     /// True for "Stack bands": two or more GeoTIFFs go, in order, into one multi-band GeoTIFF
@@ -1134,6 +1154,24 @@ public sealed class ImageOptions
     public bool FitsDebayer { get; set; } = true;
 
     /// <summary>
+    /// Camera RAW sources: the Camera RAW card's settings (#1551). Null, as in a preset saved before them, decodes as
+    /// before; read them through <see cref="RawSettings"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RawDevelopOptions? Raw { get; set; }
+
+    /// <summary>
+    /// "Adjust each picture before converting" (#1551): camera RAW files dropped on the preset open "Develop RAW", one
+    /// at a time, instead of converting at once (<see cref="AskedRaw"/>). Changes no pixel; watch folders and the
+    /// command line convert at once either way.
+    /// </summary>
+    public bool AdjustEachRaw { get; set; }
+
+    /// <summary><see cref="Raw"/> within its ranges, or the neutral settings when there are none.</summary>
+    [JsonIgnore]
+    public RawDevelopOptions RawSettings => Raw?.Clamped() ?? new RawDevelopOptions();
+
+    /// <summary>
     /// PNG target on a single-band GeoTIFF or SRTM <c>.hgt</c>: stretches valid values onto a colour ramp with
     /// no-data/NaN pixels transparent. Off leaves conversions unchanged; ignored when <see cref="RasterBands"/> is set.
     /// </summary>
@@ -1203,6 +1241,7 @@ public sealed class ImageOptions
         copy.HiddenAreas = HiddenAreas?.Select(area => area.Clone()).ToList();
         copy.Annotations = Annotations?.Select(mark => mark.Clone()).ToList();
         copy.Backdrop = Backdrop?.Clone();
+        copy.Raw = Raw?.Clone();
         copy.BackdropLook = BackdropLook?.Clone();
         copy.CustomSize = CustomSize is { } size
             ? new CustomImageSize { Width = size.Width, Height = size.Height, LockAspect = size.LockAspect, ShrinkOnly = size.ShrinkOnly, Unit = size.Unit, Dpi = size.Dpi }

@@ -231,6 +231,7 @@ public class SelectionGuardTests
         AssertKeeps(editor, nameof(editor.TraceMode), () => editor.TraceMode, v => editor.TraceMode = v);
         AssertKeeps(editor, nameof(editor.VideoCodecChoice), () => editor.VideoCodecChoice, v => editor.VideoCodecChoice = v);
         AssertKeeps(editor, nameof(editor.AudioCodecChoice), () => editor.AudioCodecChoice, v => editor.AudioCodecChoice = v);
+        AssertKeeps(editor, nameof(editor.RawPicture), () => editor.RawPicture, v => editor.RawPicture = v);
         Assert.True(editor.Apply());
 
         var nav = new MainWindowViewModel(AppHost.Services, loc, AppHost.Get<UpdateService>(), AppHost.Get<UserDataStore>());

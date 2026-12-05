@@ -178,6 +178,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         }
         TiffCompressions = Enum.GetValues<TiffCompression>().Select(v => new Choice<TiffCompression>(v, v.ToString().ToUpperInvariant())).ToList();
         FitsTiffModes = Enum.GetValues<FitsTiffMode>().Select(v => new Choice<FitsTiffMode>(v, loc[$"presets.fits_tiff.{v}"])).ToList();
+        RawPictures = [new(Core.Presets.RawPicture.Develop, loc["raw.develop"]), new(Core.Presets.RawPicture.CameraJpeg, loc["raw.camera_jpeg"])];
         RasterColourModes = Enum.GetValues<RasterColours>().Select(v => new Choice<RasterColours>(v, loc[$"presets.raster_colours.{v}"])).ToList();
         CleanScanModes = Enum.GetValues<CleanScanMode>().Select(v => new Choice<CleanScanMode>(v, loc[$"presets.clean_scan.{v}"])).ToList();
         MediaQualities = Enum.GetValues<MediaQuality>().Select(v => new Choice<MediaQuality>(v, loc[$"presets.media_quality.{v}"])).ToList();
@@ -268,6 +269,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _resizeFilter = ResizeFilters.FirstOrDefault(f => f.Value == _edit.Image.ResizeFilter) ?? ResizeFilters[0];
         _fitsTiffMode = FitsTiffModes.FirstOrDefault(m => m.Value == _edit.Image.FitsTiff) ?? FitsTiffModes[0];
         _fitsDebayer = _edit.Image.FitsDebayer;
+        _raw = _edit.Image.RawSettings;
+        _rawPicture = RawPictures.First(p => p.Value == _raw.Picture);
+        _rawAdjustEach = _edit.Image.AdjustEachRaw;
         _rasterColours = RasterColourModes.FirstOrDefault(m => m.Value == _edit.Image.RasterColours) ?? RasterColourModes[0];
         _cleanScan = CleanScanModes.FirstOrDefault(m => m.Value == _edit.Image.CleanScan) ?? CleanScanModes[0];
         _mediaQuality = MediaQualities.First(q => q.Value == _edit.Media.Quality);
@@ -528,6 +532,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>FITS → TIFF: the data as it is, or stretched (ImageOptions.FitsTiff).</summary>
     public IReadOnlyList<Choice<FitsTiffMode>> FitsTiffModes { get; }
+    public IReadOnlyList<Choice<RawPicture>> RawPictures { get; }
 
     /// <summary>Single-band GeoTIFF / SRTM .hgt → PNG: colour ramp or off (ImageOptions.RasterColours).</summary>
     public IReadOnlyList<Choice<RasterColours>> RasterColourModes { get; }
@@ -585,8 +590,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public SliceLabelFields Labels { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowRasterBandsTiff), nameof(ShowMultiPageTiff), nameof(ShowWebp), nameof(ShowIco),
-        nameof(ShowFitsTiff), nameof(ShowFitsDebayer), nameof(ShowRasterColours),
+    [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowRasterBandsTiff), nameof(ShowMultiPageTiff), nameof(ShowRawAdjustEach), nameof(ShowWebp), nameof(ShowIco),
+        nameof(ShowFitsTiff), nameof(ShowFitsDebayer), nameof(ShowCameraRaw), nameof(ShowRasterColours),
         nameof(ShowZipResult), nameof(ShowPdf), nameof(ShowPdfBuild), nameof(ShowSourceBookmarks), nameof(ShowMergePaper), nameof(ShowMergePaperSettings),
         nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCombine),
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
@@ -769,6 +774,82 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>FITS → other pictures: debayer a colour camera's raw frame (ImageOptions.FitsDebayer).</summary>
     [ObservableProperty] private bool _fitsDebayer;
+
+    /// <summary>
+    /// The Camera RAW settings (#1551, ImageOptions.Raw): the picture here, the rest set in "Develop RAW".
+    /// </summary>
+    private RawDevelopOptions _raw;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RawSummary), nameof(IsRawCameraJpeg))]
+    private Choice<RawPicture> _rawPicture;
+
+    /// <summary>"Adjust each picture before converting": dropped RAWs open "Develop RAW" first.</summary>
+    [ObservableProperty] private bool _rawAdjustEach;
+
+    partial void OnRawPictureChanged(Choice<RawPicture>? oldValue, Choice<RawPicture> newValue)
+    {
+        if (!Choices.Restore(oldValue, newValue, v => RawPicture = v))
+            _raw.Picture = newValue.Value;
+    }
+
+    /// <summary>The settings set in "Develop RAW", in a line.</summary>
+    public string RawSummary => RawDevelopViewModel.SettingsLine(_raw, _loc);
+
+    /// <summary>
+    /// The camera's JPEG is used: its note says the settings below still develop a file without one at full size.
+    /// </summary>
+    public bool IsRawCameraJpeg => RawPicture is { Value: Core.Presets.RawPicture.CameraJpeg };
+
+    /// <summary>
+    /// "Adjust each picture" where it asks: not where all the pictures become one file (a multi-page TIFF, joined
+    /// pictures), as <see cref="AskedRaw.Asks"/>.
+    /// </summary>
+    public bool ShowRawAdjustEach => !(MultiPageTiff && TargetId is "tiff") && !_original.Image.JoinIntoOne;
+
+    /// <summary>The editor's Camera RAW settings, for "Develop RAW" to start from.</summary>
+    internal RawDevelopOptions RawSettings => _raw.Clone();
+
+    /// <summary>
+    /// What "Adjust with a preview…" opens on: the RAW data developed, also under the camera's JPEG, whose settings
+    /// still develop a file without one at full size.
+    /// </summary>
+    internal RawDevelopOptions RawSettingsForPreview
+    {
+        get
+        {
+            var settings = RawSettings;
+            settings.Picture = Core.Presets.RawPicture.Develop;
+            return settings;
+        }
+    }
+
+    /// <summary>
+    /// Takes the settings adjusted in the preview; the picture chosen on the card (the camera's JPEG) stays.
+    /// </summary>
+    internal void UsePreviewSettings(RawDevelopOptions settings)
+    {
+        var kept = settings.Clone();
+        if (IsRawCameraJpeg)
+            kept.Picture = Core.Presets.RawPicture.CameraJpeg;
+        UseRawSettings(kept);
+    }
+
+    /// <summary>
+    /// Takes the settings chosen in "Develop RAW" (within their ranges there; "Adjust each picture" stays).
+    /// </summary>
+    internal void UseRawSettings(RawDevelopOptions settings)
+    {
+        _raw = settings.Clone();
+        RawPicture = RawPictures.First(p => p.Value == _raw.Picture);
+        OnPropertyChanged(nameof(RawSummary));
+    }
+
+    /// <summary>
+    /// Back to the settings that change nothing; the picture chosen above (the camera's JPEG) and "Adjust each
+    /// picture" stay as they are.
+    /// </summary>
+    [RelayCommand]
+    private void ResetRaw() => UseRawSettings(new RawDevelopOptions { Picture = _raw.Picture });
     [ObservableProperty] private Choice<RasterColours> _rasterColours;
     [ObservableProperty] private Choice<CleanScanMode> _cleanScan;
     [ObservableProperty] private int _quality;
@@ -874,7 +955,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _keepEnclosedBackground;
     [ObservableProperty] private string _background;
     [ObservableProperty] private bool _webpLossless;
-    [ObservableProperty] private bool _multiPageTiff;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowRawAdjustEach))] private bool _multiPageTiff;
     [ObservableProperty] private string _icoSizes;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowSourceBookmarks),
         nameof(ShowMergePaper), nameof(ShowMergePaperSettings), nameof(ShowAskCompressionPdf))]
@@ -1266,6 +1347,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowFitsTiff => !IsTool && TargetId is "tiff";
     /// <summary>FITS → any other picture is stretched; a colour camera's raw frame can be debayered or kept mono.</summary>
     public bool ShowFitsDebayer => !IsTool && TargetCategory == FormatCategory.Image && TargetId != "tiff";
+    /// <summary>Camera RAW → pictures (#1551): as <see cref="Preset.RawDevelopment"/> applies them.</summary>
+    // As Preset.DevelopsRaw: not "same as source", nor raster bands.
+    public bool ShowCameraRaw => !IsTool && !IsRasterBands && TargetCategory == FormatCategory.Image;
     /// <summary>Colour-mapped PNG preview for single-band GeoTIFF / .hgt rasters (#155): shown when PNG and Maps is on (or already set).</summary>
     public bool ShowRasterColours => !IsTool && !IsRasterBands && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
     public bool ShowIco => TargetId == "ico";
@@ -1524,6 +1608,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.MultiPageTiff = MultiPageTiff;
         image.FitsTiff = FitsTiffMode.Value;
         image.FitsDebayer = FitsDebayer;
+        // Kept while hidden (another target): they come back with a picture target, and only a picture develops them.
+        image.Raw = _raw.IsNeutral ? null : _raw.Clone();
+        image.AdjustEachRaw = RawAdjustEach;
         image.RasterColours = ShowRasterColours ? RasterColours.Value : Core.Presets.RasterColours.Off;
         image.RasterBands = IsRasterBands ? _edit.Image.RasterBands : Core.Presets.RasterBands.Off;
         image.IcoSizes = IcoSizes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

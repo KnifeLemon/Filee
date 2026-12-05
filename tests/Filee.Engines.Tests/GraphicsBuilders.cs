@@ -126,6 +126,14 @@ internal static class GraphicsBuilders
     public static byte[] LinearDng(int width, int height, ushort orientation) => Dng(width, height, orientation, camera: null);
 
     /// <summary>
+    /// A minimal camera-style DNG: one 16-bit sample a pixel behind an RGGB colour filter, as a sensor records it, so
+    /// LibRaw demosaics it and works out its white balance. The scene is warm (red over green over blue, as under
+    /// tungsten light) in vertical stripes of 3 px that alternate light and dark, which each demosaicing fills in its
+    /// own way.
+    /// </summary>
+    public static byte[] BayerDng(int width, int height) => Dng(width, height, 1, camera: null, bayer: true);
+
+    /// <summary>
     /// <see cref="LinearDng"/> as a camera writes it: with an EXIF directory (exposure 10/13 s, f/6.3, ISO 100, 85 mm,
     /// lens, date, a maker note and a wrong picture size), GPS (45° 30' N, 73° 34' W), artist and copyright, XMP
     /// (rating 3), and a JPEG <paramref name="thumbnail"/> in IFD1 and again in a sub-directory of IFD1 (as Samsung's
@@ -134,9 +142,10 @@ internal static class GraphicsBuilders
     public static byte[] CameraDng(int width, int height, ushort orientation, byte[] thumbnail, string? description = null) =>
         Dng(width, height, orientation, (thumbnail, description));
 
-    private static byte[] Dng(int width, int height, ushort orientation, (byte[] Thumbnail, string? Description)? camera)
+    private static byte[] Dng(int width, int height, ushort orientation, (byte[] Thumbnail, string? Description)? camera,
+        bool bayer = false)
     {
-        var pixels = RedBluePixels(width, height);
+        var pixels = bayer ? WarmBayerPixels(width, height) : RedBluePixels(width, height);
         // XYZ → camera: the camera is linear sRGB, so this is the XYZ → linear sRGB matrix.
         int[] colorMatrix = [32406, -15372, -4986, -9689, 18758, 415, 557, -2040, 10570];
         var ifd0 = new List<(ushort Tag, ushort Type, uint Count, byte[] Value)>
@@ -163,6 +172,20 @@ internal static class GraphicsBuilders
             (50728, 5, 3, [.. U32(1), .. U32(1), .. U32(1), .. U32(1), .. U32(1), .. U32(1)]),
             (50778, 3, 1, U16(21)), // D65
         };
+        if (bayer)
+        {
+            Set16(ifd0, 258, [16]); // BitsPerSample: one sample
+            Set16(ifd0, 262, [32803]); // CFA
+            Set16(ifd0, 277, [1]); // SamplesPerPixel
+            ifd0.AddRange(
+            [
+                (33421, 3, 2, [.. U16(2), .. U16(2)]), // CFARepeatPatternDim
+                (33422, 1, 4, [0, 1, 1, 2]), // CFAPattern: R G / G B
+                (50710, 1, 3, [0, 1, 2]), // CFAPlaneColor
+                (50711, 3, 1, U16(1)), // CFALayout: rectangular
+            ]);
+            ifd0.Sort((a, b) => a.Tag.CompareTo(b.Tag));
+        }
         if (camera is not { } extras)
         {
             using var linear = new MemoryStream();
@@ -265,6 +288,12 @@ internal static class GraphicsBuilders
         static uint Size(List<(ushort Tag, ushort Type, uint Count, byte[] Value)> entries) =>
             (uint)(2 + entries.Count * 12 + 4 + entries.Where(e => e.Value.Length > 4).Sum(e => (e.Value.Length + 1) & ~1));
 
+        static void Set16(List<(ushort Tag, ushort Type, uint Count, byte[] Value)> entries, ushort tag, ushort[] values)
+        {
+            var i = entries.FindIndex(e => e.Tag == tag);
+            entries[i] = entries[i] with { Count = (uint)values.Length, Value = values.SelectMany(U16).ToArray() };
+        }
+
         static void Set(List<(ushort Tag, ushort Type, uint Count, byte[] Value)> entries, ushort tag, uint value)
         {
             var i = entries.FindIndex(e => e.Tag == tag);
@@ -302,6 +331,24 @@ internal static class GraphicsBuilders
 
         static byte[] U16(ushort v) => BitConverter.GetBytes(v);
         static byte[] U32(uint v) => BitConverter.GetBytes(v);
+    }
+
+    /// <summary>
+    /// 16-bit samples behind an RGGB filter (<see cref="BayerDng"/>): a warm scene in light and dark stripes of 3 px.
+    /// </summary>
+    private static byte[] WarmBayerPixels(int width, int height)
+    {
+        var pixels = new byte[width * height * 2];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var light = x / 3 % 2 == 0 ? 1.0 : 0.35;
+                var level = (y % 2, x % 2) switch { (0, 0) => 36000, (1, 1) => 9000, _ => 20000 };
+                BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan((y * width + x) * 2), (ushort)(level * light));
+            }
+        }
+        return pixels;
     }
 
     /// <summary>16-bit RGB pixels, the left half red and the right half blue.</summary>

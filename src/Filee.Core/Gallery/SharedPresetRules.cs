@@ -108,6 +108,9 @@ internal static class SharedPresetRules
     private static readonly BoolRule Flag = new();
     private static readonly StringRule Colour = new(9, SharedText.HexColour);
 
+    /// <summary>A Camera RAW slider that goes both ways (<see cref="RawDevelopOptions.MaxAdjust"/>).</summary>
+    private static readonly IntRule Adjust = new(-RawDevelopOptions.MaxAdjust, RawDevelopOptions.MaxAdjust);
+
     private static readonly ObjectRule Backdrop = Obj(
         ("kind", Enum<BackdropKind>()),
         ("from", Colour),
@@ -202,6 +205,22 @@ internal static class SharedPresetRules
             ("joinBackground", new StringRule(16, SharedText.JoinBackground)),
             ("fitsTiff", Enum<FitsTiffMode>()),
             ("fitsDebayer", Flag),
+            ("raw", Obj(
+                ("picture", Enum<RawPicture>()),
+                ("whiteBalance", Enum<RawWhiteBalance>()),
+                ("temperature", Adjust),
+                ("tint", Adjust),
+                ("exposure", new NumberRule(-RawDevelopOptions.MaxExposure, RawDevelopOptions.MaxExposure)),
+                ("contrast", Adjust),
+                ("highlights", Adjust),
+                ("shadows", Adjust),
+                ("whites", Adjust),
+                ("blacks", Adjust),
+                ("saturation", Adjust),
+                ("sharpening", new IntRule(0, RawDevelopOptions.MaxDetail)),
+                ("noiseReduction", new IntRule(0, RawDevelopOptions.MaxDetail)),
+                ("demosaic", Enum<RawDemosaic>())) with { Nullable = true }),
+            ("adjustEachRaw", Flag),
             ("rasterColours", Enum<RasterColours>()),
             ("rasterBands", Enum<RasterBands>()),
             ("icoSizes", new ListRule(new IntRule(16, 256, IcoSizes), IcoSizes.Length)),

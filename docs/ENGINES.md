@@ -514,8 +514,8 @@ so a separate ARM64 one would break their updates.
   damaged files give a clear error.
 - **Live / Motion Photos from a video** (JPG and HEIC targets) are FFmpeg's: the clip and the photo's frame come from
   it, ImageMagick or the HEIC writer only encode that frame (see *Making Live / Motion Photos* there).
-- **Camera RAW** (DNG, CR2, CR3, NEF, ARW, …, and `.raw`) is decoded by LibRaw with the camera's white balance, sRGB
-  output and AHD demosaicing, then turned upright from the EXIF orientation. LibRaw gives no EXIF, only the RAW file's
+- **Camera RAW** (DNG, CR2, CR3, NEF, ARW, …, and `.raw`) is decoded by LibRaw to sRGB, by default with the camera's
+  white balance and AHD demosaicing, and turned upright (EXIF orientation). LibRaw gives no EXIF, only the RAW file's
   XMP, and ImageMagick's own `dng:*` values are rounded (#1545). So with ExifTool installed and "Keep metadata (EXIF)"
   on, ExifTool copies the RAW's EXIF (`ExifTool.ExifBlockAsync`) while LibRaw decodes, and it is attached to the picture
   as a JPEG's EXIF is: it goes wherever a JPEG's goes (JPG, PNG, WebP, AVIF, JPEG XL, HEIC, APNG, MNG, an upscaled
@@ -530,6 +530,24 @@ so a separate ARM64 one would break their updates.
   told apart from it by ExifTool's own error and counts as a failure. ImageMagick leaves an EXIF block longer than a
   JPEG's segment holds (64 KB) out of a JPEG. Without ExifTool the picture converts as before, without the EXIF; when
   ExifTool fails, too, and the file says the EXIF couldn't be copied (the reason is logged).
+  A preset that makes pictures has **Camera RAW settings** (#1551, `ImageOptions.Raw`, the preset editor's Camera RAW
+  card): the picture is either the RAW data developed or the **camera's JPEG**, the largest JPEG LibRaw finds in the
+  file (`CameraJpeg`), used when its longer side is at least 0.9 of the picture's, given the RAW's orientation and XMP
+  (and its EXIF, as above) and not changed further; otherwise the RAW data is developed, and the conversion says so
+  (merged pictures can't say it). LibRaw is told the white balance (as shot or auto) and the demosaicing (AHD, modified
+  AHD, DHT, DCB, PPG, VNG or linear); the other settings are applied to the decoded picture after its sRGB curve
+  (`RawDevelop`): exposure and the temperature and tint fine-tuning in linear light, the tone sliders (highlights,
+  shadows, whites, blacks) and contrast as curves that never turn back, saturation around the Rec. 709 luma, then
+  wavelet noise reduction and an unsharp mask. Their curves and strengths are Filee's own, not a match for another
+  program. Settings that change nothing decode as before, and the settings apply only when the target is a picture (not
+  a PDF, a video or a vector), from the donut, watch folders and the command line alike. With "Adjust each picture
+  before converting" the RAWs dropped on the donut open **Develop RAW** first (`RawDevelopWindow`), after the save
+  dialog when the preset asks where to save; other files convert with the saved settings. It isn't offered for files
+  from a browser, results for the clipboard, or a preset that makes one file of all the pictures. The RAW is read at
+  full size and scaled to 1600 px (`RawPreview`), again only when the white balance, demosaicing or picture change; each
+  slider develops a copy with the same steps, shown before, after, or split by a handle. The preset editor's "Adjust
+  with a preview…" opens it on a RAW of one's own to set the preset's settings. Watch folders and the command line use
+  the saved settings without asking.
 - **EMF/WMF** are rendered through GDI+ (Windows only) at the preset's render DPI (at least 150), keeping their
   physical size in PDF output.
 - **SVG → PDF** replays the drawing into Skia's PDF backend: paths, gradients and clips stay vector. Text is written

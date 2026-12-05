@@ -105,6 +105,32 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
         AssertSaysThePicturesOwn(fields);
     }
 
+    [Fact]
+    public async Task The_camera_JPEG_gets_the_RAW_s_exif_too()
+    {
+        // "Picture: Camera's JPEG" (#1551): the embedded JPEG carries no metadata of its own; the RAW's is copied.
+        var exifTool = ExifToolOrSkip();
+        using var jpeg = new MagickImage(MagickColors.Lime, 60, 40);
+        var raw = Path.Combine(fx.NewFolder(), "camera.dng");
+        File.WriteAllBytes(raw, GraphicsBuilders.CameraDng(60, 40, 1, jpeg.ToByteArray(MagickFormat.Jpeg)));
+        var preset = new Preset
+        {
+            TargetFormat = "jpg",
+            Image = new ImageOptions { Raw = new RawDevelopOptions { Picture = RawPicture.CameraJpeg } },
+        };
+
+        var job = await fx.ConvertAsync([raw], preset, With(() => exifTool));
+
+        AssertDone(job);
+        using (var output = new MagickImage(job.Outputs.Single()))
+            Assert.True(output.GetPixels().GetPixel(30, 20).GetChannel(1) > 200, "the camera's green JPEG");
+        var fields = await FieldsAsync(exifTool, job.Outputs.Single());
+        AssertCameraExif(fields);
+        Assert.Equal("3", ValueOf(fields, "XMP-xmp:Rating"));
+        Assert.Equal("60", ValueOf(fields, "ExifIFD:ExifImageWidth"));
+        AssertSaysThePicturesOwn(fields);
+    }
+
     /// <summary>
     /// The output's resolution and colour space are the decoded picture's, not the RAW's: the picture has no density,
     /// so never 0 dpi (ImageMagick rewrites a copied resolution to its own), and LibRaw decodes to sRGB.
