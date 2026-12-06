@@ -97,8 +97,52 @@ public sealed partial class EmlConverter : IConverter
         var options = ParserOptions.Default.Clone();
         options.CharsetEncoding = Encoding.GetEncoding(949);
         using var stream = File.OpenRead(path);
-        return MimeMessage.Load(options, stream, cancellationToken);
+        var message = MimeMessage.Load(options, stream, cancellationToken);
+        ReadKoreanAsCp949(message);
+        return message;
     }
+
+    /// <summary>
+    /// MimeKit reads "euc-kr" and "ks_c_5601-1987" (Korean Outlook's label) as strict EUC-KR, which has only the 2,350
+    /// Hangul syllables of KS X 1001, while Korean mail is saved as CP949: 똠, 뷁 and many names came out as junk in
+    /// the body, the subject, the senders and the attachment names. Every EUC-KR label (<see cref="DeclaredEncoding"/>)
+    /// in a text part's charset, an encoded word (RFC 2047) or an RFC 2231 parameter is renamed "cp949", which MimeKit
+    /// reads as code page 949.
+    /// </summary>
+    private static void ReadKoreanAsCp949(MimeMessage message)
+    {
+        RenameKoreanCharsets(message.Headers);
+        using var iterator = new MimeIterator(message);
+        while (iterator.MoveNext())
+        {
+            RenameKoreanCharsets(iterator.Current.Headers);
+            if (iterator.Current is TextPart text && DeclaredEncoding.IsKorean(text.ContentType.Charset))
+                text.ContentType.Charset = "cp949";
+        }
+    }
+
+    private static void RenameKoreanCharsets(HeaderList headers)
+    {
+        foreach (var header in headers)
+        {
+            // Encoded words and RFC 2231 values are ASCII, so Latin-1 round-trips the raw bytes unchanged.
+            var raw = Encoding.Latin1.GetString(header.RawValue);
+            if (!raw.Contains("=?", StringComparison.Ordinal) && !raw.Contains("*=", StringComparison.Ordinal))
+                continue;
+            var renamed = KoreanEncodedWord().Replace(raw, m => DeclaredEncoding.IsKorean(m.Groups["charset"].Value) ? $"=?cp949{m.Groups["language"].Value}?" : m.Value);
+            renamed = KoreanExtendedValue().Replace(renamed, m => DeclaredEncoding.IsKorean(m.Groups["charset"].Value) ? $"{m.Groups["name"].Value}cp949'" : m.Value);
+            if (renamed != raw)
+                header.SetRawValue(Encoding.Latin1.GetBytes(renamed));
+        }
+    }
+
+    /// <summary>The start of an encoded word: <c>=?charset*language?</c> followed by B or Q.</summary>
+    [GeneratedRegex(@"=\?(?<charset>[^?*\s]+)(?<language>\*[^?\s]*)?\?(?=[BbQq]\?)")]
+    private static partial Regex KoreanEncodedWord();
+
+    /// <summary>The charset of an RFC 2231 value: <c>name*=charset'language'…</c> (or <c>name*0*=…</c>).</summary>
+    [GeneratedRegex(@"(?<name>\*(?:\d+\*)?=\s*""?)(?<charset>[A-Za-z0-9_.:-]+)'")]
+    private static partial Regex KoreanExtendedValue();
 
     // ───────────────────────── Headers ─────────────────────────
 
