@@ -688,6 +688,9 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   ks_c_5601-1987, as Korean Outlook sends them, lost the rarer Hangul syllables in the body, the subject, the senders
   and attachment names. They are read as CP949 now, and attached mails saved to a ZIP keep their own labels.
 
+- **Korean XML labelled EUC-KR keeps every syllable** (by @RionHwang0, #2130). XML data, FB2 e-books, GPX, KML and
+  OpenStreetMap files and XML plists that declare EUC-KR lost the rarer Hangul syllables. They are read as CP949 now.
+
 - **Tables inside text boxes kept in TXT and Markdown** (by @RionHwang0, #2113). Translated documents saved as TXT or
   Markdown, and e-books to TXT or Markdown, dropped a table inside a text box. Its text now follows the box's
   paragraphs, on one line.
