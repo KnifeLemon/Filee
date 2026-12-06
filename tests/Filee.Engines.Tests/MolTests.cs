@@ -2,6 +2,7 @@
 // wedge/hash/either stereo, triple & aromatic bonds, refusals (V3000, garbage, out-of-range indices, caps),
 // pixel verification and preserving existing outputs on failed conversions.
 
+using System.Diagnostics;
 using System.Text;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -251,9 +252,237 @@ public class MolTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var exAtoms = Assert.Throws<ConversionRefusedException>(() => MolFile.Parse(tooManyAtoms, Ct));
         Assert.Equal("error.mol_too_large", exAtoms.ErrorKey);
 
+        var tooManyBonds = """
+            HugeBonds
+              FileeTest 01012612002D
+
+            2 10001  0  0  0  0  0  0  0  0999 V2000
+            M  END
+            """;
+        var exBonds = Assert.Throws<ConversionRefusedException>(() => MolFile.Parse(tooManyBonds, Ct));
+        Assert.Equal("error.mol_too_large", exBonds.ErrorKey);
+
         var longLine = new string('A', MolFile.MaxLineLength + 10) + "\n\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n";
         var exLine = Assert.Throws<ConversionRefusedException>(() => MolFile.Parse(longLine, Ct));
         Assert.Equal("error.mol_too_large", exLine.ErrorKey);
+    }
+
+    [Fact]
+    public void Refuses_huge_coordinates_as_not_mol()
+    {
+        var hugeX = """
+            HugeX
+              FileeTest 01012612002D
+
+              2  1  0  0  0  0  0  0  0  0999 V2000
+                0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+              1.0E+308    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0
+              1  2  1  0  0  0  0
+            M  END
+            """;
+        var exX = Assert.Throws<ConversionRefusedException>(() => MolFile.Parse(hugeX, Ct));
+        Assert.Equal("error.mol_not_mol", exX.ErrorKey);
+        Assert.NotNull(exX.Detail);
+        Assert.All(exX.Detail!, ch => Assert.True(char.IsAsciiDigit(ch), $"Expected numeric detail, got '{exX.Detail}'."));
+
+        var hugeY = """
+            HugeY
+              FileeTest 01012612002D
+
+              1  0  0  0  0  0  0  0  0  0999 V2000
+                0.0000 -100001.0    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+            M  END
+            """;
+        var exY = Assert.Throws<ConversionRefusedException>(() => MolFile.Parse(hugeY, Ct));
+        Assert.Equal("error.mol_not_mol", exY.ErrorKey);
+
+        var hugeZ = """
+            HugeZ
+              FileeTest 01012612002D
+
+              1  0  0  0  0  0  0  0  0  0999 V2000
+                0.0000    0.0000  100001.0 C   0  0  0  0  0  0  0  0  0  0  0  0
+            M  END
+            """;
+        var exZ = Assert.Throws<ConversionRefusedException>(() => MolFile.Parse(hugeZ, Ct));
+        Assert.Equal("error.mol_not_mol", exZ.ErrorKey);
+
+        var boundary = """
+            Boundary
+              FileeTest 01012612002D
+
+              1  0  0  0  0  0  0  0  0  0999 V2000
+            99999.9999-9999.9999    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+            M  END
+            """;
+        var ok = MolFile.Parse(boundary, Ct);
+        Assert.Single(ok.Atoms);
+    }
+
+    [Fact]
+    public void BuildLayout_refuses_non_finite_or_overflowing_coordinates()
+    {
+        // Disconnected huge atom: X * scale overflows to +Infinity.
+        var overflowAx = new MolFile(
+            "OverflowAx",
+            [
+                new MolAtom(0, 0, 0, "C", 0, 0, 0, 0),
+                new MolAtom(1e308, 0, 0, "O", 0, 0, 0, 0),
+            ],
+            []);
+        var exAx = Assert.Throws<ConversionRefusedException>(() => MolDepiction.BuildLayout(overflowAx, Ct));
+        Assert.Equal("error.mol_not_mol", exAx.ErrorKey);
+
+        // Opposite huge atoms: X * scale is finite (±1.2e308), but maxX - minX overflows rawW to +Infinity.
+        var overflowExtent = new MolFile(
+            "OverflowExtent",
+            [
+                new MolAtom(-3e306, 0, 0, "C", 0, 0, 0, 0),
+                new MolAtom(3e306, 0, 0, "O", 0, 0, 0, 0),
+            ],
+            []);
+        var exExtent = Assert.Throws<ConversionRefusedException>(() => MolDepiction.BuildLayout(overflowExtent, Ct));
+        Assert.Equal("error.mol_not_mol", exExtent.ErrorKey);
+
+        // NaN coordinate directly in MolFile.
+        var nanAtom = new MolFile("NaN", [new MolAtom(double.NaN, 0, 0, "C", 0, 0, 0, 0)], []);
+        var exNan = Assert.Throws<ConversionRefusedException>(() => MolDepiction.BuildLayout(nanAtom, Ct));
+        Assert.Equal("error.mol_not_mol", exNan.ErrorKey);
+    }
+
+    [Fact]
+    public void M_rad_without_m_chg_drops_atom_block_charges()
+    {
+        // Atom 1 has atom-block charge code 5 (-1), atom 2 has code 4 (doublet radical), atom 3 has code 3 (+1).
+        // M  RAD alone must clear both atom-block charges and radicals on every atom before applying its entries.
+        var radOnly = """
+            RadOnly
+              FileeTest 01012612002D
+
+              3  1  0  0  0  0  0  0  0  0999 V2000
+                0.0000    0.0000    0.0000 C   0  5  0  0  0  0  0  0  0  0  0  0
+                1.5000    0.0000    0.0000 C   0  4  0  0  0  0  0  0  0  0  0  0
+                3.0000    0.0000    0.0000 N   0  3  0  0  0  0  0  0  0  0  0  0
+              1  2  1  0  0  0  0
+            M  RAD  1   1   2
+            M  END
+            """;
+        var mol = MolFile.Parse(radOnly, Ct);
+        Assert.Equal(0, mol.Atoms[0].Charge);
+        Assert.Equal(2, mol.Atoms[0].Radical);
+        Assert.Equal(0, mol.Atoms[1].Charge);
+        Assert.Equal(0, mol.Atoms[1].Radical);
+        Assert.Equal(0, mol.Atoms[2].Charge);
+        Assert.Equal(0, mol.Atoms[2].Radical);
+
+        // When M  RAD precedes M  CHG, M  CHG must preserve the radical set by M  RAD while applying its own charge.
+        var radThenChg = """
+            RadThenChg
+              FileeTest 01012612002D
+
+              3  1  0  0  0  0  0  0  0  0999 V2000
+                0.0000    0.0000    0.0000 C   0  5  0  0  0  0  0  0  0  0  0  0
+                1.5000    0.0000    0.0000 C   0  4  0  0  0  0  0  0  0  0  0  0
+                3.0000    0.0000    0.0000 N   0  3  0  0  0  0  0  0  0  0  0  0
+              1  2  1  0  0  0  0
+            M  RAD  1   1   2
+            M  CHG  1   3  -1
+            M  END
+            """;
+        var both = MolFile.Parse(radThenChg, Ct);
+        Assert.Equal(0, both.Atoms[0].Charge);
+        Assert.Equal(2, both.Atoms[0].Radical);
+        Assert.Equal(0, both.Atoms[1].Charge);
+        Assert.Equal(0, both.Atoms[1].Radical);
+        Assert.Equal(-1, both.Atoms[2].Charge);
+        Assert.Equal(0, both.Atoms[2].Radical);
+    }
+
+    [Fact]
+    public void Many_duplicate_double_bonds_finish_quickly_and_render()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("DuplicateBonds");
+        sb.AppendLine("  FileeTest 01012612002D");
+        sb.AppendLine();
+        sb.AppendLine($"2 {MolFile.MaxBonds}  0  0  0  0  0  0  0  0999 V2000");
+        sb.AppendLine("    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0");
+        sb.AppendLine("    1.4000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0");
+        for (var i = 0; i < MolFile.MaxBonds; i++)
+            sb.AppendLine("  1  2  2  0  0  0  0");
+        sb.AppendLine("M  END");
+
+        var sw = Stopwatch.StartNew();
+        var mol = MolFile.Parse(sb.ToString(), Ct);
+        var layout = MolDepiction.BuildLayout(mol, Ct);
+        using var bitmap = MolDepiction.RenderBitmap(mol, Ct);
+        sw.Stop();
+
+        Assert.Equal(MolFile.MaxBonds, mol.Bonds.Count);
+        Assert.All(layout.Positions, p => Assert.True(float.IsFinite(p.X) && float.IsFinite(p.Y)));
+        Assert.InRange(bitmap.Width, MolDepiction.MinSidePx, MolDepiction.MaxSidePx);
+        Assert.InRange(bitmap.Height, MolDepiction.MinSidePx, MolDepiction.MaxSidePx);
+        Assert.True(CountDarkPixels(bitmap) > 20);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"Expected duplicate bonds to finish quickly, took {sw.Elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("single_atom")]
+    [InlineData("coincident_hetero")]
+    [InlineData("coincident_carbon")]
+    public async Task Degenerate_geometry_renders_valid_png_and_svg_without_nan(string kind)
+    {
+        var molText = kind switch
+        {
+            "single_atom" => """
+                SingleAtom
+                  FileeTest 01012612002D
+
+                  1  0  0  0  0  0  0  0  0  0999 V2000
+                    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+                M  END
+                """,
+            "coincident_hetero" => """
+                CoincidentHetero
+                  FileeTest 01012612002D
+
+                  2  1  0  0  0  0  0  0  0  0999 V2000
+                    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+                    0.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0
+                  1  2  1  0  0  0  0
+                M  END
+                """,
+            _ => """
+                CoincidentCarbon
+                  FileeTest 01012612002D
+
+                  2  1  0  0  0  0  0  0  0  0999 V2000
+                    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+                    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+                  1  2  1  0  0  0  0
+                M  END
+                """,
+        };
+
+        var folder = fx.NewFolder();
+        var input = Path.Combine(folder, $"{kind}.mol");
+        await File.WriteAllTextAsync(input, molText, Ct);
+
+        var svgJob = await fx.ConvertAsync([input], new Preset { TargetFormat = "svg" });
+        Assert.True(svgJob.State == JobState.Completed, string.Join("; ", svgJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var svgText = await File.ReadAllTextAsync(svgJob.Outputs.Single(), Ct);
+        Assert.Contains("<svg", svgText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("NaN", svgText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Infinity", svgText, StringComparison.OrdinalIgnoreCase);
+
+        var pngJob = await fx.ConvertAsync([input], new Preset { TargetFormat = "png" });
+        Assert.True(pngJob.State == JobState.Completed, string.Join("; ", pngJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        using var bitmap = SKBitmap.Decode(pngJob.Outputs.Single());
+        Assert.NotNull(bitmap);
+        Assert.InRange(bitmap.Width, MolDepiction.MinSidePx, MolDepiction.MaxSidePx);
+        Assert.InRange(bitmap.Height, MolDepiction.MinSidePx, MolDepiction.MaxSidePx);
+        if (kind is "single_atom" or "coincident_hetero")
+            Assert.True(CountDarkPixels(bitmap) > 20, $"Expected visible ink in {kind} PNG.");
     }
 
     [Fact]
@@ -379,12 +608,42 @@ public class MolTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task Existing_output_survives_a_failed_conversion()
     {
         var folder = fx.NewFolder();
-        var input = Path.Combine(folder, "sample.mol");
         var existingOutput = Path.Combine(folder, "sample.png");
         var sentinel = "KEEP-EXISTING-PNG"u8.ToArray();
         await File.WriteAllBytesAsync(existingOutput, sentinel, Ct);
-        await File.WriteAllTextAsync(input, MakeV3000(), Ct);
 
+        // Parse, lay out and encode a valid molecule first so the failure happens inside the temp-then-move write path.
+        var mol = MolFile.Parse(MakeBenzeneV2000(), Ct);
+        using var bitmap = MolDepiction.RenderBitmap(mol, Ct);
+        using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        Assert.NotNull(encoded);
+
+        // Failure mid-write into the sibling temp file must delete the temp file and leave existing bytes untouched.
+        var sawTempFile = false;
+        Assert.Throws<IOException>(() => MolDepiction.WriteAtomically(existingOutput, stream =>
+        {
+            stream.Write("PARTIAL-PNG-DATA"u8);
+            stream.Flush();
+            sawTempFile = Directory.GetFiles(folder, ".*.tmp").Length == 1;
+            throw new IOException("simulated write failure");
+        }, Ct));
+        Assert.True(sawTempFile, "Expected WriteAtomically to create a sibling temp file before moving.");
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
+        Assert.Equal(sentinel, await File.ReadAllBytesAsync(existingOutput, Ct));
+
+        // Cancellation after writing to the sibling temp file (right before File.Move) must also preserve the existing file.
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        Assert.Throws<OperationCanceledException>(() => MolDepiction.WriteAtomically(existingOutput, stream =>
+        {
+            encoded.SaveTo(stream);
+            cts.Cancel();
+        }, cts.Token));
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
+        Assert.Equal(sentinel, await File.ReadAllBytesAsync(existingOutput, Ct));
+
+        // End-to-end job failure with ConflictPolicy.Overwrite also leaves the existing file untouched.
+        var input = Path.Combine(folder, "sample.mol");
+        await File.WriteAllTextAsync(input, MakeV3000(), Ct);
         var preset = new Preset
         {
             TargetFormat = "png",

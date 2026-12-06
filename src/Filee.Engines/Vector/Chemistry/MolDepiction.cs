@@ -20,6 +20,7 @@
 // - Bond lines are clipped cleanly against padded label bounding boxes so bonds never run through text.
 
 using System.Globalization;
+using Filee.Core.Conversion;
 using Filee.Engines.Cad;
 using SkiaSharp;
 
@@ -53,8 +54,8 @@ internal static class MolDepiction
     /// <summary>Maximum ring size detected for inset double/aromatic bonds.</summary>
     private const int MaxRingSize = 8;
 
-    /// <summary>Maximum BFS nodes visited per bond during ring detection (DoS guard).</summary>
-    private const int MaxRingSearchVisits = 256;
+    /// <summary>Maximum BFS edges scanned per bond during ring detection (DoS guard).</summary>
+    private const int MaxRingSearchEdges = 256;
 
     /// <summary>Renders <paramref name="mol"/> as a PNG file, writing via a sibling temp file.</summary>
     public static void WritePng(MolFile mol, string outputPath, CancellationToken ct = default)
@@ -118,7 +119,7 @@ internal static class MolDepiction
             var a = mol.Atoms[bond.Atom1];
             var b = mol.Atoms[bond.Atom2];
             var len = double.Hypot(b.X - a.X, b.Y - a.Y);
-            if (len > 1e-4)
+            if (double.IsFinite(len) && len > 1e-4)
                 positiveLengths.Add(len);
         }
 
@@ -142,6 +143,9 @@ internal static class MolDepiction
         {
             scale = TargetBondPx;
         }
+
+        if (!double.IsFinite(scale) || scale <= 0)
+            throw new ConversionRefusedException("error.mol_not_mol");
 
         var typeface = CadFonts.Resolve(null, bold: false, italic: false);
         var (capHeightFraction, _) = CadFonts.Metrics(typeface);
@@ -170,6 +174,9 @@ internal static class MolDepiction
         {
             var ax = mol.Atoms[i].X * scale;
             var ay = -mol.Atoms[i].Y * scale;
+            if (!double.IsFinite(ax) || !double.IsFinite(ay))
+                throw new ConversionRefusedException("error.mol_not_mol");
+
             if (rawLabels[i] is { } label)
             {
                 minX = Math.Min(minX, ax + label.LocalBox.Left);
@@ -186,27 +193,39 @@ internal static class MolDepiction
             }
         }
 
+        if (!double.IsFinite(minX) || !double.IsFinite(maxX) || !double.IsFinite(minY) || !double.IsFinite(maxY))
+            throw new ConversionRefusedException("error.mol_not_mol");
+
         var contentW = Math.Max(0, maxX - minX);
         var contentH = Math.Max(0, maxY - minY);
         var rawW = Math.Max(MinSidePx, contentW + 2.0 * PaddingPx);
         var rawH = Math.Max(MinSidePx, contentH + 2.0 * PaddingPx);
+        if (!double.IsFinite(rawW) || !double.IsFinite(rawH))
+            throw new ConversionRefusedException("error.mol_not_mol");
 
         // Uniformly cap output to MaxSidePx per side in double precision so extreme coordinates never overflow float.
         var shrink = Math.Min(1.0, MaxSidePx / Math.Max(rawW, rawH));
+        if (!double.IsFinite(shrink) || shrink <= 0)
+            throw new ConversionRefusedException("error.mol_not_mol");
+
         var width = Math.Clamp((int)Math.Ceiling(rawW * shrink), MinSidePx, MaxSidePx);
         var height = Math.Clamp((int)Math.Ceiling(rawH * shrink), MinSidePx, MaxSidePx);
 
         var effectiveScale = scale * shrink;
-        var centerX = (minX + maxX) * 0.5;
-        var centerY = (minY + maxY) * 0.5;
+        var centerX = minX + (maxX - minX) * 0.5;
+        var centerY = minY + (maxY - minY) * 0.5;
         var offsetX = width * 0.5 - centerX * shrink;
         var offsetY = height * 0.5 - centerY * shrink;
+        if (!double.IsFinite(effectiveScale) || !double.IsFinite(offsetX) || !double.IsFinite(offsetY))
+            throw new ConversionRefusedException("error.mol_not_mol");
 
         var positions = new SKPoint[atomCount];
         for (var i = 0; i < atomCount; i++)
         {
             var sx = mol.Atoms[i].X * effectiveScale + offsetX;
             var sy = -mol.Atoms[i].Y * effectiveScale + offsetY;
+            if (!double.IsFinite(sx) || !double.IsFinite(sy) || !float.IsFinite((float)sx) || !float.IsFinite((float)sy))
+                throw new ConversionRefusedException("error.mol_not_mol");
             positions[i] = new SKPoint((float)sx, (float)sy);
         }
 
@@ -619,9 +638,9 @@ internal static class MolDepiction
         var visited = new Dictionary<int, (int Parent, int Depth)> { [start] = (-1, 0) };
         var queue = new Queue<int>();
         queue.Enqueue(start);
-        var visits = 0;
+        var scannedEdges = 0;
 
-        while (queue.Count > 0 && visits < MaxRingSearchVisits)
+        while (queue.Count > 0 && scannedEdges < MaxRingSearchEdges)
         {
             var current = queue.Dequeue();
             var depth = visited[current].Depth;
@@ -630,6 +649,8 @@ internal static class MolDepiction
 
             foreach (var (next, edgeIndex) in adjacency[current])
             {
+                if (++scannedEdges > MaxRingSearchEdges)
+                    return null;
                 if (edgeIndex == bondIndex)
                     continue;
                 if (next == goal && depth >= 1)
@@ -651,9 +672,6 @@ internal static class MolDepiction
 
                 if (!visited.ContainsKey(next))
                 {
-                    visits++;
-                    if (visits >= MaxRingSearchVisits)
-                        break;
                     visited[next] = (current, depth + 1);
                     queue.Enqueue(next);
                 }
@@ -803,7 +821,7 @@ internal static class MolDepiction
     }
 
     /// <summary>Writes to a sibling temp file and moves into place so a failure never overwrites an existing file.</summary>
-    private static void WriteAtomically(string outputPath, Action<Stream> write, CancellationToken ct)
+    internal static void WriteAtomically(string outputPath, Action<Stream> write, CancellationToken ct)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(outputPath))!;
         var temp = Path.Combine(directory, $".{Path.GetFileName(outputPath)}.{Guid.NewGuid():N}.tmp");

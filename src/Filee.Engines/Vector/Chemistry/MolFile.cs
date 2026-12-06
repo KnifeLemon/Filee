@@ -68,6 +68,9 @@ internal sealed class MolFile
     /// <summary>Maximum bonds allowed in one structure.</summary>
     public const int MaxBonds = 10_000;
 
+    /// <summary>Maximum absolute atom coordinate allowed (CTfile F10.4 cannot exceed ±99999.9999).</summary>
+    public const double MaxCoordinate = 1e5;
+
     /// <summary>Standard atomic mass numbers of common elements, used when an atom line gives a mass difference.</summary>
     private static readonly Dictionary<string, int> StandardMass = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -208,9 +211,8 @@ internal sealed class MolFile
         }
 
         var sawMEnd = false;
-        var hasMChg = false;
+        var clearedChargeAndRadical = false;
         var hasMIso = false;
-        var hasMRad = false;
 
         for (var lineIndex = bondStart + bondCount; lineIndex < lines.Count; lineIndex++)
         {
@@ -228,15 +230,14 @@ internal sealed class MolFile
 
             if (line.StartsWith("M  CHG", StringComparison.Ordinal))
             {
-                if (!hasMChg)
+                if (!clearedChargeAndRadical)
                 {
-                    hasMChg = true;
-                    // CTfile spec: M  CHG supersedes all charge and radical codes in the atom block.
+                    clearedChargeAndRadical = true;
+                    // CTfile spec: the first M  CHG or M  RAD line supersedes all atom-block charges and radicals.
                     for (var a = 0; a < atoms.Length; a++)
                     {
                         atoms[a].Charge = 0;
-                        if (!hasMRad)
-                            atoms[a].Radical = 0;
+                        atoms[a].Radical = 0;
                     }
                 }
                 ApplyPropertyPairs(line, atoms, static (ref MutableAtom atom, int value) =>
@@ -264,11 +265,15 @@ internal sealed class MolFile
             }
             else if (line.StartsWith("M  RAD", StringComparison.Ordinal))
             {
-                if (!hasMRad)
+                if (!clearedChargeAndRadical)
                 {
-                    hasMRad = true;
+                    clearedChargeAndRadical = true;
+                    // CTfile spec: the first M  CHG or M  RAD line supersedes all atom-block charges and radicals.
                     for (var a = 0; a < atoms.Length; a++)
+                    {
+                        atoms[a].Charge = 0;
                         atoms[a].Radical = 0;
+                    }
                 }
                 ApplyPropertyPairs(line, atoms, static (ref MutableAtom atom, int value) =>
                 {
@@ -472,6 +477,8 @@ internal sealed class MolFile
 
         if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z) || !IsValidSymbol(symbol))
             throw new ConversionRefusedException("error.mol_not_mol");
+        if (Math.Abs(x) > MaxCoordinate || Math.Abs(y) > MaxCoordinate || Math.Abs(z) > MaxCoordinate)
+            throw new ConversionRefusedException("error.mol_not_mol", MaxCoordinate.ToString("0", CultureInfo.InvariantCulture));
 
         var (charge, radical) = DecodeAtomBlockCharge(chargeCode);
         var isotope = 0;
