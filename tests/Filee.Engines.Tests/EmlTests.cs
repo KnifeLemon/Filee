@@ -107,6 +107,43 @@ public class EmlTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return path;
     }
 
+    [Fact]
+    public async Task Mail_labelled_euc_kr_or_ks_c_5601_1987_keeps_the_syllables_only_cp949_has()
+    {
+        // Korean mail is CP949 under these labels; 똠 and 뷁 are not among the 2,350 syllables of strict EUC-KR.
+        const string Korean = "똠방각하 뷁";
+        var cp949 = Encoding.GetEncoding(949);
+        string Word(string label) => $"=?{label}?B?{Convert.ToBase64String(cp949.GetBytes(Korean))}?=";
+        var fileName = string.Concat(cp949.GetBytes("뷁.txt").Select(b => b < 0x80 ? ((char)b).ToString() : $"%{b:X2}"));
+        var eml = string.Join("\r\n",
+            $"From: {Word("ks_c_5601-1987")} <sender@example.com>",
+            "To: receiver@example.com",
+            $"Subject: {Word("euc-kr")}",
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/mixed; boundary=\"mixed\"",
+            "",
+            "--mixed",
+            "Content-Type: text/plain; charset=ks_c_5601-1987",
+            "Content-Transfer-Encoding: base64",
+            "",
+            Base64Lines(cp949.GetBytes(Korean)),
+            "--mixed",
+            "Content-Type: text/plain; charset=utf-8",
+            $"Content-Disposition: attachment; filename*=ks_c_5601-1987''{fileName}",
+            "",
+            "memo",
+            "--mixed--",
+            "");
+        var path = Path.Combine(fx.NewFolder(), "korean.eml");
+        await File.WriteAllTextAsync(path, eml, Encoding.ASCII, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken);
+        Assert.Equal(3, text.Split(Korean).Length - 1); // sender, subject and body
+
+        using var zip = ZipFile.OpenRead(await ConvertAsync(path, "zip"));
+        Assert.Equal(["뷁.txt"], zip.Entries.Select(e => e.FullName));
+    }
+
     private async Task<string> ConvertAsync(string input, string target)
     {
         var job = await fx.ConvertAsync([input], new Preset { TargetFormat = target });
