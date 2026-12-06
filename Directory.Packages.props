@@ -41,7 +41,7 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
     <!-- 5.3+ requires SkiaSharp 4, which conflicts with Avalonia 12.1 (SkiaSharp 3.119). -->
     <PackageVersion Include="PDFtoImage" Version="5.2.1" />
-    <PackageVersion Include="Unhwp" Version="0.13.0" />
+    <PackageVersion Include="Unhwp" Version="0.24.2" />
     <!-- Reads the .NET binary serialization inside Paint.NET's .pdn files as data, never instantiating types. -->
     <PackageVersion Include="System.Formats.Nrbf" Version="10.0.14" />
     <PackageVersion Include="Markdig" Version="1.5.1" />
