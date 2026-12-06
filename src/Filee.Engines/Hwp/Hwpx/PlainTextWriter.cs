@@ -60,7 +60,11 @@ internal static class PlainTextWriter
                         previous = paragraph;
                         break;
                     }
-                case HTable { Rows.Count: > 0 } table:
+                case HTable table:
+                    // A table's caption (an HTML <caption>, an HWPX table caption) comes before it, as in the HTML output.
+                    Blocks(table.Caption, sb, notes, numbers);
+                    if (table.Rows.Count == 0)
+                        break;
                     if (sb.Length > 0)
                         sb.AppendLine().AppendLine();
                     sb.AppendJoin(Environment.NewLine, table.Rows.Select(row => string.Join('\t', row.Cells.Select(c => Cell(c, notes)))));

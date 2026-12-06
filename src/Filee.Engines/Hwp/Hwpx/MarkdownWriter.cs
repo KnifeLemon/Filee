@@ -52,6 +52,8 @@ internal sealed class MarkdownWriter
                     Paragraph(paragraph, sb, prefix, i + 1 < blocks.Count ? blocks[i + 1] : null);
                     break;
                 case HTable table:
+                    // A table's caption (an HTML <caption>, an HWPX table caption) comes before it, as in the HTML output.
+                    Blocks(table.Caption, sb, prefix);
                     Table(table, sb, prefix);
                     break;
             }

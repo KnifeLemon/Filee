@@ -130,7 +130,7 @@ public static class BackdropComposer
 
         // The picture's pixels, its corners cut round in them: exact and the same in every tile, where a clip's
         // smoothing depended on the canvas's size.
-        var pixels = image.GetPixels().ToByteArray(PixelMapping.RGBA) ?? throw new InvalidOperationException("The picture's pixels could not be read.");
+        var pixels = PixelBytes.Read(image, PixelMapping.RGBA) ?? throw new InvalidOperationException("The picture's pixels could not be read.");
         CutCorners(pixels, width, height, Math.Min(layout.Radius, Math.Min(width, height) / 2.0));
         var shape = look.Shadow > 0 ? ShadowOf(width, height, look.Shadow) : (ShadowShape?)null;
         using var picture = Pinned.Of(pixels, width, height);
@@ -446,7 +446,7 @@ public static class BackdropComposer
             picture.Crop(new MagickGeometry(left, top, (uint)keepWidth, (uint)keepHeight));
             picture.ResetPage();
         }
-        var pixels = picture.GetPixels().ToByteArray(PixelMapping.RGBA) ?? throw new InvalidOperationException("The picture behind could not be read.");
+        var pixels = PixelBytes.Read(picture, PixelMapping.RGBA) ?? throw new InvalidOperationException("The picture behind could not be read.");
         return new Cover(Pinned.Of(pixels, keepWidth, keepHeight), width, height, left, top);
     }
 
