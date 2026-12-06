@@ -83,6 +83,14 @@ public class PdfMergeAttachmentTests(EngineFixture fx) : IClassFixture<EngineFix
         A(D(D(document.Internals.Catalog.Elements["/Names"]).Elements["/EmbeddedFiles"]).Elements["/Names"]);
     private static string[] Keys(PdfDocument document) =>
         Pairs(document).Elements.Where((_, index) => index % 2 == 0).Select(S).ToArray();
+    private static byte[] KeyBytes(PdfItem item)
+    {
+        var value = V(item);
+        var encoding = value is PdfString text ? text.Encoding : ((PdfStringObject)value!).Encoding;
+        return encoding == PdfStringEncoding.Unicode
+            ? [0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(S(item))]
+            : Encoding.Latin1.GetBytes(S(item));
+    }
     private static PdfDictionary At(PdfDocument document, int index) => D(Pairs(document).Elements[2 * index + 1]);
     private static byte[] Payload(PdfDictionary specification, string key = "/F") =>
         D(D(specification.Elements["/EF"]).Elements[key]).Stream!.UnfilteredValue;
@@ -285,6 +293,198 @@ public class PdfMergeAttachmentTests(EngineFixture fx) : IClassFixture<EngineFix
             AssertPayload(At(result, i), "payload");
             Assert.Equal("p.bin", S(At(result, i).Elements["/F"]));
         }
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(11, false)]
+    [InlineData(11, true)]
+    public void Colliding_utf16_attachment_keys_keep_their_encoding_and_payloads(int count, bool raw)
+    {
+        const string name = "\uD55C\uAE00.txt";
+        var inputs = Enumerable.Range(1, count).Select(n => Source(d =>
+        {
+            var key = raw
+                ? new PdfString(Encoding.Latin1.GetString([0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(name)]),
+                    PdfStringEncoding.RawEncoding)
+                : new PdfString(name, PdfStringEncoding.Unicode);
+            Tree(d, key, Specification(d, $"payload {n}").Reference!);
+        })).ToArray();
+        using var result = PdfReader.Open(Merge(inputs), PdfDocumentOpenMode.Import);
+        var expected = Enumerable.Range(1, count).Select(n => (Name: n == 1 ? name : $"{name}-{n}", Number: n))
+            .OrderBy(entry => entry.Name, StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected.Select(entry => entry.Name), Keys(result));
+        for (var i = 0; i < expected.Length; i++)
+        {
+            var bytes = KeyBytes(Pairs(result).Elements[2 * i]);
+            Assert.Equal(0, bytes.Length % 2);
+            Assert.Equal<byte>([0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(expected[i].Name)], bytes);
+            Assert.Equal(expected[i].Name, Encoding.BigEndianUnicode.GetString(bytes.AsSpan(2)));
+            AssertPayload(At(result, i), $"payload {expected[i].Number}");
+        }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    public void Utf16_suffixes_charge_two_bytes_per_character_at_the_string_boundary(int count)
+    {
+        const string name = "\uD55C\uAE00.txt";
+        var inputs = Enumerable.Range(1, count).Select(n => Source(d =>
+            Tree(d, new PdfString(name, PdfStringEncoding.Unicode), Specification(d, $"payload {n}").Reference!))).ToArray();
+        var names = Enumerable.Range(1, count).Select(n => n == 1 ? name : $"{name}-{n}").ToArray();
+        // Each graph costs 33 bytes; keys include a two-byte BOM and two bytes per UTF-16 code unit.
+        var boundary = 33 * count + names.Sum(key => 2 + Encoding.BigEndianUnicode.GetByteCount(key));
+        foreach (var exact in new[] { true, false })
+        {
+            using var result = PdfReader.Open(Merge(inputs, new() { EmbeddedFileStringBytes = boundary - (exact ? 0 : 1) }),
+                PdfDocumentOpenMode.Import);
+            var accepted = Enumerable.Range(1, count - (exact ? 0 : 1))
+                .Select(n => (Name: names[n - 1], Number: n)).OrderBy(entry => entry.Name, StringComparer.Ordinal).ToArray();
+            Assert.Equal(accepted.Select(entry => entry.Name), Keys(result));
+            for (var i = 0; i < accepted.Length; i++)
+                AssertPayload(At(result, i), $"payload {accepted[i].Number}");
+        }
+    }
+
+    [Theory]
+    [InlineData("plain", false)]
+    [InlineData("\u00FE\u00FF\0", false)]
+    [InlineData("\u00FE\u00FF\0a", true)]
+    public void Raw_key_suffixes_use_utf16_only_for_an_even_length_big_endian_bom(string key, bool unicode)
+    {
+        var input = Source(d => Tree(d, new PdfString("a"), Specification(d).Reference!));
+        using var output = new PdfDocument();
+        output.AddPage();
+        var structure = new PdfMergeStructure(output, new());
+        for (var i = 0; i < 2; i++)
+        {
+            using var source = PdfReader.Open(input, PdfDocumentOpenMode.Import);
+            // Set raw bytes after opening so the reader cannot reinterpret the BOM in this fixture.
+            Pairs(source).Elements[0] = new PdfString(key, PdfStringEncoding.RawEncoding);
+            structure.Attachments(source, TestContext.Current.CancellationToken);
+        }
+        structure.Write(TestContext.Current.CancellationToken);
+        var suffix = unicode ? "\0-\02" : "-2";
+        Assert.Equal(Encoding.Latin1.GetBytes(key), KeyBytes(Pairs(output).Elements[0]));
+        Assert.Equal(Encoding.Latin1.GetBytes(key + suffix), KeyBytes(Pairs(output).Elements[2]));
+        AssertPayload(At(output, 0), "payload");
+        AssertPayload(At(output, 1), "payload");
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(11)]
+    public void Attachment_suffix_encoding_leaves_named_destination_bytes_unchanged(int count)
+    {
+        const string name = "\uD55C\uAE00.txt";
+        var input = Source(d =>
+        {
+            Tree(d, new PdfString(name, PdfStringEncoding.Unicode), Specification(d).Reference!);
+            Destinations(d, 0);
+            var destinations = D(D(d.Internals.Catalog.Elements["/Names"]).Elements["/Dests"]);
+            A(destinations.Elements["/Names"]).Elements[0] = new PdfString(name, PdfStringEncoding.Unicode);
+        });
+        using var output = new PdfDocument();
+        var structure = new PdfMergeStructure(output, new());
+        for (var i = 0; i < count; i++)
+        {
+            using var source = PdfReader.Open(input, PdfDocumentOpenMode.Import);
+            var pages = source.Pages.Cast<PdfPage>().ToDictionary(page => page.Reference!.ObjectID, page => output.AddPage(page));
+            structure.Carry(source, pages, TestContext.Current.CancellationToken);
+            structure.Attachments(source, TestContext.Current.CancellationToken);
+        }
+        structure.Write(TestContext.Current.CancellationToken);
+        var names = D(output.Internals.Catalog.Elements["/Names"]);
+        var pairs = A(D(names.Elements["/Dests"]).Elements["/Names"]);
+        var prefix = Encoding.Latin1.GetString([0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(name)]);
+        var expected = Enumerable.Range(1, count).Select(n => n == 1 ? prefix : $"{prefix}-{n}")
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected.Length * 2, pairs.Elements.Count);
+        for (var i = 0; i < expected.Length; i++)
+            Assert.Equal(Encoding.Latin1.GetBytes(expected[i]), KeyBytes(pairs.Elements[2 * i]));
+        Assert.Equal(count, Keys(output).Length);
+    }
+
+    [Theory]
+    [InlineData("/F")]
+    [InlineData("/UF")]
+    [InlineData("/DOS")]
+    [InlineData("/Mac")]
+    [InlineData("/Unix")]
+    [InlineData(null)]
+    public void Embedded_file_entries_require_a_filename_but_not_a_matching_filename_key(string? filenameKey)
+    {
+        var input = Source(d =>
+        {
+            var spec = Specification(d, "unicode stream");
+            var ef = D(spec.Elements["/EF"]);
+            ef.Elements["/UF"] = ef.Elements["/F"];
+            ef.Elements.Remove("/F");
+            spec.Elements.Remove("/F");
+            if (filenameKey is not null)
+                spec.Elements[filenameKey] = new PdfString("name.bin");
+            Tree(d, new PdfString("a"), spec.Reference!, new PdfString("good"), Specification(d, "good").Reference!);
+        });
+        foreach (var rebuild in new[] { false, true })
+        {
+            using var result = PdfReader.Open(rebuild ? Save([new(input, 1), new(input, 0)]) : Merge([input]),
+                PdfDocumentOpenMode.Import);
+            Assert.Equal(filenameKey is null ? ["good"] : new[] { "a", "good" }, Keys(result));
+            if (filenameKey is not null)
+            {
+                var spec = At(result, 0);
+                Assert.Equal("name.bin", S(spec.Elements[filenameKey]));
+                Assert.Equal(SHA256.HashData("unicode stream"u8), SHA256.HashData(Payload(spec, "/UF")));
+                Assert.False(D(spec.Elements["/EF"]).Elements.ContainsKey("/F"));
+            }
+            else
+                Assert.DoesNotContain(result.Internals.GetAllObjects().OfType<PdfDictionary>(),
+                    dictionary => dictionary.Stream is { } stream && stream.UnfilteredValue.AsSpan().SequenceEqual("unicode stream"u8));
+            AssertPayload(At(result, filenameKey is null ? 0 : 1), "good");
+        }
+    }
+
+    [Fact]
+    public void Attachment_identities_distinguish_object_numbers_and_generations()
+    {
+        var comparer = Assert.IsAssignableFrom<IEqualityComparer<(PdfObjectID Id, PdfObject? Direct)>>(
+            typeof(PdfMergeStructure).GetField("AttachmentIdentities", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null));
+        var identity = (new PdfObjectID(7, 0), (PdfObject?)null);
+        Assert.True(comparer.Equals(identity, (new PdfObjectID(7, 0), null)));
+        Assert.False(comparer.Equals(identity, (new PdfObjectID(7, 1), null)));
+        Assert.False(comparer.Equals(identity, (new PdfObjectID(8, 0), null)));
+    }
+
+    [Fact]
+    public void A_retried_shared_key_observes_acceptance_by_another_string_instance()
+    {
+        var first = Source(d => Tree(d, new PdfString("a"), Specification(d, "first").Reference!));
+        var second = Source(d =>
+        {
+            var accepted = Specification(d, "second");
+            var rejected = Specification(d, "rejected");
+            rejected.Elements["/X"] = new PdfString("");
+            var key = new PdfStringObject("a", PdfStringEncoding.RawEncoding);
+            d.Internals.AddObject(key);
+            Tree(d, new PdfString(""), accepted.Reference!, key.Reference!, rejected.Reference!,
+                new PdfString("a"), accepted.Reference!, key.Reference!, accepted.Reference!);
+        });
+        using (var source = PdfReader.Open(second, PdfDocumentOpenMode.Import))
+        {
+            var pairs = Pairs(source);
+            Assert.IsType<PdfStringObject>(V(pairs.Elements[2]));
+            Assert.Same(V(pairs.Elements[2]), V(pairs.Elements[6]));
+            Assert.NotSame(V(pairs.Elements[2]), V(pairs.Elements[4]));
+        }
+        // After 34 + 33 bytes, 37 remain: the 35-byte graph cannot pay for "a-2", but the accepted alias can.
+        using var result = PdfReader.Open(Merge([first, second], new() { EmbeddedFileStringBytes = 104 }),
+            PdfDocumentOpenMode.Import);
+        Assert.Equal(["", "a", "a-2"], Keys(result));
+        AssertPayload(At(result, 0), "second");
+        AssertPayload(At(result, 1), "first");
+        Assert.Same(At(result, 0), At(result, 2));
     }
 
     [Fact]
@@ -1126,7 +1326,14 @@ public class PdfMergeAttachmentTests(EngineFixture fx) : IClassFixture<EngineFix
         }
     }
 
-    internal void CheckLimit(string kind)
+    [Theory]
+    [InlineData("attachment-files")]
+    [InlineData("attachment-objects")]
+    [InlineData("attachment-depth")]
+    [InlineData("attachment-items")]
+    [InlineData("attachment-strings")]
+    [InlineData("attachment-bytes")]
+    public void Each_attachment_limit_cuts_exactly_at_its_value(string kind)
     {
         var input = Source(d => Tree(d, new PdfString("a"), Specification(d, "x").Reference!));
         foreach (var exact in new[] { true, false })
@@ -1382,21 +1589,25 @@ public class PdfMergeAttachmentTests(EngineFixture fx) : IClassFixture<EngineFix
         }
     }
 
-    [Fact]
-    public void A_rejected_long_key_does_not_reserve_the_first_free_suffix_or_the_specification()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_rejected_long_key_does_not_reserve_the_first_free_suffix_or_the_specification(bool unicode)
     {
-        var first = Source(d => Tree(d, new PdfString("a"), Specification(d, "x").Reference!));
+        PdfString Key() => new("a", unicode ? PdfStringEncoding.Unicode : PdfStringEncoding.RawEncoding);
+        var first = Source(d => Tree(d, Key(), Specification(d, "x").Reference!));
         var second = Source(d =>
         {
             var large = Specification(d, "x");
             large.Elements["/X"] = new PdfString("");
-            Tree(d, new PdfString("a"), large.Reference!, new PdfString("a"), Specification(d, "y").Reference!);
+            Tree(d, Key(), large.Reference!, Key(), Specification(d, "y").Reference!);
         });
         var items = 0;
         var costs = 0;
         var limits = new PdfMergeStructure.Limits
         {
-            EmbeddedFileStringBytes = 70,
+            // Raw: 34 + 36. UTF-16: 37 + 41. The 35-byte graph fits with the raw key, but not its suffix.
+            EmbeddedFileStringBytes = unicode ? 78 : 70,
             BeforeEmbeddedFileItem = () => items++,
             BeforeEmbeddedFileCostItem = () => costs++,
         };
@@ -1920,7 +2131,21 @@ public class PdfMergeAttachmentTests(EngineFixture fx) : IClassFixture<EngineFix
             error.Message);
     }
 
-    internal void CheckStress(string kind)
+    [Theory]
+    [InlineData("attachment-shared-kids")]
+    [InlineData("attachment-shared-names")]
+    [InlineData("attachment-cycle")]
+    [InlineData("attachment-wide-kids")]
+    [InlineData("attachment-collisions")]
+    [InlineData("attachment-suffix-rejections")]
+    [InlineData("attachment-suffix-progress")]
+    [InlineData("attachment-long-key-rejections")]
+    [InlineData("attachment-overlap-retries")]
+    [InlineData("attachment-shared-filter")]
+    [InlineData("attachment-shared-rf")]
+    [InlineData("attachment-aliases")]
+    [InlineData("attachment-rejected-aliases")]
+    public void Attachment_structure_beyond_the_limits_is_cut_in_bounded_time_and_memory(string kind)
     {
         var limits = new PdfMergeStructure.Limits();
         string[] inputs;

@@ -76,7 +76,6 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
     private sealed class AttachmentSuffix
     {
         public long Next { get; set; } = 2;
-        public HashSet<AttachmentSource> Sources { get; } = new(ReferenceEqualityComparer.Instance);
     }
 
     private sealed class AttachmentKey(int length)
@@ -85,20 +84,15 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
         public string? Bytes { get; set; }
         public AttachmentSuffix? Suffix { get; set; }
         public bool Accepted { get; set; }
+        public int KeyCount { get; set; } = -1;
     }
 
     // PdfObjectID has no typed equality; compare its fields without boxing on every cache hit.
-    private sealed class AttachmentIdentityComparer : IEqualityComparer<(PdfObjectID Id, PdfObject? Direct)>
-    {
-        public bool Equals((PdfObjectID Id, PdfObject? Direct) x, (PdfObjectID Id, PdfObject? Direct) y) =>
+    private static readonly IEqualityComparer<(PdfObjectID Id, PdfObject? Direct)> AttachmentIdentities =
+        EqualityComparer<(PdfObjectID Id, PdfObject? Direct)>.Create((x, y) =>
             x.Id.ObjectNumber == y.Id.ObjectNumber && x.Id.GenerationNumber == y.Id.GenerationNumber &&
-            ReferenceEquals(x.Direct, y.Direct);
-
-        public int GetHashCode((PdfObjectID Id, PdfObject? Direct) value) =>
-            HashCode.Combine(value.Id.GetHashCode(), value.Direct is null ? 0 : RuntimeHelpers.GetHashCode(value.Direct));
-    }
-
-    private static readonly AttachmentIdentityComparer AttachmentIdentities = new();
+            ReferenceEquals(x.Direct, y.Direct), value =>
+            HashCode.Combine(value.Id.GetHashCode(), value.Direct is null ? 0 : RuntimeHelpers.GetHashCode(value.Direct)));
 
     private sealed class AttachmentSource
     {
@@ -261,11 +255,14 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
                 if (key.Length > remaining)
                     continue;
                 key.Bytes ??= Bytes(Text(keyItem)!);
-                if (key.Suffix is { } known ? known.Sources.Contains(state) : state.Keys.Contains(key.Bytes))
+                // Accepted keys only grow; avoid hashing a repeatedly rejected long key until that set changes.
+                if (key.KeyCount != state.Keys.Count)
                 {
-                    key.Accepted = true;
-                    continue;
+                    key.Accepted = state.Keys.Contains(key.Bytes);
+                    key.KeyCount = state.Keys.Count;
                 }
+                if (key.Accepted)
+                    continue;
                 var renamed = key.Bytes;
                 if (key.Suffix is null && _attachments.ContainsKey(renamed))
                 {
@@ -275,6 +272,7 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
                 }
                 if (key.Suffix is { } progress)
                 {
+                    var width = key.Bytes.Length % 2 == 0 && key.Bytes.StartsWith("\xfe\xff", StringComparison.Ordinal) ? 2 : 1;
                     while (true)
                     {
                         limits.BeforeEmbeddedFileItem?.Invoke();
@@ -282,12 +280,14 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
                         var digits = 1;
                         for (var n = progress.Next; n >= 10; n /= 10)
                             digits++;
-                        if (1L + digits > remaining - key.Length)
+                        if (width * (1L + digits) > remaining - key.Length)
                         {
                             renamed = null;
                             break;
                         }
-                        renamed = key.Bytes + "-" + progress.Next.ToString(CultureInfo.InvariantCulture);
+                        var suffix = "-" + progress.Next.ToString(CultureInfo.InvariantCulture);
+                        renamed = key.Bytes + (width == 2
+                            ? Encoding.Latin1.GetString(Encoding.BigEndianUnicode.GetBytes(suffix)) : suffix);
                         if (!_attachments.ContainsKey(renamed))
                             break;
                         progress.Next++;
@@ -300,10 +300,7 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
                 state.Keys.Add(key.Bytes);
                 key.Accepted = true;
                 if (key.Suffix is not null)
-                {
                     key.Suffix.Next++;
-                    key.Suffix.Sources.Add(state);
-                }
                 _attachmentObjects += cost.Objects;
                 _attachmentStrings += cost.StringBytes + renamed.Length;
                 _attachmentBytes += cost.Bytes;
@@ -409,12 +406,14 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
         if (rfItem is not null and not PdfDictionary || ciItem is not null and not PdfDictionary)
             return null;
         var found = false;
+        var filename = false;
         foreach (var key in EmbeddedFileKeys)
         {
+            filename |= Text(AttachmentItem(specification, key, ct)) is not null;
             var embedded = Present(AttachmentItem(ef, key, ct));
             if (embedded is not null)
             {
-                if (Text(AttachmentItem(specification, key, ct)) is null || embedded is not PdfDictionary stream ||
+                if (embedded is not PdfDictionary stream ||
                     !CheckAttachmentStream(stream, state, ct, true))
                     return null;
                 found = true;
@@ -423,7 +422,7 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
                 (embedded is null || related is not PdfArray array || !CheckRelatedFiles(array, state, ct)))
                 return null;
         }
-        if (!found || _attachmentsStopped)
+        if (!found || !filename || _attachmentsStopped)
             return null;
         var nodes = new Dictionary<(PdfObjectID Id, PdfObject? Direct), AttachmentNode>(AttachmentIdentities);
         var stack = new Stack<AttachmentFrame>();
