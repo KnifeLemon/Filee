@@ -684,6 +684,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   subtitles and vCards that declare EUC-KR were read with only the 2,350 common Hangul syllables, so rarer ones such
   as "똠" or "뷁" came out as junk. They are read as CP949 now, the way browsers read them.
 
+- **Korean mail labelled EUC-KR keeps every syllable** (by @RionHwang0, #2112). E-mails marked EUC-KR or
+  ks_c_5601-1987, as Korean Outlook sends them, lost the rarer Hangul syllables in the body, the subject, the senders
+  and attachment names. They are read as CP949 now, and attached mails saved to a ZIP keep their own labels.
+
 - **Tables inside text boxes kept in TXT and Markdown** (by @RionHwang0, #2113). Translated documents saved as TXT or
   Markdown, and e-books to TXT or Markdown, dropped a table inside a text box. Its text now follows the box's
   paragraphs, on one line.

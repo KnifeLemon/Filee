@@ -27,6 +27,9 @@ internal static class DeclaredEncoding
     public static Encoding Get(string label)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        return Korean.Contains(label.Trim()) ? Encoding.GetEncoding(949) : Encoding.GetEncoding(label);
+        return IsKorean(label) ? Encoding.GetEncoding(949) : Encoding.GetEncoding(label);
     }
+
+    /// <summary>True when <paramref name="label"/> is one of the EUC-KR names <see cref="Get"/> reads as CP949.</summary>
+    public static bool IsKorean(string? label) => label is not null && Korean.Contains(label.Trim());
 }
