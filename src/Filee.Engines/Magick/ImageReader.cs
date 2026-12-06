@@ -116,7 +116,7 @@ internal static class ImageReader
         {
             foreach (var image in images.Where(i => i.ClassType == ClassType.Pseudo && i.HasAlpha))
             {
-                var rgba = image.GetPixels().ToByteArray(PixelMapping.RGBA)!;
+                var rgba = PixelBytes.Read(image, PixelMapping.RGBA)!;
                 image.ClassType = ClassType.Direct;
                 image.ImportPixels(rgba, new PixelImportSettings(image.Width, image.Height, StorageType.Char, PixelMapping.RGBA));
             }

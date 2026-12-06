@@ -462,6 +462,39 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Table_caption_reaches_text_and_markdown_from_html_and_epub()
+    {
+        var html = Path.Combine(fx.NewFolder(), "표.html");
+        await File.WriteAllTextAsync(html, """
+            <!DOCTYPE html><html><head><meta charset="utf-8"><title>표</title></head><body>
+            <p>앞 문단</p>
+            <table><caption>표 1. 지역별 매출 (단위: 억 원)</caption>
+            <tr><th>지역</th><th>매출</th></tr><tr><td>서울</td><td>100</td></tr></table>
+            <p>뒤 문단</p>
+            </body></html>
+            """, TestContext.Current.CancellationToken);
+        var epub = await ConvertAsync(html, "epub");
+
+        foreach (var (source, target) in new[] { (html, "txt"), (epub, "txt"), (epub, "md") })
+        {
+            var text = await File.ReadAllTextAsync(await ConvertAsync(source, target), TestContext.Current.CancellationToken);
+
+            // The caption comes before its table, as in the HTML and EPUB output, and the paragraphs around stay in order.
+            var caption = text.IndexOf("표 1. 지역별 매출 (단위: 억 원)", StringComparison.Ordinal);
+            Assert.True(caption > text.IndexOf("앞 문단", StringComparison.Ordinal), $"{Path.GetExtension(source)} → {target}:\n{text}");
+            Assert.True(caption < text.IndexOf("서울", StringComparison.Ordinal), $"{Path.GetExtension(source)} → {target}:\n{text}");
+            Assert.True(text.IndexOf("서울", StringComparison.Ordinal) < text.IndexOf("뒤 문단", StringComparison.Ordinal), text);
+        }
+    }
+
+    private async Task<string> ConvertAsync(string input, string target)
+    {
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = target });
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        return job.Outputs.Single();
+    }
+
+    [Fact]
     public async Task Html_becomes_hwpx_and_pdf_with_built_in_engines()
     {
         var dir = fx.NewFolder();
@@ -492,5 +525,38 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var pages = RenderWithRhwp(fx, hwpx, "hwpx-from-html");
         if (pages is not null)
             Assert.Equal(2, pages);
+    }
+
+    [Fact]
+    public async Task Nested_table_text_reaches_text_and_markdown_from_html_and_epub()
+    {
+        var html = Path.Combine(fx.NewFolder(), "일정.html");
+        await File.WriteAllTextAsync(html, """
+            <!DOCTYPE html><html><head><meta charset="utf-8"><title>일정</title></head><body>
+            <table>
+            <tr><th>구분</th><th>내용</th></tr>
+            <tr><td>일정</td><td>개요
+              <table><tr><td>1일차</td><td>개막식</td></tr><tr><td>2일차</td><td>현장 견학</td></tr></table>
+            </td></tr>
+            </table>
+            </body></html>
+            """, TestContext.Current.CancellationToken);
+        async Task<string> Convert(string input, string target)
+        {
+            var job = await fx.ConvertAsync([input], new Preset { TargetFormat = target });
+            Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+            return job.Outputs.Single();
+        }
+        var epub = await Convert(html, "epub");
+
+        foreach (var (source, target) in new[] { (html, "txt"), (epub, "txt"), (epub, "md") })
+        {
+            var text = await File.ReadAllTextAsync(await Convert(source, target), TestContext.Current.CancellationToken);
+
+            // The nested table stays in its outer cell, on that cell's line: cells by a space, rows by " / ".
+            var row = text.Split('\n').Single(line => line.Contains("개요", StringComparison.Ordinal));
+            Assert.Contains("일정", row, StringComparison.Ordinal);
+            Assert.Contains("개요 1일차 개막식 / 2일차 현장 견학", row, StringComparison.Ordinal);
+        }
     }
 }
