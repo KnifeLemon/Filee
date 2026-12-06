@@ -12,7 +12,7 @@ internal sealed record PstLimits
 {
     public static PstLimits Default { get; } = new();
 
-    public long MaxFileSizeBytes { get; init; } = 2L * 1024 * 1024 * 1024;
+    public long MaxFileSizeBytes { get; init; } = 50L * 1024 * 1024 * 1024;
     public int MaxBTreeDepth { get; init; } = 16;
     public int MaxBTreePages { get; init; } = 200_000;
     public int MaxNodes { get; init; } = 200_000;
@@ -21,6 +21,8 @@ internal sealed record PstLimits
     public int MaxSubnodesPerNode { get; init; } = 10_000;
     public int MaxDataTreeDepth { get; init; } = 8;
     public int MaxDataTreeBytes { get; init; } = 64 * 1024 * 1024;
+    public long MaxMessageReadBytes { get; init; } = 256L * 1024 * 1024;
+    public long MaxFileReadBytes { get; init; } = 4L * 1024 * 1024 * 1024;
     public int MaxBthDepth { get; init; } = 16;
     public int MaxBthEntries { get; init; } = 100_000;
     public int MaxTableRows { get; init; } = 100_000;
@@ -28,8 +30,35 @@ internal sealed record PstLimits
     public int MaxFolders { get; init; } = 10_000;
     public int MaxMessages { get; init; } = 50_000;
     public int MaxAttachmentsPerMessage { get; init; } = 256;
+    public int MaxEmbeddedMessagesPerMessage { get; init; } = 256;
     public int MaxEmbeddedMessageDepth { get; init; } = 4;
     public long MaxTotalOutputBytes { get; init; } = 2L * 1024 * 1024 * 1024;
+}
+
+/// <summary>Tracks cumulative bytes read against a hard cap, refusing before allocating past the limit.</summary>
+internal sealed class PstReadBudget(long maxBytes, string label)
+{
+    private long _used;
+
+    public long Used => _used;
+
+    public void Charge(long bytes)
+    {
+        if (bytes <= 0)
+            return;
+        if (_used > maxBytes - bytes)
+            throw new ConversionRefusedException("error.document_too_large", $"{label} > {FormatBytes(maxBytes)}");
+        _used += bytes;
+    }
+
+    public void EnsureCanAccept(long bytes)
+    {
+        if (bytes > 0 && _used > maxBytes - bytes)
+            throw new ConversionRefusedException("error.document_too_large", $"{label} > {FormatBytes(maxBytes)}");
+    }
+
+    internal static string FormatBytes(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / (1024 * 1024)} MB" : $"{bytes} B";
 }
 
 internal readonly record struct PstNodeEntry(uint Nid, ulong BidData, ulong BidSub, uint NidParent);
@@ -55,10 +84,12 @@ internal sealed class PstNdb : IDisposable
     private readonly long _fileLength;
     private readonly Dictionary<uint, PstNodeEntry> _nodes = [];
     private readonly Dictionary<ulong, PstBlockEntry> _blocks = [];
+    private readonly PstReadBudget _fileReadBudget;
 
     public bool IsUnicode { get; }
     public byte CryptMethod { get; }
     public PstLimits Limits { get; }
+    public long FileReadBytes => _fileReadBudget.Used;
 
     /// <summary>Maximum payload bytes in a single NDB block (8192 minus the block trailer), used by multi-block TCs.</summary>
     public int MaxBlockPayloadBytes => IsUnicode ? 8176 : 8180;
@@ -71,6 +102,7 @@ internal sealed class PstNdb : IDisposable
         IsUnicode = isUnicode;
         CryptMethod = cryptMethod;
         Limits = limits;
+        _fileReadBudget = new PstReadBudget(limits.MaxFileReadBytes, "read");
     }
 
     public static PstNdb Open(string path, PstLimits? limits = null, CancellationToken cancellationToken = default)
@@ -295,8 +327,22 @@ internal sealed class PstNdb : IDisposable
         }
     }
 
+    internal void ChargeReadBytes(long bytes, PstReadBudget? messageBudget)
+    {
+        messageBudget?.EnsureCanAccept(bytes);
+        _fileReadBudget.EnsureCanAccept(bytes);
+        messageBudget?.Charge(bytes);
+        _fileReadBudget.Charge(bytes);
+    }
+
+    private void EnsureCanReadBytes(long bytes, PstReadBudget? messageBudget)
+    {
+        messageBudget?.EnsureCanAccept(bytes);
+        _fileReadBudget.EnsureCanAccept(bytes);
+    }
+
     /// <summary>Reads a single block (decoded if external, raw if internal).</summary>
-    private byte[] ReadRawBlock(ulong bid)
+    private byte[] ReadRawBlock(ulong bid, PstReadBudget? messageBudget)
     {
         var key = bid & ~1UL;
         if (!_blocks.TryGetValue(key, out var entry))
@@ -305,6 +351,8 @@ internal sealed class PstNdb : IDisposable
             throw new ConversionRefusedException("error.pst_invalid", $"block size {entry.Size}");
         if (entry.Offset > (ulong)_fileLength || (ulong)_fileLength - entry.Offset < entry.Size)
             throw new ConversionRefusedException("error.pst_invalid", "truncated block");
+
+        ChargeReadBytes(entry.Size, messageBudget);
 
         var buffer = new byte[entry.Size];
         if (entry.Size > 0)
@@ -318,7 +366,7 @@ internal sealed class PstNdb : IDisposable
     }
 
     /// <summary>Reads all leaf data blocks of a data block or XBLOCK/XXBLOCK tree, preserving block boundaries.</summary>
-    public List<byte[]> ReadDataBlocks(ulong bidData, CancellationToken cancellationToken)
+    public List<byte[]> ReadDataBlocks(ulong bidData, CancellationToken cancellationToken, PstReadBudget? messageBudget = null)
     {
         if (bidData == 0)
             return [];
@@ -326,14 +374,14 @@ internal sealed class PstNdb : IDisposable
         var blocks = new List<byte[]>();
         var visited = new HashSet<ulong>();
         long totalBytes = 0;
-        CollectDataBlocks(bidData, depth: 0, parentLevel: int.MaxValue, visited, blocks, ref totalBytes, cancellationToken);
+        CollectDataBlocks(bidData, depth: 0, parentLevel: int.MaxValue, visited, blocks, ref totalBytes, messageBudget, cancellationToken);
         return blocks;
     }
 
     /// <summary>Reads and concatenates all leaf data bytes of a data block or XBLOCK/XXBLOCK tree.</summary>
-    public byte[] ReadDataBytes(ulong bidData, CancellationToken cancellationToken)
+    public byte[] ReadDataBytes(ulong bidData, CancellationToken cancellationToken, PstReadBudget? messageBudget = null)
     {
-        var blocks = ReadDataBlocks(bidData, cancellationToken);
+        var blocks = ReadDataBlocks(bidData, cancellationToken, messageBudget);
         if (blocks.Count == 0)
             return [];
         if (blocks.Count == 1)
@@ -360,6 +408,7 @@ internal sealed class PstNdb : IDisposable
         HashSet<ulong> visited,
         List<byte[]> blocks,
         ref long totalBytes,
+        PstReadBudget? messageBudget,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -371,7 +420,7 @@ internal sealed class PstNdb : IDisposable
         if (!visited.Add(key))
             throw new ConversionRefusedException("error.pst_invalid", "data block cycle");
 
-        var raw = ReadRawBlock(key);
+        var raw = ReadRawBlock(key, messageBudget);
         if ((key & 0x02) == 0)
         {
             totalBytes += raw.Length;
@@ -393,6 +442,7 @@ internal sealed class PstNdb : IDisposable
         var declaredTotal = BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(4));
         if (declaredTotal > Limits.MaxDataTreeBytes)
             throw new ConversionRefusedException("error.document_too_large", $"data > {Limits.MaxDataTreeBytes / (1024 * 1024)} MB");
+        EnsureCanReadBytes(declaredTotal, messageBudget);
 
         var bidSize = IsUnicode ? 8 : 4;
         if (8 + cEnt * bidSize > raw.Length)
@@ -406,19 +456,19 @@ internal sealed class PstNdb : IDisposable
                 : BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(pos));
             if (childBid == 0)
                 continue;
-            CollectDataBlocks(childBid, depth + 1, cLevel, visited, blocks, ref totalBytes, cancellationToken);
+            CollectDataBlocks(childBid, depth + 1, cLevel, visited, blocks, ref totalBytes, messageBudget, cancellationToken);
         }
     }
 
     /// <summary>Reads the SLBLOCK/SIBLOCK subnode tree rooted at <paramref name="bidSub"/>.</summary>
-    public Dictionary<uint, PstSubnodeEntry> ReadSubnodes(ulong bidSub, CancellationToken cancellationToken)
+    public Dictionary<uint, PstSubnodeEntry> ReadSubnodes(ulong bidSub, CancellationToken cancellationToken, PstReadBudget? messageBudget = null)
     {
         var result = new Dictionary<uint, PstSubnodeEntry>();
         if (bidSub == 0)
             return result;
 
         var visited = new HashSet<ulong>();
-        CollectSubnodes(bidSub, depth: 0, parentLevel: int.MaxValue, visited, result, cancellationToken);
+        CollectSubnodes(bidSub, depth: 0, parentLevel: int.MaxValue, visited, result, messageBudget, cancellationToken);
         return result;
     }
 
@@ -428,6 +478,7 @@ internal sealed class PstNdb : IDisposable
         int parentLevel,
         HashSet<ulong> visited,
         Dictionary<uint, PstSubnodeEntry> result,
+        PstReadBudget? messageBudget,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -441,7 +492,7 @@ internal sealed class PstNdb : IDisposable
         if (!visited.Add(key))
             throw new ConversionRefusedException("error.pst_invalid", "subnode cycle");
 
-        var raw = ReadRawBlock(key);
+        var raw = ReadRawBlock(key, messageBudget);
         var headerSize = IsUnicode ? 8 : 4;
         if (raw.Length < headerSize || raw[0] != BlockTypeSubnodeTree)
             throw new ConversionRefusedException("error.pst_invalid", "subnode header");
@@ -495,7 +546,7 @@ internal sealed class PstNdb : IDisposable
                     : BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(pos + 4));
                 if (childBid == 0)
                     continue;
-                CollectSubnodes(childBid, depth + 1, cLevel, visited, result, cancellationToken);
+                CollectSubnodes(childBid, depth + 1, cLevel, visited, result, messageBudget, cancellationToken);
             }
         }
     }

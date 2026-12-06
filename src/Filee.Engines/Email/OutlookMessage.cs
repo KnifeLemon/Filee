@@ -20,7 +20,13 @@ internal readonly record struct OutlookAddress(string? DisplayName, string? Emai
 
 internal readonly record struct OutlookRecipient(string? DisplayName, string? Email, OutlookRecipientKind Kind);
 
-internal sealed record OutlookAttachment(string? FileName, byte[] Data, string? MimeType, string? ContentId);
+internal abstract record OutlookAttachmentItem;
+
+internal sealed record OutlookFileAttachment(string? FileName, byte[] Data, string? MimeType, string? ContentId)
+    : OutlookAttachmentItem;
+
+internal sealed record OutlookMessageAttachment(OutlookMail Message)
+    : OutlookAttachmentItem;
 
 /// <summary>Format-neutral MAPI mail item shared by the MSG and PST readers before building a MIME message.</summary>
 internal sealed class OutlookMail
@@ -35,8 +41,7 @@ internal sealed class OutlookMail
     public List<OutlookAddress> ReplyTo { get; } = [];
     public string? BodyText { get; init; }
     public string? BodyHtml { get; init; }
-    public List<OutlookAttachment> Attachments { get; } = [];
-    public List<OutlookMail> AttachedMessages { get; } = [];
+    public List<OutlookAttachmentItem> Attachments { get; } = [];
 }
 
 internal static class OutlookMessage
@@ -99,31 +104,39 @@ internal static class OutlookMessage
             TextBody = string.IsNullOrEmpty(mail.BodyText) ? null : mail.BodyText,
             HtmlBody = string.IsNullOrEmpty(mail.BodyHtml) ? null : mail.BodyHtml,
         };
-        foreach (var attachment in mail.Attachments)
+        foreach (var item in mail.Attachments)
         {
-            var name = string.IsNullOrWhiteSpace(attachment.FileName) ? "attachment" : attachment.FileName;
-            var type = ContentType.TryParse(attachment.MimeType ?? "", out var parsed) ? parsed : ContentType.Parse(MimeTypes.GetMimeType(name));
-            // A picture the HTML body shows ("cid:") goes with the body, not into the attachments.
-            if (attachment.ContentId is { Length: > 0 } contentId
-                && body.HtmlBody?.Contains("cid:" + contentId.Trim('<', '>'), StringComparison.OrdinalIgnoreCase) == true)
+            switch (item)
             {
-                var resource = body.LinkedResources.Add(name, attachment.Data, type);
-                resource.ContentId = contentId.Trim('<', '>');
+                case OutlookFileAttachment attachment:
+                    {
+                        var name = string.IsNullOrWhiteSpace(attachment.FileName) ? "attachment" : attachment.FileName;
+                        var type = ContentType.TryParse(attachment.MimeType ?? "", out var parsed) ? parsed : ContentType.Parse(MimeTypes.GetMimeType(name));
+                        // A picture the HTML body shows ("cid:") goes with the body, not into the attachments.
+                        if (attachment.ContentId is { Length: > 0 } contentId
+                            && body.HtmlBody?.Contains("cid:" + contentId.Trim('<', '>'), StringComparison.OrdinalIgnoreCase) == true)
+                        {
+                            var resource = body.LinkedResources.Add(name, attachment.Data, type);
+                            resource.ContentId = contentId.Trim('<', '>');
+                        }
+                        else
+                        {
+                            body.Attachments.Add(name, attachment.Data, type);
+                        }
+                        break;
+                    }
+                case OutlookMessageAttachment { Message: var attached }:
+                    {
+                        var inner = ToMime(attached);
+                        var fileName = string.IsNullOrWhiteSpace(inner.Subject) ? "message" : inner.Subject;
+                        body.Attachments.Add(new MessagePart
+                        {
+                            Message = inner,
+                            ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = fileName },
+                        });
+                        break;
+                    }
             }
-            else
-            {
-                body.Attachments.Add(name, attachment.Data, type);
-            }
-        }
-        foreach (var attached in mail.AttachedMessages)
-        {
-            var inner = ToMime(attached);
-            var fileName = string.IsNullOrWhiteSpace(inner.Subject) ? "message" : inner.Subject;
-            body.Attachments.Add(new MessagePart
-            {
-                Message = inner,
-                ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = fileName },
-            });
         }
         mime.Body = body.ToMessageBody();
         return mime;
@@ -155,10 +168,10 @@ internal static class OutlookMessage
             switch (item)
             {
                 case Storage.Attachment { IsExternalReference: false, Data: { Length: >= 0 } data } attachment:
-                    mail.Attachments.Add(new OutlookAttachment(attachment.FileName, data, attachment.MimeType, attachment.ContentId));
+                    mail.Attachments.Add(new OutlookFileAttachment(attachment.FileName, data, attachment.MimeType, attachment.ContentId));
                     break;
                 case Storage.Message attached:
-                    mail.AttachedMessages.Add(FromMsg(attached));
+                    mail.Attachments.Add(new OutlookMessageAttachment(FromMsg(attached)));
                     break;
             }
         }

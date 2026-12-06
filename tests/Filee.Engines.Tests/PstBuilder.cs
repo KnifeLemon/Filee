@@ -11,6 +11,8 @@ namespace Filee.Engines.Tests;
 
 internal sealed class PstBuilder
 {
+    static PstBuilder() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
     private const uint NidMessageStore = 0x0021;
     private const uint NidRootFolder = 0x0122;
     private const uint NidAttachmentTable = 0x0671;
@@ -21,6 +23,7 @@ internal sealed class PstBuilder
     public ushort ClientMagic { get; init; } = 0x4D53; // "SM" (PST); 0x4F53 ("SO") for OST
     public ushort? VersionOverride { get; init; }
     public int PasswordHash { get; init; }
+    public int? StoreCodePage { get; init; }
     public bool UseIpmSubTree { get; init; } = true;
     public List<FolderSpec> Folders { get; } = [];
 
@@ -29,7 +32,19 @@ internal sealed class PstBuilder
         public string Name { get; } = name;
         public List<FolderSpec> Subfolders { get; } = [];
         public List<MessageSpec> Messages { get; } = [];
+
+        /// <summary>
+        /// Adds an extra non-inline column to this folder's contents table where every row points to a single shared
+        /// subnode built by aliasing <c>LeafBlock</c> <c>RepeatBlocks</c> times in an XBLOCK.
+        /// </summary>
+        public (ushort PropId, ushort PropType, byte[] LeafBlock, int RepeatBlocks)? SharedContentsSubnode { get; set; }
     }
+
+    public abstract record AttachmentSpec;
+
+    public sealed record FileAttachmentSpec(string FileName, byte[] Data, string MimeType, string? ContentId = null) : AttachmentSpec;
+
+    public sealed record EmbeddedMessageSpec(MessageSpec Message, int DuplicateRowCount = 1) : AttachmentSpec;
 
     public sealed class MessageSpec
     {
@@ -41,8 +56,19 @@ internal sealed class PstBuilder
         public string? TransportHeaders { get; init; }
         public string? BodyText { get; init; }
         public string? BodyHtml { get; init; }
+        public int? CodePage { get; init; }
         public List<(string Name, string Email, int Type)> Recipients { get; } = [];
         public List<(string FileName, byte[] Data, string MimeType, string? ContentId)> Attachments { get; } = [];
+        public List<AttachmentSpec> OrderedAttachments { get; } = [];
+
+        /// <summary>Creates <c>Count</c> distinct file attachment nodes all pointing to the same aliased data tree.</summary>
+        public (byte[] LeafBlock, int RepeatBlocks, int Count)? SharedBinaryAttachments { get; set; }
+
+        /// <summary>Creates <c>Count</c> distinct embedded-message attachment nodes all pointing to the same encoded message.</summary>
+        public (MessageSpec Target, int Count)? SharedEmbeddedAttachments { get; set; }
+
+        /// <summary>Adds an embedded-message attachment whose (BidData, BidSub) points back to this message itself.</summary>
+        public bool EmbedSelfCycle { get; set; }
     }
 
     public sealed record BuiltPst(byte[] Bytes, int NbtRootOffset, int BbtRootOffset);
@@ -114,6 +140,8 @@ internal sealed class PstBuilder
             (0x3001, StrType(), EncodeString("Personal Folders")),
             (0x67FF, MapiType.Int32, Int32Bytes(PasswordHash)),
         };
+        if (StoreCodePage is { } storeCp)
+            storeProps.Add((0x3FDE, MapiType.Int32, Int32Bytes(storeCp)));
         if (UseIpmSubTree)
         {
             var entryId = new byte[24];
@@ -165,7 +193,7 @@ internal sealed class PstBuilder
             messageNids.Add(msgNid);
         }
 
-        WriteFolderNode(writer, nid, parentNid, folder.Name, childFolderNids, messageNids);
+        WriteFolderNode(writer, nid, parentNid, folder.Name, childFolderNids, messageNids, folder.SharedContentsSubnode);
         return nid;
     }
 
@@ -175,7 +203,8 @@ internal sealed class PstBuilder
         uint parentNid,
         string displayName,
         List<uint> childFolderNids,
-        List<uint> messageNids)
+        List<uint> messageNids,
+        (ushort PropId, ushort PropType, byte[] LeafBlock, int RepeatBlocks)? sharedContentsSubnode = null)
     {
         var pc = writer.WritePropertyContext(
             [(0x3001, StrType(), EncodeString(displayName))],
@@ -190,12 +219,38 @@ internal sealed class PstBuilder
 
         // Contents table: (nid & ~0x1F) | 0x0E
         var contNid = (folderNid & ~0x1Fu) | 0x0Eu;
-        var contRows = messageNids.Select(id => (id, new List<(ushort, ushort, byte[])> { (0x67F2, MapiType.Int32, UInt32Bytes(id)) })).ToList();
-        var contTc = writer.WriteTableContext([(0x67F2, MapiType.Int32)], contRows);
-        writer.AddNode(contNid, contTc.BidData, contTc.BidSub, folderNid);
+        if (sharedContentsSubnode is { } shared)
+        {
+            const uint SharedSubNid = (0x10020u << 5) | 0x01u;
+            var sharedBid = writer.WriteAliasedDataTree(shared.LeafBlock, shared.RepeatBlocks);
+            var contCols = new List<(ushort, ushort)>
+            {
+                (0x67F2, MapiType.Int32),
+                (shared.PropId, shared.PropType),
+            };
+            var contRows = messageNids.Select(id => (id, new List<(ushort, ushort, byte[])> { (0x67F2, MapiType.Int32, UInt32Bytes(id)) })).ToList();
+            var contTc = writer.WriteTableContext(
+                contCols,
+                contRows,
+                sharedHnidColumns: [(shared.PropId, SharedSubNid)],
+                extraSubnodes: [new PstSubnodeEntry(SharedSubNid, sharedBid, 0)]);
+            writer.AddNode(contNid, contTc.BidData, contTc.BidSub, folderNid);
+        }
+        else
+        {
+            var contRows = messageNids.Select(id => (id, new List<(ushort, ushort, byte[])> { (0x67F2, MapiType.Int32, UInt32Bytes(id)) })).ToList();
+            var contTc = writer.WriteTableContext([(0x67F2, MapiType.Int32)], contRows);
+            writer.AddNode(contNid, contTc.BidData, contTc.BidSub, folderNid);
+        }
     }
 
     private void WriteMessageNode(Writer writer, uint messageNid, uint folderNid, MessageSpec msg)
+    {
+        var (bidData, bidSub) = WriteMessagePayload(writer, msg);
+        writer.AddNode(messageNid, bidData, bidSub, folderNid);
+    }
+
+    private (ulong BidData, ulong BidSub) WriteMessagePayload(Writer writer, MessageSpec msg)
     {
         var subnodes = new List<PstSubnodeEntry>();
         var props = new List<(ushort Id, ushort Type, byte[] Data)>
@@ -206,7 +261,7 @@ internal sealed class PstBuilder
             (0x0C1F, StrType(), EncodeString(msg.SenderEmail)),
             (0x5D01, StrType(), EncodeString(msg.SenderEmail)),
             (0x0039, MapiType.Time, Int64Bytes(msg.SentUtc.ToFileTimeUtc())),
-            (0x3FDE, MapiType.Int32, Int32Bytes(65001)),
+            (0x3FDE, MapiType.Int32, Int32Bytes(msg.CodePage ?? StoreCodePage ?? 65001)),
         };
 
         if (msg.MessageId is not null)
@@ -241,39 +296,124 @@ internal sealed class PstBuilder
             subnodes.Add(new PstSubnodeEntry(NidRecipientTable, recipTc.BidData, recipTc.BidSub));
         }
 
-        if (msg.Attachments.Count > 0)
+        var attRows = new List<(uint RowId, List<(ushort Id, ushort Type, byte[] Data)>)>();
+        uint nextAttIndex = 0x800;
+        uint nextAttRowId = 1;
+
+        void AddFileAttachment(string fileName, byte[] data, string mimeType, string? contentId)
         {
-            var attRows = new List<(uint RowId, List<(ushort Id, ushort Type, byte[] Data)>)>();
-            for (var i = 0; i < msg.Attachments.Count; i++)
+            var attNid = (nextAttIndex++ << 5) | 0x05u; // NID_TYPE_ATTACHMENT
+            var attProps = new List<(ushort Id, ushort Type, byte[] Data)>
             {
-                var (fileName, data, mimeType, contentId) = msg.Attachments[i];
-                var attNid = ((uint)(0x800 + i) << 5) | 0x05u; // NID_TYPE_ATTACHMENT
+                (0x3705, MapiType.Int32, Int32Bytes(1)), // ATTACH_BY_VALUE
+                (0x3701, MapiType.Binary, data),
+                (0x3707, StrType(), EncodeString(fileName)),
+                (0x370E, StrType(), EncodeString(mimeType)),
+            };
+            if (contentId is not null)
+                attProps.Add((0x3712, StrType(), EncodeString(contentId)));
+
+            var attPc = writer.WritePropertyContext(attProps, subnodes: null);
+            subnodes.Add(new PstSubnodeEntry(attNid, attPc.BidData, attPc.BidSub));
+            attRows.Add((nextAttRowId++, [(0x67F2, MapiType.Int32, UInt32Bytes(attNid))]));
+        }
+
+        void AddEmbeddedAttachment(ulong embeddedBidData, ulong embeddedBidSub, int duplicateRowCount)
+        {
+            var attNid = (nextAttIndex++ << 5) | 0x05u;
+            const uint EmbeddedSubNid = (0x900u << 5) | 0x04u;
+            var objData = new byte[4];
+            BinaryPrimitives.WriteUInt32LittleEndian(objData, EmbeddedSubNid);
+            var attProps = new List<(ushort Id, ushort Type, byte[] Data)>
+            {
+                (0x3705, MapiType.Int32, Int32Bytes(5)), // ATTACH_EMBEDDED_MSG
+                (0x3701, MapiType.Object, objData),
+            };
+            var attPc = writer.WritePropertyContext(attProps, [new PstSubnodeEntry(EmbeddedSubNid, embeddedBidData, embeddedBidSub)]);
+            subnodes.Add(new PstSubnodeEntry(attNid, attPc.BidData, attPc.BidSub));
+            for (var dup = 0; dup < duplicateRowCount; dup++)
+                attRows.Add((nextAttRowId++, [(0x67F2, MapiType.Int32, UInt32Bytes(attNid))]));
+        }
+
+        foreach (var (fileName, data, mimeType, contentId) in msg.Attachments)
+            AddFileAttachment(fileName, data, mimeType, contentId);
+
+        foreach (var spec in msg.OrderedAttachments)
+        {
+            switch (spec)
+            {
+                case FileAttachmentSpec file:
+                    AddFileAttachment(file.FileName, file.Data, file.MimeType, file.ContentId);
+                    break;
+                case EmbeddedMessageSpec embedded:
+                    {
+                        var (embeddedBidData, embeddedBidSub) = WriteMessagePayload(writer, embedded.Message);
+                        AddEmbeddedAttachment(embeddedBidData, embeddedBidSub, embedded.DuplicateRowCount);
+                        break;
+                    }
+            }
+        }
+
+        if (msg.SharedBinaryAttachments is { } sharedBin)
+        {
+            var sharedDataBid = writer.WriteAliasedDataTree(sharedBin.LeafBlock, sharedBin.RepeatBlocks);
+            for (var i = 0; i < sharedBin.Count; i++)
+            {
+                var attNid = (nextAttIndex++ << 5) | 0x05u;
+                const uint DataSubNid = (0x10030u << 5) | 0x01u;
                 var attProps = new List<(ushort Id, ushort Type, byte[] Data)>
                 {
-                    (0x3705, MapiType.Int32, Int32Bytes(1)), // ATTACH_BY_VALUE
-                    (0x3701, MapiType.Binary, data),
-                    (0x3707, StrType(), EncodeString(fileName)),
-                    (0x370E, StrType(), EncodeString(mimeType)),
+                    (0x3705, MapiType.Int32, Int32Bytes(1)),
+                    (0x3707, StrType(), EncodeString($"shared-{i}.bin")),
+                    (0x370E, StrType(), EncodeString("application/octet-stream")),
                 };
-                if (contentId is not null)
-                    attProps.Add((0x3712, StrType(), EncodeString(contentId)));
-
-                var attPc = writer.WritePropertyContext(attProps, subnodes: null);
+                var attPc = writer.WritePropertyContext(
+                    attProps,
+                    [new PstSubnodeEntry(DataSubNid, sharedDataBid, 0)],
+                    extraHnidProps: [(0x3701, MapiType.Binary, DataSubNid)]);
                 subnodes.Add(new PstSubnodeEntry(attNid, attPc.BidData, attPc.BidSub));
-                attRows.Add((attNid, [(0x67F2, MapiType.Int32, UInt32Bytes(attNid))]));
+                attRows.Add((nextAttRowId++, [(0x67F2, MapiType.Int32, UInt32Bytes(attNid))]));
             }
+        }
+
+        if (msg.SharedEmbeddedAttachments is { } sharedEmb)
+        {
+            var (targetBidData, targetBidSub) = WriteMessagePayload(writer, sharedEmb.Target);
+            for (var i = 0; i < sharedEmb.Count; i++)
+                AddEmbeddedAttachment(targetBidData, targetBidSub, duplicateRowCount: 1);
+        }
+
+        if (msg.EmbedSelfCycle)
+        {
+            var reservedBidSub = writer.ReserveInternalBid();
+            var (msgBidData, pcSubnodes) = writer.WritePropertyContextDataOnly(props);
+            subnodes.AddRange(pcSubnodes);
+            AddEmbeddedAttachment(msgBidData, reservedBidSub, duplicateRowCount: 1);
+
+            var attTc = writer.WriteTableContext([(0x67F2, MapiType.Int32)], attRows);
+            subnodes.Add(new PstSubnodeEntry(NidAttachmentTable, attTc.BidData, attTc.BidSub));
+            writer.WriteSubnodeBlockAt(reservedBidSub, subnodes);
+            return (msgBidData, reservedBidSub);
+        }
+
+        if (attRows.Count > 0)
+        {
             var attTc = writer.WriteTableContext([(0x67F2, MapiType.Int32)], attRows);
             subnodes.Add(new PstSubnodeEntry(NidAttachmentTable, attTc.BidData, attTc.BidSub));
         }
 
-        var msgPc = writer.WritePropertyContext(props, subnodes);
-        writer.AddNode(messageNid, msgPc.BidData, msgPc.BidSub, folderNid);
+        return writer.WritePropertyContext(props, subnodes);
     }
 
     private ushort StrType() => IsUnicode ? MapiType.String : MapiType.String8;
 
-    private byte[] EncodeString(string value) =>
-        IsUnicode ? Encoding.Unicode.GetBytes(value) : Encoding.UTF8.GetBytes(value);
+    private byte[] EncodeString(string value)
+    {
+        if (IsUnicode)
+            return Encoding.Unicode.GetBytes(value);
+        var encoding = StoreCodePage is { } cp ? Encoding.GetEncoding(cp) : Encoding.UTF8;
+        return encoding.GetBytes(value);
+    }
 
     private static byte[] Int32Bytes(int value)
     {
@@ -340,11 +480,68 @@ internal sealed class PstBuilder
             return bid;
         }
 
+        public ulong ReserveInternalBid()
+        {
+            var bid = _nextBid | 0x02UL;
+            _nextBid += 4;
+            return bid;
+        }
+
+        public void WriteSubnodeBlockAt(ulong reservedBid, List<PstSubnodeEntry> subnodes)
+        {
+            var buf = EncodeSubnodeBlock(subnodes);
+            var offset = WriteAlignedBlock(buf);
+            _blocks.Add(new PstBlockEntry(reservedBid, offset, (ushort)buf.Length));
+        }
+
+        /// <summary>
+        /// Writes <paramref name="leafBlock"/> once to the file and builds an XBLOCK whose <paramref name="repeatCount"/>
+        /// distinct BIDs all alias that same file offset.
+        /// </summary>
+        public ulong WriteAliasedDataTree(byte[] leafBlock, int repeatCount)
+        {
+            if (repeatCount <= 1)
+                return WriteDataTree(leafBlock);
+
+            var encoded = (byte[])leafBlock.Clone();
+            PstEncoding.Encode(encoded, _cryptMethod, 0);
+            var sharedOffset = WriteAlignedBlock(encoded);
+
+            var chunkBids = new List<ulong>(repeatCount);
+            for (var i = 0; i < repeatCount; i++)
+            {
+                var bid = _nextBid;
+                _nextBid += 4;
+                _blocks.Add(new PstBlockEntry(bid, sharedOffset, (ushort)leafBlock.Length));
+                chunkBids.Add(bid);
+            }
+
+            var bidSize = _isUnicode ? 8 : 4;
+            var xblock = new byte[8 + chunkBids.Count * bidSize];
+            xblock[0] = 0x01; // XBLOCK
+            xblock[1] = 0x01; // cLevel = 1
+            BinaryPrimitives.WriteUInt16LittleEndian(xblock.AsSpan(2), (ushort)chunkBids.Count);
+            BinaryPrimitives.WriteUInt32LittleEndian(xblock.AsSpan(4), (uint)(leafBlock.Length * repeatCount));
+            for (var i = 0; i < chunkBids.Count; i++)
+            {
+                if (_isUnicode)
+                    BinaryPrimitives.WriteUInt64LittleEndian(xblock.AsSpan(8 + i * 8), chunkBids[i]);
+                else
+                    BinaryPrimitives.WriteUInt32LittleEndian(xblock.AsSpan(8 + i * 4), (uint)chunkBids[i]);
+            }
+            return WriteInternalBlock(xblock);
+        }
+
         public ulong WriteSubnodeBlock(List<PstSubnodeEntry> subnodes)
         {
             if (subnodes.Count == 0)
                 return 0;
 
+            return WriteInternalBlock(EncodeSubnodeBlock(subnodes));
+        }
+
+        private byte[] EncodeSubnodeBlock(List<PstSubnodeEntry> subnodes)
+        {
             var headerSize = _isUnicode ? 8 : 4;
             var entrySize = _isUnicode ? 24 : 12;
             var buf = new byte[headerSize + subnodes.Count * entrySize];
@@ -369,18 +566,19 @@ internal sealed class PstBuilder
                 }
             }
 
-            return WriteInternalBlock(buf);
+            return buf;
         }
 
-        public (ulong BidData, ulong BidSub) WritePropertyContext(
+        public (ulong BidData, List<PstSubnodeEntry> GeneratedSubnodes) WritePropertyContextDataOnly(
             List<(ushort Id, ushort Type, byte[] Data)> properties,
-            List<PstSubnodeEntry>? subnodes)
+            List<(ushort Id, ushort Type, uint Hnid)>? extraHnidProps = null)
         {
-            var allSubnodes = subnodes is null ? new List<PstSubnodeEntry>() : [.. subnodes];
+            var generatedSubnodes = new List<PstSubnodeEntry>();
             var heap = new HeapBuilder(PstHeap.ClientPropertyContext);
             uint nextSubNid = 0x10010; // subnode NID with type != 0 (0x10)
 
-            var leafBytes = new byte[properties.Count * 8];
+            var totalCount = properties.Count + (extraHnidProps?.Count ?? 0);
+            var leafBytes = new byte[totalCount * 8];
             for (var i = 0; i < properties.Count; i++)
             {
                 var (id, type, data) = properties[i];
@@ -408,8 +606,20 @@ internal sealed class PstBuilder
                     // Store large values in a subnode (using XBLOCK if > 8000 bytes).
                     var subNid = (nextSubNid++ << 5) | 0x01u;
                     var dataBid = WriteDataTree(data);
-                    allSubnodes.Add(new PstSubnodeEntry(subNid, dataBid, 0));
+                    generatedSubnodes.Add(new PstSubnodeEntry(subNid, dataBid, 0));
                     BinaryPrimitives.WriteUInt32LittleEndian(leafBytes.AsSpan(pos + 4), subNid);
+                }
+            }
+
+            if (extraHnidProps is not null)
+            {
+                for (var i = 0; i < extraHnidProps.Count; i++)
+                {
+                    var (id, type, hnid) = extraHnidProps[i];
+                    var pos = (properties.Count + i) * 8;
+                    BinaryPrimitives.WriteUInt16LittleEndian(leafBytes.AsSpan(pos), id);
+                    BinaryPrimitives.WriteUInt16LittleEndian(leafBytes.AsSpan(pos + 2), type);
+                    BinaryPrimitives.WriteUInt32LittleEndian(leafBytes.AsSpan(pos + 4), hnid);
                 }
             }
 
@@ -424,13 +634,26 @@ internal sealed class PstBuilder
 
             var blockBytes = heap.Finish(hidRoot);
             var bidData = WriteExternalBlock(blockBytes);
+            return (bidData, generatedSubnodes);
+        }
+
+        public (ulong BidData, ulong BidSub) WritePropertyContext(
+            List<(ushort Id, ushort Type, byte[] Data)> properties,
+            List<PstSubnodeEntry>? subnodes,
+            List<(ushort Id, ushort Type, uint Hnid)>? extraHnidProps = null)
+        {
+            var allSubnodes = subnodes is null ? new List<PstSubnodeEntry>() : [.. subnodes];
+            var (bidData, generatedSubnodes) = WritePropertyContextDataOnly(properties, extraHnidProps);
+            allSubnodes.AddRange(generatedSubnodes);
             var bidSub = WriteSubnodeBlock(allSubnodes);
             return (bidData, bidSub);
         }
 
         public (ulong BidData, ulong BidSub) WriteTableContext(
             List<(ushort Id, ushort Type)> columns,
-            List<(uint RowId, List<(ushort Id, ushort Type, byte[] Data)> Values)> rows)
+            List<(uint RowId, List<(ushort Id, ushort Type, byte[] Data)> Values)> rows,
+            List<(ushort PropId, uint Hnid)>? sharedHnidColumns = null,
+            List<PstSubnodeEntry>? extraSubnodes = null)
         {
             var heap = new HeapBuilder(PstHeap.ClientTableContext);
 
@@ -459,6 +682,17 @@ internal sealed class PstBuilder
                 var rowSpan = rowMatrix.AsSpan(r * rowSize, rowSize);
                 foreach (var col in colDefs)
                 {
+                    if (sharedHnidColumns is not null)
+                    {
+                        var sharedIdx = sharedHnidColumns.FindIndex(s => s.PropId == col.Id);
+                        if (sharedIdx >= 0)
+                        {
+                            rowSpan[cebOffset + (col.Bit / 8)] |= (byte)(1 << (7 - (col.Bit % 8)));
+                            BinaryPrimitives.WriteUInt32LittleEndian(rowSpan.Slice(col.Offset, 4), sharedHnidColumns[sharedIdx].Hnid);
+                            continue;
+                        }
+                    }
+
                     var match = values.FirstOrDefault(v => v.Id == col.Id);
                     if (match.Data is null)
                         continue;
@@ -509,7 +743,8 @@ internal sealed class PstBuilder
             var hidUserRoot = heap.AddItem(tcInfo);
 
             var bidData = WriteExternalBlock(heap.Finish(hidUserRoot));
-            return (bidData, 0);
+            var bidSub = extraSubnodes is { Count: > 0 } ? WriteSubnodeBlock(extraSubnodes) : 0;
+            return (bidData, bidSub);
         }
 
         private ulong WriteDataTree(byte[] data)

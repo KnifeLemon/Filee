@@ -106,21 +106,57 @@ internal sealed class PstHeap
 
         return block.AsMemory(start, end - start);
     }
+}
 
-    /// <summary>Resolves an HNID: either a heap item (type == 0) or a subnode data stream.</summary>
-    public byte[] ResolveHnid(
-        uint hnid,
-        IReadOnlyDictionary<uint, PstSubnodeEntry> subnodes,
-        PstNdb ndb,
-        CancellationToken cancellationToken)
+/// <summary>Lazily resolves HNIDs for a Property Context or Table Context, caching results by HNID and subnode BID.</summary>
+internal sealed class PstHnidResolver(
+    PstHeap heap,
+    IReadOnlyDictionary<uint, PstSubnodeEntry> subnodes,
+    PstNdb ndb,
+    PstReadBudget? messageBudget,
+    CancellationToken cancellationToken)
+{
+    private readonly Dictionary<uint, byte[]> _byHnid = [];
+    private readonly Dictionary<ulong, byte[]> _byBid = [];
+
+    public byte[] Resolve(uint hnid)
     {
         if (hnid == 0)
             return [];
+        if (_byHnid.TryGetValue(hnid, out var cached))
+            return cached;
+
+        byte[] data;
         if ((hnid & 0x1F) == 0)
-            return ReadHid(hnid).ToArray();
-        if (!subnodes.TryGetValue(hnid, out var subnode))
-            return [];
-        return ndb.ReadDataBytes(subnode.BidData, cancellationToken);
+        {
+            var slice = heap.ReadHid(hnid);
+            ndb.ChargeReadBytes(slice.Length, messageBudget);
+            data = slice.ToArray();
+        }
+        else if (subnodes.TryGetValue(hnid, out var subnode))
+        {
+            var bidKey = subnode.BidData & ~1UL;
+            if (bidKey == 0)
+            {
+                data = [];
+            }
+            else if (_byBid.TryGetValue(bidKey, out var cachedBid))
+            {
+                data = cachedBid;
+            }
+            else
+            {
+                data = ndb.ReadDataBytes(subnode.BidData, cancellationToken, messageBudget);
+                _byBid[bidKey] = data;
+            }
+        }
+        else
+        {
+            data = [];
+        }
+
+        _byHnid[hnid] = data;
+        return data;
     }
 }
 
@@ -203,29 +239,32 @@ internal static class PstBth
     }
 }
 
-/// <summary>A decoded MAPI property value from a Property Context or Table Context row.</summary>
-internal readonly record struct PstPropertyValue(ushort Type, byte[] Data);
-
-/// <summary>Collection of MAPI properties with safe typed accessors.</summary>
-internal sealed class PstPropertyBag
+/// <summary>Collection of MAPI properties with lazy HNID resolution and safe typed accessors.</summary>
+internal sealed class PstPropertyBag(PstHnidResolver? resolver = null)
 {
+    private readonly record struct PstPropertyEntry(ushort Type, byte[]? InlineData, uint Hnid);
+
     private static readonly long MaxFileTimeTicks = DateTimeOffset.MaxValue.ToFileTime();
-    private readonly Dictionary<ushort, PstPropertyValue> _properties = [];
+    private readonly Dictionary<ushort, PstPropertyEntry> _properties = [];
 
-    public void Set(ushort propId, ushort propType, byte[] data) =>
-        _properties[propId] = new PstPropertyValue(propType, data);
+    public void SetInline(ushort propId, ushort propType, byte[] data) =>
+        _properties[propId] = new PstPropertyEntry(propType, data, 0);
 
-    public bool TryGet(ushort propId, out PstPropertyValue value) =>
-        _properties.TryGetValue(propId, out value);
+    public void SetHnid(ushort propId, ushort propType, uint hnid) =>
+        _properties[propId] = new PstPropertyEntry(propType, null, hnid);
+
+    private byte[] Resolve(PstPropertyEntry entry) =>
+        entry.InlineData ?? (resolver is not null ? resolver.Resolve(entry.Hnid) : []);
 
     public int? GetInt32(ushort propId)
     {
-        if (!_properties.TryGetValue(propId, out var prop))
+        if (!_properties.TryGetValue(propId, out var prop) || prop.Type is not (MapiType.Int32 or MapiType.Int16))
             return null;
-        if (prop.Type == MapiType.Int32 && prop.Data.Length >= 4)
-            return BinaryPrimitives.ReadInt32LittleEndian(prop.Data);
-        if (prop.Type == MapiType.Int16 && prop.Data.Length >= 2)
-            return BinaryPrimitives.ReadInt16LittleEndian(prop.Data);
+        var data = Resolve(prop);
+        if (prop.Type == MapiType.Int32 && data.Length >= 4)
+            return BinaryPrimitives.ReadInt32LittleEndian(data);
+        if (prop.Type == MapiType.Int16 && data.Length >= 2)
+            return BinaryPrimitives.ReadInt16LittleEndian(data);
         return null;
     }
 
@@ -234,16 +273,20 @@ internal sealed class PstPropertyBag
 
     public bool? GetBoolean(ushort propId)
     {
-        if (!_properties.TryGetValue(propId, out var prop) || prop.Type != MapiType.Boolean || prop.Data.Length == 0)
+        if (!_properties.TryGetValue(propId, out var prop) || prop.Type != MapiType.Boolean)
             return null;
-        return prop.Data[0] != 0;
+        var data = Resolve(prop);
+        return data.Length == 0 ? null : data[0] != 0;
     }
 
     public DateTimeOffset? GetFileTime(ushort propId)
     {
-        if (!_properties.TryGetValue(propId, out var prop) || prop.Type != MapiType.Time || prop.Data.Length < 8)
+        if (!_properties.TryGetValue(propId, out var prop) || prop.Type != MapiType.Time)
             return null;
-        var fileTime = BinaryPrimitives.ReadInt64LittleEndian(prop.Data);
+        var data = Resolve(prop);
+        if (data.Length < 8)
+            return null;
+        var fileTime = BinaryPrimitives.ReadInt64LittleEndian(data);
         if (fileTime <= 0 || fileTime > MaxFileTimeTicks)
             return null;
         try
@@ -258,27 +301,28 @@ internal sealed class PstPropertyBag
 
     public byte[]? GetBinary(ushort propId)
     {
-        if (!_properties.TryGetValue(propId, out var prop))
+        if (!_properties.TryGetValue(propId, out var prop) || prop.Type is not (MapiType.Binary or MapiType.Object))
             return null;
-        return prop.Type is MapiType.Binary or MapiType.Object ? prop.Data : null;
+        return Resolve(prop);
     }
 
     public string? GetString(ushort propId, int codePage = 65001)
     {
-        if (!_properties.TryGetValue(propId, out var prop))
+        if (!_properties.TryGetValue(propId, out var prop) || prop.Type is not (MapiType.String or MapiType.String8))
             return null;
-        return DecodeText(prop.Type, prop.Data, codePage);
+        return DecodeText(prop.Type, Resolve(prop), codePage);
     }
 
     public string? GetHtml(ushort propId, int codePage = 65001)
     {
-        if (!_properties.TryGetValue(propId, out var prop) || prop.Data.Length == 0)
+        if (!_properties.TryGetValue(propId, out var prop) || prop.Type is not (MapiType.String or MapiType.String8 or MapiType.Binary))
+            return null;
+        var data = Resolve(prop);
+        if (data.Length == 0)
             return null;
         if (prop.Type is MapiType.String or MapiType.String8)
-            return DecodeText(prop.Type, prop.Data, codePage);
-        if (prop.Type == MapiType.Binary)
-            return DecodeBytesAsText(prop.Data, codePage);
-        return null;
+            return DecodeText(prop.Type, data, codePage);
+        return DecodeBytesAsText(data, codePage);
     }
 
     private static string? DecodeText(ushort propType, byte[] data, int codePage)
@@ -329,15 +373,17 @@ internal static class PstLtp
         PstNdb ndb,
         ulong bidData,
         IReadOnlyDictionary<uint, PstSubnodeEntry> subnodes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PstReadBudget? messageBudget = null)
     {
-        var blocks = ndb.ReadDataBlocks(bidData, cancellationToken);
+        var blocks = ndb.ReadDataBlocks(bidData, cancellationToken, messageBudget);
         var heap = PstHeap.Open(blocks);
         if (heap.ClientSig != PstHeap.ClientPropertyContext)
             throw new ConversionRefusedException("error.pst_invalid", $"pc sig 0x{heap.ClientSig:X2}");
 
         var entries = PstBth.ReadAll(heap, heap.HidUserRoot, ndb.Limits, cancellationToken);
-        var bag = new PstPropertyBag();
+        var resolver = new PstHnidResolver(heap, subnodes, ndb, messageBudget, cancellationToken);
+        var bag = new PstPropertyBag(resolver);
         foreach (var (key, value) in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -346,19 +392,16 @@ internal static class PstLtp
 
             var propId = BinaryPrimitives.ReadUInt16LittleEndian(key.Span);
             var propType = BinaryPrimitives.ReadUInt16LittleEndian(value.Span);
-            var dwValue = BinaryPrimitives.ReadUInt32LittleEndian(value.Span[2..]);
 
-            byte[] propData;
             if (MapiType.IsInlineInPc(propType))
             {
-                propData = value.Span.Slice(2, 4).ToArray();
+                bag.SetInline(propId, propType, value.Span.Slice(2, 4).ToArray());
             }
             else
             {
-                propData = heap.ResolveHnid(dwValue, subnodes, ndb, cancellationToken);
+                var hnid = BinaryPrimitives.ReadUInt32LittleEndian(value.Span[2..]);
+                bag.SetHnid(propId, propType, hnid);
             }
-
-            bag.Set(propId, propType, propData);
         }
 
         return bag;
@@ -368,9 +411,10 @@ internal static class PstLtp
         PstNdb ndb,
         ulong bidData,
         IReadOnlyDictionary<uint, PstSubnodeEntry> subnodes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PstReadBudget? messageBudget = null)
     {
-        var blocks = ndb.ReadDataBlocks(bidData, cancellationToken);
+        var blocks = ndb.ReadDataBlocks(bidData, cancellationToken, messageBudget);
         var heap = PstHeap.Open(blocks);
         if (heap.ClientSig != PstHeap.ClientTableContext)
             throw new ConversionRefusedException("error.pst_invalid", $"tc sig 0x{heap.ClientSig:X2}");
@@ -435,7 +479,7 @@ internal static class PstLtp
         }
         else if (subnodes.TryGetValue(hnidRows, out var rowSubnode))
         {
-            rowBlocks = ndb.ReadDataBlocks(rowSubnode.BidData, cancellationToken);
+            rowBlocks = ndb.ReadDataBlocks(rowSubnode.BidData, cancellationToken, messageBudget);
             rowsPerBlock = rowBlocks.Count <= 1 ? int.MaxValue : Math.Max(1, ndb.MaxBlockPayloadBytes / rowSize);
         }
         else
@@ -443,23 +487,24 @@ internal static class PstLtp
             return [];
         }
 
+        var resolver = new PstHnidResolver(heap, subnodes, ndb, messageBudget, cancellationToken);
         var result = new List<(uint, PstPropertyBag)>(orderedRows.Count);
         foreach (var (rowId, rowIndex) in orderedRows)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var blockIndex = (int)(rowIndex / (uint)rowsPerBlock);
-            var indexInBlock = (int)(rowIndex % (uint)rowsPerBlock);
-            if ((uint)blockIndex >= (uint)rowBlocks.Count)
+            var blockIndex = rowIndex / (uint)rowsPerBlock;
+            var indexInBlock = (long)(rowIndex % (uint)rowsPerBlock);
+            if (blockIndex >= (uint)rowBlocks.Count)
                 throw new ConversionRefusedException("error.pst_invalid", "tc row block");
 
-            var block = rowBlocks[blockIndex];
+            var block = rowBlocks[(int)blockIndex];
             var rowOffset = indexInBlock * rowSize;
             if (rowOffset < 0 || rowOffset + rowSize > block.Length)
                 throw new ConversionRefusedException("error.pst_invalid", "tc row range");
 
-            var rowSpan = block.AsSpan(rowOffset, rowSize);
-            var bag = new PstPropertyBag();
+            var rowSpan = block.AsSpan((int)rowOffset, rowSize);
+            var bag = new PstPropertyBag(resolver);
             foreach (var (propId, propType, ibData, cbData, iBit) in columns)
             {
                 var cebByteIndex = cebOffset + (iBit / 8);
@@ -471,22 +516,15 @@ internal static class PstLtp
                 if (ibData + cbData > rowSize)
                     continue;
 
-                byte[] propData;
                 if (MapiType.IsInlineInTc(propType) && cbData > 0)
                 {
-                    propData = rowSpan.Slice(ibData, cbData).ToArray();
+                    bag.SetInline(propId, propType, rowSpan.Slice(ibData, cbData).ToArray());
                 }
                 else if (cbData == 4)
                 {
                     var hnid = BinaryPrimitives.ReadUInt32LittleEndian(rowSpan.Slice(ibData, 4));
-                    propData = heap.ResolveHnid(hnid, subnodes, ndb, cancellationToken);
+                    bag.SetHnid(propId, propType, hnid);
                 }
-                else
-                {
-                    continue;
-                }
-
-                bag.Set(propId, propType, propData);
             }
 
             result.Add((rowId, bag));

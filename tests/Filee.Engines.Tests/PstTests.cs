@@ -220,12 +220,14 @@ public class PstTests(EngineFixture fx) : IClassFixture<EngineFixture>
             PstFile.Open(samplePath, new PstLimits { MaxNodes = 2 }, Ct));
         Assert.Equal("error.document_too_large", nodeEx.ErrorKey);
 
-        // Total output byte cap
+        // Total output byte cap: pre-existing sentinel output must survive unchanged.
         var outZip = Path.Combine(fx.NewFolder(), "tiny.zip");
+        var sentinel = "pre-existing zip sentinel"u8.ToArray();
+        File.WriteAllBytes(outZip, sentinel);
         var outEx = Assert.Throws<ConversionRefusedException>(() =>
             PstFile.ExportToZip(samplePath, outZip, limits: new PstLimits { MaxTotalOutputBytes = 64 }, cancellationToken: Ct));
         Assert.Equal("error.document_too_large", outEx.ErrorKey);
-        Assert.False(File.Exists(outZip));
+        Assert.Equal(sentinel, File.ReadAllBytes(outZip));
 
         // Folder depth cap (> MaxFolderDepth = 64)
         var deepBuilder = new PstBuilder();
@@ -273,57 +275,380 @@ public class PstTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var evil2 = new PstBuilder.FolderSpec(@"..\..\evil:dir");
         evil2.Messages.Add(new PstBuilder.MessageSpec
         {
-            Subject = "CON",
+            Subject = "Follow-up",
             SenderName = "Sender",
             SenderEmail = "s@example.com",
             BodyText = "second",
         });
+        // Reserved Windows device names as folder names (no "n - " prefix, so they hit the reserved-name path).
+        var reserved1 = new PstBuilder.FolderSpec("CON");
+        reserved1.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "In reserved folder",
+            SenderName = "Sender",
+            SenderEmail = "s@example.com",
+            BodyText = "third",
+        });
+        var reserved2 = new PstBuilder.FolderSpec("CON .txt");
+        reserved2.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "Trimmed reserved stem",
+            SenderName = "Sender",
+            SenderEmail = "s@example.com",
+            BodyText = "fourth",
+        });
+        var reserved3 = new PstBuilder.FolderSpec("COM0");
+        reserved3.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "COM0 folder",
+            SenderName = "Sender",
+            SenderEmail = "s@example.com",
+            BodyText = "fifth",
+        });
         builder.Folders.Add(evil1);
         builder.Folders.Add(evil2);
+        builder.Folders.Add(reserved1);
+        builder.Folders.Add(reserved2);
+        builder.Folders.Add(reserved3);
 
         var pst = WritePst("names.pst", builder.Build().Bytes);
         var zipPath = await ConvertOkAsync(pst, "zip");
 
         using var zip = ZipFile.OpenRead(zipPath);
-        Assert.Equal(2, zip.Entries.Count);
+        Assert.Equal(5, zip.Entries.Count);
         foreach (var entry in zip.Entries)
         {
-            Assert.DoesNotContain("..", entry.FullName, StringComparison.Ordinal);
+            Assert.DoesNotContain(entry.FullName.Split('/'), segment => segment is "." or "..");
             Assert.DoesNotContain("\\", entry.FullName, StringComparison.Ordinal);
             Assert.DoesNotContain(":", entry.FullName, StringComparison.Ordinal);
             Assert.False(Path.IsPathRooted(entry.FullName));
         }
-        // Duplicate sibling folder names are de-duplicated with " (2)"
-        var folders = zip.Entries.Select(e => e.FullName.Split('/')[0]).Order(StringComparer.Ordinal).ToList();
-        Assert.NotEqual(folders[0], folders[1]);
-        Assert.EndsWith(" (2)", folders[1], StringComparison.Ordinal);
 
-        // Also extract to folder and verify nothing escapes outside the output folder
+        var folders = zip.Entries.Select(e => e.FullName.Split('/')[0]).Order(StringComparer.Ordinal).ToList();
+        Assert.Contains("_CON", folders);
+        Assert.Contains("_CON .txt", folders);
+        Assert.Contains("_COM0", folders);
+        // Duplicate sibling folder names are de-duplicated with " (2)"
+        // (a backslash or slash is part of the name, so "..\..\evil:dir" stays one folder: "_.._evil_dir")
+        var evilFolders = folders.Where(f => f.Contains("evil_dir", StringComparison.Ordinal)).ToList();
+        Assert.Equal(["_.._evil_dir", "_.._evil_dir (2)"], evilFolders);
+
+        // Also extract to folder and verify nothing escapes outside the output folder and reserved folders succeed on Windows
         var extracted = await ConvertOkAsync(pst, FormatRegistry.Folder);
         var files = Directory.GetFiles(extracted, "*.eml", SearchOption.AllDirectories);
-        Assert.Equal(2, files.Length);
+        Assert.Equal(5, files.Length);
     }
 
     [Fact]
-    public async Task Existing_output_survives_a_failed_conversion()
+    public void Existing_output_survives_a_failed_conversion()
     {
         var dir = fx.NewFolder();
-        var pst = Path.Combine(dir, "broken.pst");
-        File.WriteAllBytes(pst, new PstBuilder { PasswordHash = 42 }.Build().Bytes);
+        var pst = Path.Combine(dir, "mailbox.pst");
+        File.WriteAllBytes(pst, PstBuilder.CreateSample().Build().Bytes);
 
-        var existingZip = Path.Combine(dir, "broken.zip");
+        // Fail mid-export on the output cap so temp-then-move is exercised for ZIP export.
+        var existingZip = Path.Combine(dir, "mailbox.zip");
         var sentinel = "keep my existing zip intact"u8.ToArray();
         File.WriteAllBytes(existingZip, sentinel);
 
-        var preset = new Preset
-        {
-            TargetFormat = "zip",
-            Output = { Conflict = ConflictPolicy.Overwrite },
-        };
-        var job = await fx.ConvertAsync([pst], preset);
-        Assert.Equal(JobState.Failed, job.State);
-        Assert.Equal("error.pst_password_protected", Assert.Single(job.Files).ErrorKey);
-        Assert.True(File.Exists(existingZip));
+        var zipEx = Assert.Throws<ConversionRefusedException>(() =>
+            PstFile.ExportToZip(pst, existingZip, limits: new PstLimits { MaxTotalOutputBytes = 64 }, cancellationToken: Ct));
+        Assert.Equal("error.document_too_large", zipEx.ErrorKey);
         Assert.Equal(sentinel, File.ReadAllBytes(existingZip));
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+
+        // Fail mid-export on the output cap for folder export: pre-existing folder stays untouched and staging is cleaned up.
+        var existingFolder = Path.Combine(dir, "mailbox");
+        Directory.CreateDirectory(existingFolder);
+        var existingMarker = Path.Combine(existingFolder, "keep.txt");
+        File.WriteAllBytes(existingMarker, sentinel);
+
+        var folderEx = Assert.Throws<ConversionRefusedException>(() =>
+            PstFile.ExportToFolder(pst, existingFolder, limits: new PstLimits { MaxTotalOutputBytes = 64 }, cancellationToken: Ct));
+        Assert.Equal("error.document_too_large", folderEx.ErrorKey);
+        Assert.Equal(sentinel, File.ReadAllBytes(existingMarker));
+        Assert.Equal([existingFolder], Directory.GetDirectories(dir));
+    }
+
+    [Fact]
+    public void Lazy_contents_table_skips_unread_large_values_and_caches_shared_subnodes()
+    {
+        // 1. Contents table with 200 rows all referencing one 256 KB aliased subnode (51 MB if resolved eagerly).
+        //    With lazy resolution, PlanMessages only reads PidTagLtpRowId and never touches the 256 KB subnode,
+        //    so it succeeds even when MaxFileReadBytes is smaller than that single subnode.
+        var leaf8k = new byte[8000];
+        Array.Fill(leaf8k, (byte)'A');
+
+        var builder = new PstBuilder();
+        var inbox = new PstBuilder.FolderSpec("Inbox")
+        {
+            SharedContentsSubnode = (0x0037, MapiType.String, leaf8k, 32), // 256 KB logical value
+        };
+        for (var i = 0; i < 200; i++)
+        {
+            inbox.Messages.Add(new PstBuilder.MessageSpec
+            {
+                Subject = $"Msg {i}",
+                SenderName = "Alice",
+                SenderEmail = "alice@example.com",
+                BodyText = "short",
+            });
+        }
+        builder.Folders.Add(inbox);
+
+        var pstBytes = builder.Build().Bytes;
+        var pstPath = WritePst("lazy-tc.pst", pstBytes);
+
+        using (var pst = PstFile.Open(pstPath, new PstLimits { MaxFileReadBytes = 128 * 1024 }, Ct))
+        {
+            var planned = pst.PlanMessages(Ct);
+            Assert.Equal(200, planned.Count);
+            Assert.True(pst.FileReadBytes < 128 * 1024);
+        }
+
+        // 2. When a getter DOES read a shared subnode column across all 200 rows, the resolver caches by HNID,
+        //    so a 32 KB subnode referenced 200 times costs 32 KB once (instead of 6.4 MB).
+        var cacheBuilder = new PstBuilder();
+        var leaf4k = Encoding.Unicode.GetBytes(new string('X', 2000)); // 4000 bytes
+        var cacheFolder = new PstBuilder.FolderSpec("Cache")
+        {
+            SharedContentsSubnode = (0x3001, MapiType.String, leaf4k, 8), // 32 KB logical value
+        };
+        for (var i = 0; i < 200; i++)
+            cacheFolder.Messages.Add(new PstBuilder.MessageSpec { Subject = $"M{i}", BodyText = "b" });
+        cacheBuilder.Folders.Add(cacheFolder);
+
+        var cachePath = WritePst("cache-tc.pst", cacheBuilder.Build().Bytes);
+        using var ndb = PstNdb.Open(cachePath, new PstLimits { MaxFileReadBytes = 128 * 1024 }, Ct);
+        var contentsNode = ndb.Nodes.First(n => (n.Nid & 0x1F) == 0x0E && n.BidSub != 0);
+        var subs = ndb.ReadSubnodes(contentsNode.BidSub, Ct);
+        var rows = PstLtp.ReadTableContext(ndb, contentsNode.BidData, subs, Ct);
+        Assert.Equal(200, rows.Count);
+        foreach (var (_, props) in rows)
+            Assert.Equal(16_000, props.GetString(0x3001)!.Length);
+        Assert.True(ndb.FileReadBytes < 128 * 1024);
+    }
+
+    [Fact]
+    public void Read_byte_budgets_refuse_aliased_message_and_file_overruns()
+    {
+        var leaf8k = new byte[8000];
+        Array.Fill(leaf8k, (byte)'B');
+
+        // Per-message read budget: 10 distinct attachments all pointing to a 32 KB aliased data tree (320 KB > 100 KB).
+        var msgBuilder = new PstBuilder();
+        var msgFolder = new PstBuilder.FolderSpec("Inbox");
+        msgFolder.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "Aliased attachments",
+            BodyText = "boom",
+            SharedBinaryAttachments = (leaf8k, RepeatBlocks: 4, Count: 10),
+        });
+        msgBuilder.Folders.Add(msgFolder);
+
+        var msgPst = WritePst("msg-budget.pst", msgBuilder.Build().Bytes);
+        var msgOut = Path.Combine(fx.NewFolder(), "msg-budget.zip");
+        var msgEx = Assert.Throws<ConversionRefusedException>(() =>
+            PstFile.ExportToZip(msgPst, msgOut, limits: new PstLimits { MaxMessageReadBytes = 100 * 1024 }, cancellationToken: Ct));
+        Assert.Equal("error.document_too_large", msgEx.ErrorKey);
+
+        // Per-file read budget: 10 messages each with a 24 KB attachment (240 KB total > 100 KB, each under message cap).
+        var payload24k = new byte[24_000];
+        Array.Fill(payload24k, (byte)'C');
+        var fileBuilder = new PstBuilder();
+        var fileFolder = new PstBuilder.FolderSpec("Inbox");
+        for (var i = 0; i < 10; i++)
+        {
+            fileFolder.Messages.Add(new PstBuilder.MessageSpec
+            {
+                Subject = $"Big {i}",
+                BodyText = "hi",
+                Attachments = { ("part.bin", payload24k, "application/octet-stream", null) },
+            });
+        }
+        fileBuilder.Folders.Add(fileFolder);
+
+        var filePst = WritePst("file-budget.pst", fileBuilder.Build().Bytes);
+        var fileOut = Path.Combine(fx.NewFolder(), "file-budget.zip");
+        var fileEx = Assert.Throws<ConversionRefusedException>(() =>
+            PstFile.ExportToZip(filePst, fileOut, limits: new PstLimits { MaxFileReadBytes = 100 * 1024 }, cancellationToken: Ct));
+        Assert.Equal("error.document_too_large", fileEx.ErrorKey);
+    }
+
+    [Fact]
+    public async Task Embedded_message_duplicates_cycles_and_fanout_are_bounded()
+    {
+        // 1. Repeated attachment NID rows pointing to the same embedded message are skipped.
+        var dupBuilder = new PstBuilder();
+        var dupFolder = new PstBuilder.FolderSpec("Inbox");
+        dupFolder.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "Duplicate attNid",
+            BodyText = "outer",
+            OrderedAttachments =
+            {
+                new PstBuilder.EmbeddedMessageSpec(
+                    new PstBuilder.MessageSpec { Subject = "Inner", BodyText = "inside" },
+                    DuplicateRowCount: 50),
+            },
+        });
+        dupBuilder.Folders.Add(dupFolder);
+
+        var dupPath = WritePst("dup-emb.pst", dupBuilder.Build().Bytes);
+        using (var pst = PstFile.Open(dupPath, cancellationToken: Ct))
+        {
+            var planned = pst.PlanMessages(Ct);
+            var mail = pst.ReadMessage(Assert.Single(planned).MessageNid, Ct);
+            var single = Assert.IsType<OutlookMessageAttachment>(Assert.Single(mail.Attachments));
+            Assert.Equal("Inner", single.Message.Subject);
+        }
+
+        // 2. Self-cycle on (BidData, BidSub) along the embedding path is skipped.
+        var cycleBuilder = new PstBuilder();
+        var cycleFolder = new PstBuilder.FolderSpec("Inbox");
+        cycleFolder.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "Self cycle",
+            BodyText = "cycle body",
+            EmbedSelfCycle = true,
+        });
+        cycleBuilder.Folders.Add(cycleFolder);
+
+        var cyclePath = WritePst("cycle-emb.pst", cycleBuilder.Build().Bytes);
+        using (var pst = PstFile.Open(cyclePath, cancellationToken: Ct))
+        {
+            var planned = pst.PlanMessages(Ct);
+            var mail = pst.ReadMessage(Assert.Single(planned).MessageNid, Ct);
+            Assert.Empty(mail.Attachments);
+        }
+
+        // 3. Fan-out DAG (12 x 12 = 156 embedded messages) is capped cleanly without throwing.
+        var leaf = new PstBuilder.MessageSpec { Subject = "Leaf", BodyText = "leaf" };
+        var mid = new PstBuilder.MessageSpec
+        {
+            Subject = "Mid",
+            BodyText = "mid",
+            SharedEmbeddedAttachments = (leaf, Count: 12),
+        };
+        var root = new PstBuilder.MessageSpec
+        {
+            Subject = "Fan-out root",
+            BodyText = "root",
+            SharedEmbeddedAttachments = (mid, Count: 12),
+        };
+        var fanBuilder = new PstBuilder();
+        var fanFolder = new PstBuilder.FolderSpec("Inbox");
+        fanFolder.Messages.Add(root);
+        fanBuilder.Folders.Add(fanFolder);
+
+        var fanPath = WritePst("fanout-emb.pst", fanBuilder.Build().Bytes);
+        var fanZip = Path.Combine(fx.NewFolder(), "fanout.zip");
+        PstFile.ExportToZip(fanPath, fanZip, limits: new PstLimits { MaxEmbeddedMessagesPerMessage = 5 }, cancellationToken: Ct);
+
+        using var archive = ZipFile.OpenRead(fanZip);
+        var eml = await MimeMessage.LoadAsync(Assert.Single(archive.Entries).Open(), Ct);
+        static int CountEmbedded(MimeMessage message)
+        {
+            var count = 0;
+            foreach (var part in message.Attachments.OfType<MessagePart>())
+            {
+                count++;
+                if (part.Message is not null)
+                    count += CountEmbedded(part.Message);
+            }
+            return count;
+        }
+        Assert.Equal(5, CountEmbedded(eml));
+    }
+
+    [Fact]
+    public async Task Ansi_folder_names_use_store_codepage()
+    {
+        var builder = new PstBuilder
+        {
+            IsUnicode = false,
+            StoreCodePage = 949,
+        };
+        var inbox = new PstBuilder.FolderSpec("받은 편지함");
+        inbox.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "안녕하세요",
+            SenderName = "홍길동",
+            SenderEmail = "hong@example.com",
+            BodyText = "한글 본문입니다.",
+        });
+        builder.Folders.Add(inbox);
+
+        var pst = WritePst("ansi-cp949.pst", builder.Build().Bytes);
+        var zipPath = await ConvertOkAsync(pst, "zip");
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        var entry = Assert.Single(zip.Entries);
+        Assert.Equal("받은 편지함/1 - 안녕하세요.eml", entry.FullName);
+        var msg = await MimeMessage.LoadAsync(entry.Open(), Ct);
+        Assert.Equal("안녕하세요", msg.Subject);
+        Assert.Contains("한글 본문입니다.", msg.TextBody);
+    }
+
+    [Fact]
+    public async Task Pst_preserves_interleaved_file_and_embedded_message_attachment_order()
+    {
+        var builder = new PstBuilder();
+        var inbox = new PstBuilder.FolderSpec("Inbox");
+        inbox.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "Ordered attachments",
+            SenderName = "Alice",
+            SenderEmail = "alice@example.com",
+            BodyText = "See items in order.",
+            OrderedAttachments =
+            {
+                new PstBuilder.FileAttachmentSpec("first.txt", "one"u8.ToArray(), "text/plain"),
+                new PstBuilder.EmbeddedMessageSpec(new PstBuilder.MessageSpec { Subject = "Middle mail", BodyText = "mid" }),
+                new PstBuilder.FileAttachmentSpec("last.txt", "two"u8.ToArray(), "text/plain"),
+            },
+        });
+        builder.Folders.Add(inbox);
+
+        var pst = WritePst("ordered-att.pst", builder.Build().Bytes);
+        var zipPath = await ConvertOkAsync(pst, "zip");
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        var eml = await MimeMessage.LoadAsync(Assert.Single(zip.Entries).Open(), Ct);
+        var attachments = eml.Attachments.ToList();
+        Assert.Equal(3, attachments.Count);
+        Assert.Equal("first.txt", Assert.IsAssignableFrom<MimePart>(attachments[0]).FileName);
+        Assert.Equal("Middle mail", Assert.IsType<MessagePart>(attachments[1]).Message!.Subject);
+        Assert.Equal("last.txt", Assert.IsAssignableFrom<MimePart>(attachments[2]).FileName);
+    }
+
+    [Fact]
+    public void Table_context_row_offset_overflow_is_refused()
+    {
+        // Build a folder with 2 messages (rowSize = 5 bytes, row matrix = 10 bytes).
+        // Patch the second row's dwRowIndex to 0x33333334: in 32-bit int math, 0x33333334 * 5 wraps to 4
+        // (within the 10-byte block!), while 64-bit long math catches the out-of-range offset cleanly.
+        var builder = new PstBuilder();
+        var inbox = new PstBuilder.FolderSpec("Inbox");
+        inbox.Messages.Add(new PstBuilder.MessageSpec { Subject = "One", BodyText = "1" });
+        inbox.Messages.Add(new PstBuilder.MessageSpec { Subject = "Two", BodyText = "2" });
+        builder.Folders.Add(inbox);
+
+        var bytes = builder.Build().Bytes;
+        uint targetMsgNid;
+        using (var pst = PstFile.Open(new MemoryStream(bytes), ownsStream: true, cancellationToken: Ct))
+            targetMsgNid = pst.PlanMessages(Ct)[1].MessageNid;
+
+        // Locate the 8-byte BTH leaf entry (dwRowID = targetMsgNid, dwRowIndex = 1) inside the unencrypted PST.
+        var needle = new byte[8];
+        BinaryPrimitives.WriteUInt32LittleEndian(needle, targetMsgNid);
+        BinaryPrimitives.WriteUInt32LittleEndian(needle.AsSpan(4), 1);
+        var index = bytes.AsSpan().IndexOf(needle);
+        Assert.True(index > 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(index + 4), 0x33333334u);
+
+        using var badPst = PstFile.Open(new MemoryStream(bytes), ownsStream: true, cancellationToken: Ct);
+        var ex = Assert.Throws<ConversionRefusedException>(() => badPst.PlanMessages(Ct));
+        Assert.Equal("error.pst_invalid", ex.ErrorKey);
     }
 }

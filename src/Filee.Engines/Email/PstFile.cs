@@ -8,6 +8,7 @@ using System.IO.Compression;
 using System.Text;
 using Filee.Core.Conversion;
 using Filee.Core.Platform;
+using Filee.Core.Web;
 using Filee.Engines.Archives;
 using MimeKit;
 
@@ -28,7 +29,6 @@ internal sealed class PstFile : IDisposable
     private const uint NidTypeContentsTable = 0x0E;
 
     // MAPI property IDs ([MS-OXPROPS] / [MS-PST]).
-    private const ushort PidTagMessageClass = 0x001A;
     private const ushort PidTagSubject = 0x0037;
     private const ushort PidTagClientSubmitTime = 0x0039;
     private const ushort PidTagSentRepresentingName = 0x0042;
@@ -62,18 +62,6 @@ internal sealed class PstFile : IDisposable
     private const int AttachByValue = 1;
     private const int AttachEmbeddedMessage = 5;
 
-    private const int MaxSegmentLength = 80;
-
-    private static readonly HashSet<char> InvalidNameChars =
-        [.. Path.GetInvalidFileNameChars(), '<', '>', ':', '"', '/', '\\', '|', '?', '*'];
-
-    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    };
-
     private static readonly HashSet<string> WrapperFolderNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "Top of Personal Folders",
@@ -87,11 +75,15 @@ internal sealed class PstFile : IDisposable
 
     private readonly PstNdb _ndb;
     private readonly uint _startFolderNid;
+    private readonly int _storeCodePage;
 
-    private PstFile(PstNdb ndb, uint startFolderNid)
+    internal long FileReadBytes => _ndb.FileReadBytes;
+
+    private PstFile(PstNdb ndb, uint startFolderNid, int storeCodePage)
     {
         _ndb = ndb;
         _startFolderNid = startFolderNid;
+        _storeCodePage = storeCodePage;
     }
 
     public static PstFile Open(string path, PstLimits? limits = null, CancellationToken cancellationToken = default)
@@ -124,6 +116,8 @@ internal sealed class PstFile : IDisposable
 
     private static PstFile Initialize(PstNdb ndb, CancellationToken cancellationToken)
     {
+        var defaultCodePage = ndb.IsUnicode ? 65001 : 1252;
+        var storeCodePage = defaultCodePage;
         uint ipmSubTreeNid = 0;
         if (ndb.TryGetNode(NidMessageStore, out var storeNode) && storeNode.BidData != 0)
         {
@@ -132,6 +126,8 @@ internal sealed class PstFile : IDisposable
 
             if (storePc.GetInt32(PidTagPstPassword) is { } passwordHash && passwordHash != 0)
                 throw new ConversionRefusedException("error.pst_password_protected");
+
+            storeCodePage = ResolveCodePage(storePc, defaultCodePage);
 
             if (storePc.GetBinary(PidTagIpmSubTreeEntryId) is { Length: >= 24 } entryId)
                 ipmSubTreeNid = BinaryPrimitives.ReadUInt32LittleEndian(entryId.AsSpan(20, 4));
@@ -151,7 +147,7 @@ internal sealed class PstFile : IDisposable
             throw new ConversionRefusedException("error.pst_invalid", "root folder");
         }
 
-        return new PstFile(ndb, startFolderNid);
+        return new PstFile(ndb, startFolderNid, storeCodePage);
     }
 
     public void Dispose() => _ndb.Dispose();
@@ -198,7 +194,7 @@ internal sealed class PstFile : IDisposable
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var item = planned[i];
-                    var mail = pst.ReadMessage(item.MessageNid, embeddedDepth: 0, cancellationToken);
+                    var mail = pst.ReadMessage(item.MessageNid, cancellationToken);
                     var mime = OutlookMessage.ToMime(mail);
 
                     var folderKey = string.Join('/', item.FolderSegments);
@@ -262,7 +258,7 @@ internal sealed class PstFile : IDisposable
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var item = planned[i];
-                var mail = pst.ReadMessage(item.MessageNid, embeddedDepth: 0, cancellationToken);
+                var mail = pst.ReadMessage(item.MessageNid, cancellationToken);
                 var mime = OutlookMessage.ToMime(mail);
 
                 var folderKey = string.Join('/', item.FolderSegments);
@@ -351,7 +347,7 @@ internal sealed class PstFile : IDisposable
         foreach (var childNid in ReadHierarchyFolderNids(folderNid, cancellationToken))
         {
             var rawName = ReadFolderDisplayName(childNid, cancellationToken);
-            var safeName = MakeUniqueSegment(SanitizeSegment(rawName, "folder"), usedChildNames);
+            var safeName = MakeUniqueSegment(SafeName(rawName, "folder"), usedChildNames);
             string[] nextSegments = [.. folderSegments, safeName];
             WalkFolder(childNid, nextSegments, depth + 1, visitedFolders, ref folderCount, planned, cancellationToken);
         }
@@ -399,132 +395,164 @@ internal sealed class PstFile : IDisposable
             return null;
         var subnodes = _ndb.ReadSubnodes(node.BidSub, cancellationToken);
         var pc = PstLtp.ReadPropertyContext(_ndb, node.BidData, subnodes, cancellationToken);
-        var codePage = _ndb.IsUnicode ? 65001 : 1252;
+        var codePage = ResolveCodePage(pc, _storeCodePage);
         return pc.GetString(PidTagDisplayName, codePage);
     }
 
-    internal OutlookMail ReadMessage(uint messageNid, int embeddedDepth, CancellationToken cancellationToken)
+    internal OutlookMail ReadMessage(uint messageNid, CancellationToken cancellationToken)
     {
         if (!_ndb.TryGetNode(messageNid, out var node) || node.BidData == 0)
             throw new ConversionRefusedException("error.pst_invalid", $"missing message 0x{messageNid:X}");
-        return ReadMessageData(node.BidData, node.BidSub, embeddedDepth, cancellationToken);
+        var context = new MessageReadContext(_ndb.Limits);
+        return ReadMessageData(node.BidData, node.BidSub, embeddedDepth: 0, context, cancellationToken);
     }
 
-    private OutlookMail ReadMessageData(ulong bidData, ulong bidSub, int embeddedDepth, CancellationToken cancellationToken)
+    private OutlookMail ReadMessageData(
+        ulong bidData,
+        ulong bidSub,
+        int embeddedDepth,
+        MessageReadContext context,
+        CancellationToken cancellationToken)
     {
-        var subnodes = _ndb.ReadSubnodes(bidSub, cancellationToken);
-        var pc = PstLtp.ReadPropertyContext(_ndb, bidData, subnodes, cancellationToken);
-        var defaultCodePage = _ndb.IsUnicode ? 65001 : 1252;
-        var codePage = pc.GetInt32(PidTagInternetCodepage)
-            ?? pc.GetInt32(PidTagMessageCodepage)
-            ?? defaultCodePage;
-
-        var subject = NormalizeSubject(pc.GetString(PidTagSubject, codePage));
-        var senderName = FirstNonEmpty(
-            pc.GetString(PidTagSenderName, codePage),
-            pc.GetString(PidTagSentRepresentingName, codePage));
-        var senderEmail = PreferSmtp(
-            pc.GetString(PidTagSenderSmtpAddress, codePage),
-            pc.GetString(PidTagSenderEmailAddress, codePage),
-            pc.GetString(PidTagSentRepresentingSmtpAddress, codePage),
-            pc.GetString(PidTagSentRepresentingEmailAddress, codePage));
-        var sentOn = pc.GetFileTime(PidTagClientSubmitTime)
-            ?? pc.GetFileTime(PidTagMessageDeliveryTime)
-            ?? pc.GetFileTime(PidTagCreationTime);
-        var messageId = pc.GetString(PidTagInternetMessageId, codePage);
-
-        // Parse RFC 5322 transport headers when present for reply threading and missing sender/date/Message-ID fallbacks.
-        string? inReplyTo = null;
-        var references = new List<string>();
-        var replyTo = new List<OutlookAddress>();
-        var rawHeaders = pc.GetString(PidTagTransportMessageHeaders, codePage);
-        if (!string.IsNullOrWhiteSpace(rawHeaders))
-            ApplyTransportHeaders(rawHeaders, ref senderName, ref senderEmail, ref sentOn, ref messageId, ref inReplyTo, references, replyTo);
-
-        var bodyText = pc.GetString(PidTagBody, codePage);
-        var bodyHtml = pc.GetHtml(PidTagHtml, codePage);
-
-        var mail = new OutlookMail
+        var pathKey = (bidData & ~1UL, bidSub & ~1UL);
+        context.EmbeddingPath.Add(pathKey);
+        try
         {
-            Sender = string.IsNullOrWhiteSpace(senderName) && string.IsNullOrWhiteSpace(senderEmail)
-                ? null
-                : new OutlookAddress(senderName, senderEmail),
-            Subject = subject,
-            SentOn = sentOn,
-            MessageId = messageId,
-            InReplyTo = inReplyTo,
-            BodyText = bodyText,
-            BodyHtml = bodyHtml,
-        };
-        mail.References.AddRange(references);
-        mail.ReplyTo.AddRange(replyTo);
+            var subnodes = _ndb.ReadSubnodes(bidSub, cancellationToken, context.Budget);
+            var pc = PstLtp.ReadPropertyContext(_ndb, bidData, subnodes, cancellationToken, context.Budget);
+            var codePage = ResolveCodePage(pc, _storeCodePage);
 
-        if (subnodes.TryGetValue(NidRecipientTable, out var recipNode) && recipNode.BidData != 0)
-        {
-            var recipSubnodes = _ndb.ReadSubnodes(recipNode.BidSub, cancellationToken);
-            var rows = PstLtp.ReadTableContext(_ndb, recipNode.BidData, recipSubnodes, cancellationToken);
-            foreach (var (_, row) in rows)
+            var subject = NormalizeSubject(pc.GetString(PidTagSubject, codePage));
+            var senderName = FirstNonEmpty(
+                pc.GetString(PidTagSenderName, codePage),
+                pc.GetString(PidTagSentRepresentingName, codePage));
+            var senderEmail = PreferSmtp(
+                pc.GetString(PidTagSenderSmtpAddress, codePage),
+                pc.GetString(PidTagSenderEmailAddress, codePage),
+                pc.GetString(PidTagSentRepresentingSmtpAddress, codePage),
+                pc.GetString(PidTagSentRepresentingEmailAddress, codePage));
+            var sentOn = pc.GetFileTime(PidTagClientSubmitTime)
+                ?? pc.GetFileTime(PidTagMessageDeliveryTime)
+                ?? pc.GetFileTime(PidTagCreationTime);
+            var messageId = pc.GetString(PidTagInternetMessageId, codePage);
+
+            // Parse RFC 5322 transport headers when present for reply threading and missing sender/date/Message-ID fallbacks.
+            string? inReplyTo = null;
+            var references = new List<string>();
+            var replyTo = new List<OutlookAddress>();
+            var rawHeaders = pc.GetString(PidTagTransportMessageHeaders, codePage);
+            if (!string.IsNullOrWhiteSpace(rawHeaders))
+                ApplyTransportHeaders(rawHeaders, ref senderName, ref senderEmail, ref sentOn, ref messageId, ref inReplyTo, references, replyTo);
+
+            var bodyText = pc.GetString(PidTagBody, codePage);
+            var bodyHtml = pc.GetHtml(PidTagHtml, codePage);
+
+            var mail = new OutlookMail
             {
-                var rawKind = (row.GetInt32(PidTagRecipientType) ?? 1) & 0x0FFFFFFF;
-                var kind = rawKind switch
-                {
-                    2 => OutlookRecipientKind.Cc,
-                    3 => OutlookRecipientKind.Bcc,
-                    _ => OutlookRecipientKind.To,
-                };
-                var name = row.GetString(PidTagDisplayName, codePage);
-                var email = PreferSmtp(row.GetString(PidTagSmtpAddress, codePage), row.GetString(PidTagEmailAddress, codePage));
-                mail.Recipients.Add(new OutlookRecipient(name, email, kind));
-            }
-        }
+                Sender = string.IsNullOrWhiteSpace(senderName) && string.IsNullOrWhiteSpace(senderEmail)
+                    ? null
+                    : new OutlookAddress(senderName, senderEmail),
+                Subject = subject,
+                SentOn = sentOn,
+                MessageId = messageId,
+                InReplyTo = inReplyTo,
+                BodyText = bodyText,
+                BodyHtml = bodyHtml,
+            };
+            mail.References.AddRange(references);
+            mail.ReplyTo.AddRange(replyTo);
 
-        if (subnodes.TryGetValue(NidAttachmentTable, out var attachTableNode) && attachTableNode.BidData != 0)
-        {
-            var attachTableSubs = _ndb.ReadSubnodes(attachTableNode.BidSub, cancellationToken);
-            var rows = PstLtp.ReadTableContext(_ndb, attachTableNode.BidData, attachTableSubs, cancellationToken);
-            if (rows.Count > _ndb.Limits.MaxAttachmentsPerMessage)
-                throw new ConversionRefusedException("error.document_too_large", $"attachments > {_ndb.Limits.MaxAttachmentsPerMessage}");
-
-            foreach (var (rowId, row) in rows)
+            if (subnodes.TryGetValue(NidRecipientTable, out var recipNode) && recipNode.BidData != 0)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var attNid = row.GetUInt32(PidTagLtpRowId) ?? rowId;
-                if (!subnodes.TryGetValue(attNid, out var attNode) || attNode.BidData == 0)
-                    continue;
-
-                var attSubnodes = _ndb.ReadSubnodes(attNode.BidSub, cancellationToken);
-                var attPc = PstLtp.ReadPropertyContext(_ndb, attNode.BidData, attSubnodes, cancellationToken);
-                var method = attPc.GetInt32(PidTagAttachMethod) ?? AttachByValue;
-
-                if (method == AttachByValue)
+                var recipSubnodes = _ndb.ReadSubnodes(recipNode.BidSub, cancellationToken, context.Budget);
+                var rows = PstLtp.ReadTableContext(_ndb, recipNode.BidData, recipSubnodes, cancellationToken, context.Budget);
+                foreach (var (_, row) in rows)
                 {
-                    var data = attPc.GetBinary(PidTagAttachDataBinary);
-                    if (data is null)
-                        continue;
-                    var fileName = FirstNonEmpty(
-                        attPc.GetString(PidTagAttachLongFilename, codePage),
-                        attPc.GetString(PidTagAttachFilename, codePage),
-                        attPc.GetString(PidTagDisplayName, codePage));
-                    var mimeType = attPc.GetString(PidTagAttachMimeTag, codePage);
-                    var contentId = attPc.GetString(PidTagAttachContentId, codePage);
-                    mail.Attachments.Add(new OutlookAttachment(fileName, data, mimeType, contentId));
-                }
-                else if (method == AttachEmbeddedMessage && embeddedDepth < _ndb.Limits.MaxEmbeddedMessageDepth)
-                {
-                    var obj = attPc.GetBinary(PidTagAttachDataBinary);
-                    if (obj is { Length: >= 4 })
+                    var rawKind = (row.GetInt32(PidTagRecipientType) ?? 1) & 0x0FFFFFFF;
+                    var kind = rawKind switch
                     {
-                        var embeddedNid = BinaryPrimitives.ReadUInt32LittleEndian(obj);
-                        if (attSubnodes.TryGetValue(embeddedNid, out var embeddedNode) && embeddedNode.BidData != 0)
-                            mail.AttachedMessages.Add(ReadMessageData(embeddedNode.BidData, embeddedNode.BidSub, embeddedDepth + 1, cancellationToken));
+                        2 => OutlookRecipientKind.Cc,
+                        3 => OutlookRecipientKind.Bcc,
+                        _ => OutlookRecipientKind.To,
+                    };
+                    var name = row.GetString(PidTagDisplayName, codePage);
+                    var email = PreferSmtp(row.GetString(PidTagSmtpAddress, codePage), row.GetString(PidTagEmailAddress, codePage));
+                    mail.Recipients.Add(new OutlookRecipient(name, email, kind));
+                }
+            }
+
+            if (subnodes.TryGetValue(NidAttachmentTable, out var attachTableNode) && attachTableNode.BidData != 0)
+            {
+                var attachTableSubs = _ndb.ReadSubnodes(attachTableNode.BidSub, cancellationToken, context.Budget);
+                var rows = PstLtp.ReadTableContext(_ndb, attachTableNode.BidData, attachTableSubs, cancellationToken, context.Budget);
+                if (rows.Count > _ndb.Limits.MaxAttachmentsPerMessage)
+                    throw new ConversionRefusedException("error.document_too_large", $"attachments > {_ndb.Limits.MaxAttachmentsPerMessage}");
+
+                var seenAttachmentNids = new HashSet<uint>();
+                foreach (var (rowId, row) in rows)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var attNid = row.GetUInt32(PidTagLtpRowId) ?? rowId;
+                    if (!seenAttachmentNids.Add(attNid))
+                        continue;
+                    if (!subnodes.TryGetValue(attNid, out var attNode) || attNode.BidData == 0)
+                        continue;
+
+                    var attSubnodes = _ndb.ReadSubnodes(attNode.BidSub, cancellationToken, context.Budget);
+                    var attPc = PstLtp.ReadPropertyContext(_ndb, attNode.BidData, attSubnodes, cancellationToken, context.Budget);
+                    var method = attPc.GetInt32(PidTagAttachMethod) ?? AttachByValue;
+
+                    if (method == AttachByValue)
+                    {
+                        var data = attPc.GetBinary(PidTagAttachDataBinary);
+                        if (data is null)
+                            continue;
+                        context.AddAttachmentBytes(data.Length);
+                        var fileName = FirstNonEmpty(
+                            attPc.GetString(PidTagAttachLongFilename, codePage),
+                            attPc.GetString(PidTagAttachFilename, codePage),
+                            attPc.GetString(PidTagDisplayName, codePage));
+                        var mimeType = attPc.GetString(PidTagAttachMimeTag, codePage);
+                        var contentId = attPc.GetString(PidTagAttachContentId, codePage);
+                        mail.Attachments.Add(new OutlookFileAttachment(fileName, data, mimeType, contentId));
+                    }
+                    else if (method == AttachEmbeddedMessage
+                        && embeddedDepth < _ndb.Limits.MaxEmbeddedMessageDepth
+                        && context.EmbeddedMessageCount < _ndb.Limits.MaxEmbeddedMessagesPerMessage)
+                    {
+                        var obj = attPc.GetBinary(PidTagAttachDataBinary);
+                        if (obj is { Length: >= 4 })
+                        {
+                            var embeddedNid = BinaryPrimitives.ReadUInt32LittleEndian(obj);
+                            if (attSubnodes.TryGetValue(embeddedNid, out var embeddedNode) && embeddedNode.BidData != 0)
+                            {
+                                var embeddedKey = (embeddedNode.BidData & ~1UL, embeddedNode.BidSub & ~1UL);
+                                if (context.EmbeddingPath.Contains(embeddedKey))
+                                    continue;
+                                context.EmbeddedMessageCount++;
+                                mail.Attachments.Add(new OutlookMessageAttachment(
+                                    ReadMessageData(embeddedNode.BidData, embeddedNode.BidSub, embeddedDepth + 1, context, cancellationToken)));
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        // Ignore PidTagMessageClass only for diagnostics; all normal messages in contents tables are exported.
-        _ = pc.GetString(PidTagMessageClass, codePage);
-        return mail;
+            return mail;
+        }
+        finally
+        {
+            context.EmbeddingPath.Remove(pathKey);
+        }
+    }
+
+    private static int ResolveCodePage(PstPropertyBag pc, int fallbackCodePage)
+    {
+        if (pc.GetInt32(PidTagInternetCodepage) is > 0 and var internetCp)
+            return internetCp;
+        if (pc.GetInt32(PidTagMessageCodepage) is > 0 and var messageCp)
+            return messageCp;
+        return fallbackCodePage;
     }
 
     private static void ApplyTransportHeaders(
@@ -608,27 +636,6 @@ internal sealed class PstFile : IDisposable
         return fallback;
     }
 
-    /// <summary>Sanitizes a PST folder name or message subject into a single safe path segment.</summary>
-    internal static string SanitizeSegment(string? raw, string fallback)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-            return fallback;
-
-        var chars = raw.Select(ch => InvalidNameChars.Contains(ch) || char.IsControl(ch) ? '_' : ch).ToArray();
-        var cleaned = new string(chars);
-        while (cleaned.Contains("..", StringComparison.Ordinal))
-            cleaned = cleaned.Replace("..", "_", StringComparison.Ordinal);
-
-        cleaned = cleaned.Trim(' ', '.');
-        if (cleaned.Length > MaxSegmentLength)
-            cleaned = cleaned[..MaxSegmentLength].TrimEnd(' ', '.');
-        if (cleaned.Length == 0)
-            return fallback;
-
-        var stem = cleaned.Split('.')[0];
-        return ReservedDeviceNames.Contains(stem) ? "_" + cleaned : cleaned;
-    }
-
     private static string MakeUniqueSegment(string baseName, HashSet<string> used)
     {
         var candidate = baseName;
@@ -637,9 +644,13 @@ internal sealed class PstFile : IDisposable
         return candidate;
     }
 
+    /// <summary>A folder name or subject as one file name: a slash is part of the name ("Q3/Q4"), not a path.</summary>
+    private static string SafeName(string? name, string fallback) =>
+        WebFileNames.Sanitize(name?.Replace('/', '_').Replace('\\', '_'), fallback);
+
     private static string MakeUniqueEmlName(int number, string? subject, HashSet<string> used)
     {
-        var safeSubject = SanitizeSegment(subject, "message");
+        var safeSubject = SafeName(subject, "message");
         var baseName = $"{number} - {safeSubject}";
         var candidate = baseName + ".eml";
         for (var i = 2; !used.Add(candidate); i++)
@@ -657,6 +668,24 @@ internal sealed class PstFile : IDisposable
     }
 
     internal readonly record struct PlannedMessage(string[] FolderSegments, uint MessageNid);
+
+    private sealed class MessageReadContext(PstLimits limits)
+    {
+        private long _attachmentBytes;
+
+        public PstReadBudget Budget { get; } = new(limits.MaxMessageReadBytes, "message");
+        public HashSet<(ulong BidData, ulong BidSub)> EmbeddingPath { get; } = [];
+        public int EmbeddedMessageCount { get; set; }
+
+        public void AddAttachmentBytes(long bytes)
+        {
+            if (bytes <= 0)
+                return;
+            if (_attachmentBytes > limits.MaxMessageReadBytes - bytes)
+                throw new ConversionRefusedException("error.document_too_large", $"attachments > {PstReadBudget.FormatBytes(limits.MaxMessageReadBytes)}");
+            _attachmentBytes += bytes;
+        }
+    }
 
     private sealed class OutputByteTracker(long maxBytes)
     {
