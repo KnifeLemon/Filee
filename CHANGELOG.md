@@ -596,6 +596,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 - **New language:** Українська (Ukrainian, by @prodbysanya, #1771), in the app and in Setup.
 
+- **Newer engines: pandoc, 7-Zip, calibre, ExifTool and H2Orestart.** The engine downloads (first-run setup and
+  **Settings → Engines**) are now pandoc 3.14, 7-Zip 26.06 (macOS: up from 25.01, also on Windows on ARM), calibre
+  9.20.0, ExifTool 13.65 and H2Orestart 0.8.1, the HWP filter LibreOffice uses. Every file is still checked against its
+  pinned SHA-256 before it is used.
+
 ### Fixes
 
 - **Large TIFFs that ImageMagick can't read convert on Windows** (by @wskakuj, #1598). Some TIFFs, such as
