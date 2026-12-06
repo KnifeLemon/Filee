@@ -1306,6 +1306,10 @@ internal static class SettingsMigrations
         // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
         if (from < 119)
             changed |= LearnExtensions(profiles, out _, ["xlsb"]);
+        // v120: "Clean" (redact, remove metadata, shrink to a size), after "Pixelate / blur" as in a new library, on no
+        //      donut.
+        if (from < 120 && presets.All(p => p.Id != BuiltInData.CleanId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CleanId);
         return changed;
     }
 
