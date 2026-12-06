@@ -175,7 +175,7 @@ internal sealed partial class HtmlReader
         {
             try
             {
-                return Encoding.GetEncoding(declared).GetString(bytes);
+                return DeclaredEncoding.Get(declared).GetString(bytes);
             }
             catch (ArgumentException)
             {
