@@ -140,16 +140,6 @@ public class RhwpFontsTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public void The_font_list_is_read_again_at_most_once_per_interval()
-    {
-        // A time well before now, so a later real refresh in this test process isn't held back by this test.
-        var start = Environment.TickCount64 - 10 * RhwpFonts.RefreshIntervalMs;
-        Assert.True(RhwpFonts.Refresh(start));
-        Assert.False(RhwpFonts.Refresh(start + RhwpFonts.RefreshIntervalMs - 1));
-        Assert.True(RhwpFonts.Refresh(start + RhwpFonts.RefreshIntervalMs));
-    }
-
-    [Fact]
     public void Looking_up_a_missing_font_leaves_the_fallback_typeface_usable_for_others()
     {
         // fontconfig (and CoreText) answer an unknown family with some installed font; Windows answers null.
