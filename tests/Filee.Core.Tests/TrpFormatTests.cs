@@ -1,5 +1,5 @@
 // Satellite receiver recordings (.trp, #1649): an extension of TS, learned by existing libraries' video donut on
-// schema 116 without taking custom claims.
+// schema 120 without taking custom claims.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -28,14 +28,14 @@ public class TrpFormatTests
         var video = profiles.Single(p => p.Id == "video");
         video.Extensions.Remove("trp");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(115, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
         Assert.Contains("trp", video.Extensions);
-        Assert.False(SettingsMigrations.ApplyToLibrary(115, presets, profiles));
-        Assert.False(SettingsMigrations.ApplyToLibrary(116, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
 
         video.Extensions.Remove("trp");
         profiles.Insert(0, new ToolbarProfile { Id = "my-receiver", Name = "Receiver", Extensions = ["TRP"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(115, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
         Assert.DoesNotContain("trp", video.Extensions, StringComparer.OrdinalIgnoreCase);
         Assert.Equal("my-receiver", ProfileSelector.Select(profiles, ["recording.trp"])?.Id);
     }

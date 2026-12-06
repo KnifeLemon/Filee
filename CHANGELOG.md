@@ -24,8 +24,11 @@ ko: 업데이트 알림에 '나중에'와 '이 버전 건너뛰기'가 생겼고
 ko: 영상 프리셋에서 비트레이트를 정하고 휴대폰 세로 영상을 똑바로 세울 수 있어요. 영상은 움직이는 WebP로, DVD 이미지(ISO)는 영상으로 바뀌어요
 ko: 클립 자르기에서 프레임에 표시와 메모를 남겨 PDF나 PNG로 내보내고, 보이는 프레임에서 정확히 자르고, 음악을 반복할 수 있어요
 ko: PDF 흑백 변환, 크기 조정 방식 선택, 표를 Excel로 바꿀 때 똑똑한 셀 병합, 고화질 확대의 JPEG XL 저장과 타일 크기 선택
-ko: 새 형식: Zstandard(.zst), Windows Installer(.msi), MSIX·AppX, OCR로 읽는 Blu-ray 자막(.sup), Source 게임의 GMA·VPK·BSP·MDL, BIN/CUE, jamovi .omv, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, 색상 팔레트 등
+ko: 새 형식: Zstandard(.zst), Windows Installer(.msi), MSIX·AppX, OCR로 읽는 Blu-ray 자막(.sup), Source 게임의 GMA·VPK·BSP·MDL, BIN/CUE, jamovi .omv, Excel .xlsb, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, 색상 팔레트 등
 ko: 도넛 가운데에 놓으면 취소된다는 표시, 눈금 진행 링, 주석의 흰색, 트레이 아이콘 숨기기 스위치가 생겼어요
+ko: 메타데이터 창이 필드가 많은 파일(최대 10만 개)도 열고, GeoTIFF 밴드를 나누거나 쌓을 수 있어요
+ko: 휴대폰으로 찍은 종이 사진을 반듯하게 펴고 그림자를 없애 스캔한 것 같은 PDF로 만드는 "깨끗한 스캔" 프리셋
+ko: 새 언어: 우크라이나어
 ko: HTML·Word의 PDF 변환, PDF/A 양식 값, PDF 페이지 편집의 책갈피, Excel 날짜, CSV 코드, 다른 달력의 PDF 날짜 문제를 고쳤고, macOS에서 시스템 설정의 "백그라운드에서 허용"에서 Filee를 끄면 로그인 시 시작 스위치도 꺼져요
 en: Translate with a local OpenAI-compatible server (llama.cpp, LM Studio), and generate subtitles translated into another language in one step
 en: Password-protected archives unpack (Filee asks for the password), and a "Save as it is" preset keeps files from the browser unchanged
@@ -33,8 +36,11 @@ en: Update notices have Later and Skip this version and wait out full-screen gam
 en: Video presets can set a bitrate and turn phone videos upright; videos become animated WebP, and DVD images (ISO) convert to video
 en: Cut a clip marks frames with notes and exports them as PDF or PNG, cuts at the frame shown and loops its music
 en: Grayscale PDFs, a choice of resize filter, smart merged cells for tables in Excel, and Upscale to JPEG XL with a tile size for smaller GPUs
-en: New formats: Zstandard (.zst), Windows Installer (.msi), MSIX/AppX, Blu-ray subtitles (.sup) with OCR, GMA/VPK/BSP and MDL from Source games, BIN/CUE, jamovi .omv, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, palettes and more
+en: New formats: Zstandard (.zst), Windows Installer (.msi), MSIX/AppX, Blu-ray subtitles (.sup) with OCR, GMA/VPK/BSP and MDL from Source games, BIN/CUE, jamovi .omv, Excel .xlsb, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, palettes and more
 en: The donut's centre shows when a drop cancels, a progress ring with ticks, white in Annotate, and a switch to hide the tray icon
+en: The Metadata window opens files with up to 100,000 fields, and GeoTIFF bands split and stack
+en: A Clean scan preset turns phone photos of paper pages into a straight, evenly lit PDF that looks scanned
+en: New language: Ukrainian
 en: Fixes for HTML and Word to PDF, PDF/A form fields, bookmarks in the PDF page editor, Excel dates, CSV codes and PDF dates under other calendars; on macOS, turning Filee off under Allow in the Background now turns off its sign-in switch too
 zh: 翻译可以使用本机上兼容 OpenAI 的服务器（llama.cpp、LM Studio 等），生成字幕时也能直接翻译成其他语言
 zh: 解压有密码的压缩文件时会询问密码，新的"原样保存"预设把从浏览器拖来的文件原样保存
@@ -42,12 +48,29 @@ zh: 更新通知新增"稍后"和"跳过此版本"，全屏游戏时会等待；
 zh: 视频预设可以设置码率，并在不降低画质的情况下把手机竖拍视频转正；视频可以转为动态 WebP，DVD 镜像（ISO）可以转为视频
 zh: 剪切片段可以标记帧并添加备注，导出为 PDF 或 PNG，在显示的那一帧精确剪切，并循环播放音乐
 zh: PDF 灰度转换、可选择缩放算法、表格转 Excel 时智能合并单元格，以及超分辨率放大保存为 JPEG XL 和选择分块大小
-zh: 新格式：Zstandard（.zst）、Windows Installer（.msi）、MSIX/AppX、用 OCR 读取的蓝光字幕（.sup）、Source 游戏的 GMA/VPK/BSP/MDL、BIN/CUE、jamovi .omv、3DS、.ait、.ppsm、.wbk、.blp、.jef、.hgt、调色板等
+zh: 新格式：Zstandard（.zst）、Windows Installer（.msi）、MSIX/AppX、用 OCR 读取的蓝光字幕（.sup）、Source 游戏的 GMA/VPK/BSP/MDL、BIN/CUE、jamovi .omv、Excel .xlsb、3DS、.ait、.ppsm、.wbk、.blp、.jef、.hgt、调色板等
 zh: 圆环中心会提示放下即取消，新增带刻度的进度环、批注的白色和隐藏托盘图标的开关
+zh: 元数据窗口可以打开字段很多的文件（最多 10 万个），GeoTIFF 波段可以拆分和合并
+zh: 新的"清晰扫描"预设把手机拍的纸页照片拉直、去掉阴影，做成像扫描件一样的 PDF
+zh: 新语言：乌克兰语
 zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书签、Excel 日期、CSV 编码和其他历法下的 PDF 日期等问题；在 macOS 上，在"允许在后台"中关闭 Filee 后，登录时启动的开关也会关闭
 -->
 
 ### New tools and features
+
+- **Clean scan** (by @cre8ive-marketing, #1512). A new built-in **Clean scan** preset, in the library and the palette
+  (on no donut), turns phone photos of paper pages into a PDF that looks scanned: each page is straightened, a dark
+  border around it (a table) is trimmed, and shadows and uneven light are evened out so the paper is white. Several
+  photos go into one PDF in the order window, like **Merge PDF**. Pages are grey by default, on A4 paper at 200 dpi
+  (at most 2339 px, never enlarged). The same choice, **Clean up as a scan**, is in every picture preset: **Colour**
+  (stamps, blue ink), **Grey**, or **Black & white** (1 bit, smallest; coloured stamps turn black). Searchable text is
+  off; turned on, Tesseract reads the cleaned page, and without Tesseract the PDF is still made, with a notice. Page
+  corners (perspective) and two-page spreads are not handled yet.
+
+- **Frames to video** (by @YusufMntm, #2033). A new built-in **Frames to video** tool, in the library and the
+  command palette and on no donut: numbered pictures dropped together (`render_0000.png`, `render_0001.png`, …)
+  become one video per sequence, grouped by folder, name and extension, at 25 fps (1–120). MP4 by default; MOV,
+  MKV and WebM in the preset editor. Missing frame numbers are reported when it finishes.
 
 - **Translate with an OpenAI-compatible local server** (by @cre8ive-marketing, #1722). Settings → Engines → Translator
   → **AI server** switches translation from Ollama to a server with an OpenAI-compatible API (`/v1`), such as
@@ -88,6 +111,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 - **Upscale saves JPEG XL** (#1956). **JPEG XL (.jxl)** is in the Upscale window's *Format* list, after AVIF, with
   transparency kept. *Same format as the source* now keeps `.jxl` pictures as JPEG XL instead of writing PNG.
+
+- **A quality slider for JPEG XL** (by @YusufMntm, #2045). JPEG XL presets, *Edit pictures*, *Compress image* and
+  *Ask every time* now offer the 1–100 **Quality** slider and the file size range, as JPG does; 100 is lossless. The
+  built-in JPEG XL preset keeps its quality of 85.
 
 - **Upscale tile size** (by @YusufMntm, #1896). Both the Upscale window and the preset editor now offer a **Tile
   size** choice under the scale slider (**Automatic**, or 512, 256, 128, 64, 32 px). Automatic leaves `upscayl-bin` to
@@ -149,6 +176,14 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **macOS:** the menu bar icon has no tooltip, which on macOS 27.2 could stay on screen far from the icon (#1193).
   Finder's right-click item and the permission explanations are in Arabic too (by @collodev21).
 
+- **The Metadata window opens files with thousands of fields** (by @lightscape-jm, #1289). It used to refuse a file
+  with more than 3,000 fields or 256 KB of text, such as a 200-page TIFF with a colour profile on every page. It now
+  lays out only the rows on screen and opens files with up to 100,000 fields and 4 million characters of text.
+  Search, Tab and screen readers work as before.
+
+- **Arke counts as a file manager** (#1790). With the default *File managers and desktop* scope, a Ctrl + drag out
+  of Arke opens the donut, as in Explorer, without setting **Active in** to **Everywhere** first (Windows).
+
 ### Updates
 
 - **Updating from Settings → About works when GitHub's downloads don't answer** (#1593). The in-app update on Windows
@@ -197,6 +232,9 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   TAR and the other archive formats with their real names and folders: Filee reads the package's tables itself and
   unpacks its embedded or neighbouring cabinets with 7-Zip. Nothing is run.
 
+- **AI agent skill packages (`.skill`) open as ZIP** (by @YusufMntm, #2014). A `.skill` file is a ZIP of the skill's
+  folder with its `SKILL.md`, so it now extracts or converts to the other archive formats without being renamed first.
+
 - **Windows app packages extract (MSIX, AppX)** (by @Stamina9, #1521). `.msix`, `.appx`, `.msixbundle` and
   `.appxbundle` files extract or convert to ZIP, 7Z and the other archive formats; the packages inside a bundle stay
   files. What comes out isn't an installer, and encrypted packages (`.emsix`, `.eappx`) aren't read. The formats are
@@ -230,6 +268,13 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   re-mastering, or extract and repack its files through ISO. Multi-track discs (such as PlayStation 1 images with
   audio tracks), Mode 2 Form 2 sectors and non-ISO payloads are refused with a clear reason. CHD and CSO are not
   supported.
+
+- **Excel binary workbooks (`.xlsb`)** (by @YusufMntm, #1535). An XLSB file converts to XLSX, ODS, CSV and TSV, and
+  on to PDF, HWPX, DOCX and everything else a spreadsheet reaches, without Office or LibreOffice. Values (formulas as
+  their saved results), number formats, merges, alignment and visible sheets are kept; fonts, fills, borders and
+  column widths are not. A password-protected workbook stops with a clear message, and an XLS or XLSX saved with an
+  `.xlsb` name is read as what it is. XLSB is read only; it belongs to the General field, and existing libraries
+  learn it on the spreadsheets donut.
 
 - **jamovi data files (`.omv`)** (by @YusufMntm, #1818). The data table of a jamovi file converts to XLSX, ODS, CSV
   and TSV, and on to everything a spreadsheet reaches (PDF, JSON, HTML, …). Numbers stay numbers, text columns show
@@ -311,6 +356,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   Other files next to the pictures (`ComicInfo.xml`, a readme) are kept. Filee still doesn't write RAR: a CBR comes
   only from your own RAR. CB7 and CBT become CBZ as before.
 
+- **Split and stack GeoTIFF bands** (by @YusufMntm, #155). Two presets in the Maps field: **Split bands** writes one
+  single-band GeoTIFF per band (`name_b1.tiff`, `name_b2.tiff`, …) into a subfolder, and **Stack bands** puts two or
+  more GeoTIFFs of the same size, sample type, grid and no-data value into one multi-band GeoTIFF, in the order picked
+  when they are dropped. Samples are copied bit for bit and the georeferencing tags are kept; GDAL_METADATA is dropped
+  because its items are numbered by band.
 - **Satellite receiver recordings (`.trp`)** (#1649). A `.trp` is an MPEG transport stream, the same as a `.ts`
   under another name, so it now opens on the video donut and converts to MP4, MKV, MP3 and the rest without renaming.
 
@@ -546,6 +596,8 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Turkish** (by @YusufMntm): one word each for install, original and metadata throughout, so buttons and the
   messages that name them agree.
 
+- **New language:** Українська (Ukrainian, by @prodbysanya, #1771), in the app and in Setup.
+
 ### Fixes
 
 - **Large TIFFs that ImageMagick can't read convert on Windows** (by @wskakuj, #1598). Some TIFFs, such as
@@ -585,6 +637,36 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Filee Connect keeps a message the PC refused** (by @RubberDuck-OpenSourceTeam, #2017). A message sent from the
   phone while the connection was coming back was cleared even when the PC turned it down, with no error. It now
   stays in the box and the phone says the request failed.
+
+- **Fonts installed while Filee runs are found** (by @adgjmptw2, #2041). Filee read the installed fonts once, when it
+  started, so a font installed after the missing-fonts warning stayed on the warning until Filee was restarted. When a
+  document names a missing font, Filee now reads the installed fonts again once and checks it before warning.
+
+- **Cut a clip saves clips of many parts on Windows** (#2031). A clip of about 85 parts or more failed on Windows
+  before it started, because the instructions for FFmpeg were longer than Windows allows on a command line. Filee now
+  hands FFmpeg a long clip's instructions in a file, as Merge videos already does, so a clip of any number of parts
+  saves and plays in the preview. Only Windows needs the file: Linux and macOS keep the instructions on the command
+  line, where an FFmpeg older than 7.0 (Ubuntu 24.04 and 22.04 ship 6.1 and 4.4) reads them too, and on Windows such
+  an FFmpeg is handed the file the way it reads one (#2054). Long Merge videos jobs on those FFmpeg versions now work
+  as well.
+
+- **Cut a clip past the end of a video's sound** (by @lightscape-jm, #2029). A clip whose parts came after the video's
+  sound had ended failed ("at least one of its streams received no packets") when its volume or speed was changed,
+  it was muted or faded, music was added or it had several parts; with some sound, the clip's sound stopped early.
+  Such a clip is now made, silent where the video has no sound, to its end.
+
+- **Album art kept when a file has several pictures** (by @YusufMntm, #2046). Converting audio took the first picture
+  in the file, so a FLAC with a small icon before its 1200×1200 front cover came out with only the icon, and WebP, BMP,
+  GIF and TIFF covers were dropped. Filee now keeps the front cover (or the largest picture), and turns covers that
+  aren't JPEG or PNG into JPEG.
+
+- **Dots before the extension stay in the name** (#2051). With the usual `{name}` file name, `test.....m4a` converted
+  to WAV came out as `test.wav`; it is `test.....wav` now. Only a folder (an unpacked archive) still drops dots at the
+  end of its name, which Windows doesn't allow.
+
+- **Picture captions kept from HWP and HWPX** (by @RionHwang0, #2080). A caption under a picture that floats beside
+  the text was dropped when converting to DOCX and the other formats. It now comes right after the paragraph the
+  picture sits in, as its own paragraphs.
 
 ## 2.5.0
 

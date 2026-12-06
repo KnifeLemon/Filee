@@ -595,7 +595,19 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         // PDFsharp takes grey and RGB pictures; CMYK ones are placed by CmykPictures, this is only a safety net (#1055).
         PdfPictures.ToRgb(frame);
         var stream = new MemoryStream();
-        if (IsLossyPhoto(sourceFormat) && !frame.HasAlpha)
+        if (options.CleanScan == CleanScanMode.BlackAndWhite)
+        {
+            // "Clean scan" (#1512): a 1-bit BMP, which PDFsharp keeps at 1 bit (its PNG reader takes 8 bits only).
+            frame.ColorType = ColorType.Bilevel;
+            frame.Write(stream, MagickFormat.Bmp3);
+        }
+        else if (options.CleanScan != CleanScanMode.Off)
+        {
+            // Colour and grey pages as JPEG at the preset's quality, whatever the photo was saved as.
+            frame.Quality = (uint)Math.Clamp(options.Quality, 1, 100);
+            frame.Write(stream, MagickFormat.Jpeg);
+        }
+        else if (IsLossyPhoto(sourceFormat) && !frame.HasAlpha)
         {
             frame.Quality = JpegQuality(options);
             frame.Write(stream, MagickFormat.Jpeg);

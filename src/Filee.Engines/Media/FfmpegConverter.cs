@@ -182,7 +182,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
         // Album art for targets FFmpeg can't put a picture stream into (Ogg, Matroska): prepared on the side.
         var cover = !still && info.CoverStreamIndex is { } coverStream && MediaEncoding.AudioTargets.ContainsKey(step.To)
-            ? await CoverArt.PrepareAsync(ffmpeg, input, coverStream, step.To, step.WorkDirectory, cancellationToken)
+            ? await CoverArt.PrepareAsync(ffmpeg, input, coverStream, step.To, step.WorkDirectory, cancellationToken, info.CoverCodec)
             : null;
 
         var media = step.Preset.Media;
@@ -397,6 +397,24 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             duration = MediaJoining.SlideshowDuration(slides.Count, media);
             start = 0.2;
         }
+        else if (media.FrameSequence)
+        {
+            if (inputPaths.Count > MediaOptions.MaxSequenceFrames)
+                throw new ConversionRefusedException("error.too_many_sequence_frames", $"{inputPaths.Count} > {MediaOptions.MaxSequenceFrames}");
+            if (!MediaEncoding.VideoTargets.TryGetValue(format, out var targetSpec) || targetSpec.VideoCodec is null)
+                throw new InvalidOperationException($"FFmpeg cannot write a frame sequence as '{format}'.");
+            var firstInfo = await MediaInfo.ProbeAsync(ffprobe, Path.GetFullPath(inputPaths[0]), cancellationToken);
+            var firstVideo = firstInfo.Video ?? throw new InvalidOperationException($"{Path.GetFileName(inputPaths[0])} has no image stream.");
+            var list = Path.Combine(scratch, "frames.ffconcat");
+            var fps = media.EffectiveSequenceFrameRate;
+            await File.WriteAllTextAsync(list, MediaJoining.FrameSequenceConcatList(inputPaths, fps),
+                new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
+            var encoder = MediaEncoding.VideoEncoder(format, targetSpec.VideoCodec, media.VideoCodec, await EncodersOfAsync(ffmpeg));
+            var (frameWidth, frameHeight) = firstVideo.IsRotated ? (firstVideo.Height, firstVideo.Width) : (firstVideo.Width, firstVideo.Height);
+            args = MediaJoining.FrameSequence(list, inputPaths.Count, frameWidth, frameHeight, outputPath, format, media, encoder);
+            duration = MediaJoining.FrameSequenceDuration(inputPaths.Count, media);
+            start = 0.05;
+        }
         else
         {
             // Probing takes the first few percent.
@@ -537,7 +555,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                 var musicTrack = edit.Music is { } song && !media.RemoveAudio
                     ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken) : 0;
                 var pass = new FfmpegPass(MediaEncoding.ClipEditArguments(input, output, step.To, edit, media, info,
-                    await EncodersOfAsync(ffmpeg), musicTrack, seek), 1);
+                    await EncodersOfAsync(ffmpeg), musicTrack, seek, step.WorkDirectory), 1);
                 await RunPassesAsync(ffmpeg, [pass], output, duration, progress, cancellationToken);
             }
             catch
@@ -611,7 +629,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         {
             var musicTrack = edit.Music is { } song
                 ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken) : 0;
-            var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info, musicTrack), 1);
+            var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info, musicTrack,
+                step.WorkDirectory), 1);
             await RunPassesAsync(ffmpeg, [pass], output, TimeSpan.FromSeconds(edit.Length), progress, cancellationToken);
         }
         catch

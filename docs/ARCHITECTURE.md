@@ -309,9 +309,12 @@ without touching the file's content.
 - Without ExifTool the window reads nothing and offers Settings → Engines: a metadata library inside Filee can be made
   to hang or fill the memory by a small file, and can't be stopped, while ExifTool runs apart under limits of time,
   memory and output: a small file can make it hold and print gigabytes of text, and a file over them goes to the summary
-  as holding too much past the output or memory limit, as unreadable past the time limit, or with more than 3,000
-  fields, 256 KB of text to show or a field name over 256 characters, as the window lays out every row, and search waits
-  for a pause in the typing above 500 rows. A row shows and searches the first 32 KB of a value, and one longer can be
+  as holding too much past the output or memory limit, as unreadable past the time limit, or with more than 100,000
+  fields or 4 M characters of text to show (a search goes through every row) or a field name over 256 characters, and
+  search waits for a pause in the typing above 500 rows or 1 M characters. The window lists each group's header, its
+  rows and its end (Add field) as one list on a virtualizing panel, so only the rows on screen are laid out; Tab goes on
+  from row to row past them, bringing each on screen, the row with the focus stays laid out while scrolled away, and a
+  list made again keeps the rows shown. A row shows and searches the first 32 KB of a value, and one longer can be
   removed but not typed in. Closing the window stops the read. ExifTool's write has only its time limit, but the reads
   around a save have these limits, so a conversion of a file over them is refused. It reads the file with ExifTool once
   it is installed.

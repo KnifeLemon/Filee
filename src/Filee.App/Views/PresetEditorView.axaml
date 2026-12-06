@@ -224,6 +224,11 @@
           <CheckBox Content="{DynamicResource presets.grayscale}" IsChecked="{Binding Grayscale}" Margin="0,0,18,0" />
           <CheckBox Content="{DynamicResource presets.webp_lossless}" IsChecked="{Binding WebpLossless}" IsVisible="{Binding ShowWebp}" />
         </WrapPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{DynamicResource presets.clean_scan}" />
+          <ComboBox ItemsSource="{Binding CleanScanModes}" SelectedItem="{Binding CleanScan}" HorizontalAlignment="Stretch"
+                    ToolTip.Tip="{DynamicResource presets.clean_scan_hint}" AutomationProperties.Name="{DynamicResource presets.clean_scan}" />
+        </StackPanel>
         <CheckBox Content="{DynamicResource presets.remove_background}" IsChecked="{Binding RemoveBackground}"
                   ToolTip.Tip="{DynamicResource presets.remove_background_hint}" />
         <StackPanel Spacing="6" IsVisible="{Binding RemoveBackground}">
@@ -286,6 +291,19 @@
             <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding FrameEstimate}" />
           </StackPanel>
         </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- GeoTIFF band split / stack: only TIFF compression applies, the rest of the image card stays hidden -->
+    <Border x:Name="RasterBandsTiffCard" Classes="card" IsVisible="{Binding ShowRasterBandsTiff}" Padding="14">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="{DynamicResource presets.group.image}" />
+        <Grid ColumnDefinitions="*,12,*">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource presets.tiff_compression}" />
+            <ComboBox x:Name="RasterBandsTiffCompressionBox" ItemsSource="{Binding TiffCompressions}" SelectedItem="{Binding TiffCompression}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.tiff_compression}" />
+          </StackPanel>
+        </Grid>
       </StackPanel>
     </Border>
 
@@ -379,6 +397,14 @@
           </Grid>
           <CheckBox Content="{DynamicResource presets.crossfade}" IsChecked="{Binding Crossfade}"
                     ToolTip.Tip="{DynamicResource presets.crossfade_hint}" />
+        </StackPanel>
+        <StackPanel Spacing="4" IsVisible="{Binding ShowFrameSequence}">
+          <Grid ColumnDefinitions="Auto,12,120">
+            <TextBlock Classes="label" VerticalAlignment="Center" Text="{DynamicResource presets.sequence_fps}" />
+            <NumericUpDown Grid.Column="2" Value="{Binding SequenceFrameRate}" Minimum="1" Maximum="120" Increment="1" FormatString="0"
+                           AutomationProperties.Name="{DynamicResource presets.sequence_fps}" />
+          </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.sequence_fps_hint}" />
         </StackPanel>
         <StackPanel IsVisible="{Binding ShowCropFrame}">
           <TextBlock Classes="label" Text="{DynamicResource presets.crop_frame}" />

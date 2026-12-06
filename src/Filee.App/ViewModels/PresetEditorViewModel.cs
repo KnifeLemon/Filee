@@ -99,7 +99,7 @@ public static class Choices
 
 public sealed partial class PresetEditorViewModel : ObservableObject
 {
-    private static readonly HashSet<string> LossyTargets = ["jpg", "webp", "avif", "heic"];
+    private static readonly HashSet<string> LossyTargets = ["jpg", "webp", "avif", "heic", "jxl"];
 
     /// <summary>Audio targets without a bitrate or quality to choose.</summary>
     private static readonly HashSet<string> LosslessAudioTargets = ["wav", "flac", "aiff", "wv", "tta", "w64"];
@@ -179,6 +179,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         TiffCompressions = Enum.GetValues<TiffCompression>().Select(v => new Choice<TiffCompression>(v, v.ToString().ToUpperInvariant())).ToList();
         FitsTiffModes = Enum.GetValues<FitsTiffMode>().Select(v => new Choice<FitsTiffMode>(v, loc[$"presets.fits_tiff.{v}"])).ToList();
         RasterColourModes = Enum.GetValues<RasterColours>().Select(v => new Choice<RasterColours>(v, loc[$"presets.raster_colours.{v}"])).ToList();
+        CleanScanModes = Enum.GetValues<CleanScanMode>().Select(v => new Choice<CleanScanMode>(v, loc[$"presets.clean_scan.{v}"])).ToList();
         MediaQualities = Enum.GetValues<MediaQuality>().Select(v => new Choice<MediaQuality>(v, loc[$"presets.media_quality.{v}"])).ToList();
         MergedCellsChoices = Enum.GetValues<MergedCells>().Select(v => new Choice<MergedCells>(v, loc[$"presets.merged_cells.{v}"])).ToList();
         MaxHeights = Steps(MaxHeightSteps, _edit.Media.MaxHeight, h => h == 0 ? loc["presets.max_height.original"] : $"{h}p");
@@ -268,6 +269,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _fitsTiffMode = FitsTiffModes.FirstOrDefault(m => m.Value == _edit.Image.FitsTiff) ?? FitsTiffModes[0];
         _fitsDebayer = _edit.Image.FitsDebayer;
         _rasterColours = RasterColourModes.FirstOrDefault(m => m.Value == _edit.Image.RasterColours) ?? RasterColourModes[0];
+        _cleanScan = CleanScanModes.FirstOrDefault(m => m.Value == _edit.Image.CleanScan) ?? CleanScanModes[0];
         _mediaQuality = MediaQualities.First(q => q.Value == _edit.Media.Quality);
         _mergedCells = MergedCellsChoices.FirstOrDefault(m => m.Value == _edit.Document.MergedCells) ?? MergedCellsChoices[0];
         _maxHeight = MaxHeights.First(h => h.Value == _edit.Media.MaxHeight);
@@ -359,6 +361,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _isSlideshow = _edit.Media.Slideshow;
         _slideSeconds = _edit.Media.SlideDuration;
         _crossfade = _edit.Media.Crossfade;
+        _isFrameSequence = _edit.Media.FrameSequence;
+        _sequenceFrameRate = _edit.Media.EffectiveSequenceFrameRate;
         _traceMode = TraceModes.First(m => m.Value == _edit.Trace.Mode);
         _cadVersion = CadVersions.First(v => v.Value == _edit.Cad.Version);
         _cadColors = CadColorChoices.FirstOrDefault(c => c.Value == _edit.Cad.Colors) ?? CadColorChoices[0];
@@ -529,6 +533,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Single-band GeoTIFF / SRTM .hgt → PNG: colour ramp or off (ImageOptions.RasterColours).</summary>
     public IReadOnlyList<Choice<RasterColours>> RasterColourModes { get; }
+
+    /// <summary>Pictures: "Clean up as a scan" off, colour, grey or black and white (ImageOptions.CleanScan, #1512).</summary>
+    public IReadOnlyList<Choice<CleanScanMode>> CleanScanModes { get; }
     public IReadOnlyList<Choice<MediaQuality>> MediaQualities { get; }
 
     /// <summary>Tables → spreadsheet: which merged cells stay merged (DocumentOptions.MergedCells).</summary>
@@ -580,7 +587,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public SliceLabelFields Labels { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowMultiPageTiff), nameof(ShowWebp), nameof(ShowIco),
+    [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowRasterBandsTiff), nameof(ShowMultiPageTiff), nameof(ShowWebp), nameof(ShowIco),
         nameof(ShowFitsTiff), nameof(ShowFitsDebayer), nameof(ShowRasterColours),
         nameof(ShowZipResult), nameof(ShowPdf), nameof(ShowPdfBuild), nameof(ShowSourceBookmarks), nameof(ShowMergePaper), nameof(ShowMergePaperSettings),
         nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCombine),
@@ -592,7 +599,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
-        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow),
+        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
         nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(IsValid))]
     private Choice<string> _target;
@@ -765,6 +772,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>FITS → other pictures: debayer a colour camera's raw frame (ImageOptions.FitsDebayer).</summary>
     [ObservableProperty] private bool _fitsDebayer;
     [ObservableProperty] private Choice<RasterColours> _rasterColours;
+    [ObservableProperty] private Choice<CleanScanMode> _cleanScan;
     [ObservableProperty] private int _quality;
 
     /// <summary>A picture's size range (#553, #662) in <see cref="ImageSizeUnit"/>; 0 or empty = none.</summary>
@@ -1127,6 +1135,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private double _slideSeconds;
     [ObservableProperty] private bool _crossfade;
 
+    /// <summary>"Frames to video" (MediaOptions.FrameSequence): output video frame rate in fps.</summary>
+    private readonly bool _isFrameSequence;
+    [ObservableProperty] private int _sequenceFrameRate;
+
     /// <summary>How many pictures a minute of 30 fps video gives at the chosen interval, and the limit per video.</summary>
     public string FrameEstimate => _loc.Format("presets.frame_estimate",
         (int)Math.Ceiling(1800.0 / Math.Clamp(FrameInterval, 1, 1000)), MediaOptions.MaxFrames.ToString("N0", System.Globalization.CultureInfo.CurrentCulture));
@@ -1191,6 +1203,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         Choices.Restore(oldValue, newValue, v => TiffCompression = v);
     partial void OnFitsTiffModeChanged(Choice<FitsTiffMode>? oldValue, Choice<FitsTiffMode> newValue) =>
         Choices.Restore(oldValue, newValue, v => FitsTiffMode = v);
+    partial void OnCleanScanChanged(Choice<CleanScanMode>? oldValue, Choice<CleanScanMode> newValue) =>
+        Choices.Restore(oldValue, newValue, v => CleanScan = v);
+
     partial void OnRasterColoursChanged(Choice<RasterColours>? oldValue, Choice<RasterColours> newValue) =>
         Choices.Restore(oldValue, newValue, v => RasterColours = v);
     partial void OnMergedCellsChanged(Choice<MergedCells>? oldValue, Choice<MergedCells> newValue) => Choices.Restore(oldValue, newValue, v => MergedCells = v);
@@ -1231,8 +1246,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool TargetIsLossyMedia => TargetIsVideo
         || (TargetIsAudio && !LosslessAudioTargets.Contains(TargetId) && MediaCodecs.Effective(TargetId, _audioCodecValue) != AudioCodec.Alac);
 
+    /// <summary>GeoTIFF band split / stack presets are preset-driven while targeting TIFF; retargeting drops the band mode on save.</summary>
+    private bool IsRasterBands => !IsTool && _edit.Image.RasterBands != Core.Presets.RasterBands.Off && TargetId == "tiff";
+
     /// <summary>A tool (Crop) keeps the source as it is: none of the image options apply.</summary>
-    public bool ShowImage => !IsTool && TargetIsImage && !IsLivePhoto;
+    public bool ShowImage => !IsTool && !IsRasterBands && TargetIsImage && !IsLivePhoto;
     /// <summary>JPG and HEIC: a video can become a Live / Motion Photo instead of one still frame.</summary>
     public bool ShowLivePhotoChoice => !IsTool && LivePhotoKinds.Count > 1;
     /// <summary>A Live / Motion Photo is chosen and the target can be written as it: its clip options are shown.</summary>
@@ -1244,8 +1262,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool CanTurn => TargetIsImage || TargetId == "pdf";
     /// <summary>Rotate and flip for a PDF target, which has no image card to show them in.</summary>
     public bool ShowTurnForPdf => TargetId == "pdf";
-    public bool ShowQuality => !IsTool && (TargetId == BuiltInData.SameAsSource || LossyTargets.Contains(TargetId));
+    public bool ShowQuality => !IsTool && !IsRasterBands && (TargetId == BuiltInData.SameAsSource || LossyTargets.Contains(TargetId));
     public bool ShowTiff => TargetId is "tiff" or BuiltInData.SameAsSource;
+    /// <summary>TIFF compression for GeoTIFF band split / stack presets, where the rest of the image card is hidden.</summary>
+    public bool ShowRasterBandsTiff => IsRasterBands && ShowTiff;
     public bool ShowWebp => TargetId is "webp" or BuiltInData.SameAsSource;
     public bool ShowMultiPageTiff => TargetId is "tiff";
     /// <summary>FITS (astronomy) → TIFF: linear or stretched, at the file's own depth.</summary>
@@ -1253,10 +1273,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>FITS → any other picture is stretched; a colour camera's raw frame can be debayered or kept mono.</summary>
     public bool ShowFitsDebayer => !IsTool && TargetCategory == FormatCategory.Image && TargetId != "tiff";
     /// <summary>Colour-mapped PNG preview for single-band GeoTIFF / .hgt rasters (#155): shown when PNG and Maps is on (or already set).</summary>
-    public bool ShowRasterColours => !IsTool && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
+    public bool ShowRasterColours => !IsTool && !IsRasterBands && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
     public bool ShowIco => TargetId == "ico";
     /// <summary>PDF options (also used when a PDF source becomes images) mean nothing for media, archive, font, subtitle, data, e-mail, 3D and geospatial targets.</summary>
-    public bool ShowPdf => !IsTool && !IsLivePhoto && TargetCategory is not (FormatCategory.Video or FormatCategory.Audio or FormatCategory.Archive or FormatCategory.Font
+    public bool ShowPdf => !IsTool && !IsLivePhoto && !IsRasterBands && TargetCategory is not (FormatCategory.Video or FormatCategory.Audio or FormatCategory.Archive or FormatCategory.Font
         or FormatCategory.Subtitle or FormatCategory.Data or FormatCategory.Model3D or FormatCategory.Geo) && TargetId != "eml";
     /// <summary>"Save as ZIP" is offered for geospatial targets, whose results are several files (a Shapefile) or travel zipped.</summary>
     public bool ShowZipResult => TargetCategory == FormatCategory.Geo;
@@ -1292,9 +1312,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// Only for the targets the window can estimate (AskedCompression.LossyImageTargets) or the source's own format:
     /// a HEIC target keeps its quality slider, but would never open the window.
     /// </summary>
-    public bool ShowAskCompressionImage => ShowImage && ShowQuality && !_original.JoinsImages
+    public bool ShowAskCompressionImage => ShowImage && ShowQuality && !_original.JoinsImages && !IsRasterBands
         && (TargetId == BuiltInData.SameAsSource || AskedCompression.LossyImageTargets.Contains(TargetId));
-    public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia;
+    public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia && !_original.EncodesFrameSequence;
     public bool ShowAskCompressionPdf => ShowPdfCompression && !Merge;
 
     /// <summary>Compression is for PDF → PDF; Ghostscript and metadata only matter while it is on.</summary>
@@ -1361,8 +1381,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowSheets => ShowPdfBuild && _original.Pdf.MakesSheets;
     /// <summary>A size limit for a converted video; a clip is cut, not fitted.</summary>
     public bool ShowVideoMaxSize => TargetCategory == FormatCategory.Video && !_original.IsClipTool
-        // Not where nothing fits it: a join or slideshow, or VOB and DV, which have a fixed bitrate.
-        && !_original.Media.JoinIntoOne && !_isSlideshow && TargetId is not ("vob" or "dv");
+        // Not where nothing fits it: a join, slideshow or frame sequence, or VOB and DV, which have a fixed bitrate.
+        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && TargetId is not ("vob" or "dv");
     public bool ShowAudioBitrate => TargetIsLossyMedia;
     /// <summary>A set video bitrate (#1616): where a size limit can be set too (not VOB or DV, whose rates are fixed).</summary>
     public bool ShowVideoBitrate => ShowVideoMaxSize;
@@ -1378,7 +1398,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// Split into parts (#1259): a video converted to a video. Not for a tool (a clip is cut, not split), a join, a
     /// slideshow or "Crop video", which make one file of their own.
     /// </summary>
-    public bool ShowVideoSplit => TargetCategory == FormatCategory.Video && !IsTool && !_original.Media.JoinIntoOne && !_isSlideshow
+    public bool ShowVideoSplit => TargetCategory == FormatCategory.Video && !IsTool && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence
         && !ShowCropFrame;
     public bool ShowVideoParts => ShowVideoSplit && VideoOutput.Value;
     /// <summary>ISO creation has no archive compression settings.</summary>
@@ -1391,6 +1411,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowSaveEveryFrame => !IsTool && !IsLivePhoto && MediaOptions.FrameTargets.Contains(TargetId);
     /// <summary>The slideshow options, for a preset that makes a video of pictures (MP4).</summary>
     public bool ShowSlideshow => _isSlideshow && MediaOptions.JoinTargets.Contains(TargetId) && TargetIsVideo;
+    /// <summary>The frame-rate option for "Frames to video" on its supported video targets.</summary>
+    public bool ShowFrameSequence => _isFrameSequence && MediaOptions.FrameSequenceTargets.Contains(TargetId);
     /// <summary>The video of a Live / Motion Photo: MP4 and MOV (<see cref="MediaOptions.MotionPhotoTargets"/>).</summary>
     public bool ShowExtractMotionPhoto => !IsTool && MediaOptions.MotionPhotoTargets.Contains(TargetId);
     /// <summary>
@@ -1408,7 +1430,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowCad => !IsTool && TargetId is "dxf" or "dwg";
 
     /// <summary>The colours, for the targets a DWG or DXF is drawn into: PDF, SVG and pictures.</summary>
-    public bool ShowCadColors => !IsTool && (TargetId is "pdf" or "svg" || TargetCategory == FormatCategory.Image);
+    public bool ShowCadColors => !IsTool && !IsRasterBands && (TargetId is "pdf" or "svg" || TargetCategory == FormatCategory.Image);
 
     /// <summary>The G-code view, for the targets a toolpath is drawn into, while the 3D or CAD field is on.</summary>
     public bool ShowGcode => _gcodeShown && ShowCadColors;
@@ -1498,6 +1520,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.KeepMetadata = KeepMetadata;
         image.KeepColorProfile = KeepColorProfile;
         image.Grayscale = Grayscale;
+        image.CleanScan = CleanScan.Value;
         image.RemoveBackground = RemoveBackground;
         image.BackgroundTolerance = Math.Clamp(BackgroundTolerance, 0, 100);
         image.KeepEnclosedBackground = KeepEnclosedBackground;
@@ -1510,6 +1533,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.FitsTiff = FitsTiffMode.Value;
         image.FitsDebayer = FitsDebayer;
         image.RasterColours = ShowRasterColours ? RasterColours.Value : Core.Presets.RasterColours.Off;
+        image.RasterBands = IsRasterBands ? _edit.Image.RasterBands : Core.Presets.RasterBands.Off;
         image.IcoSizes = IcoSizes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(s => int.TryParse(s, out var v) ? v : 0)
             .Where(v => v is > 0 and <= 256)
@@ -1634,6 +1658,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             media.SlideSeconds = double.IsFinite(SlideSeconds) ? Math.Clamp(SlideSeconds, MediaOptions.MinSlideSeconds, MediaOptions.MaxSlideSeconds) : 3;
             media.Crossfade = Crossfade;
         }
+        media.FrameSequence = ShowFrameSequence;
+        media.SequenceFrameRate = ShowFrameSequence
+            ? Math.Clamp(SequenceFrameRate, MediaOptions.MinSequenceFrameRate, MediaOptions.MaxSequenceFrameRate)
+            : MediaOptions.DefaultSequenceFrameRate;
         media.LivePhoto = IsLivePhoto ? _livePhotoValue : LivePhotoKind.None;
         static double Seconds(double value, double fallback, double min, double max) =>
             double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;

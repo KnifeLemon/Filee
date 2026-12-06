@@ -150,85 +150,92 @@
         <Panel>
           <TextBlock Classes="caption" Text="{DynamicResource metadata.empty}" HorizontalAlignment="Center" VerticalAlignment="Center"
                      IsVisible="{Binding IsEmpty}" />
+          <!-- One list of each group's header, its rows and its end (Add field), on a virtualizing panel: only the rows
+               on screen are laid out, however many the file has. -->
           <ScrollViewer x:Name="Fields">
-            <ItemsControl ItemsSource="{Binding Groups}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:MetadataGroupViewModel">
-                  <StackPanel Spacing="2" Margin="0,0,0,12">
+            <ItemsControl x:Name="FieldItems" ItemsSource="{Binding Items}" KeyboardNavigation.TabNavigation="Once">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <c:OrderedVirtualizingStackPanel KeyDown="OnListKeyDown" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.DataTemplates>
+                <DataTemplate DataType="vm:MetadataGroupViewModel">
+                  <StackPanel Spacing="2" Margin="0,0,0,2">
                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                       <TextBlock Classes="caption" Text="{Binding Origin}" VerticalAlignment="Center" />
                     </StackPanel>
                     <TextBlock Classes="caption warning" Text="{Binding Warning}" TextWrapping="Wrap"
                                IsVisible="{Binding HasWarning}" />
-                    <ItemsControl ItemsSource="{Binding Rows}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:MetadataRowViewModel">
-                          <Grid Classes="row" Classes.removed="{Binding IsRemoved}" ColumnDefinitions="170,*,60">
-                            <TextBlock Grid.Column="0" Classes="caption" Text="{Binding Label}" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip.Tip="{Binding Field.Key}" />
-                            <!-- Editable: a button that opens the box (click, Enter or Space). -->
-                            <Button Grid.Column="1" Classes="value" Classes.changed="{Binding IsChanged}" Margin="3,2"
-                                    Command="{Binding EditCommand}" AutomationProperties.Name="{Binding SpokenValue}">
-                              <Button.IsVisible>
-                                <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                  <Binding Path="CanType" />
-                                  <Binding Path="ShowsValue" />
-                                </MultiBinding>
-                              </Button.IsVisible>
-                              <TextBlock Text="{Binding ShownValue}" TextWrapping="Wrap" MaxLines="6" />
-                            </Button>
-                            <!-- Read-only: a text that can still be selected and copied. -->
-                            <SelectableTextBlock Grid.Column="1" Text="{Binding ShownValue}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="6"
-                                                 Margin="9,4" IsVisible="{Binding !CanType}" AutomationProperties.Name="{Binding SpokenValue}"
-                                                 ToolTip.Tip="{Binding Note}" />
-                            <StackPanel Grid.Column="1" Spacing="2" Margin="3,2" IsVisible="{Binding IsEditing}" PropertyChanged="OnEditorPropertyChanged"
-                                        AttachedToVisualTree="OnEditorAttached">
-                              <TextBox Text="{Binding Value}" MinHeight="30" Padding="8,4" BorderBrush="{DynamicResource AccentBrush}"
-                                       AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160" LostFocus="OnEditorLostFocus"
-                                       AutomationProperties.Name="{Binding Label}" />
-                              <TextBlock Classes="caption" Text="{DynamicResource metadata.one_per_line}" IsVisible="{Binding IsList}" />
-                            </StackPanel>
-                            <!-- Side by side: a value changed has both the arrow and ×. -->
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
-                              <PathIcon Width="11" Height="11" Data="{StaticResource Meta.Lock}" Foreground="{DynamicResource TextSecondaryBrush}"
-                                        IsVisible="{Binding ShowsLock}" ToolTip.Tip="{DynamicResource metadata.read_only}" HorizontalAlignment="Center" />
-                              <Button Classes="icon remove" Padding="6" HorizontalAlignment="Center" Command="{Binding RemoveCommand}"
-                                      IsVisible="{Binding CanRemove}" ToolTip.Tip="{DynamicResource metadata.remove_field}"
-                                      AutomationProperties.Name="{Binding RemoveName}" Click="OnRemoveClick">
-                                <PathIcon Width="10" Height="10" Data="{StaticResource Icon.Close}" />
-                              </Button>
-                              <Button Classes="icon" Padding="6" HorizontalAlignment="Center" Command="{Binding UndoCommand}"
-                                      IsVisible="{Binding CanUndo}" ToolTip.Tip="{DynamicResource metadata.undo}"
-                                      AutomationProperties.Name="{Binding UndoName}" Click="OnUndoClick">
-                                <PathIcon Width="12" Height="12" Data="{StaticResource Meta.Undo}" />
-                              </Button>
-                            </StackPanel>
-                          </Grid>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <Button Classes="ghost" Padding="6,3" HorizontalAlignment="Left" Margin="164,2,0,0" IsVisible="{Binding CanAdd}"
+                  </StackPanel>
+                </DataTemplate>
+                <DataTemplate DataType="vm:MetadataRowViewModel">
+                  <Grid Classes="row" Classes.removed="{Binding IsRemoved}" ColumnDefinitions="170,*,60">
+                    <TextBlock Grid.Column="0" Classes="caption" Text="{Binding Label}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" Margin="0,0,12,0" ToolTip.Tip="{Binding Field.Key}" />
+                    <!-- Editable: a button that opens the box (click, Enter or Space). -->
+                    <Button Grid.Column="1" Classes="value" Classes.changed="{Binding IsChanged}" Margin="3,2"
+                            Command="{Binding EditCommand}" AutomationProperties.Name="{Binding SpokenValue}">
+                      <Button.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="CanType" />
+                          <Binding Path="ShowsValue" />
+                        </MultiBinding>
+                      </Button.IsVisible>
+                      <TextBlock Text="{Binding ShownValue}" TextWrapping="Wrap" MaxLines="6" />
+                    </Button>
+                    <!-- Read-only: a text that can still be selected and copied. -->
+                    <SelectableTextBlock Grid.Column="1" Text="{Binding ShownValue}" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="6"
+                                         Margin="9,4" IsVisible="{Binding !CanType}" AutomationProperties.Name="{Binding SpokenValue}"
+                                         ToolTip.Tip="{Binding Note}" />
+                    <StackPanel Grid.Column="1" Spacing="2" Margin="3,2" IsVisible="{Binding IsEditing}" PropertyChanged="OnEditorPropertyChanged"
+                                AttachedToVisualTree="OnEditorAttached">
+                      <TextBox Text="{Binding Value}" MinHeight="30" Padding="8,4" BorderBrush="{DynamicResource AccentBrush}"
+                               AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160" LostFocus="OnEditorLostFocus"
+                               AutomationProperties.Name="{Binding Label}" />
+                      <TextBlock Classes="caption" Text="{DynamicResource metadata.one_per_line}" IsVisible="{Binding IsList}" />
+                    </StackPanel>
+                    <!-- Side by side: a value changed has both the arrow and ×. -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
+                      <PathIcon Width="11" Height="11" Data="{StaticResource Meta.Lock}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                IsVisible="{Binding ShowsLock}" ToolTip.Tip="{DynamicResource metadata.read_only}" HorizontalAlignment="Center" />
+                      <Button Classes="icon remove" Padding="6" HorizontalAlignment="Center" Command="{Binding RemoveCommand}"
+                              IsVisible="{Binding CanRemove}" ToolTip.Tip="{DynamicResource metadata.remove_field}"
+                              AutomationProperties.Name="{Binding RemoveName}" Click="OnRemoveClick">
+                        <PathIcon Width="10" Height="10" Data="{StaticResource Icon.Close}" />
+                      </Button>
+                      <Button Classes="icon" Padding="6" HorizontalAlignment="Center" Command="{Binding UndoCommand}"
+                              IsVisible="{Binding CanUndo}" ToolTip.Tip="{DynamicResource metadata.undo}"
+                              AutomationProperties.Name="{Binding UndoName}" Click="OnUndoClick">
+                        <PathIcon Width="12" Height="12" Data="{StaticResource Meta.Undo}" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+                <DataTemplate DataType="vm:MetadataGroupEndViewModel">
+                  <Panel Margin="0,0,0,12">
+                    <Button Classes="ghost" Padding="6,3" HorizontalAlignment="Left" Margin="164,4,0,0" IsVisible="{Binding Group.CanAdd}"
                             AutomationProperties.Name="{DynamicResource metadata.add_field}">
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <PathIcon Width="11" Height="11" Data="{StaticResource Meta.Plus}" />
                         <TextBlock Text="{DynamicResource metadata.add_field}" FontSize="12" />
                       </StackPanel>
                       <Button.Flyout>
-                        <MenuFlyout ItemsSource="{Binding Addable}">
+                        <MenuFlyout ItemsSource="{Binding Group.Addable}">
                           <MenuFlyout.ItemContainerTheme>
                             <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="x:String">
                               <Setter Property="Header" Value="{Binding Converter={x:Static vm:MetadataConverters.Label}}" />
-                              <Setter Property="Command" Value="{Binding $parent[Button].((vm:MetadataGroupViewModel)DataContext).AddCommand}" />
+                              <Setter Property="Command" Value="{Binding $parent[Button].((vm:MetadataGroupEndViewModel)DataContext).Group.AddCommand}" />
                               <Setter Property="CommandParameter" Value="{Binding}" />
                             </ControlTheme>
                           </MenuFlyout.ItemContainerTheme>
                         </MenuFlyout>
                       </Button.Flyout>
                     </Button>
-                  </StackPanel>
+                  </Panel>
                 </DataTemplate>
-              </ItemsControl.ItemTemplate>
+              </ItemsControl.DataTemplates>
             </ItemsControl>
           </ScrollViewer>
         </Panel>

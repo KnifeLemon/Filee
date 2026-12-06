@@ -884,6 +884,58 @@ public class ArchiveTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Empty(job.Outputs);
     }
 
+    // ───────────────────────── AI agent skill packages (issue #2014) ─────────────────────────
+
+    [Fact]
+    public async Task An_agent_skill_archive_is_recognised_as_zip_and_unpacks_skill_md_intact()
+    {
+        SkipWithout7Zip();
+        var dir = fx.NewFolder();
+        var skillPath = Path.Combine(dir, "my-skill.skill");
+        var zipPath = Path.Combine(dir, "my-skill-ref.zip");
+        const string skillMd = "---\nname: my-skill\ndescription: Sample AI agent skill\n---\n\n# My Skill\n\nUse this skill for testing (한국어).\n";
+        const string resource = "helper resource content\n";
+        var expected = new Dictionary<string, byte[]>
+        {
+            ["my-skill/SKILL.md"] = Encoding.UTF8.GetBytes(skillMd),
+            ["my-skill/resources/guide.txt"] = Encoding.UTF8.GetBytes(resource),
+        };
+        using (var archive = ZipFile.Open(skillPath, ZipArchiveMode.Create))
+        {
+            foreach (var (name, bytes) in expected)
+            {
+                using var entry = archive.CreateEntry(name).Open();
+                entry.Write(bytes);
+            }
+        }
+        File.Copy(skillPath, zipPath);
+        var originalBytes = await File.ReadAllBytesAsync(skillPath, Ct);
+
+        Assert.Same(FormatRegistry.Get("zip"), FormatRegistry.Detect(skillPath));
+        Assert.Equal("zip", FormatRegistry.Get("zip").PrimaryExtension);
+
+        var skillFolder = (await ConvertOkAsync(skillPath, Extract)).Outputs.Single();
+        var zipFolder = (await ConvertOkAsync(zipPath, Extract)).Outputs.Single();
+
+        Assert.Equal(Path.Combine(dir, "my-skill"), skillFolder);
+        Assert.Equal(skillMd, await File.ReadAllTextAsync(Path.Combine(skillFolder, "SKILL.md"), Ct));
+        Assert.Equal(resource, await File.ReadAllTextAsync(Path.Combine(skillFolder, "resources", "guide.txt"), Ct));
+        Assert.Equal(Snapshot(zipFolder), Snapshot(skillFolder));
+        Assert.Equal(originalBytes, await File.ReadAllBytesAsync(skillPath, Ct));
+    }
+
+    [Fact]
+    public async Task A_skill_file_that_is_no_archive_fails()
+    {
+        SkipWithout7Zip();
+        var input = Path.Combine(fx.NewFolder(), "invalid.skill");
+        await File.WriteAllTextAsync(input, "This is not an archive.", Ct);
+        var job = await fx.ConvertAsync([input], Extract);
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Empty(job.Outputs);
+        Assert.Equal("This is not an archive.", await File.ReadAllTextAsync(input, Ct));
+    }
+
     // ───────────────────────── Adobe extension packages (issue #1382) ─────────────────────────
 
     [Fact]

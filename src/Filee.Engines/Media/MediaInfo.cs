@@ -87,7 +87,7 @@ internal sealed record AudioStreamInfo(int Channels, int SampleRate, string? Cod
 /// <param name="Video">First video stream that is not a cover picture, if any.</param>
 /// <param name="Audio">First audio stream FFmpeg can decode, or the first audio stream when none can be decoded;
 /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</param>
-/// <param name="CoverStreamIndex">Index of an embedded cover picture (JPEG or PNG) such as album art, if any.</param>
+/// <param name="CoverStreamIndex">Index of the chosen embedded cover picture (front cover or largest picture), if any.</param>
 /// <param name="SubtitleStreams">Every subtitle stream in file order, null when there is none.</param>
 /// <param name="RawStream">
 /// A bare H.264 / H.265 stream with no container (a camera's .h264 / .h265): its frames carry no timestamps, so it is
@@ -98,9 +98,10 @@ internal sealed record AudioStreamInfo(int Channels, int SampleRate, string? Cod
 /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</param>
 /// <param name="CopyAudio">The track "Same format as the audio" copies (#1490): the one marked default, else the first,
 /// decodable or not; null for none.</param>
+/// <param name="CoverCodec">FFmpeg's codec name for <paramref name="CoverStreamIndex"/> (<c>mjpeg</c>, <c>png</c>, <c>webp</c>, …), null when none or unknown.</param>
 internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, AudioStreamInfo? Audio, int? CoverStreamIndex,
     IReadOnlyList<SubtitleStreamInfo>? SubtitleStreams = null, bool RawStream = false, bool HasAttachments = false,
-    IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null)
+    IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null, string? CoverCodec = null)
 {
     /// <summary>Decodable audio streams in file order (all when none can be decoded): <see cref="Audio"/> first;
     /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</summary>
@@ -156,7 +157,7 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         var root = document.RootElement;
 
         VideoStreamInfo? video = null;
-        int? cover = null;
+        (int Index, string Codec, bool IsFront, long Pixels, bool DirectCopy)? cover = null;
         List<SubtitleStreamInfo> subtitles = [];
         List<AudioStreamInfo> audios = [];
         List<AudioStreamInfo> undecodable = [];
@@ -174,8 +175,20 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
                 {
                     case "video" when IsAttachedPicture(stream):
                         // Album art and thumbnails: kept for audio targets that can hold a cover, never encoded as video.
-                        if (cover is null && Text(stream, "codec_name") is "mjpeg" or "png")
-                            cover = (int)Number(stream, "index");
+                        // Prefer the front cover over icons or back covers, then the largest picture, then JPEG/PNG that
+                        // can be stream-copied without re-encoding.
+                        if (Text(stream, "codec_name") is { } coverCodec)
+                        {
+                            var directCopy = coverCodec is "mjpeg" or "png";
+                            if (directCopy || decodable is null || decodable.Contains(coverCodec))
+                            {
+                                var isFront = stream.TryGetProperty("tags", out var coverTags)
+                                    && string.Equals(Text(coverTags, "comment"), "Cover (front)", StringComparison.OrdinalIgnoreCase);
+                                var pixels = (long)Math.Max(0, (int)Number(stream, "width")) * Math.Max(0, (int)Number(stream, "height"));
+                                if (cover is not { } best || (isFront, pixels, directCopy).CompareTo((best.IsFront, best.Pixels, best.DirectCopy)) > 0)
+                                    cover = ((int)Number(stream, "index"), coverCodec, isFront, pixels, directCopy);
+                            }
+                        }
                         break;
                     case "video" when video is null:
                         video = new VideoStreamInfo(
@@ -218,8 +231,8 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         if (seconds <= 0)
             seconds = longestStream;
         var raw = root.TryGetProperty("format", out var container) && Text(container, "format_name") is "h264" or "hevc";
-        return new MediaInfo(seconds > 0 ? TimeSpan.FromSeconds(seconds) : null, video, audio, cover,
-            subtitles.Count > 0 ? subtitles : null, raw, attachments, audios.Count > 1 ? audios : null, copy);
+        return new MediaInfo(seconds > 0 ? TimeSpan.FromSeconds(seconds) : null, video, audio, cover?.Index,
+            subtitles.Count > 0 ? subtitles : null, raw, attachments, audios.Count > 1 ? audios : null, copy, cover?.Codec);
     }
 
     /// <summary>The colour tags of a video stream; null when it has none ("unknown" counts as none).</summary>

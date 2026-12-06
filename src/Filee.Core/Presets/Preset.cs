@@ -215,11 +215,11 @@ public sealed class Preset
 
     /// <summary>
     /// Extra field (<see cref="Formats.FormatFields"/>) a preset's options tie it to beyond its target format, or
-    /// <c>null</c>. Presets with <see cref="ImageOptions.RasterColours"/> follow the Maps (<c>geo</c>) field even
-    /// though their target is PNG.
+    /// <c>null</c>. Presets with <see cref="ImageOptions.RasterColours"/> or <see cref="ImageOptions.RasterBands"/>
+    /// follow the Maps (<c>geo</c>) field even though their target is PNG or TIFF.
     /// </summary>
     [JsonIgnore]
-    public string? FieldId => Image.RasterColours != RasterColours.Off ? "geo" : null;
+    public string? FieldId => Image.RasterColours != RasterColours.Off || Image.RasterBands != RasterBands.Off ? "geo" : null;
 
     /// <summary>True for "Compress into one archive": files and folders go into one archive as they are.</summary>
     [JsonIgnore]
@@ -299,6 +299,14 @@ public sealed class Preset
         (Media.JoinIntoOne || Media.Slideshow) && MediaOptions.JoinTargets.Contains(TargetFormat);
 
     /// <summary>
+    /// True for "Frames to video" (#2033): dropped numbered image files are grouped into sequences by folder, prefix
+    /// and extension, sorted numerically, and encoded into one video per sequence (<see cref="MediaOptions.FrameSequence"/>).
+    /// </summary>
+    [JsonIgnore]
+    public bool EncodesFrameSequence =>
+        Media.FrameSequence && MediaOptions.FrameSequenceTargets.Contains(TargetFormat);
+
+    /// <summary>
     /// True for "Merge images": every dropped picture goes, in order, into one image (<see cref="ImageOptions.JoinIntoOne"/>)
     /// of a picture format, or of the first picture's format for <see cref="BuiltInData.SameAsSource"/>.
     /// </summary>
@@ -306,6 +314,13 @@ public sealed class Preset
     public bool JoinsImages =>
         Image.JoinIntoOne
         && (TargetFormat == BuiltInData.SameAsSource || Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Image);
+
+    /// <summary>
+    /// True for "Stack bands": two or more GeoTIFFs go, in order, into one multi-band GeoTIFF
+    /// (<see cref="ImageOptions.RasterBands"/>).
+    /// </summary>
+    [JsonIgnore]
+    public bool StacksBands => Image.RasterBands == RasterBands.Stack && TargetFormat == "tiff";
 
     /// <summary>True for a <see cref="PresetKind.Tool"/>.</summary>
     [JsonIgnore]
@@ -409,7 +424,7 @@ public sealed class Preset
     /// target a video format. A clip, a crop, a join or a photo of a video does what it does instead.
     /// </summary>
     public bool SplitsVideoOf(string sourceFormat) =>
-        Media.Splits && !CutsClipOf(sourceFormat) && !CropsVideo && !JoinsIntoOneMedia
+        Media.Splits && !CutsClipOf(sourceFormat) && !CropsVideo && !JoinsIntoOneMedia && !EncodesFrameSequence
         && Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Video
         && Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Video;
 
@@ -595,6 +610,33 @@ public enum RasterColours
     Terrain,
     /// <summary>Perceptually uniform viridis ramp for general scalar/index values.</summary>
     Viridis,
+}
+
+/// <summary>Multi-band GeoTIFF band operation (<see cref="ImageOptions.RasterBands"/>).</summary>
+public enum RasterBands
+{
+    /// <summary>Off: convert as a normal picture.</summary>
+    Off,
+    /// <summary>Split a multi-band GeoTIFF into one single-band GeoTIFF per band.</summary>
+    Split,
+    /// <summary>Stack two or more GeoTIFFs, in order, into one multi-band GeoTIFF.</summary>
+    Stack,
+}
+
+/// <summary>
+/// "Clean scan" (#1512, <see cref="ImageOptions.CleanScan"/>): a photo of a paper page made to look scanned. Every mode
+/// straightens the page and trims the border around it first, then evens out the light.
+/// </summary>
+public enum CleanScanMode
+{
+    /// <summary>Off: the picture as it is.</summary>
+    Off,
+    /// <summary>The light evened out, the colours kept (stamps, blue ink); JPEG in a PDF.</summary>
+    Colour,
+    /// <summary>The light evened out, then grey; JPEG in a PDF.</summary>
+    Grey,
+    /// <summary>The light evened out, then one global (Otsu) threshold; 1 bit in a PDF. Coloured stamps turn black.</summary>
+    BlackAndWhite,
 }
 
 /// <summary>How "Pixelate / blur" covers the parts of a picture it hides (<see cref="ImageOptions.HideStyle"/>).</summary>
@@ -813,7 +855,7 @@ public sealed class BackdropOptions
 /// <summary>Raster image encoding options.</summary>
 public sealed class ImageOptions
 {
-    /// <summary>Lossy quality 1-100 (JPG, WEBP, AVIF, HEIC).</summary>
+    /// <summary>Lossy quality 1-100 (JPG, WEBP, AVIF, HEIC, JPEG XL; 100 is lossless for JPEG XL).</summary>
     public int Quality { get; set; } = 90;
 
     /// <summary>
@@ -941,7 +983,7 @@ public sealed class ImageOptions
 
     /// <summary>Whether the preset edits picture content, size, or playback speed.</summary>
     [JsonIgnore]
-    public bool EditsPicture => Resize != ResizeMode.None || Grayscale || TrimTransparent || RemoveBackground || MaxCompression || ChangesSpeed || CustomSize is not null || MinShortEdge is not null;
+    public bool EditsPicture => Resize != ResizeMode.None || Grayscale || CleanScan != CleanScanMode.Off || TrimTransparent || RemoveBackground || MaxCompression || ChangesSpeed || CustomSize is not null || MinShortEdge is not null;
 
     /// <summary>Scale in percent when <see cref="Resize"/> is <see cref="ResizeMode.Percent"/>.</summary>
     public int ResizePercent { get; set; } = 50;
@@ -1009,6 +1051,13 @@ public sealed class ImageOptions
 
     /// <summary>Convert to grayscale.</summary>
     public bool Grayscale { get; set; }
+
+    /// <summary>
+    /// "Clean up as a scan" (#1512): straighten, trim and even out the light of a photo of a page. A field of its own,
+    /// so an older version skips it and converts the picture as it is; a mode from a newer one reads as Off.
+    /// </summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<CleanScanMode>))]
+    public CleanScanMode CleanScan { get; set; }
 
     /// <summary>
     /// Crop away the fully transparent padding around a picture's visible pixels (PNGs exported with a margin, sprites,
@@ -1094,10 +1143,18 @@ public sealed class ImageOptions
 
     /// <summary>
     /// PNG target on a single-band GeoTIFF or SRTM <c>.hgt</c>: stretches valid values onto a colour ramp with
-    /// no-data/NaN pixels transparent. Off leaves conversions unchanged.
+    /// no-data/NaN pixels transparent. Off leaves conversions unchanged; ignored when <see cref="RasterBands"/> is set.
     /// </summary>
     [JsonConverter(typeof(LenientEnumJsonConverter<RasterColours>))]
     public RasterColours RasterColours { get; set; }
+
+    /// <summary>
+    /// TIFF target on GeoTIFF rasters: splits a multi-band GeoTIFF into one single-band GeoTIFF per band, or stacks
+    /// two or more GeoTIFFs into one multi-band GeoTIFF (<see cref="Preset.StacksBands"/>). Off leaves conversions
+    /// unchanged.
+    /// </summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<RasterBands>))]
+    public RasterBands RasterBands { get; set; }
 
     /// <summary>Icon sizes embedded in an ICO file.</summary>
     public List<int> IcoSizes { get; set; } = [256, 128, 64, 48, 32, 16];
@@ -1815,6 +1872,31 @@ public sealed class MediaOptions
 
     /// <summary>Targets the dropped files can be joined into (<see cref="JoinIntoOne"/>, <see cref="Slideshow"/>).</summary>
     public static readonly IReadOnlyList<string> JoinTargets = ["mp4", "m4a"];
+
+    /// <summary>Video targets a numbered image sequence can be encoded into (<see cref="FrameSequence"/>).</summary>
+    public static readonly IReadOnlyList<string> FrameSequenceTargets = ["mp4", "mov", "mkv", "webm"];
+
+    /// <summary>
+    /// Video target (<see cref="FrameSequenceTargets"/>): dropped numbered images are grouped into sequences by folder,
+    /// prefix and extension, sorted numerically, and encoded into one video per sequence at
+    /// <see cref="SequenceFrameRate"/> frames per second (#2033).
+    /// </summary>
+    public bool FrameSequence { get; set; }
+
+    /// <summary>Most frames one <see cref="FrameSequence"/> accepts.</summary>
+    public const int MaxSequenceFrames = 100_000;
+
+    /// <summary>Default, lowest and highest frame rates of a <see cref="FrameSequence"/>, in frames per second.</summary>
+    public const int DefaultSequenceFrameRate = 25, MinSequenceFrameRate = 1, MaxSequenceFrameRate = 120;
+
+    /// <summary>With <see cref="FrameSequence"/>: output video frame rate in frames per second (1..120, default 25).</summary>
+    public int SequenceFrameRate { get; set; } = DefaultSequenceFrameRate;
+
+    /// <summary><see cref="SequenceFrameRate"/> within its limits (a hand-edited preset file may hold anything).</summary>
+    [JsonIgnore]
+    public int EffectiveSequenceFrameRate => SequenceFrameRate > 0
+        ? Math.Clamp(SequenceFrameRate, MinSequenceFrameRate, MaxSequenceFrameRate)
+        : DefaultSequenceFrameRate;
 
     /// <summary>
     /// MP4 or M4A: every dropped video (or audio file) goes, in order and without gaps, into one file named after the

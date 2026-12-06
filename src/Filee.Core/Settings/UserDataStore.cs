@@ -1287,8 +1287,27 @@ internal static class SettingsMigrations
         // v114: Blu-ray picture subtitles (.sup, #1872) learn the subtitles donut; custom claims stay put.
         if (from < 114)
             changed |= LearnExtensions(profiles, out _, ["sup"]);
-        // v116: satellite receiver recordings (.trp, #1649) learn the video donut; custom claims stay put.
-        if (from < 116)
+        // v115: GeoTIFF band split and stack (#155) join the palette after the colour-mapped raster presets, not a donut.
+        if (from < 115)
+        {
+            foreach (var id in new[] { "geo-split-bands", "geo-stack-bands" })
+                if (presets.All(p => p.Id != id))
+                    changed |= AddLikeNewLibrary(presets, id);
+        }
+        // v116: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut.
+        if (from < 116 && presets.All(p => p.Id != "clean-scan"))
+            changed |= AddLikeNewLibrary(presets, "clean-scan");
+        // v117: AI agent skill packages (.skill, #2014) learn the archives donut; custom claims stay put.
+        if (from < 117)
+            changed |= LearnExtensions(profiles, out _, ["skill"]);
+        // v118: "Frames to video" (#2033), after the media tools as in a new library, on no donut.
+        if (from < 118 && presets.All(p => p.Id != BuiltInData.FramesToVideoId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.FramesToVideoId);
+        // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
+        if (from < 119)
+            changed |= LearnExtensions(profiles, out _, ["xlsb"]);
+        // v120: satellite receiver recordings (.trp, #1649) learn the video donut; custom claims stay put.
+        if (from < 120)
             changed |= LearnExtensions(profiles, out _, ["trp"]);
         return changed;
     }

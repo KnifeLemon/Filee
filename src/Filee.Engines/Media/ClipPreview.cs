@@ -6,6 +6,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
 
@@ -90,18 +91,23 @@ public static partial class ClipPreview
         }
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // A clip of many parts has a filter graph too long for a command line: it goes into a file here, deleted when
+        // the preview stops.
+        var scratch = Path.Combine(JobQueue.DefaultWorkRoot, "preview-" + Guid.NewGuid().ToString("N")[..8]);
         Process? pictures = null;
         var width = 0;
         var frameHeight = 0;
-        if (video is not null)
-            pictures = Start(ffmpeg, MediaEncoding.ClipPreviewVideo(input, clip, video, height, Fps, out width, out frameHeight, seek), stdin: false);
         Process? decoder = null, player = null;
         Task pump = Task.CompletedTask;
         try
         {
+            if (video is not null)
+                pictures = Start(ffmpeg, MediaEncoding.ClipPreviewVideo(input, clip, video, height, Fps, out width, out frameHeight, seek, scratch),
+                    stdin: false);
             if ((info.Audio is not null || clip.Music is not null) && Player() is { } ffplay)
             {
-                decoder = Start(ffmpeg, await PreviewSoundArgumentsAsync(ffprobe, input, clip, video, info.Audio, stop.Token, seek).ConfigureAwait(false), stdin: false);
+                decoder = Start(ffmpeg, await PreviewSoundArgumentsAsync(ffprobe, input, clip, video, info.Audio, stop.Token, seek, scratch)
+                    .ConfigureAwait(false), stdin: false);
                 player = Start(ffplay, ["-hide_banner", "-loglevel", "error", "-nodisp", "-autoexit",
                     .. PlayerVolume is { } volume ? new[] { "-volume", volume.ToString(CultureInfo.InvariantCulture) } : [], "-i", "-"], stdin: true);
                 pump = Pump(decoder, player, stop.Token);
@@ -168,6 +174,15 @@ public static partial class ClipPreview
             {
                 // The player went away first.
             }
+            try
+            {
+                if (Directory.Exists(scratch))
+                    Directory.Delete(scratch, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Left for the stale work folder sweep at the next start.
+            }
         }
     }
 
@@ -175,12 +190,13 @@ public static partial class ClipPreview
     /// The arguments of the preview's sound: the music's track probed like the video's, the video read from
     /// <paramref name="seek"/> as its pictures are, so the two play together.
     /// </summary>
+    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MediaEncoding.MaxInlineGraph"/>).</param>
     internal static async Task<List<string>> PreviewSoundArgumentsAsync(string ffprobe, string input, ClipEdit clip,
-        VideoStreamInfo? video, AudioStreamInfo? audio, CancellationToken cancellationToken, SeekPoint? seek = null)
+        VideoStreamInfo? video, AudioStreamInfo? audio, CancellationToken cancellationToken, SeekPoint? seek = null, string workDirectory = "")
     {
         var musicTrack = clip.Music is { } song
             ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken).ConfigureAwait(false) : 0;
-        return MediaEncoding.ClipPreviewAudio(input, clip, video, audio is not null, audio?.Ordinal ?? 0, musicTrack, seek);
+        return MediaEncoding.ClipPreviewAudio(input, clip, video, audio is not null, audio?.Ordinal ?? 0, musicTrack, seek, workDirectory);
     }
 
     /// <summary>
@@ -346,7 +362,7 @@ public static partial class ClipPreview
             RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(executable) ?? "",
         };
-        foreach (var argument in MediaInput.Arguments(arguments))
+        foreach (var argument in MediaInput.Arguments(FfmpegRunner.ForVersion(executable, arguments)))
             psi.ArgumentList.Add(argument);
         var process = new Process { StartInfo = psi };
         if (!process.Start())

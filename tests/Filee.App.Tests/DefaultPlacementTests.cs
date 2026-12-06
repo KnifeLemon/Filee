@@ -322,6 +322,8 @@ public class DefaultPlacementTests(ITestOutputHelper output)
             jobs.Add(nameof(Preset.RecognizesTextOf));
         if (preset.JoinsIntoOneMedia)
             jobs.Add(nameof(Preset.JoinsIntoOneMedia));
+        if (preset.EncodesFrameSequence)
+            jobs.Add(nameof(Preset.EncodesFrameSequence));
         if (preset.JoinsImages)
             jobs.Add(nameof(Preset.JoinsImages));
         if (preset.Pdf.CombinePages)
@@ -356,8 +358,9 @@ public class DefaultPlacementTests(ITestOutputHelper output)
             nameof(Preset.MakesLivePhotoOf) => preset.MakesLivePhotoOf(input.Id),
             nameof(Preset.CaptionsVideo) => preset.CaptionsVideo(input.Id),
             nameof(Preset.RecognizesTextOf) => preset.RecognizesTextOf(input.Id),
-            // Availability already checks the source categories for the two joins.
+            // Availability already checks the source categories for the joins and frame sequences.
             nameof(Preset.JoinsIntoOneMedia) => preset.JoinsIntoOneMedia,
+            nameof(Preset.EncodesFrameSequence) => preset.EncodesFrameSequence,
             nameof(Preset.JoinsImages) => preset.JoinsImages,
             nameof(PdfOptions.CombinePages) => CombinesPagesOf(preset, input, planner),
             _ => throw new InvalidOperationException(job),

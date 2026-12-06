@@ -17,7 +17,7 @@ namespace Filee.Engines.Magick;
 /// (Filee's own readers and writers, keeping layers between PDN, XCF and PSD), and reads HEIC, camera RAW, DICOM,
 /// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), animated cursors (ANI) and (on Windows) EMF/WMF.
 /// </summary>
-public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner
+public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner, IRasterBandStacker
 {
     public string Id => "magick";
     public string DisplayName => "ImageMagick";
@@ -100,6 +100,11 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
         Filee.Core.Presets.ImageOptions options, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run(() => ImageJoiner.Join(inputs, outputPath, format, options, progress, cancellationToken), cancellationToken);
 
+    /// <summary>"Stack bands": two or more matching GeoTIFFs stacked, in order, into one multi-band GeoTIFF (<see cref="GeoTiffBands"/>).</summary>
+    public Task StackAsync(IReadOnlyList<string> inputPaths, string outputPath, Filee.Core.Presets.ImageOptions options,
+        IProgress<double>? progress, CancellationToken cancellationToken) =>
+        Task.Run(() => GeoTiffBands.Stack(inputPaths, outputPath, options, progress, cancellationToken), cancellationToken);
+
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(async () =>
         {
@@ -113,8 +118,13 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
             // SRTM .hgt → TIFF keeps signed 16-bit elevations, voids and GeoTIFF placement, which the Q8 build can't.
             if (step.From == "hgt" && step.To == "tiff")
                 return Hgt.WriteTiff(step, progress, cancellationToken);
+            // Split a multi-band GeoTIFF into one single-band GeoTIFF per band (#155).
+            if (step.Preset.Image.RasterBands == Filee.Core.Presets.RasterBands.Split && step.To == "tiff")
+                return GeoTiffBands.Split(step, progress, cancellationToken);
             // Colour-mapped PNG preview of a single-band GeoTIFF or SRTM .hgt raster (#155).
-            if (step.Preset.Image.RasterColours != Filee.Core.Presets.RasterColours.Off && step.To == "png")
+            if (step.Preset.Image.RasterBands == Filee.Core.Presets.RasterBands.Off
+                && step.Preset.Image.RasterColours != Filee.Core.Presets.RasterColours.Off
+                && step.To == "png")
                 return RasterColouring.WritePng(step, progress, cancellationToken);
             // A program's icon as ICO is the icon itself, with the sizes drawn for it, unless the preset changes it.
             if (step.From == FormatRegistry.Program && step.To == "ico" && ProgramIcon.KeptAsItIs(step.Preset.Image))

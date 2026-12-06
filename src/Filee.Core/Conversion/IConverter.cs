@@ -350,21 +350,23 @@ public interface ITiffMerger
 }
 
 /// <summary>
-/// Joins several videos or audio files into one, one after the other, or turns pictures into one video ("Merge
-/// videos", "Merge audio", "Video from images"). Implemented by the FFmpeg engine; <see cref="JobQueue"/> uses it when
-/// a preset joins files (<see cref="Preset.JoinsIntoOneMedia"/>).
+/// Joins several videos or audio files into one, one after the other, turns pictures into one slideshow video, or
+/// encodes a numbered image sequence into one video ("Merge videos", "Merge audio", "Video from images", "Frames to
+/// video"). Implemented by the FFmpeg engine; <see cref="JobQueue"/> uses it for <see cref="Preset.JoinsIntoOneMedia"/>
+/// and <see cref="Preset.EncodesFrameSequence"/>.
 /// </summary>
 public interface IMediaJoiner
 {
     /// <summary>
     /// Writes every file of <paramref name="inputPaths"/>, in order, into <paramref name="outputPath"/>: video or audio
-    /// clips back to back, or pictures shown one after the other (<see cref="MediaOptions.Slideshow"/>). Into MP4,
-    /// audio files among the videos are music: played in their order under the videos (<see cref="MediaOptions.LoopMusic"/>).
+    /// clips back to back, pictures shown one after the other (<see cref="MediaOptions.Slideshow"/>), or a numbered
+    /// image sequence (<see cref="MediaOptions.FrameSequence"/>). Into MP4, audio files among the videos are music:
+    /// played in their order under the videos (<see cref="MediaOptions.LoopMusic"/>).
     /// </summary>
-    /// <param name="inputPaths">Videos, audio files, or pictures (PNG, as the image engines wrote them).</param>
+    /// <param name="inputPaths">Videos, audio files, or pictures (frames directly readable by FFmpeg, or intermediate PNGs).</param>
     /// <param name="outputPath">File to create; removed again when the join fails.</param>
-    /// <param name="format">Target format id, <c>"mp4"</c> or <c>"m4a"</c>.</param>
-    /// <param name="preset">Options, e.g. <see cref="MediaOptions.SlideSeconds"/>.</param>
+    /// <param name="format">Target format id, e.g. <c>"mp4"</c>, <c>"mov"</c>, <c>"mkv"</c>, <c>"webm"</c> or <c>"m4a"</c>.</param>
+    /// <param name="preset">Options, e.g. <see cref="MediaOptions.SlideSeconds"/> or <see cref="MediaOptions.SequenceFrameRate"/>.</param>
     /// <param name="workDirectory">Scratch directory for intermediate files; deleted after the job.</param>
     Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Preset preset,
         string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken);
@@ -391,6 +393,24 @@ public interface IImageJoiner
     /// <param name="outputPath">File to create.</param>
     /// <param name="format">Target format id, one <see cref="CanWrite"/> takes.</param>
     Task JoinAsync(IReadOnlyList<(string Path, string Format)> inputs, string outputPath, string format, ImageOptions options,
+        IProgress<double>? progress, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Stacks the bands of two or more GeoTIFF rasters, in order, into one multi-band GeoTIFF ("Stack bands"). Implemented
+/// by the ImageMagick engine; <see cref="JobQueue"/> uses it when a preset stacks bands (<see cref="Preset.StacksBands"/>).
+/// </summary>
+public interface IRasterBandStacker
+{
+    /// <summary>
+    /// Reads the GeoTIFFs of <paramref name="inputPaths"/> in order, checks that their size, sample type, grid and
+    /// no-data value match, and writes every band in order into <paramref name="outputPath"/> with the first file's
+    /// GeoTIFF tags.
+    /// </summary>
+    /// <param name="inputPaths">GeoTIFF files to stack, in band order.</param>
+    /// <param name="outputPath">File to create.</param>
+    /// <param name="options">TIFF output options (compression, DPI).</param>
+    Task StackAsync(IReadOnlyList<string> inputPaths, string outputPath, ImageOptions options,
         IProgress<double>? progress, CancellationToken cancellationToken);
 }
 

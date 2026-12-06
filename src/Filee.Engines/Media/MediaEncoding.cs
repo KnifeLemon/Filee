@@ -162,6 +162,27 @@ internal static partial class MediaEncoding
     internal static readonly string[] Common = ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-y"];
 
     /// <summary>
+    /// A filter graph longer than this goes into a file (<c>-/filter_complex</c>) on Windows, which limits a whole
+    /// command line to 32,767 characters; every joined clip or clip part adds a chain to the graph. Linux and macOS allow
+    /// far longer ones, and their FFmpeg may be older than 7.0, which has no <c>-/filter_complex</c> (#2054).
+    /// </summary>
+    internal const int MaxInlineGraph = 8000;
+
+    /// <summary>
+    /// <c>-filter_complex</c> with the graph, or on Windows <c>-/filter_complex</c> with a file holding it when it is
+    /// long (<see cref="MaxInlineGraph"/>). The file goes into <paramref name="workDirectory"/>, which the caller deletes.
+    /// </summary>
+    internal static string[] GraphArguments(string graph, string workDirectory)
+    {
+        if (graph.Length <= MaxInlineGraph || !OperatingSystem.IsWindows())
+            return ["-filter_complex", graph];
+        Directory.CreateDirectory(workDirectory);
+        var file = Path.Combine(workDirectory, $"graph-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(file, graph);
+        return ["-/filter_complex", file];
+    }
+
+    /// <summary>
     /// The ffmpeg runs that convert <paramref name="input"/> into <paramref name="output"/> in format
     /// <paramref name="target"/>.
     /// </summary>
@@ -984,8 +1005,7 @@ internal static partial class MediaEncoding
         args.AddRange(["-map", $"0:a:{audio.Ordinal}"]);
         if (ringtone is { } window)
             args.AddRange(["-t", ClipRange.Ffmpeg(window.Length)]);
-        if (info.CoverStreamIndex is { } cover && CoverTargets.Contains(target))
-            args.AddRange(["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
+        args.AddRange(CoverArguments(info, target));
         if (extras is { AttachmentFile: { } picture, AttachmentMime: { } mime })
             args.AddRange(["-attach", picture, "-metadata:s:t", "mimetype=" + mime, "-metadata:s:t", "filename=" + Path.GetFileName(picture)]);
         if (CanCopyIntoAudio(target, audio, options))
@@ -1003,6 +1023,20 @@ internal static partial class MediaEncoding
         args.AddRange(ContainerArguments(target));
         args.AddRange(["-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;
+    }
+
+    /// <summary>
+    /// Maps the chosen cover picture into a target that holds a picture stream (<see cref="CoverTargets"/>): JPEG and
+    /// PNG are copied as they are, while other codecs (WebP, BMP, GIF, TIFF) are re-encoded to JPEG so containers and
+    /// players accept them.
+    /// </summary>
+    internal static IEnumerable<string> CoverArguments(MediaInfo info, string target)
+    {
+        if (info.CoverStreamIndex is not { } cover || !CoverTargets.Contains(target))
+            return [];
+        if (info.CoverCodec is null or "mjpeg" or "png")
+            return ["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"];
+        return ["-map", $"0:{cover}", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", "-disposition:v:0", "attached_pic"];
     }
 
     /// <summary>

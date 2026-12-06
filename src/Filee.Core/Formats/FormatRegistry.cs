@@ -153,6 +153,7 @@ public static class FormatRegistry
         new("xltx", "XLTX", FormatCategory.Spreadsheet, ["xltx"]),
         new("xls", "XLS", FormatCategory.Spreadsheet, ["xls"]),
         new("xlt", "XLT", FormatCategory.Spreadsheet, ["xlt"]),
+        new("xlsb", "XLSB", FormatCategory.Spreadsheet, ["xlsb"], Writable: false),
         new("ods", "ODS", FormatCategory.Spreadsheet, ["ods"]),
         new("ots", "OTS", FormatCategory.Spreadsheet, ["ots"]),
         new("fods", "FODS", FormatCategory.Spreadsheet, ["fods"], Writable: false),
@@ -347,8 +348,8 @@ public static class FormatRegistry
         new("s3m", "S3M (Scream Tracker 3 module)", FormatCategory.Audio, ["s3m"], Writable: false),
 
         // Archives
-        // ANSYS Workbench project archives use the ZIP container (issue #294).
-        new("zip", "ZIP", FormatCategory.Archive, ["zip", "wbpz"]),
+        // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
+        new("zip", "ZIP", FormatCategory.Archive, ["zip", "wbpz", "skill"]),
         new("7z", "7Z", FormatCategory.Archive, ["7z"]),
         new("rar", "RAR", FormatCategory.Archive, ["rar"], Writable: false),
         new("tar", "TAR", FormatCategory.Archive, ["tar"]),
