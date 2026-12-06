@@ -75,6 +75,7 @@ public static class EngineRegistry
         new Upscale.UpscalerConverter(loggers?.CreateLogger<Upscale.UpscalerConverter>()),
         new FfmpegConverter(loggers?.CreateLogger<FfmpegConverter>()),
         new CadConverter(),
+        new Xps.XpsConverter(loggers?.CreateLogger<Xps.XpsConverter>()),
         new Gcode.GcodeConverter(loggers?.CreateLogger<Gcode.GcodeConverter>()),
         new ModelConverter(),
         new ImageTo3DConverter(),
