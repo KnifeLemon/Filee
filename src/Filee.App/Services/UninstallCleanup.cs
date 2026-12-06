@@ -23,6 +23,7 @@ internal static class UninstallCleanup
         if (integrated)
         {
             Clean(() => platform.SetContextMenu(false, "", ""));
+            Clean(() => platform.SetCleanContextMenu(false, "", ""));
             Clean(() => platform.SetStartWithSystem(false, ""));
         }
         if (integrated && OperatingSystem.IsLinux() && platform is LinuxPlatformServices linux)

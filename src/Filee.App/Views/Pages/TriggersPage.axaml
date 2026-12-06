@@ -128,6 +128,17 @@
                 </StackPanel>
               </DockPanel>
 
+              <!-- Keyboard shortcut: opens "Clean" (redact, remove metadata, shrink) instead of the donut -->
+              <DockPanel IsVisible="{Binding UsesKey}">
+                <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"
+                              VerticalAlignment="Center" IsChecked="{Binding OpensClean}"
+                              AutomationProperties.Name="{DynamicResource triggers.opens_clean}" />
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{DynamicResource triggers.opens_clean}" TextWrapping="Wrap" />
+                  <TextBlock Classes="caption" Text="{DynamicResource triggers.opens_clean_note}" TextWrapping="Wrap" />
+                </StackPanel>
+              </DockPanel>
+
               <!-- Drag only: the modifier keys may also be pressed once the drag is under way, unless turned off (#1863) -->
               <DockPanel IsVisible="{Binding UsesLateModifier}">
                 <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"

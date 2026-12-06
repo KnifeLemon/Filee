@@ -10,6 +10,7 @@ public sealed class SystemIntegrationService(IPlatformServices platform, ILocali
 {
     private (bool Enabled, string Executable)? _startup;
     private (bool Enabled, string Executable, string Label)? _menu;
+    private (bool Enabled, string Executable, string Label)? _cleanMenu;
     private bool _shortcutApplied;
     private string? _shortcut;
     private bool _skipLogged;
@@ -79,6 +80,9 @@ public sealed class SystemIntegrationService(IPlatformServices platform, ILocali
             _menu = menu;
             _shortcutApplied = false;
         }
+        var cleanMenu = (settings.ContextMenuEnabled, executable, Label: loc["general.clean_menu_label"]);
+        if (_cleanMenu != cleanMenu && ApplyOne(() => platform.SetCleanContextMenu(cleanMenu.ContextMenuEnabled, executable, cleanMenu.Label)))
+            _cleanMenu = cleanMenu;
         if (OperatingSystem.IsLinux() && platform is LinuxPlatformServices linux)
         {
             ApplyOne(() =>

@@ -58,6 +58,27 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 ### New tools and features
 
+- **Clean** (redact, remove metadata, shrink to a size). A new built-in **Clean** tool, in the library and the palette
+  (drag it onto a donut), cleans a picture or a PDF before it is shared. **Auto** reads the text of a picture (Windows'
+  own text recognition on Windows, Apple Vision on a Mac, Tesseract when installed) and boxes e-mail addresses, phone
+  numbers (Indian +91 and 10-digit numbers, international and North American), IPv4 and IPv6 addresses, the user name
+  in `C:\Users\name` and `/home/name` paths (only the name), API keys and tokens (AWS, GitHub, OpenAI, Anthropic, Slack,
+  Google, JSON Web Tokens and other random-looking strings) and card numbers that pass the Luhn check; every box can be
+  turned off before saving. **Manual** opens with no boxes, with the search a click away. Boxes are solid black by
+  default; blur and pixelate stay, with a warning that they can sometimes be undone on small text. Metadata (EXIF,
+  GPS, camera, XMP, the embedded thumbnail; a PDF's author, creator, producer, title, XMP and outline) always goes.
+  **Shrink to** takes a size as typed ("200 KB", "1.5 MB") or a preset (Discord 10 MB, Gmail 25 MB, WhatsApp 16 MB, a
+  government portal's 100 KB JPG or 200 KB PDF; add your own in `size-presets.json` in Filee's data folder) and lands
+  at 90–100 % of it, lowering quality first and then the picture's size; a size that can't be reached keeps the
+  smallest result and says so. In a PDF, found text is taken out, not drawn over: each page with something on it is
+  redrawn as a picture with the places covered and an invisible text layer of the words that stay, pages with nothing
+  on them keep their text, scans are read with text recognition, and the file is refused if covered text can still be
+  extracted. Copies are named `name.clean.ext`; the original is never touched. **Clean with Filee** joins **Convert
+  with Filee** in the Explorer context menu (under Show more options on Windows 11), and a keyboard shortcut can open
+  Clean instead of the donut (Settings → Shortcuts), with the clipboard switch on the copied screenshot, whose cleaned
+  copy goes back on the clipboard. Nothing in Clean reaches the network. PDFs are cleaned without a review window,
+  the brush and a before/after size preview are not there yet, and Office documents, videos and text files come later.
+
 - **Clean scan** (by @cre8ive-marketing, #1512). A new built-in **Clean scan** preset, in the library and the palette
   (on no donut), turns phone photos of paper pages into a PDF that looks scanned: each page is straightened, a dark
   border around it (a table) is trimmed, and shadows and uneven light are evened out so the paper is white. Several

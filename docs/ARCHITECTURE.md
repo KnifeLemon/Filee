@@ -230,6 +230,42 @@ numbers on pictures (`ImageOptions.Annotations`): points are parts of the pictur
 - `AnnotateTool.ConversionOf` (Core) turns the tool into a conversion in the picture's own format (as Pixelate / blur),
   run by the job queue; `ReworksPixels` includes the marks.
 
+## Clean tool
+
+"Clean" (`tool-clean`, palette only, settings schema 120) covers personal and secret information on a picture or a
+PDF, removes its metadata and, optionally, shrinks it to a size, before it is shared. Nothing in it reaches the network
+(`CleanNoNetworkTests` walks its IL and every Filee method it calls).
+
+- **Detectors** (`Core/Redaction`): one `IPiiDetector` per kind, regular expressions with light rules (e-mail, phone,
+  IP, the user name of a home folder path, API keys, high-entropy strings, Luhn-checked card numbers), each turned off
+  by id in `CleanOptions.DisabledDetectors`. `PiiDetectors.FindAll` merges overlapping matches.
+- **Text with boxes**: `IOcrProvider` gives a `RecognizedPage` of lines of words with boxes. `Engines/Ocr/OcrProviders`
+  picks `WindowsOcr` (Windows.Media.Ocr through WinRT's ABI from plain net10.0: activation factories from combase.dll,
+  calls through v-table slots, RecognizeAsync polled through IAsyncInfo; pictures up to 2200 px read at twice their
+  size), then Apple Vision, then Tesseract with language data already on disk (never downloaded here). `BoxMapper` joins
+  a line's words with spaces, runs the detectors and makes each match the union of the boxes of the words it covers
+  (part of a word in proportion to its characters, one character of slack), padded by 15 % of the line's height.
+- **Pictures**: the window is `HideWindow` in its Clean mode (`HideWindowViewModel.Clean.cs`, `CleanContext`): auto
+  reads the picture when it opens, manual on "Find personal info"; each hit is a frame and a `CleanFinding` switch.
+  Saving makes `CleanTool.ConversionOf`: the frames as `ImageOptions.HiddenAreas` (covered by `AreaHider`, as Pixelate /
+  blur's are), `KeepMetadata` off, and `ImageOptions.TargetSizeBytes` for the shrink, which `ImageEncoder.FitToTarget`
+  runs with `SizeSearch`.
+- **PDFs** (`Pdf/PdfRedactor`, run by `PdfSharpConverter` for a PDF → PDF step with `PdfOptions.Redact`): words from
+  PdfPig (pages without text, and turned pages, through OCR); every page with a hit or a drawn part is drawn by PDFium at
+  200 dpi, covered, and written again as a JPEG with an invisible text layer of the words that stay (`OcrPdfWriter`);
+  other pages are imported as they are. The document information, XMP and outline are dropped, and PDFsharp's own
+  producer, creator and comment are blanked in place (`PdfScrub`). The result is read back: covered text that can
+  still be extracted refuses the file (`error.redaction_leak`). `PdfOptions.TargetSizeBytes` then searches
+  `PdfCompressor`'s resolution (72–300 dpi) and JPEG quality.
+- **Shrink** (`Core/Shrink`): `SizeTarget` parses sizes (KB and MB of 1,000, as `SizeLimit`; a bare number is KB),
+  `SizePresets` merges the built-in ones with `size-presets.json` in the data folder, and `SizeSearch` searches
+  quality, then scale, for 90–100 % of the target in at most ten encodes, keeping the smallest result (and
+  `notice.shrink_missed`) when the target can't be met.
+- **Entry points**: the tool slice; **Clean with Filee** (`--clean`, a classic per-user verb for pictures and PDFs,
+  `IPlatformServices.SetCleanContextMenu`, Windows only); a keyboard shortcut with `TriggerGesture.OpensClean`, which
+  with `Clipboard` saves a copied screenshot in the work folder, opens it in Clean and puts the cleaned copy back on the
+  clipboard (saved in the browser-drop folder).
+
 ## Add background tool
 
 "Add background" (`tool-background`, palette only, settings schema 64) sets pictures on a gradient, a colour or a

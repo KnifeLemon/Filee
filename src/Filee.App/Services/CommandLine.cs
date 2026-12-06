@@ -34,6 +34,7 @@ public sealed record UpdateSwapOptions(int TargetPid, string TargetDir, string L
 /// <param name="Language">Value of <c>--language</c>; null when absent.</param>
 /// <param name="WhatsNew"><c>--whats-new</c>: due slides show even when starting in the background.</param>
 /// <param name="UpdatedFrom">The value of <c>--whats-new</c>: the version the installer updated from; null when absent.</param>
+/// <param name="Clean"><c>--clean</c>: the files open in "Clean" ("Clean with Filee" in the file manager), not the donut.</param>
 public sealed record CommandLine(
     bool Background,
     bool ShowSettings,
@@ -46,7 +47,8 @@ public sealed record CommandLine(
     bool? ContextMenu = null,
     string? Language = null,
     bool WhatsNew = false,
-    string? UpdatedFrom = null)
+    string? UpdatedFrom = null,
+    bool Clean = false)
 {
     /// <summary>File name prefix of list files written by FileeExplorerMenu.dll (LIST_PREFIX there) into %TEMP%.</summary>
     public const string ListFilePrefix = "Filee-convert-";
@@ -66,6 +68,7 @@ public sealed record CommandLine(
         bool? contextMenu = null;
         string? language = null;
         var whatsNew = false;
+        var clean = false;
         string? updatedFrom = null;
 
         foreach (var arg in args)
@@ -112,6 +115,10 @@ public sealed record CommandLine(
                 case "--convert":
                     collecting = true;
                     break;
+                case "--clean":
+                    collecting = true;
+                    clean = true;
+                    break;
                 case "--convert-list":
                     expectList = true;
                     break;
@@ -122,7 +129,7 @@ public sealed record CommandLine(
                     break;
             }
         }
-        return new CommandLine(background, settings, files, listFile, quit, cleanup, engines, startWithWindows, contextMenu, language, whatsNew, updatedFrom);
+        return new CommandLine(background, settings, files, listFile, quit, cleanup, engines, startWithWindows, contextMenu, language, whatsNew, updatedFrom, clean);
     }
 
     /// <summary>"--Name=Value" → ("--name", "Value"); "--name" → ("--name", null).</summary>

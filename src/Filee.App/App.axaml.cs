@@ -11,6 +11,7 @@ using Filee.App.Services.Triggers;
 using Filee.Core.Conversion;
 using Filee.Core.Localization;
 using Filee.Core.Platform;
+using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Core.Web;
 using Filee.Engines.Infrastructure;
@@ -134,12 +135,19 @@ public partial class App : Application
                 if (e.Gesture is { Clipboard: true })
                 {
                     if (platform.SupportsClipboard)
-                        ShowForClipboard(radial, platform, e.X, e.Y, OpensBack(e), log);
+                    {
+                        if (e.Gesture.OpensClean)
+                            CleanClipboard(platform, store, e.X, e.Y, log);
+                        else
+                            ShowForClipboard(radial, platform, e.X, e.Y, OpensBack(e), log);
+                    }
                     return;
                 }
                 var files = OperatingSystem.IsMacOS()
                     ? await Task.Run(platform.GetFileManagerSelection) : platform.GetFileManagerSelection();
-                if (files.Count > 0 && !store.Settings.Paused)
+                if (files.Count > 0 && !store.Settings.Paused && e.Gesture is { OpensClean: true })
+                    AppHost.Get<WindowService>().ShowCleanWindow(files, CleanToolOf(store), new PixelPoint(e.X, e.Y));
+                else if (files.Count > 0 && !store.Settings.Paused)
                     radial.ShowForFiles(e.X, e.Y, files, backFace: OpensBack(e));
                 else if (files.Count == 0 && Throttle.TryEnter("empty-selection", out var held))
                     log.LogInformation("The selection shortcut found no selected files in {Window}{Elevation}{Held}",
@@ -278,6 +286,44 @@ public partial class App : Application
 
     /// <summary>The gesture is set to open the donut on its back face.</summary>
     private static bool OpensBack(GestureEventArgs e) => e.Gesture is { Face: DonutFace.Back };
+
+    /// <summary>The "Clean" tool as saved in the library, or the built-in one.</summary>
+    internal static Preset CleanToolOf(UserDataStore store) =>
+        store.FindPreset(BuiltInData.CleanId) is { IsCleanTool: true } saved ? saved : BuiltInData.CleanPresets().Single();
+
+    /// <summary>
+    /// A Clean shortcut with the clipboard: the files on it, else its picture (a screenshot), open in Clean; the cleaned
+    /// copies go back on the clipboard. A screenshot is kept in Filee's own work folder (only this user can open it)
+    /// while it is cleaned, and its cleaned copy is saved where pictures from a browser go.
+    /// </summary>
+    private static void CleanClipboard(IPlatformServices platform, UserDataStore store, int x, int y, ILogger log)
+    {
+        ClipboardContent? content;
+        try
+        {
+            content = platform.ReadClipboard();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log.LogWarning(ex, "Could not read the clipboard");
+            return;
+        }
+        var windows = AppHost.Get<WindowService>();
+        if (content is { Files.Count: > 0 })
+        {
+            windows.ShowCleanWindow(content.Files, CleanToolOf(store), new PixelPoint(x, y), toClipboard: true);
+            return;
+        }
+        if (content?.Picture is not { Length: > 0 } picture)
+            return;
+        var folder = Path.Combine(Filee.Core.Platform.WorkFolders.Root, "clean-clipboard");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, $"Screenshot {DateTime.Now:yyyy-MM-dd HH.mm.ss}.{content.PictureExtension ?? "png"}");
+        File.WriteAllBytes(path, picture);
+        log.LogInformation("The Clean shortcut opens a {Extension} picture of {Bytes} bytes from the clipboard", content.PictureExtension, picture.Length);
+        windows.ShowCleanWindow([path], CleanToolOf(store), new PixelPoint(x, y), toClipboard: true,
+            outputFolder: AppHost.Get<ConversionService>().BrowserDropOptions().Folder);
+    }
 
     /// <summary>
     /// Opens the donut for the files on the clipboard, else for its picture (a screenshot), which is saved when it
@@ -492,6 +538,7 @@ public partial class App : Application
             if (added.Count == 0)
                 return;
             _pendingConvertFiles.AddRange(added);
+            _pendingClean |= options.Clean;
             _convertDebounce?.Dispose();
             _convertDebounce = DispatcherTimer.RunOnce(OpenPendingFiles, TimeSpan.FromMilliseconds(350));
             return;
@@ -541,10 +588,21 @@ public partial class App : Application
         store.SaveSettings();
     }
 
+    /// <summary>The files collected from later launches came from "Clean with Filee".</summary>
+    private bool _pendingClean;
+
     private void OpenPendingFiles()
     {
         var files = _pendingConvertFiles.Distinct(FileSystemPaths.Comparer).ToList();
         _pendingConvertFiles.Clear();
+        if (_pendingClean)
+        {
+            // "Clean with Filee": the files open in Clean, not in the donut.
+            _pendingClean = false;
+            var cursor = AppHost.Get<TriggerService>().LastCursor;
+            AppHost.Get<WindowService>().ShowCleanWindow(files, CleanToolOf(AppHost.Get<UserDataStore>()), new PixelPoint(cursor.X, cursor.Y));
+            return;
+        }
         var radial = AppHost.Get<RadialController>();
         // A launch that came after a longer gap belongs with the ones the open donut has: replacing them lost those files.
         if (radial.TryAddFiles(files))

@@ -156,6 +156,12 @@ public interface IPlatformServices
     /// <summary>Adds or removes the file manager context-menu entry ("Convert with Filee") and Send To shortcut.</summary>
     void SetContextMenu(bool enabled, string executablePath, string label);
 
+    /// <summary>
+    /// A second file manager entry, "Clean with Filee" (<c>--clean</c>), next to the one of <see cref="SetContextMenu"/>.
+    /// Nothing where the platform has none.
+    /// </summary>
+    void SetCleanContextMenu(bool enabled, string executablePath, string label) { }
+
     /// <summary>State of the Windows 11 top-level File Explorer menu entry for the app at <paramref name="executablePath"/>.</summary>
     ModernContextMenuState GetModernContextMenuState(string executablePath);
 
