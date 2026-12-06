@@ -67,7 +67,14 @@ internal sealed class TesseractOcrProvider : IOcrProvider
     public bool IsAvailable => TesseractConverter.Locate() is not null && Language() is not null;
 
     private static string? Language() =>
-        OcrLanguages.FileOf("eng") is not null ? "eng" : OcrLanguages.All.Select(l => l.Code).FirstOrDefault(c => OcrLanguages.FileOf(c) is not null);
+        DataFile("eng") is not null ? "eng" : OcrLanguages.All.Select(l => l.Code).FirstOrDefault(c => DataFile(c) is not null);
+
+    /// <summary>
+    /// A language's data file when it is on disk. Looked for directly, not through OcrLanguages.FileOf, whose check of
+    /// the download goes through the engine installer and its HTTP client: nothing on this path may touch one.
+    /// </summary>
+    private static string? DataFile(string code) =>
+        Path.Combine(OcrLanguages.Root, code, code + ".traineddata") is var path && File.Exists(path) ? path : null;
 
     public async Task<RecognizedPage> RecognizeAsync(string imagePath, CancellationToken ct)
     {
@@ -78,7 +85,7 @@ internal sealed class TesseractOcrProvider : IOcrProvider
         Directory.CreateDirectory(tessdata);
         try
         {
-            File.Copy(OcrLanguages.FileOf(code)!, Path.Combine(tessdata, code + ".traineddata"));
+            File.Copy(DataFile(code)!, Path.Combine(tessdata, code + ".traineddata"));
             var info = new MagickImageInfo(imagePath);
             // A plain name in the scratch folder: Tesseract on Windows may not open a path in the user's language.
             var picture = "picture" + Path.GetExtension(imagePath).ToLowerInvariant();

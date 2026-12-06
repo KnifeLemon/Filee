@@ -4,6 +4,7 @@
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Presets;
+using Filee.Core.Shrink;
 using ImageMagick;
 
 namespace Filee.Engines.Magick;
@@ -528,8 +529,9 @@ internal static class ImageEncoder
     /// The frames are an animation: write them into one file even for a WebP or AVIF target (ImageMagick writes several
     /// frames as an AVIF image sequence, whose first frame is also the still picture for viewers that don't play it).
     /// </param>
+    /// <param name="notice">Gets a note for the file's result (a size target that couldn't be met).</param>
     public static List<string> Write(IReadOnlyList<IMagickImage<byte>> frames, string targetFormat, IOutputAllocator output,
-        ImageOptions? options = null, string? sourcePath = null, bool animation = false)
+        ImageOptions? options = null, string? sourcePath = null, bool animation = false, Action<string>? notice = null)
     {
         var written = new List<string>();
         if (targetFormat is "pdn" or "xcf")
@@ -598,7 +600,12 @@ internal static class ImageEncoder
                 frames[i].Depth = 8;
             frames[i].Write(path, format);
             // Animations and multi-page files written above aren't fitted: the queue refuses them when they're too large.
-            if (options is { MaxSizeMb: > 0 } or { MinSizeMb: > 0 })
+            if (options is { TargetSizeBytes: > 0 })
+            {
+                if (!FitToTarget(frames[i], path, format, options.TargetSizeBytes).Fits)
+                    notice?.Invoke("notice.shrink_missed");
+            }
+            else if (options is { MaxSizeMb: > 0 } or { MinSizeMb: > 0 })
                 FitToSize(frames[i], path, format, SizeLimit.Bytes(options.MaxSizeMb), SizeLimit.MinimumBytes(options.MinSizeMb), options.MaxSizeKeepsPixels);
             // ImageMagick writes a CUR as an icon: made a cursor, its hotspot at the top left (CursorFile).
             if (targetFormat == "cur")
@@ -691,6 +698,42 @@ internal static class ImageEncoder
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// "Clean" → shrink: saves <paramref name="image"/> to <paramref name="path"/> at the quality, then the size, that
+    /// brings it closest under <paramref name="target"/> bytes (<see cref="SizeSearch"/>: 90–100 % of it, at most ten
+    /// encodes, in memory). Never refuses: when even the lowest quality at the smallest size is over, that smallest
+    /// result is written and the result says so. Never makes a picture larger than it came, nor its long edge under
+    /// <see cref="MinFittedLongEdge"/> (or its own).
+    /// </summary>
+    internal static SizeSearchResult FitToTarget(IMagickImage<byte> image, string path, MagickFormat format, long target)
+    {
+        var lossy = format is MagickFormat.Jpeg or MagickFormat.Jpg or MagickFormat.WebP or MagickFormat.Avif or MagickFormat.Jxl or MagickFormat.Jp2;
+        var longEdge = Math.Max(image.Width, image.Height);
+        var options = new SizeSearchOptions
+        {
+            Target = target,
+            QualityMatters = lossy,
+            MinScale = Math.Min(1, (double)Math.Min(MinFittedLongEdge, longEdge) / Math.Max(1, longEdge)),
+        };
+        byte[]? best = null, smallest = null;
+        var result = SizeSearch.Run((quality, scale) =>
+        {
+            using var copy = image.Clone();
+            if (scale < 1)
+                copy.Resize(new MagickGeometry((uint)Math.Max(1, Math.Round(image.Width * scale)), (uint)Math.Max(1, Math.Round(image.Height * scale))));
+            if (lossy)
+                copy.Quality = (uint)quality;
+            var bytes = copy.ToByteArray(format);
+            if (bytes.Length <= target && (best is null || bytes.Length > best.Length))
+                best = bytes;
+            if (smallest is null || bytes.Length < smallest.Length)
+                smallest = bytes;
+            return bytes.Length;
+        }, options);
+        File.WriteAllBytes(path, (result.Fits ? best : smallest)!);
+        return result;
     }
 
     /// <summary>
