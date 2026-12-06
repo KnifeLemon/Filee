@@ -539,6 +539,55 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["그림 설명", "설명 둘째 줄", "다음 문단"], anchor.ElementsAfterSelf(w + "p").Take(3).Select(Words));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_text_box_caption_follows_its_anchor_paragraph_also_in_a_group(bool grouped)
+    {
+        var dir = fx.NewFolder();
+        var box = new HTextBox { Width = 8000, Height = 3000 };
+        box.Blocks.Add(ParagraphOf([new HText("상자 안", new HCharFormat())]));
+        var section = new HSection();
+        section.Blocks.Add(ParagraphOf([new HText("상자 앞 ", new HCharFormat()), box, new HText(" 상자 뒤", new HCharFormat())]));
+        section.Blocks.Add(ParagraphOf([new HText("다음 문단", new HCharFormat())]));
+        var document = new HDocument();
+        document.Sections.Add(section);
+        var hwpx = Path.Combine(dir, "box.hwpx");
+        HwpxWriter.Write(document, hwpx);
+
+        // 한글 stores a caption inside the object it belongs to, here the text box (hp:rect), or a member of a group.
+        using (var zip = ZipFile.Open(hwpx, ZipArchiveMode.Update))
+        {
+            var entry = zip.GetEntry("Contents/section0.xml")!;
+            XDocument xml;
+            using (var stream = entry.Open())
+                xml = XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+            var hp = HwpxAssert.Hp;
+            var rect = xml.Descendants(hp + "rect").Single();
+            rect.Add(new XElement(hp + "caption", new XAttribute("side", "BOTTOM"), new XAttribute("fullSz", "0"),
+                new XAttribute("width", "8000"), new XAttribute("gap", "850"), new XAttribute("lastWidth", "8000"),
+                new XElement(hp + "subList", new XAttribute("vertAlign", "TOP"),
+                    new XElement(hp + "p", new XAttribute("paraPrIDRef", "0"), new XAttribute("styleIDRef", "0"),
+                        new XElement(hp + "run", new XAttribute("charPrIDRef", "0"), new XElement(hp + "t", "상자 설명"))))));
+            if (grouped)
+            {
+                // A group (hp:container) placed where the box was, with the box as its only member.
+                var group = new XElement(hp + "container", rect.Attributes().Where(a => a.Name.LocalName is "id" or "zOrder" or "textWrap" or "textFlow"),
+                    new XElement(rect.Element(hp + "sz")!), new XElement(rect.Element(hp + "pos")!), new XElement(rect));
+                rect.ReplaceWith(group);
+            }
+            entry.Delete();
+            using var output = zip.CreateEntry("Contents/section0.xml").Open();
+            xml.Save(output);
+        }
+
+        var read = HwpxReader.Read(hwpx, Path.Combine(dir, "media"));
+        var blocks = read.Sections.Single().Blocks;
+        var anchor = blocks.FindIndex(b => Text([b]).Contains("상자 앞", StringComparison.Ordinal));
+        Assert.True(anchor >= 0, HDocumentAssert.Dump(read, layout: false));
+        Assert.Equal(["상자 설명", "다음 문단"], blocks.Skip(anchor + 1).Where(b => Text([b]).Length > 0).Take(2).Select(b => Text([b])));
+    }
+
     private static HParagraph ParagraphOf(IEnumerable<HInline> inlines)
     {
         var paragraph = new HParagraph();
