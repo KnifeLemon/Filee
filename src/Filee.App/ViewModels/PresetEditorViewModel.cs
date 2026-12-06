@@ -511,7 +511,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     }
 
     public bool ShowUpscale => _original.IsUpscaleTool || _edit.Upscale.Enabled;
-    public IReadOnlyList<UpscaleModel> UpscaleModels { get; } = Filee.Engines.Upscale.UpscaleModels.All;
+    [ObservableProperty] private IReadOnlyList<UpscaleModel> _upscaleModels = Filee.Engines.Upscale.UpscaleModels.Choices;
+
+    /// <summary>Lists the model just added with "Add model…" (#1869) and selects it.</summary>
+    public void AddedUpscaleModel(UpscaleModel model)
+    {
+        UpscaleModels = Filee.Engines.Upscale.UpscaleModels.Choices;
+        SelectedUpscaleModel = UpscaleModels.FirstOrDefault(m => string.Equals(m.Id, model.Id, StringComparison.OrdinalIgnoreCase));
+    }
     public IReadOnlyList<Choice<int>> UpscaleTileSizes { get; }
     [ObservableProperty] private UpscaleModel? _selectedUpscaleModel;
     [ObservableProperty] private int _upscaleScale = 4;
