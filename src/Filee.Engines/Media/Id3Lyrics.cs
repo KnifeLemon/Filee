@@ -109,7 +109,7 @@ internal static class Id3Lyrics
         1 when bytes is [0xFE, 0xFF, ..] => Encoding.BigEndianUnicode.GetString(bytes[2..]),
         1 when bytes is [0xFF, 0xFE, ..] => Encoding.Unicode.GetString(bytes[2..]),
         1 => Encoding.Unicode.GetString(bytes),
-        2 =>Encoding.BigEndianUnicode.GetString(bytes),
+        2 => Encoding.BigEndianUnicode.GetString(bytes),
         3 => Encoding.UTF8.GetString(bytes),
         _ => Encoding.Latin1.GetString(bytes),
     };
