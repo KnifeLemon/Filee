@@ -3397,7 +3397,7 @@ public class RenderTests
     }
 
     /// <summary>The regional format until disposed: numbers in labels follow it, not the UI language.</summary>
-    private sealed class CultureScope : IDisposable
+    internal sealed class CultureScope : IDisposable
     {
         private readonly CultureInfo _before = CultureInfo.CurrentCulture;
 

@@ -162,6 +162,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private HideWindow? _hideWindow;
     private AnnotateWindow? _annotateWindow;
     private BackgroundWindow? _backgroundWindow;
+    private RawDevelopWindow? _rawDevelopWindow;
     private MetadataWindow? _metadataWindow;
     private ImageEditWindow? _imageEdit;
     private UpscaleWindow? _upscaleWindow;
@@ -170,6 +171,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     internal HideWindow? HideWindow => _hideWindow;
     internal AnnotateWindow? AnnotateWindow => _annotateWindow;
     internal BackgroundWindow? BackgroundWindow => _backgroundWindow;
+
+    /// <summary>The "Develop RAW" window, while open: what the tests drive.</summary>
+    internal RawDevelopWindow? RawDevelopWindow => _rawDevelopWindow;
     internal MetadataWindow? MetadataWindow => _metadataWindow;
     internal ImageEditWindow? ImageEdit => _imageEdit;
     internal UpscaleWindow? UpscaleWindow => _upscaleWindow;
@@ -810,6 +814,53 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// </summary>
     internal static bool AnnotateOnTop(bool clipWindowOpen, IEnumerable<string> unsaved, MarkedFrames marks) =>
         clipWindowOpen && unsaved.Any(file => marks.VideoOf(file) is not null);
+
+    /// <summary>
+    /// Opens "Develop RAW" on camera RAW files (<paramref name="raws"/>) for a preset that adjusts each picture
+    /// (<see cref="AskedRaw"/>, #1551). Each Save gives <paramref name="export"/> that picture and the preset it runs
+    /// with, which starts an ordinary conversion, shown in the toast. It opens on the screen of <paramref name="near"/>
+    /// (the donut's).
+    /// </summary>
+    public void ShowRawDevelopWindow(IReadOnlyList<string> raws, Preset preset, Action<string, Preset> export,
+        PixelPoint? near = null) =>
+        ShowRawDevelopWindow(near, new RawDevelopViewModel(raws, preset, loc, services.GetRequiredService<UserDataStore>(), export,
+            services.GetService<ILogger<RawDevelopViewModel>>()));
+
+    /// <summary>
+    /// Opens "Develop RAW" from the preset editor's Camera RAW card on <paramref name="file"/>, with the editor's
+    /// <paramref name="settings"/>; Use these settings gives them to <paramref name="use"/>, and nothing is converted.
+    /// It is a dialog of the editor's window (<paramref name="owner"/>): above it, even when that stays on top, and the
+    /// editor can't be saved or closed under it. A drop's "Develop RAW" doesn't close it.
+    /// </summary>
+    public RawDevelopWindow ShowRawDevelopWindow(string file, RawDevelopOptions settings, Action<RawDevelopOptions> use, Window owner)
+    {
+        var win = new RawDevelopWindow
+        {
+            DataContext = new RawDevelopViewModel(file, settings, loc, use, services.GetService<ILogger<RawDevelopViewModel>>()),
+        };
+        PrepareWindow(win);
+        win.PositionOnScreen(owner.Position);
+        win.Closed += (_, _) => trimmer.Request();
+        _ = win.ShowDialog(owner);
+        return win;
+    }
+
+    private void ShowRawDevelopWindow(PixelPoint? near, RawDevelopViewModel vm)
+    {
+        _rawDevelopWindow?.Close();
+        var win = new RawDevelopWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.PositionOnScreen(near);
+        win.Closed += (_, _) =>
+        {
+            if (_rawDevelopWindow == win)
+                _rawDevelopWindow = null;
+            trimmer.Request();
+        };
+        _rawDevelopWindow = win;
+        win.Show();
+        win.Activate();
+    }
 
     /// <summary>
     /// Opens the "Add background" window on the pictures among the files. Each picture is written by an ordinary

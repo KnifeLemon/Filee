@@ -10,6 +10,7 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Platform;
+using Filee.Core.Presets;
 
 namespace Filee.App.Services;
 
@@ -82,15 +83,18 @@ public sealed partial class StagedFiles : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// A conversion started from the donut takes the cards sent to it. Cards sent while another conversion runs wait in the
-    /// list for their own conversion; the running one still clears only its own cards.
+    /// A conversion started from the donut takes the cards sent to it, but a camera RAW it leaves out: "Develop RAW"
+    /// starts that one when it is saved (#1551), and it stays in the list until then, or for good when it is skipped.
+    /// Cards sent while another conversion runs wait in the list for their own conversion; the running one still clears
+    /// only its own cards.
     /// </summary>
     public void ConversionStarted(ConversionJob job)
     {
         if (_sent.Count == 0)
             return;
-        _startedJobs[job.Id] = _sent;
-        _sent = [];
+        var own = _sent.Where(card => !AskedRaw.IsRaw(card.Path) || job.Sources.Contains(card.Path, FileSystemPaths.Comparer)).ToList();
+        _startedJobs[job.Id] = own;
+        _sent = _sent.Except(own).ToList();
     }
 
     /// <summary>The place of each card follows the list.</summary>
