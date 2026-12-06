@@ -39,9 +39,9 @@ WINDOWS = sys.platform == "win32"
 
 # The rhwp release pinned in engines.json (`check` compares the versions). RUST_TOOLCHAIN is the one in the tag's
 # rust-toolchain.toml. Cargo.lock in the tag pins every dependency (--locked).
-RHWP_VERSION = "0.9.1"
+RHWP_VERSION = "0.8.7"
 RHWP_REPOSITORY = "https://github.com/edwardkim/rhwp"
-RHWP_COMMIT = "981ce66b4183b13c1a3b5907e04a8969c8c42034"
+RHWP_COMMIT = "1a76570e833917d15817415a53c09ad61ab3203f"
 RUST_TOOLCHAIN = "1.93.1"
 
 # The Unhwp NuGet package in Directory.Packages.props; its nuspec names the commit it was built from (repository

@@ -2,10 +2,10 @@
   "_comment": "Downloadable conversion engines: pinned URL + SHA-256. Used by the app (Settings > Engines, first-run setup) and by build/fetch-engines.ps1. Bumping a version = change url, sha256 and size together. minimumMacOS: the oldest macOS a macOS download runs on; older Macs are not offered it.",
   "components": {
     "rhwp": {
-      "version": "0.9.1",
-      "url": "https://github.com/edwardkim/rhwp/releases/download/v0.9.1/rhwp-v0.9.1-windows-x86_64.zip",
-      "sha256": "2214C5B07408F18417E450E6E8F44A9F0A4CD917B09839F3EC3577BA19945C9C",
-      "size": 32800623,
+      "version": "0.8.7",
+      "url": "https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-windows-x86_64.zip",
+      "sha256": "F7AC326E98F595AE8FECD8DA7A614EE9A37DB77BDF938782A8E07C9DA473EC6F",
+      "size": 19796112,
       "kind": "zip"
     },
     "7zip": {
@@ -125,10 +125,10 @@
     "linux-x64": {
       "components": {
         "rhwp": {
-          "version": "0.9.1",
-          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.9.1/rhwp-v0.9.1-linux-x86_64.tar.gz",
-          "sha256": "9283DD9ECD3182DDB50EEBA9A2F26D2D23B5386E39DEFB081E52A3706916E65D",
-          "size": 32841912,
+          "version": "0.8.7",
+          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-linux-x86_64.tar.gz",
+          "sha256": "F1E541A25CFE76B6BC1DAF18BF9C1F9A5AC5E03E2C01B188DAAF54107214F631",
+          "size": 14678662,
           "kind": "tar.gz"
         },
         "7zip": {
@@ -178,10 +178,10 @@
     "linux-arm64": {
       "components": {
         "rhwp": {
-          "version": "0.9.1",
-          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.9.1/rhwp-v0.9.1-linux-aarch64.tar.gz",
-          "sha256": "85D17B51B96BADADAFD4A1F890C0D182A44D3100FF1A9F41C9235BF901F4CDD8",
-          "size": 30846587,
+          "version": "0.8.7",
+          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-linux-aarch64.tar.gz",
+          "sha256": "C4A70F5ED11B99586EE89D1AC9069145D58A0831D00E87858BB01626E2EBF313",
+          "size": 13842675,
           "kind": "tar.gz"
         },
         "7zip": {
@@ -224,10 +224,10 @@
     "osx-x64": {
       "components": {
         "rhwp": {
-          "version": "0.9.1",
-          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.9.1/rhwp-v0.9.1-macos-x86_64.tar.gz",
-          "sha256": "15CE4148235377B02275FBE16929CB16FAAC8D151FCD755C6FACD58ECAFC4F2E",
-          "size": 31822721,
+          "version": "0.8.7",
+          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-macos-x86_64.tar.gz",
+          "sha256": "07B1A5EA570E410D1B52B4D848A94F00C64674E84004883C62EFAD7DAAB61DA4",
+          "size": 14156825,
           "kind": "tar.gz"
         },
         "7zip": {
@@ -278,10 +278,10 @@
     "osx-arm64": {
       "components": {
         "rhwp": {
-          "version": "0.9.1",
-          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.9.1/rhwp-v0.9.1-macos-aarch64.tar.gz",
-          "sha256": "A8217038F2D2EF33B1FCF215CC570FAACB09C8D53366F2AAA88701ECB245C125",
-          "size": 29670887,
+          "version": "0.8.7",
+          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-macos-aarch64.tar.gz",
+          "sha256": "6ED46AA63F6D10C447842999F73ABC59CF9586C5645FEFC5E763BD6A6D43662D",
+          "size": 12941874,
           "kind": "tar.gz"
         },
         "7zip": {

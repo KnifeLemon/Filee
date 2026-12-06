@@ -61,8 +61,8 @@ Bundled with the installer:
 | 7-Zip (console: `7z.exe`, `7z.dll`) | GNU LGPL-2.1-or-later; parts of `7z.dll`: LGPL with the unRAR license restriction, BSD-3-Clause, BSD-2-Clause | https://www.7-zip.org |
 | Microsoft Visual C++ Redistributable (Windows: next to `Filee.exe` and `rhwp.exe`, conda-forge `vc14_runtime`) | Microsoft Visual C++ Redistributable license | https://github.com/conda-forge/vc-feedstock |
 
-The Linux packages contain an rhwp built by Filee's CI from the unmodified source of the same release (tag `v0.9.1`,
-commit `981ce66b4183b13c1a3b5907e04a8969c8c42034`, `cargo build --release --locked --bin rhwp` on Ubuntu 22.04), so it
+The Linux packages contain an rhwp built by Filee's CI from the unmodified source of the same release (tag `v0.8.7`,
+commit `1a76570e833917d15817415a53c09ad61ab3203f`, `cargo build --release --locked --bin rhwp` on Ubuntu 22.04), so it
 runs on older Linux systems than rhwp's own Linux build. The Windows ARM64 build contains an rhwp built the same way
 on Windows ARM64 (with the C runtime linked statically), as rhwp has no ARM64 release. Both are under the same MIT
 license; its `LICENSE` is next to them (`engines/rhwp`). Windows x64 and macOS use rhwp's release builds.
