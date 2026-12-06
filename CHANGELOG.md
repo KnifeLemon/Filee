@@ -688,6 +688,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   Markdown, and e-books to TXT or Markdown, dropped a table inside a text box. Its text now follows the box's
   paragraphs, on one line.
 
+- **Music plays to the end of merged videos** (by @StatTark, #2095, #2114). Merge videos with background music
+  stopped the music where the last video's own sound ended, even when its picture went on. The music now runs to the
+  end of the picture.
+
 ## 2.5.0
 
 <!-- update
