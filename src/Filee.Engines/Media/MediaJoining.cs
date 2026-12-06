@@ -285,7 +285,9 @@ internal static class MediaJoining
             return graph;
         }
         graph.Add(chain + "[m]");
-        graph.Add($"[{sound}][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]");
+        // longest, not first: a video whose own sound ends before its picture must not cut the
+        // music at that point (issue #2095). The music chain is already trimmed to the videos.
+        graph.Add($"[{sound}][m]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[a]");
         return graph;
     }
 
