@@ -540,4 +540,37 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         if (pages is not null)
             Assert.Equal(2, pages);
     }
+
+    [Fact]
+    public async Task Nested_table_text_reaches_text_and_markdown_from_html_and_epub()
+    {
+        var html = Path.Combine(fx.NewFolder(), "일정.html");
+        await File.WriteAllTextAsync(html, """
+            <!DOCTYPE html><html><head><meta charset="utf-8"><title>일정</title></head><body>
+            <table>
+            <tr><th>구분</th><th>내용</th></tr>
+            <tr><td>일정</td><td>개요
+              <table><tr><td>1일차</td><td>개막식</td></tr><tr><td>2일차</td><td>현장 견학</td></tr></table>
+            </td></tr>
+            </table>
+            </body></html>
+            """, TestContext.Current.CancellationToken);
+        async Task<string> Convert(string input, string target)
+        {
+            var job = await fx.ConvertAsync([input], new Preset { TargetFormat = target });
+            Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+            return job.Outputs.Single();
+        }
+        var epub = await Convert(html, "epub");
+
+        foreach (var (source, target) in new[] { (html, "txt"), (epub, "txt"), (epub, "md") })
+        {
+            var text = await File.ReadAllTextAsync(await Convert(source, target), TestContext.Current.CancellationToken);
+
+            // The nested table stays in its outer cell, on that cell's line: cells by a space, rows by " / ".
+            var row = text.Split('\n').Single(line => line.Contains("개요", StringComparison.Ordinal));
+            Assert.Contains("일정", row, StringComparison.Ordinal);
+            Assert.Contains("개요 1일차 개막식 / 2일차 현장 견학", row, StringComparison.Ordinal);
+        }
+    }
 }
