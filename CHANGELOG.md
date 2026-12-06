@@ -673,6 +673,9 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Table captions kept in TXT and Markdown** (by @RionHwang0, #2105). HTML to TXT, and e-books to TXT or Markdown,
   dropped the caption of a table. It is now written right before the table.
 
+- **Tables inside table cells kept in TXT and Markdown** (by @RionHwang0, #2106). HTML to TXT, and e-books to TXT or
+  Markdown, dropped a table nested in a cell with all its text. Its text now stays in that cell, on one line.
+
 ## 2.5.0
 
 <!-- update
