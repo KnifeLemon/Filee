@@ -77,6 +77,7 @@ internal sealed partial class HwpxReader
         private readonly int _heading;
         private readonly HListRef? _list;
         private bool _afterTable;
+        private List<HBlock>? _pictureCaptions;
 
         // Text joined to the HText at _joinedAt in _joinedSink, kept in a StringBuilder until something else is
         // added there: joining strings one piece at a time costs the square of the run's length (a run of a
@@ -165,11 +166,16 @@ internal sealed partial class HwpxReader
             _afterTable = true;
         }
 
+        /// <summary>Keep captions in reading order after the anchor paragraph, even when more text follows the picture.</summary>
+        public void AddPictureCaption(List<HBlock> blocks) => (_pictureCaptions ??= []).AddRange(blocks);
+
         public void Finish()
         {
             FinishJoin();
             if (!_afterTable || HasContent)
                 Emit();
+            if (_pictureCaptions is not null)
+                _output.AddRange(_pictureCaptions);
         }
 
         private bool HasContent => Current.Inlines.Any(i => i is not HLink { Content.Count: 0 });
