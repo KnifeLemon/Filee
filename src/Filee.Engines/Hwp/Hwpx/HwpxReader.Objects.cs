@@ -22,6 +22,8 @@ internal sealed partial class HwpxReader
         {
             foreach (var inline in Shapes(element, PlacementOf(element)))
                 builder.Add(inline);
+            if (name == "pic" && Child(Child(element, "caption"), "subList") is { } caption)
+                builder.AddPictureCaption(ReadSubList(caption));
             return;
         }
         switch (name)
