@@ -50,6 +50,15 @@ internal static class PdfCompressor
     public static void Compress(PdfDocument document, PdfCompression level, bool keepMetadata, CancellationToken cancellationToken)
     {
         var (dpi, quality) = Settings(level);
+        Compress(document, dpi, quality, keepMetadata, cancellationToken);
+    }
+
+    /// <summary>
+    /// Shrinks <paramref name="document"/> with pictures scaled down to <paramref name="dpi"/> and photos saved at JPEG
+    /// <paramref name="quality"/> (the shrink of "Clean" searches these); save it afterwards.
+    /// </summary>
+    public static void Compress(PdfDocument document, int dpi, int quality, bool keepMetadata, CancellationToken cancellationToken)
+    {
         var done = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         foreach (var (image, use) in PdfPictureUses.Find(document))
         {
