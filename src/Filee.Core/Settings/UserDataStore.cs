@@ -1306,6 +1306,9 @@ internal static class SettingsMigrations
         // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
         if (from < 119)
             changed |= LearnExtensions(profiles, out _, ["xlsb"]);
+        // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
+        if (from < 121)
+            changed |= LearnExtensions(profiles, out _, ["mol"]);
         return changed;
     }
 
