@@ -598,6 +598,42 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     // ───────────────────────── Errors and speed ─────────────────────────
 
     [Fact]
+    public void A_table_in_a_text_box_reaches_text_and_markdown()
+    {
+        // As in press releases: a boxed summary with a title paragraph and a small table under it.
+        static HParagraph Paragraph(string text)
+        {
+            var paragraph = new HParagraph();
+            paragraph.Inlines.Add(new HText(text, default));
+            return paragraph;
+        }
+        var table = new HTable();
+        foreach (var cells in new[] { new[] { "구분", "내용" }, new[] { "일시", "12월 6일" } })
+        {
+            var row = new HRow();
+            foreach (var text in cells)
+            {
+                var cell = new HCell();
+                cell.Blocks.Add(Paragraph(text));
+                row.Cells.Add(cell);
+            }
+            table.Rows.Add(row);
+        }
+        var box = new HTextBox();
+        box.Blocks.Add(Paragraph("행사 개요"));
+        box.Blocks.Add(table);
+        var holder = new HParagraph();
+        holder.Inlines.Add(box);
+        var section = new HSection();
+        section.Blocks.Add(holder);
+        var document = new HDocument();
+        document.Sections.Add(section);
+
+        Assert.Equal("행사 개요 구분 내용 / 일시 12월 6일", PlainTextWriter.Write(document).Trim());
+        Assert.Equal("행사 개요 구분 내용 / 일시 12월 6일", MarkdownWriter.Write(document, _ => null).Trim());
+    }
+
+    [Fact]
     public void Protected_and_foreign_files_give_a_clear_error()
     {
         var dir = fx.NewFolder();
