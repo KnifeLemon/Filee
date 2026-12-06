@@ -198,7 +198,8 @@ internal sealed class MarkdownWriter
                         break;
                     }
                 case HTextBox box:
-                    sb.AppendJoin(' ', box.Blocks.OfType<HParagraph>().Select(p => Inlines(p.Inlines)));
+                    // A table in the box keeps its text the way a table nested in a cell does (CellText).
+                    sb.AppendJoin(' ', box.Blocks.Where(b => b is HParagraph or HTable).Select(b => b is HParagraph p ? Inlines(p.Inlines) : CellText([b], header: false)));
                     break;
             }
         }
