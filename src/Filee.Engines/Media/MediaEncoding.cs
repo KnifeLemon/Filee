@@ -987,6 +987,20 @@ internal static partial class MediaEncoding
         }
     }
 
+    /// <summary>
+    /// Lyrics under another name (<c>UNSYNCEDLYRICS</c>, <c>lyrics-eng</c> read from an MP3) are written as <c>lyrics</c>
+    /// (#2077), the name FFmpeg's MP3, M4A (<c>©lyr</c>) and Vorbis comment writers know; the old name goes, so the text
+    /// isn't there twice.
+    /// </summary>
+    internal static IEnumerable<string> LyricsArguments((string Key, string Text)? lyrics)
+    {
+        // shortcut: the text goes on the command line (32,767 characters on Windows), so longer lyrics keep their own
+        // name; an ffmetadata file input would lift that if it ever matters.
+        if (lyrics is not { } tag || tag.Key.Equals("lyrics", StringComparison.OrdinalIgnoreCase) || tag.Text.Length > 16_000)
+            return [];
+        return ["-metadata", "lyrics=" + tag.Text, "-metadata", tag.Key + "="];
+    }
+
     // ───────────────────────── Audio ─────────────────────────
 
     private static List<string> Audio(string input, string output, string target, MediaTarget spec, MediaOptions options, MediaInfo info,
@@ -1020,6 +1034,7 @@ internal static partial class MediaEncoding
             args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
         }
         args.AddRange(MetadataArguments(extras?.MetadataFile is null ? 0 : 1));
+        args.AddRange(LyricsArguments(info.Lyrics));
         args.AddRange(ContainerArguments(target));
         args.AddRange(["-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;
