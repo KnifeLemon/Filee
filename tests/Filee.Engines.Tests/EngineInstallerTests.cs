@@ -1080,7 +1080,7 @@ public sealed class EngineInstallerTests : IDisposable
         foreach (var runtime in new[] { "win-x64", "osx-arm64", "osx-x64", "linux-x64", "linux-arm64" })
         {
             var component = EngineDownloads.ComponentsForRuntime(runtime)["exiftool"];
-            Assert.Equal("13.60", component.Version);
+            Assert.Equal("13.65", component.Version);
             Assert.Equal(runtime == "win-x64" ? "zip" : "tar.gz", component.Kind);
         }
     }

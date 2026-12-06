@@ -14,6 +14,20 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+<!-- update
+level: optional
+en: Newer engine downloads: pandoc 3.14, 7-Zip 26.06 (Windows and Linux), calibre 9.20.0, ExifTool 13.65 and H2Orestart 0.8.1
+-->
+
+### Updates
+
+- **Newer engines: pandoc, 7-Zip, calibre, ExifTool and H2Orestart.** The engine downloads (first-run setup and
+  **Settings → Engines**) are now pandoc 3.14, 7-Zip 26.06 (Windows, Windows on ARM and Linux), calibre 9.20.0,
+  ExifTool 13.65 and H2Orestart 0.8.1, the HWP filter LibreOffice uses. macOS stays on 7-Zip 25.01, because from 26.00
+  on the Mac build needs macOS 26 (#600). Every file is still checked against its pinned SHA-256 before it is used.
+
 ## 2.6.0
 
 <!-- update
