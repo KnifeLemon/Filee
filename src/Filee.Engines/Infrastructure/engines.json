@@ -231,10 +231,10 @@
           "kind": "tar.gz"
         },
         "7zip": {
-          "version": "26.06",
-          "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac.tar.xz",
-          "sha256": "B6F17920B4240940461DAC8EF4009891881AC44D2A5EAD625EDE2EC8472185DD",
-          "size": 965712,
+          "version": "25.01",
+          "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-mac.tar.xz",
+          "sha256": "26AA75BC262BB10BF0805617B95569C3035C2C590A99F7DB55C7E9607B2685E0",
+          "size": 1876264,
           "kind": "tar.xz"
         },
         "pandoc": {
@@ -285,10 +285,10 @@
           "kind": "tar.gz"
         },
         "7zip": {
-          "version": "26.06",
-          "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac.tar.xz",
-          "sha256": "B6F17920B4240940461DAC8EF4009891881AC44D2A5EAD625EDE2EC8472185DD",
-          "size": 965712,
+          "version": "25.01",
+          "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-mac.tar.xz",
+          "sha256": "26AA75BC262BB10BF0805617B95569C3035C2C590A99F7DB55C7E9607B2685E0",
+          "size": 1876264,
           "kind": "tar.xz"
         },
         "pandoc": {

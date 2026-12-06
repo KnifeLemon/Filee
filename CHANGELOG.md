@@ -14,6 +14,20 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+<!-- update
+level: optional
+en: Newer engine downloads: pandoc 3.14, 7-Zip 26.06 (Windows and Linux), calibre 9.20.0, ExifTool 13.65 and H2Orestart 0.8.1
+-->
+
+### Updates
+
+- **Newer engines: pandoc, 7-Zip, calibre, ExifTool and H2Orestart.** The engine downloads (first-run setup and
+  **Settings → Engines**) are now pandoc 3.14, 7-Zip 26.06 (Windows, Windows on ARM and Linux), calibre 9.20.0,
+  ExifTool 13.65 and H2Orestart 0.8.1, the HWP filter LibreOffice uses. macOS stays on 7-Zip 25.01, because from 26.00
+  on the Mac build needs macOS 26 (#600). Every file is still checked against its pinned SHA-256 before it is used.
+
 ## 2.6.0
 
 <!-- update
@@ -596,11 +610,6 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 - **New language:** Українська (Ukrainian, by @prodbysanya, #1771), in the app and in Setup.
 
-- **Newer engines: pandoc, 7-Zip, calibre, ExifTool and H2Orestart.** The engine downloads (first-run setup and
-  **Settings → Engines**) are now pandoc 3.14, 7-Zip 26.06 (macOS: up from 25.01, also on Windows on ARM), calibre
-  9.20.0, ExifTool 13.65 and H2Orestart 0.8.1, the HWP filter LibreOffice uses. Every file is still checked against its
-  pinned SHA-256 before it is used.
-
 ### Fixes
 
 - **Large TIFFs that ImageMagick can't read convert on Windows** (by @wskakuj, #1598). Some TIFFs, such as
@@ -674,6 +683,9 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Long batches of camera RAW files no longer run out of memory** (#2076). Each RAW photo read left one full picture
   behind in ImageMagick's memory, so after a few hundred files every conversion failed with "cache resources
   exhausted" until Filee was restarted. The memory is given back after each picture now.
+
+- **Table captions kept in TXT and Markdown** (by @RionHwang0, #2105). HTML to TXT, and e-books to TXT or Markdown,
+  dropped the caption of a table. It is now written right before the table.
 
 ## 2.5.0
 
