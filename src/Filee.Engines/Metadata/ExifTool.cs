@@ -330,9 +330,9 @@ public static partial class ExifTool
     /// (PreviewColorSpace), which decides when it's there. Otherwise: a colour space ExifTool prints as "Adobe RGB"
     /// (Canon's, Nikon's, Pentax's maker notes, an EXIF colour space of 2), or the EXIF's "Uncalibrated" with the Adobe
     /// RGB interoperability index R03 (Sony), unless the EXIF says sRGB: a Samsung NX300's maker notes say Adobe RGB
-    /// beside it, and its JPEG is sRGB (measured, research/raw-develop-1551/adobe-rgb). "Uncalibrated" alone isn't
-    /// taken for it: a Canon EOS 6D set to Adobe RGB pairs it with the sRGB index R98, and says Adobe RGB only in its
-    /// maker notes. Throws when ExifTool can't run or prints something other than its JSON.
+    /// beside it, and its JPEG measured sRGB (an NX300 SRW from raw.pixls.us). "Uncalibrated" alone isn't taken for it:
+    /// a Canon EOS 6D set to Adobe RGB pairs it with the sRGB index R98, and says Adobe RGB only in its maker notes.
+    /// Throws when ExifTool can't run or prints something other than its JSON.
     /// </summary>
     public static async Task<bool> IsAdobeRgbAsync(string exifTool, string path, CancellationToken cancellationToken = default)
     {

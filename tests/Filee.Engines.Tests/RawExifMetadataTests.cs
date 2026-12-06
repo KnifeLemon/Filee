@@ -175,11 +175,10 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
             $"expected about {expected}, got {actual}");
 
     /// <summary>
-    /// A camera set to Adobe RGB records it in its EXIF (Sony: "Uncalibrated" and the interoperability index R03) or
-    /// in its maker notes (Canon, Nikon, Pentax, which ExifTool prints as "Adobe RGB", as it does an EXIF colour space
-    /// of 2). Its JPEG holds Adobe RGB values with no profile, and the converted picture says sRGB, so they're turned
-    /// into sRGB: measured on a Canon EOS 6D's CR2, whose JPEG came out 18% less colourful without
-    /// (research/raw-develop-1551/adobe-rgb).
+    /// A camera set to Adobe RGB records it in its EXIF (Sony: "Uncalibrated" and the interoperability index R03) or in
+    /// its maker notes (Canon, Nikon, Pentax, which ExifTool prints as "Adobe RGB", as it does an EXIF colour space of
+    /// 2). Its JPEG holds Adobe RGB values with no profile, and the converted picture says sRGB, so they're turned into
+    /// sRGB: measured on a Canon EOS 6D CR2 from raw.pixls.us, whose JPEG came out 18% less colourful without.
     /// </summary>
     [Theory]
     [InlineData("-ExifIFD:ColorSpace#=65535", "-InteropIFD:InteropIndex=R03")]
@@ -204,9 +203,9 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
     /// <summary>
     /// An sRGB shot's JPEG is used as it is, and so is one whose colour space isn't known to be Adobe RGB
     /// ("Uncalibrated" alone, with the sRGB index R98). An EXIF saying sRGB wins over another field saying Adobe RGB: a
-    /// Samsung NX300's maker notes do, and its JPEG measured sRGB (research/raw-develop-1551/adobe-rgb); the XMP stands
-    /// in for them here. A DNG's preview said to be sRGB is used as it is, as an Adobe-converted DNG of an Adobe RGB
-    /// shot can have one.
+    /// Samsung NX300's maker notes do, and its JPEG measured sRGB (an NX300 SRW from raw.pixls.us); the XMP stands in
+    /// for them here. A DNG's preview said to be sRGB is used as it is, as an Adobe-converted DNG of an Adobe RGB shot
+    /// can have one.
     /// </summary>
     [Theory]
     [InlineData("-ExifIFD:ColorSpace#=1")]
