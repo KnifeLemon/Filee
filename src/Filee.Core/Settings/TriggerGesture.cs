@@ -92,6 +92,12 @@ public sealed class TriggerGesture
     public bool Clipboard { get; set; }
 
     /// <summary>
+    /// <see cref="TriggerKind.KeyChord"/> only: the shortcut opens "Clean" on the files (or, with <see cref="Clipboard"/>,
+    /// on the screenshot on the clipboard, whose cleaned copy goes back on it) instead of the donut. Off by default.
+    /// </summary>
+    public bool OpensClean { get; set; }
+
+    /// <summary>
     /// The face the donut opens on (#195): two gestures with different modifiers open different sets of slices, Ctrl +
     /// drag the front and Ctrl + Shift + drag the back, say. The flip key and the wheel still turn it over from there.
     /// </summary>

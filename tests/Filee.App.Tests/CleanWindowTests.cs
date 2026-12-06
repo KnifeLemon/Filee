@@ -1,0 +1,215 @@
+// "Clean" in the Pixelate / blur window: what text recognition finds is boxed (auto) or a click away (manual), each found
+// item can be left in view, the size to shrink to is checked, and saving starts Clean's conversion. A recognizer of the
+// test's own stands in for Windows' or Tesseract, so the boxes are known.
+
+using System.IO;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Filee.App.Services;
+using Filee.App.ViewModels;
+using Filee.App.Views;
+using Filee.Core.Localization;
+using Filee.Core.Presets;
+using Filee.Core.Redaction;
+using Filee.Core.Settings;
+using Filee.Core.Shrink;
+using ImageMagick;
+using static Filee.App.Tests.RenderTests;
+
+namespace Filee.App.Tests;
+
+public class CleanWindowTests
+{
+    /// <summary>Reads an e-mail address and an IP address off any 1600 × 1000 picture, at known places.</summary>
+    private sealed class FakeOcr : IOcrProvider
+    {
+        public int Reads;
+        public string Id => "fake";
+        public bool IsAvailable => true;
+
+        public Task<RecognizedPage> RecognizeAsync(string imagePath, CancellationToken ct)
+        {
+            Reads++;
+            return Task.FromResult(new RecognizedPage(1600, 1000,
+            [
+                new TextLine([new TextWord("Mail", new TextBox(100, 100, 80, 30)), new TextWord("jane@corp.io", new TextBox(200, 100, 240, 30))]),
+                new TextLine([new TextWord("Server", new TextBox(100, 300, 120, 30)), new TextWord("10.20.30.40", new TextBox(240, 300, 220, 30))]),
+                new TextLine([new TextWord("Nothing", new TextBox(100, 500, 140, 30)), new TextWord("here", new TextBox(260, 500, 80, 30))]),
+            ]));
+        }
+    }
+
+    private static string Picture(string folder)
+    {
+        var path = Path.Combine(folder, "shot.png");
+        using var image = new MagickImage(new MagickColor("#F4F1EA"), 1600, 1000);
+        image.Write(path, MagickFormat.Png);
+        return path;
+    }
+
+    private static void WithWindow(string language, CleanMode mode, Action<HideWindow, HideWindowViewModel, FakeOcr, List<(string Path, Preset Conversion)>> act,
+        string targetSize = "")
+    {
+        TestServices.EnsureInitialized(language);
+        var store = AppHost.Get<UserDataStore>();
+        var tool = BuiltInData.CleanPresets().Single();
+        tool.Clean.Mode = mode;
+        tool.Clean.TargetSize = targetSize;
+        var folder = Directory.CreateTempSubdirectory("filee-clean-").FullName;
+        var ocr = new FakeOcr();
+        var exported = new List<(string, Preset)>();
+        HideWindow? window = null;
+        try
+        {
+            var clean = new CleanContext(ocr, SizePresets.BuiltIn,
+                (path, areas, bytes) => CleanTool.ConversionOf(tool, "png", new Filee.Core.Conversion.RoutePlanner([]), areas, bytes));
+            var vm = new HideWindowViewModel([Picture(folder)], tool, AppHost.Get<ILocalizer>(), store,
+                _ => BuiltInData.SameAsSource, (path, conversion) => exported.Add((path, conversion)), clean: clean);
+            window = new HideWindow { DataContext = vm, Width = 1040, Height = 720 };
+            window.Show();
+            WaitFor(() => vm.PreviewImage is not null && !vm.IsBusy && !vm.IsFinding);
+            act(window, vm, ocr, exported);
+        }
+        finally
+        {
+            if (window?.IsVisible == true)
+                window.Close();
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
+    }
+
+    [AvaloniaFact]
+    public void Auto_mode_boxes_what_it_finds_and_each_box_can_be_turned_off()
+    {
+        WithWindow("en", CleanMode.Auto, (window, vm, ocr, exported) =>
+        {
+            Assert.True(vm.IsClean);
+            Assert.Equal("Clean", vm.WindowTitle);
+            Assert.Equal(1, ocr.Reads);
+            Assert.Equal(2, vm.Findings.Count);
+            Assert.Equal(["Email", "IP address"], vm.Findings.Select(f => f.Kind));
+            Assert.Equal(2, vm.Areas.Count);
+            Assert.DoesNotContain("jane@corp.io", vm.Findings[0].Text); // masked in the list
+            Assert.Equal(HideStyle.Box, vm.Style);                       // a solid box by default
+            Assert.False(vm.ShowBlurWarning);
+
+            // The IP address may stay visible.
+            vm.Findings[1].IsOn = false;
+            Assert.Equal(1, vm.Areas.Count);
+            vm.Findings[1].IsOn = true;
+            Assert.Equal(2, vm.Areas.Count);
+            vm.Findings[1].IsOn = false;
+
+            Pump();
+            Save(window, "clean-auto-en.png");
+
+            vm.SaveCommand.Execute(null);
+            WaitFor(() => exported.Count == 1);
+            var conversion = exported[0].Conversion;
+            var area = Assert.Single(conversion.Image.HiddenAreas!);
+            Assert.InRange(area.X, 200.0 / 1600 - 0.01, 200.0 / 1600);   // the address, with its padding
+            Assert.Equal(HideStyle.Box, area.Style);
+            Assert.False(conversion.Image.KeepMetadata);
+            Assert.Equal("{name}.clean", conversion.Output.FileNamePattern);
+        });
+    }
+
+    [AvaloniaFact]
+    public void Manual_mode_reads_nothing_until_asked()
+    {
+        WithWindow("en", CleanMode.Manual, (_, vm, ocr, _) =>
+        {
+            Assert.Equal(0, ocr.Reads);
+            Assert.Empty(vm.Findings);
+            Assert.True(vm.CanSave, "Clean saves without a box too: the metadata goes");
+            vm.FindCommand.Execute(null);
+            WaitFor(() => !vm.IsFinding && vm.Findings.Count == 2);
+            Assert.Equal(1, ocr.Reads);
+        });
+    }
+
+    [AvaloniaFact]
+    public void Blur_shows_the_warning()
+    {
+        WithWindow("en", CleanMode.Manual, (_, vm, _, _) =>
+        {
+            vm.SetStyle(HideStyle.Blur);
+            Assert.True(vm.ShowBlurWarning);
+            vm.SetStyle(HideStyle.Box);
+            Assert.False(vm.ShowBlurWarning);
+        });
+    }
+
+    [AvaloniaFact]
+    public void The_size_to_shrink_to_goes_with_the_conversion_or_stops_a_save_that_isnt_one()
+    {
+        WithWindow("en", CleanMode.Manual, (_, vm, _, exported) =>
+        {
+            Assert.Equal("200 KB", vm.TargetSize);
+            Assert.Equal("= 200 KB", vm.SizeHint);
+            vm.TargetSize = "lots";
+            vm.SaveCommand.Execute(null);
+            Pump();
+            Assert.Empty(exported);
+            Assert.True(vm.HasStatusNotice);
+
+            vm.PickedSizePreset = SizePresets.BuiltIn.Single(p => p.Id == "govt-jpg-100kb");
+            Assert.Equal("100 KB", vm.TargetSize);
+            vm.SaveCommand.Execute(null);
+            WaitFor(() => exported.Count == 1);
+            Assert.Equal(100_000, exported[0].Conversion.Image.TargetSizeBytes);
+        }, targetSize: "200 KB");
+    }
+
+    [AvaloniaFact]
+    public void A_right_to_left_language_shows_the_panel()
+    {
+        WithWindow("ar", CleanMode.Auto, (window, vm, _, _) =>
+        {
+            Assert.Equal(2, vm.Findings.Count);
+            Pump();
+            Save(window, "clean-auto-ar.png");
+        });
+    }
+
+    [Fact]
+    public void Clean_with_filee_hands_its_files_over_for_clean()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            var clean = CommandLine.Parse(["--clean", file]);
+            Assert.True(clean.Clean);
+            Assert.Equal([Path.GetFullPath(file)], clean.ConvertFiles);
+            Assert.False(CommandLine.Parse(["--convert", file]).Clean);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Theory]
+    [InlineData("jane@corp.io", "ja••@co••.io")]
+    [InlineData("10.20.30.40", "10.20.30.40")]
+    [InlineData("4111 1111 1111 1111", "41•• 11•• 11•• 11••")]
+    [InlineData("alice", "al•••")]
+    public void Found_text_is_masked_in_the_list(string text, string masked) =>
+        Assert.Equal(masked, HideWindowViewModel.Mask(text));
+
+    private static void Pump()
+    {
+        for (var i = 0; i < 5; i++)
+            Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void WaitFor(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+        Assert.True(condition());
+    }
+}

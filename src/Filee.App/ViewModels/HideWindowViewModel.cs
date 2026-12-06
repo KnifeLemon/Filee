@@ -70,7 +70,7 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>The style the buttons show: the selected frame's, else the one a new frame gets.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPixelate), nameof(IsBlur), nameof(IsBox), nameof(CanChangeStrength))]
+    [NotifyPropertyChangedFor(nameof(IsPixelate), nameof(IsBlur), nameof(IsBox), nameof(CanChangeStrength), nameof(ShowBlurWarning))]
     private HideStyle _style;
 
     [ObservableProperty]
@@ -124,8 +124,11 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
     public bool CanUndo => Areas.CanUndo;
     public bool CanRedo => Areas.CanRedo;
 
-    /// <summary>Saving needs a part to hide: without one the copy would only be the picture again.</summary>
-    public bool CanSave => IsEditing && !IsBusy && HasAreas;
+    /// <summary>
+    /// Saving needs a part to hide: without one the copy would only be the picture again. Clean saves without one too
+    /// (the metadata goes, and the shrink).
+    /// </summary>
+    public bool CanSave => IsEditing && !IsBusy && (HasAreas || IsClean);
 
     /// <summary>"Drag over what you want to hide", on a picture without frames.</summary>
     public bool ShowEmptyHint => IsEditing && !IsBusy && !HasAreas && PreviewImage is not null;
@@ -175,9 +178,17 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
     /// <param name="tool">The "Pixelate / blur" tool: the last choice, its name and output rule.</param>
     /// <param name="targetFor">The format a picture at a path is written in (<see cref="HideTool.TargetFor"/>).</param>
     /// <param name="export">Starts the conversion that writes a picture (the file, the conversion's preset).</param>
+    /// <param name="clean">For "Clean": what it needs beyond Pixelate / blur; null for Pixelate / blur.</param>
     public HideWindowViewModel(IReadOnlyList<string> files, Preset tool, ILocalizer loc, UserDataStore store,
-        Func<string, string> targetFor, Action<string, Preset> export, ILogger? log = null)
+        Func<string, string> targetFor, Action<string, Preset> export, ILogger? log = null, CleanContext? clean = null)
     {
+        _clean = clean;
+        if (clean is not null)
+        {
+            tool.Image.HideStyle = tool.Clean.Style;
+            _cleanMode = tool.Clean.Mode;
+            _targetSize = tool.Clean.TargetSize;
+        }
         _files = files;
         _tool = tool;
         _loc = loc;
@@ -273,8 +284,11 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
             PreviewImage = bitmap;
             old?.Dispose();
             Queue[index].SetThumbnail(bitmap);
-            Areas.Reset(_carried);
+            // Clean finds its own places on every picture; Pixelate / blur carries the frames on.
+            Areas.Reset(IsClean ? [] : _carried);
             RefreshCover();
+            if (IsClean)
+                OnCleanPictureLoaded();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -384,10 +398,23 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
             return;
         var path = _files[CurrentIndex];
         var areas = Areas.Areas.Select((a, i) => new HiddenArea { X = a.X, Y = a.Y, Width = a.Width, Height = a.Height, Style = Areas.Styles[i] }).ToList();
-        Remember();
+        long target = 0;
+        if (_clean is not null)
+        {
+            if (TargetBytes() is not { } bytes)
+            {
+                StatusNotice = _loc["clean.size_invalid"];
+                return;
+            }
+            target = bytes;
+            CancelFinding();
+            RememberClean();
+        }
+        else
+            Remember();
         try
         {
-            _export(path, HideTool.ConversionOf(_tool, _targetFor(path), areas));
+            _export(path, _clean is not null ? _clean.Conversion(path, areas, target) : HideTool.ConversionOf(_tool, _targetFor(path), areas));
             Queue[CurrentIndex].State = CropItemState.Done;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -530,8 +557,14 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
         if (_closed)
             return;
         // A choice made without saving is kept too: the window opens with it next time.
+        CancelFinding();
         if (IsEditing && PreviewImage is not null)
-            Remember();
+        {
+            if (IsClean)
+                RememberClean();
+            else
+                Remember();
+        }
         _closed = true;
     }
 
@@ -543,6 +576,8 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
             SaveText = _loc[CurrentIndex < _files.Count - 1 ? "hide.save_next" : "hide.save"];
         }
         OnPropertyChanged(nameof(StrengthText));
+        OnPropertyChanged(nameof(WindowTitle));
+        OnPropertyChanged(nameof(SizeHint));
         foreach (var item in Queue)
             item.RefreshTexts();
     }

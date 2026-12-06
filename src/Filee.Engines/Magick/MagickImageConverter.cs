@@ -208,13 +208,13 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
             {
                 // A copy of FFmpeg that can't write it (an older one whose avif muxer has no loop option, say): ImageMagick
                 // still can, only slower, into the same file.
-                var fallback = ImageEncoder.Write(frames, step.To, new AllocatedPath(path), step.Preset.Image, step.InputPath, animation);
+                var fallback = ImageEncoder.Write(frames, step.To, new AllocatedPath(path), step.Preset.Image, step.InputPath, animation, step.Notice);
                 progress?.Report(1);
                 return fallback;
             }
         }
 
-        var written = ImageEncoder.Write(frames, step.To, step.Output, step.Preset.Image, step.InputPath, animation);
+        var written = ImageEncoder.Write(frames, step.To, step.Output, step.Preset.Image, step.InputPath, animation, step.Notice);
         progress?.Report(1);
         return written;
     }

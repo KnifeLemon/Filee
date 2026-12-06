@@ -13,8 +13,11 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
+using Filee.Core.Redaction;
 using Filee.Core.Settings;
+using Filee.Core.Shrink;
 using Filee.Engines.Media;
+using Filee.Engines.Ocr;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -482,6 +485,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     {
         if (preset.IsClipTool)
             ShowClipWindow(files, preset, near);
+        else if (preset.IsCleanTool)
+            ShowCleanWindow(files, preset, near);
         else if (preset.IsHideTool)
             ShowHideWindow(files, preset, near);
         else if (preset.IsAnnotateTool)
@@ -637,6 +642,65 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         var vm = new HideWindowViewModel(pictures, preset, loc, store,
             path => HideTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),
             (path, conversion) => conversions.Start([path], conversion), log);
+        var win = new HideWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.PositionOnScreen(near);
+        win.Closed += (_, _) =>
+        {
+            if (_hideWindow == win)
+                _hideWindow = null;
+            trimmer.Request();
+        };
+        _hideWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    /// <summary>
+    /// "Clean": PDFs among the files are cleaned straight away (what the detectors find taken out, no metadata, shrunk
+    /// to the tool's size); pictures open in the Pixelate / blur window in its Clean mode, to review what was found.
+    /// </summary>
+    /// <param name="toClipboard">The cleaned copies go on the clipboard too (a Clean shortcut with the clipboard).</param>
+    /// <param name="outputFolder">"Next to the source" means this folder (a screenshot from the clipboard).</param>
+    public void ShowCleanWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null, bool toClipboard = false,
+        string? outputFolder = null)
+    {
+        if (outputFolder is not null)
+        {
+            preset = preset.Clone();
+            preset.Output.SourceFolder = outputFolder;
+        }
+        var store = services.GetRequiredService<UserDataStore>();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var planner = services.GetRequiredService<ConverterCatalog>().CreatePlanner();
+        var sizes = SizePresets.Load(store.Directory);
+
+        var pdfs = files.Where(f => FormatRegistry.Detect(f)?.Id == "pdf").ToList();
+        if (pdfs.Count > 0)
+        {
+            var target = SizePresets.Resolve(preset.Clean.TargetSize, sizes) ?? 0;
+            conversions.Start(pdfs, CleanTool.ConversionOf(preset, "pdf", planner, null, target), toClipboard: toClipboard);
+        }
+
+        var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && HideService.CanOpen(format.Id)).ToList();
+        if (pictures.Count == 0)
+            return;
+        _hideWindow?.Close();
+        var log = services.GetService<ILogger<HideWindowViewModel>>();
+        IOcrProvider? ocr = null;
+        try
+        {
+            ocr = OcrProviders.Best();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log?.LogInformation(ex, "No text recognizer for Clean");
+        }
+        var clean = new CleanContext(ocr, sizes,
+            (path, areas, bytes) => CleanTool.ConversionOf(preset, FormatRegistry.Detect(path)?.Id ?? "", planner, areas, bytes));
+        var vm = new HideWindowViewModel(pictures, preset, loc, store,
+            path => HideTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),
+            (path, conversion) => conversions.Start([path], conversion, toClipboard: toClipboard), log, clean);
         var win = new HideWindow { DataContext = vm };
         PrepareWindow(win);
         win.PositionOnScreen(near);
