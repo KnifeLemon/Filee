@@ -361,6 +361,8 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   more GeoTIFFs of the same size, sample type, grid and no-data value into one multi-band GeoTIFF, in the order picked
   when they are dropped. Samples are copied bit for bit and the georeferencing tags are kept; GDAL_METADATA is dropped
   because its items are numbered by band.
+- **Satellite receiver recordings (`.trp`)** (#1649). A `.trp` is an MPEG transport stream, the same as a `.ts`
+  under another name, so it now opens on the video donut and converts to MP4, MKV, MP3 and the rest without renaming.
 
 ### Video and subtitles
 

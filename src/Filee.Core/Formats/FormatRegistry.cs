@@ -271,7 +271,8 @@ public static class FormatRegistry
         new("flv", "FLV", FormatCategory.Video, ["flv", "f4v"]),
         // Video CD streams use .dat (issue #292). FFmpeg probes the contents; unrelated DAT data is rejected.
         new("mpg", "MPEG", FormatCategory.Video, ["mpg", "mpeg", "mpe", "m1v", "m2v", "dat"]),
-        new("ts", "TS", FormatCategory.Video, ["ts"]),
+        // Satellite receivers record MPEG transport streams as .trp (#1649); FFmpeg reads them like .ts.
+        new("ts", "TS", FormatCategory.Video, ["ts", "trp"]),
         new("m2ts", "M2TS", FormatCategory.Video, ["m2ts", "mts", "m2t"]),
         new("3gp", "3GP", FormatCategory.Video, ["3gp", "3gpp"]),
         new("3g2", "3G2", FormatCategory.Video, ["3g2"]),
