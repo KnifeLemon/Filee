@@ -666,6 +666,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   the text was dropped when converting to DOCX and the other formats. It now comes right after the paragraph the
   picture sits in, as its own paragraphs.
 
+- **Long batches of camera RAW files no longer run out of memory** (#2076). Each RAW photo read left one full picture
+  behind in ImageMagick's memory, so after a few hundred files every conversion failed with "cache resources
+  exhausted" until Filee was restarted. The memory is given back after each picture now.
+
 ## 2.5.0
 
 <!-- update
