@@ -73,8 +73,21 @@ internal static class PlainTextWriter
     private static bool IsCode(HParagraph paragraph) =>
         paragraph.Inlines.Count > 0 && paragraph.Inlines.All(i => i is HText { Format.Shade: HtmlReader.CodeShade });
 
-    private static string Cell(HCell cell, List<string> notes) =>
-        string.Join(" ", cell.Blocks.OfType<HParagraph>().Select(p => Inlines(p.Inlines, notes).Replace('\n', ' ').Replace('\t', ' ')).Where(t => t.Length > 0));
+    private static string Cell(HCell cell, List<string> notes) => CellText(cell.Blocks, notes);
+
+    /// <summary>
+    /// The text of a cell on one line. A table nested in the cell keeps its text in reading order: its cells separated
+    /// by a space and its rows by " / ", since a tab or a line break would break the outer table's row.
+    /// </summary>
+    private static string CellText(List<HBlock> blocks, List<string> notes) =>
+        string.Join(" ", blocks.Select(block => block switch
+        {
+            HParagraph p => Inlines(p.Inlines, notes).Replace('\n', ' ').Replace('\t', ' '),
+            HTable table => string.Join(" / ", table.Rows
+                .Select(row => string.Join(" ", row.Cells.Select(c => CellText(c.Blocks, notes)).Where(t => t.Length > 0)))
+                .Where(t => t.Length > 0)),
+            _ => "",
+        }).Where(t => t.Length > 0));
 
     private static string Inlines(List<HInline> inlines, List<string> notes)
     {
