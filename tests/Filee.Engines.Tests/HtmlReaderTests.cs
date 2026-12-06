@@ -384,6 +384,20 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_page_labelled_euc_kr_is_read_as_cp949_like_browsers_do()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        // 똠 and 뷁 are not among the 2,350 syllables of strict EUC-KR, only in CP949, which Korean pages are saved in.
+        const string Korean = "똠방각하 뷁";
+        var page = Encoding.GetEncoding(949);
+
+        Assert.Contains(Korean, HtmlReader.Decode(page.GetBytes($"<html><head><meta charset=\"euc-kr\"></head><body>{Korean}</body></html>")));
+        Assert.Contains(Korean, HtmlReader.Decode(page.GetBytes($"<meta http-equiv=\"Content-Type\" content=\"text/html; charset=EUC-KR\"><p>{Korean}</p>")));
+        Assert.Contains(Korean, HtmlReader.Decode(page.GetBytes($"<?xml version=\"1.0\" encoding=\"euc-kr\"?><html><body>{Korean}</body></html>")));
+        Assert.Contains(Korean, HtmlReader.Decode(page.GetBytes($"<meta charset=\"windows-949\"><p>{Korean}</p>")));
+    }
+
+    [Fact]
     public void Encodings_come_from_the_bom_the_xml_declaration_or_meta_charset()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
