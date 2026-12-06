@@ -8,6 +8,7 @@
 
 using System.Globalization;
 using System.IO.Compression;
+using System.Runtime.CompilerServices;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -107,7 +108,8 @@ public sealed partial class EmlConverter : IConverter
     /// Hangul syllables of KS X 1001, while Korean mail is saved as CP949: 똠, 뷁 and many names came out as junk in
     /// the body, the subject, the senders and the attachment names. Every EUC-KR label (<see cref="DeclaredEncoding"/>)
     /// in a text part's charset, an encoded word (RFC 2047) or an RFC 2231 parameter is renamed "cp949", which MimeKit
-    /// reads as code page 949.
+    /// reads as code page 949. An attached message is saved before the rename (<see cref="OriginalMessages"/>), so the
+    /// copy written to a ZIP keeps the labels other mail programs know.
     /// </summary>
     private static void ReadKoreanAsCp949(MimeMessage message)
     {
@@ -115,11 +117,23 @@ public sealed partial class EmlConverter : IConverter
         using var iterator = new MimeIterator(message);
         while (iterator.MoveNext())
         {
+            if (iterator.Current is MessagePart { Message: { } attached })
+            {
+                using var original = new MemoryStream();
+                attached.WriteTo(original);
+                OriginalMessages.AddOrUpdate(attached, original.ToArray());
+            }
             RenameKoreanCharsets(iterator.Current.Headers);
             if (iterator.Current is TextPart text && DeclaredEncoding.IsKorean(text.ContentType.Charset))
                 text.ContentType.Charset = "cp949";
         }
     }
+
+    /// <summary>
+    /// An attached message as it was before <see cref="ReadKoreanAsCp949"/> renamed its labels: "cp949" is not a label
+    /// browsers or Thunderbird know, so the message written out keeps "euc-kr" or "ks_c_5601-1987".
+    /// </summary>
+    private static readonly ConditionalWeakTable<MimeMessage, byte[]> OriginalMessages = [];
 
     private static void RenameKoreanCharsets(HeaderList headers)
     {
@@ -349,6 +363,9 @@ public sealed partial class EmlConverter : IConverter
                 using var target = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
                 switch (entity)
                 {
+                    case MessagePart { Message: { } attached } when OriginalMessages.TryGetValue(attached, out var original):
+                        target.Write(original);
+                        break;
                     case MessagePart { Message: { } attached }:
                         attached.WriteTo(target, cancellationToken);
                         break;

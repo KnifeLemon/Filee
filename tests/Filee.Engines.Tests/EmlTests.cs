@@ -144,6 +144,49 @@ public class EmlTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["뷁.txt"], zip.Entries.Select(e => e.FullName));
     }
 
+    [Fact]
+    public async Task An_attached_korean_mail_written_to_zip_keeps_its_own_charset_labels()
+    {
+        // The labels are renamed to read the mail as CP949; the attached mail saved to the ZIP must still say
+        // ks_c_5601-1987, because "cp949" is not a label other mail programs know.
+        var cp949 = Encoding.GetEncoding(949);
+        var subject = $"=?ks_c_5601-1987?B?{Convert.ToBase64String(cp949.GetBytes("뷁 회신"))}?=";
+        var eml = string.Join("\r\n",
+            "From: sender@example.com",
+            "To: receiver@example.com",
+            "Subject: forward",
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/mixed; boundary=\"outer\"",
+            "",
+            "--outer",
+            "Content-Type: text/plain; charset=us-ascii",
+            "",
+            "see attached",
+            "--outer",
+            "Content-Type: message/rfc822",
+            "Content-Disposition: attachment; filename=\"attached\"",
+            "",
+            "From: other@example.com",
+            $"Subject: {subject}",
+            "MIME-Version: 1.0",
+            "Content-Type: text/plain; charset=ks_c_5601-1987",
+            "Content-Transfer-Encoding: base64",
+            "",
+            Base64Lines(cp949.GetBytes("똠방각하")),
+            "--outer--",
+            "");
+        var path = Path.Combine(fx.NewFolder(), "forward.eml");
+        await File.WriteAllTextAsync(path, eml, Encoding.ASCII, TestContext.Current.CancellationToken);
+
+        using var zip = ZipFile.OpenRead(await ConvertAsync(path, "zip"));
+        string saved;
+        using (var reader = new StreamReader(zip.Entries.Single().Open(), Encoding.ASCII))
+            saved = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.Contains($"Subject: {subject}", saved);
+        Assert.Contains("charset=ks_c_5601-1987", saved);
+        Assert.DoesNotContain("cp949", saved);
+    }
+
     private async Task<string> ConvertAsync(string input, string target)
     {
         var job = await fx.ConvertAsync([input], new Preset { TargetFormat = target });
