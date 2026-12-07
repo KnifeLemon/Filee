@@ -50,6 +50,7 @@ internal static class SharedPresetVersions
         ["presets[].upscale.tileSize"] = "2.6.0",
         ["presets[].document.mergedCells"] = "2.6.0",
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
+        ["presets[].pdf.flatten"] = "2.6.0",
         ["presets[].media.frameSequence"] = "2.6.0",
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
     };

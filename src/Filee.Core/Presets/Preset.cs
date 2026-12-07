@@ -1518,6 +1518,12 @@ public sealed class PdfOptions
     /// </summary>
     public bool CompressWithGhostscript { get; set; }
 
+    /// <summary>
+    /// For PDF → PDF (#2140): draw the annotations and form fields the PDF shows into its pages, so they can't be moved,
+    /// edited or filled in any more. Hidden annotations, popups and links go: the page keeps none.
+    /// </summary>
+    public bool Flatten { get; set; }
+
     /// <summary>Text written large and faint across every page of a PDF ("DRAFT", "CONFIDENTIAL"); empty for none.</summary>
     public string Watermark { get; set; } = "";
 
