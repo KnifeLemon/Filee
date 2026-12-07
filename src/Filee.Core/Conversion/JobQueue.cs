@@ -22,6 +22,9 @@ public sealed partial class JobQueue : IAsyncDisposable
     private readonly ILogger _log;
     private readonly Channel<ConversionJob> _channel = Channel.CreateUnbounded<ConversionJob>();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _engineGates = new();
+    private readonly ImageMemoryGate? _imageMemoryGate;
+    private const string MagickConverterId = "magick";
+    private const long Megabyte = 1024 * 1024;
     /// <summary>
     /// Output paths handed out and not released yet, with how many conversions hold each. Also the lock for everything
     /// about output paths.
@@ -45,10 +48,16 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// Moves a file to the Recycle Bin / Trash for <see cref="OutputRule.ReplaceOriginal"/>: null when it worked, else
     /// why not. Without it originals are always kept.
     /// </param>
+    /// <param name="imageMemoryGate">
+    /// Memory-aware concurrency gate for the ImageMagick engine (<c>"magick"</c>); null falls back to the plain
+    /// per-engine semaphore.
+    /// </param>
     public JobQueue(ConverterCatalog catalog, IPdfMerger? pdfMerger = null, ILogger<JobQueue>? log = null, IFileCombiner? combiner = null,
-        ITiffMerger? tiffMerger = null, IMediaJoiner? mediaJoiner = null, Func<string, Platform.TrashRefusal?>? moveToTrash = null)
+        ITiffMerger? tiffMerger = null, IMediaJoiner? mediaJoiner = null, Func<string, Platform.TrashRefusal?>? moveToTrash = null,
+        ImageMemoryGate? imageMemoryGate = null)
     {
         _moveToTrash = moveToTrash;
+        _imageMemoryGate = imageMemoryGate;
         _catalog = catalog;
         _pdfMerger = pdfMerger;
         _combiner = combiner;
@@ -1390,8 +1399,30 @@ public sealed partial class JobQueue : IAsyncDisposable
 
                     async Task<IReadOnlyList<string>> ConvertOnceAsync(ArchivePassword? given)
                     {
-                        var gate = GateFor(step.Converter);
-                        await gate.WaitAsync(ct);
+                        IDisposable? memoryLease = null;
+                        SemaphoreSlim? engineGate = null;
+                        if (_imageMemoryGate is not null && string.Equals(step.Converter.Id, MagickConverterId, StringComparison.Ordinal))
+                        {
+                            var estimated = _imageMemoryGate.NeedsEstimate && step.Converter is IMemoryEstimator estimator
+                                ? estimator.EstimateBytes(input, step.From, step.To)
+                                : 0;
+                            memoryLease = await _imageMemoryGate.AcquireAsync(estimated, info =>
+                            {
+                                if (Interlocked.Exchange(ref job.MemoryWaitLogged, 1) == 0)
+                                {
+                                    _log.LogInformation(
+                                        "Waiting for free memory before starting the next ImageMagick conversion in job {Job} " +
+                                        "({AvailableMb} MB free of {TotalMb} MB, need {NeededMb} MB, {Active} running)",
+                                        job.Id, info.AvailableBytes / Megabyte, info.TotalBytes / Megabyte,
+                                        info.NeededBytes / Megabyte, info.ActiveCount);
+                                }
+                            }, ct);
+                        }
+                        else
+                        {
+                            engineGate = GateFor(step.Converter);
+                            await engineGate.WaitAsync(ct);
+                        }
                         try
                         {
                             // Turned (and covered) once, in step turnAt: every other step gets the preset without rotation,
@@ -1422,7 +1453,8 @@ public sealed partial class JobQueue : IAsyncDisposable
                         }
                         finally
                         {
-                            gate.Release();
+                            memoryLease?.Dispose();
+                            engineGate?.Release();
                         }
                     }
                 }

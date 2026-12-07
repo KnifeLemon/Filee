@@ -399,6 +399,37 @@ public sealed class AppSettings
     public bool ZipGeoResults { get; set; }
 
     /// <summary>
+    /// Maximum ImageMagick picture conversions running at once (Settings → General, #2102): 0 means Auto (up to one
+    /// per logical core, waiting while free physical memory is low); a positive number caps concurrent ImageMagick
+    /// conversions at that count. Missing in older settings, which reads as 0 (Auto), so it needs no schema step.
+    /// </summary>
+    public int ImageParallelism { get; set; }
+
+    /// <summary>The value <see cref="ImageParallelism"/> stands for: 0 (Auto) for 0 or negative, else itself.</summary>
+    public static int NormalizeImageParallelism(int value) => value > 0 ? value : 0;
+
+    /// <summary>
+    /// Choices Settings → General offers for <see cref="ImageParallelism"/> on a computer with
+    /// <paramref name="processorCount"/> logical cores: Auto (0), then fixed powers of two up to the core count (plus
+    /// <paramref name="current"/> if a hand-edited or migrated setting picked another positive count).
+    /// </summary>
+    public static IReadOnlyList<int> ImageParallelismChoices(int processorCount, int current = 0)
+    {
+        var cores = Math.Max(1, processorCount);
+        int[] presets = [1, 2, 4, 8, 16];
+        var choices = new List<int> { 0 };
+        foreach (var count in presets)
+        {
+            if (count <= cores)
+                choices.Add(count);
+        }
+        var normalized = NormalizeImageParallelism(current);
+        if (normalized > 0 && !choices.Contains(normalized))
+            choices.Add(normalized);
+        return choices;
+    }
+
+    /// <summary>
     /// How large Filee's windows draw everything (Theme → Window size; Ctrl + mouse wheel, Ctrl + plus / minus, Ctrl + 0):
     /// 1 as designed, 0.7 to 1.8. A missing value (settings from before it) reads as 1, so it needs no schema step.
     /// </summary>
