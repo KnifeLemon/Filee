@@ -91,6 +91,7 @@ public static partial class CopyVersions
             "ffmpeg" => FfmpegVersion().Match(text),
             "pandoc" => PandocVersion().Match(text),
             "calibre" => CalibreVersion().Match(text),
+            "chrome" => ChromeVersion().Match(text),
             "weasyprint" => WeasyPrintVersion().Match(text),
             "libreoffice" => LibreOfficeVersion().Match(text),
             "tesseract" => TesseractVersion().Match(text),
@@ -168,6 +169,9 @@ public static partial class CopyVersions
 
     [GeneratedRegex(@"calibre (\d+)\.(\d+)")]
     private static partial Regex CalibreVersion();
+
+    [GeneratedRegex(@"Google Chrome for Testing (\d+)\.(\d+)")]
+    private static partial Regex ChromeVersion();
 
     [GeneratedRegex(@"WeasyPrint version (\d+)\.(\d+)")]
     private static partial Regex WeasyPrintVersion();

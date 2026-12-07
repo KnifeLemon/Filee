@@ -42,6 +42,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures and Blu-ray `.sup` subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
 | FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata (see "Media tools") |
 | Calibre | **optional download** (~216 MB, 660 MB on disk) | rare e-book formats: LIT, LRF, CHM, PDB, PML, RB, SNB, TCR, OEB → EPUB; EPUB → MOBI, AZW3, LIT, LRF, PDB, PML, RB, SNB, TCR; e-books → PDF (ranked above the HWPX writer, see below) |
+| Chrome for Testing | **optional download** (~210 MB; about 850 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** using Chrome's headless print-to-PDF; nothing changes without it (see below) |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
 | ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it. Also copies **a camera RAW file's EXIF** into the pictures converted from it, see *Camera RAW* below |
@@ -59,8 +60,8 @@ XLSX shared strings and sheets, HWPX sections, OFD pages and templates, EPUB cha
 RTF character references) for the Hebrew, Arabic, Syriac, Thaana, N'Ko, Indic, Sinhala, Thai, Lao, Tibetan, Myanmar,
 Khmer, Mongolian and other South / Southeast Asian blocks. For such a file `JobQueue` plans again without unshaped
 edges: DOCX, TXT, Markdown, HTML, XLSX, PPTX and HWPX → PDF (and → images through PDF) go through LibreOffice even
-when Settings → *Engines* doesn't choose it for documents; HTML, Markdown and e-mails go through WeasyPrint instead
-when it is installed (it shapes text, see *WeasyPrint*). Without LibreOffice the file fails with "This script needs
+when Settings → *Engines* doesn't choose it for documents; HTML, Markdown and e-mails go through Chrome for Testing,
+or WeasyPrint when Chrome is unavailable (both shape text, see below). Without LibreOffice the file fails with "This script needs
 LibreOffice to convert correctly" and the script's name instead of becoming a broken PDF. The same scan also finds
 text rhwp has no widths for: its width tables cover only ASCII and Latin-1, general punctuation, math, the CJK forms
 and Hangul (rhwp#8143), so a letter of any other script — Polish, Turkish, Vietnamese, Greek, Cyrillic, ... — or a
@@ -83,7 +84,7 @@ the same on every PC. An external engine is looked for in this order:
 1. a copy the user picked in Settings → *Engines*;
 2. Filee's own copy (bundled or downloaded);
 3. a copy already on the computer: on `PATH`, in Homebrew's and the usual Unix folders, or where the LibreOffice,
-   calibre, Ghostscript and Tesseract installers put it. Not for WeasyPrint (see *WeasyPrint*), rhwp or 7-Zip.
+   calibre, Ghostscript and Tesseract installers put it. Not for Chrome or WeasyPrint (see *WeasyPrint*), rhwp or 7-Zip.
 
 Settings → *Engines* shows every engine that works as "Ready" (green, or amber while its card recommends an update),
 with where it comes from underneath ("Filee's download", "On this computer", "Your copy", with the folder and version),
@@ -1998,6 +1999,26 @@ in the right order. The built-in route (HWPX writer → rhwp) keeps structure on
   LibreOffice.
 - **Time**: WeasyPrint may run as long as it keeps printing lines, but is stopped after 5 minutes without one
   (`error.engine_stalled`) and after 30 minutes in all. Cancelling stops it at once. Two run at the same time.
+
+## Chrome for Testing
+
+Chrome for Testing is an optional download that uses Chrome's full unified headless browser and its default
+`--print-to-pdf` behavior. It is offered on Windows x64, Linux x64 and ARM64, and macOS x64 and ARM64; Windows ARM64
+runs the x64 build under Windows 11 emulation. Chrome is not taken from PATH or an ordinary system installation. Filee
+downloads it directly from Google's Chrome for Testing releases only when the user chooses the package in Settings →
+*Engines*; it is not bundled with Filee and is not copied to Filee's download mirror.
+
+- **Routes**: HTML → PDF, cost 1, for HTML, Markdown, EML, MSG and MHTML sources, ahead of WeasyPrint when both are
+  installed. Markdown and e-mail are first rendered to HTML. Without Chrome, the previous route remains available;
+  other document types do not route through Chrome.
+- **Locked down**: Chrome receives a copy prepared by `ChromePrintConverter.PreparePage` and `LinkedContent`. Only
+  pictures from the document's own folder are embedded; other linked resources are removed, scripts, event handlers,
+  frames, objects and meta refresh are stripped, and JavaScript is disabled in the temporary profile. Chrome also
+  runs with network resolution blocked and a forced local proxy. This keeps conversion offline and prevents HTML from
+  running active content. As a result, pages that depend on JavaScript, remote stylesheets, fonts or images can differ
+  from printing that page interactively in Chrome; exact parity with an unrestricted browser session is not promised.
+- **Time and profile**: each conversion gets a fresh temporary profile and is stopped after 30 minutes. Chrome's
+  standard page-size and margin defaults apply unless the page's CSS specifies print settings.
 
 ## HWP ↔ HWPX
 

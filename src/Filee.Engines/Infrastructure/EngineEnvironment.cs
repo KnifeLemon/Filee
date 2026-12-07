@@ -1,8 +1,7 @@
 // Shared context for engines: where Filee's own engine copies live and where engines keep their state.
 // Built-in engines never use software installed on the system (Microsoft Office, Hancom Office). The optional
-// engines (FFmpeg, calibre, Pandoc, Ghostscript, LibreOffice, Tesseract) are looked up in this order: a copy the user chose in
-// Settings → Engines (OwnCopies), Filee's own copy (installer or download, the tested version), then one already on
-// the PC (on the PATH or where its installer puts it), so nobody has to download a second FFmpeg they already have.
+// engines are looked up in this order: the user's copy from Settings → Engines, Filee's own copy, then a system copy.
+// Chrome is never taken from the system, so its rendering version stays pinned.
 
 using System.Collections.Concurrent;
 using System.Runtime.Versioning;
@@ -85,6 +84,7 @@ public sealed class EngineEnvironment(string dataDirectory)
         ["ghostscript"] = [windows ? "gswin64c.exe" : "gs"],
         ["ffmpeg"] = windows ? ["ffmpeg.exe", "ffprobe.exe"] : ["ffmpeg", "ffprobe"],
         ["calibre"] = [windows ? "ebook-convert.exe" : "ebook-convert"],
+        ["chrome"] = [windows ? "chrome.exe" : OperatingSystem.IsMacOS() ? "Google Chrome for Testing" : "chrome"],
         ["weasyprint"] = [windows ? "weasyprint.exe" : "weasyprint"],
         ["rhwp"] = [windows ? "rhwp.exe" : "rhwp"],
         ["7zip"] = [windows ? "7z.exe" : "7zz"],
@@ -125,6 +125,8 @@ public sealed class EngineEnvironment(string dataDirectory)
             return null;
         var app = id == "libreoffice" ? "LibreOffice.app" : id == "calibre" ? "calibre.app" : null;
         var candidates = new List<string> { start, Path.Combine(start, "bin"), Path.Combine(start, "program"), Path.Combine(start, "Contents", "MacOS") };
+        if (id == "chrome")
+            candidates.Add(Path.Combine(start, "Google Chrome for Testing.app", "Contents", "MacOS"));
         if (app is not null)
             candidates.Add(Path.Combine(start, app, "Contents", "MacOS"));
         foreach (var folder in candidates)
@@ -153,11 +155,11 @@ public sealed class EngineEnvironment(string dataDirectory)
         SearchSystem && !NeverFromSystem.Contains(id) ? SystemCopies.GetOrAdd(id, FindOnSystem) : null;
 
     /// <summary>
-    /// Engines never taken from the PC: WeasyPrint, used only as Filee's copy or one the user picked (an old copy on
-    /// the PATH may not know --allowed-protocols, #1403), and rhwp and 7-Zip, used only as Filee's bundled copy.
+    /// Engines never taken from the PC: Chrome, used only as Filee's copy or one the user picked; WeasyPrint, whose
+    /// system copy might not support its required protocol restriction; and rhwp and 7-Zip, used only as bundled copies.
     /// Settings → Engines doesn't report a copy of these found on the PC either, since it would never be used.
     /// </summary>
-    private static readonly HashSet<string> NeverFromSystem = ["weasyprint", "rhwp", "7zip"];
+    private static readonly HashSet<string> NeverFromSystem = ["chrome", "weasyprint", "rhwp", "7zip"];
 
     /// <summary>A program of the copy of package <paramref name="id"/> on the PC, or null.</summary>
     public static string? SystemProgram(string id, string program) =>

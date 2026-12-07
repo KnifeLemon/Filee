@@ -199,6 +199,7 @@ public sealed class RoutePlanner
                     || (edge.ImageSourcesOnly && !imageSource) || (edge.NotForImageSources && imageSource)
                     || (edge.Unshaped && shaping)
                     || (edge.Sources is { } sources && !sources.Contains(from))
+                    || (edge.Targets is { } targets && !targets.Contains(to))
                     || (edge.DirectOnly && (node != from || edge.To != to)))
                     continue;
                 var next = cost + edgeCost;

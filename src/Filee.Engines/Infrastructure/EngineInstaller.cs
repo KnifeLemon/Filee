@@ -463,7 +463,9 @@ public sealed class EngineInstaller
         {
             await FetchAsync(component, new Uri(component.Url), null, file, reportBytes, cancellationToken);
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or TaskCanceledException && !cancellationToken.IsCancellationRequested
+        catch (Exception ex) when (component.Id != "chrome"
+                                   && (ex is HttpRequestException or IOException or InvalidDataException or TaskCanceledException)
+                                   && !cancellationToken.IsCancellationRequested
                                    && _mirror(component) is { } mirror)
         {
             // The pinned URL is gone or broken (a retired version, a moved release, a cut or timed-out connection, a file

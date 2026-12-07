@@ -59,8 +59,7 @@ public static class EngineDownloads
         new("ghostscript", OperatingSystem.IsWindows() ? ["ghostscript", "vcruntime"] : ["ghostscript"], 31_000_000, ["ghostscript"]),
         new("ffmpeg", ["ffmpeg"], 272_000_000, ["ffmpeg"]),
         new("calibre", ["calibre"], 663_000_000, ["calibre"]),
-        // WeasyPrint's own Windows build (Python, Pango and HarfBuzz in one folder). Linux and macOS follow once
-        // WeasyPrint publishes a self-contained build for them (#1403); until then they keep their routes.
+        new("chrome", ["chrome"], 850_000_000, ["chrome"]),
         .. (OperatingSystem.IsWindows() ? [new EnginePackage("weasyprint", ["weasyprint"], 65_000_000, ["weasyprint"])] : Array.Empty<EnginePackage>()),
         new("tesseract", ["tesseract"], 168_000_000, ["tesseract"]),
         new("upscayl-bin", OperatingSystem.IsWindows() && architecture != Architecture.Arm64 ? ["upscayl-bin", "vcruntime", "vcomp14"] : OperatingSystem.IsWindows() ? [] : ["upscayl-bin"], 8_600_000, ["upscaler"]),
@@ -89,10 +88,10 @@ public static class EngineDownloads
     }
 
     /// <summary>
-    /// Filee's own copy of every pinned download (Cloudflare R2 behind dl.filee.sh), filed under its SHA-256. A download
-    /// site drops old versions (LibreOffice's "stable" folder lost 26.2.6 when 26.2.7 came out, #1474), and a released
-    /// Filee can't change its pinned URL, so when the URL fails the installer takes the file from here. The pinned
-    /// SHA-256 is checked either way, so a copy here can't be anything but the pinned file.
+    /// Filee's own copy of mirrored pinned downloads (Cloudflare R2 behind dl.filee.sh), filed under its SHA-256. A
+    /// download site drops old versions (LibreOffice's "stable" folder lost 26.2.6 when 26.2.7 came out, #1474), and a
+    /// released Filee can't change its pinned URL, so when the URL fails the installer takes the file from here. The
+    /// pinned SHA-256 is checked either way, so a copy here can't be anything but the pinned file.
     /// </summary>
     public const string MirrorRoot = "https://dl.filee.sh/engines/";
 
@@ -144,8 +143,8 @@ public static class EngineDownloads
     /// Ticked by default in the installer and in the first-run choice. Large downloads are offered, not suggested:
     /// LibreOffice is only needed for older formats (DOC, XLS, PPT, OpenDocument), FFmpeg (~100 MB) only for video and
     /// audio, calibre (~230 MB) only for rare e-book formats and Kindle output. Ghostscript and Tesseract are small but
-    /// only needed for EPS / PostScript and for scans. WeasyPrint is small too, but changes how HTML, Markdown and
-    /// e-mails become PDFs, so it is the user's choice (#1403).
+    /// only needed for EPS / PostScript and for scans. Browser PDF engines are optional because they change how HTML
+    /// and related documents become PDFs.
     /// </summary>
     public static bool IsSuggested(EnginePackage package) =>
         CanDownload(package) && DownloadSize(package) < SuggestLimit && package.Id is not ("ghostscript" or "tesseract" or "upscayl-bin" or "weasyprint");

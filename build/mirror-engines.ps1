@@ -1,14 +1,15 @@
 <#
 .SYNOPSIS
-  Copies every pinned engine download to Filee's mirror (Cloudflare R2 behind https://dl.filee.sh/engines/).
+  Copies pinned engine downloads (except Chrome for Testing) to Filee's mirror (Cloudflare R2 behind https://dl.filee.sh/engines/).
 
 .DESCRIPTION
   Download sites drop old versions (LibreOffice's "stable" folder lost 26.2.6 when 26.2.7 came out, #1474), and a
   released Filee can't change the URLs it pinned. When a pinned URL fails, the app (EngineInstaller) and
   build/fetch-engines.ps1 take the file from https://dl.filee.sh/engines/<sha256>/<file name> instead, and check the
-  same SHA-256. This script fills that folder: for every download in engines.json (every runtime) it checks whether the
-  mirror already serves the file at its size, and if not downloads it from its URL, checks the SHA-256, uploads it with
-  Wrangler and checks that it is served as is.
+  same SHA-256. This script fills that folder: for every mirrored download in engines.json (every runtime) it checks
+  whether the mirror already serves the file at its size, and if not downloads it from its URL, checks the SHA-256,
+  uploads it with Wrangler and checks that it is served as is. Chrome for Testing is downloaded directly from Google
+  and is not redistributed in Filee's mirror.
 
   Run it after changing a pin in engines.json (before the release that ships the pin). Files are kept under their hash,
   so old pins stay for the Filee versions that still use them. engines/README.txt next to them says where each file
@@ -38,6 +39,8 @@ $downloads = [ordered]@{}
 function Add-Components($components, [string]$runtime) {
     foreach ($property in $components.PSObject.Properties) {
         if ($Only.Count -gt 0 -and $property.Name -notin $Only) { continue }
+        # Chrome for Testing is downloaded directly from Google; don't redistribute its executable in Filee's mirror.
+        if ($property.Name -eq 'chrome') { continue }
         $info = $property.Value
         $hash = $info.sha256.ToLowerInvariant()
         if (-not $downloads.Contains($hash)) {

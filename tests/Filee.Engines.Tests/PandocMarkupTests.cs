@@ -98,8 +98,11 @@ public class PandocMarkupTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.SkipUnless(fx.Converters.Any(c => c.Id == "rhwp" && fx.Catalog.StatusOf(c).IsAvailable), "rhwp not found");
         // Not through slides and LibreOffice's PPTX → PDF.
         Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan("org", "pdf")!.Steps.Select(s => s.Converter.Id));
-        // Markdown goes to WeasyPrint when it is installed (its routes are tested in WeasyPrintTests).
-        Assert.Equal(fx.Catalog.StatusOf(fx.Converters.Single(c => c.Id == "weasyprint")).IsAvailable ? ["markdown", "weasyprint"] : ["hwpx-writer", "rhwp"],
+        // Chrome takes the new PDF route first; otherwise WeasyPrint takes it when installed.
+        var pdfEngine = fx.Catalog.StatusOf(fx.Converters.Single(c => c.Id == "chrome")).IsAvailable ? "chrome"
+            : fx.Catalog.StatusOf(fx.Converters.Single(c => c.Id == "weasyprint")).IsAvailable ? "weasyprint" : null;
+        string[] expectedPdfRoute = pdfEngine is null ? ["hwpx-writer", "rhwp"] : ["markdown", pdfEngine];
+        Assert.Equal(expectedPdfRoute,
             planner.Plan("md", "pdf")!.Steps.Select(s => s.Converter.Id));
         Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan("typ", "pdf")!.Steps.Select(s => s.Converter.Id));
     }

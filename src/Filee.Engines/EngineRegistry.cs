@@ -85,6 +85,7 @@ public static class EngineRegistry
         new VisionConverter(), // before Tesseract: a Mac's OCR step (Tesseract reads the languages Vision doesn't)
         new TesseractConverter(loggers?.CreateLogger<TesseractConverter>()),
         new CalibreConverter(),
+        new ChromePrintConverter(),
         new WeasyPrintConverter(),
         new LibreOfficeConverter(env, loggers?.CreateLogger<LibreOfficeConverter>()),
     ];

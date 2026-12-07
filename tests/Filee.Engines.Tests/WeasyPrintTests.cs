@@ -35,12 +35,15 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
     private RoutePlanner WithoutWeasyPrint() =>
         new ConverterCatalog(fx.Converters.Where(c => c.Id != "weasyprint")) { Priority = fx.Catalog.Priority }.CreatePlanner(Others);
 
+    private ConverterCatalog WithoutChrome() =>
+        new(fx.Converters.Where(c => c.Id != "chrome")) { Priority = fx.Catalog.Priority };
+
     // ───────────────────────── Routes ─────────────────────────
 
     [Fact]
     public void WeasyPrint_makes_the_pdfs_of_pages_markdown_and_e_mails()
     {
-        var planner = fx.Catalog.CreatePlanner([.. Others, "weasyprint"]);
+        var planner = WithoutChrome().CreatePlanner([.. Others, "weasyprint"]);
 
         Assert.Equal(["weasyprint"], Ids(planner.Plan("html", "pdf")));
         Assert.Equal(["markdown", "weasyprint"], Ids(planner.Plan("md", "pdf")));
@@ -59,7 +62,8 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
         {
             var order = fx.Catalog.Priority.Where(id => id != "weasyprint").ToList();
             order.Insert(Math.Min(index, order.Count), "weasyprint");
-            var planner = new ConverterCatalog(fx.Converters) { Priority = order }.CreatePlanner([.. Others, "weasyprint"]);
+            var planner = new ConverterCatalog(fx.Converters.Where(c => c.Id != "chrome")) { Priority = order }
+                .CreatePlanner([.. Others, "weasyprint"]);
             foreach (var from in WeasyPrintConverter.Sources)
                 Assert.Equal("weasyprint", Ids(planner.Plan(from, "pdf")).Last());
         }
@@ -321,7 +325,7 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
 
     private async Task<string> ToPdfAsync(string input)
     {
-        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "pdf" });
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "pdf" }, WithoutChrome());
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         return job.Outputs.Single();
     }
@@ -333,7 +337,7 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
         var folders = Make();
         using var listener = new Listener();
         var page = Page(folders, listener.Port);
-        Assert.Equal(["weasyprint"], Ids(fx.Catalog.CreatePlanner().Plan("html", "pdf")));
+        Assert.Equal(["weasyprint"], Ids(WithoutChrome().CreatePlanner().Plan("html", "pdf")));
 
         var pdf = await ToPdfAsync(page);
 
@@ -408,7 +412,7 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
             ![remote](https://127.0.0.1:{listener.Port}/pixel.png)
 
             """);
-        Assert.Equal(["markdown", "weasyprint"], Ids(fx.Catalog.CreatePlanner().Plan("md", "pdf")));
+        Assert.Equal(["markdown", "weasyprint"], Ids(WithoutChrome().CreatePlanner().Plan("md", "pdf")));
 
         var pdf = await ToPdfAsync(markdown);
 
@@ -435,7 +439,7 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
             "--related", "Content-Type: text/html; charset=utf-8", "", html,
             "--related", "Content-Type: image/png", "Content-Transfer-Encoding: base64", "Content-ID: <logo@filee>", "", inline,
             "--related--", ""));
-        Assert.Equal(["email", "weasyprint"], Ids(fx.Catalog.CreatePlanner().Plan("eml", "pdf")));
+        Assert.Equal(["email", "weasyprint"], Ids(WithoutChrome().CreatePlanner().Plan("eml", "pdf")));
 
         var pdf = await ToPdfAsync(eml);
 

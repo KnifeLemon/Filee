@@ -78,6 +78,13 @@
       "size": 240201728,
       "kind": "msi"
     },
+    "chrome": {
+      "version": "158.0.8127.107",
+      "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/win64/chrome-win64.zip",
+      "sha256": "D0A7815AE8A34213D3EBF1A212F012B19465D85D2D1518158E3FE27126214337",
+      "size": 215816316,
+      "kind": "zip"
+    },
     "weasyprint": {
       "version": "70.0",
       "url": "https://github.com/Kozea/WeasyPrint/releases/download/v70.0/weasyprint-windows-onedir.zip",
@@ -159,6 +166,13 @@
           "size": 201590724,
           "kind": "tar.xz"
         },
+        "chrome": {
+          "version": "158.0.8127.107",
+          "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chrome-linux64.zip",
+          "sha256": "6CD5523DCE2A8FE69E1578F36602AFCEE2DDDA3D89CA8030ABE25D60929353F7",
+          "size": 208053173,
+          "kind": "zip"
+        },
         "exiftool": {
           "version": "13.60",
           "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.60.tar.gz/download",
@@ -212,6 +226,13 @@
           "size": 188047576,
           "kind": "tar.xz"
         },
+        "chrome": {
+          "version": "158.0.8127.107",
+          "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux-arm64/chrome-linux-arm64.zip",
+          "sha256": "18368BAABEBFA6CEF247752A0C2778F431ED03C3940F64BEFEA8B8FE2CEE6D10",
+          "size": 205800827,
+          "kind": "zip"
+        },
         "exiftool": {
           "version": "13.60",
           "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.60.tar.gz/download",
@@ -251,6 +272,13 @@
           "size": 357816630,
           "kind": "dmg",
           "minimumMacOS": "14.0"
+        },
+        "chrome": {
+          "version": "158.0.8127.107",
+          "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/mac-x64/chrome-mac-x64.zip",
+          "sha256": "49DB2FDD120D18F9CA856DDFFD1C99E4308AE839E52898C44E1652B0B65A686E",
+          "size": 213038890,
+          "kind": "zip"
         },
         "libreoffice": {
           "version": "26.2.6",
@@ -305,6 +333,13 @@
           "size": 357816630,
           "kind": "dmg",
           "minimumMacOS": "14.0"
+        },
+        "chrome": {
+          "version": "158.0.8127.107",
+          "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/mac-arm64/chrome-mac-arm64.zip",
+          "sha256": "E4D6B2ED13FF288FC7500BB6E7398A20C173E74457F8514C0FB930811952F300",
+          "size": 200359156,
+          "kind": "zip"
         },
         "libreoffice": {
           "version": "26.2.6",

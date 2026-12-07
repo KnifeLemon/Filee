@@ -206,8 +206,8 @@ internal static partial class LinkedContent
 
     /// <summary>
     /// The data: URI of a picture inside the page's folder (or the original document's, for a page made from it), by
-    /// <see cref="DocumentFiles"/>. SVG stays out unless <paramref name="svg"/>: a drawing can link to further files, and
-    /// LibreOffice would load them (WeasyPrint, run with only data: allowed, doesn't).
+    /// <see cref="DocumentFiles"/>. SVG stays out unless <paramref name="svg"/>: a drawing can link to further files;
+    /// the Chrome print route uses only this sanitized copy and disables network access.
     /// </summary>
     internal static Func<string, string?> PagePictures(string page, string? originalSource, bool svg = false)
     {
