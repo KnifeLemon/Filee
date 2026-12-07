@@ -37,9 +37,13 @@ public class UpdateXdgDataHomeTests
         var before = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
         try
         {
-            Environment.SetEnvironmentVariable("XDG_DATA_HOME", "/tmp/filee-xdg-data");
+            // A folder that isn't there yet (a new account): still the folder, not "" (GetFolderPath's check).
+            var data = Path.Combine(Path.GetTempPath(), $"filee-xdg-{Guid.NewGuid():N}");
+            Environment.SetEnvironmentVariable("XDG_DATA_HOME", data);
 
-            Assert.Equal("/tmp/filee-xdg-data/filee", UpdateService.GetDefaultWorkspaceBaseDirectory());
+            Assert.Equal(Path.Combine(data, "filee"), UpdateService.GetDefaultWorkspaceBaseDirectory());
+            if (!UpdateService.IsLinuxInstalled(AppContext.BaseDirectory))
+                Assert.Equal(Path.Combine(data, "filee", "application"), UpdateService.GetLinuxInstallDirectory());
         }
         finally
         {
