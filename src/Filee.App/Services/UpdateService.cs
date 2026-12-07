@@ -1549,14 +1549,9 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>Gets the default root directory where secure workspaces are allocated.</summary>
     internal static string GetDefaultWorkspaceBaseDirectory()
     {
+        // XDG_DATA_HOME, or ~/.local/share when it isn't an absolute path, as the XDG spec asks (#2125).
         if (OperatingSystem.IsLinux())
-        {
-            var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-            var root = !string.IsNullOrWhiteSpace(dataHome)
-                ? dataHome
-                : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(root, "filee");
-        }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "filee");
         if (OperatingSystem.IsMacOS())
             return Path.Combine(UserDataStore.DefaultDirectory, "updates");
         return Path.GetTempPath();
@@ -1821,11 +1816,8 @@ public sealed partial class UpdateService : ObservableObject
     {
         if (IsLinuxInstalled(AppContext.BaseDirectory))
             return AppContext.BaseDirectory;
-        var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-        var root = !string.IsNullOrWhiteSpace(dataHome)
-            ? dataHome
-            : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(root, "filee", "application");
+        // Where install.sh puts it: XDG_DATA_HOME, or ~/.local/share when it isn't an absolute path (#2125).
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "filee", "application");
     }
 
     /// <summary>Locates the Filee application bundle being updated on macOS.</summary>
