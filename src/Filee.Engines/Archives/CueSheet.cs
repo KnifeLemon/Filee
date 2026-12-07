@@ -47,10 +47,15 @@ internal static class CueSheet
     }
 
     /// <summary>
-    /// The cue sheet's text: UTF-8 (with or without a byte order mark) when its bytes are valid UTF-8, otherwise the
-    /// system's ANSI code page, which older ripping tools wrote names in (Windows-1252, Shift-JIS, CP949, …).
+    /// The cue sheet's text: UTF-8 (with or without a byte order mark) when its bytes are valid UTF-8; CP949 when they
+    /// look like Korean text, as the subtitle and TXT readers decide, because Korean ripping tools wrote names in CP949
+    /// whatever PC reads the sheet later; otherwise the system's ANSI code page, which older ripping tools wrote names
+    /// in (Windows-1252, Shift-JIS, …).
     /// </summary>
-    internal static string DecodeCue(byte[] bytes)
+    internal static string DecodeCue(byte[] bytes) => DecodeCue(bytes, CultureInfo.CurrentCulture.TextInfo.ANSICodePage);
+
+    /// <summary><see cref="DecodeCue(byte[])"/> with the PC's ANSI code page given (for tests).</summary>
+    internal static string DecodeCue(byte[] bytes, int ansiCodePage)
     {
         try
         {
@@ -58,14 +63,20 @@ internal static class CueSheet
         }
         catch (DecoderFallbackException)
         {
-            return LegacyEncoding().GetString(bytes);
+            if (Subtitles.SubtitleEncoding.LooksKorean(bytes))
+            {
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                return Encoding.GetEncoding(949).GetString(bytes);
+            }
+            return LegacyEncoding(ansiCodePage).GetString(bytes);
         }
     }
 
     /// <summary>The system's ANSI code page, or Latin-1 where there is none (or it is UTF-8).</summary>
-    internal static Encoding LegacyEncoding()
+    internal static Encoding LegacyEncoding() => LegacyEncoding(CultureInfo.CurrentCulture.TextInfo.ANSICodePage);
+
+    private static Encoding LegacyEncoding(int codePage)
     {
-        var codePage = CultureInfo.CurrentCulture.TextInfo.ANSICodePage;
         if (codePage is <= 0 or 65001)
             return Encoding.Latin1;
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
