@@ -125,6 +125,27 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Txt_writes_a_table_row_per_line_with_tab_separated_cells()
+    {
+        var md = Path.Combine(fx.NewFolder(), "table.md");
+        await File.WriteAllTextAsync(md, """
+            앞 문단
+
+            | 항목 | 값 |
+            |---|---|
+            | 파이프 \| 포함 | **1,234** |
+            | 두 번째 | 5 |
+
+            뒤 문단
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["앞 문단", "항목\t값", "파이프 | 포함\t1,234", "두 번째\t5", "뒤 문단"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
     public async Task Html_written_elsewhere_points_images_at_the_original_files()
     {
         var dir = fx.NewFolder();

@@ -12,6 +12,7 @@ using Markdig;
 using Markdig.Extensions.Alerts;
 using Markdig.Extensions.DefinitionLists;
 using Markdig.Extensions.Figures;
+using Markdig.Extensions.Tables;
 using Markdig.Renderers;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
@@ -55,21 +56,51 @@ public sealed class MarkdownConverter : IConverter
     /// blocks, but the renderers of definition lists, figures and GitHub alerts write their tags regardless, so a TXT
     /// held <c>&lt;dl&gt;&lt;dt&gt;…</c>, <c>&lt;figure&gt;&lt;figcaption&gt;…</c> and an alert's title with its SVG
     /// icon. Those three are written here as lines of text: each term and definition, the figure's content and caption,
-    /// and the alert's title ("Note") before its text.
+    /// and the alert's title ("Note") before its text. Tables are written a row per line.
     /// </summary>
     internal static string ToPlainText(string markdown)
     {
         var document = Markdown.Parse(markdown, MarkdownReader.Pipeline);
         using var writer = new StringWriter();
+        PlainRenderer(writer).Render(document);
+        writer.Flush();
+        return writer.ToString();
+    }
+
+    private static HtmlRenderer PlainRenderer(TextWriter writer)
+    {
         var renderer = new HtmlRenderer(writer) { EnableHtmlForBlock = false, EnableHtmlForInline = false, EnableHtmlEscape = false };
         MarkdownReader.Pipeline.Setup(renderer);
         renderer.ObjectRenderers.ReplaceOrAdd<HtmlDefinitionListRenderer>(new PlainDefinitionListRenderer());
         renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureRenderer>(new PlainFigureRenderer());
         renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureCaptionRenderer>(new PlainFigureCaptionRenderer());
         renderer.ObjectRenderers.ReplaceOrAdd<AlertBlockRenderer>(new PlainAlertRenderer());
-        renderer.Render(document);
-        writer.Flush();
-        return writer.ToString();
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlTableRenderer>(new PlainTableRenderer());
+        return renderer;
+    }
+
+    /// <summary>
+    /// A table as one line per row with the cells separated by tabs, as e-books → TXT write tables
+    /// (<see cref="PlainTextWriter"/>); Markdig's plain rendering ran every cell of the table into a single line.
+    /// </summary>
+    private sealed class PlainTableRenderer : HtmlObjectRenderer<Table>
+    {
+        protected override void Write(HtmlRenderer renderer, Table table)
+        {
+            renderer.EnsureLine();
+            foreach (var row in table.OfType<TableRow>())
+            {
+                renderer.Write(string.Join('\t', row.OfType<TableCell>().Select(CellText)));
+                renderer.WriteLine();
+            }
+        }
+
+        private static string CellText(TableCell cell)
+        {
+            using var writer = new StringWriter();
+            PlainRenderer(writer).WriteChildren(cell);
+            return string.Join(' ', writer.ToString().Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
     }
 
     private sealed class PlainDefinitionListRenderer : HtmlObjectRenderer<DefinitionList>
