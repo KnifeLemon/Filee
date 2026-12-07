@@ -9,7 +9,11 @@ using Filee.Core.Conversion;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
 using Markdig;
+using Markdig.Extensions.Alerts;
+using Markdig.Extensions.DefinitionLists;
+using Markdig.Extensions.Figures;
 using Markdig.Renderers;
+using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
@@ -38,12 +42,84 @@ public sealed class MarkdownConverter : IConverter
         var content = step.To switch
         {
             "html" => ToHtml(markdown, Path.GetFullPath(step.InputPath), output),
-            "txt" => step.From == "txt" ? markdown : Markdown.ToPlainText(markdown, MarkdownReader.Pipeline),
+            "txt" => step.From == "txt" ? markdown : ToPlainText(markdown),
             _ => throw new NotSupportedException(step.To),
         };
         await File.WriteAllTextAsync(output, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: step.To == "txt"), cancellationToken);
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary>
+    /// The text of the Markdown, as Markdig's plain-text rendering gives it. That rendering turns HTML off for the core
+    /// blocks, but the renderers of definition lists, figures and GitHub alerts write their tags regardless, so a TXT
+    /// held <c>&lt;dl&gt;&lt;dt&gt;…</c>, <c>&lt;figure&gt;&lt;figcaption&gt;…</c> and an alert's title with its SVG
+    /// icon. Those three are written here as lines of text: each term and definition, the figure's content and caption,
+    /// and the alert's title ("Note") before its text.
+    /// </summary>
+    internal static string ToPlainText(string markdown)
+    {
+        var document = Markdown.Parse(markdown, MarkdownReader.Pipeline);
+        using var writer = new StringWriter();
+        var renderer = new HtmlRenderer(writer) { EnableHtmlForBlock = false, EnableHtmlForInline = false, EnableHtmlEscape = false };
+        MarkdownReader.Pipeline.Setup(renderer);
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlDefinitionListRenderer>(new PlainDefinitionListRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureRenderer>(new PlainFigureRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureCaptionRenderer>(new PlainFigureCaptionRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<AlertBlockRenderer>(new PlainAlertRenderer());
+        renderer.Render(document);
+        writer.Flush();
+        return writer.ToString();
+    }
+
+    private sealed class PlainDefinitionListRenderer : HtmlObjectRenderer<DefinitionList>
+    {
+        protected override void Write(HtmlRenderer renderer, DefinitionList list)
+        {
+            foreach (var item in list.OfType<DefinitionItem>())
+            {
+                foreach (var block in item)
+                {
+                    if (block is DefinitionTerm term)
+                    {
+                        renderer.WriteLeafInline(term);
+                        renderer.EnsureLine();
+                    }
+                    else
+                    {
+                        renderer.Write(block);
+                    }
+                }
+            }
+        }
+    }
+
+    private sealed class PlainFigureRenderer : HtmlObjectRenderer<Figure>
+    {
+        protected override void Write(HtmlRenderer renderer, Figure figure) => renderer.WriteChildren(figure);
+    }
+
+    private sealed class PlainFigureCaptionRenderer : HtmlObjectRenderer<FigureCaption>
+    {
+        protected override void Write(HtmlRenderer renderer, FigureCaption caption)
+        {
+            renderer.WriteLeafInline(caption);
+            renderer.EnsureLine();
+        }
+    }
+
+    private sealed class PlainAlertRenderer : HtmlObjectRenderer<AlertBlock>
+    {
+        protected override void Write(HtmlRenderer renderer, AlertBlock alert)
+        {
+            var kind = alert.Kind.ToString();
+            if (kind.Length > 0)
+            {
+                renderer.Write(char.ToUpperInvariant(kind[0]) + kind[1..].ToLowerInvariant());
+                renderer.EnsureLine();
+            }
+            renderer.WriteChildren(alert);
+        }
     }
 
     /// <summary>A complete HTML page for the Markdown file at <paramref name="inputPath"/>, written to <paramref name="outputPath"/>.</summary>
