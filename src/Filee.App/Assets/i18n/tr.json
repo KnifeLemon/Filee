@@ -504,6 +504,8 @@
   "clip.cannot_play": "Klip oynatılamıyor",
   "preset.half_size": "Yarı boyut",
   "preset.half_size.donut": "Yarı boyut",
+  "preset.double_size": "İki kat boyut",
+  "preset.double_size.donut": "İki kat boyut",
   "preset.image_edit": "Görselleri düzenle",
   "preset.save_browser": "Olduğu gibi kaydet",
   "preset.image_edit.donut": "Görselleri düzenle",

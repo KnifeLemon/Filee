@@ -504,6 +504,8 @@
   "clip.cannot_play": "クリップを再生できません",
   "preset.half_size": "縮小 50%",
   "preset.half_size.donut": "縮小 50%",
+  "preset.double_size": "拡大 200%",
+  "preset.double_size.donut": "拡大 200%",
   "preset.image_edit": "画像を編集",
   "preset.save_browser": "そのまま保存",
   "preset.image_edit.donut": "画像を編集",

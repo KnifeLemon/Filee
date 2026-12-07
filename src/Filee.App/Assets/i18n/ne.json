@@ -504,6 +504,8 @@
   "clip.cannot_play": "क्लिप बजाउन सकिँदैन",
   "preset.half_size": "आधा आकार",
   "preset.half_size.donut": "आधा आकार",
+  "preset.double_size": "दोब्बर आकार",
+  "preset.double_size.donut": "दोब्बर आकार",
   "preset.image_edit": "छविहरू सम्पादन गर्नुहोस्",
   "preset.save_browser": "जस्तै छ त्यस्तै सेभ",
   "preset.image_edit.donut": "सम्पादन",

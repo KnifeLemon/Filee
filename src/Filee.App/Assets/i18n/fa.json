@@ -518,6 +518,8 @@
   "clip.cannot_play": "کلیپ قابل پخش نیست",
   "preset.half_size": "نصف اندازه",
   "preset.half_size.donut": "نصف اندازه",
+  "preset.double_size": "دو برابر اندازه",
+  "preset.double_size.donut": "دو برابر اندازه",
   "preset.image_edit": "ویرایش تصاویر",
   "preset.save_browser": "ذخیره بدون تغییر",
   "preset.image_edit.donut": "ویرایش تصاویر",

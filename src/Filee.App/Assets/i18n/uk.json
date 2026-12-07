@@ -503,6 +503,8 @@
   "clip.cannot_play": "Кліп не вдається відтворити",
   "preset.half_size": "Удвічі менше",
   "preset.half_size.donut": "Удвічі менше",
+  "preset.double_size": "Удвічі більше",
+  "preset.double_size.donut": "Удвічі більше",
   "preset.image_edit": "Редагувати зображення",
   "preset.save_browser": "Зберегти як є",
   "preset.image_edit.donut": "Редагувати",

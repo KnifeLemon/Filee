@@ -1306,6 +1306,9 @@ internal static class SettingsMigrations
         // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
         if (from < 119)
             changed |= LearnExtensions(profiles, out _, ["xlsb"]);
+        // v120: "Double size" (#2143), after "Half size" as in a new library, on no donut.
+        if (from < 120 && presets.All(p => p.Id != "double-size"))
+            changed |= AddLikeNewLibrary(presets, "double-size");
         return changed;
     }
 

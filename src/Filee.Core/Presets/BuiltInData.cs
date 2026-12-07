@@ -61,6 +61,12 @@ public static class BuiltInData
             Id = "half-size", NameKey = "preset.half_size", TargetFormat = SameAsSource,
             Image = { Resize = ResizeMode.Percent, ResizePercent = 50 }, Output = { FileNamePattern = "{name}_50" },
         },
+        // Mirror of "Half size" (#2143, added to existing libraries in settings schema 120): on no donut, in the palette only.
+        new()
+        {
+            Id = "double-size", NameKey = "preset.double_size", TargetFormat = SameAsSource,
+            Image = { Resize = ResizeMode.Percent, ResizePercent = 200 }, Output = { FileNamePattern = "{name}_200" },
+        },
         new()
         {
             Id = "grayscale", NameKey = "preset.grayscale", TargetFormat = SameAsSource,

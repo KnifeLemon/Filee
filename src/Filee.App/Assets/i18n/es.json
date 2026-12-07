@@ -504,6 +504,8 @@
   "clip.cannot_play": "No se puede reproducir el clip",
   "preset.half_size": "Reducir 50 %",
   "preset.half_size.donut": "Reducir 50 %",
+  "preset.double_size": "Ampliar 200 %",
+  "preset.double_size.donut": "Ampliar 200 %",
   "preset.image_edit": "Editar imágenes",
   "preset.save_browser": "Guardar tal cual",
   "preset.image_edit.donut": "Editar imágenes",
