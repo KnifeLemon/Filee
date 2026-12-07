@@ -1214,6 +1214,8 @@
   "presets.media_quality.Small": "सानो (साझा गर्नका लागि)",
   "presets.max_height": "अधिकतम उचाइ",
   "presets.max_height.original": "मूल",
+  "presets.max_height.custom": "अनुकूलित",
+  "presets.max_height_invalid": "{0} देखि {1} px बीचको उचाइ लेख्नुहोस्।",
   "presets.crop_frame": "फ्रेम क्रप गर्नुहोस्",
   "presets.crop_frame.auto": "कालो पट्टी हटाउनुहोस्",
   "presets.max_size_hint_image": "0 = कुनै सीमा छैन। ठूलो तस्बिरलाई कम गुणस्तरमा, त्यसपछि सानो बनाएर, सीमाभित्र नआउँदासम्म फेरि सेभ गरिन्छ।",

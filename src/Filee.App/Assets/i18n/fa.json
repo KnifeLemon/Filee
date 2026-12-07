@@ -1213,6 +1213,8 @@
   "presets.media_quality.Small": "کوچک (برای اشتراک‌گذاری)",
   "presets.max_height": "حداکثر ارتفاع",
   "presets.max_height.original": "اصلی",
+  "presets.max_height.custom": "سفارشی",
+  "presets.max_height_invalid": "ارتفاعی بین {0} تا {1} px وارد کنید.",
   "presets.crop_frame": "برش کادر",
   "presets.crop_frame.auto": "حذف نوارهای سیاه",
   "presets.max_size_hint_image": "۰ = بدون محدودیت. یک تصویر بزرگ‌تر مجدداً با کیفیت پایین‌تر و سپس ابعاد کوچک‌تر ذخیره می‌شود تا در اندازه مورد نظر جا شود.",

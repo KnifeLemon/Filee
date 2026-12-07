@@ -1214,6 +1214,8 @@
   "presets.media_quality.Small": "छोटा (शेयर करने के लिए)",
   "presets.max_height": "अधिकतम ऊँचाई",
   "presets.max_height.original": "मूल",
+  "presets.max_height.custom": "कस्टम",
+  "presets.max_height_invalid": "{0} से {1} px के बीच की ऊँचाई डालें।",
   "presets.crop_frame": "फ़्रेम क्रॉप करें",
   "presets.crop_frame.auto": "काली पट्टियाँ हटाएँ",
   "presets.max_size_hint_image": "0 = कोई सीमा नहीं। बड़ी तस्वीर कम गुणवत्ता पर, फिर छोटी करके, तब तक दोबारा सहेजी जाती है जब तक वह सीमा में न आ जाए।",

@@ -1214,6 +1214,8 @@
   "presets.media_quality.Small": "Klein (zum Teilen)",
   "presets.max_height": "Maximale Höhe",
   "presets.max_height.original": "Original",
+  "presets.max_height.custom": "Benutzerdefiniert",
+  "presets.max_height_invalid": "Höhe zwischen {0} und {1} px eingeben.",
   "presets.crop_frame": "Bild zuschneiden",
   "presets.crop_frame.auto": "Schwarze Balken entfernen",
   "presets.max_size_hint_image": "0 = kein Limit. Ein größeres Bild wird erneut gespeichert, zuerst mit geringerer Qualität, dann kleiner, bis es passt.",

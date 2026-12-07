@@ -1229,6 +1229,8 @@
   "presets.media_quality.Small": "Tamanho reduzido (para partilhar)",
   "presets.max_height": "Altura máxima",
   "presets.max_height.original": "Original",
+  "presets.max_height.custom": "Personalizada",
+  "presets.max_height_invalid": "Introduza uma altura entre {0} e {1} px.",
   "presets.crop_frame": "Recortar a imagem",
   "presets.crop_frame.auto": "Remover barras pretas",
   "presets.max_size_hint_image": "0 = sem limite. Uma imagem maior é guardada novamente com menos qualidade e depois mais pequena, até caber.",

@@ -1214,6 +1214,8 @@
   "presets.media_quality.Small": "ขนาดเล็ก (สำหรับแชร์)",
   "presets.max_height": "ความสูงสูงสุด",
   "presets.max_height.original": "ต้นฉบับ",
+  "presets.max_height.custom": "กำหนดเอง",
+  "presets.max_height_invalid": "กรอกความสูงระหว่าง {0} ถึง {1} px",
   "presets.crop_frame": "ครอบตัดภาพ",
   "presets.crop_frame.auto": "ลบแถบดำ",
   "presets.max_size_hint_image": "0 = ไม่จำกัด รูปที่ใหญ่กว่าจะถูกบันทึกใหม่ด้วยคุณภาพต่ำลง แล้วย่อขนาด จนกว่าจะพอดี",

@@ -1213,6 +1213,8 @@
   "presets.media_quality.Small": "ছোট (শেয়ার করার জন্য)",
   "presets.max_height": "সর্বোচ্চ উচ্চতা",
   "presets.max_height.original": "আসল",
+  "presets.max_height.custom": "কাস্টম",
+  "presets.max_height_invalid": "{0} থেকে {1} পিক্সেলের মধ্যে একটি উচ্চতা লিখুন।",
   "presets.crop_frame": "ফ্রেম ক্রপ করুন",
   "presets.crop_frame.auto": "কালো বার সরান",
   "presets.max_size_hint_image": "০ = কোনো সীমা নেই। বড় ছবিকে উপযোগী করতে কম গুণমানে এবং প্রয়োজনে আরও ছোট করে পুনরায় সংরক্ষণ করা হয়।",

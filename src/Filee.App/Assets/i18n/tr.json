@@ -1214,6 +1214,8 @@
   "presets.media_quality.Small": "Küçük (paylaşım için)",
   "presets.max_height": "En fazla yükseklik",
   "presets.max_height.original": "Özgün",
+  "presets.max_height.custom": "Özel",
+  "presets.max_height_invalid": "{0} ile {1} px arasında bir yükseklik girin.",
   "presets.crop_frame": "Kareyi kırp",
   "presets.crop_frame.auto": "Siyah bantları kaldır",
   "presets.max_size_hint_image": "0 = sınır yok. Daha büyük bir resim, sığana kadar önce daha düşük kalitede, sonra daha küçük olarak yeniden kaydedilir.",

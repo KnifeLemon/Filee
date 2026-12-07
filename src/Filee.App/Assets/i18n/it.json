@@ -1213,6 +1213,8 @@
 "presets.media_quality.Small": "Piccola (per condividere)",
 "presets.max_height": "Altezza massima",
 "presets.max_height.original": "Originale",
+"presets.max_height.custom": "Personalizzata",
+"presets.max_height_invalid": "Inserisci un'altezza tra {0} e {1} px.",
 "presets.crop_frame": "Ritaglio dell'inquadratura",
 "presets.crop_frame.auto": "Rimuovi bande nere",
 "presets.max_size_hint_image": "0 = nessun limite. Un'immagine più grande viene salvata di nuovo a qualità più bassa, poi più piccola, finché non rientra.",
