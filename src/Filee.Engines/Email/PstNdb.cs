@@ -22,7 +22,7 @@ internal sealed record PstLimits
     public int MaxDataTreeDepth { get; init; } = 8;
     public int MaxDataTreeBytes { get; init; } = 64 * 1024 * 1024;
     public long MaxMessageReadBytes { get; init; } = 256L * 1024 * 1024;
-    public long MaxFileReadBytes { get; init; } = 4L * 1024 * 1024 * 1024;
+    public long MaxFileReadBytes { get; init; } = 100L * 1024 * 1024 * 1024;
     public int MaxBthDepth { get; init; } = 16;
     public int MaxBthEntries { get; init; } = 100_000;
     public int MaxTableRows { get; init; } = 100_000;
@@ -32,7 +32,7 @@ internal sealed record PstLimits
     public int MaxAttachmentsPerMessage { get; init; } = 256;
     public int MaxEmbeddedMessagesPerMessage { get; init; } = 256;
     public int MaxEmbeddedMessageDepth { get; init; } = 4;
-    public long MaxTotalOutputBytes { get; init; } = 2L * 1024 * 1024 * 1024;
+    public long MaxTotalOutputBytes { get; init; } = 200L * 1024 * 1024 * 1024;
 }
 
 /// <summary>Tracks cumulative bytes read against a hard cap, refusing before allocating past the limit.</summary>
