@@ -695,6 +695,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   when a cue sheet saved by a Korean ripping tool was opened on a PC set to another language: the BIN name came out
   garbled. A sheet that looks like Korean is read as CP949 now.
 
+- **No HTML tags in TXT from Markdown** (by @RionHwang0, #2132). Markdown to TXT wrote `<dl>`, `<figure>` and the SVG
+  icon of a GitHub alert (`> [!NOTE]`) into the text. Definition lists, figures and alerts are plain lines now, an
+  alert starting with its title ("Note", "Tip", "Warning").
+
 - **Tables inside text boxes kept in TXT and Markdown** (by @RionHwang0, #2113). Translated documents saved as TXT or
   Markdown, and e-books to TXT or Markdown, dropped a table inside a text box. Its text now follows the box's
   paragraphs, on one line.
