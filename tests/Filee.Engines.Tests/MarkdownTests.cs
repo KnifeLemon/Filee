@@ -125,6 +125,31 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Txt_keeps_the_numbers_of_ordered_list_items()
+    {
+        var md = Path.Combine(fx.NewFolder(), "steps.md");
+        await File.WriteAllTextAsync(md, """
+            1. 신청서 작성
+            2. 서류 제출
+
+            본문
+
+            3. 심사
+               - 서류 확인
+            4. 결과 통보
+
+               통보는 문자로 합니다.
+
+            - 항목
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1. 신청서 작성", "2. 서류 제출", "본문", "3. 심사", "서류 확인", "4. 결과 통보", "통보는 문자로 합니다.", "항목"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
     public async Task Html_written_elsewhere_points_images_at_the_original_files()
     {
         var dir = fx.NewFolder();

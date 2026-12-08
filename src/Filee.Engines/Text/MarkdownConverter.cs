@@ -67,6 +67,7 @@ public sealed class MarkdownConverter : IConverter
         renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureRenderer>(new PlainFigureRenderer());
         renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureCaptionRenderer>(new PlainFigureCaptionRenderer());
         renderer.ObjectRenderers.ReplaceOrAdd<AlertBlockRenderer>(new PlainAlertRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<ListRenderer>(new PlainListRenderer());
         renderer.Render(document);
         writer.Flush();
         return writer.ToString();
@@ -91,6 +92,32 @@ public sealed class MarkdownConverter : IConverter
                     }
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// A list as Markdig's HTML list renderer writes it with HTML off, except that each item of an ordered list starts
+    /// with its number ("3. "), counted from the list's start number. Without HTML the number is otherwise lost, and a
+    /// numbered procedure in the TXT can no longer be followed or referred to ("see step 3").
+    /// </summary>
+    private sealed class PlainListRenderer : HtmlObjectRenderer<ListBlock>
+    {
+        protected override void Write(HtmlRenderer renderer, ListBlock list)
+        {
+            renderer.EnsureLine();
+            var number = list.IsOrdered && int.TryParse(list.OrderedStart, out var start) ? start : 1;
+            foreach (var item in list.OfType<ListItemBlock>())
+            {
+                var implicitParagraph = renderer.ImplicitParagraph;
+                renderer.ImplicitParagraph = !list.IsLoose;
+                renderer.EnsureLine();
+                if (list.IsOrdered)
+                    renderer.Write(number++.ToString(System.Globalization.CultureInfo.InvariantCulture)).Write(". ");
+                renderer.WriteChildren(item);
+                renderer.EnsureLine();
+                renderer.ImplicitParagraph = implicitParagraph;
+            }
+            renderer.EnsureLine();
         }
     }
 
