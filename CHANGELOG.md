@@ -684,6 +684,17 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   subtitles and vCards that declare EUC-KR were read with only the 2,350 common Hangul syllables, so rarer ones such
   as "똠" or "뷁" came out as junk. They are read as CP949 now, the way browsers read them.
 
+- **Korean mail labelled EUC-KR keeps every syllable** (by @RionHwang0, #2112). E-mails marked EUC-KR or
+  ks_c_5601-1987, as Korean Outlook sends them, lost the rarer Hangul syllables in the body, the subject, the senders
+  and attachment names. They are read as CP949 now, and attached mails saved to a ZIP keep their own labels.
+
+- **Korean XML labelled EUC-KR keeps every syllable** (by @RionHwang0, #2130). XML data, FB2 e-books, GPX, KML and
+  OpenStreetMap files and XML plists that declare EUC-KR lost the rarer Hangul syllables. They are read as CP949 now.
+
+- **Korean cue sheets work on any PC** (by @RionHwang0, #2131). BIN/CUE → ISO stopped with "the BIN file is missing"
+  when a cue sheet saved by a Korean ripping tool was opened on a PC set to another language: the BIN name came out
+  garbled. A sheet that looks like Korean is read as CP949 now.
+
 - **Tables inside text boxes kept in TXT and Markdown** (by @RionHwang0, #2113). Translated documents saved as TXT or
   Markdown, and e-books to TXT or Markdown, dropped a table inside a text box. Its text now follows the box's
   paragraphs, on one line.
@@ -696,6 +707,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   fontconfig, so Filee couldn't find a font for a letter the chosen font lacks: Chinese, Japanese or Korean text in
   CAD drawings, PDF watermarks and labels could show as empty boxes even with Noto CJK installed. Filee now uses
   the system's fontconfig to find one.
+
+- **Han in Setup takes the interface language's shapes** (#2129). Filee's installer drew every Han character in the
+  same font, whatever its language: on a Korean Windows, Japanese and Chinese Setup showed Korean shapes, and on other
+  Windows, Korean and Chinese showed Japanese ones. Setup now uses the interface language's font for Han, as the app
+  does since 2.4.0.
 
 ## 2.5.0
 
