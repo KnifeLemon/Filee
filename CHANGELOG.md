@@ -703,6 +703,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   stopped the music where the last video's own sound ended, even when its picture went on. The music now runs to the
   end of the picture.
 
+- **Han in Setup takes the interface language's shapes** (#2129). Filee's installer drew every Han character in the
+  same font, whatever its language: on a Korean Windows, Japanese and Chinese Setup showed Korean shapes, and on other
+  Windows, Korean and Chinese showed Japanese ones. Setup now uses the interface language's font for Han, as the app
+  does since 2.4.0.
+
 ## 2.5.0
 
 <!-- update
