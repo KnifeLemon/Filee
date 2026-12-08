@@ -703,6 +703,11 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   stopped the music where the last video's own sound ended, even when its picture went on. The music now runs to the
   end of the picture.
 
+- **Letters in other scripts on Linux** (#2128). The Linux package shipped a Skia graphics library without
+  fontconfig, so Filee couldn't find a font for a letter the chosen font lacks: Chinese, Japanese or Korean text in
+  CAD drawings, PDF watermarks and labels could show as empty boxes even with Noto CJK installed. Filee now uses
+  the system's fontconfig to find one.
+
 - **Han in Setup takes the interface language's shapes** (#2129). Filee's installer drew every Han character in the
   same font, whatever its language: on a Korean Windows, Japanese and Chinese Setup showed Korean shapes, and on other
   Windows, Korean and Chinese showed Japanese ones. Setup now uses the interface language's font for Han, as the app
