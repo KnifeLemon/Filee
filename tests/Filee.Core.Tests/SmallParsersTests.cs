@@ -47,8 +47,8 @@ public class FormatRegistryTests
     [Fact]
     public void Extensions_are_unique() =>
         Assert.Equal(
-            FormatRegistry.Known.SelectMany(f => f.Extensions).Count(),
-            FormatRegistry.Known.SelectMany(f => f.Extensions).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            FormatRegistry.Known.Where(f => f.Readable).SelectMany(f => f.Extensions).Count(),
+            FormatRegistry.Known.Where(f => f.Readable).SelectMany(f => f.Extensions).Distinct(StringComparer.OrdinalIgnoreCase).Count());
 }
 
 public class BuiltInDataTests

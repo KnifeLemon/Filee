@@ -234,6 +234,10 @@ public static class FormatRegistry
         new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
         new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),
         new("phy", "PHYLIP", FormatCategory.Data, ["phy", "phylip"]),
+        // Final Cut Pro X timelines (.fcpxml, #588) converted to Final Cut Pro 7 XML (.xml) for Premiere Pro and DaVinci
+        // Resolve. FCP7 XML is output-only so dropping a plain .xml file still opens as generic XML.
+        new("fcpxml", "Final Cut Pro XML", FormatCategory.Data, ["fcpxml"], Writable: false),
+        new("fcp7xml", "Final Cut Pro 7 XML (Premiere)", FormatCategory.Data, ["xml"], Writable: true, Readable: false),
 
         // E-books
         new("epub", "EPUB", FormatCategory.Ebook, ["epub"]),
@@ -481,7 +485,8 @@ public static class FormatRegistry
         Known.ToDictionary(f => f.Id, StringComparer.OrdinalIgnoreCase);
 
     private static readonly Dictionary<string, FileFormat> ByExtension =
-        Known.SelectMany(f => f.Extensions.Where(e => e.Length > 0).Select(e => (e, f)))
+        Known.Where(f => f.Readable)
+             .SelectMany(f => f.Extensions.Where(e => e.Length > 0).Select(e => (e, f)))
              .ToDictionary(x => x.e, x => x.f, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Extensions made of two parts ("tar.gz"), checked before the last part alone.</summary>
