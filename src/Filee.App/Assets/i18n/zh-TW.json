@@ -495,6 +495,8 @@
   "clip.music_files": "聲音和影片檔案",
   "clip.loop_music": "循環播放音樂",
   "clip.loop_music_hint": "從頭重複播放音樂，直到片段結束，最後淡出。關閉時：音樂播完就停止。",
+  "clip.music_list_hint": "歌曲依此順序一首接一首在 A2 播放。",
+  "clip.music_spoken": "音樂：{0}",
   "clip.no_music": "這個檔案沒有可用作音樂的聲音",
   "clip.preparing": "準備中…",
   "clip.finding_silence": "正在尋找靜音…",

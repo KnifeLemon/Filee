@@ -11,8 +11,8 @@ namespace Filee.Engines.Media;
 /// <summary>
 /// Music under joined videos (<see cref="MediaJoining.PlanMusic"/>): the files in the order they play, each with its
 /// audio track number, and how long the videos are. <paramref name="Repeat"/>: the one file (the songs prepared as one,
-/// <see cref="MediaJoining.PrepareMusic"/>) plays again and again. <paramref name="Cut"/>: the music is still playing when
-/// the videos end, so it fades out there.
+/// <see cref="MediaJoining.PrepareMusic(IReadOnlyList{ValueTuple{string, MediaInfo}}, string, double)"/>) plays again
+/// and again. <paramref name="Cut"/>: the music is still playing when the videos end, so it fades out there.
 /// </summary>
 internal sealed record JoinMusic(IReadOnlyList<(string Path, int Track)> Files, double Seconds, bool Repeat, bool Cut);
 
@@ -237,11 +237,46 @@ internal static class MediaJoining
     /// <paramref name="maxSeconds"/>, for music that repeats: FFmpeg can read one file over and over
     /// (<c>-stream_loop</c>), not a list of them.
     /// </summary>
-    public static List<string> PrepareMusic(IReadOnlyList<(string Path, MediaInfo Info)> songs, string output, double maxSeconds)
+    public static List<string> PrepareMusic(IReadOnlyList<(string Path, MediaInfo Info)> songs, string output, double maxSeconds) =>
+        PrepareMusic([.. songs.Select(s => (s.Path, s.Info.Audio!.Ordinal))], output, (double?)maxSeconds);
+
+    /// <summary>
+    /// Joins <paramref name="songs"/> (each with its audio track ordinal) one after another into one 48 kHz stereo FLAC
+    /// at <paramref name="output"/>, optionally capped at <paramref name="maxSeconds"/>, so <c>-stream_loop</c> can
+    /// repeat the whole list. Shared by Merge videos (#1402) and Cut a clip (#1432).
+    /// </summary>
+    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MediaEncoding.MaxInlineGraph"/>).</param>
+    public static List<string> PrepareMusic(IReadOnlyList<(string Path, int Track)> songs, string output, double? maxSeconds = null,
+        string workDirectory = "")
     {
-        var music = new JoinMusic([.. songs.Select(s => (s.Path, s.Info.Audio!.Ordinal))], maxSeconds, Repeat: false, Cut: false);
-        return [.. MediaEncoding.Common, .. MusicInputs(music), "-filter_complex", string.Join(';', MusicGraph(music, 0, null)),
-            "-map", "[a]", "-vn", "-c:a", "flac", "-f", "flac", output];
+        var (graph, prefix) = ConcatMusicNodes(songs, 0);
+        if (maxSeconds is { } max)
+            graph.Add(prefix + $"atrim=duration={Seconds(max)},asetpts=PTS-STARTPTS[a]");
+        else
+            graph.Add(songs.Count == 1 ? "[m0]anull[a]" : prefix.TrimEnd(',') + "[a]");
+        List<string> args = [.. MediaEncoding.Common];
+        foreach (var (path, _) in songs)
+            args.AddRange(["-i", path]);
+        args.AddRange(MediaEncoding.GraphArguments(string.Join(';', graph), workDirectory));
+        args.AddRange(["-map", "[a]", "-vn", "-c:a", "flac", "-f", "flac", output]);
+        return args;
+    }
+
+    /// <summary>
+    /// Filter graph nodes that resample each song in <paramref name="files"/> (inputs starting at
+    /// <paramref name="firstInput"/>) to 48 kHz stereo, and the chain prefix that concatenates them in order
+    /// (<c>[m0]</c> for one song, or <c>[m0][m1]…concat=n=k:v=0:a=1,</c> for several). Shared by Merge videos (#1402)
+    /// and Cut a clip (#1432).
+    /// </summary>
+    internal static (List<string> Nodes, string Prefix) ConcatMusicNodes(IReadOnlyList<(string Path, int Track)> files, int firstInput)
+    {
+        var nodes = new List<string>(files.Count);
+        for (var j = 0; j < files.Count; j++)
+            nodes.Add($"[{firstInput + j}:a:{files[j].Track}]{Resample("stereo")}[m{j}]");
+        var prefix = files.Count == 1
+            ? "[m0]"
+            : string.Concat(Enumerable.Range(0, files.Count).Select(j => $"[m{j}]")) + $"concat=n={files.Count}:v=0:a=1,";
+        return (nodes, prefix);
     }
 
     /// <summary>The music's inputs; the prepared file is read again and again when it repeats.</summary>
@@ -266,12 +301,8 @@ internal static class MediaJoining
     /// </summary>
     private static List<string> MusicGraph(JoinMusic music, int firstInput, string? sound)
     {
-        var graph = new List<string>();
-        for (var j = 0; j < music.Files.Count; j++)
-            graph.Add($"[{firstInput + j}:a:{music.Files[j].Track}]{Resample("stereo")}[m{j}]");
-        var songs = string.Concat(Enumerable.Range(0, music.Files.Count).Select(j => $"[m{j}]"));
-        var chain = (music.Files.Count == 1 ? "[m0]" : $"{songs}concat=n={music.Files.Count}:v=0:a=1,")
-            + $"atrim=duration={Seconds(music.Seconds)},asetpts=PTS-STARTPTS";
+        var (graph, prefix) = ConcatMusicNodes(music.Files, firstInput);
+        var chain = prefix + $"atrim=duration={Seconds(music.Seconds)},asetpts=PTS-STARTPTS";
         if (sound is not null)
             chain += $",volume={Seconds(ClipMusic.DefaultVolume)}";
         if (music.Cut)

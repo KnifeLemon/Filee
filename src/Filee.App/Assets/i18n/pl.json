@@ -495,6 +495,8 @@
   "clip.music_files": "Pliki dźwięku i wideo",
   "clip.loop_music": "Zapętl muzykę",
   "clip.loop_music_hint": "Odtwarza muzykę od początku, aż klip się skończy, a potem ją wycisza. Wyłączone: muzyka kończy się razem z utworem.",
+  "clip.music_list_hint": "Utwory grają jeden po drugim na A2, w tej kolejności.",
+  "clip.music_spoken": "Muzyka: {0}",
   "clip.no_music": "Ten plik nie ma dźwięku do użycia jako muzyka",
   "clip.preparing": "Przygotowanie…",
   "clip.finding_silence": "Szukam ciszy…",

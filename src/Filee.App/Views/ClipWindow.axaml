@@ -421,11 +421,16 @@
                   <TextBlock Text="{DynamicResource clip.remove_silence}" FontSize="13" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
-              <Button Classes="tool" Click="OnAddMusic" Padding="10,8"
-                      ToolTip.Tip="{DynamicResource clip.music_hint}" AutomationProperties.Name="{DynamicResource clip.music}">
+              <Button x:Name="MusicButton" Classes="tool" Click="OnMusicClick" Padding="10,8"
+                      ToolTip.Tip="{DynamicResource clip.music_hint}" AutomationProperties.Name="{Binding MusicSpoken}">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <PathIcon Width="14" Height="14" Data="{StaticResource Clip.Music}" Foreground="{DynamicResource TextSecondaryBrush}" />
                   <TextBlock Text="{DynamicResource clip.music}" FontSize="13" VerticalAlignment="Center" />
+                  <Border CornerRadius="999" Background="{DynamicResource AccentBrush}" MinWidth="18" Padding="5,1" VerticalAlignment="Center"
+                          IsVisible="{Binding HasMultipleMusicSongs}">
+                    <TextBlock Text="{Binding MusicCount}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"
+                               VerticalAlignment="Center" Foreground="{DynamicResource OnAccentBrush}" />
+                  </Border>
                 </StackPanel>
               </Button>
               <ToggleButton Classes="tool" IsChecked="{Binding LoopMusic}" IsVisible="{Binding HasMusic}" Padding="10,8"
@@ -518,6 +523,70 @@
                        TextWrapping="Wrap" MaxWidth="820" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding HasMessage}" />
           </Panel>
         </StackPanel>
+        <!-- The A2 music playlist (#1432): songs in order, move up/down, remove one, or add more. -->
+        <Border x:Name="MusicList" Grid.Row="1" Classes="card" IsVisible="{Binding IsMusicListOpen}" HorizontalAlignment="Center"
+                VerticalAlignment="Top" Width="400" MaxHeight="320" Padding="12" Margin="0,2,0,0" ZIndex="10"
+                KeyboardNavigation.TabNavigation="Cycle">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="caption" TextWrapping="Wrap" Margin="0,0,0,8"
+                       Text="{DynamicResource clip.music_list_hint}" />
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+              <Button DockPanel.Dock="Left" Classes="tool danger" Padding="10,6" Command="{Binding RemoveMusicCommand}"
+                      IsVisible="{Binding HasMultipleMusicSongs}" AutomationProperties.Name="{DynamicResource clip.remove_music}">
+                <TextBlock Text="{DynamicResource clip.remove_music}" FontSize="12.5" VerticalAlignment="Center" />
+              </Button>
+              <Button x:Name="AddMoreMusicButton" Classes="accent" HorizontalAlignment="Right" Padding="12,6" CornerRadius="999"
+                      Click="OnAddMoreMusic" AutomationProperties.Name="{DynamicResource merge.add_music}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Width="11" Height="11" Data="{StaticResource Icon.Plus}" Foreground="{DynamicResource OnAccentBrush}" />
+                  <TextBlock Text="{DynamicResource merge.add_music}" FontSize="12.5" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </DockPanel>
+            <ScrollViewer>
+              <ItemsControl x:Name="MusicSongsList" ItemsSource="{Binding MusicSongs}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ClipMusicItem">
+                    <DockPanel Margin="0,3" ToolTip.Tip="{Binding Path}">
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                        <Button Classes="tool" Padding="6" IsEnabled="{Binding CanMoveUp}"
+                                Command="{Binding $parent[ItemsControl].((vm:ClipWindowViewModel)DataContext).MoveMusicSongUpCommand}"
+                                CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource group.move_up}"
+                                AutomationProperties.Name="{DynamicResource group.move_up}">
+                          <PathIcon Width="12" Height="12" Data="{StaticResource Icon.ChevronUp}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Button>
+                        <Button Classes="tool" Padding="6" IsEnabled="{Binding CanMoveDown}"
+                                Command="{Binding $parent[ItemsControl].((vm:ClipWindowViewModel)DataContext).MoveMusicSongDownCommand}"
+                                CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource group.move_down}"
+                                AutomationProperties.Name="{DynamicResource group.move_down}">
+                          <PathIcon Width="12" Height="12" Data="{StaticResource Icon.ChevronDown}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Button>
+                        <Button Classes="tool danger" Padding="6"
+                                Command="{Binding $parent[ItemsControl].((vm:ClipWindowViewModel)DataContext).RemoveMusicSongCommand}"
+                                CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource home.queue_remove}"
+                                AutomationProperties.Name="{Binding RemoveSpokenName}">
+                          <PathIcon Width="10" Height="10" Data="{StaticResource Icon.Close}" />
+                        </Button>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="2,0,8,0">
+                        <Border CornerRadius="999" Background="{DynamicResource SurfaceAltBrush}" MinWidth="22" Height="22" Padding="5,0"
+                                VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Position}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                     VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                        <StackPanel Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                     MaxWidth="210" Foreground="{DynamicResource TextPrimaryBrush}" />
+                          <TextBlock Text="{Binding LengthText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
         <!-- The video's marked frames (#1205): each with its picture as marked, its time and number, its note and a
              remove button, and the export; below the buttons, over the timeline, which has room at every size -->
         <Border x:Name="MarkedFramesList" Grid.Row="1" Classes="card" IsVisible="{Binding IsTrayOpen}" HorizontalAlignment="Center"

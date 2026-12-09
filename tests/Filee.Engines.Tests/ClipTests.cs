@@ -884,6 +884,136 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Music_playlist_joins_songs_in_order_and_prepares_one_flac_when_looping()
+    {
+        // #1432: several songs one after another on A2, without looping.
+        var edit = Parts(); // 17 s clip
+        edit.Music = new ClipMusic
+        {
+            Offset = 2.5,
+            From = 1,
+            Volume = 0.5,
+            Songs = [new ClipSong { Path = "a.mp3", Length = 4 }, new ClipSong { Path = "b.flac", Length = 5 }],
+        };
+        var (sources, prepare) = MediaEncoding.PlanClipMusic(edit, [("a.mp3", 0), ("b.flac", 1)], "work/music.flac");
+        Assert.Null(prepare);
+        Assert.Equal([("a.mp3", 0), ("b.flac", 1)], sources);
+
+        var graph = MediaEncoding.ClipGraphOf("in.mp4", edit, audio: true, 1920, 1080, "30", musicSources: sources);
+        Assert.Equal(["-ss", "10.000000", "-i", "in.mp4", "-i", "a.mp3", "-i", "b.flac"], graph.Inputs);
+        Assert.Contains("[1:a:0]aresample=48000", graph.Filter);
+        Assert.Contains("[2:a:1]aresample=48000", graph.Filter);
+        // 9 s total from 1 s on -> 8 s left (< 14.5 s remaining in clip), faded and delayed by 2.5 s.
+        Assert.Contains("[m0][m1]concat=n=2:v=0:a=1,atrim=start=1:duration=8,asetpts=PTS-STARTPTS,volume=0.5,afade=t=in:st=0:d=1,afade=t=out:st=7:d=1,adelay=2500:all=1,", graph.Filter);
+
+        // With Loop music on, songs shorter than the clip become one FLAC that repeats with -stream_loop -1.
+        edit.Music.Loop = true;
+        var (loopSources, loopPrepare) = MediaEncoding.PlanClipMusic(edit, [("a.mp3", 0), ("b.flac", 1)], "work/music.flac");
+        Assert.NotNull(loopPrepare);
+        Assert.Equal("work/music.flac", loopPrepare[^1]);
+        Assert.Equal("flac", After(loopPrepare, "-c:a"));
+        Assert.Contains("[m0][m1]concat=n=2:v=0:a=1[a]", After(loopPrepare, "-filter_complex"));
+        Assert.Equal([("work/music.flac", 0)], loopSources);
+
+        var looped = MediaEncoding.ClipGraphOf("in.mp4", edit, audio: true, 1920, 1080, "30", musicSources: loopSources);
+        Assert.Equal(["-ss", "10.000000", "-i", "in.mp4", "-stream_loop", "-1", "-i", "work/music.flac"], looped.Inputs);
+        Assert.Contains("[1:a:0]atrim=start=1:duration=14.5,asetpts=PTS-STARTPTS,volume=0.5,afade=t=in:st=0:d=1,afade=t=out:st=13.5:d=1,adelay=2500:all=1,", looped.Filter);
+
+        // Songs already longer than the clip need no FLAC even with Loop on.
+        edit.Music.Songs = [new ClipSong { Path = "a.mp3", Length = 10 }, new ClipSong { Path = "b.flac", Length = 10 }];
+        var (_, noPrepare) = MediaEncoding.PlanClipMusic(edit, [("a.mp3", 0), ("b.flac", 1)], "work/music.flac");
+        Assert.Null(noPrepare);
+    }
+
+    [Fact]
+    public async Task Music_playlist_of_two_and_three_songs_plays_in_order_loops_fades_and_refuses_missing_song()
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var source = await MakeVideoAsync(folder, "silent.mp4", "-c:v", "libx264", "-g", "25", "-pix_fmt", "yuv420p", "-an");
+        var tool = BuiltInData.CreatePresets().Single(p => p.Id == "tool-clip");
+
+        async Task<string> MakeSongAsync(string name, int freq, double volume)
+        {
+            var path = Path.Combine(folder, name);
+            var made = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg,
+                ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    $"sine=frequency={freq}:sample_rate=48000:duration=1", "-af", $"volume={volume.ToString(CultureInfo.InvariantCulture)}", "-ac", "2", path],
+                TimeSpan.FromMinutes(1), CancellationToken.None);
+            Assert.True(made.ExitCode == 0, made.StandardError);
+            return path;
+        }
+
+        var loud = await MakeSongAsync("loud.wav", 440, 1.0);
+        var quiet = await MakeSongAsync("quiet.wav", 660, 0.12);
+        var mid = await MakeSongAsync("mid.wav", 880, 0.55);
+
+        // 1) Two songs (loud 1 s, quiet 1 s) with loop off under a 6 s silent clip:
+        //    output length equals the clip (6 s), songs play in order, music stops after 2 s.
+        var twoEdit = ClipEdit.Of(new ClipRange(1, 7));
+        twoEdit.Music = new ClipMusic
+        {
+            Volume = 1,
+            Fade = false,
+            Loop = false,
+            Songs = [new ClipSong { Path = loud, Length = 1 }, new ClipSong { Path = quiet, Length = 1 }],
+        };
+        var twoJob = await fx.ConvertAsync([source], ClipTool.ConversionOf(tool, "mp4", twoEdit));
+        Assert.True(twoJob.State == JobState.Completed, string.Join("; ", twoJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var twoOut = Assert.Single(twoJob.Outputs);
+        Assert.InRange((await ProbeAsync(twoOut)).Duration, 5.9, 6.15);
+        var twoLevels = await ClipPreview.ReadLoudnessAsync(twoOut, 6, 12, folder, CancellationToken.None);
+        Assert.True(twoLevels[0] > 0.7f && twoLevels[1] > 0.7f, string.Join(", ", twoLevels));
+        Assert.True(twoLevels[2] is > 0.05f and < 0.35f && twoLevels[3] is > 0.05f and < 0.35f, string.Join(", ", twoLevels));
+        Assert.True(twoLevels[6] < 0.05f && twoLevels[10] < 0.05f, string.Join(", ", twoLevels));
+
+        // 2) Three songs (loud 1 s, quiet 1 s, mid 1 s = 3 s total) with loop on and fade on under a 6 s clip:
+        //    repeats the whole 3-song list in order and fades out at the clip's end.
+        var threeEdit = ClipEdit.Of(new ClipRange(1, 7));
+        threeEdit.Music = new ClipMusic
+        {
+            Volume = 1,
+            Fade = true,
+            Loop = true,
+            Songs =
+            [
+                new ClipSong { Path = loud, Length = 1 },
+                new ClipSong { Path = quiet, Length = 1 },
+                new ClipSong { Path = mid, Length = 1 },
+            ],
+        };
+        var threeJob = await fx.ConvertAsync([source], ClipTool.ConversionOf(tool, "mp4", threeEdit));
+        Assert.True(threeJob.State == JobState.Completed, string.Join("; ", threeJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var threeOut = Assert.Single(threeJob.Outputs);
+        Assert.InRange((await ProbeAsync(threeOut)).Duration, 5.9, 6.15);
+        // 30 steps over 6 s -> 0.2 s per bin:
+        //   0..1 s (bins 0..4): loud (fading in), 1..2 s (5..9): quiet, 2..3 s (10..14): mid,
+        //   3..4 s (15..19): loud again, 4..5 s (20..24): quiet again, 5..6 s (25..29): mid fading out.
+        var threeLevels = await ClipPreview.ReadLoudnessAsync(threeOut, 6, 30, folder, CancellationToken.None);
+        Assert.True(threeLevels[16] > 0.7f, $"2nd pass loud missing: {string.Join(", ", threeLevels)}");
+        Assert.True(threeLevels[22] is > 0.05f and < 0.35f, $"2nd pass quiet wrong: {string.Join(", ", threeLevels)}");
+        Assert.True(threeLevels[12] > threeLevels[22] * 2, $"mid should be louder than quiet: {string.Join(", ", threeLevels)}");
+        Assert.True(threeLevels[25] > threeLevels[29] * 2, $"fade-out missing at end: {string.Join(", ", threeLevels)}");
+
+        // 3) A missing song in the list is refused (both without loop and with loop).
+        var missing = Path.Combine(folder, "does-not-exist.wav");
+        foreach (var loop in new[] { false, true })
+        {
+            var badEdit = ClipEdit.Of(new ClipRange(1, 7));
+            badEdit.Music = new ClipMusic
+            {
+                Volume = 1,
+                Fade = false,
+                Loop = loop,
+                Songs = [new ClipSong { Path = loud, Length = 1 }, new ClipSong { Path = missing, Length = 1 }],
+            };
+            var badJob = await fx.ConvertAsync([source], ClipTool.ConversionOf(tool, "mp4", badEdit));
+            Assert.Equal(JobState.Failed, badJob.State);
+            Assert.Empty(badJob.Outputs);
+        }
+    }
+
+    [Fact]
     public async Task Music_plays_under_a_clip_with_a_part_muted()
     {
         SkipUnlessInstalled();

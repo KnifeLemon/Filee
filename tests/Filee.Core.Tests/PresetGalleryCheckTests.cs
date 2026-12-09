@@ -184,7 +184,8 @@ public sealed class PresetGalleryCheckTests
         var leftOut = SharedPresetRules.Paths(SharedPresetRules.PresetFields).Where(p => p.LeftOut).Select(p => p.Path).ToHashSet();
         Assert.Equal(["gallery", "image.backdrop.picture", "image.backdrop.pictureLength", "image.backdrop.pictureWritten",
             "image.backdropLook.picture", "image.backdropLook.pictureLength", "image.backdropLook.pictureWritten",
-            "image.frame", "image.frameCaption", "image.frameVideo", "media.clip.music.path", "media.dvd", "output.customFolder", "output.keepFoldersFrom", "pdf.jpegAboveWidth", "pdf.password"], leftOut.Order());
+            "image.frame", "image.frameCaption", "image.frameVideo", "media.clip.music.path", "media.clip.music.songs[].path",
+            "media.dvd", "output.customFolder", "output.keepFoldersFrom", "pdf.jpegAboveWidth", "pdf.password"], leftOut.Order());
     }
 
     /// <summary>The allow-list has every field of <paramref name="type"/>, but none inside a field it leaves out.</summary>
@@ -219,6 +220,7 @@ public sealed class PresetGalleryCheckTests
     [InlineData("pdf.password", "\"hunter2\"", "pdf.password")]
     [InlineData("image.backdrop", "{\"kind\":\"Picture\",\"picture\":\"C:/bg.png\"}", "image.backdrop.picture")]
     [InlineData("media.clip", "{\"music\":{\"path\":\"/home/me/song.mp3\"}}", "media.clip.music.path")]
+    [InlineData("media.clip", "{\"music\":{\"songs\":[{\"path\":\"/home/me/song.mp3\",\"length\":10}]}}", "media.clip.music.songs[0].path")]
     [InlineData("gallery", "\"some-preset\"", "gallery")]
     public void A_left_out_field_with_a_value_fails(string field, string value, string path)
     {

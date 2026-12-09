@@ -106,7 +106,7 @@ public static partial class ClipPreview
                     stdin: false);
             if ((info.Audio is not null || clip.Music is not null) && Player() is { } ffplay)
             {
-                decoder = Start(ffmpeg, await PreviewSoundArgumentsAsync(ffprobe, input, clip, video, info.Audio, stop.Token, seek, scratch)
+                decoder = Start(ffmpeg, await PreviewSoundArgumentsAsync(ffprobe, input, clip, video, info.Audio, stop.Token, seek, scratch, ffmpeg)
                     .ConfigureAwait(false), stdin: false);
                 player = Start(ffplay, ["-hide_banner", "-loglevel", "error", "-nodisp", "-autoexit",
                     .. PlayerVolume is { } volume ? new[] { "-volume", volume.ToString(CultureInfo.InvariantCulture) } : [], "-i", "-"], stdin: true);
@@ -187,16 +187,19 @@ public static partial class ClipPreview
     }
 
     /// <summary>
-    /// The arguments of the preview's sound: the music's track probed like the video's, the video read from
-    /// <paramref name="seek"/> as its pictures are, so the two play together.
+    /// The arguments of the preview's sound: each music file's track probed like the video's (and a repeating playlist
+    /// joined into one FLAC in <paramref name="workDirectory"/>), the video read from <paramref name="seek"/> as its
+    /// pictures are, so the two play together.
     /// </summary>
-    /// <param name="workDirectory">Where a long filter graph is written (<see cref="MediaEncoding.MaxInlineGraph"/>).</param>
+    /// <param name="workDirectory">Where a long filter graph or prepared looping playlist is written.</param>
     internal static async Task<List<string>> PreviewSoundArgumentsAsync(string ffprobe, string input, ClipEdit clip,
-        VideoStreamInfo? video, AudioStreamInfo? audio, CancellationToken cancellationToken, SeekPoint? seek = null, string workDirectory = "")
+        VideoStreamInfo? video, AudioStreamInfo? audio, CancellationToken cancellationToken, SeekPoint? seek = null, string workDirectory = "",
+        string? ffmpeg = null)
     {
-        var musicTrack = clip.Music is { } song
-            ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken).ConfigureAwait(false) : 0;
-        return MediaEncoding.ClipPreviewAudio(input, clip, video, audio is not null, audio?.Ordinal ?? 0, musicTrack, seek, workDirectory);
+        var tool = ffmpeg ?? Path.Combine(Path.GetDirectoryName(ffprobe) ?? "", EngineEnvironment.ProgramName("ffmpeg.exe"));
+        var musicSources = await FfmpegConverter.PrepareClipMusicAsync(tool, ffprobe, clip, workDirectory, cancellationToken).ConfigureAwait(false);
+        return MediaEncoding.ClipPreviewAudio(input, clip, video, audio is not null, audio?.Ordinal ?? 0, seek: seek,
+            workDirectory: workDirectory, musicSources: musicSources);
     }
 
     /// <summary>

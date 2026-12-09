@@ -495,6 +495,8 @@
   "clip.music_files": "Arquivos de som e vídeo",
   "clip.loop_music": "Repetir música",
   "clip.loop_music_hint": "Toca a música de novo desde o início até o clipe terminar e depois a esmaece. Desligado: a música para quando termina.",
+  "clip.music_list_hint": "As músicas tocam uma após a outra em A2, nesta ordem.",
+  "clip.music_spoken": "Música: {0}",
   "clip.no_music": "Este arquivo não tem som para usar como música",
   "clip.preparing": "Preparando…",
   "clip.finding_silence": "Procurando silêncio…",

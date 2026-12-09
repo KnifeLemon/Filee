@@ -372,6 +372,77 @@ public class ClipCutterTests
     }
 
     [Fact]
+    public void Music_playlist_adds_reorders_and_removes_songs_with_undo_and_reads_old_single_song()
+    {
+        // #1432: several songs one after another on A2, each change one undo step.
+        var cutter = Cutter();
+        Assert.Equal(2, cutter.AddMusicSongs([new ClipSong { Path = "a.mp3", Length = 5 }, new ClipSong { Path = "b.mp3", Length = 7 }]));
+        Assert.Equal(["a.mp3", "b.mp3"], cutter.Music!.Playlist.Select(s => s.Path));
+        Assert.Equal(12, cutter.Music.TotalLength);
+        Assert.Equal(12, cutter.Music.Length);
+        Assert.Equal("a.mp3", cutter.Music.Path);
+
+        // Appending a third song keeps existing offset, volume and loop.
+        cutter.MoveMusic(2);
+        cutter.SetMusicVolume(0.4);
+        cutter.SetMusicLoop(true);
+        Assert.Equal(1, cutter.AddMusicSongs([new ClipSong { Path = "c.flac", Length = 3 }]));
+        Assert.Equal(["a.mp3", "b.mp3", "c.flac"], cutter.Music!.Playlist.Select(s => s.Path));
+        Assert.Equal((2.0, 0.4, true, 15.0), (cutter.Music.Offset, cutter.Music.Volume, cutter.Music.Loop, cutter.Music.TotalLength));
+
+        // Reordering updates the playlist and summary Path, and undoes in one step.
+        Assert.False(cutter.MoveMusicSong(0, 0));
+        Assert.True(cutter.MoveMusicSong(2, 0));
+        Assert.Equal(["c.flac", "a.mp3", "b.mp3"], cutter.Music!.Playlist.Select(s => s.Path));
+        Assert.Equal("c.flac", cutter.Music.Path);
+        Assert.True(cutter.Undo());
+        Assert.Equal(["a.mp3", "b.mp3", "c.flac"], cutter.Music!.Playlist.Select(s => s.Path));
+        Assert.True(cutter.Redo());
+        Assert.Equal(["c.flac", "a.mp3", "b.mp3"], cutter.Music!.Playlist.Select(s => s.Path));
+
+        // Removing songs one by one; removing the last clears music altogether.
+        Assert.True(cutter.RemoveMusicSong(1));
+        Assert.Equal(["c.flac", "b.mp3"], cutter.Music!.Playlist.Select(s => s.Path));
+        Assert.Equal(10, cutter.Music.TotalLength);
+        Assert.True(cutter.RemoveMusicSong(0));
+        Assert.Equal(["b.mp3"], cutter.Music!.Playlist.Select(s => s.Path));
+        Assert.True(cutter.RemoveMusicSong(0));
+        Assert.Null(cutter.Music);
+        Assert.True(cutter.Undo());
+        Assert.Equal(["b.mp3"], cutter.Music!.Playlist.Select(s => s.Path));
+
+        // Playing from later wraps modulo the whole playlist's length when looping.
+        var edit = ClipEdit.Of(new ClipRange(0, 40));
+        edit.Music = new ClipMusic
+        {
+            Offset = 2,
+            Loop = true,
+            Songs = [new ClipSong { Path = "a.mp3", Length = 5 }, new ClipSong { Path = "b.mp3", Length = 7 }],
+        };
+        Assert.Equal(38, edit.Music.PlayLength(40));
+        var later = edit.From(19); // 17 s played -> 5 s into the second pass (start of b.mp3)
+        Assert.Equal((0.0, 5.0), (later.Music!.Offset, later.Music.From));
+
+        // An old saved clip with only Path and Length (no songs array) loads as a one-item playlist.
+        const string legacyJson = """[{"id":"clip","name":"Clip","targetFormat":"mp4","media":{"clip":{"parts":[{"start":0,"end":20}],"music":{"path":"old.mp3","offset":1,"length":12,"volume":0.5,"fade":true,"loop":true}}}}]""";
+        var loaded = JsonSerializer.Deserialize(legacyJson, FileeJsonContext.Default.ListPreset)!.Single().Media.Clip!;
+        Assert.Empty(loaded.Music!.Songs);
+        var legacySong = Assert.Single(loaded.Music.Playlist);
+        Assert.Equal(("old.mp3", 12.0), (legacySong.Path, legacySong.Length));
+        Assert.True(loaded.Music.Repeats);
+        Assert.Equal(19, loaded.Music.PlayLength(20));
+        var clamped = loaded.Clamped(30);
+        Assert.Equal("old.mp3", Assert.Single(clamped.Music!.Songs).Path);
+        Assert.Equal(12.0, clamped.Music.TotalLength);
+
+        // Round-trip JSON keeps every song in order.
+        var conversion = ClipTool.ConversionOf(BuiltInData.CreatePresets().Single(p => p.Id == "tool-clip"), "mp4", edit);
+        var roundTrip = JsonSerializer.Deserialize(JsonSerializer.Serialize(new List<Preset> { conversion }, FileeJsonContext.Default.ListPreset),
+            FileeJsonContext.Default.ListPreset)!.Single().Media.Clip!;
+        Assert.Equal([("a.mp3", 5.0), ("b.mp3", 7.0)], roundTrip.Music!.Playlist.Select(s => (s.Path, s.Length)));
+    }
+
+    [Fact]
     public void Several_changes_in_a_batch_are_one_undo_step()
     {
         var cutter = Cutter();

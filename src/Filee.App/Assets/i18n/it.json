@@ -485,6 +485,8 @@
 "clip.music_files": "File audio e video",
 "clip.loop_music": "Ripeti la musica",
 "clip.loop_music_hint": "Riproduce di nuovo la musica dall'inizio finché la clip non finisce, poi la sfuma. Disattivato: la musica si ferma quando finisce.",
+"clip.music_list_hint": "I brani suonano uno dopo l'altro su A2, in questo ordine.",
+"clip.music_spoken": "Musica: {0}",
 "clip.no_music": "Questo file non ha audio da usare come musica",
 "clip.preparing": "Preparazione…",
 "clip.finding_silence": "Ricerca dei silenzi…",

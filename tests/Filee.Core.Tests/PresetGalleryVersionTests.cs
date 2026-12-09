@@ -104,6 +104,14 @@ public sealed class PresetGalleryVersionTests
     }
 
     [Fact]
+    public void A_preset_with_clip_music_songs_needs_the_next_release()
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.clip.music.songs", JsonNode.Parse("[]"));
+        Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
+    }
+
+    [Fact]
     public void Every_listed_field_format_and_extension_is_one_the_app_knows()
     {
         var paths = SharedPresetRules.Paths(SharedPresetRules.BundleFields).Select(p => p.Path).ToHashSet(StringComparer.Ordinal);
