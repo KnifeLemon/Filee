@@ -1991,6 +1991,8 @@
   "error.grayscale_needs_ghostscript": "Install Ghostscript in Settings → Engines to turn PDFs grayscale.",
   "error.upscale_needs_vulkan": "Upscaling requires a Vulkan-compatible graphics card (GPU).",
   "error.upscale_too_many_frames": "Too many frames to upscale",
+  "error.upscale_out_of_gpu_memory": "The graphics card ran out of memory for this model. Set Tile size to 256 or 128 in the upscale settings, or choose a lighter model.",
+  "error.upscale_out_of_gpu_memory_tile": "The graphics card ran out of memory with tiles of {0}. Choose a smaller Tile size in the upscale settings, or a lighter model.",
   "upscale.model_ready": "Ready",
   "upscale.model_download_size": "{0} MB download",
   "upscale.downloading_model": "Downloading model...",

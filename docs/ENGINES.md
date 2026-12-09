@@ -2783,5 +2783,5 @@ Filee upscales and restores images locally using an offline AI super-resolution 
   - **Palette**: The **Upscale** preset opens the interactive Upscale dialog to select models, scale factors (2× to 4×), tile size, preview output resolution, and upscale directly.
   - **Settings → Presets**: The "Upscale Image" tool preset can be configured with preferred default models, scale factors, and tile sizes.
   - **Settings → Engines**: "Upscayl (AI image upscaler)" engine package provides the local `upscayl-bin` binary, with models downloaded on demand with live progress and uninstall support in the Upscale dialog.
-- **Tile size**: Leaving tile size on **Automatic** lets `upscayl-bin` pick on its own (no `-t` flag); choosing a smaller tile size (512 down to 32 px) passes `-t` so large images use less GPU memory at the cost of speed.
+- **Tile size**: Leaving tile size on **Automatic** lets `upscayl-bin` pick on its own (no `-t` flag); choosing a smaller tile size (512 down to 32 px) passes `-t` so large images use less GPU memory at the cost of speed. If the GPU runs out of memory during upscaling, Filee reports a graphics-memory error and suggests a smaller tile size or a lighter model instead of showing the upscaler's raw crash output.
 - **Supported formats**: PNG, JPG, WEBP, ICO, AVIF, BMP, and TIFF.

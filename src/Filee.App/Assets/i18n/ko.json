@@ -1991,6 +1991,8 @@
   "error.grayscale_needs_ghostscript": "PDF를 흑백으로 바꾸려면 설정 → 변환 엔진에서 Ghostscript를 설치해 주세요",
   "error.upscale_needs_vulkan": "업스케일링에는 Vulkan 호환 그래픽 카드(GPU)가 필요해요.",
   "error.upscale_too_many_frames": "업스케일할 프레임이 너무 많아요",
+  "error.upscale_out_of_gpu_memory": "이 모델에 그래픽 카드 메모리가 부족해요. 업스케일 설정에서 타일 크기를 256 또는 128로 설정하거나 더 가벼운 모델을 선택해 보세요.",
+  "error.upscale_out_of_gpu_memory_tile": "타일 크기 {0}에서 그래픽 카드 메모리가 부족해요. 업스케일 설정에서 더 작은 타일 크기를 선택하거나 더 가벼운 모델을 선택해 보세요.",
   "upscale.model_ready": "준비됨",
   "upscale.model_download_size": "{0} MB 다운로드",
   "upscale.downloading_model": "모델 내려받는 중...",

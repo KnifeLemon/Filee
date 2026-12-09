@@ -9,9 +9,20 @@ public sealed record FailureItem(string Name, string Reason);
 
 internal static class FailureText
 {
-    /// <summary>"Conversion failed (detail)" in the current language.</summary>
-    public static string Reason(ILocalizer loc, string? key, string? detail) =>
-        loc[key ?? "error.conversion_failed"] + (string.IsNullOrWhiteSpace(detail) ? "" : $" ({detail})");
+    /// <summary>
+    /// "Conversion failed (detail)" in the current language, or formats <c>{0}</c> inside the message when the
+    /// translation embeds the detail directly.
+    /// </summary>
+    public static string Reason(ILocalizer loc, string? key, string? detail)
+    {
+        var resolvedKey = key ?? "error.conversion_failed";
+        var text = loc[resolvedKey];
+        if (string.IsNullOrWhiteSpace(detail))
+            return text;
+        return text.Contains("{0}", StringComparison.Ordinal)
+            ? loc.Format(resolvedKey, detail)
+            : $"{text} ({detail})";
+    }
 
     /// <summary>
     /// Reads a "file: error.key detail" line as Filee 1.7 and earlier saved it in the history.

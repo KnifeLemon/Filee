@@ -1971,6 +1971,8 @@
   "error.grayscale_needs_ghostscript": "PDF को ग्रेस्केल बनाने के लिए सेटिंग्स → इंजन में Ghostscript इंस्टॉल करें।",
   "error.upscale_needs_vulkan": "अपस्केलिंग के लिए Vulkan-संगत ग्राफ़िक्स कार्ड (GPU) की आवश्यकता होती है।",
   "error.upscale_too_many_frames": "अपस्केल करने के लिए बहुत ज़्यादा फ़्रेम हैं",
+  "error.upscale_out_of_gpu_memory": "इस मॉडल के लिए ग्राफ़िक्स कार्ड की मेमोरी कम पड़ गई। अपस्केल सेटिंग्स में टाइल आकार को 256 या 128 पर सेट करें, या कोई हल्का मॉडल चुनें।",
+  "error.upscale_out_of_gpu_memory_tile": "{0} के टाइल के साथ ग्राफ़िक्स कार्ड की मेमोरी कम पड़ गई। अपस्केल सेटिंग्स में छोटा टाइल आकार चुनें, या कोई हल्का मॉडल चुनें।",
   "upscale.model_ready": "तैयार",
   "upscale.model_download_size": "{0} MB डाउनलोड",
   "upscale.downloading_model": "मॉडल डाउनलोड हो रहा है...",

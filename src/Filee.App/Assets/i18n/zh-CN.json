@@ -1991,6 +1991,8 @@
   "error.grayscale_needs_ghostscript": "要把 PDF 转为灰度，请在 设置 → 转换引擎 中安装 Ghostscript。",
   "error.upscale_needs_vulkan": "放大图像需要支持 Vulkan 的显卡 (GPU)。",
   "error.upscale_too_many_frames": "待放大的帧数太多",
+  "error.upscale_out_of_gpu_memory": "显卡显存不足，无法运行此模型。请在超分辨率放大设置中将分块大小设为 256 或 128，或改用更轻量的模型。",
+  "error.upscale_out_of_gpu_memory_tile": "使用 {0} 的分块时显卡显存不足。请在超分辨率放大设置中选择更小的分块大小，或改用更轻量的模型。",
   "upscale.model_ready": "就绪",
   "upscale.model_download_size": "{0} MB 下载",
   "upscale.downloading_model": "正在下载模型...",

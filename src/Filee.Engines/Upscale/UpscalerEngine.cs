@@ -124,6 +124,16 @@ public sealed partial class UpscalerEngine(ILogger? logger = null)
                     if (IsVulkanRefusal(result.ExitCode, result.StandardError))
                         throw new ConversionRefusedException("error.upscale_needs_vulkan");
 
+                    if (IsOutOfGraphicsMemory(result.ExitCode, result.StandardError))
+                    {
+                        logger?.LogWarning(
+                            "Upscaling ran out of graphics memory (exit code {ExitCode}, tile {TileSize}):\n{StandardError}",
+                            result.ExitCode,
+                            UpscaleOptions.EffectiveTileSize(tileSize),
+                            result.StandardError);
+                        throw OutOfGraphicsMemoryRefusal(tileSize);
+                    }
+
                     if (result.ExitCode != 0 || !File.Exists(tempOutput))
                     {
                         throw new InvalidOperationException(
@@ -253,6 +263,36 @@ public sealed partial class UpscalerEngine(ILogger? logger = null)
             || stderr.Contains("vulkan", StringComparison.OrdinalIgnoreCase)
             || stderr.Contains("vkCreateInstance", StringComparison.OrdinalIgnoreCase)
             || stderr.Contains("failed to create instance", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// True when <c>upscayl-bin</c>'s stderr reports a Vulkan / ncnn memory allocation failure (such as
+    /// <c>vkAllocateMemory failed -2</c>), regardless of exit code because ncnn may still exit 0 after writing a
+    /// partial output.
+    /// </summary>
+    internal static bool IsOutOfGraphicsMemory(int exitCode, string stderr)
+    {
+        _ = exitCode;
+        if (string.IsNullOrEmpty(stderr))
+            return false;
+        return stderr.Contains("vkAllocateMemory failed", StringComparison.OrdinalIgnoreCase)
+            || stderr.Contains("VK_ERROR_OUT_OF_DEVICE_MEMORY", StringComparison.OrdinalIgnoreCase)
+            || stderr.Contains("VK_ERROR_OUT_OF_HOST_MEMORY", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Builds the refusal for an out-of-graphics-memory failure: when tile sizing was automatic (<c>0</c> or
+    /// unsupported), suggests setting a tile size; when a tile size was already chosen, names that tile size so the
+    /// user picks a smaller one or a lighter model.
+    /// </summary>
+    internal static ConversionRefusedException OutOfGraphicsMemoryRefusal(int tileSize)
+    {
+        var effective = UpscaleOptions.EffectiveTileSize(tileSize);
+        return effective > 0
+            ? new ConversionRefusedException(
+                "error.upscale_out_of_gpu_memory_tile",
+                effective.ToString(CultureInfo.InvariantCulture))
+            : new ConversionRefusedException("error.upscale_out_of_gpu_memory");
     }
 
     private static void TryDelete(string file)

@@ -1991,6 +1991,8 @@
   "error.grayscale_needs_ghostscript": "Instala o Ghostscript em Definições → Motores para passar PDF a tons de cinzento.",
   "error.upscale_needs_vulkan": "O upscaling requer uma placa gráfica (GPU) compatível com Vulkan.",
   "error.upscale_too_many_frames": "Demasiados fotogramas para aumentar a resolução",
+  "error.upscale_out_of_gpu_memory": "A placa gráfica ficou sem memória para este modelo. Defina Tamanho do bloco para 256 ou 128 nas definições de super-resolução ou escolha um modelo mais leve.",
+  "error.upscale_out_of_gpu_memory_tile": "A placa gráfica ficou sem memória com blocos de {0}. Escolha um Tamanho do bloco mais pequeno nas definições de super-resolução ou um modelo mais leve.",
   "upscale.model_ready": "Pronto",
   "upscale.model_download_size": "Transferência de {0} MB",
   "upscale.downloading_model": "A descarregar modelo...",

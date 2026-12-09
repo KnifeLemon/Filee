@@ -1991,6 +1991,8 @@
   "error.grayscale_needs_ghostscript": "Zainstaluj Ghostscript w Ustawienia → Silniki, aby zamieniać PDF na odcienie szarości.",
   "error.upscale_needs_vulkan": "Zwiększanie rozdzielczości wymaga karty graficznej (GPU) zgodnej z Vulkan.",
   "error.upscale_too_many_frames": "Za dużo klatek do zwiększenia rozdzielczości",
+  "error.upscale_out_of_gpu_memory": "Karcie graficznej zabrakło pamięci dla tego modelu. Ustaw Rozmiar kafelka na 256 lub 128 w ustawieniach zwiększania rozdzielczości albo wybierz lżejszy model.",
+  "error.upscale_out_of_gpu_memory_tile": "Karcie graficznej zabrakło pamięci przy kafelkach {0}. Wybierz mniejszy Rozmiar kafelka w ustawieniach zwiększania rozdzielczości albo lżejszy model.",
   "upscale.model_ready": "Gotowy",
   "upscale.model_download_size": "Pobieranie {0} MB",
   "upscale.downloading_model": "Pobieranie modelu...",

@@ -1991,6 +1991,8 @@
   "error.grayscale_needs_ghostscript": "Hãy cài Ghostscript trong Cài đặt → Bộ xử lý để chuyển PDF sang thang xám.",
   "error.upscale_needs_vulkan": "Nâng cấp độ phân giải yêu cầu cạc đồ họa (GPU) tương thích với Vulkan.",
   "error.upscale_too_many_frames": "Quá nhiều khung hình để nâng cấp",
+  "error.upscale_out_of_gpu_memory": "Cạc đồ họa đã hết bộ nhớ cho mô hình này. Đặt Kích thước ô thành 256 hoặc 128 trong cài đặt nâng cấp độ phân giải, hoặc chọn mô hình nhẹ hơn.",
+  "error.upscale_out_of_gpu_memory_tile": "Cạc đồ họa đã hết bộ nhớ với kích thước ô {0}. Chọn Kích thước ô nhỏ hơn trong cài đặt nâng cấp độ phân giải, hoặc chọn mô hình nhẹ hơn.",
   "upscale.model_ready": "Sẵn sàng",
   "upscale.model_download_size": "Tải xuống {0} MB",
   "upscale.downloading_model": "Đang tải mô hình...",
