@@ -69,6 +69,7 @@ public static class EngineRegistry
         new WordBackupConverter(),
         new DataConverter(),
         new SubtitleConverter(),
+        new Music.MidiConverter(),
         new WicImageConverter(),
         new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),
         new ExifToolConverter(),

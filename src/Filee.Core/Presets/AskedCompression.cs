@@ -58,7 +58,8 @@ public static class AskedCompression
         if (FormatRegistry.Detect(path) is not { } source)
             return null;
         var target = preset.TargetFormat == BuiltInData.SameAsSource ? source.Id : preset.TargetFormat;
-        var category = FormatRegistry.FindById(target)?.Category;
+        var targetFormat = FormatRegistry.FindById(target);
+        var category = targetFormat?.Category;
         return (source.Category, category) switch
         {
             (FormatCategory.Pdf, FormatCategory.Pdf) when !preset.RecognizesTextOf("pdf") && !preset.Pdf.MakesSheets => CompressionKind.Pdf,
@@ -66,7 +67,7 @@ public static class AskedCompression
             // A video written as an animated WebP (FFmpeg's encoder): its quality is the picture quality, as for a GIF → WebP.
             (FormatCategory.Video, FormatCategory.Image) when target == "webp" => CompressionKind.Image,
             (FormatCategory.Video, FormatCategory.Video) => CompressionKind.Video,
-            (FormatCategory.Audio or FormatCategory.Video, FormatCategory.Audio) => CompressionKind.Audio,
+            (FormatCategory.Audio or FormatCategory.Video, FormatCategory.Audio) when (source.Category == FormatCategory.Video || source.IsSound) && FormatRegistry.IsSound(targetFormat) => CompressionKind.Audio,
             _ => null,
         };
     }

@@ -1242,7 +1242,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool TargetIsImage => TargetId == BuiltInData.SameAsSource || TargetCategory == FormatCategory.Image;
     /// <summary>A video target, or "Cut a clip", whose exact cuts are encoded with the video options.</summary>
     private bool TargetIsVideo => TargetCategory == FormatCategory.Video || _original.IsClipTool;
-    private bool TargetIsAudio => TargetCategory == FormatCategory.Audio;
+    private bool TargetIsAudio => FormatRegistry.IsSound(TargetId);
     private bool TargetIsLossyMedia => TargetIsVideo
         || (TargetIsAudio && !LosslessAudioTargets.Contains(TargetId) && MediaCodecs.Effective(TargetId, _audioCodecValue) != AudioCodec.Alac);
 

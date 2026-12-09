@@ -761,6 +761,9 @@ public static class BuiltInData
             Id = RingtoneId, NameKey = "preset.iphone_ringtone", TargetFormat = "m4r",
             Media = { RingtoneStart = 0, RingtoneLength = MediaOptions.DefaultRingtoneLength, AskRingtonePart = true },
         },
+        // Sheet music notation from MIDI (#382, added to the library in settings schema 122): in the palette only, in
+        // the Pro audio field (off in a new install).
+        new() { Id = "to-musicxml", Name = "MusicXML", TargetFormat = "musicxml" },
 
         // Archives
         new() { Id = "to-iso", NameKey = "preset.iso_image", TargetFormat = "iso" },

@@ -15,7 +15,7 @@ public static class AskedDvd
     /// </summary>
     public static bool Asks(Preset preset) =>
         !preset.IsGroup && !preset.IsTool && !preset.JoinsIntoOneMedia && !preset.EncodesFrameSequence && preset.Media.Dvd is null
-        && FormatRegistry.FindById(preset.TargetFormat) is { Category: FormatCategory.Video or FormatCategory.Audio };
+        && FormatRegistry.FindById(preset.TargetFormat) is { Category: FormatCategory.Video } or { IsSound: true };
 
     /// <summary>
     /// True for a disc image among the dropped files (also a browser file, by its name); whether it holds a DVD-Video

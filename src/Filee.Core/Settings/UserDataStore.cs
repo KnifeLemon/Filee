@@ -1322,6 +1322,14 @@ internal static class SettingsMigrations
         // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
             changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v122: Standard MIDI files (.mid, .midi) and MusicXML (.musicxml, #382) learn the audio donut and "MusicXML"
+        //       joins the palette after the audio presets, not a donut; custom claims stay put.
+        if (from < 122)
+        {
+            if (presets.All(p => p.Id != "to-musicxml"))
+                changed |= AddLikeNewLibrary(presets, "to-musicxml");
+            changed |= LearnExtensions(profiles, out _, ["mid", "midi", "musicxml"]);
+        }
         return changed;
     }
 

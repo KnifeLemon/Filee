@@ -349,6 +349,10 @@ public static class FormatRegistry
         new("xm", "XM (FastTracker 2 module)", FormatCategory.Audio, ["xm"], Writable: false),
         new("it", "IT (Impulse Tracker module)", FormatCategory.Audio, ["it"], Writable: false),
         new("s3m", "S3M (Scream Tracker 3 module)", FormatCategory.Audio, ["s3m"], Writable: false),
+        // Standard MIDI files (#382): note events read by Filee itself and written as MusicXML notation (no audio synthesis).
+        new("mid", "MIDI", FormatCategory.Audio, ["mid", "midi"], Writable: false, Sound: false),
+        // MusicXML 4.0 partwise sheet music (#382), written from MIDI by Filee itself.
+        new("musicxml", "MusicXML", FormatCategory.Audio, ["musicxml"], Sound: false),
 
         // Archives
         // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
@@ -501,6 +505,15 @@ public static class FormatRegistry
 
     /// <summary>Detects the format of a file from its extension, or <c>null</c> if it is not supported.</summary>
     public static FileFormat? Detect(string path) => FindByExtension(ExtensionOf(path));
+
+    /// <summary>
+    /// True when <paramref name="format"/> is a waveform / audio-stream format (<see cref="FileFormat.IsSound"/>),
+    /// excluding symbolic music notation such as MIDI and MusicXML.
+    /// </summary>
+    public static bool IsSound(FileFormat? format) => format?.IsSound == true;
+
+    /// <inheritdoc cref="IsSound(FileFormat?)"/>
+    public static bool IsSound(string formatId) => FindById(formatId)?.IsSound == true;
 
     /// <summary>
     /// True for a Windows program or library (<see cref="Program"/>). Filee reads its icon when the file is dropped or

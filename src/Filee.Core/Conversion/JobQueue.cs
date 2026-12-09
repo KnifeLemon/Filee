@@ -530,7 +530,7 @@ public sealed partial class JobQueue : IAsyncDisposable
                 // A video's sound can join an audio file, and an audio file plays as music under videos (#1402); a
                 // picture or a document joins nothing.
                 var joins = source.Category == FormatCategory.Video
-                    || source.Category == FormatCategory.Audio && (target.Category == FormatCategory.Audio || withVideo);
+                    || source.IsSound && (target.IsSound || withVideo);
                 if (!joins)
                 {
                     FailFile(job, file, "error.no_route", $"{source.Id} → {target.Id}");
