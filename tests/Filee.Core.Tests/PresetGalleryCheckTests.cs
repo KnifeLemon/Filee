@@ -33,7 +33,9 @@ public sealed class PresetGalleryCheckTests
         Assert.Equal(["convert"], derived.Kinds);
         Assert.Equal(["jpg"], derived.To);
         Assert.Empty(derived.From);
-        Assert.Equal(SharedPresetVersions.Next, derived.MinVersion); // this Filee writes the fields and settings schema it added
+        // This Filee writes its own settings schema and fields: the newest released Filee's right after a release, the
+        // Filee being made once it adds a schema step or a field.
+        Assert.Contains(derived.MinVersion, new[] { SharedPresetVersions.Schemas[^1].Version, SharedPresetVersions.Next });
         Assert.Equal(64, derived.Sha256.Length);
     }
 

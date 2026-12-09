@@ -17,6 +17,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Data;
 
@@ -58,7 +59,7 @@ internal static partial class PlistData
         try
         {
             // The reader picks the encoding from the BOM or the declaration, like for any XML file.
-            using var reader = XmlReader.Create(new MemoryStream(bytes), settings);
+            using var reader = DeclaredEncoding.CreateXmlReader(new MemoryStream(bytes), settings);
             document = XDocument.Load(reader);
         }
         catch (XmlException ex)
