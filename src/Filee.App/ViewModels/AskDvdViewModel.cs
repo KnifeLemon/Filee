@@ -1,6 +1,8 @@
-// "Choose the DVD title": the titles of a DVD-Video disc image dropped on a video or audio preset (AskedDvd), the
-// longest chosen to start with, and the audio and subtitle tracks of the title chosen, all ticked to start with. The
+// "Choose the DVD title": the titles of a DVD-Video disc image dropped on a video, audio or subtitle preset (AskedDvd),
+// the longest chosen to start with, and the audio and subtitle tracks of the title chosen, all ticked to start with. The
 // title list can be typed in: a number picks that title. The tracks are read with ffprobe each time the title changes.
+// For a subtitle target (SRT, TXT …) only the subtitle tracks show: each one ticked becomes its own file, read with
+// OCR, and those in the preset's OCR language are ticked to start with (else the first), as without the window.
 
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -39,15 +41,21 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
     /// <param name="path">The disc image.</param>
     /// <param name="titles">Its titles (DvdVideoIso.TitlesOf), at least one.</param>
     /// <param name="readTracks">The tracks of a title (DvdVideoIso.TracksAsync); a test gives its own.</param>
-    /// <param name="target">The preset's target: a video keeps subtitles, and only MKV keeps a DVD's, which are pictures.</param>
+    /// <param name="target">The preset's target: a video keeps subtitles, and only MKV keeps a DVD's, which are pictures;
+    /// a subtitle target reads them with OCR.</param>
     /// <param name="index">Which of the discs dropped together this is, from 0.</param>
     /// <param name="total">How many discs were dropped together.</param>
+    /// <param name="ocrLanguages">For a subtitle target, the preset's OCR languages (Tesseract codes): the tracks in
+    /// one of them are ticked to start with.</param>
     internal AskDvdViewModel(string path, IReadOnlyList<DvdVideoIso.Title> titles,
-        Func<int, CancellationToken, Task<DvdVideoIso.Tracks>> readTracks, ILocalizer loc, string target = "mkv", int index = 0, int total = 1)
+        Func<int, CancellationToken, Task<DvdVideoIso.Tracks>> readTracks, ILocalizer loc, string target = "mkv", int index = 0, int total = 1,
+        IReadOnlyList<string>? ocrLanguages = null)
     {
         _loc = loc;
-        ShowsSubtitles = FormatRegistry.FindById(target)?.Category == FormatCategory.Video;
-        KeepsSubtitles = target == "mkv";
+        ReadsSubtitles = AskedDvd.ReadsSubtitles(target);
+        _ocrLanguages = ocrLanguages ?? [];
+        ShowsSubtitles = ReadsSubtitles || FormatRegistry.FindById(target)?.Category == FormatCategory.Video;
+        KeepsSubtitles = ReadsSubtitles || target == "mkv";
         _readTracks = readTracks;
         FileName = Path.GetFileName(path);
         Position = total > 1 ? loc.Format("pages.file_of", index + 1, total) : "";
@@ -80,8 +88,22 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _titleText;
 
-    /// <summary>A video target: the subtitle column shows. An audio target has none to keep.</summary>
+    /// <summary>A video or subtitle target: the subtitle column shows. An audio target has none to keep.</summary>
     public bool ShowsSubtitles { get; }
+
+    /// <summary>A subtitle target (SRT, TXT …): the subtitle tracks ticked are read with OCR, and there is no audio.</summary>
+    public bool ReadsSubtitles { get; }
+
+    private readonly IReadOnlyList<string> _ocrLanguages;
+
+    /// <summary>The audio column shows for a video or audio target.</summary>
+    public bool ShowsAudio => !ReadsSubtitles;
+
+    /// <summary>The subtitle card's column: the first one when it is alone (a subtitle target).</summary>
+    public int SubtitleColumn => ReadsSubtitles ? 0 : 1;
+
+    /// <summary>The subtitle card's column span: both columns when it is alone.</summary>
+    public int SubtitleSpan => ReadsSubtitles ? 2 : 1;
 
     /// <summary>MKV: a DVD's subtitles are pictures, which the other video targets can't hold (they are left out).</summary>
     public bool KeepsSubtitles { get; }
@@ -91,6 +113,9 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
 
     /// <summary>The hint under the subtitles when the target can't keep them.</summary>
     public bool ShowsMkvHint => ShowsSubtitles && !KeepsSubtitles;
+
+    /// <summary>The hint under the subtitles for a subtitle target: each track ticked is its own file, read with OCR.</summary>
+    public bool ShowsOcrHint => ReadsSubtitles;
 
     public ObservableCollection<DvdTrackChoice> AudioTracks { get; } = [];
     public ObservableCollection<DvdTrackChoice> SubtitleTracks { get; } = [];
@@ -108,8 +133,12 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
     public bool ShowsNoAudio => !IsReading && AudioTracks.Count == 0;
     public bool ShowsNoSubtitles => !IsReading && SubtitleTracks.Count == 0;
 
-    /// <summary>A title is chosen and its tracks are read: Start converts it.</summary>
-    public bool IsValid => SelectedTitle is not null && !IsReading && Status.Length == 0;
+    /// <summary>
+    /// A title is chosen and its tracks are read (for a subtitle target, one of its subtitle tracks ticked): Start
+    /// converts it.
+    /// </summary>
+    public bool IsValid => SelectedTitle is not null && !IsReading && Status.Length == 0
+        && (!ReadsSubtitles || SubtitleTracks.Any(t => t.Keep));
 
     partial void OnSelectedTitleChanged(DvdTitleChoice? value)
     {
@@ -156,8 +185,14 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
                 return;
             foreach (var audio in tracks.Audio)
                 AudioTracks.Add(new DvdTrackChoice(audio.Id, TrackLabel(audio)));
-            foreach (var subtitle in tracks.Subtitles)
-                SubtitleTracks.Add(new DvdTrackChoice(subtitle.Id, TrackLabel(subtitle)) { Keep = KeepsSubtitles });
+            var ticked = ReadsSubtitles ? DvdSubtitles.Preselected([.. tracks.Subtitles.Select(s => s.Language)], _ocrLanguages) : [];
+            for (var i = 0; i < tracks.Subtitles.Count; i++)
+            {
+                var subtitle = tracks.Subtitles[i];
+                var choice = new DvdTrackChoice(subtitle.Id, TrackLabel(subtitle)) { Keep = ReadsSubtitles ? ticked.Contains(i) : KeepsSubtitles };
+                choice.PropertyChanged += (_, _) => OnPropertyChanged(nameof(IsValid));
+                SubtitleTracks.Add(choice);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -205,10 +240,9 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
     /// </summary>
     internal static string? LanguageName(string? code)
     {
-        if (string.IsNullOrEmpty(code) || code is "und" or "unk")
+        if (DvdSubtitles.TerminologyCode(code) is not { } terminology)
             return null;
-        code = code.ToLowerInvariant();
-        code = Bibliographic.TryGetValue(code, out var terminology) ? terminology : code;
+        code = terminology;
         var culture = CultureInfo.GetCultures(CultureTypes.NeutralCultures)
             .FirstOrDefault(c => c.ThreeLetterISOLanguageName == code || c.TwoLetterISOLanguageName == code);
         if (culture is null || culture.Equals(CultureInfo.InvariantCulture))
@@ -216,31 +250,6 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
         var name = culture.NativeName;
         return name.Length > 0 ? char.ToUpper(name[0], culture) + name[1..] : code;
     }
-
-    /// <summary>ISO 639-2 codes whose bibliographic form (what DVDs and FFmpeg use) differs from .NET's terminology one.</summary>
-    private static readonly Dictionary<string, string> Bibliographic = new()
-    {
-        ["alb"] = "sqi",
-        ["arm"] = "hye",
-        ["baq"] = "eus",
-        ["bur"] = "mya",
-        ["chi"] = "zho",
-        ["cze"] = "ces",
-        ["dut"] = "nld",
-        ["fre"] = "fra",
-        ["geo"] = "kat",
-        ["ger"] = "deu",
-        ["gre"] = "ell",
-        ["ice"] = "isl",
-        ["mac"] = "mkd",
-        ["mao"] = "mri",
-        ["may"] = "msa",
-        ["per"] = "fas",
-        ["rum"] = "ron",
-        ["slo"] = "slk",
-        ["tib"] = "bod",
-        ["wel"] = "cym",
-    };
 
     private static string Length(TimeSpan length) =>
         length.TotalHours >= 1 ? length.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture) : length.ToString(@"m\:ss", CultureInfo.InvariantCulture);

@@ -1,6 +1,6 @@
 // "Choose the DVD title": the longest title and every track chosen to start with, a title picked by typing its number,
-// the tracks unticked left out of the choice; when the window opens (video and audio presets only); and the window
-// itself in light and dark.
+// the tracks unticked left out of the choice; when the window opens (video, audio and subtitle presets only); the
+// subtitle tracks alone for a subtitle target, read with OCR; and the window itself in light and dark.
 
 using Avalonia;
 using Avalonia.Controls;
@@ -131,6 +131,46 @@ public class AskDvdTests
         Assert.All(mkv.SubtitleTracks, t => Assert.True(t.Keep));
     }
 
+    [AvaloniaFact]
+    public void A_subtitle_target_reads_the_tracks_in_the_ocr_language()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        using var srt = new AskDvdViewModel("film.iso", Titles, Tracks, loc, "srt", ocrLanguages: ["fra"]);
+
+        Assert.True(srt.ReadsSubtitles);
+        Assert.False(srt.ShowsAudio);
+        Assert.True(srt.ShowsSubtitles);
+        Assert.True(srt.ShowsOcrHint);
+        Assert.False(srt.ShowsMkvHint);
+        Assert.Equal((0, 2), (srt.SubtitleColumn, srt.SubtitleSpan));
+        // The French track only, as the command line would read it.
+        Assert.Equal([7], srt.SubtitleTracks.Where(t => t.Keep).Select(t => t.Id));
+        Assert.Equal([7], srt.Result()!.SubtitleTracks);
+
+        // Nothing ticked: nothing to read, so nothing starts.
+        srt.SubtitleTracks.Single(t => t.Id == 7).Keep = false;
+        Assert.False(srt.IsValid);
+        Assert.Null(srt.Result());
+        srt.SubtitleTracks[0].Keep = true;
+        srt.SubtitleTracks[3].Keep = true;
+        Assert.Equal([6, 9], srt.Result()!.SubtitleTracks);
+
+        // No track in the preset's language: the first one. A title without subtitles can't start.
+        using var txt = new AskDvdViewModel("film.iso", Titles, Tracks, loc, "txt", ocrLanguages: ["deu"]);
+        Assert.Equal([6], txt.Result()!.SubtitleTracks);
+        txt.TitleText = "3";
+        Assert.True(txt.ShowsNoSubtitles);
+        Assert.False(txt.IsValid);
+
+        // A video target is as before.
+        using var mkv = new AskDvdViewModel("film.iso", Titles, Tracks, loc, "mkv", ocrLanguages: ["fra"]);
+        Assert.False(mkv.ReadsSubtitles);
+        Assert.True(mkv.ShowsAudio);
+        Assert.Equal((1, 1), (mkv.SubtitleColumn, mkv.SubtitleSpan));
+        Assert.All(mkv.SubtitleTracks, t => Assert.True(t.Keep));
+    }
+
     [Theory]
     [InlineData("fre", "Français")]
     [InlineData("fra", "Français")]
@@ -142,11 +182,15 @@ public class AskDvdTests
         Assert.Equal(name, AskDvdViewModel.LanguageName(code));
 
     [Fact]
-    public void Only_video_and_audio_presets_ask_for_the_title()
+    public void Only_video_audio_and_subtitle_presets_ask_for_the_title()
     {
         var presets = BuiltInData.CreatePresets();
         Assert.True(AskedDvd.Asks(presets.Single(p => p.Id == "to-mkv")));
         Assert.True(AskedDvd.Asks(presets.Single(p => p.Id == "to-mp3")));
+        Assert.True(AskedDvd.Asks(presets.Single(p => p.Id == "to-srt")));
+        Assert.True(AskedDvd.Asks(presets.Single(p => p.Id == "to-txt")));
+        // AI captions transcribe speech: not a disc's subtitles.
+        Assert.False(AskedDvd.Asks(presets.Single(p => p.Id == "caption-video")));
         Assert.False(AskedDvd.Asks(presets.Single(p => p.Id == "extract")));
         Assert.False(AskedDvd.Asks(presets.Single(p => p.Id == "to-zip")));
         Assert.False(AskedDvd.Asks(presets.Single(p => p.Id == "merge-videos")));
@@ -186,6 +230,48 @@ public class AskDvdTests
             var box = new Rect(hint.Bounds.Size).TransformToAABB(hint.TransformToVisual(window)!.Value);
             Assert.True(new Rect(window.Bounds.Size).Contains(box), $"{box} outside the window");
             RenderTests.Save(window, $"ask-dvd-mp4-{language}-{(dark ? "dark" : "light")}.png");
+        }
+        finally
+        {
+            window.Close();
+            theme.Apply(new ThemeSettings(), language);
+        }
+    }
+
+    /// <summary>An SRT target: the subtitle tracks alone across the window, and the OCR hint under them.</summary>
+    [AvaloniaTheory]
+    [InlineData("en", false)]
+    [InlineData("fr", true)]
+    [InlineData("ar", false)]
+    public void The_srt_window_shows_the_subtitles_alone(string language, bool dark)
+    {
+        TestServices.EnsureInitialized(language);
+        var theme = AppHost.Get<ThemeService>();
+        theme.Apply(new ThemeSettings { Mode = dark ? ThemeMode.Dark : ThemeMode.Light }, language);
+        var loc = AppHost.Get<ILocalizer>();
+        using var vm = new AskDvdViewModel(@"D:\DVD DISNEY ISO\4_DUMBO.ISO", Titles, Tracks, loc, "srt", ocrLanguages: ["eng"]);
+        var window = new AskDvdWindow { DataContext = vm };
+        window.StartDvd.Content = loc.DisplayName(BuiltInData.CreatePresets().Single(p => p.Id == "to-srt"));
+        try
+        {
+            window.Show();
+            RenderTests.Pump();
+            Rect Box(string name)
+            {
+                var control = window.FindControl<Control>(name)!;
+                return new Rect(control.Bounds.Size).TransformToAABB(control.TransformToVisual(window)!.Value);
+            }
+            var bounds = new Rect(window.Bounds.Size);
+            Assert.False(window.FindControl<Control>("AudioColumn")!.IsEffectivelyVisible);
+            Assert.True(window.FindControl<Control>("OcrHint")!.IsEffectivelyVisible);
+            foreach (var name in new[] { "SubtitleList", "OcrHint", "StartDvd", "CancelDvd" })
+            {
+                var box = Box(name);
+                Assert.True(box.Width > 0 && bounds.Contains(box), $"{name} {box} outside {bounds}");
+            }
+            // Across both columns: as wide as the title box.
+            Assert.True(Box("SubtitleColumn").Width >= Box("TitleBox").Width - 1, $"{Box("SubtitleColumn")} narrower than {Box("TitleBox")}");
+            RenderTests.Save(window, $"ask-dvd-srt-{language}-{(dark ? "dark" : "light")}.png");
         }
         finally
         {

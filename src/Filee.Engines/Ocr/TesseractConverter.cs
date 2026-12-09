@@ -14,6 +14,7 @@
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
+using Filee.Engines.Media;
 using Filee.Engines.Pdf;
 using ImageMagick;
 using Microsoft.Extensions.Logging;
@@ -30,7 +31,7 @@ using UglyToad.PdfPig.Exceptions;
 
 namespace Filee.Engines.Ocr;
 
-/// <summary>Scans and pictures → searchable PDF, and Blu-ray picture subtitles (.sup) → SRT / TXT, through Tesseract.</summary>
+/// <summary>Scans and pictures → searchable PDF, and Blu-ray (.sup) and DVD (.iso) picture subtitles → SRT / TXT, through Tesseract.</summary>
 public sealed class TesseractConverter(ILogger? logger = null) : IConverter
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
@@ -74,6 +75,9 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
         // Blu-ray picture subtitles (.sup) always need OCR, so these are ordinary edges (not gated by PdfOptions.Ocr).
         new("sup", "srt"),
         new("sup", "txt", DirectOnly: true),
+        // The subtitles of a DVD title, pictures as on a Blu-ray (SubtitleOcr.ConvertDvdAsync, through FFmpeg).
+        new(DvdVideoIso.Format, "srt"),
+        new(DvdVideoIso.Format, "txt", DirectOnly: true),
     ];
 
     public EngineStatus GetStatus()
@@ -100,6 +104,21 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
             {
                 CopyTessdata(supScratch, dataFiles);
                 return SubtitleOcr.RecognizeWithTesseractAsync(tesseract, supScratch, joinedCodes, names, onDone, ct);
+            }, progress, cancellationToken, logger);
+        }
+        if (step.From == DvdVideoIso.Format)
+        {
+            return await SubtitleOcr.ConvertDvdAsync(step, async (track, ct) =>
+            {
+                // The track's own language when Tesseract has it, else the preset's.
+                IReadOnlyList<OcrLanguage> read = DvdSubtitles.OcrLanguageOf(track) is { } code ? [OcrLanguages.Find(code)!] : languages;
+                var dataFiles = await LanguageDataAsync(read, OcrLanguages.EnsureAsync, ct);
+                var joinedCodes = OcrLanguages.Join(read.Select(l => l.Code));
+                return (scratch, names, onDone, token) =>
+                {
+                    CopyTessdata(scratch, dataFiles);
+                    return SubtitleOcr.RecognizeWithTesseractAsync(tesseract, scratch, joinedCodes, names, onDone, token);
+                };
             }, progress, cancellationToken, logger);
         }
 

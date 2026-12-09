@@ -11,6 +11,7 @@
 // page of a TIFF.
 
 using Filee.Core.Conversion;
+using Filee.Engines.Media;
 using Filee.Engines.Pdf;
 using ImageMagick;
 
@@ -49,6 +50,8 @@ public sealed class VisionConverter : IConverter
         new("pdf", "pdf", Ocr: true),
         new("sup", "srt"),
         new("sup", "txt", DirectOnly: true),
+        new(DvdVideoIso.Format, "srt"),
+        new(DvdVideoIso.Format, "txt", DirectOnly: true),
     ];
 
     public EngineStatus GetStatus()
@@ -83,6 +86,16 @@ public sealed class VisionConverter : IConverter
         if (step.From == "sup")
             return await SubtitleOcr.ConvertSupAsync(step, (supScratch, names, onDone, ct) =>
                 RecognizePicturesAsync(recognizer, supScratch, names, languages, onDone, ct), progress, cancellationToken);
+        if (step.From == DvdVideoIso.Format)
+        {
+            // Each track in its own language when Vision reads it, else in the preset's.
+            return await SubtitleOcr.ConvertDvdAsync(step, (track, _) =>
+            {
+                var read = DvdSubtitles.OcrLanguageOf(track) is { } code && VisionLanguages.For([code], recognizer.Languages) is { } own
+                    ? own : languages;
+                return Task.FromResult<Recognizer>((scratch, names, onDone, ct) => RecognizePicturesAsync(recognizer, scratch, names, read, onDone, ct));
+            }, progress, cancellationToken);
+        }
 
         var scratch = Path.Combine(step.WorkDirectory, "vision-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(scratch);
