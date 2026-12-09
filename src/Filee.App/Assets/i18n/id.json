@@ -1214,6 +1214,8 @@
   "presets.media_quality.Small": "Kecil (untuk dibagikan)",
   "presets.max_height": "Tinggi maksimum",
   "presets.max_height.original": "Asli",
+  "presets.max_height.custom": "Kustom",
+  "presets.max_height_invalid": "Masukkan tinggi antara {0} dan {1} px.",
   "presets.crop_frame": "Pangkas bingkai",
   "presets.crop_frame.auto": "Hapus bilah hitam",
   "presets.max_size_hint_image": "0 = tanpa batas. Gambar yang lebih besar disimpan ulang pada kualitas lebih rendah, lalu diperkecil dimensinya, sampai muat.",

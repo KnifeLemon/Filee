@@ -1229,6 +1229,8 @@
   "presets.media_quality.Small": "Mała (do udostępniania)",
   "presets.max_height": "Maksymalna wysokość",
   "presets.max_height.original": "Oryginalna",
+  "presets.max_height.custom": "Własna",
+  "presets.max_height_invalid": "Wpisz wysokość od {0} do {1} px.",
   "presets.crop_frame": "Kadrowanie",
   "presets.crop_frame.auto": "Usuń czarne pasy",
   "presets.max_size_hint_image": "0 = bez limitu. Większy obraz jest zapisywany ponownie w niższej jakości, a potem mniejszy, aż się zmieści.",

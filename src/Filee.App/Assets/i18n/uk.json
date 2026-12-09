@@ -1213,6 +1213,8 @@
   "presets.media_quality.Small": "Компактна (для надсилання)",
   "presets.max_height": "Максимальна висота",
   "presets.max_height.original": "Оригінальна",
+  "presets.max_height.custom": "Своя",
+  "presets.max_height_invalid": "Введіть висоту від {0} до {1} пікс.",
   "presets.crop_frame": "Обрізати кадр",
   "presets.crop_frame.auto": "Прибрати чорні смуги",
   "presets.max_size_hint_image": "0 = без обмеження. Більше зображення зберігається знову з нижчою якістю, потім меншим, доки не вміститься.",

@@ -104,6 +104,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Audio targets without a bitrate or quality to choose.</summary>
     private static readonly HashSet<string> LosslessAudioTargets = ["wav", "flac", "aiff", "wv", "tta", "w64"];
 
+    /// <summary>Sentinel <see cref="Choice{T}.Value"/> for the custom maximum height item in <see cref="MaxHeights"/>.</summary>
+    public const int CustomMaxHeightValue = -1;
+
     private static readonly int[] MaxHeightSteps = [0, 2160, 1440, 1080, 720, 480];
     /// <summary>
     /// The audio bitrates offered, 0 for the one the quality picks (also in the compression window, #1353). 32-64 kbit/s:
@@ -182,7 +185,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         CleanScanModes = Enum.GetValues<CleanScanMode>().Select(v => new Choice<CleanScanMode>(v, loc[$"presets.clean_scan.{v}"])).ToList();
         MediaQualities = Enum.GetValues<MediaQuality>().Select(v => new Choice<MediaQuality>(v, loc[$"presets.media_quality.{v}"])).ToList();
         MergedCellsChoices = Enum.GetValues<MergedCells>().Select(v => new Choice<MergedCells>(v, loc[$"presets.merged_cells.{v}"])).ToList();
-        MaxHeights = Steps(MaxHeightSteps, _edit.Media.MaxHeight, h => h == 0 ? loc["presets.max_height.original"] : $"{h}p");
+        MaxHeights =
+        [
+            .. MaxHeightSteps.Select(h => new Choice<int>(h, h == 0 ? loc["presets.max_height.original"] : $"{h}p")),
+            new Choice<int>(CustomMaxHeightValue, loc["presets.max_height.custom"]),
+        ];
         // A ratio set outside the editor (a hand-edited preset file) is offered too, instead of being lost.
         // "Pages per sheet" (#737): a number set outside the editor (a hand-edited preset file) is offered too.
         SheetLayouts = [.. PdfOptions.SheetLayouts.Append(_edit.Pdf.PagesPerSheet).Where(n => n is > 1 and <= 16).Distinct().Order()
@@ -272,7 +279,17 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _cleanScan = CleanScanModes.FirstOrDefault(m => m.Value == _edit.Image.CleanScan) ?? CleanScanModes[0];
         _mediaQuality = MediaQualities.First(q => q.Value == _edit.Media.Quality);
         _mergedCells = MergedCellsChoices.FirstOrDefault(m => m.Value == _edit.Document.MergedCells) ?? MergedCellsChoices[0];
-        _maxHeight = MaxHeights.First(h => h.Value == _edit.Media.MaxHeight);
+        var storedMaxHeight = _edit.Media.MaxHeight;
+        if (MaxHeightSteps.Contains(storedMaxHeight))
+        {
+            _maxHeight = MaxHeights.First(h => h.Value == storedMaxHeight);
+            _customMaxHeight = storedMaxHeight > 0 ? storedMaxHeight : 1080;
+        }
+        else
+        {
+            _maxHeight = MaxHeights.First(h => h.Value == CustomMaxHeightValue);
+            _customMaxHeight = storedMaxHeight;
+        }
         _cropFrame = CropFrames.FirstOrDefault(c => c.Value == _edit.Media.CropFrame) ?? CropFrames[0];
         _pagesPerSheet = SheetLayouts.FirstOrDefault(c => c.Value == _edit.Pdf.PagesPerSheet) ?? SheetLayouts.First(c => c.Value == 4);
         _sheetPaper = SheetPapers.FirstOrDefault(c => c.Value == _edit.Pdf.SheetPaper) ?? SheetPapers[0];
@@ -601,7 +618,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
         nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
-        nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(IsValid))]
+        nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
     private Choice<string> _target;
 
     // A target whose fields are all turned off isn't added to Targets (the list follows the switches), but it stays the
@@ -651,7 +668,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
                 return;
             _livePhotoValue = value.Value;
             OnPropertyChanged();
-            foreach (var name in (string[])[nameof(IsLivePhoto), nameof(LivePhotoHint), nameof(ShowImage), nameof(ShowPdf), nameof(ShowSaveEveryFrame), nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(IsValid)])
+            foreach (var name in (string[])[nameof(IsLivePhoto), nameof(LivePhotoHint), nameof(ShowImage), nameof(ShowPdf), nameof(ShowSaveEveryFrame), nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid)])
                 OnPropertyChanged(name);
         }
     }
@@ -1061,7 +1078,23 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public string CopyHint => _loc[MoveInsteadOfCopy ? "presets.move_hint" : "presets.copy_hint"];
     [ObservableProperty] private Choice<MediaQuality> _mediaQuality;
     [ObservableProperty] private Choice<MergedCells> _mergedCells;
-    [ObservableProperty] private Choice<int> _maxHeight;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCustomMaxHeight), nameof(CustomMaxHeightError), nameof(IsValid))]
+    private Choice<int> _maxHeight;
+
+    /// <summary>Custom maximum video height in pixels when <see cref="ShowCustomMaxHeight"/> is true (#2103).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CustomMaxHeightError), nameof(IsValid))]
+    private int? _customMaxHeight;
+
+    /// <summary>Smallest custom maximum height allowed in the editor, in pixels.</summary>
+    public decimal MinMaxHeight => MediaOptions.MinHeightLimit;
+
+    /// <summary>Largest custom maximum height allowed in the editor, in pixels.</summary>
+    public decimal MaxMaxHeight => MediaOptions.MaxHeightLimit;
+
+    /// <summary>True when "Custom" is selected in <see cref="MaxHeights"/> (#2103).</summary>
+    public bool ShowCustomMaxHeight => MaxHeight?.Value == CustomMaxHeightValue;
     [ObservableProperty] private Choice<string> _cropFrame;
 
     /// <summary>"Pages per sheet" (#737), for the presets that make sheets (<see cref="ShowSheets"/>).</summary>
@@ -1210,7 +1243,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         Choices.Restore(oldValue, newValue, v => RasterColours = v);
     partial void OnMergedCellsChanged(Choice<MergedCells>? oldValue, Choice<MergedCells> newValue) => Choices.Restore(oldValue, newValue, v => MergedCells = v);
     partial void OnMediaQualityChanged(Choice<MediaQuality>? oldValue, Choice<MediaQuality> newValue) => Choices.Restore(oldValue, newValue, v => MediaQuality = v);
-    partial void OnMaxHeightChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => MaxHeight = v);
+    partial void OnMaxHeightChanged(Choice<int>? oldValue, Choice<int> newValue)
+    {
+        if (Choices.Restore(oldValue, newValue, v => MaxHeight = v))
+            return;
+        if (newValue.Value == CustomMaxHeightValue && oldValue is not null && oldValue.Value != CustomMaxHeightValue)
+            CustomMaxHeight = oldValue.Value > 0 ? oldValue.Value : 1080;
+    }
     partial void OnCropFrameChanged(Choice<string>? oldValue, Choice<string> newValue) => Choices.Restore(oldValue, newValue, v => CropFrame = v);
     partial void OnPagesPerSheetChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => PagesPerSheet = v);
     partial void OnSheetPaperChanged(Choice<PdfSheetPaper>? oldValue, Choice<PdfSheetPaper> newValue) => Choices.Restore(oldValue, newValue, v => SheetPaper = v);
@@ -1451,7 +1490,15 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private static double SizeLimit(decimal? megabytes) => (double)Math.Clamp(megabytes ?? 0, 0, 4096);
 
     public string? NameError => string.IsNullOrWhiteSpace(Name) ? _loc["presets.name_required"] : null;
-    public bool IsValid => NameError is null && SizeRangeError is null && DestinationError is null && CustomSizeError is null && IsoLabelError is null;
+    public bool IsValid => NameError is null && SizeRangeError is null && DestinationError is null && CustomSizeError is null && CustomMaxHeightError is null && IsoLabelError is null;
+
+    /// <summary>
+    /// The custom maximum height box, while shown: must be in <see cref="MediaOptions.MinHeightLimit"/>–<see cref="MediaOptions.MaxHeightLimit"/> (#2103).
+    /// </summary>
+    public string? CustomMaxHeightError => (ShowMaxHeight || IsLivePhoto) && ShowCustomMaxHeight
+        && CustomMaxHeight is not (>= MediaOptions.MinHeightLimit and <= MediaOptions.MaxHeightLimit)
+        ? _loc.Format("presets.max_height_invalid", MediaOptions.MinHeightLimit, MediaOptions.MaxHeightLimit)
+        : null;
 
     /// <summary>
     /// The width × height boxes, while shown: a stretch needs both sides, a box that keeps the aspect at least one.
@@ -1602,7 +1649,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
         var media = _original.Media;
         media.Quality = MediaQuality.Value;
-        media.MaxHeight = MaxHeight.Value;
+        media.MaxHeight = ShowCustomMaxHeight ? Math.Clamp(CustomMaxHeight ?? 1080, MediaOptions.MinHeightLimit, MediaOptions.MaxHeightLimit) : MaxHeight.Value;
         if (ShowCropFrame)
             media.CropFrame = CropFrame.Value;
         if (ShowVideoMaxSize)

@@ -1229,6 +1229,8 @@
   "presets.media_quality.Small": "Nhỏ (để chia sẻ)",
   "presets.max_height": "Chiều cao tối đa",
   "presets.max_height.original": "Gốc",
+  "presets.max_height.custom": "Tùy chỉnh",
+  "presets.max_height_invalid": "Hãy nhập chiều cao từ {0} đến {1} px.",
   "presets.crop_frame": "Cắt khung hình",
   "presets.crop_frame.auto": "Gỡ viền đen",
   "presets.max_size_hint_image": "0 = không giới hạn. Ảnh lớn hơn sẽ được lưu lại với chất lượng thấp hơn, rồi nhỏ hơn, cho đến khi vừa.",

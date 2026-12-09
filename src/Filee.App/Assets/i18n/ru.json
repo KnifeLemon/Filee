@@ -1229,6 +1229,8 @@
   "presets.media_quality.Small": "Компактное (для отправки)",
   "presets.max_height": "Наибольшая высота",
   "presets.max_height.original": "Исходная",
+  "presets.max_height.custom": "Своя",
+  "presets.max_height_invalid": "Введите высоту от {0} до {1} px.",
   "presets.crop_frame": "Обрезка кадра",
   "presets.crop_frame.auto": "Убрать чёрные полосы",
   "presets.max_size_hint_image": "0 = без предела. Изображение крупнее сохраняется заново с меньшим качеством, затем меньше по размеру, пока не уложится.",

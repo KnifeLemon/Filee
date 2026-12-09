@@ -1229,6 +1229,8 @@
   "presets.media_quality.Small": "小（便於分享）",
   "presets.max_height": "最大高度",
   "presets.max_height.original": "原始",
+  "presets.max_height.custom": "自訂",
+  "presets.max_height_invalid": "請輸入 {0} 到 {1} 像素之間的高度。",
   "presets.crop_frame": "裁剪畫面",
   "presets.crop_frame.auto": "移除黑邊",
   "presets.max_size_hint_image": "0 = 不限。較大的圖片會先降低品質、再縮小，重新儲存直到符合上限。",

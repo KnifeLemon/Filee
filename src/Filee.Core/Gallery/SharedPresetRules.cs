@@ -256,7 +256,7 @@ internal static class SharedPresetRules
             ("mergedCells", Enum<MergedCells>()))),
         ("media", Obj(
             ("quality", Enum<MediaQuality>()),
-            ("maxHeight", new IntRule(0, 8640)),
+            ("maxHeight", new IntRule(0, MediaOptions.MaxHeightLimit)),
             ("maxSizeMb", new NumberRule(0, 100_000)),
             ("maxSizePercent", new IntRule(0, 100)),
             ("audioBitrateKbps", new IntRule(0, 1536)),

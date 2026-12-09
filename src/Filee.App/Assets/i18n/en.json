@@ -1229,6 +1229,8 @@
   "presets.media_quality.Small": "Small (for sharing)",
   "presets.max_height": "Maximum height",
   "presets.max_height.original": "Original",
+  "presets.max_height.custom": "Custom",
+  "presets.max_height_invalid": "Enter a height between {0} and {1} px.",
   "presets.crop_frame": "Crop the frame",
   "presets.crop_frame.auto": "Remove black bars",
   "presets.max_size_hint_image": "0 = no limit. A larger picture is saved again at a lower quality, then smaller, until it fits.",

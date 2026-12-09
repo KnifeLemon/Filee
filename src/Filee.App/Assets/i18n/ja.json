@@ -1214,6 +1214,8 @@
   "presets.media_quality.Small": "小さめ（共有向け）",
   "presets.max_height": "高さの上限",
   "presets.max_height.original": "元のまま",
+  "presets.max_height.custom": "カスタム",
+  "presets.max_height_invalid": "{0}〜{1} px の範囲で高さを入力してください。",
   "presets.crop_frame": "画面のトリミング",
   "presets.crop_frame.auto": "黒帯を削除",
   "presets.max_size_hint_image": "0 = 上限なし。大きい画像は品質を下げ、次に縮小して、収まるまで保存し直します。",

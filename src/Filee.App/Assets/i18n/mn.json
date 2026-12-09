@@ -1213,6 +1213,8 @@
   "presets.media_quality.Small": "Жижиг (хуваалцахад тохиромжтой)",
   "presets.max_height": "Хамгийн их өндөр",
   "presets.max_height.original": "Анхны",
+  "presets.max_height.custom": "Өөрөө заах",
+  "presets.max_height_invalid": "{0}-аас {1} пиксел хооронд өндөр оруулна уу.",
   "presets.crop_frame": "Кадрыг тайрах",
   "presets.crop_frame.auto": "Хар хүрээг арилгах",
   "presets.max_size_hint_image": "0 = хязгааргүй. Том зургийг хязгаарт багттал нь эхлээд бага чанартайгаар, дараа нь жижиг хэмжээтэйгээр дахин хадгална.",
