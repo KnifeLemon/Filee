@@ -14,6 +14,23 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+<!-- update
+level: recommended
+ko: 배경 추가 도구에서 JPEG XL(.jxl) 사진도 배경으로 고를 수 있어요
+en: Add background takes JPEG XL (.jxl) pictures as the picture behind
+zh: 添加背景工具也可以选择 JPEG XL（.jxl）图片作为背景
+-->
+
+### Fixes
+
+- **JPEG XL pictures in Add background** (#2166). The picture picker of **Add background** didn't list `.jxl`, and a
+  JPEG XL picked anyway was refused, though Filee reads JPEG XL everywhere else. It now goes behind like a PNG or JPG,
+  also when it was saved under another picture's extension.
+
 ## 2.6.0
 
 <!-- update
