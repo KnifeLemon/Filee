@@ -86,9 +86,17 @@ $appBundle = Join-Path $package 'Filee.app'
 $publish = if ($Runtime.StartsWith('osx-')) { Join-Path $appBundle 'Contents/MacOS' } else { $package }
 New-Item -ItemType Directory -Force -Path $publish | Out-Null
 
-function Invoke-Checked([string]$name, [scriptblock]$command) {
-    & $command
-    if ($LASTEXITCODE -ne 0) { throw "$name failed with exit code $LASTEXITCODE" }
+# Attempts above 1 retries a command that fails now and then (codesign on the CI runners).
+function Invoke-Checked([string]$name, [scriptblock]$command, [int]$Attempts = 1) {
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        & $command
+        if ($LASTEXITCODE -eq 0) { return }
+        if ($attempt -lt $Attempts) {
+            Write-Warning "$name failed with exit code $LASTEXITCODE (attempt $attempt of $Attempts), trying again"
+            Start-Sleep -Seconds 10
+        }
+    }
+    throw "$name failed with exit code $LASTEXITCODE"
 }
 
 if (-not $SkipFonts) { & (Join-Path $PSScriptRoot 'fetch-fonts.ps1') }
@@ -174,10 +182,10 @@ if ($Runtime.StartsWith('osx-')) {
     $files = Get-ChildItem -LiteralPath $publish -Recurse -File | Where-Object { $_.FullName -ne $mainExecutable } |
         Sort-Object { $_.FullName.Length } -Descending
     foreach ($file in $files) {
-        Invoke-Checked "Sign $($file.Name)" { codesign @signOptions --entitlements $entitlements $file.FullName }
+        Invoke-Checked "Sign $($file.Name)" { codesign @signOptions --entitlements $entitlements $file.FullName } -Attempts 3
     }
-    Invoke-Checked 'Sign main executable' { codesign @signOptions --entitlements $entitlements $mainExecutable }
-    Invoke-Checked 'Sign app bundle' { codesign @signOptions --entitlements $entitlements $appBundle }
+    Invoke-Checked 'Sign main executable' { codesign @signOptions --entitlements $entitlements $mainExecutable } -Attempts 3
+    Invoke-Checked 'Sign app bundle' { codesign @signOptions --entitlements $entitlements $appBundle } -Attempts 3
     Invoke-Checked 'Verify app signature' { codesign --verify --deep --strict $appBundle }
     Copy-Item -LiteralPath (Join-Path $root 'installer/macos/install.sh') -Destination $package
     Copy-Item -LiteralPath (Join-Path $root 'installer/macos/uninstall.sh') -Destination $package
