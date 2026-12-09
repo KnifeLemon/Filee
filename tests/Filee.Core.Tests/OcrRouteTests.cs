@@ -165,6 +165,23 @@ public class OcrRouteTests
     }
 
     [Fact]
+    public void A_dvd_image_routes_its_subtitles_to_srt_and_txt_only()
+    {
+        var planner = new RoutePlanner([
+            new FakeConverter("tesseract", [.. OcrEdges, new("iso", "srt"), new("iso", "txt", DirectOnly: true)]),
+            new FakeConverter("ffmpeg", new ConversionEdge("iso", "mkv", DirectOnly: true), new ConversionEdge("mkv", "srt")),
+            new FakeConverter("subtitle", new ConversionEdge("srt", "ass"), new ConversionEdge("srt", "txt", DirectOnly: true)),
+            new FakeConverter("docx", new ConversionEdge("txt", "docx")),
+        ]);
+
+        // The disc's own subtitles (pictures), never a text track out of a converted video.
+        Assert.Equal("tesseract:iso→srt", Steps(planner.Plan("iso", "srt")));
+        Assert.Equal("tesseract:iso→srt, subtitle:srt→ass", Steps(planner.Plan("iso", "ass")));
+        Assert.Equal("tesseract:iso→txt", Steps(planner.Plan("iso", "txt")));
+        Assert.Null(planner.Plan("iso", "docx"));
+    }
+
+    [Fact]
     public void A_version_39_library_gets_searchable_pdf_after_compress_pdf()
     {
         var presets = BuiltInData.CreatePresets();
