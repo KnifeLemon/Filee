@@ -166,10 +166,11 @@ public class AskDvdTests
         TestServices.EnsureInitialized("en");
         var loc = AppHost.Get<ILocalizer>();
         // Title 2 (set 2) is longest overall; titles 1 (20 s) and 3 (2 min) belong to set 1.
-        using var vmg = new AskDvdViewModel(@"D:\DVD\VIDEO_TS\VIDEO_TS.IFO", Titles, Tracks, loc);
+        // Built with the platform's separator: on Linux and macOS a backslash is part of the file name.
+        using var vmg = new AskDvdViewModel(Path.Combine("DVD", "VIDEO_TS", "VIDEO_TS.IFO"), Titles, Tracks, loc);
         Assert.Equal(2, vmg.SelectedTitle!.Number);
 
-        using var vts1 = new AskDvdViewModel(@"D:\DVD\VIDEO_TS\VTS_01_0.IFO", Titles, Tracks, loc);
+        using var vts1 = new AskDvdViewModel(Path.Combine("DVD", "VIDEO_TS", "VTS_01_0.IFO"), Titles, Tracks, loc);
         Assert.Equal(3, vts1.SelectedTitle!.Number);
         Assert.Equal(3, vts1.Titles.Count);
     }
