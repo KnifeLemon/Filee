@@ -2509,7 +2509,9 @@ format, and FFmpeg reads what the file holds, so a `.dat` with no video in it fa
   in MP4/M4V, as written to MKV and WebM). HEVC keeps the `hvc1` tag in MP4/M4V/MOV. GOP length and B-frames are
   left to each encoder's defaults, as for H.264 and HEVC. When a hardware encode fails anyway (a picture too large for
   the chip, a driver error), the partial output is deleted and the file is encoded again with x264/x265/SVT-AV1; that
-  is logged, not shown as a failure.
+  is logged, not shown as a failure. On a machine with 16 or more logical processors three videos convert at once
+  instead of two (`FfmpegConverter.MaxParallelism`): three is the measured best for software and hardware encodes
+  alike, and it stays inside the three concurrent NVENC sessions every GeForce driver allows.
 - DSD (DSF, DFF) decodes at 2.8 MHz or more: lossless and PCM targets get 88.2 kHz, Vorbis and WMA 44.1 kHz, the
   other lossy encoders their nearest supported rate.
 - Subtitle extraction takes the first text subtitle track (SubRip, ASS/SSA, WebVTT, MP4 timed text, CEA-608, …).
