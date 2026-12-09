@@ -88,20 +88,29 @@ internal static class RhwpFonts
     /// Costs a new font manager: for when a document's font is missing, not for every lookup, and at most once per
     /// <see cref="RefreshIntervalMs"/>. False when the list was read too recently to read it again.
     /// </summary>
-    internal static bool Refresh() => Refresh(Environment.TickCount64);
+    internal static bool Refresh()
+    {
+        // The time is read inside the lock. Read before it, a conversion that waited for another one's refresh
+        // brought an older time in, saw a negative interval, read the list again and moved _refreshedAt back.
+        lock (RefreshLock)
+            return RefreshLocked(Environment.TickCount64);
+    }
 
     internal static bool Refresh(long nowMs)
     {
-        // Two conversions can refresh at once (LibreOffice runs two). Making and publishing the list under one lock
-        // means the list published last is also the one read last, never an older one that was slower to finish.
         lock (RefreshLock)
-        {
-            if (_refreshedAt is { } last && nowMs - last >= 0 && nowMs - last < RefreshIntervalMs)
-                return false;
-            Volatile.Write(ref _list, new FontList(SKFontManager.CreateDefault(), new(StringComparer.OrdinalIgnoreCase)));
-            _refreshedAt = nowMs;
-            return true;
-        }
+            return RefreshLocked(nowMs);
+    }
+
+    // Two conversions can refresh at once (LibreOffice runs two). Making and publishing the list under one lock
+    // means the list published last is also the one read last, never an older one that was slower to finish.
+    private static bool RefreshLocked(long nowMs)
+    {
+        if (_refreshedAt is { } last && nowMs - last >= 0 && nowMs - last < RefreshIntervalMs)
+            return false;
+        Volatile.Write(ref _list, new FontList(SKFontManager.CreateDefault(), new(StringComparer.OrdinalIgnoreCase)));
+        _refreshedAt = nowMs;
+        return true;
     }
 
     /// <summary>Replacements by (slot, face): the language, coverage and CFF2 rules above.</summary>

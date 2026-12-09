@@ -131,12 +131,7 @@ internal sealed class MarkdownWriter
                     column++;
                 if (column >= columns)
                     break;
-                // Header cells are bold by nature: no ** inside them.
-                var header = table.Rows[r].Header;
-                cells[column] = string.Join(" ", cell.Blocks.OfType<HParagraph>()
-                        .Select(p => header ? p.Inlines.Select(i => i is HText t ? new HText(t.Text, t.Format with { Bold = null }) : i).ToList() : p.Inlines)
-                        .Select(inlines => Inlines(inlines).Replace("\\\n", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal)))
-                    .Replace("|", "\\|", StringComparison.Ordinal);
+                cells[column] = CellText(cell.Blocks, table.Rows[r].Header).Replace("|", "\\|", StringComparison.Ordinal);
                 for (var cc = column; cc < Math.Min(columns, column + cell.ColSpan); cc++)
                     freeFrom[cc] = Math.Max(freeFrom[cc], r + cell.RowSpan);
                 column += cell.ColSpan;
@@ -150,6 +145,22 @@ internal sealed class MarkdownWriter
             sb.Append(prefix).Append("| ").AppendJoin(" | ", row.Select(c => c ?? "")).Append(" |\n");
         sb.Append('\n');
     }
+
+    /// <summary>
+    /// The Markdown of a cell on one line. A table nested in the cell keeps its text in reading order: its cells
+    /// separated by a space and its rows by " / ", since a pipe table cannot hold a table or a line break.
+    /// </summary>
+    private string CellText(List<HBlock> blocks, bool header) =>
+        string.Join(" ", blocks.Select(block => block switch
+        {
+            // Header cells are bold by nature: no ** inside them.
+            HParagraph p => Inlines(header ? p.Inlines.Select(i => i is HText t ? new HText(t.Text, t.Format with { Bold = null }) : i).ToList() : p.Inlines)
+                .Replace("\\\n", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal),
+            HTable table => string.Join(" / ", table.Rows
+                .Select(row => string.Join(" ", row.Cells.Select(c => CellText(c.Blocks, header || row.Header)).Where(t => t.Length > 0)))
+                .Where(t => t.Length > 0)),
+            _ => "",
+        }).Where(t => t.Length > 0));
 
     private string Inlines(List<HInline> inlines)
     {
@@ -187,7 +198,8 @@ internal sealed class MarkdownWriter
                         break;
                     }
                 case HTextBox box:
-                    sb.AppendJoin(' ', box.Blocks.OfType<HParagraph>().Select(p => Inlines(p.Inlines)));
+                    // A table in the box keeps its text the way a table nested in a cell does (CellText).
+                    sb.AppendJoin(' ', box.Blocks.Where(b => b is HParagraph or HTable).Select(b => b is HParagraph p ? Inlines(p.Inlines) : CellText([b], header: false)));
                     break;
             }
         }

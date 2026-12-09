@@ -287,6 +287,22 @@ public class DataTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(2, xml.Split("<book ").Length - 1);
     }
 
+    [Theory]
+    [InlineData("euc-kr")]
+    [InlineData("EUC-KR")]
+    [InlineData("ks_c_5601-1987")]
+    public async Task Xml_declared_euc_kr_keeps_the_syllables_only_cp949_has(string label)
+    {
+        // Korean XML declared EUC-KR is nearly always saved as CP949; 똠, 뷁 and 햏 are not among the 2,350 syllables
+        // of strict EUC-KR.
+        var path = Write("note.xml", $"<?xml version=\"1.0\" encoding='{label}'?><note><t>똠방각하 회의: 뷁 햏</t></note>",
+            Encoding.GetEncoding(949));
+
+        var json = await File.ReadAllTextAsync(await ConvertAsync(path, "json"), TestContext.Current.CancellationToken);
+
+        Assert.Contains("\"t\": \"똠방각하 회의: 뷁 햏\"", json);
+    }
+
     [Fact]
     public async Task A_default_namespace_survives_xml_to_yaml_and_back()
     {

@@ -398,8 +398,8 @@ internal sealed class SliceLabelLayout
     }
 
     private readonly LabelFonts _fonts;
-    private readonly Dictionary<(string Text, Typeface Face, double Size), (Size Size, double InkTop, double InkBottom, double InkWidth)> _sizes = new();
-    private const int MaxCachedSizes = 2048;
+    private readonly LruCache<(string Text, Typeface Face, double Size), (Size Size, double InkTop, double InkBottom, double InkWidth)> _sizes = new(MaxCachedSizes);
+    private const int MaxCachedSizes = 8192;
 
     internal SliceLabelLayout(LabelFonts fonts) => _fonts = fonts;
 
@@ -1100,16 +1100,14 @@ internal sealed class SliceLabelLayout
     }
 
     // How far a letter moves the pen: what bent text is laid out with, spaces included.
-    private readonly Dictionary<(string Text, double Size), double> _advances = new();
+    private readonly LruCache<(string Text, double Size), double> _advances = new(MaxCachedSizes);
 
     private double AdvanceOf(string element, double size)
     {
         if (_advances.TryGetValue((element, size), out var known))
             return known;
-        if (_advances.Count >= MaxCachedSizes)
-            _advances.Clear();
         var measured = new FormattedText(element, CultureInfo.CurrentUICulture, _fonts.Direction, _fonts.Bold, size, null);
-        return _advances[(element, size)] = measured.WidthIncludingTrailingWhitespace;
+        return _advances.Add((element, size), measured.WidthIncludingTrailingWhitespace);
     }
 
     private double CurvedWidth(string line, double size) => TextElements(line).Sum(e => AdvanceOf(e, size));
@@ -1193,15 +1191,13 @@ internal sealed class SliceLabelLayout
         var key = (text, face, size);
         if (_sizes.TryGetValue(key, out var known))
             return known;
-        if (_sizes.Count >= MaxCachedSizes)
-            _sizes.Clear();
         // A brush, or the text has no outlines to build.
         var measured = new FormattedText(DonutMenu.KeepKoreanWords(text), CultureInfo.CurrentUICulture, _fonts.Direction, face, size, Brushes.Black);
         var box = new Size(measured.Width, measured.Height);
         if (measured.BuildGeometry(new Point(0, 0))?.Bounds is not { Width: > 0, Height: > 0 } ink)
-            return _sizes[key] = (box, 0, 0, box.Width);
+            return _sizes.Add(key, (box, 0, 0, box.Width));
         var reach = Math.Max(box.Width / 2 - ink.Left, ink.Right - box.Width / 2);
-        return _sizes[key] = (box, ink.Top, box.Height - ink.Bottom, 2 * reach);
+        return _sizes.Add(key, (box, ink.Top, box.Height - ink.Bottom, 2 * reach));
     }
 
     /// <summary>The widths of a block's rows: its lines, then its caption.</summary>

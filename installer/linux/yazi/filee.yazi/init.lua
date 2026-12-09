@@ -129,7 +129,7 @@ function M:entry()
 		-- Open in Filee GUI Donut
 		local home = os.getenv("HOME") or ""
 		local xdg_data = os.getenv("XDG_DATA_HOME")
-		local app_bin = (xdg_data and #xdg_data > 0 and xdg_data or (home .. "/.local/share")) .. "/filee/application/Filee"
+		local app_bin = (xdg_data and xdg_data:sub(1, 1) == "/" and xdg_data or (home .. "/.local/share")) .. "/filee/application/Filee"
 
 		local cmd = Command(app_bin)
 		cmd:arg("--convert")

@@ -14,6 +14,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using Filee.Engines.Hwp.Hwpx;
+using Filee.Engines.Infrastructure;
 using MimeKit;
 
 namespace Filee.Engines.Email;
@@ -153,7 +154,7 @@ internal static partial class MhtmlArchive
         {
             try
             {
-                return Encoding.GetEncoding(charset).GetString(bytes).TrimStart('\uFEFF');
+                return DeclaredEncoding.Get(charset).GetString(bytes).TrimStart('\uFEFF');
             }
             catch (ArgumentException)
             {
