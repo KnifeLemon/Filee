@@ -11,6 +11,7 @@
   <a href="https://filee.sh"><b>Web Sitesi</b></a> ·
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>İndir</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>LinkedIn</b></a> ·
+  <a href="https://www.instagram.com/filee.sh/"><b>Instagram</b></a> ·
   <a href="#kurulum">Kurulum</a> ·
   <a href="#komut-satırı">Komut satırı</a> ·
   <a href="#geliştirme">Geliştirme</a>

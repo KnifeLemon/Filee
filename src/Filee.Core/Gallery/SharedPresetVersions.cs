@@ -19,10 +19,10 @@ internal static class SharedPresetVersions
     public const string First = "2.5.0";
 
     /// <summary>The Filee being made now, the one a settings schema newer than every released one comes with.</summary>
-    public const string Next = "2.6.0";
+    public const string Next = "2.7.0";
 
     /// <summary>The newest settings schema each released Filee reads (settingsSchema's range there), oldest first.</summary>
-    public static readonly IReadOnlyList<(string Version, int Schema)> Schemas = [(First, 94)];
+    public static readonly IReadOnlyList<(string Version, int Schema)> Schemas = [(First, 94), ("2.6.0", 119)];
 
     /// <summary>
     /// Fields added to the allow-list after <see cref="First"/>, by their path in preset.json (as
@@ -82,6 +82,7 @@ internal static class SharedPresetVersions
         ["msi"] = "2.6.0",
         ["sup"] = "2.6.0",
         ["xlsb"] = "2.6.0",
+        ["pst"] = "2.7.0",
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>

@@ -147,6 +147,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                     occurrences!.Add((page, imported, transform));
             }
             structure.Carry(source, pages, ct, sourceBookmarks ? input.SourceName : null, firstPage, transforms);
+            structure.Attachments(source, ct);
             if (normalizer is not null)
             {
                 foreach (var (original, imported, transform) in occurrences!)

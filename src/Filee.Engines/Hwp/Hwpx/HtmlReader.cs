@@ -7,7 +7,8 @@
 // lists with their start numbers and marker types, tables with spans / header rows / borders, images (local files
 // and data: URIs; remote images are skipped), links and anchors, block quotes, pre, hr, figures and CSS page breaks.
 // Scripts, styles, forms, media and <nav> are skipped. The encoding comes from the BOM, the XML declaration or
-// <meta charset>, else UTF-8 when valid, else the system's ANSI code page (what browsers fall back to).
+// <meta charset>, else UTF-8 when valid, else CP949 when the bytes look Korean, else the system's ANSI code page
+// (what browsers fall back to).
 
 using System.Globalization;
 using System.Text;
@@ -157,9 +158,13 @@ internal sealed partial class HtmlReader
 
     /// <summary>
     /// Decodes an HTML file: BOM, then the XML declaration or &lt;meta charset&gt;, then UTF-8 when the bytes are
-    /// valid UTF-8, else the system's ANSI code page (CP949 on Korean Windows), like browsers do.
+    /// valid UTF-8, then CP949 when the bytes look like Korean text, else the system's ANSI code page, like browsers
+    /// do (they also detect an undeclared Korean page whatever the PC's code page).
     /// </summary>
-    internal static string Decode(byte[] bytes)
+    internal static string Decode(byte[] bytes) => Decode(bytes, CultureInfo.CurrentCulture.TextInfo.ANSICodePage);
+
+    /// <summary><see cref="Decode(byte[])"/> with the PC's ANSI code page given (for tests).</summary>
+    internal static string Decode(byte[] bytes, int ansiCodePage)
     {
         if (bytes is [0xEF, 0xBB, 0xBF, ..])
             return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
@@ -188,7 +193,11 @@ internal sealed partial class HtmlReader
         }
         catch (DecoderFallbackException)
         {
-            return Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.ANSICodePage).GetString(bytes);
+            // Korean pages without a charset are saved in CP949; read them as CP949 on any PC, not only on one whose
+            // code page is 949. LooksKorean rejects Western text, which still goes to the PC's code page.
+            if (Subtitles.SubtitleEncoding.LooksKorean(bytes))
+                return Encoding.GetEncoding(949).GetString(bytes);
+            return Encoding.GetEncoding(ansiCodePage).GetString(bytes);
         }
     }
 

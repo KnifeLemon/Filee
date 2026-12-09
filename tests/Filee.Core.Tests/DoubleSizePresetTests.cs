@@ -1,5 +1,5 @@
 // "Double size" (#2143): the mirror of "Half size", enlarging a picture to 200% in its own format, brought to
-// existing libraries by settings schema 120 on no donut.
+// existing libraries by settings schema 121 on no donut.
 
 using Filee.Core.Gallery;
 using Filee.Core.Presets;
@@ -36,20 +36,20 @@ public class DoubleSizePresetTests
     }
 
     [Fact]
-    public void Version_119_libraries_get_double_size_once_after_half_size_on_no_donut()
+    public void Version_120_libraries_get_double_size_once_after_half_size_on_no_donut()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         presets.RemoveAll(p => p.Id == "double-size");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
 
         Assert.Equal(presets.FindIndex(p => p.Id == "half-size") + 1, presets.FindIndex(p => p.Id == "double-size"));
         Assert.Single(presets, p => p.Id == "double-size");
         Assert.DoesNotContain(profiles, p => p.PresetIds.Contains("double-size") || p.BackPresetIds?.Contains("double-size") == true);
 
         // Already present: running the step again changes nothing and does not duplicate the preset.
-        Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
         Assert.Single(presets, p => p.Id == "double-size");
 
         // A library at the current version is left alone, so a preset the user deleted doesn't come back.
@@ -59,12 +59,12 @@ public class DoubleSizePresetTests
     }
 
     [Fact]
-    public void Saved_version_119_libraries_get_double_size_once_and_keep_deletions()
+    public void Saved_version_120_libraries_get_double_size_once_and_keep_deletions()
     {
         using var dir = new TempDir();
         var store = new UserDataStore(dir.Path);
         store.Load();
-        store.Settings.SchemaVersion = 119;
+        store.Settings.SchemaVersion = 120;
         store.Presets.RemoveAll(p => p.Id == "double-size");
         store.SaveLibrary();
         store.SaveSettings();

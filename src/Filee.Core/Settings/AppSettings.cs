@@ -214,7 +214,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 120;
+    public const int CurrentSchemaVersion = 121;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -417,6 +417,12 @@ public sealed class AppSettings
     public WindowBounds? MainWindow { get; set; }
 
     /// <summary>
+    /// Where the Metadata tool window was when it last closed, so the next time opens it there (#2139). Null until it
+    /// has closed once. A Filee from before it skips the property, so it needs no schema step.
+    /// </summary>
+    public WindowBounds? MetadataWindow { get; set; }
+
+    /// <summary>
     /// Where the Donut toolbar page's donut on screen was dragged to: its centre against the main window's top-left
     /// corner, in screen pixels (points on macOS) (<see cref="WindowBounds.X"/>, <see cref="WindowBounds.Y"/>), so it
     /// opens there beside the window again. Null until it has been dragged, and again once it is dropped onto the
@@ -481,8 +487,9 @@ internal sealed class IconPreferenceJsonConverter : JsonConverter<bool>
 }
 
 /// <summary>
-/// A window's place (<see cref="AppSettings.MainWindow"/>): its top-left corner in screen pixels and its size in
-/// device-independent pixels, as Avalonia gives them; a part not known is null. Maximized keeps the size it had before.
+/// A window's place (<see cref="AppSettings.MainWindow"/>, <see cref="AppSettings.MetadataWindow"/>): its top-left
+/// corner in screen pixels and its size in device-independent pixels, as Avalonia gives them; a part not known is null.
+/// Maximized keeps the size it had before.
 /// </summary>
 public sealed class WindowBounds
 {
