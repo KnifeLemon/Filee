@@ -18,6 +18,26 @@ public class PageRangeTests
     [InlineData("x, 2", 5, new[] { 1 })]
     public void Parses_ranges(string expression, int pages, int[] expected) =>
         Assert.Equal(expected, PageRange.Parse(expression, pages));
+
+    // What Parse has always returned, kept as it is now that one file per range (#1832) reads the same parts.
+    [Theory]
+    [InlineData("   ", 4, new[] { 0, 1, 2, 3 })]
+    [InlineData("5-", 7, new[] { 4, 5, 6 })]
+    [InlineData("-5", 7, new[] { 0, 1, 2, 3, 4 })]
+    [InlineData("0", 3, new[] { 0, 1, 2 })] // no page 0 → everything
+    [InlineData("3-1", 5, new[] { 0, 1, 2 })]
+    [InlineData("4-9", 5, new[] { 3, 4 })]
+    [InlineData("2, 6-9", 5, new[] { 1 })]
+    [InlineData("3, 1-4, 3, 2-3", 5, new[] { 0, 1, 2, 3 })]
+    [InlineData("abc, 2, 4-x, 1--3, 5", 5, new[] { 1, 4 })]
+    [InlineData("abc, x-y", 3, new[] { 0, 1, 2 })]
+    [InlineData("1-3", 0, new int[0])]
+    public void Parse_reads_as_it_always_has(string expression, int pages, int[] expected) =>
+        Assert.Equal(expected, PageRange.Parse(expression, pages));
+
+    [Fact]
+    public void Parse_costs_only_the_pages_chosen() =>
+        Assert.Equal([0], PageRange.Parse("1", int.MaxValue));
 }
 
 public class FormatRegistryTests

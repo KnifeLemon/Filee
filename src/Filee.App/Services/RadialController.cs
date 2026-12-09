@@ -695,7 +695,7 @@ public sealed class RadialController(
                 }
                 chosen.Add((pdfs[i], choice));
                 // The next PDF's window starts with this one's choice of one PDF or how it is split.
-                asked = AskedPages.Apply(preset, preset.Pdf.PageRange, choice.SplitPages, choice.SplitEvery, choice.SplitParts);
+                asked = AskedPages.Apply(preset, preset.Pdf.PageRange, choice.SplitPages, choice.SplitEvery, choice.SplitParts, choice.SplitRanges);
             }
             if (chosen.Count == 0)
                 return;
@@ -706,7 +706,8 @@ public sealed class RadialController(
             if (others.Count > 0)
                 runs.Add((others, preset));
             runs.AddRange(chosen.GroupBy(c => c.Choice).Select(group =>
-                ((IReadOnlyList<string>)[.. group.Select(c => c.File)], AskedPages.Apply(preset, group.Key.Range, group.Key.SplitPages, group.Key.SplitEvery, group.Key.SplitParts))));
+                ((IReadOnlyList<string>)[.. group.Select(c => c.File)], AskedPages.Apply(preset, group.Key.Range, group.Key.SplitPages, group.Key.SplitEvery, group.Key.SplitParts,
+                    group.Key.SplitRanges))));
             log.LogInformation("Converting {Count} PDF(s) with preset {Preset} on the pages chosen", pdfs.Count, preset.Id);
             foreach (var (runFiles, runPreset) in runs)
             {
@@ -784,7 +785,7 @@ public sealed class RadialController(
     }
 
     /// <summary>
-    /// "Choose pages": one PDF, one file per page or the pages per file or parts, as chosen last
+    /// "Choose pages": one PDF, one file per page or the pages per file, parts or ranges, as chosen last
     /// (<paramref name="chosen"/>), goes into the preset as saved, so the window starts with it next time (as "Merge
     /// images" keeps its layout). The range is not kept; with one PDF the numbers of the last split stay.
     /// </summary>
@@ -794,11 +795,12 @@ public sealed class RadialController(
             return;
         var pdf = saved.Pdf;
         if (pdf.SplitPages == chosen.SplitPages
-            && (!chosen.SplitPages || (pdf.SplitEvery, pdf.SplitParts) == (chosen.SplitEvery, chosen.SplitParts)))
+            && (!chosen.SplitPages
+                || (pdf.SplitEvery, pdf.SplitParts, pdf.SplitRanges) == (chosen.SplitEvery, chosen.SplitParts, chosen.SplitRanges)))
             return;
         pdf.SplitPages = chosen.SplitPages;
         if (chosen.SplitPages)
-            (pdf.SplitEvery, pdf.SplitParts) = (chosen.SplitEvery, chosen.SplitParts);
+            (pdf.SplitEvery, pdf.SplitParts, pdf.SplitRanges) = (chosen.SplitEvery, chosen.SplitParts, chosen.SplitRanges);
         try
         {
             store.SaveLibrary();

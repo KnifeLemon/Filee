@@ -84,8 +84,9 @@ internal static class GallerySummaries
                 yield return loc[$"presets.pdf_compression.{pdf.Compression}"];
             if (pdf.MakesSheets)
                 yield return $"{loc["presets.pages_per_sheet"]} {pdf.PagesPerSheet}";
+            // One file per range (#1832) says so; every other split reads as before.
             if (pdf.SplitPages)
-                yield return loc["presets.split"];
+                yield return pdf.SplitRanges ? $"{loc["pages.groups"]}: {loc["pages.per_range"]}" : loc["presets.split"];
             if (pdf.Ocr)
                 yield return loc["presets.ocr"];
             if (pdf.Watermark.Length > 0)

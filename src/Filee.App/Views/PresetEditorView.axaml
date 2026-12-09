@@ -670,12 +670,24 @@
             <ComboBox x:Name="PageOutput" ItemsSource="{Binding PageOutputChoices}" SelectedItem="{Binding PageOutput}" HorizontalAlignment="Stretch"
                       AutomationProperties.Name="{DynamicResource presets.page_output}" />
           </StackPanel>
+          <!-- A file per range (#1832) has no number: the kind then takes the whole row. -->
           <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowPageGroups}">
+            <Grid.Styles>
+              <Style Selector="ComboBox#GroupKind">
+                <Setter Property="Grid.Column" Value="2" />
+              </Style>
+              <Style Selector="ComboBox#GroupKind.wide">
+                <Setter Property="Grid.Column" Value="0" />
+                <Setter Property="Grid.ColumnSpan" Value="3" />
+              </Style>
+            </Grid.Styles>
             <NumericUpDown x:Name="GroupSize" Value="{Binding GroupSize}" Minimum="2" Maximum="9999" Increment="1" FormatString="0"
-                           AutomationProperties.Name="{DynamicResource pages.groups}" />
-            <ComboBox x:Name="GroupKind" Grid.Column="2" ItemsSource="{Binding GroupKinds}" SelectedItem="{Binding GroupKind}" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="{DynamicResource pages.groups}" />
+                           AutomationProperties.Name="{DynamicResource pages.groups}" IsVisible="{Binding ShowGroupSize}" />
+            <ComboBox x:Name="GroupKind" Classes.wide="{Binding ShowPerRangeHint}" ItemsSource="{Binding GroupKinds}" SelectedItem="{Binding GroupKind}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource pages.groups}" />
           </Grid>
+          <TextBlock x:Name="PerRangeHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource pages.per_range_hint}"
+                     IsVisible="{Binding ShowPerRangeHint}" />
         </StackPanel>
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_tables_note}" IsVisible="{Binding ShowPdfTablesNote}" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.document_tables_note}" IsVisible="{Binding ShowPdfTablesNote}" />
@@ -776,7 +788,7 @@
           </StackPanel>
           <StackPanel Grid.Column="2">
             <TextBlock Classes="label" Text="{DynamicResource presets.page_range}" />
-            <TextBox Text="{Binding PageRange}" PlaceholderText="{DynamicResource presets.page_range_hint}"
+            <TextBox Text="{Binding PageRange}" PlaceholderText="{Binding PageRangeHint}"
                      AutomationProperties.Name="{DynamicResource presets.page_range}" />
             <!-- #981: a small window asks for the pages of each PDF dropped on the donut. -->
             <CheckBox x:Name="AskPages" Margin="0,6,0,0" Content="{DynamicResource presets.ask_pages}" IsChecked="{Binding AskPageRange}"
