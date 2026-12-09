@@ -3,8 +3,10 @@
 // test's own stands in for Windows' or Tesseract, so the boxes are known.
 
 using System.IO;
+using Avalonia;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Filee.App.Controls;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.App.Views;
@@ -27,15 +29,26 @@ public class CleanWindowTests
         public string Id => "fake";
         public bool IsAvailable => true;
 
-        public Task<RecognizedPage> RecognizeAsync(string imagePath, CancellationToken ct)
+        /// <summary>Holds the read until it is completed (a slow recognizer).</summary>
+        public TaskCompletionSource? Gate;
+
+        /// <summary>Addresses read besides the two, in a grid (past the window's frame limit).</summary>
+        public int ExtraAddresses;
+
+        public async Task<RecognizedPage> RecognizeAsync(string imagePath, CancellationToken ct)
         {
             Reads++;
-            return Task.FromResult(new RecognizedPage(1600, 1000,
+            if (Gate is { } gate)
+                await gate.Task.WaitAsync(ct);
+            List<TextLine> lines =
             [
                 new TextLine([new TextWord("Mail", new TextBox(100, 100, 80, 30)), new TextWord("jane@corp.io", new TextBox(200, 100, 240, 30))]),
                 new TextLine([new TextWord("Server", new TextBox(100, 300, 120, 30)), new TextWord("10.20.30.40", new TextBox(240, 300, 220, 30))]),
                 new TextLine([new TextWord("Nothing", new TextBox(100, 500, 140, 30)), new TextWord("here", new TextBox(260, 500, 80, 30))]),
-            ]));
+            ];
+            for (var i = 0; i < ExtraAddresses; i++)
+                lines.Add(new TextLine([new TextWord($"u{i}@x.io", new TextBox(600 + i % 10 * 95, 560 + i / 10 * 30, 90, 20))]));
+            return new RecognizedPage(1600, 1000, lines);
         }
     }
 
@@ -48,15 +61,16 @@ public class CleanWindowTests
     }
 
     private static void WithWindow(string language, CleanMode mode, Action<HideWindow, HideWindowViewModel, FakeOcr, List<(string Path, Preset Conversion)>> act,
-        string targetSize = "")
+        string targetSize = "", Action<FakeOcr>? setUp = null)
     {
         TestServices.EnsureInitialized(language);
         var store = AppHost.Get<UserDataStore>();
         var tool = BuiltInData.CleanPresets().Single();
-        tool.Clean.Mode = mode;
-        tool.Clean.TargetSize = targetSize;
+        tool.Clean!.Mode = mode;
+        tool.Clean!.TargetSize = targetSize;
         var folder = Directory.CreateTempSubdirectory("filee-clean-").FullName;
         var ocr = new FakeOcr();
+        setUp?.Invoke(ocr);
         var exported = new List<(string, Preset)>();
         HideWindow? window = null;
         try
@@ -67,7 +81,7 @@ public class CleanWindowTests
                 _ => BuiltInData.SameAsSource, (path, conversion) => exported.Add((path, conversion)), clean: clean);
             window = new HideWindow { DataContext = vm, Width = 1040, Height = 720 };
             window.Show();
-            WaitFor(() => vm.PreviewImage is not null && !vm.IsBusy && !vm.IsFinding);
+            WaitFor(() => vm.PreviewImage is not null && !vm.IsBusy && (ocr.Gate is not null || !vm.IsFinding));
             act(window, vm, ocr, exported);
         }
         finally
@@ -129,6 +143,55 @@ public class CleanWindowTests
     }
 
     [AvaloniaFact]
+    public void Save_waits_until_the_picture_is_read()
+    {
+        var gate = new TaskCompletionSource();
+        WithWindow("en", CleanMode.Auto, (_, vm, _, exported) =>
+        {
+            WaitFor(() => vm.IsFinding);
+            Assert.False(vm.CanSave);
+            Assert.False(vm.SaveCommand.CanExecute(null));
+            vm.SaveCommand.Execute(null);
+            Pump();
+            Assert.Empty(exported);
+
+            gate.SetResult();
+            WaitFor(() => !vm.IsFinding);
+            Assert.True(vm.CanSave);
+            vm.SaveCommand.Execute(null);
+            WaitFor(() => exported.Count == 1);
+            Assert.Equal(2, exported[0].Conversion.Image.HiddenAreas!.Count);
+        }, setUp: ocr => ocr.Gate = gate);
+    }
+
+    [AvaloniaFact]
+    public void A_moved_frame_is_still_the_one_turned_off_and_on()
+    {
+        WithWindow("en", CleanMode.Auto, (_, vm, _, _) =>
+        {
+            var email = vm.Findings[0];
+            // The user nudges the address's frame a little, then unticks it: that frame goes, none other.
+            var index = Enumerable.Range(0, vm.Areas.Count).Single(i => vm.Areas.Areas[i] == email.Area);
+            vm.Areas.Set(index, email.Area.Translate(new Vector(0.004, 0.002)));
+            email.IsOn = false;
+            Assert.Equal(1, vm.Areas.Count);
+            email.IsOn = true;
+            Assert.Equal(2, vm.Areas.Count);
+        });
+    }
+
+    [AvaloniaFact]
+    public void Finds_past_the_frame_limit_are_counted_not_dropped_silently()
+    {
+        WithWindow("en", CleanMode.Auto, (_, vm, _, _) =>
+        {
+            Assert.Equal(HideAreaSet.MaxAreas, vm.Areas.Count);
+            var unboxed = 2 + 120 - HideAreaSet.MaxAreas;
+            Assert.Equal(AppHost.Get<ILocalizer>().Format("clean.found_unboxed", HideAreaSet.MaxAreas, unboxed), vm.FindStatus);
+        }, setUp: ocr => ocr.ExtraAddresses = 120);
+    }
+
+    [AvaloniaFact]
     public void Blur_shows_the_warning()
     {
         WithWindow("en", CleanMode.Manual, (_, vm, _, _) =>
@@ -153,11 +216,14 @@ public class CleanWindowTests
             Assert.Empty(exported);
             Assert.True(vm.HasStatusNotice);
 
-            vm.PickedSizePreset = SizePresets.BuiltIn.Single(p => p.Id == "govt-jpg-100kb");
-            Assert.Equal("100 KB", vm.TargetSize);
+            // Built-in presets show in the UI language.
+            var discord = vm.SizePresets.Single(p => p.Id == "discord");
+            Assert.Equal(AppHost.Get<ILocalizer>()["clean.size.discord"], discord.Name);
+            vm.PickedSizePreset = discord;
+            Assert.Equal("10 MB", vm.TargetSize);
             vm.SaveCommand.Execute(null);
             WaitFor(() => exported.Count == 1);
-            Assert.Equal(100_000, exported[0].Conversion.Image.TargetSizeBytes);
+            Assert.Equal(10_000_000, exported[0].Conversion.Image.TargetSizeBytes);
         }, targetSize: "200 KB");
     }
 

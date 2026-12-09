@@ -2162,10 +2162,12 @@
   "clean.kind.userpath": "Nazwa użytkownika w ścieżce",
   "clean.kind.secret": "Klucz lub token",
   "clean.kind.cardnumber": "Numer karty",
-  "notice.clean_scans_skipped": "Części zeskanowanych stron nie udało się odczytać, zostały bez zmian",
   "notice.shrink_missed": "Nie dało się osiągnąć rozmiaru bez zniszczenia pliku; zachowano najmniejszy wynik",
-  "error.redaction_leak": "Tekst do usunięcia nadal dało się odczytać, więc nie zapisano pliku",
   "triggers.opens_clean": "Otwieraj Wyczyść zamiast pączka",
   "triggers.opens_clean_note": "Zakrywa dane osobowe, usuwa metadane i zmniejsza. Z przełącznikiem schowka czyści skopiowany zrzut ekranu i odkłada go do schowka.",
-  "general.clean_menu_label": "Wyczyść w Filee"
+  "general.clean_menu_label": "Wyczyść w Filee",
+  "clean.found_unboxed": "Znaleziono: {0} – kolejnych {1} nie udało się obramować (za dużo ramek); narysuj je sam lub czyść częściami",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Załącznik Gmail (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

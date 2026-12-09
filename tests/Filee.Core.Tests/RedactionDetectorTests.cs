@@ -40,6 +40,14 @@ public class RedactionDetectorTests
     [InlineData("London +44 20 7946 0958", "+44 20 7946 0958")]
     [InlineData("+1 (415) 555-0132", "+1 (415) 555-0132")]
     [InlineData("+49 30 901820", "+49 30 901820")]
+    [InlineData("Korea 010-1234-5678", "010-1234-5678")]
+    [InlineData("Japan 090-1234-5678", "090-1234-5678")]
+    [InlineData("UK 020 7946 0958", "020 7946 0958")]
+    [InlineData("call 415 555 0132", "415 555 0132")]
+    [InlineData("4155550132", "4155550132")]
+    [InlineData("01012345678", "01012345678")]
+    [InlineData("France 06 12 34 56 78", "06 12 34 56 78")]
+    [InlineData("Sydney (02) 9374 4000", "(02) 9374 4000")]
     public void Phone_finds_numbers(string text, string expected) =>
         Assert.Equal([expected], Found(new PhoneDetector(), text));
 
@@ -52,6 +60,9 @@ public class RedactionDetectorTests
     [InlineData("4111111111111111")]     // a card number is not a phone number
     [InlineData("192.168.1.100")]
     [InlineData("98765432101234")]       // too long a run of digits
+    [InlineData("10.0.19041.1")]         // a version
+    [InlineData("3782 822463 10005")]    // an Amex number in its own groups
+    [InlineData("12:30:45")]
     public void Phone_ignores_dates_versions_and_ids(string text) => Assert.Empty(Found(new PhoneDetector(), text));
 
     // ───────────────────────── IP ─────────────────────────
@@ -159,6 +170,10 @@ public class RedactionDetectorTests
     [InlineData("5555-5555-5555-4444", "5555-5555-5555-4444")]
     [InlineData("378282246310005", "378282246310005")]   // Amex, 15 digits
     [InlineData("6011111111111117", "6011111111111117")] // Discover
+    [InlineData("4242 4242 4242 4242 12/26", "4242 4242 4242 4242")]  // with its expiry
+    [InlineData("4111 1111 1111 1111 123", "4111 1111 1111 1111")]   // with its security code
+    [InlineData("card 5555-5555-5555-4444 exp", "5555-5555-5555-4444")]
+    [InlineData("4111111111111111123", "4111111111111111")]           // unbroken, the code typed after it
     public void Card_finds_numbers_that_pass_luhn(string text, string expected) =>
         Assert.Equal([expected], Found(new CardNumberDetector(), text));
 

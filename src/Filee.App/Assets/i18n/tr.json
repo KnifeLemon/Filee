@@ -2140,10 +2140,12 @@
   "clean.kind.userpath": "Yoldaki kullanıcı adı",
   "clean.kind.secret": "Anahtar veya belirteç",
   "clean.kind.cardnumber": "Kart numarası",
-  "notice.clean_scans_skipped": "Taranmış bazı sayfalar okunamadı ve olduğu gibi bırakıldı",
   "notice.shrink_missed": "Dosyayı bozmadan bu boyuta inilemedi; en küçük sonuç tutuldu",
-  "error.redaction_leak": "Kaldırılması gereken metin hâlâ okunabiliyordu, bu yüzden dosya yazılmadı",
   "triggers.opens_clean": "Halka yerine Temizle'yi aç",
   "triggers.opens_clean_note": "Kişisel bilgileri kapatır, meta verileri kaldırır ve küçültür. Pano anahtarıyla birlikte kopyalanan ekran görüntüsünü temizleyip panoya geri koyar.",
-  "general.clean_menu_label": "Filee ile temizle"
+  "general.clean_menu_label": "Filee ile temizle",
+  "clean.found_unboxed": "{0} bulundu – {1} tanesi kutulanamadı (çok fazla kutu); kendin çiz veya parça parça temizle",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Gmail eki (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

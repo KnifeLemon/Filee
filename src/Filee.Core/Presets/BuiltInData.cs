@@ -356,7 +356,7 @@ public static class BuiltInData
         new()
         {
             Id = CleanId, NameKey = "preset.clean", TargetFormat = SameAsSource,
-            Kind = PresetKind.Tool, Tool = Preset.CleanTool, Output = { FileNamePattern = CleanTool.FileNamePattern },
+            Kind = PresetKind.Tool, Tool = Preset.CleanTool, Output = { FileNamePattern = CleanTool.FileNamePattern }, Clean = new(),
         },
     ];
 

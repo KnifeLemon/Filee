@@ -2162,10 +2162,12 @@
   "clean.kind.userpath": "Tên người dùng trong đường dẫn",
   "clean.kind.secret": "Khóa hoặc mã thông báo",
   "clean.kind.cardnumber": "Số thẻ",
-  "notice.clean_scans_skipped": "Một số trang quét không đọc được nên được giữ nguyên",
   "notice.shrink_missed": "Không thể đạt kích thước mà không làm hỏng tệp; đã giữ kết quả nhỏ nhất",
-  "error.redaction_leak": "Vẫn đọc được chữ cần xóa nên không ghi tệp nào",
   "triggers.opens_clean": "Mở Làm sạch thay cho vòng tròn",
   "triggers.opens_clean_note": "Che thông tin cá nhân, xóa siêu dữ liệu và thu nhỏ. Kèm công tắc bộ nhớ tạm, sẽ làm sạch ảnh chụp màn hình đã sao chép và đặt lại vào bộ nhớ tạm.",
-  "general.clean_menu_label": "Làm sạch bằng Filee"
+  "general.clean_menu_label": "Làm sạch bằng Filee",
+  "clean.found_unboxed": "Tìm thấy {0} – còn {1} mục không thể đóng khung (quá nhiều khung); hãy tự vẽ hoặc làm sạch từng phần",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Tệp đính kèm Gmail (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

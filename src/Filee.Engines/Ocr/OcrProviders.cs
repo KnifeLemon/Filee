@@ -41,11 +41,57 @@ internal sealed class VisionOcrProvider : IOcrProvider
 
     public Task<RecognizedPage> RecognizeAsync(string imagePath, CancellationToken ct) => Task.Run(() =>
     {
-        var info = new MagickImageInfo(imagePath);
-        double width = info.Width, height = info.Height;
-        var lines = _vision.Recognize(imagePath, [], ct);
-        return OcrLineConversion.ToPage(lines, width, height);
+        using var upright = OrientedPicture.Of(imagePath);
+        var lines = _vision.Recognize(upright.Path, [], ct);
+        return OcrLineConversion.ToPage(lines, upright.Width, upright.Height);
     }, ct);
+}
+
+/// <summary>
+/// A picture as it is shown: turned by its EXIF orientation, as Pixelate / blur and the image engine (AutoOrient) see
+/// it, so the boxes the recognizer gives land where the frames are drawn. A turned picture is a temporary PNG copy in
+/// Filee's work folder, deleted with this; an upright one is the file itself.
+/// </summary>
+internal sealed class OrientedPicture : IDisposable
+{
+    private readonly string? _copy;
+
+    private OrientedPicture(string path, double width, double height, string? copy)
+    {
+        Path = path;
+        Width = width;
+        Height = height;
+        _copy = copy;
+    }
+
+    public string Path { get; }
+    public double Width { get; }
+    public double Height { get; }
+
+    public static OrientedPicture Of(string imagePath)
+    {
+        using var image = new MagickImage(imagePath);
+        if (image.Orientation is Orientation.Undefined or Orientation.TopLeft)
+            return new OrientedPicture(imagePath, image.Width, image.Height, null);
+        image.AutoOrient();
+        var folder = System.IO.Path.Combine(WorkFolders.Root, "clean-ocr");
+        Directory.CreateDirectory(folder);
+        var copy = System.IO.Path.Combine(folder, Guid.NewGuid().ToString("N")[..10] + ".png");
+        image.Write(copy, MagickFormat.Png);
+        return new OrientedPicture(copy, image.Width, image.Height, copy);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (_copy is not null)
+                File.Delete(_copy);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 }
 
 /// <summary>Turns the recognizers' own lines (parts of the picture from its bottom-left) into pixel boxes.</summary>
@@ -70,11 +116,22 @@ internal sealed class TesseractOcrProvider : IOcrProvider
         DataFile("eng") is not null ? "eng" : OcrLanguages.All.Select(l => l.Code).FirstOrDefault(c => DataFile(c) is not null);
 
     /// <summary>
-    /// A language's data file when it is on disk. Looked for directly, not through OcrLanguages.FileOf, whose check of
-    /// the download goes through the engine installer and its HTTP client: nothing on this path may touch one.
+    /// A language's data file when it is on disk: Filee's own download, else the tessdata folders of the Tesseract that
+    /// runs (Linux's /usr/share/tessdata, Homebrew's, TESSDATA_PREFIX; TesseractConverter.PdfFontFolders knows them).
+    /// Looked for directly, not through OcrLanguages.FileOf, whose check of the download goes through the engine
+    /// installer and its HTTP client: nothing on this path may touch one.
     /// </summary>
-    private static string? DataFile(string code) =>
-        Path.Combine(OcrLanguages.Root, code, code + ".traineddata") is var path && File.Exists(path) ? path : null;
+    private static string? DataFile(string code)
+    {
+        var own = Path.Combine(OcrLanguages.Root, code, code + ".traineddata");
+        if (File.Exists(own))
+            return own;
+        if (TesseractConverter.Locate() is not { } tesseract)
+            return null;
+        return TesseractConverter.PdfFontFolders(tesseract, Environment.GetEnvironmentVariable("TESSDATA_PREFIX"))
+            .Select(folder => Path.Combine(folder, code + ".traineddata"))
+            .FirstOrDefault(File.Exists);
+    }
 
     public async Task<RecognizedPage> RecognizeAsync(string imagePath, CancellationToken ct)
     {
@@ -86,16 +143,16 @@ internal sealed class TesseractOcrProvider : IOcrProvider
         try
         {
             File.Copy(DataFile(code)!, Path.Combine(tessdata, code + ".traineddata"));
-            var info = new MagickImageInfo(imagePath);
+            using var upright = OrientedPicture.Of(imagePath);
             // A plain name in the scratch folder: Tesseract on Windows may not open a path in the user's language.
-            var picture = "picture" + Path.GetExtension(imagePath).ToLowerInvariant();
-            File.Copy(imagePath, Path.Combine(scratch, picture));
+            var picture = "picture" + Path.GetExtension(upright.Path).ToLowerInvariant();
+            File.Copy(upright.Path, Path.Combine(scratch, picture));
             var result = await TesseractConverter.RunTesseractAsync(tesseract, scratch,
                 [picture, "page", "--tessdata-dir", "tessdata", "-l", code, "tsv"], ct);
             var tsv = Path.Combine(scratch, "page.tsv");
             if (result.ExitCode != 0 || !File.Exists(tsv))
                 throw new InvalidOperationException($"Tesseract failed (exit {result.ExitCode}). {result.StandardError.Trim()}");
-            return ParseTsv(await File.ReadAllTextAsync(tsv, ct), info.Width, info.Height);
+            return ParseTsv(await File.ReadAllTextAsync(tsv, ct), upright.Width, upright.Height);
         }
         finally
         {

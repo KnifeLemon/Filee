@@ -2142,10 +2142,12 @@
   "clean.kind.userpath": "पाथ में उपयोगकर्ता नाम",
   "clean.kind.secret": "की या टोकन",
   "clean.kind.cardnumber": "कार्ड नंबर",
-  "notice.clean_scans_skipped": "कुछ स्कैन किए गए पेज पढ़े नहीं जा सके, इसलिए जैसे थे वैसे छोड़ दिए गए",
   "notice.shrink_missed": "फ़ाइल बिगाड़े बिना वह आकार नहीं मिल सका; सबसे छोटा नतीजा रखा गया",
-  "error.redaction_leak": "जिस टेक्स्ट को हटाना था वह अभी भी पढ़ा जा सकता था, इसलिए कोई फ़ाइल नहीं लिखी गई",
   "triggers.opens_clean": "डोनट की जगह साफ़ करें खोलें",
   "triggers.opens_clean_note": "निजी जानकारी ढकता है, मेटाडेटा हटाता है और आकार घटाता है। क्लिपबोर्ड स्विच के साथ, कॉपी किया स्क्रीनशॉट साफ़ करके वापस क्लिपबोर्ड पर रखता है।",
-  "general.clean_menu_label": "Filee से साफ़ करें"
+  "general.clean_menu_label": "Filee से साफ़ करें",
+  "clean.found_unboxed": "{0} मिले – {1} और पर बॉक्स नहीं बन सका (बहुत सारे बॉक्स); खुद बनाएँ या हिस्सों में साफ़ करें",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Gmail अटैचमेंट (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

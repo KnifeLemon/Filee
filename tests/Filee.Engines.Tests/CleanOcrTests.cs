@@ -62,6 +62,36 @@ public class CleanOcrTests
     }
 
     [Fact]
+    public void A_turned_photo_is_read_upright_and_the_copy_goes_away()
+    {
+        // A phone photo stored 400 × 200 with EXIF orientation 6: shown (and covered by Pixelate / blur) 200 × 400.
+        var path = Path.Combine(NewFolder(), "phone.jpg");
+        using (var image = new MagickImage(MagickColors.White, 400, 200))
+        {
+            var exif = new ExifProfile();
+            exif.SetValue(ExifTag.Orientation, (ushort)6); // RightTop: turn a quarter clockwise to show
+            image.SetProfile(exif);
+            image.Orientation = Orientation.RightTop;
+            image.Write(path, MagickFormat.Jpeg);
+        }
+        string copy;
+        using (var upright = OrientedPicture.Of(path))
+        {
+            copy = upright.Path;
+            Assert.NotEqual(path, copy);
+            Assert.Equal(200, upright.Width);
+            Assert.Equal(400, upright.Height);
+            Assert.True(File.Exists(copy));
+        }
+        Assert.False(File.Exists(copy));
+
+        // An upright picture is read as it is.
+        var plain = MakeTextPicture(NewFolder(), ["x"]);
+        using var same = OrientedPicture.Of(plain);
+        Assert.Equal(plain, same.Path);
+    }
+
+    [Fact]
     public void Tesseract_tsv_becomes_lines_of_words()
     {
         const string tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n" +

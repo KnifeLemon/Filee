@@ -96,39 +96,11 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
 
     private static Task<IReadOnlyList<string>> Convert(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         step.From != "pdf" ? Task.Run(() => ImageToPdf(step, progress, cancellationToken), cancellationToken)
-        : step.Preset.Pdf.Redact is not null || step.Preset.Pdf.TargetSizeBytes > 0 ? Task.Run(() => CleanAsync(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf.MakesSheets ? Task.Run(() => Sheets(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf is { Compression: PdfCompression.None, RemoveMetadata: true, SplitPages: false, PageRange: "" }
             ? Task.Run(() => WithoutMetadata(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf.Compression == PdfCompression.None ? Task.Run(() => SplitOrExtract(step, progress, cancellationToken), cancellationToken)
         : Task.Run(() => CompressAsync(step, progress, cancellationToken), cancellationToken);
-
-    /// <summary>
-    /// "Clean": what the detectors find (and the parts drawn) taken out of the pages and the metadata dropped
-    /// (PdfRedactor), then, with a target size, the pictures saved at the resolution and quality that fit it.
-    /// </summary>
-    private static async Task<IReadOnlyList<string>> CleanAsync(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
-    {
-        var output = step.Output.Allocate("pdf");
-        if (output is null)
-            return [];
-        var pdf = step.Preset.Pdf;
-        var target = pdf.TargetSizeBytes;
-        var cleaned = target > 0 ? Path.Combine(step.WorkDirectory, "clean-" + Guid.NewGuid().ToString("N")[..8] + ".pdf") : output;
-        var redaction = pdf.Redact ?? new PdfRedaction { DisabledDetectors = [.. Core.Redaction.PiiDetectors.All.Select(d => d.Id)] };
-        var report = await PdfRedactor.RedactAsync(step.InputPath, cleaned, redaction, Ocr.OcrProviders.Best(), step.WorkDirectory,
-            target > 0 ? new Part(progress ?? new Progress<double>(), 0, 0.6) : progress, ct);
-        if (report.ScansSkipped > 0)
-            step.Notice?.Invoke("notice.clean_scans_skipped");
-        if (target > 0)
-        {
-            var fit = PdfRedactor.FitToSize(cleaned, output, target, ct);
-            if (!fit.Fits)
-                step.Notice?.Invoke("notice.shrink_missed");
-        }
-        progress?.Report(1);
-        return [output];
-    }
 
     /// <summary>Watermark, page numbers and password (PdfFinishing).</summary>
     public Task FinishAsync(string path, PdfOptions options, CancellationToken cancellationToken) =>
@@ -319,6 +291,8 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         if (output is null)
             return [];
         SaveDated(document, output);
+        // PDFsharp names itself as producer (and creator) on every save: the copy shouldn't say what made it either.
+        PdfScrub.BlankProducer(output);
         return [output];
     }
 

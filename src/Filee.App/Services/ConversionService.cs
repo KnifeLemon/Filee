@@ -285,6 +285,17 @@ public sealed class ConversionService
         return job;
     }
 
+    /// <summary>Completes when <paramref name="vm"/>'s job has ended, however it ended.</summary>
+    public async Task WhenFinished(JobViewModel vm)
+    {
+        var finished = _waiting.GetOrAdd(vm.Job.Id, _ => new TaskCompletionSource<ConversionJob>(TaskCreationOptions.RunContinuationsAsynchronously));
+        // The job may have finished before the wait was registered.
+        if (vm.Job.State is not (JobState.Queued or JobState.Running))
+            finished.TrySetResult(vm.Job);
+        await finished.Task;
+        _waiting.TryRemove(vm.Job.Id, out _);
+    }
+
     /// <summary>Moves a job into the toast window (no-op if it is already there or gone).</summary>
     public void ShowInToast(JobViewModel vm)
     {

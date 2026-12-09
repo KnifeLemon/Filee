@@ -67,8 +67,10 @@ public sealed class WindowsOcr : IOcrProvider
             Marshal.Release(engine);
             return true;
         }
-        catch (Exception ex) when (ex is COMException or DllNotFoundException or EntryPointNotFoundException or TypeLoadException)
+        catch (Exception ex) when (ex is COMException or DllNotFoundException or EntryPointNotFoundException or TypeLoadException
+            or InvalidCastException or InvalidOperationException)
         {
+            // E_NOINTERFACE comes as InvalidCastException, a factory Windows didn't give as InvalidOperationException.
             return false;
         }
     }
@@ -186,10 +188,18 @@ public sealed class WindowsOcr : IOcrProvider
     /// <summary>BitmapPixelFormat.Bgra8.</summary>
     private const int Bgra8 = 87;
 
+    /// <summary>This thread has called RoInitialize: once per thread, so no thread piles up initializations.</summary>
+    [ThreadStatic]
+    private static bool _initialized;
+
     private static void Initialize()
     {
-        // S_OK, S_FALSE (already) and RPC_E_CHANGED_MODE (an STA thread, where WinRT works too) are all fine.
+        if (_initialized)
+            return;
+        // S_OK, S_FALSE (already) and RPC_E_CHANGED_MODE (an STA thread, where WinRT works too) are all fine. Never
+        // paired with RoUninitialize: the thread-pool thread keeps its one initialization, as .NET's own COM does.
         _ = RoInitialize(1);
+        _initialized = true;
     }
 
     private static Com Factory(string className, Guid iid)

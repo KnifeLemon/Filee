@@ -14,6 +14,38 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+<!-- update
+level: optional
+en: Clean hides personal info on pictures before you share them (found by text recognition, every box reviewable), removes metadata and shrinks to a size
+ko: 개인정보 가리기: 공유하기 전에 이미지의 개인정보를 찾아 가리고(상자마다 확인 가능), 메타데이터를 지우고, 원하는 크기로 줄여요
+-->
+
+### New tools and features
+
+- **Clean** (hide personal info, remove metadata, shrink to a size). A new built-in **Clean** tool, in the library and
+  the palette (drag it onto a donut), cleans a picture before it is shared. **Auto** reads the picture's text (Windows'
+  own text recognition on Windows, Apple Vision on a Mac, Tesseract when it and a language are installed) and boxes
+  e-mail addresses, phone numbers (international numbers with +, Indian mobiles, North American numbers and the usual
+  domestic shapes such as 010-1234-5678 or 020 7946 0958), IPv4 and IPv6 addresses, the user name in `C:\Users\name`
+  and `/home/name` paths (only the name), API keys and tokens (AWS, GitHub, OpenAI, Anthropic, Slack, Google, JSON Web
+  Tokens and other random-looking strings) and card numbers that pass the Luhn check, also next to an expiry date or a
+  security code. Every box is listed with a switch, so a false find can stay visible; Save waits until the text has
+  been read. **Manual** opens with no boxes, with the search a click away. Boxes are solid black by default; blur and
+  pixelate stay, with a warning that they can sometimes be undone on small text. Metadata (EXIF, GPS, camera, XMP,
+  IPTC, the embedded thumbnail) always goes. **Shrink to** takes a size as typed ("200 KB", "1.5 MB", "1,000 KB") or a
+  preset (Discord 10 MB, Gmail 25 MB, WhatsApp 16 MB; add your own, an upload form's 100 KB say, in `size-presets.json`
+  in Filee's data folder) and fits the picture as a size limit does (quality, then pixels, never under 640 px),
+  aiming for 90–100 % of it; a size that can't be reached keeps the smallest result and says so. Copies are named
+  `name.clean.ext`; the original is never touched. A PDF only has its metadata removed (and PDFsharp's own name as
+  producer): no redaction and no shrink, which are #2091's. **Clean with Filee** joins **Convert with Filee** in the
+  Explorer context menu for pictures and PDFs (under Show more options on Windows 11), and a keyboard shortcut can
+  open Clean instead of the donut (Settings → Shortcuts); with the clipboard switch it cleans the copied screenshot and
+  puts the cleaned copy back on the clipboard, and the uncleaned screenshot is deleted once the window is closed and
+  its conversions have ended. No network is used. Not yet: a brush, a before/after size preview, and Office documents,
+  videos and text files.
+
 ## 2.6.0
 
 <!-- update
@@ -57,27 +89,6 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 -->
 
 ### New tools and features
-
-- **Clean** (redact, remove metadata, shrink to a size). A new built-in **Clean** tool, in the library and the palette
-  (drag it onto a donut), cleans a picture or a PDF before it is shared. **Auto** reads the text of a picture (Windows'
-  own text recognition on Windows, Apple Vision on a Mac, Tesseract when installed) and boxes e-mail addresses, phone
-  numbers (Indian +91 and 10-digit numbers, international and North American), IPv4 and IPv6 addresses, the user name
-  in `C:\Users\name` and `/home/name` paths (only the name), API keys and tokens (AWS, GitHub, OpenAI, Anthropic, Slack,
-  Google, JSON Web Tokens and other random-looking strings) and card numbers that pass the Luhn check; every box can be
-  turned off before saving. **Manual** opens with no boxes, with the search a click away. Boxes are solid black by
-  default; blur and pixelate stay, with a warning that they can sometimes be undone on small text. Metadata (EXIF,
-  GPS, camera, XMP, the embedded thumbnail; a PDF's author, creator, producer, title, XMP and outline) always goes.
-  **Shrink to** takes a size as typed ("200 KB", "1.5 MB") or a preset (Discord 10 MB, Gmail 25 MB, WhatsApp 16 MB, a
-  government portal's 100 KB JPG or 200 KB PDF; add your own in `size-presets.json` in Filee's data folder) and lands
-  at 90–100 % of it, lowering quality first and then the picture's size; a size that can't be reached keeps the
-  smallest result and says so. In a PDF, found text is taken out, not drawn over: each page with something on it is
-  redrawn as a picture with the places covered and an invisible text layer of the words that stay, pages with nothing
-  on them keep their text, scans are read with text recognition, and the file is refused if covered text can still be
-  extracted. Copies are named `name.clean.ext`; the original is never touched. **Clean with Filee** joins **Convert
-  with Filee** in the Explorer context menu (under Show more options on Windows 11), and a keyboard shortcut can open
-  Clean instead of the donut (Settings → Shortcuts), with the clipboard switch on the copied screenshot, whose cleaned
-  copy goes back on the clipboard. Nothing in Clean reaches the network. PDFs are cleaned without a review window,
-  the brush and a before/after size preview are not there yet, and Office documents, videos and text files come later.
 
 - **Clean scan** (by @cre8ive-marketing, #1512). A new built-in **Clean scan** preset, in the library and the palette
   (on no donut), turns phone photos of paper pages into a PDF that looks scanned: each page is straightened, a dark

@@ -2162,10 +2162,12 @@
   "clean.kind.userpath": "Nom d'utilisateur dans un chemin",
   "clean.kind.secret": "Clé ou jeton",
   "clean.kind.cardnumber": "Numéro de carte",
-  "notice.clean_scans_skipped": "Certaines pages numérisées n'ont pas pu être lues et sont restées telles quelles",
   "notice.shrink_missed": "La taille n'a pas pu être atteinte sans abîmer le fichier ; le plus petit résultat a été gardé",
-  "error.redaction_leak": "Du texte à supprimer restait lisible, aucun fichier n'a donc été écrit",
   "triggers.opens_clean": "Ouvrir Nettoyer au lieu du donut",
   "triggers.opens_clean_note": "Masque les infos personnelles, supprime les métadonnées et réduit. Avec l'option presse-papiers, nettoie la capture copiée et la remet dans le presse-papiers.",
-  "general.clean_menu_label": "Nettoyer avec Filee"
+  "general.clean_menu_label": "Nettoyer avec Filee",
+  "clean.found_unboxed": "{0} trouvé(s) – {1} autre(s) n'ont pas pu être encadré(s) (trop de cadres) ; dessinez-les ou nettoyez en plusieurs fois",
+  "clean.size.discord": "Discord (10 Mo)",
+  "clean.size.gmail": "Pièce jointe Gmail (25 Mo)",
+  "clean.size.whatsapp": "WhatsApp (16 Mo)"
 }

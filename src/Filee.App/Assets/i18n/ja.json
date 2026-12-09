@@ -2142,10 +2142,12 @@
   "clean.kind.userpath": "パス内のユーザー名",
   "clean.kind.secret": "キーまたはトークン",
   "clean.kind.cardnumber": "カード番号",
-  "notice.clean_scans_skipped": "読み取れないスキャンページがあったため、そのままにしました",
   "notice.shrink_missed": "ファイルを損なわずにそのサイズにはできなかったため、最小の結果を残しました",
-  "error.redaction_leak": "削除すべきテキストがまだ読み取れたため、ファイルを書き出しませんでした",
   "triggers.opens_clean": "ドーナツの代わりにクリーンを開く",
   "triggers.opens_clean_note": "個人情報を隠し、メタデータを削除し、縮小します。クリップボードのスイッチと併用すると、コピーしたスクリーンショットを整えてクリップボードに戻します。",
-  "general.clean_menu_label": "Filee でクリーン"
+  "general.clean_menu_label": "Filee でクリーン",
+  "clean.found_unboxed": "{0} 件見つかりました – 枠が多すぎるため {1} 件は囲めませんでした。手で描くか、分けてクリーンしてください",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Gmail の添付ファイル (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

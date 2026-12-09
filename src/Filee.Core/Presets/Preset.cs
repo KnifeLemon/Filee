@@ -137,9 +137,11 @@ public sealed class Preset
 
     /// <summary>
     /// "Clean" (<see cref="CleanTool"/>): how the window opens (auto or manual), how hits are covered, the detectors
-    /// turned off and the size to shrink to. Kept in the tool, so the window opens with the last choice.
+    /// turned off and the size to shrink to. Kept in the tool, so the window opens with the last choice; null on every
+    /// other preset, so it is never written for them (a shared preset without it installs on a Filee from before Clean).
+    /// Read it through <see cref="CleanTool.OptionsOf"/>.
     /// </summary>
-    public CleanOptions Clean { get; set; } = new();
+    public CleanOptions? Clean { get; set; }
 
     /// <summary>
     /// "Metadata": the fields its window changes, on the conversion it starts (<see cref="MetadataTool"/>); null for
@@ -503,7 +505,7 @@ public sealed class Preset
         Gcode = Gcode.Clone(),
         Translate = Translate.Clone(),
         Upscale = Upscale.Clone(),
-        Clean = Clean.Clone(),
+        Clean = Clean?.Clone(),
         Metadata = Metadata?.Clone(),
         Output = Output.Clone(),
         Icon = Icon,
@@ -1202,11 +1204,12 @@ public sealed class ImageOptions
     public bool HidesAreas => HiddenAreas is { Count: > 0 };
 
     /// <summary>
-    /// "Clean" → shrink: the picture is saved as close under this many bytes as a search of its quality, then its size,
-    /// gets it (<see cref="Shrink.SizeSearch"/>); 0 = no target. Unlike <see cref="MaxSizeMb"/> it never refuses: when the
-    /// target can't be met without ruining the picture, the smallest result tried is kept and the job says so.
+    /// "Clean" → shrink: the picture is fitted under this many bytes as for <see cref="MaxSizeMb"/> (quality, then
+    /// pixels), aiming for 90–100 % of it; null = no target (and nothing written, so other presets don't carry it).
+    /// Unlike a size limit it never refuses: when the target can't be met, the smallest result is kept and the file gets
+    /// a notice. Set by the Clean window for one run, never shared.
     /// </summary>
-    public long TargetSizeBytes { get; set; }
+    public long? TargetSizeBytes { get; set; }
 
     /// <summary>The playback speeds the preset editor offers (<see cref="AnimationSpeed"/>).</summary>
     public static readonly double[] AnimationSpeeds = [0.25, 0.5, 0.75, 1, 1.5, 2, 4];
@@ -1580,24 +1583,7 @@ public sealed class PdfOptions
     /// </summary>
     public string OcrLanguage { get; set; } = "eng";
 
-    /// <summary>
-    /// "Clean": personal and secret information found on the pages taken out for good (<see cref="PdfRedaction"/>);
-    /// null for none.
-    /// </summary>
-    public PdfRedaction? Redact { get; set; }
-
-    /// <summary>
-    /// "Clean" → shrink: the PDF's pictures are saved at the resolution and quality that bring the file as close under
-    /// this many bytes as a search gets; 0 = no target.
-    /// </summary>
-    public long TargetSizeBytes { get; set; }
-
-    public PdfOptions Clone()
-    {
-        var copy = (PdfOptions)MemberwiseClone();
-        copy.Redact = Redact?.Clone();
-        return copy;
-    }
+    public PdfOptions Clone() => (PdfOptions)MemberwiseClone();
 }
 
 /// <summary>Options for office and HWP documents.</summary>

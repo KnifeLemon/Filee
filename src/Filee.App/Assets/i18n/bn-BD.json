@@ -2138,10 +2138,12 @@
   "clean.kind.userpath": "পাথে ব্যবহারকারীর নাম",
   "clean.kind.secret": "কী বা টোকেন",
   "clean.kind.cardnumber": "কার্ড নম্বর",
-  "notice.clean_scans_skipped": "কিছু স্ক্যান করা পৃষ্ঠা পড়া যায়নি, তাই যেমন ছিল তেমন রাখা হয়েছে",
   "notice.shrink_missed": "ফাইল নষ্ট না করে ওই আকারে আনা যায়নি; সবচেয়ে ছোট ফলাফল রাখা হয়েছে",
-  "error.redaction_leak": "যে লেখা মোছার কথা তা এখনও পড়া যাচ্ছিল, তাই কোনো ফাইল লেখা হয়নি",
   "triggers.opens_clean": "ডোনাটের বদলে পরিষ্কার খুলুন",
   "triggers.opens_clean_note": "ব্যক্তিগত তথ্য ঢাকে, মেটাডেটা মোছে ও আকার কমায়। ক্লিপবোর্ড সুইচের সাথে কপি করা স্ক্রিনশট পরিষ্কার করে আবার ক্লিপবোর্ডে রাখে।",
-  "general.clean_menu_label": "Filee দিয়ে পরিষ্কার করুন"
+  "general.clean_menu_label": "Filee দিয়ে পরিষ্কার করুন",
+  "clean.found_unboxed": "{0}টি পাওয়া গেছে – আরও {1}টিতে বাক্স দেওয়া যায়নি (অনেক বেশি বাক্স); নিজে আঁকুন বা ভাগে ভাগে পরিষ্কার করুন",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Gmail সংযুক্তি (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

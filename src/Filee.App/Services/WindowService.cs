@@ -662,8 +662,12 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// </summary>
     /// <param name="toClipboard">The cleaned copies go on the clipboard too (a Clean shortcut with the clipboard).</param>
     /// <param name="outputFolder">"Next to the source" means this folder (a screenshot from the clipboard).</param>
+    /// <param name="deleteWhenDone">
+    /// A folder of Filee's own holding the files (the clipboard's screenshot, uncleaned): deleted once the window is
+    /// closed and every conversion it started has ended, so the original isn't kept.
+    /// </param>
     public void ShowCleanWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null, bool toClipboard = false,
-        string? outputFolder = null)
+        string? outputFolder = null, string? deleteWhenDone = null)
     {
         if (outputFolder is not null)
         {
@@ -675,18 +679,20 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         var planner = services.GetRequiredService<ConverterCatalog>().CreatePlanner();
         var sizes = SizePresets.Load(store.Directory);
 
+        // A PDF only loses its metadata here (redacting PDFs is #2091's, with its own review); no size is applied to it.
         var pdfs = files.Where(f => FormatRegistry.Detect(f)?.Id == "pdf").ToList();
         if (pdfs.Count > 0)
-        {
-            var target = SizePresets.Resolve(preset.Clean.TargetSize, sizes) ?? 0;
-            conversions.Start(pdfs, CleanTool.ConversionOf(preset, "pdf", planner, null, target), toClipboard: toClipboard);
-        }
+            conversions.Start(pdfs, CleanTool.ConversionOf(preset, "pdf", planner, null), toClipboard: toClipboard);
 
         var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && HideService.CanOpen(format.Id)).ToList();
         if (pictures.Count == 0)
+        {
+            DeleteWorkFolder(deleteWhenDone);
             return;
+        }
         _hideWindow?.Close();
         var log = services.GetService<ILogger<HideWindowViewModel>>();
+        var started = new List<JobViewModel>();
         IOcrProvider? ocr = null;
         try
         {
@@ -700,7 +706,11 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             (path, areas, bytes) => CleanTool.ConversionOf(preset, FormatRegistry.Detect(path)?.Id ?? "", planner, areas, bytes));
         var vm = new HideWindowViewModel(pictures, preset, loc, store,
             path => HideTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),
-            (path, conversion) => conversions.Start([path], conversion, toClipboard: toClipboard), log, clean);
+            (path, conversion) =>
+            {
+                if (conversions.Start([path], conversion, toClipboard: toClipboard) is { } job)
+                    started.Add(job);
+            }, log, clean);
         var win = new HideWindow { DataContext = vm };
         PrepareWindow(win);
         win.PositionOnScreen(near);
@@ -709,10 +719,32 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             if (_hideWindow == win)
                 _hideWindow = null;
             trimmer.Request();
+            if (deleteWhenDone is not null)
+            {
+                var jobs = started.ToList();
+                _ = Task.Run(async () =>
+                {
+                    await Task.WhenAll(jobs.Select(conversions.WhenFinished));
+                    DeleteWorkFolder(deleteWhenDone);
+                });
+            }
         };
         _hideWindow = win;
         win.Show();
         win.Activate();
+    }
+
+    /// <summary>Deletes a work folder of Filee's own (the sweep after a crash takes one left behind).</summary>
+    private static void DeleteWorkFolder(string? folder)
+    {
+        try
+        {
+            if (folder is not null && Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>

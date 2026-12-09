@@ -2162,10 +2162,12 @@
   "clean.kind.userpath": "Nome de usuário em um caminho",
   "clean.kind.secret": "Chave ou token",
   "clean.kind.cardnumber": "Número do cartão",
-  "notice.clean_scans_skipped": "Algumas páginas digitalizadas não puderam ser lidas e ficaram como estavam",
   "notice.shrink_missed": "Não foi possível chegar ao tamanho sem estragar o arquivo; o menor resultado foi mantido",
-  "error.redaction_leak": "Um texto que deveria ser removido ainda podia ser lido, então nenhum arquivo foi gravado",
   "triggers.opens_clean": "Abrir Limpar em vez do donut",
   "triggers.opens_clean_note": "Cobre dados pessoais, remove metadados e reduz. Com a opção da área de transferência, limpa a captura copiada e a devolve.",
-  "general.clean_menu_label": "Limpar com o Filee"
+  "general.clean_menu_label": "Limpar com o Filee",
+  "clean.found_unboxed": "{0} encontrado(s) – outros {1} não puderam ser marcados (caixas demais); desenhe-os ou limpe em partes",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Anexo do Gmail (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

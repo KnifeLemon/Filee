@@ -2138,10 +2138,12 @@
   "clean.kind.userpath": "نام کاربری در مسیر",
   "clean.kind.secret": "کلید یا توکن",
   "clean.kind.cardnumber": "شمارهٔ کارت",
-  "notice.clean_scans_skipped": "برخی صفحه‌های اسکن‌شده خوانده نشدند و همان‌طور ماندند",
   "notice.shrink_missed": "رسیدن به آن اندازه بدون خراب کردن فایل ممکن نبود؛ کوچک‌ترین نتیجه نگه داشته شد",
-  "error.redaction_leak": "متنی که باید حذف می‌شد هنوز خوانا بود، پس فایلی نوشته نشد",
   "triggers.opens_clean": "باز کردن پاک‌سازی به‌جای دونات",
   "triggers.opens_clean_note": "اطلاعات شخصی را می‌پوشاند، فراداده را حذف و فایل را کوچک می‌کند. همراه کلید کلیپ‌بورد، اسکرین‌شات کپی‌شده را پاک‌سازی و به کلیپ‌بورد برمی‌گرداند.",
-  "general.clean_menu_label": "پاک‌سازی با Filee"
+  "general.clean_menu_label": "پاک‌سازی با Filee",
+  "clean.found_unboxed": "{0} مورد پیدا شد – {1} مورد دیگر کادر نگرفت (کادرها زیادند)؛ خودتان بکشید یا بخش‌به‌بخش پاک‌سازی کنید",
+  "clean.size.discord": "Discord (10 مگابایت)",
+  "clean.size.gmail": "پیوست Gmail (25 مگابایت)",
+  "clean.size.whatsapp": "WhatsApp (16 مگابایت)"
 }

@@ -293,8 +293,9 @@ public partial class App : Application
 
     /// <summary>
     /// A Clean shortcut with the clipboard: the files on it, else its picture (a screenshot), open in Clean; the cleaned
-    /// copies go back on the clipboard. A screenshot is kept in Filee's own work folder (only this user can open it)
-    /// while it is cleaned, and its cleaned copy is saved where pictures from a browser go.
+    /// copies go back on the clipboard. A screenshot is kept in a work folder of its own (only this user can open it,
+    /// named like a job's, so the sweep after a crash takes it) while it is cleaned and deleted once the window is closed
+    /// and its conversions have ended; its cleaned copy is saved where pictures from a browser go.
     /// </summary>
     private static void CleanClipboard(IPlatformServices platform, UserDataStore store, int x, int y, ILogger log)
     {
@@ -316,13 +317,13 @@ public partial class App : Application
         }
         if (content?.Picture is not { Length: > 0 } picture)
             return;
-        var folder = Path.Combine(Filee.Core.Platform.WorkFolders.Root, "clean-clipboard");
+        var folder = Path.Combine(JobQueue.DefaultWorkRoot, Guid.NewGuid().ToString("N")[..10]);
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, $"Screenshot {DateTime.Now:yyyy-MM-dd HH.mm.ss}.{content.PictureExtension ?? "png"}");
         File.WriteAllBytes(path, picture);
         log.LogInformation("The Clean shortcut opens a {Extension} picture of {Bytes} bytes from the clipboard", content.PictureExtension, picture.Length);
         windows.ShowCleanWindow([path], CleanToolOf(store), new PixelPoint(x, y), toClipboard: true,
-            outputFolder: AppHost.Get<ConversionService>().BrowserDropOptions().Folder);
+            outputFolder: AppHost.Get<ConversionService>().BrowserDropOptions().Folder, deleteWhenDone: folder);
     }
 
     /// <summary>

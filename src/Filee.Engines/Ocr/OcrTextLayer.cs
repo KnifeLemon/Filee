@@ -108,12 +108,6 @@ internal sealed class OcrPdfWriter : IDisposable
         page.Contents.AppendContent().CreateStream(Encoding.ASCII.GetBytes(text));
     }
 
-    /// <summary>Adds a page of a PDF opened for import, as it is ("Clean": the pages with nothing to take out).</summary>
-    public void AddImported(PdfPage page) => _document.AddPage(page);
-
-    /// <summary>The document being written (to drop its metadata before it is saved).</summary>
-    internal PdfDocument Document => _document;
-
     public void Save(string path) => PdfSharpConverter.SaveDated(_document, path);
 
     public void Dispose() => _document.Dispose();

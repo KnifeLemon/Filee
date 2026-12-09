@@ -2140,10 +2140,12 @@
   "clean.kind.userpath": "Benutzername in einem Pfad",
   "clean.kind.secret": "Schlüssel oder Token",
   "clean.kind.cardnumber": "Kartennummer",
-  "notice.clean_scans_skipped": "Einige gescannte Seiten konnten nicht gelesen werden und blieben unverändert",
   "notice.shrink_missed": "Die Größe war nicht erreichbar, ohne die Datei zu ruinieren; das kleinste Ergebnis wurde behalten",
-  "error.redaction_leak": "Zu entfernender Text war noch lesbar, daher wurde keine Datei geschrieben",
   "triggers.opens_clean": "Bereinigen statt Donut öffnen",
   "triggers.opens_clean_note": "Persönliches schwärzen, Metadaten entfernen und verkleinern. Mit dem Zwischenablage-Schalter wird der kopierte Screenshot bereinigt und zurückgelegt.",
-  "general.clean_menu_label": "Mit Filee bereinigen"
+  "general.clean_menu_label": "Mit Filee bereinigen",
+  "clean.found_unboxed": "{0} gefunden – {1} weitere konnten nicht eingerahmt werden (zu viele Kästen); zeichne sie selbst oder bereinige in Teilen",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Gmail-Anhang (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

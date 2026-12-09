@@ -2140,10 +2140,12 @@
   "clean.kind.userpath": "Nama pengguna di jalur",
   "clean.kind.secret": "Kunci atau token",
   "clean.kind.cardnumber": "Nomor kartu",
-  "notice.clean_scans_skipped": "Beberapa halaman pindaian tidak bisa dibaca, jadi dibiarkan apa adanya",
   "notice.shrink_missed": "Ukuran tidak tercapai tanpa merusak berkas; hasil terkecil disimpan",
-  "error.redaction_leak": "Teks yang seharusnya dihapus masih bisa dibaca, jadi tidak ada berkas yang ditulis",
   "triggers.opens_clean": "Buka Bersihkan alih-alih donat",
   "triggers.opens_clean_note": "Menutup info pribadi, menghapus metadata, dan memperkecil. Dengan sakelar papan klip, membersihkan tangkapan layar yang disalin dan mengembalikannya.",
-  "general.clean_menu_label": "Bersihkan dengan Filee"
+  "general.clean_menu_label": "Bersihkan dengan Filee",
+  "clean.found_unboxed": "Ditemukan {0} – {1} lagi tidak bisa diberi kotak (terlalu banyak kotak); gambar sendiri atau bersihkan bertahap",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Lampiran Gmail (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

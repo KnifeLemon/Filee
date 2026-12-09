@@ -126,9 +126,10 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Saving needs a part to hide: without one the copy would only be the picture again. Clean saves without one too
-    /// (the metadata goes, and the shrink).
+    /// (the metadata goes, and the shrink), but not while it is still reading the picture: the copy would lack the boxes
+    /// the window said it would find.
     /// </summary>
-    public bool CanSave => IsEditing && !IsBusy && (HasAreas || IsClean);
+    public bool CanSave => IsEditing && !IsBusy && (HasAreas || IsClean) && !IsFinding;
 
     /// <summary>"Drag over what you want to hide", on a picture without frames.</summary>
     public bool ShowEmptyHint => IsEditing && !IsBusy && !HasAreas && PreviewImage is not null;
@@ -185,9 +186,8 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
         _clean = clean;
         if (clean is not null)
         {
-            tool.Image.HideStyle = tool.Clean.Style;
-            _cleanMode = tool.Clean.Mode;
-            _targetSize = tool.Clean.TargetSize;
+            _cleanMode = CleanTool.OptionsOf(tool).Mode;
+            _targetSize = CleanTool.OptionsOf(tool).TargetSize;
         }
         _files = files;
         _tool = tool;
@@ -196,7 +196,8 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
         _targetFor = targetFor;
         _export = export;
         _log = log;
-        _style = tool.Image.HideStyle;
+        // Clean keeps its own style (a black box by default); the tool passed in is the library's, left as it is.
+        _style = clean is not null ? CleanTool.OptionsOf(tool).Style : tool.Image.HideStyle;
         Areas.DefaultStyle = _style;
         _strength = HideTool.ClampStrength(tool.Image.HideStrength);
         _hasMultipleFiles = files.Count > 1;

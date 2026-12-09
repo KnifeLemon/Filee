@@ -2138,10 +2138,12 @@
   "clean.kind.userpath": "Зам доторх хэрэглэгчийн нэр",
   "clean.kind.secret": "Түлхүүр эсвэл токен",
   "clean.kind.cardnumber": "Картын дугаар",
-  "notice.clean_scans_skipped": "Зарим сканнердсан хуудсыг уншиж чадаагүй тул хэвээр үлдээв",
   "notice.shrink_missed": "Файлыг эвдэлгүйгээр тэр хэмжээнд хүрч чадсангүй; хамгийн жижиг үр дүнг үлдээв",
-  "error.redaction_leak": "Устгах ёстой текст уншигдаж байсан тул файл бичсэнгүй",
   "triggers.opens_clean": "Пончикийн оронд Цэвэрлэхийг нээх",
   "triggers.opens_clean_note": "Хувийн мэдээллийг далдалж, мета өгөгдлийг устгаж, багасгана. Санах ойн сэлгүүртэй хамт хуулсан дэлгэцийн зургийг цэвэрлээд буцааж хийнэ.",
-  "general.clean_menu_label": "Filee-ээр цэвэрлэх"
+  "general.clean_menu_label": "Filee-ээр цэвэрлэх",
+  "clean.found_unboxed": "{0} олдлоо – өөр {1}-г хүрээлж чадсангүй (хүрээ хэт олон); өөрөө зурах эсвэл хэсэгчлэн цэвэрлэ",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Gmail хавсралт (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

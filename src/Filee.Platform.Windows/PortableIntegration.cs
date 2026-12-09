@@ -10,6 +10,12 @@ public static class PortableIntegration
 {
     internal const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     internal const string VerbKey = @"Software\Classes\*\shell\Filee";
+
+    /// <summary>"Clean with Filee", next to <see cref="VerbKey"/> (<see cref="WindowsPlatformServices.SetCleanContextMenu"/>).</summary>
+    internal const string CleanVerbKey = @"Software\Classes\*\shell\FileeClean";
+
+    /// <summary>The verbs a copy of Filee registers for every file.</summary>
+    private static readonly string[] VerbKeys = [VerbKey, CleanVerbKey];
     private static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "Filee.lnk");
 
     public static bool HasOwnedEntries(string executable) =>
@@ -34,19 +40,25 @@ public static class PortableIntegration
     internal static bool HasRegistryEntries(RegistryKey root, string executable)
     {
         using var run = root.OpenSubKey(RunKey);
-        using var command = root.OpenSubKey(VerbKey + @"\command");
-        return CommandTargets(run?.GetValue("Filee") as string, executable)
-            || CommandTargets(command?.GetValue(null) as string, executable);
+        return CommandTargets(run?.GetValue("Filee") as string, executable) || VerbKeys.Any(key => OwnsVerb(root, key, executable));
     }
 
     internal static void RemoveRegistryEntries(RegistryKey root, string executable)
     {
         using var run = root.OpenSubKey(RunKey, writable: true);
         if (CommandTargets(run?.GetValue("Filee") as string, executable)) run!.DeleteValue("Filee", false);
-        using var command = root.OpenSubKey(VerbKey + @"\command");
-        var ownsVerb = CommandTargets(command?.GetValue(null) as string, executable);
-        command?.Dispose();
-        if (ownsVerb) root.DeleteSubKeyTree(VerbKey, false);
+        foreach (var key in VerbKeys)
+        {
+            if (OwnsVerb(root, key, executable))
+                root.DeleteSubKeyTree(key, false);
+        }
+    }
+
+    /// <summary>Whether the verb at <paramref name="key"/> runs <paramref name="executable"/>.</summary>
+    private static bool OwnsVerb(RegistryKey root, string key, string executable)
+    {
+        using var command = root.OpenSubKey(key + @"\command");
+        return CommandTargets(command?.GetValue(null) as string, executable);
     }
 
     internal static bool CommandTargets(string? command, string executable)

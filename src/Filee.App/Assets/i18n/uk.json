@@ -2137,10 +2137,12 @@
   "clean.kind.userpath": "Ім'я користувача в шляху",
   "clean.kind.secret": "Ключ або токен",
   "clean.kind.cardnumber": "Номер картки",
-  "notice.clean_scans_skipped": "Деякі скановані сторінки не вдалося прочитати, їх залишено як є",
   "notice.shrink_missed": "Не вдалося досягти розміру, не зіпсувавши файл; залишено найменший результат",
-  "error.redaction_leak": "Текст, який треба було видалити, усе ще читався, тому файл не записано",
   "triggers.opens_clean": "Відкривати Очищення замість пончика",
   "triggers.opens_clean_note": "Приховує особисті дані, видаляє метадані та зменшує. Разом з перемикачем буфера обміну очищає скопійований знімок екрана й повертає його.",
-  "general.clean_menu_label": "Очистити з Filee"
+  "general.clean_menu_label": "Очистити з Filee",
+  "clean.found_unboxed": "Знайдено: {0} – ще {1} не вдалося обвести (забагато рамок); намалюйте їх самі або очищайте частинами",
+  "clean.size.discord": "Discord (10 МБ)",
+  "clean.size.gmail": "Вкладення Gmail (25 МБ)",
+  "clean.size.whatsapp": "WhatsApp (16 МБ)"
 }

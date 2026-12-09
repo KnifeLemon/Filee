@@ -1,6 +1,6 @@
-// "Shrink": the size a file has to fit, as people type it ("200 KB", "1.5 MB", "2mb", "500k") and as the presets
-// name it (Discord, Gmail, a government portal's 100 KB). Kilo- and megabytes are 1,000 and 1,000,000 bytes, as Filee
-// shows sizes elsewhere (SizeLimit): a file under 100,000 bytes is also under a portal that counts 102,400.
+// "Shrink": the size a picture has to fit, as people type it ("200 KB", "1.5 MB", "2mb", "500k", "1,000 KB") and as the
+// presets name it (Discord, Gmail, WhatsApp, and the user's own). Kilo- and megabytes are 1,000 and 1,000,000 bytes, as
+// Filee shows sizes elsewhere (SizeLimit): a file under 100,000 bytes is also under a site that counts 102,400.
 
 using System.Globalization;
 using System.Text.Json;
@@ -14,18 +14,21 @@ public static partial class SizeTarget
     /// <summary>The smallest target taken: below it no picture or PDF is worth having.</summary>
     public const long MinBytes = 1_000;
 
-    [GeneratedRegex(@"^\s*(?<n>\d+(?:[.,]\d+)?)\s*(?<u>b|bytes?|k|kb|kib|m|mb|mib|g|gb|gib)?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?<n>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(?<u>b|bytes?|k|kb|kib|m|mb|mib|g|gb|gib)?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex Pattern();
 
     /// <summary>
     /// The bytes <paramref name="text"/> stands for, or null when it isn't a size (or is under <see cref="MinBytes"/>).
-    /// A bare number is kilobytes, as the portals ask for them. KiB and MiB count 1,024s.
+    /// A bare number is kilobytes, as upload forms ask for them. KiB and MiB count 1,024s. A comma before exactly three
+    /// digits separates thousands ("1,000 KB" is a megabyte); before other digits it is a decimal comma ("1,5 MB").
     /// </summary>
     public static long? Parse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text) || Pattern().Match(text) is not { Success: true } m)
             return null;
-        if (!double.TryParse(m.Groups["n"].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var n))
+        var number = m.Groups["n"].Value;
+        number = ThousandsComma().IsMatch(number) ? number.Replace(",", "") : number.Replace(',', '.');
+        if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var n))
             return null;
         var factor = m.Groups["u"].Value.ToLowerInvariant() switch
         {
@@ -42,13 +45,16 @@ public static partial class SizeTarget
         return bytes is >= MinBytes and <= 1e12 ? (long)Math.Floor(bytes) : null;
     }
 
+    [GeneratedRegex(@"^\d{1,3}(?:,\d{3})+(?:\.\d+)?$")]
+    private static partial Regex ThousandsComma();
+
     /// <summary>"200 KB", "1.5 MB": <paramref name="bytes"/> as Filee writes sizes.</summary>
     public static string Format(long bytes) => bytes >= 1_000_000
         ? string.Create(CultureInfo.InvariantCulture, $"{bytes / 1e6:0.##} MB")
         : string.Create(CultureInfo.InvariantCulture, $"{bytes / 1e3:0.##} KB");
 }
 
-/// <summary>A size to shrink to, with a name (Discord, Gmail …) and, optionally, the kind of file it is for.</summary>
+/// <summary>A size to shrink to, with a name (Discord, Gmail …).</summary>
 public sealed class SizePreset
 {
     public string Id { get; set; } = "";
@@ -57,8 +63,9 @@ public sealed class SizePreset
     /// <summary>The size as typed ("10 MB"); see <see cref="SizeTarget.Parse"/>.</summary>
     public string Size { get; set; } = "";
 
-    /// <summary>A format the preset is meant for (<c>jpg</c>, <c>pdf</c>), or empty for any.</summary>
-    public string Format { get; set; } = "";
+    /// <summary>The localization key of a built-in preset's name (<c>clean.size.discord</c>); null for the user's own.</summary>
+    [JsonIgnore]
+    public string? NameKey { get; init; }
 
     [JsonIgnore]
     public long? Bytes => SizeTarget.Parse(Size);
@@ -74,17 +81,17 @@ public static class SizePresets
 
     public static IReadOnlyList<SizePreset> BuiltIn { get; } =
     [
-        new() { Id = "discord", Name = "Discord (10 MB)", Size = "10 MB" },
-        new() { Id = "gmail", Name = "Gmail attachment (25 MB)", Size = "25 MB" },
-        new() { Id = "whatsapp", Name = "WhatsApp (16 MB)", Size = "16 MB" },
-        new() { Id = "govt-jpg-100kb", Name = "Govt portal photo (100 KB JPG)", Size = "100 KB", Format = "jpg" },
-        new() { Id = "govt-pdf-200kb", Name = "Govt portal document (200 KB PDF)", Size = "200 KB", Format = "pdf" },
+        // Sites' own limits for a file: Discord's upload without Nitro, Gmail's attachments, WhatsApp's photos and videos.
+        // Upload forms with their own limits (a government portal's 100 KB photo) go in the user's own list.
+        new() { Id = "discord", Name = "Discord (10 MB)", Size = "10 MB", NameKey = "clean.size.discord" },
+        new() { Id = "gmail", Name = "Gmail attachment (25 MB)", Size = "25 MB", NameKey = "clean.size.gmail" },
+        new() { Id = "whatsapp", Name = "WhatsApp (16 MB)", Size = "16 MB", NameKey = "clean.size.whatsapp" },
     ];
 
     /// <summary>The built-in presets with the user's from <paramref name="dataFolder"/> merged in; a broken file is ignored.</summary>
     public static IReadOnlyList<SizePreset> Load(string? dataFolder)
     {
-        var list = BuiltIn.Select(p => new SizePreset { Id = p.Id, Name = p.Name, Size = p.Size, Format = p.Format }).ToList();
+        var list = BuiltIn.Select(p => new SizePreset { Id = p.Id, Name = p.Name, Size = p.Size, NameKey = p.NameKey }).ToList();
         if (string.IsNullOrEmpty(dataFolder))
             return list;
         var path = Path.Combine(dataFolder, FileName);
@@ -114,7 +121,7 @@ public static class SizePresets
     public static void SaveOwn(string dataFolder, IEnumerable<SizePreset> presets)
     {
         var own = presets.Where(p => BuiltIn.FirstOrDefault(b => b.Id == p.Id) is not { } b
-            || b.Name != p.Name || b.Size != p.Size || b.Format != p.Format).ToList();
+            || b.Name != p.Name || b.Size != p.Size).ToList();
         Directory.CreateDirectory(dataFolder);
         File.WriteAllText(Path.Combine(dataFolder, FileName), JsonSerializer.Serialize(own, SizePresetJsonContext.Default.ListSizePreset));
     }

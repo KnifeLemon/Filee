@@ -2162,10 +2162,12 @@
   "clean.kind.userpath": "User name in a path",
   "clean.kind.secret": "Key or token",
   "clean.kind.cardnumber": "Card number",
-  "notice.clean_scans_skipped": "Some scanned pages couldn't be read, so they were left as they are",
   "notice.shrink_missed": "The size couldn't be reached without ruining the file; the smallest result was kept",
-  "error.redaction_leak": "Text that should have been removed could still be read, so no file was written",
   "triggers.opens_clean": "Open Clean instead of the donut",
   "triggers.opens_clean_note": "Redact personal info, remove metadata and shrink. With the clipboard switch, cleans the copied screenshot and puts the result back.",
-  "general.clean_menu_label": "Clean with Filee"
+  "general.clean_menu_label": "Clean with Filee",
+  "clean.found_unboxed": "Found {0} – {1} more couldn't be boxed (too many frames); draw over them or clean in parts",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Gmail attachment (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

@@ -2141,10 +2141,12 @@
   "clean.kind.userpath": "اسم المستخدم في مسار",
   "clean.kind.secret": "مفتاح أو رمز مميز",
   "clean.kind.cardnumber": "رقم البطاقة",
-  "notice.clean_scans_skipped": "تعذّرت قراءة بعض الصفحات الممسوحة فتُركت كما هي",
   "notice.shrink_missed": "تعذّر الوصول إلى الحجم دون إفساد الملف؛ احتُفظ بأصغر نتيجة",
-  "error.redaction_leak": "كان نص يجب حذفه لا يزال مقروءًا، لذا لم يُكتب أي ملف",
   "triggers.opens_clean": "فتح التنظيف بدلًا من الدائرة",
   "triggers.opens_clean_note": "يُخفي المعلومات الشخصية ويحذف البيانات الوصفية ويصغّر الملف. مع مفتاح الحافظة، ينظّف لقطة الشاشة المنسوخة ويعيدها إلى الحافظة.",
-  "general.clean_menu_label": "التنظيف باستخدام Filee"
+  "general.clean_menu_label": "التنظيف باستخدام Filee",
+  "clean.found_unboxed": "تم العثور على {0} – تعذّر تأطير {1} أخرى (مربعات كثيرة)؛ ارسمها بنفسك أو نظّف على أجزاء",
+  "clean.size.discord": "Discord (10 ميغابايت)",
+  "clean.size.gmail": "مرفق Gmail (25 ميغابايت)",
+  "clean.size.whatsapp": "WhatsApp (16 ميغابايت)"
 }

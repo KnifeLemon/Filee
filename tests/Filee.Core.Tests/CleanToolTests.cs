@@ -34,8 +34,8 @@ public class CleanToolTests
         var tool = Tool();
         Assert.True(tool.IsCleanTool);
         Assert.Equal("{name}.clean", tool.Output.FileNamePattern);
-        Assert.Equal(CleanMode.Auto, tool.Clean.Mode);
-        Assert.Equal(HideStyle.Box, tool.Clean.Style);
+        Assert.Equal(CleanMode.Auto, tool.Clean!.Mode);
+        Assert.Equal(HideStyle.Box, tool.Clean!.Style);
         Assert.DoesNotContain(BuiltInData.CreateProfiles(), p => p.PresetIds.Contains(tool.Id) || p.BackPresetIds?.Contains(tool.Id) == true);
     }
 
@@ -65,31 +65,22 @@ public class CleanToolTests
         Assert.False(conversion.Output.OnlyIfSmaller);
         Assert.False(conversion.Output.ReplaceOriginal);
         Assert.Equal(200_000, conversion.Image.TargetSizeBytes);
-        Assert.Null(conversion.Pdf.Redact);
+        Assert.False(conversion.Pdf.RemoveMetadata);
         Assert.True(tool.IsCleanTool, "the tool itself is left as it is");
     }
 
     [Fact]
-    public void A_pdf_becomes_a_conversion_that_redacts_and_drops_metadata()
+    public void A_pdf_only_loses_its_metadata()
     {
+        // Redacting PDFs is #2091's, with its own review window; a size typed for a picture never reaches a PDF.
         var tool = Tool();
-        tool.Clean.DisabledDetectors = ["phone"];
-        tool.Clean.Style = HideStyle.Pixelate;
-        var drawn = new PdfPageArea { Page = 2, Area = new HiddenArea { X = 0.5, Y = 0.5, Width = 0.1, Height = 0.1 } };
-        var conversion = CleanTool.ConversionOf(tool, "pdf", Planner(), null, 0, [drawn]);
-
+        tool.Clean!.TargetSize = "100 KB";
+        var conversion = CleanTool.ConversionOf(tool, "pdf", Planner(), null, 100_000);
         Assert.Equal("pdf", conversion.TargetFormat);
         Assert.True(conversion.Pdf.RemoveMetadata);
-        var redact = Assert.IsType<PdfRedaction>(conversion.Pdf.Redact);
-        Assert.Equal(["phone"], redact.DisabledDetectors);
-        Assert.Equal(HideStyle.Pixelate, redact.Style);
-        Assert.Equal(2, Assert.Single(redact.Areas).Page);
-        Assert.DoesNotContain(CleanTool.Detectors(redact), d => d.Id == "phone");
-
-        // A copy of the conversion doesn't share its redaction.
-        var copy = conversion.Clone();
-        copy.Pdf.Redact!.DisabledDetectors.Add("email");
-        Assert.Equal(["phone"], conversion.Pdf.Redact.DisabledDetectors);
+        Assert.Equal(PdfCompression.None, conversion.Pdf.Compression);
+        Assert.Null(conversion.Image.TargetSizeBytes);
+        Assert.Equal("{name}.clean", conversion.Output.FileNamePattern);
     }
 
     [Fact]
@@ -97,20 +88,40 @@ public class CleanToolTests
     {
         var tool = Tool();
         CleanTool.Remember(tool, CleanMode.Manual, HideStyle.Blur, " 200 KB ");
-        tool.Clean.DisabledDetectors = ["high-entropy"];
+        tool.Clean!.DisabledDetectors = ["high-entropy"];
         var json = JsonSerializer.Serialize(tool, FileeJsonContext.Default.Preset);
         var read = JsonSerializer.Deserialize(json, FileeJsonContext.Default.Preset)!;
-        Assert.Equal(CleanMode.Manual, read.Clean.Mode);
-        Assert.Equal(HideStyle.Blur, read.Clean.Style);
-        Assert.Equal("200 KB", read.Clean.TargetSize);
-        Assert.Equal(["high-entropy"], read.Clean.DisabledDetectors);
+        Assert.Equal(CleanMode.Manual, read.Clean!.Mode);
+        Assert.Equal(HideStyle.Blur, read.Clean!.Style);
+        Assert.Equal("200 KB", read.Clean!.TargetSize);
+        Assert.Equal(["high-entropy"], read.Clean!.DisabledDetectors);
+    }
+
+    [Fact]
+    public void Only_the_clean_tool_writes_its_options()
+    {
+        // A shared preset writes every field: one "clean" on every preset would ask every installer for the release
+        // that brought Clean.
+        foreach (var preset in BuiltInData.CreatePresets().Where(p => p.Id != BuiltInData.CleanId))
+            Assert.DoesNotContain("\"clean\"", JsonSerializer.Serialize(preset, FileeJsonContext.Default.Preset));
+        Assert.Contains("\"clean\"", JsonSerializer.Serialize(Tool(), FileeJsonContext.Default.Preset));
+        Assert.Null(CleanTool.ConversionOf(Tool(), "png", Planner(), []).Clean);
+    }
+
+    [Fact]
+    public void A_tool_saved_without_options_gets_them()
+    {
+        var tool = Tool();
+        tool.Clean = null;
+        Assert.Equal(CleanMode.Auto, CleanTool.OptionsOf(tool).Mode);
+        Assert.NotNull(tool.Clean);
     }
 
     [Fact]
     public void A_mode_from_a_newer_filee_reads_as_auto()
     {
         var read = JsonSerializer.Deserialize("""{"id":"x","clean":{"mode":"Magic"}}""", FileeJsonContext.Default.Preset)!;
-        Assert.Equal(CleanMode.Auto, read.Clean.Mode);
+        Assert.Equal(CleanMode.Auto, read.Clean!.Mode);
     }
 
     [Fact]

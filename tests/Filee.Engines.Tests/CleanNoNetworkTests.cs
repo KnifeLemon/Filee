@@ -1,13 +1,13 @@
-// "Clean" and "Shrink" stay on this computer: no method of theirs (detectors, box mapping, size search, OCR providers,
-// PDF redaction, picture fitting), nor any Filee method they call, however deep, reaches an HTTP client, a socket, a
-// web request or a name lookup. Checked in the compiled IL, so a call added later fails here.
+// "Clean" and "Shrink" in Filee.Core and Filee.Engines stay on this computer: no method of theirs (detectors, box mapping,
+// size presets, OCR providers, the PDF scrub), nor any Filee.Core or Filee.Engines method they call (an interface or
+// virtual call followed to every implementation in those two), reaches an HTTP client, a socket, a web request or a name
+// lookup. Checked in the compiled IL, so a call added later fails here. What it doesn't see: the App side (the window,
+// the shortcut, the clipboard), calls through delegates, and anything outside Filee's own two libraries.
 
 using System.Reflection;
 using System.Reflection.Emit;
 using Filee.Core.Presets;
 using Filee.Core.Redaction;
-using Filee.Core.Shrink;
-using Filee.Engines.Magick;
 using Filee.Engines.Ocr;
 using Filee.Engines.Pdf;
 
@@ -29,8 +29,8 @@ public class CleanNoNetworkTests
             .Where(t => t.Namespace is "Filee.Core.Redaction" or "Filee.Core.Shrink");
         Type[] own =
         [
-            typeof(CleanTool), typeof(PdfRedactor), typeof(PdfScrub), typeof(OcrProviders), typeof(WindowsOcr),
-            typeof(TesseractOcrProvider), typeof(OcrLineConversion), typeof(SizeSearch), typeof(BoxMapper),
+            typeof(CleanTool), typeof(PdfScrub), typeof(OcrProviders), typeof(WindowsOcr),
+            typeof(TesseractOcrProvider), typeof(OcrLineConversion), typeof(BoxMapper),
         ];
         return core.Concat(own).Distinct();
     }
@@ -104,9 +104,10 @@ public class CleanNoNetworkTests
     [Fact]
     public void Nothing_clean_or_shrink_runs_touches_the_network()
     {
-        var filee = new[] { typeof(CleanTool).Assembly, typeof(PdfRedactor).Assembly };
+        var filee = new[] { typeof(CleanTool).Assembly, typeof(PdfScrub).Assembly };
         var seen = new HashSet<MethodBase>();
         var queue = new Queue<(MethodBase Method, string Path)>();
+        var implementations = filee.SelectMany(a => a.GetTypes()).Where(t => t is { IsClass: true, IsAbstract: false }).ToList();
         const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
         void Enqueue(Type type, string path)
@@ -131,9 +132,20 @@ public class CleanNoNetworkTests
                     problems.Add($"{path} uses {NameOf(member)}");
                     continue;
                 }
-                // Follow calls into Filee's own code (the rest is the runtime and the image and PDF libraries).
-                if (member is MethodBase callee && filee.Contains(callee.Module.Assembly) && seen.Add(callee) && path.Count(c => c == '→') < 12)
-                    queue.Enqueue((callee, $"{path} → {callee.DeclaringType?.Name}.{callee.Name}"));
+                // Follow calls into Filee's own code (the rest is the runtime and the image and PDF libraries); an
+                // interface or virtual call to every Filee implementation of it (IOcrProvider.RecognizeAsync …).
+                if (member is MethodBase callee && filee.Contains(callee.Module.Assembly) && path.Count(c => c == '→') < 12)
+                {
+                    if (seen.Add(callee))
+                        queue.Enqueue((callee, $"{path} → {callee.DeclaringType?.Name}.{callee.Name}"));
+                    if ((callee.IsVirtual || callee.IsAbstract) && callee.DeclaringType is { } declaring)
+                    {
+                        foreach (var type in implementations.Where(t => t != declaring && declaring.IsAssignableFrom(t)))
+                            foreach (var impl in type.GetMethods(all).Where(m => m.Name == callee.Name || m.Name.EndsWith("." + callee.Name, StringComparison.Ordinal)))
+                                if (seen.Add(impl))
+                                    queue.Enqueue((impl, $"{path} → {type.Name}.{impl.Name}"));
+                    }
+                }
                 if (member is MethodBase async && async.DeclaringType is { } owner && filee.Contains(owner.Assembly))
                     foreach (var nested in owner.GetNestedTypes(all).Where(n => n.Name.Contains(async.Name, StringComparison.Ordinal)))
                         Enqueue(nested, $"{path} → {owner.Name}.{async.Name}");

@@ -2139,10 +2139,12 @@
   "clean.kind.userpath": "Nome utente in un percorso",
   "clean.kind.secret": "Chiave o token",
   "clean.kind.cardnumber": "Numero di carta",
-  "notice.clean_scans_skipped": "Alcune pagine scansionate non sono state lette e sono rimaste com'erano",
   "notice.shrink_missed": "Non è stato possibile raggiungere la dimensione senza rovinare il file; è stato tenuto il risultato più piccolo",
-  "error.redaction_leak": "Il testo da rimuovere era ancora leggibile, quindi non è stato scritto alcun file",
   "triggers.opens_clean": "Apri Pulisci invece della ciambella",
   "triggers.opens_clean_note": "Copre i dati personali, rimuove i metadati e riduce. Con l'interruttore degli appunti pulisce lo screenshot copiato e lo rimette negli appunti.",
-  "general.clean_menu_label": "Pulisci con Filee"
+  "general.clean_menu_label": "Pulisci con Filee",
+  "clean.found_unboxed": "{0} trovati – altri {1} non sono stati riquadrati (troppi riquadri); disegnali tu o pulisci a parti",
+  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.gmail": "Allegato Gmail (25 MB)",
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

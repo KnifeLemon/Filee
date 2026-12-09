@@ -2162,10 +2162,12 @@
   "clean.kind.userpath": "路徑中的使用者名稱",
   "clean.kind.secret": "金鑰或權杖",
   "clean.kind.cardnumber": "卡號",
-  "notice.clean_scans_skipped": "部分掃描頁無法讀取，已保持原樣",
   "notice.shrink_missed": "無法在不損壞檔案的情況下達到該大小，已保留最小的結果",
-  "error.redaction_leak": "要移除的文字仍可讀取，因此未寫出檔案",
   "triggers.opens_clean": "開啟清理而非圓環",
   "triggers.opens_clean_note": "遮蓋個人資訊、移除中繼資料並壓縮。搭配剪貼簿開關時，會清理複製的截圖並放回剪貼簿。",
-  "general.clean_menu_label": "用 Filee 清理"
+  "general.clean_menu_label": "用 Filee 清理",
+  "clean.found_unboxed": "找到 {0} 項 – 另有 {1} 項因框太多無法框出，請手動畫框或分批清理",
+  "clean.size.discord": "Discord（10 MB）",
+  "clean.size.gmail": "Gmail 附件（25 MB）",
+  "clean.size.whatsapp": "WhatsApp（16 MB）"
 }

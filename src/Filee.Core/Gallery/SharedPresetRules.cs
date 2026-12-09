@@ -214,7 +214,7 @@ internal static class SharedPresetRules
                 ("height", new NumberRule(0, 1)),
                 ("style", Enum<HideStyle>() with { Nullable = true })), 500)
             { Nullable = true }),
-            ("targetSizeBytes", new NumberRule(0, 1e12)),
+            ("targetSizeBytes", new LeftOutRule("set by the Clean window for one run")),
             ("animationSpeed", new NumberRule(0.1, 10)))),
         ("pdf", Obj(
             ("mergeIntoSingle", Flag),
@@ -250,9 +250,7 @@ internal static class SharedPresetRules
             ("password", new LeftOutRule("a password is never shared")),
             ("passwordLeftOut", Flag),
             ("ocr", Flag),
-            ("ocrLanguage", new StringRule(64, SharedText.OcrLanguages)),
-            ("redact", new LeftOutRule("set by the Clean window for one run")),
-            ("targetSizeBytes", new NumberRule(0, 1e12)))),
+            ("ocrLanguage", new StringRule(64, SharedText.OcrLanguages)))),
         ("document", Obj(
             ("pdfA", Flag),
             ("leaveOutPictures", Flag),
@@ -350,7 +348,8 @@ internal static class SharedPresetRules
             ("mode", Enum<CleanMode>()),
             ("style", Enum<HideStyle>()),
             ("disabledDetectors", new ListRule(new StringRule(32), 32)),
-            ("targetSize", new StringRule(64)))),
+            ("targetSize", new StringRule(64))) with
+        { Nullable = true }),
         ("metadata", Obj(
             ("set", new MapRule(200, SharedText.MetadataField, MetadataValue)),
             ("remove", new ListRule(new StringRule(100, SharedText.MetadataField), 500)),

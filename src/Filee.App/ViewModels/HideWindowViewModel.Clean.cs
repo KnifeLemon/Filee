@@ -82,7 +82,8 @@ public sealed partial class HideWindowViewModel
     }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(FindCommand))]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    [NotifyCanExecuteChangedFor(nameof(FindCommand), nameof(SaveCommand))]
     private bool _isFinding;
 
     [ObservableProperty] private string _findStatus = "";
@@ -95,7 +96,12 @@ public sealed partial class HideWindowViewModel
     /// <summary>A preset picked from the list fills in <see cref="TargetSize"/>.</summary>
     [ObservableProperty] private SizePreset? _pickedSizePreset;
 
-    public IReadOnlyList<SizePreset> SizePresets => _clean?.SizePresets ?? [];
+    private IReadOnlyList<SizePreset>? _sizePresets;
+
+    /// <summary>The sizes offered, the built-in ones named in the UI language.</summary>
+    public IReadOnlyList<SizePreset> SizePresets => _sizePresets ??= [.. (_clean?.SizePresets ?? []).Select(p => p.NameKey is { } key
+        ? new SizePreset { Id = p.Id, Name = _loc[key], Size = p.Size, NameKey = key }
+        : p)];
 
     /// <summary>"= 200 KB" for what is typed, or why it isn't a size.</summary>
     public string SizeHint => string.IsNullOrWhiteSpace(TargetSize) ? _loc["clean.size_none"]
@@ -147,21 +153,25 @@ public sealed partial class HideWindowViewModel
             var page = await ocr.RecognizeAsync(path, cts.Token);
             if (_closed || cts.IsCancellationRequested || index != CurrentIndex)
                 return;
-            // What was found before stays found; only new places are added.
+            // A new search starts over: the frames of the last one go (frames the user drew stay), then the new finds.
             foreach (var old in Findings.ToList())
                 RemoveFrame(old.Area);
             Findings.Clear();
             var style = Areas.DefaultStyle;
-            foreach (var (hit, area) in CleanTool.Suggest(page, CleanTool.Detectors(_tool), style))
+            var suggestions = CleanTool.Suggest(page, CleanTool.Detectors(_tool), style);
+            foreach (var (hit, area) in suggestions)
             {
                 var rect = new Rect(area.X, area.Y, area.Width, area.Height);
                 if (!Areas.Add(rect, style))
-                    break; // the window's limit of frames
+                    break; // the window's limit of frames: said below
                 Findings.Add(new CleanFinding(_loc["clean.kind." + hit.Kind.ToString().ToLowerInvariant()], Mask(hit.Text), rect, style, OnFindingToggled));
             }
             Areas.Select(-1);
             OnPropertyChanged(nameof(HasFindings));
-            FindStatus = Findings.Count == 0 ? _loc["clean.found_none"] : _loc.Format("clean.found", Findings.Count);
+            var unboxed = suggestions.Count - Findings.Count;
+            FindStatus = suggestions.Count == 0 ? _loc["clean.found_none"]
+                : unboxed > 0 ? _loc.Format("clean.found_unboxed", Findings.Count, unboxed)
+                : _loc.Format("clean.found", Findings.Count);
         }
         catch (OperationCanceledException)
         {
@@ -196,25 +206,43 @@ public sealed partial class HideWindowViewModel
         }
     }
 
+    /// <summary>
+    /// A found item turned off takes its frame away, on again puts it back. The frame may have been moved or resized
+    /// since: it is the frame over most of the place found, and turning it on again adds none while one still covers it.
+    /// </summary>
     private void OnFindingToggled(CleanFinding finding)
     {
-        if (finding.IsOn)
-            Areas.Add(finding.Area, finding.Style);
-        else
+        if (!finding.IsOn)
             RemoveFrame(finding.Area);
+        else if (FrameOver(finding.Area) < 0)
+            Areas.Add(finding.Area, finding.Style);
     }
 
     private void RemoveFrame(Rect area)
     {
+        if (FrameOver(area) is var index and >= 0)
+        {
+            Areas.Select(index);
+            Areas.RemoveSelected();
+        }
+    }
+
+    /// <summary>The frame that covers most of <paramref name="area"/> (at least a part of it), or −1.</summary>
+    private int FrameOver(Rect area)
+    {
+        var best = -1;
+        var bestCover = 0.0;
         for (var i = 0; i < Areas.Areas.Count; i++)
         {
-            if (Areas.Areas[i] == area)
+            var cover = Areas.Areas[i].Intersect(area);
+            var size = cover.Width * cover.Height;
+            if (size > bestCover)
             {
-                Areas.Select(i);
-                Areas.RemoveSelected();
-                return;
+                best = i;
+                bestCover = size;
             }
         }
+        return bestCover >= area.Width * area.Height * 0.25 ? best : -1;
     }
 
     /// <summary>"ja••••••@ex••••••" style: the first two characters of each part, the rest dots.</summary>
