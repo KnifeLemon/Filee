@@ -146,6 +146,9 @@ public static class FormatRegistry
         // A signed envelope (CMS / PKCS #7, CAdES; #1010): Italian e-invoices (invoice.xml.p7m) and signed PDFs. It is
         // converted as the file inside it (IEnvelopeOpener), and named after it: invoice.pdf.p7m → invoice.pdf.
         new("p7m", "P7M", FormatCategory.Document, ["p7m"], Writable: false),
+        // Generic backup copy (#1085): converted as the format recognised from its first bytes (IEnvelopeOpener), and
+        // named after the file inside: report.pdf.bak → report.pdf, photo.bak → photo.png.
+        new("bak", "BAK", FormatCategory.Document, ["bak"], Writable: false),
 
         // Korean word processor (Hancom)
         new("hwpx", "HWPX", FormatCategory.Hwp, ["hwpx"]),
@@ -526,7 +529,8 @@ public static class FormatRegistry
 
     /// <summary>
     /// The file name without its (possibly two-part) extension: "backup.tar.gz" → "backup". An envelope's name loses
-    /// the extension of the file inside too, when it has one Filee knows: "invoice.pdf.p7m" → "invoice".
+    /// the extension of the file inside too, when it has one Filee knows: "invoice.pdf.p7m" → "invoice",
+    /// "report.pdf.bak" → "report".
     /// </summary>
     public static string NameWithoutExtension(string path)
     {
@@ -539,11 +543,10 @@ public static class FormatRegistry
     }
 
     /// <summary>
-    /// Whether a format is an envelope named after the file inside ("invoice.pdf.p7m"). Its opener declares an edge to
-    /// every format, so it needs no look at the formats it may hold.
+    /// Whether a format is an envelope named after the file inside ("invoice.pdf.p7m", "report.pdf.bak").
     /// </summary>
     public static bool IsNamedEnvelope(string formatId) => Envelopes.Contains(formatId);
 
     /// <summary>Extensions of envelopes, which are named after the file inside (<see cref="NameWithoutExtension"/>).</summary>
-    private static readonly HashSet<string> Envelopes = new(["p7m"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Envelopes = new(["p7m", "bak"], StringComparer.OrdinalIgnoreCase);
 }

@@ -7,6 +7,7 @@ using Filee.Engines.Data;
 using Filee.Engines.Ebooks;
 using Filee.Engines.Email;
 using Filee.Engines.Fonts;
+using Filee.Engines.Formats;
 using Filee.Engines.Geo;
 using Filee.Engines.Hwp;
 using Filee.Engines.Hwp.Hwpx;
@@ -67,6 +68,7 @@ public static class EngineRegistry
         new EmlConverter(),
         new P7mConverter(),
         new WordBackupConverter(),
+        new BackupConverter(),
         new DataConverter(),
         new SubtitleConverter(),
         new WicImageConverter(),
