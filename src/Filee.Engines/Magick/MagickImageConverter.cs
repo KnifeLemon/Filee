@@ -15,7 +15,7 @@ namespace Filee.Engines.Magick;
 /// Converts between PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, APNG, MNG, QOI,
 /// DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster and MIFF, reads and writes Paint.NET's PDN and GIMP's XCF
 /// (Filee's own readers and writers, keeping layers between PDN, XCF and PSD), and reads HEIC, camera RAW, DICOM,
-/// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), animated cursors (ANI) and (on Windows) EMF/WMF.
+/// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), CALS raster drawings (CAL), animated cursors (ANI) and (on Windows) EMF/WMF.
 /// </summary>
 public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner, IRasterBandStacker
 {
@@ -118,6 +118,10 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
             // SRTM .hgt → TIFF keeps signed 16-bit elevations, voids and GeoTIFF placement, which the Q8 build can't.
             if (step.From == "hgt" && step.To == "tiff")
                 return Hgt.WriteTiff(step, progress, cancellationToken);
+            // CALS raster → TIFF wraps the raw CCITT Group 4 bytes directly into a one-strip Group 4 TIFF unless the
+            // preset edits the picture.
+            if (step.From == "cal" && step.To == "tiff" && Cals.KeptAsItIs(step.Preset.Image))
+                return Cals.WriteTiff(step, progress, cancellationToken);
             // Split a multi-band GeoTIFF into one single-band GeoTIFF per band (#155).
             if (step.Preset.Image.RasterBands == Filee.Core.Presets.RasterBands.Split && step.To == "tiff")
                 return GeoTiffBands.Split(step, progress, cancellationToken);
