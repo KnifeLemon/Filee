@@ -167,7 +167,10 @@ if ($Runtime.StartsWith('osx-')) {
     }
     $entitlements = Join-Path $root 'installer/macos/entitlements.plist'
     $signOptions = @('--force', '--sign', $SigningIdentity)
+    # Ad-hoc: no secure timestamp, said outright. Left to codesign, replacing the signature of a .NET dylib (signed by
+    # Microsoft with a timestamp) failed builds with "timestamps differ by 182 seconds - check your system clock".
     if ($SigningIdentity -ne '-') { $signOptions += @('--timestamp', '--options', 'runtime') }
+    else { $signOptions += '--timestamp=none' }
     # Every file in Contents/MacOS is code to codesign, the .NET assemblies too (their signature goes into extended
     # attributes): signing the main executable checks all of them. Deepest paths first, the main executable last.
     $mainExecutable = Join-Path $publish 'Filee'
