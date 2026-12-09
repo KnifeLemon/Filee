@@ -167,6 +167,9 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     private static IReadOnlyList<string> ImageToPdf(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
         var options = step.Preset.Image;
+        // CALS raster → PDF embeds the raw CCITT Group 4 stream directly unless the preset edits the picture.
+        if (step.From == "cal" && Cals.KeptAsItIs(options))
+            return CalsPictures.WritePdf(step, progress, ct);
         var pdfOptions = step.Preset.Pdf;
         using var images = ImageReader.Read(step.InputPath, step.From, step.Preset, ct);
         var frames = ImageEncoder.SelectFrames(images, AvifSequence.SourceFormat(step.From, step.InputPath), "pdf");

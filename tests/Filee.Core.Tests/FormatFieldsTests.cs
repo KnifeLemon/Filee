@@ -26,7 +26,7 @@ public class FormatFieldsTests
     private static readonly string[] HiddenWithEverythingOff =
     [
         "3ds", "3g2", "3gp", "3mf", "602", "aab", "ac3", "act", "adoc", "ai", "amr", "ani", "ape", "apks", "arj", "ass", "au", "azw",
-        "azw4", "bik", "blp", "bsp", "bz2", "cab", "caf", "cavs", "cdr", "cgm", "chm", "cpio", "cue", "cur", "cwk", "dav", "dbk", "dcm", "dds", "deb",
+        "azw4", "bik", "blp", "bsp", "bz2", "cab", "caf", "cal", "cavs", "cdr", "cgm", "chm", "cpio", "cue", "cur", "cwk", "dav", "dbk", "dcm", "dds", "deb",
         "dff", "dot", "dsf", "dss", "dst", "dts", "dv", "dwg", "eac3", "eot", "eps", "exr", "fasta", "fbx", "fit", "fits",
         "flc", "flv", "fodg", "fodp", "fods", "fodt", "fon", "gcode", "geojson", "gerber", "glb", "gltf", "gma", "gpl", "gpx", "gz", "h264", "h265", "har",
         "hdr", "hgt", "htmlz", "icns", "ipynb", "it", "jar", "jef", "jp2", "jsonl", "kml", "kmz", "kra", "lha", "lit", "lrf", "lwp", "lz",
@@ -68,7 +68,7 @@ public class FormatFieldsTests
 
     public static TheoryData<string, string[]> FieldMembers => new()
     {
-        { "cad", ["3mf", "dwg", "dxf", "gcode", "gerber", "obj", "stl"] },
+        { "cad", ["3mf", "cal", "dwg", "dxf", "gcode", "gerber", "obj", "stl"] },
         { "model3d", ["3ds", "3mf", "fbx", "gcode", "glb", "gltf", "obj", "ply", "stl"] },
         { "geo", ["fit", "geojson", "gpx", "hgt", "kml", "kmz", "osm", "shp"] },
         { "font", ["eot", "fon", "otf", "ttf", "woff", "woff2"] },
@@ -86,7 +86,7 @@ public class FormatFieldsTests
             ] },
         { "audio-pro", ["ape", "caf", "dff", "dsf", "dss", "it", "mpc", "s3m", "tak", "tta", "w64", "wv", "xm"] },
         { "legacy", [
-                "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cwk", "dot", "eot", "flc", "flv", "fon", "lha",
+                "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cal", "cwk", "dot", "eot", "flc", "flv", "fon", "lha",
                 "lit", "lrf", "lwp", "mcw", "mng", "mobi", "mod", "mpc", "oeb", "pcd", "pcx", "pdb", "pml", "prc",
                 "psw", "ras", "rb", "rm", "s3m", "sda", "sdc", "sdw", "sgi", "snb", "spx", "sub", "swf", "tcr", "tz",
                 "vob", "voc", "wbmp", "wmf", "wpd", "wtv", "xlt", "z"
@@ -146,7 +146,7 @@ public class FormatFieldsTests
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 103,
                 [FormatGrade.Specialist] = 150,
-                [FormatGrade.Legacy] = 52,
+                [FormatGrade.Legacy] = 53,
             },
             counts);
     }

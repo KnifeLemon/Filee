@@ -304,6 +304,7 @@ public class ConversionBudgetTests(EngineFixture fx) : IClassFixture<EngineFixtu
                 "xcf" => MagickFormat.Xcf,
                 "emf" => MagickFormat.Emf,
                 "wmf" => MagickFormat.Wmf,
+                "cal" => MagickFormat.Tiff, // Filee reads the header and hands ImageMagick a TIFF
                 _ => ImageEncoder.ToMagickFormat(format),
             };
             var module = MagickFormatInfo.Create(magick)!.ModuleFormat.ToString().ToUpperInvariant();
