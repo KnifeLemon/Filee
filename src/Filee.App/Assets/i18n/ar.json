@@ -1970,6 +1970,8 @@
   "error.grayscale_needs_ghostscript": "ثبّت Ghostscript من الإعدادات ← المحركات لتحويل ملفات PDF إلى تدرّج الرمادي.",
   "error.upscale_needs_vulkan": "يتطلب رفع دقة الصور بطاقة رسومات (GPU) متوافقة مع Vulkan.",
   "error.upscale_too_many_frames": "عدد الإطارات كبير جدًا لتكبير الدقة",
+  "error.upscale_out_of_gpu_memory": "نفدت ذاكرة بطاقة الرسومات لهذا النموذج. اضبط حجم المربع على 256 أو 128 في إعدادات الترقية، أو اختر نموذجًا أخف.",
+  "error.upscale_out_of_gpu_memory_tile": "نفدت ذاكرة بطاقة الرسومات مع مربعات بحجم {0}. اختر حجم المربع أصغر في إعدادات الترقية، أو نموذجًا أخف.",
   "upscale.model_ready": "جاهز",
   "upscale.model_download_size": "تنزيل {0} م.ب",
   "upscale.downloading_model": "جارٍ تنزيل النموذج...",

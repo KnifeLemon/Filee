@@ -1969,6 +1969,8 @@
   "error.grayscale_needs_ghostscript": "PDF'leri gri tonlamaya çevirmek için Ayarlar → Dönüştürme motorları bölümünden Ghostscript'i kurun.",
   "error.upscale_needs_vulkan": "Yükseltme için Vulkan uyumlu bir grafik kartı (GPU) gerekir.",
   "error.upscale_too_many_frames": "Kaliteyi yükseltmek için çok fazla kare var",
+  "error.upscale_out_of_gpu_memory": "Grafik kartının belleği bu model için yetersiz kaldı. Yükseltme ayarlarında Karo boyutu değerini 256 veya 128 yapın ya da daha hafif bir model seçin.",
+  "error.upscale_out_of_gpu_memory_tile": "{0} boyutundaki karolarla grafik kartının belleği yetersiz kaldı. Yükseltme ayarlarında daha küçük bir Karo boyutu ya da daha hafif bir model seçin.",
   "upscale.model_ready": "Hazır",
   "upscale.model_download_size": "{0} MB indirme",
   "upscale.downloading_model": "Model indiriliyor...",

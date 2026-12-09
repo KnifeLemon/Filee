@@ -1969,6 +1969,8 @@
   "error.grayscale_needs_ghostscript": "Pasang Ghostscript di Pengaturan → Engine untuk membuat PDF menjadi skala abu-abu.",
   "error.upscale_needs_vulkan": "Peningkatan resolusi memerlukan kartu grafis (GPU) yang kompatibel dengan Vulkan.",
   "error.upscale_too_many_frames": "Terlalu banyak bingkai untuk ditingkatkan",
+  "error.upscale_out_of_gpu_memory": "Kartu grafis kehabisan memori untuk model ini. Atur Ukuran ubin ke 256 atau 128 di pengaturan peningkatan resolusi, atau pilih model yang lebih ringan.",
+  "error.upscale_out_of_gpu_memory_tile": "Kartu grafis kehabisan memori dengan ubin berukuran {0}. Pilih Ukuran ubin yang lebih kecil di pengaturan peningkatan resolusi, atau model yang lebih ringan.",
   "upscale.model_ready": "Siap",
   "upscale.model_download_size": "Unduhan {0} MB",
   "upscale.downloading_model": "Mengunduh model...",

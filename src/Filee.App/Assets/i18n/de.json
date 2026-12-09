@@ -1969,6 +1969,8 @@
   "error.grayscale_needs_ghostscript": "Installiere Ghostscript unter Einstellungen → Module, um PDFs in Graustufen umzuwandeln.",
   "error.upscale_needs_vulkan": "Für das Hochskalieren ist eine Vulkan-kompatible Grafikkarte (GPU) erforderlich.",
   "error.upscale_too_many_frames": "Zu viele Einzelbilder zum Hochskalieren",
+  "error.upscale_out_of_gpu_memory": "Der Grafikspeicher reicht für dieses Modell nicht aus. Stellen Sie die Kachelgröße in den Hochskalierungs-Einstellungen auf 256 oder 128 oder wählen Sie ein leichteres Modell.",
+  "error.upscale_out_of_gpu_memory_tile": "Der Grafikspeicher reichte bei einer Kachelgröße von {0} nicht aus. Wählen Sie in den Hochskalierungs-Einstellungen eine kleinere Kachelgröße oder ein leichteres Modell.",
   "upscale.model_ready": "Bereit",
   "upscale.model_download_size": "{0} MB Download",
   "upscale.downloading_model": "Modell wird heruntergeladen...",

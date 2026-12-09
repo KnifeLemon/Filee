@@ -1967,6 +1967,8 @@
   "error.grayscale_needs_ghostscript": "পিডিএফ ধূসর করতে সেটিংস → ইঞ্জিন-এ Ghostscript ইনস্টল করুন।",
   "error.upscale_needs_vulkan": "আপস্কেল করতে Vulkan-সমর্থিত গ্রাফিক্স কার্ড (GPU) প্রয়োজন।",
   "error.upscale_too_many_frames": "আপস্কেল করার জন্য ফ্রেমের সংখ্যা খুব বেশি",
+  "error.upscale_out_of_gpu_memory": "এই মডেলের জন্য গ্রাফিক্স কার্ডের মেমরি ফুরিয়ে গেছে। আপস্কেল সেটিংসে টাইল আকার 256 বা 128 নির্ধারণ করুন, অথবা হালকা কোনো মডেল বেছে নিন।",
+  "error.upscale_out_of_gpu_memory_tile": "{0} আকারের টাইলে গ্রাফিক্স কার্ডের মেমরি ফুরিয়ে গেছে। আপস্কেল সেটিংসে আরও ছোট টাইল আকার বেছে নিন, অথবা হালকা কোনো মডেল বেছে নিন।",
   "upscale.model_ready": "প্রস্তুত",
   "upscale.model_download_size": "{0} এমবি ডাউনলোড",
   "upscale.downloading_model": "মডেল ডাউনলোড হচ্ছে...",

@@ -1991,6 +1991,8 @@
   "error.grayscale_needs_ghostscript": "Installez Ghostscript dans Paramètres → Moteurs pour passer des PDF en niveaux de gris.",
   "error.upscale_needs_vulkan": "La mise à l'échelle nécessite une carte graphique (GPU) compatible Vulkan.",
   "error.upscale_too_many_frames": "Trop d'images à mettre à l'échelle",
+  "error.upscale_out_of_gpu_memory": "La carte graphique manque de mémoire pour ce modèle. Réglez Taille des tuiles sur 256 ou 128 dans les paramètres de mise à l'échelle, ou choisissez un modèle plus léger.",
+  "error.upscale_out_of_gpu_memory_tile": "La carte graphique a manqué de mémoire avec des tuiles de {0}. Choisissez une Taille des tuiles plus petite dans les paramètres de mise à l'échelle, ou un modèle plus léger.",
   "upscale.model_ready": "Prêt",
   "upscale.model_download_size": "Téléchargement de {0} Mo",
   "upscale.downloading_model": "Téléchargement du modèle...",

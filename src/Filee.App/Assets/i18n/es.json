@@ -1971,6 +1971,8 @@
   "error.grayscale_needs_ghostscript": "Instala Ghostscript en Ajustes → Motores para pasar PDF a escala de grises.",
   "error.upscale_needs_vulkan": "El escalado requiere una tarjeta gráfica (GPU) compatible con Vulkan.",
   "error.upscale_too_many_frames": "Demasiados fotogramas para escalar",
+  "error.upscale_out_of_gpu_memory": "La tarjeta gráfica se quedó sin memoria para este modelo. Establece Tamaño de mosaico en 256 o 128 en la configuración de escalado, o elige un modelo más ligero.",
+  "error.upscale_out_of_gpu_memory_tile": "La tarjeta gráfica se quedó sin memoria con mosaicos de {0}. Elige un Tamaño de mosaico más pequeño en la configuración de escalado, o un modelo más ligero.",
   "upscale.model_ready": "Listo",
   "upscale.model_download_size": "Descarga de {0} MB",
   "upscale.downloading_model": "Descargando modelo...",

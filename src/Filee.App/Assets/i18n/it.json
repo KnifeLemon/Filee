@@ -1968,6 +1968,8 @@
   "error.grayscale_needs_ghostscript": "Installa Ghostscript in Impostazioni → Motori per rendere i PDF in scala di grigi.",
   "error.upscale_needs_vulkan": "L'upscaling richiede una scheda grafica (GPU) compatibile con Vulkan.",
   "error.upscale_too_many_frames": "Troppi fotogrammi da ingrandire",
+  "error.upscale_out_of_gpu_memory": "La scheda grafica ha esaurito la memoria per questo modello. Imposta Dimensione tessera su 256 o 128 nelle impostazioni di upscaling, oppure scegli un modello più leggero.",
+  "error.upscale_out_of_gpu_memory_tile": "La scheda grafica ha esaurito la memoria con tessere da {0}. Scegli una Dimensione tessera più piccola nelle impostazioni di upscaling, oppure un modello più leggero.",
   "upscale.model_ready": "Pronto",
   "upscale.model_download_size": "Download di {0} MB",
   "upscale.downloading_model": "Download del modello in corso...",

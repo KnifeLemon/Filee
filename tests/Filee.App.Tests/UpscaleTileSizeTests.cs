@@ -130,4 +130,24 @@ public class UpscaleTileSizeTests
             try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
         }
     }
+
+    [AvaloniaFact]
+    public void Out_of_gpu_memory_refusal_formats_tile_size_placeholder_without_braces()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+
+        var autoText = FailureText.Reason(loc, "error.upscale_out_of_gpu_memory", null);
+        Assert.Contains("256 or 128", autoText);
+        Assert.DoesNotContain("{0}", autoText);
+
+        var tiledText = FailureText.Reason(loc, "error.upscale_out_of_gpu_memory_tile", "256");
+        Assert.Contains("tiles of 256", tiledText);
+        Assert.DoesNotContain("{0}", tiledText);
+        Assert.DoesNotContain("(256)", tiledText);
+
+        // Refusal keys without a {0} placeholder keep their bracketed detail.
+        var framesText = FailureText.Reason(loc, "error.upscale_too_many_frames", "350 > 300");
+        Assert.Equal($"{loc["error.upscale_too_many_frames"]} (350 > 300)", framesText);
+    }
 }

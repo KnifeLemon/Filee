@@ -1971,6 +1971,8 @@
   "error.grayscale_needs_ghostscript": "PDF をグレースケールにするには「設定」→「変換エンジン」で Ghostscript をインストールしてください。",
   "error.upscale_needs_vulkan": "アップスケールにはVulkan対応のグラフィックカード（GPU）が必要です。",
   "error.upscale_too_many_frames": "アップスケールするフレーム数が多すぎます",
+  "error.upscale_out_of_gpu_memory": "このモデルではグラフィックカードのメモリが不足しました。アップスケール設定でタイルサイズを256または128にするか、より軽いモデルを選んでください。",
+  "error.upscale_out_of_gpu_memory_tile": "タイルサイズ {0} でグラフィックカードのメモリが不足しました。アップスケール設定でより小さいタイルサイズを選ぶか、より軽いモデルを選んでください。",
   "upscale.model_ready": "準備完了",
   "upscale.model_download_size": "{0} MB ダウンロード",
   "upscale.downloading_model": "モデルをダウンロード中...",

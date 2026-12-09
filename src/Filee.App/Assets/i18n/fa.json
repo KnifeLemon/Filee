@@ -1967,6 +1967,8 @@
   "error.grayscale_needs_ghostscript": "برای خاکستری کردن PDF، نرم‌افزار Ghostscript را در تنظیمات ← موتورها نصب کنید.",
   "error.upscale_needs_vulkan": "افزایش وضوح به کارت گرافیک (GPU) سازگار با Vulkan نیاز دارد.",
   "error.upscale_too_many_frames": "تعداد فریم‌ها برای افزایش وضوح بیش از حد زیاد است",
+  "error.upscale_out_of_gpu_memory": "حافظه کارت گرافیک برای این مدل کافی نیست. در تنظیمات افزایش وضوح، اندازه کاشی را روی 256 یا 128 بگذارید یا مدل سبک‌تری انتخاب کنید.",
+  "error.upscale_out_of_gpu_memory_tile": "حافظه کارت گرافیک با کاشی‌های {0} پر شد. در تنظیمات افزایش وضوح، اندازه کاشی کوچک‌تری یا مدل سبک‌تری انتخاب کنید.",
   "upscale.model_ready": "آماده",
   "upscale.model_download_size": "دانلود {0} مگابایت",
   "upscale.downloading_model": "در حال دانلود مدل...",

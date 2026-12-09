@@ -213,8 +213,14 @@ internal static class Cli
 
     private static string Error(FileResult file, ILocalizer texts)
     {
-        var message = file.ErrorKey is null ? "conversion failed" : texts[file.ErrorKey];
-        return string.IsNullOrWhiteSpace(file.ErrorDetail) ? message : $"{message} ({file.ErrorDetail})";
+        if (file.ErrorKey is null)
+            return string.IsNullOrWhiteSpace(file.ErrorDetail) ? "conversion failed" : $"conversion failed ({file.ErrorDetail})";
+        var message = texts[file.ErrorKey];
+        if (string.IsNullOrWhiteSpace(file.ErrorDetail))
+            return message;
+        return message.Contains("{0}", StringComparison.Ordinal)
+            ? texts.Format(file.ErrorKey, file.ErrorDetail)
+            : $"{message} ({file.ErrorDetail})";
     }
 
     private static string Notice(FileResult file, ILocalizer texts) => texts.Notice(file);
