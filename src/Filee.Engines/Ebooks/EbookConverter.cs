@@ -11,6 +11,7 @@ using Filee.Core.Conversion;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Docx;
 using Filee.Engines.Infrastructure;
+using Filee.Engines.Pdf;
 using Filee.Engines.Text;
 
 namespace Filee.Engines.Ebooks;
@@ -133,7 +134,13 @@ public sealed class EbookConverter : IConverter
                     return new Book(document, new BookMetadata { Title = document.Title });
                 }
             case "txt":
-                return new Book(PlainText.ToDocument(HwpxConverter.DecodeText(File.ReadAllBytes(input))), new BookMetadata());
+                {
+                    var document = PlainText.ToDocument(HwpxConverter.DecodeText(File.ReadAllBytes(input)));
+                    var toc = step.To == "epub" && PdfPageOutlineSidecar.TryRead(input, step.WorkDirectory) is { } sidecar
+                        ? PdfBookmarkToc.Apply(document, sidecar)
+                        : null;
+                    return new Book(document, new BookMetadata(), toc);
+                }
             case "docx":
                 {
                     var document = DocxReader.Read(input, media);
