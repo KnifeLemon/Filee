@@ -24,6 +24,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Document tables | built in | **DOCX (+ DOCM/DOTX/DOTM), HTML, MHTML → XLSX, ODS, CSV** (#1016): each table on its own sheet, numbers and dates as real values, merged cells, borders and column widths kept |
 | E-mail | built in (MimeKit, MsgReader) | **EML, Outlook MSG → HTML** (headers + body, inline pictures), **TXT**, **ZIP** (the attachments); **MSG → EML**; **Outlook PST → ZIP / folder** (one EML per message, in its PST folders); **MHTML → HTML** (the saved page in one file, pictures inlined; on to PDF, DOCX, HWPX, TXT, Markdown, EPUB from there) |
 | Signed files | built in (System.Security.Cryptography.Pkcs) | **P7M → the signed file inside** (CMS / PKCS #7, CAdES: Italian e-invoices `*.xml.p7m`, signed PDFs `*.pdf.p7m`), then on from its format (P7M → PDF → JPG); the signature isn't checked |
+| HLS playlists | built in | **M3U8 → TS or MP4** (local, unencrypted HLS playlists whose MPEG-TS or fragmented MP4 segments sit in the same folder), joined by byte-concatenation without FFmpeg, then converted on through FFmpeg's video/audio routes |
 | Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **property lists (.plist, XML and binary) → each of them and TXT**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
@@ -1360,6 +1361,28 @@ implements `IEnvelopeOpener` with edges `wbk → docx` and `wbk → doc`:
   (and report the missing `doc` route when LibreOffice is not installed).
 - **Names**: `.wbk` is not in `FormatRegistry.Envelopes`, so `Backup of Report.wbk` becomes `Backup of Report.docx` (or
   `.pdf`, etc.).
+
+## Local HLS playlists (.m3u8)
+
+An `.m3u8` (#689) is an HTTP Live Streaming playlist listing small media segments (usually `.ts` or fragmented MP4
+segments). Filee works fully offline and never downloads from the internet, so only local, unencrypted playlists whose
+segments sit inside the playlist's folder are supported. `Media/HlsPlaylistConverter.cs` (engine id `hls`) implements
+`IEnvelopeOpener` with edges `m3u8 → ts` and `m3u8 → mp4`:
+
+- **Format detection and byte-joining**: a playlist without `#EXT-X-MAP` resolves to `ts` (verifying the first segment
+  starts with the `0x47` MPEG-TS sync byte, after any optional ID3v2 header); a playlist with `#EXT-X-MAP:URI=…`
+  resolves to `mp4` (verifying the init segment and first media fragment start with a valid ISO BMFF box header). The
+  segments are concatenated in playlist order via a temporary file beside the output and moved into place when complete:
+  TS packets and init-segment + fMP4 fragments are both valid when concatenated as bytes (RFC 8216), so this step needs
+  no FFmpeg. `JobQueue` then plans the remaining route (`ts`/`mp4` → MP4, MKV, MP3, …) through FFmpeg.
+- **Safety and refusals**: playlists over 8 MB or 100,000 segments (`error.m3u8_too_large`), master playlists with
+  `#EXT-X-STREAM-INF` (`error.m3u8_master_playlist`), any URI with a scheme such as `http:`, `https:`, `ftp:` or
+  `data:` (`error.m3u8_online`), encrypted playlists with `#EXT-X-KEY` other than `METHOD=NONE` (`error.m3u8_encrypted`),
+  `#EXT-X-BYTERANGE` (`error.m3u8_unsupported`), rooted / UNC / drive paths or `..` climbing out of the playlist's
+  folder (`error.m3u8_path_outside`), missing segments (`error.m3u8_missing_segment`), empty playlists
+  (`error.m3u8_empty`) and mismatched segment bytes (`error.m3u8_bad_segment`) are all refused before anything is
+  written.
+- **Names**: `.m3u8` is not in `FormatRegistry.Envelopes`, so `index.m3u8` becomes `index.mp4` (or `.ts`, `.mkv`, etc.).
 
 ## Data (JSON, YAML, TOML, XML, CSV, vCard, iCalendar, property lists)
 

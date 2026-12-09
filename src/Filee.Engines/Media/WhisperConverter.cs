@@ -36,7 +36,8 @@ public sealed partial class WhisperConverter : IConverter
 
     private static IReadOnlyList<ConversionEdge> BuildEdges()
     {
-        var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video).Select(f => f.Id).ToList();
+        // Local HLS playlists (.m3u8) open to ts or mp4 through HlsPlaylistConverter first.
+        var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video && f.Id != "m3u8").Select(f => f.Id).ToList();
         var audios = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Audio).Select(f => f.Id).ToList();
         return
         [
