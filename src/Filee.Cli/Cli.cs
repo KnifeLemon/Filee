@@ -444,16 +444,21 @@ internal static class Cli
             }
             else if (Directory.Exists(input))
             {
-                if (foldersAsInputs) files.Add(Path.TrimEndingDirectorySeparator(input));
-                else files.AddRange(Directory.EnumerateFiles(input, "*", option)
-                    .Where(f => FormatRegistry.Detect(f) is not null && !FormatRegistry.IsProgram(f)));
+                if (foldersAsInputs)
+                    files.Add(Path.TrimEndingDirectorySeparator(input));
+                else if (DvdVideoFolders.TryFindIfo(input, out var ifo))
+                    files.Add(ifo);
+                else
+                    files.AddRange(Directory.EnumerateFiles(input, "*", option)
+                        .Where(f => FormatRegistry.Detect(f) is not null && !FormatRegistry.IsProgram(f)));
             }
             else if (File.Exists(input))
                 files.Add(input);
             else
                 missing.Add(input);
         }
-        return files.Select(Path.GetFullPath).Distinct(FileSystemPaths.Comparer).ToList();
+        var distinct = files.Select(Path.GetFullPath).Distinct(FileSystemPaths.Comparer).ToList();
+        return foldersAsInputs ? distinct : [.. DvdVideoFolders.Collapse(distinct)];
     }
 
     private static int ListFormats(CliOptions options, CliHost host, TextWriter output, TextWriter errors)

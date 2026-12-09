@@ -2154,4 +2154,26 @@ public sealed class CliTests : IDisposable
             Assert.True(File.Exists(Path.Combine(output, "table." + target)), accepted.Output);
         }
     }
+
+    [Fact]
+    public void Dvd_video_folder_expands_to_one_video_ts_ifo_for_video_targets_and_stays_a_folder_for_iso()
+    {
+        var disc = Directory.CreateDirectory(Path.Combine(_folder, "dvd-disc")).FullName;
+        var videoTs = Directory.CreateDirectory(Path.Combine(disc, "VIDEO_TS")).FullName;
+        Directory.CreateDirectory(Path.Combine(disc, "AUDIO_TS"));
+        var vmg = Path.Combine(videoTs, "VIDEO_TS.IFO");
+        var vts = Path.Combine(videoTs, "VTS_01_0.IFO");
+        var vob = Path.Combine(videoTs, "VTS_01_1.VOB");
+        File.WriteAllBytes(vmg, [0]);
+        File.WriteAllBytes(vts, [0]);
+        File.WriteAllBytes(vob, [0]);
+
+        var missing = new List<string>();
+        Assert.Equal([vmg], Cli.ExpandInputs([videoTs], recursive: false, missing, foldersAsInputs: false));
+        Assert.Equal([vmg], Cli.ExpandInputs([disc], recursive: false, missing, foldersAsInputs: false));
+        Assert.Equal([vmg], Cli.ExpandInputs([vts, vmg, vob], recursive: false, missing, foldersAsInputs: false));
+        // Folder targets (--to iso, --to zip) keep the folder itself.
+        Assert.Equal([disc], Cli.ExpandInputs([disc], recursive: false, missing, foldersAsInputs: true));
+        Assert.Empty(missing);
+    }
 }

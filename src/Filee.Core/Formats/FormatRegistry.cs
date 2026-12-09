@@ -281,6 +281,8 @@ public static class FormatRegistry
         new("3g2", "3G2", FormatCategory.Video, ["3g2"]),
         new("ogv", "OGV", FormatCategory.Video, ["ogv"]),
         new("vob", "VOB", FormatCategory.Video, ["vob"]),
+        // DVD-Video folder index (VIDEO_TS.IFO, VTS_nn_0.IFO; #2173): opens the disc's VIDEO_TS folder like an ISO.
+        new("ifo", "DVD-Video folder (IFO)", FormatCategory.Video, ["ifo"], Writable: false),
         new("mod", "MOD", FormatCategory.Video, ["mod", "tod"], Writable: false),
         new("dv", "DV", FormatCategory.Video, ["dv", "dif"]),
         new("mxf", "MXF", FormatCategory.Video, ["mxf"]),

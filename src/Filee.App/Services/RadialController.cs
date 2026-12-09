@@ -25,6 +25,7 @@ using Filee.App.Services.Triggers;
 using Filee.App.ViewModels;
 using Filee.App.Views;
 using Filee.Core.Conversion;
+using Filee.Core.Formats;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Profiles;
@@ -150,7 +151,7 @@ public sealed class RadialController(
         bool toClipboard = false, bool keepOrder = false, Action<ConversionJob>? onJob = null, bool backFace = false)
     {
         if (web is null)
-            files = platform.ResolveShortcuts(files);
+            files = DvdVideoFolders.Collapse(platform.ResolveShortcuts(files));
         if (files.Count == 0)
         {
             web?.Dispose();
@@ -204,7 +205,7 @@ public sealed class RadialController(
     {
         if (!_visible || !_forLaunches || _converted || !viewModel.IsClickMode)
             return false;
-        var all = viewModel.Files.Union(platform.ResolveShortcuts(files), FileSystemPaths.Comparer).ToList();
+        var all = DvdVideoFolders.Collapse(viewModel.Files.Union(platform.ResolveShortcuts(files), FileSystemPaths.Comparer).ToList());
         if (all.Count > viewModel.Files.Count)
             viewModel.Load(all, clickMode: true, viewModel.IsBackFace);
         return true;
@@ -744,6 +745,7 @@ public sealed class RadialController(
                 files = await conversions.SaveBrowserFilesAsync(drop, (placeholder, ex) =>
                     log.LogWarning(ex, "Saving {File} from a browser for {Preset} failed", Path.GetFileName(placeholder), preset.Id));
             }
+            files = DvdVideoFolders.Collapse(files);
             var discs = new List<(string File, IReadOnlyList<DvdVideoIso.Title> Titles)>();
             foreach (var file in files.Where(AskedDvd.IsDiscImage))
             {
