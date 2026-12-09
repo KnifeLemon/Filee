@@ -75,7 +75,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// </remarks>
     private static List<ConversionEdge> BuildEdges()
     {
-        var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video).Select(f => f.Id).ToList();
+        var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video && f.Id != DvdVideoIso.IfoFormat).Select(f => f.Id).ToList();
         var audios = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Audio).Select(f => f.Id);
         var videoTargets = MediaEncoding.VideoTargets.Keys.Append("png").ToList();
         return
@@ -96,11 +96,14 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             // one-frame picture of the video; it also beats going through an animated GIF or APNG (15 + 10).
             .. videos.Select(source => new ConversionEdge(source, "webp", 15)),
             .. from source in audios from target in MediaEncoding.AudioTargets.Keys select new ConversionEdge(source, target),
-            // A DVD-Video disc image is read as its main title (DvdVideoIso); a data disc is refused there and still
-            // unpacks as an archive. Its video and its sound only, never as a step of a longer route: a disc image isn't
-            // a source of pictures, documents or text subtitles (a DVD's subtitles are pictures, kept in MKV).
-            .. MediaEncoding.VideoTargets.Keys.Select(target => new ConversionEdge(DvdVideoIso.Format, target, DirectOnly: true)),
-            .. MediaEncoding.AudioTargets.Keys.Select(target => new ConversionEdge(DvdVideoIso.Format, target, DirectOnly: true, NotForImageSources: true)),
+            // A DVD-Video disc image (.iso) or folder (.ifo) is read as its chosen or default title (DvdVideoIso); a data
+            // disc is refused there and still unpacks as an archive. Its video and its sound only, never as a step of a
+            // longer route: a disc isn't a source of pictures, documents or text subtitles (a DVD's subtitles are pictures,
+            // kept in MKV).
+            .. from source in DvdVideoIso.Formats from target in MediaEncoding.VideoTargets.Keys
+               select new ConversionEdge(source, target, DirectOnly: true),
+            .. from source in DvdVideoIso.Formats from target in MediaEncoding.AudioTargets.Keys
+               select new ConversionEdge(source, target, DirectOnly: true, NotForImageSources: true),
             .. MediaEncoding.PictureToVideoTargets.Select(target => new ConversionEdge("gif", target)),
             .. MediaEncoding.PictureToVideoTargets.Select(target => new ConversionEdge("apng", target, 11)),
             .. MediaEncoding.PictureToVideoTargets.Select(target => new ConversionEdge("png", target, 11)),
@@ -919,9 +922,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     {
         if (format is not null && TrackerModules.Contains(format) && !ReadsTrackerModules(await DemuxersOfAsync(ffmpeg)))
             throw new ConversionRefusedException("error.tracker_needs_openmpt");
-        // A DVD-Video disc image is read by the dvdvideo demuxer (libdvdnav, libdvdread): Filee's Windows (gyan.dev full) and
-        // Linux (BtbN GPL) downloads have it, Homebrew's FFmpeg does not.
-        if (format == DvdVideoIso.Format && await DemuxersOfAsync(ffmpeg) is { } demuxers && !demuxers.Contains(DvdVideoIso.Demuxer))
+        // A DVD-Video disc image or folder is read by the dvdvideo demuxer (libdvdnav, libdvdread): Filee's Windows
+        // (gyan.dev full) and Linux (BtbN GPL) downloads have it, Homebrew's FFmpeg does not.
+        if (DvdVideoIso.IsFormat(format) && await DemuxersOfAsync(ffmpeg) is { } demuxers && !demuxers.Contains(DvdVideoIso.Demuxer))
             throw new ConversionRefusedException("error.dvd_needs_dvdvideo");
     }
 

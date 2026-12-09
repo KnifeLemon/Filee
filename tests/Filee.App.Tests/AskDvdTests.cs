@@ -155,7 +155,24 @@ public class AskDvdTests
         Assert.False(AskedDvd.Asks(chosen));
         Assert.Null(presets.Single(p => p.Id == "to-mkv").Media.Dvd);
         Assert.True(AskedDvd.IsDiscImage(@"D:\DVD\Film.ISO"));
+        Assert.True(AskedDvd.IsDiscImage(@"D:\DVD\VIDEO_TS\VIDEO_TS.IFO"));
+        Assert.True(AskedDvd.IsDiscImage(@"D:\DVD\VIDEO_TS\vts_01_0.ifo"));
         Assert.False(AskedDvd.IsDiscImage(@"D:\DVD\Film.mkv"));
+    }
+
+    [AvaloniaFact]
+    public void A_title_set_ifo_preselects_its_title_set_in_the_window()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        // Title 2 (set 2) is longest overall; titles 1 (20 s) and 3 (2 min) belong to set 1.
+        // Built with the platform's separator: on Linux and macOS a backslash is part of the file name.
+        using var vmg = new AskDvdViewModel(Path.Combine("DVD", "VIDEO_TS", "VIDEO_TS.IFO"), Titles, Tracks, loc);
+        Assert.Equal(2, vmg.SelectedTitle!.Number);
+
+        using var vts1 = new AskDvdViewModel(Path.Combine("DVD", "VIDEO_TS", "VTS_01_0.IFO"), Titles, Tracks, loc);
+        Assert.Equal(3, vts1.SelectedTitle!.Number);
+        Assert.Equal(3, vts1.Titles.Count);
     }
 
     public static TheoryData<string, bool> Looks => new()

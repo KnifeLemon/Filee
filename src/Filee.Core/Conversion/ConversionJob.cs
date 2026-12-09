@@ -101,11 +101,14 @@ public sealed class ConversionJob
     public ConversionJob(IReadOnlyList<string> sources, Preset preset, string presetDisplayName, ISourceFetcher? fetcher = null,
         IReadOnlySet<string>? folderSources = null)
     {
-        // A Shapefile's .dbf, .shx, .prj, ... dropped with its .shp are part of it, not files to convert on their own.
+        // A Shapefile's .dbf, .shx, .prj, ... dropped with its .shp are part of it, not files to convert on their own;
+        // multiple IFOs (and sibling VOBs/BUPs) of one VIDEO_TS folder collapse to one IFO so the disc converts once.
         if (!preset.IsCopyToFolder)
         {
-            var mainFiles = Formats.CompanionFiles.WithoutCompanions(sources.Where(s => folderSources?.Contains(s) != true).ToList())
-                .ToHashSet(Platform.FileSystemPaths.Comparer);
+            var nonFolders = Formats.CompanionFiles.WithoutCompanions(sources.Where(s => folderSources?.Contains(s) != true).ToList());
+            if (!preset.PacksIntoOneArchive)
+                nonFolders = Formats.DvdVideoFolders.Collapse(nonFolders);
+            var mainFiles = nonFolders.ToHashSet(Platform.FileSystemPaths.Comparer);
             sources = sources.Where(s => folderSources?.Contains(s) == true || mainFiles.Contains(s)).ToList();
         }
         Preset = preset.Clone(); // later edits of the preset must not affect a running job
