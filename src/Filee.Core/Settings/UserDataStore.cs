@@ -1319,8 +1319,11 @@ internal static class SettingsMigrations
         // v120: Outlook mailbox files (.pst, #1056) learn the documents donut; custom claims stay put.
         if (from < 120)
             changed |= LearnExtensions(profiles, out _, ["pst"]);
-        // v121: local HLS playlists (.m3u8, #689) learn the video donut; custom claims stay put.
+        // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
+            changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v122: local HLS playlists (.m3u8, #689) learn the video donut; custom claims stay put.
+        if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["m3u8"]);
         return changed;
     }

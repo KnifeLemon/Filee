@@ -35,21 +35,21 @@ public class M3u8FormatTests
     }
 
     [Fact]
-    public void Version_120_libraries_learn_m3u8_without_taking_custom_claims()
+    public void Version_121_libraries_learn_m3u8_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         var video = profiles.Single(p => p.Id == "video");
         video.Extensions.Remove("m3u8");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(121, presets, profiles));
         Assert.Contains("m3u8", video.Extensions);
-        Assert.False(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
         Assert.False(SettingsMigrations.ApplyToLibrary(121, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(122, presets, profiles));
 
         video.Extensions.Remove("m3u8");
         profiles.Insert(0, new ToolbarProfile { Id = "my-hls", Extensions = ["M3U8"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(121, presets, profiles));
         Assert.DoesNotContain("m3u8", video.Extensions);
         Assert.Equal("my-hls", ProfileSelector.Select(profiles, ["index.m3u8"])?.Id);
     }
