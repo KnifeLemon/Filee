@@ -149,6 +149,7 @@ internal static partial class SliceIcons
     private static readonly Dictionary<string, string> DefaultData = new()
     {
         ["half-size"] = "resize",
+        ["double-size"] = "resize",
         ["grayscale"] = "image-filter-black-white",
         ["remove-background"] = "auto-fix",
         ["trim-transparent"] = "crop-free",

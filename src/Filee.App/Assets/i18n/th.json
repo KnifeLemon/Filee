@@ -514,6 +514,8 @@
   "clip.cannot_play": "เล่นคลิปนี้ไม่ได้",
   "preset.half_size": "ขนาดครึ่งหนึ่ง",
   "preset.half_size.donut": "ขนาดครึ่งหนึ่ง",
+  "preset.double_size": "ขนาดสองเท่า",
+  "preset.double_size.donut": "ขนาดสองเท่า",
   "preset.image_edit": "แก้ไขรูปภาพ",
   "preset.save_browser": "บันทึกตามเดิม",
   "preset.image_edit.donut": "แก้ไขภาพ",

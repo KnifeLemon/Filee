@@ -514,6 +514,8 @@
   "clip.cannot_play": "Klip tidak dapat diputar",
   "preset.half_size": "Setengah ukuran",
   "preset.half_size.donut": "Setengah ukuran",
+  "preset.double_size": "Ukuran ganda",
+  "preset.double_size.donut": "Ukuran ganda",
   "preset.image_edit": "Edit gambar",
   "preset.save_browser": "Simpan apa adanya",
   "preset.image_edit.donut": "Edit gambar",

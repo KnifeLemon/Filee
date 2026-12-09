@@ -524,6 +524,8 @@
 
   "preset.half_size": "Вдвое меньше",
   "preset.half_size.donut": "Вдвое меньше",
+  "preset.double_size": "Вдвое больше",
+  "preset.double_size.donut": "Вдвое больше",
   "preset.image_edit": "Изменить изображения",
   "preset.save_browser": "Сохранить как есть",
   "preset.image_edit.donut": "Изменить",

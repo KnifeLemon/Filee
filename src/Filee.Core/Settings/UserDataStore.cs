@@ -1322,6 +1322,9 @@ internal static class SettingsMigrations
         // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
             changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v122: "Double size" (#2143), after "Half size" as in a new library, on no donut.
+        if (from < 122 && presets.All(p => p.Id != "double-size"))
+            changed |= AddLikeNewLibrary(presets, "double-size");
         return changed;
     }
 

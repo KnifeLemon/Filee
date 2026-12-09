@@ -524,6 +524,8 @@
 
   "preset.half_size": "Połowa rozmiaru",
   "preset.half_size.donut": "Połowa rozmiaru",
+  "preset.double_size": "Podwójny rozmiar",
+  "preset.double_size.donut": "Podwójny rozmiar",
   "preset.image_edit": "Edytuj obrazy",
   "preset.save_browser": "Zapisz bez zmian",
   "preset.image_edit.donut": "Edytuj obrazy",

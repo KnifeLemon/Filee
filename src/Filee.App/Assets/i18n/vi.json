@@ -524,6 +524,8 @@
 
   "preset.half_size": "Nửa kích thước",
   "preset.half_size.donut": "Nửa kích thước",
+  "preset.double_size": "Gấp đôi kích thước",
+  "preset.double_size.donut": "Gấp đôi kích thước",
   "preset.image_edit": "Chỉnh sửa ảnh",
   "preset.save_browser": "Lưu nguyên trạng",
   "preset.image_edit.donut": "Chỉnh sửa ảnh",

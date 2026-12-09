@@ -524,6 +524,8 @@
 
   "preset.half_size": "缩小 50%",
   "preset.half_size.donut": "缩小 50%",
+  "preset.double_size": "放大 200%",
+  "preset.double_size.donut": "放大 200%",
   "preset.image_edit": "编辑图片",
   "preset.save_browser": "原样保存",
   "preset.image_edit.donut": "编辑图片",

@@ -514,6 +514,8 @@
   "clip.cannot_play": "لا يمكن تشغيل المقطع",
   "preset.half_size": "نصف الحجم",
   "preset.half_size.donut": "نصف الحجم",
+  "preset.double_size": "ضعف الحجم",
+  "preset.double_size.donut": "ضعف الحجم",
   "preset.image_edit": "تعديل الصور",
   "preset.save_browser": "حفظ كما هو",
   "preset.image_edit.donut": "تعديل الصور",

@@ -513,6 +513,8 @@
   "clip.cannot_play": "Хэсгийг тоглуулах боломжгүй",
   "preset.half_size": "Тал хэмжээ",
   "preset.half_size.donut": "Тал хэмжээ",
+  "preset.double_size": "Хоёр дахин том",
+  "preset.double_size.donut": "Хоёр дахин том",
   "preset.image_edit": "Зураг засах",
   "preset.save_browser": "Байгаагаар нь хадгалах",
   "preset.image_edit.donut": "Зураг засах",

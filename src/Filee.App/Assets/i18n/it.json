@@ -513,6 +513,8 @@
 "clip.cannot_play": "Impossibile riprodurre la clip",
 "preset.half_size": "Dimezza",
 "preset.half_size.donut": "Dimezza",
+"preset.double_size": "Raddoppia",
+"preset.double_size.donut": "Raddoppia",
 "preset.image_edit": "Modifica immagini",
   "preset.save_browser": "Salva così com'è",
 "preset.image_edit.donut": "Modifica immagini",

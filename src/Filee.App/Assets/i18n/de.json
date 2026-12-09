@@ -514,6 +514,8 @@
   "clip.cannot_play": "Der Clip lässt sich nicht abspielen",
   "preset.half_size": "Halbe Größe",
   "preset.half_size.donut": "Halbe Größe",
+  "preset.double_size": "Doppelte Größe",
+  "preset.double_size.donut": "Doppelte Größe",
   "preset.image_edit": "Bilder bearbeiten",
   "preset.save_browser": "Unverändert speichern",
   "preset.image_edit.donut": "Bilder bearbeiten",

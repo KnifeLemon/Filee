@@ -294,6 +294,25 @@ public class ImageAndPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Double_size_preset_enlarges_png_to_200_percent()
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "small.png");
+        using (var img = new MagickImage("gradient:#7F77DD-#1D9E75", 10, 6))
+            img.Write(source, MagickFormat.Png);
+
+        var preset = BuiltInData.CreatePresets().Single(p => p.Id == "double-size");
+        var job = await fx.ConvertAsync([source], preset);
+
+        AssertDone(job);
+        var output = Assert.Single(job.Outputs);
+        Assert.Equal("small_200.png", Path.GetFileName(output));
+        using var result = new MagickImage(output);
+        Assert.Equal(MagickFormat.Png, result.Format);
+        Assert.Equal((20u, 12u), (result.Width, result.Height));
+    }
+
+    [Fact]
     public async Task Ico_contains_several_sizes()
     {
         var dir = fx.NewFolder();

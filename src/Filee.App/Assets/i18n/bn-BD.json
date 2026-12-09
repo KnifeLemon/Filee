@@ -528,6 +528,8 @@
   "clip.cannot_play": "ক্লিপটি চালানো যাচ্ছে না",
   "preset.half_size": "অর্ধেক আকার",
   "preset.half_size.donut": "অর্ধেক আকার",
+  "preset.double_size": "দ্বিগুণ আকার",
+  "preset.double_size.donut": "দ্বিগুণ আকার",
   "preset.image_edit": "ছবি সম্পাদনা করুন",
   "preset.save_browser": "যেমন আছে সংরক্ষণ",
   "preset.image_edit.donut": "ছবি সম্পাদনা",
