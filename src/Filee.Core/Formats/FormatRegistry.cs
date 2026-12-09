@@ -107,6 +107,9 @@ public static class FormatRegistry
         new("canvas", "Obsidian Canvas", FormatCategory.Vector, ["canvas"], Writable: false),
         // MDL MOL V2000 chemical structures (#954): 2D connection tables read by Filee itself and drawn as PNG / SVG.
         new("mol", "MOL", FormatCategory.Vector, ["mol"], Writable: false),
+        // draw.io (diagrams.net) XML diagrams (#1220), plain or deflate-compressed: read by Filee itself and drawn as
+        // SVG (then PNG, PDF and other images from there).
+        new("drawio", "draw.io diagram", FormatCategory.Vector, ["drawio", "dio"], Writable: false),
         new("fodg", "FODG", FormatCategory.Vector, ["fodg"], Writable: false),
 
         // PDF

@@ -66,7 +66,7 @@ public static class FormatFields
         ]),
         (FormatGrade.General,
         [
-            "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg", "canvas",
+            "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg", "canvas", "drawio",
             "docm", "dotx", "dotm", "doc", "wbk", "odt", "ott", "rtf", "wps", "ofd", "abw", "pages", "pub", "eml", "msg", "pst",
             "p7m", "xlsm", "xltx", "xls", "xlsb", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt",
             "odp", "otp", "key", "dps", "md", "html", "mhtml", "opml", "json", "xml", "vcf", "ics", "epub", "kepub",
