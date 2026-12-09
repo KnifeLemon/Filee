@@ -134,6 +134,20 @@ internal sealed partial class PdfDocumentReader
     /// </summary>
     public static HDocument ReadText(string path) => new PdfDocumentReader(path, "", textOnly: true).ReadDocument();
 
+    /// <summary>Plain text extracted from a PDF together with the first emitted paragraph index of each page (-1 if empty).</summary>
+    internal sealed record ExtractedPdfText(string Text, int[] PageStarts, int ParagraphCount);
+
+    /// <summary>
+    /// Like <see cref="ReadText"/> followed by <see cref="PlainText"/>, also recording which paragraph starts each PDF page.
+    /// </summary>
+    public static ExtractedPdfText ReadTextWithPages(string path)
+    {
+        var reader = new PdfDocumentReader(path, "", textOnly: true);
+        var paragraphPages = new Dictionary<HParagraph, int>(ReferenceEqualityComparer.Instance);
+        var document = reader.ReadDocument(paragraphPages, out var pageCount);
+        return PlainTextWithPages(document, paragraphPages, pageCount);
+    }
+
     // ───────────────────────── Model of a page ─────────────────────────
 
     /// <summary>
@@ -233,7 +247,10 @@ internal sealed partial class PdfDocumentReader
 
     // ───────────────────────── Document ─────────────────────────
 
-    private HDocument ReadDocument()
+    private HDocument ReadDocument(Dictionary<HParagraph, int>? paragraphPages = null) =>
+        ReadDocument(paragraphPages, out _);
+
+    private HDocument ReadDocument(Dictionary<HParagraph, int>? paragraphPages, out int pageCount)
     {
         PdfDocument pdf;
         try
@@ -258,11 +275,12 @@ internal sealed partial class PdfDocumentReader
                 throw PasswordProtected();
             }
 
+            pageCount = pages.Count;
             RemoveRepeatedHeadersAndFooters(pages);
             foreach (var page in pages.Where(p => !p.Scanned))
                 page.Items = ReadingOrder(page.Items);
             var title = NullIfBlank(pdf.Information.Title);
-            return Build(pages, title);
+            return Build(pages, title, paragraphPages);
         }
     }
 
@@ -691,7 +709,7 @@ internal sealed partial class PdfDocumentReader
 
     // ───────────────────────── Building the document ─────────────────────────
 
-    private HDocument Build(List<PageContent> pages, string? title)
+    private HDocument Build(List<PageContent> pages, string? title, Dictionary<HParagraph, int>? paragraphPages = null)
     {
         var document = new HDocument { Title = title };
         var items = pages.SelectMany(p => p.Items.Where(i => !i.IsPicture && !i.IsTable)).ToList();
@@ -752,6 +770,15 @@ internal sealed partial class PdfDocumentReader
                 blocks.Insert(first, new HParagraph { MarkFormat = new HCharFormat(Size: 100) });
             if (!newSection && blocks[first] is HParagraph startOfPage)
                 startOfPage.PageBreakBefore = true;
+
+            if (paragraphPages is not null)
+            {
+                for (var i = first; i < blocks.Count; i++)
+                {
+                    if (blocks[i] is HParagraph paragraph)
+                        paragraphPages[paragraph] = page.Index;
+                }
+            }
         }
         if (document.Sections.Count == 0)
         {
@@ -1241,13 +1268,7 @@ internal sealed partial class PdfDocumentReader
         var sb = new StringBuilder();
         foreach (var paragraph in document.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>())
         {
-            var text = string.Concat(paragraph.Inlines.SelectMany(i => i is HLink link ? link.Content : [i]).Select(i => i switch
-            {
-                HText t => t.Text,
-                HTab => "\t",
-                HLineBreak => "\r\n",
-                _ => "",
-            })).Trim();
+            var text = ParagraphPlainText(paragraph);
             if (text.Length == 0)
                 continue;
             if (sb.Length > 0)
@@ -1255,5 +1276,56 @@ internal sealed partial class PdfDocumentReader
             sb.Append(text);
         }
         return sb.Length == 0 ? "" : sb.Append("\r\n").ToString();
+    }
+
+    private static ExtractedPdfText PlainTextWithPages(HDocument document, Dictionary<HParagraph, int> paragraphPages, int pageCount)
+    {
+        var pageStarts = new int[pageCount];
+        Array.Fill(pageStarts, -1);
+        var sb = new StringBuilder();
+        var paragraphIndex = 0;
+        foreach (var paragraph in document.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>())
+        {
+            var text = ParagraphPlainText(paragraph);
+            if (text.Length == 0)
+                continue;
+            if (paragraphPages.TryGetValue(paragraph, out var page) && page >= 0 && page < pageCount && pageStarts[page] < 0)
+                pageStarts[page] = paragraphIndex;
+            if (sb.Length > 0)
+                sb.Append("\r\n\r\n");
+            sb.Append(text);
+            paragraphIndex += PlainTextParagraphCount(text);
+        }
+        var result = sb.Length == 0 ? "" : sb.Append("\r\n").ToString();
+        return new ExtractedPdfText(result, pageStarts, paragraphIndex);
+    }
+
+    private static string ParagraphPlainText(HParagraph paragraph) =>
+        string.Concat(paragraph.Inlines.SelectMany(i => i is HLink link ? link.Content : [i]).Select(i => i switch
+        {
+            HText t => t.Text,
+            HTab => "\t",
+            HLineBreak => "\r\n",
+            _ => "",
+        })).Trim();
+
+    /// <summary>Counts paragraphs as <see cref="Ebooks.PlainText.ToDocument"/> splits them, in case a PDF glyph carries blank lines.</summary>
+    private static int PlainTextParagraphCount(string text)
+    {
+        var count = 0;
+        var inParagraph = false;
+        foreach (var line in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            if (line.Trim().Length == 0)
+            {
+                inParagraph = false;
+            }
+            else if (!inParagraph)
+            {
+                count++;
+                inParagraph = true;
+            }
+        }
+        return count;
     }
 }

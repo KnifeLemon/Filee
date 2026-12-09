@@ -24,6 +24,9 @@ internal sealed class XhtmlOptions
 
     /// <summary>Mark footnotes and references with epub:type (EPUB 3 pop-up notes).</summary>
     public bool Epub { get; init; }
+
+    /// <summary>When set, records each rendered <see cref="HBookmark.Name"/> to its link target ("ch002.xhtml#_toc3").</summary>
+    public Dictionary<string, string>? BookmarkTargets { get; init; }
 }
 
 /// <summary>One output file of <see cref="XhtmlWriter"/>.</summary>
@@ -402,7 +405,15 @@ internal sealed class XhtmlWriter
     });
 
     private string Anchors(IEnumerable<HInline> inlines) =>
-        string.Concat(inlines.OfType<HBookmark>().Select(b => Id(b.Name)).OfType<string>().Select(id => $"<a id=\"{id}\"></a>"));
+        string.Concat(inlines.OfType<HBookmark>().Select(b => RenderBookmark(b)));
+
+    private string RenderBookmark(HBookmark bookmark)
+    {
+        if (Id(bookmark.Name) is not { } id)
+            return "";
+        _options.BookmarkTargets?.TryAdd(bookmark.Name, $"{_options.ChapterFile(_chapter)}#{id}");
+        return $"<a id=\"{id}\"></a>";
+    }
 
     private string Inlines(List<HInline> inlines, bool heading)
     {
@@ -421,8 +432,7 @@ internal sealed class XhtmlWriter
                     sb.Append(' ');
                     break;
                 case HBookmark bookmark:
-                    if (Id(bookmark.Name) is { } id)
-                        sb.Append($"<a id=\"{id}\"></a>");
+                    sb.Append(RenderBookmark(bookmark));
                     break;
                 case HLink link:
                     Link(link, heading, sb);
