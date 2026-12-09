@@ -84,12 +84,15 @@ $options = @('sign', '/sha1', $CertificateThumbprint, '/fd', 'sha256', '/tr', 'h
 for ($i = 0; $i -lt $unsigned.Count; $i += $batch) {
     $files = @($unsigned[$i..([Math]::Min($i + $batch, $unsigned.Count) - 1)])
     & $signtool @options @files
-    if ($LASTEXITCODE -ne 0) {
-        # The cloud or the timestamp server can drop a request: once more for what is still unsigned.
+    # The cloud or the timestamp server can drop a request: up to two more tries for what is still unsigned.
+    for ($attempt = 2; $LASTEXITCODE -ne 0 -and $attempt -le 3; $attempt++) {
         $files = @($files | Where-Object { (Get-AuthenticodeSignature $_).Status -ne 'Valid' })
+        if ($files.Count -eq 0) { $global:LASTEXITCODE = 0; break }
+        Write-Warning "signtool failed with exit code $LASTEXITCODE (attempt $($attempt - 1) of 3), trying again"
+        Start-Sleep -Seconds 10
         & $signtool @options @files
-        if ($LASTEXITCODE -ne 0) { throw "signtool failed with exit code $LASTEXITCODE" }
     }
+    if ($LASTEXITCODE -ne 0) { throw "signtool failed with exit code $LASTEXITCODE" }
     Write-Host "  $([Math]::Min($i + $batch, $unsigned.Count))/$($unsigned.Count)"
 }
 
