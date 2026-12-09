@@ -221,19 +221,35 @@ internal static partial class MediaEncoding
     /// <exception cref="InvalidOperationException">The file has no sound.</exception>
     /// <exception cref="NotSupportedException">FFmpeg cannot write <paramref name="target"/>.</exception>
     internal static List<string> ClipSoundArguments(string input, string output, string target, ClipEdit edit, MediaOptions options,
-        MediaInfo info, int musicTrack = 0, string workDirectory = "")
+        MediaInfo info, int musicTrack = 0, string workDirectory = "", CoverExtras? cover = null)
     {
         var audio = info.Audio ?? throw new InvalidOperationException("The file has no audio track.");
         if (!AudioTargets.TryGetValue(target, out var spec))
             throw new NotSupportedException($"FFmpeg cannot write '{target}'.");
         var graph = ClipGraphOf(input, edit, audio: true, width: 0, height: 0, fps: "1", video: false, music: true,
             audioTrack: audio.Ordinal, musicTrack: musicTrack);
-        List<string> args = [.. Common, .. graph.Inputs, .. GraphArguments(graph.Filter, workDirectory), "-map", "[a]"];
-        args.AddRange(CoverArguments(info, target));
+        List<string> args = [.. Common, .. graph.Inputs];
+        var nextInput = edit.Music is null ? 1 : 2;
+        int? metadataInput = null;
+        if (cover?.MetadataFile is { } metadata)
+        {
+            metadataInput = nextInput++;
+            args.AddRange(["-i", metadata]);
+        }
+        int? externalCoverInput = null;
+        if (info.CoverStreamIndex is null && cover?.ExternalCoverFile is { } externalCover && CoverTargets.Contains(target))
+        {
+            externalCoverInput = nextInput++;
+            args.AddRange(["-i", externalCover]);
+        }
+        args.AddRange([.. GraphArguments(graph.Filter, workDirectory), "-map", "[a]"]);
+        args.AddRange(CoverArguments(info, target, externalCoverInput));
+        if (cover is { AttachmentFile: { } picture, AttachmentMime: { } mime })
+            args.AddRange(["-attach", picture, "-metadata:s:t", "mimetype=" + mime, "-metadata:s:t", "filename=" + Path.GetFileName(picture)]);
         var codec = AudioEncoder(target, spec.AudioCodec, options);
         args.AddRange(AudioCodecArguments(target, codec, options, audio, inVideo: false));
         args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
-        args.AddRange(MetadataArguments());
+        args.AddRange(MetadataArguments(metadataInput ?? 0));
         args.AddRange(ContainerArguments(target));
         args.AddRange(["-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;

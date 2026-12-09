@@ -8,11 +8,12 @@ using ImageMagick;
 
 namespace Filee.Engines.Media;
 
-/// <summary>Extra inputs that carry the source's cover into the output (see <see cref="CoverArt.PrepareAsync"/>).</summary>
+/// <summary>Extra inputs that carry the source's cover into the output (see <see cref="CoverArt"/>).</summary>
 /// <param name="MetadataFile">ffmpeg metadata file with the source's tags and the picture comment (Ogg).</param>
 /// <param name="AttachmentFile">The picture to attach (Matroska).</param>
 /// <param name="AttachmentMime">MIME type of <paramref name="AttachmentFile"/>.</param>
-internal sealed record CoverExtras(string? MetadataFile, string? AttachmentFile, string? AttachmentMime);
+/// <param name="ExternalCoverFile">Extracted cover image passed as an extra picture input when FFmpeg couldn't read the source's.</param>
+internal sealed record CoverExtras(string? MetadataFile, string? AttachmentFile, string? AttachmentMime, string? ExternalCoverFile = null);
 
 internal static class CoverArt
 {
@@ -21,6 +22,9 @@ internal static class CoverArt
 
     /// <summary>Targets whose cover is an attached file.</summary>
     public static bool AsAttachment(string target) => target is "mka";
+
+    /// <summary>Targets that keep a cover picture, either as a picture stream, comment or attachment.</summary>
+    public static bool KeepsCover(string target) => MediaEncoding.CoverTargets.Contains(target) || AsComment(target) || AsAttachment(target);
 
     /// <summary>
     /// Extracts the cover (stream <paramref name="stream"/>) of <paramref name="input"/> and prepares what
@@ -35,8 +39,7 @@ internal static class CoverArt
             return null;
         try
         {
-            var folder = Path.Combine(workDirectory, "cover-" + Guid.NewGuid().ToString("N")[..8]);
-            Directory.CreateDirectory(folder);
+            var folder = CreateWorkFolder(workDirectory);
             var raw = Path.Combine(folder, "cover.bin");
             string[] videoCodec = codec is null or "mjpeg" or "png"
                 ? ["-c", "copy"]
@@ -44,30 +47,69 @@ internal static class CoverArt
             if (!await RunAsync(ffmpeg, ["-i", input, "-map", $"0:{stream}", .. videoCodec, "-frames:v", "1", "-f", "image2", raw], cancellationToken))
                 return null;
             var image = await File.ReadAllBytesAsync(raw, cancellationToken);
-            var mime = MimeOf(image);
-            if (mime is null)
-                return null;
-            var picture = Path.Combine(folder, mime == "image/png" ? "cover.png" : "cover.jpg");
-            File.Move(raw, picture);
-
-            if (AsAttachment(target))
-                return new CoverExtras(null, picture, mime);
-
-            // The source's own tags (title, artist, …) go into the same file: the output takes its tags from it.
-            var metadata = Path.Combine(folder, "metadata.txt");
-            if (!await RunAsync(ffmpeg, ["-i", input, "-f", "ffmetadata", metadata], cancellationToken))
-                return null;
-            var info = new MagickImageInfo(image);
-            var line = "METADATA_BLOCK_PICTURE=" + Escape(PictureBlock(image, mime, (int)info.Width, (int)info.Height));
-            var lines = (await File.ReadAllLinesAsync(metadata, cancellationToken)).ToList();
-            lines.Insert(Math.Min(1, lines.Count), line); // global tags come right after ";FFMETADATA1"
-            await File.WriteAllTextAsync(metadata, string.Join('\n', lines) + "\n", new UTF8Encoding(false), cancellationToken);
-            return new CoverExtras(metadata, null, null);
+            return await PrepareImageAsync(ffmpeg, input, image, target, folder, cancellationToken, raw);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MagickException or InvalidOperationException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Prepares already-extracted JPEG/PNG cover bytes (such as from <see cref="FlacPicture.ReadCover"/>) for any target
+    /// that keeps covers: a side picture input for stream targets, an attachment for Matroska, or an ffmetadata file
+    /// with <c>METADATA_BLOCK_PICTURE</c> for Ogg/Opus.
+    /// </summary>
+    public static async Task<CoverExtras?> PrepareAsync(string ffmpeg, string input, byte[] image, string target, string workDirectory,
+        CancellationToken cancellationToken)
+    {
+        if (!KeepsCover(target) || MimeOf(image) is null)
+            return null;
+        try
+        {
+            return await PrepareImageAsync(ffmpeg, input, image, target, CreateWorkFolder(workDirectory), cancellationToken, existingFile: null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MagickException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static string CreateWorkFolder(string workDirectory)
+    {
+        var folder = Path.Combine(workDirectory, "cover-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    private static async Task<CoverExtras?> PrepareImageAsync(string ffmpeg, string input, byte[] image, string target, string folder,
+        CancellationToken cancellationToken, string? existingFile)
+    {
+        var mime = MimeOf(image);
+        if (mime is null)
+            return null;
+        var picture = Path.Combine(folder, mime == "image/png" ? "cover.png" : "cover.jpg");
+        if (existingFile is not null)
+            File.Move(existingFile, picture);
+        else if (MediaEncoding.CoverTargets.Contains(target) || AsAttachment(target))
+            await File.WriteAllBytesAsync(picture, image, cancellationToken);
+
+        if (MediaEncoding.CoverTargets.Contains(target))
+            return new CoverExtras(null, null, null, picture);
+
+        if (AsAttachment(target))
+            return new CoverExtras(null, picture, mime);
+
+        // The source's own tags (title, artist, …) go into the same file: the output takes its tags from it.
+        var metadata = Path.Combine(folder, "metadata.txt");
+        if (!await RunAsync(ffmpeg, ["-i", input, "-f", "ffmetadata", metadata], cancellationToken))
+            return null;
+        var info = new MagickImageInfo(image);
+        var line = "METADATA_BLOCK_PICTURE=" + Escape(PictureBlock(image, mime, (int)info.Width, (int)info.Height));
+        var lines = (await File.ReadAllLinesAsync(metadata, cancellationToken)).ToList();
+        lines.Insert(Math.Min(1, lines.Count), line); // global tags come right after ";FFMETADATA1"
+        await File.WriteAllTextAsync(metadata, string.Join('\n', lines) + "\n", new UTF8Encoding(false), cancellationToken);
+        return new CoverExtras(metadata, null, null);
     }
 
     /// <summary>
@@ -112,7 +154,7 @@ internal static class CoverArt
     }
 
     /// <summary>JPEG or PNG by their first bytes; null for anything else.</summary>
-    internal static string? MimeOf(byte[] image) =>
+    internal static string? MimeOf(ReadOnlySpan<byte> image) =>
         image.Length > 4 && image[0] == 0xFF && image[1] == 0xD8 ? "image/jpeg"
         : image.Length > 8 && image[0] == 0x89 && image[1] == (byte)'P' && image[2] == (byte)'N' && image[3] == (byte)'G' ? "image/png"
         : null;
