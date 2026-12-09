@@ -1316,6 +1316,9 @@ internal static class SettingsMigrations
         // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
         if (from < 119)
             changed |= LearnExtensions(profiles, out _, ["xlsb"]);
+        // v120: local HLS playlists (.m3u8, #689) learn the video donut; custom claims stay put.
+        if (from < 120)
+            changed |= LearnExtensions(profiles, out _, ["m3u8"]);
         return changed;
     }
 

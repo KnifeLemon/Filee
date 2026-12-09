@@ -75,7 +75,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// </remarks>
     private static List<ConversionEdge> BuildEdges()
     {
-        var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video).Select(f => f.Id).ToList();
+        // Local HLS playlists (.m3u8) are envelopes opened by HlsPlaylistConverter (IEnvelopeOpener) into ts or mp4
+        // first; FFmpeg must not read .m3u8 directly so offline and path-safety checks always run.
+        var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video && f.Id != "m3u8").Select(f => f.Id).ToList();
         var audios = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Audio).Select(f => f.Id);
         var videoTargets = MediaEncoding.VideoTargets.Keys.Append("png").ToList();
         return

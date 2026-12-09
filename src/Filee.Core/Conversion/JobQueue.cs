@@ -528,8 +528,9 @@ public sealed partial class JobQueue : IAsyncDisposable
                     return;
                 }
                 // A video's sound can join an audio file, and an audio file plays as music under videos (#1402); a
-                // picture or a document joins nothing.
-                var joins = source.Category == FormatCategory.Video
+                // picture, a document or an unopened envelope (.m3u8) joins nothing.
+                var isEnvelope = _catalog.All.OfType<IEnvelopeOpener>().Any(o => o.Opens(source.Id));
+                var joins = (source.Category == FormatCategory.Video && !isEnvelope)
                     || source.Category == FormatCategory.Audio && (target.Category == FormatCategory.Audio || withVideo);
                 if (!joins)
                 {

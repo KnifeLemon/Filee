@@ -289,6 +289,9 @@ public static class FormatRegistry
         // Fragmented MP4 (#354): an .m4s with its own moov (ftyp + moov, then styp / sidx / moof / mdat) is read by FFmpeg;
         // a DASH media segment that needs a separate init segment is refused (DashSegment).
         new("m4s", "M4S", FormatCategory.Video, ["m4s"], Writable: false),
+        // Local HLS playlists (.m3u8, #689): joined from unencrypted MPEG-TS or fragmented MP4 segments in the same
+        // folder (IEnvelopeOpener) and converted on as TS or MP4. Online URLs and encrypted playlists are refused.
+        new("m3u8", "M3U8", FormatCategory.Video, ["m3u8"], Writable: false),
         // Dahua and similar DVR / NVR recordings (#594): FFmpeg's dhav demuxer reads them (H.264 / H.265 video, often
         // with G.711 or AAC sound).
         new("dav", "DAV", FormatCategory.Video, ["dav"], Writable: false),

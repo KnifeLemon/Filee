@@ -40,10 +40,12 @@ public static class ClipTool
 
     /// <summary>
     /// One step makes <paramref name="to"/> of <paramref name="from"/>. A sound's step must be FFmpeg's: other engines
-    /// convert sounds too (MIDI, tracker modules) and know nothing of clips.
+    /// convert sounds too (MIDI, tracker modules) and know nothing of clips. Neither does an envelope opener (a local
+    /// .m3u8 playlist, opened into TS or MP4 first).
     /// </summary>
     private static bool WritesInOneStep(string from, string to, RoutePlanner planner) =>
-        planner.Plan(from, to) is { Steps.Count: 1 } route && (!IsSound(from) || route.Steps[0].Converter.Id == ClipEngine);
+        planner.Plan(from, to) is { Steps.Count: 1 } route && (!IsSound(from) || route.Steps[0].Converter.Id == ClipEngine)
+        && route.Steps[0].Converter is not IEnvelopeOpener;
 
     /// <summary>The conversion that writes one stretch of a video, as recorded (see the other overload).</summary>
     public static Preset ConversionOf(Preset tool, string targetFormat, ClipRange clip) =>

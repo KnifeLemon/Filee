@@ -1208,6 +1208,47 @@ public class PresetAvailabilityTests
         Assert.NotNull(availability.Check(new Preset { Id = "to-mp4", TargetFormat = "mp4" }, wbk));
         Assert.Contains("LibreOffice", availability.Check(new Preset { Id = "to-odt", TargetFormat = "odt" }, wbk));
     }
+
+    private sealed class FakeM3u8Opener() : FakeConverter("hls", ("m3u8", "ts"), ("m3u8", "mp4")), IEnvelopeOpener
+    {
+        public bool Opens(string format) => format == "m3u8";
+        public string InnerFormat(string path, string format) => throw new NotSupportedException("No content preflight.");
+    }
+
+    [AvaloniaFact]
+    public void Hls_playlist_envelope_makes_video_targets_available_through_ts_and_mp4()
+    {
+        using var f = new Fixture();
+        var m3u8 = new[] { FormatRegistry.Get("m3u8") };
+        var presets = BuiltInData.CreatePresets().ToDictionary(p => p.Id);
+
+        // With FFmpeg and Whisper installed, video donut targets are usable; Clip tool and Merge videos stay unusable.
+        var installed = new ConverterCatalog([
+            new FakeM3u8Opener(),
+            new FakeConverter("ffmpeg", ("ts", "mp4"), ("ts", "mkv"), ("ts", "mp3"), ("mp4", "mkv"), ("mp4", "mp3")),
+            new FakeConverter("whisper", [new ConversionEdge("ts", "srt", Caption: true), new ConversionEdge("mp4", "srt", Caption: true)]),
+        ]);
+        var availInstalled = new PresetAvailability(installed, f.Loc, []);
+        Assert.Null(availInstalled.Check(presets["to-mp4"], m3u8));
+        Assert.Null(availInstalled.Check(presets["to-mkv"], m3u8));
+        Assert.Null(availInstalled.Check(presets["to-mp3"], m3u8));
+        Assert.Null(availInstalled.Check(presets["caption-video"], m3u8));
+        Assert.NotNull(availInstalled.Check(presets["tool-clip"], m3u8));
+        Assert.NotNull(availInstalled.Check(presets["merge-videos"], m3u8));
+
+        // Without FFmpeg installed, MKV and MP3 ask for FFmpeg, while MP4 stays usable (fMP4 joins without FFmpeg).
+        var noFfmpeg = new ConverterCatalog([
+            new FakeM3u8Opener(),
+            new FakeConverter("ffmpeg", ("ts", "mp4"), ("ts", "mkv"), ("ts", "mp3"), ("mp4", "mkv"), ("mp4", "mp3")) { Available = false },
+        ]);
+        var packages = EngineDownloads.Packages.Where(p => p.Id == "ffmpeg")
+            .Select(p => new EnginePackageState(p, f.Loc) { Status = EnginePackageStatus.NotInstalled }).ToList();
+        var availNoFfmpeg = new PresetAvailability(noFfmpeg, f.Loc, packages);
+        Assert.Null(availNoFfmpeg.Check(presets["to-mp4"], m3u8));
+        Assert.Contains("FFmpeg", availNoFfmpeg.Check(presets["to-mkv"], m3u8));
+        Assert.Contains("FFmpeg", availNoFfmpeg.Check(presets["to-mp3"], m3u8));
+        Assert.NotNull(availNoFfmpeg.Check(presets["merge-videos"], m3u8));
+    }
 }
 
 public class ToolbarPaletteModelTests
