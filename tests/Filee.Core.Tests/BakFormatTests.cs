@@ -43,21 +43,21 @@ public class BakFormatTests
         Assert.Equal(expectedName, FormatRegistry.NameWithoutExtension(file));
 
     [Fact]
-    public void Version_119_libraries_learn_bak_without_taking_custom_claims()
+    public void Version_120_libraries_learn_bak_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         var office = profiles.Single(p => p.Id == "office");
         office.Extensions.Remove("bak");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
         Assert.Contains("bak", office.Extensions);
-        Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
         Assert.False(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(121, presets, profiles));
 
         office.Extensions.Remove("bak");
         profiles.Insert(0, new ToolbarProfile { Id = "my-bak", Extensions = ["BAK"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
         Assert.DoesNotContain("bak", office.Extensions); // the user's own donut has it
         Assert.Equal("my-bak", ProfileSelector.Select(profiles, ["report.pdf.bak"])?.Id);
     }

@@ -1316,8 +1316,11 @@ internal static class SettingsMigrations
         // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
         if (from < 119)
             changed |= LearnExtensions(profiles, out _, ["xlsb"]);
-        // v120: generic backup copies (.bak, #1085) learn the documents donut; custom claims stay put.
+        // v120: Outlook mailbox files (.pst, #1056) learn the documents donut; custom claims stay put.
         if (from < 120)
+            changed |= LearnExtensions(profiles, out _, ["pst"]);
+        // v121: generic backup copies (.bak, #1085) learn the documents donut; custom claims stay put.
+        if (from < 121)
             changed |= LearnExtensions(profiles, out _, ["bak"]);
         return changed;
     }

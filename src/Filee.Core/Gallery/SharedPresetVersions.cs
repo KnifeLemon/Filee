@@ -82,6 +82,7 @@ internal static class SharedPresetVersions
         ["msi"] = "2.6.0",
         ["sup"] = "2.6.0",
         ["xlsb"] = "2.6.0",
+        ["pst"] = "2.7.0",
         ["bak"] = Next,
     };
 
