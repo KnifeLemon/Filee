@@ -56,14 +56,17 @@ internal static class SvgRenderer
 
     /// <summary>Loads an SVG or SVGZ (gzip) file.</summary>
     /// <exception cref="InvalidDataException">The file is not a drawable SVG.</exception>
-    public static Drawing Load(string path)
+    public static Drawing Load(string path) => LoadBytes(ReadSvgBytes(path), path);
+
+    /// <summary>Loads an SVG from raw UTF-8 bytes, resolving any same-origin references against <paramref name="virtualPath"/>.</summary>
+    /// <exception cref="InvalidDataException">The data is not a drawable SVG.</exception>
+    public static Drawing LoadBytes(byte[] bytes, string virtualPath)
     {
-        var bytes = ReadSvgBytes(path);
         var svg = new SKSvg();
         svg.Settings.EnableJavaScript = false;
         svg.Settings.EnableExternalJavaScript = false;
         SKPicture? picture;
-        var uri = new Uri(Path.GetFullPath(path));
+        var uri = new Uri(Path.GetFullPath(virtualPath));
         try
         {
             picture = Parse(svg, bytes, uri);
@@ -121,8 +124,18 @@ internal static class SvgRenderer
     /// see <see cref="OutlinedTextPlayback"/>); only effects PDF can't express (filters such as blur) are rasterized at
     /// 300 dpi.
     /// </summary>
-    public static void WritePdf(Drawing drawing, string output, string title, bool pdfA)
+    public static void WritePdf(Drawing drawing, string output, string title, bool pdfA) =>
+        WritePdf([drawing], output, title, pdfA);
+
+    /// <summary>
+    /// Writes a multi-page vector PDF with one page per drawing in <paramref name="drawings"/>, written via a sibling
+    /// temp file so a failure never overwrites an existing file.
+    /// </summary>
+    public static void WritePdf(IReadOnlyList<Drawing> drawings, string output, string title, bool pdfA)
     {
+        if (drawings.Count == 0)
+            throw new InvalidOperationException("No pages to write to PDF.");
+
         const float pointsPerPixel = 72f / CssDpi;
         var metadata = SKDocumentPdfMetadata.Default;
         metadata.Title = title;
@@ -134,26 +147,43 @@ internal static class SvgRenderer
         metadata.EncodingQuality = 95;
         metadata.PdfA = pdfA;
 
-        using (var stream = File.Create(output))
-        using (var document = SKDocument.CreatePdf(stream, metadata))
+        var directory = Path.GetDirectoryName(Path.GetFullPath(output))!;
+        var temp = Path.Combine(directory, $".{Path.GetFileName(output)}.{Guid.NewGuid():N}.tmp");
+        try
         {
-            var canvas = document.BeginPage(drawing.Bounds.Width * pointsPerPixel, drawing.Bounds.Height * pointsPerPixel);
-            canvas.Scale(pointsPerPixel);
-            canvas.Translate(-drawing.Bounds.Left, -drawing.Bounds.Top);
-            if (drawing.Svg.Model is { } model)
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var document = SKDocument.CreatePdf(stream, metadata))
             {
-                using var playback = new OutlinedTextPlayback(drawing.Svg.SkiaModel);
-                playback.Draw(model, canvas);
+                foreach (var drawing in drawings)
+                {
+                    var canvas = document.BeginPage(drawing.Bounds.Width * pointsPerPixel, drawing.Bounds.Height * pointsPerPixel);
+                    canvas.Scale(pointsPerPixel);
+                    canvas.Translate(-drawing.Bounds.Left, -drawing.Bounds.Top);
+                    if (drawing.Svg.Model is { } model)
+                    {
+                        using var playback = new OutlinedTextPlayback(drawing.Svg.SkiaModel);
+                        playback.Draw(model, canvas);
+                    }
+                    else
+                    {
+                        canvas.DrawPicture(drawing.Picture);
+                    }
+                    document.EndPage();
+                }
+                document.Close();
             }
-            else
-            {
-                canvas.DrawPicture(drawing.Picture);
-            }
-            document.EndPage();
-            document.Close();
+            if (new FileInfo(temp).Length == 0)
+                throw new InvalidOperationException("Skia could not write the PDF.");
+            File.Move(temp, output, overwrite: true);
         }
-        if (new FileInfo(output).Length == 0)
-            throw new InvalidOperationException("Skia could not write the PDF.");
+        finally
+        {
+            if (File.Exists(temp))
+            {
+                try { File.Delete(temp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
     }
 
     /// <summary>
