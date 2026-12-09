@@ -1007,7 +1007,7 @@ internal static partial class MediaEncoding
             metadataInput = nextInput++;
             args.AddRange(["-i", metadata]);
         }
-        // FLAC cover FFmpeg's demuxer dropped: mapped from a side file as an attached picture.
+        // Recovered cover (a FLAC cover FFmpeg dropped, or an undecodable cover stream): mapped from a side file.
         int? externalCoverInput = null;
         if (info.CoverStreamIndex is null && extras?.ExternalCoverFile is { } externalCover && CoverTargets.Contains(target))
         {
@@ -1150,8 +1150,15 @@ internal static partial class MediaEncoding
             : AudioTargets.TryGetValue(target, out var audio) ? audio
             : throw new NotSupportedException($"FFmpeg cannot write '{target}'.");
         List<string> args = [.. Common, "-i", input];
-        // A video's pictures without cover art (0:V); an audio file's cover art (0:v) stays with it.
-        args.AddRange(["-map", info.Video is not null ? "0:V?" : "0:v?", "-map", "0:a?", "-map", "0:s?", "-c", "copy"]);
+        // A video's pictures without cover art (0:V); an audio file's cover art stays unless an undecodable attached
+        // picture would make FFmpeg's stream copy fail.
+        if (info.Video is not null)
+            args.AddRange(["-map", "0:V?"]);
+        else if (info.UndecodableCoverStreamIndex is null)
+            args.AddRange(["-map", "0:v?"]);
+        else if (info.CoverStreamIndex is { } cover)
+            args.AddRange(["-map", $"0:{cover}"]);
+        args.AddRange(["-map", "0:a?", "-map", "0:s?", "-c", "copy"]);
         if (info.Video?.Codec == "hevc" && target is "mp4" or "m4v" or "mov")
             args.AddRange(["-tag:v", "hvc1"]);
         args.AddRange(["-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1", "-fflags", "+bitexact"]);

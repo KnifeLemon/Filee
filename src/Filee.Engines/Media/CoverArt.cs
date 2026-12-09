@@ -17,6 +17,9 @@ internal sealed record CoverExtras(string? MetadataFile, string? AttachmentFile,
 
 internal static class CoverArt
 {
+    /// <summary>Maximum size of an embedded cover recovered from a source stream or metadata block.</summary>
+    internal const int MaxCoverBytes = 16 * 1024 * 1024;
+
     /// <summary>Targets whose cover is a METADATA_BLOCK_PICTURE comment.</summary>
     public static bool AsComment(string target) => target is "ogg" or "opus";
 
@@ -56,9 +59,9 @@ internal static class CoverArt
     }
 
     /// <summary>
-    /// Prepares already-extracted JPEG/PNG cover bytes (such as from <see cref="FlacPicture.ReadCover"/>) for any target
-    /// that keeps covers: a side picture input for stream targets, an attachment for Matroska, or an ffmetadata file
-    /// with <c>METADATA_BLOCK_PICTURE</c> for Ogg/Opus.
+    /// Prepares already-extracted JPEG/PNG cover bytes (from <see cref="ExtractRawAsync"/> or
+    /// <see cref="FlacPicture.ReadCover"/>) for any target that keeps covers: a side picture input for stream targets,
+    /// an attachment for Matroska, or an ffmetadata file with <c>METADATA_BLOCK_PICTURE</c> for Ogg/Opus.
     /// </summary>
     public static async Task<CoverExtras?> PrepareAsync(string ffmpeg, string input, byte[] image, string target, string workDirectory,
         CancellationToken cancellationToken)
@@ -72,6 +75,59 @@ internal static class CoverArt
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MagickException or InvalidOperationException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Copies the raw packet of an undecodable cover stream (<paramref name="stream"/>) out of <paramref name="input"/>
+    /// without decoding it, caps it at <see cref="MaxCoverBytes"/>, sniffs JPEG/PNG via <see cref="MimeOf"/>, and
+    /// checks that the image header has valid dimensions. Returns null when extraction fails or the payload is not a
+    /// valid JPEG or PNG.
+    /// </summary>
+    public static async Task<byte[]?> ExtractRawAsync(string ffmpeg, string input, int stream, string workDirectory,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string? folder = null;
+        try
+        {
+            folder = CreateWorkFolder(workDirectory);
+            var raw = Path.Combine(folder, "cover.bin");
+            // image2pipe writes the single raw packet without requiring probed video dimensions (unlike -f data, which
+            // fails with "dimensions not set" on an undecodable attached_pic stream).
+            if (!await RunAsync(ffmpeg, ["-i", input, "-map", $"0:{stream}", "-c", "copy", "-frames:v", "1", "-f", "image2pipe", raw], cancellationToken))
+                return null;
+            var file = new FileInfo(raw);
+            if (!file.Exists || file.Length == 0 || file.Length > MaxCoverBytes)
+                return null;
+            // Sniff the first bytes before allocating the full buffer so large non-image payloads are rejected cheaply.
+            var header = new byte[(int)Math.Min(file.Length, 9)];
+            await using (var fs = new FileStream(raw, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (await fs.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken) < header.Length
+                    || MimeOf(header) is null)
+                    return null;
+            }
+            var image = await File.ReadAllBytesAsync(raw, cancellationToken);
+            var imageInfo = new MagickImageInfo(image);
+            return imageInfo.Width > 0 && imageInfo.Height > 0 ? image : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MagickException or InvalidOperationException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (folder is not null)
+            {
+                try
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
         }
     }
 
