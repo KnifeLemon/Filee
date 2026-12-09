@@ -35,6 +35,38 @@ internal sealed record TraceSettings
     /// <summary>Passes of neighbour averaging over the outline before fitting.</summary>
     public int SmoothingPasses { get; init; } = 2;
 
+    /// <summary>
+    /// Most path commands (M, L, C, Z) the SVG may hold; 0 = no limit. Laser software such as Flux Beam Studio warns
+    /// above 50 000 commands and imports a black placeholder instead of the picture, so tracing simplifies itself
+    /// (see <see cref="Simplified"/>) until the result fits.
+    /// </summary>
+    public int MaxCommands { get; init; } = DefaultMaxCommands;
+
+    /// <summary>Default <see cref="MaxCommands"/>: safely under the 50 000 that Beam Studio recommends.</summary>
+    public const int DefaultMaxCommands = 40_000;
+
+    /// <summary>
+    /// A coarser copy for the given retry <paramref name="round"/> (1, 2, ...): bigger specks and regions, looser
+    /// curves, more smoothing and, from round 3, fewer colours.
+    /// </summary>
+    public TraceSettings Simplified(int round)
+    {
+        var k = Math.Pow(2, round);
+        return this with
+        {
+            SpeckleArea = Math.Max(SpeckleArea, 4) * k,
+            MinRegion = (int)Math.Min(100_000, Math.Max(MinRegion, 8) * k),
+            MergeEdgeBands = true,
+            CurveTolerance = CurveTolerance * Math.Pow(1.4, round),
+            CornerAngle = Math.Max(CornerAngle, 60),
+            CornerRun = 3,
+            SmoothingPasses = Math.Min(3, SmoothingPasses + round),
+            Colors = round >= 3
+                ? Math.Max(TracingOptions.MinColors, (int)Math.Round(Colors * Math.Pow(0.75, round - 2)))
+                : Colors,
+        };
+    }
+
     /// <summary>The settings for a preset; <paramref name="longEdge"/> is the traced image's longer side in pixels.</summary>
     public static TraceSettings From(TracingOptions options, int longEdge)
     {

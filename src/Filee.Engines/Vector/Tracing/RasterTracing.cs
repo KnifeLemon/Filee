@@ -53,10 +53,14 @@ internal static class RasterTracing
         var output = step.Output.Allocate("svg");
         if (output is null)
             return [];
-        var comment = tracedWidth == width && tracedHeight == height
-            ? null
-            : string.Create(CultureInfo.InvariantCulture,
-                $"Traced by Filee from a {width} x {height} px image reduced to {tracedWidth} x {tracedHeight} px.");
+        var notes = new List<string>();
+        if (tracedWidth != width || tracedHeight != height)
+            notes.Add(string.Create(CultureInfo.InvariantCulture,
+                $"Traced by Filee from a {width} x {height} px image reduced to {tracedWidth} x {tracedHeight} px."));
+        if (result.Retries > 0)
+            notes.Add(string.Create(CultureInfo.InvariantCulture,
+                $"Simplified to {result.CommandCount} path commands (limit {settings.MaxCommands}) so laser and CAD software can import it."));
+        var comment = notes.Count == 0 ? null : string.Join(" ", notes);
         using (var stream = File.Create(output))
             ImageTracer.WriteSvg(result, stream, width, height, comment);
         return [output];
