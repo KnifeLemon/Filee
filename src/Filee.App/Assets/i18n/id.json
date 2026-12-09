@@ -196,6 +196,8 @@
   "error.fit_no_positions": "Aktivitas tidak memiliki catatan koordinat posisi: konversikan ke CSV, XLSX, atau JSON",
   "error.fit_no_records": "Aktivitas tidak memiliki data rekaman",
   "error.osm_too_large": "File OpenStreetMap terlalu besar untuk dikonversi",
+  "error.rtz_not_rtz": "Ini bukan file rute RTZ",
+  "error.rtz_too_large": "Rute RTZ terlalu besar untuk dikonversi",
   "error.fon_vector": "Ini adalah font vektor; hanya font .fon bitmap yang dapat dikonversi",
   "error.fon_unsupported": "Jenis font .fon ini tidak didukung",
   "error.fon_too_large": "Font .fon terlalu besar untuk dikonversi",

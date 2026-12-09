@@ -195,6 +195,8 @@
   "error.fit_no_positions": "В активності немає записаних координат: конвертуйте її в CSV, XLSX або JSON",
   "error.fit_no_records": "В активності немає записаних даних",
   "error.osm_too_large": "Файл OpenStreetMap завеликий для конвертації",
+  "error.rtz_not_rtz": "Це не файл маршруту RTZ",
+  "error.rtz_too_large": "Маршрут RTZ завеликий для конвертації",
   "error.fon_vector": "Це векторний шрифт; конвертувати можна лише растрові шрифти .fon",
   "error.fon_unsupported": "Такий тип шрифту .fon не підтримується",
   "error.fon_too_large": "Шрифт .fon завеликий для конвертації",

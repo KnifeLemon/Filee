@@ -84,6 +84,7 @@ internal static class SharedPresetVersions
         ["xlsb"] = "2.6.0",
         ["pst"] = "2.7.0",
         ["mol"] = "2.7.0",
+        ["rtz"] = Next,
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>

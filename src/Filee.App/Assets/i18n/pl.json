@@ -202,6 +202,8 @@
   "error.fit_no_positions": "Aktywność nie zawiera zapisanych położeń: przekonwertuj ją do CSV, XLSX lub JSON",
   "error.fit_no_records": "Aktywność nie zawiera zapisanych danych",
   "error.osm_too_large": "Plik OpenStreetMap jest za duży do konwersji",
+  "error.rtz_not_rtz": "To nie jest plik trasy RTZ",
+  "error.rtz_too_large": "Trasa RTZ jest za duża do konwersji",
   "error.fon_vector": "To czcionka wektorowa; można konwertować tylko bitmapowe czcionki .fon",
   "error.fon_unsupported": "Ten rodzaj czcionki .fon nie jest obsługiwany",
   "error.fon_too_large": "Czcionka .fon jest zbyt duża, aby ją przekonwertować",

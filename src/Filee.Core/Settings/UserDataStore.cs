@@ -1322,6 +1322,14 @@ internal static class SettingsMigrations
         // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
             changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v122: ECDIS routes (.rtz, #1998) learn the geospatial donut (custom claims stay put) and "RTZ" joins the
+        //       palette after the geospatial presets, not a donut.
+        if (from < 122)
+        {
+            changed |= LearnExtensions(profiles, out _, ["rtz"]);
+            if (presets.All(p => p.Id != BuiltInData.RtzId))
+                changed |= AddLikeNewLibrary(presets, BuiltInData.RtzId);
+        }
         return changed;
     }
 

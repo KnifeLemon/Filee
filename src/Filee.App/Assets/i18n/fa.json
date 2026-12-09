@@ -210,6 +210,8 @@
   "error.fit_no_positions": "این فعالیت هیچ موقعیت ثبت‌شده‌ای ندارد: آن را به CSV، XLSX یا JSON تبدیل کنید",
   "error.fit_no_records": "این فعالیت هیچ داده ثبت‌شده‌ای ندارد",
   "error.osm_too_large": "فایل OpenStreetMap برای تبدیل بیش از حد بزرگ است",
+  "error.rtz_not_rtz": "این یک فایل مسیر RTZ نیست",
+  "error.rtz_too_large": "مسیر RTZ برای تبدیل بیش از حد بزرگ است",
   "error.fon_vector": "این یک فونت برداری است؛ فقط فونت‌های بیتی .fon قابل تبدیل هستند",
   "error.fon_unsupported": "این نوع فونت .fon پشتیبانی نمی‌شود",
   "error.fon_too_large": "فونت .fon برای تبدیل بیش از حد بزرگ است",

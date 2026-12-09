@@ -475,6 +475,8 @@ public static class FormatRegistry
         new("fit", "Garmin FIT", FormatCategory.Geo, ["fit"], Writable: false),
         // OpenStreetMap XML exports read by the geo engine (issue #713); the binary .osm.pbf is not read.
         new("osm", "OpenStreetMap", FormatCategory.Geo, ["osm"], Writable: false),
+        // ECDIS route exchange XML (IEC 61174, issue #1998).
+        new("rtz", "RTZ", FormatCategory.Geo, ["rtz"]),
     ];
 
     private static readonly Dictionary<string, FileFormat> ById =

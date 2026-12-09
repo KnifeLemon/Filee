@@ -202,6 +202,8 @@
   "error.fit_no_positions": "活動沒有記錄位置資訊，請轉換為 CSV、XLSX 或 JSON",
   "error.fit_no_records": "活動沒有記錄資料",
   "error.osm_too_large": "OpenStreetMap 檔案太大，無法轉換",
+  "error.rtz_not_rtz": "這不是 RTZ 航線檔案",
+  "error.rtz_too_large": "RTZ 航線太大，無法轉換",
   "error.fon_vector": "這是向量字型，只能轉換點陣 .fon 字型",
   "error.fon_unsupported": "不支援此類 .fon 字型",
   "error.fon_too_large": ".fon 字型太大，無法轉換",

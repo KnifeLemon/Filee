@@ -196,6 +196,8 @@
   "error.fit_no_positions": "गतिविधि में दर्ज स्थान नहीं हैं: इसे CSV, XLSX या JSON में बदलें",
   "error.fit_no_records": "गतिविधि में दर्ज डेटा नहीं है",
   "error.osm_too_large": "OpenStreetMap फ़ाइल कन्वर्ट करने के लिए बहुत बड़ी है",
+  "error.rtz_not_rtz": "यह RTZ रूट फ़ाइल नहीं है",
+  "error.rtz_too_large": "RTZ रूट कन्वर्ट करने के लिए बहुत बड़ा है",
   "error.fon_vector": "यह वेक्टर फ़ॉन्ट है; केवल बिटमैप .fon फ़ॉन्ट बदले जा सकते हैं",
   "error.fon_unsupported": "इस तरह का .fon फ़ॉन्ट समर्थित नहीं है",
   "error.fon_too_large": ".fon फ़ॉन्ट बदलने के लिए बहुत बड़ा है",

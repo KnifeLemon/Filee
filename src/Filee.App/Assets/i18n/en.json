@@ -202,6 +202,8 @@
   "error.fit_no_positions": "The activity has no recorded positions: convert it to CSV, XLSX or JSON",
   "error.fit_no_records": "The activity has no recorded data",
   "error.osm_too_large": "The OpenStreetMap file is too large to convert",
+  "error.rtz_not_rtz": "This isn't an RTZ route file",
+  "error.rtz_too_large": "The RTZ route is too large to convert",
   "error.fon_vector": "This is a vector font; only bitmap .fon fonts can be converted",
   "error.fon_unsupported": "This kind of .fon font isn't supported",
   "error.fon_too_large": "The .fon font is too large to convert",

@@ -195,6 +195,8 @@
   "error.fit_no_positions": "Бүртгэлд байршлын мэдээлэл алга: үүнийг CSV, XLSX эсвэл JSON руу хөрвүүлнэ үү",
   "error.fit_no_records": "Бүртгэлд бичигдсэн өгөгдөл алга",
   "error.osm_too_large": "OpenStreetMap файл хөрвүүлэхэд хэт том байна",
+  "error.rtz_not_rtz": "Энэ нь RTZ маршрутын файл биш байна",
+  "error.rtz_too_large": "RTZ маршрут хөрвүүлэхэд хэт том байна",
   "error.fon_vector": "Энэ нь вектор фонт байна; зөвхөн цэгэн (bitmap) .fon фонтыг хөрвүүлэх боломжтой",
   "error.fon_unsupported": "Энэ төрлийн .fon фонтыг дэмжихгүй",
   "error.fon_too_large": ".fon фонт хөрвүүлэхэд хэт том байна",

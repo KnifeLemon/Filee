@@ -202,6 +202,8 @@
   "error.fit_no_positions": "A atividade não tem posições registadas: converte-a para CSV, XLSX ou JSON",
   "error.fit_no_records": "A atividade não tem dados registados",
   "error.osm_too_large": "O ficheiro do OpenStreetMap é demasiado grande para converter",
+  "error.rtz_not_rtz": "Este ficheiro não é um ficheiro de rota RTZ",
+  "error.rtz_too_large": "A rota RTZ é demasiado grande para converter",
   "error.fon_vector": "Esta é uma fonte vetorial; só é possível converter fontes bitmap .fon",
   "error.fon_unsupported": "Este tipo de fonte .fon não é suportado",
   "error.fon_too_large": "A fonte .fon é demasiado grande para converter",

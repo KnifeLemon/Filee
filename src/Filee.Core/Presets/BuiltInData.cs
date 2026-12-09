@@ -36,6 +36,9 @@ public static class BuiltInData
     /// <summary>The preset that makes Valve textures (.vtf).</summary>
     public const string VtfId = "to-vtf";
 
+    /// <summary>The preset that writes an IEC 61174 ECDIS route (.rtz).</summary>
+    public const string RtzId = "to-rtz";
+
     /// <summary>Creates the default preset list.</summary>
     public static List<Preset> CreatePresets() =>
     [
@@ -181,6 +184,9 @@ public static class BuiltInData
         .. SourceModelPresets(),
         .. GeoPresets(),
         .. GeoRasterPresets(),
+        // ECDIS route exchange XML (IEC 61174, #1998, added to the library in settings schema 122): in the palette
+        // only, in the Maps field (off in a new install).
+        new() { Id = RtzId, Name = "RTZ", TargetFormat = "rtz" },
         .. TracePresets(),
         // "Save as it is" (#1617): keeps a file as it is in the browser downloads folder. In the library only, on no donut, and
         // only for new installs: no settings step adds it to an existing library.
