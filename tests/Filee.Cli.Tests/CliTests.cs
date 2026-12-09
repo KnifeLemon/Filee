@@ -39,6 +39,39 @@ public sealed class CliTests : IDisposable
         Assert.Contains("requires an ISO target", rejected.Errors);
     }
 
+    /// <summary>
+    /// A saved preset's Camera RAW settings develop a RAW from the command line too (#1551); "adjust each picture" asks
+    /// nothing there, and the RAW converts with the settings as saved.
+    /// </summary>
+    [Fact]
+    public async Task A_preset_s_Camera_RAW_settings_apply_from_the_command_line()
+    {
+        var raw = Path.Combine(_folder, "shot.dng");
+        File.WriteAllBytes(raw, Filee.Engines.Tests.GraphicsBuilders.LinearDng(120, 80, 1));
+        var store = new Filee.Core.Settings.UserDataStore(_settings);
+        store.Load();
+        foreach (var (id, exposure) in new[] { ("raw-plain", 0.0), ("raw-darker", -1.0) })
+            store.Presets.Add(new Filee.Core.Presets.Preset
+            {
+                Id = id,
+                Name = id,
+                TargetFormat = "png",
+                Image = { Raw = new Filee.Core.Presets.RawDevelopOptions { Exposure = exposure }, AdjustEachRaw = true },
+            });
+        store.SaveLibrary();
+
+        async Task<double> Mean(string id)
+        {
+            var output = Directory.CreateDirectory(Path.Combine(_folder, id)).FullName;
+            var result = await Run("convert", raw, "--preset", id, "--output", output);
+            Assert.True(result.Code == 0, result.Errors + result.Output);
+            using var png = new ImageMagick.MagickImage(Path.Combine(output, "shot.png"));
+            return png.GetPixels().ToByteArray(ImageMagick.PixelMapping.RGB)!.Average(v => (double)v);
+        }
+
+        Assert.True(await Mean("raw-darker") < await Mean("raw-plain") - 10);
+    }
+
     [Theory]
     [InlineData("joliet", "MY_DISC")]
     [InlineData("udf201", "My disc")]

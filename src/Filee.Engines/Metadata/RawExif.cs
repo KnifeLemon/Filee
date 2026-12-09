@@ -57,8 +57,21 @@ internal static class RawExif
     private static bool CarriesExif(string? to) => to is "jpg" or "png" or "webp" or "avif" or "jxl" or "heic" or "apng" or "mng";
 
     /// <summary>
+    /// Tells <paramref name="notice"/> when the preset asks for the camera's JPEG and the RAW, read into
+    /// <paramref name="images"/>, had none at full size, so its RAW data was developed instead (<c>CameraJpeg</c>).
+    /// </summary>
+    internal static void NoteMissingCameraJpeg(string format, Preset preset, MagickImageCollection images,
+        Action<string>? notice)
+    {
+        if (format == "raw" && preset.RawDevelopment.Picture == RawPicture.CameraJpeg && images.Count > 0
+            && images[0].Format is not (MagickFormat.Jpeg or MagickFormat.Jpg))
+            notice?.Invoke("notice.raw_camera_jpeg_missing");
+    }
+
+    /// <summary>
     /// Reads <paramref name="path"/> as <see cref="ImageReader.Read"/> does, and gives a camera RAW file's pictures its
-    /// EXIF (<see cref="ReadAsync"/>), copied while LibRaw decodes them.
+    /// EXIF (<see cref="ReadAsync"/>), copied while LibRaw decodes them. When the preset asks for the camera's JPEG and
+    /// the file has none at full size, <paramref name="notice"/> says its RAW data was developed instead.
     /// </summary>
     public static async Task<MagickImageCollection> ReadImagesAsync(string path, string format, string? to, Preset preset,
         Func<string?> locate, ILogger? log, Action<string>? notice, CancellationToken cancellationToken)
@@ -88,6 +101,7 @@ internal static class RawExif
             if (await exif is { } profile)
                 foreach (var image in images)
                     image.SetProfile(profile);
+            NoteMissingCameraJpeg(format, preset, images, notice);
             return images;
         }
         catch

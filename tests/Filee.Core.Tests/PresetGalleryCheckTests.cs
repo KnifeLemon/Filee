@@ -242,6 +242,39 @@ public sealed class PresetGalleryCheckTests
     }
 
     [Fact]
+    public void Camera_raw_settings_in_their_ranges_pass()
+    {
+        var preset = new Preset
+        {
+            Id = "raw",
+            Name = "RAW",
+            TargetFormat = "jpg",
+            Image = new ImageOptions
+            {
+                Raw = new RawDevelopOptions
+                {
+                    Picture = RawPicture.CameraJpeg,
+                    WhiteBalance = RawWhiteBalance.Auto,
+                    Temperature = -100,
+                    Tint = 100,
+                    Exposure = -3,
+                    Contrast = 30,
+                    Highlights = -40,
+                    Shadows = 25,
+                    Whites = 10,
+                    Blacks = -15,
+                    Saturation = 20,
+                    Sharpening = 100,
+                    NoiseReduction = 0,
+                    Demosaic = RawDemosaic.ModifiedAhd,
+                },
+                AdjustEachRaw = true,
+            },
+        };
+        Assert.True(Check(GalleryFiles.With(_ => { }, preset)).Ok);
+    }
+
+    [Fact]
     public void A_left_out_picture_path_in_the_backdrop_look_fails()
     {
         var preset = BuiltInData.CreatePresets().Single(p => p.IsBackgroundTool);
@@ -263,6 +296,11 @@ public sealed class PresetGalleryCheckTests
     [InlineData("image.background", "\"red\"", "field.value")]
     [InlineData("pdf.pagesPerSheet", "5", "field.range")]
     [InlineData("upscale.tileSize", "100", "field.range")]
+    [InlineData("image.raw.exposure", "3.5", "field.range")]
+    [InlineData("image.raw.contrast", "101", "field.range")]
+    [InlineData("image.raw.sharpening", "-1", "field.range")]
+    [InlineData("image.raw.demosaic", "\"Amaze\"", "field.value")]
+    [InlineData("image.raw.pp3", "\"C:/x.pp3\"", "field.unknown")]
     [InlineData("pdf.pageRange", "\"1-x\"", "field.value")]
     [InlineData("pdf.ocrLanguage", "\"eng;rm -rf\"", "field.value")]
     [InlineData("media.spokenLanguage", "\"klingon\"", "field.value")]
