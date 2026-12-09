@@ -545,8 +545,8 @@ internal static class LabelText
     }
 
     /// <summary>
-    /// The system's bold font, unless that is a serif or monospaced one (DejaVu Serif on Linux, where Skia's build here
-    /// can't ask for "sans-serif"); then the first common sans-serif family installed.
+    /// The system's bold font, unless that is a serif or monospaced one (DejaVu Serif on a Linux whose fontconfig
+    /// prefers it); then the first common sans-serif family installed.
     /// </summary>
     private static readonly Lazy<SKTypeface> SystemPrimary = new(() =>
     {
@@ -569,9 +569,9 @@ internal static class LabelText
     private static readonly ConcurrentDictionary<int, SKTypeface?> Fallbacks = new();
 
     /// <summary>
-    /// A bold font for a letter the chain lacks, or null when no installed font has it. Skia's Linux build here finds
-    /// fonts by family name but never by letter (MatchCharacter returns null even with a Korean font installed), so the
-    /// installed families are looked through for one that has it, sans-serif ones first.
+    /// A bold font for a letter the chain lacks, or null when no installed font has it. On Linux, when fontconfig
+    /// names no font for the letter (MatchCharacter, with fontconfig since Directory.Build.targets), the installed
+    /// families are looked through for one that has it, sans-serif ones first.
     /// </summary>
     private static SKTypeface? FallbackFor(int codePoint) => Fallbacks.GetOrAdd(codePoint, static letter =>
         _fallback is { } app ? Found(app(letter)) :

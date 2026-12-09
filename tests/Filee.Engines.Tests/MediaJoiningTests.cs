@@ -141,7 +141,9 @@ public class MediaJoiningTests
         Assert.Contains("[3:a:1]aresample=48000", graph);
         Assert.Contains("[m0][m1]concat=n=2:v=0:a=1,atrim=duration=12,asetpts=PTS-STARTPTS,volume=0.6[m]", graph);
         Assert.DoesNotContain("afade", graph);
-        Assert.Contains("[va][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]", graph);
+        // The video sound may end before the picture, so the mix runs to the longest input
+        // (the music, already trimmed to the videos) instead of stopping with that sound (#2095).
+        Assert.Contains("[va][m]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[a]", graph);
         Assert.Equal("[a]", args[args.LastIndexOf("-map") + 1]);
         Assert.DoesNotContain("-stream_loop", args);
     }
