@@ -2149,5 +2149,8 @@
   "clean.found_unboxed": "{0} भेटियो – थप {1} मा बाकस बनाउन सकिएन (धेरै बाकस); आफैं कोर्नुहोस् वा भागमा सफा गर्नुहोस्",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Gmail संलग्नक (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)"
+  "clean.size.whatsapp": "WhatsApp (16 MB)",
+  "error.redaction_leak": "छोपिएको पाठ अझै पढ्न मिल्थ्यो, त्यसैले फाइल लेखिएन",
+  "notice.clean_pdf_extras_removed": "टिप्पणी, फारम फिल्ड, लिङ्क, संलग्नक र बुकमार्क पनि हटाइयो",
+  "notice.clean_turned_pages": "बाकस कोरिएका घुमाइएका पृष्ठ अब खोज्न मिल्दैन; टिप्पणी, फारम फिल्ड र संलग्नक हटाइयो"
 }

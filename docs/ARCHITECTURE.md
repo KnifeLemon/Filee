@@ -232,9 +232,8 @@ numbers on pictures (`ImageOptions.Annotations`): points are parts of the pictur
 
 ## Clean tool
 
-"Clean" (`tool-clean`, palette only, settings schema 120) covers personal and secret information on a picture, removes
-its metadata and, optionally, shrinks it to a size, before it is shared. A PDF only has its metadata removed: redacting
-PDFs, with their own review window, is #2091's.
+"Clean" (`tool-clean`, palette only, settings schema 120) covers personal and secret information on a picture or a
+PDF, removes its metadata and, for a picture, optionally shrinks it to a size, before it is shared.
 
 - **Detectors** (`Core/Redaction`): one `IPiiDetector` per kind, regular expressions with light rules (e-mail, phone,
   IP, the user name of a home folder path, API keys, high-entropy strings, Luhn-checked card numbers, tried on every run
@@ -256,8 +255,24 @@ PDFs, with their own review window, is #2091's.
   Pixelate / blur's are), `KeepMetadata` off, and `ImageOptions.TargetSizeBytes` (never shared in the gallery) for the
   shrink, which runs through the same `ImageEncoder.FitToSize` as a size limit, with the target as limit, 90 % of it as
   minimum and `keepSmallest` (the smallest result and `notice.shrink_missed` instead of a refusal). A PDF gets
-  `PdfOptions.RemoveMetadata` only; the PDF engine then blanks PDFsharp's own producer, creator and comment in place
-  (`PdfScrub`, outside streams), for "Remove metadata" too.
+  `PdfOptions.RemoveMetadata` and, with reviewed boxes, `PdfOptions.Redact` (never a size); the PDF engine blanks
+  PDFsharp's own producer, creator and comment in place (`PdfScrub`: outside streams, literal strings read with their
+  balanced parentheses), for "Remove metadata" too.
+- **PDFs in the window** (`App/Services/CleanPdfPages`, `Engines/Pdf/PdfCleanPreview`): every page is drawn at 110 dpi
+  (as the engine draws it: without annotations and form fields) into a work folder named like a job's, deleted with
+  the window, and opened as a picture; its words come from the text layer in the picture's pixels (pages up to 300),
+  or from text recognition for a scan or a turned page. The boxes of a PDF's pages are gathered as `PdfPageArea`s
+  (parts of the page as shown), and the PDF gets one conversion once every page is saved or skipped (`CleanContext
+  .Skipped`); a PDF not gone through when the window closes isn't cleaned.
+- **PDF redaction** (`Engines/Pdf/PdfRedactor`, a PDF → PDF step with `PdfOptions.Redact`): each page with a part is drawn
+  by PDFium at 200 dpi (without annotations and form fields), covered by `AreaHider`, and written again as a JPEG with
+  an invisible text layer of the words no part touches (`OcrPdfWriter`; none on a turned page, with a notice); other
+  pages are imported with their `/Annots` and `/AA` taken off first (PDFsharp copies what an imported page refers to).
+  The catalog loses `/AcroForm`, `/Names` (attachments, scripts), `/OpenAction`, `/AA`, `/Outlines`; the document
+  information and XMP go. The result is read back: on every page with a part, no word that was under it (drawn parts
+  too) may be in the page's words, no page may have annotations and the catalog none of those entries, else
+  `error.redaction_leak`. Not covered by the check: text inside a picture on a page with a text layer, and text PdfPig
+  can't extract.
 - **Shrink** (`Core/Shrink`): `SizeTarget` parses sizes (KB and MB of 1,000, as `SizeLimit`; a bare number is KB; a
   comma before exactly three digits separates thousands), and `SizePresets` merges the built-in ones (Discord, Gmail,
   WhatsApp, named by `clean.size.*`) with `size-presets.json` in the data folder.

@@ -2146,5 +2146,8 @@
   "clean.found_unboxed": "{0} trovati – altri {1} non sono stati riquadrati (troppi riquadri); disegnali tu o pulisci a parti",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Allegato Gmail (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)"
+  "clean.size.whatsapp": "WhatsApp (16 MB)",
+  "error.redaction_leak": "Il testo coperto era ancora leggibile, quindi non è stato scritto alcun file",
+  "notice.clean_pdf_extras_removed": "Sono stati rimossi anche commenti, campi modulo, link, allegati e segnalibri",
+  "notice.clean_turned_pages": "Le pagine ruotate con riquadri non sono più ricercabili; commenti, campi modulo e allegati sono stati rimossi"
 }

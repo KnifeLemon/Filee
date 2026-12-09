@@ -1,10 +1,11 @@
-// "Clean" (a tool, like Pixelate / blur): before a picture is shared, personal and secret information on it is covered,
-// its metadata removed and, if asked, the picture shrunk to a size. The window finds the information with text
-// recognition and the detectors (auto) or lets the user draw (manual), shows every box to turn on or off, and then the
-// tool becomes an ordinary conversion into the picture's own format, so the job queue, the toast, cancelling and the
-// output rules work as for any other file. The boxes are ImageOptions.HiddenAreas, covered by AreaHider as Pixelate /
-// blur's are; the shrink (ImageOptions.TargetSizeBytes) runs last, on the cleaned picture. A PDF only has its metadata
-// removed here: redacting PDFs is #2091's, with its own review window.
+// "Clean" (a tool, like Pixelate / blur): before a picture or a PDF is shared, personal and secret information on it is
+// covered, its metadata removed and, for a picture, if asked, the file shrunk to a size. The window finds the
+// information with text recognition (or a PDF's own text) and the detectors (auto) or lets the user draw (manual), shows
+// every box to turn on or off, and then the tool becomes an ordinary conversion into the file's own format, so the job
+// queue, the toast, cancelling and the output rules work as for any other file. A picture's boxes are
+// ImageOptions.HiddenAreas, covered by AreaHider as Pixelate / blur's are, and the shrink
+// (ImageOptions.TargetSizeBytes) runs last. A PDF's reviewed boxes, page by page, are PdfOptions.Redact: the PDF engine
+// (PdfRedactor) takes out what is under them for good. No size is ever applied to a PDF.
 
 using System.Text.Json.Serialization;
 using Filee.Core.Conversion;
@@ -20,6 +21,32 @@ public enum CleanMode
 
     /// <summary>No boxes: the user draws them (auto suggestions a click away).</summary>
     Manual,
+}
+
+/// <summary>The parts of a PDF's pages to take out for "Clean" (<see cref="PdfOptions.Redact"/>), as reviewed.</summary>
+public sealed class PdfRedaction
+{
+    /// <summary>How the places are covered on the pages.</summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<HideStyle>))]
+    public HideStyle Style { get; set; } = HideStyle.Box;
+
+    /// <summary>The parts of pages, by page index (0 = first page).</summary>
+    public List<PdfPageArea> Areas { get; set; } = [];
+
+    public PdfRedaction Clone()
+    {
+        var copy = (PdfRedaction)MemberwiseClone();
+        copy.Areas = [.. Areas.Select(a => a.Clone())];
+        return copy;
+    }
+}
+
+/// <summary>A part of a PDF page to cover, as a part of the page as it is shown (turned), from its top-left corner.</summary>
+public sealed class PdfPageArea
+{
+    public int Page { get; set; }
+    public HiddenArea Area { get; set; } = new();
+    public PdfPageArea Clone() => new() { Page = Page, Area = Area.Clone() };
 }
 
 /// <summary>What "Clean" remembers between uses (<see cref="Preset.Clean"/>).</summary>
@@ -56,17 +83,18 @@ public static class CleanTool
 
     /// <summary>
     /// True when a <paramref name="sourceFormat"/> file can be cleaned: a picture (covered, no metadata, shrunk) or a PDF
-    /// (no metadata).
+    /// (covered, no metadata).
     /// </summary>
     public static bool CanClean(string sourceFormat) => sourceFormat == "pdf" || HideTool.CanHide(sourceFormat);
 
     /// <summary>
     /// The conversion that writes a cleaned copy of a <paramref name="sourceFormat"/> file: a picture with
     /// <paramref name="areas"/> covered, without its metadata and, with <paramref name="targetBytes"/>, shrunk; a PDF
-    /// without its metadata, and nothing else (no redaction, no shrink). The tool itself is left as it is.
+    /// with what is under <paramref name="pdfAreas"/> taken out and without its metadata (never shrunk). The tool itself
+    /// is left as it is.
     /// </summary>
     public static Preset ConversionOf(Preset tool, string sourceFormat, RoutePlanner planner, IEnumerable<HiddenArea>? areas,
-        long targetBytes = 0)
+        long targetBytes = 0, IEnumerable<PdfPageArea>? pdfAreas = null)
     {
         var style = OptionsOf(tool).Style;
         var preset = tool.Clone();
@@ -86,6 +114,9 @@ public static class CleanTool
             preset.TargetFormat = "pdf";
             preset.Pdf.RemoveMetadata = true;
             preset.Pdf.Compression = PdfCompression.None;
+            var pages = (pdfAreas ?? []).Where(a => a.Page >= 0 && HideTool.Clamp(a.Area) is not null)
+                .Select(a => new PdfPageArea { Page = a.Page, Area = HideTool.Clamp(a.Area)! }).ToList();
+            preset.Pdf.Redact = pages.Count > 0 ? new PdfRedaction { Style = style, Areas = pages } : null;
             return preset;
         }
 

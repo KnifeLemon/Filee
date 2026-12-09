@@ -70,17 +70,32 @@ public class CleanToolTests
     }
 
     [Fact]
-    public void A_pdf_only_loses_its_metadata()
+    public void A_pdf_takes_out_the_reviewed_parts_and_is_never_shrunk()
     {
-        // Redacting PDFs is #2091's, with its own review window; a size typed for a picture never reaches a PDF.
         var tool = Tool();
+        tool.Clean!.Style = HideStyle.Pixelate;
         tool.Clean!.TargetSize = "100 KB";
-        var conversion = CleanTool.ConversionOf(tool, "pdf", Planner(), null, 100_000);
+        PdfPageArea[] reviewed =
+        [
+            new() { Page = 2, Area = new HiddenArea { X = 0.5, Y = 0.5, Width = 0.1, Height = 0.1 } },
+            new() { Page = 0, Area = new HiddenArea { X = 2, Y = 2, Width = 1, Height = 1 } }, // off the page
+        ];
+        var conversion = CleanTool.ConversionOf(tool, "pdf", Planner(), null, 100_000, reviewed);
         Assert.Equal("pdf", conversion.TargetFormat);
         Assert.True(conversion.Pdf.RemoveMetadata);
         Assert.Equal(PdfCompression.None, conversion.Pdf.Compression);
-        Assert.Null(conversion.Image.TargetSizeBytes);
-        Assert.Equal("{name}.clean", conversion.Output.FileNamePattern);
+        Assert.Null(conversion.Image.TargetSizeBytes); // a size typed for pictures never reaches a PDF
+        var redact = Assert.IsType<PdfRedaction>(conversion.Pdf.Redact);
+        Assert.Equal(HideStyle.Pixelate, redact.Style);
+        Assert.Equal(2, Assert.Single(redact.Areas).Page);
+
+        // A copy of the conversion doesn't share its parts.
+        var copy = conversion.Clone();
+        copy.Pdf.Redact!.Areas.Clear();
+        Assert.Single(conversion.Pdf.Redact!.Areas);
+
+        // Nothing reviewed: only the metadata goes.
+        Assert.Null(CleanTool.ConversionOf(tool, "pdf", Planner(), null).Pdf.Redact);
     }
 
     [Fact]

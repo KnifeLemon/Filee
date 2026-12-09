@@ -2169,5 +2169,8 @@
   "clean.found_unboxed": "Найдено: {0} – ещё {1} не удалось обвести (слишком много рамок); нарисуйте их сами или очищайте частями",
   "clean.size.discord": "Discord (10 МБ)",
   "clean.size.gmail": "Вложение Gmail (25 МБ)",
-  "clean.size.whatsapp": "WhatsApp (16 МБ)"
+  "clean.size.whatsapp": "WhatsApp (16 МБ)",
+  "error.redaction_leak": "Скрытый текст всё ещё читался, поэтому файл не записан",
+  "notice.clean_pdf_extras_removed": "Комментарии, поля форм, ссылки, вложения и закладки тоже удалены",
+  "notice.clean_turned_pages": "Повёрнутые страницы с рамками больше нельзя искать; комментарии, поля форм и вложения удалены"
 }

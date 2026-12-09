@@ -1583,7 +1583,18 @@ public sealed class PdfOptions
     /// </summary>
     public string OcrLanguage { get; set; } = "eng";
 
-    public PdfOptions Clone() => (PdfOptions)MemberwiseClone();
+    /// <summary>
+    /// "Clean": the parts of pages to take out for good, as reviewed in the Clean window (<see cref="PdfRedaction"/>);
+    /// null for none. Set by the window for one run, never shared.
+    /// </summary>
+    public PdfRedaction? Redact { get; set; }
+
+    public PdfOptions Clone()
+    {
+        var copy = (PdfOptions)MemberwiseClone();
+        copy.Redact = Redact?.Clone();
+        return copy;
+    }
 }
 
 /// <summary>Options for office and HWP documents.</summary>

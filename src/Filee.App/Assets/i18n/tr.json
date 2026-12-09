@@ -2147,5 +2147,8 @@
   "clean.found_unboxed": "{0} bulundu – {1} tanesi kutulanamadı (çok fazla kutu); kendin çiz veya parça parça temizle",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Gmail eki (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)"
+  "clean.size.whatsapp": "WhatsApp (16 MB)",
+  "error.redaction_leak": "Kapatılan metin hâlâ okunabiliyordu, bu yüzden dosya yazılmadı",
+  "notice.clean_pdf_extras_removed": "Yorumlar, form alanları, bağlantılar, ekler ve yer imleri de kaldırıldı",
+  "notice.clean_turned_pages": "Kutu çizilen döndürülmüş sayfalarda artık arama yapılamaz; yorumlar, form alanları ve ekler kaldırıldı"
 }

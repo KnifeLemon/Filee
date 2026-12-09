@@ -2169,5 +2169,8 @@
   "clean.found_unboxed": "{0} trouvé(s) – {1} autre(s) n'ont pas pu être encadré(s) (trop de cadres) ; dessinez-les ou nettoyez en plusieurs fois",
   "clean.size.discord": "Discord (10 Mo)",
   "clean.size.gmail": "Pièce jointe Gmail (25 Mo)",
-  "clean.size.whatsapp": "WhatsApp (16 Mo)"
+  "clean.size.whatsapp": "WhatsApp (16 Mo)",
+  "error.redaction_leak": "Du texte masqué restait lisible, aucun fichier n'a donc été écrit",
+  "notice.clean_pdf_extras_removed": "Les commentaires, champs de formulaire, liens, pièces jointes et signets ont aussi été supprimés",
+  "notice.clean_turned_pages": "Les pages pivotées avec des cadres ne sont plus consultables par recherche ; commentaires, champs de formulaire et pièces jointes ont été supprimés"
 }

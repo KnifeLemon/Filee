@@ -437,6 +437,7 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
         if (IsBusy || IsFinished || _closed)
             return;
         Queue[CurrentIndex].State = CropItemState.Skipped;
+        _clean?.Skipped?.Invoke(_files[CurrentIndex]);
         // The frames stay for the next picture, as drawn.
         _carried = Carried();
         await LoadFileAsync(CurrentIndex + 1);

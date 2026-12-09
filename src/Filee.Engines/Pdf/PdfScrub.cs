@@ -25,10 +25,23 @@ internal static class PdfScrub
         var streams = Streams(text);
         bool InStream(int at) => streams.Any(r => at >= r.Start && at < r.End);
         var changed = false;
+
+        // The document information's strings: a literal string may hold balanced parentheses unescaped (PDFsharp writes
+        // "(PDFsharp 6.2.4 (www.pdfsharp.com))"), so its end is found by counting them, escapes skipped.
+        foreach (Match m in Regex.Matches(text, @"/(?:Producer|Creator)\s*\("))
+        {
+            if (InStream(m.Index))
+                continue;
+            var start = m.Index + m.Length;
+            if (LiteralEnd(text, start) is not { } end)
+                continue;
+            for (var i = start; i < end; i++)
+                bytes[i] = (byte)' ';
+            changed |= end > start;
+        }
+
         foreach (var (pattern, outside) in new[]
         {
-            (@"/Producer\s*\((?<v>(?:\.|[^\)])*)\)", true),
-            (@"/Creator\s*\((?<v>(?:\.|[^\)])*)\)", true),
             (@"%(?<v> ?Created with PDFsharp[^\r\n]*)", true),
             (@"<pdf:Producer>(?<v>[^<]*)</pdf:Producer>", false),
             (@"<xmp:CreatorTool>(?<v>[^<]*)</xmp:CreatorTool>", false),
@@ -46,6 +59,33 @@ internal static class PdfScrub
         }
         if (changed)
             File.WriteAllBytes(path, bytes);
+    }
+
+    /// <summary>
+    /// Where the literal string whose contents start at <paramref name="start"/> (just after its "(") ends: the index of
+    /// its closing ")", or null when it doesn't end.
+    /// </summary>
+    internal static int? LiteralEnd(string text, int start)
+    {
+        var depth = 0;
+        for (var i = start; i < text.Length; i++)
+        {
+            switch (text[i])
+            {
+                case '\\':
+                    i++; // the escaped character, whatever it is
+                    break;
+                case '(':
+                    depth++;
+                    break;
+                case ')':
+                    if (depth == 0)
+                        return i;
+                    depth--;
+                    break;
+            }
+        }
+        return null;
     }
 
     /// <summary>Where the contents of each stream lie (after <c>stream</c>, up to <c>endstream</c>).</summary>

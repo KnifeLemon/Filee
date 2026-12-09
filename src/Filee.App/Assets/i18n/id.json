@@ -2147,5 +2147,8 @@
   "clean.found_unboxed": "Ditemukan {0} – {1} lagi tidak bisa diberi kotak (terlalu banyak kotak); gambar sendiri atau bersihkan bertahap",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Lampiran Gmail (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)"
+  "clean.size.whatsapp": "WhatsApp (16 MB)",
+  "error.redaction_leak": "Teks yang ditutup masih bisa dibaca, jadi tidak ada berkas yang ditulis",
+  "notice.clean_pdf_extras_removed": "Komentar, kolom formulir, tautan, lampiran, dan penanda juga dihapus",
+  "notice.clean_turned_pages": "Halaman berputar yang diberi kotak tidak bisa dicari lagi; komentar, kolom formulir, dan lampiran dihapus"
 }

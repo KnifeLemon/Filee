@@ -2149,5 +2149,8 @@
   "clean.found_unboxed": "พบ {0} รายการ – อีก {1} รายการตีกรอบไม่ได้ (กรอบมากเกินไป) วาดเองหรือล้างข้อมูลทีละส่วน",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "ไฟล์แนบ Gmail (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)"
+  "clean.size.whatsapp": "WhatsApp (16 MB)",
+  "error.redaction_leak": "ยังอ่านข้อความที่ปิดไว้ได้ จึงไม่ได้เขียนไฟล์",
+  "notice.clean_pdf_extras_removed": "ลบความคิดเห็น ช่องฟอร์ม ลิงก์ ไฟล์แนบ และบุ๊กมาร์กด้วย",
+  "notice.clean_turned_pages": "หน้าที่หมุนซึ่งมีกรอบค้นหาไม่ได้อีกต่อไป และลบความคิดเห็น ช่องฟอร์ม และไฟล์แนบแล้ว"
 }

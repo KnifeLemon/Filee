@@ -2148,5 +2148,8 @@
   "clean.found_unboxed": "تم العثور على {0} – تعذّر تأطير {1} أخرى (مربعات كثيرة)؛ ارسمها بنفسك أو نظّف على أجزاء",
   "clean.size.discord": "Discord (10 ميغابايت)",
   "clean.size.gmail": "مرفق Gmail (25 ميغابايت)",
-  "clean.size.whatsapp": "WhatsApp (16 ميغابايت)"
+  "clean.size.whatsapp": "WhatsApp (16 ميغابايت)",
+  "error.redaction_leak": "كان نص مُغطّى لا يزال مقروءًا، لذا لم يُكتب أي ملف",
+  "notice.clean_pdf_extras_removed": "حُذفت أيضًا التعليقات وحقول النماذج والروابط والمرفقات والإشارات المرجعية",
+  "notice.clean_turned_pages": "لم يعد البحث ممكنًا في الصفحات المدوّرة التي رُسمت عليها مربعات؛ وحُذفت التعليقات وحقول النماذج والمرفقات"
 }
