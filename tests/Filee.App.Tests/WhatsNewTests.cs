@@ -44,7 +44,9 @@ public class WhatsNewTests
     {
         TestServices.EnsureInitialized("en");
         var decks = SlideDeck.LoadAll("Filee");
-        Assert.NotEmpty(decks);
+        // Only the newest deck ships, in Assets/WhatsNew/latest/: a release replaces its contents instead of adding a
+        // folder.
+        Assert.Single(decks);
         var english = LoadStrings("en");
         foreach (var deck in decks)
         {
@@ -53,7 +55,7 @@ public class WhatsNewTests
             foreach (var slide in deck.Slides)
             {
                 Assert.True(AssetLoader.Exists(slide.Media), $"{slide.Media} is missing");
-                Assert.StartsWith("avares://Filee/Assets/WhatsNew/", slide.Media.ToString(), StringComparison.Ordinal);
+                Assert.StartsWith("avares://Filee/Assets/WhatsNew/latest/", slide.Media.ToString(), StringComparison.Ordinal);
                 Assert.Contains(slide.TitleKey, english.Keys);
                 Assert.Contains(slide.TextKey, english.Keys);
             }

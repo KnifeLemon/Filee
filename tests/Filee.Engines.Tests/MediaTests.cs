@@ -2304,10 +2304,22 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 Assert.True(picture.GetPixels().GetPixel(10, 10).ToColor()!.R < 16, "the transparent corner turns black");
         }
 
-        // Every colour of a 64-level colour cube: a GIF on the way would leave at most 256 of them.
+        // Every colour of a 64-level colour cube: a GIF on the way would leave at most 256 of them. Drawn here, as
+        // "hald:" is not among the formats MagickSecurity lets ImageMagick read (#2124).
         var cube = Path.Combine(folder, "cube.png");
-        using (var colours = new ImageMagick.MagickImage("hald:8"))
+        var levels = new byte[512 * 512 * 3];
+        for (var i = 0; i < 512 * 512; i++)
+        {
+            levels[i * 3] = (byte)(i % 64 * 255 / 63);
+            levels[i * 3 + 1] = (byte)(i / 64 % 64 * 255 / 63);
+            levels[i * 3 + 2] = (byte)(i / 4096 * 255 / 63);
+        }
+        using (var colours = new ImageMagick.MagickImage())
+        {
+            colours.ReadPixels(levels, new ImageMagick.PixelReadSettings(512, 512, ImageMagick.StorageType.Char, ImageMagick.PixelMapping.RGB));
+            Assert.Equal(64u * 64 * 64, colours.TotalColors);
             colours.Write(cube);
+        }
         var cubeFrame = Path.Combine(folder, "frame-cube.png");
         await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-i", await ConvertAsync(cube, "mp4"), "-frames:v", "1", cubeFrame]);
         using var cubePicture = new ImageMagick.MagickImage(cubeFrame);
