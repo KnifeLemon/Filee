@@ -361,7 +361,7 @@ public class DvdSubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
             new SuffixRecorder(output), folder);
         string[] texts = ["Bonjour", "Les éléphants volent", "   "];
 
-        var written = await SubtitleOcr.ConvertCaptionsAsync(step, DvdSubtitleReader.Read(stream, SpuBuilder.Palette), null, ".fre",
+        var written = await SubtitleOcr.ConvertCaptionsAsync(step, DvdSubtitleReader.Read(stream, SpuBuilder.Palette, TestContext.Current.CancellationToken), null, ".fre",
             (_, names, onDone, _) =>
             {
                 onDone(names.Count);
@@ -377,7 +377,7 @@ public class DvdSubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         // Pictures with no text at all: nothing written, so the track is left out.
         var none = await SubtitleOcr.ConvertCaptionsAsync(step with { Output = new SuffixRecorder(Path.Combine(folder, "none.srt")) },
-            DvdSubtitleReader.Read(stream, SpuBuilder.Palette), null, null,
+            DvdSubtitleReader.Read(stream, SpuBuilder.Palette, TestContext.Current.CancellationToken), null, null,
             (_, names, _, _) => Task.FromResult<IReadOnlyList<string>>([.. names.Select(_ => "")]), null, TestContext.Current.CancellationToken);
         Assert.Null(none);
     }
