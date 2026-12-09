@@ -186,6 +186,8 @@
   "error.fit_no_positions": "गतिविधिमा रेकर्ड गरिएका स्थान छैनन्: यसलाई CSV, XLSX वा JSON मा रूपान्तरण गर्नुहोस्",
   "error.fit_no_records": "गतिविधिमा रेकर्ड गरिएको डाटा छैन",
   "error.osm_too_large": "OpenStreetMap फाइल रूपान्तरण गर्न धेरै ठूलो छ",
+  "error.rtz_not_rtz": "यो RTZ रुट फाइल होइन",
+  "error.rtz_too_large": "RTZ रुट रूपान्तरण गर्न धेरै ठूलो छ",
   "error.fon_vector": "यो भेक्टर फन्ट हो; बिटम्याप .fon फन्टहरू मात्र रूपान्तरण गर्न सकिन्छ",
   "error.fon_unsupported": "यस प्रकारको .fon फन्ट समर्थित छैन",
   "error.fon_too_large": ".fon फन्ट रूपान्तरण गर्न धेरै ठूलो छ",

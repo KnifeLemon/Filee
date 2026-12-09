@@ -1,6 +1,6 @@
-// Geospatial vector data in managed code: GeoJSON, KML, KMZ, GPX, Shapefile and CSV (a WKT column, or longitude and
-// latitude columns) into each other through one in-memory model (GeoModel); Garmin FIT activities and OpenStreetMap XML
-// are read into it too.
+// Geospatial vector data in managed code: GeoJSON, KML, KMZ, GPX, RTZ, Shapefile and CSV (a WKT column, or longitude
+// and latitude columns) into each other through one in-memory model (GeoModel); Garmin FIT activities and OpenStreetMap
+// XML are read into it too.
 // FIT goes to CSV straight from its records (FitFormat.WriteCsv). Whatever the source's coordinate system
 // (a .prj or a GeoJSON crs), every result is longitude / latitude in WGS 84. See docs/ENGINES.md, "Geospatial data",
 // for what each format keeps and what it loses.
@@ -12,11 +12,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.Engines.Geo;
 
-/// <summary>Converts GeoJSON, KML, KMZ, GPX, Shapefile and CSV points / WKT, and reads Garmin FIT activities and OpenStreetMap XML.</summary>
+/// <summary>Converts GeoJSON, KML, KMZ, GPX, RTZ, Shapefile and CSV points / WKT, and reads Garmin FIT activities and OpenStreetMap XML.</summary>
 public sealed class GeoConverter(ILogger? logger = null) : IConverter
 {
     /// <summary>The geospatial formats, each readable and writable.</summary>
-    public static readonly string[] Formats = ["geojson", "kml", "kmz", "gpx", "shp"];
+    public static readonly string[] Formats = ["geojson", "kml", "kmz", "gpx", "rtz", "shp"];
     /// <summary>The geospatial formats that are only read.</summary>
     public static readonly string[] ReadOnlyFormats = ["fit", "osm"];
 
@@ -41,7 +41,7 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
         .. ReadOnlyFormats.Select(source => new ConversionEdge(source, "csv")),
     ];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("GeoJSON, KML, KMZ, GPX, Shapefile ↔ each other and CSV; Garmin FIT activities, OpenStreetMap XML → geospatial formats and CSV",
+    public EngineStatus GetStatus() => EngineStatus.Available("GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV; Garmin FIT activities, OpenStreetMap XML → geospatial formats and CSV",
         EngineVersions.BuiltIn);
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
@@ -97,6 +97,7 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
         "kml" => KmlFormat.Read(step.InputPath, zipped: false, cancellationToken),
         "kmz" => KmlFormat.Read(step.InputPath, zipped: true, cancellationToken),
         "gpx" => GpxFormat.Read(step.InputPath, cancellationToken),
+        "rtz" => RtzFormat.Read(step.InputPath, cancellationToken),
         "shp" => ShapefileFormat.Read(step.InputPath, cancellationToken),
         "csv" => GeoCsvFormat.Read(step.InputPath, cancellationToken),
         "osm" => OsmFormat.Read(step.InputPath, cancellationToken),
@@ -165,6 +166,16 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
                             GeoCsvFormat.Write(dataset, path, cancellationToken);
                             break;
                     }
+                    break;
+                }
+            case "rtz":
+                {
+                    if (step.Output.Allocate("rtz") is not { } path)
+                        return;
+                    // RtzFormat writes to a temp file beside the output and moves it into place only on success, so an
+                    // existing output is never deleted if writing fails or is refused.
+                    RtzFormat.Write(dataset, path, cancellationToken);
+                    outputs.Add(path);
                     break;
                 }
             case "shp":

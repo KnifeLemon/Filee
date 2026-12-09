@@ -192,6 +192,8 @@
   "error.fit_no_positions": "Hoạt động không có vị trí nào được ghi lại: hãy chuyển đổi sang CSV, XLSX hoặc JSON",
   "error.fit_no_records": "Hoạt động không có dữ liệu nào được ghi lại",
   "error.osm_too_large": "Tệp OpenStreetMap quá lớn để chuyển đổi",
+  "error.rtz_not_rtz": "Đây không phải tệp tuyến đường RTZ",
+  "error.rtz_too_large": "Tuyến đường RTZ quá lớn để chuyển đổi",
   "error.fon_vector": "Đây là phông chữ vector; chỉ phông chữ bitmap .fon mới chuyển đổi được",
   "error.fon_unsupported": "Loại phông chữ .fon này không được hỗ trợ",
   "error.fon_too_large": "Phông chữ .fon quá lớn để chuyển đổi",

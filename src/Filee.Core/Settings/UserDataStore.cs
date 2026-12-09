@@ -1316,6 +1316,14 @@ internal static class SettingsMigrations
         // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
         if (from < 119)
             changed |= LearnExtensions(profiles, out _, ["xlsb"]);
+        // v120: ECDIS routes (.rtz, #1998) learn the geospatial donut (custom claims stay put) and "RTZ" joins the
+        //       palette after the geospatial presets, not a donut.
+        if (from < 120)
+        {
+            changed |= LearnExtensions(profiles, out _, ["rtz"]);
+            if (presets.All(p => p.Id != BuiltInData.RtzId))
+                changed |= AddLikeNewLibrary(presets, BuiltInData.RtzId);
+        }
         return changed;
     }
 

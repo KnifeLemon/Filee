@@ -200,6 +200,8 @@
   "error.fit_no_positions": "অ্যাক্টিভিটিতে কোনো রেকর্ডকৃত অবস্থান নেই: এটিকে CSV, XLSX বা JSON-এ রূপান্তর করুন",
   "error.fit_no_records": "অ্যাক্টিভিটিতে কোনো রেকর্ডকৃত ডেটা নেই",
   "error.osm_too_large": "রূপান্তরের জন্য OpenStreetMap ফাইলটি অতিরিক্ত বড়",
+  "error.rtz_not_rtz": "এটি কোনো RTZ রুট ফাইল নয়",
+  "error.rtz_too_large": "রূপান্তরের জন্য RTZ রুটটি অতিরিক্ত বড়",
   "error.fon_vector": "এটি একটি ভেক্টর ফন্ট; কেবল বিটম্যাপ .fon ফন্ট রূপান্তর করা যেতে পারে",
   "error.fon_unsupported": "এই ধরনের .fon ফন্ট সমর্থিত নয়",
   "error.fon_too_large": "রূপান্তরের জন্য .fon ফন্টটি অতিরিক্ত বড়",

@@ -42,8 +42,14 @@ internal static class GpxFormat
                     }
                 case "rte":
                     {
-                        var line = element.Elements().Where(e => e.Name.LocalName == "rtept").Select(Position).ToList();
-                        dataset.Features.Add(new GeoFeature(line.Count < 2 ? null : new GeoLineString(line), Properties(element, "route")));
+                        var routePoints = element.Elements().Where(e => e.Name.LocalName == "rtept").ToList();
+                        var line = routePoints.Select(Position).ToList();
+                        var names = routePoints
+                            .Select(p => p.Elements().FirstOrDefault(e => e.Name.LocalName == "name")?.Value.Trim())
+                            .Select(n => string.IsNullOrEmpty(n) ? null : n)
+                            .ToList();
+                        var pointNames = names.Any(n => n is not null) ? names : null;
+                        dataset.Features.Add(new GeoFeature(line.Count < 2 ? null : new GeoLineString(line, pointNames: pointNames), Properties(element, "route")));
                         break;
                     }
                 case "trk":
@@ -147,8 +153,8 @@ internal static class GpxFormat
             {
                 writer.WriteStartElement("rte");
                 WriteFields(writer, feature, trackFields: true);
-                foreach (var point in line.Points)
-                    WritePoint(writer, "rtept", point, feature, withFields: false);
+                for (var i = 0; i < line.Points.Count; i++)
+                    WritePoint(writer, "rtept", line.Points[i], feature, withFields: false, pointName: line.PointNames?[i]);
                 writer.WriteEndElement();
             }
             return;
@@ -165,7 +171,7 @@ internal static class GpxFormat
         writer.WriteEndElement();
     }
 
-    private static void WritePoint(XmlWriter writer, string element, Coord point, GeoFeature feature, bool withFields, DateTime? pointTime = null)
+    private static void WritePoint(XmlWriter writer, string element, Coord point, GeoFeature feature, bool withFields, DateTime? pointTime = null, string? pointName = null)
     {
         writer.WriteStartElement(element);
         writer.WriteAttributeString("lat", GeoText.Degrees(point.Y));
@@ -179,6 +185,10 @@ internal static class GpxFormat
             if (Time(feature.FindText("time")) is { } time)
                 writer.WriteElementString("time", time);
             WriteFields(writer, feature, trackFields: false);
+        }
+        else if (!string.IsNullOrEmpty(pointName))
+        {
+            writer.WriteElementString("name", GeoXml.Clean(pointName));
         }
         writer.WriteEndElement();
     }

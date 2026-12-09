@@ -186,6 +186,8 @@
   "error.fit_no_positions": "La actividad no tiene posiciones registradas: conviértela a CSV, XLSX o JSON",
   "error.fit_no_records": "La actividad no tiene datos registrados",
   "error.osm_too_large": "El archivo de OpenStreetMap es demasiado grande para convertirlo",
+  "error.rtz_not_rtz": "Este archivo no es una ruta RTZ",
+  "error.rtz_too_large": "La ruta RTZ es demasiado grande para convertirla",
   "error.fon_vector": "Esta es una fuente vectorial; solo se pueden convertir fuentes de mapa de bits .fon",
   "error.fon_unsupported": "Este tipo de fuente .fon no es compatible",
   "error.fon_too_large": "La fuente .fon es demasiado grande para convertirla",

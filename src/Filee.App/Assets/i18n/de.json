@@ -186,6 +186,8 @@
   "error.fit_no_positions": "Die Aktivität enthält keine aufgezeichneten Positionen. Konvertiere sie in CSV, XLSX oder JSON",
   "error.fit_no_records": "Die Aktivität enthält keine aufgezeichneten Daten",
   "error.osm_too_large": "Die OpenStreetMap-Datei ist zu groß zum Konvertieren",
+  "error.rtz_not_rtz": "Dies ist keine RTZ-Routendatei",
+  "error.rtz_too_large": "Die RTZ-Route ist zu groß zum Konvertieren",
   "error.fon_vector": "Dies ist eine Vektorschrift; nur Bitmap-Schriften im .fon-Format können konvertiert werden",
   "error.fon_unsupported": "Diese Art von .fon-Schrift wird nicht unterstützt",
   "error.fon_too_large": "Die .fon-Schrift ist zu groß zum Konvertieren",
