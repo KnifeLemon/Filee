@@ -1829,6 +1829,39 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("mjpeg", After(webpArgs, "-c:v"));
         Assert.Equal("yuvj420p", After(webpArgs, "-pix_fmt"));
         Assert.Equal("attached_pic", After(webpArgs, "-disposition:v:0"));
+
+        // External cover fallback (when ffprobe found no cover stream): added as input 1 and tagged as Cover (front).
+        var noCoverInfo = new MediaInfo(TimeSpan.FromSeconds(2), null, new AudioStreamInfo(2, 44100, "flac"), null);
+        var externalArgs = MediaEncoding.Plan("in.flac", $"out.{target}", target, new MediaOptions(), noCoverInfo, "work",
+            new CoverExtras(null, null, null, "cover.jpg")).Single().Arguments;
+        Assert.Equal(["in.flac", "cover.jpg"], externalArgs.Where((_, i) => i > 0 && externalArgs[i - 1] == "-i"));
+        Assert.Equal(["0:a:0", "1:0"], externalArgs.Where((_, i) => i > 0 && externalArgs[i - 1] == "-map"));
+        Assert.Equal("copy", After(externalArgs, "-c:v"));
+        Assert.Equal("attached_pic", After(externalArgs, "-disposition:v:0"));
+        Assert.Equal("comment=Cover (front)", After(externalArgs, "-metadata:s:v:0"));
+        Assert.Equal("0", After(externalArgs, "-map_metadata"));
+
+        // Input numbering stays right when a metadata file is also present (metadata = 1, external cover = 2).
+        var bothArgs = MediaEncoding.Plan("in.flac", $"out.{target}", target, new MediaOptions(), noCoverInfo, "work",
+            new CoverExtras("meta.txt", null, null, "cover.jpg")).Single().Arguments;
+        Assert.Equal(["in.flac", "meta.txt", "cover.jpg"], bothArgs.Where((_, i) => i > 0 && bothArgs[i - 1] == "-i"));
+        Assert.Equal(["0:a:0", "2:0"], bothArgs.Where((_, i) => i > 0 && bothArgs[i - 1] == "-map"));
+        Assert.Equal("1", After(bothArgs, "-map_metadata"));
+
+        // Existing path takes precedence when ffprobe already saw a cover stream: no extra input is added.
+        var existingWins = MediaEncoding.Plan("in.flac", $"out.{target}", target, new MediaOptions(), jpegInfo, "work",
+            new CoverExtras(null, null, null, "cover.jpg")).Single().Arguments;
+        Assert.Equal(["in.flac"], existingWins.Where((_, i) => i > 0 && existingWins[i - 1] == "-i"));
+        Assert.Equal(["0:a:0", "0:1"], existingWins.Where((_, i) => i > 0 && existingWins[i - 1] == "-map"));
+
+        // Sound clip path with background music: input 0 is source, input 1 is music, input 2 is external cover.
+        var edit = ClipEdit.Of(new ClipRange(0, 1));
+        edit.Music = new ClipMusic { Path = "music.mp3" };
+        var clipArgs = MediaEncoding.ClipSoundArguments("in.flac", $"out.{target}", target, edit, new MediaOptions(), noCoverInfo,
+            cover: new CoverExtras(null, null, null, "cover.jpg"));
+        Assert.Equal(["in.flac", "music.mp3", "cover.jpg"], clipArgs.Where((_, i) => i > 0 && clipArgs[i - 1] == "-i"));
+        Assert.Equal(["[a]", "2:0"], clipArgs.Where((_, i) => i > 0 && clipArgs[i - 1] == "-map"));
+        Assert.Equal("comment=Cover (front)", After(clipArgs, "-metadata:s:v:0"));
     }
 
     [Fact]
@@ -2696,6 +2729,315 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
             (3, "image/bmp", 200, 200, bmpImg.ToByteArray(MagickFormat.Bmp))), TestContext.Current.CancellationToken);
         var bmpCover = Assert.Single((await ProbeAsync(await ConvertAsync(bmpFlac, "mp3"))).Streams, s => s.Cover);
         Assert.Equal(("mjpeg", 200, 200), (bmpCover.Codec, bmpCover.Width, bmpCover.Height));
+    }
+
+    [Fact]
+    public async Task Flac_cover_with_unreadable_mime_survives_conversion_to_mp3()
+    {
+        // #2046 follow-up: FFmpeg's FLAC demuxer drops PICTURE blocks whose MIME length is 0 or >= 64.
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var ct = TestContext.Current.CancellationToken;
+        var baseFlac = await MakeBaseFlacBytesAsync(folder);
+        var jpeg = MakeJpegCover(200, 200);
+        using var pngImg = new MagickImage("gradient:#ff3366-#3366ff", 200, 200);
+        var png = pngImg.ToByteArray(MagickFormat.Png);
+
+        foreach (var (name, mime, expectedCodec, image) in new (string, string, string, byte[])[]
+        {
+            ("empty_mime_jpeg", "", "mjpeg", jpeg),
+            ("long_mime_jpeg", "image/" + new string('a', 64), "mjpeg", jpeg),
+            ("empty_mime_png", "", "png", png),
+        })
+        {
+            var flac = Path.Combine(folder, $"{name}.flac");
+            await File.WriteAllBytesAsync(flac, InjectFlacPictures(baseFlac, (3, mime, 200, 200, image)), ct);
+
+            // Confirm FFmpeg's demuxer really dropped the picture so this exercises the fallback path.
+            var probedSource = await MediaInfo.ProbeAsync(Tools!.Value.Ffprobe, flac, ct);
+            Assert.Null(probedSource.CoverStreamIndex);
+
+            var mp3 = await ConvertAsync(flac, "mp3");
+            var probed = await ProbeAsync(mp3);
+            var cover = Assert.Single(probed.Streams, s => s.Cover);
+            Assert.Equal((expectedCodec, 200, 200, "Cover (front)"), (cover.Codec, cover.Width, cover.Height, cover.Comment));
+            Assert.Equal(image, await ExtractCoverBytesAsync(mp3, folder, $"{name}.bin"));
+        }
+    }
+
+    [Fact]
+    public async Task Flac_fallback_only_runs_when_ffmpeg_sees_no_picture()
+    {
+        // Empty-MIME front cover + valid back cover: FFmpeg sees the back cover, so existing behaviour is unchanged.
+        // When FFmpeg sees neither picture (both MIME fields rejected), FlacPicture runs and the front cover wins.
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var ct = TestContext.Current.CancellationToken;
+        var baseFlac = await MakeBaseFlacBytesAsync(folder);
+        var front200 = MakeJpegCover(200, 200);
+        var back64 = MakeJpegCover(64, 64);
+
+        var mixedFlac = Path.Combine(folder, "empty_front_valid_back.flac");
+        await File.WriteAllBytesAsync(mixedFlac, InjectFlacPictures(baseFlac,
+            (3, "", 200, 200, front200),
+            (4, "image/jpeg", 64, 64, back64)), ct);
+        Assert.NotNull((await MediaInfo.ProbeAsync(Tools!.Value.Ffprobe, mixedFlac, ct)).CoverStreamIndex);
+        var mixedMp3 = await ConvertAsync(mixedFlac, "mp3");
+        var mixedCover = Assert.Single((await ProbeAsync(mixedMp3)).Streams, s => s.Cover);
+        Assert.Equal(("mjpeg", 64, 64), (mixedCover.Codec, mixedCover.Width, mixedCover.Height));
+        Assert.Equal(back64, await ExtractCoverBytesAsync(mixedMp3, folder, "mixed_back.bin"));
+
+        var bothUnreadableFlac = Path.Combine(folder, "empty_front_long_back.flac");
+        await File.WriteAllBytesAsync(bothUnreadableFlac, InjectFlacPictures(baseFlac,
+            (4, new string('x', 64), 64, 64, back64),
+            (3, "", 200, 200, front200)), ct);
+        Assert.Null((await MediaInfo.ProbeAsync(Tools.Value.Ffprobe, bothUnreadableFlac, ct)).CoverStreamIndex);
+        var fallbackMp3 = await ConvertAsync(bothUnreadableFlac, "mp3");
+        var fallbackCover = Assert.Single((await ProbeAsync(fallbackMp3)).Streams, s => s.Cover);
+        Assert.Equal(("mjpeg", 200, 200, "Cover (front)"), (fallbackCover.Codec, fallbackCover.Width, fallbackCover.Height, fallbackCover.Comment));
+        Assert.Equal(front200, await ExtractCoverBytesAsync(fallbackMp3, folder, "fallback_front.bin"));
+    }
+
+    [Fact]
+    public async Task Flac_cover_with_empty_mime_survives_other_cover_targets_and_clip()
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var ct = TestContext.Current.CancellationToken;
+        var taggedBase = Path.Combine(folder, "tagged.flac");
+        await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi",
+            "-i", "sine=frequency=440:sample_rate=44100:duration=2", "-ac", "2", "-metadata", "title=Empty Mime Song", taggedBase]);
+        var jpeg = MakeJpegCover(200, 200);
+        var flac = Path.Combine(folder, "empty_mime_targets.flac");
+        await File.WriteAllBytesAsync(flac, InjectFlacPictures(await File.ReadAllBytesAsync(taggedBase, ct), (3, "", 200, 200, jpeg)), ct);
+
+        foreach (var target in new[] { "m4a", "flac", "ogg", "mka" })
+        {
+            var output = await ConvertAsync(flac, target);
+            var probed = await ProbeAsync(output);
+            var cover = Assert.Single(probed.Streams, s => s.Cover);
+            Assert.Equal(("mjpeg", 200, 200), (cover.Codec, cover.Width, cover.Height));
+            if (target == "flac")
+                Assert.Equal("Cover (front)", cover.Comment);
+            if (target == "ogg")
+            {
+                var tags = await ProcessRunner.RunAsync(Tools.Value.Ffprobe,
+                    ["-v", "error", "-show_entries", "format_tags=title:stream_tags=title", "-of", "json", output],
+                    TimeSpan.FromMinutes(1), ct);
+                Assert.Contains("Empty Mime Song", tags.StandardOutput);
+            }
+        }
+
+        // Clip path on the same FLAC source also keeps the cover.
+        var clipOutput = await ConvertAsync(flac, "mp3", new MediaOptions { Clip = ClipEdit.Of(new ClipRange(0, 1)) });
+        var clipCover = Assert.Single((await ProbeAsync(clipOutput)).Streams, s => s.Cover);
+        Assert.Equal(("mjpeg", 200, 200, "Cover (front)"), (clipCover.Codec, clipCover.Width, clipCover.Height, clipCover.Comment));
+    }
+
+    [Fact]
+    public async Task Normal_flac_cover_and_coverless_flac_convert_as_before()
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var ct = TestContext.Current.CancellationToken;
+        var baseFlac = await MakeBaseFlacBytesAsync(folder);
+        var jpeg = MakeJpegCover(200, 200);
+
+        var normalFlac = Path.Combine(folder, "normal_cover.flac");
+        await File.WriteAllBytesAsync(normalFlac, InjectFlacPictures(baseFlac, (3, "image/jpeg", 200, 200, jpeg)), ct);
+        Assert.NotNull((await MediaInfo.ProbeAsync(Tools!.Value.Ffprobe, normalFlac, ct)).CoverStreamIndex);
+        var normalMp3 = await ConvertAsync(normalFlac, "mp3");
+        var normalCover = Assert.Single((await ProbeAsync(normalMp3)).Streams, s => s.Cover);
+        Assert.Equal(("mjpeg", 200, 200, "Cover (front)"), (normalCover.Codec, normalCover.Width, normalCover.Height, normalCover.Comment));
+        Assert.Equal(jpeg, await ExtractCoverBytesAsync(normalMp3, folder, "normal.bin"));
+
+        var plainFlac = Path.Combine(folder, "no_cover.flac");
+        await File.WriteAllBytesAsync(plainFlac, baseFlac, ct);
+        var plainProbed = await ProbeAsync(await ConvertAsync(plainFlac, "mp3"));
+        Assert.NotNull(plainProbed.Audio);
+        Assert.DoesNotContain(plainProbed.Streams, s => s.Cover);
+    }
+
+    [Fact]
+    public async Task Malformed_or_non_image_flac_picture_blocks_convert_without_cover()
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var ct = TestContext.Current.CancellationToken;
+        var baseFlac = await MakeBaseFlacBytesAsync(folder);
+        var jpeg = MakeJpegCover(64, 64);
+
+        var cases = new (string Name, byte[] Payload)[]
+        {
+            ("data_past_end", MakeFlacPicturePayload(3, "", 64, 64, jpeg, overrideDataLength: (uint)jpeg.Length + 50)),
+            ("max_uint_data", MakeFlacPicturePayload(3, "", 64, 64, jpeg, overrideDataLength: uint.MaxValue)),
+            ("max_uint_mime", MakeFlacPicturePayload(3, "", 64, 64, jpeg, overrideMimeLength: uint.MaxValue)),
+            ("non_image", MakeFlacPicturePayload(3, "", 64, 64, "not an image payload at all"u8.ToArray())),
+        };
+
+        foreach (var (name, payload) in cases)
+        {
+            var flac = Path.Combine(folder, $"{name}.flac");
+            await File.WriteAllBytesAsync(flac, InjectRawFlacBlock(baseFlac, 6, payload), ct);
+
+            Assert.Null(FlacPicture.ReadCover(flac, ct));
+            var probed = await ProbeAsync(await ConvertAsync(flac, "mp3"));
+            Assert.NotNull(probed.Audio);
+            Assert.DoesNotContain(probed.Streams, s => s.Cover);
+        }
+    }
+
+    [Fact]
+    public void FlacPicture_reads_covers_skips_id3v2_and_handles_corrupt_inputs()
+    {
+        var folder = fx.NewFolder();
+        var ct = TestContext.Current.CancellationToken;
+        byte[] jpegSmall = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x01];
+        byte[] jpegLarge = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x02, 0x03, 0x04, 0x05];
+        byte[] png = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01];
+
+        string Write(string name, byte[] bytes)
+        {
+            var path = Path.Combine(folder, name);
+            File.WriteAllBytes(path, bytes);
+            return path;
+        }
+
+        // Front cover (type 3) wins over larger back cover, and non-PICTURE blocks are skipped.
+        var frontWins = MakeSyntheticFlac(
+            (0, new byte[34]), // STREAMINFO
+            (4, new byte[20]), // VORBIS_COMMENT
+            (6, MakeFlacPicturePayload(4, "", 1200, 1200, jpegLarge, description: "back")),
+            (6, MakeFlacPicturePayload(3, new string('x', 70), 300, 300, jpegSmall, description: "front")));
+        Assert.Equal(jpegSmall, FlacPicture.ReadCover(Write("front_wins.flac", frontWins), ct));
+
+        // Without a front cover, the largest picture wins (and PNG is accepted).
+        var largestWins = MakeSyntheticFlac(
+            (6, MakeFlacPicturePayload(0, "", 64, 64, jpegSmall)),
+            (6, MakeFlacPicturePayload(0, "", 500, 500, png)));
+        Assert.Equal(png, FlacPicture.ReadCover(Write("largest_wins.flac", largestWins), ct));
+
+        // ID3v2-prefixed FLAC (with and without ID3v2.4 footer flag).
+        var id3Flac = PrependId3v2(MakeSyntheticFlac((6, MakeFlacPicturePayload(3, "", 100, 100, jpegLarge))), tagBodySize: 256);
+        Assert.Equal(jpegLarge, FlacPicture.ReadCover(Write("id3.flac", id3Flac), ct));
+        var id3FooterFlac = PrependId3v2(MakeSyntheticFlac((6, MakeFlacPicturePayload(3, "", 100, 100, png))), tagBodySize: 128, footer: true);
+        Assert.Equal(png, FlacPicture.ReadCover(Write("id3_footer.flac", id3FooterFlac), ct));
+
+        // Invalid PICTURE block is refused without refusing the file: a valid PICTURE block after it is still read.
+        var badThenGood = MakeSyntheticFlac(
+            (6, MakeFlacPicturePayload(3, "", 200, 200, jpegSmall, overrideDataLength: uint.MaxValue)),
+            (6, MakeFlacPicturePayload(3, "", 200, 200, jpegLarge, overrideMimeLength: 999_999)),
+            (6, MakeFlacPicturePayload(3, "", 200, 200, jpegSmall, overrideDescriptionLength: uint.MaxValue)),
+            (6, MakeFlacPicturePayload(3, "", 200, 200, png)));
+        Assert.Equal(png, FlacPicture.ReadCover(Write("bad_then_good.flac", badThenGood), ct));
+
+        // Truncated files, invalid headers, non-image payloads, missing files -> null, no exception.
+        Assert.Null(FlacPicture.ReadCover(Write("empty.flac", []), ct));
+        Assert.Null(FlacPicture.ReadCover(Write("not_flac.flac", "RIFF1234WAVE"u8.ToArray()), ct));
+        Assert.Null(FlacPicture.ReadCover(Write("truncated_header.flac", "fLaC\x86\x00"u8.ToArray()), ct));
+        Assert.Null(FlacPicture.ReadCover(Write("truncated_block.flac", [.. "fLaC"u8, 0x86, 0x00, 0x01, 0x00, 0, 0, 0, 3]), ct));
+        Assert.Null(FlacPicture.ReadCover(Write("bad_id3_synchsafe.flac", [.. "ID3"u8, 4, 0, 0, 0x80, 0, 0, 0, .. "fLaC"u8]), ct));
+        Assert.Null(FlacPicture.ReadCover(Write("truncated_id3.flac", PrependId3v2([], tagBodySize: 100)[..20]), ct));
+        Assert.Null(FlacPicture.ReadCover(Write("non_image.flac", MakeSyntheticFlac((6, MakeFlacPicturePayload(3, "", 64, 64, [(byte)'B', (byte)'M', 1, 2, 3, 4, 5, 6, 7])))), ct));
+        Assert.Null(FlacPicture.ReadCover(Path.Combine(folder, "does_not_exist.flac"), ct));
+
+        // Cancellation is respected rather than swallowed.
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() => FlacPicture.ReadCover(Write("cancel.flac", frontWins), cts.Token));
+    }
+
+    private static async Task<byte[]> ExtractCoverBytesAsync(string mediaPath, string folder, string name)
+    {
+        var extracted = Path.Combine(folder, name);
+        await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y",
+            "-i", mediaPath, "-map", "0:v:0", "-c:v", "copy", "-frames:v", "1", "-f", "image2", extracted]);
+        return await File.ReadAllBytesAsync(extracted, TestContext.Current.CancellationToken);
+    }
+
+    private static byte[] MakeSyntheticFlac(params (byte BlockType, byte[] Payload)[] blocks)
+    {
+        using var output = new MemoryStream();
+        output.Write("fLaC"u8);
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            var (type, payload) = blocks[i];
+            var isLast = i == blocks.Length - 1;
+            output.WriteByte((byte)((isLast ? 0x80 : 0x00) | (type & 0x7F)));
+            output.WriteByte((byte)((payload.Length >> 16) & 0xFF));
+            output.WriteByte((byte)((payload.Length >> 8) & 0xFF));
+            output.WriteByte((byte)(payload.Length & 0xFF));
+            output.Write(payload, 0, payload.Length);
+        }
+        return output.ToArray();
+    }
+
+    private static byte[] MakeFlacPicturePayload(uint type, string mime, uint width, uint height, byte[] data,
+        string description = "", uint? overrideMimeLength = null, uint? overrideDescriptionLength = null, uint? overrideDataLength = null)
+    {
+        var mimeBytes = Encoding.ASCII.GetBytes(mime);
+        var descBytes = Encoding.UTF8.GetBytes(description);
+        var payload = new byte[32 + mimeBytes.Length + descBytes.Length + data.Length];
+        var at = 0;
+        void Uint(uint value)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(payload.AsSpan(at), value);
+            at += 4;
+        }
+        Uint(type);
+        Uint(overrideMimeLength ?? (uint)mimeBytes.Length);
+        mimeBytes.CopyTo(payload, at);
+        at += mimeBytes.Length;
+        Uint(overrideDescriptionLength ?? (uint)descBytes.Length);
+        descBytes.CopyTo(payload, at);
+        at += descBytes.Length;
+        Uint(width);
+        Uint(height);
+        Uint(24);
+        Uint(0);
+        Uint(overrideDataLength ?? (uint)data.Length);
+        data.CopyTo(payload, at);
+        return payload;
+    }
+
+    private static byte[] InjectRawFlacBlock(byte[] flac, byte blockType, byte[] payload)
+    {
+        using var output = new MemoryStream();
+        output.Write(flac, 0, 4);
+        var pos = 4;
+        while (pos + 4 <= flac.Length)
+        {
+            var header = flac[pos];
+            var isLast = (header & 0x80) != 0;
+            var type = header & 0x7F;
+            var len = (flac[pos + 1] << 16) | (flac[pos + 2] << 8) | flac[pos + 3];
+            output.WriteByte((byte)type);
+            output.Write(flac, pos + 1, 3 + len);
+            pos += 4 + len;
+            if (isLast)
+                break;
+        }
+        output.WriteByte((byte)(0x80 | (blockType & 0x7F)));
+        output.WriteByte((byte)((payload.Length >> 16) & 0xFF));
+        output.WriteByte((byte)((payload.Length >> 8) & 0xFF));
+        output.WriteByte((byte)(payload.Length & 0xFF));
+        output.Write(payload, 0, payload.Length);
+        output.Write(flac, pos, flac.Length - pos);
+        return output.ToArray();
+    }
+
+    private static byte[] PrependId3v2(byte[] body, int tagBodySize, bool footer = false)
+    {
+        var header = new byte[10];
+        "ID3"u8.CopyTo(header);
+        header[3] = 4;
+        header[4] = 0;
+        header[5] = footer ? (byte)0x10 : (byte)0x00;
+        header[6] = (byte)((tagBodySize >> 21) & 0x7F);
+        header[7] = (byte)((tagBodySize >> 14) & 0x7F);
+        header[8] = (byte)((tagBodySize >> 7) & 0x7F);
+        header[9] = (byte)(tagBodySize & 0x7F);
+        return [.. header, .. new byte[tagBodySize + (footer ? 10 : 0)], .. body];
     }
 
     private static async Task<byte[]> MakeBaseFlacBytesAsync(string folder)
