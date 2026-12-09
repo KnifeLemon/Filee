@@ -604,6 +604,14 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   `+007` into numbers, so the leading zeros and the `+` were lost and the non-numbers came out broken. These cells are
   now text, as written.
 
+- **One PDF page per sheet frame in model space** (#535). A DWG or DXF drawn only in model space, with several title-block
+  frames side by side, used to become one PDF page holding all of them. When the drawing has no layouts of its own,
+  each frame is now a page, top row first and left to right. A frame is a closed rectangle, or a title block
+  inserted as a block, the size of an ISO (A4–A0) or ANSI (A–E) sheet in the drawing's units, at 1:1 or a usual
+  drawing scale such as 1:100 or 1/4" = 1'-0". A frame inside another is part of it. With fewer than two frames,
+  model space stays one page as before, and drawings with layouts still get a page per layout. Pages use the
+  preset's paper size, like layout pages.
+
 ### Look and settings
 
 - **The donut's centre shows "cancel"** (by @cre8ive-marketing, #1446). While a dragged file is over the centre, the
