@@ -146,7 +146,7 @@ internal static partial class MediaEncoding
     private const int MaxVideoSide = 16384;
 
     /// <summary>Audio targets that can carry a cover picture (album art) copied from the source.</summary>
-    private static readonly HashSet<string> CoverTargets = ["mp3", "m4a", "m4b", "flac"];
+    internal static readonly HashSet<string> CoverTargets = ["mp3", "m4a", "m4b", "flac"];
 
     /// <summary>
     /// Frame rates MPEG-2 (and MXF, which only knows broadcast rates) can signal exactly. Other rates are
@@ -999,13 +999,25 @@ internal static partial class MediaEncoding
         if (ringtone is { } part)
             args.AddRange(["-ss", ClipRange.Ffmpeg(part.Start)]);
         args.AddRange(["-i", input]);
-        // Ogg: the tags, and the picture as a comment, come from a metadata file (input 1) instead of the source.
+        var nextInput = 1;
+        // Ogg: the tags, and the picture as a comment, come from a metadata file instead of the source.
+        int? metadataInput = null;
         if (extras?.MetadataFile is { } metadata)
+        {
+            metadataInput = nextInput++;
             args.AddRange(["-i", metadata]);
+        }
+        // Recovered cover (a FLAC cover FFmpeg dropped, or an undecodable cover stream): mapped from a side file.
+        int? externalCoverInput = null;
+        if (info.CoverStreamIndex is null && extras?.ExternalCoverFile is { } externalCover && CoverTargets.Contains(target))
+        {
+            externalCoverInput = nextInput++;
+            args.AddRange(["-i", externalCover]);
+        }
         args.AddRange(["-map", $"0:a:{audio.Ordinal}"]);
         if (ringtone is { } window)
             args.AddRange(["-t", ClipRange.Ffmpeg(window.Length)]);
-        args.AddRange(CoverArguments(info, target));
+        args.AddRange(CoverArguments(info, target, externalCoverInput));
         if (extras is { AttachmentFile: { } picture, AttachmentMime: { } mime })
             args.AddRange(["-attach", picture, "-metadata:s:t", "mimetype=" + mime, "-metadata:s:t", "filename=" + Path.GetFileName(picture)]);
         if (CanCopyIntoAudio(target, audio, options))
@@ -1019,7 +1031,7 @@ internal static partial class MediaEncoding
             args.AddRange(AudioCodecArguments(target, codec, options, audio, inVideo: false));
             args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
         }
-        args.AddRange(MetadataArguments(extras?.MetadataFile is null ? 0 : 1));
+        args.AddRange(MetadataArguments(metadataInput ?? 0));
         args.AddRange(ContainerArguments(target));
         args.AddRange(["-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;
@@ -1028,15 +1040,22 @@ internal static partial class MediaEncoding
     /// <summary>
     /// Maps the chosen cover picture into a target that holds a picture stream (<see cref="CoverTargets"/>): JPEG and
     /// PNG are copied as they are, while other codecs (WebP, BMP, GIF, TIFF) are re-encoded to JPEG so containers and
-    /// players accept them.
+    /// players accept them. When FFmpeg couldn't read the source's cover (<paramref name="externalCoverInput"/>), the
+    /// extracted JPEG/PNG is mapped as a front cover instead.
     /// </summary>
-    internal static IEnumerable<string> CoverArguments(MediaInfo info, string target)
+    internal static IEnumerable<string> CoverArguments(MediaInfo info, string target, int? externalCoverInput = null)
     {
-        if (info.CoverStreamIndex is not { } cover || !CoverTargets.Contains(target))
+        if (!CoverTargets.Contains(target))
             return [];
-        if (info.CoverCodec is null or "mjpeg" or "png")
-            return ["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"];
-        return ["-map", $"0:{cover}", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", "-disposition:v:0", "attached_pic"];
+        if (info.CoverStreamIndex is { } cover)
+        {
+            if (info.CoverCodec is null or "mjpeg" or "png")
+                return ["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"];
+            return ["-map", $"0:{cover}", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", "-disposition:v:0", "attached_pic"];
+        }
+        if (externalCoverInput is { } inputIndex)
+            return ["-map", $"{inputIndex}:0", "-c:v", "copy", "-disposition:v:0", "attached_pic", "-metadata:s:v:0", "comment=Cover (front)"];
+        return [];
     }
 
     /// <summary>
@@ -1131,8 +1150,15 @@ internal static partial class MediaEncoding
             : AudioTargets.TryGetValue(target, out var audio) ? audio
             : throw new NotSupportedException($"FFmpeg cannot write '{target}'.");
         List<string> args = [.. Common, "-i", input];
-        // A video's pictures without cover art (0:V); an audio file's cover art (0:v) stays with it.
-        args.AddRange(["-map", info.Video is not null ? "0:V?" : "0:v?", "-map", "0:a?", "-map", "0:s?", "-c", "copy"]);
+        // A video's pictures without cover art (0:V); an audio file's cover art stays unless an undecodable attached
+        // picture would make FFmpeg's stream copy fail.
+        if (info.Video is not null)
+            args.AddRange(["-map", "0:V?"]);
+        else if (info.UndecodableCoverStreamIndex is null)
+            args.AddRange(["-map", "0:v?"]);
+        else if (info.CoverStreamIndex is { } cover)
+            args.AddRange(["-map", $"0:{cover}"]);
+        args.AddRange(["-map", "0:a?", "-map", "0:s?", "-c", "copy"]);
         if (info.Video?.Codec == "hevc" && target is "mp4" or "m4v" or "mov")
             args.AddRange(["-tag:v", "hvc1"]);
         args.AddRange(["-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1", "-fflags", "+bitexact"]);
