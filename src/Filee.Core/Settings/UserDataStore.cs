@@ -1322,6 +1322,9 @@ internal static class SettingsMigrations
         // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
             changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v122: Microsoft Access Jet 4 databases (.mdb, #1467) learn the data donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["mdb"]);
         return changed;
     }
 
