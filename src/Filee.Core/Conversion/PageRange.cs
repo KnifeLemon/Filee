@@ -19,6 +19,35 @@ public static class PageRange
             return Enumerable.Range(0, pageCount).ToList();
 
         var pages = new SortedSet<int>();
+        foreach (var (first, last) in Spans(expression, pageCount))
+            for (var p = first; p <= last; p++)
+                pages.Add(p);
+
+        return pages.Count == 0 ? Enumerable.Range(0, pageCount).ToList() : pages.ToList();
+    }
+
+    /// <summary>
+    /// The pages of each part of the expression between commas, in the order typed, read as <see cref="Parse"/> reads
+    /// them (a reversed span counts up, pages past the end are clamped away, invalid parts are ignored): a page may be in
+    /// two parts. A part with no page in the PDF is left out; when no part has one, or the expression is empty, the
+    /// result is one part of every page. Split PDF "one file per range" (#1832) makes a file of each.
+    /// </summary>
+    /// <returns>Zero-based page indices, ascending within each part.</returns>
+    public static IReadOnlyList<IReadOnlyList<int>> Parts(string? expression, int pageCount)
+    {
+        if (pageCount <= 0)
+            return [];
+        var parts = string.IsNullOrWhiteSpace(expression) ? []
+            : Spans(expression, pageCount).Select(span => (IReadOnlyList<int>)[.. Enumerable.Range(span.First, span.Last - span.First + 1)]).ToList();
+        return parts.Count == 0 ? [[.. Enumerable.Range(0, pageCount)]] : parts;
+    }
+
+    /// <summary>
+    /// The first and last page (zero-based) of each part of the expression that has a page in the PDF, in the order
+    /// typed: what <see cref="Parse"/> and <see cref="Parts"/> read, without listing a page.
+    /// </summary>
+    private static IEnumerable<(int First, int Last)> Spans(string expression, int pageCount)
+    {
         foreach (var raw in expression.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var dash = raw.IndexOf('-');
@@ -41,11 +70,11 @@ public static class PageRange
 
             if (start > end)
                 (start, end) = (end, start);
-            for (var p = Math.Max(1, start); p <= Math.Min(pageCount, end); p++)
-                pages.Add(p - 1);
+            var first = Math.Max(1, start);
+            var last = Math.Min(pageCount, end);
+            if (first <= last)
+                yield return (first - 1, last - 1);
         }
-
-        return pages.Count == 0 ? Enumerable.Range(0, pageCount).ToList() : pages.ToList();
     }
 
     /// <summary>

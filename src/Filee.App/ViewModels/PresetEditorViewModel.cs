@@ -590,7 +590,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowRasterBandsTiff), nameof(ShowMultiPageTiff), nameof(ShowWebp), nameof(ShowIco),
         nameof(ShowFitsTiff), nameof(ShowFitsDebayer), nameof(ShowRasterColours),
         nameof(ShowZipResult), nameof(ShowPdf), nameof(ShowPdfBuild), nameof(ShowSourceBookmarks), nameof(ShowMergePaper), nameof(ShowMergePaperSettings),
-        nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCombine),
+        nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowGroupSize),
+        nameof(ShowPerRangeHint), nameof(PageRangeHint), nameof(ShowPdfCombine),
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
         nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
         nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowMergedCells),
@@ -900,15 +901,18 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowAskPagesHint))]
     private bool _askPageRange;
 
-    /// <summary>One PDF, one file per page or several pages per file (PdfOptions.SplitPages, SplitEvery, SplitParts).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPageGroups))]
+    /// <summary>
+    /// One PDF, one file per page or several pages per file (PdfOptions.SplitPages, SplitEvery, SplitParts, SplitRanges).
+    /// </summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPageGroups), nameof(ShowGroupSize), nameof(ShowPerRangeHint), nameof(PageRangeHint))]
     private Choice<PageOutput> _pageOutput;
 
     partial void OnPageOutputChanged(Choice<PageOutput>? oldValue, Choice<PageOutput> newValue) =>
         Choices.Restore(oldValue, newValue, v => PageOutput = v);
 
-    /// <summary>With several pages per file: the number is the pages per file, or the equal parts.</summary>
-    [ObservableProperty] private Choice<PageGroupKind> _groupKind;
+    /// <summary>With several pages per file: the number is the pages per file, or the equal parts; or a file per range.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowGroupSize), nameof(ShowPerRangeHint), nameof(PageRangeHint))]
+    private Choice<PageGroupKind> _groupKind;
 
     partial void OnGroupKindChanged(Choice<PageGroupKind>? oldValue, Choice<PageGroupKind> newValue) =>
         Choices.Restore(oldValue, newValue, v => GroupKind = v);
@@ -939,7 +943,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Recognize the text of scans and pictures (PdfOptions.Ocr), in <see cref="OcrLanguage"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPageSize), nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrHint))]
+    [NotifyPropertyChangedFor(nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowGroupSize), nameof(ShowPerRangeHint),
+        nameof(PageRangeHint), nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPageSize), nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrHint))]
     private bool _ocr;
 
     /// <summary>
@@ -1294,6 +1299,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowPdfSplit => TargetId == "pdf" && !Recognizes;
     public bool ShowPageGroups => ShowPdfSplit && PageOutput.Value == ViewModels.PageOutput.Groups;
 
+    /// <summary>A file per range (#1832) has no number; its hint says each range between commas is a file.</summary>
+    public bool ShowPerRangeHint => ShowPdfSplit && PageOutputs.PerRange(PageOutput.Value, GroupKind.Value);
+    public bool ShowGroupSize => ShowPageGroups && !ShowPerRangeHint;
+
+    /// <summary>The hint in the empty Pages box: with a file per range it shows ranges that become files.</summary>
+    public string PageRangeHint => _loc[ShowPerRangeHint ? "pages.range_hint_per_range" : "presets.page_range_hint"];
+
     /// <summary>
     /// "Ask every time" under Pages: wherever the pages are, except a merge, where one range would go for every file
     /// (AskedPages.Asks).
@@ -1556,11 +1568,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         pdf.PageRange = PageRange.Trim();
         pdf.AskPageRange = ShowAskPages && AskPageRange;
         _original.AskCompression = AskCompression && (ShowAskCompressionImage || ShowAskCompressionMedia || ShowAskCompressionPdf);
-        var (split, every, parts) = PageOutputs.Settings(PageOutput.Value, GroupKind.Value, GroupSize);
+        var (split, every, parts, ranges) = PageOutputs.Settings(PageOutput.Value, GroupKind.Value, GroupSize);
         pdf.SplitPages = split;
         // One PDF keeps the numbers of a split, as the pages window does, for when it is chosen again.
         if (split)
-            (pdf.SplitEvery, pdf.SplitParts) = (every, parts);
+            (pdf.SplitEvery, pdf.SplitParts, pdf.SplitRanges) = (every, parts, ranges);
         pdf.CombinePages = CombinePages;
         pdf.TrimPageMargins = TrimPageMargins;
         pdf.SplitTallImage = SplitTallImage;

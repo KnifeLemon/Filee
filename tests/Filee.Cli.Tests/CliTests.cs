@@ -827,6 +827,45 @@ public sealed class CliTests : IDisposable
             Directory.EnumerateFiles(Path.Combine(_folder, "halves"), "*.pdf").Select(path => Path.GetFileName(path)).Order().ToArray());
     }
 
+    /// <summary>
+    /// A preset saved with one file per range (#1832) splits by its ranges here too, --pages included; --split-every
+    /// and --split-parts still go over it.
+    /// </summary>
+    [Fact]
+    public async Task A_preset_with_one_file_per_range_splits_by_the_ranges()
+    {
+        var source = Path.Combine(_folder, "book.pdf");
+        using (var document = new PdfSharp.Pdf.PdfDocument())
+        {
+            for (var i = 0; i < 10; i++)
+                document.AddPage();
+            document.Save(source);
+        }
+        AddPresets(new Preset { Id = "ranges", Name = "Ranges", TargetFormat = "pdf", Pdf = { SplitPages = true, SplitRanges = true, PageRange = "6-, 1-2" } });
+        string[] Files(string folder) =>
+            [.. Directory.EnumerateFiles(Path.Combine(_folder, folder), "*.pdf").Select(path => Path.GetFileName(path)).Order()];
+
+        var (code, _, errors) = await Run("convert", source, "--preset", "ranges", "-o", Path.Combine(_folder, "saved"));
+        Assert.Equal(Cli.Success, code);
+        Assert.Equal("", errors);
+        Assert.Equal(["book_p1-2.pdf", "book_p6-10.pdf"], Files("saved"));
+
+        (code, _, errors) = await Run("convert", source, "--preset", "ranges", "--pages", "1-3,3-4", "-o", Path.Combine(_folder, "typed"));
+        Assert.Equal(Cli.Success, code);
+        Assert.Equal("", errors);
+        Assert.Equal(["book_p1-3.pdf", "book_p3-4.pdf"], Files("typed"));
+
+        (code, _, errors) = await Run("convert", source, "--preset", "ranges", "--split-every", "4", "-o", Path.Combine(_folder, "every"));
+        Assert.Equal(Cli.Success, code);
+        Assert.Equal("", errors);
+        Assert.Equal(["book_p1-7.pdf", "book_p8-10.pdf"], Files("every"));
+
+        (code, _, errors) = await Run("convert", source, "--preset", "ranges", "--split-parts", "2", "-o", Path.Combine(_folder, "parts"));
+        Assert.Equal(Cli.Success, code);
+        Assert.Equal("", errors);
+        Assert.Equal(["book_p1-7.pdf", "book_p8-10.pdf"], Files("parts"));
+    }
+
     [Fact]
     public async Task A_folder_converts_the_files_filee_knows()
     {
