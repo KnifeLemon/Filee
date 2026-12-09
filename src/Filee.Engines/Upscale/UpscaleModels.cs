@@ -1,8 +1,12 @@
 // Curated image super-resolution models from upscayl/custom-models, pinned in upscale-models.json like the
 // engines in engines.json. A model is downloaded when used, checked against its SHA-256 for both .param and .bin,
-// and kept in engines/upscale-models/<model>/ by EngineInstaller.
+// and kept in engines/upscale-models/<model>/ by EngineInstaller. Custom models the user adds (#1869) are kept in
+// engines/upscale-models/_custom/ with their scale and SHA-256 in models.json, and never reach the downloader.
 
+using System.Security.Cryptography;
 using System.Text.Json;
+using Filee.Core.Conversion;
+using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Upscale;
@@ -23,6 +27,9 @@ public sealed record UpscaleModel(
     public long TotalSize => ParamSize + BinSize;
     public string ParamFileName => $"{Id}.param";
     public string BinFileName => $"{Id}.bin";
+
+    /// <summary>Added by the user from a .param/.bin pair (#1869), not downloaded.</summary>
+    public bool IsCustom { get; init; }
 }
 
 public static class UpscaleModels
@@ -53,7 +60,14 @@ public static class UpscaleModels
         return new EngineInstaller(Http.Value, Root, Components).IsInstalled(PackageOf(model.Id)) ? folder : null;
     }
 
-    public static bool IsInstalled(string id) => FolderOf(id) is not null;
+    public static bool IsInstalled(string id) =>
+        Find(id) is not null ? FolderOf(id) is not null : FindCustom(id) is { } custom && CustomFilesExist(custom);
+
+    /// <summary>
+    /// False for a model a preset can't run with: a custom one that isn't added here or whose files are gone. Curated
+    /// models download when used, and no model means the default.
+    /// </summary>
+    public static bool IsUsable(string? id) => string.IsNullOrWhiteSpace(id) || Find(id) is not null || IsInstalled(id);
 
     /// <summary>All models that have been downloaded and verified.</summary>
     public static IReadOnlyList<UpscaleModel> InstalledModels => All.Where(m => IsInstalled(m.Id)).ToList();
@@ -84,8 +98,153 @@ public static class UpscaleModels
     public static void Uninstall(string id)
     {
         if (Find(id) is not { } model)
+        {
+            RemoveCustom(id);
             return;
+        }
         new EngineInstaller(Http.Value, Root, Components).Uninstall(PackageOf(model.Id));
+    }
+
+    /// <summary>Folder of the custom models; a model id can't start with "_", so it never is a curated model's folder.</summary>
+    public static string CustomRoot => Path.Combine(Root, "_custom");
+
+    private static string CustomList => Path.Combine(CustomRoot, "models.json");
+
+    private static readonly Lock CustomLock = new();
+
+    /// <summary>The custom models added on this computer.</summary>
+    public static IReadOnlyList<UpscaleModel> Custom
+    {
+        get
+        {
+            lock (CustomLock)
+                return ReadCustom();
+        }
+    }
+
+    /// <summary>Curated models, then the custom ones: what the model pickers offer.</summary>
+    public static IReadOnlyList<UpscaleModel> Choices => [.. All, .. Custom];
+
+    public static UpscaleModel? FindCustom(string id) => Custom.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Adds the model in <paramref name="paramPath"/> and the .bin of the same name beside it, upscaling
+    /// <paramref name="scale"/> times. The id is the file name, as <c>upscayl-bin -n</c> wants it. Adding an id again
+    /// replaces it. Throws <see cref="ConversionRefusedException"/> with a message key for a name or file that can't be used.
+    /// </summary>
+    public static UpscaleModel AddCustom(string paramPath, int scale)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(scale, 2);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(scale, 4);
+        var id = Path.GetFileNameWithoutExtension(paramPath);
+        // Same rule as a shared preset's model, so a preset naming it still passes the gallery check.
+        if (!UpscaleOptions.IsModelId(id))
+            throw new ConversionRefusedException("upscale.add_model_bad_name", id);
+        if (Find(id) is not null)
+            throw new ConversionRefusedException("upscale.add_model_taken", id);
+        var binPath = Path.ChangeExtension(paramPath, ".bin");
+        if (!File.Exists(paramPath) || !File.Exists(binPath))
+            throw new ConversionRefusedException("upscale.add_model_no_bin", Path.GetFileName(binPath));
+
+        lock (CustomLock)
+        {
+            Directory.CreateDirectory(CustomRoot);
+            var param = Path.Combine(CustomRoot, $"{id}.param");
+            var bin = Path.Combine(CustomRoot, $"{id}.bin");
+            CopyUnlessSame(paramPath, param);
+            CopyUnlessSame(binPath, bin);
+            var model = new UpscaleModel(id, id, scale, "", "", "", new FileInfo(param).Length, Sha256(param), new FileInfo(bin).Length, Sha256(bin))
+            {
+                IsCustom = true,
+            };
+            WriteCustom([.. ReadCustom().Where(m => !string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase)), model]);
+            return model;
+        }
+    }
+
+    /// <summary>
+    /// The folder to run a custom model from, after checking its files still have the SHA-256 recorded when it was
+    /// added: a changed file is refused, never run.
+    /// </summary>
+    public static string VerifyCustom(UpscaleModel model)
+    {
+        if (!CustomFilesExist(model))
+            throw new ConversionRefusedException("error.upscale_model_missing", model.Id);
+        if (!string.Equals(Sha256(Path.Combine(CustomRoot, model.ParamFileName)), model.ParamSha256, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Sha256(Path.Combine(CustomRoot, model.BinFileName)), model.BinSha256, StringComparison.OrdinalIgnoreCase))
+            throw new ConversionRefusedException("error.upscale_model_changed", model.Id);
+        return CustomRoot;
+    }
+
+    private static void RemoveCustom(string id)
+    {
+        lock (CustomLock)
+        {
+            var models = ReadCustom();
+            if (models.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase)) is not { } model)
+                return;
+            WriteCustom([.. models.Where(m => m != model)]);
+            File.Delete(Path.Combine(CustomRoot, model.ParamFileName));
+            File.Delete(Path.Combine(CustomRoot, model.BinFileName));
+        }
+    }
+
+    private static bool CustomFilesExist(UpscaleModel model) =>
+        File.Exists(Path.Combine(CustomRoot, model.ParamFileName)) && File.Exists(Path.Combine(CustomRoot, model.BinFileName));
+
+    private static void CopyUnlessSame(string from, string to)
+    {
+        if (!string.Equals(Path.GetFullPath(from), Path.GetFullPath(to), StringComparison.OrdinalIgnoreCase))
+            File.Copy(from, to, overwrite: true);
+    }
+
+    private static string Sha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static List<UpscaleModel> ReadCustom()
+    {
+        if (!File.Exists(CustomList))
+            return [];
+        try
+        {
+            using var json = JsonDocument.Parse(File.ReadAllBytes(CustomList));
+            return [.. json.RootElement.EnumerateArray().Select(e => new UpscaleModel(
+                e.GetProperty("id").GetString()!, e.GetProperty("id").GetString()!, e.GetProperty("scale").GetInt32(), "", "", "",
+                e.GetProperty("paramSize").GetInt64(), e.GetProperty("paramSha256").GetString()!,
+                e.GetProperty("binSize").GetInt64(), e.GetProperty("binSha256").GetString()!)
+            {
+                IsCustom = true,
+            }).Where(m => UpscaleOptions.IsModelId(m.Id) && Find(m.Id) is null)];
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return [];
+        }
+    }
+
+    private static void WriteCustom(IReadOnlyList<UpscaleModel> models)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+        {
+            writer.WriteStartArray();
+            foreach (var m in models)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("id", m.Id);
+                writer.WriteNumber("scale", m.Scale);
+                writer.WriteNumber("paramSize", m.ParamSize);
+                writer.WriteString("paramSha256", m.ParamSha256);
+                writer.WriteNumber("binSize", m.BinSize);
+                writer.WriteString("binSha256", m.BinSha256);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
+        File.WriteAllBytes(CustomList, buffer.ToArray());
     }
 
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);

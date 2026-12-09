@@ -138,6 +138,15 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   pick its own tile size as before; smaller tiles pass `-t` so large images use less GPU memory at the cost of speed,
   and the choice is saved with the Upscale preset.
 
+- **Your own upscaling models** (#1869). The Upscale window and the preset editor have an **Add model…** button: pick
+  an NCNN model's `.param` file (its `.bin` of the same name beside it) and say once whether it upscales 2×, 3× or
+  4×. The model is copied into Filee's engines folder and listed after the built-in ones, under its file name. Filee
+  records its checksum and checks it before each run, so a file changed afterwards is refused rather than run; add
+  it again to use the new one. A name that is a built-in model's, or that has spaces or other signs, is refused. A
+  preset naming a custom model that isn't added on this computer (for example one shared from another PC) is greyed
+  out with the reason. The trash button removes a custom model. Also new in the built-in list: **RealESRGAN Anime
+  Video v3** (`realesr-animevideov3-x4`, BSD-3-Clause), a small, fast model for anime and cartoon pictures.
+
 - **Annotate offers white** (by @YusufMntm, #1855). A seventh colour after black, for arrows, boxes, numbers and text
   that stand out on dark pictures and screenshots; a white text gets dark letters, like yellow. The colour circles in
   the bar have a thin outline in both themes, so the white one stays visible on the light bar.
