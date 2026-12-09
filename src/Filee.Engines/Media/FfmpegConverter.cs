@@ -50,8 +50,13 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     public string Id => "ffmpeg";
     public string DisplayName => "FFmpeg";
 
-    /// <summary>FFmpeg's encoders use every core themselves; two runs keep the CPU busy between files.</summary>
-    public int MaxParallelism => 2;
+    /// <summary>
+    /// FFmpeg's encoders use every core themselves, so two runs keep the CPU busy between files. Three is the measured
+    /// best on a many-core machine, for software and hardware encodes alike, and it stays inside the three concurrent
+    /// NVENC sessions every GeForce driver has allowed: a fourth job would fall back to a software encode on an older
+    /// driver. Machines below 16 logical processors keep two.
+    /// </summary>
+    public int MaxParallelism => Environment.ProcessorCount >= 16 ? 3 : 2;
 
     /// <summary>Only HEIC, which ImageMagick reads and turns before x265 encodes it (Heic/HeicWriter); never video.</summary>
     public bool Transforms(string from, string to) => to == "heic" && FormatRegistry.FindById(from)?.Category != FormatCategory.Video;
