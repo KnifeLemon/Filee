@@ -154,6 +154,7 @@ public sealed partial class WatchFoldersPageViewModel : ObservableObject, IDispo
         if (start.Length == 0 || start.IndexOfAny(['*', '?', '/']) >= 0)
             return [];
         return FormatRegistry.Known
+            .Where(f => f.Readable)
             .SelectMany(format => format.Extensions.Select(extension => (Extension: extension, Format: format)))
             .Where(e => e.Extension.StartsWith(start, StringComparison.OrdinalIgnoreCase) && !e.Extension.Contains('.'))
             .Select(e => new TagSuggestion($"*.{e.Extension}", $"*.{e.Extension}", e.Format.DisplayName))

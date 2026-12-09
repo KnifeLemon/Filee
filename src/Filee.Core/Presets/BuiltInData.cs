@@ -176,6 +176,7 @@ public static class BuiltInData
         .. CatalogPresets(),
         .. DataPresets(),
         .. SequenceAlignmentPresets(),
+        .. TimelinePresets(),
         .. CodecAndSubtitlePresets(),
         .. ModelPresets(),
         .. SourceModelPresets(),
@@ -856,6 +857,15 @@ public static class BuiltInData
     ];
 
     /// <summary>
+    /// Final Cut Pro 7 XML target (#588, added in settings schema 122): in the palette only, in the Video production &amp;
+    /// broadcast field (off in a new install). Turns FCPXML timelines into the .xml Premiere Pro and DaVinci Resolve import.
+    /// </summary>
+    public static List<Preset> TimelinePresets() =>
+    [
+        new() { Id = "to-fcp7xml", Name = "FCP7 XML", TargetFormat = "fcp7xml" },
+    ];
+
+    /// <summary>
     /// Creates the defaults for new libraries and explicit resets: conversions on the front, tools first on the
     /// back, then less common conversions when there is room. Each face holds at most eight slices. Every donut of
     /// <see cref="ProfilesSchema58"/> needs its layout here; a donut added later is added in this method, not to
@@ -1117,9 +1127,9 @@ public static class BuiltInData
         BackPresetIds = ["zip-all"],
     };
 
-    /// <summary>Every file extension of the formats in <paramref name="category"/>.</summary>
+    /// <summary>Every file extension of the readable formats in <paramref name="category"/>.</summary>
     public static List<string> ExtensionsOf(FormatCategory category) =>
-        FormatRegistry.Known.Where(f => f.Category == category)
+        FormatRegistry.Known.Where(f => f.Category == category && f.Readable)
             .SelectMany(f => f.Extensions)
             .Where(e => e.Length > 0)
             .ToList();

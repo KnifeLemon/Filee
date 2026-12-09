@@ -46,7 +46,7 @@ public sealed class P7mConverter : IConverter, IEnvelopeOpener
 
     /// <summary>The file inside can be of any format Filee reads: which one is known only from the file (<see cref="InnerFormat"/>).</summary>
     public IReadOnlyList<ConversionEdge> Edges { get; } =
-        [.. FormatRegistry.Known.Where(f => f.Id != "p7m").Select(f => new ConversionEdge("p7m", f.Id))];
+        [.. FormatRegistry.Known.Where(f => f.Id != "p7m" && f.Readable).Select(f => new ConversionEdge("p7m", f.Id))];
 
     public EngineStatus GetStatus() => EngineStatus.Available("P7M → the signed file inside",
         $"{EngineVersions.BuiltIn} · {EngineVersions.Library("System.Security.Cryptography.Pkcs", typeof(SignedCms))}");

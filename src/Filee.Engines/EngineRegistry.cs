@@ -68,6 +68,7 @@ public static class EngineRegistry
         new P7mConverter(),
         new WordBackupConverter(),
         new DataConverter(),
+        new FcpXmlConverter(),
         new SubtitleConverter(),
         new WicImageConverter(),
         new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),
