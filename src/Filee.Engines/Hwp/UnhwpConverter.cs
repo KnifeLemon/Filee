@@ -78,9 +78,11 @@ public sealed class UnhwpConverter : IConverter
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(() =>
         {
-            // Unhwp skips the line breaks inside HWPX paragraphs: it reads a copy where they are a character of the text.
-            var marked = step.From == "hwpx" ? UnhwpLineBreaks.Mark(step.InputPath, step.WorkDirectory) : null;
-            using var document = Parse(marked?.Path ?? step.InputPath);
+            // Unhwp stops at a picture caption nested in its paragraph and skips line breaks inside HWPX paragraphs:
+            // it reads a copy with the caption moved out and the breaks as a character of the text.
+            var captions = step.From == "hwpx" ? UnhwpCaptions.MoveOut(step.InputPath, step.WorkDirectory) : null;
+            var marked = step.From == "hwpx" ? UnhwpLineBreaks.Mark(captions ?? step.InputPath, step.WorkDirectory) : null;
+            using var document = Parse(marked?.Path ?? captions ?? step.InputPath);
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.5);
 
