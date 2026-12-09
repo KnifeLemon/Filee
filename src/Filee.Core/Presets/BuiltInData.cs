@@ -184,7 +184,7 @@ public static class BuiltInData
         .. SourceModelPresets(),
         .. GeoPresets(),
         .. GeoRasterPresets(),
-        // ECDIS route exchange XML (IEC 61174, #1998, added to the library in settings schema 120): in the palette
+        // ECDIS route exchange XML (IEC 61174, #1998, added to the library in settings schema 121): in the palette
         // only, in the Maps field (off in a new install).
         new() { Id = RtzId, Name = "RTZ", TargetFormat = "rtz" },
         .. TracePresets(),

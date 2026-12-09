@@ -1,5 +1,5 @@
 // RTZ route exchange XML (.rtz, IEC 61174, #1998): a writable specialist geospatial format on the geospatial donut of
-// new installs, taught to existing libraries by settings schema 120 along with its palette-only "RTZ" preset without
+// new installs, taught to existing libraries by settings schema 121 along with its palette-only "RTZ" preset without
 // taking custom claims or changing any donut's slots.
 
 using Filee.Core.Formats;
@@ -49,7 +49,7 @@ public class RtzFormatRegistrationTests
     }
 
     [Fact]
-    public void Version_119_libraries_learn_rtz_and_get_its_preset_once_without_taking_custom_claims()
+    public void Version_120_libraries_learn_rtz_and_get_its_preset_once_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         presets.RemoveAll(p => p.Id == BuiltInData.RtzId);
@@ -58,7 +58,7 @@ public class RtzFormatRegistrationTests
         geo.Extensions.Remove("rtz");
         var slotsBefore = profiles.Select(p => (p.Id, Front: p.PresetIds.ToArray(), Back: (p.BackPresetIds ?? []).ToArray())).ToList();
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
         Assert.Contains("rtz", geo.Extensions);
         Assert.Equal(BuiltInData.CreatePresets().Select(p => p.Id), presets.Select(p => p.Id));
         foreach (var before in slotsBefore)
@@ -67,11 +67,11 @@ public class RtzFormatRegistrationTests
             Assert.Equal(before.Front, after.PresetIds);
             Assert.Equal(before.Back, after.BackPresetIds ?? []);
         }
-        Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
 
         geo.Extensions.Remove("rtz");
         profiles.Insert(0, new ToolbarProfile { Id = "my-ecdis", Extensions = ["RTZ"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
         Assert.DoesNotContain("rtz", geo.Extensions);
         Assert.Equal("my-ecdis", ProfileSelector.Select(profiles, ["route.rtz"])?.Id);
     }
