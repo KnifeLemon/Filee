@@ -23,13 +23,51 @@ level: recommended
 ko: 배경 추가 도구에서 JPEG XL(.jxl) 사진도 배경으로 고를 수 있어요
 en: Add background takes JPEG XL (.jxl) pictures as the picture behind
 zh: 添加背景工具也可以选择 JPEG XL（.jxl）图片作为背景
+ko: 메타데이터 창이 지난번 위치와 크기로 열려요
+en: The Metadata window opens where it was last time, at the same size
+ko: PDF를 합치거나 페이지 편집기로 다시 만들어도 첨부 파일이 남아요
+en: Merged PDFs and PDFs saved from the page editor keep their attachments
+ko: 문자 집합 표시가 없는 한국어 HTML 문서를 한국어 Windows가 아닌 PC에서도 깨지지 않게 읽어요
+en: An HTML page in Korean with no charset is read correctly on a PC that isn't set to Korean
+ko: .cpg에 EUC-KR이라고 적힌 Shapefile의 한글(똠, 뷁 같은 글자 포함)을 깨지지 않게 읽어요
+en: A Shapefile whose .cpg says EUC-KR keeps all its Korean text (똠, 뷁 and other syllables)
+ko: Markdown을 TXT로 바꿀 때 표가 한 줄에 몰리지 않고 행마다 한 줄로 나와요
+en: Markdown to TXT writes a table a row per line, the cells separated by tabs
 -->
+
+### New tools and features
+
+- **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
+  whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
+  on the main one, and a size larger than the screen is fitted to it.
 
 ### Fixes
 
 - **JPEG XL pictures in Add background** (#2166). The picture picker of **Add background** didn't list `.jxl`, and a
   JPEG XL picked anyway was refused, though Filee reads JPEG XL everywhere else. It now goes behind like a PNG or JPG,
   also when it was saved under another picture's extension.
+
+- **Attachments kept when merging PDFs and in the page editor** (by @SeoJCalive, #965). Merge PDFs and the page
+  editor's Save dropped the files attached to a PDF. They are now kept, with their names and descriptions.
+
+- **Korean HTML pages with no charset read right on any PC** (by @RionHwang0, #2158). A Korean page saved without a
+  charset (CP949) came out as Latin letters in HWPX, PDF and e-books on a PC not set to Korean. It's now recognised as
+  Korean, as subtitles and TXT files already were. Pages in other languages are read as before.
+
+- **Shapefiles whose `.cpg` says EUC-KR keep all their Korean text** (by @RionHwang0, #2159). Such a Shapefile was
+  read as strict EUC-KR, so syllables outside its 2,350 (똠, 뷁 and many place names) came out wrong in GeoJSON, KML,
+  CSV and the other outputs. It's now read as CP949, as browsers read EUC-KR.
+
+- **Markdown tables a row per line in TXT** (by @RionHwang0, #2133). Markdown → TXT ran every cell of a table into
+  one line. Each row is now a line, with its cells separated by tabs, as e-books → TXT already write tables.
+
+- **Linux: a relative `XDG_DATA_HOME` is ignored** (by @cre8ive-marketing, #2125). The updater, `install.sh`,
+  `uninstall.sh` and the Yazi plugin took a relative `XDG_DATA_HOME` as it was, so Filee's folders went under the
+  folder Filee was started from. Like the rest of Filee, they now use `~/.local/share` then, as the XDG rules ask.
+
+- **Linux: the Meta key is called Super** (by @cre8ive-marketing, #2126). Gestures in the tray tooltip, the home page
+  and **Settings → Triggers**, and the modifier button there, said "Win" on Linux. They now say "Super", as Linux
+  desktops do. Windows keeps "Win" and macOS "⌘".
 
 ## 2.6.0
 
