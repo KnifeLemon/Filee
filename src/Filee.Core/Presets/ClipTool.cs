@@ -20,7 +20,7 @@ public static class ClipTool
     private const string ClipEngine = "ffmpeg";
 
     /// <summary>True for a sound (an MP3, a recording): no picture, only a waveform to cut.</summary>
-    public static bool IsSound(string sourceFormat) => FormatRegistry.FindById(sourceFormat)?.Category == FormatCategory.Audio;
+    public static bool IsSound(string sourceFormat) => FormatRegistry.IsSound(sourceFormat);
 
     /// <summary>
     /// The format a clip of a <paramref name="sourceFormat"/> file is written in: its own when one engine writes it
@@ -35,7 +35,7 @@ public static class ClipTool
     /// written.
     /// </summary>
     public static bool CanCut(string sourceFormat, RoutePlanner planner) =>
-        (FormatRegistry.FindById(sourceFormat)?.Category is FormatCategory.Video or FormatCategory.Audio)
+        (FormatRegistry.FindById(sourceFormat) is { Category: FormatCategory.Video } or { IsSound: true })
         && WritesInOneStep(sourceFormat, TargetFor(sourceFormat, planner), planner);
 
     /// <summary>

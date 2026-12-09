@@ -276,7 +276,7 @@ public sealed class Preset
     /// </summary>
     public bool CaptionsVideo(string sourceFormat) =>
         Media.Caption && MediaOptions.CaptionTargets.Contains(TargetFormat)
-        && Formats.FormatRegistry.FindById(sourceFormat)?.Category is Formats.FormatCategory.Video or Formats.FormatCategory.Audio;
+        && Formats.FormatRegistry.FindById(sourceFormat) is { Category: Formats.FormatCategory.Video } or { IsSound: true };
 
 
 
@@ -416,7 +416,7 @@ public sealed class Preset
     /// </summary>
     public bool CutsClipOf(string sourceFormat) =>
         Media.Clip is { Parts.Count: > 0 }
-        && Formats.FormatRegistry.FindById(sourceFormat)?.Category is Formats.FormatCategory.Video or Formats.FormatCategory.Audio;
+        && Formats.FormatRegistry.FindById(sourceFormat) is { Category: Formats.FormatCategory.Video } or { IsSound: true };
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file splits it into parts by stream copy

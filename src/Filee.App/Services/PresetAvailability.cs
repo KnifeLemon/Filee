@@ -141,7 +141,7 @@ public sealed class PresetAvailability
         if (preset.IsClipTool)
         {
             // Any video or sound among the files: the others are left out when the clip window opens.
-            var videos = formats.Where(f => f.Category is FormatCategory.Video or FormatCategory.Audio).ToList();
+            var videos = formats.Where(f => f.Category == FormatCategory.Video || f.IsSound).ToList();
             if (videos.Count == 0)
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
             bool CanCut(RoutePlanner planner) => videos.Any(f => ClipTool.CanCut(f.Id, planner));
@@ -279,7 +279,7 @@ public sealed class PresetAvailability
         // "Caption": Whisper transcribes speech in video and audio into SRT subtitles.
         if (formats.Any(f => preset.CaptionsVideo(f.Id)))
         {
-            var mediaFiles = formats.Where(f => f.Category is FormatCategory.Video or FormatCategory.Audio).ToList();
+            var mediaFiles = formats.Where(f => f.Category == FormatCategory.Video || f.IsSound).ToList();
             if (mediaFiles.Count == 0)
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
             bool CanCaption(RoutePlanner planner) => mediaFiles.Any(f => planner.CanConvert(f.Id, preset.TargetFormat, caption: true));
@@ -333,7 +333,7 @@ public sealed class PresetAvailability
             bool Joinable(RoutePlanner planner) => formats.Any(f => preset.Media.Slideshow
                 ? f.Category is FormatCategory.Image or FormatCategory.Vector
                   && (f.Id == "png" || planner.CanConvert(f.Id, "png")) && planner.CanConvert("png", target)
-                : (f.Category == FormatCategory.Video || f.Category == FormatCategory.Audio && target == "m4a")
+                : (f.Category == FormatCategory.Video || f.IsSound && target == "m4a")
                   && planner.CanConvert(f.Id, target));
             if (Joinable(installedPlanner()))
                 return new(PresetUse.Usable, null);

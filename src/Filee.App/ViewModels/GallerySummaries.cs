@@ -44,7 +44,8 @@ internal static class GallerySummaries
 
     private static IEnumerable<string> Options(Preset preset, ILocalizer loc)
     {
-        var category = FormatRegistry.FindById(preset.TargetFormat)?.Category;
+        var targetFormat = FormatRegistry.FindById(preset.TargetFormat);
+        var category = targetFormat?.Category;
         var pictures = category == FormatCategory.Image || preset.TargetFormat == BuiltInData.SameAsSource || preset.IsTool;
         var image = preset.Image;
         if (pictures)
@@ -94,7 +95,7 @@ internal static class GallerySummaries
         if (pdf.PageRange.Length > 0)
             yield return loc.Format("gallery.option.pages", pdf.PageRange);
 
-        if (category is FormatCategory.Video or FormatCategory.Audio)
+        if (category == FormatCategory.Video || targetFormat?.IsSound == true)
         {
             var media = preset.Media;
             if (media.Quality != MediaQuality.Balanced)

@@ -529,8 +529,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         var catalog = services.GetRequiredService<ConverterCatalog>();
         var cutters = catalog.CreatePlanner();
         var videos = files.Where(f => FormatRegistry.Detect(f) is { } format
-            && (ringtone ? format.Category == FormatCategory.Audio
-                : format.Category is FormatCategory.Video or FormatCategory.Audio && ClipTool.CanCut(format.Id, cutters))).ToList();
+            && (ringtone ? format.IsSound
+                : (format.Category == FormatCategory.Video || format.IsSound) && ClipTool.CanCut(format.Id, cutters))).ToList();
         if (videos.Count == 0)
             return;
         _clipWindow?.Close();
@@ -881,7 +881,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>The files the Metadata tool opens: pictures, PDFs, video and sound.</summary>
     internal static bool MetadataReadable(Filee.Core.Formats.FileFormat? format) =>
-        format?.Category is FormatCategory.Image or FormatCategory.Pdf or FormatCategory.Video or FormatCategory.Audio;
+        format?.Category is FormatCategory.Image or FormatCategory.Pdf or FormatCategory.Video || format?.IsSound == true;
 
     /// <summary>
     /// The pixel size of a picture as it is seen, read from its headers: turned as its EXIF orientation says, and the

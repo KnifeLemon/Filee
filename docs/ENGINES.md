@@ -30,6 +30,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
 | **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
+| **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`)**, see [below](#midi--musicxml) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities) and OpenStreetMap XML (`.osm`), both read only, → each of them and CSV; projected Shapefiles (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
@@ -1425,6 +1426,26 @@ writes it again. It needs no external program.
 
 A `.pal` in any other layout (some programs wrote their own, with headers of their own) is refused as unsupported
 instead of being guessed at. Files over 1 MB are not palettes and are refused too.
+
+## MIDI → MusicXML
+
+The MIDI engine (`Music/MidiConverter.cs`, id `midi`, #382) reads Standard MIDI Files (`.mid`, `.midi`, SMF formats 0
+and 1, plus RIFF-wrapped `RMID` containers) and writes uncompressed **MusicXML 4.0 partwise** (`.musicxml`) without
+external tools or audio synthesis.
+
+- **Reading**: parses `MThd`/`MTrk` chunks (unknown chunks skipped), 4-byte VLQs, running status, channel note events
+  (with note-on velocity 0 as note-off), SysEx skipped by length, and meta events for tempo (`0x51`), time signature
+  (`0x58`), key signature (`0x59`), track name (`0x03`) and end of track (`0x2F`). Format 2 (`error.midi_format_unsupported`),
+  SMPTE timecode divisions (`error.midi_smpte_unsupported`), non-MIDI inputs (`error.midi_not_midi`), truncated/overflowing
+  chunks (`error.midi_damaged`) and files with no notes (`error.midi_empty`) are refused. File size (32 MB), tracks
+  (256), events (2,000,000), notes (200,000) and measures (20,000) are bounded (`error.midi_too_large`).
+- **Notation**: quantizes note onsets and durations to a 16th-note grid (`divisions = 4`; triplets are not inferred).
+  Each `(track, channel)` pair with notes becomes a part; MIDI channel 10 (index 9) is written as an unpitched
+  percussion part. Parts whose pitch range spans below C3 and above C5 are split across two staves (treble/bass at
+  middle C); narrower parts use one treble or bass staff chosen by median pitch. Notes sharing onset and duration form
+  chords (`<chord/>`); overlapping notes move to a second voice per staff (further overlaps truncate the earlier note
+  at the new onset). Notes crossing barlines or non-standard lengths are split and tied, gaps become rests
+  (`<rest measure="yes"/>` for silent measures), and accidentals use sharps in sharp keys / C and flats in flat keys.
 
 ## CAD drawings (DWG, DXF)
 

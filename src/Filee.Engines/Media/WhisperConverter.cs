@@ -37,7 +37,7 @@ public sealed partial class WhisperConverter : IConverter
     private static IReadOnlyList<ConversionEdge> BuildEdges()
     {
         var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video).Select(f => f.Id).ToList();
-        var audios = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Audio).Select(f => f.Id).ToList();
+        var audios = FormatRegistry.Known.Where(f => f.IsSound).Select(f => f.Id).ToList();
         return
         [
             // Video -> SRT transcription directly
