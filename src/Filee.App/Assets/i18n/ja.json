@@ -2149,8 +2149,5 @@
   "clean.found_unboxed": "{0} 件見つかりました – 枠が多すぎるため {1} 件は囲めませんでした。手で描くか、分けてクリーンしてください",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Gmail の添付ファイル (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "隠したテキストがまだ読み取れたため、ファイルを書き出しませんでした",
-  "notice.clean_pdf_extras_removed": "コメント、フォームフィールド、リンク、添付ファイル、しおりも削除しました",
-  "notice.clean_turned_pages": "枠を描いた回転ページは検索できなくなりました。コメント、フォームフィールド、添付ファイルも削除しました"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

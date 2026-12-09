@@ -51,7 +51,6 @@ internal static class SharedPresetVersions
         ["presets[].document.mergedCells"] = "2.6.0",
         // "Clean": the release after 2.6.0 (2.6.0 is frozen).
         ["presets[].image.targetSizeBytes"] = "2.7.0",
-        ["presets[].pdf.redact"] = "2.7.0",
         ["presets[].clean"] = "2.7.0",
         ["presets[].clean.mode"] = "2.7.0",
         ["presets[].clean.style"] = "2.7.0",

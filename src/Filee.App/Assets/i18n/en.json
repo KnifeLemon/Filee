@@ -2169,8 +2169,5 @@
   "clean.found_unboxed": "Found {0} – {1} more couldn't be boxed (too many frames); draw over them or clean in parts",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Gmail attachment (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "Covered text could still be read, so no file was written",
-  "notice.clean_pdf_extras_removed": "Comments, form fields, links, attachments and the outline were removed too",
-  "notice.clean_turned_pages": "Turned pages that had boxes can't be searched any more; comments, form fields and attachments were removed"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

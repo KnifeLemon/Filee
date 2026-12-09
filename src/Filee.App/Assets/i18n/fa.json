@@ -2145,8 +2145,5 @@
   "clean.found_unboxed": "{0} مورد پیدا شد – {1} مورد دیگر کادر نگرفت (کادرها زیادند)؛ خودتان بکشید یا بخش‌به‌بخش پاک‌سازی کنید",
   "clean.size.discord": "Discord (10 مگابایت)",
   "clean.size.gmail": "پیوست Gmail (25 مگابایت)",
-  "clean.size.whatsapp": "WhatsApp (16 مگابایت)",
-  "error.redaction_leak": "متن پوشانده‌شده هنوز خوانا بود، پس فایلی نوشته نشد",
-  "notice.clean_pdf_extras_removed": "یادداشت‌ها، فیلدهای فرم، پیوندها، پیوست‌ها و نشانک‌ها هم حذف شدند",
-  "notice.clean_turned_pages": "صفحه‌های چرخیده‌ای که کادر داشتند دیگر قابل جست‌وجو نیستند؛ یادداشت‌ها، فیلدهای فرم و پیوست‌ها حذف شدند"
+  "clean.size.whatsapp": "WhatsApp (16 مگابایت)"
 }

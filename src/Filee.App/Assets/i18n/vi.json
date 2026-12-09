@@ -2169,8 +2169,5 @@
   "clean.found_unboxed": "Tìm thấy {0} – còn {1} mục không thể đóng khung (quá nhiều khung); hãy tự vẽ hoặc làm sạch từng phần",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Tệp đính kèm Gmail (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "Vẫn đọc được chữ đã che nên không ghi tệp nào",
-  "notice.clean_pdf_extras_removed": "Đã xóa cả chú thích, trường biểu mẫu, liên kết, tệp đính kèm và dấu trang",
-  "notice.clean_turned_pages": "Các trang xoay có khung không còn tìm kiếm được; đã xóa chú thích, trường biểu mẫu và tệp đính kèm"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

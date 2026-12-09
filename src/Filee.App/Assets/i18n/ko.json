@@ -2169,8 +2169,5 @@
   "clean.found_unboxed": "{0}개 찾음 – {1}개는 상자를 더 만들 수 없어 가리지 못했어요. 직접 그리거나 나눠서 정리하세요",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Gmail 첨부 파일 (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "가린 텍스트를 아직 읽을 수 있어서 파일을 만들지 않았어요",
-  "notice.clean_pdf_extras_removed": "댓글, 양식 필드, 링크, 첨부 파일, 책갈피도 지웠어요",
-  "notice.clean_turned_pages": "상자를 그린 회전된 페이지는 더 이상 검색할 수 없어요. 댓글, 양식 필드, 첨부 파일도 지웠어요"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

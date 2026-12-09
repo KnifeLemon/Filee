@@ -2145,8 +2145,5 @@
   "clean.found_unboxed": "{0}টি পাওয়া গেছে – আরও {1}টিতে বাক্স দেওয়া যায়নি (অনেক বেশি বাক্স); নিজে আঁকুন বা ভাগে ভাগে পরিষ্কার করুন",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Gmail সংযুক্তি (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "ঢাকা লেখা এখনও পড়া যাচ্ছিল, তাই কোনো ফাইল লেখা হয়নি",
-  "notice.clean_pdf_extras_removed": "মন্তব্য, ফর্মের ঘর, লিংক, সংযুক্তি ও বুকমার্কও মুছে ফেলা হয়েছে",
-  "notice.clean_turned_pages": "বাক্স আঁকা ঘোরানো পৃষ্ঠা আর খোঁজা যাবে না; মন্তব্য, ফর্মের ঘর ও সংযুক্তি মুছে ফেলা হয়েছে"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

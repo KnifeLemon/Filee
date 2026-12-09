@@ -18,43 +18,33 @@ change, a language may repeat; a language without lines shows the English ones):
 
 <!-- update
 level: optional
-en: Clean hides personal info on pictures and PDFs before you share them (every box reviewable, PDF text taken out for good), removes metadata and shrinks pictures to a size
-ko: 개인정보 가리기: 공유하기 전에 이미지와 PDF의 개인정보를 찾아 가리고(상자마다 확인 가능, PDF 텍스트는 완전히 지움), 메타데이터를 지우고, 이미지를 원하는 크기로 줄여요
+en: Clean hides personal info on pictures before you share them (found by text recognition, every box reviewable), removes metadata and shrinks to a size
+ko: 개인정보 가리기: 공유하기 전에 이미지의 개인정보를 찾아 가리고(상자마다 확인 가능), 메타데이터를 지우고, 원하는 크기로 줄여요
 -->
 
 ### New tools and features
 
 - **Clean** (hide personal info, remove metadata, shrink to a size). A new built-in **Clean** tool, in the library and
-  the palette (drag it onto a donut), cleans a picture or a PDF before it is shared. **Auto** reads the text (Windows'
-  own text recognition on Windows, Apple Vision on a Mac, Tesseract when it and a language are installed; a PDF's own
-  text) and boxes e-mail addresses, phone numbers (international numbers with +, Indian mobiles, North American numbers
-  and the usual domestic shapes such as 010-1234-5678 or 020 7946 0958), IPv4 and IPv6 addresses, the user name in
-  `C:\Users\name` and `/home/name` paths (only the name), API keys and tokens (AWS, GitHub, OpenAI, Anthropic, Slack,
-  Google, JSON Web Tokens and other random-looking strings) and card numbers that pass the Luhn check, also next to an
-  expiry date or a security code. Every box is listed with a switch, so a false find can stay visible; Save waits
-  until the text has been read. **Manual** opens with no boxes, with the search a click away. Boxes are solid black by
-  default; blur and pixelate stay, with a warning that they can sometimes be undone on small text.
-  - **Pictures** lose their metadata (EXIF, GPS, camera, XMP, IPTC, the embedded thumbnail). **Shrink to** takes a size
-    as typed ("200 KB", "1.5 MB", "1,000 KB") or a preset (Discord 10 MB, Gmail 25 MB, WhatsApp 16 MB; add your own,
-    an upload form's 100 KB say, in `size-presets.json` in Filee's data folder) and fits the picture as a size limit
-    does (quality, then pixels, never under 640 px), aiming for 90–100 % of it; a size that can't be reached keeps the
-    smallest result and says so.
-  - **PDFs** are reviewed page by page in the same window, each page with its own boxes, and cleaned once every page
-    has been saved or skipped (closing the window first leaves the PDF as it was). What is under the boxes is taken
-    out, not drawn over: each page with a box is redrawn as a picture with the places covered and an invisible text
-    layer of the words that stay (a turned page gets none), and pages without a box keep their text. Comments, form
-    fields and their values, links, attachments, scripts, the outline and the metadata never come along, and the job
-    says so. Before the file is handed over, the words that were under the boxes are looked for in their pages' text
-    and the file is checked for comments, forms, attachments and an outline; it is refused if any is found. That check
-    reads the text the way the detectors do: text inside the pictures of a page that has text (a pasted screenshot)
-    isn't looked at unless a box was drawn over it, and text in a font PDF readers can't decode can't be found either.
-    A PDF is never shrunk.
-  - Copies are named `name.clean.ext`; the original is never touched. **Clean with Filee** joins **Convert with
-    Filee** in the Explorer context menu for pictures and PDFs (under Show more options on Windows 11), and a keyboard
-    shortcut can open Clean instead of the donut (Settings → Shortcuts); with the clipboard switch it cleans the copied
-    screenshot and puts the cleaned copy back on the clipboard, and the uncleaned screenshot is deleted once the
-    window is closed and its conversions have ended. No network is used. Not yet: a brush, a before/after size
-    preview, and Office documents, videos and text files.
+  the palette (drag it onto a donut), cleans a picture before it is shared. **Auto** reads the picture's text (Windows'
+  own text recognition on Windows, Apple Vision on a Mac, Tesseract when it and a language are installed) and boxes
+  e-mail addresses, phone numbers (international numbers with +, Indian mobiles, North American numbers and the usual
+  domestic shapes such as 010-1234-5678 or 020 7946 0958), IPv4 and IPv6 addresses, the user name in `C:\Users\name`
+  and `/home/name` paths (only the name), API keys and tokens (AWS, GitHub, OpenAI, Anthropic, Slack, Google, JSON Web
+  Tokens and other random-looking strings) and card numbers that pass the Luhn check, also next to an expiry date or a
+  security code. Every box is listed with a switch, so a false find can stay visible; Save waits until the text has
+  been read. **Manual** opens with no boxes, with the search a click away. Boxes are solid black by default; blur and
+  pixelate stay, with a warning that they can sometimes be undone on small text. Metadata (EXIF, GPS, camera, XMP,
+  IPTC, the embedded thumbnail) always goes. **Shrink to** takes a size as typed ("200 KB", "1.5 MB", "1,000 KB") or a
+  preset (Discord 10 MB, Gmail 25 MB, WhatsApp 16 MB; add your own, an upload form's 100 KB say, in `size-presets.json`
+  in Filee's data folder) and fits the picture as a size limit does (quality, then pixels, never under 640 px),
+  aiming for 90–100 % of it; a size that can't be reached keeps the smallest result and says so. Copies are named
+  `name.clean.ext`; the original is never touched. A PDF only has its metadata removed (and PDFsharp's own name as
+  producer): no redaction and no shrink, which are #2091's. **Clean with Filee** joins **Convert with Filee** in the
+  Explorer context menu for pictures and PDFs (under Show more options on Windows 11), and a keyboard shortcut can
+  open Clean instead of the donut (Settings → Shortcuts); with the clipboard switch it cleans the copied screenshot and
+  puts the cleaned copy back on the clipboard, and the uncleaned screenshot is deleted once the window is closed and
+  its conversions have ended. No network is used. Not yet: a brush, a before/after size preview, and Office documents,
+  videos and text files.
 
 ## 2.6.0
 

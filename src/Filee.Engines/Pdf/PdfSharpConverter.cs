@@ -96,29 +96,11 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
 
     private static Task<IReadOnlyList<string>> Convert(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         step.From != "pdf" ? Task.Run(() => ImageToPdf(step, progress, cancellationToken), cancellationToken)
-        : step.Preset.Pdf.Redact is { Areas.Count: > 0 } ? Task.Run(() => Redact(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf.MakesSheets ? Task.Run(() => Sheets(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf is { Compression: PdfCompression.None, RemoveMetadata: true, SplitPages: false, PageRange: "" }
             ? Task.Run(() => WithoutMetadata(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf.Compression == PdfCompression.None ? Task.Run(() => SplitOrExtract(step, progress, cancellationToken), cancellationToken)
         : Task.Run(() => CompressAsync(step, progress, cancellationToken), cancellationToken);
-
-    /// <summary>
-    /// "Clean": what is under the parts reviewed in the Clean window taken out for good, with the metadata, comments,
-    /// form fields, attachments and outline (PdfRedactor).
-    /// </summary>
-    private static IReadOnlyList<string> Redact(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
-    {
-        var output = step.Output.Allocate("pdf");
-        if (output is null)
-            return [];
-        var report = PdfRedactor.Redact(step.InputPath, output, step.Preset.Pdf.Redact!, step.WorkDirectory, progress, ct);
-        if (report.TurnedPagesUnsearchable)
-            step.Notice?.Invoke("notice.clean_turned_pages");
-        else if (report.ExtrasRemoved)
-            step.Notice?.Invoke("notice.clean_pdf_extras_removed");
-        return [output];
-    }
 
     /// <summary>Watermark, page numbers and password (PdfFinishing).</summary>
     public Task FinishAsync(string path, PdfOptions options, CancellationToken cancellationToken) =>

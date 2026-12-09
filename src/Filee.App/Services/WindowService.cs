@@ -18,7 +18,6 @@ using Filee.Core.Settings;
 using Filee.Core.Shrink;
 using Filee.Engines.Media;
 using Filee.Engines.Ocr;
-using Filee.Engines.Pdf;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -658,9 +657,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     }
 
     /// <summary>
-    /// "Clean": the pictures, and every page of the PDFs among the files, open in the Pixelate / blur window in its Clean
-    /// mode, to review what was found (<see cref="CleanPdfPages"/>). A PDF is cleaned once all its pages are gone
-    /// through, never shrunk.
+    /// "Clean": PDFs among the files are cleaned straight away (what the detectors find taken out, no metadata, shrunk
+    /// to the tool's size); pictures open in the Pixelate / blur window in its Clean mode, to review what was found.
     /// </summary>
     /// <param name="toClipboard">The cleaned copies go on the clipboard too (a Clean shortcut with the clipboard).</param>
     /// <param name="outputFolder">"Next to the source" means this folder (a screenshot from the clipboard).</param>
@@ -669,11 +667,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// closed and every conversion it started has ended, so the original isn't kept.
     /// </param>
     public void ShowCleanWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null, bool toClipboard = false,
-        string? outputFolder = null, string? deleteWhenDone = null) =>
-        _ = OpenCleanWindowAsync(files, preset, near, toClipboard, outputFolder, deleteWhenDone);
-
-    private async Task OpenCleanWindowAsync(IReadOnlyList<string> files, Preset preset, PixelPoint? near, bool toClipboard,
-        string? outputFolder, string? deleteWhenDone)
+        string? outputFolder = null, string? deleteWhenDone = null)
     {
         if (outputFolder is not null)
         {
@@ -683,42 +677,21 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         var store = services.GetRequiredService<UserDataStore>();
         var conversions = services.GetRequiredService<ConversionService>();
         var planner = services.GetRequiredService<ConverterCatalog>().CreatePlanner();
-        var log = services.GetService<ILogger<HideWindowViewModel>>();
         var sizes = SizePresets.Load(store.Directory);
 
-        // A PDF's pages are reviewed like pictures: drawn here first, in a work folder named like a job's (the sweep
-        // after a crash takes it), deleted with the window.
-        var pages = new CleanPdfPages();
+        // A PDF only loses its metadata here (redacting PDFs is #2091's, with its own review); no size is applied to it.
         var pdfs = files.Where(f => FormatRegistry.Detect(f)?.Id == "pdf").ToList();
-        string? pageFolder = null;
         if (pdfs.Count > 0)
-        {
-            pageFolder = Path.Combine(JobQueue.DefaultWorkRoot, Guid.NewGuid().ToString("N")[..10]);
-            foreach (var pdf in pdfs)
-            {
-                try
-                {
-                    var drawn = await Task.Run(() => PdfCleanPreview.Render(pdf, Path.Combine(pageFolder, pages.Pictures.Count.ToString(CultureInfo.InvariantCulture)), CancellationToken.None));
-                    pages.Add(pdf, drawn);
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    log?.LogWarning(ex, "Could not draw the pages of {File} for Clean", pdf);
-                    if (_main is { } main)
-                        _ = MessageAsync(main, $"{Path.GetFileName(pdf)}: {loc["error.conversion_failed"]} ({ex.Message})");
-                }
-            }
-        }
+            conversions.Start(pdfs, CleanTool.ConversionOf(preset, "pdf", planner, null), toClipboard: toClipboard);
 
-        var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && format.Id != "pdf" && HideService.CanOpen(format.Id))
-            .Concat(pages.Pictures).ToList();
+        var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && HideService.CanOpen(format.Id)).ToList();
         if (pictures.Count == 0)
         {
             DeleteWorkFolder(deleteWhenDone);
-            DeleteWorkFolder(pageFolder);
             return;
         }
         _hideWindow?.Close();
+        var log = services.GetService<ILogger<HideWindowViewModel>>();
         var started = new List<JobViewModel>();
         IOcrProvider? ocr = null;
         try
@@ -729,26 +702,13 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         {
             log?.LogInformation(ex, "No text recognizer for Clean");
         }
-
-        void StartPdf((string Pdf, List<PdfPageArea> Areas)? finished)
-        {
-            if (finished is not { } pdf)
-                return;
-            // Never shrunk; with no box on any page, only the metadata goes.
-            if (conversions.Start([pdf.Pdf], CleanTool.ConversionOf(preset, "pdf", planner, null, 0, pdf.Areas), toClipboard: toClipboard) is { } job)
-                started.Add(job);
-        }
-
-        var clean = new CleanContext(pages.Reader(ocr), sizes,
-            (path, areas, bytes) => CleanTool.ConversionOf(preset, pages.IsPage(path) ? "png" : FormatRegistry.Detect(path)?.Id ?? "", planner, areas, bytes),
-            Skipped: path => StartPdf(pages.Skipped(path)));
+        var clean = new CleanContext(ocr, sizes,
+            (path, areas, bytes) => CleanTool.ConversionOf(preset, FormatRegistry.Detect(path)?.Id ?? "", planner, areas, bytes));
         var vm = new HideWindowViewModel(pictures, preset, loc, store,
             path => HideTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),
             (path, conversion) =>
             {
-                if (pages.IsPage(path))
-                    StartPdf(pages.Saved(path, conversion.Image.HiddenAreas ?? []));
-                else if (conversions.Start([path], conversion, toClipboard: toClipboard) is { } job)
+                if (conversions.Start([path], conversion, toClipboard: toClipboard) is { } job)
                     started.Add(job);
             }, log, clean);
         var win = new HideWindow { DataContext = vm };
@@ -759,7 +719,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             if (_hideWindow == win)
                 _hideWindow = null;
             trimmer.Request();
-            DeleteWorkFolder(pageFolder);
             if (deleteWhenDone is not null)
             {
                 var jobs = started.ToList();

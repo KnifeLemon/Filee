@@ -2145,8 +2145,5 @@
   "clean.found_unboxed": "{0} олдлоо – өөр {1}-г хүрээлж чадсангүй (хүрээ хэт олон); өөрөө зурах эсвэл хэсэгчлэн цэвэрлэ",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Gmail хавсралт (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "Далдалсан текст уншигдаж байсан тул файл бичсэнгүй",
-  "notice.clean_pdf_extras_removed": "Сэтгэгдэл, маягтын талбар, холбоос, хавсралт, хавчуургыг мөн устгав",
-  "notice.clean_turned_pages": "Хүрээ зурсан эргүүлсэн хуудсаар цаашид хайх боломжгүй; сэтгэгдэл, маягтын талбар, хавсралтыг устгав"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

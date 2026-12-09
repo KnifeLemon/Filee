@@ -2149,8 +2149,5 @@
   "clean.found_unboxed": "{0} मिले – {1} और पर बॉक्स नहीं बन सका (बहुत सारे बॉक्स); खुद बनाएँ या हिस्सों में साफ़ करें",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Gmail अटैचमेंट (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "ढका हुआ टेक्स्ट अभी भी पढ़ा जा सकता था, इसलिए कोई फ़ाइल नहीं लिखी गई",
-  "notice.clean_pdf_extras_removed": "टिप्पणियाँ, फ़ॉर्म फ़ील्ड, लिंक, अटैचमेंट और बुकमार्क भी हटा दिए गए",
-  "notice.clean_turned_pages": "बॉक्स वाले घुमाए गए पेज अब खोजे नहीं जा सकते; टिप्पणियाँ, फ़ॉर्म फ़ील्ड और अटैचमेंट हटा दिए गए"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

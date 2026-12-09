@@ -19,9 +19,8 @@ namespace Filee.App.ViewModels;
 /// <param name="Ocr">The text recognizer to read pictures with; null when none runs here (manual only).</param>
 /// <param name="SizePresets">The sizes offered to shrink to.</param>
 /// <param name="Conversion">The conversion that cleans a file (its path, the boxes, the target in bytes; 0 = none).</param>
-/// <param name="Skipped">A file left as it is (Skip): a PDF's page counts as gone through.</param>
 public sealed record CleanContext(IOcrProvider? Ocr, IReadOnlyList<SizePreset> SizePresets,
-    Func<string, IReadOnlyList<HiddenArea>, long, Preset> Conversion, Action<string>? Skipped = null);
+    Func<string, IReadOnlyList<HiddenArea>, long, Preset> Conversion);
 
 /// <summary>One thing found on the picture, which the user can leave in view.</summary>
 public sealed partial class CleanFinding : ObservableObject

@@ -2169,8 +2169,5 @@
   "clean.found_unboxed": "{0} encontrado(s) – outros {1} não puderam ser marcados (caixas demais); desenhe-os ou limpe em partes",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Anexo do Gmail (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "Um texto coberto ainda podia ser lido, então nenhum arquivo foi gravado",
-  "notice.clean_pdf_extras_removed": "Comentários, campos de formulário, links, anexos e marcadores também foram removidos",
-  "notice.clean_turned_pages": "Páginas giradas com caixas não podem mais ser pesquisadas; comentários, campos de formulário e anexos foram removidos"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

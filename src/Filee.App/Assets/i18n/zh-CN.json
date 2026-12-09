@@ -2169,8 +2169,5 @@
   "clean.found_unboxed": "找到 {0} 项 – 另有 {1} 项因框太多无法框出，请手动画框或分批清理",
   "clean.size.discord": "Discord（10 MB）",
   "clean.size.gmail": "Gmail 附件（25 MB）",
-  "clean.size.whatsapp": "WhatsApp（16 MB）",
-  "error.redaction_leak": "被遮盖的文字仍可读取，因此未写出文件",
-  "notice.clean_pdf_extras_removed": "注释、表单域、链接、附件和书签也已删除",
-  "notice.clean_turned_pages": "画了框的旋转页面不能再搜索；注释、表单域和附件也已删除"
+  "clean.size.whatsapp": "WhatsApp（16 MB）"
 }

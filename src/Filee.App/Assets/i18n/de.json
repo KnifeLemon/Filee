@@ -2147,8 +2147,5 @@
   "clean.found_unboxed": "{0} gefunden – {1} weitere konnten nicht eingerahmt werden (zu viele Kästen); zeichne sie selbst oder bereinige in Teilen",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Gmail-Anhang (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "Abgedeckter Text war noch lesbar, daher wurde keine Datei geschrieben",
-  "notice.clean_pdf_extras_removed": "Kommentare, Formularfelder, Links, Anhänge und Lesezeichen wurden ebenfalls entfernt",
-  "notice.clean_turned_pages": "Gedrehte Seiten mit Kästen sind nicht mehr durchsuchbar; Kommentare, Formularfelder und Anhänge wurden entfernt"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

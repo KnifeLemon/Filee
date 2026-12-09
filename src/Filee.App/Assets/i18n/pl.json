@@ -2169,8 +2169,5 @@
   "clean.found_unboxed": "Znaleziono: {0} – kolejnych {1} nie udało się obramować (za dużo ramek); narysuj je sam lub czyść częściami",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Załącznik Gmail (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "Zakryty tekst nadal dało się odczytać, więc nie zapisano pliku",
-  "notice.clean_pdf_extras_removed": "Usunięto też komentarze, pola formularzy, linki, załączniki i zakładki",
-  "notice.clean_turned_pages": "Obróconych stron z ramkami nie da się już przeszukiwać; usunięto komentarze, pola formularzy i załączniki"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

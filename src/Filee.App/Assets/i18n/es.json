@@ -2149,8 +2149,5 @@
   "clean.found_unboxed": "{0} encontrado(s): otros {1} no se pudieron enmarcar (demasiados recuadros); dibújalos o limpia por partes",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Adjunto de Gmail (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)",
-  "error.redaction_leak": "Aún se podía leer texto tapado, así que no se escribió ningún archivo",
-  "notice.clean_pdf_extras_removed": "También se quitaron comentarios, campos de formulario, enlaces, adjuntos y marcadores",
-  "notice.clean_turned_pages": "Las páginas giradas con recuadros ya no se pueden buscar; se quitaron comentarios, campos de formulario y adjuntos"
+  "clean.size.whatsapp": "WhatsApp (16 MB)"
 }
