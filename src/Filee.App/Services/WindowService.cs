@@ -163,6 +163,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private AnnotateWindow? _annotateWindow;
     private BackgroundWindow? _backgroundWindow;
     private MetadataWindow? _metadataWindow;
+    private WindowPlacement? _metadataPlacement;
     private ImageEditWindow? _imageEdit;
     private UpscaleWindow? _upscaleWindow;
 
@@ -847,12 +848,26 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         if (readable.Count == 0)
             return;
         _metadataWindow?.Close();
+        var store = services.GetRequiredService<UserDataStore>();
         var conversions = services.GetRequiredService<ConversionService>();
-        var vm = new MetadataViewModel(readable, preset, loc, services.GetRequiredService<UserDataStore>(), new MetadataEngines(),
+        var vm = new MetadataViewModel(readable, preset, loc, store, new MetadataEngines(),
             (path, conversion) => conversions.Start([path], conversion), services.GetService<ILogger<MetadataViewModel>>());
         var win = new MetadataWindow { DataContext = vm };
         vm.InstallRequested += () => ShowMain("engines");
         PrepareWindow(win);
+        // Where it was last time: this run's, else the one settings.json kept from the last run (#2139).
+        var placement = _metadataPlacement ?? WindowPlacement.From(store.Settings.MetadataWindow);
+        placement.ApplyTo(win);
+        win.Closing += (_, _) =>
+        {
+            // While it is still on screen: a hidden window's position may no longer be known.
+            if (!win.IsVisible)
+                return;
+            // Maximized or minimized it keeps the size it had before: on the first close of a run, the one it opened with.
+            _metadataPlacement = WindowPlacement.Of(win, _metadataPlacement ?? placement);
+            if (_metadataPlacement != WindowPlacement.Empty)
+                store.SaveMetadataWindow(_metadataPlacement.ToBounds());
+        };
         win.Closed += (_, _) =>
         {
             if (_metadataWindow == win)
@@ -1507,93 +1522,32 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// Where the main window was and which page it showed, for the next one. The page stays within this run; the rest is
     /// also kept in settings.json for the next start (<see cref="AppSettings.MainWindow"/>).
     /// </summary>
-    internal sealed record MainWindowPlacement(PixelPoint? Position, Size? Size, bool Maximized, string Page)
+    internal sealed record MainWindowPlacement(WindowPlacement Bounds, string Page)
     {
+        public PixelPoint? Position => Bounds.Position;
+        public Size? Size => Bounds.Size;
+        public bool Maximized => Bounds.Maximized;
+
         /// <summary>Room left between the window and the edges of its screen's working area.</summary>
-        internal const double Margin = 8;
+        internal const double Margin = WindowPlacement.Margin;
 
         /// <summary>The title bar and borders around the content, which the size (the content's) doesn't count.</summary>
-        internal const double Frame = 40;
+        internal const double Frame = WindowPlacement.Frame;
 
         /// <summary>The window's placement. Maximized or minimized, it keeps the position and size it had before.</summary>
         public static MainWindowPlacement Of(MainWindow window, MainWindowViewModel vm, MainWindowPlacement? last) =>
-            window.WindowState switch
-            {
-                WindowState.Normal => new(window.PlaceToRemember,
-                    window.RestPlace?.ClientSize ?? (window.WidthOwed is { } width ? window.ClientSize.WithWidth(width) : window.ClientSize),
-                    false, vm.SelectedItem.Key),
-                WindowState.Maximized => (last ?? new(null, null, false, "")) with { Maximized = true, Page = vm.SelectedItem.Key },
-                _ => (last ?? new(null, null, false, "")) with { Page = vm.SelectedItem.Key },
-            };
+            new(WindowPlacement.Of(window.WindowState, window.PlaceToRemember,
+                window.RestPlace?.ClientSize ?? (window.WidthOwed is { } width ? window.ClientSize.WithWidth(width) : window.ClientSize),
+                last?.Bounds), vm.SelectedItem.Key);
 
         /// <summary>The placement settings.json kept, without a page; nothing (the designed size) when it kept none.</summary>
-        public static MainWindowPlacement From(WindowBounds? bounds)
-        {
-            if (bounds is null)
-                return new(null, null, false, "");
-            PixelPoint? position = bounds is { X: { } x, Y: { } y } ? new PixelPoint(x, y) : null;
-            // A size settings.json can't have come from (hand-edited, damaged) is left out.
-            Size? size = bounds is { Width: { } w, Height: { } h } && double.IsFinite(w) && double.IsFinite(h) && w >= 100 && h >= 100
-                ? new Size(w, h)
-                : null;
-            return new(position, size, bounds.Maximized, "");
-        }
+        public static MainWindowPlacement From(WindowBounds? bounds) => new(WindowPlacement.From(bounds), "");
 
-        public WindowBounds ToBounds() => new()
-        {
-            X = Position?.X,
-            Y = Position?.Y,
-            Width = Size?.Width,
-            Height = Size?.Height,
-            Maximized = Maximized,
-        };
+        public WindowBounds ToBounds() => Bounds.ToBounds();
 
-        public void ApplyTo(MainWindow window)
-        {
-            // On a screen that is still there (a monitor may have been unplugged since), else the primary one, where the
-            // window then opens centred.
-            var screen = Position is { } at ? window.Screens.ScreenFromPoint(at) : null;
-            var place = screen is null ? null : Position;
-            screen ??= window.Screens.Primary;
-            var size = Size ?? new Size(window.Width, window.Height);
-            if (screen is { Scaling: > 0 })
-            {
-                var fitted = Fit(screen.WorkingArea, screen.Scaling, place, size, new Size(window.MinWidth, window.MinHeight));
-                window.MinWidth = fitted.Min.Width;
-                window.MinHeight = fitted.Min.Height;
-                size = fitted.Size;
-                place = fitted.Position;
-            }
-            if (place is { } position)
-            {
-                window.WindowStartupLocation = WindowStartupLocation.Manual;
-                window.Position = position;
-            }
-            window.Width = size.Width;
-            window.Height = size.Height;
-            if (Maximized)
-                window.WindowState = WindowState.Maximized;
-        }
+        public void ApplyTo(MainWindow window) => Bounds.ApplyTo(window);
 
-        /// <summary>
-        /// The main window on a screen whose working area is <paramref name="area"/> (pixels, at <paramref name="scaling"/>):
-        /// <paramref name="size"/> made to fit the area less <see cref="Margin"/> and <see cref="Frame"/>, the
-        /// <paramref name="min"/>imum lowered where the area is smaller than it, and <paramref name="position"/> moved
-        /// back inside the area where the window would stick out (null stays null: the window opens centred).
-        /// </summary>
-        internal static (Size Size, Size Min, PixelPoint? Position) Fit(PixelRect area, double scaling, PixelPoint? position, Size size, Size min)
-        {
-            var room = new Size(Math.Max(1, area.Width / scaling - 2 * Margin), Math.Max(1, area.Height / scaling - 2 * Margin - Frame));
-            var fitted = new Size(Math.Min(size.Width, room.Width), Math.Min(size.Height, room.Height));
-            var fittedMin = new Size(Math.Min(min.Width, fitted.Width), Math.Min(min.Height, fitted.Height));
-            if (position is not { } at)
-                return (fitted, fittedMin, null);
-            // The whole window in pixels, frame included, and the corner that keeps it inside the area.
-            var width = (int)Math.Ceiling(fitted.Width * scaling);
-            var height = (int)Math.Ceiling((fitted.Height + Frame) * scaling);
-            var x = Math.Clamp(at.X, area.X, Math.Max(area.X, area.Right - width));
-            var y = Math.Clamp(at.Y, area.Y, Math.Max(area.Y, area.Bottom - height));
-            return (fitted, fittedMin, new PixelPoint(x, y));
-        }
+        internal static (Size Size, Size Min, PixelPoint? Position) Fit(PixelRect area, double scaling, PixelPoint? position, Size size, Size min) =>
+            WindowPlacement.Fit(area, scaling, position, size, min);
     }
 }

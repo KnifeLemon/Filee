@@ -151,6 +151,16 @@ public sealed class UserDataStore
     }
 
     /// <summary>
+    /// Remembers where the Metadata window was (<see cref="AppSettings.MetadataWindow"/>), quietly as
+    /// <see cref="SaveUiScale"/>: nothing else depends on it.
+    /// </summary>
+    public void SaveMetadataWindow(WindowBounds bounds)
+    {
+        Settings.MetadataWindow = bounds;
+        Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+    }
+
+    /// <summary>
     /// Remembers whether the main window's navigation is collapsed (<see cref="AppSettings.NavCollapsed"/>), quietly as
     /// <see cref="SaveUiScale"/>: the window already shows it.
     /// </summary>
