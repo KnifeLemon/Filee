@@ -83,6 +83,7 @@ internal static class SharedPresetVersions
         ["sup"] = "2.6.0",
         ["xlsb"] = "2.6.0",
         ["pst"] = "2.7.0",
+        ["mol"] = "2.7.0",
         ["rtz"] = Next,
     };
 
