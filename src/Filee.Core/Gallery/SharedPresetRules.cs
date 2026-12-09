@@ -305,7 +305,10 @@ internal static class SharedPresetRules
                     ("length", new NumberRule(0, 1_000_000)),
                     ("volume", new NumberRule(0, ClipPart.MaxVolume)),
                     ("fade", Flag),
-                    ("loop", Flag)) with
+                    ("loop", Flag),
+                    ("songs", new ListRule(Obj(
+                        ("path", new LeftOutRule("a sound of one's own is a path on one's computer")),
+                        ("length", new NumberRule(0, 1_000_000))), 200))) with
                 { Nullable = true })) with
             { Nullable = true }),
             ("joinIntoOne", Flag),

@@ -495,6 +495,8 @@
   "clip.music_files": "Tệp âm thanh và video",
   "clip.loop_music": "Lặp lại nhạc",
   "clip.loop_music_hint": "Phát lại nhạc từ đầu cho đến khi đoạn clip kết thúc, rồi nhỏ dần. Tắt: nhạc dừng khi phát hết.",
+  "clip.music_list_hint": "Các bài hát phát lần lượt trên A2 theo thứ tự này.",
+  "clip.music_spoken": "Nhạc: {0}",
   "clip.no_music": "Tệp này không có âm thanh để dùng làm nhạc",
   "clip.preparing": "Đang chuẩn bị…",
   "clip.finding_silence": "Đang tìm đoạn im lặng…",

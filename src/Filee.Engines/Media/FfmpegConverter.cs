@@ -552,10 +552,10 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             // Parts, speeds, volumes, pauses or fades: one filter graph, always encoded.
             try
             {
-                var musicTrack = edit.Music is { } song && !media.RemoveAudio
-                    ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken) : 0;
+                var musicSources = !media.RemoveAudio
+                    ? await PrepareClipMusicAsync(ffmpeg, ffprobe, edit, step.WorkDirectory, cancellationToken) : null;
                 var pass = new FfmpegPass(MediaEncoding.ClipEditArguments(input, output, step.To, edit, media, info,
-                    await EncodersOfAsync(ffmpeg), musicTrack, seek, step.WorkDirectory), 1);
+                    await EncodersOfAsync(ffmpeg), seek: seek, workDirectory: step.WorkDirectory, musicSources: musicSources), 1);
                 await RunPassesAsync(ffmpeg, [pass], output, duration, progress, cancellationToken);
             }
             catch
@@ -627,10 +627,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             return [];
         try
         {
-            var musicTrack = edit.Music is { } song
-                ? await MediaInfo.AudioTrackAsync(ffprobe, Path.GetFullPath(song.Path), cancellationToken) : 0;
-            var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info, musicTrack,
-                step.WorkDirectory), 1);
+            var musicSources = await PrepareClipMusicAsync(ffmpeg, ffprobe, edit, step.WorkDirectory, cancellationToken);
+            var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info,
+                workDirectory: step.WorkDirectory, musicSources: musicSources), 1);
             await RunPassesAsync(ffmpeg, [pass], output, TimeSpan.FromSeconds(edit.Length), progress, cancellationToken);
         }
         catch
@@ -640,6 +639,40 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         }
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary>
+    /// Probes each song of <paramref name="edit"/>'s music for its audio track and, when several songs repeat past the
+    /// end of the list (#1432), joins them into one FLAC in <paramref name="workDirectory"/> so <c>-stream_loop -1</c>
+    /// repeats the whole list. Shared by export and <see cref="ClipPreview"/>.
+    /// </summary>
+    internal static async Task<IReadOnlyList<(string Path, int Track)>?> PrepareClipMusicAsync(
+        string ffmpeg, string ffprobe, ClipEdit edit, string workDirectory, CancellationToken cancellationToken)
+    {
+        if (edit.Music is not { } song)
+            return null;
+        var playlist = song.Playlist;
+        if (playlist.Count == 0)
+            return null;
+        var probed = new List<(string Path, int Track)>(playlist.Count);
+        foreach (var item in playlist)
+        {
+            var full = Path.GetFullPath(item.Path);
+            probed.Add((full, await MediaInfo.AudioTrackAsync(ffprobe, full, cancellationToken).ConfigureAwait(false)));
+        }
+        var prepared = Path.Combine(workDirectory, "clip-music-" + Guid.NewGuid().ToString("N")[..8] + ".flac");
+        var (sources, prepare) = MediaEncoding.PlanClipMusic(edit, probed, prepared, workDirectory);
+        if (prepare is not null)
+        {
+            Directory.CreateDirectory(workDirectory);
+            var result = await FfmpegRunner.RunAsync(ffmpeg, prepare, null, cancellationToken).ConfigureAwait(false);
+            if (result.ExitCode != 0)
+            {
+                var reason = FfmpegRunner.Summarize(result.StandardError);
+                throw new InvalidOperationException($"FFmpeg failed (exit code {result.ExitCode}){(reason.Length > 0 ? ": " + reason : ".")}");
+            }
+        }
+        return sources;
     }
 
     /// <summary>

@@ -495,6 +495,8 @@
   "clip.music_files": "Sound and video files",
   "clip.loop_music": "Loop music",
   "clip.loop_music_hint": "Plays the music again from its start until the clip ends, then fades out. Off: the music stops when it ends.",
+  "clip.music_list_hint": "Songs play one after another on A2, in this order.",
+  "clip.music_spoken": "Music: {0}",
   "clip.no_music": "This file has no sound to use as music",
   "clip.preparing": "Preparing…",
   "clip.finding_silence": "Finding silence…",

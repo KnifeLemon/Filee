@@ -216,8 +216,23 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(LoopMusic))]
     private ClipMusic? _music;
 
-    /// <summary>The loudness of the whole music file, for A2.</summary>
+    /// <summary>The loudness of the music playlist, for A2.</summary>
     [ObservableProperty] private IReadOnlyList<float> _musicLoudness = [];
+
+    /// <summary>The songs on A2 in the order they play (#1432), for the music list card.</summary>
+    public ObservableCollection<ClipMusicItem> MusicSongs { get; } = [];
+
+    /// <summary>How many songs are on A2.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMultipleMusicSongs))]
+    [NotifyPropertyChangedFor(nameof(MusicSpoken))]
+    private int _musicCount;
+
+    /// <summary>The music list card is open.</summary>
+    [ObservableProperty] private bool _isMusicListOpen;
+
+    /// <summary>Per-song loudness cached by path so reordering or removing a song updates A2 at once.</summary>
+    private readonly Dictionary<string, float[]> _songLoudness = new(Filee.Core.Platform.FileSystemPaths.Comparer);
 
     /// <summary>The loudness of the clip's stretch of the video (<see cref="DetailStart"/> to <see cref="DetailEnd"/>), for A1.</summary>
     [ObservableProperty] private IReadOnlyList<float> _detailLoudness = [];
@@ -322,6 +337,14 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
 
     public bool HasStatusNotice => !string.IsNullOrWhiteSpace(StatusNotice);
     public bool HasMusic => Music is not null;
+    public bool HasMultipleMusicSongs => MusicCount > 1;
+
+    /// <summary>What a screen reader says for the Music button ("Music", or "Music: 3" with several songs).</summary>
+    public string MusicSpoken => MusicCount > 1 ? _loc.Format("clip.music_spoken", MusicCount) : _loc["clip.music"];
+
+    /// <summary>The patterns the music picker shows: every audio format (<see cref="MergeOrderViewModel.MusicPatterns"/>) plus common videos.</summary>
+    public static IReadOnlyList<string> MusicPatterns { get; } =
+        [.. MergeOrderViewModel.MusicPatterns.Concat(["*.mp4", "*.mkv", "*.mov", "*.webm"]).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>What the window is busy with ("Preparing…" before the clip plays), or empty.</summary>
     /// <summary>The music picker's title and the name of the files it lists.</summary>
@@ -620,7 +643,9 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         _trayCts?.Cancel();
         ShowMarkedFrames([]);
         Loudness = [];
+        _songLoudness.Clear();
         MusicLoudness = [];
+        IsMusicListOpen = false;
         _detailWanted = default;
         var oldDetail = DetailThumbnails;
         DetailThumbnails = [];
@@ -759,6 +784,10 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
             _edit = cutter?.ToEdit();
             Pieces = cutter?.Pieces.ToList() ?? [];
             Music = cutter?.Music;
+            RefreshMusicSongs();
+            if (!HasMusic)
+                IsMusicListOpen = false;
+            MusicLoudness = CombineMusicLoudness(Music, _songLoudness);
             Start = cutter?.Start ?? 0;
             End = cutter?.End ?? 0;
             Length = cutter?.Length ?? 0;
@@ -995,35 +1024,76 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Puts the sound of the file at <paramref name="path"/> under the clip as music (A2), from the clip's start.</summary>
-    public async Task AddMusicAsync(string path)
+    /// <summary>Puts the sound of the file at <paramref name="path"/> under the clip as music (A2), appended to any songs already there.</summary>
+    public Task AddMusicAsync(string path) => AddMusicAsync([path]);
+
+    /// <summary>
+    /// Appends the sound of each file in <paramref name="paths"/> to the music on A2 (#1432), in order. Files without
+    /// readable sound are refused with <c>clip.no_music</c> while any valid songs picked alongside them are kept.
+    /// </summary>
+    public async Task AddMusicAsync(IEnumerable<string> paths)
     {
         if (!CanEdit || _ringtone || _cutter is null)
+            return;
+        var list = paths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        if (list.Count == 0)
             return;
         StopPlaying();
         var cutter = _cutter;
         var ct = _fileCts.Token;
         IsAddingMusic = true;
+        var added = new List<ClipSong>();
+        var anyFailed = false;
         try
         {
-            var length = await _frames.ReadSoundLengthAsync(path, ct);
-            if (ct.IsCancellationRequested || !ReferenceEquals(cutter, _cutter))
-                return;
-            cutter.SetMusic(new ClipMusic { Path = path, Length = length });
-            SelectedLane = ClipLane.Music;
-            RefreshPieceControls();
-            MusicLoudness = [];
-            var loudness = await _frames.ReadLoudnessAsync(path, 0, length, DetailLoudnessSteps, _workFolder, ct);
-            if (!ct.IsCancellationRequested && cutter.Music?.Path == path)
-                MusicLoudness = loudness;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            _log?.LogWarning(ex, "Could not add {File} as music", path);
-            ShowMessage(_loc["clip.no_music"]);
+            foreach (var path in list)
+            {
+                try
+                {
+                    var length = await _frames.ReadSoundLengthAsync(path, ct);
+                    if (ct.IsCancellationRequested || !ReferenceEquals(cutter, _cutter))
+                        return;
+                    added.Add(new ClipSong { Path = path, Length = length });
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    _log?.LogWarning(ex, "Could not add {File} as music", path);
+                    anyFailed = true;
+                }
+            }
+            if (added.Count > 0)
+            {
+                cutter.AddMusicSongs(added);
+                SelectedLane = ClipLane.Music;
+                RefreshPieceControls();
+                foreach (var song in added)
+                {
+                    if (_songLoudness.ContainsKey(song.Path))
+                        continue;
+                    try
+                    {
+                        var loudness = await _frames.ReadLoudnessAsync(song.Path, 0, song.Length, DetailLoudnessSteps, _workFolder, ct);
+                        if (ct.IsCancellationRequested || !ReferenceEquals(cutter, _cutter))
+                            return;
+                        _songLoudness[song.Path] = loudness;
+                        MusicLoudness = CombineMusicLoudness(cutter.Music, _songLoudness);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        _log?.LogDebug(ex, "No loudness of music {File}", song.Path);
+                    }
+                }
+            }
+            if (anyFailed)
+                ShowMessage(_loc["clip.no_music"]);
         }
         finally
         {
@@ -1031,17 +1101,104 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Takes the music away.</summary>
+    /// <summary>Opens or closes the A2 music playlist card.</summary>
+    [RelayCommand]
+    public void ToggleMusicList()
+    {
+        IsTrayOpen = false;
+        IsExporting = false;
+        IsMusicListOpen = !IsMusicListOpen && HasMusic;
+    }
+
+    /// <summary>Moves a song one place earlier in the A2 playlist.</summary>
+    [RelayCommand]
+    public void MoveMusicSongUp(ClipMusicItem? item)
+    {
+        if (!CanEdit || _cutter is null || item is not { CanMoveUp: true })
+            return;
+        StopPlaying();
+        _cutter.MoveMusicSong(item.Index, item.Index - 1);
+    }
+
+    /// <summary>Moves a song one place later in the A2 playlist.</summary>
+    [RelayCommand]
+    public void MoveMusicSongDown(ClipMusicItem? item)
+    {
+        if (!CanEdit || _cutter is null || item is not { CanMoveDown: true })
+            return;
+        StopPlaying();
+        _cutter.MoveMusicSong(item.Index, item.Index + 1);
+    }
+
+    /// <summary>Removes one song from the A2 playlist (taking the music away when it was the last).</summary>
+    [RelayCommand]
+    public void RemoveMusicSong(ClipMusicItem? item)
+    {
+        if (!CanEdit || _cutter is null || item is null)
+            return;
+        StopPlaying();
+        if (_cutter.RemoveMusicSong(item.Index) && _cutter.Music is null)
+            SelectedLane = ClipLane.Video;
+    }
+
+    /// <summary>Takes all music away from A2.</summary>
     [RelayCommand]
     public void RemoveMusic()
     {
         if (CanEdit && _cutter?.Music is not null)
         {
             StopPlaying();
+            IsMusicListOpen = false;
             _cutter.SetMusic(null);
             MusicLoudness = [];
             SelectedLane = ClipLane.Video;
         }
+    }
+
+    private void RefreshMusicSongs()
+    {
+        var songs = Music?.Playlist ?? [];
+        MusicSongs.Clear();
+        for (var i = 0; i < songs.Count; i++)
+        {
+            var name = Path.GetFileName(songs[i].Path);
+            MusicSongs.Add(new ClipMusicItem(i, songs.Count, songs[i], _loc.Format("home.queue_remove_file", name)));
+        }
+        MusicCount = songs.Count;
+    }
+
+    /// <summary>
+    /// Combines the cached per-song loudness arrays in playlist order, proportional to each song's length, so A2 draws
+    /// the whole list (and any repeats) back to back. Returns the song's own array for a single song.
+    /// </summary>
+    private static IReadOnlyList<float> CombineMusicLoudness(ClipMusic? music, Dictionary<string, float[]> cache)
+    {
+        if (music is null)
+            return [];
+        var songs = music.Playlist;
+        if (songs.Count == 0)
+            return [];
+        if (songs.Count == 1)
+            return cache.TryGetValue(songs[0].Path, out var single) ? single : [];
+        var total = music.TotalLength;
+        if (total <= 0)
+            return [];
+        var any = false;
+        var combined = new float[DetailLoudnessSteps];
+        var cursor = 0.0;
+        for (var s = 0; s < songs.Count; s++)
+        {
+            var start = (int)Math.Round(cursor / total * DetailLoudnessSteps);
+            cursor += songs[s].Length;
+            var end = s == songs.Count - 1 ? DetailLoudnessSteps : (int)Math.Round(cursor / total * DetailLoudnessSteps);
+            if (!cache.TryGetValue(songs[s].Path, out var levels) || levels.Length == 0 || end <= start)
+                continue;
+            any = true;
+            var span = end - start;
+            for (var i = 0; i < span; i++)
+                combined[start + i] = levels[(int)((long)i * levels.Length / span)];
+        }
+        return any ? combined : [];
     }
 
     /// <summary>The music dragged to start <paramref name="offset"/> seconds into the clip.</summary>
@@ -1774,6 +1931,7 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
     private void ToggleTray()
     {
         IsExporting = false;
+        IsMusicListOpen = false;
         IsTrayOpen = !IsTrayOpen && HasMarkedFrames;
     }
 
@@ -2036,6 +2194,8 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(DeleteText));
         OnPropertyChanged(nameof(BusyText));
         OnPropertyChanged(nameof(SelectionText));
+        OnPropertyChanged(nameof(MusicSpoken));
+        RefreshMusicSongs();
     }
 
     private static void TryDelete(string path)

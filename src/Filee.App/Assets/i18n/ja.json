@@ -486,6 +486,8 @@
   "clip.music_files": "音声・動画ファイル",
   "clip.loop_music": "音楽をループ",
   "clip.loop_music_hint": "クリップが終わるまで音楽を最初から繰り返し再生し、最後はフェードアウトします。オフ: 音楽が終わるとそこで止まります。",
+  "clip.music_list_hint": "曲はこの順番で A2 に次々と流れます。",
+  "clip.music_spoken": "音楽: {0}",
   "clip.no_music": "このファイルには音楽に使える音声がありません",
   "clip.preparing": "準備中…",
   "clip.finding_silence": "無音を検出中…",

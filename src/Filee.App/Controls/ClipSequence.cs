@@ -542,24 +542,50 @@ public sealed class ClipSequence : Control
             return;
         }
         var brush = MusicBrush ?? Brushes.Orange;
+        var songs = music.Playlist;
+        var total = music.TotalLength;
+        var length = music.PlayLength(Total);
+        var passes = music.Repeats && total > 0 ? (int)Math.Min(1000, Math.Ceiling((music.From + length) / total)) : 1;
         using (context.PushClip(new RoundedRect(rect, Radius)))
         {
             using (context.PushOpacity(0.35))
                 context.FillRectangle(brush, rect);
-            if (MusicLoudness is { Count: > 0 } levels && music.Length > 0)
+            if (songs.Count > 1 && total > 0)
             {
-                var length = music.PlayLength(Total);
+                // Alternate subtle shading behind consecutive songs so the back-to-back boundaries read at a glance.
+                var tint = StageBrush ?? Brushes.White;
+                for (var pass = 0; pass < passes; pass++)
+                {
+                    var cursor = 0.0;
+                    for (var s = 0; s < songs.Count; s++)
+                    {
+                        var segStart = pass * total + cursor - music.From;
+                        var segEnd = segStart + songs[s].Length;
+                        cursor += songs[s].Length;
+                        if (segEnd <= 0 || segStart >= length)
+                            continue;
+                        if (s % 2 == 1)
+                        {
+                            var x0 = XOf(music.Offset + Math.Max(0, segStart));
+                            var x1 = XOf(music.Offset + Math.Min(length, segEnd));
+                            using (context.PushOpacity(0.14))
+                                context.FillRectangle(tint, new Rect(x0, rect.Top, Math.Max(0, x1 - x0), rect.Height));
+                        }
+                    }
+                }
+            }
+            if (MusicLoudness is { Count: > 0 } levels && total > 0)
+            {
                 var bars = new StreamGeometry();
                 using (var g = bars.Open())
                 {
-                    // Music that repeats shows its file again after each pass, from the file's start.
-                    var passes = music.Repeats ? (int)Math.Min(1000, Math.Ceiling((music.From + length) / music.Length)) : 1;
+                    // Music that repeats shows its playlist again after each pass, from the start.
                     for (var pass = 0; pass < passes; pass++)
                     {
                         for (var i = 0; i < levels.Count; i++)
                         {
-                            var t = music.Length * (pass + (double)i / levels.Count) - music.From; // seconds into its play
-                            var t1 = music.Length * (pass + (double)(i + 1) / levels.Count) - music.From;
+                            var t = total * (pass + (double)i / levels.Count) - music.From; // seconds into its play
+                            var t1 = total * (pass + (double)(i + 1) / levels.Count) - music.From;
                             if (t1 <= 0 || t >= length)
                                 continue;
                             var x0 = XOf(music.Offset + Math.Max(0, t));
@@ -575,9 +601,47 @@ public sealed class ClipSequence : Control
                 }
                 context.DrawGeometry(brush, null, bars);
             }
-            var name = new FormattedText(System.IO.Path.GetFileName(music.Path), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 10.5,
-                Foreground ?? Brushes.Black);
-            context.DrawText(name, new Point(rect.Left + 6, rect.Top + 1));
+            if (songs.Count <= 1)
+            {
+                var name = new FormattedText(System.IO.Path.GetFileName(music.Path), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 10.5,
+                    Foreground ?? Brushes.Black);
+                context.DrawText(name, new Point(rect.Left + 6, rect.Top + 1));
+            }
+            else if (total > 0)
+            {
+                var seam = new Pen(brush, 1.2);
+                for (var pass = 0; pass < passes; pass++)
+                {
+                    var cursor = 0.0;
+                    for (var s = 0; s < songs.Count; s++)
+                    {
+                        var segStart = pass * total + cursor - music.From;
+                        var segEnd = segStart + songs[s].Length;
+                        cursor += songs[s].Length;
+                        if (segEnd <= 0 || segStart >= length)
+                            continue;
+                        var visStart = Math.Max(0, segStart);
+                        var visEnd = Math.Min(length, segEnd);
+                        var x0 = XOf(music.Offset + visStart);
+                        var x1 = XOf(music.Offset + visEnd);
+                        if (visStart > 0)
+                        {
+                            var seamX = Math.Round(x0) + 0.5;
+                            context.DrawLine(seam, new Point(seamX, rect.Top), new Point(seamX, rect.Bottom));
+                        }
+                        var width = x1 - x0;
+                        if (width >= 24)
+                        {
+                            using (context.PushClip(new Rect(x0, rect.Top, width - 2, rect.Height)))
+                            {
+                                var name = new FormattedText(System.IO.Path.GetFileName(songs[s].Path), CultureInfo.CurrentCulture,
+                                    FlowDirection.LeftToRight, Typeface.Default, 10.5, Foreground ?? Brushes.Black);
+                                context.DrawText(name, new Point(x0 + 5, rect.Top + 1));
+                            }
+                        }
+                    }
+                }
+            }
             var y = VolumeY(rect, music.Volume);
             context.DrawLine(new Pen(Brushes.White, 3), new Point(rect.Left, y), new Point(rect.Right, y));
             context.DrawLine(new Pen(Foreground ?? Brushes.Black, 1.2), new Point(rect.Left, y), new Point(rect.Right, y));

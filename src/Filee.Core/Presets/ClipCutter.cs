@@ -312,7 +312,88 @@ public sealed class ClipCutter
     // ───────────────────────── Music ─────────────────────────
 
     /// <summary>Music under the clip (null takes it away): from the clip's start, at its usual volume, unless given.</summary>
-    public void SetMusic(ClipMusic? music) => Change(() => _music = music?.Clone());
+    public void SetMusic(ClipMusic? music) => Change(() =>
+    {
+        if (music is null)
+        {
+            _music = null;
+            return;
+        }
+        var copy = music.Clone();
+        copy.SyncSummary();
+        _music = copy.Songs.Count > 0 ? copy : null;
+    });
+
+    /// <summary>
+    /// Appends <paramref name="songs"/> to the music on A2 (creating it from the clip's start when empty). One undo step.
+    /// Returns how many songs were added.
+    /// </summary>
+    public int AddMusicSongs(IEnumerable<ClipSong> songs)
+    {
+        var added = songs
+            .Where(s => s.Path.Length > 0 && double.IsFinite(s.Length) && s.Length > 0)
+            .Select(s => s.Clone())
+            .ToList();
+        if (added.Count == 0)
+            return 0;
+        Change(() =>
+        {
+            var next = _music?.Clone() ?? new ClipMusic();
+            var list = next.Playlist.Select(s => s.Clone()).ToList();
+            list.AddRange(added);
+            next.Songs = list;
+            next.SyncSummary();
+            _music = next;
+        });
+        return added.Count;
+    }
+
+    /// <summary>Removes song <paramref name="index"/> from A2; removing the last song takes the music away. One undo step.</summary>
+    public bool RemoveMusicSong(int index)
+    {
+        if (_music is null)
+            return false;
+        var list = _music.Playlist;
+        if (index < 0 || index >= list.Count)
+            return false;
+        Change(() =>
+        {
+            if (list.Count == 1)
+            {
+                _music = null;
+                return;
+            }
+            var next = _music!.Clone();
+            var songs = next.Playlist.Select(s => s.Clone()).ToList();
+            songs.RemoveAt(index);
+            next.Songs = songs;
+            next.SyncSummary();
+            _music = next;
+        });
+        return true;
+    }
+
+    /// <summary>Moves song <paramref name="fromIndex"/> to <paramref name="toIndex"/> on A2. One undo step.</summary>
+    public bool MoveMusicSong(int fromIndex, int toIndex)
+    {
+        if (_music is null)
+            return false;
+        var list = _music.Playlist;
+        if (fromIndex < 0 || fromIndex >= list.Count || toIndex < 0 || toIndex >= list.Count || fromIndex == toIndex)
+            return false;
+        Change(() =>
+        {
+            var next = _music!.Clone();
+            var songs = next.Playlist.Select(s => s.Clone()).ToList();
+            var song = songs[fromIndex];
+            songs.RemoveAt(fromIndex);
+            songs.Insert(toIndex, song);
+            next.Songs = songs;
+            next.SyncSummary();
+            _music = next;
+        });
+        return true;
+    }
 
     /// <summary>Moves the music to start <paramref name="offset"/> seconds into the clip (a drag is one undo step).</summary>
     public void MoveMusic(double offset)
@@ -422,9 +503,25 @@ public sealed class ClipCutter
 
     private bool Same(State state) =>
         state.Pieces.SequenceEqual(_pieces) && state.FadeIn == _fadeIn && state.FadeOut == _fadeOut
-        && (state.Music is null ? _music is null
-            : _music is not null && (state.Music.Path, state.Music.Offset, state.Music.Volume, state.Music.From, state.Music.Loop)
-                == (_music.Path, _music.Offset, _music.Volume, _music.From, _music.Loop));
+        && SameMusic(state.Music, _music);
+
+    private static bool SameMusic(ClipMusic? a, ClipMusic? b)
+    {
+        if (a is null || b is null)
+            return a is null && b is null;
+        if ((a.Path, a.Offset, a.Volume, a.From, a.Loop) != (b.Path, b.Offset, b.Volume, b.From, b.Loop))
+            return false;
+        var aSongs = a.Playlist;
+        var bSongs = b.Playlist;
+        if (aSongs.Count != bSongs.Count)
+            return false;
+        for (var i = 0; i < aSongs.Count; i++)
+        {
+            if (aSongs[i].Path != bSongs[i].Path || aSongs[i].Length != bSongs[i].Length)
+                return false;
+        }
+        return true;
+    }
 
     /// <summary>Takes back the last change.</summary>
     public bool Undo() => Step(_undo, _redo);

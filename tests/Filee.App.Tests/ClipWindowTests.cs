@@ -707,6 +707,66 @@ public class ClipWindowTests
         });
     }
 
+    [AvaloniaFact]
+    public void Music_playlist_adds_reorders_removes_songs_and_keeps_one_song_look()
+    {
+        WithClipWindow("en", false, ["match.mp4"], (window, vm, frames, exports) =>
+        {
+            // One song keeps the single-song look (no count badge) and opens the playlist card when toggled.
+            _ = vm.AddMusicAsync(Path.Combine("music", "first.mp3"));
+            WaitFor(() => vm.MusicCount == 1 && vm.MusicLoudness.Count > 0);
+            Assert.False(vm.HasMultipleMusicSongs);
+            Assert.Equal("Music", vm.MusicSpoken);
+            Assert.Equal(["first.mp3"], vm.MusicSongs.Select(s => s.Name));
+
+            // Adding more songs appends them to A2 in order and shows the count badge.
+            _ = vm.AddMusicAsync([Path.Combine("music", "second.mp3"), Path.Combine("music", "third.mp3")]);
+            WaitFor(() => vm.MusicCount == 3);
+            Assert.True(vm.HasMultipleMusicSongs);
+            Assert.Equal("Music: 3", vm.MusicSpoken);
+            Assert.Equal(["first.mp3", "second.mp3", "third.mp3"], vm.MusicSongs.Select(s => s.Name));
+            Assert.Equal([1, 2, 3], vm.MusicSongs.Select(s => s.Position));
+            Assert.False(vm.MusicSongs[0].CanMoveUp);
+            Assert.True(vm.MusicSongs[0].CanMoveDown);
+            Assert.True(vm.MusicSongs[2].CanMoveUp);
+            Assert.False(vm.MusicSongs[2].CanMoveDown);
+
+            // Opening the playlist card shows the songs; Esc closes it without closing the window.
+            vm.ToggleMusicList();
+            Pump();
+            Assert.True(vm.IsMusicListOpen);
+            Assert.True(window.FindControl<Border>("MusicList")!.IsEffectivelyVisible);
+            Press(window, Key.Escape);
+            Assert.False(vm.IsMusicListOpen);
+            Assert.True(window.IsVisible);
+
+            // Reordering moves songs up/down; removing takes out one song; Undo puts it back.
+            vm.MoveMusicSongUpCommand.Execute(vm.MusicSongs[2]);
+            Assert.Equal(["first.mp3", "third.mp3", "second.mp3"], vm.MusicSongs.Select(s => s.Name));
+            vm.MoveMusicSongDownCommand.Execute(vm.MusicSongs[0]);
+            Assert.Equal(["third.mp3", "first.mp3", "second.mp3"], vm.MusicSongs.Select(s => s.Name));
+            vm.RemoveMusicSongCommand.Execute(vm.MusicSongs[1]);
+            Assert.Equal(["third.mp3", "second.mp3"], vm.MusicSongs.Select(s => s.Name));
+            vm.Undo();
+            Assert.Equal(["third.mp3", "first.mp3", "second.mp3"], vm.MusicSongs.Select(s => s.Name));
+
+            // A file without sound added alongside a valid one is refused while the valid song is kept.
+            _ = vm.AddMusicAsync([Path.Combine("music", "silent.mp4"), Path.Combine("music", "fourth.mp3")]);
+            WaitFor(() => vm.MusicCount == 4 && vm.HasMessage);
+            Assert.Equal(AppHost.Get<ILocalizer>()["clip.no_music"], vm.Message);
+            Assert.Equal(["third.mp3", "first.mp3", "second.mp3", "fourth.mp3"], vm.MusicSongs.Select(s => s.Name));
+
+            // Shared A2 volume and loop apply to the whole list and are written on Save.
+            vm.SelectedVolume = 0.5;
+            vm.LoopMusic = true;
+            Pump();
+            Press(window, Key.Enter);
+            var music = Assert.Single(exports).Preset.Media.Clip!.Music!;
+            Assert.Equal(["third.mp3", "first.mp3", "second.mp3", "fourth.mp3"], music.Songs.Select(s => Path.GetFileName(s.Path)));
+            Assert.Equal((0.5, 160.0, true), (music.Volume, music.TotalLength, music.Loop));
+        });
+    }
+
     // ───────────────────────── Several pieces, keys, busy ─────────────────────────
 
     /// <summary>The clip cut at 6, 12, 18 and 24 s: five pieces of six seconds.</summary>
