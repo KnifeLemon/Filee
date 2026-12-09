@@ -2582,6 +2582,34 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Lyrics_are_kept_where_players_read_them()
+    {
+        // #2077: MP3 gets a real USLT frame (FFmpeg reads it back as lyrics-XXX), and foobar2000's UNSYNCEDLYRICS
+        // becomes M4A's ©lyr.
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var flac = Path.Combine(folder, "song.flac");
+        await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=duration=2",
+            "-metadata", "title=Song", "-metadata", "UNSYNCEDLYRICS=첫 줄\nsecond line", flac]);
+
+        async Task<string> Tags(string file) => (await ProcessRunner.RunAsync(Tools.Value.Ffprobe,
+            ["-v", "error", "-show_entries", "format_tags", "-of", "json", file], TimeSpan.FromMinutes(1), CancellationToken.None)).StandardOutput;
+
+        var mp3 = await ConvertAsync(flac, "mp3");
+        var mp3Tags = await Tags(mp3);
+        Assert.Contains("\"lyrics-XXX\": \"첫 줄", mp3Tags);
+        Assert.DoesNotContain("UNSYNCEDLYRICS", mp3Tags);
+        Assert.Contains("\"title\": \"Song\"", mp3Tags);
+
+        Assert.Contains("\"lyrics\": \"첫 줄", await Tags(await ConvertAsync(flac, "m4a")));
+
+        // And back: an MP3's USLT lyrics are a LYRICS comment in FLAC.
+        var back = Path.Combine(fx.NewFolder(), "song.mp3");
+        File.Copy(mp3, back);
+        Assert.Contains("\"lyrics\": \"첫 줄", await Tags(await ConvertAsync(back, "flac")), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Flac_1200x1200_jpeg_covers_survive_conversion_to_mp3()
     {
         // #2046: real-world 1200x1200 JPEG shapes in FLAC must survive FLAC -> MP3 conversion.
