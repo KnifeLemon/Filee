@@ -252,6 +252,8 @@ public sealed class WindowsPlatformServices : IPlatformServices
     public bool IsUserBusy() =>
         NativeMethods.SHQueryUserNotificationState(out var state) >= 0 && IsBusyState(state);
 
+    public PhysicalMemory? ReadPhysicalMemory() => ProcessMemory.ReadPhysicalMemory();
+
     /// <summary>
     /// The shell's notification states that mean a full-screen game or video, or presentation mode. Left out:
     /// QUNS_APP is documented as "a Windows Store app is running", not as full screen: on Windows 10 and 11 those apps

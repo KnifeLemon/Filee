@@ -52,17 +52,22 @@ internal sealed class CliHost : IAsyncDisposable
         Filee.Engines.Translation.AiServer.OpenAiUrl = store.Settings.OpenAiServerUrl;
         var converters = EngineRegistry.CreateAll(new EngineEnvironment(store.Directory));
         var catalog = new ConverterCatalog(converters) { Priority = store.Settings.EnginePriority };
+        var platform = PlatformServices();
+        var imageGate = new ImageMemoryGate(platform is null ? null : platform.ReadPhysicalMemory)
+        {
+            ManualLimit = AppSettings.NormalizeImageParallelism(store.Settings.ImageParallelism),
+        };
         var queue = new JobQueue(catalog, EngineRegistry.FindPdfMerger(converters), combiner: EngineRegistry.FindFileCombiner(converters),
             tiffMerger: EngineRegistry.FindTiffMerger(converters), mediaJoiner: EngineRegistry.FindMediaJoiner(converters),
-            moveToTrash: Trash());
+            moveToTrash: platform is null ? null : platform.MoveToTrash, imageMemoryGate: imageGate);
         return new CliHost(store, catalog, queue, engines);
     }
 
-    /// <summary>The system's Recycle Bin / Trash for "Replace the original", as in the app; none elsewhere.</summary>
-    private static Func<string, TrashRefusal?>? Trash() =>
-        OperatingSystem.IsWindows() ? new Filee.Platform.Windows.WindowsPlatformServices().MoveToTrash
-        : OperatingSystem.IsMacOS() ? new Filee.Platform.MacOS.MacOSPlatformServices().MoveToTrash
-        : OperatingSystem.IsLinux() ? new Filee.Platform.Linux.LinuxPlatformServices().MoveToTrash
+    /// <summary>Platform services for Trash and physical memory readings, as in the app; null elsewhere.</summary>
+    private static IPlatformServices? PlatformServices() =>
+        OperatingSystem.IsWindows() ? new Filee.Platform.Windows.WindowsPlatformServices()
+        : OperatingSystem.IsMacOS() ? new Filee.Platform.MacOS.MacOSPlatformServices()
+        : OperatingSystem.IsLinux() ? new Filee.Platform.Linux.LinuxPlatformServices()
         : null;
 
     public ValueTask DisposeAsync() => Queue.DisposeAsync();

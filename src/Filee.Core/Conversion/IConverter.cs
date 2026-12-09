@@ -216,6 +216,20 @@ public interface IImageTransformer
 }
 
 /// <summary>
+/// An engine that can cheaply estimate the working memory a conversion step needs from its input file's header
+/// (width, height, channels and bit depth) before starting it, so <see cref="ImageMemoryGate"/> can hold back new
+/// parallel starts when free physical memory is low.
+/// </summary>
+public interface IMemoryEstimator
+{
+    /// <summary>
+    /// Estimated working memory in bytes for converting <paramref name="inputPath"/> from <paramref name="from"/>
+    /// to <paramref name="to"/>, or 0 when it cannot be read cheaply.
+    /// </summary>
+    long EstimateBytes(string inputPath, string from, string to);
+}
+
+/// <summary>
 /// The scripts of a file's text an engine would draw wrong, from one scan.
 /// </summary>
 /// <param name="NeedsShaping">

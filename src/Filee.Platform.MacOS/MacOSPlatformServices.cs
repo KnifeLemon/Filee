@@ -78,6 +78,8 @@ public sealed class MacOSPlatformServices : IPlatformServices
     // AppKit exposes no public system drag-distance preference; match its usual four-point threshold.
     public int SystemDragThreshold => 4;
 
+    public PhysicalMemory? ReadPhysicalMemory() => NativeMethods.ReadPhysicalMemory();
+
     public bool PrefersReducedMotion => NativeMethods.PrefersReducedMotion();
 
     public bool? StartsWithSystem()

@@ -1,5 +1,6 @@
 // General settings: language, start-up, Explorer integration, preset library import/export. Updates are on the About page.
 
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Filee.App.Services;
@@ -61,6 +62,11 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
         _allowLocalNetwork = store.Settings.BrowserDrops.AllowLocalNetwork;
         _proxy = store.Settings.Proxy ?? "";
         _zipGeoResults = store.Settings.ZipGeoResults;
+        var imageParallelism = AppSettings.NormalizeImageParallelism(store.Settings.ImageParallelism);
+        ImageParallelismChoices = AppSettings.ImageParallelismChoices(Environment.ProcessorCount, imageParallelism)
+            .Select(v => new Choice<int>(v, v == 0 ? loc["general.image_parallelism_auto"] : v.ToString(CultureInfo.InvariantCulture)))
+            .ToList();
+        _imageParallelism = ImageParallelismChoices.First(c => c.Value == imageParallelism);
         CloseChoices = Enum.GetValues<CloseAction>().Select(v => new Choice<CloseAction>(v, loc[$"general.close.{v}"])).ToList();
         _closeChoice = CloseChoices.First(c => c.Value == store.Settings.CloseAction);
         store.SettingsChanged += OnSettingsChanged;
@@ -113,6 +119,17 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _collectDroppedFiles;
     [ObservableProperty] private bool _zipGeoResults;
 
+    /// <summary>Choices for how many ImageMagick picture conversions run at once (0 = Auto).</summary>
+    public IReadOnlyList<Choice<int>> ImageParallelismChoices { get; }
+
+    [ObservableProperty] private Choice<int> _imageParallelism;
+
+    partial void OnImageParallelismChanged(Choice<int>? oldValue, Choice<int> newValue)
+    {
+        if (!Choices.Restore(oldValue, newValue, v => ImageParallelism = v))
+            Save(s => s.ImageParallelism = newValue.Value);
+    }
+
     /// <summary>Where files dragged from a browser are saved; empty for the Downloads folder.</summary>
     [ObservableProperty] private string _browserFolder;
 
@@ -162,6 +179,10 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     {
         if (CloseChoice.Value != _store.Settings.CloseAction)
             CloseChoice = CloseChoices.First(c => c.Value == _store.Settings.CloseAction);
+        var imageParallelism = AppSettings.NormalizeImageParallelism(_store.Settings.ImageParallelism);
+        if (ImageParallelism.Value != imageParallelism
+            && ImageParallelismChoices.FirstOrDefault(c => c.Value == imageParallelism) is { } choice)
+            ImageParallelism = choice;
     }
 
     public void Dispose() => _store.SettingsChanged -= OnSettingsChanged;
