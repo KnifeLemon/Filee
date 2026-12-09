@@ -276,6 +276,55 @@ public class HardwareEncodingTests(EngineFixture fx) : IClassFixture<EngineFixtu
     }
 
     [Fact]
+    public void A_hardware_encode_decodes_on_the_chip_when_nothing_in_between_needs_system_memory()
+    {
+        var on = new MediaOptions { HardwareEncoding = true, MaxHeight = 720 };
+        var nvenc = new HardwareEncoder("h264_nvenc", HardwareApi.Nvenc);
+        var phone = new MediaInfo(TimeSpan.FromSeconds(10), new VideoStreamInfo(1920, 1080, 1, 0, 30, "hevc", "yuv420p"),
+            new AudioStreamInfo(2, 48000, "aac"), null);
+
+        // NVDEC hands its frames to NVENC: the decoder before the input, the scaling and the format conversion on the
+        // chip, and no -pix_fmt (that would ask for the frames in system memory).
+        var args = Args("mp4", on, nvenc, phone);
+        Assert.Equal(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"], args.SkipWhile(a => a != "-hwaccel").Take(4));
+        Assert.True(args.ToList().IndexOf("-hwaccel") < args.ToList().IndexOf("-i"));
+        Assert.Equal("h264_nvenc", After(args, "-c:v"));
+        Assert.Equal("scale_cuda=w=-2:h='trunc(min(ih,720)/2)*2':format=nv12", After(args, "-vf"));
+        Assert.DoesNotContain("-pix_fmt", args);
+
+        // 10-bit HDR stays 10-bit: the chip converts to P010 instead of NV12.
+        var hdr = Args("mp4", new MediaOptions { HardwareEncoding = true, VideoCodec = VideoCodec.Hevc, MaxHeight = 720 }, new HardwareEncoder("hevc_nvenc", HardwareApi.Nvenc), HdrClip);
+        Assert.Equal("main10", After(hdr, "-profile:v"));
+        Assert.Equal("scale_cuda=w=-2:h='trunc(min(ih,720)/2)*2':format=p010le", After(hdr, "-vf"));
+        Assert.DoesNotContain("-pix_fmt", hdr);
+
+        // A phone's rotation note is turned on the chip, and FFmpeg is told to leave the tag and the pictures alone
+        // (otherwise the player would turn them again).
+        var turned = phone with { Video = phone.Video! with { Rotation = -90 } };
+        var rotated = Args("mp4", on, nvenc, turned);
+        Assert.Equal("transpose_cuda=clock,scale_cuda=w=-2:h='trunc(min(ih,720)/2)*2':format=nv12", After(rotated, "-vf"));
+        Assert.True(rotated.ToList().IndexOf("-display_rotation") < rotated.ToList().IndexOf("-i"));
+        Assert.Equal("0", After(rotated, "-display_rotation"));
+        Assert.Equal(("transpose_cuda=cclock,", "transpose_cuda=clock,", "", ""),
+            (HardwareVideo.TransposeFilter(90), HardwareVideo.TransposeFilter(-90), HardwareVideo.TransposeFilter(180), HardwareVideo.TransposeFilter(0)));
+
+        // Everything that needs the CPU in between keeps the old path: software decode, encode on the chip.
+        var plain = Args("mp4", on, new HardwareEncoder("h264_qsv", HardwareApi.Qsv), phone);
+        Assert.DoesNotContain("-hwaccel", plain);
+        Assert.Equal("scale=w=-2:h='trunc(min(ih,720)/2)*2'", After(plain, "-vf"));
+        Assert.True(HardwareVideo.GpuFrames(nvenc, phone.Video!, crop: null));
+        // HEVC only: software H.264 decoding is faster than the round trip through the chip.
+        Assert.False(HardwareVideo.GpuFrames(nvenc, phone.Video! with { Codec = "h264" }));
+        Assert.False(HardwareVideo.GpuFrames(nvenc, phone.Video! with { Codec = "av1" }));
+        Assert.False(HardwareVideo.GpuFrames(nvenc, phone.Video!, crop: "crop=100:100:0:0"));
+        Assert.False(HardwareVideo.GpuFrames(nvenc, phone.Video! with { Rotation = 180 }));
+        Assert.False(HardwareVideo.GpuFrames(nvenc, phone.Video! with { PixelFormat = "yuv422p" }));
+        Assert.False(HardwareVideo.GpuFrames(nvenc, phone.Video! with { SampleAspect = 1.2 }));
+        Assert.False(HardwareVideo.GpuFrames(new HardwareEncoder("hevc_vaapi", HardwareApi.Vaapi), phone.Video!));
+        Assert.False(HardwareVideo.GpuFrames(new HardwareEncoder("hevc_qsv", HardwareApi.Qsv), phone.Video!));
+    }
+
+    [Fact]
     public void The_plan_writes_av1_on_the_gpu_into_mp4_mkv_and_webm()
     {
         var av1 = new MediaOptions { HardwareEncoding = true, VideoCodec = VideoCodec.Av1 };
@@ -344,12 +393,20 @@ public class HardwareEncodingTests(EngineFixture fx) : IClassFixture<EngineFixtu
         }
     }
 
-    private static IReadOnlyList<FfmpegPass> FakePlan(HardwareEncoder? encoder) =>
-        [new FfmpegPass(["-c:v", encoder?.Name ?? "libx264"], 1)];
+    /// <summary>
+    /// A pass that names its encoder, and the chip's decoder when <paramref name="gpuFrames"/>: the fallback tells the
+    /// two apart by <c>-hwaccel</c>, exactly as it does for a real plan.
+    /// </summary>
+    private static IReadOnlyList<FfmpegPass> FakePlan(HardwareEncoder? encoder, bool gpuFrames = true)
+    {
+        List<string> args = gpuFrames ? ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"] : [];
+        args.AddRange(["-c:v", encoder?.Name ?? "libx264"]);
+        return [new FfmpegPass(args, 1)];
+    }
 
     private static Task Fallback(HardwareEncoder? hardware, Func<IReadOnlyList<FfmpegPass>, Task> run, string output, ILogger logger,
-        CancellationToken cancellationToken) =>
-        FfmpegConverter.RunWithFallbackAsync(FakePlan(hardware), hardware, FakePlan, run, output, logger, cancellationToken);
+        CancellationToken cancellationToken, bool gpuFrames = false) =>
+        FfmpegConverter.RunWithFallbackAsync(FakePlan(hardware, gpuFrames), hardware, FakePlan, run, output, logger, cancellationToken);
 
     [Fact]
     public async Task A_failing_hardware_encode_is_redone_in_software_and_logged()
@@ -404,6 +461,58 @@ public class HardwareEncodingTests(EngineFixture fx) : IClassFixture<EngineFixtu
             passes => throw new InvalidOperationException("failed with " + After(passes[0].Arguments, "-c:v")), output, logger, CancellationToken.None));
         Assert.Equal("failed with libx264", error.Message);
         Assert.DoesNotContain(logger.Entries, e => e.Level > LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task A_failed_gpu_decode_is_retried_on_the_processor_before_the_software_encoder()
+    {
+        var output = Path.Combine(fx.NewFolder(), "out.mp4");
+        var runs = new List<string>();
+        var logger = new ListLogger();
+        Task Run(IReadOnlyList<FfmpegPass> passes)
+        {
+            var args = passes[0].Arguments;
+            runs.Add((args.Contains("-hwaccel") ? "chip " : "processor ") + After(args, "-c:v"));
+            if (!args.Contains("-hwaccel"))
+                return Task.CompletedTask;
+            File.WriteAllText(output, "half-written");
+            throw new InvalidOperationException("FFmpeg failed (exit code -22): No capable devices found");
+        }
+
+        await Fallback(new HardwareEncoder("hevc_nvenc", HardwareApi.Nvenc), Run, output, logger, CancellationToken.None, gpuFrames: true);
+
+        // The decoder is dropped first and the encoder kept: the file still gets NVENC, as it did before NVDEC.
+        Assert.Equal(["chip hevc_nvenc", "processor hevc_nvenc"], runs);
+        Assert.False(File.Exists(output)); // the partial GPU output is gone before the retry
+        var (level, message) = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, level);
+        Assert.Contains("hevc_nvenc", message);
+        Assert.Contains("software decoder", message);
+        Assert.Contains("No capable devices found", message);
+    }
+
+    [Fact]
+    public async Task A_gpu_decode_that_fails_twice_ends_in_the_software_encoder()
+    {
+        var output = Path.Combine(fx.NewFolder(), "out.mp4");
+        var runs = new List<string>();
+        var logger = new ListLogger();
+        Task Run(IReadOnlyList<FfmpegPass> passes)
+        {
+            var args = passes[0].Arguments;
+            var encoder = After(args, "-c:v");
+            runs.Add((args.Contains("-hwaccel") ? "chip " : "processor ") + encoder);
+            if (encoder == "libx264")
+                return Task.CompletedTask;
+            throw new InvalidOperationException("FFmpeg failed (exit code -22): " + encoder + " is not usable");
+        }
+
+        await Fallback(new HardwareEncoder("hevc_nvenc", HardwareApi.Nvenc), Run, output, logger, CancellationToken.None, gpuFrames: true);
+
+        Assert.Equal(["chip hevc_nvenc", "processor hevc_nvenc", "processor libx264"], runs);
+        Assert.Equal(2, logger.Entries.Count);
+        Assert.All(logger.Entries, e => Assert.Equal(LogLevel.Warning, e.Level));
+        Assert.Contains("software encoder", logger.Entries[^1].Message);
     }
 
     [Fact]

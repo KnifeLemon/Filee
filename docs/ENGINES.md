@@ -2508,8 +2508,19 @@ format, and FFmpeg reads what the file holds, so a `.dat` with no video in it fa
   encode them. AV1 gets no `-profile:v` (every encoder picks Main; `av1_nvenc` has no such option) and no tag (`av01`
   in MP4/M4V, as written to MKV and WebM). HEVC keeps the `hvc1` tag in MP4/M4V/MOV. GOP length and B-frames are
   left to each encoder's defaults, as for H.264 and HEVC. When a hardware encode fails anyway (a picture too large for
-  the chip, a driver error), the partial output is deleted and the file is encoded again with x264/x265/SVT-AV1; that
-  is logged, not shown as a failure.
+  the chip, a driver error), the partial output is deleted and the file is encoded again — first without the graphics
+  chip's decoder, keeping the encoder, when the chip was decoding it too, and with x264/x265/SVT-AV1 if that fails as
+  well; that is logged, not shown as a failure.
+
+  On NVIDIA the **decoding is on the chip too** (`HardwareVideo.GpuFrames`): `-hwaccel cuda -hwaccel_output_format
+  cuda` before the input hands NVDEC's pictures straight to NVENC, and `scale_cuda` scales them there, so the CPU
+  neither decodes nor copies them (1080p HEVC converts about three times faster, and the cores stay free for
+  everything else). A phone's rotation note is turned with `transpose_cuda` and the tag dropped (`-display_rotation
+  0`), so no player turns the picture again. Where something in between needs system memory the usual path stays — a
+  crop (`crop_cuda` would be needed), 4:2:2 / 4:4:4, anamorphic pictures, a 180° note (this FFmpeg has no
+  `hflip_cuda` / `vflip_cuda`) — as it does for every other encoder (Quick Sync, AMF, VideoToolbox, VA-API). H.264
+  keeps the software decoder too: it decodes fast enough that the round trip through the chip measured a few percent
+  slower, so only HEVC (where the software decoder is the slow part) goes through NVDEC.
 - DSD (DSF, DFF) decodes at 2.8 MHz or more: lossless and PCM targets get 88.2 kHz, Vorbis and WMA 44.1 kHz, the
   other lossy encoders their nearest supported rate.
 - Subtitle extraction takes the first text subtitle track (SubRip, ASS/SSA, WebVTT, MP4 timed text, CEA-608, …).

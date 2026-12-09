@@ -264,13 +264,13 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
         // Video → animated GIF / APNG / WebP can play faster or slower (the image options' playback speed).
         var speed = step.To is "gif" or "apng" or "webp" ? step.Preset.Image.PlaybackSpeed : 1;
-        IReadOnlyList<FfmpegPass> Plan(HardwareEncoder? encoder, bool subtitles) => still
+        IReadOnlyList<FfmpegPass> Plan(HardwareEncoder? encoder, bool subtitles, bool decodeOnGpu = true) => still
             ? MediaEncoding.PlanStill(input, output, step.To, media, info)
             : MediaEncoding.Plan(input, output, step.To, media, info, step.WorkDirectory, cover, encoders, encoder, speed, crop: crop,
-                subtitles: subtitles, image: step.Preset.Image);
-        IReadOnlyList<FfmpegPass> Capped(bool subtitles) =>
-            bitrate > 0 ? MediaEncoding.AtBitrate(Plan(hardware, subtitles), bitrate, media.ConstantBitrate)
-            : kbps > 0 ? MediaEncoding.WithMaxRate(Plan(hardware, subtitles), kbps) : Plan(hardware, subtitles);
+                subtitles: subtitles, image: step.Preset.Image, decodeOnGpu: decodeOnGpu);
+        IReadOnlyList<FfmpegPass> Capped(bool subtitles, bool decodeOnGpu = true) =>
+            bitrate > 0 ? MediaEncoding.AtBitrate(Plan(hardware, subtitles, decodeOnGpu), bitrate, media.ConstantBitrate)
+            : kbps > 0 ? MediaEncoding.WithMaxRate(Plan(hardware, subtitles, decodeOnGpu), kbps) : Plan(hardware, subtitles, decodeOnGpu);
         // Throws for a missing stream before anything is written (an existing file of that name stays untouched).
         var passes = Capped(subtitles: true);
         // FFmpeg reports the position in the output, which a speed change makes longer or shorter.
@@ -283,7 +283,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         try
         {
             withoutSubtitles = await RunWithoutSubtitlesOnFailureAsync(MediaEncoding.MapsSubtitles(passes),
-                subtitles => RunWithFallbackAsync(subtitles ? passes : Capped(subtitles: false), hardware, encoder => Plan(encoder, subtitles),
+                subtitles => RunWithFallbackAsync(subtitles ? passes : Capped(subtitles: false), hardware,
+                    (encoder, decodeOnGpu) => Plan(encoder, subtitles, decodeOnGpu),
                     planned => RunPassesAsync(ffmpeg, planned, output, duration, encoding, cancellationToken), output, _logger, cancellationToken),
                 output, _logger, cancellationToken);
             if (limit > 0)
@@ -597,9 +598,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                     ? await select(ffmpeg, codec, tenBit, encoders, cancellationToken)
                     : await HardwareProbe.SelectAsync(ffmpeg, codec, tenBit, encoders, _logger, cancellationToken);
             }
-            IReadOnlyList<FfmpegPass> Plan(HardwareEncoder? encoder) =>
+            IReadOnlyList<FfmpegPass> Plan(HardwareEncoder? encoder, bool decodeOnGpu = true) =>
                 MediaEncoding.Plan(input, output, step.To, media, info, step.WorkDirectory, encoders: encoders, hardware: encoder, clip: clip,
-                    clipSeek: seek);
+                    clipSeek: seek, decodeOnGpu: decodeOnGpu);
             await RunWithFallbackAsync(Plan(hardware), hardware, Plan,
                 planned => RunPassesAsync(ffmpeg, planned, output, duration, progress, cancellationToken), output, _logger, cancellationToken);
         }
@@ -736,10 +737,13 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// Runs <paramref name="passes"/>, planned with <paramref name="hardware"/>. When a hardware encode fails (a driver
     /// error, a picture larger than the chip encodes, …) the file is encoded again as <paramref name="plan"/> plans it
     /// without hardware: an encoder that passed its test encode can still refuse one particular video, and the user
-    /// asked for a converted file, not for the GPU. The failure is logged, not reported. Cancellation is never retried.
+    /// asked for a converted file, not for the GPU. When the pictures were decoded on the chip too, the first retry
+    /// drops only the decoder (<paramref name="plan"/> with <c>decodeOnGpu: false</c>): a card that encodes HEVC but
+    /// can't decode the file, or a picture above its decoder's limit, keeps the fast encoder instead of falling all the
+    /// way back to x264/x265. The failures are logged, not reported. Cancellation is never retried.
     /// </summary>
     internal static async Task RunWithFallbackAsync(IReadOnlyList<FfmpegPass> passes, HardwareEncoder? hardware,
-        Func<HardwareEncoder?, IReadOnlyList<FfmpegPass>> plan, Func<IReadOnlyList<FfmpegPass>, Task> run, string output, ILogger logger,
+        Func<HardwareEncoder?, bool, IReadOnlyList<FfmpegPass>> plan, Func<IReadOnlyList<FfmpegPass>, Task> run, string output, ILogger logger,
         CancellationToken cancellationToken)
     {
         if (hardware is null)
@@ -753,11 +757,33 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         }
         catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("{File}: hardware encoder {Encoder} failed ({Reason}); encoding it again with the software encoder",
-                output, hardware.Name, ex.Message);
-            TryDelete(output);
+            // Only the GPU decoder can be dropped on its own, and only if this plan used it.
+            var gpuFrames = passes.Any(pass => pass.Arguments.Contains("-hwaccel"));
+            if (gpuFrames)
+            {
+                logger.LogWarning("{File}: hardware encoder {Encoder} failed with the decoder on the graphics chip ({Reason}); encoding it again with the software decoder",
+                    output, hardware.Name, ex.Message);
+                TryDelete(output);
+                try
+                {
+                    await run(plan(hardware, false));
+                    return;
+                }
+                catch (Exception again) when (again is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogWarning("{File}: hardware encoder {Encoder} failed again ({Reason}); encoding it again with the software encoder",
+                        output, hardware.Name, again.Message);
+                    TryDelete(output);
+                }
+            }
+            else
+            {
+                logger.LogWarning("{File}: hardware encoder {Encoder} failed ({Reason}); encoding it again with the software encoder",
+                    output, hardware.Name, ex.Message);
+                TryDelete(output);
+            }
             // An FFmpeg without x265 or an AV1 encoder says so here: the hardware encoder was its only way to write it.
-            await run(plan(null));
+            await run(plan(null, false));
         }
     }
 
