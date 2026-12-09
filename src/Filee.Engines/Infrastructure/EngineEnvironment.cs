@@ -5,6 +5,7 @@
 // the PC (on the PATH or where its installer puts it), so nobody has to download a second FFmpeg they already have.
 
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security;
 using Filee.Core.Settings;
@@ -144,9 +145,10 @@ public sealed class EngineEnvironment(string dataDirectory)
 
     /// <summary>
     /// The folder of a copy of package <paramref name="id"/> already on the PC: on the PATH (also the user's and the
-    /// machine's PATH as saved, so a tool installed after Filee started is found, e.g. Scoop's shims) or where its
-    /// installer puts it (LibreOffice, calibre, Ghostscript under Program Files). Never for the engines Filee doesn't
-    /// take from the PC (<see cref="NeverFromSystem"/>). Cached until <see cref="ForgetSystemCopies"/>, or
+    /// machine's PATH as saved, so a tool installed after Filee started is found, e.g. Scoop's shims), where its
+    /// installer puts it (LibreOffice, calibre, Ghostscript, Tesseract under Program Files), or on Windows in an
+    /// installed MSYS2 environment (FFmpeg, Tesseract and Whisper, last in the order). Never for the engines Filee
+    /// doesn't take from the PC (<see cref="NeverFromSystem"/>). Cached until <see cref="ForgetSystemCopies"/>, or
     /// <see cref="ForgetSystemCopy"/> for this package.
     /// </summary>
     public static string? SystemCopyFolder(string id) =>
@@ -213,13 +215,25 @@ public sealed class EngineEnvironment(string dataDirectory)
         return parts.Length >= 2 ? $@"\\{parts[0]}\{parts[1]}" : parts.Length == 1 ? $@"\\{parts[0]}" : null;
     }
 
-    private static IEnumerable<string> SystemFolders(string id)
+    /// <summary>
+    /// Overrides the PATH string searched by <see cref="SystemFolders"/>; tests set it so the host PC's User or
+    /// Machine PATH does not mask fallback folders such as MSYS2.
+    /// </summary>
+    internal static string? PathOverride { get; set; }
+
+    /// <summary>
+    /// Overrides the Windows Uninstall registry entries read for MSYS2 discovery; tests set it so MSYS2 discovery runs
+    /// through <see cref="SystemCopyFolder"/> without touching the real registry.
+    /// </summary>
+    internal static Func<IEnumerable<(string DisplayName, string? InstallLocation)>>? UninstallEntriesSource { get; set; }
+
+    internal static IEnumerable<string> SystemFolders(string id)
     {
-        var path = OperatingSystem.IsWindows() ? string.Join(Path.PathSeparator,
+        var path = PathOverride ?? (OperatingSystem.IsWindows() ? string.Join(Path.PathSeparator,
             Environment.GetEnvironmentVariable("PATH"),
             Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User),
             Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine))
-            : Environment.GetEnvironmentVariable("PATH") ?? "";
+            : Environment.GetEnvironmentVariable("PATH") ?? "");
         var folders = path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(entry => Environment.ExpandEnvironmentVariables(entry.Trim('"')))
             .ToList();
@@ -273,14 +287,60 @@ public sealed class EngineEnvironment(string dataDirectory)
                     break;
             }
         }
+        // MSYS2 is a fallback after PATH and the usual installer locations, never ahead of Filee's copies.
+        // Only MSYS2 installations recorded in the Windows Uninstall registry are searched; guessing C:\msys64 by name
+        // would trust a folder any signed-in account can create in the root of C:.
+        if (OperatingSystem.IsWindows() && id is "ffmpeg" or "tesseract" or "whisper")
+        {
+            var uninstallEntries = UninstallEntriesSource?.Invoke() ?? ReadUninstallEntries();
+            folders.AddRange(Msys2Folders(uninstallEntries, RuntimeInformation.OSArchitecture)
+                .Where(f => IsReachable(f) && Directory.Exists(f)));
+        }
         // Never Filee's own folders: those are its own copy, found before.
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         return folders.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .Where(f => !IsWithin(f, DownloadRoot, comparison) && !IsWithin(f, AppContext.BaseDirectory, comparison));
     }
 
+    private static readonly string[] Msys2X64Environments = ["ucrt64", "clang64", "mingw64"];
+    private static readonly string[] Msys2Arm64Environments = ["clangarm64", "ucrt64", "clang64", "mingw64"];
+
+    /// <summary>
+    /// Native MSYS2 environment <c>bin</c> folders for installations recorded under Windows' Uninstall key, in registry
+    /// order. <c>clangarm64</c> comes first on ARM64 and is left out on x64 (where it cannot run); <c>usr\bin</c>
+    /// (MSYS's own Unix tools) is never searched.
+    /// </summary>
+    internal static List<string> Msys2Folders(
+        IEnumerable<(string DisplayName, string? InstallLocation)> uninstallEntries,
+        Architecture architecture)
+    {
+        var environments = architecture == Architecture.Arm64 ? Msys2Arm64Environments : Msys2X64Environments;
+        var seenRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var folders = new List<string>();
+        foreach (var (name, location) in uninstallEntries)
+        {
+            if (string.IsNullOrWhiteSpace(name)
+                || !name.TrimStart().StartsWith("MSYS2", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (location?.Trim().Trim('"').Trim() is not { Length: > 0 } trimmed)
+                continue;
+            var root = Environment.ExpandEnvironmentVariables(trimmed);
+            if (!Path.IsPathFullyQualified(root))
+                continue;
+            root = Path.TrimEndingDirectorySeparator(root);
+            if (!seenRoots.Add(root))
+                continue;
+            foreach (var env in environments)
+                folders.Add(Path.Combine(root, env, "bin"));
+        }
+        return folders;
+    }
+
     /// <summary>Where LibreOffice's Windows installer records its program folder (the key's default value).</summary>
     internal const string LibreOfficeInstallPathKey = @"SOFTWARE\LibreOffice\UNO\InstallPath";
+
+    /// <summary>Where Windows installers record per-user (HKCU) and all-users (HKLM) programs.</summary>
+    internal const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 
     /// <summary>
     /// The folders recorded as the default value of <paramref name="keyPath"/>, for this user and for all users, in
@@ -291,6 +351,43 @@ public sealed class EngineEnvironment(string dataDirectory)
     internal static List<string> RegisteredFolders(string keyPath)
     {
         var found = new List<string>();
+        ForEachRegistryKey(keyPath, key =>
+        {
+            if (key.GetValue(null) is string folder && folder.Trim().Trim('"') is { Length: > 0 } trimmed)
+                found.Add(Environment.ExpandEnvironmentVariables(trimmed));
+        });
+        return found;
+    }
+
+    /// <summary>
+    /// Reads <c>(DisplayName, InstallLocation)</c> pairs from Windows' Uninstall subkeys under HKCU then HKLM, in both
+    /// the 64-bit and 32-bit (WOW6432Node) registry views.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static List<(string DisplayName, string? InstallLocation)> ReadUninstallEntries()
+    {
+        var entries = new List<(string DisplayName, string? InstallLocation)>();
+        ForEachRegistryKey(UninstallKey, uninstall =>
+        {
+            foreach (var subKeyName in uninstall.GetSubKeyNames())
+            {
+                try
+                {
+                    using var entry = uninstall.OpenSubKey(subKeyName);
+                    if (entry?.GetValue("DisplayName") is string name)
+                        entries.Add((name, entry.GetValue("InstallLocation") as string));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
+                {
+                }
+            }
+        });
+        return entries;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void ForEachRegistryKey(string keyPath, Action<RegistryKey> visit)
+    {
         foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
         {
             foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
@@ -299,15 +396,14 @@ public sealed class EngineEnvironment(string dataDirectory)
                 {
                     using var root = RegistryKey.OpenBaseKey(hive, view);
                     using var key = root.OpenSubKey(keyPath);
-                    if (key?.GetValue(null) is string folder && folder.Trim().Trim('"') is { Length: > 0 } trimmed)
-                        found.Add(Environment.ExpandEnvironmentVariables(trimmed));
+                    if (key is not null)
+                        visit(key);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
                 {
                 }
             }
         }
-        return found;
     }
 
     private static bool IsWithin(string path, string root, StringComparison comparison) =>

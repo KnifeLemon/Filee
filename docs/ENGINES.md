@@ -83,7 +83,12 @@ the same on every PC. An external engine is looked for in this order:
 1. a copy the user picked in Settings → *Engines*;
 2. Filee's own copy (bundled or downloaded);
 3. a copy already on the computer: on `PATH`, in Homebrew's and the usual Unix folders, or where the LibreOffice,
-   calibre, Ghostscript and Tesseract installers put it. Not for WeasyPrint (see *WeasyPrint*), rhwp or 7-Zip.
+   calibre, Ghostscript and Tesseract installers put it (not for WeasyPrint — see *WeasyPrint* — rhwp or 7-Zip). On
+   Windows, FFmpeg, Tesseract and Whisper are also looked for last in the native environments (`ucrt64`, `clang64`,
+   `mingw64`, with `clangarm64` first on ARM64) of an MSYS2 installed with its installer, found from its Windows
+   uninstall record. An MSYS2 unpacked from the self-extracting archive leaves no uninstall record, so put its
+   environment's `bin` folder on `PATH` or pick the program with *Use my copy…* in Settings → *Engines*. MSYS2's
+   `whisper.cpp` package ships no model, so Whisper still needs a `ggml-*.bin` model before it is usable.
 
 Settings → *Engines* shows every engine that works as "Ready" (green, or amber while its card recommends an update),
 with where it comes from underneath ("Filee's download", "On this computer", "Your copy", with the folder and version),
