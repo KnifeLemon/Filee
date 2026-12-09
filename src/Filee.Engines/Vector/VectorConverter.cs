@@ -1,7 +1,7 @@
 // Built-in vector graphics: SVG/SVGZ → PDF (vector) and → raster images with Svg.Skia and SkiaSharp, SVG ↔ SVGZ,
-// SVG → DXF (ACadSharp), raster images → SVG (tracing), Illustrator files → PDF, and Obsidian's boards (JSON Canvas)
-// → SVG and Markdown; embroidery (DST, JEF), plot (HP-GL) and Gerber PCB files are drawn as SVG first. Other vector formats
-// reach PNG, JPG, … through PDF and PDFium.
+// SVG → DXF (ACadSharp), raster images → SVG (tracing), Illustrator files → PDF, Obsidian's boards (JSON Canvas)
+// → SVG and Markdown, and XMind mind maps → SVG; embroidery (DST, JEF), plot (HP-GL) and Gerber PCB files are drawn
+// as SVG first. Other vector formats reach PNG, JPG, … through PDF and PDFium.
 
 using System.IO.Compression;
 using System.Text;
@@ -13,6 +13,7 @@ using Filee.Engines.Text;
 using Filee.Engines.Vector.Canvas;
 using Filee.Engines.Vector.Chemistry;
 using Filee.Engines.Vector.Tracing;
+using Filee.Engines.Vector.XMind;
 
 namespace Filee.Engines.Vector;
 
@@ -59,6 +60,8 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         // MDL MOL V2000 chemical structures (#954): rendered directly to PNG or SVG with SkiaSharp (PDF / other images from there).
         new("mol", "png"),
         new("mol", "svg"),
+        // XMind mind maps (.xmind, #1004): laid out by Filee itself as SVG (PDF, PNG and other images from there).
+        new("xmind", "svg"),
         // Raster images are traced (other raster formats through PNG, e.g. ICNS; never vector files or documents).
         .. ImageEncoder.Readable.Select(source => new ConversionEdge(source, "svg", TraceCost, ImageSourcesOnly: true)),
     ];
@@ -80,6 +83,7 @@ public sealed class VectorConverter : IConverter, IImageTransformer
             ("canvas", "md") => await Task.Run(() => CanvasText(step, cancellationToken), cancellationToken),
             ("mol", "png") => await Task.Run(() => Molecule(step, asSvg: false, cancellationToken), cancellationToken),
             ("mol", "svg") => await Task.Run(() => Molecule(step, asSvg: true, cancellationToken), cancellationToken),
+            ("xmind", "svg") => await Task.Run(() => XMindDrawing(step, cancellationToken), cancellationToken),
             (_, "svg") => await Task.Run(() => RasterTracing.Run(step, progress, cancellationToken), cancellationToken),
             (_, "dxf") => await Task.Run(() => ToDxf(step, cancellationToken), cancellationToken),
             (_, "pdf") => await Task.Run(() => ToPdf(step, cancellationToken), cancellationToken),
@@ -156,6 +160,17 @@ public sealed class VectorConverter : IConverter, IImageTransformer
             MolDepiction.WriteSvg(mol, output, ct);
         else
             MolDepiction.WritePng(mol, output, ct);
+        return [output];
+    }
+
+    private static IReadOnlyList<string> XMindDrawing(ConversionStep step, CancellationToken ct)
+    {
+        var workbook = XMindFile.Read(step.InputPath, ct);
+        var svg = XMindSvg.Render(workbook, ct);
+        var output = step.Output.Allocate("svg");
+        if (output is null)
+            return [];
+        XMindSvg.WriteTextAtomically(output, svg, ct);
         return [output];
     }
 
