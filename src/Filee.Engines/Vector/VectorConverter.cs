@@ -11,6 +11,7 @@ using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
 using Filee.Engines.Text;
 using Filee.Engines.Vector.Canvas;
+using Filee.Engines.Vector.Chemistry;
 using Filee.Engines.Vector.Tracing;
 
 namespace Filee.Engines.Vector;
@@ -30,8 +31,8 @@ public sealed class VectorConverter : IConverter, IImageTransformer
     public string DisplayName => "Vector graphics (built-in)";
     public int MaxParallelism => 0;
 
-    /// <summary>Only when rendering to an image (not to PDF or between SVG and SVGZ).</summary>
-    public bool Transforms(string from, string to) => ImageEncoder.Writable.Contains(to);
+    /// <summary>Only when rendering SVG/SVGZ to an image (not to PDF, between SVG and SVGZ, or MOL).</summary>
+    public bool Transforms(string from, string to) => from is "svg" or "svgz" && ImageEncoder.Writable.Contains(to);
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
     [
@@ -55,6 +56,9 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         // TXT, … from there). Markdown costs more, so PDF and pictures are the board's drawing, not its text.
         new("canvas", "svg"),
         new("canvas", "md", 15),
+        // MDL MOL V2000 chemical structures (#954): rendered directly to PNG or SVG with SkiaSharp (PDF / other images from there).
+        new("mol", "png"),
+        new("mol", "svg"),
         // Raster images are traced (other raster formats through PNG, e.g. ICNS; never vector files or documents).
         .. ImageEncoder.Readable.Select(source => new ConversionEdge(source, "svg", TraceCost, ImageSourcesOnly: true)),
     ];
@@ -74,6 +78,8 @@ public sealed class VectorConverter : IConverter, IImageTransformer
             ("gerber", "svg") => await Task.Run(() => PcbLayer(step, cancellationToken), cancellationToken),
             ("canvas", "svg") => await Task.Run(() => CanvasDrawing(step, cancellationToken), cancellationToken),
             ("canvas", "md") => await Task.Run(() => CanvasText(step, cancellationToken), cancellationToken),
+            ("mol", "png") => await Task.Run(() => Molecule(step, asSvg: false, cancellationToken), cancellationToken),
+            ("mol", "svg") => await Task.Run(() => Molecule(step, asSvg: true, cancellationToken), cancellationToken),
             (_, "svg") => await Task.Run(() => RasterTracing.Run(step, progress, cancellationToken), cancellationToken),
             (_, "dxf") => await Task.Run(() => ToDxf(step, cancellationToken), cancellationToken),
             (_, "pdf") => await Task.Run(() => ToPdf(step, cancellationToken), cancellationToken),
@@ -137,6 +143,19 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         var markdown = CanvasMarkdown.Write(canvas, FormatRegistry.NameWithoutExtension(step.InputPath), files,
             new MarkdownPictures(output, step.Output, step.WorkDirectory), ct);
         File.WriteAllText(output, markdown, new UTF8Encoding(false));
+        return [output];
+    }
+
+    private static IReadOnlyList<string> Molecule(ConversionStep step, bool asSvg, CancellationToken ct)
+    {
+        var mol = MolFile.Read(step.InputPath, ct);
+        var output = step.Output.Allocate(asSvg ? "svg" : "png");
+        if (output is null)
+            return [];
+        if (asSvg)
+            MolDepiction.WriteSvg(mol, output, ct);
+        else
+            MolDepiction.WritePng(mol, output, ct);
         return [output];
     }
 

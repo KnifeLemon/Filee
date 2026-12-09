@@ -1319,8 +1319,11 @@ internal static class SettingsMigrations
         // v120: Outlook mailbox files (.pst, #1056) learn the documents donut; custom claims stay put.
         if (from < 120)
             changed |= LearnExtensions(profiles, out _, ["pst"]);
-        // v121: Microsoft Access Jet 4 databases (.mdb, #1467) learn the data donut; custom claims stay put.
+        // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
+            changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v122: Microsoft Access Jet 4 databases (.mdb, #1467) learn the data donut; custom claims stay put.
+        if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["mdb"]);
         return changed;
     }
