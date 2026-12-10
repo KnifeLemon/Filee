@@ -105,6 +105,8 @@ public static class FormatRegistry
         // Obsidian's visual boards (JSON Canvas 1.0): cards, groups and the lines between them, read by Filee itself and
         // drawn as SVG (then PDF and pictures), or their text as Markdown. A .canvas that isn't one is refused.
         new("canvas", "Obsidian Canvas", FormatCategory.Vector, ["canvas"], Writable: false),
+        // MDL MOL V2000 chemical structures (#954): 2D connection tables read by Filee itself and drawn as PNG / SVG.
+        new("mol", "MOL", FormatCategory.Vector, ["mol"], Writable: false),
         new("fodg", "FODG", FormatCategory.Vector, ["fodg"], Writable: false),
 
         // PDF
@@ -139,6 +141,8 @@ public static class FormatRegistry
         new("pub", "PUB", FormatCategory.Document, ["pub"], Writable: false),
         new("eml", "EML", FormatCategory.Document, ["eml"]),
         new("msg", "MSG", FormatCategory.Document, ["msg"], Writable: false),
+        // Outlook mailbox (.pst, #1056): exported as one .eml per message in its PST folder tree (ZIP or folder).
+        new("pst", "PST", FormatCategory.Document, ["pst"], Writable: false),
         // A signed envelope (CMS / PKCS #7, CAdES; #1010): Italian e-invoices (invoice.xml.p7m) and signed PDFs. It is
         // converted as the file inside it (IEnvelopeOpener), and named after it: invoice.pdf.p7m → invoice.pdf.
         new("p7m", "P7M", FormatCategory.Document, ["p7m"], Writable: false),

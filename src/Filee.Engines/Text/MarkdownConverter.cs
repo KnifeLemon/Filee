@@ -9,7 +9,12 @@ using Filee.Core.Conversion;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
 using Markdig;
+using Markdig.Extensions.Alerts;
+using Markdig.Extensions.DefinitionLists;
+using Markdig.Extensions.Figures;
+using Markdig.Extensions.Tables;
 using Markdig.Renderers;
+using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
@@ -38,12 +43,142 @@ public sealed class MarkdownConverter : IConverter
         var content = step.To switch
         {
             "html" => ToHtml(markdown, Path.GetFullPath(step.InputPath), output),
-            "txt" => step.From == "txt" ? markdown : Markdown.ToPlainText(markdown, MarkdownReader.Pipeline),
+            "txt" => step.From == "txt" ? markdown : ToPlainText(markdown),
             _ => throw new NotSupportedException(step.To),
         };
         await File.WriteAllTextAsync(output, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: step.To == "txt"), cancellationToken);
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary>
+    /// The text of the Markdown, as Markdig's plain-text rendering gives it. That rendering turns HTML off for the core
+    /// blocks, but the renderers of definition lists, figures and GitHub alerts write their tags regardless, so a TXT
+    /// held <c>&lt;dl&gt;&lt;dt&gt;…</c>, <c>&lt;figure&gt;&lt;figcaption&gt;…</c> and an alert's title with its SVG
+    /// icon. Those three are written here as lines of text: each term and definition, the figure's content and caption,
+    /// and the alert's title ("Note") before its text. Tables are written a row per line, and the items of an ordered
+    /// list keep their numbers.
+    /// </summary>
+    internal static string ToPlainText(string markdown)
+    {
+        var document = Markdown.Parse(markdown, MarkdownReader.Pipeline);
+        using var writer = new StringWriter();
+        PlainRenderer(writer).Render(document);
+        writer.Flush();
+        return writer.ToString();
+    }
+
+    private static HtmlRenderer PlainRenderer(TextWriter writer)
+    {
+        var renderer = new HtmlRenderer(writer) { EnableHtmlForBlock = false, EnableHtmlForInline = false, EnableHtmlEscape = false };
+        MarkdownReader.Pipeline.Setup(renderer);
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlDefinitionListRenderer>(new PlainDefinitionListRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureRenderer>(new PlainFigureRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureCaptionRenderer>(new PlainFigureCaptionRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<AlertBlockRenderer>(new PlainAlertRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<ListRenderer>(new PlainListRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlTableRenderer>(new PlainTableRenderer());
+        return renderer;
+    }
+
+    /// <summary>
+    /// A table as one line per row with the cells separated by tabs, as e-books → TXT write tables
+    /// (<see cref="PlainTextWriter"/>); Markdig's plain rendering ran every cell of the table into a single line.
+    /// </summary>
+    private sealed class PlainTableRenderer : HtmlObjectRenderer<Table>
+    {
+        protected override void Write(HtmlRenderer renderer, Table table)
+        {
+            renderer.EnsureLine();
+            foreach (var row in table.OfType<TableRow>())
+            {
+                renderer.Write(string.Join('\t', row.OfType<TableCell>().Select(CellText)));
+                renderer.WriteLine();
+            }
+        }
+
+        private static string CellText(TableCell cell)
+        {
+            using var writer = new StringWriter();
+            PlainRenderer(writer).WriteChildren(cell);
+            return string.Join(' ', writer.ToString().Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+    }
+
+    private sealed class PlainDefinitionListRenderer : HtmlObjectRenderer<DefinitionList>
+    {
+        protected override void Write(HtmlRenderer renderer, DefinitionList list)
+        {
+            foreach (var item in list.OfType<DefinitionItem>())
+            {
+                foreach (var block in item)
+                {
+                    if (block is DefinitionTerm term)
+                    {
+                        renderer.WriteLeafInline(term);
+                        renderer.EnsureLine();
+                    }
+                    else
+                    {
+                        renderer.Write(block);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A list as Markdig's HTML list renderer writes it with HTML off, except that each item of an ordered list starts
+    /// with its number ("3. "), counted from the list's start number. Without HTML the number is otherwise lost, and a
+    /// numbered procedure in the TXT can no longer be followed or referred to ("see step 3").
+    /// </summary>
+    private sealed class PlainListRenderer : HtmlObjectRenderer<ListBlock>
+    {
+        protected override void Write(HtmlRenderer renderer, ListBlock list)
+        {
+            renderer.EnsureLine();
+            var number = list.IsOrdered && int.TryParse(list.OrderedStart, out var start) ? start : 1;
+            foreach (var item in list.OfType<ListItemBlock>())
+            {
+                var implicitParagraph = renderer.ImplicitParagraph;
+                renderer.ImplicitParagraph = !list.IsLoose;
+                renderer.EnsureLine();
+                if (list.IsOrdered)
+                    renderer.Write(number++.ToString(System.Globalization.CultureInfo.InvariantCulture)).Write(". ");
+                renderer.WriteChildren(item);
+                renderer.EnsureLine();
+                renderer.ImplicitParagraph = implicitParagraph;
+            }
+            renderer.EnsureLine();
+        }
+    }
+
+    private sealed class PlainFigureRenderer : HtmlObjectRenderer<Figure>
+    {
+        protected override void Write(HtmlRenderer renderer, Figure figure) => renderer.WriteChildren(figure);
+    }
+
+    private sealed class PlainFigureCaptionRenderer : HtmlObjectRenderer<FigureCaption>
+    {
+        protected override void Write(HtmlRenderer renderer, FigureCaption caption)
+        {
+            renderer.WriteLeafInline(caption);
+            renderer.EnsureLine();
+        }
+    }
+
+    private sealed class PlainAlertRenderer : HtmlObjectRenderer<AlertBlock>
+    {
+        protected override void Write(HtmlRenderer renderer, AlertBlock alert)
+        {
+            var kind = alert.Kind.ToString();
+            if (kind.Length > 0)
+            {
+                renderer.Write(char.ToUpperInvariant(kind[0]) + kind[1..].ToLowerInvariant());
+                renderer.EnsureLine();
+            }
+            renderer.WriteChildren(alert);
+        }
     }
 
     /// <summary>A complete HTML page for the Markdown file at <paramref name="inputPath"/>, written to <paramref name="outputPath"/>.</summary>

@@ -336,6 +336,27 @@ public class MhtmlTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task A_page_part_labelled_euc_kr_keeps_the_syllables_only_cp949_has()
+    {
+        // Korean pages saved as CP949 but labelled euc-kr; 똠 and 뷁 are not in strict EUC-KR.
+        var path = await WriteAsync("cp949.mht", string.Join("\r\n",
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/related; type=\"text/html\"; boundary=\"b1\"",
+            "",
+            "--b1",
+            "Content-Type: text/html; charset=euc-kr",
+            "Content-Transfer-Encoding: base64",
+            "",
+            Base64Lines(Encoding.GetEncoding(949).GetBytes("<html><body><p>똠방각하 뷁</p></body></html>")),
+            "--b1--",
+            ""));
+
+        var html = await File.ReadAllTextAsync(await ConvertAsync(path, "html"), TestContext.Current.CancellationToken);
+
+        Assert.Contains("<p>똠방각하 뷁</p>", html);
+    }
+
+    [Fact]
     public async Task Archive_without_a_page_and_oversized_archives_fail_clearly()
     {
         var empty = await WriteAsync("empty.mhtml", "MIME-Version: 1.0\r\nContent-Type: image/png\r\nContent-Transfer-Encoding: base64\r\n\r\n" + Base64Lines(Photo) + "\r\n");
