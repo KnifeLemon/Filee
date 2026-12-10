@@ -147,7 +147,10 @@ public static class PdfPageTools
             }
             structure.Normalize(occurrences, cancellationToken);
             foreach (var source in sources.Values)
+            {
                 structure.Carry(source, maps[source], cancellationToken, partial: true);
+                structure.Attachments(source, cancellationToken);
+            }
             structure.Separate(output.Pages, cancellationToken);
             structure.Write(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();

@@ -525,6 +525,69 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(new Dictionary<string, int> { ["ole"] = 1, ["pic"] = 1 }, skipped);
     }
 
+    [Fact]
+    public async Task A_picture_caption_follows_its_complete_anchor_paragraph_in_docx()
+    {
+        var hwpx = HangulStylePackage(fx.NewFolder());
+        var job = await fx.ConvertAsync([hwpx], new Preset { TargetFormat = "docx" });
+        Assert.Equal(JobState.Completed, job.State);
+        var w = DocxAssert.W;
+        var paragraphs = DocxAssert.Body(Assert.Single(job.Outputs)).Element(w + "body")!.Elements(w + "p").ToList();
+        static string Words(XElement p) => string.Concat(p.Descendants(DocxAssert.W + "t").Select(t => t.Value));
+        var anchor = Assert.Single(paragraphs, p => Words(p) == "그림 앞 그림 뒤");
+        Assert.Single(anchor.Descendants(DocxAssert.Wp + "anchor"));
+        Assert.Equal(["그림 설명", "설명 둘째 줄", "다음 문단"], anchor.ElementsAfterSelf(w + "p").Take(3).Select(Words));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_text_box_caption_follows_its_anchor_paragraph_also_in_a_group(bool grouped)
+    {
+        var dir = fx.NewFolder();
+        var box = new HTextBox { Width = 8000, Height = 3000 };
+        box.Blocks.Add(ParagraphOf([new HText("상자 안", new HCharFormat())]));
+        var section = new HSection();
+        section.Blocks.Add(ParagraphOf([new HText("상자 앞 ", new HCharFormat()), box, new HText(" 상자 뒤", new HCharFormat())]));
+        section.Blocks.Add(ParagraphOf([new HText("다음 문단", new HCharFormat())]));
+        var document = new HDocument();
+        document.Sections.Add(section);
+        var hwpx = Path.Combine(dir, "box.hwpx");
+        HwpxWriter.Write(document, hwpx);
+
+        // 한글 stores a caption inside the object it belongs to, here the text box (hp:rect), or a member of a group.
+        using (var zip = ZipFile.Open(hwpx, ZipArchiveMode.Update))
+        {
+            var entry = zip.GetEntry("Contents/section0.xml")!;
+            XDocument xml;
+            using (var stream = entry.Open())
+                xml = XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+            var hp = HwpxAssert.Hp;
+            var rect = xml.Descendants(hp + "rect").Single();
+            rect.Add(new XElement(hp + "caption", new XAttribute("side", "BOTTOM"), new XAttribute("fullSz", "0"),
+                new XAttribute("width", "8000"), new XAttribute("gap", "850"), new XAttribute("lastWidth", "8000"),
+                new XElement(hp + "subList", new XAttribute("vertAlign", "TOP"),
+                    new XElement(hp + "p", new XAttribute("paraPrIDRef", "0"), new XAttribute("styleIDRef", "0"),
+                        new XElement(hp + "run", new XAttribute("charPrIDRef", "0"), new XElement(hp + "t", "상자 설명"))))));
+            if (grouped)
+            {
+                // A group (hp:container) placed where the box was, with the box as its only member.
+                var group = new XElement(hp + "container", rect.Attributes().Where(a => a.Name.LocalName is "id" or "zOrder" or "textWrap" or "textFlow"),
+                    new XElement(rect.Element(hp + "sz")!), new XElement(rect.Element(hp + "pos")!), new XElement(rect));
+                rect.ReplaceWith(group);
+            }
+            entry.Delete();
+            using var output = zip.CreateEntry("Contents/section0.xml").Open();
+            xml.Save(output);
+        }
+
+        var read = HwpxReader.Read(hwpx, Path.Combine(dir, "media"));
+        var blocks = read.Sections.Single().Blocks;
+        var anchor = blocks.FindIndex(b => Text([b]).Contains("상자 앞", StringComparison.Ordinal));
+        Assert.True(anchor >= 0, HDocumentAssert.Dump(read, layout: false));
+        Assert.Equal(["상자 설명", "다음 문단"], blocks.Skip(anchor + 1).Where(b => Text([b]).Length > 0).Take(2).Select(b => Text([b])));
+    }
+
     private static HParagraph ParagraphOf(IEnumerable<HInline> inlines)
     {
         var paragraph = new HParagraph();
@@ -533,6 +596,42 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     // ───────────────────────── Errors and speed ─────────────────────────
+
+    [Fact]
+    public void A_table_in_a_text_box_reaches_text_and_markdown()
+    {
+        // As in press releases: a boxed summary with a title paragraph and a small table under it.
+        static HParagraph Paragraph(string text)
+        {
+            var paragraph = new HParagraph();
+            paragraph.Inlines.Add(new HText(text, default));
+            return paragraph;
+        }
+        var table = new HTable();
+        foreach (var cells in new[] { new[] { "구분", "내용" }, new[] { "일시", "12월 6일" } })
+        {
+            var row = new HRow();
+            foreach (var text in cells)
+            {
+                var cell = new HCell();
+                cell.Blocks.Add(Paragraph(text));
+                row.Cells.Add(cell);
+            }
+            table.Rows.Add(row);
+        }
+        var box = new HTextBox();
+        box.Blocks.Add(Paragraph("행사 개요"));
+        box.Blocks.Add(table);
+        var holder = new HParagraph();
+        holder.Inlines.Add(box);
+        var section = new HSection();
+        section.Blocks.Add(holder);
+        var document = new HDocument();
+        document.Sections.Add(section);
+
+        Assert.Equal("행사 개요 구분 내용 / 일시 12월 6일", PlainTextWriter.Write(document).Trim());
+        Assert.Equal("행사 개요 구분 내용 / 일시 12월 6일", MarkdownWriter.Write(document, _ => null).Trim());
+    }
 
     [Fact]
     public void Protected_and_foreign_files_give_a_clear_error()
@@ -725,13 +824,13 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "<hp:cellMargin left=\"141\" right=\"141\" top=\"141\" bottom=\"141\"/></hp:tc>";
         static string Pos(bool inline, int x, int y, string horzAlign = "LEFT") =>
             $"<hp:pos treatAsChar=\"{(inline ? 1 : 0)}\" affectLSpacing=\"0\" flowWithText=\"1\" allowOverlap=\"0\" holdAnchorAndSO=\"0\" vertRelTo=\"PARA\" horzRelTo=\"COLUMN\" vertAlign=\"TOP\" horzAlign=\"{horzAlign}\" vertOffset=\"{y}\" horzOffset=\"{x}\"/>";
-        static string Picture(string item, int width, int height, string pos) =>
+        static string Picture(string item, int width, int height, string pos, string caption = "") =>
             $"<hp:pic id=\"5\" zOrder=\"0\" numberingType=\"PICTURE\" textWrap=\"SQUARE\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"6\" reverse=\"0\">" +
             $"<hp:offset x=\"0\" y=\"0\"/><hp:orgSz width=\"{width}\" height=\"{height}\"/><hp:curSz width=\"{width}\" height=\"{height}\"/><hp:flip horizontal=\"0\" vertical=\"0\"/>" +
             $"<hp:imgRect><hc:pt0 x=\"0\" y=\"0\"/><hc:pt1 x=\"{width}\" y=\"0\"/><hc:pt2 x=\"{width}\" y=\"{height}\"/><hc:pt3 x=\"0\" y=\"{height}\"/></hp:imgRect>" +
             $"<hp:imgClip left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/><hp:inMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/><hp:imgDim dimwidth=\"0\" dimheight=\"0\"/>" +
             $"<hc:img binaryItemIDRef=\"{item}\" bright=\"0\" contrast=\"0\" effect=\"REAL_PIC\" alpha=\"0\"/><hp:effects/>" +
-            $"<hp:sz width=\"{width}\" widthRelTo=\"ABSOLUTE\" height=\"{height}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>{pos}<hp:outMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/></hp:pic>";
+            $"<hp:sz width=\"{width}\" widthRelTo=\"ABSOLUTE\" height=\"{height}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>{pos}<hp:outMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/>{caption}</hp:pic>";
         static string Note(string kind, string text) =>
             $"<hp:ctrl><hp:{kind} number=\"1\" suffixChar=\"41\" instId=\"77\">" +
             SubList(P("0", R($"<hp:ctrl><hp:autoNum num=\"1\" numType=\"{(kind == "footNote" ? "FOOTNOTE" : "ENDNOTE")}\"><hp:autoNumFormat type=\"DIGIT\" userChar=\"\" prefixChar=\"\" suffixChar=\")\" supscript=\"0\"/></hp:autoNum></hp:ctrl>" + T(" " + text)))) +
@@ -809,6 +908,9 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             P("0", R("<hp:switch><hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/ooxmlchart\"><hp:chart id=\"50\" chartIDRef=\"Chart/chart1.xml\"/></hp:case>" +
                      "<hp:default><hp:ole id=\"51\" objectType=\"EMBEDDED\" binaryItemIDRef=\"ole1\"/></hp:default></hp:switch>" + T("차트 뒤"))) +
             P("0", R(T("다음 단")), columnBreak: true) +
+            P("0", R(T("그림 앞 ")) + R(Picture("image1", 5000, 2500, Pos(false, 0, 0),
+                "<hp:caption side=\"BOTTOM\">" + SubList(P("0", R(T("그림 설명"))) + P("0", R(T("설명 둘째 줄")))) + "</hp:caption>")) + R(T("그림 뒤"))) +
+            P("0", R(T("다음 문단"))) +
             "</hs:sec>";
 
         // Other prefixes: a default namespace for the section and "p:" for paragraphs.

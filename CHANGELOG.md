@@ -14,6 +14,61 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+<!-- update
+level: recommended
+ko: 배경 추가 도구에서 JPEG XL(.jxl) 사진도 배경으로 고를 수 있어요
+en: Add background takes JPEG XL (.jxl) pictures as the picture behind
+zh: 添加背景工具也可以选择 JPEG XL（.jxl）图片作为背景
+ko: 메타데이터 창이 지난번 위치와 크기로 열려요
+en: The Metadata window opens where it was last time, at the same size
+ko: PDF를 합치거나 페이지 편집기로 다시 만들어도 첨부 파일이 남아요
+en: Merged PDFs and PDFs saved from the page editor keep their attachments
+ko: 문자 집합 표시가 없는 한국어 HTML 문서를 한국어 Windows가 아닌 PC에서도 깨지지 않게 읽어요
+en: An HTML page in Korean with no charset is read correctly on a PC that isn't set to Korean
+ko: .cpg에 EUC-KR이라고 적힌 Shapefile의 한글(똠, 뷁 같은 글자 포함)을 깨지지 않게 읽어요
+en: A Shapefile whose .cpg says EUC-KR keeps all its Korean text (똠, 뷁 and other syllables)
+ko: Markdown을 TXT로 바꿀 때 표가 한 줄에 몰리지 않고 행마다 한 줄로 나와요
+en: Markdown to TXT writes a table a row per line, the cells separated by tabs
+-->
+
+### New tools and features
+
+- **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
+  whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
+  on the main one, and a size larger than the screen is fitted to it.
+
+### Fixes
+
+- **JPEG XL pictures in Add background** (#2166). The picture picker of **Add background** didn't list `.jxl`, and a
+  JPEG XL picked anyway was refused, though Filee reads JPEG XL everywhere else. It now goes behind like a PNG or JPG,
+  also when it was saved under another picture's extension.
+
+- **Attachments kept when merging PDFs and in the page editor** (by @SeoJCalive, #965). Merge PDFs and the page
+  editor's Save dropped the files attached to a PDF. They are now kept, with their names and descriptions.
+
+- **Korean HTML pages with no charset read right on any PC** (by @RionHwang0, #2158). A Korean page saved without a
+  charset (CP949) came out as Latin letters in HWPX, PDF and e-books on a PC not set to Korean. It's now recognised as
+  Korean, as subtitles and TXT files already were. Pages in other languages are read as before.
+
+- **Shapefiles whose `.cpg` says EUC-KR keep all their Korean text** (by @RionHwang0, #2159). Such a Shapefile was
+  read as strict EUC-KR, so syllables outside its 2,350 (똠, 뷁 and many place names) came out wrong in GeoJSON, KML,
+  CSV and the other outputs. It's now read as CP949, as browsers read EUC-KR.
+
+- **Markdown tables a row per line in TXT** (by @RionHwang0, #2133). Markdown → TXT ran every cell of a table into
+  one line. Each row is now a line, with its cells separated by tabs, as e-books → TXT already write tables.
+
+- **Linux: a relative `XDG_DATA_HOME` is ignored** (by @cre8ive-marketing, #2125). The updater, `install.sh`,
+  `uninstall.sh` and the Yazi plugin took a relative `XDG_DATA_HOME` as it was, so Filee's folders went under the
+  folder Filee was started from. Like the rest of Filee, they now use `~/.local/share` then, as the XDG rules ask.
+
+- **Linux: the Meta key is called Super** (by @cre8ive-marketing, #2126). Gestures in the tray tooltip, the home page
+  and **Settings → Triggers**, and the modifier button there, said "Win" on Linux. They now say "Super", as Linux
+  desktops do. Windows keeps "Win" and macOS "⌘".
+
 ## 2.6.0
 
 <!-- update
@@ -669,6 +724,61 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Dots before the extension stay in the name** (#2051). With the usual `{name}` file name, `test.....m4a` converted
   to WAV came out as `test.wav`; it is `test.....wav` now. Only a folder (an unpacked archive) still drops dots at the
   end of its name, which Windows doesn't allow.
+
+- **Picture captions kept from HWP and HWPX** (by @RionHwang0, #2080). A caption under a picture that floats beside
+  the text was dropped when converting to DOCX and the other formats. It now comes right after the paragraph the
+  picture sits in, as its own paragraphs.
+
+- **Long batches of camera RAW files no longer run out of memory** (#2076). Each RAW photo read left one full picture
+  behind in ImageMagick's memory, so after a few hundred files every conversion failed with "cache resources
+  exhausted" until Filee was restarted. The memory is given back after each picture now.
+
+- **Table captions kept in TXT and Markdown** (by @RionHwang0, #2105). HTML to TXT, and e-books to TXT or Markdown,
+  dropped the caption of a table. It is now written right before the table.
+
+- **Tables inside table cells kept in TXT and Markdown** (by @RionHwang0, #2106). HTML to TXT, and e-books to TXT or
+  Markdown, dropped a table nested in a cell with all its text. Its text now stays in that cell, on one line.
+
+- **Captions of text boxes and grouped objects kept from HWPX** (by @RionHwang0, #2107). Converting HWPX to DOCX,
+  HTML, EPUB and the other formats dropped the caption of a text box, a shape or an object in a group. It now comes
+  after the paragraph the object sits in, like a picture's caption.
+
+- **Korean files labelled EUC-KR keep every syllable** (by @RionHwang0, #2111). HTML, MHTML web archives, SAMI
+  subtitles and vCards that declare EUC-KR were read with only the 2,350 common Hangul syllables, so rarer ones such
+  as "똠" or "뷁" came out as junk. They are read as CP949 now, the way browsers read them.
+
+- **Korean mail labelled EUC-KR keeps every syllable** (by @RionHwang0, #2112). E-mails marked EUC-KR or
+  ks_c_5601-1987, as Korean Outlook sends them, lost the rarer Hangul syllables in the body, the subject, the senders
+  and attachment names. They are read as CP949 now, and attached mails saved to a ZIP keep their own labels.
+
+- **Korean XML labelled EUC-KR keeps every syllable** (by @RionHwang0, #2130). XML data, FB2 e-books, GPX, KML and
+  OpenStreetMap files and XML plists that declare EUC-KR lost the rarer Hangul syllables. They are read as CP949 now.
+
+- **Korean cue sheets work on any PC** (by @RionHwang0, #2131). BIN/CUE → ISO stopped with "the BIN file is missing"
+  when a cue sheet saved by a Korean ripping tool was opened on a PC set to another language: the BIN name came out
+  garbled. A sheet that looks like Korean is read as CP949 now.
+
+- **No HTML tags in TXT from Markdown** (by @RionHwang0, #2132). Markdown to TXT wrote `<dl>`, `<figure>` and the SVG
+  icon of a GitHub alert (`> [!NOTE]`) into the text. Definition lists, figures and alerts are plain lines now, an
+  alert starting with its title ("Note", "Tip", "Warning").
+
+- **Tables inside text boxes kept in TXT and Markdown** (by @RionHwang0, #2113). Translated documents saved as TXT or
+  Markdown, and e-books to TXT or Markdown, dropped a table inside a text box. Its text now follows the box's
+  paragraphs, on one line.
+
+- **Music plays to the end of merged videos** (by @StatTark, #2095, #2114). Merge videos with background music
+  stopped the music where the last video's own sound ended, even when its picture went on. The music now runs to the
+  end of the picture.
+
+- **Letters in other scripts on Linux** (#2128). The Linux package shipped a Skia graphics library without
+  fontconfig, so Filee couldn't find a font for a letter the chosen font lacks: Chinese, Japanese or Korean text in
+  CAD drawings, PDF watermarks and labels could show as empty boxes even with Noto CJK installed. Filee now uses
+  the system's fontconfig to find one.
+
+- **Han in Setup takes the interface language's shapes** (#2129). Filee's installer drew every Han character in the
+  same font, whatever its language: on a Korean Windows, Japanese and Chinese Setup showed Korean shapes, and on other
+  Windows, Korean and Chinese showed Japanese ones. Setup now uses the interface language's font for Han, as the app
+  does since 2.4.0.
 
 ## 2.5.0
 

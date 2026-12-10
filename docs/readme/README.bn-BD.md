@@ -11,6 +11,7 @@
   <a href="https://filee.sh"><b>ওয়েবসাইট</b></a> ·
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>ডাউনলোড</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>LinkedIn</b></a> ·
+  <a href="https://www.instagram.com/filee.sh/"><b>Instagram</b></a> ·
   <a href="#ইনস্টল">ইনস্টল</a> ·
   <a href="#কমান্ড-লাইন">কমান্ড লাইন</a> ·
   <a href="#ডেভেলপমেন্ট">ডেভেলপমেন্ট</a>

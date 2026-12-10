@@ -1,0 +1,20 @@
+<!--
+  Shared MSBuild targets for every project in the repository (Directory.Build.props holds the settings).
+-->
+<Project>
+  <!-- PDFtoImage depends on SkiaSharp.NativeAssets.Linux.NoDependencies, whose libSkiaSharp.so is built without
+       fontconfig: on Linux, SKFontManager.MatchCharacter then returns null for every letter and "sans-serif" matches
+       nothing, so text in a script the chosen font lacks draws as empty boxes. Filee.Engines references the
+       fontconfig build (SkiaSharp.NativeAssets.Linux) instead, as Avalonia does. Both packages put a file at the same
+       path; which one lands in an output was up to the order things were copied (the Linux package publishes the app,
+       then the command line, into one folder, and the second replaced the first's library). Dropping the
+       NoDependencies files here leaves the fontconfig build the only one, in builds, tests and publish alike. -->
+  <Target Name="FileeDropSkiaWithoutFontconfig" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)"
+                            Condition="'%(NativeCopyLocalItems.NuGetPackageId)' == 'SkiaSharp.NativeAssets.Linux.NoDependencies'" />
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
+                                    Condition="'%(RuntimeTargetsCopyLocalItems.NuGetPackageId)' == 'SkiaSharp.NativeAssets.Linux.NoDependencies'" />
+    </ItemGroup>
+  </Target>
+</Project>

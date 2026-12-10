@@ -102,6 +102,75 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Txt_has_no_html_tags_from_definition_lists_figures_or_alerts()
+    {
+        var md = Path.Combine(fx.NewFolder(), "notes.md");
+        await File.WriteAllTextAsync(md, """
+            용어
+            : 정의 문장
+
+            ^^^
+            ![차트](chart.png)
+            ^^^ 그림 설명
+
+            > [!NOTE]
+            > 알림 본문
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain("<", text);
+        Assert.Equal(["용어", "정의 문장", "차트", "그림 설명", "Note", "알림 본문"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
+    public async Task Txt_keeps_the_numbers_of_ordered_list_items()
+    {
+        var md = Path.Combine(fx.NewFolder(), "steps.md");
+        await File.WriteAllTextAsync(md, """
+            1. 신청서 작성
+            2. 서류 제출
+
+            본문
+
+            3. 심사
+               - 서류 확인
+            4. 결과 통보
+
+               통보는 문자로 합니다.
+
+            - 항목
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1. 신청서 작성", "2. 서류 제출", "본문", "3. 심사", "서류 확인", "4. 결과 통보", "통보는 문자로 합니다.", "항목"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
+    public async Task Txt_writes_a_table_row_per_line_with_tab_separated_cells()
+    {
+        var md = Path.Combine(fx.NewFolder(), "table.md");
+        await File.WriteAllTextAsync(md, """
+            앞 문단
+
+            | 항목 | 값 |
+            |---|---|
+            | 파이프 \| 포함 | **1,234** |
+            | 두 번째 | 5 |
+
+            뒤 문단
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["앞 문단", "항목\t값", "파이프 | 포함\t1,234", "두 번째\t5", "뒤 문단"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
     public async Task Html_written_elsewhere_points_images_at_the_original_files()
     {
         var dir = fx.NewFolder();
