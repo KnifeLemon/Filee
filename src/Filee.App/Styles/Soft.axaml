@@ -70,6 +70,13 @@
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
 
+      <!-- Scrollbar colours, made from the accent that SoftPalette / MaterialYouPalette write at runtime, so they follow
+           every accent swatch in light and dark. The track is a faint, see-through wash of the accent (the page shows
+           through it), the thumb the solid accent, and a shade darker while hovered or dragged. -->
+      <SolidColorBrush x:Key="ScrollBarAccentTrackBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.14" />
+      <SolidColorBrush x:Key="ScrollBarAccentThumbBrush" Color="{DynamicResource SystemAccentColor}" />
+      <SolidColorBrush x:Key="ScrollBarAccentThumbActiveBrush" Color="{DynamicResource SystemAccentColorDark1}" />
+
       <!-- Defaults; ThemeService overwrites these at startup. -->
       <CornerRadius x:Key="SoftRadius">16</CornerRadius>
       <CornerRadius x:Key="SoftRadiusSmall">9</CornerRadius>
@@ -349,6 +356,31 @@
        hovered row ends before it and a short dropdown keeps its full width. -->
   <Style Selector="ComboBox /template/ ScrollViewer">
     <Setter Property="AllowAutoHide" Value="False" />
+  </Style>
+  <!-- ───────── Scrollbars: Avalonia's own scrollbar (it floats over the list and grows on hover), only with the
+       Softness corners. The thumb takes the smaller radius (SoftRadiusSmall), so at the default Softness it is a pill
+       and at zero it is square like before. The scrollbar's own Border takes the same radius and clips to it, so the
+       track that shows on hover is rounded too. Nothing else changes: size, arrows and timing stay Fluent's. ───────── -->
+  <Style Selector="ScrollBar /template/ Thumb">
+    <Setter Property="CornerRadius" Value="{DynamicResource SoftRadiusSmall}" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Border#VerticalRoot, ScrollBar /template/ Border#HorizontalRoot">
+    <Setter Property="CornerRadius" Value="{DynamicResource SoftRadiusSmall}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <!-- Accent colours: the track that shows when the scrollbar grows is a faint wash of the accent, the thumb the solid
+       accent, and a shade darker while the pointer is on it or it is dragged (brushes in the resources above).
+       Each selector has a state in it (:not(:disabled), :pointerover, :pressed) on purpose: Fluent's template sets the
+       thumb's and track's colours as template values, which outrank a plain style. A selector with a state outranks
+       them, so the colours show at rest too. A disabled scrollbar keeps Fluent's grey. -->
+  <Style Selector="ScrollBar:not(:disabled) /template/ Rectangle#TrackRect">
+    <Setter Property="Fill" Value="{DynamicResource ScrollBarAccentTrackBrush}" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb:not(:disabled) /template/ Border">
+    <Setter Property="Background" Value="{DynamicResource ScrollBarAccentThumbBrush}" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb:pointerover /template/ Border, ScrollBar /template/ Thumb:pressed /template/ Border">
+    <Setter Property="Background" Value="{DynamicResource ScrollBarAccentThumbActiveBrush}" />
   </Style>
   <!-- The chevron points down while the list is closed and flips to point up while it is open (the ComboBox has the
        :dropdownopen state exactly then). "none" -> rotate(180deg) is animated as a transform, so it turns smoothly. A plain
