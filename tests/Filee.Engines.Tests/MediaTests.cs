@@ -85,6 +85,19 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.InRange(probed.Duration, 1.7, 2.4);
     }
 
+    [Fact]
+    public async Task A_satellite_trp_recording_converts_to_mp4()
+    {
+        // Receivers write a plain MPEG transport stream under .trp (#1649).
+        SkipUnlessInstalled();
+        var trp = await MakeClipAsync(fx.NewFolder(), "recording.trp", size: "160x120", extra: ["-c:v", "libx264", "-c:a", "aac", "-f", "mpegts"]);
+
+        var probed = await ProbeAsync(await ConvertAsync(trp, "mp4"));
+        Assert.Equal(("h264", 160, 120), (probed.Video?.Codec, probed.Video?.Width, probed.Video?.Height));
+        Assert.Equal("aac", probed.Audio?.Codec);
+        Assert.InRange(probed.Duration, 1.7, 2.4);
+    }
+
     /// <summary>Dahua's DHAV container, as far as FFmpeg's dhav demuxer reads it.</summary>
     private static class Dhav
     {

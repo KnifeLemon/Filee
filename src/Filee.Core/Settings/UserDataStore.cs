@@ -1322,6 +1322,10 @@ internal static class SettingsMigrations
         // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
             changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v125: satellite receiver recordings (.trp, #1649) learn the video donut; custom claims stay put. 122 to
+        //       124 are left to #2150, #2012 and #2140.
+        if (from < 125)
+            changed |= LearnExtensions(profiles, out _, ["trp"]);
         return changed;
     }
 

@@ -93,6 +93,7 @@ internal static class SharedPresetVersions
         ["jsp"] = "2.6.0",
         ["ait"] = "2.6.0",
         ["skill"] = "2.6.0",
+        ["trp"] = "2.7.0",
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>
