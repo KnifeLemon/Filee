@@ -417,6 +417,14 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   when they are dropped. Samples are copied bit for bit and the georeferencing tags are kept; GDAL_METADATA is dropped
   because its items are numbered by band.
 
+- **XPS and OpenXPS documents** (#613). `.xps` and `.oxps` files, which Windows writes when you print to the
+  Microsoft XPS Document Writer, now convert to PDF and, through the PDF, to PNG, JPG and the other image formats.
+  Filee draws them itself (no extra engine): page sizes, text in the document's own embedded fonts (so it stays
+  text you can select and search in the PDF), shapes, dashed lines, gradients, transparency and pictures. A few
+  rare things are not drawn yet: a shape filled with another drawing (VisualBrush), an opacity mask, and JPEG XR
+  pictures. Those show as a thin gray outline or are left out, and the file gets a notice that says so. XPS is read
+  only; Filee doesn't write it.
+
 ### Video and subtitles
 
 - **Video → translated subtitles in one step** (by @cre8ive-marketing, #1743). The **Generate subtitles (Whisper)**

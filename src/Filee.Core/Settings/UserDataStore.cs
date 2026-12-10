@@ -1322,6 +1322,10 @@ internal static class SettingsMigrations
         // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
             changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v123: XPS and OpenXPS documents (.xps, .oxps, #613) learn the office donut; custom claims stay put. 122 is
+        //       left to #2150.
+        if (from < 123)
+            changed |= LearnExtensions(profiles, out _, ["xps", "oxps"]);
         return changed;
     }
 
