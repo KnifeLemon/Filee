@@ -7,13 +7,24 @@
 using System.Text;
 using ExcelDataReader;
 using ExcelDataReader.Exceptions;
+using Filee.Core.Conversion;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Office.Sheets;
 
 internal static class XlsReader
 {
+    /// <summary>Most non-empty cells a workbook may hold, matching <see cref="OdsReader"/>.</summary>
+    internal const long MaxCells = 10_000_000;
+
+    /// <summary>Total cell text characters across the workbook, matching <see cref="OdsReader"/>.</summary>
+    internal const long MaxTextCharacters = BoundedXml.MaxPartBytes;
+
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
-    public static Workbook Read(string path)
+    public static Workbook Read(string path) => Read(path, MaxCells, MaxTextCharacters);
+
+    /// <summary>Reads every visible sheet of <paramref name="path"/> with explicit cell and text budgets.</summary>
+    internal static Workbook Read(string path, long maxCells, long maxTextCharacters)
     {
         // Web apps often save XLSX with an .xls name; the XLSX reader keeps more of such files (fonts, fills).
         if (StartsWith(path, "PK"u8))
@@ -24,19 +35,7 @@ internal static class XlsReader
         try
         {
             using var stream = File.OpenRead(path);
-            using var reader = ExcelReaderFactory.CreateReader(stream);
-            var formatter = new NumberFormatter(); // ExcelDataReader already turns 1904-based dates into DateTime
-            var layouts = XlsLayout.Read(path);
-            var book = new Workbook();
-            var index = 0;
-            do
-            {
-                if (reader.VisibleState is null or "visible")
-                    book.Sheets.Add(ReadSheet(reader, formatter, layouts?.ElementAtOrDefault(index)));
-                index++;
-            }
-            while (reader.NextResult());
-            return book;
+            return ReadWithExcelDataReader(stream, XlsLayout.Read(path), maxCells, maxTextCharacters);
         }
         catch (InvalidPasswordException)
         {
@@ -54,8 +53,42 @@ internal static class XlsReader
         }
     }
 
+    /// <summary>Reads every visible sheet of <paramref name="stream"/> with ExcelDataReader.</summary>
+    /// <param name="layouts">Widths and heights per sheet from BIFF8 records; null to use what ExcelDataReader reports.</param>
+    /// <param name="maxCells">Maximum number of non-empty cells across the workbook.</param>
+    /// <param name="maxTextCharacters">Maximum total cell text characters across the workbook.</param>
+    internal static Workbook ReadWithExcelDataReader(
+        Stream stream,
+        IReadOnlyList<XlsLayout.Sheet>? layouts,
+        long maxCells = MaxCells,
+        long maxTextCharacters = MaxTextCharacters)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        using var reader = ExcelReaderFactory.CreateReader(stream);
+        var formatter = new NumberFormatter(); // ExcelDataReader already turns 1904-based dates into DateTime
+        var book = new Workbook();
+        var cellsLeft = maxCells;
+        var textLeft = maxTextCharacters;
+        var index = 0;
+        do
+        {
+            if (reader.VisibleState is null or "visible")
+                book.Sheets.Add(ReadSheet(reader, formatter, layouts?.ElementAtOrDefault(index), ref cellsLeft, maxCells, ref textLeft, maxTextCharacters));
+            index++;
+        }
+        while (reader.NextResult());
+        return book;
+    }
+
     /// <param name="layout">Widths and heights from the BIFF records; null to use what ExcelDataReader reports.</param>
-    private static Worksheet ReadSheet(IExcelDataReader reader, NumberFormatter formatter, XlsLayout.Sheet? layout)
+    private static Worksheet ReadSheet(
+        IExcelDataReader reader,
+        NumberFormatter formatter,
+        XlsLayout.Sheet? layout,
+        ref long cellsLeft,
+        long maxCells,
+        ref long textLeft,
+        long maxTextCharacters)
     {
         var sheet = new Worksheet(string.IsNullOrEmpty(reader.Name) ? "Sheet" : reader.Name);
         var heights = new Dictionary<int, double>();
@@ -67,7 +100,14 @@ internal static class XlsReader
             for (var c = 0; c < reader.FieldCount; c++)
             {
                 if (Cell(reader, c, formatter) is { HasContent: true } cell)
+                {
+                    if (--cellsLeft < 0)
+                        throw new ConversionRefusedException("error.document_too_large", $"{sheet.Name}: over {maxCells:N0} cells");
+                    textLeft -= cell.Text.Length;
+                    if (textLeft < 0)
+                        throw new ConversionRefusedException("error.document_too_large", $"the cell text is over {maxTextCharacters:N0} characters");
                     sheet.Set(row, c, cell);
+                }
             }
         }
 
@@ -191,7 +231,7 @@ internal static class XlsReader
         _ => "#GETTING_DATA",
     };
 
-    private static bool StartsWith(string path, ReadOnlySpan<byte> signature)
+    internal static bool StartsWith(string path, ReadOnlySpan<byte> signature)
     {
         Span<byte> head = stackalloc byte[signature.Length];
         using var stream = File.OpenRead(path);

@@ -10,7 +10,8 @@
         x:DataType="vm:MetadataViewModel"
         Title="{DynamicResource preset.metadata}"
         Icon="avares://Filee/Assets/Icons/filee.ico"
-        Width="760" Height="820" MinWidth="520" MinHeight="420">
+        Width="760" Height="820" MinWidth="520" MinHeight="420"
+        WindowStartupLocation="CenterScreen">
   <Window.Resources>
     <StreamGeometry x:Key="Meta.Lock">M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z</StreamGeometry>
     <StreamGeometry x:Key="Meta.Undo">M12.5,8C9.85,8 7.45,9 5.6,10.6L2,7V16H11L7.38,12.38C8.77,11.22 10.54,10.5 12.5,10.5C16.04,10.5 19.05,12.81 20.1,16L22.47,15.22C21.08,11.03 17.15,8 12.5,8Z</StreamGeometry>

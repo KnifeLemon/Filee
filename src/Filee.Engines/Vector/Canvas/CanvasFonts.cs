@@ -1,7 +1,7 @@
 // Text runs of a canvas measured in the typefaces they are drawn in. CadFonts picks the sans-serif typeface and a CJK one
 // from a list of well-known families; letters neither has (a CJK font under another name, as Linux distributions ship
-// them, where Skia's MatchCharacter finds nothing) are looked for in the installed families, sans-serif ones first, so
-// a Korean or Japanese card isn't drawn as empty boxes.
+// them) are looked for in the installed families, sans-serif ones first, so a Korean or Japanese card isn't drawn as
+// empty boxes.
 
 using System.Collections.Concurrent;
 using System.Globalization;

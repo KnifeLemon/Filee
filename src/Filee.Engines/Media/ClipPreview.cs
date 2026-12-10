@@ -362,7 +362,7 @@ public static partial class ClipPreview
             RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(executable) ?? "",
         };
-        foreach (var argument in MediaInput.Arguments(arguments))
+        foreach (var argument in MediaInput.Arguments(FfmpegRunner.ForVersion(executable, arguments)))
             psi.ArgumentList.Add(argument);
         var process = new Process { StartInfo = psi };
         if (!process.Start())

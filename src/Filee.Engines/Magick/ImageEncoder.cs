@@ -298,7 +298,7 @@ internal static class ImageEncoder
         if (!image.HasAlpha)
             return;
         int width = (int)image.Width, height = (int)image.Height;
-        var rgba = image.GetPixels().ToByteArray(PixelMapping.RGBA)!;
+        var rgba = PixelBytes.Read(image, PixelMapping.RGBA)!;
         int left = width, top = height, right = -1, bottom = -1;
         for (var y = 0; y < height; y++)
         {
@@ -350,6 +350,9 @@ internal static class ImageEncoder
         // copies the file-size fit scales down. Auto leaves FilterType unset and ImageMagick picks (issue #1601).
         if (Filter(options.ResizeFilter) is { } filter)
             image.FilterType = filter;
+
+        // "Clean scan" (#1512): the border around the page trimmed before it is sized, so the page fills it.
+        ScanCleaner.TrimBorder(image, options.CleanScan);
 
         // A hand-edited presets.json or an imported bundle can carry sizes the editor would never write, and a
         // width of 0 or below would wrap to about 4 billion px in the (uint) casts below: such a size is skipped,
@@ -403,6 +406,9 @@ internal static class ImageEncoder
         // Before grayscale (a blue signature stays blue until then) and before alpha is flattened for JPG and co.
         if (options.RemoveBackground)
             BackgroundRemover.Apply(image, options.BackgroundTolerance, options.KeepEnclosedBackground);
+
+        // After sizing: straightened, the light evened out; a black-and-white page is not made grey again by a resize.
+        ScanCleaner.Clean(image, options.CleanScan);
 
         if (options.Grayscale)
             image.Grayscale();

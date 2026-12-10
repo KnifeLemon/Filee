@@ -276,13 +276,15 @@ internal static class SoftPalette
 
     /// <summary>
     /// The font chain from Windows' own UI fonts only (no embedded fonts), with the UI language's CJK font first: what
-    /// the installer uses. Every Windows 10 1809+ has these, with bold faces.
+    /// the installer uses. Every Windows 10 1809+ has these, with bold faces. They go through SystemUiFontCollection
+    /// (Setup registers it): plain names would hand Han to Windows' fallback, one font whatever the UI language.
     /// </summary>
     public static string SystemFontFamilies(string language)
     {
         var cjk = CjkOrder(language);
         var traditional = AppLanguages.IsTraditionalChinese(language) ? $"{TraditionalChineseSystem}, " : "";
-        return $"Segoe UI, Nirmala UI, Leelawadee UI, {traditional}{string.Join(", ", cjk.Select(f => f.System))}, sans-serif";
+        var system = $"Segoe UI, Nirmala UI, Leelawadee UI, {traditional}{string.Join(", ", cjk.Select(f => f.System))}";
+        return string.Join(", ", system.Split(", ").Select(name => $"{SystemKey}#{name}")) + ", sans-serif";
     }
 
     /// <summary>The resource Soft.axaml's Window style takes <see cref="Visual.FlowDirection"/> from.</summary>

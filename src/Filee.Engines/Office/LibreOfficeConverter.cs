@@ -45,6 +45,8 @@ public sealed class LibreOfficeConverter : IConverter
     // Read and written: FODT (flat XML) and the OpenDocument templates (OTT, OTS, OTP), XLT (Excel 97 template).
     private static readonly string[] Writer = ["docx", "doc", "odt", "rtf", "fodt", "ott"];
     private static readonly string[] Calc = ["xlsx", "xls", "ods", "csv", "xlt", "ots"];
+    // Read by both the built-in spreadsheet engine and Calc, never written: honours LibreOfficeForSheets like Calc.
+    private static readonly string[] CalcReadOnly = ["xlsb"];
     private static readonly string[] Impress = ["pptx", "ppt", "odp", "otp"];
 
     // Formats LibreOffice only reads, by the application that opens them (checked against the filter registry of
@@ -416,7 +418,7 @@ public sealed class LibreOfficeConverter : IConverter
     {
         if (from == "sda")
             return string.Equals(extension, "sda", StringComparison.OrdinalIgnoreCase) ? "draw" : "impress";
-        if (Calc.Contains(from) || CalcImport.Contains(from))
+        if (Calc.Contains(from) || CalcReadOnly.Contains(from) || CalcImport.Contains(from))
             return "calc";
         if (Impress.Contains(from) || ImpressImport.Contains(from) || ImpressGraphics.Contains(from))
             return "impress";
@@ -458,8 +460,8 @@ public sealed class LibreOfficeConverter : IConverter
         // Direct only, so it stays the fallback as a step towards other formats.
         edges.Add(new ConversionEdge("rtf", "txt", Chosen, DirectOnly: true));
         Add(Writer, ["pdf"], documents ? Chosen : Fallback);
-        Add(Calc, [.. Calc, "html"], Fallback);
-        Add(Calc, ["pdf"], sheets ? Chosen : Fallback);
+        Add([.. Calc, .. CalcReadOnly], [.. Calc, "html"], Fallback);
+        Add([.. Calc, .. CalcReadOnly], ["pdf"], sheets ? Chosen : Fallback);
         Add(Impress, Impress, Fallback);
         Add(Impress, ["pdf"], slides ? Preferred : Fallback);
         Add(["txt"], ["docx", "odt", "pdf"], Fallback + 3);

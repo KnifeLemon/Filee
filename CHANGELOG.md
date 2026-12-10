@@ -14,6 +14,61 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+<!-- update
+level: recommended
+ko: 배경 추가 도구에서 JPEG XL(.jxl) 사진도 배경으로 고를 수 있어요
+en: Add background takes JPEG XL (.jxl) pictures as the picture behind
+zh: 添加背景工具也可以选择 JPEG XL（.jxl）图片作为背景
+ko: 메타데이터 창이 지난번 위치와 크기로 열려요
+en: The Metadata window opens where it was last time, at the same size
+ko: PDF를 합치거나 페이지 편집기로 다시 만들어도 첨부 파일이 남아요
+en: Merged PDFs and PDFs saved from the page editor keep their attachments
+ko: 문자 집합 표시가 없는 한국어 HTML 문서를 한국어 Windows가 아닌 PC에서도 깨지지 않게 읽어요
+en: An HTML page in Korean with no charset is read correctly on a PC that isn't set to Korean
+ko: .cpg에 EUC-KR이라고 적힌 Shapefile의 한글(똠, 뷁 같은 글자 포함)을 깨지지 않게 읽어요
+en: A Shapefile whose .cpg says EUC-KR keeps all its Korean text (똠, 뷁 and other syllables)
+ko: Markdown을 TXT로 바꿀 때 표가 한 줄에 몰리지 않고 행마다 한 줄로 나와요
+en: Markdown to TXT writes a table a row per line, the cells separated by tabs
+-->
+
+### New tools and features
+
+- **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
+  whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
+  on the main one, and a size larger than the screen is fitted to it.
+
+### Fixes
+
+- **JPEG XL pictures in Add background** (#2166). The picture picker of **Add background** didn't list `.jxl`, and a
+  JPEG XL picked anyway was refused, though Filee reads JPEG XL everywhere else. It now goes behind like a PNG or JPG,
+  also when it was saved under another picture's extension.
+
+- **Attachments kept when merging PDFs and in the page editor** (by @SeoJCalive, #965). Merge PDFs and the page
+  editor's Save dropped the files attached to a PDF. They are now kept, with their names and descriptions.
+
+- **Korean HTML pages with no charset read right on any PC** (by @RionHwang0, #2158). A Korean page saved without a
+  charset (CP949) came out as Latin letters in HWPX, PDF and e-books on a PC not set to Korean. It's now recognised as
+  Korean, as subtitles and TXT files already were. Pages in other languages are read as before.
+
+- **Shapefiles whose `.cpg` says EUC-KR keep all their Korean text** (by @RionHwang0, #2159). Such a Shapefile was
+  read as strict EUC-KR, so syllables outside its 2,350 (똠, 뷁 and many place names) came out wrong in GeoJSON, KML,
+  CSV and the other outputs. It's now read as CP949, as browsers read EUC-KR.
+
+- **Markdown tables a row per line in TXT** (by @RionHwang0, #2133). Markdown → TXT ran every cell of a table into
+  one line. Each row is now a line, with its cells separated by tabs, as e-books → TXT already write tables.
+
+- **Linux: a relative `XDG_DATA_HOME` is ignored** (by @cre8ive-marketing, #2125). The updater, `install.sh`,
+  `uninstall.sh` and the Yazi plugin took a relative `XDG_DATA_HOME` as it was, so Filee's folders went under the
+  folder Filee was started from. Like the rest of Filee, they now use `~/.local/share` then, as the XDG rules ask.
+
+- **Linux: the Meta key is called Super** (by @cre8ive-marketing, #2126). Gestures in the tray tooltip, the home page
+  and **Settings → Triggers**, and the modifier button there, said "Win" on Linux. They now say "Super", as Linux
+  desktops do. Windows keeps "Win" and macOS "⌘".
+
 ## 2.6.0
 
 <!-- update
@@ -24,9 +79,10 @@ ko: 업데이트 알림에 '나중에'와 '이 버전 건너뛰기'가 생겼고
 ko: 영상 프리셋에서 비트레이트를 정하고 휴대폰 세로 영상을 똑바로 세울 수 있어요. 영상은 움직이는 WebP로, DVD 이미지(ISO)는 영상으로 바뀌어요
 ko: 클립 자르기에서 프레임에 표시와 메모를 남겨 PDF나 PNG로 내보내고, 보이는 프레임에서 정확히 자르고, 음악을 반복할 수 있어요
 ko: PDF 흑백 변환, 크기 조정 방식 선택, 표를 Excel로 바꿀 때 똑똑한 셀 병합, 고화질 확대의 JPEG XL 저장과 타일 크기 선택
-ko: 새 형식: Zstandard(.zst), Windows Installer(.msi), MSIX·AppX, OCR로 읽는 Blu-ray 자막(.sup), Source 게임의 GMA·VPK·BSP·MDL, BIN/CUE, jamovi .omv, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, 색상 팔레트 등
+ko: 새 형식: Zstandard(.zst), Windows Installer(.msi), MSIX·AppX, OCR로 읽는 Blu-ray 자막(.sup), Source 게임의 GMA·VPK·BSP·MDL, BIN/CUE, jamovi .omv, Excel .xlsb, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, 색상 팔레트 등
 ko: 도넛 가운데에 놓으면 취소된다는 표시, 눈금 진행 링, 주석의 흰색, 트레이 아이콘 숨기기 스위치가 생겼어요
 ko: 메타데이터 창이 필드가 많은 파일(최대 10만 개)도 열고, GeoTIFF 밴드를 나누거나 쌓을 수 있어요
+ko: 휴대폰으로 찍은 종이 사진을 반듯하게 펴고 그림자를 없애 스캔한 것 같은 PDF로 만드는 "깨끗한 스캔" 프리셋
 ko: 새 언어: 우크라이나어
 ko: HTML·Word의 PDF 변환, PDF/A 양식 값, PDF 페이지 편집의 책갈피, Excel 날짜, CSV 코드, 다른 달력의 PDF 날짜 문제를 고쳤고, macOS에서 시스템 설정의 "백그라운드에서 허용"에서 Filee를 끄면 로그인 시 시작 스위치도 꺼져요
 en: Translate with a local OpenAI-compatible server (llama.cpp, LM Studio), and generate subtitles translated into another language in one step
@@ -35,9 +91,10 @@ en: Update notices have Later and Skip this version and wait out full-screen gam
 en: Video presets can set a bitrate and turn phone videos upright; videos become animated WebP, and DVD images (ISO) convert to video
 en: Cut a clip marks frames with notes and exports them as PDF or PNG, cuts at the frame shown and loops its music
 en: Grayscale PDFs, a choice of resize filter, smart merged cells for tables in Excel, and Upscale to JPEG XL with a tile size for smaller GPUs
-en: New formats: Zstandard (.zst), Windows Installer (.msi), MSIX/AppX, Blu-ray subtitles (.sup) with OCR, GMA/VPK/BSP and MDL from Source games, BIN/CUE, jamovi .omv, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, palettes and more
+en: New formats: Zstandard (.zst), Windows Installer (.msi), MSIX/AppX, Blu-ray subtitles (.sup) with OCR, GMA/VPK/BSP and MDL from Source games, BIN/CUE, jamovi .omv, Excel .xlsb, 3DS, .ait, .ppsm, .wbk, .blp, .jef, .hgt, palettes and more
 en: The donut's centre shows when a drop cancels, a progress ring with ticks, white in Annotate, and a switch to hide the tray icon
 en: The Metadata window opens files with up to 100,000 fields, and GeoTIFF bands split and stack
+en: A Clean scan preset turns phone photos of paper pages into a straight, evenly lit PDF that looks scanned
 en: New language: Ukrainian
 en: Fixes for HTML and Word to PDF, PDF/A form fields, bookmarks in the PDF page editor, Excel dates, CSV codes and PDF dates under other calendars; on macOS, turning Filee off under Allow in the Background now turns off its sign-in switch too
 zh: 翻译可以使用本机上兼容 OpenAI 的服务器（llama.cpp、LM Studio 等），生成字幕时也能直接翻译成其他语言
@@ -46,14 +103,29 @@ zh: 更新通知新增"稍后"和"跳过此版本"，全屏游戏时会等待；
 zh: 视频预设可以设置码率，并在不降低画质的情况下把手机竖拍视频转正；视频可以转为动态 WebP，DVD 镜像（ISO）可以转为视频
 zh: 剪切片段可以标记帧并添加备注，导出为 PDF 或 PNG，在显示的那一帧精确剪切，并循环播放音乐
 zh: PDF 灰度转换、可选择缩放算法、表格转 Excel 时智能合并单元格，以及超分辨率放大保存为 JPEG XL 和选择分块大小
-zh: 新格式：Zstandard（.zst）、Windows Installer（.msi）、MSIX/AppX、用 OCR 读取的蓝光字幕（.sup）、Source 游戏的 GMA/VPK/BSP/MDL、BIN/CUE、jamovi .omv、3DS、.ait、.ppsm、.wbk、.blp、.jef、.hgt、调色板等
+zh: 新格式：Zstandard（.zst）、Windows Installer（.msi）、MSIX/AppX、用 OCR 读取的蓝光字幕（.sup）、Source 游戏的 GMA/VPK/BSP/MDL、BIN/CUE、jamovi .omv、Excel .xlsb、3DS、.ait、.ppsm、.wbk、.blp、.jef、.hgt、调色板等
 zh: 圆环中心会提示放下即取消，新增带刻度的进度环、批注的白色和隐藏托盘图标的开关
 zh: 元数据窗口可以打开字段很多的文件（最多 10 万个），GeoTIFF 波段可以拆分和合并
+zh: 新的"清晰扫描"预设把手机拍的纸页照片拉直、去掉阴影，做成像扫描件一样的 PDF
 zh: 新语言：乌克兰语
 zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书签、Excel 日期、CSV 编码和其他历法下的 PDF 日期等问题；在 macOS 上，在"允许在后台"中关闭 Filee 后，登录时启动的开关也会关闭
 -->
 
 ### New tools and features
+
+- **Clean scan** (by @cre8ive-marketing, #1512). A new built-in **Clean scan** preset, in the library and the palette
+  (on no donut), turns phone photos of paper pages into a PDF that looks scanned: each page is straightened, a dark
+  border around it (a table) is trimmed, and shadows and uneven light are evened out so the paper is white. Several
+  photos go into one PDF in the order window, like **Merge PDF**. Pages are grey by default, on A4 paper at 200 dpi
+  (at most 2339 px, never enlarged). The same choice, **Clean up as a scan**, is in every picture preset: **Colour**
+  (stamps, blue ink), **Grey**, or **Black & white** (1 bit, smallest; coloured stamps turn black). Searchable text is
+  off; turned on, Tesseract reads the cleaned page, and without Tesseract the PDF is still made, with a notice. Page
+  corners (perspective) and two-page spreads are not handled yet.
+
+- **Frames to video** (by @YusufMntm, #2033). A new built-in **Frames to video** tool, in the library and the
+  command palette and on no donut: numbered pictures dropped together (`render_0000.png`, `render_0001.png`, …)
+  become one video per sequence, grouped by folder, name and extension, at 25 fps (1–120). MP4 by default; MOV,
+  MKV and WebM in the preset editor. Missing frame numbers are reported when it finishes.
 
 - **Translate with an OpenAI-compatible local server** (by @cre8ive-marketing, #1722). Settings → Engines → Translator
   → **AI server** switches translation from Ollama to a server with an OpenAI-compatible API (`/v1`), such as
@@ -94,6 +166,10 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 - **Upscale saves JPEG XL** (#1956). **JPEG XL (.jxl)** is in the Upscale window's *Format* list, after AVIF, with
   transparency kept. *Same format as the source* now keeps `.jxl` pictures as JPEG XL instead of writing PNG.
+
+- **A quality slider for JPEG XL** (by @YusufMntm, #2045). JPEG XL presets, *Edit pictures*, *Compress image* and
+  *Ask every time* now offer the 1–100 **Quality** slider and the file size range, as JPG does; 100 is lossless. The
+  built-in JPEG XL preset keeps its quality of 85.
 
 - **Upscale tile size** (by @YusufMntm, #1896). Both the Upscale window and the preset editor now offer a **Tile
   size** choice under the scale slider (**Automatic**, or 512, 256, 128, 64, 32 px). Automatic leaves `upscayl-bin` to
@@ -157,7 +233,7 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 
 - **The Metadata window opens files with thousands of fields** (by @lightscape-jm, #1289). It used to refuse a file
   with more than 3,000 fields or 256 KB of text, such as a 200-page TIFF with a colour profile on every page. It now
-  lays out only the rows on screen and opens files with up to 100,000 fields and 16 million characters of text.
+  lays out only the rows on screen and opens files with up to 100,000 fields and 4 million characters of text.
   Search, Tab and screen readers work as before.
 
 - **Arke counts as a file manager** (#1790). With the default *File managers and desktop* scope, a Ctrl + drag out
@@ -211,6 +287,9 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   TAR and the other archive formats with their real names and folders: Filee reads the package's tables itself and
   unpacks its embedded or neighbouring cabinets with 7-Zip. Nothing is run.
 
+- **AI agent skill packages (`.skill`) open as ZIP** (by @YusufMntm, #2014). A `.skill` file is a ZIP of the skill's
+  folder with its `SKILL.md`, so it now extracts or converts to the other archive formats without being renamed first.
+
 - **Windows app packages extract (MSIX, AppX)** (by @Stamina9, #1521). `.msix`, `.appx`, `.msixbundle` and
   `.appxbundle` files extract or convert to ZIP, 7Z and the other archive formats; the packages inside a bundle stay
   files. What comes out isn't an installer, and encrypted packages (`.emsix`, `.eappx`) aren't read. The formats are
@@ -244,6 +323,13 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   re-mastering, or extract and repack its files through ISO. Multi-track discs (such as PlayStation 1 images with
   audio tracks), Mode 2 Form 2 sectors and non-ISO payloads are refused with a clear reason. CHD and CSO are not
   supported.
+
+- **Excel binary workbooks (`.xlsb`)** (by @YusufMntm, #1535). An XLSB file converts to XLSX, ODS, CSV and TSV, and
+  on to PDF, HWPX, DOCX and everything else a spreadsheet reaches, without Office or LibreOffice. Values (formulas as
+  their saved results), number formats, merges, alignment and visible sheets are kept; fonts, fills, borders and
+  column widths are not. A password-protected workbook stops with a clear message, and an XLS or XLSX saved with an
+  `.xlsb` name is read as what it is. XLSB is read only; it belongs to the General field, and existing libraries
+  learn it on the spreadsheets donut.
 
 - **jamovi data files (`.omv`)** (by @YusufMntm, #1818). The data table of a jamovi file converts to XLSX, ODS, CSV
   and TSV, and on to everything a spreadsheet reaches (PDF, JSON, HTML, …). Numbers stay numbers, text columns show
@@ -605,10 +691,86 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   phone while the connection was coming back was cleared even when the PC turned it down, with no error. It now
   stays in the box and the phone says the request failed.
 
+- **Fonts installed while Filee runs are found** (by @adgjmptw2, #2041). Filee read the installed fonts once, when it
+  started, so a font installed after the missing-fonts warning stayed on the warning until Filee was restarted. When a
+  document names a missing font, Filee now reads the installed fonts again once and checks it before warning.
+
 - **Cut a clip saves clips of many parts on Windows** (#2031). A clip of about 85 parts or more failed on Windows
   before it started, because the instructions for FFmpeg were longer than Windows allows on a command line. Filee now
   hands FFmpeg a long clip's instructions in a file, as Merge videos already does, so a clip of any number of parts
-  saves and plays in the preview.
+  saves and plays in the preview. Only Windows needs the file: Linux and macOS keep the instructions on the command
+  line, where an FFmpeg older than 7.0 (Ubuntu 24.04 and 22.04 ship 6.1 and 4.4) reads them too, and on Windows such
+  an FFmpeg is handed the file the way it reads one (#2054). Long Merge videos jobs on those FFmpeg versions now work
+  as well.
+
+- **Cut a clip past the end of a video's sound** (by @lightscape-jm, #2029). A clip whose parts came after the video's
+  sound had ended failed ("at least one of its streams received no packets") when its volume or speed was changed,
+  it was muted or faded, music was added or it had several parts; with some sound, the clip's sound stopped early.
+  Such a clip is now made, silent where the video has no sound, to its end.
+
+- **Album art kept when a file has several pictures** (by @YusufMntm, #2046). Converting audio took the first picture
+  in the file, so a FLAC with a small icon before its 1200×1200 front cover came out with only the icon, and WebP, BMP,
+  GIF and TIFF covers were dropped. Filee now keeps the front cover (or the largest picture), and turns covers that
+  aren't JPEG or PNG into JPEG.
+
+- **Dots before the extension stay in the name** (#2051). With the usual `{name}` file name, `test.....m4a` converted
+  to WAV came out as `test.wav`; it is `test.....wav` now. Only a folder (an unpacked archive) still drops dots at the
+  end of its name, which Windows doesn't allow.
+
+- **Picture captions kept from HWP and HWPX** (by @RionHwang0, #2080). A caption under a picture that floats beside
+  the text was dropped when converting to DOCX and the other formats. It now comes right after the paragraph the
+  picture sits in, as its own paragraphs.
+
+- **Long batches of camera RAW files no longer run out of memory** (#2076). Each RAW photo read left one full picture
+  behind in ImageMagick's memory, so after a few hundred files every conversion failed with "cache resources
+  exhausted" until Filee was restarted. The memory is given back after each picture now.
+
+- **Table captions kept in TXT and Markdown** (by @RionHwang0, #2105). HTML to TXT, and e-books to TXT or Markdown,
+  dropped the caption of a table. It is now written right before the table.
+
+- **Tables inside table cells kept in TXT and Markdown** (by @RionHwang0, #2106). HTML to TXT, and e-books to TXT or
+  Markdown, dropped a table nested in a cell with all its text. Its text now stays in that cell, on one line.
+
+- **Captions of text boxes and grouped objects kept from HWPX** (by @RionHwang0, #2107). Converting HWPX to DOCX,
+  HTML, EPUB and the other formats dropped the caption of a text box, a shape or an object in a group. It now comes
+  after the paragraph the object sits in, like a picture's caption.
+
+- **Korean files labelled EUC-KR keep every syllable** (by @RionHwang0, #2111). HTML, MHTML web archives, SAMI
+  subtitles and vCards that declare EUC-KR were read with only the 2,350 common Hangul syllables, so rarer ones such
+  as "똠" or "뷁" came out as junk. They are read as CP949 now, the way browsers read them.
+
+- **Korean mail labelled EUC-KR keeps every syllable** (by @RionHwang0, #2112). E-mails marked EUC-KR or
+  ks_c_5601-1987, as Korean Outlook sends them, lost the rarer Hangul syllables in the body, the subject, the senders
+  and attachment names. They are read as CP949 now, and attached mails saved to a ZIP keep their own labels.
+
+- **Korean XML labelled EUC-KR keeps every syllable** (by @RionHwang0, #2130). XML data, FB2 e-books, GPX, KML and
+  OpenStreetMap files and XML plists that declare EUC-KR lost the rarer Hangul syllables. They are read as CP949 now.
+
+- **Korean cue sheets work on any PC** (by @RionHwang0, #2131). BIN/CUE → ISO stopped with "the BIN file is missing"
+  when a cue sheet saved by a Korean ripping tool was opened on a PC set to another language: the BIN name came out
+  garbled. A sheet that looks like Korean is read as CP949 now.
+
+- **No HTML tags in TXT from Markdown** (by @RionHwang0, #2132). Markdown to TXT wrote `<dl>`, `<figure>` and the SVG
+  icon of a GitHub alert (`> [!NOTE]`) into the text. Definition lists, figures and alerts are plain lines now, an
+  alert starting with its title ("Note", "Tip", "Warning").
+
+- **Tables inside text boxes kept in TXT and Markdown** (by @RionHwang0, #2113). Translated documents saved as TXT or
+  Markdown, and e-books to TXT or Markdown, dropped a table inside a text box. Its text now follows the box's
+  paragraphs, on one line.
+
+- **Music plays to the end of merged videos** (by @StatTark, #2095, #2114). Merge videos with background music
+  stopped the music where the last video's own sound ended, even when its picture went on. The music now runs to the
+  end of the picture.
+
+- **Letters in other scripts on Linux** (#2128). The Linux package shipped a Skia graphics library without
+  fontconfig, so Filee couldn't find a font for a letter the chosen font lacks: Chinese, Japanese or Korean text in
+  CAD drawings, PDF watermarks and labels could show as empty boxes even with Noto CJK installed. Filee now uses
+  the system's fontconfig to find one.
+
+- **Han in Setup takes the interface language's shapes** (#2129). Filee's installer drew every Han character in the
+  same font, whatever its language: on a Korean Windows, Japanese and Chinese Setup showed Korean shapes, and on other
+  Windows, Korean and Chinese showed Japanese ones. Setup now uses the interface language's font for Han, as the app
+  does since 2.4.0.
 
 ## 2.5.0
 

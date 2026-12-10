@@ -264,9 +264,13 @@ public class GeoHostileInputTests(EngineFixture fx) : IClassFixture<EngineFixtur
     [InlineData("MS949")]
     [InlineData("windows-949")]
     [InlineData("KS_C_5601-1987")]
+    [InlineData("EUC-KR")]
+    [InlineData("euc-kr")]
+    [InlineData("korean")]
     public async Task Korean_code_page_names_in_a_cpg_are_understood(string cpg)
     {
-        const string text = "서울특별시 종로구";
+        // 똠 and 뷁 are in CP949 but not in strict EUC-KR (code page 51949).
+        const string text = "서울특별시 종로구 똠방각하 뷁";
         var dbf = new DbfBuilder { Encoding = Encoding.GetEncoding(949) }.Field("NAME", 'C', 40).Row(text);
         var folder = fx.NewFolder();
         var shp = new ShapefileBuilder(1).Point(1, 1).Save(folder, "kr", Wgs84Prj, dbf);

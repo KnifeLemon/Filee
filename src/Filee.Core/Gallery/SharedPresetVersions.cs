@@ -19,10 +19,10 @@ internal static class SharedPresetVersions
     public const string First = "2.5.0";
 
     /// <summary>The Filee being made now, the one a settings schema newer than every released one comes with.</summary>
-    public const string Next = "2.6.0";
+    public const string Next = "2.7.0";
 
     /// <summary>The newest settings schema each released Filee reads (settingsSchema's range there), oldest first.</summary>
-    public static readonly IReadOnlyList<(string Version, int Schema)> Schemas = [(First, 94)];
+    public static readonly IReadOnlyList<(string Version, int Schema)> Schemas = [(First, 94), ("2.6.0", 119)];
 
     /// <summary>
     /// Fields added to the allow-list after <see cref="First"/>, by their path in preset.json (as
@@ -32,6 +32,7 @@ internal static class SharedPresetVersions
     {
         ["presets[].image.rasterColours"] = "2.6.0",
         ["presets[].image.rasterBands"] = "2.6.0",
+        ["presets[].image.cleanScan"] = "2.6.0",
         ["presets[].image.resizeFilter"] = "2.6.0",
         ["presets[].image.frame"] = "2.6.0",
         ["presets[].image.frameCaption"] = "2.6.0",
@@ -49,6 +50,8 @@ internal static class SharedPresetVersions
         ["presets[].upscale.tileSize"] = "2.6.0",
         ["presets[].document.mergedCells"] = "2.6.0",
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
+        ["presets[].media.frameSequence"] = "2.6.0",
+        ["presets[].media.sequenceFrameRate"] = "2.6.0",
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -78,6 +81,9 @@ internal static class SharedPresetVersions
         ["omv"] = "2.6.0",
         ["msi"] = "2.6.0",
         ["sup"] = "2.6.0",
+        ["xlsb"] = "2.6.0",
+        ["pst"] = "2.7.0",
+        ["mol"] = "2.7.0",
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>
@@ -86,6 +92,7 @@ internal static class SharedPresetVersions
         ["cxlog"] = "2.6.0",
         ["jsp"] = "2.6.0",
         ["ait"] = "2.6.0",
+        ["skill"] = "2.6.0",
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>

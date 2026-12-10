@@ -113,6 +113,14 @@ foreach ($name in @('Filee', 'filee-cli')) {
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw "Publish did not produce $name" }
     Invoke-Checked 'Executable permissions' { chmod +x $executable }
 }
+# Skia must be the fontconfig build (Directory.Build.targets): the NoDependencies one never finds a font for a letter,
+# so text in a script the chosen font lacks would draw as empty boxes.
+if ($Runtime.StartsWith('linux-')) {
+    $skia = [IO.File]::ReadAllBytes((Join-Path $publish 'libSkiaSharp.so'))
+    if ([Text.Encoding]::ASCII.GetString($skia).IndexOf('libfontconfig.so.1', [StringComparison]::Ordinal) -lt 0) {
+        throw 'libSkiaSharp.so is the build without fontconfig (SkiaSharp.NativeAssets.Linux.NoDependencies)'
+    }
+}
 foreach ($notice in @('LICENSE', 'THIRD-PARTY-NOTICES.md')) {
     if (Test-Path -LiteralPath (Join-Path $root $notice)) {
         Copy-Item -LiteralPath (Join-Path $root $notice) -Destination $package

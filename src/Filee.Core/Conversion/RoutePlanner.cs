@@ -82,6 +82,10 @@ public sealed class RoutePlanner
     /// edge to PDF, from the file itself or from a PNG of a picture Tesseract can't read, then the cheapest route from
     /// that PDF on. Without it those edges are never taken.
     /// </param>
+    /// <param name="ocrThrough">
+    /// With <paramref name="ocr"/>, for a picture: made into this picture format first (by an engine that applies the
+    /// image options), and the text recognized on that. "Clean scan" (#1512) cleans the page before Tesseract reads it.
+    /// </param>
     /// <param name="caption">Transcribe speech to SRT subtitles using Whisper (<see cref="Presets.Preset.CaptionsVideo"/>).</param>
     /// <param name="metadata">
     /// Write metadata changes only (<see cref="Presets.Preset.EditsMetadata"/>): the route is one
@@ -89,7 +93,8 @@ public sealed class RoutePlanner
     /// taken.
     /// </param>
     public Route? Plan(string from, string to, bool frames = false, bool shaping = false, bool motionPhoto = false, bool livePhoto = false,
-        bool ocr = false, bool caption = false, bool translate = false, bool metadata = false, bool upscale = false)
+        bool ocr = false, bool caption = false, bool translate = false, bool metadata = false, bool upscale = false,
+        string? ocrThrough = null)
     {
         from = from.ToLowerInvariant();
         to = to.ToLowerInvariant();
@@ -102,7 +107,7 @@ public sealed class RoutePlanner
         }
 
         if (ocr)
-            return PlanWithOcr(from, to, shaping);
+            return PlanWithOcr(from, to, shaping, ocrThrough);
 
         // Captions, then translated (#1743): Whisper writes the SRT or TXT, then the translator writes the same format
         // in another language, its times unchanged.
@@ -302,19 +307,20 @@ public sealed class RoutePlanner
         return null;
     }
 
-    private Route? PlanWithOcr(string from, string to, bool shaping)
+    private Route? PlanWithOcr(string from, string to, bool shaping, string? through)
     {
         var steps = new List<RouteStep>();
         var cost = 0;
         var source = from;
-        if (OcrEdge(from).Converter is null)
+        through ??= OcrEdge(from).Converter is null ? "png" : null;
+        if (through is not null)
         {
-            // A picture Tesseract can't open (HEIC, PSD, …) becomes a PNG first.
-            if (FormatRegistry.FindById(from)?.Category != FormatCategory.Image || Plan(from, "png", shaping: shaping) is not { } toPng)
+            // A picture Tesseract can't open (HEIC, PSD, …) becomes a PNG first; a clean scan, the picture asked for.
+            if (FormatRegistry.FindById(from)?.Category != FormatCategory.Image || Plan(from, through, shaping: shaping) is not { } first)
                 return null;
-            steps.AddRange(toPng.Steps);
-            cost += toPng.Cost;
-            source = "png";
+            steps.AddRange(first.Steps);
+            cost += first.Cost;
+            source = through;
         }
         var ocr = OcrEdge(source);
         if (ocr.Converter is null)

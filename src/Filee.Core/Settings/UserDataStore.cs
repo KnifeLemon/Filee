@@ -151,6 +151,16 @@ public sealed class UserDataStore
     }
 
     /// <summary>
+    /// Remembers where the Metadata window was (<see cref="AppSettings.MetadataWindow"/>), quietly as
+    /// <see cref="SaveUiScale"/>: nothing else depends on it.
+    /// </summary>
+    public void SaveMetadataWindow(WindowBounds bounds)
+    {
+        Settings.MetadataWindow = bounds;
+        Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+    }
+
+    /// <summary>
     /// Remembers whether the main window's navigation is collapsed (<see cref="AppSettings.NavCollapsed"/>), quietly as
     /// <see cref="SaveUiScale"/>: the window already shows it.
     /// </summary>
@@ -1294,6 +1304,24 @@ internal static class SettingsMigrations
                 if (presets.All(p => p.Id != id))
                     changed |= AddLikeNewLibrary(presets, id);
         }
+        // v116: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut.
+        if (from < 116 && presets.All(p => p.Id != "clean-scan"))
+            changed |= AddLikeNewLibrary(presets, "clean-scan");
+        // v117: AI agent skill packages (.skill, #2014) learn the archives donut; custom claims stay put.
+        if (from < 117)
+            changed |= LearnExtensions(profiles, out _, ["skill"]);
+        // v118: "Frames to video" (#2033), after the media tools as in a new library, on no donut.
+        if (from < 118 && presets.All(p => p.Id != BuiltInData.FramesToVideoId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.FramesToVideoId);
+        // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
+        if (from < 119)
+            changed |= LearnExtensions(profiles, out _, ["xlsb"]);
+        // v120: Outlook mailbox files (.pst, #1056) learn the documents donut; custom claims stay put.
+        if (from < 120)
+            changed |= LearnExtensions(profiles, out _, ["pst"]);
+        // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
+        if (from < 121)
+            changed |= LearnExtensions(profiles, out _, ["mol"]);
         return changed;
     }
 
