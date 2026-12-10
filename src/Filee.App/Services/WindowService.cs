@@ -12,6 +12,7 @@ using Filee.App.Views;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
+using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Media;
@@ -494,7 +495,10 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         else if (preset.IsImageEditTool)
             ShowImageEditWindow(files, preset);
         else if (preset.IsUpscaleTool)
-            ShowUpscaleWindow(files, preset, near);
+        {
+            if (!AiPolicy.DisablesAi) // a trigger may still name it (#1592)
+                ShowUpscaleWindow(files, preset, near);
+        }
         // Before the crop: the print studio and the PDF page tools have no Tool of their own, which reads as a crop
         // ("Crop PDF" is one and opens the crop overlay).
         else if (preset.Id == "tool-sheet-studio")

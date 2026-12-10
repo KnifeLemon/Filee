@@ -411,6 +411,13 @@ public sealed class Preset
     public bool IsUpscaleTool => IsTool && Tool == UpscaleTool;
 
     /// <summary>
+    /// True when the preset needs an AI engine: Whisper captions, upscaling or translation. Hidden while the
+    /// administrator policy turns AI off (<see cref="Platform.AiPolicy"/>).
+    /// </summary>
+    [JsonIgnore]
+    public bool UsesAi => Media.Caption || Upscale.Enabled || IsUpscaleTool || Translate.Enabled;
+
+    /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file cuts a clip of it (<see cref="MediaOptions.Clip"/>,
     /// set by the clip window on the conversion it starts): the file is a video or a sound. Other files convert as usual.
     /// </summary>
