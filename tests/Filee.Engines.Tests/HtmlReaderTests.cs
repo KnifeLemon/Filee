@@ -384,6 +384,34 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void An_undeclared_korean_page_is_read_as_cp949_on_a_pc_with_another_code_page()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        const string Korean = "한글 문서 똠방각하";
+        var korean = Encoding.GetEncoding(949).GetBytes($"<html><body><p>{Korean}</p></body></html>");
+
+        Assert.Contains(Korean, HtmlReader.Decode(korean, ansiCodePage: 1252), StringComparison.Ordinal);
+        Assert.Contains(Korean, HtmlReader.Decode(korean, ansiCodePage: 949), StringComparison.Ordinal);
+        // A Western page is still read in the PC's code page.
+        var western = Encoding.GetEncoding(1252).GetBytes("<p>Déjà vu, café</p>");
+        Assert.Contains("Déjà vu, café", HtmlReader.Decode(western, ansiCodePage: 1252), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_page_labelled_euc_kr_is_read_as_cp949_like_browsers_do()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        // 똠 and 뷁 are not among the 2,350 syllables of strict EUC-KR, only in CP949, which Korean pages are saved in.
+        const string Korean = "똠방각하 뷁";
+        var page = Encoding.GetEncoding(949);
+
+        Assert.Contains(Korean, HtmlReader.Decode(page.GetBytes($"<html><head><meta charset=\"euc-kr\"></head><body>{Korean}</body></html>")));
+        Assert.Contains(Korean, HtmlReader.Decode(page.GetBytes($"<meta http-equiv=\"Content-Type\" content=\"text/html; charset=EUC-KR\"><p>{Korean}</p>")));
+        Assert.Contains(Korean, HtmlReader.Decode(page.GetBytes($"<?xml version=\"1.0\" encoding=\"euc-kr\"?><html><body>{Korean}</body></html>")));
+        Assert.Contains(Korean, HtmlReader.Decode(page.GetBytes($"<meta charset=\"windows-949\"><p>{Korean}</p>")));
+    }
+
+    [Fact]
     public void Encodings_come_from_the_bom_the_xml_declaration_or_meta_charset()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
