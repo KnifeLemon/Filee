@@ -202,6 +202,10 @@
   "error.fit_no_positions": "The activity has no recorded positions: convert it to CSV, XLSX or JSON",
   "error.fit_no_records": "The activity has no recorded data",
   "error.osm_too_large": "The OpenStreetMap file is too large to convert",
+  "error.gpkg_not_gpkg": "This isn't a GeoPackage file",
+  "error.gpkg_damaged": "The GeoPackage file is damaged, encrypted, or cut short",
+  "error.gpkg_too_large": "The GeoPackage file is too large to convert",
+  "error.gpkg_tiles_only": "This GeoPackage holds only raster tiles, and only vector features are converted",
   "error.fon_vector": "This is a vector font; only bitmap .fon fonts can be converted",
   "error.fon_unsupported": "This kind of .fon font isn't supported",
   "error.fon_too_large": "The .fon font is too large to convert",
@@ -274,6 +278,7 @@
   "notice.geo_shapefile_split": "A Shapefile holds one kind of shape, so points, lines and polygons were saved as separate files",
   "notice.geo_heights_dropped": "Some points have no height and a Shapefile can't leave one out, so all heights were left out",
   "notice.osm_incomplete": "Some lines and areas use points that aren't in the file (a cut-out extract) and were left out",
+  "notice.gpkg_geometries_skipped": "Some extended or invalid geometries in the GeoPackage were skipped",
 
   "engine.reason.not_installed": "Not installed",
   "engine.reason.error": "Error while checking",

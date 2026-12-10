@@ -152,6 +152,15 @@ internal sealed class GeoDataset
     /// <summary>True when a missing height must stay absent rather than be written as zero.</summary>
     public bool SparseHeights { get; set; }
 
+    /// <summary>True if a layer was reprojected from a non-WGS 84 datum while reading (e.g. a GeoPackage table).</summary>
+    public bool DatumAssumed { get; set; }
+
+    /// <summary>Number of extended GeoPackage geometries skipped (kept without geometry) while reading.</summary>
+    public int SkippedExtendedGeometries { get; set; }
+
+    /// <summary>Number of features skipped while reading because their coordinates were non-finite.</summary>
+    public int SkippedInvalidFeatures { get; set; }
+
     /// <summary>The attribute names of all features, in the order they first appear.</summary>
     public List<string> Columns()
     {

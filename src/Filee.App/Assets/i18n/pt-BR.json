@@ -202,6 +202,10 @@
   "error.fit_no_positions": "A atividade não tem posições registradas: converta-a para CSV, XLSX ou JSON",
   "error.fit_no_records": "A atividade não tem dados registrados",
   "error.osm_too_large": "O arquivo do OpenStreetMap é grande demais para converter",
+  "error.gpkg_not_gpkg": "Este não é um arquivo GeoPackage",
+  "error.gpkg_damaged": "O arquivo GeoPackage está danificado, criptografado ou incompleto",
+  "error.gpkg_too_large": "O arquivo GeoPackage é grande demais para converter",
+  "error.gpkg_tiles_only": "Este GeoPackage contém apenas blocos raster, somente feições vetoriais são convertidas",
   "error.fon_vector": "Esta é uma fonte vetorial; só é possível converter fontes bitmap .fon",
   "error.fon_unsupported": "Este tipo de fonte .fon não é compatível",
   "error.fon_too_large": "A fonte .fon é grande demais para converter",
@@ -274,6 +278,7 @@
   "notice.geo_shapefile_split": "Um Shapefile guarda um tipo de forma, então pontos, linhas e polígonos foram salvos em arquivos separados",
   "notice.geo_heights_dropped": "Alguns pontos não têm altura e o Shapefile não pode deixá-la de fora em apenas um, então todas as alturas foram omitidas",
   "notice.osm_incomplete": "Algumas linhas e áreas usam pontos que não estão no arquivo (um recorte do mapa) e foram omitidas",
+  "notice.gpkg_geometries_skipped": "Algumas geometrias estendidas ou inválidas no GeoPackage foram ignoradas",
 
   "engine.reason.not_installed": "Não instalado",
   "engine.reason.error": "Erro ao verificar",
