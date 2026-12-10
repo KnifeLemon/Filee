@@ -140,7 +140,7 @@ internal static class Blp
             // A 4-channel BLP1 JPEG stores raw B, G, R, A across the four channels without CMYK conversion.
             // ImageMagick reads any 4-channel JPEG as Adobe-style inverted CMYK and hands back 255 - sample for every
             // channel, with or without an Adobe marker, so each value is flipped back to the stored sample.
-            var raw = decoded.GetPixels().ToByteArray("CMYK")
+            var raw = PixelBytes.Read(decoded, "CMYK")
                 ?? throw Refuse("The BLP1 JPEG pixels could not be read.");
             var opaque = alphaBits == 0;
             for (var i = 0; i < (int)pixelCount; i++)
@@ -155,7 +155,7 @@ internal static class Blp
         else
         {
             // A 3-channel BLP1 JPEG stores blue first: swap red and blue back.
-            var raw = decoded.GetPixels().ToByteArray(PixelMapping.RGB)
+            var raw = PixelBytes.Read(decoded, PixelMapping.RGB)
                 ?? throw Refuse("The BLP1 JPEG pixels could not be read.");
             for (var i = 0; i < (int)pixelCount; i++)
             {

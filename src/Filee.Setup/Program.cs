@@ -12,6 +12,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia;
+using Filee.App;
 using Filee.Setup.Installation;
 using Filee.Setup.Payload;
 using Filee.Setup.Platform;
@@ -390,7 +391,8 @@ internal static class Program
     /// <summary>
     /// Also used by the XAML previewer (the tests have their own, headless, builder). Software rendering: Setup's one
     /// small window doesn't need the GPU, and without ANGLE there is no av_libglesv2.dll to carry (see
-    /// NativeLibraries). The redirection surface keeps the window's transparency.
+    /// NativeLibraries). The redirection surface keeps the window's transparency. Windows' fonts come through
+    /// SystemUiFontCollection, so Han takes the UI language's font (SoftPalette.SystemFontFamilies).
     /// </summary>
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
@@ -400,6 +402,7 @@ internal static class Program
                 RenderingMode = [Win32RenderingMode.Software],
                 CompositionMode = [Win32CompositionMode.RedirectionSurface],
             })
+            .ConfigureFonts(fonts => fonts.AddFontCollection(new SystemUiFontCollection()))
             .LogToTrace();
 
     /// <summary>

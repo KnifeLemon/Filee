@@ -22,6 +22,7 @@ internal sealed partial class HwpxReader
         {
             foreach (var inline in Shapes(element, PlacementOf(element)))
                 builder.Add(inline);
+            AddCaptions(element, builder);
             return;
         }
         switch (name)
@@ -48,6 +49,21 @@ internal sealed partial class HwpxReader
             default:
                 Skip(element); // ole, chart, video, form controls, ...
                 break;
+        }
+    }
+
+    /// <summary>
+    /// The captions of a drawing object, after its anchor paragraph: 한글 lets every object carry one (a picture, a
+    /// text box, a shape), and in a group each member keeps its own.
+    /// </summary>
+    private void AddCaptions(XElement element, ParagraphBuilder builder)
+    {
+        if (Child(Child(element, "caption"), "subList") is { } caption)
+            builder.AddObjectCaption(ReadSubList(caption));
+        if (element.Name.LocalName == "container")
+        {
+            foreach (var member in Elements(element).Where(m => ShapeNames.Contains(m.Name.LocalName)))
+                AddCaptions(member, builder);
         }
     }
 

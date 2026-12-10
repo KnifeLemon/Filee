@@ -11,6 +11,7 @@
   <a href="https://filee.sh"><b>Situs Web</b></a> ·
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>Unduh</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>LinkedIn</b></a> ·
+  <a href="https://www.instagram.com/filee.sh/"><b>Instagram</b></a> ·
   <a href="#instalasi">Instalasi</a> ·
   <a href="#baris-perintah-cli">Baris Perintah</a> ·
   <a href="#pengembangan">Pengembangan</a>

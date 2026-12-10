@@ -42,7 +42,7 @@ internal static class DocumentFonts
             ["Times New Roman"] = ["Liberation Serif"],
         };
 
-    public static IReadOnlyList<string> Missing(string path) => Missing(path, Installed, RhwpFonts.Refresh);
+    public static IReadOnlyList<string> Missing(string path) => Missing(path, Installed, () => RhwpFonts.Refresh());
 
     /// <param name="refresh">
     /// Reads the installed fonts again; called once when a font is missing, since the user may have installed it after
