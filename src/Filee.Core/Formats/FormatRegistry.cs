@@ -475,6 +475,8 @@ public static class FormatRegistry
         new("fit", "Garmin FIT", FormatCategory.Geo, ["fit"], Writable: false),
         // OpenStreetMap XML exports read by the geo engine (issue #713); the binary .osm.pbf is not read.
         new("osm", "OpenStreetMap", FormatCategory.Geo, ["osm"], Writable: false),
+        // OGC GeoPackage vector tables (.gpkg, issue #1007) read by Filee's own SQLite/WKB reader; raster tiles aren't read.
+        new("gpkg", "GeoPackage", FormatCategory.Geo, ["gpkg"], Writable: false),
     ];
 
     private static readonly Dictionary<string, FileFormat> ById =

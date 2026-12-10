@@ -33,6 +33,8 @@ ko: .cpg에 EUC-KR이라고 적힌 Shapefile의 한글(똠, 뷁 같은 글자 �
 en: A Shapefile whose .cpg says EUC-KR keeps all its Korean text (똠, 뷁 and other syllables)
 ko: Markdown을 TXT로 바꿀 때 표가 한 줄에 몰리지 않고 행마다 한 줄로 나와요
 en: Markdown to TXT writes a table a row per line, the cells separated by tabs
+ko: GeoPackage(.gpkg)의 벡터 피처와 속성을 GeoJSON, Shapefile, KML, GPX, CSV로 바꿀 수 있어요
+en: GeoPackage (.gpkg) vector features and attributes convert to GeoJSON, Shapefile, KML, GPX and CSV
 -->
 
 ### New tools and features
@@ -68,6 +70,10 @@ en: Markdown to TXT writes a table a row per line, the cells separated by tabs
 - **Linux: the Meta key is called Super** (by @cre8ive-marketing, #2126). Gestures in the tray tooltip, the home page
   and **Settings → Triggers**, and the modifier button there, said "Win" on Linux. They now say "Super", as Linux
   desktops do. Windows keeps "Win" and macOS "⌘".
+
+- **GeoPackage (`.gpkg`) vector features read** (#1007). A GeoPackage's feature and attribute tables now go
+  through the GIS donut to GeoJSON, Shapefile, KML / KMZ, GPX and CSV, read with Filee's own code (no GDAL or
+  SQLite). Several tables come out together, with a `layer` column naming each one. Raster tiles are not read.
 
 ## 2.6.0
 
