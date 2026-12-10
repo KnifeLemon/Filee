@@ -18,5 +18,9 @@ updates:
     groups:
       nuget:
         patterns: ['*']
+    # PDFsharp 6.5 and later are AGPL-3.0-only and check for a license at run time: Filee stays on 6.2.x.
+    ignore:
+      - dependency-name: "PDFsharp"
+        versions: [">= 6.5"]
     labels: [build]
     open-pull-requests-limit: 5
