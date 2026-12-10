@@ -20,14 +20,14 @@ public class PdfFlattenTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     /// <summary>
     /// One page with a stamp, a hidden stamp, a popup, a link and a filled text field (objects 5 … 9), each drawn by an
-    /// appearance (10 … 12) but the link and popup.
+    /// appearance (10 … 12) but the link and popup, and a visible stamp that doesn't print (14, drawn by 15).
     /// </summary>
     private static string Marked(string folder) =>
         RawPdf.Write(Path.Combine(folder, "marked.pdf"),
         [
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [9 0 R] /DR << /Font << /Helv 13 0 R >> >> /DA (/Helv 0 Tf 0 g) >> >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /Helv 13 0 R >> >> /Annots [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /Helv 13 0 R >> >> /Annots [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R 14 0 R] >>",
             RawPdf.Stream("", "BT /Helv 12 Tf 72 400 Td (PAGE-TEXT) Tj ET"),
             "<< /Type /Annot /Subtype /Stamp /Rect [50 700 300 724] /F 4 /AP << /N 10 0 R >> /Popup 7 0 R >>",
             "<< /Type /Annot /Subtype /Stamp /Rect [50 650 300 674] /F 2 /AP << /N 11 0 R >> >>",
@@ -38,6 +38,8 @@ public class PdfFlattenTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Words("hidden", "HIDDEN-DELTA"),
             Words("field", "FILLED-ALPHA"),
             Font,
+            "<< /Type /Annot /Subtype /Stamp /Rect [50 550 300 574] /F 0 /AP << /N 15 0 R >> >>",
+            Words("screen", "ONSCREEN-EPSILON"),
         ]);
 
     private static Preset Flat(Action<Preset>? change = null)
@@ -67,6 +69,7 @@ public class PdfFlattenTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Assert.Contains("PAGE-TEXT", text);
             Assert.Contains("STAMPED-GAMMA", text);
             Assert.Contains("FILLED-ALPHA", text);
+            Assert.Contains("ONSCREEN-EPSILON", text); // shown on screen, though its print flag is off
             Assert.DoesNotContain("HIDDEN-DELTA", text);
         }
         // Nothing is left to move or fill in (PDFium keeps no annotation, a link neither).

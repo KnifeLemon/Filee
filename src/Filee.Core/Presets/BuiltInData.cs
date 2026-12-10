@@ -550,7 +550,7 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// "Flatten PDF" (#2140, added in settings schema 120): the annotations and form fields a PDF shows drawn into its
+    /// "Flatten PDF" (#2140, added in settings schema 124): the annotations and form fields a PDF shows drawn into its
     /// pages. On no donut, after "Clean scan".
     /// </summary>
     public static List<Preset> FlattenPdfPresets() =>
