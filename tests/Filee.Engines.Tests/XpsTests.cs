@@ -150,6 +150,25 @@ public class XpsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Near(SKColors.Lime, ColourAt(job.Outputs.Single(), 1, 400, 500));
     }
 
+    /// <summary>
+    /// Thousands of nested AlternateContent → Fallback levels count against the depth limit like Canvases: the page
+    /// converts with what is above the limit, instead of overflowing the stack and closing Filee.
+    /// </summary>
+    [Fact]
+    public async Task Deeply_nested_alternate_content_stops_at_the_depth_limit()
+    {
+        const int levels = 5000;
+        var open = string.Concat(Enumerable.Repeat("""<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Fallback>""", levels));
+        var close = string.Concat(Enumerable.Repeat("</mc:Fallback></mc:AlternateContent>", levels));
+        var file = Package(fx.NewFolder(), "deep.xps", false, Page(XpsNamespace,
+            $"""<Path Data="M 80,80 L 380,80 L 380,280 L 80,280 Z" Fill="#FF0000FF"/>{open}<Path Data="M 0,0 h 10 v 10 h -10 Z" Fill="#FFFF0000"/>{close}"""));
+
+        var job = await fx.ConvertAsync([file], new Preset { TargetFormat = "pdf" });
+
+        Assert.Equal(JobState.Completed, job.State);
+        Near(SKColors.Blue, ColourAt(job.Outputs.Single(), 0, 230, 180));
+    }
+
     [Fact]
     public async Task What_cant_be_drawn_is_an_outline_and_a_notice()
     {

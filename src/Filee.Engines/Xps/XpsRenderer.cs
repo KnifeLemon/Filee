@@ -28,6 +28,7 @@ internal sealed partial class XpsRenderer : IDisposable
     private readonly XpsPackage _package;
     private readonly Dictionary<string, SKTypeface?> _typefaces = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Picture?> _pictures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, XElement?> _dictionaries = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>What was drawn as an outline or left out, by kind (for the log and the notice).</summary>
     public SortedSet<string> LeftOut { get; } = new(StringComparer.Ordinal);
@@ -160,9 +161,10 @@ internal sealed partial class XpsRenderer : IDisposable
                     DrawElement(canvas, child, scope, (c, s) => DrawGlyphs(c, child, s));
                     break;
                 // Markup compatibility (OpenXPS): the fallback is the content every reader understands.
+                // It nests like a Canvas, so it counts against the same depth: thousands of levels would overflow the stack.
                 case "AlternateContent":
-                    if (child.Elements().FirstOrDefault(e => e.Name.LocalName == "Fallback") is { } fallback)
-                        DrawChildren(canvas, fallback, scope, cancellationToken);
+                    if (scope.Depth < MaxDepth && child.Elements().FirstOrDefault(e => e.Name.LocalName == "Fallback") is { } fallback)
+                        DrawChildren(canvas, fallback, scope with { Depth = scope.Depth + 1 }, cancellationToken);
                     break;
             }
         }
@@ -269,7 +271,9 @@ internal sealed partial class XpsRenderer : IDisposable
         if (dictionary is null)
             return scope;
         var entries = new Dictionary<string, XElement>(StringComparer.Ordinal);
-        if (XpsPackage.Resolve(scope.BaseDir, (string?)dictionary.Attribute("Source")) is { } source && _package.LoadXml(source)?.Root is { } remote)
+        // A dictionary part many Canvases share is read once (each read counts against the package's read budget).
+        if (XpsPackage.Resolve(scope.BaseDir, (string?)dictionary.Attribute("Source")) is { } source
+            && (_dictionaries.TryGetValue(source, out var cached) ? cached : _dictionaries[source] = _package.LoadXml(source)?.Root) is { } remote)
             AddEntries(entries, remote);
         AddEntries(entries, dictionary);
         return scope with { Resources = [.. scope.Resources, entries] };

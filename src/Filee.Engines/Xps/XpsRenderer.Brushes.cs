@@ -196,6 +196,8 @@ internal sealed partial class XpsRenderer
     }
 
     /// <summary>A picture part, decoded once; null when it is missing, too large or a kind Filee can't read here.</summary>
+    private const long MaxPicturePixels = 200_000_000;
+
     private Picture? LoadPicture(string part)
     {
         if (_pictures.TryGetValue(part, out var cached))
@@ -205,9 +207,10 @@ internal sealed partial class XpsRenderer
         {
             try
             {
-                // The header first: its resolution sets the picture's size on the page, and a huge one is refused.
+                // The header first: its resolution sets the picture's size on the page, and a huge one is refused
+                // (Skia decodes 4 bytes a pixel, so 200 MP is about 800 MB).
                 var info = new MagickImageInfo(bytes);
-                if (info.Width is > 0 and <= 30_000 && info.Height is > 0 and <= 30_000)
+                if (info.Width > 0 && info.Height > 0 && (long)info.Width * info.Height <= MaxPicturePixels)
                 {
                     var image = SKImage.FromEncodedData(bytes);
                     if (image is null)
