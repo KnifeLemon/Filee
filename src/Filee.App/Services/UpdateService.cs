@@ -135,12 +135,11 @@ public sealed partial class UpdateService : ObservableObject
     public static bool IsInstalled => !PortableMode.IsEnabled && InstalledCopy;
 
     /// <summary>
-    /// Whether Filee can update itself in-place: installed Windows (Setup), portable Windows (marked with filee.portable),
-    /// or installed Linux (install.sh).
+    /// Whether this installed or marked portable copy supports in-place updates.
     /// </summary>
     public static bool CanSelfUpdate =>
         (OperatingSystem.IsWindows() && (IsInstalled || PortableMode.IsEnabled))
-        || (OperatingSystem.IsLinux() && IsLinuxInstalled(AppContext.BaseDirectory));
+        || (OperatingSystem.IsLinux() && (IsInstalled || PortableMode.IsEnabled));
 
     internal static bool IsInstalledIn(string folder) =>
         File.Exists(Path.Combine(folder, "uninstall.exe")) || File.Exists(Path.Combine(folder, "unins000.exe"));
@@ -489,9 +488,11 @@ public sealed partial class UpdateService : ObservableObject
             return;
         }
 
-        if (IsWindowsTarget(TargetPlatform))
+        var linuxPortable = OperatingSystem.IsLinux() && PortableMode.IsEnabled
+            && TargetPlatform.StartsWith("linux-", StringComparison.OrdinalIgnoreCase);
+        if (IsWindowsTarget(TargetPlatform) || linuxPortable)
         {
-            if (IsWindowsPortable(TargetPlatform))
+            if (IsWindowsPortable(TargetPlatform) || linuxPortable)
             {
                 string? workspace = null;
                 string archive;
@@ -514,9 +515,9 @@ public sealed partial class UpdateService : ObservableObject
                 try
                 {
                     Directory.CreateDirectory(stagingDir);
-                    payloadDir = ExtractZipArchive(archive, stagingDir);
+                    payloadDir = linuxPortable ? ExtractLinuxArchive(archive, stagingDir) : ExtractZipArchive(archive, stagingDir);
                     var newFileeExe = Path.Combine(payloadDir, "Filee.exe");
-                    if (ExpectedPublisher is not null)
+                    if (!linuxPortable && ExpectedPublisher is not null)
                     {
                         await Task.Run(() => CheckPublisher(newFileeExe));
                     }
@@ -530,7 +531,7 @@ public sealed partial class UpdateService : ObservableObject
                 }
 
                 var targetInstallDir = WindowsInstallDirectoryOverride ?? AppContext.BaseDirectory;
-                var stagingExe = Path.Combine(payloadDir, "Filee.exe");
+                var stagingExe = Path.Combine(payloadDir, linuxPortable ? "Filee" : "Filee.exe");
                 var currentPid = Environment.ProcessId;
                 var logDir = Path.Combine(UserDataStore.DefaultDirectory, "logs");
                 Directory.CreateDirectory(logDir);
@@ -540,6 +541,8 @@ public sealed partial class UpdateService : ObservableObject
                 Process? helper;
                 try
                 {
+                    if (linuxPortable)
+                        targetInstallDir = UnixPortableUpdatePaths.ResolveRoot(Environment.ProcessPath!);
                     var startInfo = new ProcessStartInfo(stagingExe)
                     {
                         WorkingDirectory = payloadDir,
@@ -555,14 +558,14 @@ public sealed partial class UpdateService : ObservableObject
 
                     helper = StartProcess(startInfo);
                 }
-                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or InvalidDataException or UnauthorizedAccessException)
                 {
                     DeleteSecureWorkspace(workspace);
                     Fail("start", ex);
                     return;
                 }
 
-                _log.LogInformation("Started Windows portable update helper for {Version}, exiting current process", LatestVersion);
+                _log.LogInformation("Started portable update helper for {Version}, exiting current process", LatestVersion);
                 Step = UpdateStep.Installing;
                 RequestApplicationShutdown?.Invoke();
                 return;
