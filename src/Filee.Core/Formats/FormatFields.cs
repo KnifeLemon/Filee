@@ -194,8 +194,11 @@ public static class FormatFields
     /// Whether a preset is shown when the given fields are turned off: both its target format and any extra field its
     /// options tie it to (<see cref="Preset.FieldId"/>) must be shown.
     /// </summary>
+    /// <remarks>A preset that needs AI isn't shown while the administrator policy turns AI off (#1592).</remarks>
     public static bool IsShown(Preset preset, IReadOnlySet<string> turnedOff)
     {
+        if (preset.UsesAi && Platform.AiPolicy.DisablesAi)
+            return false;
         if (!IsShown(preset.TargetFormat, turnedOff))
             return false;
         if (preset.FieldId is { } fieldId && FieldsById.TryGetValue(fieldId, out var field))

@@ -1,6 +1,7 @@
 // THE place where conversion engines are registered. Adding an engine = one line in CreateAll.
 
 using Filee.Core.Conversion;
+using Filee.Core.Platform;
 using Filee.Engines.Archives;
 using Filee.Engines.Cad;
 using Filee.Engines.Data;
@@ -40,7 +41,11 @@ public static class EngineRegistry
     /// The app's log; FFmpeg writes which hardware encoders work and when one failed, LibreOffice when a file needed
     /// its container repacked.
     /// </param>
+    /// <remarks>With the administrator policy that turns AI off (<see cref="AiPolicy"/>), the AI engines are left out.</remarks>
     public static IReadOnlyList<IConverter> CreateAll(EngineEnvironment env, ILoggerFactory? loggers = null) =>
+        [.. Every(env, loggers).Where(c => !AiPolicy.DisablesAi || !AiPolicy.ConverterIds.Contains(c.Id))];
+
+    private static IConverter[] Every(EngineEnvironment env, ILoggerFactory? loggers) =>
     [
         new MagickImageConverter(loggers?.CreateLogger<MagickImageConverter>()),
         new FolderIsoConverter(),

@@ -1,0 +1,69 @@
+# For IT admins
+
+Filee is free for everyone, companies included. This page is for the people who roll it out on many Windows PCs.
+
+## Turn off the AI features (Group Policy)
+
+Filee has three optional AI features. None is installed by default, and all of them run on the PC itself:
+
+- **Whisper**: subtitles from speech.
+- **The upscaler (Upscayl)**: enlarging pictures.
+- **Translate**: translates through an AI server (Ollama, or an OpenAI-compatible server).
+
+One policy turns all three off, and users can't turn them back on (#1592). It applies on **Windows only**; on macOS
+and Linux nothing changes.
+
+### What the policy does
+
+With the policy on:
+
+- **No downloads:** Whisper and the upscaler can't be downloaded: not in Filee, not in Setup, not with
+  `filee engines install`.
+- **No running:** a copy that is already installed doesn't run. Translate doesn't contact any AI server.
+- **No presets:** the presets that need these features don't appear: not in the library, the palette, the donuts
+  or the watch folder list. A shared preset that needs them can't be installed from the preset gallery.
+- **No Settings → Engines:** the page is hidden, so users can't download, update or remove engines there. Deploy the
+  other engines (LibreOffice, Pandoc, …) yourself if your users need them. Filee's first-run window can still offer
+  them.
+
+**Text recognition (Tesseract OCR) stays on.** It isn't one of the AI features, and scanned documents are a main reason
+offices use Filee.
+
+Filee reads the policy when it starts, so restart Filee after a change.
+
+### The registry value
+
+| Key | Value | Type | Data |
+| --- | --- | --- | --- |
+| `HKLM\SOFTWARE\Policies\Filee` | `DisableAiFeatures` | DWORD | `1` = AI off, `0` = AI allowed |
+| `HKCU\SOFTWARE\Policies\Filee` | `DisableAiFeatures` | DWORD | the same, for one user |
+
+- **Machine wins:** when both are set, the machine value (HKLM) wins, even if it is `0`.
+- **Not set:** nothing changes.
+- **Who can change it:** only administrators can write under `SOFTWARE\Policies`, so users can't change it.
+
+To set it on one PC without Group Policy, run this in PowerShell as administrator:
+
+```powershell
+New-Item -Path "HKLM:\SOFTWARE\Policies\Filee" -Force | Out-Null
+Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Filee" -Name DisableAiFeatures -Type DWord -Value 1
+```
+
+### With Group Policy
+
+The template is in the repository: [`installer/windows/policy`](../installer/windows/policy).
+
+1. **Copy the template.** Put `Filee.admx` in `C:\Windows\PolicyDefinitions`, and `en-US\Filee.adml` in
+   `C:\Windows\PolicyDefinitions\en-US`. For a domain, use the Central Store instead:
+   `\\<domain>\SYSVOL\<domain>\Policies\PolicyDefinitions`.
+2. **Open the editor.** Open the Group Policy Management Editor (or `gpedit.msc` on one PC).
+3. **Find the setting.** Go to **Computer Configuration → Administrative Templates → Filee → Turn off Filee's AI
+   features**. The same setting is under **User Configuration**, for one group of users.
+4. **Turn it on.** Choose **Enabled**, then OK.
+
+The PCs get it at the next Group Policy refresh (or run `gpupdate /force`). Users then restart Filee.
+
+## Support Filee
+
+If your organisation relies on Filee, please consider
+[sponsoring it on GitHub](https://github.com/sponsors/KnifeLemon). Sponsoring helps keep Filee free for everyone.

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                           revision="1.0" schemaVersion="1.0"
+                           xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Filee</displayName>
+  <description>Group Policy settings for Filee.</description>
+  <resources>
+    <stringTable>
+      <string id="Filee">Filee</string>
+      <string id="SUPPORTED_Filee_2_6">Filee 2.6 or later on Windows</string>
+      <string id="DisableAiFeatures">Turn off Filee's AI features</string>
+      <string id="DisableAiFeatures_Explain">Turns off Filee's AI features: Whisper (subtitles from speech), the upscaler (Upscayl) and Translate.
+
+If you enable this setting:
+- Whisper and the upscaler can't be downloaded, and a copy that is already installed doesn't run.
+- Translate doesn't contact any AI server.
+- The presets that need these features don't appear, and a shared preset that needs them can't be installed.
+- Settings → Engines is hidden, so users can't download any engine. Deploy the other engines (LibreOffice, Pandoc, ...) yourself if they are needed.
+- Text recognition (Tesseract OCR) stays on: it is not one of the AI features.
+
+If you disable this setting, the AI features stay available. A machine setting (Computer Configuration) wins over a user setting (User Configuration).
+
+If you don't configure it, nothing changes.
+
+Filee reads the setting when it starts, so restart Filee after a change.</string>
+    </stringTable>
+  </resources>
+</policyDefinitionResources>

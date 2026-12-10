@@ -14,5 +14,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Filee.Core.Tests" />
+    <InternalsVisibleTo Include="Filee.Engines.Tests" />
+    <InternalsVisibleTo Include="Filee.App.Tests" />
   </ItemGroup>
 </Project>

@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using Filee.App.Services;
 using Filee.App.ViewModels.Pages;
 using Filee.Core.Localization;
+using Filee.Core.Platform;
 using Filee.Core.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -88,7 +89,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             new("fields", "nav.fields", "Icon.Shapes", typeof(FieldsPageViewModel)),
             new("watch", "nav.watch", "Icon.Folder", typeof(WatchFoldersPageViewModel)),
             new("theme", "nav.theme", "Icon.Palette", typeof(ThemePageViewModel)),
-            new("engines", "nav.engines", "Icon.Engine", typeof(EnginesPageViewModel)),
+            // Hidden by the administrator policy that turns AI off (#1592): nothing can be downloaded or set up there.
+            .. AiPolicy.DisablesAi ? Array.Empty<NavItem>() : [new NavItem("engines", "nav.engines", "Icon.Engine", typeof(EnginesPageViewModel))],
             new("about", "nav.about", "Icon.Info", typeof(AboutPageViewModel)),
         ];
         foreach (var item in Items)

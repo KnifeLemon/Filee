@@ -33,9 +33,17 @@ ko: .cpg에 EUC-KR이라고 적힌 Shapefile의 한글(똠, 뷁 같은 글자 �
 en: A Shapefile whose .cpg says EUC-KR keeps all its Korean text (똠, 뷁 and other syllables)
 ko: Markdown을 TXT로 바꿀 때 표가 한 줄에 몰리지 않고 행마다 한 줄로 나와요
 en: Markdown to TXT writes a table a row per line, the cells separated by tabs
+ko: IT 관리자가 그룹 정책으로 Filee의 AI 기능(Whisper, 업스케일, 번역)을 끌 수 있어요
+en: IT admins can turn Filee's AI features (Whisper, upscaling, Translate) off with Group Policy
 -->
 
 ### New tools and features
+
+- **IT admins can turn the AI features off with Group Policy (Windows)** (#1592). A DWORD `DisableAiFeatures` = 1
+  under `HKLM\SOFTWARE\Policies\Filee` (or `HKCU`, where the machine value wins) turns off Whisper, the upscaler and
+  Translate: they can't be downloaded, an installed copy doesn't run, their presets don't appear, and Settings →
+  Engines is hidden. Text recognition (OCR) stays on. A Group Policy template is in `installer/windows/policy`, and
+  [For IT admins](docs/FOR-IT-ADMINS.md) explains it. Without the policy nothing changes.
 
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred

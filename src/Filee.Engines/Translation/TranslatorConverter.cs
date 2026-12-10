@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Text;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
+using Filee.Core.Platform;
 using Filee.Engines.Ebooks;
 using Filee.Engines.Hwp;
 using Filee.Engines.Hwp.Hwpx;
@@ -160,7 +161,8 @@ public sealed class TranslatorConverter : IConverter
     /// </summary>
     internal static async Task<bool> IsServerAnsweringAsync(Uri? modelsUri, TimeSpan limit, CancellationToken cancellationToken)
     {
-        if (modelsUri is null)
+        // The administrator policy that turns AI off (#1592): the AI server isn't asked at all.
+        if (modelsUri is null || AiPolicy.DisablesAi)
             return false;
         try
         {

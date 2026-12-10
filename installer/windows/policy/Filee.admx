@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Group Policy template for Filee (#1592). Copy to C:\Windows\PolicyDefinitions (or the domain's Central Store),
+     with en-US\Filee.adml beside it. See docs/FOR-IT-ADMINS.md. -->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   revision="1.0" schemaVersion="1.0"
+                   xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="filee" namespace="KnifeLemon.Policies.Filee" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_Filee_2_6" displayName="$(string.SUPPORTED_Filee_2_6)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="Filee" displayName="$(string.Filee)" />
+  </categories>
+  <policies>
+    <policy name="DisableAiFeatures" class="Both" displayName="$(string.DisableAiFeatures)"
+            explainText="$(string.DisableAiFeatures_Explain)" key="SOFTWARE\Policies\Filee" valueName="DisableAiFeatures">
+      <parentCategory ref="Filee" />
+      <supportedOn ref="SUPPORTED_Filee_2_6" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+  </policies>
+</policyDefinitions>
