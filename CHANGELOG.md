@@ -37,6 +37,12 @@ en: Markdown to TXT writes a table a row per line, the cells separated by tabs
 
 ### New tools and features
 
+- **Flatten PDF** (by @cre8ive-marketing, #2140). A new built-in **Flatten PDF** preset, in the library and the
+  palette (on no donut), draws the stamps, signatures, notes and filled-in form fields a PDF shows into its pages, so
+  they can't be moved or edited any more and look the same in every viewer. Text stays text. The same choice,
+  **Flatten annotations and form fields**, is in every PDF preset, before compression and grayscale. Hidden notes,
+  popups and links are removed. No new engine: PDFium, already in Filee, does it.
+
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
   on the main one, and a size larger than the screen is fitted to it.

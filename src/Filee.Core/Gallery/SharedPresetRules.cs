@@ -244,6 +244,7 @@ internal static class SharedPresetRules
             ("compression", Enum<PdfCompression>()),
             ("removeMetadata", Flag),
             ("compressWithGhostscript", Flag),
+            ("flatten", Flag),
             ("watermark", new StringRule(100)),
             ("pageNumbers", Flag),
             ("password", new LeftOutRule("a password is never shared")),

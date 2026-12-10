@@ -1322,6 +1322,10 @@ internal static class SettingsMigrations
         // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
             changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v124: "Flatten PDF" (#2140), after "Clean scan" as in a new library, on no donut. 122 and 123 are left to
+        //       #2150 and #2012.
+        if (from < 124 && presets.All(p => p.Id != BuiltInData.FlattenPdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.FlattenPdfId);
         return changed;
     }
 

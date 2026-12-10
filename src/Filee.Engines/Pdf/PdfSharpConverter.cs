@@ -38,8 +38,44 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     public EngineStatus GetStatus() => EngineStatus.Available(version: EngineVersions.Library("PDFsharp", typeof(PdfDocument)));
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        step.From == "pdf" && step.Preset.Pdf.Flatten ? FlattenThenConvertAsync(step, progress, cancellationToken)
+        : GrayOrConvert(step, progress, cancellationToken);
+
+    private static Task<IReadOnlyList<string>> GrayOrConvert(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         step.From == "pdf" && step.Preset.Image.Grayscale ? GrayThenConvertAsync(step, progress, cancellationToken)
         : Convert(step, progress, cancellationToken);
+
+    /// <summary>
+    /// "Flatten" (#2140): PDFium draws the annotations and form fields into the pages first, and every other PDF option
+    /// (gray, pages, compression) then works on that flat file.
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> FlattenThenConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
+    {
+        // A PDF locked with a password keeps its clear message: PDFium would only give an error number.
+        using (Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
+        {
+        }
+        var flat = Path.Combine(step.WorkDirectory, "flat-" + Guid.NewGuid().ToString("N")[..8] + ".pdf");
+        await Task.Run(() =>
+        {
+            PdfFlattener.Flatten(step.InputPath, flat, ct);
+            DropFormFields(flat, ct);
+        }, ct);
+        return await GrayOrConvert(step with { InputPath = flat }, progress, ct);
+    }
+
+    /// <summary>PDFium leaves the form's list of fields behind, with nothing left on the pages to fill in.</summary>
+    private static void DropFormFields(string path, CancellationToken ct)
+    {
+        using (var look = Open(path, PdfDocumentOpenMode.Import, ct))
+        {
+            if (!look.Internals.Catalog.Elements.ContainsKey("/AcroForm"))
+                return;
+        }
+        using var document = OpenForChanges(path, ct);
+        document.Internals.Catalog.Elements.Remove("/AcroForm");
+        SaveDated(document, path);
+    }
 
     /// <summary>
     /// "Grayscale" on a PDF (#1930): Ghostscript rewrites the whole file in gray first, text, vectors and annotations kept
