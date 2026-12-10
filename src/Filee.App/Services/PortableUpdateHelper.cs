@@ -47,8 +47,12 @@ internal static class PortableUpdateHelper
         {
             try
             {
-                UnixPortableUpdatePaths.Resolve(targetExe, macOS: false);
-                UnixPortableUpdatePaths.RejectLinks(stagingDir);
+                targetDir = UnixPortableUpdatePaths.ResolveRoot(targetExe);
+                targetExe = Path.Combine(targetDir, "Filee");
+                stagingDir = UnixPortableUpdatePaths.ResolveDirectory(stagingDir);
+                foreach (var entry in new DirectoryInfo(stagingDir).EnumerateFileSystemInfos())
+                    if (!IsProtected(entry.Name))
+                        UnixPortableUpdatePaths.RejectLink(new FileInfo(Path.Combine(targetDir, entry.Name)));
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {

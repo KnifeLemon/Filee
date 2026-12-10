@@ -7,41 +7,44 @@ public sealed class UnixPortableUpdatePathsTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("filee-portable-paths-").FullName;
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Package_boundaries_keep_macos_data_outside_the_bundle(bool macOS)
+    [InlineData("ancestor", true)]
+    [InlineData("root", false)]
+    [InlineData("filee.portable", false)]
+    [InlineData("Filee", false)]
+    public void Only_ancestor_links_are_allowed(string linkedEntry, bool allowed)
     {
-        var directory = macOS ? Path.Combine(_root, "Filee.app", "Contents", "MacOS") : _root;
-        Directory.CreateDirectory(directory);
-        var executable = Path.Combine(directory, "Filee");
-        File.WriteAllText(executable, "test");
-        Assert.Throws<InvalidDataException>(() => UnixPortableUpdatePaths.Resolve(executable, macOS));
-        File.WriteAllText(Path.Combine(_root, "filee.portable"), "");
-        var paths = UnixPortableUpdatePaths.Resolve(executable, macOS);
-        Assert.Equal(_root, paths.Root);
-        Assert.Equal(macOS ? Path.Combine(_root, "Filee.app") : _root, paths.Application);
-        Assert.Equal(executable, paths.Executable);
-    }
+        if (OperatingSystem.IsWindows())
+            return;
 
-    [Fact]
-    public void A_marker_in_the_wrong_folder_does_not_make_a_bundle_portable()
-    {
-        var directory = Path.Combine(_root, "Filee.app", "Contents", "MacOS");
-        Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, "Filee"), "test");
-        File.WriteAllText(Path.Combine(directory, "filee.portable"), "");
-        Assert.Throws<InvalidDataException>(() => UnixPortableUpdatePaths.Resolve(Path.Combine(directory, "Filee"), true));
-    }
+        var parent = Directory.CreateDirectory(Path.Combine(_root, "parent")).FullName;
+        var root = Directory.CreateDirectory(Path.Combine(parent, "package")).FullName;
+        var exe = Path.Combine(root, "Filee");
+        var marker = Path.Combine(root, "filee.portable");
+        File.WriteAllText(exe, "test");
+        File.WriteAllText(marker, "");
 
-    [Fact]
-    public void Translocated_bundles_are_refused()
-    {
-        var root = Path.Combine(_root, "AppTranslocation", "copy");
-        var directory = Path.Combine(root, "Filee.app", "Contents", "MacOS");
-        Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, "Filee"), "test");
-        File.WriteAllText(Path.Combine(root, "filee.portable"), "");
-        Assert.Throws<InvalidDataException>(() => UnixPortableUpdatePaths.Resolve(Path.Combine(directory, "Filee"), true));
+        var alias = Path.Combine(_root, "alias");
+        if (linkedEntry == "ancestor")
+        {
+            Directory.CreateSymbolicLink(alias, parent);
+            exe = Path.Combine(alias, "package", "Filee");
+        }
+        else if (linkedEntry == "root")
+        {
+            Directory.CreateSymbolicLink(alias, root);
+            exe = Path.Combine(alias, "Filee");
+        }
+        else
+        {
+            var linkedFile = Path.Combine(root, linkedEntry);
+            File.Move(linkedFile, alias);
+            File.CreateSymbolicLink(linkedFile, alias);
+        }
+
+        if (allowed)
+            Assert.Equal(UnixPortableUpdatePaths.ResolveRoot(Path.Combine(root, "Filee")), UnixPortableUpdatePaths.ResolveRoot(exe));
+        else
+            Assert.Throws<InvalidDataException>(() => UnixPortableUpdatePaths.ResolveRoot(exe));
     }
 
     [Theory]

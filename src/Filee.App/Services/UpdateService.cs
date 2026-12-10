@@ -542,7 +542,7 @@ public sealed partial class UpdateService : ObservableObject
                 try
                 {
                     if (linuxPortable)
-                        targetInstallDir = UnixPortableUpdatePaths.Resolve(Environment.ProcessPath!, macOS: false).Root;
+                        targetInstallDir = UnixPortableUpdatePaths.ResolveRoot(Environment.ProcessPath!);
                     var startInfo = new ProcessStartInfo(stagingExe)
                     {
                         WorkingDirectory = payloadDir,
