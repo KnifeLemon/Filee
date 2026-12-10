@@ -398,6 +398,9 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   designs already do: the stitches drawn as lines at the design's real size, each thread in its colour from Janome's
   thread chart. Filee reads JEF but doesn't write it, and it doesn't make Wilcom `.emb` files. JEF is in the Design
   field.
+- **Brother embroidery designs (`.pes`) turn into PNG, JPG, PDF and SVG** (#2116), the same way: the stitches at
+  real size, each thread in its colour from Brother's PEC chart. Filee reads PES but doesn't write it, and it doesn't
+  turn pictures into embroidery. PES is in the Design field.
 
 - **Blizzard textures (`.blp`)** (by @YusufMntm, #644). Warcraft III (BLP1: JPEG and palette) and World of Warcraft
   (BLP2: palette, DXT1/DXT3/DXT5 and uncompressed BGRA) textures now open on the images donut and convert to PNG, JPG,
