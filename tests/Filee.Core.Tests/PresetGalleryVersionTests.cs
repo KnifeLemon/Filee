@@ -95,6 +95,14 @@ public sealed class PresetGalleryVersionTests
         Assert.Equal("2.6.0", MinVersion(AsTheFirstVersionWroteIt(Donut("jpg", extension))));
     }
 
+    /// <summary>.trp (#1649) is a TS extension 2.6.0 refuses (profile.extension_unknown).</summary>
+    [Fact]
+    public void A_donut_with_trp_needs_2_7_0()
+    {
+        var donut = new ToolbarProfile { Id = "d", Name = "D", Extensions = ["mp4", "trp"], PresetIds = ["insta"], BackPresetIds = [] };
+        Assert.Equal("2.7.0", MinVersion(AsTheFirstVersionWroteIt(donut)));
+    }
+
     [Fact]
     public void A_preset_with_a_settings_schema_newer_than_2_5_0_reads_needs_2_6_0()
     {
