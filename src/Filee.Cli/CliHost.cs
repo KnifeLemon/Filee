@@ -50,6 +50,7 @@ internal sealed class CliHost : IAsyncDisposable
         EngineEnvironment.LibreOfficeForSheets = store.Settings.LibreOfficeForSheets;
         Filee.Engines.Translation.AiServer.Kind = store.Settings.AiServer;
         Filee.Engines.Translation.AiServer.OpenAiUrl = store.Settings.OpenAiServerUrl;
+        Filee.Engines.Translation.AiServer.AnswerTimeout = store.Settings.AiServerTimeout;
         var converters = EngineRegistry.CreateAll(new EngineEnvironment(store.Directory));
         var catalog = new ConverterCatalog(converters) { Priority = store.Settings.EnginePriority };
         var queue = new JobQueue(catalog, EngineRegistry.FindPdfMerger(converters), combiner: EngineRegistry.FindFileCombiner(converters),
