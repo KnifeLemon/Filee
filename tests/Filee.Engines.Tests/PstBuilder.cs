@@ -56,6 +56,7 @@ internal sealed class PstBuilder
         public string? TransportHeaders { get; init; }
         public string? BodyText { get; init; }
         public string? BodyHtml { get; init; }
+        public byte[]? BodyHtmlBytes { get; init; }
         public int? CodePage { get; init; }
         public List<(string Name, string Email, int Type)> Recipients { get; } = [];
         public List<(string FileName, byte[] Data, string MimeType, string? ContentId)> Attachments { get; } = [];
@@ -272,6 +273,8 @@ internal sealed class PstBuilder
             props.Add((0x1000, StrType(), EncodeString(msg.BodyText)));
         if (msg.BodyHtml is not null)
             props.Add((0x1013, MapiType.Binary, Encoding.UTF8.GetBytes(msg.BodyHtml)));
+        if (msg.BodyHtmlBytes is not null)
+            props.Add((0x1013, MapiType.Binary, msg.BodyHtmlBytes));
 
         if (msg.Recipients.Count > 0)
         {

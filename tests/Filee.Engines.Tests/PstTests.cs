@@ -591,6 +591,64 @@ public class PstTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Euc_kr_codepage_is_read_as_cp949_in_an_ansi_pst()
+    {
+        // Outlook marks mail that arrived as euc-kr with code page 51949, strict EUC-KR, which holds only the 2,350
+        // Hangul syllables of KS X 1001. The bytes are CP949, so 똠 and 뷁 came out as junk.
+        var builder = new PstBuilder
+        {
+            IsUnicode = false,
+            StoreCodePage = 949,
+        };
+        var inbox = new PstBuilder.FolderSpec("받은 편지함");
+        inbox.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "똠방각하 회의",
+            SenderName = "홍길동",
+            SenderEmail = "hong@example.com",
+            BodyText = "뷁 본문입니다.",
+            CodePage = 51949,
+        });
+        builder.Folders.Add(inbox);
+
+        var pst = WritePst("ansi-euc-kr.pst", builder.Build().Bytes);
+        var zipPath = await ConvertOkAsync(pst, "zip");
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        var entry = Assert.Single(zip.Entries);
+        Assert.Equal("받은 편지함/1 - 똠방각하 회의.eml", entry.FullName);
+        var msg = await MimeMessage.LoadAsync(entry.Open(), Ct);
+        Assert.Equal("똠방각하 회의", msg.Subject);
+        Assert.Contains("뷁 본문입니다.", msg.TextBody);
+    }
+
+    [Fact]
+    public async Task Euc_kr_codepage_is_read_as_cp949_in_an_html_body()
+    {
+        // A Unicode PST keeps the HTML body as the bytes the mail arrived in, decoded with the message's code page.
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var html = Encoding.GetEncoding(949).GetBytes("<html><body><p>똠방각하 회의</p></body></html>");
+        var builder = new PstBuilder();
+        var inbox = new PstBuilder.FolderSpec("Inbox");
+        inbox.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "Meeting",
+            SenderName = "Hong",
+            SenderEmail = "hong@example.com",
+            BodyHtmlBytes = html,
+            CodePage = 51949,
+        });
+        builder.Folders.Add(inbox);
+
+        var pst = WritePst("unicode-euc-kr-html.pst", builder.Build().Bytes);
+        var zipPath = await ConvertOkAsync(pst, "zip");
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        var msg = await MimeMessage.LoadAsync(Assert.Single(zip.Entries).Open(), Ct);
+        Assert.Contains("똠방각하 회의", msg.HtmlBody);
+    }
+
+    [Fact]
     public async Task Pst_preserves_interleaved_file_and_embedded_message_attachment_order()
     {
         var builder = new PstBuilder();
