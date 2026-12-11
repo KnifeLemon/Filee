@@ -16,6 +16,41 @@ public static class VideoCrop
     public static IReadOnlyList<string> Ratios { get; } = ["16:9", "9:16", "4:3", "3:4", "5:4", "4:5", "1:1", "21:9", "9:21"];
 
     /// <summary>
+    /// Where a ratio crop keeps its box in the frame (<see cref="MediaOptions.CropPosition"/>): empty is the centre. Only
+    /// the axis with room to spare moves, so cutting 16:9 to 4:5 has horizontal room only and "top" there is the centre.
+    /// </summary>
+    public static IReadOnlyList<string> Positions { get; } =
+        ["", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"];
+
+    /// <summary>
+    /// Reads a position of <see cref="Positions"/> as the share of the spare room the box moves by, 0 (left or top), 0.5
+    /// or 1 (right or bottom), across and down. False for anything else, which the converter treats as the centre.
+    /// </summary>
+    public static bool TryParsePosition(string? position, out double fx, out double fy)
+    {
+        (fx, fy) = (0.5, 0.5);
+        switch (position)
+        {
+            case "": return true;
+            case "top": fy = 0; return true;
+            case "bottom": fy = 1; return true;
+            case "left": fx = 0; return true;
+            case "right": fx = 1; return true;
+            case "top-left": (fx, fy) = (0, 0); return true;
+            case "top-right": (fx, fy) = (1, 0); return true;
+            case "bottom-left": (fx, fy) = (0, 1); return true;
+            case "bottom-right": (fx, fy) = (1, 1); return true;
+            default: return false;
+        }
+    }
+
+    /// <summary>
+    /// Where a box starts on one axis: <paramref name="fraction"/> of the <paramref name="room"/> left over, rounded down
+    /// to an even number (the video's chroma is halved), so the box never leaves the frame.
+    /// </summary>
+    public static int Offset(int room, double fraction) => (int)(Math.Max(room, 0) * fraction) & ~1;
+
+    /// <summary>
     /// Reads a "width:height" ratio such as "16:9"; false for <see cref="Auto"/>, an empty value and anything that isn't
     /// two whole numbers from 1 to 100.
     /// </summary>

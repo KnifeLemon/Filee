@@ -207,6 +207,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         CropFrames = [new(VideoCrop.Auto, loc["presets.crop_frame.auto"]),
             .. VideoCrop.Ratios.Append(_edit.Media.CropFrame).Where(r => VideoCrop.TryParseRatio(r, out _, out _)).Distinct()
                 .Select(r => new Choice<string>(r, r))];
+        CropPositions = VideoCrop.Positions.Select(p => new Choice<string>(p, loc[p.Length == 0 ? "presets.crop_position.center" : $"presets.crop_position.{p}"])).ToList();
         AudioBitrates = Steps(BitrateSteps, _edit.Media.AudioBitrateKbps, k => k == 0 ? loc["presets.audio_bitrate.auto"] : $"{k} kbps");
         AudioChannelChoices = new[] { 0, 1, 2 }.Select(c => new Choice<int>(c, loc[$"presets.audio_channels.{c}"])).ToList();
         SampleRates = Steps(SampleRateSteps, _edit.Media.AudioSampleRate,
@@ -274,6 +275,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _mergedCells = MergedCellsChoices.FirstOrDefault(m => m.Value == _edit.Document.MergedCells) ?? MergedCellsChoices[0];
         _maxHeight = MaxHeights.First(h => h.Value == _edit.Media.MaxHeight);
         _cropFrame = CropFrames.FirstOrDefault(c => c.Value == _edit.Media.CropFrame) ?? CropFrames[0];
+        _cropPosition = CropPositions.FirstOrDefault(c => c.Value == _edit.Media.CropPosition) ?? CropPositions[0];
         _pagesPerSheet = SheetLayouts.FirstOrDefault(c => c.Value == _edit.Pdf.PagesPerSheet) ?? SheetLayouts.First(c => c.Value == 4);
         _sheetPaper = SheetPapers.FirstOrDefault(c => c.Value == _edit.Pdf.SheetPaper) ?? SheetPapers[0];
         _sheetOrientation = SheetOrientations.FirstOrDefault(c => c.Value == _edit.Pdf.SheetOrientation) ?? SheetOrientations[0];
@@ -543,6 +545,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public IReadOnlyList<Choice<int>> MaxHeights { get; }
     /// <summary>"Crop video": the picture inside the black bars, or a ratio.</summary>
     public IReadOnlyList<Choice<string>> CropFrames { get; }
+    /// <summary>"Crop video" to a ratio: where the box sits in the frame, the centre or a side or corner.</summary>
+    public IReadOnlyList<Choice<string>> CropPositions { get; }
     public IReadOnlyList<Choice<int>> SheetLayouts { get; }
 
     /// <summary>PDF → PDF: one PDF, one file per page, or several pages per file (#1259).</summary>
@@ -1062,7 +1066,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private Choice<MediaQuality> _mediaQuality;
     [ObservableProperty] private Choice<MergedCells> _mergedCells;
     [ObservableProperty] private Choice<int> _maxHeight;
-    [ObservableProperty] private Choice<string> _cropFrame;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowCropPosition))]
+    private Choice<string> _cropFrame;
+    [ObservableProperty] private Choice<string> _cropPosition;
 
     /// <summary>"Pages per sheet" (#737), for the presets that make sheets (<see cref="ShowSheets"/>).</summary>
     [ObservableProperty] private Choice<int> _pagesPerSheet;
@@ -1212,6 +1218,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnMediaQualityChanged(Choice<MediaQuality>? oldValue, Choice<MediaQuality> newValue) => Choices.Restore(oldValue, newValue, v => MediaQuality = v);
     partial void OnMaxHeightChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => MaxHeight = v);
     partial void OnCropFrameChanged(Choice<string>? oldValue, Choice<string> newValue) => Choices.Restore(oldValue, newValue, v => CropFrame = v);
+    partial void OnCropPositionChanged(Choice<string>? oldValue, Choice<string> newValue) => Choices.Restore(oldValue, newValue, v => CropPosition = v);
     partial void OnPagesPerSheetChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => PagesPerSheet = v);
     partial void OnSheetPaperChanged(Choice<PdfSheetPaper>? oldValue, Choice<PdfSheetPaper> newValue) => Choices.Restore(oldValue, newValue, v => SheetPaper = v);
     partial void OnSheetOrientationChanged(Choice<PdfSheetOrientation>? oldValue, Choice<PdfSheetOrientation> newValue) =>
@@ -1376,6 +1383,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowMaxHeight => TargetIsVideo;
     /// <summary>"Crop video" presets (#830), which keep the video's own format.</summary>
     public bool ShowCropFrame => _original.CropsVideo;
+    /// <summary>Where a ratio crop keeps its box (#1602); "remove black bars" has nothing to place.</summary>
+    public bool ShowCropPosition => ShowCropFrame && VideoCrop.TryParseRatio(CropFrame.Value, out _, out _);
 
     /// <summary>"Pages per sheet": shown for the presets that put several PDF pages on a sheet, while they write a PDF.</summary>
     public bool ShowSheets => ShowPdfBuild && _original.Pdf.MakesSheets;
@@ -1605,6 +1614,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         media.MaxHeight = MaxHeight.Value;
         if (ShowCropFrame)
             media.CropFrame = CropFrame.Value;
+        media.CropPosition = ShowCropPosition ? CropPosition.Value : "";
         if (ShowVideoMaxSize)
         {
             if (VideoSizeUnitChoice.Value == VideoSizeUnit.Percent)

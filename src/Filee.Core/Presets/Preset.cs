@@ -1656,6 +1656,13 @@ public sealed class MediaOptions
     /// </summary>
     public string CropFrame { get; set; } = "";
 
+    /// <summary>
+    /// Where a ratio <see cref="CropFrame"/> keeps its box, the same for every video of a batch (#1602): one of
+    /// <see cref="VideoCrop.Positions"/>, empty for the centre. Only the axis with room to spare moves; an unknown value
+    /// is the centre. It does nothing for "auto".
+    /// </summary>
+    public string CropPosition { get; set; } = "";
+
     /// <summary>Audio channels of an audio file: 0 keeps the source's, 1 mono, 2 stereo.</summary>
     public int AudioChannels { get; set; }
 
