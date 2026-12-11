@@ -63,7 +63,7 @@
       Formaty pojawiają się tam, gdzie już jesteś, i tylko te, które pasują do przeciąganych plików.
     </td>
     <td width="33%" valign="top">
-      <b>270 formatów bez dodatkowych programów</b><br>
+      <b>Ponad 300 formatów bez dodatkowych programów</b><br>
       Obrazy, PDF, Word, Excel, PowerPoint, HWP, e-booki, archiwa, czcionki, CAD, modele 3D i dane geoprzestrzenne działają bez pakietu Office, Hancom Office i LibreOffice.
     </td>
     <td width="33%" valign="top">

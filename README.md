@@ -63,7 +63,7 @@
       The formats appear where you already are, only the ones that make sense for the files you drag.
     </td>
     <td width="33%" valign="top">
-      <b>270 formats, no other software</b><br>
+      <b>300+ formats, no other software</b><br>
       Images, PDF, Word, Excel, PowerPoint, HWP, e-books, archives, fonts, CAD, 3D models and geospatial data work without Office, Hancom Office or LibreOffice.
     </td>
     <td width="33%" valign="top">

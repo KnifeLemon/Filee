@@ -63,7 +63,7 @@
       I formati compaiono dove ti trovi già, solo quelli che hanno senso per i file che trascini.
     </td>
     <td width="33%" valign="top">
-      <b>270 formati, nessun altro software</b><br>
+      <b>300+ formati, nessun altro software</b><br>
       Immagini, PDF, Word, Excel, PowerPoint, HWP, e-book, archivi, font, CAD, modelli 3D e dati geospaziali funzionano senza Office, Hancom Office o LibreOffice.
     </td>
     <td width="33%" valign="top">

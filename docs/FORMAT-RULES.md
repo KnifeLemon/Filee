@@ -1,6 +1,6 @@
 # What Filee shows by default
 
-Filee recognizes about 270 formats and ships many tools. These rules decide which of them a user sees by default,
+Filee recognizes over 300 formats and ships many tools. These rules decide which of them a user sees by default,
 so the everyday conversions stay easy to find as more arrive. They come from [#806](https://github.com/KnifeLemon/Filee/issues/806),
 [#832](https://github.com/KnifeLemon/Filee/issues/832), [#844](https://github.com/KnifeLemon/Filee/issues/844) and
 [discussion #862](https://github.com/KnifeLemon/Filee/discussions/862).

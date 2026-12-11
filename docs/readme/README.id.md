@@ -62,7 +62,7 @@
       Tidak perlu repot membuka jendela aplikasi. Pilihan format langsung muncul di posisi kursor Anda, dan hanya menampilkan format yang relevan dengan file yang diseret.
     </td>
     <td width="33%" valign="top">
-      <b>270 Format, Tanpa Aplikasi Lain</b><br>
+      <b>300+ Format, Tanpa Aplikasi Lain</b><br>
       Mendukung Gambar, PDF, Word, Excel, PowerPoint, HWP, e-book, arsip/kompresi, font, CAD, model 3D, hingga data geospasial tanpa perlu menginstal Microsoft Office, Hancom Office, maupun LibreOffice.
     </td>
     <td width="33%" valign="top">
