@@ -33,7 +33,7 @@ public class FormatFieldsTests
         "lzma", "m4s", "man", "mcaddon", "mcpack", "mctemplate", "mcw", "mcworld", "mdl", "mediawiki", "miff", "mng", "mobi",
         "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "mxf", "nex", "nov", "nupkg", "obj", "oeb", "omv",
         "org", "osm", "otf", "pal", "pam", "pcd", "pcx", "pdb", "pdn", "pfm", "phy", "plist", "plt", "ply", "pml", "ppm", "prc", "ps", "psb", "psd",
-        "psw", "qoi", "ras", "raw", "rb", "rm", "rpm", "rst", "s3m", "scc", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
+        "psw", "qoi", "ras", "raw", "rb", "rm", "rpm", "rst", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
         "ssa", "stl", "sub", "sup", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
         "tta", "ttf", "ttml", "txtz", "txz", "typ", "tz", "tzst", "usm", "vob", "voc", "vpk", "vtf", "w64", "wbmp", "wmf", "woff", "woff2",
         "wpd", "wtv", "wv", "xbm", "xcf", "xlt", "xm", "xpm", "xz", "yaml", "z", "zst", "zxp"
@@ -53,7 +53,7 @@ public class FormatFieldsTests
                 "icns", "jar", "jsonl", "lz", "lzma", "m4s", "man", "miff", "msi", "msix", "nupkg", "pam", "pfm", "plist", "ppm", "qoi",
                 "rpm", "tar", "tar7z", "tbz2", "tgz", "tlz", "toml", "txz", "tzst", "xbm", "xpm", "xz", "yaml", "zst", "zxp"
             ] },
-        { "writing", ["adoc", "cgm", "dbk", "htmlz", "mediawiki", "org", "rst", "tex", "textile", "txtz", "typ"] },
+        { "writing", ["adoc", "cgm", "dbk", "htmlz", "mediawiki", "org", "rst", "scel", "tex", "textile", "txtz", "typ"] },
         { "video-pro", [
                 "ac3", "ass", "cavs", "dav", "dts", "dv", "eac3", "h264", "h265", "mp2", "mxf", "nov", "scc", "ssa", "sup", "ttml"
             ] },
@@ -80,7 +80,7 @@ public class FormatFieldsTests
                 "gz", "har", "icns", "ipynb", "jar", "jsonl", "lz", "lzma", "m4s", "man", "miff", "msi", "msix", "nupkg", "pam", "pfm",
                 "plist", "ppm", "qoi", "rpm", "tar", "tar7z", "tbz2", "tgz", "tlz", "toml", "txz", "tzst", "xbm", "xpm", "xz", "yaml", "zst", "zxp"
             ] },
-        { "writing", ["adoc", "cgm", "chm", "dbk", "htmlz", "mediawiki", "org", "rst", "tex", "textile", "txtz", "typ"] },
+        { "writing", ["adoc", "cgm", "chm", "dbk", "htmlz", "mediawiki", "org", "rst", "scel", "tex", "textile", "txtz", "typ"] },
         { "video-pro", [
                 "ac3", "ass", "cavs", "dav", "dts", "dv", "eac3", "h264", "h265", "mp2", "mxf", "nov", "scc", "ssa", "sup", "ttml"
             ] },
@@ -145,7 +145,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 103,
-                [FormatGrade.Specialist] = 150,
+                [FormatGrade.Specialist] = 151,
                 [FormatGrade.Legacy] = 52,
             },
             counts);

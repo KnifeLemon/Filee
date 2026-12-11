@@ -191,6 +191,7 @@
   "error.mol_v3000_unsupported": "Los archivos MOL V3000 aún no son compatibles; guarda la estructura como MOL V2000",
   "error.mol_empty": "Este archivo MOL no tiene átomos para dibujar",
   "error.mol_too_large": "Este archivo MOL es demasiado grande para convertirlo",
+  "error.scel_invalid": "Este no es un diccionario .scel de Sogou o está dañado",
   "error.fit_no_file_id": "El archivo FIT no indica qué tipo de archivo es",
   "error.fit_not_activity": "Este archivo FIT no es una actividad (solo se convierten actividades)",
   "error.fit_no_positions": "La actividad no tiene posiciones registradas: conviértela a CSV, XLSX o JSON",
