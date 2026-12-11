@@ -197,6 +197,7 @@
   "error.mol_v3000_unsupported": "Tệp MOL V3000 chưa được hỗ trợ; hãy lưu cấu trúc ở định dạng MOL V2000",
   "error.mol_empty": "Tệp MOL này không có nguyên tử nào để vẽ",
   "error.mol_too_large": "Tệp MOL này quá lớn để chuyển đổi",
+  "error.scel_invalid": "Đây không phải từ điển Sogou .scel hoặc tệp đã bị hỏng",
   "error.fit_no_file_id": "Tệp FIT không cho biết nó là loại tệp gì",
   "error.fit_not_activity": "Tệp FIT này không phải một hoạt động (chỉ hoạt động mới được chuyển đổi)",
   "error.fit_no_positions": "Hoạt động không có vị trí nào được ghi lại: hãy chuyển đổi sang CSV, XLSX hoặc JSON",
