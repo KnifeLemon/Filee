@@ -33,13 +33,16 @@ internal static partial class MediaEncoding
     internal static string CropFilter(VideoStreamInfo video, CropBox box) =>
         SquarePixels(video) + $"crop={box.Width}:{box.Height}:{box.X}:{box.Y},";
 
-    /// <summary>The largest box of a <c>width:height</c> ratio that fits the picture, centred, in even pixels.</summary>
-    internal static CropBox RatioBox(VideoStreamInfo video, int width, int height)
+    /// <summary>
+    /// The largest box of a <c>width:height</c> ratio that fits the picture, in even pixels: centred, or moved by
+    /// <paramref name="fx"/> and <paramref name="fy"/> of the room left over (<see cref="VideoCrop.TryParsePosition"/>).
+    /// </summary>
+    internal static CropBox RatioBox(VideoStreamInfo video, int width, int height, double fx = 0.5, double fy = 0.5)
     {
         var (w, h) = ShownSize(video);
         var cw = (int)Math.Min(w, (long)h * width / height) & ~1;
         var ch = (int)Math.Min(h, (long)w * height / width) & ~1;
-        return new CropBox(cw, ch, (w - cw) / 2 & ~1, (h - ch) / 2 & ~1);
+        return new CropBox(cw, ch, VideoCrop.Offset(w - cw, fx), VideoCrop.Offset(h - ch, fy));
     }
 
     /// <summary>

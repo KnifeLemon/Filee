@@ -1185,6 +1185,31 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_ratio_box_moves_only_along_the_axis_with_room_to_spare()
+    {
+        // #1602: 16:9 to 4:5 has horizontal room only; to 1:1 and 9:16 too.
+        Assert.Equal(new CropBox(864, 1080, 0, 0), MediaEncoding.RatioBox(Hd, 4, 5, 0, 0));
+        Assert.Equal(new CropBox(864, 1080, 528, 0), MediaEncoding.RatioBox(Hd, 4, 5));
+        Assert.Equal(new CropBox(864, 1080, 1056, 0), MediaEncoding.RatioBox(Hd, 4, 5, 1, 1));
+        Assert.Equal(MediaEncoding.RatioBox(Hd, 4, 5, 0.5, 0), MediaEncoding.RatioBox(Hd, 4, 5, 0.5, 1));
+        // A portrait video to 16:9 has vertical room only, and a ratio wider than the frame keeps its whole width.
+        var portrait = new VideoStreamInfo(1080, 1920, 1, 0, 30);
+        Assert.Equal(new CropBox(1080, 606, 0, 0), MediaEncoding.RatioBox(portrait, 16, 9, 0, 0));
+        Assert.Equal(new CropBox(1080, 606, 0, 656), MediaEncoding.RatioBox(portrait, 16, 9));
+        Assert.Equal(new CropBox(1080, 606, 0, 1314), MediaEncoding.RatioBox(portrait, 16, 9, 1, 1));
+        // The corners of a square cut from a wide frame, and the box stays inside the frame in even pixels.
+        foreach (var position in VideoCrop.Positions)
+        {
+            Assert.True(VideoCrop.TryParsePosition(position, out var fx, out var fy));
+            var box = MediaEncoding.RatioBox(Hd, 1, 1, fx, fy);
+            Assert.All(new[] { box.Width, box.Height, box.X, box.Y }, v => Assert.Equal(0, v % 2));
+            Assert.InRange(box.X, 0, 1920 - box.Width);
+            Assert.InRange(box.Y, 0, 1080 - box.Height);
+        }
+        Assert.Equal(new CropBox(1080, 1080, 840, 0), MediaEncoding.RatioBox(Hd, 1, 1, 1, 0));
+    }
+
+    [Fact]
     public void Cropdetect_ends_each_stretch_with_its_largest_box_and_the_largest_stretch_wins()
     {
         string Line(string crop) => $"[Parsed_cropdetect_1 @ 0000] x1:0 x2:1919 y1:140 y2:939 w:1920 h:800 x:0 y:140 pts:1 t:0.04 limit:0.09 crop={crop}";
@@ -1910,6 +1935,40 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal((240, 180), (probed.Video!.Width, probed.Video.Height));
         Assert.Equal("aac", probed.Audio?.Codec);
         Assert.InRange(probed.Duration, 1.7, 2.4);
+    }
+
+    [Fact]
+    public async Task Crop_video_to_a_ratio_keeps_the_chosen_side()
+    {
+        SkipUnlessInstalled();
+        // #1602: a 320x240 frame with a red strip at the left, a green one at the right and blue between them.
+        var folder = fx.NewFolder();
+        var video = Path.Combine(folder, "strips.mp4");
+        await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "color=c=0xdd2222:size=40x240:rate=25:duration=1",
+            "-f", "lavfi", "-i", "color=c=0x2222dd:size=240x240:rate=25:duration=1",
+            "-f", "lavfi", "-i", "color=c=0x22dd22:size=40x240:rate=25:duration=1",
+            "-filter_complex", "[0][1][2]hstack=inputs=3,format=yuv420p", "-c:v", "libx264", "-pix_fmt", "yuv420p", video]);
+
+        async Task<(int Width, int Height, string Edge)> CropToAsync(string position, bool leftEdge)
+        {
+            var job = await fx.ConvertAsync([video], new Preset { TargetFormat = BuiltInData.SameAsSource, Media = { CropFrame = "1:1", CropPosition = position } });
+            Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+            var output = Assert.Single(job.Outputs);
+            var probed = await ProbeAsync(output);
+            var frame = Path.Combine(folder, $"frame-{(position.Length == 0 ? "centre" : position)}.png");
+            await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-i", output, "-frames:v", "1", frame]);
+            using var picture = new ImageMagick.MagickImage(frame);
+            var color = picture.GetPixels().GetPixel(leftEdge ? 10 : (int)picture.Width - 11, 100).ToColor()!;
+            var edge = color.R > 150 ? "red" : color.G > 150 ? "green" : color.B > 150 ? "blue" : "?";
+            return ((int)probed.Video!.Width, (int)probed.Video.Height, edge);
+        }
+
+        Assert.Equal((240, 240, "red"), await CropToAsync("left", leftEdge: true));
+        Assert.Equal((240, 240, "green"), await CropToAsync("right", leftEdge: false));
+        // Top and bottom have no room to spare on a 4:3 frame cut to a square: the middle, as before.
+        Assert.Equal((240, 240, "blue"), await CropToAsync("", leftEdge: true));
+        Assert.Equal((240, 240, "blue"), await CropToAsync("top", leftEdge: true));
     }
 
     [Fact]

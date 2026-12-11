@@ -410,6 +410,10 @@
           <TextBlock Classes="label" Text="{DynamicResource presets.crop_frame}" />
           <ComboBox ItemsSource="{Binding CropFrames}" SelectedItem="{Binding CropFrame}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.crop_frame}" />
         </StackPanel>
+        <StackPanel IsVisible="{Binding ShowCropPosition}">
+          <TextBlock Classes="label" Text="{DynamicResource presets.crop_position}" />
+          <ComboBox ItemsSource="{Binding CropPositions}" SelectedItem="{Binding CropPosition}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.crop_position}" />
+        </StackPanel>
         <!-- Video → video: one video, or parts every so many seconds or minutes, or equal parts, copied as they are (#1259) -->
         <StackPanel x:Name="VideoOutputPanel" Spacing="8" IsVisible="{Binding ShowVideoSplit}">
           <StackPanel>
