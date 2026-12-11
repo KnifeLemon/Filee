@@ -49,6 +49,21 @@ public static class AiServer
         return request;
     }
 
+    /// <summary>The default for <see cref="AnswerTimeout"/>: the same as the setting's default (#2222).</summary>
+    public static readonly TimeSpan DefaultAnswerTimeout = TimeSpan.FromMinutes(2);
+
+    private static TimeSpan _answerTimeout = DefaultAnswerTimeout;
+
+    /// <summary>
+    /// How long one translate request waits for the server's answer (#2222). Each request has its own timer, so a
+    /// slow model can take longer than a fixed client timeout would allow. Zero or less falls back to the default.
+    /// </summary>
+    public static TimeSpan AnswerTimeout
+    {
+        get => _answerTimeout;
+        set => _answerTimeout = value > TimeSpan.Zero ? value : DefaultAnswerTimeout;
+    }
+
     /// <summary>The OpenAI-compatible server's address as the user typed it.</summary>
     public static string? OpenAiUrl { get; set; }
 

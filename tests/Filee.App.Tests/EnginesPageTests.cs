@@ -208,6 +208,44 @@ public class EnginesPageTests
     }
 
     [AvaloniaFact]
+    public void The_AI_server_answer_timeout_is_saved_as_it_changes_and_kept_within_one_to_sixty()
+    {
+        // #2222: a slow model on a long file needs more than the default 2 minutes.
+        TestServices.EnsureInitialized("en");
+        var store = AppHost.Get<UserDataStore>();
+        var before = store.Settings.AiServerTimeoutMinutes;
+        var vm = new EnginesPageViewModel(store, AppHost.Get<Filee.Core.Conversion.ConverterCatalog>(), AppHost.Get<ILocalizer>(),
+            AppHost.Get<EngineDownloadService>());
+        try
+        {
+            var window = new AiServerWindow { DataContext = vm };
+            window.Show();
+            Pump();
+            var box = Assert.Single(window.GetVisualDescendants().OfType<NumericUpDown>());
+            Assert.Equal(Math.Clamp(before, 1, 60), (int)box.Value!.Value);
+
+            box.Value = 15;
+            Pump();
+            Assert.Equal(15, vm.AiServerTimeoutMinutes);
+            Assert.Equal(15, store.Settings.AiServerTimeoutMinutes);
+
+            vm.AiServerTimeoutMinutes = 1000;
+            Assert.Equal(60, vm.AiServerTimeoutMinutes);
+            Assert.Equal(60, store.Settings.AiServerTimeoutMinutes);
+            vm.AiServerTimeoutMinutes = 0;
+            Assert.Equal(1, store.Settings.AiServerTimeoutMinutes);
+            window.Close();
+        }
+        finally
+        {
+            vm.AiServerTimeoutMinutes = Math.Clamp(before, 1, 60);
+            store.Settings.AiServerTimeoutMinutes = before;
+            store.SaveSettings();
+            vm.Dispose();
+        }
+    }
+
+    [AvaloniaFact]
     public void A_card_offers_the_offline_install_and_saving_its_files_leaves_it_as_it_was()
     {
         // #447: without internet the same downloads come from another computer.

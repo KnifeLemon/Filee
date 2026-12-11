@@ -2777,6 +2777,7 @@ Filee translates documents, books, and text files locally using a local Ollama i
 - **Status check**: To show whether the translator is available, Filee asks Ollama for its model list. Only the first check, which
   the caller waits for, gives up after 250 ms; later checks run in the background and allow 1 s to connect and 2 s in
   total, so a busy or just-starting Ollama isn't reported as missing. A conversion checks again (2 s) before it starts.
+- **Answer timeout (#2222)**: Filee waits up to 2 minutes for the server's answer to each request (one chunk of text), for Ollama and for an OpenAI-compatible server alike. A slow model on a long file can need more: set **Wait for each answer up to** (1 to 60 minutes) in the **AI server** window. A request that runs out of time fails with a message that names the limit.
 - **Where it lives**:
   - Available as the **Translate** preset in Settings → *Presets*, where the target language (e.g. English, Spanish, Hindi, French, German, Chinese, Japanese, etc.) is configured as the single source of truth.
   - Sits cleanly on the back face (`BackPresetIds`) of document and text profiles for fresh installs, keeping front faces clean and untouched (#806 compliance).

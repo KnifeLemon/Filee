@@ -442,6 +442,7 @@ public partial class App : Application
                               || Filee.Engines.Translation.AiServer.OpenAiUrl != settings.OpenAiServerUrl;
         Filee.Engines.Translation.AiServer.Kind = settings.AiServer;
         Filee.Engines.Translation.AiServer.OpenAiUrl = settings.OpenAiServerUrl;
+        Filee.Engines.Translation.AiServer.AnswerTimeout = settings.AiServerTimeout;
 
         var loc = AppHost.Get<LocalizationService>();
         if (loc.NeedsUpdate(settings.Language))
