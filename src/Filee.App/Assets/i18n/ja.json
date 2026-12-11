@@ -1584,6 +1584,8 @@
   "engines.use_own_title": "{0}のプログラムを選択",
   "engines.use_own_missing": "このフォルダーには、Fileeに必要なファイルが揃っていません：{0}。",
   "engines.stop_own": "使用をやめる",
+  "engines.whisper_args": "追加の引数",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "このエンジンは使用中です。実行中の変換が終わってから、もう一度お試しください。",
   "engines.state.not_installed": "未インストール",
   "engines.state.queued": "待機中…",

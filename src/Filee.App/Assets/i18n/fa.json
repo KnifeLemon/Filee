@@ -1583,6 +1583,8 @@
   "engines.use_own_title": "برنامه مربوط به {0} خود را انتخاب کنید",
   "engines.use_own_missing": "این پوشه شامل تمام فایل‌های مورد نیاز Filee نیست: {0}.",
   "engines.stop_own": "توقف استفاده از این نسخه",
+  "engines.whisper_args": "آرگومان‌های اضافی",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "موتور در حال استفاده است. پس از اتمام تبدیل‌های در حال اجرا دوباره تلاش کنید.",
   "engines.state.not_installed": "نصب نشده است",
   "engines.state.queued": "در انتظار…",

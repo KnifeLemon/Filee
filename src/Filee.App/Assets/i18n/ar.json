@@ -1584,6 +1584,8 @@
   "engines.use_own_title": "اختر برنامج نسختك من {0}",
   "engines.use_own_missing": "لا يحتوي هذا المجلد على كل ما يحتاجه Filee: ‏{0}.",
   "engines.stop_own": "التوقف عن استخدامها",
+  "engines.whisper_args": "وسائط إضافية",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "المحرك قيد الاستخدام. أعد المحاولة بعد اكتمال التحويلات الجارية.",
   "engines.state.not_installed": "غير مثبّت",
   "engines.state.queued": "بانتظار البدء…",

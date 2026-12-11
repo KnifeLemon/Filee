@@ -151,6 +151,12 @@
                     </Border>
                     <ProgressBar Classes="soft" Maximum="100" Value="{Binding Progress}" IsVisible="{Binding IsBusy}" Margin="0,4,0,0" />
                     <TextBlock Classes="caption" Text="{Binding ProgressDetail}" IsVisible="{Binding ProgressDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <!-- Whisper only: flags added after Filee's own (such as VAD), used by the next transcription. -->
+                    <StackPanel Spacing="2" Margin="0,6,0,0" IsVisible="{Binding IsWhisper}">
+                      <TextBlock FontSize="12" FontWeight="SemiBold" Text="{DynamicResource engines.whisper_args}" />
+                      <TextBox Watermark="{DynamicResource engines.whisper_args_hint}"
+                               Text="{Binding $parent[ItemsControl].((vm:EnginesPageViewModel)DataContext).WhisperExtraArguments, Mode=TwoWay}" />
+                    </StackPanel>
                   </StackPanel>
                 </DockPanel>
               </Border>

@@ -92,6 +92,7 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
         _libreOfficeForSheets = store.Settings.LibreOfficeForSheets;
         _useOpenAiServer = store.Settings.AiServer == AiServerKind.OpenAiCompatible;
         _openAiServerUrl = store.Settings.OpenAiServerUrl;
+        _whisperExtraArguments = store.Settings.WhisperExtraArguments;
         _catalog.Changed += OnCatalogChanged;
         Reload();
     }
@@ -129,6 +130,15 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
     partial void OnLibreOfficeForSheetsChanged(bool value)
     {
         _store.Settings.LibreOfficeForSheets = value;
+        _store.SaveSettings();
+    }
+
+    /// <summary>Extra whisper-cli arguments, e.g. <c>--vad</c>; the next transcription uses them (App.ApplySettings).</summary>
+    [ObservableProperty] private string _whisperExtraArguments;
+
+    partial void OnWhisperExtraArgumentsChanged(string value)
+    {
+        _store.Settings.WhisperExtraArguments = value?.Trim() ?? "";
         _store.SaveSettings();
     }
 

@@ -1584,6 +1584,8 @@
   "engines.use_own_title": "Programm deiner {0}-Installation auswählen",
   "engines.use_own_missing": "In diesem Ordner fehlen von Filee benötigte Dateien: {0}.",
   "engines.stop_own": "Nicht mehr verwenden",
+  "engines.whisper_args": "Zusätzliche Argumente",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "Das Modul wird gerade verwendet. Versuche es erneut, sobald die laufenden Konvertierungen abgeschlossen sind.",
   "engines.state.not_installed": "Nicht installiert",
   "engines.state.queued": "Wartet…",

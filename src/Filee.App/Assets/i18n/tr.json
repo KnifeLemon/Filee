@@ -1584,6 +1584,8 @@
   "engines.use_own_title": "{0} programınızı seçin",
   "engines.use_own_missing": "Bu klasörde Filee'nin ihtiyaç duyduğu her şey yok: {0}.",
   "engines.stop_own": "Kullanmayı bırak",
+  "engines.whisper_args": "Ek bağımsız değişkenler",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "Motor kullanımda. Çalışan dönüştürmeler bitince yeniden deneyin.",
   "engines.state.not_installed": "Kurulu değil",
   "engines.state.queued": "Bekliyor…",

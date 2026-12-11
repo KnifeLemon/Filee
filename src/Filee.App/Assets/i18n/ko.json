@@ -1601,6 +1601,8 @@
   "engines.use_own_title": "{0} 실행 파일 고르기",
   "engines.use_own_missing": "그 폴더에 Filee에 필요한 파일이 다 있지 않아요: {0}",
   "engines.stop_own": "그만 쓰기",
+  "engines.whisper_args": "추가 인수",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "엔진이 사용 중이에요. 진행 중인 변환이 끝나면 다시 해 보세요.",
   "engines.state.not_installed": "설치 안 됨",
   "engines.state.queued": "대기 중…",

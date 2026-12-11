@@ -1584,6 +1584,8 @@
   "engines.use_own_title": "अपने {0} का प्रोग्राम चुनें",
   "engines.use_own_missing": "उस फ़ोल्डर में वह सब नहीं है जो Filee को चाहिए: {0}।",
   "engines.stop_own": "इसे इस्तेमाल करना बंद करें",
+  "engines.whisper_args": "अतिरिक्त आर्गुमेंट",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "इंजन इस्तेमाल में है। चल रहे कन्वर्ज़न पूरे होने के बाद फिर कोशिश करें।",
   "engines.state.not_installed": "इंस्टॉल नहीं है",
   "engines.state.queued": "प्रतीक्षा में…",

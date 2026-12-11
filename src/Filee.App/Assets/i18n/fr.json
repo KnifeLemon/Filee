@@ -1601,6 +1601,8 @@
   "engines.use_own_title": "Choisissez le programme de votre {0}",
   "engines.use_own_missing": "Ce dossier ne contient pas tout ce dont Filee a besoin : {0}.",
   "engines.stop_own": "Ne plus l'utiliser",
+  "engines.whisper_args": "Arguments supplémentaires",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "Le moteur est en cours d'utilisation. Réessayez une fois les conversions en cours terminées.",
   "engines.state.not_installed": "Non installé",
   "engines.state.queued": "En attente…",
