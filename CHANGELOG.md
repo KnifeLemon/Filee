@@ -25,6 +25,8 @@ en: Add background takes JPEG XL (.jxl) pictures as the picture behind
 zh: 添加背景工具也可以选择 JPEG XL（.jxl）图片作为背景
 ko: 메타데이터 창이 지난번 위치와 크기로 열려요
 en: The Metadata window opens where it was last time, at the same size
+ko: 진행 카드가 두 개 이상이면 아래 줄의 화살표로 한 줄로 접을 수 있어요
+en: Fold the progress cards into one line that counts what's running and what failed
 ko: PDF를 합치거나 페이지 편집기로 다시 만들어도 첨부 파일이 남아요
 en: Merged PDFs and PDFs saved from the page editor keep their attachments
 ko: 문자 집합 표시가 없는 한국어 HTML 문서를 한국어 Windows가 아닌 PC에서도 깨지지 않게 읽어요
@@ -40,6 +42,12 @@ en: Markdown to TXT writes a table a row per line, the cells separated by tabs
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
   on the main one, and a size larger than the screen is fitted to it.
+
+- **Fold the progress cards** (by @thegr8dooma, #1522). From two progress cards, the arrow on the line under them folds
+  them into that line, which counts the conversions still running and those that failed (in red), then says **Done**
+  or **Cancelled**. Conversions that finish without errors leave after their usual few seconds, so the line goes away
+  by itself; failed ones wait until the cards are shown again. New conversions only add to the count, and the next
+  batch starts unfolded.
 
 ### Fixes
 

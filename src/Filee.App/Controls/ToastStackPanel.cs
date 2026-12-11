@@ -5,7 +5,7 @@ using Avalonia.Controls;
 
 namespace Filee.App.Controls;
 
-/// <summary>A screen-sized notification stack, reserving room for its waiting-count footer only when needed.</summary>
+/// <summary>A screen-sized notification stack, reserving room for its footer line from two cards on.</summary>
 public sealed class ToastStackPanel : Panel
 {
     internal const double Gap = 8;
@@ -25,14 +25,16 @@ public sealed class ToastStackPanel : Panel
     /// <summary>Cards waiting for room.</summary>
     internal int PendingCount => Children.Count - VisibleCount;
 
+    /// <summary>The footer line (fold button, waiting count) shows from two cards on.</summary>
+    internal bool HasFooter => Children.Count > 1;
+
     /// <summary>Clips waiting containers outside the admitted stack.</summary>
     public ToastStackPanel() => ClipToBounds = true;
 
     protected override Size MeasureOverride(Size availableSize)
     {
         foreach (var child in Children) child.Measure(new Size(availableSize.Width, double.PositiveInfinity));
-        var total = Children.Sum(c => c.DesiredSize.Height) + Math.Max(0, Children.Count - 1) * Gap;
-        var budget = total <= AvailableHeight ? AvailableHeight : Math.Max(0, AvailableHeight - FooterHeight);
+        var budget = HasFooter ? Math.Max(0, AvailableHeight - FooterHeight) : AvailableHeight;
         var height = 0.0;
         VisibleCount = 0;
         foreach (var child in Children)
