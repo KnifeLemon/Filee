@@ -343,11 +343,11 @@ public static class BuiltInData
         },
     ];
 
-    /// <summary>Id of the built-in "Clean" tool (settings schema 120).</summary>
+    /// <summary>Id of the built-in "Clean" tool (settings schema 122).</summary>
     public const string CleanId = "tool-clean";
 
     /// <summary>
-    /// "Clean" (settings schema 120): personal and secret information covered, metadata removed and the file shrunk to
+    /// "Clean" (settings schema 122): personal and secret information covered, metadata removed and the file shrunk to
     /// a size, before a picture or a PDF is shared. In the palette, on no donut (the faces of #806 are full); it opens
     /// from its own keyboard shortcut and the file manager's "Clean with Filee" as well.
     /// </summary>

@@ -1,5 +1,5 @@
 // "Clean": the conversion the tool becomes, how it is saved, and the tool arriving in libraries from before it
-// (settings schema 120).
+// (settings schema 122).
 
 using System.Text.Json;
 using Filee.Core.Conversion;
@@ -141,14 +141,14 @@ public class CleanToolTests
         var profiles = BuiltInData.CreateProfiles();
         var before = JsonSerializer.Serialize(profiles, FileeJsonContext.Default.ListToolbarProfile);
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(121, presets, profiles));
         var at = presets.FindIndex(p => p.Id == BuiltInData.CleanId);
         Assert.Equal("tool-hide", presets[at - 1].Id);
         Assert.Equal(before, JsonSerializer.Serialize(profiles, FileeJsonContext.Default.ListToolbarProfile));
 
         // Run again: nothing more.
         var count = presets.Count;
-        SettingsMigrations.ApplyToLibrary(119, presets, profiles);
+        SettingsMigrations.ApplyToLibrary(121, presets, profiles);
         Assert.Equal(count, presets.Count);
     }
 }

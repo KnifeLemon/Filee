@@ -1316,9 +1316,15 @@ internal static class SettingsMigrations
         // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
         if (from < 119)
             changed |= LearnExtensions(profiles, out _, ["xlsb"]);
-        // v120: "Clean" (redact, remove metadata, shrink to a size), after "Pixelate / blur" as in a new library, on no
+        // v120: Outlook mailbox files (.pst, #1056) learn the documents donut; custom claims stay put.
+        if (from < 120)
+            changed |= LearnExtensions(profiles, out _, ["pst"]);
+        // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
+        if (from < 121)
+            changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v122: "Clean" (redact, remove metadata, shrink to a size), after "Pixelate / blur" as in a new library, on no
         //      donut.
-        if (from < 120 && presets.All(p => p.Id != BuiltInData.CleanId))
+        if (from < 122 && presets.All(p => p.Id != BuiltInData.CleanId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.CleanId);
         return changed;
     }
