@@ -63,6 +63,9 @@ public sealed class EngineEnvironment(string dataDirectory)
     /// </summary>
     public static IReadOnlyDictionary<string, string> OwnCopies { get; set; } = new Dictionary<string, string>();
 
+    /// <summary>Extra whisper-cli arguments the user typed (Settings → Engines), added after Filee's own.</summary>
+    public static string WhisperExtraArguments { get; set; } = "";
+
     /// <summary>LibreOffice converts presentations to PDF (Settings → Engines). Re-check the engines after a change.</summary>
     public static bool LibreOfficeForSlides { get; set; } = true;
 

@@ -1584,6 +1584,8 @@
   "engines.use_own_title": "เลือกไฟล์โปรแกรมของ {0}",
   "engines.use_own_missing": "โฟลเดอร์นั้นไม่มีไฟล์ทั้งหมดที่ Filee ต้องใช้: {0}",
   "engines.stop_own": "หยุดใช้งาน",
+  "engines.whisper_args": "อาร์กิวเมนต์เพิ่มเติม",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "เครื่องมือกำลังถูกใช้งานอยู่ โปรดลองอีกครั้งหลังจากการแปลงไฟล์ที่กำลังทำงานอยู่เสร็จสิ้น",
   "engines.state.not_installed": "ยังไม่ได้ติดตั้ง",
   "engines.state.queued": "กำลังรอ…",

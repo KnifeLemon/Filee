@@ -1583,6 +1583,8 @@
   "engines.use_own_title": "Өөрийн {0} програмыг сонгоно уу",
   "engines.use_own_missing": "Тэр хавтаст Filee-д хэрэгтэй бүх зүйл алга: {0}.",
   "engines.stop_own": "Ашиглахаа болих",
+  "engines.whisper_args": "Нэмэлт аргумент",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "Хөдөлгүүр ашиглагдаж байна. Одоо явагдаж буй хөрвүүлэлтүүд дууссаны дараа дахин оролдоно уу.",
   "engines.state.not_installed": "Суулгаагүй",
   "engines.state.queued": "Хүлээж байна…",

@@ -1601,6 +1601,8 @@
   "engines.use_own_title": "選擇 {0} 的程式",
   "engines.use_own_missing": "該資料夾缺少 Filee 需要的檔案：{0}。",
   "engines.stop_own": "停止使用",
+  "engines.whisper_args": "額外參數",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "引擎正在使用中。請在當前轉換完成後重試。",
   "engines.state.not_installed": "未安裝",
   "engines.state.queued": "等待中…",

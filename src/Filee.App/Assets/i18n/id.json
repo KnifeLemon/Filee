@@ -1584,6 +1584,8 @@
   "engines.use_own_title": "Pilih program dari {0} Anda",
   "engines.use_own_missing": "Folder tersebut tidak memuat semua yang dibutuhkan Filee: {0}.",
   "engines.stop_own": "Berhenti menggunakannya",
+  "engines.whisper_args": "Argumen tambahan",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "Engine sedang digunakan. Coba lagi setelah konversi yang berjalan selesai.",
   "engines.state.not_installed": "Belum terpasang",
   "engines.state.queued": "Menunggu…",

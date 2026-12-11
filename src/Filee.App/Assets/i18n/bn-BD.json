@@ -1583,6 +1583,8 @@
   "engines.use_own_title": "আপনার {0}-এর প্রোগ্রামটি বেছে নিন",
   "engines.use_own_missing": "ওই ফোল্ডারে ফাইলি-র প্রয়োজনীয় সবকিছু নেই: {0}।",
   "engines.stop_own": "এটি ব্যবহার বন্ধ করুন",
+  "engines.whisper_args": "অতিরিক্ত আর্গুমেন্ট",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "ইঞ্জিনটি বর্তমানে ব্যবহৃত হচ্ছে। চলমান রূপান্তর শেষ হলে আবার চেষ্টা করুন।",
   "engines.state.not_installed": "ইনস্টল করা নেই",
   "engines.state.queued": "অপেক্ষমাণ…",

@@ -1583,6 +1583,8 @@
   "engines.use_own_title": "Виберіть програму {0}",
   "engines.use_own_missing": "У цій папці немає всього, що потрібно Filee: {0}.",
   "engines.stop_own": "Більше не використовувати",
+  "engines.whisper_args": "Додаткові аргументи",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "Рушій зайнятий. Спробуйте знову, коли поточні конвертації завершаться.",
   "engines.state.not_installed": "Не встановлено",
   "engines.state.queued": "Очікування…",

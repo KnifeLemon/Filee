@@ -1601,6 +1601,8 @@
   "engines.use_own_title": "Chọn chương trình {0} của bạn",
   "engines.use_own_missing": "Thư mục đó không có đủ mọi thứ Filee cần: {0}.",
   "engines.stop_own": "Ngừng sử dụng",
+  "engines.whisper_args": "Đối số bổ sung",
+  "engines.whisper_args_hint": "--vad -vm \"C:\\models\\silero.bin\"",
   "engines.remove_failed": "Bộ xử lý đang được sử dụng. Hãy thử lại sau khi các chuyển đổi đang chạy đã xong.",
   "engines.state.not_installed": "Chưa cài đặt",
   "engines.state.queued": "Đang chờ…",
