@@ -13,8 +13,11 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
+using Filee.Core.Redaction;
 using Filee.Core.Settings;
+using Filee.Core.Shrink;
 using Filee.Engines.Media;
+using Filee.Engines.Ocr;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -483,6 +486,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     {
         if (preset.IsClipTool)
             ShowClipWindow(files, preset, near);
+        else if (preset.IsCleanTool)
+            ShowCleanWindow(files, preset, near);
         else if (preset.IsHideTool)
             ShowHideWindow(files, preset, near);
         else if (preset.IsAnnotateTool)
@@ -650,6 +655,97 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         _hideWindow = win;
         win.Show();
         win.Activate();
+    }
+
+    /// <summary>
+    /// "Clean": PDFs among the files are cleaned straight away (what the detectors find taken out, no metadata, shrunk
+    /// to the tool's size); pictures open in the Pixelate / blur window in its Clean mode, to review what was found.
+    /// </summary>
+    /// <param name="toClipboard">The cleaned copies go on the clipboard too (a Clean shortcut with the clipboard).</param>
+    /// <param name="outputFolder">"Next to the source" means this folder (a screenshot from the clipboard).</param>
+    /// <param name="deleteWhenDone">
+    /// A folder of Filee's own holding the files (the clipboard's screenshot, uncleaned): deleted once the window is
+    /// closed and every conversion it started has ended, so the original isn't kept.
+    /// </param>
+    public void ShowCleanWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null, bool toClipboard = false,
+        string? outputFolder = null, string? deleteWhenDone = null)
+    {
+        if (outputFolder is not null)
+        {
+            preset = preset.Clone();
+            preset.Output.SourceFolder = outputFolder;
+        }
+        var store = services.GetRequiredService<UserDataStore>();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var planner = services.GetRequiredService<ConverterCatalog>().CreatePlanner();
+        var sizes = SizePresets.Load(store.Directory);
+
+        // A PDF only loses its metadata here (redacting PDFs is #2091's, with its own review); no size is applied to it.
+        var pdfs = files.Where(f => FormatRegistry.Detect(f)?.Id == "pdf").ToList();
+        if (pdfs.Count > 0)
+            conversions.Start(pdfs, CleanTool.ConversionOf(preset, "pdf", planner, null), toClipboard: toClipboard);
+
+        var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && HideService.CanOpen(format.Id)).ToList();
+        if (pictures.Count == 0)
+        {
+            DeleteWorkFolder(deleteWhenDone);
+            return;
+        }
+        _hideWindow?.Close();
+        var log = services.GetService<ILogger<HideWindowViewModel>>();
+        var started = new List<JobViewModel>();
+        IOcrProvider? ocr = null;
+        try
+        {
+            ocr = OcrProviders.Best();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log?.LogInformation(ex, "No text recognizer for Clean");
+        }
+        var clean = new CleanContext(ocr, sizes,
+            (path, areas, bytes) => CleanTool.ConversionOf(preset, FormatRegistry.Detect(path)?.Id ?? "", planner, areas, bytes));
+        var vm = new HideWindowViewModel(pictures, preset, loc, store,
+            path => HideTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),
+            (path, conversion) =>
+            {
+                if (conversions.Start([path], conversion, toClipboard: toClipboard) is { } job)
+                    started.Add(job);
+            }, log, clean);
+        var win = new HideWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.PositionOnScreen(near);
+        win.Closed += (_, _) =>
+        {
+            if (_hideWindow == win)
+                _hideWindow = null;
+            trimmer.Request();
+            if (deleteWhenDone is not null)
+            {
+                var jobs = started.ToList();
+                _ = Task.Run(async () =>
+                {
+                    await Task.WhenAll(jobs.Select(conversions.WhenFinished));
+                    DeleteWorkFolder(deleteWhenDone);
+                });
+            }
+        };
+        _hideWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    /// <summary>Deletes a work folder of Filee's own (the sweep after a crash takes one left behind).</summary>
+    private static void DeleteWorkFolder(string? folder)
+    {
+        try
+        {
+            if (folder is not null && Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>

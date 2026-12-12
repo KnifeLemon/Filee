@@ -292,6 +292,8 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         if (output is null)
             return [];
         SaveDated(document, output);
+        // PDFsharp names itself as producer (and creator) on every save: the copy shouldn't say what made it either.
+        PdfScrub.BlankProducer(output);
         return [output];
     }
 

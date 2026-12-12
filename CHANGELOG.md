@@ -16,6 +16,10 @@ change, a language may repeat; a language without lines shows the English ones):
 
 ## Unreleased
 
+<!-- update
+level: optional
+en: Clean hides personal info on pictures before you share them (found by text recognition, every box reviewable), removes metadata and shrinks to a size
+ko: 개인정보 가리기: 공유하기 전에 이미지의 개인정보를 찾아 가리고(상자마다 확인 가능), 메타데이터를 지우고, 원하는 크기로 줄여요
 Rename this heading to the version number when you release it.
 
 <!-- update
@@ -37,37 +41,27 @@ en: Markdown to TXT writes a table a row per line, the cells separated by tabs
 
 ### New tools and features
 
-- **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
-  whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
-  on the main one, and a size larger than the screen is fitted to it.
-
-### Fixes
-
-- **JPEG XL pictures in Add background** (#2166). The picture picker of **Add background** didn't list `.jxl`, and a
-  JPEG XL picked anyway was refused, though Filee reads JPEG XL everywhere else. It now goes behind like a PNG or JPG,
-  also when it was saved under another picture's extension.
-
-- **Attachments kept when merging PDFs and in the page editor** (by @SeoJCalive, #965). Merge PDFs and the page
-  editor's Save dropped the files attached to a PDF. They are now kept, with their names and descriptions.
-
-- **Korean HTML pages with no charset read right on any PC** (by @RionHwang0, #2158). A Korean page saved without a
-  charset (CP949) came out as Latin letters in HWPX, PDF and e-books on a PC not set to Korean. It's now recognised as
-  Korean, as subtitles and TXT files already were. Pages in other languages are read as before.
-
-- **Shapefiles whose `.cpg` says EUC-KR keep all their Korean text** (by @RionHwang0, #2159). Such a Shapefile was
-  read as strict EUC-KR, so syllables outside its 2,350 (똠, 뷁 and many place names) came out wrong in GeoJSON, KML,
-  CSV and the other outputs. It's now read as CP949, as browsers read EUC-KR.
-
-- **Markdown tables a row per line in TXT** (by @RionHwang0, #2133). Markdown → TXT ran every cell of a table into
-  one line. Each row is now a line, with its cells separated by tabs, as e-books → TXT already write tables.
-
-- **Linux: a relative `XDG_DATA_HOME` is ignored** (by @cre8ive-marketing, #2125). The updater, `install.sh`,
-  `uninstall.sh` and the Yazi plugin took a relative `XDG_DATA_HOME` as it was, so Filee's folders went under the
-  folder Filee was started from. Like the rest of Filee, they now use `~/.local/share` then, as the XDG rules ask.
-
-- **Linux: the Meta key is called Super** (by @cre8ive-marketing, #2126). Gestures in the tray tooltip, the home page
-  and **Settings → Triggers**, and the modifier button there, said "Win" on Linux. They now say "Super", as Linux
-  desktops do. Windows keeps "Win" and macOS "⌘".
+- **Clean** (hide personal info, remove metadata, shrink to a size). A new built-in **Clean** tool, in the library and
+  the palette (drag it onto a donut), cleans a picture before it is shared. **Auto** reads the picture's text (Windows'
+  own text recognition on Windows, Apple Vision on a Mac, Tesseract when it and a language are installed) and boxes
+  e-mail addresses, phone numbers (international numbers with +, Indian mobiles, North American numbers and the usual
+  domestic shapes such as 010-1234-5678 or 020 7946 0958), IPv4 and IPv6 addresses, the user name in `C:\Users\name`
+  and `/home/name` paths (only the name), API keys and tokens (AWS, GitHub, OpenAI, Anthropic, Slack, Google, JSON Web
+  Tokens and other random-looking strings) and card numbers that pass the Luhn check, also next to an expiry date or a
+  security code. Every box is listed with a switch, so a false find can stay visible; Save waits until the text has
+  been read. **Manual** opens with no boxes, with the search a click away. Boxes are solid black by default; blur and
+  pixelate stay, with a warning that they can sometimes be undone on small text. Metadata (EXIF, GPS, camera, XMP,
+  IPTC, the embedded thumbnail) always goes. **Shrink to** takes a size as typed ("200 KB", "1.5 MB", "1,000 KB") or a
+  preset (Discord 10 MB, Gmail 25 MB, WhatsApp 16 MB; add your own, an upload form's 100 KB say, in `size-presets.json`
+  in Filee's data folder) and fits the picture as a size limit does (quality, then pixels, never under 640 px),
+  aiming for 90–100 % of it; a size that can't be reached keeps the smallest result and says so. Copies are named
+  `name.clean.ext`; the original is never touched. A PDF only has its metadata removed (and PDFsharp's own name as
+  producer): no redaction and no shrink, which are #2091's. **Clean with Filee** joins **Convert with Filee** in the
+  Explorer context menu for pictures and PDFs (under Show more options on Windows 11), and a keyboard shortcut can
+  open Clean instead of the donut (Settings → Shortcuts); with the clipboard switch it cleans the copied screenshot and
+  puts the cleaned copy back on the clipboard, and the uncleaned screenshot is deleted once the window is closed and
+  its conversions have ended. No network is used. Not yet: a brush, a before/after size preview, and Office documents,
+  videos and text files.
 
 ## 2.6.0
 

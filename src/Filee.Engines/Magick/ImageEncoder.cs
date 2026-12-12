@@ -528,8 +528,9 @@ internal static class ImageEncoder
     /// The frames are an animation: write them into one file even for a WebP or AVIF target (ImageMagick writes several
     /// frames as an AVIF image sequence, whose first frame is also the still picture for viewers that don't play it).
     /// </param>
+    /// <param name="notice">Gets a note for the file's result (a size target that couldn't be met).</param>
     public static List<string> Write(IReadOnlyList<IMagickImage<byte>> frames, string targetFormat, IOutputAllocator output,
-        ImageOptions? options = null, string? sourcePath = null, bool animation = false)
+        ImageOptions? options = null, string? sourcePath = null, bool animation = false, Action<string>? notice = null)
     {
         var written = new List<string>();
         if (targetFormat is "pdn" or "xcf")
@@ -598,7 +599,15 @@ internal static class ImageEncoder
                 frames[i].Depth = 8;
             frames[i].Write(path, format);
             // Animations and multi-page files written above aren't fitted: the queue refuses them when they're too large.
-            if (options is { MaxSizeMb: > 0 } or { MinSizeMb: > 0 })
+            if (options is { TargetSizeBytes: > 0 })
+            {
+                // "Clean" → shrink: the same fitting as a size limit, aiming for 90–100 % of the target, and keeping the
+                // smallest result it got to (with a notice) where a limit would refuse.
+                var target = options.TargetSizeBytes.Value;
+                if (!FitToSize(frames[i], path, format, target, (long)(target * TargetFloor), keepPixels: false, keepSmallest: true))
+                    notice?.Invoke("notice.shrink_missed");
+            }
+            else if (options is { MaxSizeMb: > 0 } or { MinSizeMb: > 0 })
                 FitToSize(frames[i], path, format, SizeLimit.Bytes(options.MaxSizeMb), SizeLimit.MinimumBytes(options.MinSizeMb), options.MaxSizeKeepsPixels);
             // ImageMagick writes a CUR as an icon: made a cursor, its hotspot at the top left (CursorFile).
             if (targetFormat == "cur")
@@ -633,33 +642,47 @@ internal static class ImageEncoder
     /// </summary>
     internal const int MinKeptPixelsQuality = 10;
 
+    /// <summary>The part of a "Clean" size target the fitted picture should reach: 90–100 % of it.</summary>
+    internal const double TargetFloor = 0.9;
+
     /// <summary>
     /// Saves <paramref name="image"/> again until <paramref name="path"/> is at most <paramref name="limit"/> bytes: a
     /// lower quality first (down to <see cref="MinFittedQuality"/>, where a lossy format still looks fine), then fewer
     /// pixels, but never below a long edge of <see cref="MinFittedLongEdge"/>. With <paramref name="keepPixels"/> the
     /// pixels stay and only the quality goes down, to <see cref="MinKeptPixelsQuality"/>. Refuses when it still doesn't
-    /// fit, rather than hand over a file that breaks the limit or a thumbnail. Under <paramref name="minimum"/> (#662), a
-    /// lossy format is saved again at a higher quality, never with more pixels, up to 100 or until the next step would
-    /// break the limit; the queue tells about a file that stays under it.
+    /// fit, rather than hand over a file that breaks the limit or a thumbnail, unless <paramref name="keepSmallest"/>
+    /// keeps that smallest result. Under <paramref name="minimum"/> (#662), a lossy format is saved again at a higher
+    /// quality, never with more pixels, searched by halves up to 100 for the best that stays within the limit; the queue
+    /// tells about a file that stays under it.
     /// </summary>
     /// <param name="limit">Most bytes; 0 = no limit.</param>
     /// <param name="minimum">Fewest bytes; 0 = no minimum.</param>
     /// <param name="keepPixels">Never make the picture smaller (<see cref="ImageOptions.MaxSizeKeepsPixels"/>).</param>
-    internal static void FitToSize(IMagickImage<byte> image, string path, MagickFormat format, long limit, long minimum = 0, bool keepPixels = false)
+    /// <param name="keepSmallest">
+    /// Keep the smallest result when the limit can't be met, instead of refusing ("Clean": a target, not a limit).
+    /// </param>
+    /// <returns>Whether the file is within <paramref name="limit"/>.</returns>
+    internal static bool FitToSize(IMagickImage<byte> image, string path, MagickFormat format, long limit, long minimum = 0,
+        bool keepPixels = false, bool keepSmallest = false)
     {
         var size = new FileInfo(path).Length;
         if (limit <= 0)
             limit = long.MaxValue;
         if (size <= limit && size >= minimum)
-            return;
+            return true;
         using var copy = image.Clone();
         var lossy = format is MagickFormat.Jpeg or MagickFormat.WebP or MagickFormat.Avif or MagickFormat.Jxl or MagickFormat.Jp2;
         var floor = Math.Min(MinFittedLongEdge, Math.Max(copy.Width, copy.Height));
         var lowestQuality = (uint)(keepPixels ? MinKeptPixelsQuality : MinFittedQuality);
+        // The lowest quality known to be over the limit: the search back up for the minimum stays under it.
+        var tooLarge = 101u;
         while (size > limit)
         {
             if (lossy && copy.Quality > lowestQuality)
+            {
+                tooLarge = copy.Quality;
                 copy.Quality = Math.Max(lowestQuality, copy.Quality - 10);
+            }
             else if (keepPixels)
                 break;
             else
@@ -670,27 +693,46 @@ internal static class ImageEncoder
                 // The file shrinks about as the pixel count does: aim a little under the limit, but not below the floor.
                 var scale = Math.Max(Math.Clamp(Math.Sqrt((double)limit / size) * 0.95, 0.3, 0.9), (double)floor / longEdge);
                 copy.Resize(new MagickGeometry((uint)Math.Max(1, Math.Round(copy.Width * scale)), (uint)Math.Max(1, Math.Round(copy.Height * scale))));
+                // Fewer pixels: a higher quality may fit again.
+                tooLarge = 101u;
             }
             copy.Write(path, format);
             size = new FileInfo(path).Length;
         }
         if (size > limit)
-            throw new ConversionRefusedException("error.over_size_limit", SizeLimit.Describe(size, limit, image: true));
-
-        // Still the copy fitted above (its quality and pixels), never the picture as it came.
-        while (lossy && size < minimum && copy.Quality < 100)
         {
-            var previous = copy.Quality;
-            copy.Quality = Math.Min(100, previous + 10);
-            copy.Write(path, format);
-            size = new FileInfo(path).Length;
-            if (size > limit)
+            if (keepSmallest)
+                return false;
+            throw new ConversionRefusedException("error.over_size_limit", SizeLimit.Describe(size, limit, image: true));
+        }
+
+        // Still the copy fitted above (its pixels), never the picture as it came: the highest quality under the limit,
+        // by halves between the one that fits and the lowest known to be over it.
+        if (lossy && size < minimum && copy.Quality < 100)
+        {
+            uint fits = copy.Quality, over = Math.Min(tooLarge, 101u);
+            for (var step = 0; step < 7 && over - fits > 1; step++)
             {
-                copy.Quality = previous;
+                var mid = (fits + over) / 2;
+                copy.Quality = mid;
                 copy.Write(path, format);
-                break;
+                size = new FileInfo(path).Length;
+                if (size > limit)
+                    over = mid;
+                else
+                {
+                    fits = mid;
+                    if (size >= minimum)
+                        break;
+                }
+            }
+            if (copy.Quality != fits)
+            {
+                copy.Quality = fits;
+                copy.Write(path, format);
             }
         }
+        return true;
     }
 
     /// <summary>

@@ -230,6 +230,47 @@ numbers on pictures (`ImageOptions.Annotations`): points are parts of the pictur
 - `AnnotateTool.ConversionOf` (Core) turns the tool into a conversion in the picture's own format (as Pixelate / blur),
   run by the job queue; `ReworksPixels` includes the marks.
 
+## Clean tool
+
+"Clean" (`tool-clean`, palette only, settings schema 120) covers personal and secret information on a picture, removes
+its metadata and, optionally, shrinks it to a size, before it is shared. A PDF only has its metadata removed: redacting
+PDFs, with their own review window, is #2091's.
+
+- **Detectors** (`Core/Redaction`): one `IPiiDetector` per kind, regular expressions with light rules (e-mail, phone,
+  IP, the user name of a home folder path, API keys, high-entropy strings, Luhn-checked card numbers, tried on every run
+  of whole digit groups so a card next to its expiry is found), each turned off by id in
+  `CleanOptions.DisabledDetectors`. `PiiDetectors.FindAll` merges overlapping matches.
+- **Text with boxes**: `IOcrProvider` gives a `RecognizedPage` of lines of words with boxes. `Engines/Ocr/OcrProviders`
+  picks `WindowsOcr` (Windows.Media.Ocr through WinRT's ABI from plain net10.0: activation factories from combase.dll,
+  calls through v-table slots, RecognizeAsync polled through IAsyncInfo, RoInitialize once per thread; pictures up to
+  2200 px read at twice their size), then Apple Vision, then Tesseract with language data already on disk (Filee's own
+  or the system's tessdata, never downloaded here). Every recognizer reads the picture turned by its EXIF orientation
+  (`OrientedPicture`), as Pixelate / blur shows it. `BoxMapper` joins a line's words with spaces, runs the detectors
+  and makes each match the union of the boxes of the words it covers (part of a word in proportion to its characters,
+  one character of slack), padded by 15 % of the line's height.
+- **The window** is `HideWindow` in its Clean mode (`HideWindowViewModel.Clean.cs`, `CleanContext`): auto reads the
+  picture when it opens, manual on "Find personal info"; each hit is a frame and a `CleanFinding` switch (a switch
+  finds its frame by overlap, so a moved or resized frame is still the one turned off). Save is off while the picture
+  is being read. A find past the window's 100 frames is counted in the status, not dropped silently.
+- **The conversion**: `CleanTool.ConversionOf` makes the frames `ImageOptions.HiddenAreas` (covered by `AreaHider`, as
+  Pixelate / blur's are), `KeepMetadata` off, and `ImageOptions.TargetSizeBytes` (never shared in the gallery) for the
+  shrink, which runs through the same `ImageEncoder.FitToSize` as a size limit, with the target as limit, 90 % of it as
+  minimum and `keepSmallest` (the smallest result and `notice.shrink_missed` instead of a refusal). A PDF gets
+  `PdfOptions.RemoveMetadata` only; the PDF engine then blanks PDFsharp's own producer, creator and comment in place
+  (`PdfScrub`, outside streams), for "Remove metadata" too.
+- **Shrink** (`Core/Shrink`): `SizeTarget` parses sizes (KB and MB of 1,000, as `SizeLimit`; a bare number is KB; a
+  comma before exactly three digits separates thousands), and `SizePresets` merges the built-in ones (Discord, Gmail,
+  WhatsApp, named by `clean.size.*`) with `size-presets.json` in the data folder.
+- **Entry points**: the tool slice; **Clean with Filee** (`--clean`, a classic per-user verb whose `AppliesTo` lists
+  every picture extension of the format registry and `.pdf`, `IPlatformServices.SetCleanContextMenu`, Windows only;
+  a portable copy's cleanup knows it too); a keyboard shortcut with `TriggerGesture.OpensClean`, which with
+  `Clipboard` saves a copied screenshot in a work folder named like a job's, opens it in Clean, puts the cleaned copy
+  back on the clipboard (saved in the browser-drop folder) and deletes the screenshot once the window is closed and its
+  conversions have ended (the sweep after a crash takes a folder left behind).
+- **No network**: `CleanNoNetworkTests` walks the IL of the Clean and Shrink code in Filee.Core and Filee.Engines and
+  every method of those two it reaches (interface and virtual calls to their implementations there), and fails on an
+  HTTP client, a socket, a web request or a name lookup. It doesn't see the App side or calls through delegates.
+
 ## Add background tool
 
 "Add background" (`tool-background`, palette only, settings schema 64) sets pictures on a gradient, a colour or a

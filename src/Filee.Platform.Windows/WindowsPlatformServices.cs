@@ -14,6 +14,7 @@ public sealed class WindowsPlatformServices : IPlatformServices
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ContextMenuKey = @"Software\Classes\*\shell\Filee";
+    private const string CleanMenuKey = PortableIntegration.CleanVerbKey;
     private const string AppName = "Filee";
 
     /// <summary>Window classes that belong to Explorer windows and the desktop.</summary>
@@ -375,6 +376,42 @@ public sealed class WindowsPlatformServices : IPlatformServices
         using var command = verb.CreateSubKey("command");
         command.SetValue(null, $"\"{executablePath}\" --convert \"%1\"");
     }
+
+    /// <summary>
+    /// "Clean with Filee": a classic per-user verb for every file (no admin rights), next to "Convert with Filee"; on
+    /// Windows 11 it is under "Show more options". Filee opens Clean for the pictures and PDFs among the files.
+    /// </summary>
+    public void SetCleanContextMenu(bool enabled, string executablePath, string label)
+    {
+        if (!enabled)
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(CleanMenuKey, throwOnMissingSubKey: false);
+            return;
+        }
+        using var verb = Registry.CurrentUser.CreateSubKey(CleanMenuKey);
+        verb.SetValue("MUIVerb", label);
+        verb.SetValue("Icon", $"\"{executablePath}\",0");
+        verb.SetValue("MultiSelectModel", "Player");
+        // Only for the kinds of files Clean opens: every picture format Filee knows (also those Windows has no codec for:
+        // HEIC, AVIF, PSD, camera RAW), and PDFs.
+        verb.SetValue("AppliesTo", CleanAppliesTo());
+        using var command = verb.CreateSubKey("command");
+        command.SetValue(null, $"\"{executablePath}\" --clean \"%1\"");
+    }
+
+    /// <summary>
+    /// The Advanced Query Syntax for the files "Clean with Filee" is offered on: each extension of every picture format
+    /// in the format registry, and .pdf.
+    /// </summary>
+    internal static string CleanAppliesTo() => string.Join(" OR ",
+        Filee.Core.Formats.FormatRegistry.Known
+            .Where(f => f.Category == Filee.Core.Formats.FormatCategory.Image)
+            .SelectMany(f => f.Extensions)
+            .Append("pdf")
+            .Select(e => e.TrimStart('.').ToLowerInvariant())
+            .Where(e => e.Length > 0 && e.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
+            .Distinct()
+            .Select(e => $"System.FileExtension:=.{e}"));
 
     private static void RemoveClassicVerb() =>
         Registry.CurrentUser.DeleteSubKeyTree(ContextMenuKey, throwOnMissingSubKey: false);

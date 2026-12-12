@@ -85,7 +85,7 @@ internal static class SharedPresetRules
     public static readonly IReadOnlyList<string?> Tools =
     [
         null, Preset.CropTool, Preset.ClipTool, Preset.ImageEditTool, Preset.HideTool, Preset.AnnotateTool,
-        Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool,
+        Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool, Preset.CleanTool,
     ];
 
     /// <summary>
@@ -214,6 +214,7 @@ internal static class SharedPresetRules
                 ("height", new NumberRule(0, 1)),
                 ("style", Enum<HideStyle>() with { Nullable = true })), 500)
             { Nullable = true }),
+            ("targetSizeBytes", new LeftOutRule("set by the Clean window for one run")),
             ("animationSpeed", new NumberRule(0.1, 10)))),
         ("pdf", Obj(
             ("mergeIntoSingle", Flag),
@@ -343,6 +344,12 @@ internal static class SharedPresetRules
             ("model", new StringRule(80, SharedText.ModelId) { Nullable = true }),
             ("scale", new IntRule(1, 8)),
             ("tileSize", new IntRule(0, 512, [.. UpscaleOptions.TileSizes.Select(n => (long)n)])))),
+        ("clean", Obj(
+            ("mode", Enum<CleanMode>()),
+            ("style", Enum<HideStyle>()),
+            ("disabledDetectors", new ListRule(new StringRule(32), 32)),
+            ("targetSize", new StringRule(64))) with
+        { Nullable = true }),
         ("metadata", Obj(
             ("set", new MapRule(200, SharedText.MetadataField, MetadataValue)),
             ("remove", new ListRule(new StringRule(100, SharedText.MetadataField), 500)),

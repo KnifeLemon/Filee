@@ -49,6 +49,13 @@ internal static class SharedPresetVersions
         ["presets[].archive.askIsoVolumeLabel"] = "2.6.0",
         ["presets[].upscale.tileSize"] = "2.6.0",
         ["presets[].document.mergedCells"] = "2.6.0",
+        // "Clean": the release after 2.6.0 (2.6.0 is frozen).
+        ["presets[].image.targetSizeBytes"] = "2.7.0",
+        ["presets[].clean"] = "2.7.0",
+        ["presets[].clean.mode"] = "2.7.0",
+        ["presets[].clean.style"] = "2.7.0",
+        ["presets[].clean.disabledDetectors"] = "2.7.0",
+        ["presets[].clean.targetSize"] = "2.7.0",
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
         ["presets[].media.frameSequence"] = "2.6.0",
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
