@@ -271,6 +271,7 @@ internal sealed class MarkdownReader
         foreach (var row in rows)
         {
             var hRow = new HRow { Header = row.IsHeader };
+            var column = 0;
             foreach (var cell in row.OfType<TableCell>())
             {
                 var hCell = new HCell
@@ -281,11 +282,36 @@ internal sealed class MarkdownReader
                 Blocks(cell, hCell.Blocks, new Context());
                 if (row.IsHeader)
                     BoldHeader(hCell.Blocks);
+                if (ColumnAlign(table, column) is { } align)
+                    AlignCell(hCell.Blocks, align);
+                column += hCell.ColSpan;
                 hRow.Cells.Add(hCell);
             }
             hTable.Rows.Add(hRow);
         }
         return hTable;
+    }
+
+    /// <summary>
+    /// The alignment a column's delimiter row gives it (":---:" centred, "---:" right), which Markdown renderers apply to
+    /// every cell of the column; null for a column without one.
+    /// </summary>
+    private static HAlign? ColumnAlign(Table table, int column) =>
+        column >= 0 && column < table.ColumnDefinitions.Count
+            ? table.ColumnDefinitions[column].Alignment switch
+            {
+                TableColumnAlign.Left => HAlign.Left,
+                TableColumnAlign.Center => HAlign.Center,
+                TableColumnAlign.Right => HAlign.Right,
+                _ => null,
+            }
+            : null;
+
+    private static void AlignCell(List<HBlock> blocks, HAlign align)
+    {
+        foreach (var paragraph in blocks.OfType<HParagraph>())
+            if (paragraph.Format.Align is null)
+                paragraph.Format = paragraph.Format with { Align = align };
     }
 
     /// <summary>Header cells are bold, as Markdown renderers show them.</summary>
