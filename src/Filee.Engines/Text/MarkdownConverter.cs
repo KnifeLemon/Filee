@@ -130,7 +130,8 @@ public sealed class MarkdownConverter : IConverter
     /// <summary>
     /// A list as Markdig's HTML list renderer writes it with HTML off, except that each item of an ordered list starts
     /// with its number ("3. "), counted from the list's start number. Without HTML the number is otherwise lost, and a
-    /// numbered procedure in the TXT can no longer be followed or referred to ("see step 3").
+    /// numbered procedure in the TXT can no longer be followed or referred to ("see step 3"). The number is written in
+    /// the list's own style and with its own delimiter, as in the source: "b) ", "C. ", "ii. ".
     /// </summary>
     private sealed class PlainListRenderer : HtmlObjectRenderer<ListBlock>
     {
@@ -138,18 +139,59 @@ public sealed class MarkdownConverter : IConverter
         {
             renderer.EnsureLine();
             var number = list.IsOrdered && int.TryParse(list.OrderedStart, out var start) ? start : 1;
+            var delimiter = list.OrderedDelimiter == ')' ? ")" : ".";
             foreach (var item in list.OfType<ListItemBlock>())
             {
                 var implicitParagraph = renderer.ImplicitParagraph;
                 renderer.ImplicitParagraph = !list.IsLoose;
                 renderer.EnsureLine();
                 if (list.IsOrdered)
-                    renderer.Write(number++.ToString(System.Globalization.CultureInfo.InvariantCulture)).Write(". ");
+                    renderer.Write(ListMarker(number++, list.BulletType)).Write(delimiter).Write(" ");
                 renderer.WriteChildren(item);
                 renderer.EnsureLine();
                 renderer.ImplicitParagraph = implicitParagraph;
             }
             renderer.EnsureLine();
+        }
+
+        /// <summary>The item number in the list's style: 1, a, A, i or I (Markdig's list extras).</summary>
+        private static string ListMarker(int number, char style)
+        {
+            if (number < 1)
+                return number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return style switch
+            {
+                'a' => Letters(number),
+                'A' => Letters(number).ToUpperInvariant(),
+                'i' => Roman(number).ToLowerInvariant(),
+                'I' => Roman(number),
+                _ => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            };
+        }
+
+        /// <summary>1 → a, 26 → z, 27 → aa, as browsers count lower-alpha lists.</summary>
+        private static string Letters(int number)
+        {
+            var letters = "";
+            for (; number > 0; number = (number - 1) / 26)
+                letters = (char)('a' + (number - 1) % 26) + letters;
+            return letters;
+        }
+
+        private static string Roman(int number)
+        {
+            if (number >= 4000)
+                return number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            ReadOnlySpan<(int Value, string Symbol)> numerals =
+                [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"),
+                 (9, "IX"), (5, "V"), (4, "IV"), (1, "I")];
+            var roman = new System.Text.StringBuilder();
+            foreach (var (value, symbol) in numerals)
+            {
+                for (; number >= value; number -= value)
+                    roman.Append(symbol);
+            }
+            return roman.ToString();
         }
     }
 
