@@ -171,6 +171,25 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Txt_keeps_footnote_references_and_numbers()
+    {
+        var md = Path.Combine(fx.NewFolder(), "notes.md");
+        await File.WriteAllTextAsync(md, """
+            본문 문장[^a]이고 둘째[^b]도 있다.
+
+            [^b]: 둘째 각주
+
+                둘째 문단.
+            [^a]: 첫 각주 설명.
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["본문 문장[1]이고 둘째[2]도 있다.", "[1] 첫 각주 설명.", "[2] 둘째 각주", "둘째 문단."],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
     public async Task Html_written_elsewhere_points_images_at_the_original_files()
     {
         var dir = fx.NewFolder();
