@@ -340,6 +340,28 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Table_columns_keep_the_alignment_of_the_delimiter_row_in_docx()
+    {
+        // "---:" right-aligns a column of amounts and ":---:" centres one, as GitHub and Markdig's HTML show them; the
+        // DOCX and HWPX built from Markdown left every cell at the default alignment.
+        var output = Path.Combine(fx.NewFolder(), "table.docx");
+        const string markdown = "| 항목 | 상태 | 금액 |\n|:---|:---:|---:|\n| 장비 | 완료 | 1,000 |\n| 인건비 | 진행 | 12,500 |\n";
+
+        DocxWriter.Write(MarkdownReader.Read(markdown, fx.NewFolder()), output);
+
+        using var zip = ZipFile.OpenRead(output);
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        var rows = XDocument.Load(zip.GetEntry("word/document.xml")!.Open()).Descendants(w + "tr").ToList();
+        Assert.Equal(3, rows.Count);
+        foreach (var row in rows)
+        {
+            var alignments = row.Elements(w + "tc")
+                .Select(c => (string?)c.Descendants(w + "jc").FirstOrDefault()?.Attribute(w + "val") ?? "left").ToList();
+            Assert.Equal(["left", "center", "right"], alignments);
+        }
+    }
+
+    [Fact]
     public async Task Markdown_to_pdf_with_built_in_engines()
     {
         var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
