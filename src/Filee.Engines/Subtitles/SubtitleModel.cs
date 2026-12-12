@@ -354,7 +354,9 @@ internal static partial class SubtitleMarkup
     [GeneratedRegex("""<(?<close>/?)(?<tag>i|b|u)>|<font color="#(?<color>[0-9A-Fa-f]{6})">|</font>""")]
     private static partial Regex CanonicalTag();
 
-    [GeneratedRegex("""<\s*(?<close>/?)\s*(?<name>[^\s>/]+)(?<attributes>[^>]*)>""")]
+    // As in HTML, a tag name starts with a letter right after the "<" (or "</"): in "a < b && c > d" or "<3 … >" the
+    // angle brackets are text. The other tag is WebVTT's time stamp (<00:00:01.500>).
+    [GeneratedRegex("""<(?:(?<close>/?)(?<name>[A-Za-z][^\s>/]*)(?<attributes>[^>]*)|(?<name>\d+(?::\d{2}){1,2}\.\d{3}))>""")]
     private static partial Regex AnyTag();
 
     [GeneratedRegex("""color\s*=\s*(?<value>"[^"]*"|'[^']*'|[^\s>]+)""", RegexOptions.IgnoreCase)]
