@@ -40,37 +40,41 @@
     <!-- A preset installed from the preset gallery says so: it keeps the settings it was shared with (#1530). -->
     <TextBlock x:Name="GalleryNote" Classes="caption" TextWrapping="Wrap" Text="{Binding GalleryNote}"
                IsVisible="{Binding GalleryNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
-    <!-- Name + target -->
-    <Grid ColumnDefinitions="*,12,*">
-      <StackPanel>
-        <TextBlock Classes="label" Text="{DynamicResource presets.name}" />
-        <TextBox Text="{Binding Name}" AutomationProperties.Name="{DynamicResource presets.name}" />
-        <TextBlock Classes="caption danger" Text="{Binding NameError}" IsVisible="{Binding NameError, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="2,4,0,0" />
-      </StackPanel>
-      <StackPanel Grid.Column="2">
-        <TextBlock Classes="label" Text="{DynamicResource presets.target}" IsVisible="{Binding ShowConversionOutput}" />
-        <TextBlock Classes="label" Text="{DynamicResource presets.copy_action}" IsVisible="{Binding IsCopyToFolder}" />
-        <ComboBox x:Name="CopyActionBox" ItemsSource="{Binding CopyActions}" SelectedItem="{Binding CopyAction}" IsVisible="{Binding IsCopyToFolder}"
-                  HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.copy_action}" />
-        <ComboBox x:Name="TargetBox" Classes="targets" ItemsSource="{Binding Targets}" SelectedItem="{Binding TargetSelection}"
-                  PlaceholderText="{Binding HiddenTarget}"
-                  IsEnabled="{Binding CanChangeTarget}" IsVisible="{Binding !IsCopyToFolder}"
-                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MaxDropDownHeight="420" AutomationProperties.Name="{DynamicResource presets.target}">
-          <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:IChoice">
-              <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Classes="caption" Text="{Binding Detail}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-              </DockPanel>
-            </DataTemplate>
-          </ComboBox.ItemTemplate>
-        </ComboBox>
-        <TextBlock Classes="caption" Text="{Binding HiddenTargetNote}" TextWrapping="Wrap" IsVisible="{Binding HiddenTargetNote, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="2,4,0,0" />
-      </StackPanel>
-    </Grid>
-
-    <!-- The slice on the donut: icon, short name, what it shows -->
-    <v:SliceLabelFieldsView DataContext="{Binding Labels}" />
+    <!-- Name, Convert to, icon, short name, what the slice shows and its text direction. Name and Convert to are passed into
+         the slice-label view, which lays all six out in two rows when it is wide enough (see SliceLabelFieldsView). -->
+    <v:SliceLabelFieldsView DataContext="{Binding Labels}">
+      <v:SliceLabelFieldsView.NameContent>
+          <StackPanel x:Name="NameField" x:DataType="vm:PresetEditorViewModel"
+                      DataContext="{Binding $parent[v:PresetEditorView].DataContext}">
+            <TextBlock Classes="label" Text="{DynamicResource presets.name}" />
+            <TextBox Text="{Binding Name}" AutomationProperties.Name="{DynamicResource presets.name}" />
+            <TextBlock Classes="caption danger" Text="{Binding NameError}" IsVisible="{Binding NameError, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="2,4,0,0" />
+          </StackPanel>
+      </v:SliceLabelFieldsView.NameContent>
+      <v:SliceLabelFieldsView.TargetContent>
+          <StackPanel x:Name="TargetField" x:DataType="vm:PresetEditorViewModel"
+                      DataContext="{Binding $parent[v:PresetEditorView].DataContext}">
+            <TextBlock Classes="label" Text="{DynamicResource presets.target}" IsVisible="{Binding ShowConversionOutput}" />
+            <TextBlock Classes="label" Text="{DynamicResource presets.copy_action}" IsVisible="{Binding IsCopyToFolder}" />
+            <ComboBox x:Name="CopyActionBox" ItemsSource="{Binding CopyActions}" SelectedItem="{Binding CopyAction}" IsVisible="{Binding IsCopyToFolder}"
+                      HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.copy_action}" />
+            <ComboBox x:Name="TargetBox" Classes="targets" ItemsSource="{Binding Targets}" SelectedItem="{Binding TargetSelection}"
+                      PlaceholderText="{Binding HiddenTarget}"
+                      IsEnabled="{Binding CanChangeTarget}" IsVisible="{Binding !IsCopyToFolder}"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MaxDropDownHeight="420" AutomationProperties.Name="{DynamicResource presets.target}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:IChoice">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Classes="caption" Text="{Binding Detail}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Classes="caption" Text="{Binding HiddenTargetNote}" TextWrapping="Wrap" IsVisible="{Binding HiddenTargetNote, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="2,4,0,0" />
+          </StackPanel>
+      </v:SliceLabelFieldsView.TargetContent>
+    </v:SliceLabelFieldsView>
 
     <!-- Live / Motion Photo of a video (JPG, HEIC): the kind on a row of its own, so its names are never cut off -->
     <Border x:Name="LivePhotoCard" Classes="card" IsVisible="{Binding ShowLivePhotoChoice}" Padding="14">
@@ -157,8 +161,10 @@
           <CheckBox Name="MaxSizeKeepsPixels" Content="{DynamicResource presets.keep_pixels}" IsChecked="{Binding MaxSizeKeepsPixels}" IsEnabled="{Binding HasImageMaxSize}"
                     ToolTip.Tip="{DynamicResource presets.keep_pixels_hint}" AutomationProperties.Name="{DynamicResource presets.keep_pixels}" />
         </StackPanel>
-        <Grid ColumnDefinitions="*,12,*">
-          <StackPanel>
+        <!-- Wide: Resize, Rotate and Flip in one row, DPI, Clean up as a scan and the transparency background in the next.
+             Narrow (the preset dialog): the pairs of before. The code-behind places the cells (ApplyImageLayout). -->
+        <Grid x:Name="ImageGrid" ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+          <StackPanel x:Name="ResizeCell">
             <TextBlock Classes="label" Text="{DynamicResource presets.resize}" />
             <ComboBox ItemsSource="{Binding ResizeModes}" SelectedItem="{Binding Resize}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.resize}" />
             <!-- #1601: the resampling filter; Automatic lets ImageMagick choose, as before. -->
@@ -168,21 +174,21 @@
                         ToolTip.Tip="{DynamicResource presets.resize_filter_hint}" AutomationProperties.Name="{DynamicResource presets.resize_filter}" />
             </StackPanel>
           </StackPanel>
-          <StackPanel Grid.Column="2" IsVisible="{Binding ShowPercent}">
+          <StackPanel x:Name="PercentCell" Grid.Column="2" IsVisible="{Binding ShowPercent}">
             <TextBlock Classes="label" Text="{DynamicResource presets.percent}" />
             <NumericUpDown Value="{Binding ResizePercent}" Minimum="1" Maximum="1000" Increment="5" FormatString="0" AutomationProperties.Name="{DynamicResource presets.percent}" />
           </StackPanel>
-          <StackPanel Grid.Column="2" IsVisible="{Binding ShowLongEdge}">
+          <StackPanel x:Name="LongEdgeCell" Grid.Column="2" IsVisible="{Binding ShowLongEdge}">
             <TextBlock Classes="label" Text="{DynamicResource presets.long_edge}" />
             <NumericUpDown Value="{Binding LongEdge}" Minimum="16" Maximum="20000" Increment="100" FormatString="0" AutomationProperties.Name="{DynamicResource presets.long_edge}" />
           </StackPanel>
-          <StackPanel Grid.Column="2" IsVisible="{Binding ShowWidth}">
+          <StackPanel x:Name="WidthCell" Grid.Column="2" IsVisible="{Binding ShowWidth}">
             <TextBlock Classes="label" Text="{DynamicResource presets.width}" />
             <NumericUpDown Value="{Binding Width}" Minimum="16" Maximum="20000" Increment="100" FormatString="0" AutomationProperties.Name="{DynamicResource presets.width}" />
           </StackPanel>
-          <!-- Full rows instead of half-width boxes: the spinner kept most of a half-width box for itself and
+          <!-- Full rows instead of half-width boxes (in the narrow layout): the spinner kept most of a half-width box for itself and
                clipped a three-digit size to its first digit, so width and height each get the whole row. -->
-          <StackPanel Grid.Column="2" IsVisible="{Binding ShowCustom}">
+          <StackPanel x:Name="CustomCell" Grid.Column="2" IsVisible="{Binding ShowCustom}">
             <TextBlock Classes="label" Text="{DynamicResource presets.width}" />
             <NumericUpDown Name="CustomWidth" Value="{Binding CustomWidth}" Minimum="16" Maximum="16384" Increment="10" FormatString="0" ShowButtonSpinner="False" HorizontalContentAlignment="Center"
                            ToolTip.Tip="{DynamicResource presets.custom_size_empty_hint}" AutomationProperties.Name="{DynamicResource presets.width}" />
@@ -196,41 +202,64 @@
             <TextBlock Classes="caption danger" Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding CustomSizeError}"
                        IsVisible="{Binding CustomSizeError, Converter={x:Static ObjectConverters.IsNotNull}}" />
           </StackPanel>
-          <StackPanel Grid.Column="2" IsVisible="{Binding ShowMinShortEdge}">
+          <StackPanel x:Name="MinShortEdgeCell" Grid.Column="2" IsVisible="{Binding ShowMinShortEdge}">
             <TextBlock Classes="label" Text="{DynamicResource presets.min_short_edge}" />
             <NumericUpDown Value="{Binding MinShortEdge}" Minimum="16" Maximum="16384" Increment="10" FormatString="0" ShowButtonSpinner="False" HorizontalContentAlignment="Center"
                            ToolTip.Tip="{DynamicResource presets.min_short_edge_hint}" AutomationProperties.Name="{DynamicResource presets.min_short_edge}" />
           </StackPanel>
-        </Grid>
-        <Grid ColumnDefinitions="*,12,*">
-          <StackPanel>
+          <StackPanel x:Name="RotateCell">
             <TextBlock Classes="label" Text="{DynamicResource presets.rotation}" />
             <ComboBox ItemsSource="{Binding Rotations}" SelectedItem="{Binding Rotation}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.rotation}" />
           </StackPanel>
-          <StackPanel Grid.Column="2">
+          <StackPanel x:Name="FlipCell">
             <TextBlock Classes="label" Text="{DynamicResource presets.flip}" />
             <ComboBox ItemsSource="{Binding Flips}" SelectedItem="{Binding Flip}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.flip}" />
           </StackPanel>
-        </Grid>
-        <Grid ColumnDefinitions="Auto,12,*">
-          <CheckBox Content="{DynamicResource presets.dpi}" IsChecked="{Binding SetDpi}" />
-          <NumericUpDown Grid.Column="2" Value="{Binding Dpi}" Minimum="36" Maximum="2400" Increment="50" FormatString="0" IsEnabled="{Binding SetDpi}"
-                         AutomationProperties.Name="{DynamicResource presets.dpi}" />
+          <StackPanel x:Name="DpiCell" VerticalAlignment="Bottom">
+            <CheckBox Content="{DynamicResource presets.dpi}" IsChecked="{Binding SetDpi}" />
+            <NumericUpDown Value="{Binding Dpi}" Minimum="36" Maximum="2400" Increment="50" FormatString="0" IsEnabled="{Binding SetDpi}"
+                           AutomationProperties.Name="{DynamicResource presets.dpi}" />
+          </StackPanel>
+          <StackPanel x:Name="CleanCell" VerticalAlignment="Bottom">
+            <TextBlock Classes="label" Text="{DynamicResource presets.clean_scan}" />
+            <ComboBox ItemsSource="{Binding CleanScanModes}" SelectedItem="{Binding CleanScan}" HorizontalAlignment="Stretch"
+                      ToolTip.Tip="{DynamicResource presets.clean_scan_hint}" AutomationProperties.Name="{DynamicResource presets.clean_scan}" />
+          </StackPanel>
+          <StackPanel x:Name="BackgroundCell" VerticalAlignment="Bottom">
+            <TextBlock Classes="label" Text="{DynamicResource presets.background}" />
+            <TextBox Text="{Binding Background}" PlaceholderText="#FFFFFF" />
+          </StackPanel>
+          <Grid x:Name="TiffIcoCell">
+          <StackPanel x:Name="TiffCell" Margin="0,10,0,0" IsVisible="{Binding ShowTiff}">
+            <TextBlock Classes="label" Text="{DynamicResource presets.tiff_compression}" />
+            <ComboBox ItemsSource="{Binding TiffCompressions}" SelectedItem="{Binding TiffCompression}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.tiff_compression}" />
+          </StackPanel>
+          <StackPanel x:Name="IcoCell" Margin="0,10,0,0" IsVisible="{Binding ShowIco}">
+            <TextBlock Classes="label" Text="{DynamicResource presets.ico_sizes}" />
+            <TextBox Text="{Binding IcoSizes}" PlaceholderText="256, 64, 48, 32, 16" />
+          </StackPanel>
+          </Grid>
+          <StackPanel x:Name="SpeedCell" IsVisible="{Binding ShowAnimationSpeed}">
+            <TextBlock Classes="label" Text="{DynamicResource presets.animation_speed}" />
+            <ComboBox ItemsSource="{Binding AnimationSpeeds}" SelectedItem="{Binding AnimationSpeed}" HorizontalAlignment="Stretch"
+                      ToolTip.Tip="{DynamicResource presets.animation_speed_hint}" AutomationProperties.Name="{DynamicResource presets.animation_speed}" />
+          </StackPanel>
         </Grid>
         <WrapPanel>
-          <CheckBox Content="{DynamicResource presets.keep_metadata}" IsChecked="{Binding KeepMetadata}" Margin="0,0,18,0" />
+          <CheckBox Content="{DynamicResource presets.keep_metadata}" IsChecked="{Binding KeepMetadata}" Margin="0,0,18,6" />
           <CheckBox Content="{DynamicResource presets.keep_color_profile}" IsChecked="{Binding ColorProfileChecked}"
-                    IsEnabled="{Binding CanChangeColorProfile}" ToolTip.Tip="{DynamicResource presets.keep_color_profile_hint}" ToolTip.ShowOnDisabled="True" Margin="0,0,18,0" />
-          <CheckBox Content="{DynamicResource presets.grayscale}" IsChecked="{Binding Grayscale}" Margin="0,0,18,0" />
-          <CheckBox Content="{DynamicResource presets.webp_lossless}" IsChecked="{Binding WebpLossless}" IsVisible="{Binding ShowWebp}" />
+                    IsEnabled="{Binding CanChangeColorProfile}" ToolTip.Tip="{DynamicResource presets.keep_color_profile_hint}" ToolTip.ShowOnDisabled="True" Margin="0,0,18,6" />
+          <CheckBox Content="{DynamicResource presets.grayscale}" IsChecked="{Binding Grayscale}" Margin="0,0,18,6" />
+          <CheckBox Content="{DynamicResource presets.webp_lossless}" IsChecked="{Binding WebpLossless}" IsVisible="{Binding ShowWebp}" Margin="0,0,18,6" />
+          <CheckBox Content="{DynamicResource presets.remove_background}" IsChecked="{Binding RemoveBackground}"
+                    ToolTip.Tip="{DynamicResource presets.remove_background_hint}" Margin="0,0,18,6" />
+          <CheckBox Content="{DynamicResource presets.multipage_tiff}" IsChecked="{Binding MultiPageTiff}" IsVisible="{Binding ShowMultiPageTiff}"
+                    ToolTip.Tip="{DynamicResource presets.multipage_tiff_hint}" Margin="0,0,18,6" />
+          <CheckBox Content="{DynamicResource presets.fits_debayer}" IsChecked="{Binding FitsDebayer}" IsVisible="{Binding ShowFitsDebayer}"
+                    ToolTip.Tip="{DynamicResource presets.fits_debayer_hint}" Margin="0,0,18,6" />
+          <CheckBox Content="{DynamicResource presets.save_every_frame}" IsChecked="{Binding SaveEveryFrame}" IsVisible="{Binding ShowSaveEveryFrame}"
+                    ToolTip.Tip="{DynamicResource presets.save_every_frame_hint}" Margin="0,0,18,6" />
         </WrapPanel>
-        <StackPanel>
-          <TextBlock Classes="label" Text="{DynamicResource presets.clean_scan}" />
-          <ComboBox ItemsSource="{Binding CleanScanModes}" SelectedItem="{Binding CleanScan}" HorizontalAlignment="Stretch"
-                    ToolTip.Tip="{DynamicResource presets.clean_scan_hint}" AutomationProperties.Name="{DynamicResource presets.clean_scan}" />
-        </StackPanel>
-        <CheckBox Content="{DynamicResource presets.remove_background}" IsChecked="{Binding RemoveBackground}"
-                  ToolTip.Tip="{DynamicResource presets.remove_background_hint}" />
         <StackPanel Spacing="6" IsVisible="{Binding RemoveBackground}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Right" Text="{Binding BackgroundTolerance}" FontWeight="SemiBold" />
@@ -241,29 +270,6 @@
           <CheckBox Content="{DynamicResource presets.keep_enclosed_background}" IsChecked="{Binding KeepEnclosedBackground}"
                     ToolTip.Tip="{DynamicResource presets.keep_enclosed_background_hint}" />
         </StackPanel>
-        <Grid ColumnDefinitions="*,12,*">
-          <StackPanel>
-            <TextBlock Classes="label" Text="{DynamicResource presets.background}" />
-            <TextBox Text="{Binding Background}" PlaceholderText="#FFFFFF" />
-          </StackPanel>
-          <StackPanel Grid.Column="2" IsVisible="{Binding ShowTiff}">
-            <TextBlock Classes="label" Text="{DynamicResource presets.tiff_compression}" />
-            <ComboBox ItemsSource="{Binding TiffCompressions}" SelectedItem="{Binding TiffCompression}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.tiff_compression}" />
-          </StackPanel>
-          <StackPanel Grid.Column="2" IsVisible="{Binding ShowIco}">
-            <TextBlock Classes="label" Text="{DynamicResource presets.ico_sizes}" />
-            <TextBox Text="{Binding IcoSizes}" PlaceholderText="256, 64, 48, 32, 16" />
-          </StackPanel>
-        </Grid>
-        <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowAnimationSpeed}">
-          <StackPanel>
-            <TextBlock Classes="label" Text="{DynamicResource presets.animation_speed}" />
-            <ComboBox ItemsSource="{Binding AnimationSpeeds}" SelectedItem="{Binding AnimationSpeed}" HorizontalAlignment="Stretch"
-                      ToolTip.Tip="{DynamicResource presets.animation_speed_hint}" AutomationProperties.Name="{DynamicResource presets.animation_speed}" />
-          </StackPanel>
-        </Grid>
-        <CheckBox Content="{DynamicResource presets.multipage_tiff}" IsChecked="{Binding MultiPageTiff}" IsVisible="{Binding ShowMultiPageTiff}"
-                  ToolTip.Tip="{DynamicResource presets.multipage_tiff_hint}" />
         <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowFitsTiff}">
           <StackPanel>
             <TextBlock Classes="label" Text="{DynamicResource presets.fits_tiff}" />
@@ -271,8 +277,6 @@
                       ToolTip.Tip="{DynamicResource presets.fits_tiff_hint}" AutomationProperties.Name="{DynamicResource presets.fits_tiff}" />
           </StackPanel>
         </Grid>
-        <CheckBox Content="{DynamicResource presets.fits_debayer}" IsChecked="{Binding FitsDebayer}" IsVisible="{Binding ShowFitsDebayer}"
-                  ToolTip.Tip="{DynamicResource presets.fits_debayer_hint}" />
         <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowRasterColours}">
           <StackPanel>
             <TextBlock Classes="label" Text="{DynamicResource presets.raster_colours}" />
@@ -281,9 +285,7 @@
           </StackPanel>
         </Grid>
         <StackPanel Spacing="6" IsVisible="{Binding ShowSaveEveryFrame}">
-          <CheckBox Content="{DynamicResource presets.save_every_frame}" IsChecked="{Binding SaveEveryFrame}"
-                    ToolTip.Tip="{DynamicResource presets.save_every_frame_hint}" />
-          <StackPanel Spacing="4" Margin="28,0,0,0" IsVisible="{Binding SaveEveryFrame}">
+          <StackPanel Spacing="4" IsVisible="{Binding SaveEveryFrame}">
             <Grid ColumnDefinitions="Auto,12,120">
               <TextBlock Classes="label" VerticalAlignment="Center" Text="{DynamicResource presets.frame_interval}" />
               <NumericUpDown Grid.Column="2" Value="{Binding FrameInterval}" Minimum="1" Maximum="1000" Increment="1" FormatString="0" AutomationProperties.Name="{DynamicResource presets.frame_interval}" />
@@ -635,7 +637,9 @@
       </StackPanel>
     </Border>
 
-    <!-- PDF options (render settings also apply when a PDF is converted to images) -->
+    <!-- PDF options (render settings also apply when a PDF is converted to images).
+         The fields are cells of one wrapping panel: three to a row when the editor is wide, two to a row in the preset dialog
+         (the code-behind sets the cell width), and the ones that do not apply to the target simply leave no gap. -->
     <Border Classes="card" Padding="14" IsVisible="{Binding ShowPdf}">
       <StackPanel Spacing="10">
         <TextBlock Classes="h2" Text="{DynamicResource presets.group.pdf}" />
@@ -651,31 +655,19 @@
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.merge_paper_hint}" />
         </StackPanel>
         <StackPanel x:Name="MergePaperSettings" Spacing="10" IsVisible="{Binding ShowMergePaperSettings}">
-          <StackPanel>
-            <TextBlock Classes="label" Text="{DynamicResource presets.merge_paper}" />
-            <ComboBox x:Name="MergePaper" ItemsSource="{Binding SheetPapers}" SelectedItem="{Binding MergePaper}" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="{DynamicResource presets.merge_paper}" />
-          </StackPanel>
-          <StackPanel>
-            <TextBlock Classes="label" Text="{DynamicResource presets.sheet_orientation}" />
-            <ComboBox x:Name="MergeOrientation" ItemsSource="{Binding SheetOrientations}" SelectedItem="{Binding MergeOrientation}" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="{DynamicResource presets.sheet_orientation}" />
-          </StackPanel>
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.merge_paper_auto_hint}" />
-        </StackPanel>
-        <!-- PDF → PDF: one PDF, one file per page, or several pages per file (#1259) -->
-        <StackPanel x:Name="PageOutputPanel" Spacing="8" IsVisible="{Binding ShowPdfSplit}">
-          <StackPanel>
-            <TextBlock Classes="label" Text="{DynamicResource presets.page_output}" />
-            <ComboBox x:Name="PageOutput" ItemsSource="{Binding PageOutputChoices}" SelectedItem="{Binding PageOutput}" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="{DynamicResource presets.page_output}" />
-          </StackPanel>
-          <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowPageGroups}">
-            <NumericUpDown x:Name="GroupSize" Value="{Binding GroupSize}" Minimum="2" Maximum="9999" Increment="1" FormatString="0"
-                           AutomationProperties.Name="{DynamicResource pages.groups}" />
-            <ComboBox x:Name="GroupKind" Grid.Column="2" ItemsSource="{Binding GroupKinds}" SelectedItem="{Binding GroupKind}" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="{DynamicResource pages.groups}" />
+          <Grid ColumnDefinitions="*,12,*">
+            <StackPanel>
+              <TextBlock Classes="label" Text="{DynamicResource presets.merge_paper}" />
+              <ComboBox x:Name="MergePaper" ItemsSource="{Binding SheetPapers}" SelectedItem="{Binding MergePaper}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="{DynamicResource presets.merge_paper}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <TextBlock Classes="label" Text="{DynamicResource presets.sheet_orientation}" />
+              <ComboBox x:Name="MergeOrientation" ItemsSource="{Binding SheetOrientations}" SelectedItem="{Binding MergeOrientation}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="{DynamicResource presets.sheet_orientation}" />
+            </StackPanel>
           </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.merge_paper_auto_hint}" />
         </StackPanel>
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_tables_note}" IsVisible="{Binding ShowPdfTablesNote}" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.document_tables_note}" IsVisible="{Binding ShowPdfTablesNote}" />
@@ -685,48 +677,96 @@
           <ComboBox ItemsSource="{Binding MergedCellsChoices}" SelectedItem="{Binding MergedCells}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.merged_cells}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.merged_cells_hint}" />
         </StackPanel>
-        <!-- "Pages per sheet" (#737): several pages on each sheet -->
-        <StackPanel Spacing="10" IsVisible="{Binding ShowSheets}">
-          <Grid ColumnDefinitions="*,12,*">
+        <WrapPanel x:Name="PdfFields" Margin="0,0,-12,-10">
+          <!-- PDF → PDF: one PDF, one file per page, or several pages per file (#1259) -->
+          <StackPanel x:Name="PageOutputPanel" Spacing="8" IsVisible="{Binding ShowPdfSplit}" Margin="0,0,12,10">
             <StackPanel>
-              <TextBlock Classes="label" Text="{DynamicResource presets.pages_per_sheet}" />
-              <ComboBox ItemsSource="{Binding SheetLayouts}" SelectedItem="{Binding PagesPerSheet}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.pages_per_sheet}" />
+              <TextBlock Classes="label" Text="{DynamicResource presets.page_output}" />
+              <ComboBox x:Name="PageOutput" ItemsSource="{Binding PageOutputChoices}" SelectedItem="{Binding PageOutput}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="{DynamicResource presets.page_output}" />
             </StackPanel>
-            <StackPanel Grid.Column="2">
-              <TextBlock Classes="label" Text="{DynamicResource presets.sheet_paper}" />
-              <ComboBox ItemsSource="{Binding SheetPapers}" SelectedItem="{Binding SheetPaper}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.sheet_paper}" />
-            </StackPanel>
-          </Grid>
-          <Grid ColumnDefinitions="*,12,*">
-            <StackPanel>
-              <TextBlock Classes="label" Text="{DynamicResource presets.sheet_orientation}" />
-              <ComboBox ItemsSource="{Binding SheetOrientations}" SelectedItem="{Binding SheetOrientation}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.sheet_orientation}" />
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-              <TextBlock Classes="label" Text="{DynamicResource presets.sheet_order}" />
-              <ComboBox ItemsSource="{Binding SheetOrders}" SelectedItem="{Binding SheetOrder}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.sheet_order}" />
-            </StackPanel>
-          </Grid>
-          <Grid ColumnDefinitions="*,12,*">
-            <StackPanel>
-              <TextBlock Classes="label" Text="{DynamicResource presets.sheet_margin}" />
-              <NumericUpDown Value="{Binding SheetMarginMm}" Minimum="0" Maximum="50" Increment="1" FormatString="0" AutomationProperties.Name="{DynamicResource presets.sheet_margin}" />
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-              <TextBlock Classes="label" Text="{DynamicResource presets.sheet_gap}" />
-              <NumericUpDown Value="{Binding SheetGapMm}" Minimum="0" Maximum="50" Increment="1" FormatString="0" AutomationProperties.Name="{DynamicResource presets.sheet_gap}" />
-            </StackPanel>
-          </Grid>
-          <CheckBox Content="{DynamicResource presets.sheet_borders}" IsChecked="{Binding SheetBorders}" />
-        </StackPanel>
-        <!-- PDF → PDF: make the file smaller -->
+            <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowPageGroups}">
+              <NumericUpDown x:Name="GroupSize" Value="{Binding GroupSize}" Minimum="2" Maximum="9999" Increment="1" FormatString="0"
+                             AutomationProperties.Name="{DynamicResource pages.groups}" />
+              <ComboBox x:Name="GroupKind" Grid.Column="2" ItemsSource="{Binding GroupKinds}" SelectedItem="{Binding GroupKind}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="{DynamicResource pages.groups}" />
+            </Grid>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowPdfCompression}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.pdf_compression}" />
+            <ComboBox ItemsSource="{Binding CompressionLevels}" SelectedItem="{Binding CompressionLevel}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.pdf_compression}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowPageSize}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.page_size}" />
+            <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.page_size}" />
+          </StackPanel>
+          <StackPanel Margin="0,0,12,10">
+            <StackPanel.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="ShowPageSize" />
+                <Binding Path="ShowMargin" />
+              </MultiBinding>
+            </StackPanel.IsVisible>
+            <TextBlock Classes="label" Text="{DynamicResource presets.margin}" />
+            <NumericUpDown Value="{Binding MarginMm}" Minimum="0" Maximum="100" Increment="1" FormatString="0" AutomationProperties.Name="{DynamicResource presets.margin}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.pages_per_sheet}" />
+            <ComboBox ItemsSource="{Binding SheetLayouts}" SelectedItem="{Binding PagesPerSheet}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.pages_per_sheet}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.sheet_paper}" />
+            <ComboBox ItemsSource="{Binding SheetPapers}" SelectedItem="{Binding SheetPaper}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.sheet_paper}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.sheet_orientation}" />
+            <ComboBox ItemsSource="{Binding SheetOrientations}" SelectedItem="{Binding SheetOrientation}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.sheet_orientation}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.sheet_order}" />
+            <ComboBox ItemsSource="{Binding SheetOrders}" SelectedItem="{Binding SheetOrder}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.sheet_order}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.sheet_margin}" />
+            <NumericUpDown Value="{Binding SheetMarginMm}" Minimum="0" Maximum="50" Increment="1" FormatString="0" AutomationProperties.Name="{DynamicResource presets.sheet_margin}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.sheet_gap}" />
+            <NumericUpDown Value="{Binding SheetGapMm}" Minimum="0" Maximum="50" Increment="1" FormatString="0" AutomationProperties.Name="{DynamicResource presets.sheet_gap}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowTurnForPdf}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.rotation}" />
+            <ComboBox ItemsSource="{Binding Rotations}" SelectedItem="{Binding Rotation}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.rotation}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowTurnForPdf}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.flip}" />
+            <ComboBox ItemsSource="{Binding Flips}" SelectedItem="{Binding Flip}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.flip}" />
+          </StackPanel>
+          <StackPanel Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.render_dpi}" />
+            <NumericUpDown Value="{Binding RenderDpi}" Minimum="36" Maximum="1200" Increment="25" FormatString="0" AutomationProperties.Name="{DynamicResource presets.render_dpi}" />
+          </StackPanel>
+          <StackPanel Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.page_range}" />
+            <TextBox Text="{Binding PageRange}" PlaceholderText="{DynamicResource presets.page_range_hint}"
+                     AutomationProperties.Name="{DynamicResource presets.page_range}" />
+            <!-- #981: a small window asks for the pages of each PDF dropped on the donut. -->
+            <CheckBox x:Name="AskPages" Margin="0,6,0,0" Content="{DynamicResource presets.ask_pages}" IsChecked="{Binding AskPageRange}"
+                      IsVisible="{Binding ShowAskPages}" />
+          </StackPanel>
+          <!-- Finishing of every PDF the preset writes: watermark, page numbers, password -->
+          <StackPanel IsVisible="{Binding ShowPdfBuild}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.watermark}" />
+            <TextBox Text="{Binding Watermark}" PlaceholderText="{DynamicResource presets.watermark_hint}" MaxLength="60" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding ShowPdfBuild}" Margin="0,0,12,10">
+            <TextBlock Classes="label" Text="{DynamicResource presets.pdf_password}" />
+            <TextBox Text="{Binding PdfPassword}" PasswordChar="•" Classes="revealPasswordButton" MaxLength="64"
+                     IsEnabled="{Binding !PdfA}" AutomationProperties.Name="{DynamicResource presets.pdf_password}" />
+          </StackPanel>
+        </WrapPanel>
+        <!-- PDF → PDF: make the file smaller (the level itself is one of the fields above) -->
         <StackPanel Spacing="2" IsVisible="{Binding ShowPdfCompression}">
-          <Grid ColumnDefinitions="*,12,*">
-            <StackPanel>
-              <TextBlock Classes="label" Text="{DynamicResource presets.pdf_compression}" />
-              <ComboBox ItemsSource="{Binding CompressionLevels}" SelectedItem="{Binding CompressionLevel}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.pdf_compression}" />
-            </StackPanel>
-          </Grid>
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_compression_hint}" />
           <!-- #1353: a small window asks for the level of the PDFs dropped on the donut, with the size they come to. -->
           <StackPanel Spacing="2" Margin="0,6,0,0" IsVisible="{Binding ShowAskCompressionPdf}">
@@ -748,59 +788,13 @@
             <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.split_tall_image_hint}" />
           </StackPanel>
         </StackPanel>
-        <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowPageSize}">
-          <StackPanel>
-            <TextBlock Classes="label" Text="{DynamicResource presets.page_size}" />
-            <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.page_size}" />
-          </StackPanel>
-          <StackPanel Grid.Column="2" IsVisible="{Binding ShowMargin}">
-            <TextBlock Classes="label" Text="{DynamicResource presets.margin}" />
-            <NumericUpDown Value="{Binding MarginMm}" Minimum="0" Maximum="100" Increment="1" FormatString="0" AutomationProperties.Name="{DynamicResource presets.margin}" />
-          </StackPanel>
-        </Grid>
-        <!-- Pictures placed on the pages are turned too; a PDF target has no image card to show this in -->
-        <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowTurnForPdf}">
-          <StackPanel>
-            <TextBlock Classes="label" Text="{DynamicResource presets.rotation}" />
-            <ComboBox ItemsSource="{Binding Rotations}" SelectedItem="{Binding Rotation}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.rotation}" />
-          </StackPanel>
-          <StackPanel Grid.Column="2">
-            <TextBlock Classes="label" Text="{DynamicResource presets.flip}" />
-            <ComboBox ItemsSource="{Binding Flips}" SelectedItem="{Binding Flip}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.flip}" />
-          </StackPanel>
-        </Grid>
-        <Grid ColumnDefinitions="*,12,*">
-          <StackPanel>
-            <TextBlock Classes="label" Text="{DynamicResource presets.render_dpi}" />
-            <NumericUpDown Value="{Binding RenderDpi}" Minimum="36" Maximum="1200" Increment="25" FormatString="0" AutomationProperties.Name="{DynamicResource presets.render_dpi}" />
-          </StackPanel>
-          <StackPanel Grid.Column="2">
-            <TextBlock Classes="label" Text="{DynamicResource presets.page_range}" />
-            <TextBox Text="{Binding PageRange}" PlaceholderText="{DynamicResource presets.page_range_hint}"
-                     AutomationProperties.Name="{DynamicResource presets.page_range}" />
-            <!-- #981: a small window asks for the pages of each PDF dropped on the donut. -->
-            <CheckBox x:Name="AskPages" Margin="0,6,0,0" Content="{DynamicResource presets.ask_pages}" IsChecked="{Binding AskPageRange}"
-                      IsVisible="{Binding ShowAskPages}" />
-          </StackPanel>
-        </Grid>
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.ask_pages_hint}" IsVisible="{Binding ShowAskPagesHint}" />
-        <CheckBox Content="{DynamicResource presets.pdfa}" IsChecked="{Binding PdfA}" IsVisible="{Binding ShowDocument}" />
-        <!-- Finishing of every PDF the preset writes: watermark, page numbers, password -->
-        <StackPanel Spacing="10" IsVisible="{Binding ShowPdfBuild}">
-          <Grid ColumnDefinitions="*,12,*">
-            <StackPanel>
-              <TextBlock Classes="label" Text="{DynamicResource presets.watermark}" />
-              <TextBox Text="{Binding Watermark}" PlaceholderText="{DynamicResource presets.watermark_hint}" MaxLength="60" />
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-              <TextBlock Classes="label" Text="{DynamicResource presets.pdf_password}" />
-              <TextBox Text="{Binding PdfPassword}" PasswordChar="•" Classes="revealPasswordButton" MaxLength="64"
-                     IsEnabled="{Binding !PdfA}" AutomationProperties.Name="{DynamicResource presets.pdf_password}" />
-            </StackPanel>
-          </Grid>
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_password_hint}" />
-          <CheckBox Content="{DynamicResource presets.page_numbers}" IsChecked="{Binding PageNumbers}" />
-        </StackPanel>
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_password_hint}" IsVisible="{Binding ShowPdfBuild}" />
+        <WrapPanel>
+          <CheckBox Content="{DynamicResource presets.sheet_borders}" IsChecked="{Binding SheetBorders}" IsVisible="{Binding ShowSheets}" Margin="0,0,18,6" />
+          <CheckBox Content="{DynamicResource presets.pdfa}" IsChecked="{Binding PdfA}" IsVisible="{Binding ShowDocument}" Margin="0,0,18,6" />
+          <CheckBox Content="{DynamicResource presets.page_numbers}" IsChecked="{Binding PageNumbers}" IsVisible="{Binding ShowPdfBuild}" Margin="0,0,18,6" />
+        </WrapPanel>
       </StackPanel>
     </Border>
 
