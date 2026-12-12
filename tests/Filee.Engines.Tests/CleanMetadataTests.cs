@@ -139,7 +139,7 @@ public class CleanMetadataTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.DoesNotContain("LeakyWriter", text);
         Assert.DoesNotContain("PDFsharp", text);
         // Blanking PDFsharp's name keeps the file whole: its producer holds parentheses of its own.
-        using var reopened = Filee.Engines.Pdf.PdfSharpConverter.Open(output, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+        using var reopened = Filee.Engines.Pdf.PdfSharpConverter.Open(output, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import, TestContext.Current.CancellationToken);
         Assert.Equal(1, reopened.PageCount);
     }
 }

@@ -1,5 +1,6 @@
 // "Clean": the recognizers give words with boxes in the picture's pixels, and the detectors find what is in them.
 
+using System.Runtime.Versioning;
 using Filee.Core.Redaction;
 using Filee.Engines.Ocr;
 using ImageMagick;
@@ -32,6 +33,7 @@ public class CleanOcrTests
     }
 
     [Fact]
+    [SupportedOSPlatform("windows10.0.10240")]
     public async Task Windows_ocr_reads_words_with_boxes_and_the_detectors_find_them()
     {
         Assert.SkipUnless(OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240) && new WindowsOcr().IsAvailable,
@@ -52,6 +54,7 @@ public class CleanOcrTests
     }
 
     [Fact]
+    [SupportedOSPlatform("windows10.0.10240")]
     public async Task Windows_ocr_reads_light_text_on_dark()
     {
         Assert.SkipUnless(OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240) && new WindowsOcr().IsAvailable,
