@@ -99,9 +99,10 @@ internal sealed record AudioStreamInfo(int Channels, int SampleRate, string? Cod
 /// <param name="CopyAudio">The track "Same format as the audio" copies (#1490): the one marked default, else the first,
 /// decodable or not; null for none.</param>
 /// <param name="CoverCodec">FFmpeg's codec name for <paramref name="CoverStreamIndex"/> (<c>mjpeg</c>, <c>png</c>, <c>webp</c>, …), null when none or unknown.</param>
+/// <param name="IsOgg">The source is an Ogg container, where FFmpeg exposes music tags on the audio stream.</param>
 internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, AudioStreamInfo? Audio, int? CoverStreamIndex,
     IReadOnlyList<SubtitleStreamInfo>? SubtitleStreams = null, bool RawStream = false, bool HasAttachments = false,
-    IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null, string? CoverCodec = null)
+    IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null, string? CoverCodec = null, bool IsOgg = false)
 {
     /// <summary>Decodable audio streams in file order (all when none can be decoded): <see cref="Audio"/> first;
     /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</summary>
@@ -227,12 +228,14 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         if (audios.Count == 0)
             audios = undecodable;
         var audio = audios.FirstOrDefault();
-        var seconds = root.TryGetProperty("format", out var format) ? Number(format, "duration") : 0;
+        var hasFormat = root.TryGetProperty("format", out var format);
+        var seconds = hasFormat ? Number(format, "duration") : 0;
         if (seconds <= 0)
             seconds = longestStream;
-        var raw = root.TryGetProperty("format", out var container) && Text(container, "format_name") is "h264" or "hevc";
+        var container = hasFormat ? Text(format, "format_name") : null;
         return new MediaInfo(seconds > 0 ? TimeSpan.FromSeconds(seconds) : null, video, audio, cover?.Index,
-            subtitles.Count > 0 ? subtitles : null, raw, attachments, audios.Count > 1 ? audios : null, copy, cover?.Codec);
+            subtitles.Count > 0 ? subtitles : null, container is "h264" or "hevc", attachments,
+            audios.Count > 1 ? audios : null, copy, cover?.Codec, IsOgg: container == "ogg");
     }
 
     /// <summary>The colour tags of a video stream; null when it has none ("unknown" counts as none).</summary>

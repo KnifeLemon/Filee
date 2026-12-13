@@ -1020,6 +1020,14 @@ internal static partial class MediaEncoding
             args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
         }
         args.AddRange(MetadataArguments(extras?.MetadataFile is null ? 0 : 1));
+        if (target == "mp3" && info.IsOgg)
+        {
+            // Ogg Opus and Vorbis tags live on the selected audio stream. ID3 needs them as global tags.
+            args.AddRange(["-map_metadata", $"0:s:a:{audio.Ordinal}"]);
+            // Mapping stream tags explicitly disables FFmpeg's automatic stream-tag copying, including the cover type.
+            if (info.CoverStreamIndex is { } cover)
+                args.AddRange(["-map_metadata:s:v:0", $"0:s:{cover}"]);
+        }
         args.AddRange(ContainerArguments(target));
         args.AddRange(["-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;
