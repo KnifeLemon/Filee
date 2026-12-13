@@ -253,7 +253,7 @@ internal sealed record CliOptions
                         if (TryParseSettle(settle, out var settleTime))
                             options.SettleTime = settleTime;
                         else
-                            options.Error ??= $"--settle must be a number of seconds from 0 to {(long)TimeSpan.MaxValue.TotalSeconds}.";
+                            options.Error ??= "--settle must be a number of seconds.";
                     }
                     break;
                 case "-h" or "--help":
