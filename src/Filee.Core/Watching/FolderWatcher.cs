@@ -225,7 +225,17 @@ public sealed class FolderWatcher : IAsyncDisposable
                 }
                 if (Rule.Originals == AfterConversion.MoveToOriginals)
                     foreach (var file in job.Files.Where(f => f.State == FileState.Done))
+                    {
+                        // Only the version the batch converted goes to the originals folder. A file written again
+                        // while the batch ran is not that version: moving it would take it away before its turn.
+                        var current = Candidate.Of(file.SourcePath, _time.GetUtcNow());
+                        if (current.Exists && !_handled.Contains(current.Key(file.SourcePath)))
+                        {
+                            _pending[file.SourcePath] = current;
+                            continue;
+                        }
                         MoveToOriginals(Rule, file.SourcePath, _log);
+                    }
                 foreach (var file in job.Files.Where(f => f.State == FileState.Failed))
                     RetryOnce(file.SourcePath);
                 Converted?.Invoke(this, job);
