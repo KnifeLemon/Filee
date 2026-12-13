@@ -60,7 +60,9 @@ public sealed class FileNameFilter
     {
         if (patterns is null || patterns.Count == 0)
             return All;
-        return Cache.GetOrAdd(string.Join('\n', patterns), _ =>
+        // Length-prefixed, because a pattern can hold the separator itself: [<c>/one\ntwo/</c>] and [<c>/one</c>,
+        // <c>two/</c>] joined by a line break are the same text and must not share a filter.
+        return Cache.GetOrAdd(string.Concat(patterns.Select(pattern => $"{pattern.Length}:{pattern}")), _ =>
         {
             var regexes = new List<Regex>();
             foreach (var pattern in patterns)

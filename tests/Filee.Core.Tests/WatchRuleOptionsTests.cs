@@ -50,6 +50,23 @@ public class WatchRuleOptionsTests
         Assert.True(FileNameFilter.Of(["/IMG_(/"]).Matches("anything.jpg"));
     }
 
+    /// <summary>
+    /// A pattern can hold a line break (one pasted in, or edited in settings.json). Joining the list with a line break
+    /// would give the list [<c>/one\ntwo/</c>] and the list [<c>/one</c>, <c>two/</c>] the same cache key, and the
+    /// second list would then match as the first one does.
+    /// </summary>
+    [Fact]
+    public void Two_pattern_lists_that_join_to_the_same_text_are_different_filters()
+    {
+        var onePattern = FileNameFilter.Of(["/one\ntwo/"]);
+        var twoPatterns = FileNameFilter.Of(["/one", "two/"]);
+
+        Assert.True(onePattern.Matches("one\ntwo"));
+        Assert.False(onePattern.Matches("/one"));
+        Assert.True(twoPatterns.Matches("/one"));
+        Assert.False(twoPatterns.Matches("one\ntwo"));
+    }
+
     [Fact]
     public void Files_the_patterns_leave_out_are_not_converted()
     {
