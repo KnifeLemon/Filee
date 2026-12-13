@@ -49,7 +49,12 @@ internal sealed record CliOptions
     public bool KeepDates { get; set; }
 
     public bool Zip { get; set; }
-    public double? SettleSeconds { get; set; }
+
+    /// <summary>
+    /// --settle: how long a file must stay unchanged before it is converted. Already a TimeSpan, so a number the
+    /// watcher could never wait for is refused here rather than when it is handed the value.
+    /// </summary>
+    public TimeSpan? SettleTime { get; set; }
     public string? Error { get; set; }
 
     public static readonly string[] Commands = ["convert", "watch", "formats", "presets", "engines", "help", "version"];
@@ -245,10 +250,10 @@ internal sealed record CliOptions
                     var settle = Value();
                     if (settle is not null)
                     {
-                        if (double.TryParse(settle, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s) && s >= 0)
-                            options.SettleSeconds = s;
+                        if (TryParseSettle(settle, out var settleTime))
+                            options.SettleTime = settleTime;
                         else
-                            options.Error ??= "--settle must be a number of seconds.";
+                            options.Error ??= $"--settle must be a number of seconds from 0 to {(long)TimeSpan.MaxValue.TotalSeconds}.";
                     }
                     break;
                 case "-h" or "--help":
@@ -325,5 +330,27 @@ internal sealed record CliOptions
             return false;
         seconds = (int)Math.Round(total);
         return true;
+    }
+
+    /// <summary>
+    /// --settle: a non-negative number of seconds the watcher can wait for. Anything a <see cref="TimeSpan"/> cannot
+    /// hold (infinity, or a finite number past its range) is refused here, where a bad argument becomes a usage error;
+    /// turning it into a TimeSpan later would end the command with an exception instead.
+    /// </summary>
+    private static bool TryParseSettle(string text, out TimeSpan settle)
+    {
+        settle = default;
+        if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+            || !double.IsFinite(seconds) || seconds < 0)
+            return false;
+        try
+        {
+            settle = TimeSpan.FromSeconds(seconds);
+            return true;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
     }
 }

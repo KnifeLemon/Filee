@@ -126,7 +126,7 @@ internal static class Cli
         UseFolder(preset, rule.ResolvedOutputFolder);
         preset.Output.KeepFoldersFrom = rule.Folder; // as the app's watch folders: subfolders stay subfolders
 
-        var settle = options.SettleSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
+        var settle = options.SettleTime;
         var events = options.Json && !options.Quiet ? new JobEvents(output, host.Texts, host.Catalog, progress: false) : null;
         await using var watcher = new FolderWatcher(rule,
             async (files, token) => await RunJobAsync(files, preset, host, options.Quiet || options.Json ? null : output, events, token),
