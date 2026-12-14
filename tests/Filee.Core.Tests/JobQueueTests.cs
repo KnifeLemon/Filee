@@ -1772,23 +1772,48 @@ public class JobQueueTests
         var over = new Preset { TargetFormat = "png", Output = { Conflict = ConflictPolicy.Overwrite } };
         var holding = new ConversionJob([jpg], over, "Test");
         var holdingTask = queue.RunAsync(holding);
-        var path = await started.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Exception? failure = null;
+        try
+        {
+            var path = await started.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
-        var second = await Run(queue, [gif], over);
-        Assert.Equal(JobState.Completed, second.State);
-        Assert.Equal(2, second.Outputs.Count(o => o == path));
-        File.Delete(path); // nothing on disk holds the name now
+            var second = await Run(queue, [gif], over);
+            Assert.Equal(JobState.Completed, second.State);
+            Assert.Equal(2, second.Outputs.Count(output => output == path));
+            File.Delete(path); // nothing on disk holds the name now
 
-        // The held conversion still owns the name: a plain conversion has to take the next one.
-        var third = await Run(queue, [gif], new Preset { TargetFormat = "png" });
-        Assert.All(third.Outputs, output => Assert.Equal(Path.Combine(dir.Path, "photo (2).png"), output));
+            // The held conversion still owns the name: a plain conversion has to take the next one.
+            var third = await Run(queue, [gif], new Preset { TargetFormat = "png" });
+            Assert.Equal(JobState.Completed, third.State);
+            Assert.Equal(2, third.Outputs.Count());
+            Assert.All(third.Outputs, output => Assert.Equal(Path.Combine(dir.Path, "photo (2).png"), output));
 
-        gate.SetResult();
-        await holdingTask.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-        Assert.Equal(JobState.Completed, holding.State);
-        foreach (var file in Directory.GetFiles(dir.Path, "photo*.png"))
-            File.Delete(file);
-        var fourth = await Run(queue, [gif], new Preset { TargetFormat = "png" });
-        Assert.All(fourth.Outputs, output => Assert.Equal(path, output));
+            gate.SetResult();
+            await holdingTask.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            Assert.Equal(JobState.Completed, holding.State);
+            foreach (var file in Directory.GetFiles(dir.Path, "photo*.png"))
+                File.Delete(file);
+            var fourth = await Run(queue, [gif], new Preset { TargetFormat = "png" });
+            Assert.Equal(JobState.Completed, fourth.State);
+            Assert.Equal(2, fourth.Outputs.Count());
+            Assert.All(fourth.Outputs, output => Assert.Equal(path, output));
+        }
+        catch (Exception ex)
+        {
+            failure = ex; // a cleanup failure below must not replace this one
+            throw;
+        }
+        finally
+        {
+            gate.TrySetResult(); // the held conversion must not outlive a failed assertion
+            try
+            {
+                await holdingTask.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            }
+            catch (Exception) when (failure is not null)
+            {
+                // the assertion above is the failure worth reporting
+            }
+        }
     }
 }
