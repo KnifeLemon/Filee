@@ -103,6 +103,24 @@ public class OutputPathResolverTests
     }
 
     [Fact]
+    public void Numbered_output_skips_taken_names_and_preserves_unicode()
+    {
+        using var dir = new TempDir();
+        var source = dir.File("旅行 photo.jpg", "original");
+        dir.File("旅行 photo.png", "first");
+        dir.File("旅行 photo (2).png", "second");
+        dir.File("旅行 photo (3).png", "third");
+
+        var path = OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "png", File.Exists);
+
+        Assert.Equal(Path.Combine(dir.Path, "旅行 photo (4).png"), path);
+        Assert.Equal("original", File.ReadAllText(source));
+        Assert.Equal("first", File.ReadAllText(Path.Combine(dir.Path, "旅行 photo.png")));
+        Assert.Equal("second", File.ReadAllText(Path.Combine(dir.Path, "旅行 photo (2).png")));
+        Assert.Equal("third", File.ReadAllText(Path.Combine(dir.Path, "旅行 photo (3).png")));
+    }
+
+    [Fact]
     public void Overwrite_and_skip_policies()
     {
         using var dir = new TempDir();
