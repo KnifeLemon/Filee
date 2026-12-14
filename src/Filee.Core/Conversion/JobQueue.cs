@@ -22,11 +22,14 @@ public sealed partial class JobQueue : IAsyncDisposable
     private readonly ILogger _log;
     private readonly Channel<ConversionJob> _channel = Channel.CreateUnbounded<ConversionJob>();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _engineGates = new();
+    /// <summary>How a reserved output path is identified: one name in any case is one reservation.</summary>
+    private static readonly StringComparer ReservedPaths = StringComparer.OrdinalIgnoreCase;
+
     /// <summary>
     /// Output paths handed out and not released yet, with how many conversions hold each. Also the lock for everything
     /// about output paths.
     /// </summary>
-    private readonly Dictionary<string, Reservation> _reservedOutputs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Reservation> _reservedOutputs = new(ReservedPaths);
     /// <summary>Output folders this queue made (a subfolder, a fixed folder that wasn't there): removed again when left empty.</summary>
     private readonly HashSet<string> _madeFolders = new(Platform.FileSystemPaths.Comparer);
     private readonly Task _worker;
@@ -174,8 +177,9 @@ public sealed partial class JobQueue : IAsyncDisposable
             lock (_reservedOutputs)
             {
                 // One allocation is one reservation per file, so a name two files both wrote is released twice. The
-                // distinct is per file: collapsing the whole job would drop one of those two reservations.
-                foreach (var output in job.Files.SelectMany(file => file.Outputs.Distinct(Platform.FileSystemPaths.Comparer)))
+                // distinct is per file, with the reservation's own idea of one name: collapsing the whole job would
+                // drop one of those two reservations.
+                foreach (var output in job.Files.SelectMany(file => file.Outputs.Distinct(ReservedPaths)))
                     Unreserve(output);
                 // Folders no running job writes into any more are the user's from now on.
                 _madeFolders.RemoveWhere(folder => !HasReservationIn(folder));
@@ -2096,7 +2100,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         /// </summary>
         public void Release(IEnumerable<string> except)
         {
-            var kept = except.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var kept = except.ToHashSet(ReservedPaths);
             lock (queue._reservedOutputs)
             {
                 foreach (var (path, _) in _allocated)

@@ -1713,7 +1713,29 @@ public class JobQueueTests
         Assert.Equal([written], next.Outputs);
     }
 
-    /// <summary>A converter that hands the same finished path back twice (some engines list an output once per pass).</summary>
+
+    /// <summary>Holds its reservation until the test lets it go on, so another job can finish first.</summary>
+    private sealed class HoldingConverter(string id, TaskCompletionSource<string> started, TaskCompletionSource gate, params ConversionEdge[] edges)
+        : IConverter
+    {
+        public string Id => id;
+        public string DisplayName => id;
+        public IReadOnlyList<ConversionEdge> Edges => edges;
+        public int MaxParallelism => 0;
+        public EngineStatus GetStatus() => EngineStatus.Available();
+
+        public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            var path = step.Output.Allocate(step.To)!;
+            started.SetResult(path);
+            await gate.Task;
+            File.WriteAllText(path, "held");
+            progress?.Report(1);
+            return [path];
+        }
+    }
+
+    /// <summary>A converter that writes its output once but reports the path twice.</summary>
     private sealed class ReportingTwice(string id, params ConversionEdge[] edges) : IConverter
     {
         public string Id => id;
@@ -1731,25 +1753,42 @@ public class JobQueueTests
         }
     }
 
-    /// <summary>A path reported twice by one conversion is one reservation, and it has to be free again afterwards.</summary>
+    /// <summary>
+    /// Two conversions can hold the same name under overwrite. A conversion that reports its output twice must not
+    /// release the other one's holder: while the first is still running, the name stays taken.
+    /// </summary>
     [Fact]
-    public async Task A_path_reported_twice_by_one_conversion_frees_its_single_reservation()
+    public async Task Reporting_an_output_twice_does_not_release_another_conversions_hold_on_the_name()
     {
         using var dir = new TempDir();
-        var source = dir.File("one.jpg");
-        await using var queue = new JobQueue(new ConverterCatalog([
-            new ReportingTwice("twice", new ConversionEdge("jpg", "png")),
-        ]));
+        var jpg = dir.File("photo.jpg");
+        var gif = dir.File("photo.gif");
+        var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var alpha = new HoldingConverter("alpha", started, gate, new ConversionEdge("jpg", "png"));
+        var beta = new ReportingTwice("beta", new ConversionEdge("gif", "png"));
+        await using var queue = new JobQueue(new ConverterCatalog([alpha, beta]));
 
-        var first = await Run(queue, [source], new Preset { TargetFormat = "png" });
-        Assert.Equal(JobState.Completed, first.State);
-        var written = Path.Combine(dir.Path, "one.png");
-        Assert.Equal(2, first.Outputs.Count());
-        Assert.All(first.Outputs, output => Assert.Equal(written, output));
+        var over = new Preset { TargetFormat = "png", Output = { Conflict = ConflictPolicy.Overwrite } };
+        var holding = new ConversionJob([jpg], over, "Test");
+        var holdingTask = queue.RunAsync(holding);
+        var path = await started.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
-        File.Delete(written);
-        var second = await Run(queue, [source], new Preset { TargetFormat = "png" });
-        Assert.Equal(2, second.Outputs.Count());
-        Assert.All(second.Outputs, output => Assert.Equal(written, output)); // the free name, not "one (2).png"
+        var second = await Run(queue, [gif], over);
+        Assert.Equal(JobState.Completed, second.State);
+        Assert.Equal(2, second.Outputs.Count(o => o == path));
+        File.Delete(path); // nothing on disk holds the name now
+
+        // The held conversion still owns the name: a plain conversion has to take the next one.
+        var third = await Run(queue, [gif], new Preset { TargetFormat = "png" });
+        Assert.All(third.Outputs, output => Assert.Equal(Path.Combine(dir.Path, "photo (2).png"), output));
+
+        gate.SetResult();
+        await holdingTask.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Equal(JobState.Completed, holding.State);
+        foreach (var file in Directory.GetFiles(dir.Path, "photo*.png"))
+            File.Delete(file);
+        var fourth = await Run(queue, [gif], new Preset { TargetFormat = "png" });
+        Assert.All(fourth.Outputs, output => Assert.Equal(path, output));
     }
 }
