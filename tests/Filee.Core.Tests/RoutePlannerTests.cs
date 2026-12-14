@@ -200,6 +200,29 @@ public class RoutePlannerTests
     }
 
     /// <summary>
+    /// The same graph with one more direct, expensive last hop. The old search found that direct route, which is legal
+    /// and inside the hop limit, but it is not the cheapest one: jpg -> docx -> epub costs 11 in two hops.
+    /// </summary>
+    [Fact]
+    public void A_dear_direct_route_does_not_beat_the_cheapest_one_within_the_hop_limit()
+    {
+        var planner = new RoutePlanner([
+            new FakeConverter("images", new ConversionEdge("jpg", "png", 1)),
+            new FakeConverter("vector", new ConversionEdge("png", "svg", 1)),
+            new FakeConverter("office", new ConversionEdge("svg", "docx", 1)),
+            new FakeConverter("direct", new ConversionEdge("jpg", "docx", 10)),
+            new FakeConverter("ebooks", new ConversionEdge("docx", "epub", 1)),
+            new FakeConverter("one-step", new ConversionEdge("jpg", "epub", 20)),
+        ]);
+
+        var route = planner.Plan("jpg", "epub");
+
+        Assert.NotNull(route);
+        Assert.Equal(11, route.Cost);
+        Assert.Equal(2, route.Steps.Count);
+    }
+
+    /// <summary>
     /// The same small graph against an independent oracle: every simple walk of at most MaxSteps edges is enumerated
     /// and the cheapest one wins, with no shared state compression with the planner.
     /// </summary>
@@ -209,7 +232,7 @@ public class RoutePlannerTests
         (string From, string To, int Cost)[] edges =
         [
             ("jpg", "png", 1), ("png", "svg", 1), ("svg", "docx", 1), ("jpg", "docx", 10),
-            ("docx", "epub", 1), ("png", "pdf", 2), ("pdf", "epub", 3), ("jpg", "pdf", 7),
+            ("docx", "epub", 1), ("png", "pdf", 2), ("pdf", "epub", 3), ("jpg", "pdf", 7), ("jpg", "epub", 20),
         ];
         var planner = new RoutePlanner(edges
             .Select((e, i) => (IConverter)new FakeConverter($"c{i}", new ConversionEdge(e.From, e.To, e.Cost)))
@@ -242,6 +265,12 @@ public class RoutePlannerTests
                 Assert.Equal(from, route.Steps[0].From);
                 Assert.Equal(to, route.Steps[^1].To);
                 Assert.All(route.Steps.Zip(route.Steps.Skip(1)), pair => Assert.Equal(pair.First.To, pair.Second.From));
+                Assert.True(route.Steps.Count <= RoutePlanner.MaxSteps);
+                // Every step is an edge here, and the advertised cost is their sum as worked out from this list.
+                var summed = 0;
+                foreach (var step in route.Steps)
+                    summed += Assert.Single(edges, e => e.From == step.From && e.To == step.To).Cost;
+                Assert.Equal(summed, route.Cost);
             }
         }
     }

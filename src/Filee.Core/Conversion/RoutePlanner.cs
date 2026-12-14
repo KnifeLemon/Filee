@@ -181,15 +181,23 @@ public sealed class RoutePlanner
         // every allowed hop must not hide a dearer one that still has room for the next step.
         var dist = new Dictionary<(string Format, int Hops), int> { [(from, 0)] = 0 };
         var prev = new Dictionary<(string Format, int Hops), (string Format, int Hops, RouteStep Step)>();
-        var queue = new PriorityQueue<(string Format, int Hops), int>();
-        queue.Enqueue((from, 0), 0);
+        // Cheapest first, and the fewest hops when two routes cost the same: the first state of the target that comes
+        // out of the queue is the answer, so the search can stop there.
+        var queue = new PriorityQueue<(string Format, int Hops), (int Cost, int Hops)>();
+        queue.Enqueue((from, 0), (0, 0));
+        (string Format, int Hops)? end = null;
 
-        while (queue.TryDequeue(out var state, out var cost))
+        while (queue.TryDequeue(out var state, out var priority))
         {
-            if (cost > dist[state])
+            if (priority.Cost > dist[state])
                 continue; // stale queue entry
             var (node, used) = state;
-            if (node == to || used >= MaxSteps)
+            if (node == to)
+            {
+                end = state;
+                break;
+            }
+            if (used >= MaxSteps)
                 continue;
 
             foreach (var (converter, edge, edgeCost) in EdgesFrom(node))
@@ -200,20 +208,17 @@ public sealed class RoutePlanner
                     || (edge.Sources is { } sources && !sources.Contains(from))
                     || (edge.DirectOnly && (node != from || edge.To != to)))
                     continue;
-                var nextCost = cost + edgeCost;
+                var nextCost = priority.Cost + edgeCost;
                 var next = (edge.To, used + 1);
                 if (dist.TryGetValue(next, out var known) && known <= nextCost)
                     continue;
 
                 dist[next] = nextCost;
                 prev[next] = (node, used, new RouteStep(converter, edge.From, edge.To, Unshaped: edge.Unshaped));
-                queue.Enqueue(next, nextCost);
+                queue.Enqueue(next, (nextCost, next.Item2));
             }
         }
 
-        // Cheapest first, and the fewest hops when two routes cost the same.
-        var end = dist.Where(e => e.Key.Format == to).OrderBy(e => e.Value).ThenBy(e => e.Key.Hops)
-            .Select(e => ((string Format, int Hops)?)e.Key).FirstOrDefault();
         if (end is not { } target)
             return null;
 
