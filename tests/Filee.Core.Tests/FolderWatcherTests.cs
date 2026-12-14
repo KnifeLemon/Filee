@@ -302,6 +302,60 @@ public class FolderWatcherTests
         Assert.False(File.Exists(source), states);
     }
 
+    /// <summary>
+    /// My check used the history of handled versions, and a file that failed its one retry stays in it. So a source
+    /// put back to that older version during the next conversion was moved although this batch converted another one.
+    /// </summary>
+    [Fact]
+    public async Task A_version_from_an_earlier_failed_turn_is_not_mistaken_for_the_one_this_batch_converted()
+    {
+        using var dir = new TempDir();
+        var rule = new WatchRule { Folder = dir.Path, Originals = AfterConversion.MoveToOriginals };
+        var converter = new FakeConverter("magick", new ConversionEdge("jpg", "png"))
+        {
+            Failure = new InvalidOperationException("improper image header"),
+        };
+        var queue = new JobQueue(new ConverterCatalog([converter]));
+        var time = new FakeTime();
+        var source = dir.File("photo.jpg");
+        var firstContent = File.ReadAllText(source);
+        var firstTime = File.GetLastWriteTimeUtc(source);
+        var preset = new Preset { TargetFormat = "png", Output = { Location = OutputLocation.CustomFolder, CustomFolder = rule.ResolvedOutputFolder } };
+        var jobs = new List<ConversionJob>();
+        FolderWatcher? watcher = null;
+        watcher = new FolderWatcher(rule, async (files, _) =>
+        {
+            var job = new ConversionJob(files, preset, "Test");
+            await queue.RunAsync(job);
+            jobs.Add(job);
+            // The third batch converts the second version; the source then goes back to exactly the first one.
+            if (jobs.Count == 3)
+            {
+                File.WriteAllText(source, firstContent);
+                File.SetLastWriteTimeUtc(source, firstTime);
+            }
+            return job;
+        }, settleTime: TimeSpan.FromSeconds(2), time: time);
+        await using var queueLifetime = queue;
+        await using var watcherLifetime = watcher;
+
+        watcher.Notice(source);
+        time.Advance(3);
+        Assert.Equal(1, await watcher.ProcessPendingAsync()); // the first version fails
+        time.Advance(13);
+        Assert.Equal(1, await watcher.ProcessPendingAsync()); // and fails its one retry
+        converter.Failure = null;
+
+        File.WriteAllText(source, "the second version");
+        watcher.Notice(source);
+        time.Advance(3);
+        Assert.Equal(1, await watcher.ProcessPendingAsync()); // the second version converts, then the source goes back
+
+        // This batch converted the second version, and the first one is what is on disk: nothing may be moved.
+        Assert.False(File.Exists(Path.Combine(rule.OriginalsFolder, "photo.jpg")));
+        Assert.Equal(firstContent, File.ReadAllText(source));
+    }
+
     [Fact]
     public async Task A_file_that_failed_is_tried_once_more()
     {
