@@ -1192,6 +1192,8 @@
   "presets.video_parts_hint": "照原樣複製，不重新編碼，所以畫質、大小和編碼設定不會套用。每段在關鍵影格處結束，可能比設定的長幾秒。",
   "presets.pdf_tables_note": "從 PDF 轉換時，每個以線條繪製的表格會成為一個工作表（延續到下一頁的表格仍為一個工作表），數字與日期會成為真正的數值。表格外的文字不包含在內。",
   "presets.document_tables_note": "從 Word 文件（DOCX）或網頁（HTML）轉換時，每個表格會成為一個工作表，數字與日期會成為真正的數值。表格外的文字不包含在內。DOC 檔案請先轉換為 DOCX。",
+  "presets.editable_slides": "可編輯的投影片",
+  "presets.editable_slides_hint": "從 PDF 轉換時：文字變成文字方塊，每張圖片成為獨立的圖片，放在頁面其餘部分（線條、形狀、背景）合成的一張圖片之上。關閉時：每頁是一張與 PDF 完全相同的圖片。",
   "presets.merged_cells": "合併儲存格",
   "presets.merged_cells.Smart": "智慧：標題合併，列填滿",
   "presets.merged_cells.Keep": "全部保持合併",

@@ -1192,6 +1192,8 @@
   "presets.video_parts_hint": "Kopiowane bez zmian, bez ponownego kodowania, więc jakość, rozmiar i kodek nie mają zastosowania. Każda część kończy się na klatce kluczowej, więc może trwać kilka sekund dłużej, niż wybrano.",
   "presets.pdf_tables_note": "Z PDF każda tabela narysowana liniami trafia na osobny arkusz (tabela ciągnąca się na następną stronę zostaje jednym arkuszem), a liczby i daty stają się prawdziwymi wartościami. Tekst poza tabelami jest pomijany.",
   "presets.document_tables_note": "Z dokumentu Word (DOCX) lub strony internetowej (HTML) każda tabela trafia na osobny arkusz, a liczby i daty stają się prawdziwymi wartościami. Tekst poza tabelami jest pomijany. Plik DOC najpierw przekonwertuj na DOCX.",
+  "presets.editable_slides": "Edytowalne slajdy",
+  "presets.editable_slides_hint": "Z pliku PDF: tekst staje się polami tekstowymi, a każdy obraz osobnym obrazem, nad resztą strony (linie, kształty, tła) jako jednym obrazem. Wyłączone: każda strona to jeden obraz, wyglądający dokładnie jak PDF.",
   "presets.merged_cells": "Scalone komórki",
   "presets.merged_cells.Smart": "Inteligentnie: scal nagłówki, wypełnij wiersze",
   "presets.merged_cells.Keep": "Zachowaj wszystkie scalone",

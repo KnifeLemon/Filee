@@ -1556,6 +1556,13 @@ public sealed class PdfOptions
     /// </summary>
     public string OcrLanguage { get; set; } = "eng";
 
+    /// <summary>
+    /// For PDF → PPTX: the text of each page becomes text boxes and its pictures pictures of their own, over the rest
+    /// of the page (lines, shapes, backgrounds) as one picture, so the slides can be edited (#1150). Off: each page
+    /// is one picture, which looks exactly like the PDF. On by default, also for a preset saved before it.
+    /// </summary>
+    public bool EditableSlides { get; set; } = true;
+
     public PdfOptions Clone() => (PdfOptions)MemberwiseClone();
 }
 

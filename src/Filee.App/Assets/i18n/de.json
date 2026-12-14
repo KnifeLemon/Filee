@@ -1177,6 +1177,8 @@
   "presets.video_parts_hint": "Wird unverändert kopiert, ohne neu zu kodieren: Qualität, Größe und Codec gelten hier nicht. Jeder Teil endet an einem Schlüsselbild und kann daher ein paar Sekunden länger sein als gewählt.",
   "presets.pdf_tables_note": "Jede Tabelle mit eingezeichneten Linien in einer PDF wird zu einem eigenen Tabellenblatt. Eine über mehrere Seiten fortgesetzte Tabelle bleibt auf einem Blatt. Zahlen und Datumsangaben bleiben echte Werte. Text außerhalb der Tabellen wird weggelassen.",
   "presets.document_tables_note": "Jede Tabelle in einem Word-Dokument (DOCX) oder einer Webseite (HTML) wird zu einem eigenen Tabellenblatt. Zahlen und Datumsangaben bleiben echte Werte. Text außerhalb der Tabellen wird weggelassen. Eine DOC-Datei zuerst in DOCX umwandeln.",
+  "presets.editable_slides": "Bearbeitbare Folien",
+  "presets.editable_slides_hint": "Aus einer PDF: Der Text wird zu Textfeldern und jedes Bild zu einem eigenen Bild, über dem Rest der Seite (Linien, Formen, Hintergründe) als ein Bild. Aus: Jede Seite ist ein Bild, das genau wie die PDF aussieht.",
   "presets.merged_cells": "Verbundene Zellen",
   "presets.merged_cells.Smart": "Intelligent: Kopfzeilen verbinden, Zeilen füllen",
   "presets.merged_cells.Keep": "Alle verbunden lassen",

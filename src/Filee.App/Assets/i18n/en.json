@@ -1192,6 +1192,8 @@
   "presets.video_parts_hint": "Copied as it is, without encoding again, so the quality, size and codec settings don't apply. Each part ends at a key frame, so it can run a few seconds longer than asked.",
   "presets.pdf_tables_note": "From a PDF, each table drawn with lines becomes its own sheet (a table that goes on over the next page stays one sheet), with numbers and dates as real values. Text outside the tables is left out.",
   "presets.document_tables_note": "From a Word document (DOCX) or a web page (HTML), each table becomes its own sheet, with numbers and dates as real values. Text outside the tables is left out. Convert a DOC file to DOCX first.",
+  "presets.editable_slides": "Editable slides",
+  "presets.editable_slides_hint": "From a PDF: the text becomes text boxes and each picture a picture of its own, over the rest of the page (lines, shapes, backgrounds) as one picture. Off: each page is one picture that looks exactly like the PDF.",
   "presets.merged_cells": "Merged cells",
   "presets.merged_cells.Smart": "Smart: merge headers, fill rows",
   "presets.merged_cells.Keep": "Keep all merged",

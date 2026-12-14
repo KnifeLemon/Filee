@@ -1,6 +1,8 @@
 // PDF → PPTX with a picture of each page on its own slide: slide count and size, pictures fitted and centred, the page
 // range, the speaker notes, the Open XML SDK validator, Filee's own PPTX reader as a second reader, clear failures, and
-// routes: the picture deck is reached from a PDF only and is never a step towards another format.
+// routes: the picture deck is reached from a PDF only and is never a step towards another format. Editable slides
+// (the default, #1150): text boxes with the PDF's formatting and links, pictures at their place, text at an angle, a
+// background without the text and pictures, and the content-stream eraser behind it.
 // The test PDFs are generated (PdfPig's writer, PDFsharp for rotation and passwords) and use the standard 14 fonts.
 
 using System.IO.Compression;
@@ -37,8 +39,11 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return pdf.Save(Path.Combine(folder, "deck.pdf"));
     }
 
+    /// <summary>A picture of each page on its slide (PdfOptions.EditableSlides off).</summary>
+    private static Preset Pictures => new() { TargetFormat = "pptx", Pdf = { EditableSlides = false } };
+
     private async Task<ConversionJob> RunAsync(string input, Preset? preset = null) =>
-        await fx.ConvertAsync([input], preset ?? new Preset { TargetFormat = "pptx" });
+        await fx.ConvertAsync([input], preset ?? Pictures);
 
     private async Task<string> ConvertAsync(string input, Preset? preset = null)
     {
@@ -103,7 +108,9 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         foreach (var entry in zip.Entries.Where(e => e.FullName.EndsWith(".rels", StringComparison.Ordinal)))
         {
             var folder = entry.FullName[..entry.FullName.IndexOf("_rels/", StringComparison.Ordinal)];
-            foreach (var target in XDocument.Load(entry.Open()).Root!.Elements(rels + "Relationship").Select(r => (string)r.Attribute("Target")!))
+            // Links to web pages point outside the package.
+            foreach (var target in XDocument.Load(entry.Open()).Root!.Elements(rels + "Relationship")
+                .Where(r => (string?)r.Attribute("TargetMode") != "External").Select(r => (string)r.Attribute("Target")!))
             {
                 var resolved = new Uri(new Uri("pptx:///" + folder), target).AbsolutePath.TrimStart('/');
                 Assert.True(zip.GetEntry(resolved) is not null, $"{entry.FullName} → {target}");
@@ -174,7 +181,7 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task The_page_range_picks_the_slides_and_the_resolution_is_at_least_150_dpi()
     {
         var path = MakePdf(fx.NewFolder(), (A4Width, A4Height), (A4Width, A4Height), (A4Width, A4Height), (A4Width, A4Height));
-        var preset = new Preset { TargetFormat = "pptx", Pdf = { PageRange = "2-3", RenderDpi = 72 } };
+        var preset = new Preset { TargetFormat = "pptx", Pdf = { PageRange = "2-3", RenderDpi = 72, EditableSlides = false } };
 
         var pptx = await ConvertAsync(path, preset);
 
@@ -260,6 +267,178 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var dpi = PdfSlidesConverter.PageDpi(2384, 3370, 300);
         Assert.InRange(dpi, 100, 299);
         Assert.True(2384 / 72.0 * dpi * (3370 / 72.0 * dpi) <= PdfSlidesConverter.MaxPagePixels);
+    }
+
+    // ───────────────────────── Editable slides ─────────────────────────
+
+    private static readonly Preset Editable = new() { TargetFormat = "pptx" };
+
+    [Fact]
+    public void Slides_are_editable_by_default()
+    {
+        Assert.True(new Preset().Pdf.EditableSlides);
+        Assert.True(System.Text.Json.JsonSerializer.Deserialize<PdfOptions>("{}")!.EditableSlides); // a preset saved before the option
+    }
+
+    /// <summary>A text box: its place and size (EMU), its text, and its XML.</summary>
+    private sealed record Box(long X, long Y, long Width, long Height, string Text, string Xml);
+
+    private static (List<P.Picture> Pictures, List<Box> Texts, SlidePart Part) Shapes(string pptx, PresentationDocument document, int slide = 0)
+    {
+        var presentation = document.PresentationPart!;
+        var id = presentation.Presentation!.SlideIdList!.Elements<P.SlideId>().ElementAt(slide);
+        var part = (SlidePart)presentation.GetPartById(id.RelationshipId!.Value!);
+        var texts = part.Slide!.Descendants<P.Shape>().Select(shape =>
+        {
+            var xfrm = shape.ShapeProperties!.Transform2D!;
+            return new Box(xfrm.Offset!.X!.Value, xfrm.Offset.Y!.Value, xfrm.Extents!.Cx!.Value, xfrm.Extents.Cy!.Value,
+                shape.TextBody!.InnerText, shape.OuterXml);
+        }).ToList();
+        return (part.Slide!.Descendants<P.Picture>().ToList(), texts, part);
+    }
+
+    private static double Points(long emu) => emu / 12700.0;
+
+    [Fact]
+    public async Task Text_becomes_text_boxes_and_pictures_stay_pictures_over_the_page_without_them()
+    {
+        var folder = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Line("Editable title", 24, pdf.Font(bold: true), 40, 60);
+        const string body = "This paragraph wraps over several lines in the PDF and must come back as one text box that can be edited and flows again.";
+        pdf.Paragraph(body, 11, pdf.Font(), 40, 120, 300, 14);
+        pdf.Line("Red words", 12, pdf.Font(italic: true), 40, 250, (200, 0, 0));
+        pdf.Line("filee link", 11, pdf.Font(), 40, 280);
+        pdf.Link("https://example.com/filee", 38, 268, 60, 16);
+        pdf.Bar(40, 320, 200, 20, (0, 68, 170));
+        pdf.Picture(PdfBuilder.Photo(folder, "photo.jpg", MagickFormat.Jpeg), 300, 400, 200, 120);
+        var pptx = await ConvertAsync(pdf.Save(Path.Combine(folder, "editable.pdf")), Editable);
+
+        ValidPackage(pptx);
+        using var document = PresentationDocument.Open(pptx, false);
+        var (pictures, texts, part) = Shapes(pptx, document);
+
+        // The page without its text and pictures, then the photo at its place and size.
+        Assert.Equal(2, pictures.Count);
+        Assert.Equal("Page 1", pictures[0].NonVisualPictureProperties!.NonVisualDrawingProperties!.Name!.Value);
+        var photo = pictures[1].ShapeProperties!.Transform2D!;
+        Assert.Equal(300, Points(photo.Offset!.X!.Value), 0);
+        Assert.Equal(400, Points(photo.Offset.Y!.Value), 0);
+        Assert.Equal((200, 120), (Math.Round(Points(photo.Extents!.Cx!.Value)), Math.Round(Points(photo.Extents.Cy!.Value))));
+        Assert.Equal("image/jpeg", part.GetPartById(pictures[1].BlipFill!.Blip!.Embed!.Value!).ContentType);
+
+        // One text box per paragraph, with the PDF's formatting.
+        var title = Assert.Single(texts, t => t.Text == "Editable title");
+        Assert.Equal(40, Points(title.X), 0);
+        Assert.InRange(Points(title.Y), 60 - 24 * 1.5, 60 - 24 * 0.7); // the box's top sits above the baseline
+        Assert.Contains("sz=\"2400\"", title.Xml);
+        Assert.Contains("b=\"1\"", title.Xml);
+        Assert.Contains("wrap=\"none\"", title.Xml);
+
+        var paragraph = Assert.Single(texts, t => t.Text.StartsWith("This paragraph", StringComparison.Ordinal));
+        Assert.Equal(body, paragraph.Text);
+        Assert.Contains("wrap=\"square\"", paragraph.Xml);
+        Assert.Matches("<a:lnSpc><a:spcPts val=\"1400\" ?/></a:lnSpc>", paragraph.Xml); // 14 pt between baselines
+        Assert.InRange(Points(paragraph.Width), 300, 320);
+
+        var red = Assert.Single(texts, t => t.Text == "Red words");
+        Assert.Contains("C80000", red.Xml);
+        Assert.Contains("i=\"1\"", red.Xml);
+
+        var link = Assert.Single(texts, t => t.Text == "filee link");
+        Assert.Contains("hlinkClick", link.Xml);
+        Assert.Equal(new Uri("https://example.com/filee"), Assert.Single(part.HyperlinkRelationships).Uri);
+        Assert.Null(part.NotesSlidePart); // the text is on the slide
+
+        // The background: white where the title was, the blue bar still there.
+        var image = (ImagePart)part.GetPartById(pictures[0].BlipFill!.Blip!.Embed!.Value!);
+        using var stream = image.GetStream();
+        using var background = new MagickImage(stream);
+        var scale = background.Width / A4Width;
+        double Mean(double x, double y, double width, double height)
+        {
+            using var crop = background.CloneArea((int)(x * scale), (int)(y * scale), (uint)(width * scale), (uint)(height * scale));
+            return crop.Statistics().GetChannel(PixelChannel.Red)!.Mean / Quantum.Max;
+        }
+        Assert.True(Mean(40, 40, 170, 22) > 0.97, "the title is still drawn in the background");
+        Assert.True(Mean(300, 400, 200, 120) > 0.97, "the photo is still drawn in the background");
+        Assert.True(Mean(45, 322, 190, 16) < 0.2, "the bar is gone from the background");
+    }
+
+    [Fact]
+    public async Task Text_turned_with_the_page_comes_back_turned()
+    {
+        var folder = fx.NewFolder();
+        var path = MakePdf(folder, (A4Width, A4Height));
+        using (var turned = PdfReader.Open(path, PdfDocumentOpenMode.Modify))
+        {
+            turned.Pages[0].Rotate = 90; // shown landscape, its text running down the page
+            turned.Save(path);
+        }
+
+        var pptx = await ConvertAsync(path, Editable);
+
+        ValidPackage(pptx);
+        using var document = PresentationDocument.Open(pptx, false);
+        var (_, texts, _) = Shapes(pptx, document);
+        var heading = Assert.Single(texts, t => t.Text == "Page 1");
+        Assert.Contains(texts, t => t.Text == "Text on page number 1 of the deck.");
+        // Turned a quarter: the box is as wide as the text and stands across the landscape slide.
+        Assert.Matches("rot=\"(5400000|16200000)\"", heading.Xml);
+        Assert.True(heading.Width > heading.Height);
+    }
+
+    [Fact]
+    public async Task Filees_own_pptx_reader_reads_the_text_of_editable_slides()
+    {
+        var folder = fx.NewFolder();
+        var pptx = await ConvertAsync(MakePdf(folder, (960, 540), (960, 540)), Editable);
+
+        var text = PlainTextWriter.Write(PptxReader.Read(pptx, Path.Combine(folder, "media")));
+
+        Assert.Contains("Text on page number 1 of the deck.", text);
+        Assert.Contains("Text on page number 2 of the deck.", text);
+    }
+
+    [Fact]
+    public async Task A_scan_becomes_a_picture_that_can_be_moved()
+    {
+        var folder = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Picture(PdfBuilder.Photo(folder, "scan.jpg", MagickFormat.Jpeg, 300, 400), 0, 0, A4Width, A4Height);
+        var pptx = await ConvertAsync(pdf.Save(Path.Combine(folder, "scan.pdf")), Editable);
+
+        ValidPackage(pptx);
+        using var document = PresentationDocument.Open(pptx, false);
+        var (pictures, texts, _) = Shapes(pptx, document);
+        Assert.Empty(texts);
+        Assert.Equal(2, pictures.Count); // the (white) page, and the scan over all of it
+        Assert.Equal((0L, 0L), (pictures[1].ShapeProperties!.Transform2D!.Offset!.X!.Value, pictures[1].ShapeProperties!.Transform2D!.Offset!.Y!.Value));
+    }
+
+    [Fact]
+    public void The_eraser_takes_out_text_and_inline_images_and_keeps_the_rest()
+    {
+        const string content = "q 1 0 0 rg BT /F1 12 Tf 10 10 Td (a \\) Tj b) Tj [(x) -20 (y)] TJ 0 0 1 rg 1 2 (z) \" (w) ' ET\n" +
+            "0 0 100 50 re f BI /W 1 /H 1 /CS /G /BPC 8 ID \u00ff EI Q\n" +
+            "BI /W 1 /H 1 /IM true ID \u0080 EI % a comment (Tj)\n/P <</MCID 3>> BDC (kept) EMC";
+
+        var erased = System.Text.Encoding.Latin1.GetString(PdfSlideEraser.EraseContent(System.Text.Encoding.Latin1.GetBytes(content), erasePictures: true));
+
+        Assert.DoesNotContain("Tj", erased.Replace("% a comment (Tj)", "", StringComparison.Ordinal));
+        Assert.DoesNotContain("TJ", erased);
+        Assert.DoesNotContain("(z)", erased);
+        Assert.DoesNotContain("(w)", erased);
+        Assert.DoesNotContain("/CS /G", erased); // the inline picture
+        Assert.Contains("/IM true", erased); // an image mask stays
+        // Colours set inside the text object still apply to what is drawn after it; text objects, fonts and the rest stay.
+        Assert.Contains("1 0 0 rg BT /F1 12 Tf 10 10 Td", erased);
+        Assert.Contains("0 0 1 rg", erased);
+        Assert.Contains("ET\n0 0 100 50 re f", erased);
+        Assert.Contains("/P <</MCID 3>> BDC (kept) EMC", erased);
+
+        var withPictures = System.Text.Encoding.Latin1.GetString(PdfSlideEraser.EraseContent(System.Text.Encoding.Latin1.GetBytes(content), erasePictures: false));
+        Assert.Contains("/CS /G", withPictures);
     }
 
     // ───────────────────────── Routes ─────────────────────────

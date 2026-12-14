@@ -1177,6 +1177,8 @@
   "presets.video_parts_hint": "Se copia tal cual, sin volver a codificar, así que la calidad, el tamaño y el códec no se aplican. Cada parte termina en un fotograma clave, por lo que puede durar unos segundos más de lo pedido.",
   "presets.pdf_tables_note": "De un PDF, cada tabla dibujada con líneas pasa a su propia hoja (una tabla que sigue en la página siguiente queda en una sola hoja), con números y fechas como valores reales. El texto fuera de las tablas se omite.",
   "presets.document_tables_note": "De un documento de Word (DOCX) o una página web (HTML), cada tabla pasa a su propia hoja, con números y fechas como valores reales. El texto fuera de las tablas se omite. Convierte primero un archivo DOC a DOCX.",
+  "presets.editable_slides": "Diapositivas editables",
+  "presets.editable_slides_hint": "Desde un PDF: el texto se convierte en cuadros de texto y cada imagen en una imagen propia, sobre el resto de la página (líneas, formas, fondos) como una sola imagen. Desactivado: cada página es una imagen idéntica al PDF.",
   "presets.merged_cells": "Celdas combinadas",
   "presets.merged_cells.Smart": "Inteligente: combinar encabezados, rellenar filas",
   "presets.merged_cells.Keep": "Mantener todo combinado",

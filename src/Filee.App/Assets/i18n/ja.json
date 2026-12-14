@@ -1177,6 +1177,8 @@
   "presets.video_parts_hint": "再エンコードせずそのままコピーするため、画質・サイズ・コーデックの設定は使われません。各パートはキーフレームで終わるので、指定より数秒長くなることがあります。",
   "presets.pdf_tables_note": "PDF からは、罫線で描かれた表が 1 つずつシートになり（次のページに続く表は 1 つのシートのまま）、数値と日付は実際の値になります。表の外のテキストは含めません。",
   "presets.document_tables_note": "Word 文書（DOCX）や Web ページ（HTML）からは、表が 1 つずつシートになり、数値と日付は実際の値になります。表の外のテキストは含めません。DOC ファイルは先に DOCX に変換してください。",
+  "presets.editable_slides": "編集できるスライド",
+  "presets.editable_slides_hint": "PDF から: テキストはテキスト ボックスに、画像はそれぞれ個別の画像になり、ページの残り（線、図形、背景）を 1 枚の画像にした上に置かれます。オフ: 各ページが PDF とまったく同じ見た目の 1 枚の画像になります。",
   "presets.merged_cells": "結合セル",
   "presets.merged_cells.Smart": "スマート: 見出しは結合、行は埋める",
   "presets.merged_cells.Keep": "すべて結合のまま",

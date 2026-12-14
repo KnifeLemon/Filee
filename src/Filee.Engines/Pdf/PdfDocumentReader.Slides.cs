@@ -1,0 +1,268 @@
+// PDF → editable slides for PdfSlidesConverter (PdfOptions.EditableSlides, #1150): the text of each page as text boxes
+// at its place and its pictures as pictures of their own, so a slide can be edited like one made in PowerPoint. What is
+// left of the page (lines, shapes, fills, gradients) is not read here: PdfSlidesConverter renders the page without its
+// text and pictures (PdfSlideEraser) and puts that under them as one picture.
+//
+// - Words → lines → paragraphs as for PDF → DOCX (PdfDocumentReader.Layout); each paragraph is one text box with the
+//   PDF's fonts, sizes, colours, bold / italic, links and line pitch. A paragraph of one line does not wrap (a font
+//   that is a little wider than the PDF's must not push a word onto a second line); longer paragraphs wrap in a box a
+//   little wider than the PDF's lines, so the text can be edited and still flows. Running headers, page numbers and
+//   ruled tables are not taken apart as for documents: on a slide they are text like any other.
+// - Text at an angle (a label along a chart's axis, a turned page title) is turned level, read the same way and put
+//   back turned: every letter the eraser takes away comes back as text.
+// - Invisible text (the OCR layer of a scan) is left out: the scan itself is the page's picture.
+// - Pictures keep their place, size and angle (a picture flipped in the PDF is shown unflipped). Image masks (a shape
+//   painted through a one-bit picture) stay in the background, which is where the eraser leaves them. A picture
+//   PdfPig can't decode is cut out of the page rendered without its text; a page with too many pictures, or one that
+//   can't be cut out, keeps all its pictures in the background.
+
+using Filee.Engines.Hwp.Hwpx;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Exceptions;
+
+namespace Filee.Engines.Pdf;
+
+internal sealed partial class PdfDocumentReader
+{
+    /// <summary>Pictures a slide takes at most; a page with more keeps them in its background.</summary>
+    internal const int MaxSlidePictures = 200;
+
+    /// <summary>How much wider than the PDF's lines a wrapping text box is, so a slightly wider font still fits.</summary>
+    private const double WrapSlack = 0.02;
+
+    /// <summary>Slides have no headings: a text box keeps the PDF's size and weight, nothing else.</summary>
+    private static readonly Dictionary<double, int> NoHeadings = new();
+
+    /// <summary>
+    /// A text box: one paragraph. <paramref name="Left"/>, <paramref name="Top"/>, <paramref name="Width"/> and
+    /// <paramref name="Height"/> are in points from the top-left corner of the page as shown, for the box before it is
+    /// turned by <paramref name="Rotation"/> degrees clockwise about its centre. <paramref name="MarginLeft"/> and
+    /// <paramref name="Indent"/> (points) place the lines in the box like DrawingML's marL and indent;
+    /// <paramref name="LinePitch"/> is the distance between baselines.
+    /// </summary>
+    internal sealed record SlideText(double Left, double Top, double Width, double Height, double Rotation, HAlign Align,
+        bool Wrap, double LinePitch, double MarginLeft, double Indent, bool RightToLeft, IReadOnlyList<HInline> Inlines);
+
+    /// <summary>A picture file, placed like <see cref="SlideText"/>; <paramref name="FlipV"/> mirrors it top to bottom before it is turned.</summary>
+    internal sealed record SlidePicture(double Left, double Top, double Width, double Height, double Rotation, bool FlipV, string Path);
+
+    /// <summary>
+    /// A page as an editable slide, its size in points as shown. <paramref name="PicturesKept"/>: the pictures stay in
+    /// the background (too many, or one that couldn't be cut out), and <paramref name="Pictures"/> is empty.
+    /// </summary>
+    internal sealed record SlidePage(double Width, double Height, IReadOnlyList<SlideText> Texts, IReadOnlyList<SlidePicture> Pictures, bool PicturesKept);
+
+    /// <summary>
+    /// Reads <paramref name="pages"/> (zero-based) of <paramref name="path"/> as editable slides, their pictures
+    /// written into <paramref name="mediaFolder"/>. A page PdfPig can't read is null: it becomes a picture of the page.
+    /// <paramref name="textless"/> gives the PDF with the text of these pages erased, to cut pictures out of.
+    /// </summary>
+    public static IReadOnlyList<SlidePage?> ReadSlides(string path, string mediaFolder, IReadOnlyList<int> pages, Func<byte[]> textless,
+        CancellationToken cancellationToken = default)
+    {
+        var reader = new PdfDocumentReader(path, mediaFolder, textOnly: false) { _renderSource = textless };
+        PdfDocument pdf;
+        try
+        {
+            pdf = PdfDocument.Open(path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+        }
+        catch (PdfDocumentEncryptedException)
+        {
+            throw PasswordProtected();
+        }
+
+        using (pdf)
+        {
+            var slides = new List<SlidePage?>(pages.Count);
+            foreach (var index in pages)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    slides.Add(reader.ReadSlide(pdf.GetPage(index + 1)));
+                }
+                catch (PdfDocumentEncryptedException)
+                {
+                    throw PasswordProtected();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+                {
+                    slides.Add(null);
+                }
+            }
+            return slides;
+        }
+    }
+
+    /// <summary>The page as a slide, or null when much of its text has no characters to show (a font without a Unicode map).</summary>
+    private SlidePage? ReadSlide(Page page)
+    {
+        var content = new PageContent(page.Number - 1, page.Width, page.Height);
+        var center = new PdfPoint(page.Width / 2, page.Height / 2);
+        var links = Links(page);
+        var texts = new List<SlideText>();
+
+        // The eraser takes every glyph away: text PdfPig can't turn into characters would be lost, so such a page stays a picture.
+        var pageLetters = ContentLetters(page);
+        var visible = pageLetters.Where(l => l.RenderingMode != TextRenderingMode.Neither).ToList();
+        var unreadable = visible.Count(l => l.Value.Length == 0 || l.Value.Any(c => c == '\uFFFD' || (char.IsControl(c) && c is not ('\t' or '\n' or '\r'))));
+        if (unreadable > Math.Max(2, visible.Count / 20))
+            return null;
+
+        // Letters by the angle they are drawn at: level text as it is, the rest turned level to be read, then turned back.
+        foreach (var group in pageLetters.GroupBy(Angle).OrderBy(g => g.Key))
+        {
+            var angle = group.Key;
+            var letters = group.Select(l => l.TextOrientation == TextOrientation.Horizontal ? l : Turned(l, -l.BoundingBox.Rotation, center)).ToList();
+            var words = TextWords(letters, angle == 0 ? links : []);
+            if (words.Count == 0)
+                continue;
+            var items = ReadingOrder(Paragraphs(Lines(words)));
+            var lineRatio = TypicalLineRatio(items);
+            foreach (var item in items)
+                texts.Add(TextBox(item, angle, center, page.Height, lineRatio));
+        }
+
+        var (pictures, kept) = SlidePictures(page, content);
+        return new SlidePage(page.Width, page.Height, texts, pictures, kept);
+    }
+
+    /// <summary>The angle a letter is drawn at, counter-clockwise in whole degrees (-179..180); 0 for level text.</summary>
+    private static int Angle(Letter letter)
+    {
+        if (letter.TextOrientation == TextOrientation.Horizontal)
+            return 0;
+        var angle = (int)Math.Round(letter.BoundingBox.Rotation) % 360;
+        return angle switch
+        {
+            > 180 => angle - 360,
+            <= -180 => angle + 360,
+            _ => angle,
+        };
+    }
+
+    /// <summary>
+    /// The text box of a paragraph read level after turning its letters by -<paramref name="angle"/> degrees about
+    /// <paramref name="center"/>: placed where the level box lies, then turned back.
+    /// </summary>
+    private static SlideText TextBox(Item item, int angle, PdfPoint center, double pageHeight, double lineRatio)
+    {
+        var paragraph = TextParagraph(item, null, NoHeadings, lineRatio, leaders: false);
+        // A right-to-left paragraph's alignment names its start and end sides (HParaFormat.RightToLeft).
+        var align = paragraph.Format.Align ?? HAlign.Left;
+        var rightToLeft = paragraph.Format.RightToLeft == true;
+        var size = item.Size;
+        var lines = item.Lines.Count;
+        var pitch = lines >= 2 ? Math.Clamp(Pitch(item), size, size * 3) : size * lineRatio;
+
+        // Lines: the first one's start against the others' (a first-line indent or a hanging bullet), in reading direction.
+        double left = item.Left, right = item.Right;
+        double margin = 0, indent = 0;
+        if (lines >= 2 && align is HAlign.Left or HAlign.Justify)
+        {
+            if (rightToLeft)
+            {
+                var first = right - item.Lines[0].Right;
+                var body = item.Lines.Skip(1).Min(l => right - l.Right);
+                (margin, indent) = (body, first - body);
+            }
+            else
+            {
+                var first = item.Lines[0].Left - left;
+                var body = item.Lines.Skip(1).Min(l => l.Left) - left;
+                (margin, indent) = (body, first - body);
+            }
+        }
+
+        // A wrapping box a little wider than the lines, growing away from the side the text is aligned to.
+        var wrap = lines >= 2;
+        if (wrap)
+        {
+            var extra = (right - left) * WrapSlack + 1;
+            var atRight = align == HAlign.Right != rightToLeft;
+            if (align == HAlign.Center)
+                (left, right) = (left - extra / 2, right + extra / 2);
+            else if (atRight)
+                left -= extra;
+            else
+                right += extra;
+        }
+
+        // PowerPoint puts a line's baseline about 0.8 of the line pitch below the line's top (exact line spacing).
+        var top = item.Lines[0].Baseline + 0.8 * pitch;
+        var height = lines * pitch;
+        var width = right - left;
+        var (x, y) = ((left + right) / 2, top - height / 2);
+        if (angle != 0)
+        {
+            var radians = angle * Math.PI / 180;
+            var (cos, sin) = (Math.Cos(radians), Math.Sin(radians));
+            (x, y) = (center.X + (x - center.X) * cos - (y - center.Y) * sin, center.Y + (x - center.X) * sin + (y - center.Y) * cos);
+        }
+        return new SlideText(x - width / 2, pageHeight - y - height / 2, width, height, -angle, align, wrap, pitch,
+            margin, indent, rightToLeft, paragraph.Inlines);
+    }
+
+    /// <summary>
+    /// The page's pictures, every one but image masks (the eraser takes the same ones away), or none and true when they
+    /// must stay in the background.
+    /// </summary>
+    private (List<SlidePicture> Pictures, bool Kept) SlidePictures(Page page, PageContent content)
+    {
+        var images = page.GetImages().Where(i => !i.IsImageMask).Take(MaxSlidePictures + 1).ToList();
+        if (images.Count > MaxSlidePictures)
+            return ([], true);
+
+        var pictures = new List<SlidePicture>(images.Count);
+        SkiaSharp.SKBitmap? rendered = null;
+        try
+        {
+            foreach (var image in images)
+            {
+                // The corners the picture's own bottom-left, bottom-right and top-left corners are drawn at: its size,
+                // angle and whether it is mirrored (drawn flipped to undo rows stored bottom to top, for one).
+                var box = image.BoundingBox;
+                var (origin, across, up) = (box.BottomLeft, box.BottomRight, box.TopLeft);
+                var (ax, ay, ux, uy) = (across.X - origin.X, across.Y - origin.Y, up.X - origin.X, up.Y - origin.Y);
+                var (width, height) = (Math.Sqrt(ax * ax + ay * ay), Math.Sqrt(ux * ux + uy * uy));
+                if (width < 0.5 || height < 0.5)
+                    continue; // nothing to see
+                var mirrored = ax * uy - ay * ux < 0;
+                var rotation = Math.Round(Math.Atan2(ay, ax) * 180 / Math.PI, 2);
+
+                string? path = null;
+                if (IsPlainJpeg(image))
+                {
+                    path = NewMediaPath("jpg");
+                    File.WriteAllBytes(path, image.RawMemory.ToArray());
+                }
+                else if (image.TryGetPng(out var png))
+                {
+                    path = NewMediaPath("png");
+                    File.WriteAllBytes(path, png);
+                }
+                else
+                {
+                    // JPEG 2000, CCITT, unusual colour spaces ...: the part of the page (without its text) it covers.
+                    var bounds = new PdfRectangle(Math.Max(0, box.Left), Math.Max(0, box.Bottom), Math.Min(content.Width, box.Right), Math.Min(content.Height, box.Top));
+                    rendered ??= Render(content.Index);
+                    path = bounds.Width >= 1 && bounds.Height >= 1 ? Crop(rendered, bounds, content) : null;
+                    if (path is null)
+                        return ([], true);
+                    pictures.Add(new SlidePicture(bounds.Left, content.Height - bounds.Top, bounds.Width, bounds.Height, 0, false, path));
+                    continue;
+                }
+
+                var (cx, cy) = ((across.X + up.X) / 2, (across.Y + up.Y) / 2);
+                pictures.Add(new SlidePicture(cx - width / 2, content.Height - cy - height / 2, width, height, -rotation, mirrored, path));
+            }
+        }
+        finally
+        {
+            rendered?.Dispose();
+        }
+        return (pictures, false);
+    }
+}

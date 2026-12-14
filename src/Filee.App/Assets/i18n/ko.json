@@ -1192,6 +1192,8 @@
   "presets.video_parts_hint": "다시 인코딩하지 않고 그대로 복사해서 화질·크기·코덱 설정은 쓰이지 않아요. 각 부분은 키프레임에서 끝나서 정한 것보다 몇 초 길어질 수 있어요.",
   "presets.pdf_tables_note": "PDF에서는 선으로 그린 표가 하나씩 시트가 되고(다음 페이지로 이어지는 표는 한 시트로 이어져요), 숫자와 날짜는 실제 값이 돼요. 표 밖의 텍스트는 빠져요.",
   "presets.document_tables_note": "Word 문서(DOCX)나 웹 페이지(HTML)에서는 표가 하나씩 시트가 되고, 숫자와 날짜는 실제 값이 돼요. 표 밖의 텍스트는 빠져요. DOC 파일은 먼저 DOCX로 바꿔 주세요.",
+  "presets.editable_slides": "편집 가능한 슬라이드",
+  "presets.editable_slides_hint": "PDF에서: 텍스트는 텍스트 상자로, 그림은 각각 별도의 그림으로 바뀌어 페이지의 나머지 부분(선, 도형, 배경)을 한 장의 그림으로 만든 위에 놓입니다. 끄면: 각 페이지가 PDF와 똑같이 보이는 한 장의 그림이 됩니다.",
   "presets.merged_cells": "병합된 셀",
   "presets.merged_cells.Smart": "스마트: 머리글은 병합, 행은 채우기",
   "presets.merged_cells.Keep": "모두 병합 유지",
