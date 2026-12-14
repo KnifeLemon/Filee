@@ -51,20 +51,18 @@ public class WatchRuleOptionsTests
     }
 
     /// <summary>
-    /// A pattern can hold a line break (one pasted in, or edited in settings.json). Joining the list with a line break
-    /// would give the list [<c>/one\ntwo/</c>] and the list [<c>/one</c>, <c>two/</c>] the same cache key, and the
-    /// second list would then match as the first one does.
+    /// A filter can be pasted with a line break in it. Joining the patterns with a line break gives [<c>*.jpg\n*.png</c>]
+    /// and [<c>*.jpg</c>, <c>*.png</c>] the same cache key, and the second list then behaves like the first one.
     /// </summary>
     [Fact]
     public void Two_pattern_lists_that_join_to_the_same_text_are_different_filters()
     {
-        var onePattern = FileNameFilter.Of(["/one\ntwo/"]);
-        var twoPatterns = FileNameFilter.Of(["/one", "two/"]);
+        var pasted = FileNameFilter.Of(["*.jpg\n*.png"]);
+        var twoPatterns = FileNameFilter.Of(["*.jpg", "*.png"]);
 
-        Assert.True(onePattern.Matches("one\ntwo"));
-        Assert.False(onePattern.Matches("/one"));
-        Assert.True(twoPatterns.Matches("/one"));
-        Assert.False(twoPatterns.Matches("one\ntwo"));
+        Assert.False(pasted.Matches("photo.jpg"));
+        Assert.True(twoPatterns.Matches("photo.jpg"));
+        Assert.True(twoPatterns.Matches("photo.png"));
     }
 
     [Fact]
