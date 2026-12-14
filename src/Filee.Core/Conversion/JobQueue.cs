@@ -173,7 +173,9 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             lock (_reservedOutputs)
             {
-                foreach (var output in job.Outputs.Distinct(Platform.FileSystemPaths.Comparer))
+                // One allocation is one reservation per file, so a name two files both wrote is released twice. The
+                // distinct is per file: collapsing the whole job would drop one of those two reservations.
+                foreach (var output in job.Files.SelectMany(file => file.Outputs.Distinct(Platform.FileSystemPaths.Comparer)))
                     Unreserve(output);
                 // Folders no running job writes into any more are the user's from now on.
                 _madeFolders.RemoveWhere(folder => !HasReservationIn(folder));

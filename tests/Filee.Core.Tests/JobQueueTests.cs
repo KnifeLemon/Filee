@@ -1686,4 +1686,70 @@ public class JobQueueTests
         Assert.Equal([written], second.Outputs);
         Assert.True(File.Exists(written));
     }
+
+    /// <summary>
+    /// Two files of one job can land on the same name with overwrite. Each conversion holds that name once, so both
+    /// reservations have to be given back when the job ends, not just one.
+    /// </summary>
+    [Fact]
+    public async Task Two_conversions_holding_the_same_name_release_it_between_them()
+    {
+        using var dir = new TempDir();
+        var jpg = dir.File("photo.jpg");
+        var gif = dir.File("photo.gif");
+        var converter = new FakeConverter("magick", new ConversionEdge("jpg", "png"), new ConversionEdge("gif", "png"));
+        await using var queue = new JobQueue(new ConverterCatalog([converter]));
+
+        var over = new Preset { TargetFormat = "png", Output = { Conflict = ConflictPolicy.Overwrite } };
+        var job = await Run(queue, [jpg, gif], over);
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.All(job.Files, f => Assert.Equal(FileState.Done, f.State));
+        var written = Path.Combine(dir.Path, "photo.png");
+        Assert.All(job.Files, f => Assert.Contains(written, f.Outputs));
+        File.Delete(written); // nothing on disk holds the name now
+
+        var next = await Run(queue, [jpg], new Preset { TargetFormat = "png" });
+        Assert.Equal([written], next.Outputs);
+    }
+
+    /// <summary>A converter that hands the same finished path back twice (some engines list an output once per pass).</summary>
+    private sealed class ReportingTwice(string id, params ConversionEdge[] edges) : IConverter
+    {
+        public string Id => id;
+        public string DisplayName => id;
+        public IReadOnlyList<ConversionEdge> Edges => edges;
+        public int MaxParallelism => 0;
+        public EngineStatus GetStatus() => EngineStatus.Available();
+
+        public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            var path = step.Output.Allocate(step.To)!;
+            File.WriteAllText(path, "once");
+            progress?.Report(1);
+            return Task.FromResult<IReadOnlyList<string>>([path, path]);
+        }
+    }
+
+    /// <summary>A path reported twice by one conversion is one reservation, and it has to be free again afterwards.</summary>
+    [Fact]
+    public async Task A_path_reported_twice_by_one_conversion_frees_its_single_reservation()
+    {
+        using var dir = new TempDir();
+        var source = dir.File("one.jpg");
+        await using var queue = new JobQueue(new ConverterCatalog([
+            new ReportingTwice("twice", new ConversionEdge("jpg", "png")),
+        ]));
+
+        var first = await Run(queue, [source], new Preset { TargetFormat = "png" });
+        Assert.Equal(JobState.Completed, first.State);
+        var written = Path.Combine(dir.Path, "one.png");
+        Assert.Equal(2, first.Outputs.Count());
+        Assert.All(first.Outputs, output => Assert.Equal(written, output));
+
+        File.Delete(written);
+        var second = await Run(queue, [source], new Preset { TargetFormat = "png" });
+        Assert.Equal(2, second.Outputs.Count());
+        Assert.All(second.Outputs, output => Assert.Equal(written, output)); // the free name, not "one (2).png"
+    }
 }
