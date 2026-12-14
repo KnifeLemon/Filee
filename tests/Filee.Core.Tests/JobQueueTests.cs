@@ -1637,4 +1637,53 @@ public class JobQueueTests
 
         Assert.Equal(JobState.Completed, done.State);
     }
+
+    /// <summary>An engine that asks for the same output path twice, which "overwrite" allows (the resolver returns the
+    /// taken name rather than numbering it). <see cref="Twice"/> is off for the control run.</summary>
+    private sealed class TwiceAllocating(string id, params ConversionEdge[] edges) : IConverter
+    {
+        public bool Twice { get; set; } = true;
+
+        public string Id => id;
+        public string DisplayName => id;
+        public IReadOnlyList<ConversionEdge> Edges => edges;
+        public int MaxParallelism => 0;
+        public EngineStatus GetStatus() => EngineStatus.Available();
+
+        public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            var first = step.Output.Allocate(step.To);
+            var second = Twice ? step.Output.Allocate(step.To) : first;
+            Assert.Equal(first, second); // the policy lets both writes land on the same file
+            File.WriteAllText(second!, "written twice");
+            progress?.Report(1);
+            return Task.FromResult<IReadOnlyList<string>>([second!]);
+        }
+    }
+
+    /// <summary>
+    /// A name handed out twice in one conversion is released once per output, so the second reservation has to be given
+    /// back too: the next conversion that wants that name must get it, not "name (2)".
+    /// </summary>
+    [Fact]
+    public async Task A_name_asked_for_twice_is_free_again_after_the_job()
+    {
+        using var dir = new TempDir();
+        var source = dir.File("one.jpg");
+        var converter = new TwiceAllocating("twice", new ConversionEdge("jpg", "png"));
+        await using var queue = new JobQueue(new ConverterCatalog([converter]));
+
+        var over = new Preset { TargetFormat = "png", Output = { Conflict = ConflictPolicy.Overwrite } };
+        var first = await Run(queue, [source], over);
+        Assert.Equal(JobState.Completed, first.State);
+        var written = Path.Combine(dir.Path, "one.png");
+        Assert.True(File.Exists(written));
+        File.Delete(written); // the name is free on disk; only a lost reservation could still hold it
+
+        converter.Twice = false; // a plain single allocation: it must get the free name, not "one (2).png"
+        var second = await Run(queue, [source], new Preset { TargetFormat = "png" });
+        Assert.Equal(JobState.Completed, second.State);
+        Assert.Equal([written], second.Outputs);
+        Assert.True(File.Exists(written));
+    }
 }

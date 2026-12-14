@@ -173,7 +173,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             lock (_reservedOutputs)
             {
-                foreach (var output in job.Outputs)
+                foreach (var output in job.Outputs.Distinct(Platform.FileSystemPaths.Comparer))
                     Unreserve(output);
                 // Folders no running job writes into any more are the user's from now on.
                 _madeFolders.RemoveWhere(folder => !HasReservationIn(folder));
@@ -2057,7 +2057,11 @@ public sealed partial class JobQueue : IAsyncDisposable
                     return null;
 
                 var nothingThere = !File.Exists(path) && !Directory.Exists(path);
-                _allocated.Add((path, queue.Reserve(path) && nothingThere));
+                // "Overwrite" and a confirmed path hand the same name out again: that is one output, so it is reserved
+                // once. A second reservation would outlive the job and keep the name taken, so the next conversion
+                // writes "name (2)" although nothing is there.
+                if (!_allocated.Any(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase)))
+                    _allocated.Add((path, queue.Reserve(path) && nothingThere));
                 var folder = Path.GetFullPath(Path.GetDirectoryName(path)!);
                 if (!Directory.Exists(folder))
                 {
