@@ -36,7 +36,7 @@ internal static class PdfSlideEraser
         foreach (var index in pages.Where(p => p >= 0 && p < document.PageCount).Distinct().OrderBy(p => keepPictures(p) ? 0 : 1))
             eraser.ErasePage(document.Pages[index], erasePictures: !keepPictures(index));
         using var output = new MemoryStream();
-        document.Save(output, closeStream: false);
+        PdfSharpConverter.SaveDated(document, output, closeStream: false);
         return output.ToArray();
     }
 
