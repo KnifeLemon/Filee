@@ -128,6 +128,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             var transforms = normalizer is null ? null : new Dictionary<PdfObjectID, PdfMergePaperFitter.Transform>();
             var occurrences = normalizer is null ? null : new List<(PdfPage Source, PdfPage Imported, PdfMergePaperFitter.Transform Transform)>();
             PdfPage? firstPage = null;
+            PdfPage? lastPage = null;
             var index = 0;
             foreach (var page in source.Pages)
             {
@@ -142,6 +143,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 var imported = output.AddPage(page);
                 structure.Label(source, index++, ct);
                 firstPage ??= imported;
+                lastPage = imported;
                 pages[page.Reference!.ObjectID] = imported;
                 if (transform is not null)
                     occurrences!.Add((page, imported, transform));
@@ -157,6 +159,12 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                     normalizer.Normalize(original, imported, transform);
                     normalizer.Annotations(original, imported, transform);
                 }
+            }
+            if (input.BlankPageAfter && lastPage is not null)
+            {
+                var blank = output.AddPage();
+                blank.Width = lastPage.Width;
+                blank.Height = lastPage.Height;
             }
         }
         structure.Write(ct);

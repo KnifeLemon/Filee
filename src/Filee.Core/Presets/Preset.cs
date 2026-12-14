@@ -1391,6 +1391,9 @@ public sealed class PdfOptions
     /// <summary>Add a bookmark for each original source file when merging several files into one PDF.</summary>
     public bool SourceBookmarks { get; set; }
 
+    /// <summary>Insert a blank page between each source file when merging several files into one PDF.</summary>
+    public bool InsertBlankPageBetweenFiles { get; set; }
+
     /// <summary>Fit every merged page to one paper size after input conversions and before PDF finishing.</summary>
     public bool NormalizeMergePaper { get; set; }
 

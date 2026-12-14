@@ -113,6 +113,11 @@
           </WrapPanel>
         </StackPanel>
       </Border>
+      <Border x:Name="MergePdfOptions" DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="14,12" CornerRadius="10"
+              Background="{DynamicResource SurfaceAltBrush}" IsVisible="{Binding MergesPdfs}">
+        <CheckBox x:Name="InsertBlankPages" Content="{DynamicResource merge.blank_page_between_files}"
+                  IsChecked="{Binding InsertBlankPageBetweenFiles}" />
+      </Border>
       <!-- "Merge images": how the pictures are laid out. -->
       <Border x:Name="MergeLayout" DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="14,12" CornerRadius="10"
               Background="{DynamicResource SurfaceAltBrush}" IsVisible="{Binding MergesImages}">

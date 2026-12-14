@@ -345,6 +345,12 @@ public sealed partial class JobQueue : IAsyncDisposable
         if (inputs.Count == 0 || job.CancellationToken.IsCancellationRequested)
             return;
 
+        if (job.Preset.Pdf.InsertBlankPageBetweenFiles)
+        {
+            for (var i = 0; i < inputs.Count - 1; i++)
+                inputs[i] = inputs[i] with { BlankPageAfter = true };
+        }
+
         var first = job.Files[0];
         var allocator = CreateFinalAllocator(job, first.SourcePath, 1, oneFile: true);
         var output = allocator.Allocate("pdf");

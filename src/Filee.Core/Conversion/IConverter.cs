@@ -280,7 +280,7 @@ public interface IAudioCopyTarget
 /// <summary>A PDF to merge and the name of its original source file.</summary>
 /// <param name="PdfPath">The PDF path, possibly produced by conversion or OCR.</param>
 /// <param name="SourceName">The original source's basename, including its extension, without directories.</param>
-public sealed record PdfMergeInput(string PdfPath, string SourceName);
+public sealed record PdfMergeInput(string PdfPath, string SourceName, bool BlankPageAfter = false);
 
 /// <summary>The paper size and orientation shared by every page of a merged PDF.</summary>
 /// <param name="Paper">The target paper, or the visible physical size of the first imported page.</param>
