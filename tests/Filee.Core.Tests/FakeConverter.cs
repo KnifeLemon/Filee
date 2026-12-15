@@ -9,7 +9,7 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
     public string Id => id;
     public string DisplayName => id;
     public IReadOnlyList<ConversionEdge> Edges => edges;
-    public int MaxParallelism => 0;
+    public int MaxParallelism { get; set; }
     public bool Available { get; set; } = true;
 
     /// <summary>Number of output files per input (simulates multi-page outputs).</summary>

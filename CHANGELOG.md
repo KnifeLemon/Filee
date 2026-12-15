@@ -105,8 +105,8 @@ ko: Final Cut Pro X 타임라인(.fcpxml)을 Premiere Pro가 여는 Final Cut Pr
 en: Final Cut Pro X timelines (.fcpxml) convert to the Final Cut Pro 7 XML Premiere Pro opens
 ko: MIDI 파일(.mid, .midi)을 MusicXML 악보로 변환할 수 있어요
 en: MIDI files (.mid, .midi) convert to MusicXML sheet music
-ko: draw.io 다이어그램(.drawio, .dio)을 PDF, SVG, PNG로 변환할 수 있어요
-en: draw.io diagrams (.drawio, .dio) convert to PDF, SVG and PNG
+ko: draw.io 다이어그램(.drawio, .dio)을 PDF(모든 페이지), SVG, PNG(첫 페이지)로 변환할 수 있어요
+en: draw.io diagrams (.drawio, .dio) convert to PDF (every page), SVG and PNG (the first page)
 ko: PDF를 EPUB으로 변환하면 PDF 책갈피로 목차를 만들어요
 en: PDF to EPUB builds the table of contents from the PDF's bookmarks
 ko: 개인정보 가리기 도구: 이미지 속 이메일, 전화번호, 카드 번호 등을 찾아 가리고 메타데이터를 지워요
@@ -173,8 +173,6 @@ en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
 ko: 메타데이터 창이 여러 페이지 TIFF의 페이지를 순서대로 각 페이지의 색상 프로필과 함께 보여 주고, 영상의 트랙도 1번부터 순서대로 보여 줘요
 en: The Metadata window lists a multi-page TIFF's pages in order, each with its own colour profile, and a video's tracks in order
 zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自己的颜色配置文件，视频的轨道也按顺序列出
-ko: 여러 페이지로 된 draw.io 다이어그램을 SVG나 PNG 같은 이미지로 바꿀 때 첫 페이지만 변환됐다고 알려 줘요
-en: Multi-page draw.io diagrams converted to SVG or an image note that only the first page was converted
 -->
 
 ### New tools and features
@@ -374,7 +372,8 @@ en: Multi-page draw.io diagrams converted to SVG or an image note that only the 
 
 - **draw.io diagrams** (by @YusufMntm, #1220). `.drawio` and `.dio` files convert to PDF (every page), SVG, PNG and
   other images (the first page), without a browser. Common shapes, connectors, labels and embedded pictures are drawn;
-  special icon sets come out as plain boxes. (#2195)
+  special icon sets come out as plain boxes. When only the first of several pages was converted, Filee says so.
+  (#2195, #2321)
 
 - **PDF to EPUB keeps the bookmarks** (by @YusufMntm, #622). The table of contents of the e-book comes from the PDF's
   bookmarks, with their levels, and chapters start at the top-level ones. (#2194)
@@ -411,7 +410,7 @@ en: Multi-page draw.io diagrams converted to SVG or an image note that only the 
   came sorted as text, so a TIFF of 12 pages, for example, listed IFD1, IFD10, IFD11, IFD2 …, with every page's colour
   profile before the second page's fields, and a video's Track10 came before Track2. They now come in the order they
   are in the file: each page followed by its own profile, tracks 1 to 10. Location, Camera, Exposure, Description,
-  Keywords and Document stay first, and File last.
+  Keywords and Document stay first, and File last. (#2319)
 
 - **Sign PDF** (by @diegoorta4, #2290). A new tool in the preset library (it isn't on a donut until you put it
   there) opens a window to sign a PDF: draw the signature with the mouse, a pen or a finger, type your name in a
@@ -523,9 +522,6 @@ en: Multi-page draw.io diagrams converted to SVG or an image note that only the 
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
-- **Notice when a multi-page draw.io diagram converts to SVG or an image** (follow-up to #2195). Converting a draw.io
-  diagram with several pages to SVG, PNG, JPG or another image now shows a notice that only the first page was
-  converted and suggests PDF to keep every page.
 
 ## 2.6.0
 
