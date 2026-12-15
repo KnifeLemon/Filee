@@ -1,6 +1,7 @@
 // Renders real windows headlessly (Skia) to catch XAML / binding errors and to produce screenshots
 // in bin/.../screenshots for visual review.
 
+using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -17,6 +18,7 @@ using Filee.App.Views.Pages;
 using Filee.Core.Localization;
 using Filee.Core.Profiles;
 using Filee.Core.Settings;
+using Filee.Engines.Ocr;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.App.Tests;
@@ -25,6 +27,8 @@ public class RenderTests
 {
     public static TheoryData<string, string> Pages => new()
     {
+        { "home", "vi" }, { "general", "vi" }, { "triggers", "vi" }, { "toolbar", "vi" },
+        { "presets", "vi" }, { "theme", "vi" }, { "engines", "vi" }, { "about", "vi" }, { "watch", "vi" },
         { "home", "id" }, { "general", "id" }, { "triggers", "id" }, { "toolbar", "id" },
         { "presets", "id" }, { "theme", "id" }, { "engines", "id" }, { "about", "id" }, { "watch", "id" },
         { "home", "it" }, { "general", "it" }, { "triggers", "it" }, { "toolbar", "it" },
@@ -86,10 +90,11 @@ public class RenderTests
             store.Settings.ShowInDock = false;
             store.Settings.ShowMenuBarIcon = true;
             store.SaveSettings();
+            var loc = AppHost.Get<ILocalizer>();
             foreach (var supported in new[] { true, false })
             {
                 var platform = new IconPlatform { SupportsDockVisibility = supported };
-                using var vm = new GeneralPageViewModel(store, AppHost.Get<ILocalizer>(), platform,
+                using var vm = new GeneralPageViewModel(store, loc, platform,
                     NullLogger<GeneralPageViewModel>.Instance);
                 var page = new GeneralPage { DataContext = vm };
                 var window = new Window { Content = page, Width = 800, Height = 820 };
@@ -99,13 +104,31 @@ public class RenderTests
                     Pump();
                     var dock = page.FindControl<ToggleSwitch>("ShowInDockSwitch")!;
                     var menu = page.FindControl<ToggleSwitch>("ShowMenuBarIconSwitch")!;
+                    var hiddenHint = page.FindControl<TextBlock>("TrayIconHiddenHint")!;
+                    var colored = page.FindControl<ToggleSwitch>("ColoredMenuBarIconSwitch")!;
                     Assert.Equal(supported, dock.IsVisible);
-                    Assert.Equal(supported, menu.IsVisible);
+                    Assert.True(menu.IsVisible);
+                    Assert.Equal(loc[supported ? "general.show_menu_bar_icon" : "general.show_tray_icon"], menu.Content);
+                    Assert.Equal(supported, colored.IsVisible);
+                    Assert.False(hiddenHint.IsVisible);
+                    Assert.False(colored.IsChecked);
                     Assert.False(dock.IsChecked);
                     Assert.True(menu.IsChecked);
                     Assert.Empty(platform.DockCalls);
                     if (supported)
                         Save(window, "page-general-icons-en.png");
+
+                    // Without a menu bar icon there is no icon colour to pick; on Windows/Linux the relaunch hint shows.
+                    vm.ShowMenuBarIcon = false;
+                    Pump();
+                    Assert.False(colored.IsVisible);
+                    Assert.Equal(!supported, hiddenHint.IsVisible);
+                    Assert.Equal(loc["general.tray_icon_hidden"], hiddenHint.Text);
+                    Assert.False(store.Settings.ShowMenuBarIcon);
+                    vm.ShowMenuBarIcon = true;
+                    Pump();
+                    Assert.False(hiddenHint.IsVisible);
+                    Assert.True(store.Settings.ShowMenuBarIcon);
                 }
                 finally
                 {
@@ -482,8 +505,11 @@ public class RenderTests
             Assert.Equal(16m, editor.VideoMaxSizeMb);
             editor.VideoMaxSizeMb = 25;
             Assert.True(editor.Apply());
-            Assert.Equal(25, added[^1].Media.MaxSizeMb);
+            Assert.Equal(16, added[^1].Media.MaxSizeMb); // Edits stay separate until the page saves successfully.
+            page.SaveCommand.Execute(null);
+            Assert.Equal(25, page.SelectedPreset!.Preset.Media.MaxSizeMb);
             Assert.Equal(16, whatsapp.Media.MaxSizeMb);
+            editor = page.Editor!;
 
             // Not where nothing could fit it: VOB and DV have a fixed bitrate.
             editor.Target = editor.Targets.Single(t => t.Value == "vob");
@@ -499,7 +525,8 @@ public class RenderTests
             Assert.True(editor.ShowQuality);
             editor.ImageMaxSize = 1.5m;
             Assert.True(editor.Apply());
-            Assert.Equal((0.0, 1.5), (added[^1].Media.MaxSizeMb, added[^1].Image.MaxSizeMb));
+            page.SaveCommand.Execute(null);
+            Assert.Equal((0.0, 1.5), (page.SelectedPreset!.Preset.Media.MaxSizeMb, page.SelectedPreset.Preset.Image.MaxSizeMb));
 
             var window = new MainWindow { DataContext = vm, Width = 1180, Height = 900 };
             window.Show();
@@ -513,7 +540,7 @@ public class RenderTests
         finally
         {
             foreach (var preset in added)
-                store.Presets.Remove(preset);
+                store.Presets.RemoveAll(p => p.Id == preset.Id);
             store.SaveLibrary();
         }
     }
@@ -875,7 +902,7 @@ public class RenderTests
             var vm = AppHost.Get<RadialViewModel>();
             vm.Load([@"C:\gis\roads.shp", @"C:\gis\parcels.shp"], clickMode: true);
             vm.FitToThisDonut();
-            Assert.Equal(["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx", "to-kmz"], vm.Presets.Select(p => p.Id));
+            Assert.Equal(["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx"], vm.Presets.Select(p => p.Id));
             Assert.All(vm.Items, item => Assert.True(item.IsEnabled));
             var window = new RadialWindow { DataContext = vm };
             window.Show();
@@ -922,7 +949,7 @@ public class RenderTests
         window.DonutControl.SetExternalHighlight(1);
         Pump();
 
-        Assert.Equal(12, vm.Items.Count); // with "Trace to SVG", "Line art to SVG", "Edit pictures" and "Pixelate / blur"
+        Assert.Equal(7, vm.Items.Count); // conversions and Merge PDF after PDF; GIF follows WEBP
         Assert.Equal(title, vm.CenterTitle);
         Save(window, $"donut-images-{language}.png");
         window.Close();
@@ -1026,7 +1053,7 @@ public class RenderTests
     public void First_run_engine_setup_renders(string language)
     {
         TestServices.EnsureInitialized(language);
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>(), AppHost.Get<UserDataStore>());
         var window = new EngineSetupWindow { DataContext = vm };
         window.Show();
         Pump();
@@ -1038,6 +1065,10 @@ public class RenderTests
         vm.Packages.First(p => p.CanInstall && !p.IsInstalled).Selected = true;
         Assert.True(vm.InstallCommand.CanExecute(null));
         vm.Packages.First(p => p.Selected).Selected = false;
+        // Said up front that Filee announces new versions, with the switch of Settings → About.
+        var updates = window.FindControl<ToggleSwitch>("UpdatesSwitch")!;
+        Assert.True(updates.IsVisible);
+        Assert.Equal(AppHost.Get<UserDataStore>().Settings.CheckForUpdates, updates.IsChecked);
         Save(window, $"engine-setup-{language}.png");
         window.Close();
     }
@@ -1049,7 +1080,7 @@ public class RenderTests
     public void Engine_setup_on_a_short_screen_scrolls_the_list_and_keeps_its_buttons(string language)
     {
         TestServices.EnsureInitialized(language);
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>(), AppHost.Get<UserDataStore>());
         var window = new EngineSetupWindow { DataContext = vm };
         var closed = false;
         window.Closed += (_, _) => closed = true;
@@ -1194,6 +1225,31 @@ public class RenderTests
         window.Close();
     }
 
+    [AvaloniaTheory]
+    [InlineData("en")]
+    [InlineData("ko")]
+    public void Preset_editor_shows_and_saves_merged_cells_for_spreadsheets(string language)
+    {
+        TestServices.EnsureInitialized(language);
+        var loc = AppHost.Get<ILocalizer>();
+        var preset = new Filee.Core.Presets.Preset { Id = "tables-xlsx", Name = "Tables", TargetFormat = "xlsx" };
+        var vm = new PresetEditorViewModel(preset, loc);
+        Assert.True(vm.ShowMergedCells);
+        Assert.Equal(Filee.Core.Presets.MergedCells.Smart, vm.MergedCells.Value); // the default
+        var window = new PresetEditorWindow { DataContext = vm, Height = 900 };
+        window.Show();
+        Pump();
+        Save(window, $"preset-merged-cells-{language}.png");
+        window.Close();
+
+        vm.MergedCells = vm.MergedCellsChoices.Single(m => m.Value == Filee.Core.Presets.MergedCells.Fill);
+        Assert.True(vm.Apply());
+        Assert.Equal(Filee.Core.Presets.MergedCells.Fill, preset.Document.MergedCells);
+        Assert.Equal(Filee.Core.Presets.MergedCells.Fill, new PresetEditorViewModel(preset, loc).MergedCells.Value);
+        // Not offered where no table becomes a spreadsheet.
+        Assert.False(new PresetEditorViewModel(new Filee.Core.Presets.Preset { TargetFormat = "jpg" }, loc).ShowMergedCells);
+    }
+
     [AvaloniaFact]
     public void Preset_editor_shows_and_saves_rotation_and_flip()
     {
@@ -1276,6 +1332,58 @@ public class RenderTests
         Assert.True(vm.Apply());
         Assert.Null(preset.Image.CustomSize);
         Assert.Equal(Filee.Core.Presets.ResizeMode.Percent, preset.Image.Resize);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("en")]
+    [InlineData("de")]
+    [InlineData("ko")]
+    public void A_maximum_box_may_leave_a_side_empty_never_enlarge_and_keep_its_pixels_under_a_size_limit(string language)
+    {
+        // #1270: at most 2300 px tall, the width free, smaller pictures as they are, a size limit met by quality alone.
+        TestServices.EnsureInitialized(language);
+        var loc = AppHost.Get<ILocalizer>();
+        var preset = Filee.Core.Presets.BuiltInData.CreatePresets().Single(p => p.Id == "jpg-70");
+        var vm = new PresetEditorViewModel(preset, loc);
+        vm.Resize = vm.ResizeModes.Single(r => r.Value == Filee.Core.Presets.ResizeMode.Custom);
+        vm.LockAspect = true;
+        vm.CustomWidth = null;
+        vm.CustomHeight = 2300;
+        vm.ShrinkOnly = true;
+        Assert.False(vm.HasImageMaxSize);
+        vm.ImageSizeUnit = vm.SizeUnits.Single(u => u.Value == FileSizeUnit.KB);
+        vm.ImageMaxSize = 300;
+        vm.MaxSizeKeepsPixels = true;
+        Assert.True(vm.HasImageMaxSize);
+        Assert.Null(vm.CustomSizeError);
+
+        var window = new PresetEditorWindow { DataContext = vm, Height = 900 };
+        window.Show();
+        Pump();
+        Save(window, $"preset-max-box-{language}.png");
+        // Without the lock both sides are needed: the save waits, with the reason under the boxes.
+        vm.LockAspect = false;
+        Pump();
+        Assert.NotNull(vm.CustomSizeError);
+        Assert.False(vm.IsValid);
+        Save(window, $"preset-max-box-missing-{language}.png");
+        window.Close();
+        Assert.False(vm.Apply());
+
+        vm.LockAspect = true;
+        Assert.True(vm.Apply());
+        var size = preset.Image.CustomSize!;
+        Assert.Equal((Filee.Core.Presets.CustomImageSize.FreeSide, 2300, true, true), (size.Width, size.Height, size.LockAspect, size.ShrinkOnly));
+        Assert.True(preset.Image.MaxSizeKeepsPixels);
+
+        // The empty side reads back empty.
+        var reloaded = new PresetEditorViewModel(preset, loc);
+        Assert.Equal(((int?)null, (int?)2300, true, true), (reloaded.CustomWidth, reloaded.CustomHeight, reloaded.ShrinkOnly, reloaded.MaxSizeKeepsPixels));
+
+        // Keeping the pixels means nothing without a maximum, and is not stored then.
+        reloaded.ImageMaxSize = 0;
+        Assert.True(reloaded.Apply());
+        Assert.False(preset.Image.MaxSizeKeepsPixels);
     }
 
     [AvaloniaTheory]
@@ -1502,8 +1610,230 @@ public class RenderTests
         vm = new PresetEditorViewModel(preset, loc);
         vm.Target = vm.Targets.Single(t => t.Value == "png");
         Assert.False(vm.ShowOcr);
+        Assert.False(vm.ShowOcrLanguage);
+        Assert.False(vm.ShowOcrSection);
         Assert.True(vm.Apply());
         Assert.False(preset.Pdf.Ocr);
+
+        // Subtitle targets (#1872): show OCR language picker without the PDF OCR switch, and save the language.
+        var subPreset = new Filee.Core.Presets.Preset { Name = "SRT", TargetFormat = "srt" };
+        var subVm = new PresetEditorViewModel(subPreset, loc);
+        Assert.False(subVm.ShowOcr);
+        Assert.True(subVm.ShowSubtitleOcrLanguage);
+        Assert.True(subVm.ShowOcrLanguage);
+        Assert.True(subVm.ShowOcrSection);
+        subVm.OcrLanguage = subVm.OcrLanguageChoices.Single(l => l.Value == "jpn");
+        Assert.True(subVm.Apply());
+        Assert.False(subPreset.Pdf.Ocr);
+        Assert.Equal("jpn", subPreset.Pdf.OcrLanguage);
+
+        subVm = new PresetEditorViewModel(subPreset, loc);
+        subVm.Target = subVm.Targets.Single(t => t.Value == "ass");
+        Assert.False(subVm.ShowOcr);
+        Assert.True(subVm.ShowSubtitleOcrLanguage);
+        Assert.True(subVm.ShowSubtitleOcrHeading);
+        Assert.True(subVm.ShowSubtitleOcrHint);
+        Assert.True(subVm.ShowOcrLanguage);
+        Assert.Equal("jpn", subVm.OcrLanguage.Value);
+
+        // TXT targets also read .sup subtitles: show the OCR language picker even when document OCR is off.
+        var txtPreset = new Filee.Core.Presets.Preset { Name = "TXT", TargetFormat = "txt" };
+        var txtVm = new PresetEditorViewModel(txtPreset, loc);
+        Assert.True(txtVm.ShowOcr);
+        Assert.False(txtVm.Ocr);
+        Assert.True(txtVm.ShowSubtitleOcrLanguage);
+        Assert.False(txtVm.ShowSubtitleOcrHeading);
+        Assert.True(txtVm.ShowSubtitleOcrHint);
+        Assert.True(txtVm.ShowOcrLanguage);
+        Assert.True(txtVm.ShowOcrSection);
+        txtVm.OcrLanguage = txtVm.OcrLanguageChoices.Single(l => l.Value == "kor");
+        Assert.True(txtVm.Apply());
+        Assert.False(txtPreset.Pdf.Ocr);
+        Assert.Equal("kor", txtPreset.Pdf.OcrLanguage);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("en")]
+    [InlineData("zh-CN")]
+    public void Preset_editor_reads_and_saves_several_text_recognition_languages(string language)
+    {
+        TestServices.EnsureInitialized(language);
+        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
+        var preset = Filee.Core.Presets.BuiltInData.CreatePresets().Single(p => p.Id == "searchable-pdf");
+        preset.Pdf.OcrLanguage = "chi_sim+eng";
+        var vm = new PresetEditorViewModel(preset, loc);
+        Assert.Equal("chi_sim", vm.OcrLanguage.Value);
+        Assert.Equal(["eng"], vm.MoreOcrLanguages.Select(l => l.Value));
+        Assert.True(vm.HasMoreOcrLanguages);
+        Assert.DoesNotContain(vm.OcrLanguagesToAdd, l => l.Value is "chi_sim" or "eng");
+        Assert.False(vm.AddOcrLanguageCommand.CanExecute(null));
+
+        var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
+        window.Show();
+        Pump();
+        Save(window, $"preset-ocr-languages-{language}.png");
+        window.Close();
+
+        // Unchanged, it is saved as it was.
+        Assert.True(vm.Apply());
+        Assert.Equal("chi_sim+eng", preset.Pdf.OcrLanguage);
+
+        // Added languages leave the list; one picked without pressing Add counts too.
+        vm.OcrLanguageToAdd = vm.OcrLanguagesToAdd.Single(l => l.Value == "deu");
+        Assert.True(vm.AddOcrLanguageCommand.CanExecute(null));
+        vm.AddOcrLanguageCommand.Execute(null);
+        Assert.Null(vm.OcrLanguageToAdd);
+        Assert.Equal(["eng", "deu"], vm.MoreOcrLanguages.Select(l => l.Value));
+        Assert.DoesNotContain(vm.OcrLanguagesToAdd, l => l.Value == "deu");
+        vm.OcrLanguageToAdd = vm.OcrLanguagesToAdd.Single(l => l.Value == "fra");
+        Assert.True(vm.Apply());
+        Assert.Equal("chi_sim+eng+deu+fra", preset.Pdf.OcrLanguage);
+
+        // An added language made the main one trades places with the old main one, which is not lost.
+        vm.OcrLanguage = vm.OcrLanguageChoices.Single(l => l.Value == "deu");
+        Assert.Equal(["eng", "chi_sim", "fra"], vm.MoreOcrLanguages.Select(l => l.Value));
+        Assert.DoesNotContain(vm.OcrLanguagesToAdd, l => l.Value is "chi_sim" or "deu");
+        Assert.True(vm.Apply());
+        Assert.Equal("deu+eng+chi_sim+fra", preset.Pdf.OcrLanguage);
+
+        // With the others removed, one code is left, as older settings have it.
+        vm.RemoveOcrLanguageCommand.Execute(vm.MoreOcrLanguages[0]);
+        vm.RemoveOcrLanguageCommand.Execute(vm.MoreOcrLanguages[0]);
+        vm.RemoveOcrLanguageCommand.Execute(vm.MoreOcrLanguages[0]);
+        Assert.False(vm.HasMoreOcrLanguages);
+        Assert.Contains(vm.OcrLanguagesToAdd, l => l.Value == "eng");
+        Assert.True(vm.Apply());
+        Assert.Equal("deu", preset.Pdf.OcrLanguage);
+
+        vm = new PresetEditorViewModel(preset, loc);
+        Assert.Equal("deu", vm.OcrLanguage.Value);
+        Assert.Empty(vm.MoreOcrLanguages);
+
+        // A code Filee doesn't list, in a preset from elsewhere, is left out.
+        preset.Pdf.OcrLanguage = "klingon";
+        Assert.Equal("eng", new PresetEditorViewModel(preset, loc).OcrLanguage.Value);
+    }
+
+    [AvaloniaFact]
+    public void Preset_editor_shows_the_download_of_a_language_vision_reads_when_tesseract_would_read_them_all()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
+        var preset = Filee.Core.Presets.BuiltInData.CreatePresets().Single(p => p.Id == "searchable-pdf");
+        static bool VisionReads(string code) => code != "hin"; // a Mac, whatever this computer is
+        string? Download(string code) => OcrLanguages.IsInstalled(code) ? null
+            : loc.Format("presets.ocr_language_size", $"{OcrLanguages.Find(code)!.Size / 1_000_000.0:0.#} MB");
+        var afrikaans = Download("afr");
+        Assert.SkipWhen(afrikaans is null, "Afrikaans is downloaded on this computer");
+
+        // Only languages Vision reads: nothing to download for them, and the one it doesn't read shows its own.
+        preset.Pdf.OcrLanguage = "afr+swa";
+        var vm = new PresetEditorViewModel(preset, loc, null, VisionReads);
+        Assert.Null(vm.OcrLanguage.Detail);
+        Assert.Null(vm.MoreOcrLanguages.Single().Detail);
+        Assert.Equal(Download("hin"), vm.OcrLanguagesToAdd.Single(l => l.Value == "hin").Detail);
+
+        var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
+        window.Show();
+        Pump();
+        bool Shows(string? text) => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == text);
+        Assert.False(Shows(afrikaans));
+
+        // Picked (it counts on saving) or added, it sends them all to Tesseract: the rows say so, while the window is open.
+        vm.OcrLanguageToAdd = vm.OcrLanguagesToAdd.Single(l => l.Value == "hin");
+        Pump();
+        Assert.Equal(afrikaans, vm.OcrLanguage.Detail);
+        Assert.True(Shows(afrikaans));
+        vm.AddOcrLanguageCommand.Execute(null);
+        Pump();
+        Assert.Equal(afrikaans, vm.OcrLanguage.Detail);
+        Assert.Equal(Download("swa"), vm.MoreOcrLanguages.Single(l => l.Value == "swa").Detail);
+
+        // Removed again, Vision reads them.
+        vm.RemoveOcrLanguageCommand.Execute(vm.MoreOcrLanguages.Single(l => l.Value == "hin"));
+        Pump();
+        Assert.Null(vm.OcrLanguage.Detail);
+        Assert.False(Shows(afrikaans));
+        window.Close();
+
+        // A preset saved with the mix shows them from the start, and off a Mac nothing changes.
+        preset.Pdf.OcrLanguage = "afr+hin";
+        Assert.Equal(afrikaans, new PresetEditorViewModel(preset, loc, null, VisionReads).OcrLanguage.Detail);
+        preset.Pdf.OcrLanguage = "afr";
+        Assert.Equal(afrikaans, new PresetEditorViewModel(preset, loc, null, _ => false).OcrLanguage.Detail);
+    }
+
+    [AvaloniaFact]
+    public void A_language_picked_but_not_added_stays_picked_while_the_lists_change()
+    {
+        // In a shown window: the combo box is what drops its selection when its items go.
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
+        var preset = Filee.Core.Presets.BuiltInData.CreatePresets().Single(p => p.Id == "searchable-pdf");
+
+        void Shown(Action<PresetEditorViewModel, ComboBox> act)
+        {
+            preset.Pdf.OcrLanguage = "chi_sim+eng";
+            var vm = new PresetEditorViewModel(preset, loc);
+            var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
+            window.Show();
+            Pump();
+            act(vm, window.GetVisualDescendants().OfType<ComboBox>().Single(c => ReferenceEquals(c.ItemsSource, vm.OcrLanguagesToAdd)));
+            Pump();
+            Assert.True(vm.Apply());
+            window.Close();
+        }
+
+        // Removing a row, the pick is kept and the removed language can be added again.
+        Shown((vm, box) =>
+        {
+            box.SelectedItem = vm.OcrLanguagesToAdd.Single(l => l.Value == "deu");
+            Pump();
+            Assert.Equal("deu", vm.OcrLanguageToAdd?.Value);
+            vm.RemoveOcrLanguageCommand.Execute(vm.MoreOcrLanguages.Single());
+            Pump();
+            Assert.Equal("deu", vm.OcrLanguageToAdd?.Value);
+            Assert.Same(vm.OcrLanguageToAdd, box.SelectedItem);
+            Assert.Contains(vm.OcrLanguagesToAdd, l => l.Value == "eng");
+        });
+        Assert.Equal("chi_sim+deu", preset.Pdf.OcrLanguage);
+
+        // Another main language: the same.
+        Shown((vm, box) =>
+        {
+            box.SelectedItem = vm.OcrLanguagesToAdd.Single(l => l.Value == "deu");
+            Pump();
+            vm.OcrLanguage = vm.OcrLanguageChoices.Single(l => l.Value == "fra");
+            Pump();
+            Assert.Same(vm.OcrLanguageToAdd, box.SelectedItem);
+            Assert.Equal("deu", vm.OcrLanguageToAdd?.Value);
+        });
+        Assert.Equal("fra+eng+deu", preset.Pdf.OcrLanguage);
+
+        // Adding what is picked and then picking on, each one counts once.
+        Shown((vm, box) =>
+        {
+            box.SelectedItem = vm.OcrLanguagesToAdd.Single(l => l.Value == "deu");
+            Pump();
+            vm.AddOcrLanguageCommand.Execute(null);
+            Pump();
+            Assert.Null(box.SelectedItem);
+            box.SelectedItem = vm.OcrLanguagesToAdd.Single(l => l.Value == "ita");
+            Pump();
+        });
+        Assert.Equal("chi_sim+eng+deu+ita", preset.Pdf.OcrLanguage);
+
+        // The pick made the main language: it left the list, so nothing is picked any more.
+        Shown((vm, box) =>
+        {
+            box.SelectedItem = vm.OcrLanguagesToAdd.Single(l => l.Value == "deu");
+            Pump();
+            vm.OcrLanguage = vm.OcrLanguageChoices.Single(l => l.Value == "deu");
+            Pump();
+            Assert.Null(vm.OcrLanguageToAdd);
+            Assert.Null(box.SelectedItem);
+        });
+        Assert.Equal("deu+eng", preset.Pdf.OcrLanguage);
     }
 
     [AvaloniaTheory]
@@ -1608,6 +1938,7 @@ public class RenderTests
     public void Preset_editor_saves_every_frame_only_for_png_and_jpg()
     {
         TestServices.EnsureInitialized("en");
+        using var culture = new CultureScope("en-US"); // "100,000": numbers follow the regional format
         var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
 
         var preset = new Filee.Core.Presets.Preset { TargetFormat = "jpg" };
@@ -1635,6 +1966,7 @@ public class RenderTests
     public void Preset_editor_shows_playback_speed_only_for_targets_that_keep_animations()
     {
         TestServices.EnsureInitialized("ko");
+        using var culture = new CultureScope("ko-KR"); // "0.25×": numbers follow the regional format
         var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
         var preset = new Filee.Core.Presets.Preset { TargetFormat = "gif", Name = "Slow GIF" };
         var vm = new PresetEditorViewModel(preset, loc);
@@ -1648,7 +1980,7 @@ public class RenderTests
         Save(window, "preset-animation-speed-ko.png");
         window.Close();
 
-        foreach (var target in new[] { "webp", "apng", "mng", Filee.Core.Presets.BuiltInData.SameAsSource })
+        foreach (var target in new[] { "webp", "apng", "mng", "avif", Filee.Core.Presets.BuiltInData.SameAsSource })
         {
             vm.Target = vm.Targets.Single(t => t.Value == target);
             Assert.True(vm.ShowAnimationSpeed, target);
@@ -1773,6 +2105,8 @@ public class RenderTests
             notice.Show();
             Pump();
             Save(notice, $"update-notice-{language}.png");
+            var skip = notice.FindControl<Button>("SkipButton")!;
+            Assert.True(skip.IsVisible); // Later and Skip this version
 
             // A required update: red pill on the card and in the sidebar; an optional one: plain button, grey pill.
             updates.Notes = [ReleaseNotes.Parse("9.9.9", """
@@ -1784,6 +2118,7 @@ public class RenderTests
                 -->
                 """)];
             Pump();
+            Assert.True(skip.IsVisible); // a required update can be skipped too
             Save(notice, $"update-notice-required-{language}.png");
             Save(window, $"sidebar-update-required-{language}.png");
             updates.Notes = [ReleaseNotes.Parse("9.9.9", "<!-- update\nlevel: optional\nko: 새 기능\nen: A new feature\n-->")];
@@ -2147,6 +2482,66 @@ public class RenderTests
     [AvaloniaTheory]
     [InlineData("en", false)]
     [InlineData("en", true)]
+    [InlineData("fr", false)]
+    [InlineData("ar", false)]
+    public void Preset_editor_offers_the_g_code_view_for_pictures_svg_and_pdf_while_its_fields_are_on(string language, bool dark)
+    {
+        TestServices.EnsureInitialized(language);
+        var theme = AppHost.Get<ThemeService>();
+        var loc = AppHost.Get<ILocalizer>();
+        var preset = AppHost.Get<UserDataStore>().FindPreset("to-png")!.Clone();
+        var vm = new PresetEditorViewModel(preset, loc, new HashSet<string> { "model3d" });
+        Assert.True(vm.ShowGcode); // CAD is still on
+        Assert.Equal(Filee.Core.Presets.GcodeView.Top, vm.GcodeView.Value);
+        Assert.Equal(Enum.GetValues<Filee.Core.Presets.GcodeView>().Select(v => loc[$"presets.gcode_view.{v}"]), vm.GcodeViews.Select(v => v.Label));
+
+        vm.GcodeView = vm.GcodeViews.Single(v => v.Value == Filee.Core.Presets.GcodeView.Thumbnail);
+        if (dark)
+            theme.Apply(new ThemeSettings { Mode = ThemeMode.Dark }, language);
+        try
+        {
+            var window = new PresetEditorWindow { DataContext = vm, Height = 900 };
+            window.Show();
+            Pump();
+            var card = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "GcodeCard");
+            Assert.True(card.IsEffectivelyVisible);
+            card.BringIntoView();
+            Pump();
+            Save(window, $"preset-gcode-view-{language}{(dark ? "-dark" : "")}.png");
+            window.Close();
+        }
+        finally
+        {
+            if (dark)
+                theme.Apply(new ThemeSettings(), language);
+        }
+        Assert.True(vm.Apply());
+        Assert.Equal(Filee.Core.Presets.GcodeView.Thumbnail, preset.Gcode.View);
+        Assert.Equal(Filee.Core.Presets.GcodeView.Thumbnail, new PresetEditorViewModel(preset, loc).GcodeView.Value);
+
+        // SVG and PDF take it too; DWG doesn't show it, and doesn't keep it.
+        foreach (var target in (string[])["svg", "pdf", "jpg"])
+        {
+            vm.Target = vm.Targets.Single(t => t.Value == target);
+            Assert.True(vm.ShowGcode, target);
+        }
+        vm.Target = vm.Targets.Single(t => t.Value == "dwg");
+        Assert.False(vm.ShowGcode);
+        Assert.True(vm.Apply());
+        Assert.Equal(Filee.Core.Presets.GcodeView.Top, preset.Gcode.View);
+
+        // With both of G-code's fields off, the card is left out, as its files' slots are; the view chosen stays.
+        preset.TargetFormat = "png";
+        preset.Gcode.View = Filee.Core.Presets.GcodeView.Isometric;
+        var off = new PresetEditorViewModel(preset, loc, new HashSet<string> { "model3d", "cad" });
+        Assert.False(off.ShowGcode);
+        Assert.True(off.Apply());
+        Assert.Equal(Filee.Core.Presets.GcodeView.Isometric, preset.Gcode.View);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("en", false)]
+    [InlineData("en", true)]
     [InlineData("de", false)]
     [InlineData("de", true)]
     [InlineData("ar", false)]
@@ -2246,7 +2641,8 @@ public class RenderTests
         var vm = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
         Assert.Equal("*", vm.Targets[0].Value); // "Same as source" stays first
         Assert.Equal([0, 32, 48, 64, 96, 128, 192, 256, 320], vm.AudioBitrates.Select(b => b.Value)); // 32-64 for speech (#37)
-        Assert.All(vm.Targets.Skip(1), t => Assert.True(Filee.Core.Formats.FormatRegistry.Get(t.Value).Writable));
+        Assert.Equal(Filee.Core.Presets.BuiltInData.SameAsAudio, vm.Targets[1].Value); // then "Same format as the audio" (#1490)
+        Assert.All(vm.Targets.Skip(2), t => Assert.True(Filee.Core.Formats.FormatRegistry.Get(t.Value).Writable));
         Assert.Equal("Video", vm.Target.Detail);
 
         vm.MediaQuality = vm.MediaQualities.Single(q => q.Value == Filee.Core.Presets.MediaQuality.Small);
@@ -2313,6 +2709,37 @@ public class RenderTests
     }
 
     [AvaloniaFact]
+    public void Preset_editor_offers_turn_upright_for_video_targets_and_round_trips()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var preset = new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Phone" };
+        var vm = new PresetEditorViewModel(preset, loc);
+        Assert.True(vm.ShowTurnUpright);
+        Assert.False(vm.TurnUpright); // off unless asked for
+        vm.TurnUpright = true;
+
+        vm.Target = vm.Targets.Single(t => t.Value == "webm");
+        Assert.True(vm.ShowTurnUpright);
+        vm.Target = vm.Targets.Single(t => t.Value == "avi");
+        Assert.True(vm.ShowTurnUpright);
+        vm.Target = vm.Targets.Single(t => t.Value == "mp3");
+        Assert.False(vm.ShowTurnUpright);
+        vm.Target = vm.Targets.Single(t => t.Value == "png");
+        Assert.False(vm.ShowTurnUpright);
+        vm.Target = vm.Targets.Single(t => t.Value == "mp4");
+        Assert.True(vm.ShowTurnUpright);
+
+        Assert.True(vm.Apply());
+        Assert.True(preset.Media.TurnUpright);
+        Assert.True(new PresetEditorViewModel(preset, loc).TurnUpright);
+        Assert.Contains(loc["presets.turn_upright"], GallerySummaries.Describe(preset, [preset], loc).Options);
+
+        var audio = new Filee.Core.Presets.Preset { TargetFormat = "mp3", Name = "Audio", Media = { TurnUpright = true } };
+        Assert.DoesNotContain(loc["presets.turn_upright"], GallerySummaries.Describe(audio, [audio], loc).Options);
+    }
+
+    [AvaloniaFact]
     public void Preset_editor_offers_the_codecs_each_target_can_hold()
     {
         TestServices.EnsureInitialized("en");
@@ -2352,7 +2779,7 @@ public class RenderTests
         Assert.Equal("Subtitle", vm.Target.Detail);
     }
 
-    /// <summary>The geospatial donut in the toolbar editor: GeoJSON, Shapefile, KML, CSV, GPX and KMZ for geo files.</summary>
+    /// <summary>The geospatial donut in the toolbar editor: GeoJSON, Shapefile, KML, CSV and GPX for geo files.</summary>
     [AvaloniaTheory]
     [InlineData("en")]
     [InlineData("ko")]
@@ -2362,7 +2789,7 @@ public class RenderTests
         {
             vm.SelectedProfile = vm.Profiles.Single(p => p.Profile.Id == "geo");
             Pump();
-            Assert.Equal(["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx", "to-kmz"], vm.SelectedProfile.Profile.PresetIds);
+            Assert.Equal(["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx"], vm.SelectedProfile.Profile.PresetIds);
             Assert.Contains("shp", vm.ExtensionTags!.Tags.Select(t => t.Text.TrimStart('.')));
             Save(window, $"toolbar-geospatial-{language}.png");
         });
@@ -2729,6 +3156,179 @@ public class RenderTests
         Assert.Equal(Filee.Core.Presets.LivePhotoKind.None, preset.Media.LivePhoto);
     }
 
+    /// <summary>
+    /// Every language at the window's smallest size, where text has the least room, with the list closed, open and the
+    /// export card; dark and the usual size in a short, a CJK and a right-to-left language.
+    /// </summary>
+    public static TheoryData<string, bool, bool, string> MarkedFrameLooks
+    {
+        get
+        {
+            var looks = new TheoryData<string, bool, bool, string>();
+            foreach (var language in LocalizationService.Languages.Select(l => l.Code))
+                foreach (var state in new[] { "closed", "list", "export" })
+                    looks.Add(language, false, true, state);
+            foreach (var language in new[] { "en", "ja", "ar" })
+                foreach (var state in new[] { "list", "export" })
+                    looks.Add(language, true, false, state);
+            return looks;
+        }
+    }
+
+    /// <summary>
+    /// Cut a clip with a video's marked frames (#1205 step 3): the "Marked frames" button beside "Mark this frame", the
+    /// list open below the buttons, over the timeline, and the export card; ticks on both timelines; in short and long
+    /// languages and right to left, light and dark, at the window's usual size and its smallest. Every text is whole
+    /// and nothing is cut off by the window.
+    /// </summary>
+    [AvaloniaTheory]
+    [MemberData(nameof(MarkedFrameLooks))]
+    public void Clip_window_with_marked_frames_renders(string language, bool dark, bool smallest, string state)
+    {
+        ClipWindowTests.WithClipWindow(language, dark, ["Site walk.mp4"], (window, vm, frames, _) =>
+        {
+            if (smallest)
+                (window.Width, window.Height) = (960, 680);
+            vm.MoveHandle(ClipHandle.Start, 120.5);
+            vm.SetLength(9);
+            vm.MovePlayhead(124.7);
+            ClipWindowTests.WaitFor(() => frames.Times.Contains(vm.PreviewTime));
+            ClipWindowTests.WaitFor(() => vm.DetailStart == vm.Start && vm.DetailEnd == vm.End && vm.DetailThumbnails.All(d => d is not null));
+            ClipWindowTests.MarkedCopy(vm, 41.633, "Crack above the door frame");
+            ClipWindowTests.MarkedCopy(vm, 124.7, language switch
+            {
+                "ar" => "كابل مفكوك على يسار اللوحة",
+                "ja" => "パネル左側のケーブルが緩んでいる",
+                "ru" => "Ослабленный кабель слева от панели",
+                "de" => "Lockeres Kabel links neben der Schalttafel",
+                _ => "Loose cable, left of the panel",
+            });
+            ClipWindowTests.MarkedCopy(vm, 247.267);
+            ClipWindowTests.Reload(vm);
+            if (state == "list")
+            {
+                vm.ToggleTrayCommand.Execute(null);
+                ClipWindowTests.WaitFor(() => vm.MarkedFrames.All(f => f.Thumbnail is not null));
+            }
+            else if (state == "export")
+            {
+                vm.ExportAsPdf = true;
+                vm.OpenExportCommand.Execute(null);
+            }
+            Pump();
+
+            var loc = AppHost.Get<ILocalizer>();
+            // Shown whole: the laid-out text fits the room it was given (not cut, not trimmed to "…"), and lies inside
+            // the window, across and down.
+            void Whole(Control root, string text)
+            {
+                var block = root.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == text);
+                Assert.True(block.IsEffectivelyVisible, $"'{text}' isn't shown");
+                var layout = block.TextLayout;
+                Assert.True(layout.Width <= block.Bounds.Width + 1 && layout.Height <= block.Bounds.Height + 1
+                            && !layout.TextLines.Any(line => line.HasCollapsed), $"'{text}' is cut off");
+                var box = new Avalonia.Rect(Avalonia.VisualExtensions.TranslatePoint(block, default, window)!.Value, block.Bounds.Size);
+                Assert.True(box.X >= 0 && box.Y >= 0 && box.Right <= window.Bounds.Width && box.Bottom <= window.Bounds.Height,
+                    $"'{text}' runs past the window ({box})");
+            }
+            var button = window.FindControl<Button>("MarkedFramesButton")!;
+            Assert.True(button.IsEffectivelyVisible);
+            Whole(button, loc["clip.marked_frames"]);
+            Whole(window.FindControl<Button>("MarkFrameButton")!, loc["clip.mark_frame"]);
+            if (state == "list")
+            {
+                var list = window.FindControl<Border>("MarkedFramesList")!;
+                Assert.Equal(3, list.GetVisualDescendants().OfType<Image>().Count(i => i.Source is not null));
+                Whole(list, vm.MarkedFrames[1].Label);
+                Whole(list, vm.ExportFramesText);
+            }
+            if (state == "export")
+            {
+                var card = window.FindControl<Border>("ExportCard")!;
+                Whole(card, loc["clip.export_pdf"]);
+                Whole(card, loc["clip.export_pngs"]);
+                Whole(card, "Site walk frames.pdf");
+            }
+            Save(window, $"clip-marked-{state}-{language}-{(dark ? "dark" : "light")}{(smallest ? "-smallest" : "")}.png");
+        }, annotate: (_, _) => { }, frameExports: []);
+    }
+
+    /// <summary>
+    /// Every language at Annotate's smallest size; dark and the usual size in a short, a CJK and a right-to-left one.
+    /// </summary>
+    public static TheoryData<string, bool, bool> AnnotateFrameLooks
+    {
+        get
+        {
+            var looks = new TheoryData<string, bool, bool>();
+            foreach (var language in LocalizationService.Languages.Select(l => l.Code))
+                looks.Add(language, false, true);
+            foreach (var language in new[] { "en", "ja", "ar" })
+                looks.Add(language, true, false);
+            return looks;
+        }
+    }
+
+    /// <summary>
+    /// Annotate on a frame from Cut a clip (#1205 step 3): the bar with its time and number and the note under the
+    /// tools, the time and number whole, the picture clear of everything at the foot, in every language, light and
+    /// dark.
+    /// </summary>
+    [AvaloniaTheory]
+    [MemberData(nameof(AnnotateFrameLooks))]
+    public void Annotate_on_a_frame_renders(string language, bool dark, bool smallest)
+    {
+        TestServices.EnsureInitialized(language);
+        var theme = AppHost.Get<ThemeService>();
+        if (dark)
+            theme.Apply(new ThemeSettings { Mode = ThemeMode.Dark }, language);
+        var folder = Directory.CreateTempSubdirectory("filee-annotate-frame-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "Site walk 2m04.700s.png");
+            using (var image = new ImageMagick.MagickImage(new ImageMagick.MagickColor("#5B7FA8"), 1280, 720))
+            {
+                new ImageMagick.Drawing.Drawables().FillColor(new ImageMagick.MagickColor("#2E6B3A")).Rectangle(0, 470, 1280, 720)
+                    .FillColor(new ImageMagick.MagickColor("#F3E9C8")).Rectangle(600, 470, 660, 720).Draw(image);
+                image.Write(path, ImageMagick.MagickFormat.Png);
+            }
+            var store = AppHost.Get<UserDataStore>();
+            var vm = new AnnotateViewModel([path], Filee.Core.Presets.BuiltInData.AnnotatePresets().Single(), AppHost.Get<ILocalizer>(), store,
+                _ => Filee.Core.Presets.BuiltInData.SameAsSource, (_, _) => { });
+            var window = new AnnotateWindow { DataContext = vm, Width = 1040, Height = 720 };
+            if (smallest)
+                (window.Width, window.Height) = (window.MinWidth, window.MinHeight);
+            window.Show();
+            ClipWindowTests.WaitFor(() => vm.PreviewImage is not null && !vm.IsBusy);
+            var loc = AppHost.Get<ILocalizer>();
+            vm.SetFrame(path, $"2:04.700 · {string.Format(CultureInfo.CurrentCulture, loc["clip.frame_number"], "3,741")}");
+            if (language != "en")
+                vm.FrameNote = language switch { "ar" => "كابل مفكوك على يسار اللوحة", "ja" => "パネル左側のケーブルが緩んでいる", _ => "Lockeres Kabel links" };
+            Pump();
+            var box = window.FindControl<TextBox>("FrameNoteBox")!;
+            Assert.True(box.IsEffectivelyVisible);
+            var label = window.FindControl<TextBlock>("FrameLabelText")!;
+            Assert.True(label.TextLayout.Width <= label.Bounds.Width + 1 && !label.TextLayout.TextLines.Any(line => line.HasCollapsed),
+                "the time and number are cut off");
+            var picture = window.AnnotationCanvas.CalculateImageBounds();
+            var pictureBottom = Avalonia.VisualExtensions.TranslatePoint(window.AnnotationCanvas, new Avalonia.Point(0, picture.Bottom), window)!.Value.Y;
+            var foot = window.GetVisualDescendants().OfType<Control>().First(c => c.Name == "BottomStack");
+            var footTop = foot.GetVisualChildren().OfType<Control>().Where(c => c.IsEffectivelyVisible && c.Bounds.Height > 0)
+                .Min(c => Avalonia.VisualExtensions.TranslatePoint(c, default, window)!.Value.Y);
+            Assert.True(pictureBottom <= footTop, $"the foot covers the picture ({pictureBottom} against {footTop})");
+            var boxBottom = Avalonia.VisualExtensions.TranslatePoint(box, new Avalonia.Point(0, box.Bounds.Height), window)!.Value.Y;
+            Assert.True(boxBottom <= window.Bounds.Height, "the note runs past the window");
+            Save(window, $"annotate-frame-{language}-{(dark ? "dark" : "light")}{(smallest ? "-smallest" : "")}.png");
+            window.Close();
+        }
+        finally
+        {
+            if (dark)
+                theme.Apply(new ThemeSettings(), language);
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
+    }
+
     public static TheoryData<string, bool> ClipLooks => new()
     {
         { "en", false }, { "en", true }, { "ru", false }, { "ru", true }, { "ar", false }, { "ar", true }, { "ja", false }, { "hi", true },
@@ -2774,8 +3374,16 @@ public class RenderTests
             Assert.Equal(7.7 + 7 + 15.3 / 2, vm.Length, 6); // the gap stays until closed
             Assert.True(window.ClipTimeline.Bounds.Width > 600);
             Assert.True(window.ClipTimeline.XOf(vm.Start) < window.ClipTimeline.XOf(vm.End));
+            // "Mark this frame" under the picture, whole in every language, and clear of the picture and the card.
+            var mark = window.FindControl<Button>("MarkFrameButton")!;
+            Assert.True(mark.IsEffectivelyVisible);
+            var label = mark.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == AppHost.Get<ILocalizer>()["clip.mark_frame"]);
+            Assert.True(label.DesiredSize.Width <= label.Bounds.Width + 0.5, $"'{label.Text}' is cut off");
+            var markBox = new Avalonia.Rect(Avalonia.VisualExtensions.TranslatePoint(mark, default, window)!.Value, mark.Bounds.Size);
+            var picture = window.FindControl<Border>("PreviewFrame")!;
+            Assert.False(markBox.Intersects(new Avalonia.Rect(Avalonia.VisualExtensions.TranslatePoint(picture, default, window)!.Value, picture.Bounds.Size)));
             Save(window, $"clip-{language}-{(dark ? "dark" : "light")}.png");
-        });
+        }, annotate: (_, _) => { });
     }
 
     internal static void Pump()
@@ -2788,13 +3396,23 @@ public class RenderTests
         }
     }
 
+    /// <summary>The regional format until disposed: numbers in labels follow it, not the UI language.</summary>
+    private sealed class CultureScope : IDisposable
+    {
+        private readonly CultureInfo _before = CultureInfo.CurrentCulture;
+
+        public CultureScope(string name) => CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(name);
+
+        public void Dispose() => CultureInfo.CurrentCulture = _before;
+    }
+
     internal static void Save(TopLevel window, string name)
     {
         // Disposed at the end, so the frame stays alive while Skia encodes it: a collection in between (the idle memory
         // trim runs one on another thread) would otherwise finalize its image under the encoder.
         using var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
-        using var stream = File.Create(Path.Combine(TestServices.ScreenshotDirectory, name));
+        using var stream = File.Create(TestServices.ScreenshotPath(name));
         frame.Save(stream, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 }

@@ -87,7 +87,7 @@ public class ImageFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var flat = (MagickImage)image.Clone();
         flat.BackgroundColor = MagickColors.White;
-        flat.Alpha(AlphaOption.Remove);
+        flat.Alpha(AlphaAction.Remove);
         flat.ColorSpace = ColorSpace.sRGB;
         return flat;
     }
@@ -294,5 +294,113 @@ public class ImageFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         DdsChannelOrder.Swap(image, readsSwapped: true);
         Assert.Equal([0, 0, 255], image.GetPixels().ToByteArray(PixelMapping.RGB));
+    }
+
+    /// <summary>
+    /// #1547: Magick.NET-Q8 holds 8 bits per channel, so converting a 16-bit source must write an 8-bit file rather
+    /// than a 16-bit (or 12-bit AVIF) file padded with duplicated 8-bit samples.
+    /// </summary>
+    [Theory]
+    [InlineData("tiff")]
+    [InlineData("psd")]
+    [InlineData("psb")]
+    [InlineData("ppm")]
+    [InlineData("pam")]
+    [InlineData("miff")]
+    [InlineData("jxl")]
+    [InlineData("jp2")]
+    [InlineData("avif")]
+    public async Task Sixteen_bit_source_converts_to_eight_bit_output(string format)
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "source16.tiff");
+        using (var img = new MagickImage(MagickColors.CornflowerBlue, 32, 24))
+        {
+            img.Depth = 16;
+            img.Write(source, MagickFormat.Tiff);
+        }
+        using (var input = new MagickImage(source))
+            Assert.Equal(16u, input.Depth);
+
+        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = format });
+
+        AssertDone(job);
+        var output = job.Outputs.Single();
+        using var result = new MagickImage(output, new MagickReadSettings { Format = ImageEncoder.ToMagickFormat(format) });
+        Assert.True(result.Depth <= 8, $"{format} wrote {result.Depth}-bit output for a 16-bit source");
+    }
+
+    /// <summary>
+    /// #1547: Depth clamping in <see cref="ImageEncoder"/> only lowers depths above 8, leaving 1-bit monochrome
+    /// sources untouched.
+    /// </summary>
+    [Fact]
+    public void ApplyOptions_keeps_sub_eight_bit_depth_and_caps_sixteen_bit_depth()
+    {
+        using var mono = new MagickImage(MagickColors.Black, 8, 8) { Depth = 1 };
+        ImageEncoder.ApplyOptions(mono, new ImageOptions(), "tiff");
+        Assert.Equal(1u, mono.Depth);
+
+        using var high = new MagickImage(MagickColors.CornflowerBlue, 8, 8) { Depth = 16 };
+        ImageEncoder.ApplyOptions(high, new ImageOptions(), "tiff");
+        Assert.Equal(8u, high.Depth);
+    }
+
+    /// <summary>
+    /// #1601: the preset's resampling filter is the one the resize uses. A 2 x 2 checkerboard enlarged 4x stays pure
+    /// black and white with nearest neighbour, and Automatic (ImageMagick's own choice) blends the edges into greys.
+    /// </summary>
+    [Theory]
+    [InlineData(ResizeFilter.Nearest, 2)]
+    [InlineData(ResizeFilter.Auto, 3)]
+    public void ApplyOptions_resizes_with_the_chosen_filter(ResizeFilter filter, int minColours)
+    {
+        using var checker = new MagickImage(MagickColors.White, 2, 2);
+        checker.GetPixels().SetPixel(0, 0, [0, 0, 0]);
+        checker.GetPixels().SetPixel(1, 1, [0, 0, 0]);
+        ImageEncoder.ApplyOptions(checker, new ImageOptions { Resize = ResizeMode.Percent, ResizePercent = 400, ResizeFilter = filter }, "png");
+
+        Assert.Equal(8u, checker.Width);
+        var colours = checker.Histogram().Count;
+        if (filter == ResizeFilter.Nearest)
+            Assert.Equal(minColours, colours);
+        else
+            Assert.True(colours >= minColours, $"{filter} gave {colours} colours");
+    }
+
+    /// <summary>
+    /// #2045: JPEG XL honours <see cref="ImageOptions.Quality"/> (1-100): lower quality shrinks the file, and 100
+    /// encodes losslessly (distance 0), decoding back to identical pixels.
+    /// </summary>
+    [Fact]
+    public async Task Jxl_quality_controls_size_and_100_is_lossless()
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "gradient.png");
+        byte[] originalRgb;
+        using (var img = new MagickImage("gradient:#C04020-#2060C0", 160, 120))
+        {
+            img.AddNoise(NoiseType.Gaussian, 0.4);
+            img.Write(source, MagickFormat.Png);
+            using var reloaded = new MagickImage(source);
+            originalRgb = reloaded.GetPixels().ToByteArray(PixelMapping.RGB)!;
+        }
+
+        var low = await fx.ConvertAsync([source], new Preset { TargetFormat = "jxl", Image = { Quality = 40 }, Output = { FileNamePattern = "{name}_40" } });
+        var lossless = await fx.ConvertAsync([source], new Preset { TargetFormat = "jxl", Image = { Quality = 100 }, Output = { FileNamePattern = "{name}_100" } });
+
+        AssertDone(low);
+        AssertDone(lossless);
+        var lowPath = low.Outputs.Single();
+        var losslessPath = lossless.Outputs.Single();
+        Assert.True(new FileInfo(lowPath).Length < new FileInfo(losslessPath).Length,
+            $"q40 ({new FileInfo(lowPath).Length}) should be smaller than q100 ({new FileInfo(losslessPath).Length})");
+
+        using var decodedLossless = new MagickImage(losslessPath);
+        Assert.Equal(MagickFormat.Jxl, decodedLossless.Format);
+        Assert.Equal(originalRgb, decodedLossless.GetPixels().ToByteArray(PixelMapping.RGB));
+
+        using var decodedLow = new MagickImage(lowPath);
+        Assert.NotEqual(originalRgb, decodedLow.GetPixels().ToByteArray(PixelMapping.RGB));
     }
 }

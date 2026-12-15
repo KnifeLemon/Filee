@@ -17,6 +17,7 @@ internal sealed class MarkdownWriter
     /// <param name="imageTarget">Maps a picture file to the path written into the Markdown, or null to leave it out.</param>
     public static string Write(HDocument document, Func<string, string?> imageTarget)
     {
+        Nesting.Limit(document);
         var writer = new MarkdownWriter(imageTarget);
         var sb = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(document.Title))
@@ -51,6 +52,8 @@ internal sealed class MarkdownWriter
                     Paragraph(paragraph, sb, prefix, i + 1 < blocks.Count ? blocks[i + 1] : null);
                     break;
                 case HTable table:
+                    // A table's caption (an HTML <caption>, an HWPX table caption) comes before it, as in the HTML output.
+                    Blocks(table.Caption, sb, prefix);
                     Table(table, sb, prefix);
                     break;
             }
@@ -111,28 +114,26 @@ internal sealed class MarkdownWriter
     {
         if (table.Rows.Count == 0)
             return;
-        var columns = Math.Max(table.ColumnCount, table.Rows.Max(r => r.Cells.Sum(c => c.ColSpan)));
+        HwpxWriter.PlaceCells(table); // cuts the spans to the table, refuses tables past its size limit
+        var columns = (int)Math.Min(HwpxWriter.MaxTableColumns, Math.Max(table.ColumnCount, table.Rows.Max(r => r.Cells.Sum(c => (long)c.ColSpan))));
+        if ((long)columns * table.Rows.Count > HwpxWriter.MaxTableCells)
+            throw HwpxWriter.TableTooLarge();
         var grid = new List<string[]>();
-        var covered = new Dictionary<(int Row, int Column), bool>();
+        // Per column, the first row not covered by a cell spanning rows from above (or from the left in this row).
+        var freeFrom = new int[columns];
         for (var r = 0; r < table.Rows.Count; r++)
         {
             var cells = new string[columns];
             var column = 0;
             foreach (var cell in table.Rows[r].Cells)
             {
-                while (column < columns && covered.ContainsKey((r, column)))
+                while (column < columns && freeFrom[column] > r)
                     column++;
                 if (column >= columns)
                     break;
-                // Header cells are bold by nature: no ** inside them.
-                var header = table.Rows[r].Header;
-                cells[column] = string.Join(" ", cell.Blocks.OfType<HParagraph>()
-                        .Select(p => header ? p.Inlines.Select(i => i is HText t ? new HText(t.Text, t.Format with { Bold = null }) : i).ToList() : p.Inlines)
-                        .Select(inlines => Inlines(inlines).Replace("\\\n", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal)))
-                    .Replace("|", "\\|", StringComparison.Ordinal);
-                for (var rr = r; rr < r + cell.RowSpan; rr++)
-                    for (var cc = column; cc < Math.Min(columns, column + cell.ColSpan); cc++)
-                        covered[(rr, cc)] = true;
+                cells[column] = CellText(cell.Blocks, table.Rows[r].Header).Replace("|", "\\|", StringComparison.Ordinal);
+                for (var cc = column; cc < Math.Min(columns, column + cell.ColSpan); cc++)
+                    freeFrom[cc] = Math.Max(freeFrom[cc], r + cell.RowSpan);
                 column += cell.ColSpan;
             }
             grid.Add(cells);
@@ -144,6 +145,22 @@ internal sealed class MarkdownWriter
             sb.Append(prefix).Append("| ").AppendJoin(" | ", row.Select(c => c ?? "")).Append(" |\n");
         sb.Append('\n');
     }
+
+    /// <summary>
+    /// The Markdown of a cell on one line. A table nested in the cell keeps its text in reading order: its cells
+    /// separated by a space and its rows by " / ", since a pipe table cannot hold a table or a line break.
+    /// </summary>
+    private string CellText(List<HBlock> blocks, bool header) =>
+        string.Join(" ", blocks.Select(block => block switch
+        {
+            // Header cells are bold by nature: no ** inside them.
+            HParagraph p => Inlines(header ? p.Inlines.Select(i => i is HText t ? new HText(t.Text, t.Format with { Bold = null }) : i).ToList() : p.Inlines)
+                .Replace("\\\n", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal),
+            HTable table => string.Join(" / ", table.Rows
+                .Select(row => string.Join(" ", row.Cells.Select(c => CellText(c.Blocks, header || row.Header)).Where(t => t.Length > 0)))
+                .Where(t => t.Length > 0)),
+            _ => "",
+        }).Where(t => t.Length > 0));
 
     private string Inlines(List<HInline> inlines)
     {
@@ -181,7 +198,8 @@ internal sealed class MarkdownWriter
                         break;
                     }
                 case HTextBox box:
-                    sb.AppendJoin(' ', box.Blocks.OfType<HParagraph>().Select(p => Inlines(p.Inlines)));
+                    // A table in the box keeps its text the way a table nested in a cell does (CellText).
+                    sb.AppendJoin(' ', box.Blocks.Where(b => b is HParagraph or HTable).Select(b => b is HParagraph p ? Inlines(p.Inlines) : CellText([b], header: false)));
                     break;
             }
         }
@@ -214,7 +232,7 @@ internal sealed class MarkdownWriter
         return lead + core + trail;
     }
 
-    private static string Escape(string text)
+    internal static string Escape(string text)
     {
         var sb = new StringBuilder(text.Length);
         foreach (var ch in text)
@@ -227,7 +245,7 @@ internal sealed class MarkdownWriter
     }
 
     /// <summary>Text that would read as a heading, list item or quote at the start of a line is escaped.</summary>
-    private static string EscapeLineStart(string text)
+    internal static string EscapeLineStart(string text)
     {
         var trimmed = text.TrimStart();
         if (trimmed.StartsWith('#') || trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("+ ", StringComparison.Ordinal))

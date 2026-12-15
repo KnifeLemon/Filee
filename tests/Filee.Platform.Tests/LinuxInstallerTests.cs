@@ -131,7 +131,7 @@ if [ ""${SHIM_FAIL_ROLLBACK_ABSENT:-0}"" = ""1"" ]; then
 fi
 
 exec ""$REAL_MV"" ""$@""
-");
+".ReplaceLineEndings("\n"));
             File.SetUnixFileMode(shimPath,
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
                 UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
@@ -155,6 +155,10 @@ exec ""$REAL_MV"" ""$@""
         var installDir = Path.Combine(env.DataDir, "filee", "application");
         Assert.True(File.Exists(Path.Combine(installDir, "Filee")));
         Assert.True(File.Exists(Path.Combine(installDir, "filee-cli")));
+        Assert.False(File.Exists(Path.Combine(installDir, "filee.portable")));
+        Assert.True(File.Exists(Path.Combine(env.SourceDir, "filee.portable")));
+        Assert.False(Directory.Exists(Path.Combine(installDir, "data")));
+        Assert.True(File.Exists(Path.Combine(env.SourceDir, "data", "engines", "keep.txt")));
         Assert.Equal("v1.0.0", File.ReadAllText(Path.Combine(installDir, "version.txt")).Trim());
 
         var markerPath = Path.Combine(installDir, ".filee-package");
@@ -168,7 +172,10 @@ exec ""$REAL_MV"" ""$@""
 
         var desktopPath = Path.Combine(env.DataDir, "applications", "com.filee.app.desktop");
         Assert.True(File.Exists(desktopPath));
-        Assert.Contains("X-Filee-Managed=true", File.ReadAllText(desktopPath));
+        var desktopEntry = File.ReadAllText(desktopPath);
+        Assert.Contains("X-Filee-Managed=true", desktopEntry);
+        // GNOME picks the taskbar icon by matching the window's WM_CLASS to StartupWMClass.
+        Assert.Contains("StartupWMClass=Filee", desktopEntry);
     }
 
     [Fact]
@@ -224,6 +231,9 @@ exec ""$REAL_MV"" ""$@""
 
         // Verify application was updated to v2.0.0
         Assert.Equal("v2.0.0", File.ReadAllText(Path.Combine(installDir, "version.txt")).Trim());
+        Assert.False(File.Exists(Path.Combine(installDir, "filee.portable")));
+        Assert.True(File.Exists(Path.Combine(v2Source, "filee.portable")));
+        Assert.False(Directory.Exists(Path.Combine(installDir, "data")));
 
         // Verify downloaded engines are STILL PRESERVED!
         Assert.True(File.Exists(mockEngineBinary));
@@ -749,6 +759,9 @@ exec ""$REAL_MV"" ""$@""
         File.WriteAllText(cli, "#!/bin/sh\nexit 0\n");
         File.WriteAllText(icon, "dummy-png");
         File.WriteAllText(ver, version);
+        File.WriteAllText(Path.Combine(dir, "filee.portable"), "");
+        Directory.CreateDirectory(Path.Combine(dir, "data", "engines"));
+        File.WriteAllText(Path.Combine(dir, "data", "engines", "keep.txt"), "portable engine");
         File.Copy(_installScriptPath, script, overwrite: true);
 
         File.SetUnixFileMode(filee, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);

@@ -99,6 +99,71 @@ public class OcrRouteTests
         Assert.Equal([("jpg", "pdf", false), ("pdf", "pdf", false)], tesseract.Steps.OrderBy(s => s.From));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Source_bookmarks_keep_original_names_after_ocr(bool normalizePaper)
+    {
+        using var dir = new TempDir();
+        var pdf = dir.File("scan.pdf");
+        var image = dir.File("photo.jpg");
+        var tesseract = new FakeRecorder("tesseract", OcrEdges);
+        var merger = new FakeMerger();
+        await using var queue = new JobQueue(new ConverterCatalog([tesseract]), merger);
+        var job = new ConversionJob([pdf, image], new Preset
+        {
+            TargetFormat = "pdf",
+            Pdf =
+            {
+                Ocr = true, MergeIntoSingle = true, SourceBookmarks = true, NormalizeMergePaper = normalizePaper,
+                MergePaper = PdfSheetPaper.Letter, MergeOrientation = PdfSheetOrientation.Portrait
+            },
+            Output = { FileNamePattern = "{name}_merged" }
+        }, "Test");
+
+        await queue.RunAsync(job);
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Equal([("jpg", "pdf", false), ("pdf", "pdf", false)], tesseract.Steps.OrderBy(step => step.From));
+        Assert.True(merger.SourceBookmarks);
+        Assert.Equal(normalizePaper ? new PdfMergePaper(PdfSheetPaper.Letter, PdfSheetOrientation.Portrait) : (PdfMergePaper?)null,
+            merger.Paper);
+        Assert.Equal(["scan.pdf", "photo.jpg"], merger.MergeInputs.Select(input => input.SourceName));
+        Assert.Equal(["scan.pdf", "photo.pdf"], merger.MergeInputs.Select(input => Path.GetFileName(input.PdfPath)));
+        Assert.NotEqual(pdf, merger.MergeInputs[0].PdfPath);
+        Assert.NotEqual(image, merger.MergeInputs[1].PdfPath);
+        Assert.All(merger.MergeInputs, input =>
+            Assert.StartsWith(JobQueue.DefaultWorkRoot + Path.DirectorySeparatorChar, input.PdfPath));
+    }
+
+    [Fact]
+    public void Blu_ray_sup_routes_to_srt_and_chains_through_subtitle_engine_without_pdf_ocr_flag()
+    {
+        var planner = new RoutePlanner([
+            new FakeConverter("tesseract", [.. OcrEdges, new("sup", "srt"), new("sup", "txt", DirectOnly: true)]),
+            new FakeConverter("subtitle",
+                new ConversionEdge("srt", "ass"),
+                new ConversionEdge("srt", "vtt"),
+                new ConversionEdge("srt", "ttml"),
+                new ConversionEdge("srt", "smi"),
+                new ConversionEdge("srt", "lrc"),
+                new ConversionEdge("srt", "sub"),
+                new ConversionEdge("srt", "txt", DirectOnly: true)),
+            new FakeConverter("docx", new ConversionEdge("txt", "docx")),
+        ]);
+
+        Assert.Equal("tesseract:sup→srt", Steps(planner.Plan("sup", "srt")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→ass", Steps(planner.Plan("sup", "ass")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→vtt", Steps(planner.Plan("sup", "vtt")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→ttml", Steps(planner.Plan("sup", "ttml")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→smi", Steps(planner.Plan("sup", "smi")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→lrc", Steps(planner.Plan("sup", "lrc")));
+        Assert.Equal("tesseract:sup→srt, subtitle:srt→sub", Steps(planner.Plan("sup", "sub")));
+        Assert.Equal("tesseract:sup→txt", Steps(planner.Plan("sup", "txt")));
+        // DirectOnly on sup → txt prevents chaining subtitles into documents.
+        Assert.Null(planner.Plan("sup", "docx"));
+    }
+
     [Fact]
     public void A_version_39_library_gets_searchable_pdf_after_compress_pdf()
     {

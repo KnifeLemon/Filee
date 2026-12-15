@@ -16,6 +16,11 @@
 //  * soffice reports no progress: ProgressEstimate keeps the progress ring moving while it runs.
 //  * Its ZIP reader refuses some containers other readers open (Tencent Docs exports, issue #141), saying only "source
 //    file could not be loaded": an Office Open XML / OpenDocument file is tried once more as a repacked copy.
+//  * Every worker profile runs no macros and updates no links (LibreOfficeProfile, applied before each start), so a
+//    document converts the same whatever the installation's defaults are and doesn't reach out to what it links to.
+//    LibreOffice gets a copy without links to pictures, objects or templates outside the document (LinkedContent),
+//    which the profile doesn't stop everywhere. A document with macros gets a notice that they weren't run.
+//  * Its DOCX import moves a footnote's number out of the text around it ("(1)" → "1()", issue #620): DocxNoteMarks.
 
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
@@ -40,6 +45,8 @@ public sealed class LibreOfficeConverter : IConverter
     // Read and written: FODT (flat XML) and the OpenDocument templates (OTT, OTS, OTP), XLT (Excel 97 template).
     private static readonly string[] Writer = ["docx", "doc", "odt", "rtf", "fodt", "ott"];
     private static readonly string[] Calc = ["xlsx", "xls", "ods", "csv", "xlt", "ots"];
+    // Read by both the built-in spreadsheet engine and Calc, never written: honours LibreOfficeForSheets like Calc.
+    private static readonly string[] CalcReadOnly = ["xlsb"];
     private static readonly string[] Impress = ["pptx", "ppt", "odp", "otp"];
 
     // Formats LibreOffice only reads, by the application that opens them (checked against the filter registry of
@@ -115,9 +122,18 @@ public sealed class LibreOfficeConverter : IConverter
         {
             progress?.Report(0.1);
             var input = step.From == "pdf" && step.To == "svg" ? FirstPage(step) : step.InputPath;
+            if (LinkedContent.Strip(input, step.From, step.WorkDirectory, step.OriginalSourcePath) is { } unlinked)
+            {
+                _logger.LogInformation("{File}: links to content outside the document were taken out of the copy for LibreOffice", step.InputPath);
+                input = unlinked;
+            }
+            // Works on what is left after the links: its copy keeps every other part as it finds it.
+            if (RenderedTargets.Contains(step.To) && DocxNoteMarks.Reads(step.From)
+                && DocxNoteMarks.Prepare(input, step.WorkDirectory) is { } numbered)
+                input = numbered;
             var filter = FilterFor(step.From, step.To, step.Preset.Document.PdfA, FormatRegistry.ExtensionOf(step.InputPath));
             var (produced, result) = await ConvertOnceAsync(soffice, slot, filter, step.WorkDirectory, input, progress, cancellationToken);
-            if (produced is null && Repack(step.InputPath, step.WorkDirectory) is { } repacked)
+            if (produced is null && Repack(input, step.WorkDirectory) is { } repacked)
             {
                 _logger.LogInformation("{File}: LibreOffice could not load it, trying again with the ZIP container repacked", step.InputPath);
                 (produced, _) = await ConvertOnceAsync(soffice, slot, filter, step.WorkDirectory, repacked, progress, cancellationToken);
@@ -144,6 +160,11 @@ public sealed class LibreOfficeConverter : IConverter
             {
                 // Post-processing is an improvement, not a reason to discard LibreOffice's otherwise valid PDF.
                 _logger.LogInformation("{File}: could not check empty spreadsheet PDF pages: {Message}", step.InputPath, e.Message);
+            }
+            if (OfficeMacros.In(step.InputPath))
+            {
+                _logger.LogInformation("{File}: has macros, which LibreOffice did not run", step.InputPath);
+                step.Notice?.Invoke("notice.macros_not_run");
             }
 
             var target = step.Output.Allocate(step.To);
@@ -181,6 +202,36 @@ public sealed class LibreOfficeConverter : IConverter
     }
 
     /// <summary>
+    /// A probe for <see cref="ProcessRunner"/>: true when the PDF output file exists,
+    /// has not changed size since the last call and ends with its %%EOF marker.
+    /// Non-PDF formats are deliberately not probed: a stable file size alone does not prove completion.
+    /// </summary>
+    internal static Func<bool> OutputComplete(string outDir)
+    {
+        long last = -1;
+        return () =>
+        {
+            if (!Directory.Exists(outDir))
+                return false;
+            var file = Directory.EnumerateFiles(outDir).FirstOrDefault(f => new FileInfo(f).Length > 0);
+            if (file is null || !file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var length = new FileInfo(file).Length;
+            var steady = length == last;
+            last = length;
+            if (!steady || length == 0)
+                return false;
+
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var tail = new byte[(int)Math.Min(length, 1024)];
+            stream.Seek(-tail.Length, SeekOrigin.End);
+            stream.ReadExactly(tail);
+
+            return System.Text.Encoding.ASCII.GetString(tail).Contains("%%EOF", StringComparison.Ordinal);
+        };
+    }
+
+    /// <summary>
     /// A copy of an Office Open XML or OpenDocument file with its ZIP container rewritten by <see cref="PackageRepacker"/>,
     /// under the same file name (LibreOffice also goes by the name). Null for other files and unreadable containers.
     /// </summary>
@@ -207,7 +258,7 @@ public sealed class LibreOfficeConverter : IConverter
     /// The first page of the preset's page range as a PDF of its own: Draw's SVG export writes every page of a PDF on
     /// top of each other, so it gets one page (like the other drawings, whose SVG holds the first page).
     /// </summary>
-    private static string FirstPage(ConversionStep step)
+    internal static string FirstPage(ConversionStep step)
     {
         using var source = PdfReader.Open(step.InputPath, PdfDocumentOpenMode.Import);
         var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
@@ -218,7 +269,7 @@ public sealed class LibreOfficeConverter : IConverter
         var folder = Path.Combine(step.WorkDirectory, "lo-page-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, FormatRegistry.NameWithoutExtension(step.InputPath) + ".pdf");
-        single.Save(path);
+        PdfSharpConverter.SaveDated(single, path);
         return path;
     }
 
@@ -254,7 +305,7 @@ public sealed class LibreOfficeConverter : IConverter
                     Directory.CreateDirectory(folder);
                     var input = Path.Combine(folder, "warmup.txt");
                     await File.WriteAllTextAsync(input, "Filee", cancellationToken);
-                    await RunAsync(soffice, slot, FilterFor("txt", "pdf", pdfA: false), folder, input, cancellationToken);
+                    await RunAsync(soffice, slot, FilterFor("txt", "pdf", pdfA: false), folder, input, cancellationToken, probe: false);
                     prepared++;
                 }
                 finally
@@ -273,8 +324,11 @@ public sealed class LibreOfficeConverter : IConverter
 
     private string ProfileDirectory(int slot) => Path.Combine(_env.DataDirectory, "libreoffice-profiles", $"worker-{slot}");
 
-    /// <summary>LibreOffice has started with this profile before (it creates the "user" folder).</summary>
-    private bool IsPrepared(int slot) => Directory.Exists(Path.Combine(ProfileDirectory(slot), "user"));
+    /// <summary>
+    /// LibreOffice has started with this profile before: it creates user/config (the user folder itself already
+    /// holds the configuration <see cref="LibreOfficeProfile"/> writes before the first start).
+    /// </summary>
+    private bool IsPrepared(int slot) => Directory.Exists(Path.Combine(ProfileDirectory(slot), "user", "config"));
 
     private async Task<int> TakeProfileAsync(CancellationToken cancellationToken)
     {
@@ -290,10 +344,12 @@ public sealed class LibreOfficeConverter : IConverter
         _capacity.Release();
     }
 
-    private async Task<ProcessResult> RunAsync(string soffice, int slot, string filter, string outDir, string input, CancellationToken cancellationToken)
+    private async Task<ProcessResult> RunAsync(string soffice, int slot, string filter, string outDir, string input, CancellationToken cancellationToken,
+        bool probe = true)
     {
         var profileDir = ProfileDirectory(slot);
         Directory.CreateDirectory(profileDir);
+        LibreOfficeProfile.Apply(profileDir);
         var args = new List<string>
         {
             "--headless", "--norestore", "--nologo", "--nodefault", "--nolockcheck", "--nofirststartwizard",
@@ -307,7 +363,15 @@ public sealed class LibreOfficeConverter : IConverter
             args.Add("-env:UNO_JAVA_JFW_JREHOME=" + new Uri(jre + Path.DirectorySeparatorChar).AbsoluteUri);
         }
         args.AddRange(["--convert-to", filter, "--outdir", outDir, input]);
-        return await ProcessRunner.RunAsync(soffice, args, Timeout, cancellationToken);
+
+        // Only PDF has a completion marker we can verify here. Other formats may pause while being written,
+        // so a stable file size is not sufficient evidence that the conversion has finished.
+        var isPdf = filter.StartsWith("pdf:", StringComparison.OrdinalIgnoreCase);
+
+        // The probe ends a run whose soffice.bin keeps our pipes open after the document was converted (the warm-up
+        // converts nothing we need, so it runs without one).
+        return await ProcessRunner.RunAsync(soffice, args, Timeout, cancellationToken,
+            outputReady: probe && isPdf ? OutputComplete(outDir) : null);
     }
 
     /// <summary>Maps a target format to a LibreOffice <c>--convert-to</c> filter specification.</summary>
@@ -354,7 +418,7 @@ public sealed class LibreOfficeConverter : IConverter
     {
         if (from == "sda")
             return string.Equals(extension, "sda", StringComparison.OrdinalIgnoreCase) ? "draw" : "impress";
-        if (Calc.Contains(from) || CalcImport.Contains(from))
+        if (Calc.Contains(from) || CalcReadOnly.Contains(from) || CalcImport.Contains(from))
             return "calc";
         if (Impress.Contains(from) || ImpressImport.Contains(from) || ImpressGraphics.Contains(from))
             return "impress";
@@ -391,12 +455,20 @@ public sealed class LibreOfficeConverter : IConverter
         // turn into DOCX (Excel → DOCX → LibreOffice would cost 17 + 19).
         const int Chosen = 10;
         Add(Writer, [.. Writer, "txt", "html"], Fallback);
+        // RTF → TXT (#1204): the built-in routes read RTF through Pandoc, which makes a code span of every run in a
+        // monospace font (through Markdown, about 29) or loses the line breaks (through the HWPX writer, about 32).
+        // Direct only, so it stays the fallback as a step towards other formats.
+        edges.Add(new ConversionEdge("rtf", "txt", Chosen, DirectOnly: true));
         Add(Writer, ["pdf"], documents ? Chosen : Fallback);
-        Add(Calc, [.. Calc, "html"], Fallback);
-        Add(Calc, ["pdf"], sheets ? Chosen : Fallback);
+        Add([.. Calc, .. CalcReadOnly], [.. Calc, "html"], Fallback);
+        Add([.. Calc, .. CalcReadOnly], ["pdf"], sheets ? Chosen : Fallback);
         Add(Impress, Impress, Fallback);
         Add(Impress, ["pdf"], slides ? Preferred : Fallback);
-        Add(["txt", "html"], ["docx", "odt", "pdf"], Fallback + 3);
+        Add(["txt"], ["docx", "odt", "pdf"], Fallback + 3);
+        // HTML never goes to PDF through LibreOffice's own HTML import (#1957): it ignores id and class rules,
+        // display:none and transforms, and lets fixed-width tables run off the page. Text that rhwp can't draw goes
+        // through the built-in reader and the DOCX writer instead (tables fitted to the page), then LibreOffice.
+        Add(["html"], ["docx", "odt"], Fallback + 3);
         // Formats only LibreOffice reads, to PDF and the editable formats of their kind.
         Add(WriterImport, [.. Writer, "pdf", "txt", "html"], Fallback);
         Add(CalcImport, [.. Calc, "pdf", "html"], Fallback);

@@ -465,6 +465,20 @@ public class GeoFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
         """;
 
     [Fact]
+    public async Task Gpx_declared_euc_kr_keeps_the_syllables_only_cp949_has()
+    {
+        // Korean GPS files declared EUC-KR are CP949; 똠 and 뷁 are not among the 2,350 syllables of strict EUC-KR.
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var gpx = """<?xml version="1.0" encoding="euc-kr"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="37.5" lon="127"><name>똠방각하 뷁</name></wpt></gpx>""";
+        var path = Path.Combine(fx.NewFolder(), "korean.gpx");
+        await File.WriteAllBytesAsync(path, Encoding.GetEncoding(949).GetBytes(gpx), TestContext.Current.CancellationToken);
+
+        using var doc = await ToGeoJsonAsync(path);
+
+        Assert.Equal("똠방각하 뷁", Features(doc)[0].GetProperty("properties").GetProperty("name").GetString());
+    }
+
+    [Fact]
     public async Task Gpx_waypoints_routes_and_tracks_become_features()
     {
         using var doc = await ToGeoJsonAsync(GeoFixtures.WriteText(fx, "sample.gpx", GpxSample));
@@ -644,6 +658,44 @@ public class GeoFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
         using var doc = await ToGeoJsonAsync(csv);
         Assert.Equal([1.0, 2.0], GeoFixtures.Position(Features(doc)[0].GetProperty("geometry")));
         Assert.Equal(111, Features(doc)[0].GetProperty("properties").GetProperty("LONGITUDE").GetInt64());
+    }
+
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("wkt")]
+    [InlineData("geometry")]
+    [InlineData("wkt_geo")]
+    [InlineData("WKT-GEO")]
+    [InlineData("WKT GEO")]
+    public async Task Csv_output_uses_wkt_when_an_attribute_is_already_called_a_wkt_column_name_so_it_reads_back_unchanged(string attribute)
+    {
+        var text = $$$"""{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"{{{attribute}}}":"POINT (9 9)","n":1},"geometry":{"type":"Point","coordinates":[1,2]}}]}""";
+        var csv = (await fx.ConvertOkAsync(GeoFixtures.WriteText(fx, attribute + ".geojson", text), "csv")).Single();
+        using var doc = await ToGeoJsonAsync(csv);
+        Assert.Equal([1.0, 2.0], GeoFixtures.Position(Features(doc)[0].GetProperty("geometry")));
+        Assert.Equal("POINT (9 9)", Features(doc)[0].GetProperty("properties").GetProperty(attribute).GetString());
+    }
+
+    [Fact]
+    public async Task Csv_output_keeps_geometry_and_attributes_when_wkt_and_wkt_geo_are_both_attribute_names()
+    {
+        var text = """{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"wkt":"POINT (9 9)","wkt_geo":"POINT (8 8)","n":1},"geometry":{"type":"Point","coordinates":[1,2]}}]}""";
+        var csv = (await fx.ConvertOkAsync(GeoFixtures.WriteText(fx, "wkt-both.geojson", text), "csv")).Single();
+        using var doc = await ToGeoJsonAsync(csv);
+        Assert.Equal([1.0, 2.0], GeoFixtures.Position(Features(doc)[0].GetProperty("geometry")));
+        Assert.Equal("POINT (9 9)", Features(doc)[0].GetProperty("properties").GetProperty("wkt").GetString());
+        Assert.Equal("POINT (8 8)", Features(doc)[0].GetProperty("properties").GetProperty("wkt_geo").GetString());
+    }
+
+    [Fact]
+    public async Task Csv_wkt_column_keeps_precedence_over_an_earlier_shape_column()
+    {
+        var (doc, _) = await CsvToGeoJsonAsync("shape,id,wkt\n\"POINT (9 9)\",1,\"POINT (1 2)\"\n");
+        using (doc)
+        {
+            Assert.Equal([1.0, 2.0], GeoFixtures.Position(Features(doc)[0].GetProperty("geometry")));
+            Assert.Equal("POINT (9 9)", Features(doc)[0].GetProperty("properties").GetProperty("shape").GetString());
+        }
     }
 
     [Fact]

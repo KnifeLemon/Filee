@@ -8,6 +8,11 @@ body:
       value: |
         > [!NOTE]
         > A file type Filee can't open yet? Please use the **Format request** form instead.
+  - type: markdown
+    attributes:
+      value: |
+        > [!NOTE]
+        > You can write in any language. If you can, please add English too. A machine translation (DeepL, Google Translate) is fine, so more people can follow along. We'll reply in your language.
   - type: textarea
     id: what
     attributes:

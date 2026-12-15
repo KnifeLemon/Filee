@@ -2,7 +2,8 @@
 // pictures → searchable PDF, read on into DOCX, TXT, Markdown and HWPX), with macOS's own recognizer, so a Mac needs no
 // download for the languages Vision reads. It has the same OCR edges as Tesseract and is registered before it, so on
 // a Mac it is the one the route planner takes; a language Vision doesn't read (VisionLanguages) goes to Tesseract when
-// that is installed, and is refused with a hint to install it otherwise. On Windows and Linux it is unavailable.
+// that is installed, and is refused with a hint to install it otherwise. With several languages in a preset, one that
+// Vision doesn't read sends them all there: one recognizer reads the page. On Windows and Linux it is unavailable.
 //
 // PDFs go page by page like Tesseract's (TesseractConverter.RecognizePdfAsync: pages with text are copied, scans are
 // rendered at 300 dpi); each recognized page is the picture with the words as an invisible text layer (OcrPdfWriter).
@@ -43,7 +44,12 @@ public sealed class VisionConverter : IConverter
     public int MaxParallelism => 1;
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
-        [.. TesseractConverter.ImageSources.Select(f => new ConversionEdge(f, "pdf", Ocr: true)), new("pdf", "pdf", Ocr: true)];
+    [
+        .. TesseractConverter.ImageSources.Select(f => new ConversionEdge(f, "pdf", Ocr: true)),
+        new("pdf", "pdf", Ocr: true),
+        new("sup", "srt"),
+        new("sup", "txt", DirectOnly: true),
+    ];
 
     public EngineStatus GetStatus()
     {
@@ -65,13 +71,18 @@ public sealed class VisionConverter : IConverter
     {
         var recognizer = _recognizer is { IsAvailable: true } available ? available
             : throw new PlatformNotSupportedException("Apple Vision text recognition runs on macOS only.");
-        var language = OcrLanguages.Find(step.Preset.Pdf.OcrLanguage) ?? OcrLanguages.Find(OcrLanguages.Default)!;
-        if (VisionLanguages.For(language.Code, recognizer.Languages) is not { } languages)
+        var chosen = OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage);
+        if (VisionLanguages.For([.. chosen.Select(l => l.Code)], recognizer.Languages) is not { } languages)
         {
             if (_tesseract.GetStatus().IsAvailable)
                 return await _tesseract.ConvertAsync(step, progress, cancellationToken);
-            throw new ConversionRefusedException("error.ocr_needs_tesseract", language.NativeName);
+            throw new ConversionRefusedException("error.ocr_needs_tesseract",
+                string.Join(", ", chosen.Where(l => VisionLanguages.For(l.Code, recognizer.Languages) is null).Select(l => l.NativeName)));
         }
+
+        if (step.From == "sup")
+            return await SubtitleOcr.ConvertSupAsync(step, (supScratch, names, onDone, ct) =>
+                RecognizePicturesAsync(recognizer, supScratch, names, languages, onDone, ct), progress, cancellationToken);
 
         var scratch = Path.Combine(step.WorkDirectory, "vision-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(scratch);
@@ -109,21 +120,73 @@ public sealed class VisionConverter : IConverter
         return [output];
     }
 
+    private static async Task<IReadOnlyList<string>> RecognizePicturesAsync(
+        ITextRecognizer recognizer,
+        string scratch,
+        IReadOnlyList<string> names,
+        IReadOnlyList<string> languages,
+        Action<int> onDone,
+        CancellationToken cancellationToken)
+    {
+        var results = new string[names.Count];
+        using var gate = new SemaphoreSlim(Runs);
+        var tasks = new List<Task>(names.Count);
+        var done = 0;
+        try
+        {
+            for (var i = 0; i < names.Count; i++)
+            {
+                await gate.WaitAsync(cancellationToken);
+                if (tasks.Any(t => t.IsFaulted))
+                {
+                    gate.Release();
+                    break;
+                }
+                var index = i;
+                var path = Path.Combine(scratch, names[index]);
+                tasks.Add(Task.Run(() =>
+                {
+                    try
+                    {
+                        var lines = Recognize(recognizer, path, languages, cancellationToken);
+                        results[index] = string.Join('\n', lines.Select(l => string.Join(' ', l.Words.Select(w => w.Text))));
+                        onDone(Interlocked.Increment(ref done));
+                    }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                }, cancellationToken));
+            }
+        }
+        finally
+        {
+            await Task.WhenAll(tasks).ContinueWith(_ => { }, TaskScheduler.Default);
+        }
+        await Task.WhenAll(tasks);
+        return results;
+    }
+
     /// <summary>
-    /// Reads one picture. When Vision fails with a second language (English) next to the one asked for, it reads again
-    /// with that one alone.
+    /// Reads one picture. When Vision fails on a combination of languages it reads again without the last one (usually
+    /// the English that VisionLanguages adds), down to the first language, the main one, alone. Each try hands Vision its
+    /// languages in <see cref="VisionLanguages.InVisionOrder"/>.
     /// </summary>
     internal static IReadOnlyList<OcrLine> Recognize(ITextRecognizer recognizer, string picture, IReadOnlyList<string> languages,
         CancellationToken cancellationToken)
     {
-        try
+        for (var count = languages.Count; count > 1; count--)
         {
-            return recognizer.Recognize(picture, languages, cancellationToken);
+            try
+            {
+                return recognizer.Recognize(picture, VisionLanguages.InVisionOrder(languages.Take(count)), cancellationToken);
+            }
+            catch (InvalidOperationException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Next: one language fewer.
+            }
         }
-        catch (InvalidOperationException) when (languages.Count > 1 && !cancellationToken.IsCancellationRequested)
-        {
-            return recognizer.Recognize(picture, [languages[0]], cancellationToken);
-        }
+        return recognizer.Recognize(picture, [languages[0]], cancellationToken);
     }
 
     /// <summary>A picture's pages: where each is, its size in pixels and its resolution.</summary>
@@ -139,7 +202,7 @@ public sealed class VisionConverter : IConverter
         {
             using var info = new MagickImage();
             info.Ping(path);
-            if (info.Orientation is OrientationType.Undefined or OrientationType.TopLeft)
+            if (info.Orientation is Orientation.Undefined or Orientation.TopLeft)
             {
                 yield return new Picture(path, info.Width, info.Height, Dpi(info));
                 yield break;

@@ -10,6 +10,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using Filee.Engines.Pdf;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.Advanced;
@@ -107,7 +108,7 @@ internal sealed class OcrPdfWriter : IDisposable
         page.Contents.AppendContent().CreateStream(Encoding.ASCII.GetBytes(text));
     }
 
-    public void Save(string path) => _document.Save(path);
+    public void Save(string path) => PdfSharpConverter.SaveDated(_document, path);
 
     public void Dispose() => _document.Dispose();
 

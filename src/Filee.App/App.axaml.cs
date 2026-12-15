@@ -12,6 +12,7 @@ using Filee.Core.Conversion;
 using Filee.Core.Localization;
 using Filee.Core.Platform;
 using Filee.Core.Settings;
+using Filee.Core.Web;
 using Filee.Engines.Infrastructure;
 using Microsoft.Extensions.Logging;
 
@@ -21,6 +22,7 @@ public partial class App : Application
 {
     private readonly List<string> _pendingConvertFiles = [];
     private IDisposable? _convertDebounce;
+    private SelectionLaunches? _launches;
     private bool _selectionPending;
 
     /// <summary>Forwarded launches and empty selections can come in bursts: a few lines a minute are enough.</summary>
@@ -30,12 +32,22 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
         SingleSelectionGuard.Register();
+        ClickAwayFocus.Register();
     }
 
-    public override void OnFrameworkInitializationCompleted()
+    public override async void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            try { await PortableFirstStart.RunAsync(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Program.Log.LogError(ex, "Portable first-start preparation failed");
+                desktop.Shutdown(1);
+                return;
+            }
+            // macOS preloads settings to configure its Dock; reload after a possible import.
+            if (PortableMode.IsEnabled) Program.PreloadedStore?.Load();
             AppHost.Build(preloadedStore: Program.PreloadedStore);
             Start(desktop);
         }
@@ -64,9 +76,20 @@ public partial class App : Application
         var store = AppHost.Get<UserDataStore>();
         if (Program.PreloadedStore is null)
             store.Load();
+        // Before anything downloads: the proxy from Settings, read for each request so a change there applies at once.
+        ProxySetting.Use(() => store.Settings.Proxy);
+        if (!string.IsNullOrWhiteSpace(store.Settings.Proxy))
+        {
+            if (ProxySetting.TryParse(store.Settings.Proxy, out var proxy) && proxy is not null)
+                log.LogInformation("Downloads go through the proxy {Proxy}", ProxySetting.Describe(proxy));
+            else
+                log.LogWarning("The proxy in the settings isn't a proxy address; downloads use the system's");
+        }
 
         var loc = AppHost.Get<LocalizationService>();
         loc.Attach(this);
+        if (AppHost.Get<SystemIntegrationService>().SyncFromSystem(store.Settings))
+            store.SaveSettings();
         ApplySettings(store.Settings);
         // Window zoom: set once here, not with the other settings, since the zoom saves itself (UiZoom) without
         // raising SettingsChanged.
@@ -83,13 +106,20 @@ public partial class App : Application
         });
         // Every engine's availability, checked once off the UI thread: the first donut or drop otherwise starts
         // every engine's check (FFmpeg -version, folder searches) on the UI thread and freezes it meanwhile.
-        _ = AppHost.Get<ConverterCatalog>().CheckInBackgroundAsync();
+        var catalog = AppHost.Get<ConverterCatalog>();
+        _ = catalog.CheckInBackgroundAsync();
+        Filee.Engines.Translation.TranslatorConverter.StatusChanged += () =>
+            Dispatcher.UIThread.Post(() =>
+            {
+                catalog.Refresh();
+                _ = catalog.CheckInBackgroundAsync();
+            });
 
         // Global gestures → donut toolbar
         var triggers = AppHost.Get<TriggerService>();
         var radial = AppHost.Get<RadialController>();
         var platform = AppHost.Get<IPlatformServices>();
-        triggers.DragStarted += (_, e) => radial.ShowForDrag(e.X, e.Y);
+        triggers.DragStarted += (_, e) => radial.ShowForDrag(e.X, e.Y, OpensBack(e));
         triggers.DragEnded += (_, _) => radial.OnDragGestureEnded();
         triggers.SelectionGesture += async (_, e) =>
         {
@@ -104,13 +134,13 @@ public partial class App : Application
                 if (e.Gesture is { Clipboard: true })
                 {
                     if (platform.SupportsClipboard)
-                        ShowForClipboard(radial, platform, e.X, e.Y, log);
+                        ShowForClipboard(radial, platform, e.X, e.Y, OpensBack(e), log);
                     return;
                 }
                 var files = OperatingSystem.IsMacOS()
                     ? await Task.Run(platform.GetFileManagerSelection) : platform.GetFileManagerSelection();
                 if (files.Count > 0 && !store.Settings.Paused)
-                    radial.ShowForFiles(e.X, e.Y, files);
+                    radial.ShowForFiles(e.X, e.Y, files, backFace: OpensBack(e));
                 else if (files.Count == 0 && Throttle.TryEnter("empty-selection", out var held))
                     log.LogInformation("The selection shortcut found no selected files in {Window}{Elevation}{Held}",
                         platform.DescribeForegroundWindow() is { Length: > 0 } window ? window : "the foreground window",
@@ -129,6 +159,30 @@ public partial class App : Application
                 _selectionPending = false;
             }
         };
+        triggers.ClickTriggered += async (_, e) =>
+        {
+            if (_selectionPending || store.Settings.Paused)
+                return;
+            try
+            {
+                var files = platform.IsFileManagerAt(e.X, e.Y)
+                    ? (OperatingSystem.IsMacOS() ? await Task.Run(platform.GetFileManagerSelection) : platform.GetFileManagerSelection())
+                    : (IReadOnlyList<string>)[];
+                if (files.Count > 0)
+                {
+                    radial.ShowForFiles(e.X, e.Y, files);
+                }
+                else
+                {
+                    radial.ShowForConnect(e.X, e.Y);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                log.LogWarning(ex, "Could not check file manager selection on click");
+                radial.ShowForConnect(e.X, e.Y);
+            }
+        };
         triggers.Start();
         log.LogInformation("Filee {Version} started", UpdateService.CurrentVersion);
         // Which way the transparent windows (donut, toast) are drawn, for reports of one that isn't see-through (#269).
@@ -137,6 +191,8 @@ public partial class App : Application
             log.LogInformation("{Rendering}", WindowsRendering.Describe(Environment.GetEnvironmentVariable(WindowsRendering.Variable)));
             TransparentWindows.Watch(log);
         }
+        else if (Program.LinuxDrawsInSoftware)
+            log.LogInformation("Rendering: software ({Variable})", WindowsRendering.Variable);
         // macOS: ask for Accessibility with the system's own alert when the user opened Filee (not at sign-in) and
         // a drag gesture is on, once ever (see ShouldAskForPermission). The home page keeps a reminder until it is
         // given. Asked once the main window is up: asked earlier, the alert ends up behind it.
@@ -157,14 +213,17 @@ public partial class App : Application
         AppHost.Get<TrayService>().Create(this);
         AppHost.Get<WindowService>().EnsureToast();
         AppHost.Get<ConversionService>().FeedbackDue += (_, _) => AppHost.Get<WindowService>().ShowFeedbackNotice();
+        AppHost.Get<ConversionService>().AskArchivePassword = AppHost.Get<WindowService>().AskArchivePasswordAsync;
         AppHost.Get<WatchFolderService>().Start();
         // Originals of files from a browser that a crash kept from being deleted ("Save only the converted file").
         _ = Task.Run(() => Filee.Core.Web.WebDrop.DeleteStale(Filee.Core.Web.WebDrop.DefaultWorkRoot, TimeSpan.FromDays(1)));
         // Likewise the work folders of conversions that never got to clean up after themselves.
         _ = Task.Run(() => JobQueue.DeleteStaleWorkFolders(JobQueue.DefaultWorkRoot, TimeSpan.FromDays(1)));
-        // Leftover update workspaces from cancelled or failed in-app updates (Linux only).
-        if (OperatingSystem.IsLinux())
+        // Leftover update workspaces from cancelled or failed archive updates (Linux, macOS) or portable updates (Windows).
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
             _ = Task.Run(() => UpdateService.DeleteStaleWorkspaces());
+        else if (OperatingSystem.IsWindows())
+            _ = Task.Run(() => UpdateService.CleanupPortableUpdateArtifacts(log: log));
         // Once LibreOffice is installed: prepare its profiles while the user isn't converting yet.
         AppHost.Get<EngineDownloadService>().WarmUpInBackground(TimeSpan.FromSeconds(10));
 
@@ -176,11 +235,14 @@ public partial class App : Application
         desktop.Exit += (_, _) =>
         {
             UiZoom.Flush();
+            DonutLookSave.Flush();
             watchdog.Dispose();
             AppHost.Get<MemoryTrimmer>().Dispose();
             AppHost.Get<TriggerService>().Dispose();
             AppHost.Get<TrayService>().Dispose();
             AppHost.Get<WatchFolderService>().DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
+            AppHost.Get<MarkedFrames>().Dispose();
+            Filee.App.ViewModels.OllamaModelManagerViewModel.StopFileeStartedServer();
         };
 
         // Before HandleCommandLine marks the first run complete: a fresh install gets no slides (an update by the
@@ -205,18 +267,24 @@ public partial class App : Application
                     });
             };
         WatchForUpdates(store);
+        // Started to the tray (at sign-in): no job or window would ask for a trim, however long Filee waits there (#957).
+        if (AppHost.Get<WindowService>().Main is null)
+            AppHost.Get<MemoryTrimmer>().Request();
         // Filee runs as administrator while Explorer doesn't (an installer started "as administrator" started it):
         // say so once, next to the tray, and on the Home page for as long as it lasts.
         if (AppHost.Get<ElevationService>().ShellCannotReachFilee)
             DispatcherTimer.RunOnce(() => AppHost.Get<WindowService>().ShowElevationNotice(), TimeSpan.FromSeconds(2));
     }
 
+    /// <summary>The gesture is set to open the donut on its back face.</summary>
+    private static bool OpensBack(GestureEventArgs e) => e.Gesture is { Face: DonutFace.Back };
+
     /// <summary>
     /// Opens the donut for the files on the clipboard, else for its picture (a screenshot), which is saved when it
     /// converts, like a picture from a browser, without keeping the original. The results go back on the clipboard.
     /// With neither on the clipboard, nothing opens.
     /// </summary>
-    private static void ShowForClipboard(RadialController radial, IPlatformServices platform, int x, int y, ILogger log)
+    private static void ShowForClipboard(RadialController radial, IPlatformServices platform, int x, int y, bool backFace, ILogger log)
     {
         ClipboardContent? content;
         try
@@ -230,7 +298,7 @@ public partial class App : Application
         }
         if (content is { Files.Count: > 0 })
         {
-            radial.ShowForFiles(x, y, content.Files, toClipboard: true);
+            radial.ShowForFiles(x, y, content.Files, toClipboard: true, backFace: backFace);
             return;
         }
         if (content?.Picture is not { Length: > 0 } picture)
@@ -246,7 +314,7 @@ public partial class App : Application
         };
         log.LogInformation("The clipboard shortcut opens the donut for a {Extension} picture of {Bytes} bytes",
             content.PictureExtension, picture.Length);
-        radial.ShowForFiles(x, y, web.Placeholders, web: web, toClipboard: true);
+        radial.ShowForFiles(x, y, web.Placeholders, web: web, toClipboard: true, backFace: backFace);
     }
 
     private void ListenForLaterLaunches(SingleInstance instance, ILogger log)
@@ -257,30 +325,68 @@ public partial class App : Application
                 log.LogInformation("A later launch handed over {Count} argument(s){Held}", args.Length, LogThrottle.HeldText(held));
             Dispatcher.UIThread.Post(() => HandleCommandLine(CommandLine.Parse(args), forwarded: true));
         };
+        instance.ListeningFailed += ex =>
+        {
+            if (Throttle.TryEnter("listening", out var held))
+                log.LogWarning(ex, "A later launch couldn't be taken, trying the next{Held}", LogThrottle.HeldText(held));
+        };
         instance.StartListening();
     }
 
     /// <summary>
-    /// Looks for new releases in the background. A new version shows up at the bottom of the navigation and in the
-    /// tray menu; the bottom-right notice appears once per version.
+    /// Looks for new releases in the background. A new version shows up at once at the bottom of the navigation and in
+    /// the tray menu; the bottom-right notice follows <see cref="UpdateNoticeRules"/>: a required update every start, a
+    /// recommended one once per version, again 3 days after Later and never after Skip this version. Every check (every
+    /// few hours) asks again, so a reminder comes while Filee keeps running in the tray. During a full-screen game or
+    /// video, or a presentation, the notice (and the engine one) waits until the user next uses Filee
+    /// (<see cref="QuietNotices"/>), and only counts as shown once it is.
     /// </summary>
     private static void WatchForUpdates(UserDataStore store)
     {
         var updates = AppHost.Get<UpdateService>();
         updates.RequestApplicationShutdown = Quit;
-        // Required: the card every time Filee starts (UpdateFound fires once per run). Recommended: once per version.
-        // Optional: no card, the sidebar button only. Frequent releases no longer ask every day.
+        var notices = AppHost.Get<QuietNotices>();
+        var windows = AppHost.Get<WindowService>();
+        // Using Filee again: the main window comes up, the donut opens, or a conversion the user started ends. Posted,
+        // so a notice doesn't open in the middle of a drag over the donut.
+        void UserIsBack(object? sender, EventArgs e) => Dispatcher.UIThread.Post(notices.UserIsBack, DispatcherPriority.Background);
+        windows.MainShown += UserIsBack;
+        windows.MainActivated += UserIsBack;
+        AppHost.Get<RadialController>().Opened += UserIsBack;
+        AppHost.Get<ConversionService>().UserJobFinished += UserIsBack;
+        // UpdateFound comes after every check that finds a newer version (every few hours), so the rules decide. A
+        // required card comes once per run: shownThisRun. Frequent releases no longer ask every day.
+        string? shownThisRun = null;
+        bool IsDue(string version) =>
+            UpdateNoticeRules.IsDue(store.Settings, version, updates.Level, DateTimeOffset.UtcNow, shownThisRun);
         updates.UpdateFound += (_, version) =>
         {
-            if (updates.Level == UpdateLevel.Optional
-                || updates.Level == UpdateLevel.Recommended && store.Settings.NotifiedUpdateVersion == version)
+            if (!IsDue(version))
                 return;
-            store.Settings.NotifiedUpdateVersion = version;
-            store.SaveSettings();
-            AppHost.Get<WindowService>().ShowUpdateNotice(version);
+            // Recorded only once it shows: a notice still waiting when Filee quits comes back next time. It may have
+            // waited, so it asks again.
+            notices.Show(QuietNotice.Update, () =>
+            {
+                if (!IsDue(version))
+                    return;
+                shownThisRun = version;
+                UpdateNoticeRules.Shown(store.Settings, version);
+                store.SaveSettings();
+                windows.ShowUpdateNotice(version,
+                    later: () =>
+                    {
+                        UpdateNoticeRules.Later(store.Settings, version, updates.Level, DateTimeOffset.UtcNow);
+                        store.SaveSettings();
+                    },
+                    skip: () =>
+                    {
+                        UpdateNoticeRules.Skip(store.Settings, version);
+                        store.SaveSettings();
+                    });
+            });
         };
         updates.UpdateFailed += async (_, _) => await AppHost.Get<WindowService>().ShowUpdateFailedAsync();
-        // The last run's update failed after Filee closed (Linux): the installer rolled back and started this copy.
+        // The last run's archive update failed after Filee closed: the installer rolled back and started this copy.
         if (updates.CheckPendingFailure(store.Directory))
             Dispatcher.UIThread.Post(async () => await AppHost.Get<WindowService>().ShowUpdateRolledBackAsync(updates.LastFailureLogPath));
         updates.StartPeriodicChecks(() => store.Settings.CheckForUpdates, TimeSpan.FromSeconds(20));
@@ -289,7 +395,8 @@ public partial class App : Application
 
     /// <summary>
     /// Engines the user downloaded that are older than the versions this Filee pins (it was updated since): one
-    /// notice per new version, only to people who installed that engine, and only while update checks are on.
+    /// notice per new version, only to people who installed that engine, and only while update checks are on. Like
+    /// the update notice it waits while the user is busy, and the versions count as notified only once it shows.
     /// </summary>
     private static void NotifyEngineUpdates(UserDataStore store)
     {
@@ -297,14 +404,24 @@ public partial class App : Application
             return;
         var downloads = AppHost.Get<EngineDownloadService>();
         downloads.RefreshStatus();
-        var outdated = downloads.Outdated;
-        if (!outdated.Any(p => store.Settings.NotifiedEngineVersions.GetValueOrDefault(p.Package.Id) != p.Version))
+        if (!HasUnnotifiedEngines(store, downloads.Outdated))
             return;
-        foreach (var package in outdated)
-            store.Settings.NotifiedEngineVersions[package.Package.Id] = package.Version ?? "";
-        store.SaveSettings();
-        AppHost.Get<WindowService>().ShowEngineUpdateNotice(outdated);
+        AppHost.Get<QuietNotices>().Show(QuietNotice.EngineUpdate, () =>
+        {
+            // It may have waited, and the user may have updated some meanwhile (Settings, Engines).
+            downloads.RefreshStatus();
+            var outdated = downloads.Outdated;
+            if (!HasUnnotifiedEngines(store, outdated))
+                return;
+            foreach (var package in outdated)
+                store.Settings.NotifiedEngineVersions[package.Package.Id] = package.Version ?? "";
+            store.SaveSettings();
+            AppHost.Get<WindowService>().ShowEngineUpdateNotice(outdated);
+        });
     }
+
+    private static bool HasUnnotifiedEngines(UserDataStore store, IEnumerable<EnginePackageState> outdated) =>
+        outdated.Any(p => store.Settings.NotifiedEngineVersions.GetValueOrDefault(p.Package.Id) != p.Version);
 
     /// <summary>Applies everything derived from settings. Called at start-up and whenever settings are saved.</summary>
     private static void ApplySettings(AppSettings settings)
@@ -321,6 +438,10 @@ public partial class App : Application
         EngineEnvironment.LibreOfficeForHwp = settings.LibreOfficeForHwp;
         EngineEnvironment.LibreOfficeForDocuments = settings.LibreOfficeForDocuments;
         EngineEnvironment.LibreOfficeForSheets = settings.LibreOfficeForSheets;
+        var aiServerChanged = Filee.Engines.Translation.AiServer.Kind != settings.AiServer
+                              || Filee.Engines.Translation.AiServer.OpenAiUrl != settings.OpenAiServerUrl;
+        Filee.Engines.Translation.AiServer.Kind = settings.AiServer;
+        Filee.Engines.Translation.AiServer.OpenAiUrl = settings.OpenAiServerUrl;
 
         var loc = AppHost.Get<LocalizationService>();
         if (loc.NeedsUpdate(settings.Language))
@@ -334,6 +455,15 @@ public partial class App : Application
         {
             AppHost.Get<ConverterCatalog>().Refresh();
             AppHost.Get<EngineDownloadService>().RefreshStatus();
+        }
+        if (aiServerChanged)
+        {
+            // The translator's status is cached: ask the server now chosen, then show its answer.
+            _ = Task.Run(() =>
+            {
+                Filee.Engines.Translation.TranslatorConverter.PerformCheck();
+                Dispatcher.UIThread.Post(() => AppHost.Get<ConverterCatalog>().Refresh());
+            });
         }
         AppHost.Get<SystemIntegrationService>().Apply(settings);
     }
@@ -355,8 +485,13 @@ public partial class App : Application
         options.DeleteListFile();
         if (options.ConvertFiles.Count > 0)
         {
-            // Explorer may start one process per selected file: collect them for a moment, then open once.
-            _pendingConvertFiles.AddRange(options.ConvertFiles);
+            // Explorer may start one process per selected file: the first one brings the selection, or (when it can't
+            // be read) they are collected for a moment and later ones join the donut (see OpenPendingFiles).
+            _launches ??= new SelectionLaunches(ReadSelectionForLaunch);
+            var added = _launches.Arrived(options.ConvertFiles);
+            if (added.Count == 0)
+                return;
+            _pendingConvertFiles.AddRange(added);
             _convertDebounce?.Dispose();
             _convertDebounce = DispatcherTimer.RunOnce(OpenPendingFiles, TimeSpan.FromMilliseconds(350));
             return;
@@ -410,10 +545,34 @@ public partial class App : Application
     {
         var files = _pendingConvertFiles.Distinct(FileSystemPaths.Comparer).ToList();
         _pendingConvertFiles.Clear();
+        var radial = AppHost.Get<RadialController>();
+        // A launch that came after a longer gap belongs with the ones the open donut has: replacing them lost those files.
+        if (radial.TryAddFiles(files))
+            return;
         var (x, y) = AppHost.Get<TriggerService>().LastCursor;
         if (x == 0 && y == 0 && AppHost.Get<WindowService>().Main is { } main)
             (x, y) = (main.Position.X + 200, main.Position.Y + 200);
-        AppHost.Get<RadialController>().ShowForFiles(x, y, files, forAnotherProcess: true);
+        radial.ShowForFiles(x, y, files, forAnotherProcess: true);
+    }
+
+    /// <summary>The selection a launch for one file may be part of. Only Windows' menu entry starts one process per file.</summary>
+    private static IReadOnlyList<string> ReadSelectionForLaunch()
+    {
+        if (!OperatingSystem.IsWindows())
+            return [];
+        var log = AppHost.Get<ILogger<App>>();
+        try
+        {
+            var selection = AppHost.Get<IPlatformServices>().GetFileManagerSelection();
+            log.LogInformation("A launch for one file found {Count} selected file(s) in {Window}", selection.Count,
+                AppHost.Get<IPlatformServices>().DescribeForegroundWindow());
+            return selection;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log.LogWarning(ex, "Could not read the selection for a launch");
+            return [];
+        }
     }
 
 }

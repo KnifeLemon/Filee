@@ -5,6 +5,7 @@
 
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -506,6 +507,56 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
         Assert.StartsWith("이름,금액,메모\r\n김민지,\"1,200\",", (await File.ReadAllTextAsync(csv, TestContext.Current.CancellationToken)).TrimStart('﻿'));
     }
 
+    [Theory]
+    [InlineData("12", true)]
+    [InlineData("-3.5", true)]
+    [InlineData("0", true)]
+    [InlineData("-0", true)]
+    [InlineData("0.5", true)]
+    [InlineData("-0.5", true)]
+    [InlineData("1e3", true)]
+    [InlineData("+5", true)]
+    [InlineData("NaN", false)]
+    [InlineData("Nan", false)]
+    [InlineData("Infinity", false)]
+    [InlineData("-Infinity", false)]
+    [InlineData("+Infinity", false)]
+    [InlineData("1e309", false)]
+    [InlineData("007", false)]
+    [InlineData("-007", false)]
+    [InlineData("+007", false)]
+    [InlineData(" 007", false)]
+    [InlineData(" 42", false)]
+    [InlineData("42 ", false)]
+    [InlineData("1,234", false)]
+    public void Csv_is_number_rejects_non_finite_whitespace_padded_and_leading_zero_tokens(string value, bool expected)
+    {
+        Assert.Equal(expected, CsvFormat.IsNumber(value));
+    }
+
+    [Fact]
+    public async Task Csv_to_xlsx_preserves_nan_infinity_plus_zero_and_padded_tokens_as_text()
+    {
+        var dir = fx.NewFolder();
+        var csv = Path.Combine(dir, "tokens.csv");
+        await File.WriteAllTextAsync(csv,
+            "Tag,Amount\r\nNan,12\r\nInfinity,-3.5\r\n+007,1e3\r\n\" 007\",0.5\r\n",
+            TestContext.Current.CancellationToken);
+
+        var xlsx = Assert.Single(await ConvertAsync(csv, "xlsx"));
+        var sheet = Assert.Single(XlsxReader.Read(xlsx).Sheets);
+
+        Assert.Equal(("Nan", false), (sheet.Get(1, 0)!.Text, sheet.Get(1, 0)!.IsNumber));
+        Assert.Equal(("Infinity", false), (sheet.Get(2, 0)!.Text, sheet.Get(2, 0)!.IsNumber));
+        Assert.Equal(("+007", false), (sheet.Get(3, 0)!.Text, sheet.Get(3, 0)!.IsNumber));
+        Assert.Equal((" 007", false), (sheet.Get(4, 0)!.Text, sheet.Get(4, 0)!.IsNumber));
+
+        Assert.Equal((true, 12.0), (sheet.Get(1, 1)!.IsNumber, sheet.Get(1, 1)!.Value));
+        Assert.Equal((true, -3.5), (sheet.Get(2, 1)!.IsNumber, sheet.Get(2, 1)!.Value));
+        Assert.Equal((true, 1000.0), (sheet.Get(3, 1)!.IsNumber, sheet.Get(3, 1)!.Value));
+        Assert.Equal((true, 0.5), (sheet.Get(4, 1)!.IsNumber, sheet.Get(4, 1)!.Value));
+    }
+
     [Fact]
     public async Task Workbook_to_tsv_writes_one_file_per_sheet()
     {
@@ -598,21 +649,28 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
         foreach (var (name, book) in books)
         {
             var sales = book.Sheets[0];
+            // An ODS by LibreOffice keeps the text Calc showed (text:p), with the separators of Calc's locale
+            // ("1.350.000원", "12,8%" on a German system): compare those without the separators.
+            Func<string, string> shown = name == "ODS by LibreOffice" ? WithoutSeparators : text => text;
             Assert.True(new[] { "매출", "메모", "넓은 표" }.SequenceEqual(book.Sheets.Select(s => s.Name)), name);
-            Assert.True(sales.Get(2, 1)!.Text == "1,350,000원", $"{name}: {sales.Get(2, 1)!.Text}");
-            Assert.True(sales.Get(2, 3)!.Text == "12.8%", $"{name}: {sales.Get(2, 3)!.Text}");
+            Assert.True(shown(sales.Get(2, 1)!.Text) == shown("1,350,000원"), $"{name}: {sales.Get(2, 1)!.Text}");
+            Assert.True(shown(sales.Get(2, 3)!.Text) == shown("12.8%"), $"{name}: {sales.Get(2, 3)!.Text}");
             // LibreOffice shows built-in dates in its own locale's order: compare the value.
             Assert.True(sales.Get(2, 2)!.Value == October1, $"{name}: {sales.Get(2, 2)!.Value}");
-            Assert.True(sales.Get(4, 1)!.Text == "2,220,000원", $"{name}: {sales.Get(4, 1)!.Text}");
+            Assert.True(shown(sales.Get(4, 1)!.Text) == shown("2,220,000원"), $"{name}: {sales.Get(4, 1)!.Text}");
             Assert.True(new CellRange(0, 0, 0, 3) == Assert.Single(sales.Merges), name);
             Assert.True(sales.Get(1, 0)!.Style.Align == CellAlign.Center, name);
-            // LibreOffice measures character widths with its own fonts, so widths through ODS move by up to a fifth;
-            // XLS keeps Excel's own unit.
-            var tolerance = name.StartsWith("XLS", StringComparison.Ordinal) ? 0.01 : 0.25;
-            Assert.True(Math.Abs(sales.ColumnWidth(0) - 14) <= 14 * tolerance, $"{name}: {sales.ColumnWidth(0)}");
+            // LibreOffice measures character widths with its own fonts, so widths it writes move by up to a fifth. XLS
+            // keeps Excel's unit, but for Korean text LibreOffice measures with its locale's default East Asian font
+            // (Microsoft YaHei on a German system: 15.27 for 14). The ratio of the columns stays.
+            Assert.True(Math.Abs(sales.ColumnWidth(0) - 14) <= 14 * 0.25, $"{name}: {sales.ColumnWidth(0)}");
             Assert.True(Math.Abs(sales.ColumnWidth(0) / sales.ColumnWidth(1) - 14.0 / 12) < 0.02, $"{name}: {sales.ColumnWidth(0)} / {sales.ColumnWidth(1)}");
         }
     }
+
+    /// <summary>"1.350.000원" and "1,350,000원" as "1350000원", "12,8 %" and "12.8%" as "12.8%".</summary>
+    private static string WithoutSeparators(string text) =>
+        Regex.Replace(Regex.Replace(text, @"(?<=\d)[.,\u00A0\u202F' ](?=\d{3}(?!\d))", ""), @"(?<=\d),(?=\d)", ".").Replace(" %", "%");
 
     private async Task<string> LibreOfficeAsync(IConverter libreOffice, string input, string from, string to)
     {

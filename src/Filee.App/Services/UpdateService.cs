@@ -3,16 +3,25 @@
 // publisher who signed this copy signed it too (Authenticode), and runs it;
 // Setup closes Filee, updates it in place (settings are kept) and starts it again. A portable copy, a copy run from
 // source, or a failed download opens a download page instead. The check works in every build.
+// An official build also carries the public half of Filee's update key: the SHA256SUMS file must then be signed with
+// it (UpdateSignature), on every platform, and a Windows installer must come from the publisher the build names.
+// The Windows files are also on Filee's download mirror (dl.filee.sh): a file GitHub doesn't hand out is taken from
+// there and checked the same way (#1593).
 
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Filee.Core.Settings;
@@ -57,6 +66,18 @@ public sealed partial class UpdateService : ObservableObject
     private ReleaseFile? _installer;
     private ReleaseFile? _checksums;
 
+    /// <summary>GitHub failed for a file of this update: the next ones are tried on the mirror first.</summary>
+    private bool _mirrorFirst;
+
+    /// <summary>
+    /// Filee's copy of every Windows release file since 2.4.1 (Cloudflare R2), at &lt;version&gt;/&lt;file name&gt; with
+    /// GitHub's file names (build/sign-release.ps1 puts them there). GitHub's download links redirect to another
+    /// server, which some networks can't reach in time (#1593). Whatever comes from here is checked exactly like
+    /// GitHub's file: the signed SHA256SUMS, the installer's SHA-256 and its publisher. Linux and macOS files aren't
+    /// copied there.
+    /// </summary>
+    internal const string MirrorRoot = "https://dl.filee.sh/";
+
     public UpdateService(ILogger<UpdateService> log) : this(log, new HttpClientHandler())
     {
     }
@@ -65,7 +86,9 @@ public sealed partial class UpdateService : ObservableObject
     internal UpdateService(ILogger<UpdateService> log, HttpMessageHandler handler)
     {
         _log = log;
-        // Downloads use their own stall timeout (StallTimeout); this one covers the API call and the response headers.
+        // Downloads use their own stall timeout (StallTimeout); this one covers the API call, the response headers and
+        // the small files (SHA256SUMS and its signature, a few hundred bytes). Waiting longer for those doesn't help: one
+        // that hasn't come in 20 s is stuck, and the mirror is tried instead (FetchAsync).
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Filee", CurrentVersion));
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
@@ -83,6 +106,12 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>GitHub's "new issue" page (bug report or feature request template).</summary>
     public static string NewIssueUrl => RepositoryUrl.TrimEnd('/') + "/issues/new/choose";
 
+    /// <summary>GitHub's "new issue" page with the bug report form already chosen.</summary>
+    public static string BugReportUrl => RepositoryUrl.TrimEnd('/') + "/issues/new?template=bug_report.yml";
+
+    /// <summary>GitHub's "new issue" page with the feature request form already chosen.</summary>
+    public static string FeatureRequestUrl => RepositoryUrl.TrimEnd('/') + "/issues/new?template=feature_request.yml";
+
     /// <summary>Release page with every file, including the portable zip.</summary>
     public static string LatestReleaseUrl => RepositoryUrl.TrimEnd('/') + "/releases/latest";
 
@@ -90,13 +119,28 @@ public sealed partial class UpdateService : ObservableObject
     public const string WebsiteUrl = "https://filee.sh/";
 
     /// <summary>
-    /// True when this copy was installed by Setup on Windows (uninstall.exe; the Inno Setup installer of 1.x put unins000.exe there)
-    /// or by install.sh on Linux (.filee-package marker containing com.filee.app).
+    /// True when this copy was installed by Setup on Windows (uninstall.exe; the Inno Setup installer of 1.x put unins000.exe there),
+    /// by install.sh on Linux (.filee-package marker containing com.filee.app), or as a Filee bundle in a standard macOS Applications folder.
     /// Only then can the new installer update it in place; the portable zip and a copy run from source have no uninstaller.
     /// </summary>
-    public static bool IsInstalled { get; } =
+    private static readonly bool InstalledCopy =
         OperatingSystem.IsWindows() && IsInstalledIn(AppContext.BaseDirectory)
-        || OperatingSystem.IsLinux() && IsLinuxInstalled(AppContext.BaseDirectory);
+        || OperatingSystem.IsLinux() && IsLinuxInstalled(AppContext.BaseDirectory)
+        || OperatingSystem.IsMacOS() && IsMacInstalled(AppContext.BaseDirectory);
+
+    /// <summary>
+    /// Installed by Windows Setup or Linux install.sh, and not marked portable. A marked copy is updated manually
+    /// so an installer cannot register it or replace the user's installed copy.
+    /// </summary>
+    public static bool IsInstalled => !PortableMode.IsEnabled && InstalledCopy;
+
+    /// <summary>
+    /// Whether Filee can update itself in-place: installed Windows (Setup), portable Windows (marked with filee.portable),
+    /// or installed Linux (install.sh).
+    /// </summary>
+    public static bool CanSelfUpdate =>
+        (OperatingSystem.IsWindows() && (IsInstalled || PortableMode.IsEnabled))
+        || (OperatingSystem.IsLinux() && IsLinuxInstalled(AppContext.BaseDirectory));
 
     internal static bool IsInstalledIn(string folder) =>
         File.Exists(Path.Combine(folder, "uninstall.exe")) || File.Exists(Path.Combine(folder, "unins000.exe"));
@@ -114,6 +158,20 @@ public sealed partial class UpdateService : ObservableObject
         }
     }
 
+    /// <summary>Checks whether the running app is the Filee bundle in /Applications or the current user's Applications folder.</summary>
+    internal static bool IsMacInstalled(string baseDirectory, string? homeDirectory = null)
+    {
+        const string contentsDirectory = "/Contents/MacOS";
+        var normalizedBase = baseDirectory.Replace('\\', '/').TrimEnd('/');
+        if (!normalizedBase.EndsWith(contentsDirectory, StringComparison.Ordinal))
+            return false;
+
+        var bundle = normalizedBase[..^contentsDirectory.Length];
+        var home = (homeDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)).Replace('\\', '/').TrimEnd('/');
+        return bundle.Equals("/Applications/Filee.app", StringComparison.Ordinal)
+               || bundle.Equals(home + "/Applications/Filee.app", StringComparison.Ordinal);
+    }
+
     /// <summary>Returns the RID for the current Linux process architecture ("linux-x64" or "linux-arm64").</summary>
     internal static string GetLinuxRid() => GetLinuxRid(RuntimeInformation.ProcessArchitecture);
 
@@ -126,18 +184,61 @@ public sealed partial class UpdateService : ObservableObject
             var arch => throw new PlatformNotSupportedException($"Unsupported Linux architecture: {arch}"),
         };
 
-    /// <summary>Target platform for release assets ("win", "linux-x64", "linux-arm64"). Tests can override this.</summary>
+    /// <summary>
+    /// The Windows release files for a process of <paramref name="architecture"/>: "win-arm64" for the native ARM64
+    /// build, "win" (the x64 files) otherwise. It is the process, not the PC: the x64 build on Windows on ARM keeps
+    /// updating to the x64 build it is.
+    /// </summary>
+    internal static string GetWindowsTarget(Architecture architecture) => architecture == Architecture.Arm64 ? "win-arm64" : "win";
+
+    private static bool IsWindowsTarget(string target) =>
+        target is "win" or "win-arm64" or "win-portable" or "win-arm64-portable";
+
+    private static bool IsWindowsPortable(string target) =>
+        target is "win-portable" or "win-arm64-portable";
+
+    /// <summary>Returns the RID for the current macOS process architecture ("osx-x64" or "osx-arm64").</summary>
+    internal static string GetMacRid() => GetMacRid(RuntimeInformation.ProcessArchitecture);
+
+    /// <summary>Maps <paramref name="architecture"/> to supported macOS RIDs or throws <see cref="PlatformNotSupportedException"/>.</summary>
+    internal static string GetMacRid(Architecture architecture) =>
+        architecture switch
+        {
+            Architecture.X64 => "osx-x64",
+            Architecture.Arm64 => "osx-arm64",
+            var arch => throw new PlatformNotSupportedException($"Unsupported macOS architecture: {arch}"),
+        };
+
+    /// <summary>Target platform for release assets ("win", "win-arm64", "win-portable", "win-arm64-portable", "linux-x64", "linux-arm64", "osx-x64", "osx-arm64"). Tests can override this.</summary>
     internal string TargetPlatform { get; set; } = DefaultTargetPlatform();
 
     private static string DefaultTargetPlatform()
     {
         if (OperatingSystem.IsWindows())
-            return "win";
+        {
+            var arch = GetWindowsTarget(RuntimeInformation.ProcessArchitecture);
+            if (PortableMode.IsEnabled)
+                return $"{arch}-portable";
+            if (InstalledCopy)
+                return arch;
+            return "unsupported";
+        }
         if (OperatingSystem.IsLinux())
         {
             try
             {
                 return GetLinuxRid();
+            }
+            catch (PlatformNotSupportedException)
+            {
+                return "unsupported";
+            }
+        }
+        if (OperatingSystem.IsMacOS())
+        {
+            try
+            {
+                return GetMacRid();
             }
             catch (PlatformNotSupportedException)
             {
@@ -156,23 +257,43 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>Allows tests to redirect Linux installation target directory to an isolated temporary folder.</summary>
     internal string? LinuxInstallDirectoryOverride { get; set; }
 
+    /// <summary>Allows tests to redirect Windows portable target directory to an isolated temporary folder.</summary>
+    internal string? WindowsInstallDirectoryOverride { get; set; }
+
+    /// <summary>Allows tests to redirect the macOS application bundle updated by the detached helper.</summary>
+    internal string? MacInstallDirectoryOverride { get; set; }
+
     /// <summary>Allows tests to redirect update failure marker path to an isolated temporary location.</summary>
     internal string? FailureMarkerPathOverride { get; set; }
 
     /// <summary>The log file path recorded in the update failure marker from the previous run, if any.</summary>
     internal string? LastFailureLogPath { get; private set; }
 
-    /// <summary>Whether <see cref="UpdateAsync"/> installs by itself (<see cref="IsInstalled"/>; tests set it).</summary>
-    internal bool InstallsItself { get; init; } = IsInstalled;
+    /// <summary>Whether <see cref="UpdateAsync"/> installs by itself (<see cref="CanSelfUpdate"/>; tests set it).</summary>
+    internal bool InstallsItself { get; init; } = CanSelfUpdate;
 
     /// <summary>
     /// Who signed a program, if Windows trusts the signature (<see cref="Authenticode.TrustedSigner"/>; the flag also
     /// checks revocation). Tests replace it.
     /// </summary>
-    internal Func<string, bool, string?> SignerOf { get; init; } = Authenticode.TrustedSigner;
+    internal Func<string, bool, AuthenticodeSigner?> SignerOf { get; init; } = Authenticode.TrustedSigner;
 
     /// <summary>This copy of Filee, whose publisher must have signed the installer too (tests set it).</summary>
     internal string? OwnProgram { get; init; } = Environment.ProcessPath;
+
+    /// <summary>
+    /// The public key that signs every release's SHA256SUMS files (FileeUpdatePublicKey, see
+    /// <see cref="UpdateSignature"/>), or null in a build without one. With a key, an update whose checksum file has
+    /// no valid signature is refused on every platform. Tests set it.
+    /// </summary>
+    internal string? UpdatePublicKey { get; init; } = BuildValue("FileeUpdatePublicKey");
+
+    /// <summary>
+    /// The publisher an official build takes installers from (FileeExpectedPublisher and its issuer), whether this
+    /// copy is signed or not; null compares with whoever signed this copy. Tests set it.
+    /// </summary>
+    internal PublisherPin? ExpectedPublisher { get; init; } = PublisherPin.From(
+        BuildValue("FileeExpectedPublisher"), BuildValue("FileeExpectedIssuer"), BuildValue("FileeExpectedSignerKeys"));
 
     /// <summary>The newer version found by the last check (e.g. "1.0.2"), or null when up to date / unknown.</summary>
     [ObservableProperty]
@@ -202,7 +323,11 @@ public sealed partial class UpdateService : ObservableObject
 
     public bool IsBusy => Step is UpdateStep.Downloading or UpdateStep.Installing;
 
-    /// <summary>Raised on the UI thread when a check finds a newer version than before.</summary>
+    /// <summary>
+    /// Raised on the UI thread after every check that finds a newer version than this one (<see cref="CheckAsync"/>,
+    /// so every few hours too), also when the last check already found it: whoever shows a card decides whether it is
+    /// due (<see cref="UpdateNoticeRules"/>), so a card put off with Later comes back while Filee keeps running.
+    /// </summary>
     public event EventHandler<string>? UpdateFound;
 
     /// <summary>
@@ -213,6 +338,11 @@ public sealed partial class UpdateService : ObservableObject
         typeof(UpdateService).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Any(a => a.Key == "FileeRelease" && a.Value == "true");
 
+    /// <summary>A value the build put into the assembly (AssemblyMetadata, Filee.App.csproj), or null when empty.</summary>
+    private static string? BuildValue(string key) =>
+        typeof(UpdateService).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == key)?.Value is { Length: > 0 } value ? value.Trim() : null;
+
     /// <summary>Checks the latest release now. Returns the newer version, or null when up to date or offline.</summary>
     public async Task<string?> CheckAsync(CancellationToken cancellationToken = default)
     {
@@ -222,7 +352,7 @@ public sealed partial class UpdateService : ObservableObject
 
     /// <summary>
     /// Asks GitHub for the latest release and keeps its files for <see cref="UpdateAsync"/>. With
-    /// <paramref name="announce"/>, a newer version than before raises <see cref="UpdateFound"/>. False when the
+    /// <paramref name="announce"/>, a newer version than this one raises <see cref="UpdateFound"/>. False when the
     /// answer didn't come (offline, an error): what the last check found stays.
     /// </summary>
     internal async Task<bool> RefreshAsync(bool announce, CancellationToken cancellationToken = default)
@@ -240,10 +370,23 @@ public sealed partial class UpdateService : ObservableObject
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             var tag = json.RootElement.TryGetProperty("tag_name", out var value) ? value.GetString() : null;
+            // GitHub leaves pre-releases out of /releases/latest, but a test version (the 3.0.0 Beta) published without
+            // the flag, or tagged "v3.0.0-beta.1", would still come here, and TryParse reads that tag as 3.0.0. Such a
+            // release is never offered: the answer counts as "no update".
+            if (IsTrue(json.RootElement, "prerelease") || IsTrue(json.RootElement, "draft") || IsPreRelease(tag))
+            {
+                _log.LogInformation("Update check: {Tag} is a pre-release, not offered", tag);
+                tag = null;
+            }
             var newer = IsNewer(tag, CurrentVersion) ? Normalize(tag!) : null;
-            (_installer, _checksums) = TargetPlatform != "unsupported"
+            (_installer, _checksums) = tag is not null && TargetPlatform != "unsupported"
                 ? FindFiles(json.RootElement, TargetPlatform)
                 : (null, null);
+            // No other platform's installer instead: on an ARM64 build, a release with only the x64 Setup would install
+            // fine over it, but turn a native install into an emulated one without asking. Update then fails like for
+            // any release without this platform's installer, and the download page is still there.
+            if (newer is not null && _installer is null)
+                _log.LogInformation("Update check: {Tag} has no {Target} installer", tag, TargetPlatform);
             IReadOnlyList<ReleaseNote> notes = [];
             if (newer is not null)
             {
@@ -284,8 +427,7 @@ public sealed partial class UpdateService : ObservableObject
             if (json.RootElement.ValueKind != JsonValueKind.Array)
                 return null;
             var releases = json.RootElement.EnumerateArray()
-                .Where(r => !(r.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True)
-                            && !(r.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True))
+                .Where(r => !IsTrue(r, "draft") && !IsTrue(r, "prerelease"))
                 .Select(r => (Tag: r.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "",
                               Body: r.TryGetProperty("body", out var b) ? b.GetString() : null))
                 .ToList();
@@ -298,6 +440,10 @@ public sealed partial class UpdateService : ObservableObject
             return null;
         }
     }
+
+    /// <summary>Whether a release's <paramref name="flag"/> ("draft", "prerelease") is set.</summary>
+    private static bool IsTrue(JsonElement release, string flag) =>
+        release.TryGetProperty(flag, out var value) && value.ValueKind == JsonValueKind.True;
 
     /// <summary>Checks shortly after start and then every few hours while <paramref name="enabled"/> says so.</summary>
     public void StartPeriodicChecks(Func<bool> enabled, TimeSpan firstDelay)
@@ -343,8 +489,85 @@ public sealed partial class UpdateService : ObservableObject
             return;
         }
 
-        if (TargetPlatform == "win")
+        if (IsWindowsTarget(TargetPlatform))
         {
+            if (IsWindowsPortable(TargetPlatform))
+            {
+                string? workspace = null;
+                string archive;
+                try
+                {
+                    workspace = CreateSecureWorkspace();
+                    var progress = new Progress<int>(percent => DownloadPercent = percent);
+                    archive = await DownloadInstallerAsync(workspace, progress);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
+                                               or InvalidDataException or UnauthorizedAccessException)
+                {
+                    DeleteSecureWorkspace(workspace);
+                    Fail("download", ex);
+                    return;
+                }
+
+                var stagingDir = Path.Combine(workspace, "payload");
+                string payloadDir;
+                try
+                {
+                    Directory.CreateDirectory(stagingDir);
+                    payloadDir = ExtractZipArchive(archive, stagingDir);
+                    var newFileeExe = Path.Combine(payloadDir, "Filee.exe");
+                    if (ExpectedPublisher is not null)
+                    {
+                        await Task.Run(() => CheckPublisher(newFileeExe));
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException
+                                               or UpdateVerificationException)
+                {
+                    DeleteSecureWorkspace(workspace);
+                    Fail("extract", ex);
+                    return;
+                }
+
+                var targetInstallDir = WindowsInstallDirectoryOverride ?? AppContext.BaseDirectory;
+                var stagingExe = Path.Combine(payloadDir, "Filee.exe");
+                var currentPid = Environment.ProcessId;
+                var logDir = Path.Combine(UserDataStore.DefaultDirectory, "logs");
+                Directory.CreateDirectory(logDir);
+                var logFile = Path.Combine(logDir, $"filee-{DateTime.Now:yyyyMMdd}.log");
+                var markerFile = FailureMarkerPathOverride ?? Path.Combine(UserDataStore.DefaultDirectory, ".update-failed");
+
+                Process? helper;
+                try
+                {
+                    var startInfo = new ProcessStartInfo(stagingExe)
+                    {
+                        WorkingDirectory = payloadDir,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                    };
+                    startInfo.ArgumentList.Add("--update-swap");
+                    startInfo.ArgumentList.Add(currentPid.ToString());
+                    startInfo.ArgumentList.Add(targetInstallDir);
+                    startInfo.ArgumentList.Add(logFile);
+                    startInfo.ArgumentList.Add(markerFile);
+                    startInfo.ArgumentList.Add(payloadDir);
+
+                    helper = StartProcess(startInfo);
+                }
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+                {
+                    DeleteSecureWorkspace(workspace);
+                    Fail("start", ex);
+                    return;
+                }
+
+                _log.LogInformation("Started Windows portable update helper for {Version}, exiting current process", LatestVersion);
+                Step = UpdateStep.Installing;
+                RequestApplicationShutdown?.Invoke();
+                return;
+            }
+
             var folder = Path.Combine(Path.GetTempPath(), "Filee-update");
             string installer;
             try
@@ -390,7 +613,9 @@ public sealed partial class UpdateService : ObservableObject
             return;
         }
 
-        if (TargetPlatform.StartsWith("linux-", StringComparison.OrdinalIgnoreCase))
+        var isLinux = TargetPlatform.StartsWith("linux-", StringComparison.OrdinalIgnoreCase);
+        var isMac = TargetPlatform.StartsWith("osx-", StringComparison.OrdinalIgnoreCase);
+        if (isLinux || isMac)
         {
             string? workspace = null;
             string installer;
@@ -413,7 +638,7 @@ public sealed partial class UpdateService : ObservableObject
             try
             {
                 Directory.CreateDirectory(stagingDir);
-                payloadDir = ExtractLinuxArchive(installer, stagingDir);
+                payloadDir = isLinux ? ExtractLinuxArchive(installer, stagingDir) : ExtractMacArchive(installer, stagingDir);
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
             {
@@ -423,8 +648,11 @@ public sealed partial class UpdateService : ObservableObject
             }
 
             var scriptPath = Path.Combine(payloadDir, "install.sh");
-            var targetInstallDir = LinuxInstallDirectoryOverride ?? GetLinuxInstallDirectory();
-            var newExe = Path.Combine(targetInstallDir, "Filee");
+            var targetInstallDir = isLinux
+                ? LinuxInstallDirectoryOverride ?? GetLinuxInstallDirectory()
+                : MacInstallDirectoryOverride ?? GetMacInstallDirectory();
+            var newExe = isLinux ? Path.Combine(targetInstallDir, "Filee")
+                : Path.Combine(targetInstallDir, "Contents", "MacOS", "Filee");
             var currentPid = Environment.ProcessId;
             var logDir = Path.Combine(UserDataStore.DefaultDirectory, "logs");
             Directory.CreateDirectory(logDir);
@@ -442,21 +670,22 @@ public sealed partial class UpdateService : ObservableObject
                 startInfo.ArgumentList.Add("-c");
                 startInfo.ArgumentList.Add(
                     "for _ in $(seq 1 600); do if ! kill -0 \"$1\" 2>/dev/null; then break; fi; sleep 0.1; done; " +
-                    "if kill -0 \"$1\" 2>/dev/null; then echo \"Update aborted: Filee (PID $1) did not exit within timeout\" >> \"$4\"; rm -rf \"$5\" 2>/dev/null; exit 1; fi; " +
-                    "\"$2\" --upgrade >> \"$4\" 2>&1; " +
+                    "if kill -0 \"$1\" 2>/dev/null; then echo \"Update aborted: Filee (PID $1) did not exit within timeout\" >> \"$5\"; rm -rf \"$6\" 2>/dev/null; exit 1; fi; " +
+                    (isLinux ? "\"$2\" --upgrade" : "\"$2\" --upgrade \"$3\"") + " >> \"$5\" 2>&1; " +
                     "status=$?; " +
-                    "rm -rf \"$5\" 2>/dev/null; " +
+                    "rm -rf \"$6\" 2>/dev/null; " +
                     "if [ $status -eq 0 ]; then " +
-                    "if [ -x \"$3\" ]; then exec \"$3\" --background --whats-new; else echo \"Update succeeded but '$3' is not executable\" >> \"$4\"; exit 1; fi; " +
+                    "if [ -x \"$4\" ]; then exec \"$4\" --background --whats-new; else echo \"Update succeeded but '$4' is not executable\" >> \"$5\"; exit 1; fi; " +
                     "else " +
-                    "echo \"Update failed with status $status\" >> \"$4\"; " +
-                    "echo \"$4\" > \"$6.tmp\" 2>/dev/null && mv -f \"$6.tmp\" \"$6\" 2>/dev/null || true; " +
-                    "if [ -x \"$3\" ]; then exec \"$3\" --background; else echo \"Cannot restart Filee: '$3' is not executable after rollback\" >> \"$4\"; exit $status; fi; " +
+                    "echo \"Update failed with status $status\" >> \"$5\"; " +
+                    "echo \"$5\" > \"$7.tmp\" 2>/dev/null && mv -f \"$7.tmp\" \"$7\" 2>/dev/null || true; " +
+                    "if [ -x \"$4\" ]; then exec \"$4\" --background; else echo \"Cannot restart Filee: '$4' is not executable after rollback\" >> \"$5\"; exit $status; fi; " +
                     "fi"
                 );
                 startInfo.ArgumentList.Add("_");
                 startInfo.ArgumentList.Add(currentPid.ToString());
                 startInfo.ArgumentList.Add(scriptPath);
+                startInfo.ArgumentList.Add(targetInstallDir);
                 startInfo.ArgumentList.Add(newExe);
                 startInfo.ArgumentList.Add(logFile);
                 startInfo.ArgumentList.Add(workspace);
@@ -477,22 +706,26 @@ public sealed partial class UpdateService : ObservableObject
             return;
         }
 
-        throw new PlatformNotSupportedException("In-app update is only supported on Windows and Linux");
+        throw new PlatformNotSupportedException("In-app update is only supported on Windows, Linux and macOS");
     }
 
     /// <summary>
     /// Downloads the installer of the latest release into <paramref name="folder"/> and checks its SHA-256 against
-    /// the release's checksum file. Returns the verified file; throws <see cref="InvalidDataException"/> when it does
-    /// not match.
+    /// the release's checksum file (and, with <see cref="UpdatePublicKey"/>, that file's signature). Returns the
+    /// verified file; throws <see cref="InvalidDataException"/> when it does not match, and
+    /// <see cref="UpdateVerificationException"/> when the checksum file is not signed with the key.
     /// </summary>
     internal async Task<string> DownloadInstallerAsync(string folder, IProgress<int>? progress,
         CancellationToken cancellationToken = default)
     {
         var installer = _installer ?? throw new InvalidOperationException("No installer in the latest release");
         var checksums = _checksums ?? throw new InvalidOperationException("No checksum file in the latest release");
+        _mirrorFirst = false;
 
-        var sums = await GetTextAsync(checksums.Url, cancellationToken);
-        var expected = ParseChecksum(sums, installer.Name)
+        var sums = await FetchAsync(checksums, file => GetBytesAsync(file.Url, cancellationToken), cancellationToken);
+        if (UpdatePublicKey is { } key)
+            await CheckSignatureAsync(checksums, sums, installer, key, cancellationToken);
+        var expected = ParseChecksum(Encoding.UTF8.GetString(sums).TrimStart('\uFEFF'), installer.Name)
                        ?? throw new InvalidDataException($"{checksums.Name} has no line for {installer.Name}");
 
         Directory.CreateDirectory(folder);
@@ -508,7 +741,11 @@ public sealed partial class UpdateService : ObservableObject
 
         var partial = target + ".part";
         TryDelete(partial);
-        await DownloadAsync(installer, partial, progress, cancellationToken);
+        await FetchAsync(installer, async file =>
+        {
+            await DownloadAsync(file, partial, progress, cancellationToken);
+            return true;
+        }, cancellationToken);
         var actual = await Sha256Async(partial, cancellationToken);
         if (actual != expected)
         {
@@ -520,31 +757,156 @@ public sealed partial class UpdateService : ObservableObject
     }
 
     /// <summary>
-    /// Throws <see cref="InvalidDataException"/> (and deletes the installer) unless the publisher that signed this copy
-    /// of Filee signed <paramref name="installer"/> as well. The checksum file sits on the same release as the
-    /// installer, so it can't tell a replaced installer from the real one; the signature can. A copy that is not
-    /// signed itself (built from source) has no publisher to compare with and keeps to the checksum.
+    /// Throws <see cref="UpdateVerificationException"/> unless <paramref name="sums"/> is signed with
+    /// <paramref name="publicKey"/> (the .sig file next to it on the release) and the installer it lists is a newer
+    /// version than this one. Whoever could replace the installer on the release could replace the checksum file too,
+    /// but not sign it; the version keeps an older signed release from being handed out under a new tag.
+    /// </summary>
+    private async Task CheckSignatureAsync(ReleaseFile checksums, byte[] sums, ReleaseFile installer, string publicKey,
+        CancellationToken cancellationToken)
+    {
+        var name = checksums.Name + UpdateSignature.Extension;
+        var file = new ReleaseFile(name, checksums.Url + UpdateSignature.Extension, 0);
+        byte[] signature;
+        try
+        {
+            signature = await FetchAsync(file, f => GetBytesAsync(f.Url, cancellationToken), cancellationToken);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            throw new UpdateVerificationException($"The release has no {name}");
+        }
+        if (!UpdateSignature.Verify(sums, Encoding.ASCII.GetString(signature), publicKey))
+            throw new UpdateVerificationException($"{name} is not a valid signature of {checksums.Name} by Filee's update key");
+        var version = VersionInName().Match(installer.Name);
+        if (!version.Success || !IsNewer(version.Groups[1].Value, CurrentVersion))
+            throw new UpdateVerificationException($"{installer.Name} is not a newer version than {CurrentVersion}");
+        _log.LogInformation("{Name} is signed with Filee's update key", checksums.Name);
+    }
+
+    /// <summary>"Filee-2.4.0-win-Setup.exe" → 2.4.0.</summary>
+    [GeneratedRegex(@"^Filee-(\d+\.\d+\.\d+)-")]
+    private static partial Regex VersionInName();
+
+    /// <summary>
+    /// Throws <see cref="UpdateVerificationException"/> (and deletes the installer) unless <paramref name="installer"/>
+    /// is signed by the publisher this build names (<see cref="ExpectedPublisher"/>) or, without one, by the publisher
+    /// that signed this copy of Filee. The checksum file sits on the same release as the installer, so it can't tell a
+    /// replaced installer from the real one; the signature can. A subject is only text, so the certificate authority
+    /// that issued the certificate must match too. A copy that is not signed itself and names no publisher (built from
+    /// source) has nothing to compare with and keeps to the checksum.
     /// </summary>
     internal void CheckPublisher(string installer)
     {
-        var publisher = OwnProgram is null ? null : SignerOf(OwnProgram, false);
-        if (publisher is null)
+        Func<AuthenticodeSigner?, bool> accepts;
+        string expected;
+        if (ExpectedPublisher is { } pin)
+        {
+            accepts = signer => signer is not null && pin.Accepts(signer);
+            expected = pin.Subject;
+        }
+        else if ((OwnProgram is null ? null : SignerOf(OwnProgram, false)) is { } own)
+        {
+            accepts = signer => signer is not null && signer.SamePublisher(own);
+            expected = Describe(own);
+        }
+        else
         {
             _log.LogInformation("This copy of Filee is not signed: the installer is checked by its SHA-256 only");
             return;
         }
         var signer = SignerOf(installer, true);
-        if (signer == publisher)
+        if (accepts(signer))
             return;
         // A signature that holds without the revocation check failed only that check: the certificate authority
         // could not be reached (offline, a proxy or a firewall) or the certificate was revoked.
-        var reason = signer is null && SignerOf(installer, false) == publisher
-            ? $"is signed by {publisher}, but the revocation check failed (the certificate authority could not be " +
+        var reason = signer is null && accepts(SignerOf(installer, false))
+            ? $"is signed by {expected}, but the revocation check failed (the certificate authority could not be " +
               "reached, or the certificate was revoked)"
-            : $"is signed by {signer ?? "no publisher Windows trusts"}, not by {publisher}";
+            : $"is signed by {(signer is null ? "no publisher Windows trusts" : Describe(signer))}, not by {expected}";
         TryDelete(installer);
-        throw new InvalidDataException($"{Path.GetFileName(installer)} {reason}");
+        throw new UpdateVerificationException($"{Path.GetFileName(installer)} {reason}");
     }
+
+    private static string Describe(AuthenticodeSigner signer) => $"{signer.Subject} (issued by {signer.Issuer})";
+
+    /// <summary>
+    /// The publisher an official build accepts: the certificate's subject, the certificate authorities that may have
+    /// issued it ("|" between several, so a build can know the next one before the certificate is renewed), and
+    /// optionally the SHA-256 of the public keys it may have (any key when there are none).
+    /// </summary>
+    internal sealed record PublisherPin(string Subject, IReadOnlyList<string> Issuers, IReadOnlyList<string> Keys)
+    {
+        public bool Accepts(AuthenticodeSigner signer) =>
+            signer.Subject == Subject && Issuers.Contains(signer.Issuer)
+            && (Keys.Count == 0 || Keys.Contains(signer.KeySha256, StringComparer.OrdinalIgnoreCase));
+
+        /// <summary>The pin from the build's values, or null without a subject (Filee.App.csproj requires an issuer with it).</summary>
+        public static PublisherPin? From(string? subject, string? issuers, string? keys) =>
+            subject is null ? null : new PublisherPin(subject, Split(issuers), Split(keys));
+
+        private static string[] Split(string? list) =>
+            list?.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+    }
+
+    /// <summary>
+    /// The mirror's address of a Windows release file (<see cref="MirrorRoot"/>&lt;version&gt;/&lt;name&gt;, the version
+    /// from the name), or null for another platform's file or a name without a version.
+    /// </summary>
+    internal string? MirrorUrl(string name)
+    {
+        if (!IsWindowsTarget(TargetPlatform))
+            return null;
+        var version = VersionInName().Match(name);
+        return version.Success ? MirrorRoot + version.Groups[1].Value + "/" + Uri.EscapeDataString(name) : null;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="fetch"/> for the release's file and, when that fails on the way (an HTTP error, a timeout, a
+    /// cut connection), for the mirror's copy of it; after a failure on GitHub, the update's later files try the mirror
+    /// first. Only the transport changes: the caller checks what comes back the same way whichever answered. When both
+    /// fail, GitHub's error is thrown.
+    /// </summary>
+    private async Task<T> FetchAsync<T>(ReleaseFile file, Func<ReleaseFile, Task<T>> fetch, CancellationToken cancellationToken)
+    {
+        if (MirrorUrl(file.Name) is not { } url)
+            return await fetch(file);
+        var mirror = file with { Url = url };
+        var (first, second) = _mirrorFirst ? (mirror, file) : (file, mirror);
+        T result;
+        try
+        {
+            result = await fetch(first);
+        }
+        catch (Exception ex) when (FailedOnTheWay(ex, cancellationToken))
+        {
+            _log.LogWarning("Update: {Name} from {Source} failed ({Message}); trying {Other}", file.Name, Host(first),
+                ex.Message, Host(second));
+            if (first == file)
+                _mirrorFirst = true;
+            try
+            {
+                result = await fetch(second);
+            }
+            catch (Exception again) when (FailedOnTheWay(again, cancellationToken))
+            {
+                _log.LogWarning("Update: {Name} from {Source} failed too ({Message})", file.Name, Host(second), again.Message);
+                ExceptionDispatchInfo.Throw(first == file ? ex : again);
+                throw; // not reached: Throw always throws
+            }
+            first = second;
+        }
+        _log.LogInformation("Update: {Name} from {Source}", file.Name, Host(first));
+        return result;
+
+        static string Host(ReleaseFile f) => new Uri(f.Url).Host;
+    }
+
+    /// <summary>The download itself failed: not a file that arrived and was refused, and not the user cancelling.</summary>
+    private static bool FailedOnTheWay(Exception ex, CancellationToken cancellationToken) =>
+        ex is HttpRequestException or TaskCanceledException or IOException
+        && ex is not UpdateVerificationException
+        && !cancellationToken.IsCancellationRequested;
 
     private async Task DownloadAsync(ReleaseFile file, string path, IProgress<int>? progress, CancellationToken cancellationToken)
     {
@@ -575,13 +937,13 @@ public sealed partial class UpdateService : ObservableObject
             throw new IOException($"{file.Name}: got {received} of {file.Size} bytes");
     }
 
-    private async Task<string> GetTextAsync(string url, CancellationToken cancellationToken)
+    private async Task<byte[]> GetBytesAsync(string url, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Accept.ParseAdd("application/octet-stream");
         using var response = await _http.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(cancellationToken);
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
     }
 
     /// <summary>Opens a download page: the website for installed copies, the release page (portable zip) otherwise.</summary>
@@ -662,9 +1024,8 @@ public sealed partial class UpdateService : ObservableObject
 
     private void Publish(string? newer, bool announce)
     {
-        var previous = LatestVersion;
         LatestVersion = newer;
-        if (announce && newer is not null && newer != previous)
+        if (announce && newer is not null)
             UpdateFound?.Invoke(this, newer);
     }
 
@@ -682,9 +1043,32 @@ public sealed partial class UpdateService : ObservableObject
         if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
             return (null, null);
 
-        var isLinux = target.StartsWith("linux-", StringComparison.OrdinalIgnoreCase);
-        var expectedInstallerSuffix = isLinux ? $"-{target}.tar.gz" : "-win-Setup.exe";
-        var expectedChecksumsSuffix = isLinux ? $"-{target}-SHA256SUMS.txt" : "-SHA256SUMS.txt";
+        // Windows has one checksum file for x64 and ARM64, Filee-<v>-SHA256SUMS.txt: Filee 2.4.0 and older take the
+        // last file ending in -SHA256SUMS.txt that isn't Linux or macOS, so an ARM64 one next to it would break their
+        // updates. The x64 Setup is Filee-<v>-win-Setup.exe, the ARM64 one Filee-<v>-win-arm64-Setup.exe; the portable
+        // zips are Filee-<v>-win-Portable.zip and Filee-<v>-win-arm64-Portable.zip and share that checksum file.
+        var isUnix = target.StartsWith("linux-", StringComparison.OrdinalIgnoreCase)
+                     || target.StartsWith("osx-", StringComparison.OrdinalIgnoreCase);
+        var isWinPortable = IsWindowsPortable(target);
+
+        string expectedInstallerSuffix;
+        string expectedChecksumsSuffix;
+
+        if (isUnix)
+        {
+            expectedInstallerSuffix = $"-{target}.tar.gz";
+            expectedChecksumsSuffix = $"-{target}-SHA256SUMS.txt";
+        }
+        else if (isWinPortable)
+        {
+            expectedInstallerSuffix = target == "win-arm64-portable" ? "-win-arm64-Portable.zip" : "-win-Portable.zip";
+            expectedChecksumsSuffix = "-SHA256SUMS.txt";
+        }
+        else
+        {
+            expectedInstallerSuffix = $"-{target}-Setup.exe";
+            expectedChecksumsSuffix = "-SHA256SUMS.txt";
+        }
 
         foreach (var asset in assets.EnumerateArray())
         {
@@ -700,8 +1084,11 @@ public sealed partial class UpdateService : ObservableObject
             }
             else if (name.EndsWith(expectedChecksumsSuffix, StringComparison.OrdinalIgnoreCase))
             {
-                // When targeting Windows, exclude platform-specific checksum files (e.g. -linux-x64-SHA256SUMS.txt, -osx-...)
-                if (!isLinux && (name.Contains("-linux-", StringComparison.OrdinalIgnoreCase) || name.Contains("-osx-", StringComparison.OrdinalIgnoreCase)))
+                // The other platforms' checksum files end in -SHA256SUMS.txt too (-linux-x64-), and so does
+                // the ARM64 build's own one (CI's package), should one ever be attached.
+                if (!isUnix && (name.Contains("-linux-", StringComparison.OrdinalIgnoreCase)
+                                 || name.Contains("-osx-", StringComparison.OrdinalIgnoreCase)
+                                 || name.Contains("-win-arm64-", StringComparison.OrdinalIgnoreCase)))
                     continue;
 
                 checksums = new ReleaseFile(name, url, size);
@@ -720,7 +1107,94 @@ public sealed partial class UpdateService : ObservableObject
     /// (rejecting path traversal, absolute paths, unsafe entry types, directory symlinks, and escaping/component symlinks).
     /// Returns the path to the extracted payload folder containing <c>install.sh</c>.
     /// </summary>
-    internal static string ExtractLinuxArchive(string archivePath, string destinationDirectory)
+    internal static string ExtractLinuxArchive(string archivePath, string destinationDirectory) =>
+        ExtractUnixArchive(archivePath, destinationDirectory, "Filee", "filee-cli");
+
+    /// <summary>
+    /// Extracts a macOS release archive with the system tar extractor. The managed reader cannot parse the pax headers
+    /// that macOS tar writes for extended attributes, which hold part of the app's code signature.
+    /// </summary>
+    internal static string ExtractMacArchive(string archivePath, string destinationDirectory)
+    {
+        if (!OperatingSystem.IsMacOS())
+            throw new PlatformNotSupportedException("macOS archives can only be extracted on macOS.");
+        if (!File.Exists(archivePath))
+            throw new FileNotFoundException("Archive file not found", archivePath);
+        if (Directory.Exists(destinationDirectory) && Directory.EnumerateFileSystemEntries(destinationDirectory).Any())
+            throw new InvalidDataException("macOS archive destination must be empty.");
+
+        Directory.CreateDirectory(destinationDirectory);
+        var tar = new ProcessStartInfo("/usr/bin/tar")
+        {
+            UseShellExecute = false,
+            RedirectStandardError = true,
+        };
+        tar.ArgumentList.Add("-xzf");
+        tar.ArgumentList.Add(archivePath);
+        tar.ArgumentList.Add("-C");
+        tar.ArgumentList.Add(destinationDirectory);
+
+        using var process = Process.Start(tar) ?? throw new InvalidDataException("Could not start the macOS tar extractor.");
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+            throw new InvalidDataException($"macOS archive extraction failed: {error.Trim()}");
+
+        ValidateMacArchiveTree(destinationDirectory);
+        var payloadDir = ValidateExtractedUnixPayload(destinationDirectory, Path.Combine("Filee.app", "Contents", "MacOS", "Filee"), null);
+        var bundleId = ReadBundleIdentifier(Path.Combine(payloadDir, "Filee.app", "Contents", "Info.plist"));
+        if (bundleId != "com.filee.app")
+            throw new InvalidDataException("Archive Filee.app does not have the com.filee.app bundle identifier.");
+        return payloadDir;
+    }
+
+    private static void ValidateMacArchiveTree(string destinationDirectory)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationDirectory));
+        var rootWithSeparator = root + Path.DirectorySeparatorChar;
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var directory = pending.Pop();
+            foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+            {
+                var info = new FileInfo(path);
+                if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    var target = Path.GetFullPath(Path.Combine(directory, info.LinkTarget ?? string.Empty));
+                    if (!target.StartsWith(rootWithSeparator, StringComparison.Ordinal))
+                        throw new InvalidDataException($"Archive symlink '{path}' points outside the extraction directory.");
+                    continue;
+                }
+
+                if (Directory.Exists(path))
+                    pending.Push(path);
+            }
+        }
+    }
+
+    private static string? ReadBundleIdentifier(string infoPlist)
+    {
+        try
+        {
+            var dictionary = XDocument.Load(infoPlist).Root?.Element("dict")?.Elements().ToList();
+            if (dictionary is null)
+                return null;
+            for (var index = 0; index + 1 < dictionary.Count; index += 2)
+            {
+                if (dictionary[index].Name.LocalName == "key" && dictionary[index].Value == "CFBundleIdentifier")
+                    return dictionary[index + 1].Value;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or System.Xml.XmlException)
+        {
+            return null;
+        }
+        return null;
+    }
+
+    private static string ExtractUnixArchive(string archivePath, string destinationDirectory, string executablePath, string? cliPath)
     {
         if (!File.Exists(archivePath))
             throw new FileNotFoundException("Archive file not found", archivePath);
@@ -784,7 +1258,7 @@ public sealed partial class UpdateService : ObservableObject
 
                         entry.ExtractToFile(destinationPath, overwrite: true);
 
-                        if (OperatingSystem.IsLinux())
+                        if (!OperatingSystem.IsWindows())
                         {
                             var mode = (entry.Mode & RwxMask) | UnixFileMode.UserRead | UnixFileMode.UserWrite;
                             File.SetUnixFileMode(destinationPath, mode);
@@ -871,7 +1345,12 @@ public sealed partial class UpdateService : ObservableObject
             }
         }
 
-        var rootTrimmed = Path.TrimEndingDirectorySeparator(fullDestRoot);
+        return ValidateExtractedUnixPayload(fullDestRoot, executablePath, cliPath);
+    }
+
+    private static string ValidateExtractedUnixPayload(string destinationDirectory, string executablePath, string? cliPath)
+    {
+        var rootTrimmed = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationDirectory));
         string payloadDir;
         if (File.Exists(Path.Combine(rootTrimmed, "install.sh")))
         {
@@ -893,22 +1372,110 @@ public sealed partial class UpdateService : ObservableObject
         }
 
         var installSh = Path.Combine(payloadDir, "install.sh");
-        var fileeExe = Path.Combine(payloadDir, "Filee");
+        var fileeExe = Path.Combine(payloadDir, executablePath);
         if (!File.Exists(installSh) || !File.Exists(fileeExe))
         {
             throw new InvalidDataException("Archive is missing install.sh or Filee executable in the payload directory.");
         }
 
-        if (OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsWindows())
         {
             EnsureExecutable(installSh);
             EnsureExecutable(fileeExe);
-            var cli = Path.Combine(payloadDir, "filee-cli");
-            if (File.Exists(cli))
-                EnsureExecutable(cli);
+            if (cliPath is { } cliRelativePath && File.Exists(Path.Combine(payloadDir, cliRelativePath)))
+                EnsureExecutable(Path.Combine(payloadDir, cliRelativePath));
             var uninstall = Path.Combine(payloadDir, "uninstall.sh");
             if (File.Exists(uninstall))
                 EnsureExecutable(uninstall);
+        }
+
+        return payloadDir;
+    }
+
+    /// <summary>
+    /// Extracts a Windows portable zip archive into <paramref name="destinationDirectory"/> with security validation
+    /// (rejecting path traversal, absolute paths, empty entry names, and escaping symlinks/reparse points).
+    /// Returns the directory path containing <c>Filee.exe</c>.
+    /// </summary>
+    internal static string ExtractZipArchive(string archivePath, string destinationDirectory)
+    {
+        if (!File.Exists(archivePath))
+            throw new FileNotFoundException("Archive file not found", archivePath);
+
+        var fullDestRoot = Path.GetFullPath(destinationDirectory);
+        if (!fullDestRoot.EndsWith(Path.DirectorySeparatorChar))
+            fullDestRoot += Path.DirectorySeparatorChar;
+
+        Directory.CreateDirectory(fullDestRoot);
+
+        using (var zipStream = File.OpenRead(archivePath))
+        using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Read))
+        {
+            foreach (var entry in archive.Entries)
+            {
+                if (string.IsNullOrWhiteSpace(entry.FullName))
+                    throw new InvalidDataException("Archive contains an entry with an empty name.");
+
+                var entryName = entry.FullName.Replace('\\', '/');
+                if (Path.IsPathRooted(entryName) || entryName.StartsWith('/') || entry.FullName.Contains(':'))
+                    throw new InvalidDataException($"Archive entry '{entry.FullName}' has an invalid or rooted path.");
+
+                var destinationPath = Path.GetFullPath(Path.Combine(fullDestRoot, entry.FullName));
+                if (!destinationPath.StartsWith(fullDestRoot, StringComparison.Ordinal))
+                    throw new InvalidDataException($"Archive entry '{entry.FullName}' attempts path traversal outside destination.");
+
+                ValidateNoSymlinkComponents(fullDestRoot, destinationPath);
+
+                if (entryName.EndsWith('/'))
+                {
+                    if (Path.Exists(destinationPath))
+                    {
+                        var info = new DirectoryInfo(destinationPath);
+                        if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                            throw new InvalidDataException($"Archive entry '{entry.FullName}' conflicts with an existing symbolic link.");
+                    }
+                    Directory.CreateDirectory(destinationPath);
+                }
+                else
+                {
+                    if (Directory.Exists(destinationPath))
+                        throw new InvalidDataException($"Archive entry '{entry.FullName}' conflicts with an existing directory.");
+
+                    var parentDir = Path.GetDirectoryName(destinationPath);
+                    if (!string.IsNullOrEmpty(parentDir))
+                        Directory.CreateDirectory(parentDir);
+
+                    if (Path.Exists(destinationPath))
+                    {
+                        var existingInfo = new FileInfo(destinationPath);
+                        if (existingInfo.LinkTarget is not null || existingInfo.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                            File.Delete(destinationPath);
+                    }
+
+                    entry.ExtractToFile(destinationPath, overwrite: true);
+                }
+            }
+        }
+
+        var rootTrimmed = Path.TrimEndingDirectorySeparator(fullDestRoot);
+        string payloadDir;
+        if (File.Exists(Path.Combine(rootTrimmed, "Filee.exe")))
+        {
+            payloadDir = rootTrimmed;
+        }
+        else
+        {
+            var candidates = Directory.GetDirectories(rootTrimmed)
+                .Where(d => File.Exists(Path.Combine(d, "Filee.exe")))
+                .ToList();
+            if (candidates.Count == 1)
+            {
+                payloadDir = candidates[0];
+            }
+            else
+            {
+                throw new InvalidDataException("Archive does not contain a single valid Filee payload with Filee.exe.");
+            }
         }
 
         return payloadDir;
@@ -939,7 +1506,7 @@ public sealed partial class UpdateService : ObservableObject
 
     private static void EnsureExecutable(string path)
     {
-        if (OperatingSystem.IsLinux() && File.Exists(path))
+        if (!OperatingSystem.IsWindows() && File.Exists(path))
         {
             var mode = (File.GetUnixFileMode(path) & RwxMask) | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
             File.SetUnixFileMode(path, mode);
@@ -982,14 +1549,13 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>Gets the default root directory where secure workspaces are allocated.</summary>
     internal static string GetDefaultWorkspaceBaseDirectory()
     {
+        // XDG_DATA_HOME, or ~/.local/share when it isn't an absolute path, as the XDG spec asks (#2125). Not verified:
+        // a folder that doesn't exist yet would come back as "".
         if (OperatingSystem.IsLinux())
-        {
-            var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-            var root = !string.IsNullOrWhiteSpace(dataHome)
-                ? dataHome
-                : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(root, "filee");
-        }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify), "filee");
+        if (OperatingSystem.IsMacOS())
+            return Path.Combine(UserDataStore.DefaultDirectory, "updates");
         return Path.GetTempPath();
     }
 
@@ -1010,7 +1576,7 @@ public sealed partial class UpdateService : ObservableObject
             if (Path.Exists(candidate))
                 continue;
 
-            if (OperatingSystem.IsLinux())
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
             {
                 Directory.CreateDirectory(candidate, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                 File.SetUnixFileMode(candidate, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -1115,9 +1681,9 @@ public sealed partial class UpdateService : ObservableObject
     /// </summary>
     public static void DeleteStaleWorkspaces(string? root = null, TimeSpan? age = null, ILogger? log = null)
     {
-        // Workspaces are only made on Linux, under Filee's own data folder. Elsewhere the default root is the shared
+        // Linux and macOS workspaces live under Filee's own data folder. Elsewhere the default root is the shared
         // temp folder, where other programs' folders live.
-        if (root is null && !OperatingSystem.IsLinux())
+        if (root is null && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
             return;
         var threshold = age ?? TimeSpan.FromDays(1);
         try
@@ -1160,21 +1726,121 @@ public sealed partial class UpdateService : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Checks whether <paramref name="name"/> matches <c>.backup-&lt;pid&gt;</c> and extracts the positive PID.
+    /// </summary>
+    internal static bool TryParseBackupDirectoryName(string name, out int pid)
+    {
+        pid = 0;
+        const string prefix = ".backup-";
+        if (!name.StartsWith(prefix, StringComparison.Ordinal))
+            return false;
+
+        var pidPart = name[prefix.Length..];
+        if (pidPart.Length == 0 || !pidPart.All(char.IsAsciiDigit) || !int.TryParse(pidPart, out var parsedPid) || parsedPid <= 0)
+            return false;
+
+        pid = parsedPid;
+        return true;
+    }
+
+    /// <summary>
+    /// Removes leftover portable update backups (<c>.backup-&lt;pid&gt;</c> in the install folder) and
+    /// staged workspaces (<c>.update-&lt;pid&gt;-&lt;token&gt;</c> in <c>%TEMP%</c>) once the new version starts.
+    /// Active PIDs, symlinks, and foreign directories are never touched.
+    /// </summary>
+    public static void CleanupPortableUpdateArtifacts(string? installDir = null, string? workspaceRoot = null, ILogger? log = null)
+    {
+        if (installDir is null && workspaceRoot is null && !OperatingSystem.IsWindows())
+            return;
+
+        var targetInstallDir = installDir ?? AppContext.BaseDirectory;
+        var targetWorkspaceRoot = workspaceRoot ?? Path.GetTempPath();
+
+        DeleteOwnedDirectories(
+            targetInstallDir,
+            ".backup-*",
+            name => TryParseBackupDirectoryName(name, out var pid) ? pid : 0,
+            "portable update backup",
+            log);
+
+        DeleteOwnedDirectories(
+            targetWorkspaceRoot,
+            ".update-*",
+            name => TryParseWorkspaceName(name, out var pid) ? pid : 0,
+            "portable update workspace",
+            log);
+    }
+
+    private static void DeleteOwnedDirectories(
+        string root,
+        string searchPattern,
+        Func<string, int> parsePid,
+        string label,
+        ILogger? log)
+    {
+        try
+        {
+            var dirInfo = new DirectoryInfo(root);
+            if (!dirInfo.Exists || dirInfo.LinkTarget is not null || dirInfo.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return;
+
+            foreach (var folder in dirInfo.EnumerateDirectories(searchPattern))
+            {
+                if (folder.LinkTarget is not null || folder.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    continue;
+
+                var pid = parsePid(folder.Name);
+                if (pid <= 0 || IsProcessAlive(pid))
+                    continue;
+
+                // The update helper may still be finishing its exit right as the new Filee process starts.
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    DeleteSecureWorkspace(folder.FullName);
+                    if (!Directory.Exists(folder.FullName))
+                    {
+                        log?.LogInformation("Deleted {Label} {Path}", label, folder.FullName);
+                        break;
+                    }
+                    Thread.Sleep(200);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log?.LogWarning(ex, "Failed to enumerate {Label} directories in {Root}", label, root);
+        }
+    }
+
     /// <summary>Locates the installation directory on Linux.</summary>
     internal static string GetLinuxInstallDirectory()
     {
         if (IsLinuxInstalled(AppContext.BaseDirectory))
             return AppContext.BaseDirectory;
-        var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-        var root = !string.IsNullOrWhiteSpace(dataHome)
-            ? dataHome
-            : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(root, "filee", "application");
+        // Where install.sh puts it: XDG_DATA_HOME, or ~/.local/share when it isn't an absolute path (#2125).
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify), "filee", "application");
+    }
+
+    /// <summary>Locates the Filee application bundle being updated on macOS.</summary>
+    internal static string GetMacInstallDirectory()
+    {
+        if (!IsMacInstalled(AppContext.BaseDirectory))
+            throw new InvalidOperationException("Filee is not installed in a supported macOS Applications folder.");
+        return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", ".."));
     }
 
     /// <summary>True when release tag <paramref name="tag"/> ("v1.2.0") is a higher version than <paramref name="current"/>.</summary>
     internal static bool IsNewer(string? tag, string current) =>
         TryParse(tag, out var latest) && TryParse(current, out var installed) && latest > installed;
+
+    /// <summary>
+    /// True when release tag <paramref name="tag"/> has a pre-release part ("v3.0.0-beta.1", "3.0.0-rc.1"): a test
+    /// version, never offered as an update. Build metadata alone ("2.6.0+abc") doesn't count.
+    /// </summary>
+    internal static bool IsPreRelease(string? tag) =>
+        !string.IsNullOrWhiteSpace(tag) && tag.Split('+')[0].Contains('-', StringComparison.Ordinal);
 
     /// <summary>"v1.2" / "1.2.0-beta+abc" → 1.2.0 (missing parts are 0, suffixes ignored).</summary>
     internal static bool TryParse(string? text, out Version version)

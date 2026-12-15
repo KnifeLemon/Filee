@@ -1,9 +1,15 @@
 // Markdown without optional engines (Markdig, in-process), the progress estimate of silent engines and the LibreOffice
 // profile warm-up.
 
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Presets;
+using Filee.Engines.Hwp.Hwpx;
+using Filee.Engines.Hwp.Hwpx.Docx;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office;
 using Filee.Engines.Text;
@@ -33,7 +39,7 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         """;
 
     /// <summary>Only engines that ship with the app (or run in-process): no Pandoc or LibreOffice.</summary>
-    private static readonly string[] OptionalEngines = ["pandoc", "libreoffice"];
+    private static readonly string[] OptionalEngines = ["pandoc", "libreoffice", "weasyprint"];
 
     private RoutePlanner BuiltInPlanner(params string[] assumeInstalled) =>
         new ConverterCatalog(fx.Converters.Where(c => !OptionalEngines.Contains(c.Id))) { Priority = fx.Catalog.Priority }
@@ -48,9 +54,9 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return md;
     }
 
-    private async Task<string> ConvertAsync(string input, string target)
+    private async Task<string> ConvertAsync(string input, string target, ConverterCatalog? catalog = null)
     {
-        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = target });
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = target }, catalog);
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         return job.Outputs.Single();
     }
@@ -96,6 +102,75 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Txt_has_no_html_tags_from_definition_lists_figures_or_alerts()
+    {
+        var md = Path.Combine(fx.NewFolder(), "notes.md");
+        await File.WriteAllTextAsync(md, """
+            용어
+            : 정의 문장
+
+            ^^^
+            ![차트](chart.png)
+            ^^^ 그림 설명
+
+            > [!NOTE]
+            > 알림 본문
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain("<", text);
+        Assert.Equal(["용어", "정의 문장", "차트", "그림 설명", "Note", "알림 본문"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
+    public async Task Txt_keeps_the_numbers_of_ordered_list_items()
+    {
+        var md = Path.Combine(fx.NewFolder(), "steps.md");
+        await File.WriteAllTextAsync(md, """
+            1. 신청서 작성
+            2. 서류 제출
+
+            본문
+
+            3. 심사
+               - 서류 확인
+            4. 결과 통보
+
+               통보는 문자로 합니다.
+
+            - 항목
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1. 신청서 작성", "2. 서류 제출", "본문", "3. 심사", "서류 확인", "4. 결과 통보", "통보는 문자로 합니다.", "항목"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
+    public async Task Txt_writes_a_table_row_per_line_with_tab_separated_cells()
+    {
+        var md = Path.Combine(fx.NewFolder(), "table.md");
+        await File.WriteAllTextAsync(md, """
+            앞 문단
+
+            | 항목 | 값 |
+            |---|---|
+            | 파이프 \| 포함 | **1,234** |
+            | 두 번째 | 5 |
+
+            뒤 문단
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["앞 문단", "항목\t값", "파이프 | 포함\t1,234", "두 번째\t5", "뒤 문단"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
     public async Task Html_written_elsewhere_points_images_at_the_original_files()
     {
         var dir = fx.NewFolder();
@@ -118,6 +193,132 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Assert.Contains(expected, text);
         Assert.DoesNotContain("title:", text);
         Assert.Single(HwpxAssert.Xml(hwpx).Descendants(HwpxAssert.Hp + "tbl"));
+    }
+
+    // ───────────────────────── Block quotes (issue #1098) ──────────
+
+    private const string QuoteLine = "本文档用于统一记录和跟踪运维过程中遇到的问题及解决方案。";
+
+    private static List<HParagraph> ReadParagraphs(string markdown, string folder) =>
+        [.. MarkdownReader.Read(markdown, folder).Sections.Single().Blocks.OfType<HParagraph>()];
+
+    private static string Text(HParagraph paragraph) => string.Concat(paragraph.Inlines.OfType<HText>().Select(t => t.Text));
+
+    /// <summary>The ways a quote can open a file: all of them were read as quotes, an indent nobody could see on the page.</summary>
+    [Theory]
+    [InlineData("> {0}\n\nAfter", false)]
+    [InlineData(" > {0}\n\nAfter", false)] // as in the issue
+    [InlineData("> {0}\r\n\r\nAfter", false)]
+    [InlineData("> {0}\n\nAfter", true)]
+    [InlineData("---\ntitle: x\n---\n> {0}\n\nAfter", false)]
+    [InlineData("---\ntitle: x\n---\n\n> {0}\n\nAfter", true)]
+    public async Task A_block_quote_has_a_bar_and_a_background_wherever_it_starts(string template, bool byteOrderMark)
+    {
+        var path = Path.Combine(fx.NewFolder(), "quote.md");
+        await File.WriteAllTextAsync(path, string.Format(CultureInfo.InvariantCulture, template, QuoteLine),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: byteOrderMark), TestContext.Current.CancellationToken);
+        var markdown = DocumentReaders.DecodeText(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+
+        var paragraphs = ReadParagraphs(markdown, fx.NewFolder());
+
+        Assert.Equal([QuoteLine, "After"], paragraphs.Select(Text));
+        Assert.Equal(2000, paragraphs[0].Format.Left);
+        Assert.NotNull(paragraphs[0].Format.LeftBar);
+        Assert.NotNull(paragraphs[0].Format.Fill);
+        Assert.True(paragraphs[1].Format.IsEmpty);
+    }
+
+    [Fact]
+    public void Nested_quotes_indent_per_level_and_only_quotes_get_a_bar()
+    {
+        var paragraphs = ReadParagraphs("> one\n>\n> > two\n> >\n> > > three\n\nTerm\n: Definition\n\nAfter", fx.NewFolder());
+
+        Assert.Equal(["one", "two", "three", "Term", "Definition", "After"], paragraphs.Select(Text));
+        Assert.Equal([2000, 4000, 6000], paragraphs.Take(3).Select(p => p.Format.Left!.Value));
+        Assert.All(paragraphs.Take(3), p => Assert.NotNull(p.Format.LeftBar));
+        Assert.All(paragraphs.Skip(3), p => Assert.Null(p.Format.LeftBar)); // a definition is indented too, but no quote
+    }
+
+    [Fact]
+    public async Task A_block_quote_is_a_paragraph_border_in_hwpx()
+    {
+        var input = Path.Combine(fx.NewFolder(), "quote.md");
+        await File.WriteAllTextAsync(input, $"> {QuoteLine}\n\nAfter", TestContext.Current.CancellationToken);
+
+        var hwpx = await ConvertAsync(input, "hwpx");
+
+        HwpxAssert.ValidPackage(hwpx);
+        var head = HwpxAssert.Xml(hwpx, "Contents/header.xml");
+        var paragraphs = HwpxAssert.Xml(hwpx).Elements(HwpxAssert.Hp + "p").ToList();
+        XElement Border(XElement paragraph)
+        {
+            var shape = head.Descendants(HwpxAssert.Hh + "paraPr").Single(p => (string?)p.Attribute("id") == (string?)paragraph.Attribute("paraPrIDRef"));
+            var id = (string?)shape.Element(HwpxAssert.Hh + "border")!.Attribute("borderFillIDRef");
+            return head.Descendants(HwpxAssert.Hh + "borderFill").Single(b => (string?)b.Attribute("id") == id);
+        }
+        var quote = Border(paragraphs[0]);
+        Assert.Equal("SOLID", (string?)quote.Element(HwpxAssert.Hh + "leftBorder")!.Attribute("type"));
+        Assert.Equal("NONE", (string?)quote.Element(HwpxAssert.Hh + "topBorder")!.Attribute("type"));
+        Assert.NotEqual("none", (string?)quote.Descendants(HwpxAssert.Hc + "winBrush").Single().Attribute("faceColor"));
+        Assert.NotEqual("SOLID", (string?)Border(paragraphs[1]).Element(HwpxAssert.Hh + "leftBorder")!.Attribute("type"));
+    }
+
+    [Fact]
+    public void A_block_quote_is_a_paragraph_border_in_docx()
+    {
+        var output = Path.Combine(fx.NewFolder(), "quote.docx");
+
+        DocxWriter.Write(MarkdownReader.Read($"> {QuoteLine}\n\nAfter", fx.NewFolder()), output);
+
+        using var zip = ZipFile.OpenRead(output);
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        var body = XDocument.Load(zip.GetEntry("word/document.xml")!.Open()).Descendants(w + "p").ToList();
+        var properties = body[0].Element(w + "pPr")!;
+        Assert.Equal("single", (string?)properties.Element(w + "pBdr")!.Element(w + "left")!.Attribute(w + "val"));
+        // CT_PPr's order: the border and the shading come before the indent, or Word calls the file damaged.
+        var names = properties.Elements().Select(e => e.Name.LocalName).ToList();
+        Assert.True(names.IndexOf("pBdr") < names.IndexOf("shd") && names.IndexOf("shd") < names.IndexOf("ind"), string.Join(", ", names));
+        Assert.Null(body[1].Element(w + "pPr")?.Element(w + "pBdr"));
+    }
+
+    /// <summary>The issue itself: what rhwp puts on the page, a grey bar taller than a line beside the quote's background.</summary>
+    [Fact]
+    public async Task A_block_quote_is_drawn_in_the_pdf()
+    {
+        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
+        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
+        var input = Path.Combine(fx.NewFolder(), "quote.md");
+        await File.WriteAllTextAsync(input, $"# Title\n\n > {QuoteLine}{QuoteLine}{QuoteLine}{QuoteLine}\n\nAfter", TestContext.Current.CancellationToken);
+
+        // The built-in route's drawing: WeasyPrint, when installed, makes Markdown PDFs instead (WeasyPrintTests).
+        var builtIn = new ConverterCatalog(fx.Converters.Where(c => c.Id != "weasyprint")) { Priority = fx.Catalog.Priority };
+        var png = await ConvertAsync(await ConvertAsync(input, "pdf", builtIn), "png");
+
+        using var page = new MagickImage(png);
+        using var pixels = page.GetPixels();
+        var values = pixels.ToByteArray(PixelMapping.RGB)!;
+        var width = (int)page.Width;
+        var height = (int)page.Height;
+        bool Near(int x, int y, byte r, byte g, byte b, int tolerance)
+        {
+            var at = (y * width + x) * 3;
+            return Math.Abs(values[at] - r) <= tolerance && Math.Abs(values[at + 1] - g) <= tolerance && Math.Abs(values[at + 2] - b) <= tolerance;
+        }
+        var background = 0;
+        var tallestBar = 0;
+        for (var x = 0; x < width; x++)
+        {
+            var run = 0;
+            for (var y = 0; y < height; y++)
+            {
+                if (Near(x, y, 0xF7, 0xF7, 0xF9, 1))
+                    background++;
+                run = Near(x, y, 0xB8, 0xB8, 0xC0, 24) ? run + 1 : 0;
+                tallestBar = Math.Max(tallestBar, run);
+            }
+        }
+        Assert.True(background > 1000, $"{background} background pixels");
+        Assert.True(tallestBar > 30, $"the tallest bar is {tallestBar} pixels");
     }
 
     [Fact]

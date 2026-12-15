@@ -32,6 +32,12 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
     /// <summary>Thrown instead of converting, when set.</summary>
     public Exception? Failure { get; set; }
 
+    /// <summary>A notice this test engine leaves on the file (<see cref="ConversionStep.Notice"/>), when set.</summary>
+    public string? Notice { get; set; }
+
+    /// <summary>Converts only once this task is done, when set: keeps a job running while a test queues more.</summary>
+    public Task? Gate { get; set; }
+
     /// <summary>Document fonts this test engine reports before writing.</summary>
     public IReadOnlyList<string> FontsToReport { get; set; } = [];
     public ConcurrentQueue<string?> OriginalSources { get; } = new();
@@ -41,7 +47,17 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
 
     public EngineStatus GetStatus() => Available ? EngineStatus.Available() : EngineStatus.Unavailable("engine.reason.not_installed");
 
-    public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        Gate is { } gate ? ConvertAfterAsync(gate, step, progress, cancellationToken) : Task.FromResult(Convert(step, progress));
+
+    private async Task<IReadOnlyList<string>> ConvertAfterAsync(Task gate, ConversionStep step, IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken);
+        return Convert(step, progress);
+    }
+
+    private IReadOnlyList<string> Convert(ConversionStep step, IProgress<double>? progress)
     {
         OriginalSources.Enqueue(step.OriginalSourcePath);
         Presets.Enqueue(step.Preset);
@@ -51,6 +67,8 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
             throw Failure;
         if (FontsToReport.Count > 0)
             step.MissingFonts?.Invoke(FontsToReport);
+        if (Notice is not null)
+            step.Notice?.Invoke(Notice);
 
         var written = new List<string>();
         for (var i = 0; i < OutputsPerInput; i++)
@@ -76,7 +94,7 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
             }
         }
         progress?.Report(1);
-        return Task.FromResult<IReadOnlyList<string>>(written);
+        return written;
     }
 }
 
@@ -139,9 +157,17 @@ internal sealed class FakeRecorder(string id, params ConversionEdge[] edges) : I
 internal sealed class FakeMerger : IPdfMerger
 {
     public List<string> Inputs { get; } = [];
+    public List<PdfMergeInput> MergeInputs { get; } = [];
+    public bool? SourceBookmarks { get; private set; }
+    public PdfMergePaper? Paper { get; private set; }
 
-    public Task MergeAsync(IReadOnlyList<string> inputPaths, string outputPath, CancellationToken cancellationToken)
+    public Task MergeAsync(IReadOnlyList<PdfMergeInput> inputs, string outputPath, bool sourceBookmarks, PdfMergePaper? paper,
+        CancellationToken cancellationToken)
     {
+        MergeInputs.AddRange(inputs);
+        SourceBookmarks = sourceBookmarks;
+        Paper = paper;
+        var inputPaths = inputs.Select(input => input.PdfPath).ToList();
         Inputs.AddRange(inputPaths);
         File.WriteAllText(outputPath, string.Join("|", inputPaths.Select(Path.GetFileName)));
         return Task.CompletedTask;
@@ -192,6 +218,8 @@ internal sealed class FakeJoiner : IMediaJoiner
     /// <summary>Called when the join starts, before anything is written.</summary>
     public Action? Joining { get; set; }
 
+    public int? OutputLength { get; set; }
+
     public Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Filee.Core.Presets.Preset preset,
         string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken)
     {
@@ -199,7 +227,10 @@ internal sealed class FakeJoiner : IMediaJoiner
         if (Throw)
             throw new InvalidOperationException("boom");
         Inputs.AddRange(inputPaths);
-        File.WriteAllText(outputPath, string.Join("|", inputPaths.Select(Path.GetFileName)));
+        if (OutputLength is { } length)
+            File.WriteAllBytes(outputPath, new byte[length]);
+        else
+            File.WriteAllText(outputPath, string.Join("|", inputPaths.Select(Path.GetFileName)));
         return Task.CompletedTask;
     }
 }

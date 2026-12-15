@@ -1,5 +1,6 @@
 // Opens windows and dialogs: the main (settings) window, the preset popup, confirmations and toasts.
 
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -13,6 +14,7 @@ using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
+using Filee.Engines.Media;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -31,17 +33,147 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private FeedbackNoticeWindow? _feedbackNotice;
     private FormatRequestNoticeWindow? _formatRequestNotice;
     private WhatsNewWindow? _whatsNew;
+    private FileeConnectQrWindow? _connectQrWindow;
+    private FileeConnectWindow? _connectWindow;
+
+    internal FileeConnectQrWindow? ConnectQrWindow => _connectQrWindow;
+    internal FileeConnectWindow? ConnectWindow => _connectWindow;
 
     internal FormatRequestNoticeWindow? FormatRequestNotice => _formatRequestNotice;
+    private bool _isOpeningConnect;
+
+    public async void ShowFileeConnect()
+    {
+        if (_isOpeningConnect) return;
+        _isOpeningConnect = true;
+
+        try
+        {
+            if (_connectWindow is not null && _connectWindow.IsVisible)
+            {
+                _connectWindow.Activate();
+                return;
+            }
+
+            if (_connectQrWindow is not null && _connectQrWindow.IsVisible)
+            {
+                _connectQrWindow.Activate();
+                return;
+            }
+
+            var connect = services.GetRequiredService<Filee.App.Services.Connect.FileeConnectService>();
+            var platform = services.GetRequiredService<Filee.Core.Platform.IPlatformServices>();
+
+            if (!connect.IsRunning)
+            {
+                await connect.StartSessionAsync();
+            }
+
+            var topWindow = MainWindowOrNull();
+            var clipboard = topWindow?.Clipboard;
+
+            var vm = new FileeConnectViewModel(connect, platform, loc, clipboard);
+
+            if (connect.IsMobileConnected)
+            {
+                ShowFileeConnectMainWindow(vm, connect);
+                return;
+            }
+
+            var qrWindow = new FileeConnectQrWindow { DataContext = vm };
+            vm.SetClipboard(qrWindow.Clipboard);
+            PrepareWindow(qrWindow);
+            _connectQrWindow = qrWindow;
+
+            bool deviceConnected = false;
+
+            Action<string>? onMobileConnected = null;
+            onMobileConnected = (deviceName) =>
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    deviceConnected = true;
+                    if (_connectQrWindow == qrWindow)
+                    {
+                        _connectQrWindow = null;
+                        qrWindow.Close();
+                    }
+
+                    ShowFileeConnectMainWindow(vm, connect);
+                });
+            };
+
+            connect.MobileConnected += onMobileConnected;
+
+            qrWindow.Closed += (_, _) =>
+            {
+                connect.MobileConnected -= onMobileConnected;
+                if (_connectQrWindow == qrWindow)
+                    _connectQrWindow = null;
+
+                if (!deviceConnected && (_connectWindow is null || !_connectWindow.IsVisible))
+                {
+                    _ = connect.StopSessionAsync();
+                    vm.Dispose();
+                }
+            };
+
+            qrWindow.Show();
+            qrWindow.Activate();
+        }
+        catch (Exception ex)
+        {
+            services.GetService<ILogger<WindowService>>()?.LogError(ex, "Could not start Filee Connect session");
+            await MessageAsync(null, loc["connect.no_network_message"] ?? "Could not start Filee Connect. Please ensure this device is connected to a local Wi-Fi or Ethernet network.");
+        }
+        finally
+        {
+            _isOpeningConnect = false;
+        }
+    }
+
+    private void ShowFileeConnectMainWindow(FileeConnectViewModel vm, Filee.App.Services.Connect.FileeConnectService connect)
+    {
+        if (_connectWindow is not null && _connectWindow.IsVisible)
+        {
+            _connectWindow.Activate();
+            return;
+        }
+
+        var connectWindow = new FileeConnectWindow { DataContext = vm };
+        vm.SetClipboard(connectWindow.Clipboard);
+        PrepareWindow(connectWindow);
+        _connectWindow = connectWindow;
+
+        connectWindow.Closed += (_, _) =>
+        {
+            if (_connectWindow == connectWindow)
+                _connectWindow = null;
+            _ = connect.StopSessionAsync();
+            vm.Dispose();
+        };
+
+        connectWindow.Show();
+        connectWindow.Activate();
+    }
 
     private CropOverlayWindow? _cropOverlay;
     private ClipWindow? _clipWindow;
     private HideWindow? _hideWindow;
+    private AnnotateWindow? _annotateWindow;
+    private BackgroundWindow? _backgroundWindow;
+    private MetadataWindow? _metadataWindow;
+    private WindowPlacement? _metadataPlacement;
     private ImageEditWindow? _imageEdit;
+    private UpscaleWindow? _upscaleWindow;
 
     internal ClipWindow? ClipWindow => _clipWindow;
     internal HideWindow? HideWindow => _hideWindow;
+    internal AnnotateWindow? AnnotateWindow => _annotateWindow;
+    internal BackgroundWindow? BackgroundWindow => _backgroundWindow;
+    internal MetadataWindow? MetadataWindow => _metadataWindow;
     internal ImageEditWindow? ImageEdit => _imageEdit;
+    internal UpscaleWindow? UpscaleWindow => _upscaleWindow;
     private readonly HashSet<SpreadsheetPrintStudioWindow> _spreadsheetStudios = [];
 
     internal IReadOnlyCollection<SpreadsheetPrintStudioWindow> SpreadsheetStudios => _spreadsheetStudios;
@@ -55,21 +187,30 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>
     /// Reviews the order of a merge (<paramref name="preset"/>, when given, names the button). For "Merge images" the
-    /// layout is chosen too and written into <paramref name="preset"/>. Closing or cancelling starts no conversion.
+    /// layout is chosen too, for "Merge videos" the music, and written into <paramref name="preset"/>. Closing or
+    /// cancelling starts no conversion.
+    /// <paramref name="keepOrder"/>: the files start in the order given (see <see cref="MergeOrderViewModel"/>).
     /// </summary>
-    public async Task<IReadOnlyList<string>?> ChooseMergeOrderAsync(IReadOnlyList<string> files, Preset? preset = null)
+    public async Task<IReadOnlyList<string>?> ChooseMergeOrderAsync(IReadOnlyList<string> files, Preset? preset = null, bool keepOrder = false)
     {
         _mergeOrder?.Close();
         var images = preset is { JoinsImages: true };
-        var vm = new MergeOrderViewModel(files, images ? preset!.Image : null);
+        var videos = preset is { JoinsIntoOneMedia: true, TargetFormat: "mp4", Media.Slideshow: false };
+        var vm = new MergeOrderViewModel(files, images ? preset!.Image : null, keepOrder, loc, videos ? preset!.Media : null);
         var dialog = new MergeOrderWindow { DataContext = vm };
         if (preset is not null)
             dialog.StartMerge.Content = loc.DisplayName(preset);
         if (images)
         {
             // Room for the layout below the list.
+            dialog.Height = 690;
+            dialog.MinHeight = 590;
+        }
+        else if (videos)
+        {
+            // Room for the music below the list.
             dialog.Height = 640;
-            dialog.MinHeight = 540;
+            dialog.MinHeight = 580;
         }
         PrepareWindow(dialog);
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -84,7 +225,190 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         await closed.Task;
         if (dialog.Result is not null && images)
             vm.ApplyTo(preset!.Image);
+        if (dialog.Result is not null && videos)
+            vm.ApplyTo(preset!.Media);
+        vm.Dispose();
         return dialog.Result;
+    }
+
+    private readonly SemaphoreSlim _askArchivePassword = new(1, 1);
+
+    internal AskArchivePasswordWindow? AskArchivePassword { get; private set; }
+
+    /// <summary>
+    /// Asks for the password of an encrypted archive (#1791), from a job's thread. One window at a time: jobs that ask
+    /// together wait their turn. Null when cancelled, or when the job is cancelled meanwhile.
+    /// </summary>
+    public async Task<string?> AskArchivePasswordAsync(ArchivePasswordRequest request, CancellationToken cancellationToken)
+    {
+        await _askArchivePassword.WaitAsync(cancellationToken);
+        try
+        {
+            return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                var dialog = new AskArchivePasswordWindow(request.ArchivePath, request.WrongPassword);
+                PrepareWindow(dialog);
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                dialog.Closed += (_, _) =>
+                {
+                    if (AskArchivePassword == dialog) AskArchivePassword = null;
+                    closed.TrySetResult();
+                };
+                await using var cancel = cancellationToken.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(dialog.Close));
+                AskArchivePassword = dialog;
+                dialog.Show();
+                dialog.Activate();
+                await closed.Task;
+                return cancellationToken.IsCancellationRequested ? null : dialog.Result;
+            });
+        }
+        finally
+        {
+            _askArchivePassword.Release();
+        }
+    }
+
+    internal AskIsoLabelWindow? AskIsoLabel { get; private set; }
+
+    public async Task<string?> AskIsoLabelAsync(string path, Preset preset, int index = 0, int total = 1)
+    {
+        AskIsoLabel?.Close();
+        var dialog = new AskIsoLabelWindow { DataContext = new AskIsoLabelViewModel(path, preset, loc, index, total) };
+        dialog.StartIso.Content = loc.DisplayName(preset);
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (AskIsoLabel == dialog) AskIsoLabel = null;
+            closed.TrySetResult();
+        };
+        AskIsoLabel = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return dialog.Result;
+    }
+
+    private AskPagesWindow? _askPages;
+
+    internal AskPagesWindow? AskPages => _askPages;
+
+    /// <summary>
+    /// "Choose pages" (#981) for one PDF dropped on <paramref name="preset"/>: its page count (read first; none when the
+    /// file can't be read, then only the form of the range is checked), the range and, for a PDF target, one PDF or one
+    /// file per page. <paramref name="index"/> of <paramref name="total"/> PDFs dropped together. Null when cancelled.
+    /// </summary>
+    public async Task<PageChoice?> AskPagesAsync(string path, Preset preset, int index = 0, int total = 1)
+    {
+        _askPages?.Close();
+        var count = await Task.Run(() => CountPages(path));
+        var vm = new AskPagesViewModel(path, count, preset, loc, index, total);
+        var dialog = new AskPagesWindow { DataContext = vm };
+        dialog.StartPages.Content = loc.DisplayName(preset);
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (_askPages == dialog) _askPages = null;
+            closed.TrySetResult();
+        };
+        _askPages = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return dialog.Result;
+    }
+
+    private AskDvdWindow? _askDvd;
+
+    internal AskDvdWindow? AskDvd => _askDvd;
+
+    /// <summary>
+    /// "Choose the DVD title" for one DVD-Video disc image dropped on <paramref name="preset"/>, with its
+    /// <paramref name="titles"/> (DvdVideoIso.TitlesOf): the title and the audio and subtitle tracks to keep.
+    /// <paramref name="index"/> of <paramref name="total"/> discs dropped together. Null when cancelled.
+    /// </summary>
+    internal async Task<DvdChoice?> AskDvdAsync(string path, IReadOnlyList<DvdVideoIso.Title> titles, Preset preset, int index = 0, int total = 1)
+    {
+        _askDvd?.Close();
+        using var vm = new AskDvdViewModel(path, titles, (title, token) => DvdVideoIso.TracksAsync(path, title, token), loc,
+            preset.TargetFormat, index, total);
+        var dialog = new AskDvdWindow { DataContext = vm };
+        dialog.StartDvd.Content = loc.DisplayName(preset);
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (_askDvd == dialog) _askDvd = null;
+            closed.TrySetResult();
+        };
+        _askDvd = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return dialog.Result;
+    }
+
+    private AskCompressionWindow? _askCompression;
+
+    internal AskCompressionWindow? AskCompression => _askCompression;
+
+    /// <summary>
+    /// "Choose the compression" (#1353) for the files dropped on <paramref name="preset"/>: the setting of each kind
+    /// among them and the size they will roughly come to, read from the files while the window is open. Null when
+    /// cancelled.
+    /// </summary>
+    public async Task<CompressionAnswer?> AskCompressionAsync(IReadOnlyList<string> files, Preset preset)
+    {
+        _askCompression?.Close();
+        var asked = files.Where(f => AskedCompression.KindOf(preset, f) is not null).ToList();
+        var sourceBytes = asked.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0);
+        var logger = services.GetService<ILogger<WindowService>>();
+        using var closing = new CancellationTokenSource();
+        var reading = Filee.Engines.CompressionEstimator.ReadAsync(asked, preset, logger, closing.Token);
+        using var vm = new AskCompressionViewModel(preset, asked, sourceBytes,
+            async (choice, ct) => await (await reading).EstimateAsync(choice, ct), loc);
+        var dialog = new AskCompressionWindow { DataContext = vm };
+        dialog.StartCompression.Content = loc.DisplayName(preset);
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (_askCompression == dialog) _askCompression = null;
+            closed.TrySetResult();
+        };
+        _askCompression = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        // The pictures read for the estimate are let go once it is no longer shown, after the estimate under way ends.
+        vm.Dispose();
+        await closing.CancelAsync();
+        try
+        {
+            var estimator = await reading;
+            await Task.Run(estimator.Dispose);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (ex is not OperationCanceledException)
+                logger?.LogInformation(ex, "Reading the files for the compression estimate failed");
+        }
+        return dialog.Result;
+    }
+
+    /// <summary>The pages of a PDF, or null when it can't be read (damaged, locked with a password, gone).</summary>
+    internal int? CountPages(string path)
+    {
+        try
+        {
+            return Filee.Engines.Pdf.PdfPageTools.PageCount(path);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            services.GetService<ILogger<WindowService>>()?.LogInformation(ex, "Could not count the pages of {File}", Path.GetFileName(path));
+            return null;
+        }
     }
 
     /// <summary>
@@ -94,6 +418,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// <param name="oneResult">The batch makes one file (a single source, or a merge of several).</param>
     public async Task<Preset?> AskSaveLocationAsync(IReadOnlyList<string> sources, Preset preset, bool oneResult)
     {
+        if (sources.Count == 0)
+            return null;
+
         // The donut has closed and the main window may be in the tray: a small window of its own owns the dialog.
         var host = new Window
         {
@@ -101,17 +428,23 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             Height = 1,
             Opacity = 0,
             ShowInTaskbar = false,
+            // Keep activated on Windows so SetForegroundWindow brings the dialog above Explorer; macOS suppresses it to stay on the active Space.
+            ShowActivated = !OperatingSystem.IsMacOS(),
             WindowDecorations = WindowDecorations.None,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             Title = "Filee",
         };
+        var platform = services.GetRequiredService<Filee.Core.Platform.IPlatformServices>();
+        // Move to active Space before Show() so collection behavior is set before Avalonia maps the NSWindow onto WindowServer (#596).
+        if (host.TryGetPlatformHandle()?.Handle is { } handle)
+            platform.MoveToActiveSpace(handle);
         host.Show();
         try
         {
             var storage = host.StorageProvider;
-            var startFolder = Path.GetDirectoryName(Path.GetFullPath(sources[0]))!;
-            if (preset.IsCopyToFolder && !Directory.Exists(startFolder))
-                startFolder = services.GetRequiredService<Filee.Core.Platform.IPlatformServices>().DownloadsFolder;
+            var startFolder = Path.GetDirectoryName(Path.GetFullPath(sources[0]));
+            if (string.IsNullOrEmpty(startFolder) || (preset.IsCopyToFolder && !Directory.Exists(startFolder)))
+                startFolder = platform.DownloadsFolder;
             var start = await storage.TryGetFolderFromPathAsync(startFolder);
             if (oneResult)
             {
@@ -120,7 +453,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
                 {
                     Title = loc["ask.save_title"],
                     SuggestedStartLocation = start,
-                    SuggestedFileName = AskedLocation.SuggestedName(preset, loc.DisplayName(preset), sources[0]),
+                    SuggestedFileName = AskedLocation.SuggestedName(preset, loc.DisplayName(preset), sources[0], Directory.Exists(sources[0])),
                     DefaultExtension = extension.Length == 0 ? null : extension,
                     ShowOverwritePrompt = !preset.IsCopyToFolder,
                 });
@@ -152,8 +485,16 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             ShowClipWindow(files, preset, near);
         else if (preset.IsHideTool)
             ShowHideWindow(files, preset, near);
+        else if (preset.IsAnnotateTool)
+            ShowAnnotateWindow(files, preset);
+        else if (preset.IsBackgroundTool)
+            ShowBackgroundWindow(files, preset);
+        else if (preset.IsMetadataTool)
+            ShowMetadataWindow(files, preset);
         else if (preset.IsImageEditTool)
             ShowImageEditWindow(files, preset);
+        else if (preset.IsUpscaleTool)
+            ShowUpscaleWindow(files, preset, near);
         // Before the crop: the print studio and the PDF page tools have no Tool of their own, which reads as a crop
         // ("Crop PDF" is one and opens the crop overlay).
         else if (preset.Id == "tool-sheet-studio")
@@ -170,31 +511,47 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     }
 
     /// <summary>
-    /// Opens the "Cut a clip" window on the videos among the files. Each clip is written by an ordinary conversion,
+    /// Opens the "Cut a clip" window on the videos and sounds among the files. Each clip is written by an ordinary conversion,
     /// shown in the toast.
     /// </summary>
-    public void ShowClipWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null)
+    public void ShowClipWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null) =>
+        ShowClipWindow(files, preset, near, ringtone: false);
+
+    /// <summary>
+    /// Opens the "Cut a clip" window on the sounds among the files to choose the part that becomes an iPhone ringtone
+    /// (<see cref="MediaOptions.AskRingtonePart"/>, #1291). Its Save starts an ordinary M4R conversion of that part.
+    /// </summary>
+    public void ShowRingtoneWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null) =>
+        ShowClipWindow(files, preset, near, ringtone: true);
+
+    private void ShowClipWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near, bool ringtone)
     {
-        var videos = files.Where(f => FormatRegistry.Detect(f)?.Category == FormatCategory.Video).ToList();
+        var catalog = services.GetRequiredService<ConverterCatalog>();
+        var cutters = catalog.CreatePlanner();
+        var videos = files.Where(f => FormatRegistry.Detect(f) is { } format
+            && (ringtone ? format.Category == FormatCategory.Audio
+                : format.Category is FormatCategory.Video or FormatCategory.Audio && ClipTool.CanCut(format.Id, cutters))).ToList();
         if (videos.Count == 0)
             return;
         _clipWindow?.Close();
         var store = services.GetRequiredService<UserDataStore>();
-        var catalog = services.GetRequiredService<ConverterCatalog>();
         var conversions = services.GetRequiredService<ConversionService>();
         var log = services.GetService<ILogger<ClipWindowViewModel>>();
         var vm = new ClipWindowViewModel(videos, preset, loc, store, new FfmpegFrameSource(),
             path => ClipTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? ClipTool.FallbackTarget, catalog.CreatePlanner()),
-            (path, conversion) => conversions.Start([path], conversion), log);
+            (path, conversion) => conversions.Start([path], conversion), log, ringtone,
+            services.GetRequiredService<MarkedFrames>(), AnnotateFrame, (copies, export) => conversions.Start(copies, export));
         var win = new ClipWindow { DataContext = vm };
         win.PositionOnScreen(near);
         win.Closed += (_, _) =>
         {
             if (_clipWindow == win)
                 _clipWindow = null;
+            KeepAnnotateAboveClip();
             trimmer.Request();
         };
         _clipWindow = win;
+        KeepAnnotateAboveClip();
         win.Show();
         win.Activate();
     }
@@ -224,8 +581,41 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         {
             if (_imageEdit == win)
                 _imageEdit = null;
+            trimmer.Request();
         };
         _imageEdit = win;
+        win.Show();
+        win.Activate();
+    }
+
+    /// <summary>
+    /// Opens the "Upscale Quality" window on the pictures among the files.
+    /// </summary>
+    public void ShowUpscaleWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null)
+    {
+        var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && UpscaleTool.CanUpscale(format.Id)).ToList();
+        if (pictures.Count == 0)
+            return;
+        if (_upscaleWindow is { DataContext: IDisposable oldVm })
+        {
+            oldVm.Dispose();
+        }
+        _upscaleWindow?.Close();
+        var store = services.GetRequiredService<UserDataStore>();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var log = services.GetService<ILogger<UpscaleViewModel>>();
+        var vm = new UpscaleViewModel(pictures, preset, loc, store, PictureSize,
+            (files, conversion) => conversions.Start(files, conversion), log);
+        var win = new UpscaleWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.Closed += (_, _) =>
+        {
+            if (_upscaleWindow == win)
+                _upscaleWindow = null;
+            vm.Dispose();
+            trimmer.Request();
+        };
+        _upscaleWindow = win;
         win.Show();
         win.Activate();
     }
@@ -263,6 +653,237 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     }
 
     /// <summary>
+    /// Opens the "Annotate" window on the pictures among the files. Each picture is written by an ordinary conversion,
+    /// shown in the toast; for a frame from "Mark this frame", "next to the source" is next to its video
+    /// (<see cref="MarkedFrames"/>).
+    /// </summary>
+    public void ShowAnnotateWindow(IReadOnlyList<string> files, Preset preset) => OpenAnnotateWindow(files, preset);
+
+    private AnnotateViewModel? OpenAnnotateWindow(IReadOnlyList<string> files, Preset preset)
+    {
+        var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && HideService.CanOpen(format.Id)).ToList();
+        if (pictures.Count == 0)
+            return null;
+        _annotateWindow?.Close();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var marks = services.GetRequiredService<MarkedFrames>();
+        var planner = services.GetRequiredService<ConverterCatalog>().CreatePlanner();
+        AnnotateViewModel? vm = null;
+        vm = new AnnotateViewModel(pictures, preset, loc, services.GetRequiredService<UserDataStore>(),
+            path => AnnotateTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),
+            (path, conversion) =>
+            {
+                if (marks.VideoOf(path) is null)
+                    conversions.Start([path], marks.Apply(path, conversion));
+                else
+                    _ = SaveFrameAsync(path, conversion, vm!.FrameNoteFor(path), marks, conversions);
+            }, services.GetService<ILogger<AnnotateViewModel>>());
+        var win = new AnnotateWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.Closed += (_, _) =>
+        {
+            if (_annotateWindow == win)
+                _annotateWindow = null;
+            // Frames left unsaved aren't needed any more; a picture of one's own is left alone.
+            foreach (var file in vm.UnsavedFiles)
+                marks.Discard(file);
+            trimmer.Request();
+        };
+        _annotateWindow = win;
+        vm.PictureSkipped += marks.Discard; // nor is a frame skipped: there is no way back to it
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(AnnotateViewModel.CurrentIndex) or nameof(AnnotateViewModel.IsFinished) && _annotateWindow == win)
+                KeepAnnotateAboveClip();
+        };
+        if (pictures.Any(file => marks.VideoOf(file) is not null))
+            KeepAnnotateAboveClip(); // above the clip window from the start, not a moment after
+        foreach (var picture in pictures)
+            PrepareFrame(vm, picture);
+        win.Show();
+        win.Activate();
+        return vm;
+    }
+
+    /// <summary>
+    /// "Mark this frame" in Cut a clip: opens <paramref name="frame"/> in Annotate with <paramref name="note"/> under
+    /// it, or, while Annotate is open on pictures still to mark, adds it as the next one, so the picture being marked
+    /// isn't lost. Annotate comes up over the clip window, which stays on top.
+    /// </summary>
+    internal void AnnotateFrame(string frame, string? note = null)
+    {
+        if (_annotateWindow is { DataContext: AnnotateViewModel { IsDone: false } open } window)
+        {
+            open.Add(frame, note);
+            PrepareFrame(open, frame);
+            KeepAnnotateAboveClip();
+            if (window.WindowState == WindowState.Minimized)
+                window.WindowState = WindowState.Normal;
+            window.Activate();
+            return;
+        }
+        var tool = services.GetRequiredService<UserDataStore>().AnnotateTool();
+        if (OpenAnnotateWindow([frame], tool) is { } opened)
+            opened.SetNote(frame, note);
+        else
+            services.GetRequiredService<MarkedFrames>().Discard(frame); // nothing can open it: it isn't needed
+    }
+
+    /// <summary>
+    /// A frame's save (#1205 step 3): once its number is counted, the conversion with the frame's facts and the note
+    /// typed with it, so its copy is found again in Cut a clip's tray and exported with its time and note.
+    /// </summary>
+    private async Task SaveFrameAsync(string frame, Preset conversion, string note, MarkedFrames marks, ConversionService conversions)
+    {
+        try
+        {
+            conversions.Start([frame], await marks.ApplyAsync(frame, conversion, note, CancellationToken.None));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            services.GetService<ILogger<WindowService>>()?.LogError(ex, "Could not save the marked frame {Frame}", frame);
+            // Annotate has moved on by now: said here, as it would have said it (step 2's save started at once).
+            await MessageAsync(_annotateWindow, loc["error.conversion_failed"]);
+        }
+    }
+
+    /// <summary>
+    /// A frame from Cut a clip in Annotate: its time shows at once, its number once counted, and the note of an earlier
+    /// copy of the same frame is offered while none is typed; any other picture is left alone.
+    /// </summary>
+    private void PrepareFrame(AnnotateViewModel vm, string frame)
+    {
+        var marks = services.GetRequiredService<MarkedFrames>();
+        if (marks.FrameOf(frame) is not { } info)
+            return;
+        var word = loc["clip.frame_number"];
+        vm.SetFrame(frame, FrameTags.Label(info.Seconds, "…", word, CultureInfo.CurrentCulture));
+        _ = NumberAsync();
+        _ = EarlierNoteAsync();
+
+        // The number and the earlier note each as soon as found: the note isn't held up by a slow count.
+        async Task NumberAsync()
+        {
+            long? number;
+            try
+            {
+                number = await info.Number;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                number = null;
+            }
+            vm.SetFrameLabel(frame, FrameTags.Label(info.Seconds, number?.ToString("N0", CultureInfo.CurrentCulture), word, CultureInfo.CurrentCulture));
+        }
+
+        async Task EarlierNoteAsync()
+        {
+            try
+            {
+                var copies = await marks.CopiesOfAsync(info.Video, info.VideoSeconds, services.GetRequiredService<UserDataStore>().AnnotateToolAsSaved(),
+                    CancellationToken.None);
+                var at = FrameTags.Milliseconds(info.Seconds);
+                if (copies.FirstOrDefault(c => FrameTags.Milliseconds(c.Facts.FrameSeconds) == at) is { } earlier
+                    && !string.IsNullOrWhiteSpace(earlier.Facts.Note))
+                    vm.OfferEarlierNote(frame, earlier.Facts.Note);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                services.GetService<ILogger<WindowService>>()?.LogWarning(ex, "Could not read the earlier copies of the marked frame {Frame}", frame);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Annotate sits above the clip window, which stays on top, while it holds frames from it still to mark; otherwise
+    /// it is an ordinary window. Applied when a frame arrives, when Annotate moves to another picture and when a clip
+    /// window opens or closes.
+    /// </summary>
+    private void KeepAnnotateAboveClip()
+    {
+        if (_annotateWindow is not { DataContext: AnnotateViewModel vm } window)
+            return;
+        window.Topmost = AnnotateOnTop(_clipWindow is not null, vm.RemainingFiles, services.GetRequiredService<MarkedFrames>());
+    }
+
+    /// <summary>
+    /// The rule of <see cref="KeepAnnotateAboveClip"/>: a clip window is open, and frames from it wait.
+    /// </summary>
+    internal static bool AnnotateOnTop(bool clipWindowOpen, IEnumerable<string> unsaved, MarkedFrames marks) =>
+        clipWindowOpen && unsaved.Any(file => marks.VideoOf(file) is not null);
+
+    /// <summary>
+    /// Opens the "Add background" window on the pictures among the files. Each picture is written by an ordinary
+    /// conversion, shown in the toast.
+    /// </summary>
+    public void ShowBackgroundWindow(IReadOnlyList<string> files, Preset preset)
+    {
+        var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && HideService.CanOpen(format.Id)).ToList();
+        if (pictures.Count == 0)
+            return;
+        _backgroundWindow?.Close();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var vm = new BackgroundViewModel(pictures, preset, loc, services.GetRequiredService<UserDataStore>(),
+            (path, conversion) => conversions.Start([path], conversion), services.GetService<ILogger<BackgroundViewModel>>());
+        var win = new BackgroundWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.Closed += (_, _) =>
+        {
+            if (_backgroundWindow == win)
+                _backgroundWindow = null;
+            trimmer.Request();
+        };
+        _backgroundWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    /// <summary>
+    /// Opens the "Metadata" window on the files it reads (pictures, PDFs, video, sound), one after another. Each file
+    /// is written by an ordinary conversion, shown in the toast.
+    /// </summary>
+    public void ShowMetadataWindow(IReadOnlyList<string> files, Preset preset)
+    {
+        var readable = files.Where(f => MetadataReadable(FormatRegistry.Detect(f))).ToList();
+        if (readable.Count == 0)
+            return;
+        _metadataWindow?.Close();
+        var store = services.GetRequiredService<UserDataStore>();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var vm = new MetadataViewModel(readable, preset, loc, store, new MetadataEngines(),
+            (path, conversion) => conversions.Start([path], conversion), services.GetService<ILogger<MetadataViewModel>>());
+        var win = new MetadataWindow { DataContext = vm };
+        vm.InstallRequested += () => ShowMain("engines");
+        PrepareWindow(win);
+        // Where it was last time: this run's, else the one settings.json kept from the last run (#2139).
+        var placement = _metadataPlacement ?? WindowPlacement.From(store.Settings.MetadataWindow);
+        placement.ApplyTo(win);
+        win.Closing += (_, _) =>
+        {
+            // While it is still on screen: a hidden window's position may no longer be known.
+            if (!win.IsVisible)
+                return;
+            // Maximized or minimized it keeps the size it had before: on the first close of a run, the one it opened with.
+            _metadataPlacement = WindowPlacement.Of(win, _metadataPlacement ?? placement);
+            if (_metadataPlacement != WindowPlacement.Empty)
+                store.SaveMetadataWindow(_metadataPlacement.ToBounds());
+        };
+        win.Closed += (_, _) =>
+        {
+            if (_metadataWindow == win)
+                _metadataWindow = null;
+            trimmer.Request();
+        };
+        _metadataWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    /// <summary>The files the Metadata tool opens: pictures, PDFs, video and sound.</summary>
+    internal static bool MetadataReadable(Filee.Core.Formats.FileFormat? format) =>
+        format?.Category is FormatCategory.Image or FormatCategory.Pdf or FormatCategory.Video or FormatCategory.Audio;
+
+    /// <summary>
     /// The pixel size of a picture as it is seen, read from its headers: turned as its EXIF orientation says, and the
     /// largest of an icon's sizes (the one converted). Null when ImageMagick can't read it.
     /// </summary>
@@ -273,8 +894,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             var info = ImageMagick.MagickImageInfo.ReadCollection(path).MaxBy(frame => (long)frame.Width * frame.Height);
             if (info is null)
                 return null;
-            return info.Orientation is ImageMagick.OrientationType.LeftTop or ImageMagick.OrientationType.RightTop
-                or ImageMagick.OrientationType.RightBottom or ImageMagick.OrientationType.LeftBottom
+            return info.Orientation is ImageMagick.Orientation.LeftTop or ImageMagick.Orientation.RightTop
+                or ImageMagick.Orientation.RightBottom or ImageMagick.Orientation.LeftBottom
                 ? ((int)info.Height, (int)info.Width)
                 : ((int)info.Width, (int)info.Height);
         }
@@ -300,6 +921,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         {
             if (_cropOverlay == win)
                 _cropOverlay = null;
+            trimmer.Request();
         };
         _cropOverlay = win;
         win.Show();
@@ -321,6 +943,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         {
             if (_pdfPageEditor == win)
                 _pdfPageEditor = null;
+            trimmer.Request();
         };
         if (addPages)
             win.Opened += async (_, _) => await win.PickAndAddAsync();
@@ -411,6 +1034,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         placement.ApplyTo(main);
         if (page is null && placement.Page.Length > 0)
             model.Navigate(placement.Page);
+        main.Activated += (_, _) => MainActivated?.Invoke(this, EventArgs.Empty);
         main.Closing += (_, _) =>
         {
             // While it is still on screen: the release closes it hidden, when its position may no longer be known.
@@ -440,6 +1064,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// <summary>Raised whenever <see cref="ShowMain"/> showed the main window (the user opened Filee).</summary>
     public event EventHandler? MainShown;
 
+    /// <summary>Raised whenever the main window becomes the active window (shown, or the user switched to it).</summary>
+    public event EventHandler? MainActivated;
+
     /// <summary>
     /// Shows a version's "What's new" slides, centred on the main window when it is open; a second call replaces the
     /// open window's slides.
@@ -468,6 +1095,104 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     }
 
     internal WhatsNewWindow? WhatsNew => _whatsNew;
+
+    private PresetGalleryWindow? _gallery;
+    private GalleryExportWindow? _galleryExport;
+
+    internal GalleryExportWindow? GalleryExport => _galleryExport;
+
+    /// <summary>
+    /// Opens "Export for the gallery" (#1530) with <paramref name="selected"/> ticked; a second call brings the open one
+    /// to the front.
+    /// </summary>
+    public void ShowGalleryExport(Preset? selected)
+    {
+        if (_galleryExport is not null)
+        {
+            _galleryExport.Activate();
+            return;
+        }
+        GalleryExportWindow? window = null;
+        var vm = new GalleryExportViewModel(services.GetRequiredService<UserDataStore>(), loc, selected,
+            async uri =>
+            {
+                if (window is not null)
+                    await window.Launcher.LaunchUriAsync(uri);
+            },
+            async () =>
+            {
+                if (window is null)
+                    return null;
+                var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                {
+                    SuggestedFileName = "preset.json",
+                    DefaultExtension = "json",
+                    FileTypeChoices = [new FilePickerFileType("JSON") { Patterns = ["*.json"] }],
+                });
+                return file?.TryGetLocalPath();
+            });
+        window = new GalleryExportWindow { DataContext = vm };
+        PrepareWindow(window);
+        window.Closed += (_, _) =>
+        {
+            if (_galleryExport == window)
+                _galleryExport = null;
+            trimmer.Request();
+        };
+        _galleryExport = window;
+        if (_main is { IsVisible: true } main && main.WindowState != WindowState.Minimized)
+            window.Show(main);
+        else
+        {
+            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            window.Show();
+        }
+        window.Activate();
+    }
+
+    internal PresetGalleryWindow? Gallery => _gallery;
+
+    /// <summary>
+    /// Opens the preset gallery (#1530), centred on the main window; a second call brings the open one to the front.
+    /// filee.sh is contacted from now until it closes. <paramref name="installed"/> is told after each install.
+    /// </summary>
+    public void ShowPresetGallery(Action<Filee.Core.Gallery.GalleryInstallResult>? installed = null)
+    {
+        if (_gallery is not null)
+        {
+            _gallery.Activate();
+            return;
+        }
+        var client = new PresetGalleryClient();
+        PresetGalleryWindow? window = null;
+        var vm = new PresetGalleryViewModel(client, services.GetRequiredService<UserDataStore>(), loc, PresetGalleryViewModel.CurrentVersion,
+            async uri =>
+            {
+                if (window is not null)
+                    await window.Launcher.LaunchUriAsync(uri);
+            },
+            installed);
+        window = new PresetGalleryWindow { DataContext = vm };
+        PrepareWindow(window);
+        window.Closed += (_, _) =>
+        {
+            if (_gallery == window)
+                _gallery = null;
+            vm.Dispose();
+            client.Dispose();
+            trimmer.Request();
+        };
+        _gallery = window;
+        if (_main is { IsVisible: true } main && main.WindowState != WindowState.Minimized)
+            window.Show(main);
+        else
+        {
+            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            window.Show();
+        }
+        window.Activate();
+        _ = vm.LoadAsync();
+    }
 
     /// <summary>Opens the optional-engine choice (first run); a second call brings the open window to front.</summary>
     /// <summary>
@@ -502,8 +1227,11 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         }
     }
 
-    /// <summary>Shows the "new version available" card in the bottom-right corner (above a visible toast).</summary>
-    public void ShowUpdateNotice(string version)
+    /// <summary>
+    /// Shows the "new version available" card in the bottom-right corner (above a visible toast). <paramref name="later"/>
+    /// and <paramref name="skip"/> run when the user presses Later (or the X) and Skip this version.
+    /// </summary>
+    public void ShowUpdateNotice(string version, Action? later = null, Action? skip = null)
     {
         _updateNotice?.Close();
         var notice = new UpdateNoticeWindow(services.GetRequiredService<UpdateService>(), loc, loc.Format("update.notice_title", version))
@@ -511,6 +1239,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             BottomOffset = _toast is { IsVisible: true } toast
                 ? (int)Math.Ceiling(toast.Bounds.Height * (toast.Screens.Primary?.Scaling ?? 1))
                 : 0,
+            LaterChosen = later,
+            SkipChosen = skip,
         };
         PrepareWindow(notice);
         notice.Closed += (_, _) =>
@@ -646,14 +1376,14 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     }
 
     /// <summary>Opens the preset popup. Returns true when the user saved (the preset object was updated).</summary>
-    public async Task<bool> EditPresetAsync(Preset preset, Window? owner)
+    public async Task<bool> EditPresetAsync(Preset preset, Window? owner, bool folderInput = false)
     {
         // A group converts nothing: it gets its own editor (name and the presets it fans out).
         if (preset.IsGroup)
-            return await EditGroupAsync(preset, owner);
+            return await EditGroupAsync(preset, owner, folderInput: folderInput);
         var dialog = new PresetEditorWindow
         {
-            DataContext = new PresetEditorViewModel(preset, loc),
+            DataContext = new PresetEditorViewModel(preset, loc, services.GetRequiredService<UserDataStore>().Settings.TurnedOffFieldSet(), folderInput),
             Topmost = owner?.Topmost ?? false,
         };
         PrepareWindow(dialog);
@@ -675,13 +1405,13 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// Opens the group editor. Returns true when the user saved (the group was updated) or deleted it (it was removed
     /// from the presets and every donut). <paramref name="isNew"/>: not in the store yet, so it can't be deleted.
     /// </summary>
-    public async Task<bool> EditGroupAsync(Preset group, Window? owner, bool isNew = false)
+    public async Task<bool> EditGroupAsync(Preset group, Window? owner, bool isNew = false, bool folderInput = false)
     {
         owner ??= _main ?? MainWindowOrNull();
         var visibleOwner = owner is { IsVisible: true } ? owner : null;
         var dialog = new GroupEditorWindow
         {
-            DataContext = new GroupEditorViewModel(group, services.GetRequiredService<UserDataStore>(), loc, isNew),
+            DataContext = new GroupEditorViewModel(group, services.GetRequiredService<UserDataStore>(), loc, isNew, folderInput),
             Topmost = owner?.Topmost ?? false,
             Confirm = (editor, message) => ConfirmAsync(editor, message, destructive: true),
         };
@@ -705,13 +1435,18 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// <summary>A message with only an OK button. Without a visible owner it shows on its own, centred on the screen.</summary>
     public Task MessageAsync(Window? owner, string message) => ShowMessageAsync(owner, message, destructive: false, withCancel: false);
 
-    /// <summary>The in-app update failed: say so, then open the website to download the new version there.</summary>
+    /// <summary>
+    /// The in-app update failed: say so (that it wasn't Filee's, when the check refused it), then open the website to
+    /// download the new version there.
+    /// </summary>
     public async Task ShowUpdateFailedAsync()
     {
         _updateNotice?.Close();
         _updateProgress?.Close();
-        await MessageAsync(_main is { IsVisible: true } main ? main : null, loc["update.failed_alert"]);
-        services.GetRequiredService<UpdateService>().OpenDownloadPage();
+        var updates = services.GetRequiredService<UpdateService>();
+        var message = updates.LastError is UpdateVerificationException ? "update.unverified_alert" : "update.failed_alert";
+        await MessageAsync(_main is { IsVisible: true } main ? main : null, loc[message]);
+        updates.OpenDownloadPage();
     }
 
     /// <summary>
@@ -787,91 +1522,32 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// Where the main window was and which page it showed, for the next one. The page stays within this run; the rest is
     /// also kept in settings.json for the next start (<see cref="AppSettings.MainWindow"/>).
     /// </summary>
-    internal sealed record MainWindowPlacement(PixelPoint? Position, Size? Size, bool Maximized, string Page)
+    internal sealed record MainWindowPlacement(WindowPlacement Bounds, string Page)
     {
+        public PixelPoint? Position => Bounds.Position;
+        public Size? Size => Bounds.Size;
+        public bool Maximized => Bounds.Maximized;
+
         /// <summary>Room left between the window and the edges of its screen's working area.</summary>
-        internal const double Margin = 8;
+        internal const double Margin = WindowPlacement.Margin;
 
         /// <summary>The title bar and borders around the content, which the size (the content's) doesn't count.</summary>
-        internal const double Frame = 40;
+        internal const double Frame = WindowPlacement.Frame;
 
         /// <summary>The window's placement. Maximized or minimized, it keeps the position and size it had before.</summary>
         public static MainWindowPlacement Of(MainWindow window, MainWindowViewModel vm, MainWindowPlacement? last) =>
-            window.WindowState switch
-            {
-                WindowState.Normal => new(window.Position, window.ClientSize, false, vm.SelectedItem.Key),
-                WindowState.Maximized => (last ?? new(null, null, false, "")) with { Maximized = true, Page = vm.SelectedItem.Key },
-                _ => (last ?? new(null, null, false, "")) with { Page = vm.SelectedItem.Key },
-            };
+            new(WindowPlacement.Of(window.WindowState, window.PlaceToRemember,
+                window.RestPlace?.ClientSize ?? (window.WidthOwed is { } width ? window.ClientSize.WithWidth(width) : window.ClientSize),
+                last?.Bounds), vm.SelectedItem.Key);
 
         /// <summary>The placement settings.json kept, without a page; nothing (the designed size) when it kept none.</summary>
-        public static MainWindowPlacement From(WindowBounds? bounds)
-        {
-            if (bounds is null)
-                return new(null, null, false, "");
-            PixelPoint? position = bounds is { X: { } x, Y: { } y } ? new PixelPoint(x, y) : null;
-            // A size settings.json can't have come from (hand-edited, damaged) is left out.
-            Size? size = bounds is { Width: { } w, Height: { } h } && double.IsFinite(w) && double.IsFinite(h) && w >= 100 && h >= 100
-                ? new Size(w, h)
-                : null;
-            return new(position, size, bounds.Maximized, "");
-        }
+        public static MainWindowPlacement From(WindowBounds? bounds) => new(WindowPlacement.From(bounds), "");
 
-        public WindowBounds ToBounds() => new()
-        {
-            X = Position?.X,
-            Y = Position?.Y,
-            Width = Size?.Width,
-            Height = Size?.Height,
-            Maximized = Maximized,
-        };
+        public WindowBounds ToBounds() => Bounds.ToBounds();
 
-        public void ApplyTo(MainWindow window)
-        {
-            // On a screen that is still there (a monitor may have been unplugged since), else the primary one, where the
-            // window then opens centred.
-            var screen = Position is { } at ? window.Screens.ScreenFromPoint(at) : null;
-            var place = screen is null ? null : Position;
-            screen ??= window.Screens.Primary;
-            var size = Size ?? new Size(window.Width, window.Height);
-            if (screen is { Scaling: > 0 })
-            {
-                var fitted = Fit(screen.WorkingArea, screen.Scaling, place, size, new Size(window.MinWidth, window.MinHeight));
-                window.MinWidth = fitted.Min.Width;
-                window.MinHeight = fitted.Min.Height;
-                size = fitted.Size;
-                place = fitted.Position;
-            }
-            if (place is { } position)
-            {
-                window.WindowStartupLocation = WindowStartupLocation.Manual;
-                window.Position = position;
-            }
-            window.Width = size.Width;
-            window.Height = size.Height;
-            if (Maximized)
-                window.WindowState = WindowState.Maximized;
-        }
+        public void ApplyTo(MainWindow window) => Bounds.ApplyTo(window);
 
-        /// <summary>
-        /// The main window on a screen whose working area is <paramref name="area"/> (pixels, at <paramref name="scaling"/>):
-        /// <paramref name="size"/> made to fit the area less <see cref="Margin"/> and <see cref="Frame"/>, the
-        /// <paramref name="min"/>imum lowered where the area is smaller than it, and <paramref name="position"/> moved
-        /// back inside the area where the window would stick out (null stays null: the window opens centred).
-        /// </summary>
-        internal static (Size Size, Size Min, PixelPoint? Position) Fit(PixelRect area, double scaling, PixelPoint? position, Size size, Size min)
-        {
-            var room = new Size(Math.Max(1, area.Width / scaling - 2 * Margin), Math.Max(1, area.Height / scaling - 2 * Margin - Frame));
-            var fitted = new Size(Math.Min(size.Width, room.Width), Math.Min(size.Height, room.Height));
-            var fittedMin = new Size(Math.Min(min.Width, fitted.Width), Math.Min(min.Height, fitted.Height));
-            if (position is not { } at)
-                return (fitted, fittedMin, null);
-            // The whole window in pixels, frame included, and the corner that keeps it inside the area.
-            var width = (int)Math.Ceiling(fitted.Width * scaling);
-            var height = (int)Math.Ceiling((fitted.Height + Frame) * scaling);
-            var x = Math.Clamp(at.X, area.X, Math.Max(area.X, area.Right - width));
-            var y = Math.Clamp(at.Y, area.Y, Math.Max(area.Y, area.Bottom - height));
-            return (fitted, fittedMin, new PixelPoint(x, y));
-        }
+        internal static (Size Size, Size Min, PixelPoint? Position) Fit(PixelRect area, double scaling, PixelPoint? position, Size size, Size min) =>
+            WindowPlacement.Fit(area, scaling, position, size, min);
     }
 }

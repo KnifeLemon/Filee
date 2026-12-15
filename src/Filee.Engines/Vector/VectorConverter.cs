@@ -1,6 +1,7 @@
 // Built-in vector graphics: SVG/SVGZ → PDF (vector) and → raster images with Svg.Skia and SkiaSharp, SVG ↔ SVGZ,
-// SVG → DXF (ACadSharp), raster images → SVG (tracing) and Illustrator files → PDF. Other vector formats reach PNG,
-// JPG, … through PDF and PDFium.
+// SVG → DXF (ACadSharp), raster images → SVG (tracing), Illustrator files → PDF, and Obsidian's boards (JSON Canvas)
+// → SVG and Markdown; embroidery (DST, JEF), plot (HP-GL) and Gerber PCB files are drawn as SVG first. Other vector formats
+// reach PNG, JPG, … through PDF and PDFium.
 
 using System.IO.Compression;
 using System.Text;
@@ -8,6 +9,9 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
+using Filee.Engines.Text;
+using Filee.Engines.Vector.Canvas;
+using Filee.Engines.Vector.Chemistry;
 using Filee.Engines.Vector.Tracing;
 
 namespace Filee.Engines.Vector;
@@ -27,8 +31,8 @@ public sealed class VectorConverter : IConverter, IImageTransformer
     public string DisplayName => "Vector graphics (built-in)";
     public int MaxParallelism => 0;
 
-    /// <summary>Only when rendering to an image (not to PDF or between SVG and SVGZ).</summary>
-    public bool Transforms(string from, string to) => ImageEncoder.Writable.Contains(to);
+    /// <summary>Only when rendering SVG/SVGZ to an image (not to PDF, between SVG and SVGZ, or MOL).</summary>
+    public bool Transforms(string from, string to) => from is "svg" or "svgz" && ImageEncoder.Writable.Contains(to);
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
     [
@@ -41,10 +45,20 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         new("svgz", "dxf"),
         // Illustrator files are PDF inside (or PostScript, see ConvertIllustratorAsync).
         new("ai", "pdf"),
-        // Embroidery designs: their stitches as lines (DstEmbroidery), PNG / PDF / ... from there.
+        // Embroidery designs (DST, JEF): their stitches as lines (EmbroiderySvg), PNG / PDF / ... from there.
         new("dst", "svg"),
+        new("jef", "svg"),
         // HP-GL plot files: their pen moves as lines (HpglPlot), PDF / PNG / ... from there.
         new("plt", "svg"),
+        // Gerber PCB layers: drawn in the layer's colour (GerberSvg), PDF / PNG / DXF / ... from there.
+        new("gerber", "svg"),
+        // Obsidian's boards (JSON Canvas): drawn as SVG (PDF, PNG, … from there), or their text as Markdown (DOCX, HTML,
+        // TXT, … from there). Markdown costs more, so PDF and pictures are the board's drawing, not its text.
+        new("canvas", "svg"),
+        new("canvas", "md", 15),
+        // MDL MOL V2000 chemical structures (#954): rendered directly to PNG or SVG with SkiaSharp (PDF / other images from there).
+        new("mol", "png"),
+        new("mol", "svg"),
         // Raster images are traced (other raster formats through PNG, e.g. ICNS; never vector files or documents).
         .. ImageEncoder.Readable.Select(source => new ConversionEdge(source, "svg", TraceCost, ImageSourcesOnly: true)),
     ];
@@ -58,8 +72,14 @@ public sealed class VectorConverter : IConverter, IImageTransformer
             ("ai", "pdf") => await ConvertIllustratorAsync(step, progress, cancellationToken),
             ("svg", "svgz") => await Task.Run(() => Compress(step), cancellationToken),
             ("svgz", "svg") => await Task.Run(() => Decompress(step), cancellationToken),
-            ("dst", "svg") => await Task.Run(() => Embroidery(step), cancellationToken),
+            ("dst", "svg") => await Task.Run(() => Embroidery(step, DstEmbroidery.ToSvg), cancellationToken),
+            ("jef", "svg") => await Task.Run(() => Embroidery(step, JefEmbroidery.ToSvg), cancellationToken),
             ("plt", "svg") => await Task.Run(() => Plot(step), cancellationToken),
+            ("gerber", "svg") => await Task.Run(() => PcbLayer(step, cancellationToken), cancellationToken),
+            ("canvas", "svg") => await Task.Run(() => CanvasDrawing(step, cancellationToken), cancellationToken),
+            ("canvas", "md") => await Task.Run(() => CanvasText(step, cancellationToken), cancellationToken),
+            ("mol", "png") => await Task.Run(() => Molecule(step, asSvg: false, cancellationToken), cancellationToken),
+            ("mol", "svg") => await Task.Run(() => Molecule(step, asSvg: true, cancellationToken), cancellationToken),
             (_, "svg") => await Task.Run(() => RasterTracing.Run(step, progress, cancellationToken), cancellationToken),
             (_, "dxf") => await Task.Run(() => ToDxf(step, cancellationToken), cancellationToken),
             (_, "pdf") => await Task.Run(() => ToPdf(step, cancellationToken), cancellationToken),
@@ -69,9 +89,9 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         return written;
     }
 
-    private static IReadOnlyList<string> Embroidery(ConversionStep step)
+    private static IReadOnlyList<string> Embroidery(ConversionStep step, Func<byte[], string> toSvg)
     {
-        var svg = DstEmbroidery.ToSvg(File.ReadAllBytes(step.InputPath));
+        var svg = toSvg(File.ReadAllBytes(step.InputPath));
         var output = step.Output.Allocate("svg");
         if (output is null)
             return [];
@@ -86,6 +106,56 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         if (output is null)
             return [];
         File.WriteAllText(output, svg, new UTF8Encoding(false));
+        return [output];
+    }
+
+    private static IReadOnlyList<string> PcbLayer(ConversionStep step, CancellationToken ct)
+    {
+        if (new FileInfo(step.InputPath).Length > Gerber.GerberReader.MaxFileBytes)
+            throw new InvalidDataException($"The Gerber file is larger than {Gerber.GerberReader.MaxFileBytes / (1024 * 1024)} MB.");
+        // The board background is for the pictures; on the way to DXF / DWG it would become an outline around the board.
+        var background = step.Preset.TargetFormat is not ("dxf" or "dwg");
+        var svg = Gerber.GerberSvg.ToSvg(File.ReadAllBytes(step.InputPath), step.InputPath, background, ct);
+        var output = step.Output.Allocate("svg");
+        if (output is null)
+            return [];
+        File.WriteAllText(output, svg, new UTF8Encoding(false));
+        return [output];
+    }
+
+    private static IReadOnlyList<string> CanvasDrawing(ConversionStep step, CancellationToken ct)
+    {
+        var svg = CanvasRenderer.Render(step.InputPath, ct);
+        var output = step.Output.Allocate("svg");
+        if (output is null)
+            return [];
+        File.WriteAllText(output, svg, new UTF8Encoding(false));
+        return [output];
+    }
+
+    private static IReadOnlyList<string> CanvasText(ConversionStep step, CancellationToken ct)
+    {
+        var canvas = JsonCanvas.Read(step.InputPath, ct);
+        var output = step.Output.Allocate("md");
+        if (output is null)
+            return [];
+        var files = new CanvasFiles(Path.GetDirectoryName(Path.GetFullPath(step.InputPath))!);
+        var markdown = CanvasMarkdown.Write(canvas, FormatRegistry.NameWithoutExtension(step.InputPath), files,
+            new MarkdownPictures(output, step.Output, step.WorkDirectory), ct);
+        File.WriteAllText(output, markdown, new UTF8Encoding(false));
+        return [output];
+    }
+
+    private static IReadOnlyList<string> Molecule(ConversionStep step, bool asSvg, CancellationToken ct)
+    {
+        var mol = MolFile.Read(step.InputPath, ct);
+        var output = step.Output.Allocate(asSvg ? "svg" : "png");
+        if (output is null)
+            return [];
+        if (asSvg)
+            MolDepiction.WriteSvg(mol, output, ct);
+        else
+            MolDepiction.WritePng(mol, output, ct);
         return [output];
     }
 

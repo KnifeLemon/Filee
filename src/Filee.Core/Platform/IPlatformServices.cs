@@ -1,3 +1,5 @@
+using Filee.Core.Settings;
+
 namespace Filee.Core.Platform;
 
 /// <summary>Operating-system specific services.</summary>
@@ -37,6 +39,12 @@ public interface IPlatformServices
     ForegroundWindowInfo? GetForegroundWindow() => null;
 
     /// <summary>
+    /// The modifier keys held now, as the system reports them, for matching mouse gestures; null where the global hook's
+    /// own event mask is right (it isn't on macOS while another app holds Secure Input, see the macOS implementation).
+    /// </summary>
+    ModifierKeys? CurrentModifiers() => null;
+
+    /// <summary>
     /// Names of the apps that have a window open now, as <see cref="ProcessNameAt"/> reports them, sorted, without
     /// Filee. Windows reports a main window per process; macOS and Linux list the windows on screen.
     /// </summary>
@@ -62,16 +70,30 @@ public interface IPlatformServices
     /// <summary>
     /// <paramref name="paths"/> with every shortcut replaced by what it points to, for files that come into Filee
     /// (drops, the file manager's menu and selection). A broken shortcut stays, so it is reported as unsupported.
+    /// Where each shortcut was goes into <see cref="ShortcutFolders.Shared"/>, so its results are saved next to it.
     /// </summary>
-    IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths) => ResolveShortcuts(paths, ShortcutTarget);
+    IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths) =>
+        ResolveShortcuts(paths, ShortcutTarget, ShortcutFolders.Shared);
 
     /// <summary>
     /// Replaces each path by <paramref name="target"/>'s answer, if any, keeping the order. A shortcut and its target
-    /// brought in together, or two shortcuts to one file, give that file once.
+    /// brought in together, or two shortcuts to one file, give that file once. <paramref name="folders"/> learns the
+    /// folder of each shortcut; a file brought in as itself (also next to a shortcut to it) is saved next to itself.
     /// </summary>
-    static IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths, Func<string, string?> target)
+    static IReadOnlyList<string> ResolveShortcuts(IReadOnlyList<string> paths, Func<string, string?> target,
+        ShortcutFolders? folders = null)
     {
         var resolved = paths.Select(p => target(p) ?? p).ToList();
+        if (folders is not null)
+        {
+            for (var i = 0; i < paths.Count; i++)
+            {
+                if (!ReferenceEquals(resolved[i], paths[i]))
+                    folders.Note(paths[i], resolved[i]);
+            }
+            foreach (var path in paths.Where((p, i) => ReferenceEquals(resolved[i], p)))
+                folders.Forget(path);
+        }
         return resolved.SequenceEqual(paths) ? paths : [.. resolved.Distinct(FileSystemPaths.Comparer)];
     }
 
@@ -107,11 +129,23 @@ public interface IPlatformServices
     /// </summary>
     string DownloadsFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
+    /// <summary>
+    /// A full-screen game or video, or presentation mode, is in front: not a time for notices the user didn't ask for
+    /// (a new version, say). False where the platform can't tell, and when asking failed.
+    /// </summary>
+    bool IsUserBusy() => false;
+
     /// <summary>System drag threshold in the same units as screen coordinates.</summary>
     int SystemDragThreshold { get; }
 
     /// <summary>True if the user asked the OS to reduce animations.</summary>
     bool PrefersReducedMotion { get; }
+
+    /// <summary>
+    /// Whether the system will start Filee at sign-in, read from the system (macOS: Allow in the Background), or null
+    /// where Filee can't tell or hasn't registered anything yet (then the setting stands).
+    /// </summary>
+    bool? StartsWithSystem() => null;
 
     /// <summary>
     /// Adds or removes "start with the system". Throws <see cref="StartupEntryNotKeptException"/> where the platform can
@@ -154,13 +188,48 @@ public interface IPlatformServices
 
     /// <summary>Restores temporary native window configuration after a raised window hides or before it closes.</summary>
     void RestoreWindow(nint windowHandle) { }
+
+    /// <summary>
+    /// Remembers the app in front now, so <see cref="ReturnFocus"/> can give it the keyboard back: on macOS the donut
+    /// takes the keyboard during a drag. Elsewhere, and when this app is the one in front, nothing is remembered.
+    /// </summary>
+    void RememberFrontApp() { }
+
+    /// <summary>
+    /// Gives the keyboard back to the app <see cref="RememberFrontApp"/> remembered, if this app still has it (the user
+    /// didn't click elsewhere meanwhile) and that app still runs; forgets it either way.
+    /// </summary>
+    void ReturnFocus() { }
+
+    /// <summary>
+    /// Makes the window key without activating the entire application, so the window can receive key presses
+    /// (such as the flip key during a drag) while leaving macOS Desktop Reveal / Exposé mode uninterrupted.
+    /// </summary>
+    void TakeKeyWindow(nint windowHandle) { }
+
+    /// <summary>
+    /// Resigns key window status on a window previously made key, returning key events to the frontmost application.
+    /// </summary>
+    void ReleaseKeyWindow(nint windowHandle) { }
+
+    /// <summary>
+    /// Configures a dialog host window on macOS with full-screen auxiliary collection behavior and moves it to the
+    /// active space so that file and folder pickers open on the active full-screen Space without switching Spaces.
+    /// </summary>
+    void MoveToActiveSpace(nint windowHandle) { }
 }
 
 /// <summary>
-/// The "start with the system" entry read back after writing it was gone or different: something (security software,
-/// usually) took it away. The message is English, for the log; the UI says it in the user's language.
+/// The "start with the system" entry did not take effect: it was removed or changed right after writing it, or the
+/// system has background launch disabled for Filee. The message is English, for the log; <see cref="MessageKey"/>
+/// names the text shown in the UI.
 /// </summary>
-public sealed class StartupEntryNotKeptException(string message) : IOException(message);
+public sealed class StartupEntryNotKeptException(string message, string messageKey = "general.startup_entry_missing")
+    : IOException(message)
+{
+    /// <summary>Localization key for the message shown under the switch.</summary>
+    public string MessageKey { get; } = messageKey;
+}
 
 /// <summary>
 /// What <see cref="IPlatformServices.ReadClipboard"/> found: <see cref="Files"/>, or else the bytes of a picture in

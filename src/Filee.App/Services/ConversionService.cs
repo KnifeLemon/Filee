@@ -29,6 +29,9 @@ public sealed class ConversionService
     private readonly ILocalizer _loc;
     private readonly IPlatformServices _platform;
     private readonly WebDownloader _downloader;
+    private readonly ToastLifetime<JobViewModel> _toastLifetime;
+    private readonly HashSet<JobViewModel> _visibleToasts = [];
+    private readonly HashSet<JobViewModel> _feedbackAfterDismiss = [];
     private readonly ILogger<ConversionService>? _log;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, JobViewModel> _byId = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<ConversionJob>> _waiting = new();
@@ -48,6 +51,7 @@ public sealed class ConversionService
         _loc = loc;
         _platform = platform;
         _downloader = downloader;
+        _toastLifetime = new ToastLifetime<JobViewModel>(Remove, (action, delay) => ScheduleToastDismissal(action, delay));
         _queue.JobUpdated += OnJobUpdated;
         _queue.JobFinished += OnJobFinished;
     }
@@ -55,14 +59,26 @@ public sealed class ConversionService
     /// <summary>All jobs that are running or finished recently, newest first. UI thread only.</summary>
     public ObservableCollection<JobViewModel> Jobs { get; } = [];
 
-    /// <summary>The subset shown in the toast window. UI thread only.</summary>
+    /// <summary>Requested toast cards, including those waiting for screen space. UI thread only.</summary>
     public ObservableCollection<JobViewModel> ToastJobs { get; } = [];
+
+    internal Func<Action, TimeSpan, IDisposable> ScheduleToastDismissal { get; set; } =
+        (action, delay) => DispatcherTimer.RunOnce(action, delay);
 
     /// <summary>
     /// Raised once (UI thread) when the user has had a few successful conversions and the toast has gone: time to
     /// ask for a GitHub star or feedback.
     /// </summary>
     public event EventHandler? FeedbackDue;
+
+    /// <summary>
+    /// Asks for the password of an encrypted archive in a job the user started (#1791). Watched folders don't ask: no
+    /// one may be at the computer, so such a file fails as before.
+    /// </summary>
+    public Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? AskArchivePassword { get; set; }
+
+    /// <summary>Raised (UI thread) when a job the user started finished: any job but a watched folder's.</summary>
+    public event EventHandler? UserJobFinished;
 
     /// <summary>Starts converting files with a preset.</summary>
     /// <param name="files">Source files.</param>
@@ -83,7 +99,12 @@ public sealed class ConversionService
             return null;
         }
         // A preset on "Default" saves where Settings > General says (read now, so a changed default applies at once).
-        preset = _store.Settings.WithDefaultOutput(preset);
+        preset = WithBrowserSaveFolder(_store.Settings.WithDefaultOutput(preset));
+        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredTranslateModel))
+        {
+            preset = preset.Clone();
+            preset.Translate.Model = _store.Settings.PreferredTranslateModel;
+        }
         WebDropFetcher? fetcher = null;
         if (web is not null)
         {
@@ -96,7 +117,13 @@ public sealed class ConversionService
             // "Next to the source" is the download folder, also when the original is only kept until converted.
             preset = fetcher.Apply(preset);
         }
-        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher);
+        else
+        {
+            // A file that came in through a shortcut is saved next to the shortcut, not next to its target (#1706).
+            preset = Filee.Core.Platform.ShortcutFolders.Shared.Apply(preset, files);
+        }
+        var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
+        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders, AskArchivePassword);
         if (toClipboard)
         {
             _clipboardJobs[job.Id] = 0;
@@ -162,9 +189,10 @@ public sealed class ConversionService
     }
 
     /// <summary>
-    /// Saves a browser drop's files for a tool (the crop overlay), which needs them on disk before anything else
-    /// happens: always into the download folder, as the tool shows and keeps working on the original. Files that can't
-    /// be saved are left out (<paramref name="failed"/> hears why). The drop is done afterwards.
+    /// Saves a browser drop's files for a tool (the crop overlay) or the Home page's list, which need them on disk before
+    /// anything else happens: always into the download folder, as the tool shows and keeps working on the original, and
+    /// the list's conversions save next to them. Files that can't be saved are left out (<paramref name="failed"/> hears
+    /// why). The drop is done afterwards.
     /// </summary>
     public async Task<IReadOnlyList<string>> SaveBrowserFilesAsync(WebDrop web, Action<string, Exception> failed)
     {
@@ -191,12 +219,34 @@ public sealed class ConversionService
         }
     }
 
+    /// <summary>
+    /// A Copy to folder that saves into the folder for files from a browser (#1617): that folder as it is set now, or
+    /// Downloads.
+    /// </summary>
+    internal Preset WithBrowserSaveFolder(Preset preset)
+    {
+        if (!preset.IsCopyToFolder || !preset.Output.BrowserSaveFolder)
+            return preset;
+        var copy = preset.Clone();
+        copy.Output.Location = OutputLocation.CustomFolder;
+        copy.Output.CustomFolder = BrowserDropOptions().Folder;
+        // Made like a normal browser save makes it; if it can't be, the copy says the folder is missing.
+        try
+        {
+            Directory.CreateDirectory(copy.Output.CustomFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+        return copy;
+    }
+
     /// <summary>Where files dragged from a browser are saved, as Settings › General says now.</summary>
     public WebDropOptions BrowserDropOptions()
     {
         var settings = _store.Settings.BrowserDrops;
         var folder = string.IsNullOrWhiteSpace(settings.Folder) ? _platform.DownloadsFolder : settings.Folder.Trim();
-        return new WebDropOptions(folder, settings.SaveOnlyConverted);
+        return new WebDropOptions(folder, settings.SaveOnlyConverted, settings.AllowLocalNetwork);
     }
 
     /// <summary>True when a source file (or folder) is still where it was.</summary>
@@ -239,7 +289,19 @@ public sealed class ConversionService
     public void ShowInToast(JobViewModel vm)
     {
         if (Jobs.Contains(vm) && !ToastJobs.Contains(vm))
+        {
+            // A completed donut-ring job may already have a cleanup timer; queueing it pauses that timer.
+            _toastLifetime.SetVisible(vm, false);
             ToastJobs.Insert(0, vm);
+        }
+    }
+
+    /// <summary>The toast reports real layout visibility; waiting and hidden cards spend no dismissal time.</summary>
+    internal void SetToastVisible(JobViewModel vm, bool visible)
+    {
+        if (visible) _visibleToasts.Add(vm);
+        else _visibleToasts.Remove(vm);
+        _toastLifetime.SetVisible(vm, visible);
     }
 
     private void OnJobUpdated(object? sender, ConversionJob job)
@@ -263,13 +325,15 @@ public sealed class ConversionService
         {
             if (toClipboard)
                 CopyResults(job);
+            if (entry.WatchRuleId is null)
+                UserJobFinished?.Invoke(this, EventArgs.Empty);
             if (!_byId.TryGetValue(job.Id, out var vm))
                 return;
             vm.Refresh();
             var keep = vm.HasErrors ? KeepErrors : KeepSuccess;
-            DispatcherTimer.RunOnce(() => Remove(vm), keep);
+            _toastLifetime.Finished(vm, keep, _visibleToasts.Contains(vm) || !ToastJobs.Contains(vm));
             if (!vm.HasErrors && CountSuccess(job))
-                DispatcherTimer.RunOnce(() => FeedbackDue?.Invoke(this, EventArgs.Empty), keep + TimeSpan.FromSeconds(1));
+                _feedbackAfterDismiss.Add(vm);
         });
     }
 
@@ -310,10 +374,14 @@ public sealed class ConversionService
 
     private void Remove(JobViewModel vm)
     {
+        _toastLifetime.Forget(vm);
+        _visibleToasts.Remove(vm);
         Jobs.Remove(vm);
         ToastJobs.Remove(vm);
         _byId.TryRemove(vm.Job.Id, out _);
         _watchJobs.TryRemove(vm.Job.Id, out _);
         _clipboardJobs.TryRemove(vm.Job.Id, out _);
+        if (_feedbackAfterDismiss.Remove(vm))
+            DispatcherTimer.RunOnce(() => FeedbackDue?.Invoke(this, EventArgs.Empty), TimeSpan.FromSeconds(1));
     }
 }

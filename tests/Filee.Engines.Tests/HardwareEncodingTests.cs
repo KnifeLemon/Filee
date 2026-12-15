@@ -220,6 +220,27 @@ public class HardwareEncodingTests(EngineFixture fx) : IClassFixture<EngineFixtu
     }
 
     [Fact]
+    public void An_exact_clip_made_on_the_graphics_chip_is_cut_as_one_made_on_the_processor()
+    {
+        // The clip's picture is cut by its trim alone (its input is read from the key frame before it): without it,
+        // a hardware encode would keep everything from there to the end of the file.
+        var on = new MediaOptions { HardwareEncoding = true };
+        var seek = SeekPoint.Plain(2) with { Origin = 1.4, Tick = (1, 90000) };
+        IReadOnlyList<string> Clip(HardwareEncoder? hardware) => MediaEncoding.Plan("in.mov", "out.mp4", "mp4", on, HdClip, "work",
+            hardware: hardware, clip: new ClipRange(2.5, 4), clipSeek: seek).Single().Arguments;
+        var trim = seek.VideoTrim(2.5, 4);
+
+        foreach (var hardware in new[] { new HardwareEncoder("h264_nvenc", HardwareApi.Nvenc), new("h264_vaapi", HardwareApi.Vaapi),
+                     new("h264_videotoolbox", HardwareApi.VideoToolbox) })
+        {
+            var args = Clip(hardware);
+            Assert.Equal(hardware.Name, After(args, "-c:v"));
+            Assert.StartsWith(trim + ",", After(args, "-vf"));
+        }
+        Assert.StartsWith(trim + ",", After(Clip(null), "-vf"));
+    }
+
+    [Fact]
     public void The_plan_uses_the_hardware_encoder_only_where_it_applies()
     {
         var on = new MediaOptions { HardwareEncoding = true };
@@ -308,7 +329,7 @@ public class HardwareEncodingTests(EngineFixture fx) : IClassFixture<EngineFixtu
 
     // ───────────────────────── Software retry ─────────────────────────
 
-    private sealed class ListLogger : ILogger
+    internal sealed class ListLogger : ILogger
     {
         public List<(LogLevel Level, string Message)> Entries { get; } = [];
 
@@ -403,6 +424,30 @@ public class HardwareEncodingTests(EngineFixture fx) : IClassFixture<EngineFixtu
 
         Assert.Equal("h264", await CodecOfAsync(Assert.Single(outputs)));
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("h264_filee_missing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_set_bitrate_encodes_in_software_even_with_hardware_on()
+    {
+        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
+        var folder = fx.NewFolder();
+        var source = await MakeClipAsync(folder, "clip.mov");
+        var asked = false;
+        var converter = new FfmpegConverter(new ListLogger())
+        {
+            SelectHardware = (_, codec, _, _, _) =>
+            {
+                asked = true;
+                return Task.FromResult<HardwareEncoder?>(new HardwareEncoder($"{codec}_filee_missing", HardwareApi.Nvenc));
+            },
+        };
+
+        var outputs = await converter.ConvertAsync(Step(source, "mov", "mkv", folder,
+            new MediaOptions { HardwareEncoding = true, VideoBitrateKbps = 500, ConstantBitrate = true }), null, CancellationToken.None);
+
+        // No GPU encoder was even looked for (#1616): x264 wrote the stream.
+        Assert.False(asked);
+        Assert.Equal("h264", await CodecOfAsync(Assert.Single(outputs)));
     }
 
     /// <summary>Runs only where a GPU encoder works (e.g. a laptop with Intel graphics); CI has none.</summary>

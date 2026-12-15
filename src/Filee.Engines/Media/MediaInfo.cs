@@ -35,6 +35,16 @@ internal sealed record VideoStreamInfo(int Width, int Height, double SampleAspec
     private static readonly string[] HighBitDepthSuffixes = ["p10", "p12", "p14", "p16"];
     private static readonly string[] HighBitDepthPrefixes = ["p010", "p012", "p016", "p210", "p216", "p410", "p416", "y210", "y212", "v210"];
 
+    /// <summary>
+    /// True when the decoded pictures carry an alpha channel: ProRes 4444 (yuva444p…), QuickTime Animation (argb), PNG
+    /// in MOV and APNG (rgba), GIF (FFmpeg always decodes it to bgra, so an opaque GIF counts too). Palette formats
+    /// (pal8) are left out, since they are as often opaque. A VP9 WebM with alpha reads as yuv420p: the alpha is a
+    /// side stream that only libvpx's decoder reads.
+    /// </summary>
+    public bool HasAlpha => PixelFormat is { } format && AlphaPrefixes.Any(p => format.StartsWith(p, StringComparison.Ordinal));
+
+    private static readonly string[] AlphaPrefixes = ["yuva", "rgba", "bgra", "argb", "abgr", "gbrap", "ya8", "ya16", "ayuv", "vuya"];
+
     /// <summary>True for HDR video: PQ (HDR10, Dolby Vision) or HLG transfer.</summary>
     public bool IsHdr => Color?.Transfer is "smpte2084" or "arib-std-b67";
 
@@ -69,14 +79,15 @@ internal sealed record SubtitleStreamInfo(int Index, string? Codec, string? Lang
 /// <summary>An audio stream of a file.</summary>
 /// <param name="Codec">FFmpeg's codec name (<c>aac</c>, <c>opus</c>, …), null when unknown.</param>
 /// <param name="Ordinal">The audio track number in the file, including undecodable tracks (for <c>-map 0:a:Ordinal</c>).</param>
-internal sealed record AudioStreamInfo(int Channels, int SampleRate, string? Codec = null, int Ordinal = 0);
+/// <param name="Language">The language tag (<c>fre</c>, <c>eng</c>, …), null when the file doesn't say.</param>
+internal sealed record AudioStreamInfo(int Channels, int SampleRate, string? Codec = null, int Ordinal = 0, string? Language = null);
 
 /// <summary>Summary of a media file.</summary>
 /// <param name="Duration">Playing time, null when the container does not say (raw streams).</param>
 /// <param name="Video">First video stream that is not a cover picture, if any.</param>
 /// <param name="Audio">First audio stream FFmpeg can decode, or the first audio stream when none can be decoded;
 /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</param>
-/// <param name="CoverStreamIndex">Index of an embedded cover picture (JPEG or PNG) such as album art, if any.</param>
+/// <param name="CoverStreamIndex">Index of the chosen embedded cover picture (front cover or largest picture), if any.</param>
 /// <param name="SubtitleStreams">Every subtitle stream in file order, null when there is none.</param>
 /// <param name="RawStream">
 /// A bare H.264 / H.265 stream with no container (a camera's .h264 / .h265): its frames carry no timestamps, so it is
@@ -85,9 +96,12 @@ internal sealed record AudioStreamInfo(int Channels, int SampleRate, string? Cod
 /// <param name="HasAttachments">The file carries attachments (an MKV's subtitle fonts).</param>
 /// <param name="AudioStreams">Decodable audio streams in file order (all when none can be decoded), null for none or only one;
 /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</param>
+/// <param name="CopyAudio">The track "Same format as the audio" copies (#1490): the one marked default, else the first,
+/// decodable or not; null for none.</param>
+/// <param name="CoverCodec">FFmpeg's codec name for <paramref name="CoverStreamIndex"/> (<c>mjpeg</c>, <c>png</c>, <c>webp</c>, …), null when none or unknown.</param>
 internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, AudioStreamInfo? Audio, int? CoverStreamIndex,
     IReadOnlyList<SubtitleStreamInfo>? SubtitleStreams = null, bool RawStream = false, bool HasAttachments = false,
-    IReadOnlyList<AudioStreamInfo>? AudioStreams = null)
+    IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null, string? CoverCodec = null)
 {
     /// <summary>Decodable audio streams in file order (all when none can be decoded): <see cref="Audio"/> first;
     /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</summary>
@@ -107,7 +121,7 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
     {
         DashSegment.ThrowIfNeedsInitSegment(input);
         var result = await ProcessRunner.RunAsync(ffprobe,
-            ["-hide_banner", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_data_hash", "MD5", input],
+            ["-hide_banner", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_data_hash", "MD5", .. MediaInput.Open(input)],
             ProbeTimeout, cancellationToken);
         if (result.ExitCode != 0)
         {
@@ -143,11 +157,13 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         var root = document.RootElement;
 
         VideoStreamInfo? video = null;
-        int? cover = null;
+        (int Index, string Codec, bool IsFront, long Pixels, bool DirectCopy)? cover = null;
         List<SubtitleStreamInfo> subtitles = [];
         List<AudioStreamInfo> audios = [];
         List<AudioStreamInfo> undecodable = [];
         var audioOrdinal = 0;
+        AudioStreamInfo? copy = null;
+        var copyIsDefault = false;
         var attachments = false;
         double longestStream = 0;
         if (root.TryGetProperty("streams", out var streams) && streams.ValueKind == JsonValueKind.Array)
@@ -159,8 +175,20 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
                 {
                     case "video" when IsAttachedPicture(stream):
                         // Album art and thumbnails: kept for audio targets that can hold a cover, never encoded as video.
-                        if (cover is null && Text(stream, "codec_name") is "mjpeg" or "png")
-                            cover = (int)Number(stream, "index");
+                        // Prefer the front cover over icons or back covers, then the largest picture, then JPEG/PNG that
+                        // can be stream-copied without re-encoding.
+                        if (Text(stream, "codec_name") is { } coverCodec)
+                        {
+                            var directCopy = coverCodec is "mjpeg" or "png";
+                            if (directCopy || decodable is null || decodable.Contains(coverCodec))
+                            {
+                                var isFront = stream.TryGetProperty("tags", out var coverTags)
+                                    && string.Equals(Text(coverTags, "comment"), "Cover (front)", StringComparison.OrdinalIgnoreCase);
+                                var pixels = (long)Math.Max(0, (int)Number(stream, "width")) * Math.Max(0, (int)Number(stream, "height"));
+                                if (cover is not { } best || (isFront, pixels, directCopy).CompareTo((best.IsFront, best.Pixels, best.DirectCopy)) > 0)
+                                    cover = ((int)Number(stream, "index"), coverCodec, isFront, pixels, directCopy);
+                            }
+                        }
                         break;
                     case "video" when video is null:
                         video = new VideoStreamInfo(
@@ -176,7 +204,10 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
                         break;
                     case "audio":
                         var sound = new AudioStreamInfo((int)Number(stream, "channels"), (int)Number(stream, "sample_rate"),
-                            Text(stream, "codec_name"), audioOrdinal++);
+                            Text(stream, "codec_name"), audioOrdinal++,
+                            stream.TryGetProperty("tags", out var audioTags) ? Text(audioTags, "language") : null);
+                        if (copy is null || !copyIsDefault && Disposition(stream, "default"))
+                            (copy, copyIsDefault) = (sound, Disposition(stream, "default"));
                         if (decodable is null || sound.Codec is { } name && decodable.Contains(name))
                             audios.Add(sound);
                         else
@@ -200,8 +231,8 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         if (seconds <= 0)
             seconds = longestStream;
         var raw = root.TryGetProperty("format", out var container) && Text(container, "format_name") is "h264" or "hevc";
-        return new MediaInfo(seconds > 0 ? TimeSpan.FromSeconds(seconds) : null, video, audio, cover,
-            subtitles.Count > 0 ? subtitles : null, raw, attachments, audios.Count > 1 ? audios : null);
+        return new MediaInfo(seconds > 0 ? TimeSpan.FromSeconds(seconds) : null, video, audio, cover?.Index,
+            subtitles.Count > 0 ? subtitles : null, raw, attachments, audios.Count > 1 ? audios : null, copy, cover?.Codec);
     }
 
     /// <summary>The colour tags of a video stream; null when it has none ("unknown" counts as none).</summary>
@@ -212,10 +243,12 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         return color is { Primaries: null, Transfer: null, Matrix: null, Range: null } ? null : color;
     }
 
-    private static bool IsAttachedPicture(JsonElement stream) =>
+    private static bool IsAttachedPicture(JsonElement stream) => Disposition(stream, "attached_pic");
+
+    private static bool Disposition(JsonElement stream, string name) =>
         stream.TryGetProperty("disposition", out var disposition)
-        && disposition.TryGetProperty("attached_pic", out var attached)
-        && attached.ValueKind == JsonValueKind.Number && attached.GetInt32() == 1;
+        && disposition.TryGetProperty(name, out var flag)
+        && flag.ValueKind == JsonValueKind.Number && flag.GetInt32() == 1;
 
     /// <summary>Average frame rate; the nominal rate when the average is missing or nonsense (e.g. "0/0").</summary>
     private static double FrameRateOf(JsonElement stream)

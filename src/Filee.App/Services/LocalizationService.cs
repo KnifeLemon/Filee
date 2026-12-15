@@ -108,6 +108,11 @@ public sealed class LocalizationService : ILocalizer
             return Languages.First(l => l.Code.Equals(setting, StringComparison.OrdinalIgnoreCase)).Code;
 
         var ui = osLanguage();
+        // Mongolian in Cyrillic ("mn", "mn-MN", "mn-Cyrl"); the traditional script ("mn-Mong", Inner Mongolia) reads
+        // differently, so it keeps the fallback.
+        if (ui.Equals("mn", StringComparison.OrdinalIgnoreCase)
+            || ui.StartsWith("mn-", StringComparison.OrdinalIgnoreCase) && !ui.Contains("Mong", StringComparison.OrdinalIgnoreCase))
+            return "mn";
         if (ui.Equals("de", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("de-", StringComparison.OrdinalIgnoreCase))
             return "de";
         // "it" and every region ("it-IT", "it-CH", …), but not Itelmen "itl".
@@ -116,6 +121,9 @@ public sealed class LocalizationService : ILocalizer
         // "id" and "id-ID", but not Idoma "idu" or other codes starting with "id".
         if (ui.Equals("id", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("id-", StringComparison.OrdinalIgnoreCase))
             return "id";
+        // "vi" and "vi-VN", but not Vinza "vin" or other codes starting with "vi".
+        if (ui.Equals("vi", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("vi-", StringComparison.OrdinalIgnoreCase))
+            return "vi";
         if (AppLanguages.PortugueseVariant(ui) is { } portuguese)
             return portuguese;
         if (ui.Equals("tr", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("tr-", StringComparison.OrdinalIgnoreCase))
@@ -137,6 +145,9 @@ public sealed class LocalizationService : ILocalizer
         // "ar" and every region ("ar-SA", "ar-EG", …), but not other codes starting with "ar".
         if (ui.Equals("ar", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("ar-", StringComparison.OrdinalIgnoreCase))
             return "ar";
+        // "fa" and every region ("fa-IR", "fa-AF", …), but not Fang "fan".
+        if (ui.Equals("fa", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("fa-", StringComparison.OrdinalIgnoreCase))
+            return "fa";
         // "fr" and every region ("fr-FR", "fr-CA", …), but not North Frisian "frr".
         if (ui.Equals("fr", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("fr-", StringComparison.OrdinalIgnoreCase))
             return "fr";
@@ -146,6 +157,9 @@ public sealed class LocalizationService : ILocalizer
         // "th" and "th-TH", but not Tharu "thl".
         if (ui.Equals("th", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("th-", StringComparison.OrdinalIgnoreCase))
             return "th";
+        // "uk" and "uk-UA", but not codes that only start with "uk".
+        if (ui.Equals("uk", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("uk-", StringComparison.OrdinalIgnoreCase))
+            return "uk";
         return "en";
     }
 
@@ -162,6 +176,9 @@ public sealed class LocalizationService : ILocalizer
         return JsonSerializer.Deserialize(stream, AppJsonContext.Default.DictionaryStringString) ?? [];
     }
 
+    // Headless tests pin startup text to their language without changing the choice in other test contexts.
+    internal static AsyncLocal<string?> EarlyLanguageOverride { get; } = new();
+
     /// <summary>
     /// One string in the system's language, before Avalonia (and the settings) are loaded: for the messages a launch
     /// shows when it can't reach the running Filee. Falls back to English, then to the key.
@@ -171,7 +188,7 @@ public sealed class LocalizationService : ILocalizer
         try
         {
             var loader = new StandardAssetLoader(typeof(LocalizationService).Assembly);
-            var code = Resolve("auto");
+            var code = Resolve(EarlyLanguageOverride.Value ?? "auto");
             if (LoadStrings(code, loader).TryGetValue(key, out var text) || LoadStrings("en", loader).TryGetValue(key, out text))
                 return text;
         }

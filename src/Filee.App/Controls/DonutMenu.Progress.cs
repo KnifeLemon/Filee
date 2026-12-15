@@ -9,9 +9,11 @@
 // The ring stays visible for at least MinRingSeconds so very fast conversions still show their ✓ instead of
 // flashing. With Motion.Enabled == false everything snaps; only the hold time remains.
 
+using System.Globalization;
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Filee.App.Services;
 
 namespace Filee.App.Controls;
@@ -33,6 +35,13 @@ public sealed partial class DonutMenu
     public const double RingRadius = 36;
 
     private const double RingStroke = 6;
+
+    // Tick dial (TickProgress): 60 ticks inside the plate, every fifth one longer, like the marks of a watch.
+    private const int TickCount = 60;
+    private const double TickOuter = RingRadius + 5;       // 41, 3 px inside the plate's edge
+    private const double TickInner = TickOuter - 4.2;
+    private const double TickInnerLong = TickOuter - 6.4;
+    private const double TickStroke = 1.7;
     private const double CollapseSeconds = 0.28;
     private const double CollapseStagger = 0.02;
     private const double MinRingSeconds = 0.6;
@@ -273,6 +282,7 @@ public sealed partial class DonutMenu
             using (context.PushOpacity(1 - collapseAll))
                 DrawSoftShadow(context, center, r2);
 
+            var labels = LabelPlan(Items!, center, r1, r2, i => (DonutGeometry.MidAngle(i, n), DonutGeometry.Span(n)), DonutScale, bold, regular);
             for (var i = 0; i < n; i++)
             {
                 var t = Math.Clamp((_collapseClock - i * CollapseStagger) / CollapseSeconds, 0, 1);
@@ -294,8 +304,8 @@ public sealed partial class DonutMenu
                     if (hot)
                         context.DrawGeometry(WithOpacity(AccentBrush, 0.8), null, wedge);
                     // Labels shrink with their slice instead of vanishing when the collapse starts.
-                    DrawLabel(context, Items![i], center, (r1 + r2) / 2, DonutGeometry.MidAngle(i, n),
-                        DonutGeometry.Span(n) * (r1 + r2) / 2 - 10, r2 - r1 - 16, bold, regular, hot);
+                    DrawSliceLabel(context, labels[i], Items![i].IsEnabled, hot);
+                    DrawGroupMark(context, Items![i], center, r2, DonutGeometry.MidAngle(i, n), hot);
                 }
             }
 
@@ -322,7 +332,6 @@ public sealed partial class DonutMenu
         var plateRadius = RingRadius + RingStroke + 2;
         DrawPlateShadow(context, center, plateRadius);
         context.DrawEllipse(CenterBrush, BorderPen(), center, plateRadius, plateRadius);
-        context.DrawEllipse(null, new Pen(WithOpacity(SecondaryForeground, 0.22), RingStroke), center, RingRadius, RingRadius);
 
         var arcBrush = _outcome switch
         {
@@ -331,15 +340,31 @@ public sealed partial class DonutMenu
             _ => AccentBrush,
         };
         var sweep = _outcome == DonutProgressOutcome.Failed ? Math.Max(_shownProgress, 0.02) : _shownProgress;
-        DrawArc(context, center, RingRadius, sweep, new Pen(arcBrush, RingStroke, lineCap: PenLineCap.Round));
+        if (TickProgress)
+        {
+            DrawTickDial(context, center, arcBrush, WithOpacity(SecondaryForeground, 0.22), Foreground,
+                LitTicks(sweep, _outcome == DonutProgressOutcome.Failed));
+        }
+        else
+        {
+            context.DrawEllipse(null, new Pen(WithOpacity(SecondaryForeground, 0.22), RingStroke), center, RingRadius, RingRadius);
+            DrawArc(context, center, RingRadius, sweep, new Pen(arcBrush, RingStroke, lineCap: PenLineCap.Round));
+        }
 
         var badge = _outcome is null ? 0 : Math.Max(0, _badge.Value);
         if (badge < 0.98)
         {
             using (context.PushOpacity(1 - Math.Clamp(badge, 0, 1)))
             {
-                var percent = MakeText($"{Math.Round(_shownProgress * 100):0}%", bold, 15, Foreground, RingRadius * 1.6);
-                DrawCentered(context, percent, center.X, center.Y - percent.Height / 2);
+                if (TickProgress && !string.IsNullOrEmpty(ProgressCaption))
+                {
+                    DrawPercentWithCaption(context, center, bold, Math.Round(_shownProgress * 100), ProgressCaption!, Foreground, SecondaryForeground);
+                }
+                else
+                {
+                    var percent = MakeText($"{Math.Round(_shownProgress * 100):0}%", bold, 15, Foreground, RingRadius * 1.6);
+                    DrawCentered(context, percent, center.X, center.Y - percent.Height / 2);
+                }
             }
         }
 
@@ -349,6 +374,67 @@ public sealed partial class DonutMenu
         if (_ringHover && _outcome is null && _handOffClock < 0)
             DrawCancelButton(context, CancelButtonCenter(center));
     }
+
+    /// <summary>How many of the <see cref="TickCount"/> ticks are lit at <paramref name="fraction"/> (0..1) of the way.</summary>
+    internal static int LitTicks(double fraction, bool atLeastOne = false)
+    {
+        var lit = (int)Math.Round(Math.Clamp(fraction, 0, 1) * TickCount);
+        return atLeastOne ? Math.Max(lit, 1) : lit;
+    }
+
+    /// <summary>
+    /// The tick dial: <paramref name="lit"/> ticks clockwise from 12 o'clock in <paramref name="litBrush"/>, the rest
+    /// in <paramref name="faintBrush"/>. The tick at the front is tinted towards <paramref name="textBrush"/>, so it reads in light and dark mode alike.
+    /// </summary>
+    internal static void DrawTickDial(DrawingContext context, Point center, IBrush? litBrush, IBrush? faintBrush, IBrush? textBrush, int lit)
+    {
+        var faint = new Pen(faintBrush, TickStroke, lineCap: PenLineCap.Round);
+        var on = new Pen(litBrush, TickStroke, lineCap: PenLineCap.Round);
+        var front = new Pen(Mix(litBrush, textBrush, 0.55), TickStroke, lineCap: PenLineCap.Round);
+        for (var i = 0; i < TickCount; i++)
+        {
+            var angle = 2 * Math.PI * i / TickCount;
+            var inner = i % 5 == 0 ? TickInnerLong : TickInner;
+            var pen = i >= lit ? faint : i == lit - 1 && lit < TickCount ? front : on;
+            context.DrawLine(pen, DonutGeometry.PointAt(center, inner, angle), DonutGeometry.PointAt(center, TickOuter, angle));
+        }
+    }
+
+    /// <summary><paramref name="from"/> moved <paramref name="t"/> of the way towards <paramref name="to"/> (plain colours only).</summary>
+    private static IBrush? Mix(IBrush? from, IBrush? to, double t)
+    {
+        if (from is not ISolidColorBrush a || to is not ISolidColorBrush b)
+            return from;
+        byte Channel(byte x, byte y) => (byte)Math.Round(x + (y - x) * t);
+        return new ImmutableSolidColorBrush(Color.FromRgb(Channel(a.Color.R, b.Color.R), Channel(a.Color.G, b.Color.G), Channel(a.Color.B, b.Color.B)));
+    }
+
+    /// <summary>
+    /// The middle of the tick dial with a label: the number large with a small %, and the label (source format → preset)
+    /// under it. The label is trimmed with … to fit inside the ticks. All of it is drawn left to right, like the ticks.
+    /// </summary>
+    internal static void DrawPercentWithCaption(DrawingContext context, Point center, Typeface bold, double percent, string captionText, IBrush? foreground, IBrush? secondary)
+    {
+        var number = FlatText($"{percent:0}", bold, 17, foreground, 40);
+        var sign = FlatText("%", bold, 9, secondary, 14);
+        var caption = FlatText(captionText, bold, 7, secondary, RingRadius * 1.7);
+
+        const double Gap = 2;
+        var top = center.Y - (number.Height + Gap + caption.Height) / 2;
+        var left = center.X - (number.Width + 1 + sign.Width) / 2;
+        context.DrawText(number, new Point(left, top));
+        context.DrawText(sign, new Point(left + number.Width + 1, top + number.Baseline - sign.Baseline));
+        context.DrawText(caption, new Point(center.X - caption.Width / 2, top + number.Height + Gap));
+    }
+
+    private static FormattedText FlatText(string text, Typeface typeface, double size, IBrush? brush, double maxWidth) =>
+        new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, size, brush)
+        {
+            MaxTextWidth = Math.Max(1, maxWidth),
+            MaxLineCount = 1,
+            Trimming = TextTrimming.CharacterEllipsis,
+            TextAlignment = TextAlignment.Left,
+        };
 
     /// <summary>✓ (success) or ! (failure) popping in the centre of the ring.</summary>
     private void DrawOutcomeBadge(DrawingContext context, Point center, DonutProgressOutcome outcome, double scale, Typeface bold)
@@ -362,15 +448,7 @@ public sealed partial class DonutMenu
         using var _ = context.PushTransform(transform);
         if (outcome == DonutProgressOutcome.Succeeded)
         {
-            var check = new StreamGeometry();
-            using (var g = check.Open())
-            {
-                g.BeginFigure(new Point(center.X - 9, center.Y + 0.5), false);
-                g.LineTo(new Point(center.X - 2.5, center.Y + 7));
-                g.LineTo(new Point(center.X + 10, center.Y - 6.5));
-                g.EndFigure(false);
-            }
-            context.DrawGeometry(null, new Pen(OnAccentBrush, 3.6, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), check);
+            OutcomeGlyph.DrawCheck(context, center, OnAccentBrush);
         }
         else
         {
@@ -393,7 +471,7 @@ public sealed partial class DonutMenu
             context.DrawGeometry(CenterBrush, null, CloseIcon);
     }
 
-    private static void DrawPlateShadow(DrawingContext context, Point center, double radius)
+    internal static void DrawPlateShadow(DrawingContext context, Point center, double radius)
     {
         var outer = radius + 10;
         var brush = new RadialGradientBrush
@@ -410,7 +488,7 @@ public sealed partial class DonutMenu
     }
 
     /// <summary>Clockwise arc from 12 o'clock covering <paramref name="fraction"/> of the circle.</summary>
-    private static void DrawArc(DrawingContext context, Point center, double radius, double fraction, Pen pen)
+    internal static void DrawArc(DrawingContext context, Point center, double radius, double fraction, Pen pen)
     {
         if (fraction <= 0.001)
             return;

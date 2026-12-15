@@ -1,5 +1,6 @@
 <!-- "Engines you installed have a new version" card in the bottom-right corner, shown once per new engine version to
-     people who downloaded that engine (App.NotifyEngineUpdates). -->
+     people who downloaded that engine (App.NotifyEngineUpdates). Like the update card it waits through a full-screen
+     game, video or presentation (QuietNotices). -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Filee.App.Views.EngineUpdateNoticeWindow"

@@ -41,6 +41,9 @@ public sealed class WindowsPlatformServices : IPlatformServices
         "Q-Dir",
         "FreeCommander",
         "FPilot",         // File Pilot (#633)
+        "xplorer2_64",    // xplorer² (#1424)
+        "rustyfiles",     // rustyfiles (#1714)
+        "arke",           // Arke (#1790)
     };
 
     public void RaiseTopmost(nint windowHandle)
@@ -246,6 +249,19 @@ public sealed class WindowsPlatformServices : IPlatformServices
         return root == 0 ? foreground : root;
     }
 
+    public bool IsUserBusy() =>
+        NativeMethods.SHQueryUserNotificationState(out var state) >= 0 && IsBusyState(state);
+
+    /// <summary>
+    /// The shell's notification states that mean a full-screen game or video, or presentation mode. Left out:
+    /// QUNS_APP is documented as "a Windows Store app is running", not as full screen: on Windows 10 and 11 those apps
+    /// run in windows, so it could hold the notice while the user works in any of them. QUNS_QUIET_TIME is the first
+    /// hour after a new account's first sign-in, not someone occupied. QUNS_NOT_PRESENT (locked, screen saver, another
+    /// user's session) leaves the card waiting on screen for when they come back.
+    /// </summary>
+    internal static bool IsBusyState(int state) =>
+        state is NativeMethods.QUNS_BUSY or NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN or NativeMethods.QUNS_PRESENTATION_MODE;
+
     public int SystemDragThreshold => Math.Max(2, NativeMethods.GetSystemMetrics(NativeMethods.SM_CXDRAG));
 
     public bool PrefersReducedMotion =>
@@ -353,8 +369,8 @@ public sealed class WindowsPlatformServices : IPlatformServices
         using var verb = Registry.CurrentUser.CreateSubKey(ContextMenuKey);
         verb.SetValue("MUIVerb", label);
         verb.SetValue("Icon", $"\"{executablePath}\",0");
-        // "Player": Explorer invokes the verb once per selected file; the running instance
-        // collects the calls (see SingleInstance / --convert handling in the app).
+        // "Player": Explorer invokes the verb once per selected file, and offers it for up to 100 files instead of 15;
+        // the running instance makes one request of the calls (see SelectionLaunches).
         verb.SetValue("MultiSelectModel", "Player");
         using var command = verb.CreateSubKey("command");
         command.SetValue(null, $"\"{executablePath}\" --convert \"%1\"");

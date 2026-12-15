@@ -279,6 +279,83 @@ public class ToolbarPageTests
     }
 
     [AvaloniaFact]
+    public void Every_button_has_a_name_screen_readers_can_read_also_after_a_language_change()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
+        var languages = AppHost.Get<LocalizationService>();
+        using var vm = new ToolbarPageViewModel(AppHost.Get<UserDataStore>(), loc, AppHost.Get<WindowService>(),
+            AppHost.Get<PresetAvailability>(), AppHost.Get<ConverterCatalog>(), NullLogger<ToolbarPageViewModel>.Instance);
+        var page = new ToolbarPage { DataContext = vm };
+        var window = new Window { Content = page, Width = 1100, Height = 800 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        // Buttons whose text is in a panel with an icon (or a count) have no name of their own: a screen reader would
+        // read "Avalonia.Controls.StackPanel". Each is named from its own visible text.
+        string NameOf(Control control) => Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(control).GetName();
+        void EveryButtonIsNamed()
+        {
+            // Parts of another control's template (a slider's track, a scroll bar's arrows) are read as that control.
+            var buttons = page.GetVisualDescendants().OfType<Control>()
+                .Where(c => c is Button or Avalonia.Controls.Primitives.ToggleButton or ListBoxItem).Where(c => c.IsEffectivelyVisible && c.TemplatedParent is null).ToList();
+            Assert.NotEmpty(buttons);
+            Assert.All(buttons, b => Assert.False(string.IsNullOrWhiteSpace(NameOf(b)) || NameOf(b).StartsWith("Avalonia.", StringComparison.Ordinal)
+                || NameOf(b).StartsWith("Filee.", StringComparison.Ordinal),
+                $"{b.GetType().Name} {b.Name}: \"{NameOf(b)}\""));
+        }
+        void NamedAsShown()
+        {
+            Assert.Equal(loc["toolbar.edit_size"], NameOf(page.FindControl<Button>("EditSize")!));
+            Assert.Equal(loc["toolbar.new_preset"], NameOf(page.FindControl<Button>("NewPresetButton")!));
+            Assert.Equal(loc["toolbar.new_group"], NameOf(page.FindControl<Button>("NewGroupButton")!));
+            var faces = page.FindControl<Border>("FaceSwitch")!.GetVisualDescendants().OfType<RadioButton>().Select(NameOf);
+            Assert.Equal([loc["toolbar.face_front"], loc["toolbar.face_back"]], faces);
+            Assert.Contains(page.GetVisualDescendants().OfType<Button>(), b => NameOf(b) == loc["toolbar.add_profile"]);
+            // A profile is read by its name, not by its count beside it.
+            var profiles = page.FindControl<ListBox>("ProfileList")!.GetVisualDescendants().OfType<ListBoxItem>().ToList();
+            Assert.NotEmpty(profiles);
+            Assert.All(profiles, item => Assert.Equal(((ProfileItemViewModel)item.DataContext!).Name, NameOf(item)));
+        }
+        try
+        {
+            EveryButtonIsNamed();
+            NamedAsShown();
+            Assert.Equal("Edit Donut Size", NameOf(page.FindControl<Button>("EditSize")!));
+
+            languages.SetLanguage("ko");
+            Dispatcher.UIThread.RunJobs();
+            EveryButtonIsNamed();
+            NamedAsShown();
+            Assert.Equal("도넛 크기 편집", NameOf(page.FindControl<Button>("EditSize")!));
+
+            // A group open in the editor (the way back to the donut), and a profile for mixed selections.
+            vm.SelectedProfile = vm.Profiles.Single(p => p.Profile.Id == "images");
+            vm.EditingBack = true;
+            vm.OpenGroupAt(vm.SelectedProfile.Profile.BackPresetIds!.IndexOf("rotate"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(page.FindControl<Button>("GroupBack")!.IsEffectivelyVisible);
+            EveryButtonIsNamed();
+            vm.CloseGroupCommand.Execute(null);
+            vm.EditingFront = true;
+            vm.SelectedProfile = vm.Profiles.First(p => p.Profile.IsFallback);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(page.FindControl<ToggleSwitch>("MixedToggle")!.IsEffectivelyVisible);
+            EveryButtonIsNamed();
+
+            // The Edit Donut Size panel too.
+            vm.AdjustLookCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            EveryButtonIsNamed();
+        }
+        finally
+        {
+            languages.SetLanguage("en");
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void Search_boxes_have_a_clear_button()
     {
         TestServices.EnsureInitialized("en");
@@ -329,8 +406,8 @@ public class ToolbarPageTests
 
             Assert.Equal("", vm.PaletteSearch);
             Assert.Equal(PaletteTab.Image, vm.SelectedTab!.Id);
-            // After "Edit" of the PDF donut, the one built-in group not on the images donut.
-            Assert.Equal(["pdf-edit", "test-new-group"], vm.VisiblePalette.Take(2).Select(c => c.PresetId));
+            // The unplaced built-in groups ("Crop video" is on the video donut only) stay available ahead of the new one.
+            Assert.Equal(["pdf-edit", "pdf-nup", "flip", "crop-video", "test-new-group"], vm.VisiblePalette.Take(5).Select(c => c.PresetId));
             // Up with the groups at the top, above every conversion: not below ~80 presets.
             var chips = vm.VisiblePalette.Select(c => store.FindPreset(c.PresetId)!).ToList();
             var at = chips.FindIndex(p => p.Id == "test-new-group");
@@ -760,9 +837,9 @@ public class PresetAvailabilityTests
             vm.Palette.Single(c => c.PresetId == "test-mp4").Reason);
         Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-wav");
         var warning = Assert.Single(log.Warnings);
+        Assert.Contains("test-pack", warning.Message);
         Assert.Equal(LogLevel.Warning, warning.Level);
         Assert.IsType<InvalidOperationException>(warning.Exception);
-        Assert.Contains("test-pack", warning.Message);
         Assert.DoesNotContain(vm.Palette, c => c.PresetId == "zip-all");
     }
 
@@ -1093,10 +1170,106 @@ public class PresetAvailabilityTests
         Assert.Null(vm.Palette.Single(c => c.PresetId == "test-jpg").Reason);
         Assert.True(vm.Palette.Single(c => c.PresetId == "test-mp4").IsDimmed);
     }
+
+    private sealed class FakeWbkOpener() : FakeConverter("word-backup", ("wbk", "docx"), ("wbk", "doc")), IEnvelopeOpener
+    {
+        public bool Opens(string format) => format == "wbk";
+        public string InnerFormat(string path, string format) => throw new NotSupportedException("No content preflight.");
+    }
+
+    [AvaloniaFact]
+    public void Word_backup_envelope_keeps_four_hop_png_direct_only_xlsx_and_translate_available()
+    {
+        using var f = new Fixture();
+        var converters = new IConverter[]
+        {
+            new FakeWbkOpener(),
+            new FakeConverter("hwpx-writer", ("docx", "hwpx")),
+            new FakeConverter("rhwp", ("hwpx", "pdf")),
+            new FakeConverter("pdfium", ("pdf", "png")),
+            new FakeConverter("document-tables", [new ConversionEdge("docx", "xlsx", DirectOnly: true)]),
+            new FakeConverter("translator", [new ConversionEdge("docx", "docx", Translate: true)]),
+            new FakeConverter("libreoffice", ("doc", "odt")) { Available = false },
+        };
+        var catalog = new ConverterCatalog(converters);
+        var packages = EngineDownloads.Packages.Where(p => p.Id == "libreoffice")
+            .Select(p => new EnginePackageState(p, f.Loc) { Status = EnginePackageStatus.NotInstalled }).ToList();
+        var availability = new PresetAvailability(catalog, f.Loc, packages);
+        var wbk = new[] { FormatRegistry.Get("wbk") };
+
+        Assert.Null(availability.Check(new Preset { Id = "to-png", TargetFormat = "png" }, wbk));
+        Assert.Null(availability.Check(new Preset { Id = "to-xlsx", TargetFormat = "xlsx" }, wbk));
+        Assert.Null(availability.Check(new Preset
+        {
+            Id = "translate",
+            TargetFormat = BuiltInData.SameAsSource,
+            Translate = { Enabled = true },
+        }, wbk));
+        Assert.NotNull(availability.Check(new Preset { Id = "to-mp4", TargetFormat = "mp4" }, wbk));
+        Assert.Contains("LibreOffice", availability.Check(new Preset { Id = "to-odt", TargetFormat = "odt" }, wbk));
+    }
 }
 
 public class ToolbarPaletteModelTests
 {
+    [AvaloniaFact]
+    public void The_palette_leaves_out_turned_off_fields_on_every_tab_and_in_search()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        var original = f.Store.Settings.TurnedOffFields.ToList();
+        f.Store.Settings.TurnedOffFields = ["font"];
+        Window? window = null;
+        try
+        {
+            using var vm = f.PageWithPalette();
+            var off = f.Store.Settings.TurnedOffFieldSet();
+            void AssertShown(IEnumerable<PaletteChip> chips) =>
+                Assert.All(chips, c => Assert.True(FormatFields.IsShown(f.Preset(c.PresetId).TargetFormat, off), c.PresetId));
+            AssertShown(vm.Palette);
+            AssertShown(vm.VisiblePalette);
+            Assert.Contains(vm.Palette, c => c.PresetId == "to-eot");
+            foreach (var tab in vm.Tabs.ToList())
+            {
+                vm.SelectedTab = tab;
+                AssertShown(vm.VisiblePalette);
+            }
+            vm.PaletteSearch = "WOFF";
+            AssertShown(vm.Palette);
+            AssertShown(vm.VisiblePalette);
+            vm.PaletteSearch = "";
+            vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.All);
+            Dispatcher.UIThread.RunJobs();
+            AssertShown(vm.VisiblePalette);
+            Assert.Contains(vm.VisiblePalette, c => c.PresetId == "to-eot");
+
+            window = new Window { Width = 1080, Height = 820, Content = new ToolbarPage { DataContext = vm } };
+            window.Show();
+            RenderTests.Pump();
+            IEnumerable<PaletteChip> RenderedChips() => window.GetVisualDescendants().OfType<Border>()
+                .Select(b => b.DataContext).OfType<PaletteChip>();
+            AssertShown(RenderedChips());
+            Assert.Contains(RenderedChips(), c => c.PresetId == "to-eot");
+            RenderTests.Save(window, "toolbar-palette-font-off.png");
+            vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.Font);
+            RenderTests.Pump();
+            RenderTests.Save(window, "toolbar-palette-font-tab-off.png");
+            f.Store.Settings.TurnedOffFields.Clear();
+            vm.PaletteSearch = "WOFF";
+            vm.PaletteSearch = "";
+            vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.All);
+            RenderTests.Pump();
+            Assert.Contains(RenderedChips(), c => c.PresetId == "to-woff2");
+            vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.Font);
+            RenderTests.Pump();
+            RenderTests.Save(window, "toolbar-palette-font-tab-on.png");
+        }
+        finally
+        {
+            window?.Close();
+            f.Store.Settings.TurnedOffFields = original;
+        }
+    }
+
     private static ToolbarProfile Profile(string id, string extension) => new()
     {
         Id = id,

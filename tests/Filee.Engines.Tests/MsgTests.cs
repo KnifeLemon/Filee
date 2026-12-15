@@ -109,4 +109,35 @@ public class MsgTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(JobState.Failed, job.State);
         Assert.Contains("Not an Outlook message", job.Files.Single().ErrorDetail);
     }
+
+    [Fact]
+    public async Task Msg_preserves_interleaved_file_and_message_attachment_order()
+    {
+        var builder = new MsgBuilder
+        {
+            Subject = "Order check",
+            SenderName = "Alice",
+            SenderEmail = "alice@example.com",
+            Body = "Check attachment order.",
+            OrderedAttachments =
+            {
+                ("first.txt", "one"u8.ToArray(), "text/plain", (string?)null),
+                new MsgBuilder { Subject = "Middle mail", SenderName = "Bob", SenderEmail = "bob@example.com", Body = "middle" },
+                ("last.txt", "two"u8.ToArray(), "text/plain", (string?)null),
+            },
+        };
+        var msgPath = Path.Combine(fx.NewFolder(), "order.msg");
+        builder.Save(msgPath);
+
+        var eml = await ConvertAsync(msgPath, "eml");
+        var mime = await MimeMessage.LoadAsync(eml, TestContext.Current.CancellationToken);
+        var attachments = mime.Attachments.ToList();
+        Assert.Equal(3, attachments.Count);
+        Assert.Equal("first.txt", Assert.IsAssignableFrom<MimePart>(attachments[0]).FileName);
+        Assert.Equal("Middle mail", Assert.IsType<MessagePart>(attachments[1]).Message!.Subject);
+        Assert.Equal("last.txt", Assert.IsAssignableFrom<MimePart>(attachments[2]).FileName);
+
+        using var zip = ZipFile.OpenRead(await ConvertAsync(msgPath, "zip"));
+        Assert.Equal(["first.txt", "Middle mail.eml", "last.txt"], zip.Entries.Select(e => e.FullName));
+    }
 }

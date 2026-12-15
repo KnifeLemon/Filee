@@ -24,11 +24,12 @@ internal static class CoverArt
 
     /// <summary>
     /// Extracts the cover (stream <paramref name="stream"/>) of <paramref name="input"/> and prepares what
-    /// <paramref name="target"/> needs to carry it. Null when the target doesn't need it or anything fails: the file is
-    /// then converted without its cover rather than not at all.
+    /// <paramref name="target"/> needs to carry it. Non-JPEG/PNG covers (WebP, BMP, GIF, TIFF) are re-encoded to JPEG.
+    /// Null when the target doesn't need it or anything fails: the file is then converted without its cover rather than
+    /// not at all.
     /// </summary>
     public static async Task<CoverExtras?> PrepareAsync(string ffmpeg, string input, int stream, string target, string workDirectory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? codec = null)
     {
         if (!AsComment(target) && !AsAttachment(target))
             return null;
@@ -37,7 +38,10 @@ internal static class CoverArt
             var folder = Path.Combine(workDirectory, "cover-" + Guid.NewGuid().ToString("N")[..8]);
             Directory.CreateDirectory(folder);
             var raw = Path.Combine(folder, "cover.bin");
-            if (!await RunAsync(ffmpeg, ["-i", input, "-map", $"0:{stream}", "-c", "copy", "-frames:v", "1", "-f", "image2", raw], cancellationToken))
+            string[] videoCodec = codec is null or "mjpeg" or "png"
+                ? ["-c", "copy"]
+                : ["-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p"];
+            if (!await RunAsync(ffmpeg, ["-i", input, "-map", $"0:{stream}", .. videoCodec, "-frames:v", "1", "-f", "image2", raw], cancellationToken))
                 return null;
             var image = await File.ReadAllBytesAsync(raw, cancellationToken);
             var mime = MimeOf(image);

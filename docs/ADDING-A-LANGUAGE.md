@@ -11,7 +11,7 @@
    `<code>-*` only (`"fr"` and `"fr-CA"`, not North Frisian `"frr"`), and add rows for both to
    `LocalizationTests.Auto_follows_the_language_the_user_reads_the_os_in`.
 4. `LocalizationTests.Languages` automatically checks every registered language for key and placeholder parity.
-5. If the script needs another font, add a static Noto font to `build/fetch-fonts.ps1` (pinned with its SHA-256),
+5. If the script needs another font, add a static Noto font to `build/fetch-fonts.ps1` (pinned with its SHA-256, and copied to the mirror as that script says),
    to the font list in `SoftPalette.FontFamilies` and to the Noto line in `THIRD-PARTY-NOTICES.md` (variable fonts
    are not supported by Avalonia). Add the script's system UI fonts too, Windows' to `SoftPalette.FontFamilies` and
    `SoftPalette.SystemFontFamilies` (Setup draws with Windows' fonts only) and macOS' to `FontFamilies`, e.g.
@@ -20,7 +20,7 @@
    Pictures and drawings that must not mirror (the donut, the crop canvas, animated images, logos) set
    `FlowDirection="LeftToRight"` on themselves; custom-drawn text is shaped in the UI culture's direction, as
    `DonutMenu` does.
-6. Run `dotnet test` and look at the screenshots in `tests/Filee.App.Tests/bin/.../screenshots`
+6. Run `dotnet test` and look at the screenshots in `tests/Filee.App.Tests/bin/.../screenshots/<your language code>`
    (add your language to `RenderTests.Pages` to render a few pages).
 
 Missing keys fall back to English at runtime, but the test suite requires every language to be complete.
@@ -41,8 +41,9 @@ identifier on the left of `ServicesMenu.strings`; translate its value. The packa
 and validates their strings files with `plutil`. These system texts follow macOS language preferences.
 Keep technical identifiers such as the KWin `Filee Donut` window title stable.
 
-Optional, but welcome in the same or a later pull request: a translated README. Add `README.<code>.md` with every
-section `README.md` has, link it from the language line at the top of the other READMEs and add the language to
+Optional, but welcome in the same or a later pull request: a translated README. Add `docs/readme/README.<code>.md`
+with every section `README.md` has (links to other files in the repository start with `../../`), link it from the
+language line at the top of the other READMEs and add the language to
 their list of UI languages. The maintainers add the language to the website (filee.sh).
 
 ## Demonstration recordings
@@ -50,11 +51,7 @@ their list of UI languages. The maintainers add the language to the website (fil
 A slide may supply `localizedMedia` entries, for example
 `"pt-PT": { "media": "pt-PT/crop.webp", "poster": 57 }`. The code uses the exact UI language, otherwise the shared
 recording; regional variants do not borrow each other's recordings. Poster indices belong to each recording.
-The optional `FILEE_WHATSNEW_LANGUAGE` environment variable makes `WhatsNewMedia.Generate_2_0_0` generate a
-language's recordings and register them in the shared manifest. Rebuild App and Setup after generating them.
-The language-showcase slide intentionally demonstrates several languages and stays shared. Browser and flip
-are desktop recordings made outside the headless generator: retain the shared recordings until localized desktop
-scenes show the full interaction. Do not automatically replace them with abbreviated headless scenes.
+No deck has localized recordings at the moment: `WhatsNewMedia.Generate_latest` writes the shared ones only.
 
 Compact action names can use `preset.<name>.donut` when the donut already shows the target format underneath.
 Keep the full action name for the preset editor; custom names always take priority. `.short` is for a group's inner

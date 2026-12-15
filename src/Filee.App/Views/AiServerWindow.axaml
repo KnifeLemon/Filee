@@ -1,0 +1,36 @@
+<!-- Which local AI server translation uses (#1722). Opened from the AI server button of the translator card on the
+     Engines page; the choices save as they change. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Filee.App.ViewModels.Pages"
+        x:Class="Filee.App.Views.AiServerWindow"
+        x:DataType="vm:EnginesPageViewModel"
+        Title="{DynamicResource engines.ai_server.title}"
+        Icon="avares://Filee/Assets/Icons/filee.ico"
+        Width="520"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+  <StackPanel Margin="22" Spacing="12">
+    <StackPanel Spacing="4">
+      <TextBlock Classes="h2" Text="{DynamicResource engines.ai_server.title}" />
+      <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource engines.ai_server.description}" />
+    </StackPanel>
+    <StackPanel Spacing="4">
+      <RadioButton GroupName="AiServer" IsChecked="{Binding !UseOpenAiServer, Mode=OneWay}" Content="{DynamicResource engines.ai_server.ollama}" />
+      <RadioButton GroupName="AiServer" IsChecked="{Binding UseOpenAiServer}" Content="{DynamicResource engines.ai_server.openai}" />
+    </StackPanel>
+    <StackPanel Spacing="4" IsVisible="{Binding UseOpenAiServer}">
+      <TextBlock Text="{DynamicResource engines.ai_server.url}" />
+      <TextBox Text="{Binding OpenAiServerUrl}" Watermark="http://localhost:8080/v1"
+               AutomationProperties.Name="{DynamicResource engines.ai_server.url}" />
+      <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource engines.ai_server.url_hint}" />
+      <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource engines.ai_server.api_key_hint}" />
+      <TextBlock Classes="caption" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}"
+                 Text="{DynamicResource engines.ai_server.not_local}" IsVisible="{Binding OpenAiServerUrlRefused}" />
+    </StackPanel>
+    <Button Classes="accent" HorizontalAlignment="Right" Margin="0,6,0,0" MinWidth="88" HorizontalContentAlignment="Center"
+            Content="{DynamicResource common.close}" Click="OnClose" IsDefault="True" IsCancel="True" />
+  </StackPanel>
+</Window>

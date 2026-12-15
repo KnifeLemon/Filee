@@ -3,6 +3,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using Filee.Core.Platform;
+using Filee.Core.Settings;
 
 namespace Filee.Platform.MacOS;
 
@@ -41,6 +42,12 @@ public sealed class MacOSPlatformServices : IPlatformServices
 
     public string? ProcessNameAt(int x, int y) => NativeMethods.ProcessNameAt(x, y);
 
+    // SharpHook's libuiohook rebuilds its modifier mask on every event with CGEventSourceKeyState, which answers "up" for
+    // held keys while another app holds Secure Input (Terminal's Secure Keyboard Entry, a password field): every press
+    // then looks modifier-free and no ⌥ / ⌘ gesture matches. The flags state stays right, as it does for AppKit's
+    // NSEvent.modifierFlags. Drop this once SharpHook reads the flags state itself.
+    public ModifierKeys? CurrentModifiers() => NativeMethods.CurrentModifiers();
+
     public IReadOnlyList<string> RunningAppNames() => IPlatformServices.AppNames(NativeMethods.WindowOwnerNames().ToList());
 
     public IReadOnlyList<string> GetFileManagerSelection()
@@ -73,9 +80,20 @@ public sealed class MacOSPlatformServices : IPlatformServices
 
     public bool PrefersReducedMotion => NativeMethods.PrefersReducedMotion();
 
+    public bool? StartsWithSystem()
+    {
+        // No agent yet (a first start, or one about to be written): the setting decides, so a new install keeps its
+        // default of starting with the system. Only the switch in System Settings overrides it.
+        if (!File.Exists(LaunchAgentPath))
+            return null;
+        return NativeMethods.LegacyAgentStatus(LaunchAgentPath) is { } status
+            ? MacOSIntegrationFiles.StartsAtSignIn(status)
+            : null;
+    }
+
     public void SetStartWithSystem(bool enabled, string executablePath)
     {
-        var path = Path.Combine(UserLibrary, "LaunchAgents", "com.filee.app.plist");
+        var path = LaunchAgentPath;
         if (!enabled)
         {
             File.Delete(path);
@@ -85,7 +103,16 @@ public sealed class MacOSPlatformServices : IPlatformServices
         RequireExecutable(executablePath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, MacOSIntegrationFiles.LaunchAgent(executablePath), new UTF8Encoding(false));
+        // macOS may still have the agent turned off under Login Items & Extensions > Allow in the Background.
+        if (NativeMethods.LegacyAgentStatus(path) == MacOSIntegrationFiles.StatusRequiresApproval)
+            throw new StartupEntryNotKeptException(
+                $"LaunchAgent '{MacOSIntegrationFiles.AgentLabel}' is disabled in macOS Login Items & Extensions.",
+                "general.startup_blocked_background");
     }
+
+    private static string LaunchAgentPath =>
+        Path.Combine(UserLibrary, "LaunchAgents", MacOSIntegrationFiles.AgentLabel + ".plist");
+
 
     /// <summary>
     /// Shows or hides Filee's own service in Finder's right-click menu (the same switch as System Settings >
@@ -129,11 +156,64 @@ public sealed class MacOSPlatformServices : IPlatformServices
             NativeMethods.RaiseTopmost(windowHandle);
     }
 
+    public void MoveToActiveSpace(nint windowHandle)
+    {
+        if (windowHandle != 0)
+            NativeMethods.MoveToActiveSpace(windowHandle);
+    }
+
     /// <summary>Restores a topmost window's native class and style after it hides or before it closes.</summary>
     public void RestoreWindow(nint windowHandle)
     {
         if (windowHandle != 0)
+        {
+            if (_keyWindow == windowHandle)
+            {
+                _keyWindow = 0;
+                NativeMethods.ReleaseKeyWindow(windowHandle);
+            }
             NativeMethods.RestoreWindow(windowHandle);
+        }
+    }
+
+    // The app the donut took the keyboard from (its process id), 0 for none.
+    private int _focusFrom;
+    private nint _keyWindow;
+
+    public void RememberFrontApp()
+    {
+        var front = NativeMethods.FrontmostProcessId();
+        _focusFrom = front != Environment.ProcessId ? front : 0;
+    }
+
+    public void ReturnFocus()
+    {
+        var keyWindow = _keyWindow;
+        _keyWindow = 0;
+        if (keyWindow != 0)
+            NativeMethods.ReleaseKeyWindow(keyWindow);
+
+        var from = _focusFrom;
+        _focusFrom = 0;
+        if (from != 0 && NativeMethods.FrontmostProcessId() == Environment.ProcessId)
+            NativeMethods.ActivateProcess(from);
+    }
+
+    public void TakeKeyWindow(nint windowHandle)
+    {
+        if (windowHandle == 0)
+            return;
+        _keyWindow = windowHandle;
+        NativeMethods.TakeKeyWindow(windowHandle);
+    }
+
+    public void ReleaseKeyWindow(nint windowHandle)
+    {
+        if (windowHandle == 0)
+            return;
+        if (_keyWindow == windowHandle)
+            _keyWindow = 0;
+        NativeMethods.ReleaseKeyWindow(windowHandle);
     }
 
     /// <summary>

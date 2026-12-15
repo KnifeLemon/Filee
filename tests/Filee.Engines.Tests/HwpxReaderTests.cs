@@ -12,6 +12,7 @@ using Filee.Core.Presets;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Docx;
 using Filee.Engines.Hwp.Hwpx.Pptx;
+using Filee.Engines.Infrastructure;
 using Filee.Engines.Office.Sheets;
 using ImageMagick;
 using static Filee.Engines.Tests.DocxBuilder;
@@ -524,6 +525,69 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(new Dictionary<string, int> { ["ole"] = 1, ["pic"] = 1 }, skipped);
     }
 
+    [Fact]
+    public async Task A_picture_caption_follows_its_complete_anchor_paragraph_in_docx()
+    {
+        var hwpx = HangulStylePackage(fx.NewFolder());
+        var job = await fx.ConvertAsync([hwpx], new Preset { TargetFormat = "docx" });
+        Assert.Equal(JobState.Completed, job.State);
+        var w = DocxAssert.W;
+        var paragraphs = DocxAssert.Body(Assert.Single(job.Outputs)).Element(w + "body")!.Elements(w + "p").ToList();
+        static string Words(XElement p) => string.Concat(p.Descendants(DocxAssert.W + "t").Select(t => t.Value));
+        var anchor = Assert.Single(paragraphs, p => Words(p) == "그림 앞 그림 뒤");
+        Assert.Single(anchor.Descendants(DocxAssert.Wp + "anchor"));
+        Assert.Equal(["그림 설명", "설명 둘째 줄", "다음 문단"], anchor.ElementsAfterSelf(w + "p").Take(3).Select(Words));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_text_box_caption_follows_its_anchor_paragraph_also_in_a_group(bool grouped)
+    {
+        var dir = fx.NewFolder();
+        var box = new HTextBox { Width = 8000, Height = 3000 };
+        box.Blocks.Add(ParagraphOf([new HText("상자 안", new HCharFormat())]));
+        var section = new HSection();
+        section.Blocks.Add(ParagraphOf([new HText("상자 앞 ", new HCharFormat()), box, new HText(" 상자 뒤", new HCharFormat())]));
+        section.Blocks.Add(ParagraphOf([new HText("다음 문단", new HCharFormat())]));
+        var document = new HDocument();
+        document.Sections.Add(section);
+        var hwpx = Path.Combine(dir, "box.hwpx");
+        HwpxWriter.Write(document, hwpx);
+
+        // 한글 stores a caption inside the object it belongs to, here the text box (hp:rect), or a member of a group.
+        using (var zip = ZipFile.Open(hwpx, ZipArchiveMode.Update))
+        {
+            var entry = zip.GetEntry("Contents/section0.xml")!;
+            XDocument xml;
+            using (var stream = entry.Open())
+                xml = XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+            var hp = HwpxAssert.Hp;
+            var rect = xml.Descendants(hp + "rect").Single();
+            rect.Add(new XElement(hp + "caption", new XAttribute("side", "BOTTOM"), new XAttribute("fullSz", "0"),
+                new XAttribute("width", "8000"), new XAttribute("gap", "850"), new XAttribute("lastWidth", "8000"),
+                new XElement(hp + "subList", new XAttribute("vertAlign", "TOP"),
+                    new XElement(hp + "p", new XAttribute("paraPrIDRef", "0"), new XAttribute("styleIDRef", "0"),
+                        new XElement(hp + "run", new XAttribute("charPrIDRef", "0"), new XElement(hp + "t", "상자 설명"))))));
+            if (grouped)
+            {
+                // A group (hp:container) placed where the box was, with the box as its only member.
+                var group = new XElement(hp + "container", rect.Attributes().Where(a => a.Name.LocalName is "id" or "zOrder" or "textWrap" or "textFlow"),
+                    new XElement(rect.Element(hp + "sz")!), new XElement(rect.Element(hp + "pos")!), new XElement(rect));
+                rect.ReplaceWith(group);
+            }
+            entry.Delete();
+            using var output = zip.CreateEntry("Contents/section0.xml").Open();
+            xml.Save(output);
+        }
+
+        var read = HwpxReader.Read(hwpx, Path.Combine(dir, "media"));
+        var blocks = read.Sections.Single().Blocks;
+        var anchor = blocks.FindIndex(b => Text([b]).Contains("상자 앞", StringComparison.Ordinal));
+        Assert.True(anchor >= 0, HDocumentAssert.Dump(read, layout: false));
+        Assert.Equal(["상자 설명", "다음 문단"], blocks.Skip(anchor + 1).Where(b => Text([b]).Length > 0).Take(2).Select(b => Text([b])));
+    }
+
     private static HParagraph ParagraphOf(IEnumerable<HInline> inlines)
     {
         var paragraph = new HParagraph();
@@ -532,6 +596,42 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     // ───────────────────────── Errors and speed ─────────────────────────
+
+    [Fact]
+    public void A_table_in_a_text_box_reaches_text_and_markdown()
+    {
+        // As in press releases: a boxed summary with a title paragraph and a small table under it.
+        static HParagraph Paragraph(string text)
+        {
+            var paragraph = new HParagraph();
+            paragraph.Inlines.Add(new HText(text, default));
+            return paragraph;
+        }
+        var table = new HTable();
+        foreach (var cells in new[] { new[] { "구분", "내용" }, new[] { "일시", "12월 6일" } })
+        {
+            var row = new HRow();
+            foreach (var text in cells)
+            {
+                var cell = new HCell();
+                cell.Blocks.Add(Paragraph(text));
+                row.Cells.Add(cell);
+            }
+            table.Rows.Add(row);
+        }
+        var box = new HTextBox();
+        box.Blocks.Add(Paragraph("행사 개요"));
+        box.Blocks.Add(table);
+        var holder = new HParagraph();
+        holder.Inlines.Add(box);
+        var section = new HSection();
+        section.Blocks.Add(holder);
+        var document = new HDocument();
+        document.Sections.Add(section);
+
+        Assert.Equal("행사 개요 구분 내용 / 일시 12월 6일", PlainTextWriter.Write(document).Trim());
+        Assert.Equal("행사 개요 구분 내용 / 일시 12월 6일", MarkdownWriter.Write(document, _ => null).Trim());
+    }
 
     [Fact]
     public void Protected_and_foreign_files_give_a_clear_error()
@@ -724,13 +824,13 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "<hp:cellMargin left=\"141\" right=\"141\" top=\"141\" bottom=\"141\"/></hp:tc>";
         static string Pos(bool inline, int x, int y, string horzAlign = "LEFT") =>
             $"<hp:pos treatAsChar=\"{(inline ? 1 : 0)}\" affectLSpacing=\"0\" flowWithText=\"1\" allowOverlap=\"0\" holdAnchorAndSO=\"0\" vertRelTo=\"PARA\" horzRelTo=\"COLUMN\" vertAlign=\"TOP\" horzAlign=\"{horzAlign}\" vertOffset=\"{y}\" horzOffset=\"{x}\"/>";
-        static string Picture(string item, int width, int height, string pos) =>
+        static string Picture(string item, int width, int height, string pos, string caption = "") =>
             $"<hp:pic id=\"5\" zOrder=\"0\" numberingType=\"PICTURE\" textWrap=\"SQUARE\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"6\" reverse=\"0\">" +
             $"<hp:offset x=\"0\" y=\"0\"/><hp:orgSz width=\"{width}\" height=\"{height}\"/><hp:curSz width=\"{width}\" height=\"{height}\"/><hp:flip horizontal=\"0\" vertical=\"0\"/>" +
             $"<hp:imgRect><hc:pt0 x=\"0\" y=\"0\"/><hc:pt1 x=\"{width}\" y=\"0\"/><hc:pt2 x=\"{width}\" y=\"{height}\"/><hc:pt3 x=\"0\" y=\"{height}\"/></hp:imgRect>" +
             $"<hp:imgClip left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/><hp:inMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/><hp:imgDim dimwidth=\"0\" dimheight=\"0\"/>" +
             $"<hc:img binaryItemIDRef=\"{item}\" bright=\"0\" contrast=\"0\" effect=\"REAL_PIC\" alpha=\"0\"/><hp:effects/>" +
-            $"<hp:sz width=\"{width}\" widthRelTo=\"ABSOLUTE\" height=\"{height}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>{pos}<hp:outMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/></hp:pic>";
+            $"<hp:sz width=\"{width}\" widthRelTo=\"ABSOLUTE\" height=\"{height}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>{pos}<hp:outMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/>{caption}</hp:pic>";
         static string Note(string kind, string text) =>
             $"<hp:ctrl><hp:{kind} number=\"1\" suffixChar=\"41\" instId=\"77\">" +
             SubList(P("0", R($"<hp:ctrl><hp:autoNum num=\"1\" numType=\"{(kind == "footNote" ? "FOOTNOTE" : "ENDNOTE")}\"><hp:autoNumFormat type=\"DIGIT\" userChar=\"\" prefixChar=\"\" suffixChar=\")\" supscript=\"0\"/></hp:autoNum></hp:ctrl>" + T(" " + text)))) +
@@ -808,6 +908,9 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             P("0", R("<hp:switch><hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/ooxmlchart\"><hp:chart id=\"50\" chartIDRef=\"Chart/chart1.xml\"/></hp:case>" +
                      "<hp:default><hp:ole id=\"51\" objectType=\"EMBEDDED\" binaryItemIDRef=\"ole1\"/></hp:default></hp:switch>" + T("차트 뒤"))) +
             P("0", R(T("다음 단")), columnBreak: true) +
+            P("0", R(T("그림 앞 ")) + R(Picture("image1", 5000, 2500, Pos(false, 0, 0),
+                "<hp:caption side=\"BOTTOM\">" + SubList(P("0", R(T("그림 설명"))) + P("0", R(T("설명 둘째 줄")))) + "</hp:caption>")) + R(T("그림 뒤"))) +
+            P("0", R(T("다음 문단"))) +
             "</hs:sec>";
 
         // Other prefixes: a default namespace for the section and "p:" for paragraphs.
@@ -843,6 +946,104 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             stream.Write(Png(color, 40, 20));
         }
         return path;
+    }
+
+    /// <summary>A document of the kind with a picture, and how to read it under a limit.</summary>
+    private Func<UnpackLimit, HDocument> WithPicture(string kind)
+    {
+        var dir = fx.NewFolder();
+        var media = Path.Combine(dir, "media");
+        switch (kind)
+        {
+            case "docx":
+                var docx = new DocxBuilder();
+                docx.Paragraph(P(InlinePicture(docx.Image(Png(MagickColors.Teal)), 914400, 457200)));
+                var word = docx.Save(Path.Combine(dir, "a.docx"));
+                return limit => DocxReader.Read(word, media, limit);
+            case "pptx":
+                var pptx = new PptxBuilder();
+                pptx.Slide(pptx.Picture(pptx.Image(Png(MagickColors.Teal)), 0, 0, 914400, 457200));
+                var slides = pptx.Save(Path.Combine(dir, "a.pptx"));
+                return limit => PptxReader.Read(slides, media, limit);
+            default:
+                var hwpx = HangulStylePackage(dir);
+                return limit => HwpxReader.Read(hwpx, media, limit);
+        }
+    }
+
+    [Theory]
+    [InlineData("docx")]
+    [InlineData("hwpx")]
+    [InlineData("pptx")]
+    public void Pictures_past_the_unpack_limit_refuse_the_document(string kind)
+    {
+        var read = WithPicture(kind);
+
+        Assert.NotEmpty(AllInlines(read(new UnpackLimit(10_000_000)).Sections.SelectMany(s => s.Blocks)).OfType<HImage>());
+        var error = Assert.Throws<ConversionRefusedException>(() => read(new UnpackLimit(10)));
+        Assert.Equal("error.document_too_large", error.ErrorKey);
+    }
+
+    [Fact]
+    public void The_unpack_limit_counts_all_of_a_documents_pictures()
+    {
+        var one = Png(MagickColors.Teal);
+        var two = Png(MagickColors.Coral);
+        var docx = new DocxBuilder();
+        docx.Paragraph(P(InlinePicture(docx.Image(one), 914400, 457200) + InlinePicture(docx.Image(two), 914400, 457200)));
+        var dir = fx.NewFolder();
+        var path = docx.Save(Path.Combine(dir, "a.docx"));
+
+        DocxReader.Read(path, Path.Combine(dir, "both"), new UnpackLimit(one.Length + two.Length));
+        var limit = new UnpackLimit(one.Length + two.Length - 1);
+        Assert.Throws<ConversionRefusedException>(() => DocxReader.Read(path, Path.Combine(dir, "less"), limit));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_bomb_stops_at_the_unpack_limit_whatever_its_header_says(bool lying)
+    {
+        const int Unpacked = 5_000_000;
+        const int Limit = 100_000;
+        var dir = fx.NewFolder();
+        var path = Path.Combine(dir, "bomb.zip");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            using var stream = zip.CreateEntry("BinData/bomb.png").Open();
+            stream.Write(new byte[Unpacked]);
+        }
+        if (lying)
+        {
+            // The central directory's uncompressed size, at 24 bytes into its record, says one byte.
+            var bytes = File.ReadAllBytes(path);
+            var record = bytes.AsSpan().IndexOf("PK\u0001\u0002"u8);
+            BitConverter.TryWriteBytes(bytes.AsSpan(record + 24), 1);
+            File.WriteAllBytes(path, bytes);
+        }
+        var target = Path.Combine(dir, "bomb.png");
+        using var bomb = ZipFile.OpenRead(path);
+
+        var limit = new UnpackLimit(Limit);
+        if (lying)
+            limit.Extract(bomb.Entries[0], target); // the entry's stream ends where its header says
+        else
+            Assert.Equal("error.document_too_large", Assert.Throws<ConversionRefusedException>(() => limit.Extract(bomb.Entries[0], target)).ErrorKey);
+
+        Assert.True(!File.Exists(target) || new FileInfo(target).Length <= Limit);
+    }
+
+    [Fact]
+    public void A_document_may_unpack_to_two_gigabytes_or_twice_its_size()
+    {
+        var small = Path.Combine(fx.NewFolder(), "small.docx");
+        File.WriteAllBytes(small, new byte[10]);
+        Assert.Equal(2048L * 1024 * 1024, Filee.Engines.Office.PackageRepacker.MaxUnpacked(small));
+
+        var large = Path.Combine(fx.NewFolder(), "large.docx");
+        using (var file = File.Create(large))
+            file.SetLength(3L * 1024 * 1024 * 1024);
+        Assert.Equal(6L * 1024 * 1024 * 1024, Filee.Engines.Office.PackageRepacker.MaxUnpacked(large));
     }
 
     private sealed class FixedPath(string path) : IOutputAllocator

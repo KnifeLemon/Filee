@@ -11,7 +11,20 @@ public partial class GeneralPage : UserControl
 {
     private static readonly FilePickerFileType JsonType = new("Filee presets") { Patterns = ["*.json"] };
 
-    public GeneralPage() => InitializeComponent();
+    /// <summary>Below this width (DIPs) the Network and History cards are stacked instead of side by side.</summary>
+    internal const double StackBelowWidth = 760;
+
+    public GeneralPage()
+    {
+        InitializeComponent();
+        NetworkHistoryGrid.SizeChanged += (_, e) =>
+        {
+            if (e.NewSize.Width < StackBelowWidth)
+                NetworkHistoryGrid.Classes.Add("stacked");
+            else
+                NetworkHistoryGrid.Classes.Remove("stacked");
+        };
+    }
 
     private GeneralPageViewModel? Vm => DataContext as GeneralPageViewModel;
 

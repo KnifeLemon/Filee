@@ -13,6 +13,7 @@
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Data;
 
@@ -39,8 +40,9 @@ internal static class XmlData
         XDocument document;
         try
         {
-            // The reader picks the encoding from the BOM or the declaration (<?xml encoding="EUC-KR"?>).
-            using var reader = XmlReader.Create(path, settings);
+            // The reader picks the encoding from the BOM or the declaration (<?xml encoding="EUC-KR"?>, read as CP949).
+            using var stream = File.OpenRead(path);
+            using var reader = DeclaredEncoding.CreateXmlReader(stream, settings);
             document = XDocument.Load(reader);
         }
         catch (XmlException ex)

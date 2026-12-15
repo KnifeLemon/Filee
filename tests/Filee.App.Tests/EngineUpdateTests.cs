@@ -24,12 +24,14 @@ public class EngineUpdateTests
 
         state.Status = EnginePackageStatus.Installed;
         Assert.False(state.CanUpdate);
-        Assert.Equal(AppHost.Get<ILocalizer>()["engines.state.installed"], state.StatusText);
+        Assert.Equal(AppHost.Get<ILocalizer>()["engines.available"], state.StatusText);
+        Assert.Null(state.UpdateText);
 
         state.IsOutdated = true;
         Assert.True(state.CanUpdate);
         Assert.False(state.CanInstall);
-        Assert.Contains(state.Version!, state.StatusText);
+        Assert.Equal(AppHost.Get<ILocalizer>()["engines.available"], state.StatusText);
+        Assert.Contains(state.Version!, state.UpdateText);
     }
 
     [AvaloniaFact]
@@ -62,7 +64,7 @@ public class EngineUpdateTests
         using (var frame = notice.CaptureRenderedFrame())
         {
             Assert.NotNull(frame);
-            using var stream = File.Create(Path.Combine(TestServices.ScreenshotDirectory, "engine-update-notice-ko.png"));
+            using var stream = File.Create(TestServices.ScreenshotPath("engine-update-notice-ko.png"));
             frame.Save(stream, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         }
         var update = notice.GetVisualDescendants().OfType<Avalonia.Controls.Button>()

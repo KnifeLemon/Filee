@@ -1,0 +1,41 @@
+{
+  "version": "2.6.0",
+  "slides": [
+    {
+      "id": "password",
+      "media": "password.webp", "poster": 22,
+      "title": "whats_new.latest.password.title",
+      "text": "whats_new.latest.password.text"
+    },
+    {
+      "id": "dvd",
+      "media": "dvd.webp",
+      "title": "whats_new.latest.dvd.title",
+      "text": "whats_new.latest.dvd.text"
+    },
+    {
+      "id": "captions",
+      "media": "captions.webp", "poster": 28,
+      "title": "whats_new.latest.captions.title",
+      "text": "whats_new.latest.captions.text"
+    },
+    {
+      "id": "frames",
+      "media": "frames.webp", "poster": 9,
+      "title": "whats_new.latest.frames.title",
+      "text": "whats_new.latest.frames.text"
+    },
+    {
+      "id": "updates",
+      "media": "updates.webp",
+      "title": "whats_new.latest.updates.title",
+      "text": "whats_new.latest.updates.text"
+    },
+    {
+      "id": "formats",
+      "media": "formats.webp",
+      "title": "whats_new.latest.formats.title",
+      "text": "whats_new.latest.formats.text"
+    }
+  ]
+}

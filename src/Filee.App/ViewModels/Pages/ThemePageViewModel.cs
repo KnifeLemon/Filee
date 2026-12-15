@@ -1,5 +1,5 @@
-// Theme: light/dark, accent colour, softness (corner radius), the donut's opacity, reduce animations, and the window
-// size (UiZoom). Changes apply live.
+// Theme: light/dark, accent colour, softness (corner radius), the donut's opacity, the system font, reduce animations,
+// and the window size (UiZoom). Changes apply live.
 
 using Avalonia;
 using Avalonia.Media;
@@ -31,6 +31,8 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
         Style = Styles.FirstOrDefault(s => s.Value == theme.Style) ?? Styles[0];
         Modes = Enum.GetValues<ThemeMode>().Select(m => new Choice<ThemeMode>(m, loc[$"theme.mode.{m}"])).ToList();
         Mode = Modes.First(m => m.Value == theme.Mode);
+        ProgressRing = theme.ProgressRing;
+        ProgressRingSeconds = ThemeSettings.NormalizeProgressRingSeconds(theme.ProgressRingSeconds);
         if (!string.IsNullOrEmpty(theme.PresetKey) &&
             ThemeService.Presets.FirstOrDefault(p => string.Equals(p.Key, theme.PresetKey, StringComparison.OrdinalIgnoreCase)) is { } initialPreset)
         {
@@ -45,7 +47,9 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
         AccentHex = $"#{Accent.R:X2}{Accent.G:X2}{Accent.B:X2}";
         CornerRadius = theme.CornerRadius;
         DonutOpacity = Math.Round(Math.Clamp(store.Settings.Donut.Opacity, DonutSettings.MinOpacity, 1) * 100);
+        DonutCaptions = store.Settings.Donut.ShowCaptions;
         ReduceMotion = theme.ReduceMotion ?? platform.PrefersReducedMotion;
+        UseSystemFont = theme.UseSystemFont;
         PreviewItems =
         [
             new DonutItem { Id = "a", Label = "PNG" },
@@ -65,6 +69,9 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
     public IReadOnlyList<Color> Swatches { get; } = ThemeService.Swatches.Select(Color.Parse).ToList();
     public IReadOnlyList<DonutItem> PreviewItems { get; }
 
+    /// <summary>The output format under the preview's names, as on the donut (see the Donut toolbar page).</summary>
+    public bool DonutCaptions { get; }
+
     public sealed record PresetItem(string Key, string Name, Color Color);
 
     public IReadOnlyList<PresetItem> PastelPresets =>
@@ -79,8 +86,27 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
 
     public bool IsMaterialYou => Style?.Value == ThemeStyle.MaterialYou;
 
+    // The three Appearance buttons mark the one that is on (the Mode choice is the single source of truth).
+    public bool IsModeSystem => Mode?.Value == ThemeMode.System;
+    public bool IsModeLight => Mode?.Value == ThemeMode.Light;
+    public bool IsModeDark => Mode?.Value == ThemeMode.Dark;
+
     [ObservableProperty] private Choice<ThemeStyle> _style = null!;
     [ObservableProperty] private Choice<ThemeMode> _mode = null!;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsTickRing))] private ProgressRingStyle _progressRing;
+
+    /// <summary>The dial of ticks is the chosen progress ring (the other card shows the arc).</summary>
+    public bool IsTickRing => ProgressRing == ProgressRingStyle.Ticks;
+
+    /// <summary>How long the ring stays at the cursor before the progress card takes over (5, 10, 15 seconds; 0 = Always).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsRing5), nameof(IsRing10), nameof(IsRing15), nameof(IsRingAlways))]
+    private int _progressRingSeconds;
+
+    // The four ring-time buttons mark the one that is on.
+    public bool IsRing5 => ProgressRingSeconds == 5;
+    public bool IsRing10 => ProgressRingSeconds == 10;
+    public bool IsRing15 => ProgressRingSeconds == 15;
+    public bool IsRingAlways => ProgressRingSeconds == 0;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(AccentBrush), nameof(PreviewBackdrop))] private Color _accent;
     [ObservableProperty] private string _accentHex = "";
 
@@ -103,10 +129,11 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
     };
     [ObservableProperty] private double _cornerRadius;
     [ObservableProperty] private bool _reduceMotion;
+    [ObservableProperty] private bool _useSystemFont;
 
     /// <summary>
-    /// The donut toolbar's opacity in percent: the one setting Donut toolbar → Appearance → Opacity edits too (each
-    /// page reads it when it opens). The preview donut follows it at once, the toolbar the next time it opens.
+    /// The donut toolbar's opacity in percent: the one setting Donut toolbar → Edit Donut Size → Opacity edits too
+    /// (each page reads it when it opens). The preview donut follows it at once, the toolbar the next time it opens.
     /// </summary>
     [ObservableProperty] private double _donutOpacity;
 
@@ -142,6 +169,7 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        DonutLookSave.Flush();
         UiZoom.Changed -= OnZoomChanged;
         _loc.LanguageChanged -= OnLanguageChanged;
     }
@@ -153,9 +181,23 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
             Save(t => t.Style = newValue.Value);
     }
 
+    partial void OnProgressRingChanged(ProgressRingStyle value) => Save(t => t.ProgressRing = value);
+
+    [RelayCommand]
+    private void SetProgressRing(ProgressRingStyle target) => ProgressRing = target;
+
+    partial void OnProgressRingSecondsChanged(int value) => Save(t => t.ProgressRingSeconds = value);
+
+    [RelayCommand]
+    private void SetProgressRingSeconds(string seconds) =>
+        ProgressRingSeconds = ThemeSettings.NormalizeProgressRingSeconds(int.Parse(seconds, System.Globalization.CultureInfo.InvariantCulture));
+
     partial void OnModeChanged(Choice<ThemeMode>? oldValue, Choice<ThemeMode> newValue)
     {
         OnPropertyChanged(nameof(PastelPresets));
+        OnPropertyChanged(nameof(IsModeSystem));
+        OnPropertyChanged(nameof(IsModeLight));
+        OnPropertyChanged(nameof(IsModeDark));
         if (!Choices.Restore(oldValue, newValue, v => Mode = v))
         {
             _settingPresetOrMode = true;
@@ -204,6 +246,14 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void SetMode(ThemeMode target)
+    {
+        var match = Modes.FirstOrDefault(m => m.Value == target);
+        if (match != null && Mode != match)
+            Mode = match;
+    }
+
+    [RelayCommand]
     private void SetStyle(ThemeStyle target)
     {
         var match = Styles.FirstOrDefault(s => s.Value == target);
@@ -241,13 +291,14 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
     }
     partial void OnCornerRadiusChanged(double value) => Save(t => t.CornerRadius = Math.Round(value));
     partial void OnReduceMotionChanged(bool value) => Save(t => t.ReduceMotion = value);
+    partial void OnUseSystemFontChanged(bool value) => Save(t => t.UseSystemFont = value);
 
     partial void OnDonutOpacityChanged(double value)
     {
         if (_loading)
             return;
         _store.Settings.Donut.Opacity = Math.Round(value) / 100;
-        _store.SaveSettings();
+        DonutLookSave.Schedule(_store); // the donut reads it when it opens: nothing to apply again
     }
 
     private void Save(Action<ThemeSettings> change)

@@ -2,6 +2,9 @@
 > Start the title with a prefix so the PR is labeled automatically: `feat:` `fix:` `docs:` `ci:` `build:` `i18n:`
 > Example: `fix(hwp): keep tables when converting to DOCX`
 
+> [!NOTE]
+> Please write the title and description in English so reviewers and future contributors can follow the change. Code comments are in English too (see CONTRIBUTING.md).
+
 ## What does this change?
 
 <!-- One or two sentences. Link the issue if there is one: Fixes #123 -->
@@ -23,7 +26,7 @@
 
 ## Screenshots (UI changes)
 
-<!-- Drag images into this box. Rendered pages are in tests/Filee.App.Tests/bin/<config>/net10.0/screenshots -->
+<!-- Drag images into this box. Rendered pages are in tests/Filee.App.Tests/bin/<config>/net10.0/screenshots, in a folder for each language (en, pt-BR, ...) -->
 
 ## Checklist
 

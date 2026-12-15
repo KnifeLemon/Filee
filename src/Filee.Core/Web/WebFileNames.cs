@@ -67,7 +67,9 @@ public static class WebFileNames
         if (extension.Length > 16)
             extension = "";
         var stem = extension.Length == 0 ? name : name[..^extension.Length];
-        if (ReservedStems.Contains(stem.TrimEnd(' ', '.')))
+        // Windows takes everything before the first dot as the name: "NUL.tar.gz" is the NUL device, like "NUL.gz".
+        var firstDot = stem.IndexOf('.');
+        if (ReservedStems.Contains((firstDot >= 0 ? stem[..firstDot] : stem).TrimEnd(' ', '.')))
             stem = "_" + stem;
         if (stem.Length + extension.Length > MaxLength)
             stem = stem[..(MaxLength - extension.Length)].TrimEnd(' ', '.');
