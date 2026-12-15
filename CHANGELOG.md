@@ -164,6 +164,8 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
+ko: GeoPackage(.gpkg)에서 나중에 추가한 열의 기본값이 기존 행에서도 비지 않고 나와요
+en: GeoPackage (.gpkg) tables keep default values of columns added later on older rows
 -->
 
 ### New tools and features
@@ -483,6 +485,10 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
+- **GeoPackage rows written before adding a column keep its default value** (follow-up to #2223). When a column with a
+  literal `DEFAULT` (number, text, `TRUE`/`FALSE`, or blob) was added to a `.gpkg` table with `ALTER TABLE`, older
+  rows came out empty for that column. They now carry the column's default; expression defaults such as `DEFAULT (1+1)`
+  and `CURRENT_TIMESTAMP` still stay empty.
 
 ## 2.6.0
 
