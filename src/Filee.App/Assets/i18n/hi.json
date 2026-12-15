@@ -322,6 +322,7 @@
   "notice.osm_incomplete": "कुछ लाइनें और क्षेत्र ऐसे पॉइंट इस्तेमाल करते हैं जो फ़ाइल में नहीं हैं (काटा गया हिस्सा), इसलिए उन्हें हटा दिया गया",
   "notice.gpkg_geometries_skipped": "GeoPackage की कुछ परतें या ज्यामितियाँ छोड़ दी गईं, क्योंकि Filee उन्हें पढ़ नहीं सकता",
   "notice.fcpxml_clips_left_out": "टाइटल, जनरेटर, मल्टीकैम और सिंक किए गए क्लिप बदले नहीं जा सकते, इसलिए छोड़ दिए गए",
+  "notice.drawio_first_page_only": "इस आरेख में कई पृष्ठ हैं: केवल पहला पृष्ठ बदला गया। सभी पृष्ठ रखने के लिए PDF में बदलें",
   "engine.reason.not_installed": "इंस्टॉल नहीं है",
   "engine.reason.error": "जाँच के दौरान त्रुटि",
   "engine.reason.blocked_by_windows": "Windows ने ब्लॉक किया (Smart App Control या कोई दूसरी सुरक्षा नीति)",

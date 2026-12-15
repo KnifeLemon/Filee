@@ -322,6 +322,7 @@
   "notice.osm_incomplete": "بعض الخطوط والمساحات تستخدم نقاطًا غير موجودة في الملف (مقتطف مقصوص)، لذا حُذفت",
   "notice.gpkg_geometries_skipped": "تم تخطي بعض الطبقات أو الأشكال الهندسية في ملف GeoPackage لأن Filee لا يستطيع قراءتها",
   "notice.fcpxml_clips_left_out": "تُركت العناوين والمولّدات ومقاطع الكاميرات المتعددة والمقاطع المتزامنة، لأنه لا يمكن تحويلها",
+  "notice.drawio_first_page_only": "يحتوي هذا المخطط على عدة صفحات: تم تحويل الأولى فقط. حوّل إلى PDF للإبقاء على كل الصفحات",
   "engine.reason.not_installed": "غير مثبّت",
   "engine.reason.error": "خطأ أثناء التحقق",
   "engine.reason.blocked_by_windows": "محظور من Windows ‏(Smart App Control أو سياسة أمان أخرى)",

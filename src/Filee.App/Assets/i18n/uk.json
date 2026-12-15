@@ -321,6 +321,7 @@
   "notice.osm_incomplete": "Деякі лінії та області використовують точки, яких немає у файлі (вирізаний фрагмент), тому їх пропущено",
   "notice.gpkg_geometries_skipped": "Деякі шари або геометрії в GeoPackage було пропущено, бо Filee не може їх прочитати",
   "notice.fcpxml_clips_left_out": "Титри, генератори, мультикамерні та синхронізовані кліпи не можна конвертувати, тому їх пропущено",
+  "notice.drawio_first_page_only": "Ця діаграма має кілька сторінок: конвертовано лише першу. Щоб зберегти всі сторінки, конвертуйте в PDF",
   "engine.reason.not_installed": "Не встановлено",
   "engine.reason.error": "Помилка під час перевірки",
   "engine.reason.blocked_by_windows": "Заблоковано Windows (Smart App Control або інша політика безпеки)",

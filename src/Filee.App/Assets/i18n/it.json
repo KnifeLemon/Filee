@@ -321,6 +321,7 @@
 "notice.osm_incomplete": "Alcune linee e aree usano punti che non sono nel file (un estratto ritagliato) e sono state omesse",
   "notice.gpkg_geometries_skipped": "Alcuni livelli o geometrie nel GeoPackage sono stati ignorati perché Filee non può leggerli",
 "notice.fcpxml_clips_left_out": "Titoli, generatori, clip multicam e clip sincronizzati non possono essere convertiti e sono stati omessi",
+"notice.drawio_first_page_only": "Questo diagramma ha più pagine: è stata convertita solo la prima. Converti in PDF per mantenere tutte le pagine",
 "engine.reason.not_installed": "Non installato",
 "engine.reason.error": "Errore durante la verifica",
 "engine.reason.blocked_by_windows": "Bloccato da Windows (Smart App Control o un altro criterio di sicurezza)",

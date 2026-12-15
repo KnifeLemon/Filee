@@ -164,6 +164,8 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
+ko: 여러 페이지로 된 draw.io 다이어그램을 SVG나 PNG 같은 이미지로 바꿀 때 첫 페이지만 변환됐다고 알려 줘요
+en: Multi-page draw.io diagrams converted to SVG or an image note that only the first page was converted
 -->
 
 ### New tools and features
@@ -483,6 +485,9 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
+- **Notice when a multi-page draw.io diagram converts to SVG or an image** (follow-up to #2195). Converting a draw.io
+  diagram with several pages to SVG, PNG, JPG or another image now shows a notice that only the first page was
+  converted and suggests PDF to keep every page.
 
 ## 2.6.0
 
