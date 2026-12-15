@@ -633,6 +633,8 @@ internal static class PdfSlidePainting
             var seen = box.Intersect(_state.Clip);
             if (!seen.IsEmpty)
                 _pictureBoxes.Add(seen);
+            // More than a slide takes: they stay anyway, so nothing painted later needs comparing with them all.
+            _keep |= _pictureBoxes.Count > PdfDocumentReader.MaxSlidePictures;
         }
 
         private void Form(PdfDictionary form, PdfDictionary? inherited, int depth)
