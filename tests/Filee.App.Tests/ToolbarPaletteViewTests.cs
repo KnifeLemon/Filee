@@ -162,7 +162,7 @@ public class ToolbarPaletteViewTests
     /// </summary>
     // "Save as it is" (#1617), a copy to folder, is usable for every file and would sit in every palette these tests list.
     private static void WithoutPictureEditTools(PresetAvailabilityTests.Fixture f) =>
-        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool || p.IsCopyToFolder);
+        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool || p.IsCleanTool || p.IsCopyToFolder);
 
     private static ToolbarProfile Profile(string id, params string[] extensions) => new()
     {
@@ -623,7 +623,7 @@ public class ToolbarPaletteViewTests
     private static View TallView(ToolbarPageViewModel vm)
     {
         var view = new View(vm);
-        view.Window.Height = 1600;
+        view.Window.Height = 1800;
         RenderTests.Pump();
         return view;
     }
@@ -1380,7 +1380,7 @@ public class ToolbarPaletteViewTests
         using var vm = page;
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
-        view.Window.Height = 1600;
+        view.Window.Height = 1800;
         RenderTests.Pump();
         var (shownBefore, otherBefore) = (shown.PresetIds.ToList(), other.PresetIds.ToList());
         var palette = view.Center(view.Box);
@@ -1407,7 +1407,7 @@ public class ToolbarPaletteViewTests
         using var vm = page;
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
-        view.Window.Height = 1600;
+        view.Window.Height = 1800;
         RenderTests.Pump();
         var palette = view.Center(view.Box);
 
