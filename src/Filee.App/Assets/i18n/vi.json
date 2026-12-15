@@ -2003,6 +2003,7 @@
   "error.upscale_model_missing": "Mô hình phóng to tùy chỉnh này chưa được thêm trên máy tính này. Hãy thêm bằng “Thêm mô hình…” trong cửa sổ Phóng to.",
   "error.upscale_model_changed": "Tệp của mô hình phóng to tùy chỉnh này đã thay đổi sau khi thêm. Hãy thêm lại để dùng.",
   "engines.model.delete_confirm": "Xóa mô hình {0}? Bạn có thể tải lại bất kỳ lúc nào.",
+  "engines.model.delete_custom_confirm": "Xóa mô hình {0} khỏi Filee? Để dùng lại, hãy thêm từ tệp của bạn.",
   "triggers.kind.Click": "Phím bổ trợ + nhấp chuột (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

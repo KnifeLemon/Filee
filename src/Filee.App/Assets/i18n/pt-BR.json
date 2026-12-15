@@ -2003,6 +2003,7 @@
   "error.upscale_model_missing": "Este modelo de ampliação personalizado não foi adicionado neste computador. Adicione-o com “Adicionar modelo…” na janela Ampliar.",
   "error.upscale_model_changed": "Os arquivos deste modelo de ampliação personalizado mudaram depois de adicionado. Adicione-o de novo para usá-lo.",
   "engines.model.delete_confirm": "Excluir o modelo {0}? Você pode baixá-lo novamente a qualquer momento.",
+  "engines.model.delete_custom_confirm": "Excluir o modelo {0} do Filee? Para usá-lo novamente, adicione-o a partir dos seus próprios arquivos.",
   "triggers.kind.Click": "Modificador + clique do mouse (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

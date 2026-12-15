@@ -1981,6 +1981,7 @@
   "error.upscale_model_missing": "Bu özel büyütme modeli bu bilgisayara eklenmemiş. Büyütme penceresinde “Model ekle…” ile ekleyin.",
   "error.upscale_model_changed": "Bu özel büyütme modelinin dosyaları eklendikten sonra değişti. Kullanmak için yeniden ekleyin.",
   "engines.model.delete_confirm": "{0} modeli silinsin mi? İstediğiniz zaman tekrar indirebilirsiniz.",
+  "engines.model.delete_custom_confirm": "{0} modeli Filee'den silinsin mi? Yeniden kullanmak için kendi dosyalarınızdan ekleyin.",
   "triggers.kind.Click": "Niteleyici + fare tıklaması (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

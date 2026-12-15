@@ -2003,6 +2003,7 @@
   "error.upscale_model_missing": "This custom upscaling model isn't added on this computer. Add it with “Add model…” in the Upscale window.",
   "error.upscale_model_changed": "The files of this custom upscaling model changed after it was added. Add it again to use it.",
   "engines.model.delete_confirm": "Delete model {0}? You can download it again at any time.",
+  "engines.model.delete_custom_confirm": "Delete model {0} from Filee? To use it again, add it from your own files.",
   "triggers.kind.Click": "Modifier + mouse click (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

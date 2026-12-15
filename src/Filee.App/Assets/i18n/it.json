@@ -1980,6 +1980,7 @@
   "error.upscale_model_missing": "Questo modello di ingrandimento personalizzato non è aggiunto su questo computer. Aggiungilo con “Aggiungi modello…” nella finestra Ingrandisci.",
   "error.upscale_model_changed": "I file di questo modello di ingrandimento personalizzato sono cambiati dopo l'aggiunta. Aggiungilo di nuovo per usarlo.",
   "engines.model.delete_confirm": "Eliminare il modello {0}? Puoi scaricarlo nuovamente in qualsiasi momento.",
+  "engines.model.delete_custom_confirm": "Eliminare il modello {0} da Filee? Per usarlo di nuovo, aggiungilo dai tuoi file.",
   "triggers.kind.Click": "Modificatore + clic del mouse (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

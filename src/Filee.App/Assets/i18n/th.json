@@ -1983,6 +1983,7 @@
   "error.upscale_model_missing": "ยังไม่ได้เพิ่มโมเดลขยายภาพที่กำหนดเองนี้ในคอมพิวเตอร์เครื่องนี้ เพิ่มได้ด้วย “เพิ่มโมเดล…” ในหน้าต่างขยายภาพ",
   "error.upscale_model_changed": "ไฟล์ของโมเดลขยายภาพที่กำหนดเองนี้เปลี่ยนไปหลังจากเพิ่ม เพิ่มใหม่อีกครั้งเพื่อใช้งาน",
   "engines.model.delete_confirm": "ลบโมเดล {0} หรือไม่ คุณสามารถดาวน์โหลดใหม่ได้ตลอดเวลา",
+  "engines.model.delete_custom_confirm": "ลบโมเดล {0} ออกจาก Filee หรือไม่ หากต้องการใช้อีกครั้ง ให้เพิ่มจากไฟล์ของคุณเอง",
   "triggers.kind.Click": "ปุ่มปรับเปลี่ยน + คลิกเماوس (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

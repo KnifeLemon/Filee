@@ -64,6 +64,24 @@ public sealed class CustomUpscaleModelTests : IDisposable
     }
 
     [Fact]
+    public void A_list_another_program_has_open_is_no_error_and_is_not_written_over()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps other readers out of an open file.");
+        UpscaleModels.AddCustom(Pair(_id), 2);
+        var list = Path.Combine(UpscaleModels.CustomRoot, "models.json");
+        using (new FileStream(list, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.DoesNotContain(UpscaleModels.Choices, m => m.Id == _id);
+            Assert.Contains(UpscaleModels.Choices, m => m.Id == UpscaleModels.Default);
+            Assert.False(UpscaleModels.IsUsable(_id));
+            // Adding one now would lose the models on the list; it leaves no files behind either.
+            Assert.Throws<IOException>(() => UpscaleModels.AddCustom(Pair("Another_x2-" + _id), 2));
+            Assert.False(File.Exists(Path.Combine(UpscaleModels.CustomRoot, "Another_x2-" + _id + ".param")));
+        }
+        Assert.Contains(UpscaleModels.Choices, m => m.Id == _id);
+    }
+
+    [Fact]
     public async Task A_model_not_added_here_fails_without_a_download()
     {
         Assert.False(UpscaleModels.IsUsable("NotAddedHere-" + _id));

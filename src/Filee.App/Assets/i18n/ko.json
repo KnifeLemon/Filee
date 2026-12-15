@@ -2003,6 +2003,7 @@
   "error.upscale_model_missing": "이 사용자 업스케일 모델이 이 컴퓨터에 추가되어 있지 않아요. 업스케일 창의 “모델 추가…”로 추가하세요.",
   "error.upscale_model_changed": "이 사용자 업스케일 모델의 파일이 추가된 뒤 바뀌었어요. 쓰려면 다시 추가하세요.",
   "engines.model.delete_confirm": "{0} 모델을 삭제할까요? 언제든 다시 내려받을 수 있어요.",
+  "engines.model.delete_custom_confirm": "{0} 모델을 Filee에서 삭제할까요? 다시 쓰려면 가지고 있는 파일에서 다시 추가해야 해요.",
   "triggers.kind.Click": "수정자 키 + 마우스 클릭 (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

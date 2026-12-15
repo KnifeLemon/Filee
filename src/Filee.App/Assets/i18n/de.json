@@ -1981,6 +1981,7 @@
   "error.upscale_model_missing": "Dieses eigene Hochskalierungsmodell ist auf diesem Computer nicht hinzugefügt. Füge es im Hochskalieren-Fenster mit „Modell hinzufügen…“ hinzu.",
   "error.upscale_model_changed": "Die Dateien dieses eigenen Hochskalierungsmodells wurden nach dem Hinzufügen geändert. Füge es erneut hinzu, um es zu verwenden.",
   "engines.model.delete_confirm": "Modell {0} löschen? Du kannst es jederzeit wieder herunterladen.",
+  "engines.model.delete_custom_confirm": "Modell {0} aus Filee löschen? Um es wieder zu verwenden, füge es aus deinen eigenen Dateien hinzu.",
   "triggers.kind.Click": "Modifikator + Mausklick (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

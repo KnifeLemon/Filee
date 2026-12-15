@@ -1981,6 +1981,7 @@
   "error.upscale_model_missing": "Model pembesar kustom ini belum ditambahkan di komputer ini. Tambahkan dengan “Tambah model…” di jendela Perbesar.",
   "error.upscale_model_changed": "Berkas model pembesar kustom ini berubah setelah ditambahkan. Tambahkan lagi untuk menggunakannya.",
   "engines.model.delete_confirm": "Hapus model {0}? Anda dapat mengunduhnya lagi kapan saja.",
+  "engines.model.delete_custom_confirm": "Hapus model {0} dari Filee? Untuk memakainya lagi, tambahkan dari file Anda sendiri.",
   "triggers.kind.Click": "Pengubah + klik mouse (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

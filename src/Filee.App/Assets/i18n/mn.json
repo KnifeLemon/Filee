@@ -1979,6 +1979,7 @@
   "error.upscale_model_missing": "Энэ өөрийн томруулах загвар энэ компьютерт нэмэгдээгүй байна. Томруулах цонхны “Загвар нэмэх…”-ээр нэмнэ үү.",
   "error.upscale_model_changed": "Энэ өөрийн томруулах загварын файлууд нэмсний дараа өөрчлөгдсөн. Ашиглахын тулд дахин нэмнэ үү.",
   "engines.model.delete_confirm": "{0} загварыг устгах уу? Та хүссэн үедээ дахин татаж авах боломжтой.",
+  "engines.model.delete_custom_confirm": "{0} загварыг Filee-ээс устгах уу? Дахин ашиглахын тулд өөрийн файлаас нэмнэ үү.",
   "triggers.kind.Click": "Нэмэлт товч + хулганы товшилт (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

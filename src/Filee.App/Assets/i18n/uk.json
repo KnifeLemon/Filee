@@ -1978,6 +1978,7 @@
   "error.upscale_model_missing": "Цю власну модель збільшення не додано на цьому комп’ютері. Додайте її кнопкою «Додати модель…» у вікні збільшення.",
   "error.upscale_model_changed": "Файли цієї власної моделі збільшення змінилися після додавання. Додайте її знову, щоб використовувати.",
   "engines.model.delete_confirm": "Видалити модель {0}? Її можна будь-коли завантажити знову.",
+  "engines.model.delete_custom_confirm": "Видалити модель {0} з Filee? Щоб знову нею користуватися, додайте її зі своїх файлів.",
   "triggers.kind.Click": "Модифікатор + клацання миші (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

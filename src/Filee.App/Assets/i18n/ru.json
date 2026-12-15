@@ -2003,6 +2003,7 @@
   "error.upscale_model_missing": "Эта своя модель увеличения не добавлена на этом компьютере. Добавьте её кнопкой «Добавить модель…» в окне увеличения.",
   "error.upscale_model_changed": "Файлы этой своей модели увеличения изменились после добавления. Добавьте её заново, чтобы использовать.",
   "engines.model.delete_confirm": "Удалить модель {0}? Вы сможете скачать её снова в любой момент.",
+  "engines.model.delete_custom_confirm": "Удалить модель {0} из Filee? Чтобы снова её использовать, добавьте её из своих файлов.",
   "triggers.kind.Click": "Модификатор + клик мыши (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

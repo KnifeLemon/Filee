@@ -2003,6 +2003,7 @@
   "error.upscale_model_missing": "此自訂放大模型未新增到這台電腦。請在放大視窗中用「新增模型…」新增。",
   "error.upscale_model_changed": "此自訂放大模型的檔案在新增後已變更。若要使用，請重新新增。",
   "engines.model.delete_confirm": "確定要刪除模型 {0} 嗎？您可以隨時重新下載。",
+  "engines.model.delete_custom_confirm": "確定要從 Filee 刪除模型 {0} 嗎？若要再次使用，請從您自己的檔案新增。",
   "triggers.kind.Click": "變更鍵 + 滑鼠點擊 (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

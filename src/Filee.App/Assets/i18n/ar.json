@@ -1982,6 +1982,7 @@
   "error.upscale_model_missing": "نموذج التكبير المخصص هذا غير مضاف على هذا الكمبيوتر. أضفه عبر «إضافة نموذج…» في نافذة التكبير.",
   "error.upscale_model_changed": "تغيّرت ملفات نموذج التكبير المخصص هذا بعد إضافته. أضفه مرة أخرى لاستخدامه.",
   "engines.model.delete_confirm": "هل تريد حذف النموذج {0}؟ يمكنك تنزيله مرة أخرى في أي وقت.",
+  "engines.model.delete_custom_confirm": "هل تريد حذف النموذج {0} من Filee؟ لاستخدامه مجددًا، أضفه من ملفاتك.",
   "triggers.kind.Click": "المفتاح المعدل + نقرة الماوس (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

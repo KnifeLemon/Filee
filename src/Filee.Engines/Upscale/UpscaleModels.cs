@@ -112,13 +112,25 @@ public static class UpscaleModels
 
     private static readonly Lock CustomLock = new();
 
-    /// <summary>The custom models added on this computer.</summary>
+    /// <summary>
+    /// The custom models added on this computer; none while the list can't be read (another program has it open). The
+    /// donut asks for them when it opens, which must not fail for that.
+    /// </summary>
     public static IReadOnlyList<UpscaleModel> Custom
     {
         get
         {
             lock (CustomLock)
-                return ReadCustom();
+            {
+                try
+                {
+                    return ReadCustom();
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    return [];
+                }
+            }
         }
     }
 
@@ -149,6 +161,8 @@ public static class UpscaleModels
         lock (CustomLock)
         {
             Directory.CreateDirectory(CustomRoot);
+            // First, so that nothing is copied when the list can't be read.
+            var others = ReadCustom().Where(m => !string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase)).ToList();
             var param = Path.Combine(CustomRoot, $"{id}.param");
             var bin = Path.Combine(CustomRoot, $"{id}.bin");
             CopyUnlessSame(paramPath, param);
@@ -157,7 +171,7 @@ public static class UpscaleModels
             {
                 IsCustom = true,
             };
-            WriteCustom([.. ReadCustom().Where(m => !string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase)), model]);
+            WriteCustom([.. others, model]);
             return model;
         }
     }
@@ -204,6 +218,10 @@ public static class UpscaleModels
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
+    /// <summary>
+    /// The list as saved. An unreadable file throws: adding or removing a model writes the list again, and would
+    /// otherwise write it without the models it couldn't read.
+    /// </summary>
     private static List<UpscaleModel> ReadCustom()
     {
         if (!File.Exists(CustomList))

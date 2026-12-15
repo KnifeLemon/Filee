@@ -1983,6 +1983,7 @@
   "error.upscale_model_missing": "यो कस्टम अपस्केल मोडेल यस कम्प्युटरमा थपिएको छैन। अपस्केल विन्डोको “मोडेल थप्नुहोस्…” बाट थप्नुहोस्।",
   "error.upscale_model_changed": "यो कस्टम अपस्केल मोडेलका फाइलहरू थपेपछि बदलिए। प्रयोग गर्न फेरि थप्नुहोस्।",
   "engines.model.delete_confirm": "मोडेल {0} मेटाउनुहुन्छ? तपाईं यसलाई कुनै पनि समयमा पुन: डाउनलोड गर्न सक्नुहुन्छ।",
+  "engines.model.delete_custom_confirm": "मोडेल {0} लाई Filee बाट मेटाउनुहुन्छ? फेरि प्रयोग गर्न आफ्नै फाइलहरूबाट थप्नुहोस्।",
   "triggers.kind.Click": "परिमार्जक + माउस क्लिक (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

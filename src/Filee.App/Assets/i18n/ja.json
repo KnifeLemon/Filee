@@ -1983,6 +1983,7 @@
   "error.upscale_model_missing": "このカスタム拡大モデルはこのコンピューターに追加されていません。拡大ウィンドウの「モデルを追加…」で追加してください。",
   "error.upscale_model_changed": "このカスタム拡大モデルのファイルが追加後に変更されました。使うにはもう一度追加してください。",
   "engines.model.delete_confirm": "モデル {0} を削除しますか？いつでも再ダウンロードできます。",
+  "engines.model.delete_custom_confirm": "モデル {0} を Filee から削除しますか？もう一度使うには、お手元のファイルから追加し直してください。",
   "triggers.kind.Click": "修飾キー + マウスクリック (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",

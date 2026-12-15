@@ -1979,6 +1979,7 @@
   "error.upscale_model_missing": "এই কাস্টম আপস্কেল মডেলটি এই কম্পিউটারে যোগ করা নেই। আপস্কেল উইন্ডোর “মডেল যোগ করুন…” দিয়ে যোগ করুন।",
   "error.upscale_model_changed": "যোগ করার পরে এই কাস্টম আপস্কেল মডেলের ফাইল বদলে গেছে। ব্যবহার করতে আবার যোগ করুন।",
   "engines.model.delete_confirm": "{0} মডেলটি মুছবেন? যেকোনো সময় এটি আবার ডাউনলোড করতে পারবেন।",
+  "engines.model.delete_custom_confirm": "{0} মডেলটি Filee থেকে মুছবেন? আবার ব্যবহার করতে নিজের ফাইল থেকে এটি যোগ করতে হবে।",
   "triggers.kind.Click": "মডিফায়ার + মাউস ক্লিক (Filee Connect)",
   "preset.filee_connect": "Filee Connect",
   "connect.title": "Filee Connect",
