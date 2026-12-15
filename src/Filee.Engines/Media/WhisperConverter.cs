@@ -229,13 +229,27 @@ public sealed partial class WhisperConverter : IConverter
         return args;
     }
 
-    /// <summary>Drops the flags Filee sets itself (and the value after <c>-m</c>, <c>-f</c>, <c>-of</c>), with a warning.</summary>
+    /// <summary>
+    /// Drops the flags Filee sets itself (and the value after <c>-m</c>, <c>-f</c>, <c>-of</c>) and words that belong to no
+    /// flag, with a warning.
+    /// </summary>
     internal static List<string> KeepUserArguments(IReadOnlyList<string> arguments, ILogger? logger = null)
     {
         var kept = new List<string>();
+        var valueMayFollow = false;
         for (var i = 0; i < arguments.Count; i++)
         {
             var argument = arguments[i];
+            var isFlag = argument.StartsWith('-');
+            // Neither a flag nor a flag's value: whisper-cli would take it as one more sound file ("-" as its standard input)
+            // and write that file's subtitles next to it.
+            if (argument == "-" || !isFlag && !valueMayFollow)
+            {
+                logger?.LogWarning("Ignoring the extra Whisper argument {Argument}: it belongs to no flag. A path with spaces needs quotes.", argument);
+                valueMayFollow = false;
+                continue;
+            }
+            valueMayFollow = isFlag;
             var takesValue = ValueFlags.Contains(argument);
             if (!takesValue && !OutputFlags.Contains(argument))
             {
@@ -243,6 +257,7 @@ public sealed partial class WhisperConverter : IConverter
                 continue;
             }
             logger?.LogWarning("Ignoring the extra Whisper argument {Flag}: Filee sets it itself.", argument);
+            valueMayFollow = false;
             if (takesValue)
                 i++;
         }

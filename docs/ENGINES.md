@@ -2758,7 +2758,9 @@ Transcription runs entirely locally and offline on your computer; no audio or da
 - **Extra arguments**: Settings → *Engines* → Whisper has an *Extra arguments* field (`WhisperExtraArguments` in settings,
   also used by the command line) for flags Filee doesn't set, such as `--vad -vm "C:\models\silero.bin" -sns`. They are added
   after Filee's own and split like a shell (spaces separate, double quotes group, a backslash is literal). `-m`, `-f`, `-of` (with their values)
-  and the `-o…` output formats are ignored with a warning in the log, as Filee reads the SRT it names.
+  and the `-o…` output formats are ignored with a warning in the log, as Filee reads the SRT it names. So is a word that belongs
+  to no flag (whisper.cpp would take it as one more sound file): a path with spaces needs double quotes. A typed `-l` wins over
+  the preset's language, because whisper.cpp uses the last one.
 - **FFmpeg requirement**: Whisper operates on 16 kHz mono 16-bit WAV audio. Extracting audio from arbitrary video and audio
   formats requires FFmpeg. FFmpeg must be installed (via Settings → *Engines*, bundled, or found on `PATH`).
 - **Languages**: Whisper supports auto-detection (`auto`) as well as specific language codes (`-l <code>`, e.g. `hi` for

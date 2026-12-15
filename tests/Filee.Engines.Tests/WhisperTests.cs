@@ -110,6 +110,7 @@ public class WhisperTests
         static void Model(string dir, string name, int megabytes) =>
             File.WriteAllBytes(Path.Combine(dir, name), new byte[megabytes]);
     }
+
     [Fact]
     public void Extra_arguments_split_like_a_shell_with_literal_backslashes()
     {
@@ -146,6 +147,18 @@ public class WhisperTests
         Assert.Equal(["-pp", "-nt"], WhisperConverter.KeepUserArguments(["-pp", "-nt"]));
     }
 
+    [Theory]
+    [InlineData("-vm \"C:\\a.bin\" b.wav -", "-vm", "C:\\a.bin")]
+    [InlineData("a.mp3 -sns C:\\b.mp3 C:\\c.mp3", "-sns", "C:\\b.mp3")] // the word right after a flag may be its value
+    [InlineData("-vm C:\\my models\\silero.bin --vad", "-vm", "C:\\my", "--vad")]
+    [InlineData("-m x.bin loose.wav -otxt loose.wav -sns", "-sns")]
+    [InlineData("-lpt -0.8 --prompt \"\" -sns", "-lpt", "-0.8", "--prompt", "", "-sns")]
+    public void Words_that_belong_to_no_flag_are_left_out(string typed, params string[] kept)
+    {
+        // whisper-cli reads them as more sound files and writes subtitles next to those.
+        Assert.Equal(kept, WhisperConverter.KeepUserArguments(WhisperConverter.SplitArguments(typed)));
+    }
+
     [Fact]
     public void A_dropped_argument_is_logged_with_its_name()
     {
@@ -154,6 +167,10 @@ public class WhisperTests
         Assert.Equal(2, logger.Messages.Count);
         Assert.Contains("-m", logger.Messages[0]);
         Assert.Contains("-otxt", logger.Messages[1]);
+
+        WhisperConverter.KeepUserArguments(["-vm", @"C:\my", @"models\silero.bin"], logger);
+        Assert.Contains(@"models\silero.bin", logger.Messages[2]);
+        Assert.Contains("quotes", logger.Messages[2]);
     }
 
     [Fact]

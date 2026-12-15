@@ -208,7 +208,7 @@ public class EnginesPageTests
     }
 
     [AvaloniaFact]
-    public void Only_the_Whisper_card_has_the_extra_arguments_field_and_typing_saves_it()
+    public void Only_the_Whisper_card_has_the_extra_arguments_field_and_it_is_saved_after_typing()
     {
         TestServices.EnsureInitialized("en");
         var store = AppHost.Get<UserDataStore>();
@@ -218,14 +218,22 @@ public class EnginesPageTests
         {
             Assert.Equal(["whisper"], vm.Packages.Where(p => p.IsWhisper).Select(p => p.Package.Id));
             vm.WhisperExtraArguments = " --vad -sns ";
+            Assert.Equal(before, store.Settings.WhisperExtraArguments); // not on every key
+            vm.SaveWhisperExtraArguments(); // what the short pause does
             Assert.Equal("--vad -sns", store.Settings.WhisperExtraArguments);
+
+            vm.WhisperExtraArguments = "--vad";
+            vm.Dispose(); // another page is opened before the pause
+            Assert.Equal("--vad", store.Settings.WhisperExtraArguments);
         }
         finally
         {
-            vm.WhisperExtraArguments = before;
             vm.Dispose();
+            store.Settings.WhisperExtraArguments = before;
+            store.SaveSettings();
         }
     }
+
     [AvaloniaFact]
     public void A_card_offers_the_offline_install_and_saving_its_files_leaves_it_as_it_was()
     {
