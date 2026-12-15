@@ -150,6 +150,30 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Txt_writes_ordered_list_numbers_in_the_list_style_and_delimiter()
+    {
+        var md = Path.Combine(fx.NewFolder(), "styles.md");
+        await File.WriteAllTextAsync(md, """
+            1) 첫째
+            2) 둘째
+
+            a. alpha
+            b. beta
+
+            C. Gamma
+            D. Delta
+
+            ii. two
+            iii. three
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1) 첫째", "2) 둘째", "a. alpha", "b. beta", "C. Gamma", "D. Delta", "ii. two", "iii. three"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
     public async Task Txt_writes_a_table_row_per_line_with_tab_separated_cells()
     {
         var md = Path.Combine(fx.NewFolder(), "table.md");
