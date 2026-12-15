@@ -164,6 +164,8 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
+ko: PDF 서명: 손으로 그리거나 입력하거나 사진에서 가져온 서명을 PDF 사본에 넣어요
+en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
 -->
 
 ### New tools and features
@@ -382,6 +384,15 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
 - **A blank page between merged files** (by @Harsha754-ml). A preset that merges into one PDF has a new option, **Add
   a blank page between source files**, for example as a separator when printing. The blank page has the size and
   direction of the page before it, and page labels stay on their own pages. Off by default. (#2279)
+
+- **Sign PDF** (by @diegoorta4, #2290). A new tool in the preset library (it isn't on a donut until you put it
+  there) opens a window to sign a PDF: draw the signature with the mouse, a pen or a finger, type your name in a
+  handwriting font installed on your computer, or take it from a photo of your signature on paper. Place it on any
+  page, move and resize it, and save. The signed copy is a new file (`_signed`): the original is never changed,
+  whatever the preset's output settings say. Drawn and typed signatures stay sharp at any zoom, and the page's text
+  stays text. The signature isn't kept anywhere. This is a picture of a signature, not a digital signature with a
+  certificate, and the window says so. A PDF that already has a certificate signature asks first, as the copy
+  wouldn't keep it valid; a PDF that needs a password to open can't be signed.
 
 ### Fixes
 
