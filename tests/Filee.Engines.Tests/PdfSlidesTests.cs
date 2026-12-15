@@ -3,8 +3,9 @@
 // routes: the picture deck is reached from a PDF only and is never a step towards another format. Editable slides
 // (the default, #1150): text boxes with the PDF's formatting and links, pictures at their place, text at an angle, a
 // background without the text and pictures, and the content-stream eraser behind it; pictures that stay in the
-// background (something painted over them, cropped, transparent), text hidden under a picture, and picture slides
-// that share a form with an editable page.
+// background (something painted over them, cropped, transparent) while the page's other pictures move, text a text box
+// can't show (a watermark) staying in the background while the rest becomes text boxes, text hidden under a picture,
+// and picture slides that share a form with an editable page.
 // The test PDFs are generated (PdfPig's writer, PDFsharp for rotation and passwords) and use the standard 14 fonts.
 
 using System.IO.Compression;
@@ -444,12 +445,13 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Shapes_painted_over_a_picture_keep_the_pictures_in_the_background()
+    public async Task Shapes_painted_over_a_picture_keep_it_in_the_background()
     {
         var folder = fx.NewFolder();
         var pdf = new PdfBuilder().NewPage();
         pdf.Picture(PdfBuilder.Photo(folder, "backdrop.jpg", MagickFormat.Jpeg, 300, 400), 0, 0, A4Width, A4Height);
         pdf.Bar(40, 300, 200, 20, (0, 68, 170));
+        pdf.Picture(PdfBuilder.Photo(folder, "small.jpg", MagickFormat.Jpeg), 300, 600, 150, 90);
         pdf.Line("Title on the photo", 20, pdf.Font(bold: true), 40, 100);
         var pptx = await ConvertAsync(pdf.Save(Path.Combine(folder, "over.pdf")), Editable);
 
@@ -457,8 +459,11 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         using var document = PresentationDocument.Open(pptx, false);
         var (pictures, texts, part) = Shapes(pptx, document);
         Assert.Contains(texts, t => t.Text == "Title on the photo");
-        // The photo stays under the bar: one picture, the page without its text.
-        var background = Assert.Single(pictures);
+        // The photo stays under the bar, in the page without its text; the small photo, which nothing covers, moves.
+        Assert.Equal(2, pictures.Count);
+        var small = pictures[1].ShapeProperties!.Transform2D!;
+        Assert.Equal((300, 600), (Math.Round(Points(small.Offset!.X!.Value)), Math.Round(Points(small.Offset.Y!.Value))));
+        var background = pictures[0];
         using var stream = ((ImagePart)part.GetPartById(background.BlipFill!.Blip!.Embed!.Value!)).GetStream();
         using var image = new MagickImage(stream);
         var scale = image.Width / A4Width;
@@ -566,8 +571,8 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         const string header = "BT /F1 14 Tf 40 800 Td (Running header) Tj ET";
         var path = HandMadePdf(Path.Combine(folder, "shared.pdf"), header,
             "/Fm1 Do BT /F1 12 Tf 40 700 Td (Readable body text) Tj ET",
-            // Characters the font has no letter for: PdfPig can't read the page, which becomes a picture slide.
-            "/Fm1 Do BT /F1 12 Tf 40 700 Td (\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u000e\u000f) Tj ET");
+            // A font the page doesn't have: PdfPig gives no letters for its text, and the page becomes a picture slide.
+            "/Fm1 Do BT /F9 12 Tf 40 700 Td (Lost text) Tj ET");
         var pptx = await ConvertAsync(path, Editable);
 
         ValidPackage(pptx);
@@ -598,8 +603,19 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData(InlinePicture + " 2 w 40 150 m 200 150 l S", true)] // a line along its top edge
     [InlineData(InlinePicture + " q 10 0 0 10 70 70 cm BI /W 1 /H 1 /IM true ID \u0080 EI Q", true)] // an image mask over it
     [InlineData(InlinePicture + " q 10 0 0 10 300 300 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080 EI Q", false)] // another picture
-    public void A_page_keeps_its_pictures_when_they_cant_lie_over_the_rest(string content, bool keep) =>
-        Assert.Equal(keep, PdfSlidePainting.ReadContent(System.Text.Encoding.Latin1.GetBytes(content)).KeepPictures);
+    public void A_picture_stays_in_the_background_when_it_cant_lie_over_the_rest(string content, bool stays) =>
+        Assert.Equal(stays, PdfSlidePainting.ReadContent(System.Text.Encoding.Latin1.GetBytes(content)).Pictures[0].Stays);
+
+    private const string OtherPicture = "q 100 0 0 100 300 300 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080 EI Q";
+
+    [Theory]
+    [InlineData(InlinePicture + " " + OtherPicture, false, false)]
+    [InlineData(InlinePicture + " " + OtherPicture + " 310 310 20 20 re f", false, true)] // a box over the second one only
+    [InlineData(InlinePicture + " q 0 0 350 350 re W n " + OtherPicture + " Q", false, true)] // the second one cropped
+    [InlineData(InlinePicture + " q 0 0 180 180 re W n q 100 0 0 100 100 100 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080 EI Q Q", true, true)] // cropped, over the first one
+    [InlineData(InlinePicture + " q 100 0 0 100 100 100 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080 EI Q", false, false)] // whole and opaque over the first one
+    public void Only_the_pictures_that_cant_lie_over_the_rest_stay(string content, bool first, bool second) =>
+        Assert.Equal(new[] { first, second }, PdfSlidePainting.ReadContent(System.Text.Encoding.Latin1.GetBytes(content)).Pictures.Select(p => p.Stays));
 
     [Fact]
     public void Each_picture_knows_the_text_painted_before_it()
@@ -611,6 +627,7 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(3, painting.TextShows);
         Assert.Equal(new[] { 2, 3 }, painting.Pictures.Select(p => p.TextShown));
         Assert.Equal(new[] { true, false }, painting.Pictures.Select(p => p.Covers)); // the second one is cropped
+        Assert.Equal(new[] { false, true }, painting.Pictures.Select(p => p.Stays));
     }
 
     private static PdfSlidePainting.Page Painting(string content) =>
@@ -639,13 +656,27 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Theory]
-    [InlineData("BT (a) Tj ET", false)]
-    [InlineData("BT 3 Tr (a) Tj ET", false)] // an OCR layer
-    [InlineData("q BT 7 Tr (a) Tj ET Q", true)] // a clip for what is painted next
-    [InlineData("/Pattern cs /P0 scn BT (a) Tj ET", true)]
-    [InlineData("/Pattern cs /P0 scn 0 0 9 9 re f 0 g BT (a) Tj ET", false)] // the pattern is over
-    public void Text_a_text_box_cant_show_makes_the_page_a_picture(string content, bool stays) =>
-        Assert.Equal(stays, Painting(content).TextStays);
+    [InlineData("BT (a) Tj ET")]
+    [InlineData("BT 3 Tr (a) Tj ET")] // an OCR layer
+    [InlineData("q BT 7 Tr (a) Tj ET Q", 1)] // a clip for what is painted next
+    [InlineData("/Pattern cs /P0 scn BT (a) Tj ET", 1)]
+    [InlineData("/Pattern cs /P0 scn 0 0 9 9 re f 0 g BT (a) Tj ET")] // the pattern is over
+    [InlineData("BT (a) Tj /Pattern cs /P0 scn (b) Tj 0 g (c) Tj ET", 2)] // only the text filled with it
+    public void Text_a_text_box_cant_show_stays_in_the_background(string content, params int[] staying) =>
+        Assert.Equal(staying, Painting(content).Staying.Order());
+
+    [Fact]
+    public void The_eraser_leaves_the_text_and_pictures_it_is_told_to()
+    {
+        var content = System.Text.Encoding.Latin1.GetBytes("BT (a) Tj (b) Tj ET " + InlinePicture + " " + OtherPicture);
+        var erased = System.Text.Encoding.Latin1.GetString(PdfSlideEraser.EraseContent(content,
+            (part, n) => part == PdfSlidePainting.Part.Page(0) && n == 1, (part, n) => n == 0));
+
+        Assert.DoesNotContain("(a)", erased);
+        Assert.Contains("(b) Tj", erased);
+        Assert.Contains("ID \u00ff EI", erased);
+        Assert.DoesNotContain("\u0080", erased);
+    }
 
     [Fact]
     public void The_data_of_an_inline_image_may_read_like_its_end()
@@ -698,20 +729,36 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["Inside", "New price"], texts.Select(t => t.Text).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>Adds /Faint, a graphics state painting at 15 %, to a page's resources.</summary>
+    private static void FaintState(PdfSharp.Pdf.PdfDocument document, PdfSharp.Pdf.PdfDictionary resources)
+    {
+        var faint = new PdfSharp.Pdf.PdfDictionary(document);
+        faint.Elements["/ca"] = new PdfSharp.Pdf.PdfReal(0.15);
+        var states = new PdfSharp.Pdf.PdfDictionary(document);
+        states.Elements["/Faint"] = faint;
+        resources.Elements["/ExtGState"] = states;
+    }
+
+    /// <summary>The darkest the background picture of a slide is in a part of the page (points from its top-left corner), 0 to 1, in one channel.</summary>
+    private static double Darkest(SlidePart part, P.Picture background, double x, double y, double width, double height, PixelChannel channel = PixelChannel.Red)
+    {
+        using var stream = ((ImagePart)part.GetPartById(background.BlipFill!.Blip!.Embed!.Value!)).GetStream();
+        using var image = new MagickImage(stream);
+        var scale = image.Width / A4Width;
+        using var crop = image.CloneArea((int)(x * scale), (int)(y * scale), (uint)(width * scale), (uint)(height * scale));
+        return crop.Statistics().GetChannel(channel)!.Minimum / Quantum.Max;
+    }
+
     [Theory]
-    [InlineData("q BT /F1 60 Tf 7 Tr 40 400 Td (Clip) Tj ET 1 0 0 rg 0 0 595 842 re f Q")] // letters filled by a box behind them
-    [InlineData("q /Faint gs BT /F1 90 Tf 40 400 Td (DRAFT) Tj ET Q")] // a watermark
-    [InlineData("BT /Glyphs 12 Tf 40 400 Td <00240025> Tj ET")] // glyph numbers, no Unicode map
-    public async Task A_page_whose_text_a_text_box_cant_show_is_a_picture_slide(string content)
+    [InlineData("q BT /F1 60 Tf 7 Tr 40 400 Td (Clip) Tj ET 1 0 0 rg 0 0 595 842 re f Q", true)] // letters filled by a box behind them
+    [InlineData("q /Faint gs BT /F1 90 Tf 40 400 Td (DRAFT) Tj ET Q", true)] // a watermark
+    [InlineData("BT /Glyphs 12 Tf 40 400 Td <00240025> Tj ET", false)] // glyph numbers, no Unicode map
+    public async Task Text_a_text_box_cant_show_stays_in_the_background_and_the_rest_is_editable(string content, bool drawn)
     {
         var folder = fx.NewFolder();
         var path = HandMadePdf(Path.Combine(folder, "stays.pdf"), "", (document, resources) =>
         {
-            var faint = new PdfSharp.Pdf.PdfDictionary(document);
-            faint.Elements["/ca"] = new PdfSharp.Pdf.PdfReal(0.15);
-            var states = new PdfSharp.Pdf.PdfDictionary(document);
-            states.Elements["/Faint"] = faint;
-            resources.Elements["/ExtGState"] = states;
+            FaintState(document, resources);
 
             var system = new PdfSharp.Pdf.PdfDictionary(document);
             system.Elements["/Registry"] = new PdfSharp.Pdf.PdfString("Adobe");
@@ -741,9 +788,63 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         ValidPackage(pptx);
         using var document = PresentationDocument.Open(pptx, false);
-        Assert.Empty(Shapes(pptx, document, 0).Texts);
-        Assert.True(PdfSlidePainting.Read(File.ReadAllBytes(path), [0], TestContext.Current.CancellationToken)[0].TextStays);
+        var (pictures, texts, part) = Shapes(pptx, document, 0);
+        Assert.Equal("Readable body text", Assert.Single(texts).Text);
+        Assert.Equal([2], PdfSlidePainting.Read(File.ReadAllBytes(path), [0], TestContext.Current.CancellationToken)[0].Staying);
+        if (drawn) // in the background, where it is in the PDF (the green of red letters, the grey of faint black ones)
+            Assert.True(Darkest(part, Assert.Single(pictures), 50, 395, 150, 40, PixelChannel.Green) < 0.95, "the text stays in the background");
         Assert.Equal("Only readable text", Assert.Single(Shapes(pptx, document, 1).Texts).Text);
+    }
+
+    [Fact]
+    public async Task Only_the_picture_a_watermark_is_painted_over_stays_in_the_background()
+    {
+        var folder = fx.NewFolder();
+        var path = HandMadePdf(Path.Combine(folder, "watermark.pdf"), "", FaintState,
+        [
+            "q 200 0 0 150 40 300 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080 EI Q q 200 0 0 150 300 300 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080 EI Q " +
+            "BT /F1 12 Tf 40 700 Td (Readable body text) Tj ET q /Faint gs BT /F1 60 Tf 50 350 Td (DRAFT) Tj ET Q",
+        ]);
+        var pptx = await ConvertAsync(path, Editable);
+
+        ValidPackage(pptx);
+        using var document = PresentationDocument.Open(pptx, false);
+        var (pictures, texts, part) = Shapes(pptx, document);
+        Assert.Equal("Readable body text", Assert.Single(texts).Text);
+        // The page, with the first picture under the watermark, and the second picture over it.
+        Assert.Equal(2, pictures.Count);
+        Assert.Equal(300, Points(pictures[1].ShapeProperties!.Transform2D!.Offset!.X!.Value), 0);
+        Assert.InRange(Darkest(part, pictures[0], 60, 505, 150, 30), 0.4, 0.6);
+        Assert.True(Darkest(part, pictures[0], 310, 400, 180, 130) > 0.97, "the second picture is gone from the background");
+    }
+
+    [Fact]
+    public async Task Text_of_a_form_that_stays_where_one_page_draws_it_stays_on_every_page()
+    {
+        var folder = fx.NewFolder();
+        var path = HandMadePdf(Path.Combine(folder, "faint-header.pdf"), "BT /F1 14 Tf 40 800 Td (Running header) Tj ET", FaintState,
+            ["q /Faint gs /Fm1 Do Q BT /F1 12 Tf 40 700 Td (Body one) Tj ET", "/Fm1 Do BT /F1 12 Tf 40 700 Td (Body two) Tj ET"]);
+        var pptx = await ConvertAsync(path, Editable);
+
+        ValidPackage(pptx);
+        using var document = PresentationDocument.Open(pptx, false);
+        Assert.Equal("Body one", Assert.Single(Shapes(pptx, document, 0).Texts).Text);
+        var (pictures, texts, part) = Shapes(pptx, document, 1);
+        Assert.Equal("Body two", Assert.Single(texts).Text);
+        // The form is erased once: the header stays in the second page's background too, and isn't lost.
+        Assert.True(Darkest(part, Assert.Single(pictures), 40, 30, 100, 14) < 0.5, "the header is drawn in the background");
+    }
+
+    [Fact]
+    public async Task Glyphs_without_characters_stay_in_the_background()
+    {
+        var folder = fx.NewFolder();
+        var path = HandMadePdf(Path.Combine(folder, "glyphs.pdf"), "",
+            "BT /F1 12 Tf 40 700 Td (Readable body text) Tj ET BT /F1 12 Tf 40 600 Td (\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u000e\u000f) Tj ET");
+        var pptx = await ConvertAsync(path, Editable);
+
+        using var document = PresentationDocument.Open(pptx, false);
+        Assert.Equal("Readable body text", Assert.Single(Shapes(pptx, document).Texts).Text);
     }
 
     [Fact]
@@ -787,8 +888,8 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }, ["q /Faint gs /Fm1 Do Q", "/Fm1 Do"]);
 
         var pages = PdfSlidePainting.Read(File.ReadAllBytes(path), [0, 1], TestContext.Current.CancellationToken);
-        Assert.True(pages[0].KeepPictures);
-        Assert.False(pages[1].KeepPictures);
+        Assert.True(pages[0].Pictures[0].Stays);
+        Assert.False(pages[1].Pictures[0].Stays);
     }
 
     // ───────────────────────── Routes ─────────────────────────

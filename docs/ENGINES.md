@@ -1170,18 +1170,24 @@ PDF.
   - Pictures keep their place, size and angle. A picture PdfPig can't decode is cut out of the page rendered without
     its text.
   - `Pdf/PdfSlidePainting.cs` follows the page's painting in order (paths, clips, shadings, image masks, forms,
-    transparency, annotations). A page keeps its pictures in the background when something is painted over one (a box
-    or a logo on a full-page photo), when one is cropped by a clipping path that isn't a rectangle holding all of it, or
-    when one shows what is under it (a soft or colour-key mask, transparency in the graphics state); also when it has
-    more than 200. It also tells which text was painted before a picture and under it, which PdfPig numbers its letters
-    by (`Letter.TextSequence`).
+    transparency, annotations). A picture stays in the background when something is painted over it (a box or a logo
+    on a full-page photo), when it is cropped by a clipping path that isn't a rectangle holding all of it, when it shows
+    what is under it (a soft or colour-key mask, transparency in the graphics state), or when a picture that stays, or
+    text that stays, is painted over it; the page's other pictures still become pictures of their own. A page with more
+    than 200 keeps them all. It also tells which text was painted before a picture and under it, which PdfPig numbers
+    its letters by (`Letter.TextSequence`).
+  - Text that can't come back as a text box stays in the background, and the rest of the page's text becomes text
+    boxes: text filled with a pattern or used as a clip, faint text (a watermark), a font without a Unicode map, and
+    glyphs without characters in the page's own content stream. A form is erased once for all the pages that draw it,
+    so its text that stays on one page stays on every page.
   - `Pdf/PdfSlideEraser.cs` writes the background: the content streams of the pages, and of the forms they draw, lose
-    their text-showing operators (and their pictures, unless the page keeps them); every other byte stays, so the rest
-    renders exactly as before. Both read the streams with `Pdf/PdfContentTokens.cs`.
-  - A page with text that can't come back as a text box is a picture slide: text without characters (a font without a
-    Unicode map, an icon font), text filled with a pattern or used as a clip, faint text (a watermark), or a text
-    operator PdfPig gives no letters for. It is rendered from the PDF as it is (a form it shares with an editable page
-    has lost its text in the erased PDF). A PDF PDFsharp can't take apart gives picture slides only.
+    their text-showing operators and their pictures, except those that stay (each one by the stream it is in and its
+    place there); every other byte stays, so the rest renders exactly as before. Both read the streams with
+    `Pdf/PdfContentTokens.cs`.
+  - A page is a picture slide when a text operator gives PdfPig no letters, when a form's text has glyphs without
+    characters, or when its drawing can't be followed (forms nested too deep). It is rendered from the PDF as it is (a
+    form it shares with an editable page has lost its text in the erased PDF). A PDF PDFsharp can't take apart gives
+    picture slides only.
   - Presets from before the option (settings schema 140) keep their picture slides, except the built-in ones as they ship.
 - **Slide size** is the first page's own size (an A4 portrait PDF gives A4 portrait slides, a PDF exported from a
   16:9 deck gives 16:9 slides), within PowerPoint's limits of 1 to 56 inches a side. Every page, also one of another

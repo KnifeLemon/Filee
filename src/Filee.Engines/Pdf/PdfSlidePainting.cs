@@ -1,23 +1,30 @@
 // How the pages of a PDF are painted, in order, for PdfSlidesConverter's editable slides (#1150). The pictures of an
 // editable slide lie over a background holding everything else the page paints, so a picture taken out of the page
-// only looks right when nothing is painted over it and when it is drawn whole and opaque. A page keeps its pictures in
-// the background (PdfDocumentReader.SlidePage.PicturesKept) when
-// - something is painted after a picture over it: a box, a chart or a logo drawn over a full-page photo, an image mask
-//   or a shading, also from a form, and annotations, which PDFium paints over the page;
-// - a picture is cropped: drawn under a clipping path that isn't a rectangle holding all of it (a round avatar, a
-//   photo cut to a frame, text used as a clip);
-// - a picture lets what is under it show through: a soft mask or a colour-key mask of its own, or drawn with
-//   transparency (a constant alpha below 1, a soft mask or a blend mode in the graphics state).
+// only looks right when nothing is painted over it and when it is drawn whole and opaque. A picture stays in the
+// background (Picture.Stays), and the page's other pictures still become pictures of their own, when
+// - something is painted after it over it: a box, a chart or a logo drawn over a full-page photo, an image mask or a
+//   shading, also from a form, and annotations, which PDFium paints over the page;
+// - it is cropped: drawn under a clipping path that isn't a rectangle holding all of it (a round avatar, a photo cut
+//   to a frame, text used as a clip);
+// - it lets what is under it show through: a soft mask or a colour-key mask of its own, or drawn with transparency (a
+//   constant alpha below 1, a soft mask or a blend mode in the graphics state);
+// - a picture painted after it over it stays in the background (Settle): lying over the background, it would cover it.
+// A page with more pictures than a slide takes keeps them all in the background.
 // Text painted before an opaque, whole picture and under it is hidden in the PDF (the text layer some OCR tools put
 // behind the scan): each picture records how many text-showing operators ran before it, which PdfPig numbers its
 // letters by (Letter.TextSequence), so PdfDocumentReader.ReadSlides leaves those letters out.
 //
 // What the PDF hides stays hidden: letters under an opaque picture or rectangle painted later (a correction, a black
 // bar), outside the box they are clipped to, or on a layer that is off are no text of the slide (Page.Hides).
-// Text that a text box can't show makes the page a picture slide (Page.TextStays), as the eraser would take it away
-// for good: text as a clip (a picture or gradient seen through letters), text filled with a pattern, faint text (a
-// watermark, which would cover the page as a text box), and a font whose codes say nothing about characters. A picture
-// on a layer that is off keeps the page's pictures in the background, where it stays hidden.
+// Text that a text box can't show stays in the background (Page.Staying): the eraser leaves those text-showing
+// operators where they are, and the rest of the page's text still becomes text boxes. That is text as a clip (a
+// picture or gradient seen through letters), text filled with a pattern, faint text (a watermark, which would cover
+// the page as a text box), and a font whose codes say nothing about characters. A form is erased once for every page
+// that draws it, so its text that stays where one page draws it stays wherever it is drawn. A picture on a layer that
+// is off stays in the background, where it stays hidden.
+//
+// Each text-showing operator and picture also knows the content stream it is in (Part: the page's own, or a form's)
+// and its place there, by which PdfSlideEraser leaves it or takes it out.
 //
 // Only the bounding boxes of paths are followed (a curve's control points included), so a shape near a picture but
 // not on it may count as over it: the page then keeps its pictures, which looks like the PDF. A page whose drawing
@@ -51,20 +58,43 @@ internal static class PdfSlidePainting
     private const int Hidden = 2, NoView = 32;
 
     /// <summary>
-    /// A picture as the page paints it (image masks included, in the order PdfPig lists the page's images):
-    /// <paramref name="TextShown"/> text-showing operators ran before it, and <paramref name="Covers"/> says it hides
-    /// what is under it (whole, opaque, not an image mask).
+    /// A content stream: a page's own (<see cref="Form"/> false, <see cref="Number"/> the page's index) or a form's
+    /// (its object number and generation, the same in every copy of the file PDFsharp opens).
     /// </summary>
-    internal sealed record Picture(int TextShown, bool Covers);
+    internal readonly record struct Part(bool Form, int Number, int Generation)
+    {
+        /// <summary>A form that isn't an object of its own, which can't be told apart: everything in it stays.</summary>
+        public static readonly Part Unknown = new(true, -1, -1);
+
+        public static Part Page(int index) => new(false, index, 0);
+
+        public static Part Of(PdfDictionary form) => form.Reference is { } reference ? new(true, reference.ObjectNumber, reference.GenerationNumber) : Unknown;
+    }
 
     /// <summary>
-    /// How a page is painted: whether its pictures must stay in the background, its pictures in order, and how many
-    /// text-showing operators it runs. Not <paramref name="Sure"/>: the drawing couldn't be followed to the end.
+    /// A picture as the page paints it (image masks included, in the order PdfPig lists the page's images):
+    /// <paramref name="TextShown"/> text-showing operators ran before it, <paramref name="Covers"/> says it hides what
+    /// is under it (whole, opaque, not an image mask), and <paramref name="Stays"/> that it must stay in the background
+    /// (image masks always do).
     /// </summary>
-    internal sealed record Page(bool KeepPictures, bool Sure, int TextShows, IReadOnlyList<Picture> Pictures)
+    internal sealed record Picture(int TextShown, bool Covers, bool Stays)
     {
-        /// <summary>The page shows text that a text box can't: it must stay a picture.</summary>
-        public bool TextStays { get; init; }
+        /// <summary>The part of the page it is seen in, as the page is shown.</summary>
+        public Box Box { get; init; } = Box.None;
+
+        /// <summary>The content stream it is in, and how many pictures that stream painted before it.</summary>
+        public Part Part { get; init; }
+        public int Local { get; init; }
+    }
+
+    /// <summary>
+    /// How a page is painted: its pictures in order, and how many text-showing operators it runs. Not
+    /// <paramref name="Sure"/>: the drawing couldn't be followed to the end.
+    /// </summary>
+    internal sealed record Page(bool Sure, int TextShows, IReadOnlyList<Picture> Pictures)
+    {
+        /// <summary>The text-showing operators (counted from 1) whose text a text box can't show: it stays in the background.</summary>
+        public IReadOnlySet<int> Staying { get; init; } = new HashSet<int>();
 
         /// <summary>The page's size as shown, in points; <see cref="Hides"/> counts from its bottom-left corner.</summary>
         public double Width { get; init; }
@@ -90,8 +120,12 @@ internal static class PdfSlidePainting
         }
     }
 
-    /// <summary>A text-showing operator: the box it is clipped to, whether it is on a layer that is off, and whether it shows characters.</summary>
-    internal readonly record struct TextShow(Box Clip, bool Off, bool Seen);
+    /// <summary>
+    /// A text-showing operator: the box it is clipped to, whether it is on a layer that is off, whether it shows
+    /// characters, whether it shows them as a text box can't (<paramref name="Stays"/>), and the content stream it is in
+    /// with how many text-showing operators that stream ran before it.
+    /// </summary>
+    internal readonly record struct TextShow(Box Clip, bool Off, bool Seen, bool Stays, Part Part, int Local);
 
     /// <summary>How <paramref name="pages"/> (zero-based) of <paramref name="pdf"/> are painted. Throws when PDFsharp can't read it.</summary>
     public static IReadOnlyDictionary<int, Page> Read(byte[] pdf, IEnumerable<int> pages, CancellationToken cancellationToken = default)
@@ -108,10 +142,15 @@ internal static class PdfSlidePainting
             var (shown, width, height) = AsShown(page);
             var painter = new Painter(shown, layers, fonts);
             if (PdfSlideEraser.Content(page) is { } content)
-                painter.Paint(content, PdfSlideEraser.Resources(page), 0);
+                painter.Paint(content, PdfSlideEraser.Resources(page), 0, Part.Page(index));
             painter.Annotations(page);
             result[index] = painter.Result() with { Width = width, Height = height };
         }
+
+        // The text of a form that stays where one page draws it stays wherever a page draws it: the eraser erases a form once.
+        var forms = result.Values.SelectMany(p => p.Texts).Where(t => t.Stays && t.Part.Form).Select(t => (t.Part, t.Local)).ToHashSet();
+        foreach (var (index, page) in result.ToList())
+            result[index] = page with { Staying = Staying(page.Texts, forms) };
         return result;
     }
 
@@ -119,8 +158,27 @@ internal static class PdfSlidePainting
     internal static Page ReadContent(byte[] content)
     {
         var painter = new Painter(Matrix.Identity, null, []);
-        painter.Paint(content, null, 0);
-        return painter.Result();
+        painter.Paint(content, null, 0, Part.Page(0));
+        var page = painter.Result();
+        return page with { Staying = Staying(page.Texts, []) };
+    }
+
+    private static HashSet<int> Staying(IReadOnlyList<TextShow> texts, HashSet<(Part, int)> forms) =>
+        Enumerable.Range(1, texts.Count).Where(n => texts[n - 1] is var text && (text.Stays || (text.Part.Form && forms.Contains((text.Part, text.Local))))).ToHashSet();
+
+    /// <summary>
+    /// Pictures (in the order they are painted, seen in <paramref name="boxes"/>) that stay in the background make the
+    /// pictures painted before them and under them stay too: lying over the background, those would cover them.
+    /// </summary>
+    internal static void Settle(bool[] stays, IReadOnlyList<Box> boxes)
+    {
+        for (var i = stays.Length - 1; i > 0; i--)
+        {
+            if (!stays[i] || boxes[i].IsEmpty)
+                continue;
+            for (var j = 0; j < i; j++)
+                stays[j] |= boxes[j].Overlaps(boxes[i]);
+        }
     }
 
     /// <summary>From the page's user space to the page as it is shown (cropped and turned, where PdfPig places its letters), and its size.</summary>
@@ -329,31 +387,47 @@ internal static class PdfSlidePainting
         public State Copy() => (State)MemberwiseClone();
     }
 
+    /// <summary>A content stream being painted: which one, and how many text-showing operators and pictures it has run.</summary>
+    private sealed class Drawing(Part part)
+    {
+        public Part Part { get; } = part;
+        public int Texts;
+        public int Pictures;
+    }
+
     private sealed class Painter(Matrix shown, Layers? layers, Dictionary<PdfDictionary, bool> fonts)
     {
         private State _state = new() { Ctm = shown };
         private readonly Stack<State> _saved = new();
         private readonly List<Picture> _pictures = [];
-        private readonly List<Box> _pictureBoxes = [];
+        private readonly List<bool> _stays = [];
+        private readonly List<int> _moving = []; // pictures that don't stay (yet), which something painted later may cover
+        private int _shown; // pictures (not image masks) that are seen
         private readonly List<List<(double X, double Y)>> _path = [];
         private readonly List<TextShow> _texts = [];
         private readonly List<(int TextShown, Box Box)> _covers = [];
         private readonly Stack<bool> _marked = new();
         private int _off; // layers that are off around what is drawn now
-        private bool _textStays;
         private bool _curves;
         private bool _clipPending;
         private bool _textClip;
         private int _forms;
-        private bool _keep;
+        private bool _allStay;
         private bool _sure = true;
 
-        public Page Result() => new(_keep || !_sure, _sure, _texts.Count, _pictures) { TextStays = _textStays, Texts = _texts, Covers = _covers };
+        public Page Result()
+        {
+            var stays = _stays.Select(s => s || _allStay || !_sure).ToArray();
+            Settle(stays, _pictures.Select(p => p.Box).ToList());
+            var pictures = _pictures.Select((picture, i) => picture with { Stays = stays[i] }).ToList();
+            return new(_sure, _texts.Count, pictures) { Texts = _texts, Covers = _covers };
+        }
 
-        public void Paint(byte[] content, PdfDictionary? resources, int depth)
+        public void Paint(byte[] content, PdfDictionary? resources, int depth, Part part)
         {
             var (floor, marks) = (_saved.Count, _marked.Count);
-            PdfContentTokens.Walk(content, op => Run(op, resources, depth, floor, marks));
+            var drawing = new Drawing(part);
+            PdfContentTokens.Walk(content, op => Run(op, resources, depth, floor, marks, drawing));
             while (_saved.Count > floor)
                 _state = _saved.Pop();
             while (_marked.Count > marks)
@@ -385,7 +459,7 @@ internal static class PdfSlidePainting
             }
         }
 
-        private void Run(PdfContentTokens.Operator op, PdfDictionary? resources, int depth, int floor, int marks)
+        private void Run(PdfContentTokens.Operator op, PdfDictionary? resources, int depth, int floor, int marks, Drawing drawing)
         {
             switch (op.Name)
             {
@@ -485,7 +559,7 @@ internal static class PdfSlidePainting
                     _state.TextMode = (int)mode[0];
                     break;
                 case "Tj" or "TJ" or "'" or "\"":
-                    Text(op.Operands.Any(o => o is { Number: null, Name: null } && o.End - o.Start > 2));
+                    Text(op.Operands.Any(o => o is { Number: null, Name: null } && o.End - o.Start > 2), drawing);
                     break;
                 case "Tf" when op.Operands is [.., { Name: { } font }, _]:
                     _state.NoCharacters = Resource(resources, "/Font", font) is { } dictionary && NoCharacters(dictionary);
@@ -493,13 +567,13 @@ internal static class PdfSlidePainting
 
                 // Pictures, image masks and forms.
                 case "BI":
-                    Image(op.InlineMask, seeThrough: false);
+                    Image(op.InlineMask, seeThrough: false, drawing);
                     break;
                 case "Do" when op.LastName is { } name && PdfSlideEraser.XObject(resources, name) is { } xObject:
                     var subtype = PdfCompressor.Resolve(xObject.Elements["/Subtype"]) is PdfName n ? n.Value : null;
                     Marked(layers?.Hides(xObject.Elements["/OC"]) == true);
                     if (subtype == "/Image")
-                        Image(PdfSlideEraser.IsMask(xObject), SeeThrough(xObject));
+                        Image(PdfSlideEraser.IsMask(xObject), SeeThrough(xObject), drawing);
                     else if (subtype == "/Form")
                         Form(xObject, resources, depth + 1);
                     EndMarked();
@@ -508,15 +582,15 @@ internal static class PdfSlidePainting
         }
 
         /// <summary>A text-showing operator, with characters to show or only empty strings.</summary>
-        private void Text(bool characters)
+        private void Text(bool characters, Drawing drawing)
         {
             var mode = _state.TextMode;
             var seen = characters && mode != 3 && _off == 0 && !_state.Clip.IsEmpty;
-            _texts.Add(new TextShow(_state.Clip, _off > 0, seen));
+            var stays = drawing.Part == Part.Unknown
+                || (seen && (mode >= 4 || (_state.Pattern && mode != 1) || _state.Alpha * _state.FormAlpha < Faint || _state.Masked || _state.NoCharacters));
+            _texts.Add(new TextShow(_state.Clip, _off > 0, seen, stays, drawing.Part, drawing.Texts++));
             if (mode >= 4)
                 _textClip = true;
-            if (seen && (mode >= 4 || (_state.Pattern && mode != 1) || _state.Alpha * _state.FormAlpha < Faint || _state.Masked || _state.NoCharacters))
-                _textStays = true;
         }
 
         private bool NoCharacters(PdfDictionary font)
@@ -596,45 +670,63 @@ internal static class PdfSlidePainting
             _curves = false;
         }
 
-        /// <summary>Something other than a picture is painted in <paramref name="box"/>: over a picture, the page keeps its pictures.</summary>
+        /// <summary>Something other than a picture is painted in <paramref name="box"/>: the pictures under it stay in the background.</summary>
         private void Painted(Box box)
         {
-            if (_keep || _off > 0)
+            if (_moving.Count == 0 || _off > 0)
                 return;
             var seen = box.Intersect(_state.Clip);
-            if (!seen.IsEmpty && _pictureBoxes.Any(p => p.Overlaps(seen)))
-                _keep = true;
+            if (seen.IsEmpty)
+                return;
+            _moving.RemoveAll(i =>
+            {
+                if (!_pictures[i].Box.Overlaps(seen))
+                    return false;
+                _stays[i] = true;
+                return true;
+            });
         }
 
-        private void Image(bool mask, bool seeThrough)
+        private void Image(bool mask, bool seeThrough, Drawing drawing)
         {
             var box = Box.Of(_state.Ctm, 0, 0, 1, 1);
+            var picture = new Picture(_texts.Count, Covers: false, Stays: true) { Part = drawing.Part, Local = drawing.Pictures++ };
             if (_off > 0)
             {
                 // Not shown: it stays in the background, which doesn't show it either.
-                _keep |= !mask;
-                _pictures.Add(new Picture(_texts.Count, Covers: false));
+                Add(picture);
                 return;
             }
+            var seen = box.Intersect(_state.Clip);
             if (mask)
             {
                 // A shape painted through a one-bit picture: in the background, as any shape.
                 Painted(box);
-                _pictures.Add(new Picture(_texts.Count, Covers: false));
+                Add(picture with { Box = seen });
                 return;
             }
             var cropped = !_state.ClipExact || !_state.Clip.Contains(box, 1);
             var through = seeThrough || _state.SeeThrough;
-            if (cropped || through)
-                _keep = true;
-            _pictures.Add(new Picture(_texts.Count, Covers: !cropped && !through));
+            var stays = cropped || through || drawing.Part == Part.Unknown;
+            Add(picture with { Covers = !cropped && !through, Stays = stays, Box = seen });
             if (!through && _state.Ctm.Straight)
                 Covered(box); // also the part of a cropped picture that shows
-            var seen = box.Intersect(_state.Clip);
             if (!seen.IsEmpty)
-                _pictureBoxes.Add(seen);
-            // More than a slide takes: they stay anyway, so nothing painted later needs comparing with them all.
-            _keep |= _pictureBoxes.Count > PdfDocumentReader.MaxSlidePictures;
+                _shown++;
+            // More than a slide takes: they all stay, so nothing painted later needs comparing with them all.
+            if (_shown > PdfDocumentReader.MaxSlidePictures)
+            {
+                _allStay = true;
+                _moving.Clear();
+            }
+        }
+
+        private void Add(Picture picture)
+        {
+            if (!picture.Stays && !_allStay && !picture.Box.IsEmpty)
+                _moving.Add(_pictures.Count);
+            _pictures.Add(picture);
+            _stays.Add(picture.Stays);
         }
 
         private void Form(PdfDictionary form, PdfDictionary? inherited, int depth)
@@ -659,7 +751,7 @@ internal static class PdfSlidePainting
                 _state.ClipExact &= _state.Ctm.Straight;
             }
             var resources = PdfCompressor.Resolve(form.Elements["/Resources"]) as PdfDictionary ?? inherited;
-            Paint(form.Stream.UnfilteredValue, resources, depth);
+            Paint(form.Stream.UnfilteredValue, resources, depth, Part.Of(form));
             _state = _saved.Pop();
         }
 
