@@ -1334,6 +1334,9 @@ internal static class SettingsMigrations
         // v125: CALS raster drawings (.cal, .cals, #2175) learn the images donut; custom claims stay put.
         if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["cal", "cals"]);
+        // v126: Microsoft Access Jet 4 databases (.mdb, #1467) learn the data donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["mdb"]);
         return changed;
     }
 
