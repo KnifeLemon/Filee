@@ -8,6 +8,7 @@ public sealed class UnixPortableUpdatePathsTests : IDisposable
 
     [Theory]
     [InlineData("ancestor", true)]
+    [InlineData("nested", true)]
     [InlineData("root", false)]
     [InlineData("filee.portable", false)]
     [InlineData("Filee", false)]
@@ -27,6 +28,13 @@ public sealed class UnixPortableUpdatePathsTests : IDisposable
         if (linkedEntry == "ancestor")
         {
             Directory.CreateSymbolicLink(alias, parent);
+            exe = Path.Combine(alias, "package", "Filee");
+        }
+        else if (linkedEntry == "nested")
+        {
+            var linkedParent = Path.Combine(_root, "linked-parent");
+            Directory.CreateSymbolicLink(linkedParent, _root);
+            Directory.CreateSymbolicLink(alias, Path.Combine(linkedParent, "parent"));
             exe = Path.Combine(alias, "package", "Filee");
         }
         else if (linkedEntry == "root")
@@ -89,7 +97,12 @@ public sealed class UnixPortableUpdatePathsTests : IDisposable
         {
             Assert.True(File.GetUnixFileMode(executable).HasFlag(UnixFileMode.UserExecute));
             Assert.Equal("Filee", new FileInfo(Path.Combine(target, "filee-cli")).LinkTarget);
-            Assert.Equal("old", File.ReadAllText(Path.Combine(target, $".backup-{int.MaxValue}", "Filee")));
+            var backup = Path.Combine(target, $".backup-{int.MaxValue}");
+            Assert.Equal("old", File.ReadAllText(Path.Combine(backup, "Filee")));
+            UpdateService.CleanupPortableUpdateArtifacts(target, _root);
+            Assert.False(Directory.Exists(backup));
+            Assert.Equal("new", File.ReadAllText(executable));
+            Assert.Equal("settings", File.ReadAllText(Path.Combine(data, "settings.json")));
         }
         else
         {

@@ -32,7 +32,9 @@ internal static class UnixPortableUpdatePaths
                 return entry.FullName;
 
             var resolved = new DirectoryInfo(Path.Combine(Canonicalize(parent), entry.Name));
-            return resolved.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? resolved.FullName;
+            return resolved.ResolveLinkTarget(returnFinalTarget: true) is DirectoryInfo target
+                ? Canonicalize(target)
+                : resolved.FullName;
         }
     }
 

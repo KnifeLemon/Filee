@@ -129,7 +129,7 @@ public sealed partial class UpdateService : ObservableObject
         || OperatingSystem.IsMacOS() && IsMacInstalled(AppContext.BaseDirectory);
 
     /// <summary>
-    /// Installed by Windows Setup or Linux install.sh, and not marked portable. A marked copy is updated manually
+    /// Installed by Windows Setup or Linux install.sh, and not marked portable. A marked copy uses the portable updater
     /// so an installer cannot register it or replace the user's installed copy.
     /// </summary>
     public static bool IsInstalled => !PortableMode.IsEnabled && InstalledCopy;
@@ -1749,7 +1749,7 @@ public sealed partial class UpdateService : ObservableObject
 
     /// <summary>
     /// Removes leftover portable update backups (<c>.backup-&lt;pid&gt;</c> in the install folder) and
-    /// staged workspaces (<c>.update-&lt;pid&gt;-&lt;token&gt;</c> in <c>%TEMP%</c>) once the new version starts.
+    /// staged workspaces (<c>.update-&lt;pid&gt;-&lt;token&gt;</c> in the workspace root) once the new version starts.
     /// Active PIDs, symlinks, and foreign directories are never touched.
     /// </summary>
     public static void CleanupPortableUpdateArtifacts(string? installDir = null, string? workspaceRoot = null, ILogger? log = null)
