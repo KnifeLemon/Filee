@@ -1317,6 +1317,8 @@
   "presets.trace_colors": "顏色數",
   "presets.trace_detail": "細節",
   "presets.trace_detail_hint": "越低輪廓越平滑，並去除小斑點。\n越高越貼合像素，保留細小部分。",
+  "presets.trace_limit": "限制路徑指令數量（用於雷射軟體）",
+  "presets.trace_limit_hint": "部分雷射軟體無法開啟路徑指令過多的 SVG。\n複雜的圖片會減少細節重新描摹，讓指令數降到 40,000 以內。",
   "presets.group.output": "輸出",
   "presets.location": "儲存到",
   "presets.location.Default": "預設儲存位置（設定 > 一般）",

@@ -1317,6 +1317,8 @@
   "presets.trace_colors": "색 수",
   "presets.trace_detail": "세밀도",
   "presets.trace_detail_hint": "낮을수록 윤곽이 매끄럽고 작은 점은 지워요.\n높을수록 픽셀을 따라가며 작은 부분까지 살려요.",
+  "presets.trace_limit": "경로 명령 수 제한 (레이저 프로그램용)",
+  "presets.trace_limit_hint": "일부 레이저 프로그램은 경로 명령이 너무 많은 SVG를 열지 못해요.\n복잡한 그림은 세부를 줄여 다시 벡터화해서 40,000개 이하로 맞춰요.",
   "presets.group.output": "출력",
   "presets.location": "저장 위치",
   "presets.location.Default": "기본 저장 위치 (설정 > 일반)",

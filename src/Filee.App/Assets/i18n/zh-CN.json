@@ -1317,6 +1317,8 @@
   "presets.trace_colors": "颜色数",
   "presets.trace_detail": "细节",
   "presets.trace_detail_hint": "越低轮廓越平滑，并去除小斑点。\n越高越贴合像素，保留细小部分。",
+  "presets.trace_limit": "限制路径命令数量（用于激光软件）",
+  "presets.trace_limit_hint": "部分激光软件无法打开路径命令过多的 SVG。\n复杂的图片会减少细节重新描摹，使命令数降到 40,000 以内。",
   "presets.group.output": "输出",
   "presets.location": "保存到",
   "presets.location.Default": "默认保存位置（设置 > 常规）",

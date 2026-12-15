@@ -1317,6 +1317,8 @@
   "presets.trace_colors": "Kolory",
   "presets.trace_detail": "Szczegóły",
   "presets.trace_detail_hint": "Niskie wygładzają kontury i pomijają drobinki.\nWysokie wiernie śledzą piksele i zachowują drobne detale.",
+  "presets.trace_limit": "Ogranicz liczbę poleceń ścieżek (dla programów do laserów)",
+  "presets.trace_limit_hint": "Niektóre programy do laserów odrzucają plik SVG z bardzo dużą liczbą poleceń ścieżek.\nZłożony obraz jest wektoryzowany ponownie z mniejszą liczbą szczegółów, aby zejść do 40 000.",
   "presets.group.output": "Wynik",
   "presets.location": "Zapisz w",
   "presets.location.Default": "Domyślne miejsce zapisu (Ustawienia > Ogólne)",

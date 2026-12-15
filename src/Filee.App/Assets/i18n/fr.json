@@ -1317,6 +1317,8 @@
   "presets.trace_colors": "Couleurs",
   "presets.trace_detail": "Détail",
   "presets.trace_detail_hint": "Faible lisse les contours et élimine les points isolés.\nÉlevé suit les pixels de près et conserve les petits détails.",
+  "presets.trace_limit": "Limiter les commandes de tracé (pour les logiciels laser)",
+  "presets.trace_limit_hint": "Certains logiciels laser refusent un SVG contenant un très grand nombre de commandes de tracé.\nUne image chargée est vectorisée de nouveau avec moins de détails, pour descendre à 40 000.",
   "presets.group.output": "Sortie",
   "presets.location": "Enregistrer dans",
   "presets.location.Default": "Emplacement par défaut (Paramètres > Général)",

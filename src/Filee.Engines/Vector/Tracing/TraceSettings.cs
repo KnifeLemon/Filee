@@ -37,12 +37,15 @@ internal sealed record TraceSettings
 
     /// <summary>
     /// Most path commands (M, L, C, Z) the SVG may hold; 0 = no limit. Laser software such as Flux Beam Studio warns
-    /// above 50 000 commands and imports a black placeholder instead of the picture, so tracing simplifies itself
-    /// (see <see cref="Simplified"/>) until the result fits.
+    /// above 50 000 commands and imports a black placeholder instead of the picture, so with a limit tracing simplifies
+    /// itself (see <see cref="Simplified"/>) until the result fits.
     /// </summary>
-    public int MaxCommands { get; init; } = DefaultMaxCommands;
+    public int MaxCommands { get; init; }
 
-    /// <summary>Default <see cref="MaxCommands"/>: safely under the 50 000 that Beam Studio recommends.</summary>
+    /// <summary>
+    /// <see cref="MaxCommands"/> of a preset with <see cref="TracingOptions.LimitPathCommands"/>: safely under the 50 000
+    /// that Beam Studio recommends.
+    /// </summary>
     public const int DefaultMaxCommands = 40_000;
 
     /// <summary>
@@ -85,6 +88,7 @@ internal sealed record TraceSettings
             CornerAngle = 70 - 30 * f,
             CornerRun = f > 0.8 ? 2 : 3,
             SmoothingPasses = f < 0.34 ? 3 : f < 0.67 ? 2 : f < 0.9 ? 1 : 0,
+            MaxCommands = options.LimitPathCommands ? DefaultMaxCommands : 0,
         };
     }
 }

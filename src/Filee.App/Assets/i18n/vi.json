@@ -1317,6 +1317,8 @@
   "presets.trace_colors": "Số màu",
   "presets.trace_detail": "Chi tiết",
   "presets.trace_detail_hint": "Mức thấp sẽ làm mượt đường viền và bỏ các đốm nhỏ.\nMức cao sẽ bám sát điểm ảnh và giữ các chi tiết nhỏ.",
+  "presets.trace_limit": "Giới hạn số lệnh đường nét (cho phần mềm laser)",
+  "presets.trace_limit_hint": "Một số phần mềm laser từ chối tệp SVG có quá nhiều lệnh đường nét.\nẢnh phức tạp sẽ được dò nét lại với ít chi tiết hơn để giảm xuống còn 40.000.",
   "presets.group.output": "Đầu ra",
   "presets.location": "Lưu vào",
   "presets.location.Default": "Vị trí lưu mặc định (Cài đặt > Chung)",

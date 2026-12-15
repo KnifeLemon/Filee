@@ -1302,6 +1302,8 @@
   "presets.trace_colors": "Colores",
   "presets.trace_detail": "Detalle",
   "presets.trace_detail_hint": "Bajo suaviza los contornos y descarta motas.\nAlto sigue los píxeles de cerca y conserva los detalles pequeños.",
+  "presets.trace_limit": "Limitar los comandos de trazado (para software láser)",
+  "presets.trace_limit_hint": "Algunos programas de láser rechazan un SVG con muchísimos comandos de trazado.\nUna imagen compleja se vuelve a trazar con menos detalle para bajar a 40 000.",
   "presets.group.output": "Salida",
   "presets.location": "Guardar en",
   "presets.location.Default": "Carpeta de guardado predeterminada (Ajustes > General)",

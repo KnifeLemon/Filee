@@ -1302,6 +1302,8 @@
   "presets.trace_colors": "Farben",
   "presets.trace_detail": "Detailgrad",
   "presets.trace_detail_hint": "Niedrig glättet Konturen und entfernt kleine Flecken.\nHoch folgt den Pixeln genau und erhält kleine Details.",
+  "presets.trace_limit": "Pfadbefehle begrenzen (für Lasersoftware)",
+  "presets.trace_limit_hint": "Manche Laserprogramme lehnen ein SVG mit sehr vielen Pfadbefehlen ab.\nEin detailreiches Bild wird mit weniger Details erneut vektorisiert, um auf höchstens 40.000 zu kommen.",
   "presets.group.output": "Ausgabe",
   "presets.location": "Speichern in",
   "presets.location.Default": "Standardspeicherort (Einstellungen > Allgemein)",

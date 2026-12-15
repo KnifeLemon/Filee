@@ -1301,6 +1301,8 @@
 "presets.trace_colors": "Colori",
 "presets.trace_detail": "Dettaglio",
 "presets.trace_detail_hint": "Basso leviga i contorni ed elimina le macchioline.\nAlto segue da vicino i pixel e mantiene i piccoli dettagli.",
+"presets.trace_limit": "Limita i comandi di tracciato (per software laser)",
+"presets.trace_limit_hint": "Alcuni programmi laser rifiutano un SVG con moltissimi comandi di tracciato.\nUn'immagine complessa viene vettorializzata di nuovo con meno dettagli, per scendere a 40.000.",
 "presets.group.output": "Output",
 "presets.location": "Salva in",
 "presets.location.Default": "Posizione di salvataggio predefinita (Impostazioni > Generali)",

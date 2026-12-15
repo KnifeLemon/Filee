@@ -1302,6 +1302,8 @@
   "presets.trace_colors": "色数",
   "presets.trace_detail": "細かさ",
   "presets.trace_detail_hint": "低くすると輪郭が滑らかになり、小さな点が除去されます。\n高くするとピクセルに沿ってトレースし、細部を残します。",
+  "presets.trace_limit": "パスコマンド数を制限（レーザー加工ソフト向け）",
+  "presets.trace_limit_hint": "レーザー加工ソフトには、パスコマンドが非常に多いSVGを開けないものがあります。\n複雑な画像は、40,000個以下になるように細かさを抑えてトレースし直します。",
   "presets.group.output": "出力",
   "presets.location": "保存先",
   "presets.location.Default": "既定の保存先（設定→一般）",

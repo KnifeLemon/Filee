@@ -2121,6 +2121,12 @@ public sealed class TracingOptions
     /// </summary>
     public int Detail { get; set; } = 50;
 
+    /// <summary>
+    /// Keep the SVG's path commands under what laser software takes (#1917): a picture that gives more is traced again
+    /// with less detail. Off by default, so an SVG for anything else keeps its detail.
+    /// </summary>
+    public bool LimitPathCommands { get; set; }
+
     public TracingOptions Clone() => (TracingOptions)MemberwiseClone();
 }
 

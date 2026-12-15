@@ -327,7 +327,8 @@ internal static class SharedPresetRules
         ("trace", Obj(
             ("mode", Enum<TracingMode>()),
             ("colors", new IntRule(TracingOptions.MinColors, TracingOptions.MaxColors)),
-            ("detail", new IntRule(0, 100)))),
+            ("detail", new IntRule(0, 100)),
+            ("limitPathCommands", Flag))),
         ("cad", Obj(
             ("version", Enum<CadVersion>()),
             ("colors", Enum<CadColors>()))),
