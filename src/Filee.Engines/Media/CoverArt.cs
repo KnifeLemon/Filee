@@ -67,6 +67,10 @@ internal static class CoverArt
             return null;
         try
         {
+            // A picture without a readable header would stop FFmpeg's whole conversion: go on without it.
+            var size = new MagickImageInfo(image);
+            if (size.Width == 0 || size.Height == 0)
+                return null;
             return await PrepareImageAsync(ffmpeg, input, image, target, CreateWorkFolder(workDirectory), cancellationToken, existingFile: null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MagickException or InvalidOperationException)

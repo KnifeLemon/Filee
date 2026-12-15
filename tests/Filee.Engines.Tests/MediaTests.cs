@@ -2888,6 +2888,37 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Damaged_flac_pictures_with_a_good_signature_convert_without_cover()
+    {
+        // The block reader only checks the signature: given to FFmpeg, such a picture has no packets and nothing is written.
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var ct = TestContext.Current.CancellationToken;
+        var baseFlac = await MakeBaseFlacBytesAsync(folder);
+
+        var cases = new (string Name, byte[] Image)[]
+        {
+            ("broken_jpeg", [0xFF, 0xD8, 0xFF, 0xE0, .. "garbage"u8]),
+            ("cut_jpeg", MakeJpegCover(64, 64)[..40]),
+            ("broken_png", [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, .. "garbage"u8]),
+        };
+
+        foreach (var (name, image) in cases)
+        {
+            var flac = Path.Combine(folder, $"{name}.flac");
+            await File.WriteAllBytesAsync(flac, InjectFlacPictures(baseFlac, (3, "", 64, 64, image)), ct);
+            Assert.Equal(image, FlacPicture.ReadCover(flac, ct));
+
+            foreach (var target in new[] { "mp3", "m4a", "flac", "mka" })
+            {
+                var probed = await ProbeAsync(await ConvertAsync(flac, target));
+                Assert.NotNull(probed.Audio);
+                Assert.DoesNotContain(probed.Streams, s => s.Cover);
+            }
+        }
+    }
+
+    [Fact]
     public void FlacPicture_reads_covers_skips_id3v2_and_handles_corrupt_inputs()
     {
         var folder = fx.NewFolder();
