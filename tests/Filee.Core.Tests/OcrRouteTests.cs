@@ -188,6 +188,23 @@ public class OcrRouteTests
     }
 
     [Fact]
+    public void A_dvd_folder_routes_its_subtitles_to_srt_and_txt_only()
+    {
+        // A DVD folder's IFO (#2192) reads its subtitles like a disc image (#2203).
+        var planner = new RoutePlanner([
+            new FakeConverter("tesseract", [.. OcrEdges, new("ifo", "srt", Sources: ["ifo"]), new("ifo", "txt", DirectOnly: true)]),
+            new FakeConverter("ffmpeg", new ConversionEdge("ifo", "mkv", DirectOnly: true), new ConversionEdge("mkv", "srt")),
+            new FakeConverter("subtitle", new ConversionEdge("srt", "ass"), new ConversionEdge("srt", "txt", DirectOnly: true)),
+            new FakeConverter("docx", new ConversionEdge("txt", "docx")),
+        ]);
+
+        Assert.Equal("tesseract:ifo→srt", Steps(planner.Plan("ifo", "srt")));
+        Assert.Equal("tesseract:ifo→srt, subtitle:srt→ass", Steps(planner.Plan("ifo", "ass")));
+        Assert.Equal("tesseract:ifo→txt", Steps(planner.Plan("ifo", "txt")));
+        Assert.Null(planner.Plan("ifo", "docx"));
+    }
+
+    [Fact]
     public void A_version_39_library_gets_searchable_pdf_after_compress_pdf()
     {
         var presets = BuiltInData.CreatePresets();

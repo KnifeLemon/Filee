@@ -81,8 +81,8 @@ ko: 위성 수신기 녹화 파일(.trp)을 이름을 바꾸지 않고 바로 �
 en: Satellite receiver recordings (.trp) convert without renaming
 ko: DVD 폴더(VIDEO_TS.IFO)도 ISO처럼 타이틀을 골라 동영상으로 변환할 수 있어요
 en: DVD-Video folders (VIDEO_TS.IFO) convert like disc images, with the title choice
-ko: DVD 이미지(ISO)의 자막을 OCR로 읽어서 SRT나 TXT로 바꿔요
-en: A DVD image's (ISO) subtitles become SRT or TXT, read with OCR
+ko: DVD 이미지(ISO)와 DVD 폴더(VIDEO_TS.IFO)의 자막을 OCR로 읽어서 SRT나 TXT로 바꿔요
+en: A DVD's subtitles (ISO or VIDEO_TS folder) become SRT or TXT, read with OCR
 ko: DVD 드라이브를 그대로 끌어다 놓으면 넣어 둔 DVD를 타이틀을 골라 동영상으로 변환해요
 en: Drop the DVD drive itself to convert the disc in it, with the title choice
 ko: 카메라 RAW 사진을 미리보기를 보면서 보정해 변환할 수 있어요
@@ -294,7 +294,8 @@ en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
   **Choose the DVD title** opens with the title's subtitle tracks, those in the preset's OCR language ticked. Each
   ticked track becomes its own file (`Film.eng.srt`, `Film.fre.srt`), its pictures read with Tesseract (or Apple
   Vision on a Mac) in the track's own language, as Blu-ray `.sup` subtitles already are. The command line reads the
-  tracks in the preset's OCR language, or the first one. Copy-protected discs are still refused. (#2203)
+  tracks in the preset's OCR language, or the first one. Copy-protected discs are still refused. (#2203) A DVD folder
+  (`VIDEO_TS.IFO`) does the same. (#2316)
 
 - **A DVD straight from the drive** (by @Ugoyo, #1606). Drag the DVD drive itself (`D:` in File Explorer) onto the
   donut: it opens as for a DVD folder, and MKV, MP4 or any video or audio slot shows **Choose the DVD title**. The
