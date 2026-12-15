@@ -421,7 +421,7 @@ public sealed class ToastNotificationTests
             Assert.Equal(0, running.Bounds.Width);
             Assert.True(failed.Bounds.Width > 0, $"{failed.Text} is hidden");
             var cell = ((Grid)failed.Parent!).ColumnDefinitions[1].ActualWidth;
-            Assert.True(cell >= room - 0.5, $"{failed.Text} has {cell} of {room}");
+            Assert.True(cell >= room - failed.FontSize, $"{failed.Text} has {cell} of {room}"); // trimmed at a whole character
         }
         Assert.True(running.Bounds.Width < NaturalWidth(running) - 0.5, $"{running.Text} was not the text that trimmed");
         RenderTests.Save(fixture.Window, $"toast-folded-narrow-{language}.png");

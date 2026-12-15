@@ -265,7 +265,7 @@ public class DefaultPlacementTests(ITestOutputHelper output)
                 var partialPackage = new EnginePackageState(new EnginePackage("test-all", [], 0, ["libreoffice"]), loc)
                 { Status = EnginePackageStatus.NotInstalled };
                 var partial = new PresetAvailability(catalog, loc, [partialPackage],
-                    () => catalog.CreatePlanner(catalog.All.Select(c => c.Id).ToArray()));
+                    () => catalog.CreatePlanner(["shortcut"]));
                 Assert.Equal(loc.Format("engine.reason.needs_package", partialPackage.Name), partial.Check(jpg, [png]));
             }
         }
