@@ -25,6 +25,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Filee.App.Controls;
 using Filee.App.Services;
@@ -38,6 +39,12 @@ namespace Filee.App.Views.Pages;
 public partial class ToolbarPage : UserControl
 {
     private const double DragThreshold = 5;
+    private const double ScrollEdge = 48;
+    private const double ScrollStep = 14;
+    private readonly Action _startScrollTimer;
+    private readonly Action _stopScrollTimer;
+
+    private ScrollViewer? Scroller => this.FindAncestorOfType<ScrollViewer>();
 
     private enum Source { Chip, Slice }
 
@@ -46,6 +53,7 @@ public partial class ToolbarPage : UserControl
     private sealed record DragState(Source Source, string? PresetId, int SliceIndex, string Label, Point Start, IPointer Pointer, bool CanAdd = true, bool IsGroup = false)
     {
         public bool Active { get; set; }
+        public Point InScroller { get; set; }
     }
 
     private DragState? _drag;
@@ -82,9 +90,19 @@ public partial class ToolbarPage : UserControl
         nameof(ToolbarPageViewModel.ShownGroup), nameof(ToolbarPageViewModel.RingGroups),
     ];
 
-    public ToolbarPage()
+    public ToolbarPage() : this(CreateScrollTimer) { }
+
+    internal static (Action Start, Action Stop) CreateScrollTimer(TimeSpan interval, Action tick)
+    {
+        var timer = new DispatcherTimer { Interval = interval };
+        timer.Tick += (_, _) => tick();
+        return (timer.Start, timer.Stop);
+    }
+
+    internal ToolbarPage(Func<TimeSpan, Action, (Action Start, Action Stop)> createScrollTimer)
     {
         InitializeComponent();
+        (_startScrollTimer, _stopScrollTimer) = createScrollTimer(TimeSpan.FromMilliseconds(16), AutoScroll);
 
         // See every pointer event on the page, even while a chip / the donut has pointer capture.
         Root.AddHandler(PointerPressedEvent, OnRootPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -111,7 +129,10 @@ public partial class ToolbarPage : UserControl
             var item = Vm.DonutItems[e.Index];
             _drag = new DragState(Source.Slice, item.Id, e.Index, item.Label, p, e.Args.Pointer, IsGroup: item.IsGroup) { Active = true };
             Donut.SetDimmedIndex(e.Index);
-            ShowGhost(_drag.Label, p);
+            if (Scroller is { } scroller)
+                _drag.InScroller = e.Args.GetPosition(scroller);
+            _startScrollTimer();
+            UpdateDrag(p);
         };
         Donut.SegmentContextRequested += async (_, index) =>
         {
@@ -148,6 +169,7 @@ public partial class ToolbarPage : UserControl
                 Donut.PlayFlipIn();
                 break;
             case nameof(ToolbarPageViewModel.SelectedProfile):
+            case nameof(ToolbarPageViewModel.OpenGroup):
             case nameof(ToolbarPageViewModel.DonutItems)
                 when _drag is { Source: Source.Slice } drag && Vm?.DonutItems.ElementAtOrDefault(drag.SliceIndex)?.Id != drag.PresetId:
                 EndDrag();
@@ -547,7 +569,7 @@ public partial class ToolbarPage : UserControl
         if (_topLevel is WindowBase window)
         {
             window.Activated += OnWindowActivationChanged;
-            window.Deactivated += OnWindowActivationChanged;
+            window.Deactivated += OnWindowDeactivated;
             window.PropertyChanged += OnWindowPropertyChanged;
             window.PositionChanged += OnWindowPositionChanged;
         }
@@ -632,6 +654,7 @@ public partial class ToolbarPage : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        EndDrag();
         if (_topLevel is not null)
         {
             _topLevel.RemoveHandler(KeyDownEvent, OnWindowShiftKey);
@@ -639,7 +662,7 @@ public partial class ToolbarPage : UserControl
             if (_topLevel is WindowBase window)
             {
                 window.Activated -= OnWindowActivationChanged;
-                window.Deactivated -= OnWindowActivationChanged;
+                window.Deactivated -= OnWindowDeactivated;
                 window.PropertyChanged -= OnWindowPropertyChanged;
                 window.PositionChanged -= OnWindowPositionChanged;
             }
@@ -680,6 +703,12 @@ public partial class ToolbarPage : UserControl
                 return;
         }
         ExpandOpenTips();
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        EndDrag();
+        OnWindowActivationChanged(sender, e);
     }
 
     /// <summary>
@@ -838,15 +867,24 @@ public partial class ToolbarPage : UserControl
         if (_drag?.Pointer != e.Pointer)
             return;
         var p = e.GetPosition(Root);
+        if (Scroller is { } scroller)
+            _drag.InScroller = e.GetPosition(scroller);
         if (!_drag.Active)
         {
             if (Math.Abs(p.X - _drag.Start.X) < DragThreshold && Math.Abs(p.Y - _drag.Start.Y) < DragThreshold)
                 return;
             _drag.Active = true;
+            _startScrollTimer();
         }
+        UpdateDrag(p);
+    }
 
-        ShowGhost(_drag.Label, p);
-        var (sliceTarget, overPalette) = FindTarget(e);
+    private void UpdateDrag(Point inRoot)
+    {
+        if (_drag is not { Active: true })
+            return;
+        ShowGhost(_drag.Label, inRoot);
+        var (sliceTarget, overPalette) = FindTarget(inRoot);
         var removing = overPalette && _drag.Source == Source.Slice;
         Donut.SetDropPreview(removing ? -1 : sliceTarget, _drag.Label, _drag.Source == Source.Slice ? _drag.SliceIndex : -1, _drag.IsGroup);
         PaletteBox.Classes.Set("over", removing);
@@ -860,7 +898,7 @@ public partial class ToolbarPage : UserControl
 
         if (drag.Active && Vm is { } vm)
         {
-            var (sliceTarget, overPalette) = FindTarget(e);
+            var (sliceTarget, overPalette) = FindTarget(e.GetPosition(Root));
             switch (drag.Source)
             {
                 case Source.Chip when drag.CanAdd && sliceTarget >= 0:
@@ -883,10 +921,10 @@ public partial class ToolbarPage : UserControl
     /// donut) and whether the pointer is over the palette. The slots are those of the donut with the gap open (one
     /// more slice for a new preset), so the gap doesn't move away from under the pointer.
     /// </summary>
-    private (int SliceTarget, bool OverPalette) FindTarget(PointerEventArgs e)
+    private (int SliceTarget, bool OverPalette) FindTarget(Point inRoot)
     {
-        var overPalette = new Rect(PaletteBox.Bounds.Size).Contains(e.GetPosition(PaletteBox));
-        var point = e.GetPosition(Donut);
+        var overPalette = new Rect(PaletteBox.Bounds.Size).Contains(Root.TranslatePoint(inRoot, PaletteBox)!.Value);
+        var point = Root.TranslatePoint(inRoot, Donut)!.Value;
         var count = Vm?.SliceCount ?? 0;
         var adding = _drag?.Source == Source.Chip;
         var target = Donut.HitTest(point).Kind == DonutHitKind.Center
@@ -903,8 +941,29 @@ public partial class ToolbarPage : UserControl
         Canvas.SetTop(Ghost, at.Y + 12);
     }
 
+    private void AutoScroll()
+    {
+        if (_drag is not { Active: true } drag || Scroller is not { } scroller)
+            return;
+        var p = drag.InScroller;
+        if (p.X < 0 || p.X >= scroller.Viewport.Width || p.Y < 0 || p.Y >= scroller.Viewport.Height)
+            return;
+        var step = p.Y < ScrollEdge ? -ScrollStep : p.Y > scroller.Viewport.Height - ScrollEdge ? ScrollStep : 0;
+        var max = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height);
+        var offset = Math.Clamp(scroller.Offset.Y + step, 0, max);
+        if (step == 0 || offset == scroller.Offset.Y)
+            return;
+        SmoothScroll.Stop(scroller);
+        scroller.Offset = scroller.Offset.WithY(offset);
+        // Offset invalidates arrange: translate only after the content has moved under the stationary pointer.
+        scroller.UpdateLayout();
+        if (ReferenceEquals(_drag, drag) && drag.Active && scroller.TranslatePoint(drag.InScroller, Root) is { } inRoot)
+            UpdateDrag(inRoot);
+    }
+
     private void EndDrag()
     {
+        _stopScrollTimer();
         _drag = null;
         Ghost.IsVisible = false;
         Donut.SetDropTarget(-1);

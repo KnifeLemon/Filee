@@ -264,7 +264,7 @@ public static class SmoothScroll
             RequestFrame(top, viewer, state, run);
     }
 
-    private static void Stop(ScrollViewer viewer)
+    internal static void Stop(ScrollViewer viewer)
     {
         if (!States.TryGetValue(viewer, out var state) || !state.Active)
             return;
