@@ -324,6 +324,7 @@
   "notice.osm_incomplete": "Beberapa garis dan area memakai titik yang tidak ada di file (potongan peta), sehingga tidak disertakan",
   "notice.gpkg_geometries_skipped": "Beberapa lapisan atau geometri di GeoPackage dilewati karena Filee tidak bisa membacanya",
   "notice.fcpxml_clips_left_out": "Judul, generator, klip multicam, dan klip tersinkron tidak dapat dikonversi dan dilewati",
+  "notice.drawio_first_page_only": "Diagram ini memiliki beberapa halaman: hanya halaman pertama yang dikonversi. Konversi ke PDF untuk mempertahankan semua halaman",
   "engine.reason.not_installed": "Belum terpasang",
   "engine.reason.error": "Kesalahan saat memeriksa",
   "engine.reason.blocked_by_windows": "Diblokir oleh Windows (Smart App Control atau kebijakan keamanan lain)",

@@ -330,6 +330,7 @@
   "notice.osm_incomplete": "Algumas linhas e áreas usam pontos que não estão no ficheiro (um recorte do mapa) e foram omitidas",
   "notice.gpkg_geometries_skipped": "Algumas camadas ou geometrias do GeoPackage foram ignoradas porque o Filee não as consegue ler",
   "notice.fcpxml_clips_left_out": "Os títulos, geradores, clipes multicâmara e clipes sincronizados não podem ser convertidos e foram omitidos",
+  "notice.drawio_first_page_only": "Este diagrama tem várias páginas: só a primeira foi convertida. Converta para PDF para manter todas as páginas",
 
   "engine.reason.not_installed": "Não instalado",
   "engine.reason.error": "Erro na verificação",

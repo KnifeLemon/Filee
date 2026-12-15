@@ -330,6 +330,7 @@
   "notice.osm_incomplete": "Một số đường và vùng dùng các điểm không có trong tệp (một vùng cắt ra), nên đã bị bỏ qua",
   "notice.gpkg_geometries_skipped": "Một số lớp hoặc hình học trong GeoPackage đã bị bỏ qua vì Filee không đọc được",
   "notice.fcpxml_clips_left_out": "Tiêu đề, trình tạo, clip đa máy quay và clip đồng bộ không chuyển đổi được nên đã bị bỏ qua",
+  "notice.drawio_first_page_only": "Sơ đồ này có nhiều trang: chỉ trang đầu tiên được chuyển đổi. Hãy chuyển sang PDF để giữ lại mọi trang",
 
   "engine.reason.not_installed": "Chưa cài đặt",
   "engine.reason.error": "Lỗi khi kiểm tra",

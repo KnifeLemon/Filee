@@ -225,6 +225,8 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         if (output is null)
             return [];
         DrawIoSvg.WriteSvg(diagram, output, ct);
+        if (diagram.Pages.Count > 1)
+            step.Notice?.Invoke("notice.drawio_first_page_only");
         return [output];
     }
 

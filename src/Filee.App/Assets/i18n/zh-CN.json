@@ -330,6 +330,7 @@
   "notice.osm_incomplete": "部分线和区域用到了文件中没有的点（截取的局部数据），因此已省略",
   "notice.gpkg_geometries_skipped": "已跳过 GeoPackage 中 Filee 无法读取的部分图层或几何图形",
   "notice.fcpxml_clips_left_out": "标题、生成器、多机位片段和同步片段无法转换，已略去",
+  "notice.drawio_first_page_only": "此图表包含多个页面：只转换了第一页。要保留所有页面，请转换为 PDF",
 
   "engine.reason.not_installed": "未安装",
   "engine.reason.error": "检查时出错",

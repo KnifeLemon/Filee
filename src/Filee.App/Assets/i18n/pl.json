@@ -330,6 +330,7 @@
   "notice.osm_incomplete": "Niektóre linie i obszary używają punktów, których nie ma w pliku (wycięty fragment), więc je pominięto",
   "notice.gpkg_geometries_skipped": "Pominięto część warstw lub geometrii w pliku GeoPackage, ponieważ Filee nie może ich odczytać",
   "notice.fcpxml_clips_left_out": "Tytułów, generatorów, klipów multicam i klipów zsynchronizowanych nie można przekonwertować, więc je pominięto",
+  "notice.drawio_first_page_only": "Ten diagram ma kilka stron: przekonwertowano tylko pierwszą. Przekonwertuj do PDF, aby zachować wszystkie strony",
 
   "engine.reason.not_installed": "Nie zainstalowano",
   "engine.reason.error": "Błąd podczas sprawdzania",
