@@ -455,7 +455,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         {
             var storage = host.StorageProvider;
             var startFolder = Path.GetDirectoryName(Path.GetFullPath(sources[0]));
-            if (string.IsNullOrEmpty(startFolder) || (preset.IsCopyToFolder && !Directory.Exists(startFolder)))
+            // A DVD in the drive can't be written: its film is saved like one from a browser, and named after the disc.
+            var disc = Filee.Core.Formats.DvdVideoFolders.DiscOf(sources[0]) is not null;
+            if (string.IsNullOrEmpty(startFolder) || (preset.IsCopyToFolder && !Directory.Exists(startFolder)) || disc)
                 startFolder = platform.DownloadsFolder;
             var start = await storage.TryGetFolderFromPathAsync(startFolder);
             if (oneResult)
@@ -465,7 +467,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
                 {
                     Title = loc["ask.save_title"],
                     SuggestedStartLocation = start,
-                    SuggestedFileName = AskedLocation.SuggestedName(preset, loc.DisplayName(preset), sources[0], Directory.Exists(sources[0])),
+                    SuggestedFileName = AskedLocation.SuggestedName(disc ? Filee.Core.Formats.DvdVideoFolders.ForDiscs(preset, sources, startFolder) : preset,
+                        loc.DisplayName(preset), sources[0], Directory.Exists(sources[0])),
                     DefaultExtension = extension.Length == 0 ? null : extension,
                     ShowOverwritePrompt = !preset.IsCopyToFolder,
                 });
