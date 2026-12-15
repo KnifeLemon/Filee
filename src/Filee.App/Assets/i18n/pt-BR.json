@@ -334,7 +334,7 @@
   "engine.palette.name": "Paletas de cores (mecanismo integrado)",
   "engine.palette.description": "Paletas de cores (PAL, GIMP GPL, Adobe ACT) entre si, como lista de códigos HEX (TXT, JSON) ou como imagem das amostras.",
   "engine.midi.name": "MIDI (mecanismo integrado)",
-  "engine.midi.description": "Arquivos MIDI padrão (.mid, .midi) para partituras MusicXML.\nEstima tonalidade, compasso, pautas, acordes e ligaduras; nenhum áudio é sintetizado.",
+  "engine.midi.description": "Arquivos MIDI padrão (.mid, .midi) para partituras MusicXML.\nDeduz pautas, acordes e ligaduras; a tonalidade e o compasso vêm do arquivo. Nenhum áudio é sintetizado.",
   "engine.model3d.name": "Modelos 3D (mecanismo integrado)",
   "engine.model3d.description": "Modelos 3D: GLB, glTF, STL, OBJ, 3MF e PLY entre si, FBX para qualquer um deles, e uma prévia em PNG.",
   "engine.image3d.name": "Imagens para relevo 3D (mecanismo integrado)",

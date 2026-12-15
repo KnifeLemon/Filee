@@ -327,7 +327,7 @@
   "engine.palette.name": "Palet warna (bawaan)",
   "engine.palette.description": "Palet warna (PAL, GIMP GPL, Adobe ACT) satu sama lain, sebagai daftar kode HEX (TXT, JSON) atau gambar contoh warna.",
   "engine.midi.name": "MIDI (bawaan)",
-  "engine.midi.description": "File MIDI standar (.mid, .midi) ke partitur MusicXML.\nMemperkirakan tangga nada, birama, paranada, akor, dan ikatan; tidak ada audio yang disintesis.",
+  "engine.midi.description": "File MIDI standar (.mid, .midi) ke partitur MusicXML.\nMenentukan paranada, akor, dan ikatan; tangga nada dan birama diambil dari file. Tidak ada audio yang disintesis.",
   "engine.model3d.name": "Model 3D (bawaan)",
   "engine.model3d.description": "Model 3D: GLB, glTF, STL, OBJ, 3MF, dan PLY saling konversi, FBX ke format mana pun, serta pratinjau gambar PNG.",
   "engine.image3d.name": "Gambar ke relief 3D (bawaan)",

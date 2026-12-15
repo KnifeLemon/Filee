@@ -326,7 +326,7 @@
 "engine.palette.name": "Tavolozze di colori (integrato)",
 "engine.palette.description": "Tavolozze di colori (PAL, GIMP GPL, Adobe ACT) tra loro, come elenco di codici HEX (TXT, JSON) o come immagine dei campioni.",
   "engine.midi.name": "MIDI (integrato)",
-  "engine.midi.description": "File MIDI standard (.mid, .midi) in spartiti MusicXML.\nStima tonalità, metro, pentagrammi, accordi e legature; non sintetizza audio.",
+  "engine.midi.description": "File MIDI standard (.mid, .midi) in spartiti MusicXML.\nRicava pentagrammi, accordi e legature; tonalità e metro vengono dal file. Non sintetizza audio.",
 "engine.model3d.name": "Modelli 3D (integrato)",
 "engine.model3d.description": "Modelli 3D: GLB, glTF, STL, OBJ, 3MF e PLY convertibili tra loro, FBX in uno qualsiasi di essi, e un'anteprima PNG.",
 "engine.image3d.name": "Immagini in rilievo 3D (integrato)",

@@ -167,7 +167,12 @@ internal sealed class MidiFile
         {
             ct.ThrowIfCancellationRequested();
             if (data.Length - pos < 8)
+            {
+                // A few padding bytes after the last track, as some programs write: everything was read.
+                if (tracks.Count > 0)
+                    break;
                 throw new ConversionRefusedException("error.midi_damaged");
+            }
 
             var chunkId = data.Slice(pos, 4);
             var chunkLength = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(pos + 4, 4));
@@ -286,7 +291,9 @@ internal sealed class MidiFile
             if ((chunk[pos] & 0x80) != 0)
             {
                 status = chunk[pos++];
-                runningStatus = status < 0xF0 ? status : (byte)0;
+                // The standard ends running status at a meta or SysEx event, but some writers carry it on past one.
+                if (status < 0xF0)
+                    runningStatus = status;
             }
             else
             {

@@ -327,7 +327,7 @@
   "engine.palette.name": "Farbpaletten (integriert)",
   "engine.palette.description": "Farbpaletten (PAL, GIMP GPL, Adobe ACT) ineinander, als Liste von HEX-Codes (TXT, JSON) oder als Bild der Farbfelder.",
   "engine.midi.name": "MIDI (integriert)",
-  "engine.midi.description": "Standard-MIDI-Dateien (.mid, .midi) in MusicXML-Noten.\nSchätzt Tonart, Taktart, Notensysteme, Akkorde und Haltebögen; kein Audio wird synthetisiert.",
+  "engine.midi.description": "Standard-MIDI-Dateien (.mid, .midi) in MusicXML-Noten.\nErmittelt Notensysteme, Akkorde und Haltebögen; Tonart und Taktart kommen aus der Datei. Kein Audio wird synthetisiert.",
   "engine.model3d.name": "3D-Modelle (integriert)",
   "engine.model3d.description": "3D-Modelle: Konvertiert GLB, glTF, STL, OBJ, 3MF und PLY untereinander, FBX in jedes dieser Formate und erstellt eine PNG-Vorschau.",
   "engine.image3d.name": "Bilder zu 3D-Relief (integriert)",

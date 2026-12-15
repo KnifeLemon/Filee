@@ -334,7 +334,7 @@
   "engine.palette.name": "Palettes de couleurs (built-in)",
   "engine.palette.description": "Palettes de couleurs (PAL, GIMP GPL, Adobe ACT) de l'une à l'autre, en liste de codes HEX (TXT, JSON) ou en image des nuanciers.",
   "engine.midi.name": "MIDI (built-in)",
-  "engine.midi.description": "Fichiers MIDI standard (.mid, .midi) vers partitions MusicXML.\nEstime tonalité, mesure, portées, accords et liaisons ; aucun audio n'est synthétisé.",
+  "engine.midi.description": "Fichiers MIDI standard (.mid, .midi) vers partitions MusicXML.\nDéduit portées, accords et liaisons ; la tonalité et la mesure viennent du fichier. Aucun audio n'est synthétisé.",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "Modèles 3D : GLB, glTF, STL, OBJ, 3MF et PLY entre eux, FBX vers chacun d'eux, et un aperçu PNG.",
   "engine.image3d.name": "Images vers relief 3D (intégré)",

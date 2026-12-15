@@ -327,7 +327,7 @@
   "engine.palette.name": "Renk paletleri (yerleşik)",
   "engine.palette.description": "Renk paletleri (PAL, GIMP GPL, Adobe ACT) birbirine, HEX kodu listesine (TXT, JSON) ya da renk örnekleri resmine.",
   "engine.midi.name": "MIDI (yerleşik)",
-  "engine.midi.description": "Standart MIDI dosyalarını (.mid, .midi) MusicXML notasına dönüştürür.\nTon, ölçü, dizek, akor ve bağları tahmin eder; ses sentezlenmez.",
+  "engine.midi.description": "Standart MIDI dosyalarını (.mid, .midi) MusicXML notasına dönüştürür.\nDizekleri, akorları ve bağları kendisi belirler; ton ve ölçü dosyadan alınır. Ses sentezlenmez.",
   "engine.model3d.name": "3B modeller (yerleşik)",
   "engine.model3d.description": "3B modeller: GLB, glTF, STL, OBJ, 3MF ve PLY arasında dönüştürme; FBX'ten bunların tümüne ve PNG önizlemesine dönüştürme.",
   "engine.image3d.name": "Resimden 3B kabartma (yerleşik)",

@@ -326,7 +326,7 @@
   "engine.palette.name": "Палітри кольорів (вбудований)",
   "engine.palette.description": "Палітри кольорів (PAL, GIMP GPL, Adobe ACT) одна в одну, у список HEX-кодів (TXT, JSON) або в зображення зі зразками кольорів.",
   "engine.midi.name": "MIDI (вбудований)",
-  "engine.midi.description": "Стандартні MIDI-файли (.mid, .midi) у ноти MusicXML.\nВизначає тональність, розмір, нотоносці, акорди та ліги; звук не синтезується.",
+  "engine.midi.description": "Стандартні MIDI-файли (.mid, .midi) у ноти MusicXML.\nВизначає нотоносці, акорди та ліги; тональність і розмір беруться з файлу. Звук не синтезується.",
   "engine.model3d.name": "3D-моделі (вбудований)",
   "engine.model3d.description": "3D-моделі: GLB, glTF, STL, OBJ, 3MF і PLY одне в одне, FBX — у будь-який із них, а також попередній перегляд у PNG.",
   "engine.image3d.name": "Зображення в 3D-рельєф (вбудований)",

@@ -327,7 +327,7 @@
   "engine.palette.name": "रंग पैलेट (built-in)",
   "engine.palette.description": "रंग पैलेट (PAL, GIMP GPL, Adobe ACT) एक-दूसरे में, HEX कोड की सूची (TXT, JSON) या रंग-नमूनों की तस्वीर के रूप में।",
   "engine.midi.name": "MIDI (built-in)",
-  "engine.midi.description": "मानक MIDI फ़ाइलों (.mid, .midi) को MusicXML शीट संगीत में बदलता है।\nकी, टाइम सिग्नेचर, स्टाफ़, कॉर्ड और टाई का अनुमान लगाता है; कोई ऑडियो सिंथेसाइज़ नहीं होता।",
+  "engine.midi.description": "मानक MIDI फ़ाइलों (.mid, .midi) को MusicXML शीट संगीत में बदलता है।\nस्टाफ़, कॉर्ड और टाई ख़ुद तय करता है; की और टाइम सिग्नेचर फ़ाइल से लिए जाते हैं। कोई ऑडियो सिंथेसाइज़ नहीं होता।",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "3D मॉडल: GLB, glTF, STL, OBJ, 3MF और PLY एक-दूसरे में, FBX इनमें से किसी में भी, और PNG प्रीव्यू।",
   "engine.image3d.name": "चित्र से 3D रिलीफ़ (बिल्ट-इन)",

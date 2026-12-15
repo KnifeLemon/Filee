@@ -341,7 +341,7 @@
   "engine.palette.name": "پالت‌های رنگ (داخلی)",
   "engine.palette.description": "پالت‌های رنگ (PAL، GIMP GPL، Adobe ACT) به یکدیگر، به‌صورت فهرست کدهای HEX (TXT، JSON) یا تصویری از نمونه‌رنگ‌ها.",
   "engine.midi.name": "MIDI (داخلی)",
-  "engine.midi.description": "تبدیل فایل‌های استاندارد MIDI (.mid, .midi) به نت موسیقی MusicXML.\nگام، میزان‌نما، حامل‌ها، آکوردها و خط اتحاد را حدس می‌زند؛ صدایی تولید نمی‌شود.",
+  "engine.midi.description": "تبدیل فایل‌های استاندارد MIDI (.mid, .midi) به نت موسیقی MusicXML.\nحامل‌ها، آکوردها و خط‌های اتحاد را تشخیص می‌دهد؛ گام و میزان‌نما از فایل خوانده می‌شوند. صدایی تولید نمی‌شود.",
   "engine.model3d.name": "مدل‌های سه‌بعدی (داخلی)",
   "engine.model3d.description": "مدل‌های سه‌بعدی: GLB، glTF، STL، OBJ، 3MF و PLY به یکدیگر، FBX به هر یک از آن‌ها، همراه با پیش‌نمایش PNG.",
   "engine.image3d.name": "تبدیل تصاویر به برجسته‌سازی سه‌بعدی (داخلی)",

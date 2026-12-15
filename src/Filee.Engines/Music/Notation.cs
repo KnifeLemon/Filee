@@ -94,6 +94,12 @@ internal static class Notation
     /// <summary>Maximum measures generated for one score to guard against hostile tick gaps.</summary>
     public const int MaxMeasures = 20_000;
 
+    /// <summary>
+    /// Maximum measures of all parts together (20 parts at the longest score). Every part gets every measure, silent
+    /// ones too, so thousands of track and channel pairs and one late note would fill the memory from a tiny file.
+    /// </summary>
+    public const int MaxPartMeasures = 400_000;
+
     /// <summary>Middle C (C4), used as the grand-staff split point and single-staff clef threshold.</summary>
     private const int MiddleC = 60;
 
@@ -178,6 +184,8 @@ internal static class Notation
 
         // Build global measure timeline from time-signature and key-signature events.
         var measures = BuildMeasureGrid(midi, ticksPerStep, lastEndGrid, ct);
+        if ((long)grouped.Count * measures.Count > MaxPartMeasures)
+            throw new ConversionRefusedException("error.midi_too_large", $">{MaxPartMeasures} measures in all parts");
         var initialTempo = midi.Tempos.Count > 0
             ? Math.Round(60_000_000.0 / midi.Tempos[0].MicrosecondsPerQuarter, 2)
             : (double?)null;

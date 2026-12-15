@@ -334,7 +334,7 @@
   "engine.palette.name": "Цветовые палитры (built-in)",
   "engine.palette.description": "Цветовые палитры (PAL, GIMP GPL, Adobe ACT) друг в друга, в список HEX-кодов (TXT, JSON) или в изображение образцов цветов.",
   "engine.midi.name": "MIDI (built-in)",
-  "engine.midi.description": "Стандартные MIDI-файлы (.mid, .midi) в ноты MusicXML.\nОпределяет тональность, размер, нотоносцы, аккорды и лиги; звук не синтезируется.",
+  "engine.midi.description": "Стандартные MIDI-файлы (.mid, .midi) в ноты MusicXML.\nОпределяет нотоносцы, аккорды и лиги; тональность и размер берутся из файла. Звук не синтезируется.",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "3D-модели: GLB, glTF, STL, OBJ, 3MF и PLY друг в друга, FBX — в любой из них, плюс превью в PNG.",
   "engine.image3d.name": "Изображения в 3D-рельеф (встроенный)",

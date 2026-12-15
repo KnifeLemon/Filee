@@ -392,7 +392,52 @@ public class MidiTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["C", "E"], notes.Select(n => n.Element("pitch")!.Element("step")!.Value));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    public async Task Padding_after_the_last_track_is_ignored(int bytes)
+    {
+        var midi = MidiBuilder.Format0(Tpq, new MidiTrackBuilder().Note(0, Tpq, 0, 60));
+        var doc = LoadMusicXml(await ConvertToMusicXmlAsync([.. midi, .. new byte[bytes]]));
+        Assert.Single(doc.Descendants("pitch"));
+    }
+
+    [Fact]
+    public async Task Running_status_carried_past_a_meta_or_sysex_event_is_read()
+    {
+        byte[] track =
+        [
+            0x00, 0x90, 60, 100,
+            0x00, 0xFF, 0x01, 0x02, (byte)'h', (byte)'i', // text
+            0x83, 0x60, 60, 0, // the running status is still Note On
+            0x00, 0xF0, 0x02, 0x7E, 0xF7, // SysEx
+            0x00, 64, 90,
+            0x83, 0x60, 64, 0,
+            0x00, 0xFF, 0x2F, 0x00,
+        ];
+        var doc = LoadMusicXml(await ConvertToMusicXmlAsync(MidiBuilder.RawSmf(format: 0, tpq: Tpq, extraUnknownChunk: false, track)));
+        Assert.Equal(["C", "E"], doc.Descendants("pitch").Select(p => p.Element("step")!.Value));
+    }
+
     // ───────────────────────── Refusals, caps & safety ─────────────────────────
+
+    [Fact]
+    public void Many_parts_with_one_late_note_are_refused_before_their_measures_are_made()
+    {
+        // 30 parts of one note, and one more note at measure 15,000: 450,000 measures, nearly all silent.
+        var track = new MidiTrackBuilder();
+        for (var channel = 0; channel < 15; channel++)
+            track.Note(0, Tpq, channel, 60);
+        var second = new MidiTrackBuilder();
+        for (var channel = 0; channel < 15; channel++)
+            second.Note(0, Tpq, channel, 60);
+        second.Note(14_999L * 4 * Tpq, Tpq, 0, 60);
+        var midi = MidiFile.Parse(MidiBuilder.Format1(Tpq, track, second), TestContext.Current.CancellationToken);
+
+        var ex = Assert.Throws<ConversionRefusedException>(() => Notation.FromMidi(midi, "late", TestContext.Current.CancellationToken));
+        Assert.Equal("error.midi_too_large", ex.ErrorKey);
+        Assert.Equal(">400000 measures in all parts", ex.Detail);
+    }
 
     [Fact]
     public async Task File_with_no_notes_is_refused()

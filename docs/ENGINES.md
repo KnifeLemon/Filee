@@ -1438,7 +1438,10 @@ external tools or audio synthesis.
   (`0x58`), key signature (`0x59`), track name (`0x03`) and end of track (`0x2F`). Format 2 (`error.midi_format_unsupported`),
   SMPTE timecode divisions (`error.midi_smpte_unsupported`), non-MIDI inputs (`error.midi_not_midi`), truncated/overflowing
   chunks (`error.midi_damaged`) and files with no notes (`error.midi_empty`) are refused. File size (32 MB), tracks
-  (256), events (2,000,000), notes (200,000) and measures (20,000) are bounded (`error.midi_too_large`).
+  (256), events (2,000,000), notes (200,000), measures (20,000) and measures of all parts together (400,000) are
+  bounded (`error.midi_too_large`). Bytes after the last track that are too few for a chunk are ignored.
+- **From the file**: key and time signatures with their changes (C major and 4/4 when there are none), track names and
+  the first tempo; later tempo changes are not written.
 - **Notation**: quantizes note onsets and durations to a 16th-note grid (`divisions = 4`; triplets are not inferred).
   Each `(track, channel)` pair with notes becomes a part; MIDI channel 10 (index 9) is written as an unpitched
   percussion part. Parts whose pitch range spans below C3 and above C5 are split across two staves (treble/bass at

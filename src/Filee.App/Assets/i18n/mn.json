@@ -326,7 +326,7 @@
   "engine.palette.name": "Өнгөний палитр (суурилагдсан)",
   "engine.palette.description": "Өнгөний палитрыг (PAL, GIMP GPL, Adobe ACT) хооронд нь, HEX кодын жагсаалт (TXT, JSON) эсвэл өнгөний дээжийн зураг руу.",
   "engine.midi.name": "MIDI (суурилагдсан)",
-  "engine.midi.description": "Стандарт MIDI файлуудыг (.mid, .midi) MusicXML ноот болгоно.\nТүлхүүр, хэмжээ, шугам, аккорд ба холбоосыг тооцоолно; дуу үүсгэхгүй.",
+  "engine.midi.description": "Стандарт MIDI файлуудыг (.mid, .midi) MusicXML ноот болгоно.\nНотын шугам, аккорд, холбоосыг тооцоолж, тональность ба хэмжээг файлаас авна; дуу үүсгэхгүй.",
   "engine.model3d.name": "3D загвар (суурилагдсан)",
   "engine.model3d.description": "3D загварууд: GLB, glTF, STL, OBJ, 3MF болон PLY хоорондоо, FBX-ийг эдгээрийн аль руу ч хөрвүүлэх ба PNG урьдчилж харах зураг үүсгэнэ.",
   "engine.image3d.name": "Зургийг 3D рельеф болгох (суурилагдсан)",

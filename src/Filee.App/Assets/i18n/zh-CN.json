@@ -334,7 +334,7 @@
   "engine.palette.name": "调色板 (built-in)",
   "engine.palette.description": "调色板（PAL、GIMP GPL、Adobe ACT）互相转换，或转为 HEX 颜色代码列表（TXT、JSON）或色板图片。",
   "engine.midi.name": "MIDI (built-in)",
-  "engine.midi.description": "将标准 MIDI 文件（.mid、.midi）转换为 MusicXML 乐谱。\n自动推测调号、拍号、谱表、和弦与延音线，不合成音频。",
+  "engine.midi.description": "将标准 MIDI 文件（.mid、.midi）转换为 MusicXML 乐谱。\n自动推测谱表、和弦与延音线，调号和拍号取自文件，不合成音频。",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "GLB、glTF、STL、OBJ、3MF 和 PLY 3D 模型互相转换，FBX 可转换为其中任意格式，并可生成 PNG 预览。",
   "engine.image3d.name": "图片转 3D 浮雕（内置）",

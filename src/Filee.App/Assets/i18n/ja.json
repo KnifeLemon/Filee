@@ -327,7 +327,7 @@
   "engine.palette.name": "カラーパレット (built-in)",
   "engine.palette.description": "カラーパレット (PAL、GIMP GPL、Adobe ACT) を相互に変換。HEX コードの一覧 (TXT、JSON) や色見本の画像にもできます。",
   "engine.midi.name": "MIDI (built-in)",
-  "engine.midi.description": "標準MIDIファイル（.mid、.midi）をMusicXML楽譜に変換します。\n調号、拍子記号、譜表、和音、タイを推定します（音声合成は行いません）。",
+  "engine.midi.description": "標準MIDIファイル（.mid、.midi）をMusicXML楽譜に変換します。\n譜表、和音、タイを推定し、調号と拍子記号はファイルから読み取ります（音声合成は行いません）。",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "3Dモデル（GLB、glTF、STL、OBJ、3MF、PLY）を相互変換します。FBXから各形式への変換と、PNGプレビューの作成にも対応します。",
   "engine.image3d.name": "画像から3Dレリーフ（内蔵）",
