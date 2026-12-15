@@ -239,17 +239,25 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
             container.ValueKind == JsonValueKind.Object ? LyricsOf(container) : null);
     }
 
-    /// <summary>The first lyrics tag of the file (#2077), by any of the names taggers and FFmpeg give it.</summary>
+    /// <summary>
+    /// The lyrics tag of the file (#2077), by any of the names taggers and FFmpeg give it. One named exactly
+    /// <c>lyrics</c> wins wherever it stands: it often holds timed lyrics, with the plain text beside it as
+    /// <c>UNSYNCEDLYRICS</c>, and is written under its own name, so another tag must not replace it.
+    /// </summary>
     private static (string Key, string Text)? LyricsOf(JsonElement format)
     {
         if (!format.TryGetProperty("tags", out var tags) || tags.ValueKind != JsonValueKind.Object)
             return null;
+        (string Key, string Text)? other = null;
         foreach (var tag in tags.EnumerateObject())
         {
-            if (tag.Value.ValueKind == JsonValueKind.String && tag.Value.GetString() is { Length: > 0 } text && IsLyricsTag(tag.Name))
+            if (tag.Value.ValueKind != JsonValueKind.String || tag.Value.GetString() is not { Length: > 0 } text || !IsLyricsTag(tag.Name))
+                continue;
+            if (tag.Name.Equals("lyrics", StringComparison.OrdinalIgnoreCase))
                 return (tag.Name, text);
+            other ??= (tag.Name, text);
         }
-        return null;
+        return other;
     }
 
     internal static bool IsLyricsTag(string name) =>

@@ -25,11 +25,12 @@ internal static class Id3Lyrics
         if (Rewrite(tag) is not { } frames)
             return;
 
-        var temp = path + ".lyrics";
+        // A name of its own: the output folder is the user's, and song.mp3.lyrics could be a file of theirs.
+        var temp = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid().ToString("N")[..8]}.filee-tmp");
         try
         {
             using (var source = File.OpenRead(path))
-            using (var target = File.Create(temp))
+            using (var target = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 target.Write([(byte)'I', (byte)'D', (byte)'3', 3, 0, 0, .. SyncSafe(frames.Length)]);
                 target.Write(frames);

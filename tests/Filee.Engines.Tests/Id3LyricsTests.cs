@@ -49,6 +49,28 @@ public sealed class Id3LyricsTests
     }
 
     [Fact]
+    public void A_file_of_the_users_beside_the_output_is_left_alone()
+    {
+        var folder = Directory.CreateTempSubdirectory("filee-lyrics-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "song.mp3");
+            File.WriteAllBytes(path, Mp3(Title, Frame("TXXX", [0, .. "USLT"u8, 0, .. "words"u8])));
+            File.WriteAllText(path + ".lyrics", "my own notes");
+            Id3Lyrics.ToUslt(path);
+
+            Assert.Equal("my own notes", File.ReadAllText(path + ".lyrics"));
+            Assert.Equal(["song.mp3", "song.mp3.lyrics"], folder.GetFiles().Select(f => f.Name).Order(StringComparer.Ordinal));
+            Assert.Contains("USLT", Encoding.Latin1.GetString(File.ReadAllBytes(path)), StringComparison.Ordinal);
+            Assert.DoesNotContain("TXXX", Encoding.Latin1.GetString(File.ReadAllBytes(path)), StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Utf16_lyrics_keep_their_encoding()
     {
         byte[] name = [0xFF, 0xFE, .. Encoding.Unicode.GetBytes("USLT"), 0, 0];
@@ -94,5 +116,15 @@ public sealed class Id3LyricsTests
         var info = MediaInfo.Parse("""{ "format": { "duration": "2", "tags": { "title": "T", "UNSYNCEDLYRICS": "words" } } }""");
         Assert.Equal(("UNSYNCEDLYRICS", "words"), info.Lyrics);
         Assert.Null(MediaInfo.Parse("""{ "format": { "tags": { "title": "T" } } }""").Lyrics);
+    }
+
+    [Theory]
+    [InlineData("""{ "UNSYNCEDLYRICS": "words", "LYRICS": "[00:01.00]words" }""")]
+    [InlineData("""{ "LYRICS": "[00:01.00]words", "lyrics-eng": "words" }""")]
+    public void A_tag_named_lyrics_wins_over_the_other_names(string tags)
+    {
+        var info = MediaInfo.Parse($$"""{ "format": { "tags": {{tags}} } }""");
+        Assert.Equal(("LYRICS", "[00:01.00]words"), info.Lyrics);
+        Assert.Empty(MediaEncoding.LyricsArguments(info.Lyrics)); // FFmpeg carries both tags over as they are
     }
 }
