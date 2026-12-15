@@ -16,12 +16,15 @@ internal static class PdfBookmarkToc
 
     /// <summary>
     /// Attaches bookmark anchors and chapter breaks to <paramref name="document"/> from <paramref name="sidecar"/>,
-    /// returning the table of contents entries or <c>null</c> when no bookmark resolves to a paragraph.
+    /// returning the table of contents entries or <c>null</c> when no bookmark resolves to a paragraph, or the document
+    /// doesn't have the paragraphs the PDF was counted into: every entry after the difference would lead to a wrong place.
     /// </summary>
     public static IReadOnlyList<BookTocEntry>? Apply(HDocument document, PdfPageOutlineSidecar sidecar)
     {
         var paragraphs = document.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>().ToList();
         if (paragraphs.Count == 0 || sidecar.Outlines.Count == 0 || sidecar.PageStarts.Count == 0)
+            return null;
+        if (sidecar.ParagraphCount != paragraphs.Count)
             return null;
 
         var normalizedCache = new string?[paragraphs.Count];

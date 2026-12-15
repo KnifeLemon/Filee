@@ -7,6 +7,7 @@ using System.Text;
 using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
+using Filee.Engines.Ebooks;
 using Filee.Engines.Pdf;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
@@ -483,6 +484,18 @@ public class PdfToEpubTocTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Assert.Equal(await r1.ReadToEndAsync(TestContext.Current.CancellationToken),
                 await r2.ReadToEndAsync(TestContext.Current.CancellationToken));
         }
+    }
+
+    [Fact]
+    public void Bookmarks_are_not_used_when_the_paragraphs_do_not_match()
+    {
+        const string text = "One\r\n\r\nTwo\r\n\r\nThree\r\n";
+        PdfOutlineEntry[] outlines = [new("One", 1, 0), new("Three", 1, 1)];
+
+        var matching = PdfBookmarkToc.Apply(PlainText.ToDocument(text), new PdfPageOutlineSidecar(3, [0, 2], outlines));
+        Assert.Equal(["One", "Three"], matching!.Select(t => t.Title));
+
+        Assert.Null(PdfBookmarkToc.Apply(PlainText.ToDocument(text), new PdfPageOutlineSidecar(4, [0, 2], outlines)));
     }
 
     [Fact]
