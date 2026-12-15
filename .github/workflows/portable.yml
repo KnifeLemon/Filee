@@ -167,8 +167,19 @@ jobs:
           path: build/.cache/portable-downloads
           key: portable-engines-${{ matrix.rid }}-${{ hashFiles('src/Filee.Engines/Infrastructure/engines.json') }}
 
+      # "Re-run failed jobs" restarts this job from the top, and the build and tests below take close to an hour. A re-run
+      # keeps the run id, a new commit gets a new one: a marker saved under the run id after the tests passed is found
+      # on a re-run only, and the tests are skipped then.
+      - name: Check if the tests already passed in this run
+        id: tests-done
+        uses: actions/cache/restore@v5
+        with:
+          path: .tests-passed
+          key: tests-passed-${{ github.run_id }}-${{ matrix.rid }}
+
       # linux-arm64: Unhwp from linux-native (see the top), so its tests run there too.
       - name: Build and test native projects
+        if: steps.tests-done.outputs.cache-hit != 'true'
         run: |
           ./build/fetch-portable-engines.ps1 -Runtime '${{ matrix.rid }}' -Destination engines
           $native = @()
@@ -198,6 +209,17 @@ jobs:
             }
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+
+      - name: Remember that the tests passed
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        run: Set-Content -Path .tests-passed -Value 'ok'
+
+      - name: Save the marker for re-runs
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .tests-passed
+          key: tests-passed-${{ github.run_id }}-${{ matrix.rid }}
 
       # Linux: rhwp from linux-native instead of the download, and on arm64 Unhwp's library (see the top).
       - name: Build portable package
