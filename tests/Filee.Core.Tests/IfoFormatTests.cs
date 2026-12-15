@@ -87,9 +87,6 @@ public class IfoFormatTests
         Assert.True(DvdVideoFolders.TryFindIfo(disc, out var fromDisc));
         Assert.Equal(ifo, fromDisc);
 
-        // Dropping the disc folder, VIDEO_TS and the IFO together becomes one IFO.
-        Assert.Equal([ifo], DvdVideoFolders.Normalize([disc, videoTs, ifo]));
-
         // A folder holding other files beside VIDEO_TS is not treated as a copied disc.
         File.WriteAllText(Path.Combine(disc, "notes.txt"), "extra");
         Assert.False(DvdVideoFolders.TryFindIfo(disc, out _));
@@ -102,7 +99,6 @@ public class IfoFormatTests
         var plain = Directory.CreateDirectory(Path.Combine(dir.Path, "Docs")).FullName;
         File.WriteAllText(Path.Combine(plain, "a.txt"), "hello");
         Assert.False(DvdVideoFolders.TryFindIfo(plain, out _));
-        Assert.Equal([plain], DvdVideoFolders.Normalize([plain]));
     }
 
     [Fact]
@@ -141,5 +137,42 @@ public class IfoFormatTests
         Assert.Equal([vmg1], mp4.Sources);
         var zipAll = new ConversionJob([vts1, vmg1, vob1], new Preset { TargetFormat = "zip", Archive = { CombineIntoOne = true } }, "One ZIP");
         Assert.Equal([vts1, vmg1, vob1], zipAll.Sources);
+        // One ZIP per file packs each of them too, not just the index.
+        var zipEach = new ConversionJob([vts1, vmg1, vob1], new Preset { TargetFormat = "zip", Archive = { CombineIntoOne = false } }, "ZIP");
+        Assert.Equal([vts1, vmg1, vob1], zipEach.Sources);
+        var copy = new ConversionJob([vts1, vmg1, vob1], BuiltInData.CreatePresets().Single(p => p.IsCopyToFolder), "Copy");
+        Assert.Equal([vts1, vmg1, vob1], copy.Sources);
+    }
+
+    [Fact]
+    public async Task Converting_a_dvd_folder_never_moves_only_its_index_to_the_trash()
+    {
+        using var dir = new TempDir();
+        var ifo = dir.File("VIDEO_TS.IFO");
+        var film = dir.File("VTS_01_1.VOB");
+        var moved = new List<string>();
+        await using var queue = new JobQueue(new ConverterCatalog([new FakeConverter("fake", new ConversionEdge("ifo", "mp4"))]),
+            moveToTrash: path => { moved.Add(path); return null; });
+        var job = new ConversionJob([ifo, film], new Preset { TargetFormat = "mp4", Output = { TrashOriginalAfterConvert = true } }, "MP4");
+
+        await queue.RunAsync(job);
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Empty(moved);
+        Assert.False(Assert.Single(job.Files).OriginalInTrash);
+        Assert.True(File.Exists(ifo));
+    }
+
+    [Fact]
+    public void A_percentage_limit_counts_the_film_beside_the_index()
+    {
+        using var dir = new TempDir();
+        var ifo = dir.File("VIDEO_TS.IFO", new string('i', 1_000));
+        dir.File("VTS_01_1.VOB", new string('v', 60_000));
+        dir.File("vts_01_2.vob", new string('v', 39_000));
+        dir.File("VIDEO_TS.BUP", new string('b', 1_000)); // a copy of the index: not part of the film
+
+        Assert.Equal(50_000, SizeLimit.ForVideo(new MediaOptions { MaxSizePercent = 50 }, ifo));
+        Assert.Equal(50_000, SizeLimit.ForVideo(new MediaOptions { MaxSizePercent = 50 }, [ifo]));
     }
 }

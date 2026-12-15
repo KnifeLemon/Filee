@@ -102,11 +102,12 @@ public sealed class ConversionJob
         IReadOnlySet<string>? folderSources = null)
     {
         // A Shapefile's .dbf, .shx, .prj, ... dropped with its .shp are part of it, not files to convert on their own;
-        // multiple IFOs (and sibling VOBs/BUPs) of one VIDEO_TS folder collapse to one IFO so the disc converts once.
+        // multiple IFOs (and sibling VOBs/BUPs) of one VIDEO_TS folder collapse to one IFO so the disc converts once. An
+        // archive target takes the files as they are, in one archive or one each, so every file chosen stays.
         if (!preset.IsCopyToFolder)
         {
             var nonFolders = Formats.CompanionFiles.WithoutCompanions(sources.Where(s => folderSources?.Contains(s) != true).ToList());
-            if (!preset.PacksIntoOneArchive)
+            if (Formats.FormatRegistry.FindById(preset.TargetFormat)?.Category != Formats.FormatCategory.Archive)
                 nonFolders = Formats.DvdVideoFolders.Collapse(nonFolders);
             var mainFiles = nonFolders.ToHashSet(Platform.FileSystemPaths.Comparer);
             sources = sources.Where(s => folderSources?.Contains(s) == true || mainFiles.Contains(s)).ToList();

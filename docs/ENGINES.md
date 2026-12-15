@@ -2403,7 +2403,8 @@ marker (`<path>` is the `.iso` or the `VIDEO_TS` folder) that `MediaInput.Argume
 user is told (`notice.dvd_titles_left_out`). On the command line, a `VIDEO_TS` folder (or a copied disc folder whose only content
 is `VIDEO_TS`) given for a video or audio target resolves to its `VIDEO_TS.IFO`; in the app the IFO is dropped, and a
 dropped folder stays a folder so folder presets (ISO, ZIP, …) keep working. Selecting several files of one `VIDEO_TS` folder collapses them to a
-single IFO (`DvdVideoFolders`) so the disc converts once. Dropped on a video or audio slot in the app, a disc first
+single IFO (`DvdVideoFolders`) so the disc converts once; archive presets and "Copy to folder" take every file. "Move the
+original to the Trash" leaves a DVD folder alone, as its IFO is only the index. Dropped on a video or audio slot in the app, a disc first
 opens "Choose the DVD title" (`AskDvdWindow`, `AskedDvd`): the titles from the IFO files (a number typed picks one),
 the default title chosen, and the title's tracks read by ffprobe, all ticked (subtitles only for MKV, the one target
 that holds DVD subtitles). The choice travels with the preset copy as `MediaOptions.Dvd`: the title goes to `-title`,

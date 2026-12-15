@@ -151,7 +151,7 @@ public sealed class RadialController(
         bool toClipboard = false, bool keepOrder = false, Action<ConversionJob>? onJob = null, bool backFace = false)
     {
         if (web is null)
-            files = DvdVideoFolders.Collapse(platform.ResolveShortcuts(files));
+            files = platform.ResolveShortcuts(files);
         if (files.Count == 0)
         {
             web?.Dispose();
@@ -205,7 +205,7 @@ public sealed class RadialController(
     {
         if (!_visible || !_forLaunches || _converted || !viewModel.IsClickMode)
             return false;
-        var all = DvdVideoFolders.Collapse(viewModel.Files.Union(platform.ResolveShortcuts(files), FileSystemPaths.Comparer).ToList());
+        var all = viewModel.Files.Union(platform.ResolveShortcuts(files), FileSystemPaths.Comparer).ToList();
         if (all.Count > viewModel.Files.Count)
             viewModel.Load(all, clickMode: true, viewModel.IsBackFace);
         return true;

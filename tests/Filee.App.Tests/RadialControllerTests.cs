@@ -367,6 +367,35 @@ public class RadialControllerTests
     }
 
     [AvaloniaFact]
+    public void Every_file_of_a_dvd_folder_stays_until_the_preset_is_known()
+    {
+        // "Copy to folder" and the ZIP presets take the files as they are: with only VIDEO_TS.IFO left the film is lost.
+        TestServices.EnsureInitialized("en");
+        var radial = AppHost.Get<RadialController>();
+        var model = AppHost.Get<RadialViewModel>();
+        var folder = Directory.CreateTempSubdirectory("filee-dvd-");
+        string[] dvd = [.. new[] { "VIDEO_TS.IFO", "VIDEO_TS.BUP", "VTS_01_1.VOB" }.Select(name => Path.Combine(folder.FullName, name))];
+        var (ifo, bup, vob) = (dvd[0], dvd[1], dvd[2]);
+        try
+        {
+            foreach (var file in dvd)
+                File.WriteAllBytes(file, [0]);
+            radial.ShowForFiles(400, 400, [ifo, bup, vob]);
+            Assert.Equal([ifo, bup, vob], model.Files);
+
+            // The index can also come last, from a later launch.
+            radial.ShowForFiles(400, 400, [bup, vob], forAnotherProcess: true);
+            Assert.True(radial.TryAddFiles([ifo]));
+            Assert.Equal([bup, vob, ifo], model.Files);
+        }
+        finally
+        {
+            radial.Close(animate: false);
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
     public void A_later_launch_does_not_join_a_donut_that_is_closed_or_open_for_something_else()
     {
         TestServices.EnsureInitialized("en");

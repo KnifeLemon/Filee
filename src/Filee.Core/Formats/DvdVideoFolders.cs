@@ -68,32 +68,6 @@ public static class DvdVideoFolders
     }
 
     /// <summary>
-    /// Replaces dropped DVD-Video folders with their <c>VIDEO_TS.IFO</c> (when <paramref name="expandFolders"/> is
-    /// true) and collapses multiple files of the same <c>VIDEO_TS</c> folder into a single IFO.
-    /// </summary>
-    public static IReadOnlyList<string> Normalize(IReadOnlyList<string> paths, bool expandFolders = true)
-    {
-        if (paths.Count == 0)
-            return paths;
-        if (!expandFolders)
-            return Collapse(paths);
-        var expanded = new List<string>(paths.Count);
-        var seen = new HashSet<string>(FileSystemPaths.Comparer);
-        var changed = false;
-        foreach (var path in paths)
-        {
-            var resolved = TryFindIfo(path, out var ifo) ? ifo : path;
-            if (!ReferenceEquals(resolved, path))
-                changed = true;
-            if (seen.Add(resolved))
-                expanded.Add(resolved);
-            else
-                changed = true;
-        }
-        return Collapse(changed ? expanded : paths);
-    }
-
-    /// <summary>
     /// Collapses multiple <c>.IFO</c> files in the same folder into one (preferring <c>VIDEO_TS.IFO</c>, else the first
     /// IFO in that folder), and drops sibling DVD files (<c>.BUP</c>, <c>VIDEO_TS.VOB</c>, <c>VTS_nn_m.VOB</c>) from a
     /// folder that holds <c>VIDEO_TS.IFO</c> when selected alongside an IFO. Standalone <c>.VOB</c> selections without
