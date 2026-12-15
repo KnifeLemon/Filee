@@ -76,7 +76,13 @@ jobs:
       # names the test that was running and leaves a dump in TestResults.
       - name: Test UI on its own
         if: steps.tests-done.outputs.cache-hit != 'true'
-        run: dotnet test tests/Filee.App.Tests --no-build -c Release --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName!~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+
+      # These switch the language for each of their 400 cases. In one process with the rest, every switch also reaches
+      # what the tests before them left open: 45 minutes instead of one, and the job ran into its time limit.
+      - name: Test UI, the donut's center text
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app-center
 
       # FILEE_TEST_EXIFTOOL: the metadata tests write real files, and fail rather than skip if it isn't there.
       - name: Test
@@ -190,7 +196,12 @@ jobs:
 
       - name: Test UI on its own
         if: steps.tests-done.outputs.cache-hit != 'true'
-        run: dotnet test tests/Filee.App.Tests --no-build -c Release --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName!~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+
+      # On their own for the time they take, as above.
+      - name: Test UI, the donut's center text
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app-center
 
       - name: Test
         if: steps.tests-done.outputs.cache-hit != 'true'
