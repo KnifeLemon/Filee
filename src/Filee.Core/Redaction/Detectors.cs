@@ -129,6 +129,12 @@ public sealed partial class IpAddressDetector : IPiiDetector
     [GeneratedRegex(@"(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\w]|\.\d)")]
     private static partial Regex V4();
 
+    // Text recognition splits an address at a dot, and Windows' Korean recognizer drops the last dot ("192.168.10 42").
+    // One space is taken beside a dot, or in place of the last one ("10.5 20.3" stays two numbers); from 10 up, so
+    // "1.2.3 42" stays a version.
+    [GeneratedRegex(@"(?<![\w.])(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d)(?:(?:\.| \.|\. )(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){2}(?:\.| \.?|\. )(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\w]|\.\d)")]
+    private static partial Regex SplitV4();
+
     [GeneratedRegex(@"(?<![\w:.])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:%[\w]+)?(?![\w:])")]
     private static partial Regex V6();
 
@@ -136,6 +142,11 @@ public sealed partial class IpAddressDetector : IPiiDetector
     {
         foreach (Match m in V4().Matches(text))
             yield return new(Kind, m.Index, m.Length, Id);
+        foreach (Match m in SplitV4().Matches(text))
+        {
+            if (m.Value.Count(c => c == ' ') == 1)
+                yield return new(Kind, m.Index, m.Length, Id);
+        }
         foreach (Match m in V6().Matches(text))
         {
             var value = m.Value;

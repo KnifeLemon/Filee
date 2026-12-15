@@ -258,7 +258,8 @@ public class DefaultPlacementTests(ITestOutputHelper output)
                     new ConversionEdge("png", "html", Cost: 1), new("html", "md", Cost: 1), new("md", "pdf", Cost: 1),
                 ]) { Available = shortcutInstalled },
             ]);
-            Assert.Equal(loc["error.no_route"], Availability(catalog, loc).Check(jpg, [png]));
+            // The cheap way to PDF takes every step allowed; the one through DOCX leaves room for the JPG (#2265).
+            Assert.Null(Availability(catalog, loc).Check(jpg, [png]));
             if (!shortcutInstalled)
             {
                 var partialPackage = new EnginePackageState(new EnginePackage("test-all", [], 0, ["libreoffice"]), loc)

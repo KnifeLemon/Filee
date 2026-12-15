@@ -166,8 +166,9 @@
   </ItemsControl>
   </ScrollViewer>
   <!-- From two cards: the fold button beside the waiting count or, folded, the running and failed counts. The 20 px
-       button and 2 px padding keep the line at ToastStackPanel.FooterHeight. -->
-  <Border x:Name="QueueFooter" Grid.Row="1" Classes="card" Margin="12,0,12,12" Padding="10,2"
+       button, 4 px padding (Persian in macOS's font reaches that far down) and the margin keep the line at
+       ToastStackPanel.FooterHeight. -->
+  <Border x:Name="QueueFooter" Grid.Row="1" Classes="card" Margin="12,0,12,12" Padding="10,4"
           BorderThickness="0" IsVisible="False">
     <!-- One text per count, so each keeps its own number and the line follows the reading direction. The texts get
          only the room beside the button. Left-aligned, the star column is as wide as its text, so the counts sit side

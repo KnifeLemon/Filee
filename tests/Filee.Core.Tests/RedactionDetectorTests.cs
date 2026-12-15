@@ -79,6 +79,8 @@ public class RedactionDetectorTests
     [InlineData("from 2001:db8:85a3::8a2e:370:7334 to", "2001:db8:85a3::8a2e:370:7334")]
     [InlineData("link-local fe80::1%eth0", "fe80::1%eth0")]
     [InlineData("::ffff:10.0.0.1", "10.0.0.1")]
+    [InlineData("Server 192.168.10 42 is down", "192.168.10 42")]  // the last dot lost by Windows' Korean recognizer
+    [InlineData("10.0. 0.5", "10.0. 0.5")]
     public void Ip_finds_addresses(string text, string expected) =>
         Assert.Contains(expected, Found(new IpAddressDetector(), text));
 
@@ -89,6 +91,8 @@ public class RedactionDetectorTests
     [InlineData("std::vector<int> v")]
     [InlineData("a::b::c")]
     [InlineData("v10.0.19041")]
+    [InlineData("1.2.3 42")]
+    [InlineData("10.5 20.3")]
     public void Ip_ignores_versions_times_and_code(string text) => Assert.Empty(Found(new IpAddressDetector(), text));
 
     // ───────────────────────── User paths ─────────────────────────

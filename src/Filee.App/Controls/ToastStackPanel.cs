@@ -9,7 +9,7 @@ namespace Filee.App.Controls;
 public sealed class ToastStackPanel : Panel
 {
     internal const double Gap = 8;
-    internal const double FooterHeight = 36;
+    internal const double FooterHeight = 40;
     private double _availableHeight = double.PositiveInfinity;
 
     /// <summary>Height for cards and the optional footer, excluding the ItemsControl margins.</summary>
