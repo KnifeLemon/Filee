@@ -204,7 +204,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             return [output];
         }
 
-        // Album art prepared on the side for Ogg/Matroska, or read straight from a FLAC whose cover FFmpeg dropped.
+        // Album art prepared on the side for Ogg/Matroska, or recovered when FFmpeg couldn't decode or read the source's.
         var cover = !still ? await PrepareCoverAsync(ffmpeg, step, input, info, cancellationToken) : null;
 
         // The size limit (#553, #680): refused before anything is encoded when not even a low bitrate fits, else one encode with
@@ -643,7 +643,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
     /// <summary>
     /// Prepares side inputs for cover art: Ogg/Opus comments and Matroska attachments from an ffprobe-visible stream,
-    /// or a fallback read from a FLAC's PICTURE block when FFmpeg's demuxer dropped it (empty or >= 64-byte MIME).
+    /// raw-packet recovery for an undecodable cover stream (e.g. JPEG data tagged as <c>image/png</c>), or a fallback
+    /// read from a FLAC's PICTURE block when FFmpeg's demuxer dropped it (empty or >= 64-byte MIME).
     /// </summary>
     private static async Task<CoverExtras?> PrepareCoverAsync(string ffmpeg, ConversionStep step, string input, MediaInfo info,
         CancellationToken cancellationToken)
@@ -652,6 +653,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             return null;
         if (info.CoverStreamIndex is { } coverStream)
             return await CoverArt.PrepareAsync(ffmpeg, input, coverStream, step.To, step.WorkDirectory, cancellationToken, info.CoverCodec);
+        if (info.UndecodableCoverStreamIndex is { } undecodableStream && CoverArt.KeepsCover(step.To)
+            && await CoverArt.ExtractRawAsync(ffmpeg, input, undecodableStream, step.WorkDirectory, cancellationToken) is { } recovered)
+            return await CoverArt.PrepareAsync(ffmpeg, input, recovered, step.To, step.WorkDirectory, cancellationToken);
         if (step.From == "flac" && CoverArt.KeepsCover(step.To)
             && FlacPicture.ReadCover(input, cancellationToken) is { } picture)
             return await CoverArt.PrepareAsync(ffmpeg, input, picture, step.To, step.WorkDirectory, cancellationToken);
