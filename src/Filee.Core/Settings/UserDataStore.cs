@@ -1361,6 +1361,10 @@ internal static class SettingsMigrations
         // v132: DVD-Video folders (.ifo, #2173) learn the video donut; custom claims stay put.
         if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["ifo"]);
+        // v133: XPS and OpenXPS documents (.xps, .oxps, #613) learn the office donut; custom claims stay put. 122 is
+        //       left to #2150.
+        if (from < 133)
+            changed |= LearnExtensions(profiles, out _, ["xps", "oxps"]);
         return changed;
     }
 
