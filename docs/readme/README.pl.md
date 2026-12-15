@@ -12,6 +12,7 @@
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>Pobierz</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>LinkedIn</b></a> ·
   <a href="https://www.instagram.com/filee.sh/"><b>Instagram</b></a> ·
+  <a href="https://www.youtube.com/@filee-sh"><b>YouTube</b></a> ·
   <a href="#instalacja">Instalacja</a> ·
   <a href="#wiersz-poleceń">Wiersz poleceń</a> ·
   <a href="#dla-programistów">Dla programistów</a>
