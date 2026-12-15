@@ -15,6 +15,7 @@ using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Media;
+using Filee.Engines.Pdf.Signing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -182,6 +183,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     internal MergeOrderWindow? MergeOrder => _mergeOrder;
     internal PdfPageEditorWindow? PdfPageEditor => _pdfPageEditor;
+    private readonly HashSet<PdfSignWindow> _pdfSigners = [];
+
+    internal IReadOnlyCollection<PdfSignWindow> PdfSigners => _pdfSigners;
 
     private void PrepareWindow(Window window) => services.GetService<ThemeService>()?.ApplyWindowClass(window);
 
@@ -506,6 +510,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             ShowPdfPageEditor(files, preset);
         else if (preset.Id == "tool-pdf-add")
             ShowPdfPageEditor(files, preset, addPages: true);
+        else if (preset.Id == BuiltInData.PdfSignId)
+            _ = ShowPdfSignersAsync(files, preset);
         else if (preset.IsCropTool)
             ShowCropOverlay(files, preset, near);
     }
@@ -950,6 +956,57 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         _pdfPageEditor = win;
         win.Show();
         win.Activate();
+    }
+
+    /// <summary>Opens a "Sign PDF" window for each PDF among the files, one after another (#2290).</summary>
+    public async Task ShowPdfSignersAsync(IReadOnlyList<string> files, Preset preset)
+    {
+        foreach (var file in files.Where(file => Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase)))
+            await ShowPdfSignerAsync(file, preset);
+    }
+
+    /// <summary>
+    /// Opens the "Sign PDF" window on one PDF. A PDF that needs a password is refused, and one with a certificate
+    /// signature opens only after a clear yes, as the signed copy would invalidate that signature.
+    /// </summary>
+    /// <returns>The window, or null when it was not opened.</returns>
+    public async Task<PdfSignWindow?> ShowPdfSignerAsync(string file, Preset preset)
+    {
+        var name = Path.GetFileName(file);
+        SigningCheck check;
+        try
+        {
+            check = await Task.Run(() => PdfSignatureStamper.Check(file));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            services.GetService<ILogger<WindowService>>()?.LogWarning(ex, "Could not open {File} to sign it", file);
+            await MessageAsync(null, loc.Format("pdf_sign.unreadable", name));
+            return null;
+        }
+        if (check == SigningCheck.PasswordProtected)
+        {
+            await MessageAsync(null, loc.Format("pdf_sign.password", name));
+            return null;
+        }
+        if (check == SigningCheck.CertificateSigned
+            && !await ShowMessageAsync(null, loc.Format("pdf_sign.certified_warning", name), destructive: false, withCancel: true))
+            return null;
+
+        var store = services.GetRequiredService<UserDataStore>();
+        var log = services.GetService<ILogger<PdfSignViewModel>>();
+        var vm = new PdfSignViewModel(file, preset, loc, store, log);
+        var win = new PdfSignWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.Closed += (_, _) =>
+        {
+            _pdfSigners.Remove(win);
+            trimmer.Request();
+        };
+        _pdfSigners.Add(win);
+        win.Show();
+        win.Activate();
+        return win;
     }
 
     /// <summary>Opens the non-destructive XLSX print studio. One workbook owns one window and print plan.</summary>

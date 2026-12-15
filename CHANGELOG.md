@@ -33,6 +33,8 @@ ko: .cpg에 EUC-KR이라고 적힌 Shapefile의 한글(똠, 뷁 같은 글자 �
 en: A Shapefile whose .cpg says EUC-KR keeps all its Korean text (똠, 뷁 and other syllables)
 ko: Markdown을 TXT로 바꿀 때 표가 한 줄에 몰리지 않고 행마다 한 줄로 나와요
 en: Markdown to TXT writes a table a row per line, the cells separated by tabs
+ko: PDF 서명: 손으로 그리거나 입력하거나 사진에서 가져온 서명을 PDF 사본에 넣어요
+en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
 -->
 
 ### New tools and features
@@ -40,6 +42,15 @@ en: Markdown to TXT writes a table a row per line, the cells separated by tabs
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
   on the main one, and a size larger than the screen is fitted to it.
+
+- **Sign PDF** (by @diegoorta4, #2290). A new tool in the preset library (it isn't on a donut until you put it
+  there) opens a window to sign a PDF: draw the signature with the mouse, a pen or a finger, type your name in a
+  handwriting font installed on your computer, or take it from a photo of your signature on paper. Place it on any
+  page, move and resize it, and save. The signed copy is a new file (`_signed`): the original is never changed,
+  whatever the preset's output settings say. Drawn and typed signatures stay sharp at any zoom, and the page's text
+  stays text. The signature isn't kept anywhere. This is a picture of a signature, not a digital signature with a
+  certificate, and the window says so. A PDF that already has a certificate signature asks first, as the copy
+  wouldn't keep it valid; a PDF that needs a password to open can't be signed.
 
 ### Fixes
 

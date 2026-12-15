@@ -159,6 +159,7 @@ internal static partial class SliceIcons
         ["tool-pdf-crop"] = "crop",
         ["tool-pdf-pages"] = "file-swap-outline",
         ["tool-pdf-add"] = "file-plus-outline",
+        ["tool-pdf-sign"] = "signature-freehand",
         ["pdf-rotate-left"] = "rotate-left",
         ["pdf-rotate-right"] = "rotate-right",
         ["pdf-edit"] = "pencil-outline",

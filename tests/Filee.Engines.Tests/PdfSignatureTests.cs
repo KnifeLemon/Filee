@@ -123,6 +123,16 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Typed_names_are_offered_in_installed_handwriting_fonts_and_always_one_font()
+    {
+        var families = TypedSignature.InstalledFamilies(["Arial", "ink free", "Segoe Script", "Comic Neue"]);
+
+        Assert.Equal(["Segoe Script", "Ink Free", "Comic Neue"], families.Take(3));
+        Assert.Equal(SKTypeface.Default.FamilyName, families[^1]);
+        Assert.Equal([SKTypeface.Default.FamilyName], TypedSignature.InstalledFamilies([]));
+    }
+
+    [Fact]
     public void The_signed_copy_never_replaces_the_original()
     {
         var folder = fx.NewFolder();
@@ -143,6 +153,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
             PdfSignatureStamper.Stamp(source, Path.Combine(folder, "signed.pdf"), [new PlacedSignature(0, Spot, Square)]));
         Assert.Contains("password", error.Message);
         Assert.Throws<InvalidOperationException>(() => PdfSignatureStamper.HasCertificateSignature(source));
+        Assert.Equal(SigningCheck.PasswordProtected, PdfSignatureStamper.Check(source));
     }
 
     [Fact]
@@ -162,6 +173,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         AssertInkAt(output, Spot);
         Assert.False(PdfSignatureStamper.HasCertificateSignature(source));
+        Assert.Equal(SigningCheck.Ready, PdfSignatureStamper.Check(source));
     }
 
     [Theory]
@@ -202,6 +214,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
 
         Assert.Equal(signed, PdfSignatureStamper.HasCertificateSignature(source));
+        Assert.Equal(signed ? SigningCheck.CertificateSigned : SigningCheck.Ready, PdfSignatureStamper.Check(source));
     }
 
     [Fact]

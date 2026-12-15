@@ -26,6 +26,9 @@ public static class BuiltInData
     /// <summary>The "Frames to video" preset (#2033): numbered image sequences into one video per sequence.</summary>
     public const string FramesToVideoId = "frames-to-video";
 
+    /// <summary>The "Sign PDF" tool (#2290): drawn, typed or photographed signatures put on a copy of a PDF.</summary>
+    public const string PdfSignId = "tool-pdf-sign";
+
     /// <summary>Whether a conversion target accepts a folder directly.</summary>
     public static bool SupportsFolderTarget(string target) => target is "iso" or "zip" or "7z" or "tar" or "tgz" or "tbz2" or "txz";
 
@@ -110,6 +113,12 @@ public static class BuiltInData
         {
             Id = "tool-pdf-add", NameKey = "preset.pdf_add", TargetFormat = SameAsSource,
             Kind = PresetKind.Tool, Output = { FileNamePattern = "{name}_merged" },
+        },
+        // "Sign PDF" (#2290): in the library, on no donut. Its output never replaces the original.
+        new()
+        {
+            Id = PdfSignId, NameKey = "preset.pdf_sign", TargetFormat = SameAsSource,
+            Kind = PresetKind.Tool, Output = { FileNamePattern = "{name}_signed" },
         },
         new()
         {

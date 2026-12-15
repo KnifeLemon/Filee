@@ -11,8 +11,33 @@ using PdfSharp.Pdf.IO;
 
 namespace Filee.Engines.Pdf.Signing;
 
+/// <summary>What stands in the way of signing a PDF.</summary>
+public enum SigningCheck
+{
+    /// <summary>Nothing: the PDF can be signed.</summary>
+    Ready,
+    /// <summary>It has a certificate signature, which the signed copy would invalidate.</summary>
+    CertificateSigned,
+    /// <summary>It needs a password to be opened.</summary>
+    PasswordProtected,
+}
+
+/// <summary>Draws signatures onto a copy of a PDF.</summary>
 public static class PdfSignatureStamper
 {
+    /// <summary>What stands in the way of signing the PDF, checked before its window opens.</summary>
+    public static SigningCheck Check(string path)
+    {
+        try
+        {
+            return HasCertificateSignature(path) ? SigningCheck.CertificateSigned : SigningCheck.Ready;
+        }
+        catch (InvalidOperationException ex) when (ex.Message == PdfDocumentReader.PasswordProtected().Message)
+        {
+            return SigningCheck.PasswordProtected;
+        }
+    }
+
     /// <summary>
     /// Whether the PDF carries a signature made with a certificate. Saving any change rewrites the file, which
     /// invalidates such a signature, so the user is asked first.

@@ -49,8 +49,8 @@ public sealed class PhotoSignature : IDisposable
         using var result = new SKBitmap(new SKImageInfo(found.Width, found.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
         var output = new SKColor[found.Width * found.Height];
         for (var y = 0; y < found.Height; y++)
-        for (var x = 0; x < found.Width; x++)
-            output[y * found.Width + x] = new SKColor(ink.R, ink.G, ink.B, alpha[(y + found.Top) * w + x + found.Left]);
+            for (var x = 0; x < found.Width; x++)
+                output[y * found.Width + x] = new SKColor(ink.R, ink.G, ink.B, alpha[(y + found.Top) * w + x + found.Left]);
         result.Pixels = output;
 
         using var png = result.Encode(SKEncodedImageFormat.Png, 100);
@@ -126,16 +126,16 @@ public sealed class PhotoSignature : IDisposable
         var low = 0.34 - 0.28 * Math.Clamp(sensitivity, 0, 1);
         var alpha = new byte[w * h];
         for (var y = 0; y < h; y++)
-        for (var x = 0; x < w; x++)
-        {
-            int x0 = Math.Max(0, x - radius), x1 = Math.Min(w, x + radius + 1);
-            int y0 = Math.Max(0, y - radius), y1 = Math.Min(h, y + radius + 1);
-            var sum = integral[y1 * (w + 1) + x1] - integral[y0 * (w + 1) + x1]
-                - integral[y1 * (w + 1) + x0] + integral[y0 * (w + 1) + x0];
-            var paper = sum / ((x1 - x0) * (y1 - y0));
-            var t = Math.Clamp(((paper - gray[y * w + x]) / Math.Max(1, paper) - low) / softness, 0, 1);
-            alpha[y * w + x] = (byte)Math.Round(255 * t * t * (3 - 2 * t));
-        }
+            for (var x = 0; x < w; x++)
+            {
+                int x0 = Math.Max(0, x - radius), x1 = Math.Min(w, x + radius + 1);
+                int y0 = Math.Max(0, y - radius), y1 = Math.Min(h, y + radius + 1);
+                var sum = integral[y1 * (w + 1) + x1] - integral[y0 * (w + 1) + x1]
+                    - integral[y1 * (w + 1) + x0] + integral[y0 * (w + 1) + x0];
+                var paper = sum / ((x1 - x0) * (y1 - y0));
+                var t = Math.Clamp(((paper - gray[y * w + x]) / Math.Max(1, paper) - low) / softness, 0, 1);
+                alpha[y * w + x] = (byte)Math.Round(255 * t * t * (3 - 2 * t));
+            }
         return alpha;
     }
 
@@ -145,12 +145,12 @@ public sealed class PhotoSignature : IDisposable
         var rows = new int[h];
         var columns = new int[w];
         for (var y = 0; y < h; y++)
-        for (var x = 0; x < w; x++)
-        {
-            if (alpha[y * w + x] < 64) continue;
-            rows[y]++;
-            columns[x]++;
-        }
+            for (var x = 0; x < w; x++)
+            {
+                if (alpha[y * w + x] < 64) continue;
+                rows[y]++;
+                columns[x]++;
+            }
         int left = Array.FindIndex(columns, n => n > 1), right = Array.FindLastIndex(columns, n => n > 1);
         int top = Array.FindIndex(rows, n => n > 1), bottom = Array.FindLastIndex(rows, n => n > 1);
         if (left < 0 || top < 0) return null;
@@ -189,21 +189,21 @@ public sealed class PhotoSignature : IDisposable
         var from = source.Pixels;
         var to = new SKColor[from.Length];
         for (var y = 0; y < outH; y++)
-        for (var x = 0; x < outW; x++)
-        {
-            var (sx, sy) = origin switch
+            for (var x = 0; x < outW; x++)
             {
-                SKEncodedOrigin.TopRight => (w - 1 - x, y),
-                SKEncodedOrigin.BottomRight => (w - 1 - x, h - 1 - y),
-                SKEncodedOrigin.BottomLeft => (x, h - 1 - y),
-                SKEncodedOrigin.LeftTop => (y, x),
-                SKEncodedOrigin.RightTop => (y, h - 1 - x),
-                SKEncodedOrigin.RightBottom => (w - 1 - y, h - 1 - x),
-                SKEncodedOrigin.LeftBottom => (w - 1 - y, x),
-                _ => (x, y),
-            };
-            to[y * outW + x] = from[sy * w + sx];
-        }
+                var (sx, sy) = origin switch
+                {
+                    SKEncodedOrigin.TopRight => (w - 1 - x, y),
+                    SKEncodedOrigin.BottomRight => (w - 1 - x, h - 1 - y),
+                    SKEncodedOrigin.BottomLeft => (x, h - 1 - y),
+                    SKEncodedOrigin.LeftTop => (y, x),
+                    SKEncodedOrigin.RightTop => (y, h - 1 - x),
+                    SKEncodedOrigin.RightBottom => (w - 1 - y, h - 1 - x),
+                    SKEncodedOrigin.LeftBottom => (w - 1 - y, x),
+                    _ => (x, y),
+                };
+                to[y * outW + x] = from[sy * w + sx];
+            }
         return new SKBitmap(new SKImageInfo(outW, outH, SKColorType.Rgba8888, SKAlphaType.Unpremul)) { Pixels = to };
     }
 }

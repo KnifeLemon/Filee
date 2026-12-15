@@ -445,6 +445,23 @@ without a password but requires an owner password for modify mode uses the same 
 its outlines and form fields are not preserved by that fallback. Generated copies are writable even when the source
 has the read-only attribute; the source's bytes and attributes are left alone.
 
+`tool-pdf-sign` (#2290) opens `Views/PdfSignWindow`, one per PDF. It is in the preset library but on no donut.
+Before the window opens, `PdfSignatureStamper.Check` refuses a PDF that needs a password, and a PDF that carries a
+certificate signature (a dictionary with `/ByteRange` and `/Contents`) opens only after the user agrees, since the
+signed copy no longer carries a valid certificate signature. The window says plainly that it adds a picture of a
+signature, not a digital signature with a certificate.
+A signature is drawn on `Controls/Signing/SignatureInkPad` (a pen's pressure makes the line thicker), typed in a
+handwriting font installed on the computer (Filee ships none; letters the font lacks come from another installed
+font), or framed in a photo with `SignaturePhotoCropper`, where `PhotoSignature` keeps only the ink. Drawn and typed
+signatures are filled vector paths; a photo is one PNG with an alpha channel. `SignaturePageView` shows the page as
+it is displayed (rotation and crop box applied) and lets each signature be moved, resized with its shape kept, nudged
+with the arrow keys and removed with Delete. Positions are fractions of the displayed page, so `PdfSignatureStamper`
+maps them through `/Rotate` and a crop box that need not start at 0, 0. It wraps the page's own content in `q … Q`
+and appends the signatures after it, so the page's text stays text. The output follows the preset's folder and name
+(`{name}_signed`), but replacing, trashing or moving the original is always off, a name that comes out as the
+original's gets a number instead, and the stamper refuses to write over its input. The signature is kept nowhere: it
+lives as long as the window.
+
 ## Clip window
 
 The Cut a clip tool (`tool-clip`, first on the back of the video donut) opens `Views/ClipWindow` instead of running a

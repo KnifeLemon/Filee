@@ -1322,6 +1322,9 @@ internal static class SettingsMigrations
         // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
         if (from < 121)
             changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v141: "Sign PDF" (#2290), after the PDF page tools as in a new library, on no donut.
+        if (from < 141 && presets.All(p => p.Id != BuiltInData.PdfSignId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.PdfSignId);
         return changed;
     }
 
