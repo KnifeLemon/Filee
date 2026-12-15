@@ -106,8 +106,10 @@ def macho_files(paths):
 
 
 def parse_version(text):
-    parts = [int(part) for part in text.split(".")]
-    return tuple((parts + [0, 0])[:3])
+    parts = text.split(".")
+    if not 1 <= len(parts) <= 3 or not all(part.isascii() and part.isdecimal() for part in parts):
+        raise ValueError("expected one to three numeric version components")
+    return tuple(([int(part) for part in parts] + [0, 0])[:3])
 
 
 def format_version(version):
@@ -127,7 +129,10 @@ def main(argv=None):
     parser.add_argument("paths", nargs="+")
     options = parser.parse_args(argv)
     limit_text = options.max or default_limit()
-    limit = parse_version(limit_text)
+    try:
+        limit = parse_version(limit_text)
+    except ValueError as error:
+        parser.error(f"invalid macOS version {limit_text!r}: {error}")
 
     rows = []
     unreadable = []

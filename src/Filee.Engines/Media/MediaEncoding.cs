@@ -146,7 +146,7 @@ internal static partial class MediaEncoding
     private const int MaxVideoSide = 16384;
 
     /// <summary>Audio targets that can carry a cover picture (album art) copied from the source.</summary>
-    private static readonly HashSet<string> CoverTargets = ["mp3", "m4a", "m4b", "flac"];
+    internal static readonly HashSet<string> CoverTargets = ["mp3", "m4a", "m4b", "flac"];
 
     /// <summary>
     /// Frame rates MPEG-2 (and MXF, which only knows broadcast rates) can signal exactly. Other rates are
@@ -210,13 +210,19 @@ internal static partial class MediaEncoding
     /// A video target keeps the source's subtitle tracks and fonts (<see cref="SubtitleTracks"/>); false converts without
     /// them, the retry after FFmpeg failed with them.
     /// </param>
+    /// <param name="decodeOnGpu">
+    /// False when a hardware encode has already failed with the pictures decoded on the chip: the retry keeps the
+    /// encoder but decodes (and scales) on the processor, as before the decoder was moved to the chip.
+    /// </param>
     /// <exception cref="InvalidOperationException">The file lacks the stream the target needs (e.g. no audio track).</exception>
     public static IReadOnlyList<FfmpegPass> Plan(string input, string output, string target, MediaOptions options, MediaInfo info, string workDirectory,
         CoverExtras? cover = null, IReadOnlySet<string>? encoders = null, HardwareEncoder? hardware = null, double animationSpeed = 1,
-        ClipRange? clip = null, string? crop = null, bool subtitles = true, SeekPoint? clipSeek = null, ImageOptions? image = null)
+        ClipRange? clip = null, string? crop = null, bool subtitles = true, SeekPoint? clipSeek = null, ImageOptions? image = null,
+        bool decodeOnGpu = true)
     {
         if (clip is { } part && VideoTargets.TryGetValue(target, out var clipTarget))
-            return [new FfmpegPass(Video(input, output, target, clipTarget, options, info, encoders, hardware, part, clipSeek: clipSeek), 1)];
+            return [new FfmpegPass(Video(input, output, target, clipTarget, options, info, encoders, hardware, part, clipSeek: clipSeek,
+                decodeOnGpu: decodeOnGpu), 1)];
         if (target == "gif")
             return AnimatedGif(input, output, options, info, workDirectory, animationSpeed);
         if (target == "apng")
@@ -226,7 +232,8 @@ internal static partial class MediaEncoding
         if (target == "png")
             return [new FfmpegPass(PosterFrame(input, output, info), 1)];
         if (VideoTargets.TryGetValue(target, out var video))
-            return [new FfmpegPass(Video(input, output, target, video, options, info, encoders, hardware, crop: crop, keepSubtitles: subtitles), 1)];
+            return [new FfmpegPass(Video(input, output, target, video, options, info, encoders, hardware, crop: crop, keepSubtitles: subtitles,
+                decodeOnGpu: decodeOnGpu), 1)];
         if (AudioTargets.TryGetValue(target, out var audio))
             return [new FfmpegPass(Audio(input, output, target, audio, options, info, cover), 1)];
         if (SubtitleTargets.ContainsKey(target))
@@ -298,7 +305,7 @@ internal static partial class MediaEncoding
 
     private static List<string> Video(string input, string output, string target, MediaTarget spec, MediaOptions options, MediaInfo info,
         IReadOnlySet<string>? encoders, HardwareEncoder? hardware, ClipRange? clip = null, string? crop = null, bool keepSubtitles = true,
-        SeekPoint? clipSeek = null)
+        SeekPoint? clipSeek = null, bool decodeOnGpu = true)
     {
         var video = info.Video ?? throw new InvalidOperationException("The file has no video stream.");
         // A clip, a crop or a raw stream is encoded anyway, at the preset's quality.
@@ -337,10 +344,16 @@ internal static partial class MediaEncoding
         }
         else if (hardware is not null && HardwareCodec(target, options, info, encode: clip is not null || crop is not null) == hardware.Codec)
         {
-            // VA-API's device is a global option, so it goes before the input.
-            args.InsertRange(Common.Length, HardwareVideo.InputArguments(hardware));
-            args.AddRange(["-vf", cut + crop + ScaleFilter(options.MaxHeight) + HardwareVideo.FilterSuffix(hardware, HardwareVideo.TenBit(hardware.Codec, video))]);
-            args.AddRange(HardwareVideo.CodecArguments(hardware, target, options.Quality, video, options.MaxHeight));
+            // VA-API's device and CUDA's decoder are input options, so they go before the input. With NVDEC the pictures
+            // stay on the chip (scale_cuda scales them there, transpose_cuda turns a phone's portrait video), which saves
+            // the CPU the decoding itself.
+            var tenBit = HardwareVideo.TenBit(hardware.Codec, video);
+            var gpuFrames = decodeOnGpu && HardwareVideo.GpuFrames(hardware, video, crop);
+            args.InsertRange(Common.Length, HardwareVideo.InputArguments(hardware, gpuFrames, video.Rotation));
+            args.AddRange(["-vf", cut + (gpuFrames ? HardwareVideo.TransposeFilter(video.Rotation) : "") + crop + (gpuFrames
+                ? HardwareVideo.GpuScaleFilter(options.MaxHeight, tenBit)
+                : ScaleFilter(options.MaxHeight)) + HardwareVideo.FilterSuffix(hardware, tenBit)]);
+            args.AddRange(HardwareVideo.CodecArguments(hardware, target, options.Quality, video, options.MaxHeight, gpuFrames));
         }
         else
         {
@@ -987,6 +1000,38 @@ internal static partial class MediaEncoding
         }
     }
 
+    /// <summary>
+    /// Lyrics under another name (<c>UNSYNCEDLYRICS</c>, <c>lyrics-eng</c> read from an MP3) are written as <c>lyrics</c>
+    /// (#2077), the name FFmpeg's MP3, M4A (<c>©lyr</c>) and Vorbis comment writers know; the old name goes, so the text
+    /// isn't there twice.
+    /// </summary>
+    internal static IEnumerable<string> LyricsArguments((string Key, string Text)? lyrics)
+    {
+        // shortcut: the text goes on the command line (32,767 characters on Windows), so longer lyrics keep their own
+        // name; an ffmetadata file input would lift that if it ever matters.
+        if (lyrics is not { } tag || tag.Key.Equals("lyrics", StringComparison.OrdinalIgnoreCase) || tag.Text.Length > 16_000)
+            return [];
+        return ["-metadata", "lyrics=" + tag.Text, "-metadata", tag.Key + "="];
+    }
+
+    /// <summary>
+    /// The music tags of an Ogg source (input 0), which live on its audio stream, as the output's global tags: that is
+    /// where the other formats keep them. Goes after <see cref="MetadataArguments"/>; nothing for other sources.
+    /// </summary>
+    private static IEnumerable<string> OggTagArguments(MediaInfo info, string target, AudioStreamInfo audio)
+    {
+        if (!info.IsOgg)
+            yield break;
+        yield return "-map_metadata";
+        yield return $"0:s:a:{audio.Ordinal}";
+        // Mapping stream tags explicitly disables FFmpeg's automatic stream-tag copying, including the cover type.
+        if (info.CoverStreamIndex is { } cover && CoverTargets.Contains(target))
+        {
+            yield return "-map_metadata:s:v:0";
+            yield return $"0:s:{cover}";
+        }
+    }
+
     // ───────────────────────── Audio ─────────────────────────
 
     private static List<string> Audio(string input, string output, string target, MediaTarget spec, MediaOptions options, MediaInfo info,
@@ -999,13 +1044,25 @@ internal static partial class MediaEncoding
         if (ringtone is { } part)
             args.AddRange(["-ss", ClipRange.Ffmpeg(part.Start)]);
         args.AddRange(["-i", input]);
-        // Ogg: the tags, and the picture as a comment, come from a metadata file (input 1) instead of the source.
+        var nextInput = 1;
+        // Ogg: the tags, and the picture as a comment, come from a metadata file instead of the source.
+        int? metadataInput = null;
         if (extras?.MetadataFile is { } metadata)
+        {
+            metadataInput = nextInput++;
             args.AddRange(["-i", metadata]);
+        }
+        // Recovered cover (a FLAC cover FFmpeg dropped, or an undecodable cover stream): mapped from a side file.
+        int? externalCoverInput = null;
+        if (info.CoverStreamIndex is null && extras?.ExternalCoverFile is { } externalCover && CoverTargets.Contains(target))
+        {
+            externalCoverInput = nextInput++;
+            args.AddRange(["-i", externalCover]);
+        }
         args.AddRange(["-map", $"0:a:{audio.Ordinal}"]);
         if (ringtone is { } window)
             args.AddRange(["-t", ClipRange.Ffmpeg(window.Length)]);
-        args.AddRange(CoverArguments(info, target));
+        args.AddRange(CoverArguments(info, target, externalCoverInput));
         if (extras is { AttachmentFile: { } picture, AttachmentMime: { } mime })
             args.AddRange(["-attach", picture, "-metadata:s:t", "mimetype=" + mime, "-metadata:s:t", "filename=" + Path.GetFileName(picture)]);
         if (CanCopyIntoAudio(target, audio, options))
@@ -1019,7 +1076,11 @@ internal static partial class MediaEncoding
             args.AddRange(AudioCodecArguments(target, codec, options, audio, inVideo: false));
             args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
         }
-        args.AddRange(MetadataArguments(extras?.MetadataFile is null ? 0 : 1));
+        args.AddRange(MetadataArguments(metadataInput ?? 0));
+        args.AddRange(LyricsArguments(info.Lyrics));
+        // Ogg, Opus and Matroska audio take the sound's tags over by themselves.
+        if (target is not ("ogg" or "opus" or "mka"))
+            args.AddRange(OggTagArguments(info, target, audio));
         args.AddRange(ContainerArguments(target));
         args.AddRange(["-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;
@@ -1028,15 +1089,22 @@ internal static partial class MediaEncoding
     /// <summary>
     /// Maps the chosen cover picture into a target that holds a picture stream (<see cref="CoverTargets"/>): JPEG and
     /// PNG are copied as they are, while other codecs (WebP, BMP, GIF, TIFF) are re-encoded to JPEG so containers and
-    /// players accept them.
+    /// players accept them. When FFmpeg couldn't read the source's cover (<paramref name="externalCoverInput"/>), the
+    /// extracted JPEG/PNG is mapped as a front cover instead.
     /// </summary>
-    internal static IEnumerable<string> CoverArguments(MediaInfo info, string target)
+    internal static IEnumerable<string> CoverArguments(MediaInfo info, string target, int? externalCoverInput = null)
     {
-        if (info.CoverStreamIndex is not { } cover || !CoverTargets.Contains(target))
+        if (!CoverTargets.Contains(target))
             return [];
-        if (info.CoverCodec is null or "mjpeg" or "png")
-            return ["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"];
-        return ["-map", $"0:{cover}", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", "-disposition:v:0", "attached_pic"];
+        if (info.CoverStreamIndex is { } cover)
+        {
+            if (info.CoverCodec is null or "mjpeg" or "png")
+                return ["-map", $"0:{cover}", "-c:v", "copy", "-disposition:v:0", "attached_pic"];
+            return ["-map", $"0:{cover}", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", "-disposition:v:0", "attached_pic"];
+        }
+        if (externalCoverInput is { } inputIndex)
+            return ["-map", $"{inputIndex}:0", "-c:v", "copy", "-disposition:v:0", "attached_pic", "-metadata:s:v:0", "comment=Cover (front)"];
+        return [];
     }
 
     /// <summary>
@@ -1131,8 +1199,15 @@ internal static partial class MediaEncoding
             : AudioTargets.TryGetValue(target, out var audio) ? audio
             : throw new NotSupportedException($"FFmpeg cannot write '{target}'.");
         List<string> args = [.. Common, "-i", input];
-        // A video's pictures without cover art (0:V); an audio file's cover art (0:v) stays with it.
-        args.AddRange(["-map", info.Video is not null ? "0:V?" : "0:v?", "-map", "0:a?", "-map", "0:s?", "-c", "copy"]);
+        // A video's pictures without cover art (0:V); an audio file's cover art stays unless an undecodable attached
+        // picture would make FFmpeg's stream copy fail.
+        if (info.Video is not null)
+            args.AddRange(["-map", "0:V?"]);
+        else if (info.UndecodableCoverStreamIndex is null)
+            args.AddRange(["-map", "0:v?"]);
+        else if (info.CoverStreamIndex is { } cover)
+            args.AddRange(["-map", $"0:{cover}"]);
+        args.AddRange(["-map", "0:a?", "-map", "0:s?", "-c", "copy"]);
         if (info.Video?.Codec == "hevc" && target is "mp4" or "m4v" or "mov")
             args.AddRange(["-tag:v", "hvc1"]);
         args.AddRange(["-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1", "-fflags", "+bitexact"]);

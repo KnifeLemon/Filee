@@ -95,6 +95,27 @@ public class CaptionRouteTests
         Assert.Null(planner.Plan("mp4", "txt"));
     }
 
+    /// <summary>An ISO's route to SRT is the disc's own subtitles read with OCR: not the speech this preset asks for.</summary>
+    [Theory]
+    [InlineData("srt")]
+    [InlineData("txt")]
+    public async Task A_caption_preset_refuses_a_dvd_image_instead_of_reading_its_subtitles(string target)
+    {
+        using var dir = new TempDir();
+        var disc = dir.File("film.iso");
+        var ocr = new FakeConverter("tesseract", new ConversionEdge("iso", "srt", Sources: ["iso"]), new ConversionEdge("iso", "txt", DirectOnly: true));
+        await using var queue = new JobQueue(new ConverterCatalog([ocr, new FakeConverter("whisper", CaptionEdges)]));
+
+        var captions = new ConversionJob([disc], new Preset { TargetFormat = target, Media = { Caption = true } }, "Captions");
+        await queue.RunAsync(captions);
+        Assert.Equal("error.no_route", Assert.Single(captions.Files).ErrorKey);
+
+        // Without the caption option the disc's subtitles are read.
+        var subtitles = new ConversionJob([disc], new Preset { TargetFormat = target }, "Subtitles");
+        await queue.RunAsync(subtitles);
+        Assert.Equal(JobState.Completed, subtitles.State);
+    }
+
     [Fact]
     public void Schema_56_library_gets_caption_preset_on_both_video_and_audio_donuts()
     {

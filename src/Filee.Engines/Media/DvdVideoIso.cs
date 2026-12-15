@@ -1,11 +1,13 @@
-// DVD-Video disc images (.iso). FFmpeg's dvdvideo demuxer (libdvdnav / libdvdread, in Filee's Windows download) plays a
-// title the way a player does: the film's video, every audio track and every subtitle track with their languages, its
-// chapters and its real length, read where they lie in the image. Left alone it plays title 1, which on many discs is
-// a trailer or a warning, so Filee picks the title itself: the longest one, from the disc's IFO files.
-// Filee reads those from the image's ISO 9660 file system (every DVD-Video disc carries one next to its UDF one, the
-// "UDF bridge"). It also refuses what FFmpeg would turn into garbage or a cryptic error: a disc whose video is still
-// CSS-scrambled (a straight copy of a store-bought disc; Filee doesn't break copy protection) and an image without a
-// DVD-Video title (a data disc, which still unpacks as an archive).
+// DVD-Video disc images (.iso) and folders (.ifo / VIDEO_TS). FFmpeg's dvdvideo demuxer (libdvdnav / libdvdread, in
+// Filee's Windows and Linux downloads) plays a title the way a player does: the film's video, every audio track and
+// every subtitle track with their languages, its chapters and its real length, read in place from the image or folder.
+// Left alone it plays title 1, which on many discs is a trailer or a warning, so Filee picks the title itself: the
+// longest one (or the longest in title set nn for VTS_nn_0.IFO), from the disc's IFO files.
+// For an ISO, Filee reads those from its ISO 9660 file system (every DVD-Video disc carries one next to its UDF one,
+// the "UDF bridge"); for an IFO, straight from the folder it lies in. It also refuses what FFmpeg would turn into
+// garbage or a cryptic error: a disc whose video is still CSS-scrambled (a straight copy of a store-bought disc; Filee
+// doesn't break copy protection) and an image or folder without a DVD-Video title (a data disc still unpacks as an
+// archive).
 // IFO layout: dvdread's ifo_types.h (VMGI_MAT, TT_SRPT, VTSI_MAT, VTS_PGCITI), see https://dvd.sourceforge.net/dvdinfo/.
 
 using System.Buffers.Binary;
@@ -19,6 +21,15 @@ internal static class DvdVideoIso
 {
     /// <summary>The format id of disc images, which FFmpeg reads as DVD-Video.</summary>
     public const string Format = "iso";
+
+    /// <summary>The format id of DVD-Video folder index files (VIDEO_TS.IFO, VTS_nn_0.IFO).</summary>
+    public const string IfoFormat = "ifo";
+
+    /// <summary>Every format id FFmpeg reads through the dvdvideo demuxer.</summary>
+    public static readonly string[] Formats = [Format, IfoFormat];
+
+    /// <summary>True when <paramref name="format"/> is a DVD-Video disc image or folder index.</summary>
+    public static bool IsFormat(string? format) => format is Format or IfoFormat;
 
     /// <summary>FFmpeg's demuxer for DVD-Video.</summary>
     public const string Demuxer = "dvdvideo";
@@ -54,49 +65,91 @@ internal static class DvdVideoIso
     internal sealed record Tracks(IReadOnlyList<Track> Audio, IReadOnlyList<Track> Subtitles);
 
     /// <summary>
-    /// The input to give FFmpeg for the DVD-Video image at <paramref name="path"/> (see <see cref="MediaInput"/>): its
-    /// longest title, read by the dvdvideo demuxer. Refuses an image without a DVD-Video title and one whose video is
-    /// CSS-scrambled; a damaged image throws <see cref="InvalidDataException"/>. When the disc holds other titles of
-    /// some length (bonus features, other cuts), <paramref name="notice"/> hears that they are left out.
+    /// The input to give FFmpeg for the DVD-Video image or IFO at <paramref name="path"/> (see <see cref="MediaInput"/>):
+    /// its longest title (or the longest in title set <c>nn</c> for <c>VTS_nn_0.IFO</c>), read by the dvdvideo demuxer.
+    /// Refuses an image or folder without a DVD-Video title and one whose video is CSS-scrambled; a damaged image throws
+    /// <see cref="InvalidDataException"/>. When the disc holds other titles of some length (bonus features, other cuts),
+    /// <paramref name="notice"/> hears that they are left out.
     /// </summary>
-    /// <param name="title">The title chosen in the "Choose the DVD title" window; null for the longest. Nothing is said
+    /// <param name="title">The title chosen in the "Choose the DVD title" window; null for the default. Nothing is said
     /// about the titles left out then: the user saw them.</param>
     public static string InputFor(string path, Action<string>? notice = null, int? title = null)
     {
         Title main;
         bool others;
-        using (var file = File.OpenRead(path))
+        using (var source = Open(path))
         {
-            var files = Read(file);
-            var titles = Titles(file, files);
+            var titles = Titles(source);
             if (titles.Count == 0)
                 throw new ConversionRefusedException("error.iso_no_dvd_video");
             main = title is { } chosen
                 ? titles.FirstOrDefault(t => t.Number == chosen) ?? throw new InvalidDataException($"This disc has no title {chosen}.")
-                : Longest(titles);
+                : DefaultTitle(titles, path);
             others = title is null && titles.Any(t => t != main && t.Length >= NoticeableTitle);
-            var firstVob = files.FirstOrDefault(f => f.Name.Equals($"VTS_{main.TitleSet:00}_1.VOB", StringComparison.OrdinalIgnoreCase));
-            if (firstVob is not null && IsScrambled(file, firstVob))
+            if (source.IsScrambled($"VTS_{main.TitleSet:00}_1.VOB"))
                 throw new ConversionRefusedException("error.dvd_scrambled");
         }
         if (others)
             notice?.Invoke("notice.dvd_titles_left_out");
-        return MediaInput.DvdVideo(path, main.Number);
+        return MediaInput.DvdVideo(FfmpegPath(path), main.Number);
     }
 
     /// <summary>The title converted when none is chosen: the longest, on a tie the first, as a player's "play" would.</summary>
     internal static Title Longest(IReadOnlyList<Title> titles) => titles.OrderByDescending(t => t.Length).ThenBy(t => t.Number).First();
 
     /// <summary>
-    /// The titles of the DVD-Video image at <paramref name="path"/>, for the "Choose the DVD title" window: none for an
-    /// image without a DVD-Video title or one that can't be read.
+    /// The title chosen when none is picked explicitly: for <c>VTS_nn_0.IFO</c>, the longest title in title set
+    /// <c>nn</c> (when the disc has one); otherwise the longest title on the disc.
+    /// </summary>
+    internal static Title DefaultTitle(IReadOnlyList<Title> titles, string path)
+    {
+        if (TitleSetOf(path) is { } set)
+        {
+            var inSet = titles.Where(t => t.TitleSet == set).ToList();
+            if (inSet.Count > 0)
+                return Longest(inSet);
+        }
+        return Longest(titles);
+    }
+
+    /// <summary>The title set number (1–99) named by a <c>VTS_nn_0.IFO</c> file, or null for any other file name.</summary>
+    internal static int? TitleSetOf(string path)
+    {
+        var name = Path.GetFileName(path);
+        if (name.Length == 12
+            && name.StartsWith("VTS_", StringComparison.OrdinalIgnoreCase)
+            && name.EndsWith("_0.IFO", StringComparison.OrdinalIgnoreCase)
+            && char.IsAsciiDigit(name[4]) && char.IsAsciiDigit(name[5]))
+        {
+            var set = (name[4] - '0') * 10 + (name[5] - '0');
+            return set is >= 1 and <= 99 ? set : null;
+        }
+        return null;
+    }
+
+    /// <summary>The path FFmpeg's dvdvideo demuxer opens: the ISO image itself, or the VIDEO_TS folder of an IFO.</summary>
+    internal static string FfmpegPath(string path) => IsIfoPath(path) ? FolderOf(path) : Path.GetFullPath(path);
+
+    /// <summary>The directory of an IFO file: where VIDEO_TS.IFO, VTS_nn_0.IFO and the VOBs lie.</summary>
+    private static string FolderOf(string ifoPath)
+    {
+        var full = Path.GetFullPath(ifoPath);
+        return Path.GetDirectoryName(full) ?? full;
+    }
+
+    private static bool IsIfoPath(string path) =>
+        Path.GetExtension(path).Equals(".ifo", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The titles of the DVD-Video image or folder at <paramref name="path"/>, for the "Choose the DVD title" window:
+    /// none for a source without a DVD-Video title or one that can't be read.
     /// </summary>
     public static IReadOnlyList<Title> TitlesOf(string path)
     {
         try
         {
-            using var file = File.OpenRead(path);
-            return Titles(file, Read(file));
+            using var source = Open(path);
+            return Titles(source);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -108,7 +161,7 @@ internal static class DvdVideoIso
     public static async Task<Tracks> TracksAsync(string path, int title, CancellationToken cancellationToken)
     {
         var (_, ffprobe) = FfmpegConverter.Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
-        var info = await MediaInfo.ProbeAsync(ffprobe, MediaInput.DvdVideo(path, title), cancellationToken).ConfigureAwait(false);
+        var info = await MediaInfo.ProbeAsync(ffprobe, MediaInput.DvdVideo(FfmpegPath(path), title), cancellationToken).ConfigureAwait(false);
         return new Tracks(
             [.. info.AudioTracks.Select(a => new Track(a.Ordinal, a.Language, a.Codec, a.Channels))],
             [.. info.Subtitles.Select(s => new Track(s.Index, s.Language, s.Codec))]);
@@ -159,9 +212,12 @@ internal static class DvdVideoIso
     /// The disc's titles with their lengths, from VIDEO_TS.IFO (the title table) and each title set's VTS_nn_0.IFO (the
     /// program chain of the title's first chapter, whose playing time the disc states). None without VIDEO_TS.IFO.
     /// </summary>
-    internal static List<Title> Titles(Stream file, IReadOnlyList<DiscFile> files)
+    internal static List<Title> Titles(Stream file, IReadOnlyList<DiscFile> files) =>
+        Titles(new IsoSource(file, files, ownsStream: false));
+
+    private static List<Title> Titles(IVideoTs source)
     {
-        var vmg = Load(file, files, "VIDEO_TS.IFO");
+        var vmg = source.Load("VIDEO_TS.IFO");
         if (vmg is null || vmg.Length < 0x100 || !vmg.AsSpan(0, 12).SequenceEqual("DVDVIDEO-VMG"u8))
             return [];
         // VMGI_MAT 0xC4: sector of the title table (TT_SRPT): count, reserved, end, then 12-byte entries.
@@ -178,7 +234,7 @@ internal static class DvdVideoIso
             if (set is < 1 or > 99 || titleInSet < 1)
                 continue;
             if (!titleSets.TryGetValue(set, out var vts))
-                titleSets[set] = vts = Load(file, files, $"VTS_{set:00}_0.IFO");
+                titleSets[set] = vts = source.Load($"VTS_{set:00}_0.IFO");
             if (vts is not null && LengthOf(vts, titleInSet) is { } length)
                 titles.Add(new Title(i + 1, set, length, chapters));
         }
@@ -228,24 +284,106 @@ internal static class DvdVideoIso
         return end < start + header ? [] : ifo.AsSpan((int)start, (int)(end - start));
     }
 
-    /// <summary>The bytes of the VIDEO_TS file <paramref name="name"/>, null when the disc doesn't have it.</summary>
-    private static byte[]? Load(Stream file, IReadOnlyList<DiscFile> files, string name)
+    /// <summary>
+    /// A source of VIDEO_TS files: an ISO 9660 disc image (<see cref="IsoSource"/>) or a folder on disk
+    /// (<see cref="FolderSource"/>). Both look up names ignoring case and read VOBs in place.
+    /// </summary>
+    private interface IVideoTs : IDisposable
     {
-        var found = files.FirstOrDefault(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (found is null || found.Length > MaxTableBytes)
-            return null;
-        var data = new byte[found.Length];
-        ReadAt(file, found.Start, data);
-        return data;
+        /// <summary>The bytes of the VIDEO_TS file <paramref name="name"/>, null when missing or larger than <see cref="MaxTableBytes"/>.</summary>
+        byte[]? Load(string name);
+
+        /// <summary>True when the VIDEO_TS file <paramref name="name"/> exists and its A/V packs are CSS-scrambled.</summary>
+        bool IsScrambled(string name);
+    }
+
+    private static IVideoTs Open(string path)
+    {
+        if (IsIfoPath(path))
+            return new FolderSource(FolderOf(path));
+        var file = File.OpenRead(path);
+        try
+        {
+            return new IsoSource(file, Read(file), ownsStream: true);
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class IsoSource(Stream file, IReadOnlyList<DiscFile> files, bool ownsStream) : IVideoTs
+    {
+        public byte[]? Load(string name)
+        {
+            var found = Find(name);
+            if (found is null || found.Length > MaxTableBytes)
+                return null;
+            var data = new byte[found.Length];
+            ReadAt(file, found.Start, data);
+            return data;
+        }
+
+        public bool IsScrambled(string name) => Find(name) is { } vob && DvdVideoIso.IsScrambled(file, vob.Start, vob.Length);
+
+        private DiscFile? Find(string name) => files.FirstOrDefault(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+        public void Dispose()
+        {
+            if (ownsStream)
+                file.Dispose();
+        }
+    }
+
+    private sealed class FolderSource : IVideoTs
+    {
+        private readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
+
+        public FolderSource(string directory)
+        {
+            if (!System.IO.Directory.Exists(directory))
+                return;
+            foreach (var entry in System.IO.Directory.EnumerateFiles(directory))
+                _files.TryAdd(Path.GetFileName(entry), entry);
+        }
+
+        public byte[]? Load(string name)
+        {
+            if (!_files.TryGetValue(name, out var path))
+                return null;
+            using var file = File.OpenRead(path);
+            if (file.Length > MaxTableBytes)
+                return null;
+            var data = new byte[file.Length];
+            ReadAt(file, 0, data);
+            return data;
+        }
+
+        public bool IsScrambled(string name)
+        {
+            if (!_files.TryGetValue(name, out var path))
+                return false;
+            using var file = File.OpenRead(path);
+            return DvdVideoIso.IsScrambled(file, 0, file.Length);
+        }
+
+        public void Dispose() { }
     }
 
     /// <summary>
     /// True when the video or sound packets of <paramref name="vob"/> are CSS-scrambled: the PES scrambling control
     /// bits are set on them (a decrypted copy clears them).
     /// </summary>
-    internal static bool IsScrambled(Stream file, DiscFile vob)
+    internal static bool IsScrambled(Stream file, DiscFile vob) => IsScrambled(file, vob.Start, vob.Length);
+
+    /// <summary>
+    /// True when the video or sound packets in <paramref name="file"/> from <paramref name="start"/> for
+    /// <paramref name="length"/> bytes are CSS-scrambled.
+    /// </summary>
+    internal static bool IsScrambled(Stream file, long start, long length)
     {
-        var sectors = vob.Length / Sector;
+        var sectors = length / Sector;
         if (sectors == 0)
             return false;
         var step = Math.Max(1, sectors / ScrambleSamples);
@@ -253,7 +391,7 @@ internal static class DvdVideoIso
         int seen = 0, scrambled = 0;
         for (long i = 0; i < sectors && seen < ScrambleSamples; i += step)
         {
-            ReadAt(file, vob.Start + i * Sector, pack);
+            ReadAt(file, start + i * Sector, pack);
             if (ScramblingOf(pack) is not { } bits)
                 continue;
             seen++;

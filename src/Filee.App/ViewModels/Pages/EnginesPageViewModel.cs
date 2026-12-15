@@ -92,6 +92,8 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
         _libreOfficeForSheets = store.Settings.LibreOfficeForSheets;
         _useOpenAiServer = store.Settings.AiServer == AiServerKind.OpenAiCompatible;
         _openAiServerUrl = store.Settings.OpenAiServerUrl;
+        _aiServerTimeoutMinutes = Math.Clamp(store.Settings.AiServerTimeoutMinutes, AppSettings.MinAiServerTimeoutMinutes, AppSettings.MaxAiServerTimeoutMinutes);
+        _whisperExtraArguments = store.Settings.WhisperExtraArguments;
         _catalog.Changed += OnCatalogChanged;
         Reload();
     }
@@ -129,6 +131,34 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
     partial void OnLibreOfficeForSheetsChanged(bool value)
     {
         _store.Settings.LibreOfficeForSheets = value;
+        _store.SaveSettings();
+    }
+
+    /// <summary>Extra whisper-cli arguments, e.g. <c>--vad</c>; the next transcription uses them (App.ApplySettings).</summary>
+    [ObservableProperty] private string _whisperExtraArguments;
+
+    // Saved after a short pause in typing, like the server address below: each save applies all the settings.
+    private DispatcherTimer? _whisperExtraArgumentsSave;
+
+    partial void OnWhisperExtraArgumentsChanged(string value)
+    {
+        if (_whisperExtraArgumentsSave is null)
+        {
+            _whisperExtraArgumentsSave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            _whisperExtraArgumentsSave.Tick += (_, _) => SaveWhisperExtraArguments();
+        }
+        _whisperExtraArgumentsSave.Stop();
+        _whisperExtraArgumentsSave.Start();
+    }
+
+    /// <summary>Saves the typed whisper-cli arguments now, if they changed.</summary>
+    internal void SaveWhisperExtraArguments()
+    {
+        _whisperExtraArgumentsSave?.Stop();
+        var keep = WhisperExtraArguments?.Trim() ?? "";
+        if (keep == _store.Settings.WhisperExtraArguments)
+            return;
+        _store.Settings.WhisperExtraArguments = keep;
         _store.SaveSettings();
     }
 
@@ -179,6 +209,21 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
             return;
         _store.Settings.OpenAiServerUrl = keep;
         _store.SaveSettings();
+    }
+
+    /// <summary>How many minutes one request to the AI server may take to answer, 1 to 60 (#2222).</summary>
+    [ObservableProperty] private int _aiServerTimeoutMinutes;
+
+    partial void OnAiServerTimeoutMinutesChanged(int value)
+    {
+        var minutes = Math.Clamp(value, AppSettings.MinAiServerTimeoutMinutes, AppSettings.MaxAiServerTimeoutMinutes);
+        if (minutes != value)
+        {
+            AiServerTimeoutMinutes = minutes; // runs this again with the clamped value, which saves
+            return;
+        }
+        _store.Settings.AiServerTimeoutMinutes = minutes;
+        _store.SaveSettings(); // App.ApplySettings hands it to the translator
     }
 
     /// <summary>Optional engines that are downloaded on demand.</summary>
@@ -235,7 +280,13 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
     // Installing or removing an engine changes the list below (status, supported conversions).
     private void OnCatalogChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(Reload);
 
-    public void Dispose() => _catalog.Changed -= OnCatalogChanged;
+    public void Dispose()
+    {
+        _catalog.Changed -= OnCatalogChanged;
+        // Another page was opened, or the window closed, right after typing.
+        if (_whisperExtraArgumentsSave is { IsEnabled: true })
+            SaveWhisperExtraArguments();
+    }
 
     private void Reload()
     {

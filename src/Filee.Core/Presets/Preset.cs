@@ -136,6 +136,14 @@ public sealed class Preset
     public UpscaleOptions Upscale { get; set; } = new();
 
     /// <summary>
+    /// "Clean" (<see cref="CleanTool"/>): how the window opens (auto or manual), how hits are covered, the detectors
+    /// turned off and the size to shrink to. Kept in the tool, so the window opens with the last choice; null on every
+    /// other preset, so it is never written for them (a shared preset without it installs on a Filee from before Clean).
+    /// Read it through <see cref="CleanTool.OptionsOf"/>.
+    /// </summary>
+    public CleanOptions? Clean { get; set; }
+
+    /// <summary>
     /// "Metadata": the fields its window changes, on the conversion it starts (<see cref="MetadataTool"/>); null for
     /// every other preset. Only an engine that writes metadata and nothing else applies it
     /// (<see cref="Conversion.ConversionEdge.Metadata"/>).
@@ -272,11 +280,13 @@ public sealed class Preset
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file transcribes speech into captions
     /// (<see cref="MediaOptions.Caption"/>): the file is a video or audio and the target one of
-    /// <see cref="MediaOptions.CaptionTargets"/>.
+    /// <see cref="MediaOptions.CaptionTargets"/>. A disc image counts too, though no engine transcribes one: it is then
+    /// refused, not turned into the DVD's own subtitles read with OCR, which isn't what the preset is for.
     /// </summary>
     public bool CaptionsVideo(string sourceFormat) =>
         Media.Caption && MediaOptions.CaptionTargets.Contains(TargetFormat)
-        && Formats.FormatRegistry.FindById(sourceFormat)?.Category is Formats.FormatCategory.Video or Formats.FormatCategory.Audio;
+        && (sourceFormat == "iso"
+            || Formats.FormatRegistry.FindById(sourceFormat) is { Category: Formats.FormatCategory.Video } or { IsSound: true });
 
 
 
@@ -311,9 +321,29 @@ public sealed class Preset
     /// of a picture format, or of the first picture's format for <see cref="BuiltInData.SameAsSource"/>.
     /// </summary>
     [JsonIgnore]
-    public bool JoinsImages =>
-        Image.JoinIntoOne
-        && (TargetFormat == BuiltInData.SameAsSource || Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Image);
+    public bool JoinsImages => Image.JoinIntoOne && MakesPictures;
+
+    /// <summary>The target is a picture format, or the source's own (a picture's, for a picture).</summary>
+    private bool MakesPictures =>
+        TargetFormat == BuiltInData.SameAsSource || Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Image;
+
+    /// <summary>
+    /// A camera RAW dropped on the preset is developed with its Camera RAW settings (#1551): a conversion into a
+    /// picture format, where the Camera RAW card shows. A tool or any other target (PDF, video, vector, 3D) decodes a
+    /// RAW as before; "same as source" would keep a RAW a RAW, which nothing writes. Nor does a TIFF preset that splits
+    /// or stacks a GeoTIFF's bands (<see cref="ImageOptions.RasterBands"/>): a RAW has none.
+    /// </summary>
+    [JsonIgnore]
+    public bool DevelopsRaw =>
+        !IsTool && !(Image.RasterBands != RasterBands.Off && TargetFormat == "tiff")
+        && Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Image;
+
+    /// <summary>
+    /// The Camera RAW settings a RAW source is developed with: the preset's where it <see cref="DevelopsRaw"/>,
+    /// otherwise the neutral ones.
+    /// </summary>
+    [JsonIgnore]
+    public RawDevelopOptions RawDevelopment => DevelopsRaw ? Image.RawSettings : new RawDevelopOptions();
 
     /// <summary>
     /// True for "Stack bands": two or more GeoTIFFs go, in order, into one multi-band GeoTIFF
@@ -372,6 +402,12 @@ public sealed class Preset
     public const string UpscaleTool = "upscale";
 
     /// <summary>
+    /// <see cref="Tool"/> of "Clean": personal and secret information covered (found by text recognition, or drawn),
+    /// metadata removed and, optionally, the file shrunk to a size, before it is shared (<see cref="Clean"/>).
+    /// </summary>
+    public const string CleanTool = "clean";
+
+    /// <summary>
     /// <see cref="PresetKind.Tool"/>: which window it opens, <see cref="CropTool"/> (or null, as saved before there
     /// were other tools), <see cref="ClipTool"/>, <see cref="ImageEditTool"/>, <see cref="HideTool"/>,
     /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/> or <see cref="UpscaleTool"/>.
@@ -410,13 +446,24 @@ public sealed class Preset
     [JsonIgnore]
     public bool IsUpscaleTool => IsTool && Tool == UpscaleTool;
 
+    /// <summary>True for "Clean".</summary>
+    [JsonIgnore]
+    public bool IsCleanTool => IsTool && Tool == CleanTool;
+
+    /// <summary>
+    /// True when the preset needs an AI engine: Whisper captions, upscaling or translation. Hidden while the
+    /// administrator policy turns AI off (<see cref="Platform.AiPolicy"/>).
+    /// </summary>
+    [JsonIgnore]
+    public bool UsesAi => Media.Caption || Upscale.Enabled || IsUpscaleTool || Translate.Enabled;
+
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file cuts a clip of it (<see cref="MediaOptions.Clip"/>,
     /// set by the clip window on the conversion it starts): the file is a video or a sound. Other files convert as usual.
     /// </summary>
     public bool CutsClipOf(string sourceFormat) =>
         Media.Clip is { Parts.Count: > 0 }
-        && Formats.FormatRegistry.FindById(sourceFormat)?.Category is Formats.FormatCategory.Video or Formats.FormatCategory.Audio;
+        && Formats.FormatRegistry.FindById(sourceFormat) is { Category: Formats.FormatCategory.Video } or { IsSound: true };
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file splits it into parts by stream copy
@@ -487,6 +534,7 @@ public sealed class Preset
         Gcode = Gcode.Clone(),
         Translate = Translate.Clone(),
         Upscale = Upscale.Clone(),
+        Clean = Clean?.Clone(),
         Metadata = Metadata?.Clone(),
         Output = Output.Clone(),
         Icon = Icon,
@@ -1142,6 +1190,24 @@ public sealed class ImageOptions
     public bool FitsDebayer { get; set; } = true;
 
     /// <summary>
+    /// Camera RAW sources: the Camera RAW card's settings (#1551). Null, as in a preset saved before them, decodes as
+    /// before; read them through <see cref="RawSettings"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RawDevelopOptions? Raw { get; set; }
+
+    /// <summary>
+    /// "Adjust each picture before converting" (#1551): camera RAW files dropped on the preset open "Develop RAW", one
+    /// at a time, instead of converting at once (<see cref="AskedRaw"/>). Changes no pixel; watch folders and the
+    /// command line convert at once either way.
+    /// </summary>
+    public bool AdjustEachRaw { get; set; }
+
+    /// <summary><see cref="Raw"/> within its ranges, or the neutral settings when there are none.</summary>
+    [JsonIgnore]
+    public RawDevelopOptions RawSettings => Raw?.Clamped() ?? new RawDevelopOptions();
+
+    /// <summary>
     /// PNG target on a single-band GeoTIFF or SRTM <c>.hgt</c>: stretches valid values onto a colour ramp with
     /// no-data/NaN pixels transparent. Off leaves conversions unchanged; ignored when <see cref="RasterBands"/> is set.
     /// </summary>
@@ -1184,6 +1250,14 @@ public sealed class ImageOptions
     [JsonIgnore]
     public bool HidesAreas => HiddenAreas is { Count: > 0 };
 
+    /// <summary>
+    /// "Clean" → shrink: the picture is fitted under this many bytes as for <see cref="MaxSizeMb"/> (quality, then
+    /// pixels), aiming for 90–100 % of it; null = no target (and nothing written, so other presets don't carry it).
+    /// Unlike a size limit it never refuses: when the target can't be met, the smallest result is kept and the file gets
+    /// a notice. Set by the Clean window for one run, never shared.
+    /// </summary>
+    public long? TargetSizeBytes { get; set; }
+
     /// <summary>The playback speeds the preset editor offers (<see cref="AnimationSpeed"/>).</summary>
     public static readonly double[] AnimationSpeeds = [0.25, 0.5, 0.75, 1, 1.5, 2, 4];
 
@@ -1211,6 +1285,7 @@ public sealed class ImageOptions
         copy.HiddenAreas = HiddenAreas?.Select(area => area.Clone()).ToList();
         copy.Annotations = Annotations?.Select(mark => mark.Clone()).ToList();
         copy.Backdrop = Backdrop?.Clone();
+        copy.Raw = Raw?.Clone();
         copy.BackdropLook = BackdropLook?.Clone();
         copy.CustomSize = CustomSize is { } size
             ? new CustomImageSize { Width = size.Width, Height = size.Height, LockAspect = size.LockAspect, ShrinkOnly = size.ShrinkOnly, Unit = size.Unit, Dpi = size.Dpi }
@@ -1391,6 +1466,9 @@ public sealed class PdfOptions
     /// <summary>Add a bookmark for each original source file when merging several files into one PDF.</summary>
     public bool SourceBookmarks { get; set; }
 
+    /// <summary>Insert a blank page between each source file when merging several files into one PDF.</summary>
+    public bool InsertBlankPageBetweenFiles { get; set; }
+
     /// <summary>Fit every merged page to one paper size after input conversions and before PDF finishing.</summary>
     public bool NormalizeMergePaper { get; set; }
 
@@ -1429,8 +1507,8 @@ public sealed class PdfOptions
     public bool AskPageRange { get; set; }
 
     /// <summary>
-    /// For PDF → PDF: write the pages into several files, every page as its own file unless <see cref="SplitEvery"/>
-    /// or <see cref="SplitParts"/> groups them (<see cref="Conversion.PageGroups"/>).
+    /// For PDF → PDF: write the pages into several files, every page as its own file unless <see cref="SplitEvery"/>,
+    /// <see cref="SplitParts"/> or <see cref="SplitRanges"/> groups them (<see cref="Conversion.PageGroups"/>).
     /// </summary>
     public bool SplitPages { get; set; }
 
@@ -1445,6 +1523,13 @@ public sealed class PdfOptions
     /// thirds, #1259). Over <see cref="SplitEvery"/>; 0 or 1 is off.
     /// </summary>
     public int SplitParts { get; set; }
+
+    /// <summary>
+    /// With <see cref="SplitPages"/>: a file for each part of <see cref="PageRange"/> between commas, in the order typed,
+    /// so <c>1-3,4-10</c> makes two files and a page in two parts goes into both (#1832). Over <see cref="SplitParts"/>
+    /// and <see cref="SplitEvery"/>. Off by default, so a preset saved before it reads unchanged.
+    /// </summary>
+    public bool SplitRanges { get; set; }
 
     /// <summary>For PDF → PDF: rotate every selected page without rendering it.</summary>
     [JsonConverter(typeof(LenientEnumJsonConverter<PdfRotation>))]
@@ -1518,6 +1603,12 @@ public sealed class PdfOptions
     /// </summary>
     public bool CompressWithGhostscript { get; set; }
 
+    /// <summary>
+    /// For PDF → PDF (#2140): draw the annotations and form fields the PDF shows into its pages, so they can't be moved,
+    /// edited or filled in any more. Hidden annotations, popups and links go: the page keeps none.
+    /// </summary>
+    public bool Flatten { get; set; }
+
     /// <summary>Text written large and faint across every page of a PDF ("DRAFT", "CONFIDENTIAL"); empty for none.</summary>
     public string Watermark { get; set; } = "";
 
@@ -1555,6 +1646,14 @@ public sealed class PdfOptions
     /// that mixes languages has several, the main one first, joined with <c>+</c> as Tesseract takes them (<c>chi_sim+eng</c>).
     /// </summary>
     public string OcrLanguage { get; set; } = "eng";
+
+    /// <summary>
+    /// For PDF → PPTX: the text of each page becomes text boxes and its pictures pictures of their own, over the rest
+    /// of the page (lines, shapes, backgrounds) as one picture, so the slides can be edited (#1150). Off: each page
+    /// is one picture, which looks exactly like the PDF. On in new presets; PPTX presets
+    /// made or changed before it keep their picture slides (settings schema 140).
+    /// </summary>
+    public bool EditableSlides { get; set; } = true;
 
     public PdfOptions Clone() => (PdfOptions)MemberwiseClone();
 }
@@ -1629,6 +1728,9 @@ public sealed class MediaOptions
 {
     public MediaQuality Quality { get; set; } = MediaQuality.Balanced;
 
+    /// <summary>Smallest and largest custom <see cref="MaxHeight"/> in pixels (16 to 8640, i.e. 16K).</summary>
+    public const int MinHeightLimit = 16, MaxHeightLimit = 8640;
+
     /// <summary>Largest output height in pixels (e.g. 720); 0 keeps the source size. Never upscales.</summary>
     public int MaxHeight { get; set; }
 
@@ -1655,6 +1757,13 @@ public sealed class MediaOptions
     /// picture inside black bars); empty keeps the whole frame. The video is encoded again, the sound copied.
     /// </summary>
     public string CropFrame { get; set; } = "";
+
+    /// <summary>
+    /// Where a ratio <see cref="CropFrame"/> keeps its box, the same for every video of a batch (#1602): one of
+    /// <see cref="VideoCrop.Positions"/>, empty for the centre. Only the axis with room to spare moves; an unknown value
+    /// is the centre. It does nothing for "auto".
+    /// </summary>
+    public string CropPosition { get; set; } = "";
 
     /// <summary>Audio channels of an audio file: 0 keeps the source's, 1 mono, 2 stereo.</summary>
     public int AudioChannels { get; set; }
@@ -2121,6 +2230,12 @@ public sealed class TracingOptions
     /// </summary>
     public int Detail { get; set; } = 50;
 
+    /// <summary>
+    /// Keep the SVG's path commands under what laser software takes (#1917): a picture that gives more is traced again
+    /// with less detail. Off by default, so an SVG for anything else keeps its detail.
+    /// </summary>
+    public bool LimitPathCommands { get; set; }
+
     public TracingOptions Clone() => (TracingOptions)MemberwiseClone();
 }
 
@@ -2210,6 +2325,9 @@ public sealed class UpscaleOptions
 {
     /// <summary>Tile sizes offered in the UI, in pixels (0 = automatic, let the upscaler pick).</summary>
     public static readonly IReadOnlyList<int> TileSizes = [0, 512, 256, 128, 64, 32];
+
+    /// <summary>True for a name a model id can have, the shared-preset rule; a custom model's name is checked with it (#1869).</summary>
+    public static bool IsModelId(string id) => Gallery.SharedText.ModelId(id) is null;
 
     public bool Enabled { get; set; }
     public string? Model { get; set; }

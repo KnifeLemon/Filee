@@ -216,6 +216,20 @@ public interface IImageTransformer
 }
 
 /// <summary>
+/// An engine that can cheaply estimate the working memory a conversion step needs from its input file's header
+/// (width, height, channels and bit depth) before starting it, so <see cref="ImageMemoryGate"/> can hold back new
+/// parallel starts when free physical memory is low.
+/// </summary>
+public interface IMemoryEstimator
+{
+    /// <summary>
+    /// Estimated working memory in bytes for converting <paramref name="inputPath"/> from <paramref name="from"/>
+    /// to <paramref name="to"/>, or 0 when it cannot be read cheaply.
+    /// </summary>
+    long EstimateBytes(string inputPath, string from, string to);
+}
+
+/// <summary>
 /// The scripts of a file's text an engine would draw wrong, from one scan.
 /// </summary>
 /// <param name="NeedsShaping">
@@ -280,7 +294,8 @@ public interface IAudioCopyTarget
 /// <summary>A PDF to merge and the name of its original source file.</summary>
 /// <param name="PdfPath">The PDF path, possibly produced by conversion or OCR.</param>
 /// <param name="SourceName">The original source's basename, including its extension, without directories.</param>
-public sealed record PdfMergeInput(string PdfPath, string SourceName);
+/// <param name="BlankPageAfter">Whether to put a blank page after this source in the merged PDF.</param>
+public sealed record PdfMergeInput(string PdfPath, string SourceName, bool BlankPageAfter = false);
 
 /// <summary>The paper size and orientation shared by every page of a merged PDF.</summary>
 /// <param name="Paper">The target paper, or the visible physical size of the first imported page.</param>

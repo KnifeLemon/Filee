@@ -126,7 +126,7 @@ internal static class Cli
         UseFolder(preset, rule.ResolvedOutputFolder);
         preset.Output.KeepFoldersFrom = rule.Folder; // as the app's watch folders: subfolders stay subfolders
 
-        var settle = options.SettleSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
+        var settle = options.SettleTime;
         var events = options.Json && !options.Quiet ? new JobEvents(output, host.Texts, host.Catalog, progress: false) : null;
         await using var watcher = new FolderWatcher(rule,
             async (files, token) => await RunJobAsync(files, preset, host, options.Quiet || options.Json ? null : output, events, token),
@@ -213,8 +213,14 @@ internal static class Cli
 
     private static string Error(FileResult file, ILocalizer texts)
     {
-        var message = file.ErrorKey is null ? "conversion failed" : texts[file.ErrorKey];
-        return string.IsNullOrWhiteSpace(file.ErrorDetail) ? message : $"{message} ({file.ErrorDetail})";
+        if (file.ErrorKey is null)
+            return string.IsNullOrWhiteSpace(file.ErrorDetail) ? "conversion failed" : $"conversion failed ({file.ErrorDetail})";
+        var message = texts[file.ErrorKey];
+        if (string.IsNullOrWhiteSpace(file.ErrorDetail))
+            return message;
+        return message.Contains("{0}", StringComparison.Ordinal)
+            ? texts.Format(file.ErrorKey, file.ErrorDetail)
+            : $"{message} ({file.ErrorDetail})";
     }
 
     private static string Notice(FileResult file, ILocalizer texts) => texts.Notice(file);
@@ -377,8 +383,9 @@ internal static class Cli
         if (options.Pages is { } pages)
             preset.Pdf.PageRange = pages;
         // PDF → PDF in files of so many pages, a video in parts of so long, or either in equal parts (#1259), over the
-        // preset's split. Each only touches files of its kind, so PDFs and videos can go in one command; but pages for
-        // a video target, or a length for a PDF one, would split nothing, so they are refused rather than ignored.
+        // preset's split, one file per range (#1832) included. Each only touches files of its kind, so PDFs and videos
+        // can go in one command; but pages for a video target, or a length for a PDF one, would split nothing, so they
+        // are refused rather than ignored.
         var category = FormatRegistry.FindById(preset.TargetFormat)?.Category;
         if (options.SplitEvery is { } pagesEvery && category == FormatCategory.Video)
         {
@@ -391,12 +398,12 @@ internal static class Cli
                 + "Give a number of pages, e.g. --split-every 10.");
         }
         if (options.SplitEvery is { } every)
-            (preset.Pdf.SplitPages, preset.Pdf.SplitEvery, preset.Pdf.SplitParts) = (true, every, 0);
+            (preset.Pdf.SplitPages, preset.Pdf.SplitEvery, preset.Pdf.SplitParts, preset.Pdf.SplitRanges) = (true, every, 0, false);
         if (options.SplitEverySeconds is { } seconds)
             (preset.Media.SplitEverySeconds, preset.Media.SplitParts) = (seconds, 0);
         if (options.SplitParts is { } parts)
         {
-            (preset.Pdf.SplitPages, preset.Pdf.SplitEvery, preset.Pdf.SplitParts) = (true, 0, parts);
+            (preset.Pdf.SplitPages, preset.Pdf.SplitEvery, preset.Pdf.SplitParts, preset.Pdf.SplitRanges) = (true, 0, parts, false);
             (preset.Media.SplitEverySeconds, preset.Media.SplitParts) = (0, parts);
         }
         if (options.Conflict is { } conflict)
@@ -444,16 +451,21 @@ internal static class Cli
             }
             else if (Directory.Exists(input))
             {
-                if (foldersAsInputs) files.Add(Path.TrimEndingDirectorySeparator(input));
-                else files.AddRange(Directory.EnumerateFiles(input, "*", option)
-                    .Where(f => FormatRegistry.Detect(f) is not null && !FormatRegistry.IsProgram(f)));
+                if (foldersAsInputs)
+                    files.Add(Path.TrimEndingDirectorySeparator(input));
+                else if (DvdVideoFolders.TryFindIfo(input, out var ifo))
+                    files.Add(ifo);
+                else
+                    files.AddRange(Directory.EnumerateFiles(input, "*", option)
+                        .Where(f => FormatRegistry.Detect(f) is not null && !FormatRegistry.IsProgram(f)));
             }
             else if (File.Exists(input))
                 files.Add(input);
             else
                 missing.Add(input);
         }
-        return files.Select(Path.GetFullPath).Distinct(FileSystemPaths.Comparer).ToList();
+        var distinct = files.Select(Path.GetFullPath).Distinct(FileSystemPaths.Comparer).ToList();
+        return foldersAsInputs ? distinct : [.. DvdVideoFolders.Collapse(distinct)];
     }
 
     private static int ListFormats(CliOptions options, CliHost host, TextWriter output, TextWriter errors)
@@ -603,13 +615,15 @@ internal static class Cli
 
     private static int ListPresets(CliOptions options, CliHost host, TextWriter output)
     {
+        // The AI presets go while the administrator policy turns AI off (#1592), as in the app: their engines are off.
+        var presets = host.Store.Presets.Where(p => !p.IsGroup && !p.IsTool && !(p.UsesAi && AiPolicy.DisablesAi)).ToList();
         if (options.Json)
         {
             WriteJsonDocument(output, json =>
             {
                 json.WriteStartObject();
                 json.WriteStartArray("presets");
-                foreach (var preset in host.Store.Presets.Where(p => !p.IsGroup && !p.IsTool))
+                foreach (var preset in presets)
                 {
                     json.WriteStartObject();
                     json.WriteString("id", preset.Id);
@@ -623,7 +637,7 @@ internal static class Cli
             return Success;
         }
         output.WriteLine($"{"ID",-24} {"NAME",-28} TARGET");
-        foreach (var preset in host.Store.Presets.Where(p => !p.IsGroup && !p.IsTool))
+        foreach (var preset in presets)
             output.WriteLine($"{preset.Id,-24} {host.Texts.DisplayName(preset),-28} {TargetName(preset.TargetFormat)}");
         output.WriteLine();
         output.WriteLine("Use one with: filee convert <files> --preset <id or name>");

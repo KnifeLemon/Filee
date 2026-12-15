@@ -1,6 +1,7 @@
 // A copy of an optional engine the user already has (Settings → Engines → "Use my copy…") is found from the program
 // they picked, wins over Filee's download, and is refused when its folder lacks a program the engine needs.
 
+using System.Runtime.InteropServices;
 using Filee.Engines.Ebooks;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Media;
@@ -397,4 +398,142 @@ public sealed class SystemCopyTests : IDisposable
     [Fact]
     public void Expected_versions_come_from_engines_json() =>
         Assert.NotNull(CopyVersions.Expected("ffmpeg"));
+
+    [Fact]
+    public void Msys2_folders_follow_architecture_order_and_never_search_usr_bin()
+    {
+        var root = Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, "msys64");
+
+        var x64 = EngineEnvironment.Msys2Folders([("MSYS2", root)], Architecture.X64);
+        Assert.Equal(
+        [
+            Path.Combine(root, "ucrt64", "bin"),
+            Path.Combine(root, "clang64", "bin"),
+            Path.Combine(root, "mingw64", "bin"),
+        ], x64);
+        Assert.DoesNotContain(Path.Combine(root, "clangarm64", "bin"), x64);
+        Assert.DoesNotContain(Path.Combine(root, "usr", "bin"), x64);
+
+        var arm64 = EngineEnvironment.Msys2Folders([("MSYS2", root)], Architecture.Arm64);
+        Assert.Equal(
+        [
+            Path.Combine(root, "clangarm64", "bin"),
+            Path.Combine(root, "ucrt64", "bin"),
+            Path.Combine(root, "clang64", "bin"),
+            Path.Combine(root, "mingw64", "bin"),
+        ], arm64);
+        Assert.DoesNotContain(Path.Combine(root, "usr", "bin"), arm64);
+    }
+
+    [Fact]
+    public void Msys2_folders_keep_registry_order_and_ignore_non_msys2_empty_and_relative_entries()
+    {
+        var baseRoot = Path.GetPathRoot(Path.GetTempPath())!;
+        var hkcuRoot = Path.Combine(baseRoot, "msys64-user");
+        var hklmRoot = Path.Combine(baseRoot, "msys64-machine");
+
+        var entries = new (string DisplayName, string? InstallLocation)[]
+        {
+            ("Git for Windows", hkcuRoot),
+            ("My MSYS2 Tool", hkcuRoot),
+            ("MSYS2", null),
+            ("MSYS2", ""),
+            ("MSYS2", "   "),
+            ("MSYS2", "\"\""),
+            ("MSYS2", "msys64"),
+            ("MSYS2", Path.Combine(".", "msys64")),
+            ("MSYS2", Path.Combine("..", "msys64")),
+            ("MSYS2", $"\"{hkcuRoot}{Path.DirectorySeparatorChar}\""),
+            ("MSYS2", hkcuRoot), // duplicate from the second registry view
+            ("MSYS2 64bit", hklmRoot),
+        };
+
+        var folders = EngineEnvironment.Msys2Folders(entries, Architecture.X64);
+
+        Assert.Equal(
+        [
+            Path.Combine(hkcuRoot, "ucrt64", "bin"),
+            Path.Combine(hkcuRoot, "clang64", "bin"),
+            Path.Combine(hkcuRoot, "mingw64", "bin"),
+            Path.Combine(hklmRoot, "ucrt64", "bin"),
+            Path.Combine(hklmRoot, "clang64", "bin"),
+            Path.Combine(hklmRoot, "mingw64", "bin"),
+        ], folders);
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Empty(EngineEnvironment.Msys2Folders(
+            [
+                ("MSYS2", @"\msys64"),
+                ("MSYS2", "C:msys64"),
+            ], Architecture.X64));
+        }
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")] // skips elsewhere
+    public void Msys2_engines_are_found_through_system_search_and_path_wins()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "MSYS2 discovery runs on Windows only.");
+
+        var previousSearchSystem = EngineEnvironment.SearchSystem;
+        var previousPathOverride = EngineEnvironment.PathOverride;
+        var previousUninstallSource = EngineEnvironment.UninstallEntriesSource;
+        try
+        {
+            var missingRoot = Path.Combine(_folder, "missing-msys64");
+            var msysRoot = Path.Combine(_folder, "msys64");
+            var ucrtBin = Directory.CreateDirectory(Path.Combine(msysRoot, "ucrt64", "bin")).FullName;
+            var mingwBin = Directory.CreateDirectory(Path.Combine(msysRoot, "mingw64", "bin")).FullName;
+
+            // Put FFmpeg in both ucrt64 and mingw64 so reversing the environment order fails this test.
+            foreach (var bin in new[] { ucrtBin, mingwBin })
+            {
+                File.WriteAllBytes(Path.Combine(bin, EngineEnvironment.ProgramName("ffmpeg.exe")), [0x4D, 0x5A]);
+                File.WriteAllBytes(Path.Combine(bin, EngineEnvironment.ProgramName("ffprobe.exe")), [0x4D, 0x5A]);
+            }
+            File.WriteAllBytes(Path.Combine(ucrtBin, EngineEnvironment.ProgramName("whisper-cli.exe")), [0x4D, 0x5A]);
+            File.WriteAllBytes(Path.Combine(ucrtBin, EngineEnvironment.ProgramName("tesseract.exe")), [0x4D, 0x5A]);
+
+            EngineEnvironment.SearchSystem = true;
+            EngineEnvironment.PathOverride = "";
+            EngineEnvironment.UninstallEntriesSource = () =>
+            [
+                ("MSYS2", missingRoot),
+                ("MSYS2", msysRoot),
+            ];
+            EngineEnvironment.ForgetSystemCopies();
+
+            Assert.Equal(ucrtBin, EngineEnvironment.SystemCopyFolder("ffmpeg"));
+            Assert.Equal(ucrtBin, EngineEnvironment.SystemCopyFolder("whisper"));
+            Assert.DoesNotContain(ucrtBin, EngineEnvironment.SystemFolders("pandoc"));
+
+            // Tesseract's Program Files installer folder must still precede MSYS2.
+            var tesseractFolders = EngineEnvironment.SystemFolders("tesseract").ToList();
+            var msysTesseractIndex = tesseractFolders.IndexOf(ucrtBin);
+            Assert.True(msysTesseractIndex >= 0);
+            var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            if (programFiles.Length > 0)
+            {
+                var installerIndex = tesseractFolders.IndexOf(Path.Combine(programFiles, "Tesseract-OCR"));
+                Assert.True(installerIndex >= 0 && installerIndex < msysTesseractIndex);
+            }
+
+            // A valid copy on PATH wins over MSYS2.
+            var pathDir = Directory.CreateDirectory(Path.Combine(_folder, "on-path")).FullName;
+            File.WriteAllBytes(Path.Combine(pathDir, EngineEnvironment.ProgramName("ffmpeg.exe")), [0x4D, 0x5A]);
+            File.WriteAllBytes(Path.Combine(pathDir, EngineEnvironment.ProgramName("ffprobe.exe")), [0x4D, 0x5A]);
+            EngineEnvironment.PathOverride = pathDir;
+            EngineEnvironment.ForgetSystemCopies();
+
+            Assert.Equal(pathDir, EngineEnvironment.SystemCopyFolder("ffmpeg"));
+        }
+        finally
+        {
+            EngineEnvironment.SearchSystem = previousSearchSystem;
+            EngineEnvironment.PathOverride = previousPathOverride;
+            EngineEnvironment.UninstallEntriesSource = previousUninstallSource;
+            EngineEnvironment.ForgetSystemCopies();
+        }
+    }
 }

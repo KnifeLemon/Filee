@@ -3,6 +3,7 @@
 
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Filee.Core.Platform;
 
 namespace Filee.Engines.Infrastructure;
 
@@ -44,8 +45,12 @@ public static class EngineDownloads
 
     /// <summary>
     /// Packages offered in Settings → Engines and on first run. rhwp and 7-Zip are not listed: they are small and bundled.
+    /// The AI engines aren't offered while the administrator policy turns AI off (<see cref="AiPolicy"/>).
     /// </summary>
-    public static IReadOnlyList<EnginePackage> Packages { get; } = PackagesFor(RuntimeInformation.ProcessArchitecture);
+    public static IReadOnlyList<EnginePackage> Packages =>
+        AiPolicy.DisablesAi ? [.. AllPackages.Where(p => !AiPolicy.PackageIds.Contains(p.Id))] : AllPackages;
+
+    private static readonly IReadOnlyList<EnginePackage> AllPackages = PackagesFor(RuntimeInformation.ProcessArchitecture);
 
     /// <summary>
     /// <see cref="Packages"/> for a build of <paramref name="architecture"/> on this operating system: the ARM64 Setup

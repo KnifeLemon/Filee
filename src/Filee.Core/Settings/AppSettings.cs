@@ -214,7 +214,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 121;
+    public const int CurrentSchemaVersion = 140;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -344,6 +344,9 @@ public sealed class AppSettings
     /// </summary>
     public Dictionary<string, string> EngineOwnCopies { get; set; } = [];
 
+    /// <summary>Extra arguments for whisper-cli, such as <c>--vad</c> (Settings → Engines → Whisper).</summary>
+    public string WhisperExtraArguments { get; set; } = "";
+
     /// <summary>
     /// With LibreOffice installed, presentations (PPTX, PPT, ODP) → PDF go through it instead of the built-in route
     /// (HWPX writer and rhwp): slide backgrounds and shape positions come out as in PowerPoint.
@@ -361,6 +364,21 @@ public sealed class AppSettings
     /// computer is used; anything else is refused and shown.
     /// </summary>
     public string? OpenAiServerUrl { get; set; }
+
+    /// <summary>The fewest and most minutes <see cref="AiServerTimeoutMinutes"/> is used as (#2222).</summary>
+    public const int MinAiServerTimeoutMinutes = 1, MaxAiServerTimeoutMinutes = 60;
+
+    /// <summary>
+    /// How long Filee waits for the AI server's answer to one request (one chunk of text) before it gives up (#2222).
+    /// A slow model on a long file needs more than the default 2 minutes. Used within 1 to 60 (a hand-edited value
+    /// outside that is clamped, not an error).
+    /// </summary>
+    public int AiServerTimeoutMinutes { get; set; } = 2;
+
+    /// <summary><see cref="AiServerTimeoutMinutes"/> as it is used: clamped to 1 to 60 minutes.</summary>
+    [JsonIgnore]
+    public TimeSpan AiServerTimeout =>
+        TimeSpan.FromMinutes(Math.Clamp(AiServerTimeoutMinutes, MinAiServerTimeoutMinutes, MaxAiServerTimeoutMinutes));
 
     /// <summary>
     /// The model a translation uses when its preset names none: the one picked in Manage Ollama, or none (the
@@ -397,6 +415,37 @@ public sealed class AppSettings
 
     /// <summary>Every geospatial conversion is saved as a ZIP, whatever the preset says (see <see cref="OutputRule.ZipResult"/>).</summary>
     public bool ZipGeoResults { get; set; }
+
+    /// <summary>
+    /// Maximum ImageMagick picture conversions running at once (Settings → General, #2102): 0 means Auto (up to one
+    /// per logical core, waiting while free physical memory is low); a positive number caps concurrent ImageMagick
+    /// conversions at that count. Missing in older settings, which reads as 0 (Auto), so it needs no schema step.
+    /// </summary>
+    public int ImageParallelism { get; set; }
+
+    /// <summary>The value <see cref="ImageParallelism"/> stands for: 0 (Auto) for 0 or negative, else itself.</summary>
+    public static int NormalizeImageParallelism(int value) => value > 0 ? value : 0;
+
+    /// <summary>
+    /// Choices Settings → General offers for <see cref="ImageParallelism"/> on a computer with
+    /// <paramref name="processorCount"/> logical cores: Auto (0), then fixed powers of two up to the core count (plus
+    /// <paramref name="current"/> if a hand-edited or migrated setting picked another positive count).
+    /// </summary>
+    public static IReadOnlyList<int> ImageParallelismChoices(int processorCount, int current = 0)
+    {
+        var cores = Math.Max(1, processorCount);
+        int[] presets = [1, 2, 4, 8, 16];
+        var choices = new List<int> { 0 };
+        foreach (var count in presets)
+        {
+            if (count <= cores)
+                choices.Add(count);
+        }
+        var normalized = NormalizeImageParallelism(current);
+        if (normalized > 0 && !choices.Contains(normalized))
+            choices.Add(normalized);
+        return choices;
+    }
 
     /// <summary>
     /// How large Filee's windows draw everything (Theme → Window size; Ctrl + mouse wheel, Ctrl + plus / minus, Ctrl + 0):

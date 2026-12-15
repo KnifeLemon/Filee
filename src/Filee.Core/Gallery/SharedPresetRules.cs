@@ -85,7 +85,7 @@ internal static class SharedPresetRules
     public static readonly IReadOnlyList<string?> Tools =
     [
         null, Preset.CropTool, Preset.ClipTool, Preset.ImageEditTool, Preset.HideTool, Preset.AnnotateTool,
-        Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool,
+        Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool, Preset.CleanTool,
     ];
 
     /// <summary>
@@ -107,6 +107,9 @@ internal static class SharedPresetRules
 
     private static readonly BoolRule Flag = new();
     private static readonly StringRule Colour = new(9, SharedText.HexColour);
+
+    /// <summary>A Camera RAW slider that goes both ways (<see cref="RawDevelopOptions.MaxAdjust"/>).</summary>
+    private static readonly IntRule Adjust = new(-RawDevelopOptions.MaxAdjust, RawDevelopOptions.MaxAdjust);
 
     private static readonly ObjectRule Backdrop = Obj(
         ("kind", Enum<BackdropKind>()),
@@ -202,6 +205,23 @@ internal static class SharedPresetRules
             ("joinBackground", new StringRule(16, SharedText.JoinBackground)),
             ("fitsTiff", Enum<FitsTiffMode>()),
             ("fitsDebayer", Flag),
+            ("raw", Obj(
+                ("picture", Enum<RawPicture>()),
+                ("whiteBalance", Enum<RawWhiteBalance>()),
+                ("temperature", Adjust),
+                ("tint", Adjust),
+                ("exposure", new NumberRule(-RawDevelopOptions.MaxExposure, RawDevelopOptions.MaxExposure)),
+                ("contrast", Adjust),
+                ("highlights", Adjust),
+                ("shadows", Adjust),
+                ("whites", Adjust),
+                ("blacks", Adjust),
+                ("saturation", Adjust),
+                ("sharpening", new IntRule(0, RawDevelopOptions.MaxDetail)),
+                ("noiseReduction", new IntRule(0, RawDevelopOptions.MaxDetail)),
+                ("demosaic", Enum<RawDemosaic>())) with
+            { Nullable = true }),
+            ("adjustEachRaw", Flag),
             ("rasterColours", Enum<RasterColours>()),
             ("rasterBands", Enum<RasterBands>()),
             ("icoSizes", new ListRule(new IntRule(16, 256, IcoSizes), IcoSizes.Length)),
@@ -214,11 +234,13 @@ internal static class SharedPresetRules
                 ("height", new NumberRule(0, 1)),
                 ("style", Enum<HideStyle>() with { Nullable = true })), 500)
             { Nullable = true }),
+            ("targetSizeBytes", new LeftOutRule("set by the Clean window for one run")),
             ("animationSpeed", new NumberRule(0.1, 10)))),
         ("pdf", Obj(
             ("mergeIntoSingle", Flag),
             ("jpegAboveWidth", new LeftOutRule("set by the app on one export of marked video frames")),
             ("sourceBookmarks", Flag),
+            ("insertBlankPageBetweenFiles", Flag),
             ("normalizeMergePaper", Flag),
             ("mergePaper", Enum<PdfSheetPaper>()),
             ("mergeOrientation", Enum<PdfSheetOrientation>()),
@@ -230,6 +252,7 @@ internal static class SharedPresetRules
             ("splitPages", Flag),
             ("splitEvery", new IntRule(0, Conversion.PageGroups.MaxSize)),
             ("splitParts", new IntRule(0, Conversion.PageGroups.MaxSize)),
+            ("splitRanges", Flag),
             ("rotation", Enum<PdfRotation>()),
             ("pagesPerSheet", new IntRule(0, 9, [0, 1, .. PdfOptions.SheetLayouts.Select(n => (long)n)])),
             ("sheetPaper", Enum<PdfSheetPaper>()),
@@ -244,24 +267,27 @@ internal static class SharedPresetRules
             ("compression", Enum<PdfCompression>()),
             ("removeMetadata", Flag),
             ("compressWithGhostscript", Flag),
+            ("flatten", Flag),
             ("watermark", new StringRule(100)),
             ("pageNumbers", Flag),
             ("password", new LeftOutRule("a password is never shared")),
             ("passwordLeftOut", Flag),
             ("ocr", Flag),
-            ("ocrLanguage", new StringRule(64, SharedText.OcrLanguages)))),
+            ("ocrLanguage", new StringRule(64, SharedText.OcrLanguages)),
+            ("editableSlides", Flag))),
         ("document", Obj(
             ("pdfA", Flag),
             ("leaveOutPictures", Flag),
             ("mergedCells", Enum<MergedCells>()))),
         ("media", Obj(
             ("quality", Enum<MediaQuality>()),
-            ("maxHeight", new IntRule(0, 8640)),
+            ("maxHeight", new IntRule(0, MediaOptions.MaxHeightLimit)),
             ("maxSizeMb", new NumberRule(0, 100_000)),
             ("maxSizePercent", new IntRule(0, 100)),
             ("audioBitrateKbps", new IntRule(0, 1536)),
             ("removeAudio", Flag),
             ("cropFrame", new StringRule(16, SharedText.CropFrame)),
+            ("cropPosition", new StringRule(16, SharedText.CropPosition)),
             ("audioChannels", new IntRule(0, 8)),
             ("audioSampleRate", new IntRule(0, 384_000)),
             ("wavFormat", Enum<WavSampleFormat>()),
@@ -305,7 +331,10 @@ internal static class SharedPresetRules
                     ("length", new NumberRule(0, 1_000_000)),
                     ("volume", new NumberRule(0, ClipPart.MaxVolume)),
                     ("fade", Flag),
-                    ("loop", Flag)) with
+                    ("loop", Flag),
+                    ("songs", new ListRule(Obj(
+                        ("path", new LeftOutRule("a sound of one's own is a path on one's computer")),
+                        ("length", new NumberRule(0, 1_000_000))), 200))) with
                 { Nullable = true })) with
             { Nullable = true }),
             ("joinIntoOne", Flag),
@@ -327,7 +356,8 @@ internal static class SharedPresetRules
         ("trace", Obj(
             ("mode", Enum<TracingMode>()),
             ("colors", new IntRule(TracingOptions.MinColors, TracingOptions.MaxColors)),
-            ("detail", new IntRule(0, 100)))),
+            ("detail", new IntRule(0, 100)),
+            ("limitPathCommands", Flag))),
         ("cad", Obj(
             ("version", Enum<CadVersion>()),
             ("colors", Enum<CadColors>()))),
@@ -343,6 +373,12 @@ internal static class SharedPresetRules
             ("model", new StringRule(80, SharedText.ModelId) { Nullable = true }),
             ("scale", new IntRule(1, 8)),
             ("tileSize", new IntRule(0, 512, [.. UpscaleOptions.TileSizes.Select(n => (long)n)])))),
+        ("clean", Obj(
+            ("mode", Enum<CleanMode>()),
+            ("style", Enum<HideStyle>()),
+            ("disabledDetectors", new ListRule(new StringRule(32), 32)),
+            ("targetSize", new StringRule(64))) with
+        { Nullable = true }),
         ("metadata", Obj(
             ("set", new MapRule(200, SharedText.MetadataField, MetadataValue)),
             ("remove", new ListRule(new StringRule(100, SharedText.MetadataField), 500)),

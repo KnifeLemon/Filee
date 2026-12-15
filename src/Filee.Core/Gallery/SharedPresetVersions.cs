@@ -44,14 +44,46 @@ internal static class SharedPresetVersions
         ["presets[].media.keepOriginalCaptions"] = "2.6.0",
         ["presets[].output.browserSaveFolder"] = "2.6.0",
         ["presets[].media.clip.music.loop"] = "2.6.0",
+        ["presets[].media.clip.music.songs"] = "2.7.0",
+        ["presets[].media.clip.music.songs[].path"] = "2.7.0",
+        ["presets[].media.clip.music.songs[].length"] = "2.7.0",
         ["presets[].media.dvd"] = "2.6.0",
         ["presets[].archive.isoVolumeLabel"] = "2.6.0",
         ["presets[].archive.askIsoVolumeLabel"] = "2.6.0",
         ["presets[].upscale.tileSize"] = "2.6.0",
         ["presets[].document.mergedCells"] = "2.6.0",
+        // "Clean": the release after 2.6.0 (2.6.0 is frozen).
+        ["presets[].image.targetSizeBytes"] = "2.7.0",
+        ["presets[].clean"] = "2.7.0",
+        ["presets[].clean.mode"] = "2.7.0",
+        ["presets[].clean.style"] = "2.7.0",
+        ["presets[].clean.disabledDetectors"] = "2.7.0",
+        ["presets[].clean.targetSize"] = "2.7.0",
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
+        ["presets[].pdf.insertBlankPageBetweenFiles"] = "2.7.0",
+        ["presets[].pdf.flatten"] = "2.7.0",
         ["presets[].media.frameSequence"] = "2.6.0",
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
+        ["presets[].media.cropPosition"] = "2.7.0",
+        ["presets[].pdf.splitRanges"] = "2.7.0",
+        ["presets[].image.raw"] = "2.7.0",
+        ["presets[].image.raw.picture"] = "2.7.0",
+        ["presets[].image.raw.whiteBalance"] = "2.7.0",
+        ["presets[].image.raw.temperature"] = "2.7.0",
+        ["presets[].image.raw.tint"] = "2.7.0",
+        ["presets[].image.raw.exposure"] = "2.7.0",
+        ["presets[].image.raw.contrast"] = "2.7.0",
+        ["presets[].image.raw.highlights"] = "2.7.0",
+        ["presets[].image.raw.shadows"] = "2.7.0",
+        ["presets[].image.raw.whites"] = "2.7.0",
+        ["presets[].image.raw.blacks"] = "2.7.0",
+        ["presets[].image.raw.saturation"] = "2.7.0",
+        ["presets[].image.raw.sharpening"] = "2.7.0",
+        ["presets[].image.raw.noiseReduction"] = "2.7.0",
+        ["presets[].image.raw.demosaic"] = "2.7.0",
+        ["presets[].image.adjustEachRaw"] = "2.7.0",
+        ["presets[].trace.limitPathCommands"] = "2.7.0",
+        ["presets[].pdf.editableSlides"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -59,7 +91,10 @@ internal static class SharedPresetVersions
     {
         ["hgt"] = "2.6.0",
         ["blp"] = "2.6.0",
+        ["xps"] = "2.7.0",
+        ["oxps"] = "2.7.0",
         ["jef"] = "2.6.0",
+        ["pes"] = "2.6.0",
         ["pal"] = "2.6.0",
         ["gpl"] = "2.6.0",
         ["act"] = "2.6.0",
@@ -84,7 +119,24 @@ internal static class SharedPresetVersions
         ["xlsb"] = "2.6.0",
         ["pst"] = "2.7.0",
         ["mol"] = "2.7.0",
+        ["xmind"] = Next,
+        ["cal"] = "2.7.0",
+        ["mdb"] = "2.7.0",
+        ["bak"] = "2.7.0",
+        ["scel"] = "2.7.0",
+        ["gpkg"] = "2.7.0",
+        ["rtz"] = "2.7.0",
+        ["ifo"] = Next,
+        ["m3u8"] = Next,
+        ["fcpxml"] = Next,
+        ["fcp7xml"] = Next,
+        ["mid"] = Next,
+        ["musicxml"] = Next,
+        ["drawio"] = Next,
     };
+
+    /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>
+    public const string PageRangeWords = "2.7.0";
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>
     public static readonly IReadOnlyDictionary<string, string> Extensions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -93,6 +145,8 @@ internal static class SharedPresetVersions
         ["jsp"] = "2.6.0",
         ["ait"] = "2.6.0",
         ["skill"] = "2.6.0",
+        ["jsx"] = "2.7.0",
+        ["trp"] = "2.7.0",
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>
@@ -131,7 +185,12 @@ internal static class SharedPresetVersions
         if (bundle.SettingsSchema is { } schema)
             needed = Newest(needed, Schemas.FirstOrDefault(s => schema <= s.Schema).Version ?? Next);
         foreach (var preset in bundle.Presets)
+        {
             needed = Newest(needed, Formats.GetValueOrDefault(preset.TargetFormat));
+            // An older Filee reads "odd", "even" or "reverse" as every page (#2298)
+            if (Conversion.PageRange.UsesWords(preset.Pdf.PageRange))
+                needed = Newest(needed, PageRangeWords);
+        }
         foreach (var extension in bundle.Profiles.SelectMany(p => p.Extensions))
         {
             needed = Newest(needed, Extensions.GetValueOrDefault(extension));

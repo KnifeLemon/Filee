@@ -49,10 +49,12 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
         document.Save(path);
         return path;
     }
-    private string Merge(string[] inputs, PdfMergeStructure.Limits? limits = null, bool bookmarks = false)
+    private string Merge(string[] inputs, PdfMergeStructure.Limits? limits = null, bool bookmarks = false,
+        bool blankPagesBetweenSources = false)
     {
         var path = Path.Combine(fx.NewFolder(), "merged.pdf");
-        PdfSharpConverter.Merge(inputs.Select(input => new PdfMergeInput(input, "AB")).ToArray(),
+        PdfSharpConverter.Merge(inputs.Select((input, index) => new PdfMergeInput(input, "AB",
+                blankPagesBetweenSources && index < inputs.Length - 1)).ToArray(),
             path, bookmarks, null, TestContext.Current.CancellationToken, limits);
         return path;
     }
@@ -135,6 +137,29 @@ public class PdfMergePageLabelTests(EngineFixture fx) : IClassFixture<EngineFixt
         Assert.Equal(reverse ? new[] { "/D", "/r", "/D" } : ["/r", "/D", "/D"],
             Enumerable.Range(0, 3).Select(i => Assert.IsType<PdfName>(At(result, i).Elements["/S"]).Value));
         Assert.All(Enumerable.Range(0, 3), i => Assert.Equal(new[] { "/S" }, At(result, i).Elements.Keys));
+    }
+
+    [Fact]
+    public void Blank_page_between_sources_keeps_labels_and_matches_the_previous_visible_page()
+    {
+        var first = Source(2, document =>
+        {
+            Tree(document, new PdfInteger(0), Section(document, "/r"));
+            document.Pages[1].MediaBox = new PdfRectangle(
+                new PdfSharp.Drawing.XPoint(0, 0), new PdfSharp.Drawing.XPoint(300, 500));
+            document.Pages[1].CropBox = new PdfRectangle(
+                new PdfSharp.Drawing.XPoint(20, 30), new PdfSharp.Drawing.XPoint(120, 230));
+            document.Pages[1].Rotate = 90;
+        });
+        var second = Source(2, document => Tree(document, new PdfInteger(0), Section(document)));
+
+        using var source = PdfReader.Open(first, PdfDocumentOpenMode.Import);
+        using var result = PdfReader.Open(Merge([first, second], blankPagesBetweenSources: true), PdfDocumentOpenMode.Import);
+
+        Assert.Equal(["i", "ii", "", "1", "2"], Labels(result));
+        Assert.Equal(new[] { 0, 2, 3 }, Keys(result));
+        Assert.Equal(source.Pages[1].EffectiveCropBoxReadOnly, result.Pages[2].MediaBox);
+        Assert.Equal(source.Pages[1].Rotate, result.Pages[2].Rotate);
     }
 
     [Fact]

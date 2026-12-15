@@ -1,0 +1,146 @@
+// Standard MIDI (.mid, .midi) and MusicXML (.musicxml, #382): specialist audio-pro formats, palette-only MusicXML
+// preset, schema 122 migration without taking custom claims, and non-waveform audio guards.
+
+using Filee.Core.Formats;
+using Filee.Core.Gallery;
+using Filee.Core.Presets;
+using Filee.Core.Profiles;
+using Filee.Core.Settings;
+
+namespace Filee.Core.Tests;
+
+public class MidiFormatTests
+{
+    [Theory]
+    [InlineData("sonata.mid")]
+    [InlineData("SONATA.MIDI")]
+    public void Midi_files_are_read_only_specialist_audio_pro_formats(string name)
+    {
+        var format = FormatRegistry.Detect(name);
+        Assert.NotNull(format);
+        Assert.Equal(("mid", "MIDI", FormatCategory.Audio, false),
+            (format.Id, format.DisplayName, format.Category, format.Writable));
+        Assert.Equal(FormatGrade.Specialist, FormatFields.GradeOf(format));
+        Assert.Equal(["audio-pro"], FormatFields.Of(format).Select(f => f.Id));
+        Assert.Equal("audio", ProfileSelector.Select(BuiltInData.CreateProfiles(), [name])?.Id);
+    }
+
+    [Theory]
+    [InlineData("score.musicxml")]
+    [InlineData("SCORE.MUSICXML")]
+    public void MusicXml_files_are_writable_specialist_audio_pro_formats(string name)
+    {
+        var format = FormatRegistry.Detect(name);
+        Assert.NotNull(format);
+        Assert.Equal(("musicxml", "MusicXML", FormatCategory.Audio, true),
+            (format.Id, format.DisplayName, format.Category, format.Writable));
+        Assert.Equal(FormatGrade.Specialist, FormatFields.GradeOf(format));
+        Assert.Equal(["audio-pro"], FormatFields.Of(format).Select(f => f.Id));
+        Assert.Equal("audio", ProfileSelector.Select(BuiltInData.CreateProfiles(), [name])?.Id);
+    }
+
+    [Fact]
+    public void Built_in_musicxml_preset_lives_in_the_palette_after_ringtone_on_no_donut()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var ids = presets.Select(p => p.Id).ToList();
+
+        Assert.Equal(ids.IndexOf(BuiltInData.RingtoneId) + 1, ids.IndexOf("to-musicxml"));
+        var preset = presets.Single(p => p.Id == "to-musicxml");
+        Assert.Equal("MusicXML", preset.Name);
+        Assert.Equal("musicxml", preset.TargetFormat);
+        Assert.DoesNotContain(BuiltInData.CreateProfiles(),
+            p => p.PresetIds.Contains("to-musicxml") || p.BackPresetIds?.Contains("to-musicxml") == true);
+    }
+
+    [Fact]
+    public void Existing_libraries_learn_midi_and_musicxml_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        presets.RemoveAll(p => p.Id == "to-musicxml");
+        var profiles = BuiltInData.CreateProfiles();
+        var audio = profiles.Single(p => p.Id == "audio");
+        string[] added = ["mid", "midi", "musicxml"];
+        audio.Extensions.RemoveAll(added.Contains);
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(121, presets, profiles));
+        Assert.Contains(presets, p => p.Id == "to-musicxml");
+        Assert.All(added, ext => Assert.Contains(ext, audio.Extensions));
+        Assert.False(SettingsMigrations.ApplyToLibrary(121, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(122, presets, profiles));
+
+        audio.Extensions.Remove("mid");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-scores", Name = "Scores", Extensions = ["MID"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(121, presets, profiles));
+        Assert.DoesNotContain("mid", audio.Extensions, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("my-scores", ProfileSelector.Select(profiles, ["etude.mid"])?.Id);
+    }
+
+    [Fact]
+    public void Saved_libraries_learn_midi_and_musicxml_once()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+        store.Settings.SchemaVersion = 121;
+        store.Presets.RemoveAll(p => p.Id == "to-musicxml");
+        foreach (var profile in store.Profiles)
+            profile.Extensions.RemoveAll(e => e is "mid" or "midi" or "musicxml");
+        store.SaveLibrary();
+        store.SaveSettings();
+
+        var upgraded = new UserDataStore(dir.Path);
+        upgraded.Load();
+        var audio = upgraded.Profiles.Single(p => p.Id == "audio").Extensions;
+        Assert.Contains("mid", audio);
+        Assert.Contains("midi", audio);
+        Assert.Contains("musicxml", audio);
+        Assert.NotNull(upgraded.FindPreset("to-musicxml"));
+        Assert.Equal(AppSettings.CurrentSchemaVersion, upgraded.Settings.SchemaVersion);
+
+        audio.Remove("mid");
+        upgraded.Presets.RemoveAll(p => p.Id == "to-musicxml");
+        upgraded.SaveLibrary();
+        upgraded.SaveSettings();
+        var reloaded = new UserDataStore(dir.Path);
+        reloaded.Load();
+        Assert.DoesNotContain("mid", reloaded.Profiles.Single(p => p.Id == "audio").Extensions);
+        Assert.Null(reloaded.FindPreset("to-musicxml"));
+    }
+
+    [Fact]
+    public void Shared_preset_versions_lists_mid_and_musicxml_under_next()
+    {
+        Assert.True(SharedPresetVersions.Formats.TryGetValue("mid", out var midVersion));
+        Assert.Equal(SharedPresetVersions.Next, midVersion);
+        Assert.True(SharedPresetVersions.Formats.TryGetValue("musicxml", out var xmlVersion));
+        Assert.Equal(SharedPresetVersions.Next, xmlVersion);
+    }
+
+    [Fact]
+    public void Midi_and_musicxml_are_not_treated_as_waveform_audio_by_media_tools()
+    {
+        Assert.True(FormatRegistry.IsSound("mp3"));
+        Assert.True(FormatRegistry.IsSound("wav"));
+        Assert.False(FormatRegistry.IsSound("png"));
+        Assert.False(FormatRegistry.IsSound("mid"));
+        Assert.False(FormatRegistry.IsSound("musicxml"));
+        Assert.False(FormatRegistry.Get("mid").IsSound);
+        Assert.False(FormatRegistry.Get("musicxml").IsSound);
+
+        Assert.False(AskedRingtone.IsSound("song.mid"));
+        Assert.False(AskedRingtone.IsSound("song.musicxml"));
+        Assert.False(AskedDvd.Asks(new Preset { TargetFormat = "musicxml" }));
+        Assert.Null(AskedCompression.KindOf(new Preset { TargetFormat = "musicxml" }, "song.mid"));
+        Assert.False(ClipTool.IsSound("mid"));
+        Assert.False(ClipTool.IsSound("musicxml"));
+
+        var caption = new Preset { TargetFormat = "srt", Media = { Caption = true } };
+        Assert.False(caption.CaptionsVideo("mid"));
+        Assert.False(caption.CaptionsVideo("musicxml"));
+
+        var clip = new Preset { TargetFormat = "mp3", Media = { Clip = ClipEdit.Of(new ClipRange(0, 5)) } };
+        Assert.False(clip.CutsClipOf("mid"));
+        Assert.False(clip.CutsClipOf("musicxml"));
+    }
+}

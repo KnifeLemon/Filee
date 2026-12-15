@@ -25,6 +25,7 @@ using Filee.App.Services.Triggers;
 using Filee.App.ViewModels;
 using Filee.App.Views;
 using Filee.Core.Conversion;
+using Filee.Core.Formats;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Profiles;
@@ -475,8 +476,9 @@ public sealed class RadialController(
         if (AskedPages.Asks(preset) && sources.Any(AskedPages.IsPdf))
         {
             KeepKeyboard(); // for the pages window
+            var near = _window?.Position;
             Close(animate: false);
-            _ = AskPagesThenConvertAsync(sources, preset, web, _toClipboard, _onJob);
+            _ = AskPagesThenConvertAsync(sources, preset, web, _toClipboard, _onJob, near);
             return;
         }
 
@@ -495,8 +497,9 @@ public sealed class RadialController(
         if (AskedCompression.Asks(preset) && sources.Any(s => AskedCompression.KindOf(preset, s) is not null))
         {
             KeepKeyboard(); // for the compression window
+            var near = _window?.Position;
             Close(animate: false);
-            _ = AskCompressionThenConvertAsync(sources, preset, web, _toClipboard, _onJob);
+            _ = AskCompressionThenConvertAsync(sources, preset, web, _toClipboard, _onJob, near);
             return;
         }
 
@@ -512,6 +515,17 @@ public sealed class RadialController(
             if (rest.Count > 0)
                 conversions.Start(rest, AskedRingtone.Apply(preset, preset.Media.RingtoneStart, preset.Media.RingtoneLength));
             windows.ShowRingtoneWindow(sounds, preset, near);
+            return;
+        }
+
+        // "Adjust each picture before converting" (#1551): "Develop RAW" opens on the camera RAW files, after the save
+        // dialog when that asks too; other files convert with the preset's own settings.
+        if (AsksRaw(preset, web is not null, _toClipboard) && sources.Any(AskedRaw.IsRaw))
+        {
+            KeepKeyboard(); // for the window
+            var near = _window?.Position;
+            Close(animate: false);
+            _ = DevelopRawThenConvertAsync(sources, preset, _toClipboard, _onJob, near);
             return;
         }
 
@@ -672,8 +686,9 @@ public sealed class RadialController(
     /// tool: the window counts the pages of the PDF itself.
     /// </summary>
     private async Task AskPagesThenConvertAsync(IReadOnlyList<string> files, Preset preset, WebDrop? web, bool toClipboard,
-        Action<ConversionJob>? onJob)
+        Action<ConversionJob>? onJob, PixelPoint? near)
     {
+        var fromBrowser = web is not null; // the drop is saved and let go below
         try
         {
             if (web is not null)
@@ -695,7 +710,7 @@ public sealed class RadialController(
                 }
                 chosen.Add((pdfs[i], choice));
                 // The next PDF's window starts with this one's choice of one PDF or how it is split.
-                asked = AskedPages.Apply(preset, preset.Pdf.PageRange, choice.SplitPages, choice.SplitEvery, choice.SplitParts);
+                asked = AskedPages.Apply(preset, preset.Pdf.PageRange, choice.SplitPages, choice.SplitEvery, choice.SplitParts, choice.SplitRanges);
             }
             if (chosen.Count == 0)
                 return;
@@ -706,11 +721,14 @@ public sealed class RadialController(
             if (others.Count > 0)
                 runs.Add((others, preset));
             runs.AddRange(chosen.GroupBy(c => c.Choice).Select(group =>
-                ((IReadOnlyList<string>)[.. group.Select(c => c.File)], AskedPages.Apply(preset, group.Key.Range, group.Key.SplitPages, group.Key.SplitEvery, group.Key.SplitParts))));
+                ((IReadOnlyList<string>)[.. group.Select(c => c.File)], AskedPages.Apply(preset, group.Key.Range, group.Key.SplitPages, group.Key.SplitEvery, group.Key.SplitParts,
+                    group.Key.SplitRanges))));
             log.LogInformation("Converting {Count} PDF(s) with preset {Preset} on the pages chosen", pdfs.Count, preset.Id);
             foreach (var (runFiles, runPreset) in runs)
             {
-                if (runPreset.Output.AskEveryTime)
+                if (AsksRaw(runPreset, fromBrowser, toClipboard) && runFiles.Any(AskedRaw.IsRaw))
+                    await DevelopRawThenConvertAsync(runFiles, runPreset, toClipboard, onJob, near);
+                else if (runPreset.Output.AskEveryTime)
                     await AskThenConvertAsync(runFiles, runPreset, toClipboard, null, onJob);
                 else if (conversions.Start(runFiles, runPreset, toClipboard: toClipboard) is { } job)
                     onJob?.Invoke(job.Job);
@@ -744,6 +762,7 @@ public sealed class RadialController(
                 files = await conversions.SaveBrowserFilesAsync(drop, (placeholder, ex) =>
                     log.LogWarning(ex, "Saving {File} from a browser for {Preset} failed", Path.GetFileName(placeholder), preset.Id));
             }
+            files = DvdVideoFolders.Collapse(files);
             var discs = new List<(string File, IReadOnlyList<DvdVideoIso.Title> Titles)>();
             foreach (var file in files.Where(AskedDvd.IsDiscImage))
             {
@@ -784,7 +803,7 @@ public sealed class RadialController(
     }
 
     /// <summary>
-    /// "Choose pages": one PDF, one file per page or the pages per file or parts, as chosen last
+    /// "Choose pages": one PDF, one file per page or the pages per file, parts or ranges, as chosen last
     /// (<paramref name="chosen"/>), goes into the preset as saved, so the window starts with it next time (as "Merge
     /// images" keeps its layout). The range is not kept; with one PDF the numbers of the last split stay.
     /// </summary>
@@ -794,11 +813,12 @@ public sealed class RadialController(
             return;
         var pdf = saved.Pdf;
         if (pdf.SplitPages == chosen.SplitPages
-            && (!chosen.SplitPages || (pdf.SplitEvery, pdf.SplitParts) == (chosen.SplitEvery, chosen.SplitParts)))
+            && (!chosen.SplitPages
+                || (pdf.SplitEvery, pdf.SplitParts, pdf.SplitRanges) == (chosen.SplitEvery, chosen.SplitParts, chosen.SplitRanges)))
             return;
         pdf.SplitPages = chosen.SplitPages;
         if (chosen.SplitPages)
-            (pdf.SplitEvery, pdf.SplitParts) = (chosen.SplitEvery, chosen.SplitParts);
+            (pdf.SplitEvery, pdf.SplitParts, pdf.SplitRanges) = (chosen.SplitEvery, chosen.SplitParts, chosen.SplitRanges);
         try
         {
             store.SaveLibrary();
@@ -817,8 +837,9 @@ public sealed class RadialController(
     /// first, as for a tool: the estimate reads the files themselves.
     /// </summary>
     private async Task AskCompressionThenConvertAsync(IReadOnlyList<string> files, Preset preset, WebDrop? web, bool toClipboard,
-        Action<ConversionJob>? onJob)
+        Action<ConversionJob>? onJob, PixelPoint? near)
     {
+        var fromBrowser = web is not null; // the drop is saved and let go below
         try
         {
             if (web is not null)
@@ -850,10 +871,7 @@ public sealed class RadialController(
             }
             log.LogInformation("Converting {Count} file(s) with preset {Preset} at the compression chosen", files.Count, preset.Id);
             foreach (var (runFiles, runPreset) in runs)
-            {
-                if (conversions.Start(runFiles, runPreset, toClipboard: toClipboard) is { } job)
-                    onJob?.Invoke(job.Job);
-            }
+                ConvertOrDevelop(runFiles, runPreset, fromBrowser, toClipboard, onJob, near);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -924,6 +942,63 @@ public sealed class RadialController(
         {
             log.LogError(ex, "Could not ask where to save");
         }
+    }
+
+    /// <summary>
+    /// "Adjust each picture before converting" (#1551): with "Ask every time" where to save, the save dialog comes
+    /// first, once for the whole drop, as after "Choose the compression" (cancelling it starts nothing); then the files
+    /// convert as <see cref="ConvertOrDevelop"/> says.
+    /// </summary>
+    private async Task DevelopRawThenConvertAsync(IReadOnlyList<string> files, Preset preset, bool toClipboard,
+        Action<ConversionJob>? onJob, PixelPoint? near)
+    {
+        try
+        {
+            if (preset.Output.AskEveryTime)
+            {
+                var running = store.Settings.WithDefaultOutput(preset);
+                if (await windows.AskSaveLocationAsync(files, running, AskedLocation.MakesOneResult(running, files.Count)) is not { } located)
+                {
+                    log.LogInformation("Choosing where to save for {Preset} was cancelled; nothing converts", preset.Id);
+                    return;
+                }
+                preset = located;
+            }
+            ConvertOrDevelop(files, preset, false, toClipboard, onJob, near);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log.LogError(ex, "Could not open Develop RAW");
+        }
+    }
+
+    /// <summary>
+    /// "Develop RAW" opens for the drop: not for files from a browser, nor for results that go on the clipboard, where
+    /// each picture saved on its own would replace the last; those convert with the preset's settings.
+    /// </summary>
+    private static bool AsksRaw(Preset preset, bool fromBrowser, bool toClipboard) =>
+        AskedRaw.Asks(preset) && !fromBrowser && !toClipboard;
+
+    /// <summary>
+    /// Starts <paramref name="files"/> with <paramref name="preset"/>. When it adjusts each picture
+    /// (<see cref="AsksRaw"/>), its camera RAW files open "Develop RAW" instead, each converting when it is saved
+    /// there, and the others start at once. Every job, the RAWs' too, is told to <paramref name="onJob"/>.
+    /// </summary>
+    private void ConvertOrDevelop(IReadOnlyList<string> files, Preset preset, bool fromBrowser, bool toClipboard,
+        Action<ConversionJob>? onJob, PixelPoint? near)
+    {
+        void Start(IReadOnlyList<string> run, Preset with)
+        {
+            if (conversions.Start(run, with, toClipboard: toClipboard) is { } job)
+                onJob?.Invoke(job.Job);
+        }
+        var raws = AsksRaw(preset, fromBrowser, toClipboard) ? files.Where(AskedRaw.IsRaw).ToList() : [];
+        var rest = files.Where(file => !raws.Contains(file)).ToList();
+        if (rest.Count > 0)
+            Start(rest, preset);
+        // On the donut's screen (where it was before it closed for the asks), as the tools open.
+        if (raws.Count > 0)
+            windows.ShowRawDevelopWindow(raws, preset, (file, with) => Start([file], with), near);
     }
 
     /// <summary>A tool (crop, clip) on files from a browser: they are saved first, then it opens on them.</summary>

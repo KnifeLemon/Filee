@@ -33,7 +33,7 @@ public static class SizeLimit
         {
             if (string.IsNullOrEmpty(sourcePath) || !File.Exists(sourcePath))
                 throw new ConversionRefusedException("error.over_size_limit");
-            return Bytes(new FileInfo(sourcePath).Length, media.MaxSizePercent);
+            return Bytes(SourceBytes(sourcePath), media.MaxSizePercent);
         }
         if (media.MaxSizeMb > 0)
             return Bytes(media.MaxSizeMb);
@@ -53,7 +53,7 @@ public static class SizeLimit
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path))
                     throw new ConversionRefusedException("error.over_size_limit");
-                total += new FileInfo(path).Length;
+                total += SourceBytes(path);
                 any = true;
             }
             if (!any)
@@ -77,6 +77,19 @@ public static class SizeLimit
         if (media.MaxSizeMb > 0)
             return Bytes(media.MaxSizeMb);
         return 0;
+    }
+
+    /// <summary>
+    /// The size of an original. A DVD folder's IFO is a few KB of index, so the VOB files beside it count too, as a disc
+    /// image counts with everything on it.
+    /// </summary>
+    private static long SourceBytes(string path)
+    {
+        var file = new FileInfo(path);
+        if (FormatRegistry.Detect(path)?.Id != "ifo" || file.Directory is not { } folder)
+            return file.Length;
+        return file.Length + folder.EnumerateFiles()
+            .Where(f => f.Extension.Equals(".vob", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Length);
     }
 
     /// <summary>The limit for a result of <paramref name="path"/>'s kind: pictures and videos have their own; 0 = none.</summary>

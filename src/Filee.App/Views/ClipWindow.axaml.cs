@@ -43,7 +43,7 @@ public partial class ClipWindow : Window
                 e.Handled = true;
         }, RoutingStrategies.Tunnel);
         ResizeGrip.PointerPressed += OnGripPressed;
-        // The marked frames' list closes on a press anywhere else, which still does what it does.
+        // The marked frames' list and music list close on a press anywhere else, which still does what it does.
         AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (_vm is { IsTrayOpen: true } vm && e.Source is Visual source
@@ -52,34 +52,59 @@ public partial class ClipWindow : Window
                 _focusByKeyboard = false; // a click: Space and Enter go back to playing and saving
                 vm.IsTrayOpen = false;
             }
+            if (_vm is { IsMusicListOpen: true } musicVm && e.Source is Visual musicSource
+                && !musicSource.GetSelfAndVisualAncestors().Any(v => v == MusicList || v == MusicButton))
+            {
+                _focusByKeyboard = false;
+                musicVm.IsMusicListOpen = false;
+            }
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
     internal ClipTimeline ClipTimeline => Timeline;
     internal ClipSequence ClipSequence => Sequence;
 
-    /// <summary>Music…: picks a sound (or video) file and puts its sound under the clip.</summary>
-    private async void OnAddMusic(object? sender, RoutedEventArgs e)
+    /// <summary>Music: picks one or more songs when A2 is empty, or opens the playlist card when songs are already there.</summary>
+    private async void OnMusicClick(object? sender, RoutedEventArgs e)
     {
         if (_vm is not { } vm)
             return;
+        if (vm.HasMusic)
+        {
+            vm.ToggleMusicList();
+            return;
+        }
+        await PickAndAddMusicAsync(vm);
+    }
+
+    /// <summary>"Add music…": picks one or more sound (or video) files and appends them to A2.</summary>
+    private async void OnAddMoreMusic(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm)
+            return;
+        await PickAndAddMusicAsync(vm);
+    }
+
+    private async Task PickAndAddMusicAsync(ClipWindowViewModel vm)
+    {
         try
         {
             var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
             {
                 Title = vm.MusicPickerTitle,
-                AllowMultiple = false,
+                AllowMultiple = true,
                 FileTypeFilter =
                 [
                     new Avalonia.Platform.Storage.FilePickerFileType(vm.MusicFilesName)
                     {
-                        Patterns = ["*.mp3", "*.m4a", "*.aac", "*.wav", "*.flac", "*.ogg", "*.opus", "*.wma", "*.mp4", "*.mkv", "*.mov", "*.webm"],
+                        Patterns = [.. ClipWindowViewModel.MusicPatterns],
                     },
                     Avalonia.Platform.Storage.FilePickerFileTypes.All,
                 ],
             });
-            if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
-                await vm.AddMusicAsync(path);
+            var paths = files.Select(file => file.TryGetLocalPath()).OfType<string>().ToList();
+            if (paths.Count > 0)
+                await vm.AddMusicAsync(paths);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -246,10 +271,16 @@ public partial class ClipWindow : Window
             }
             return;
         }
-        // Esc closes the marked frames' list before anything else.
+        // Esc closes the marked frames' list or music list before anything else.
         if (vm.IsTrayOpen && e.Key == Key.Escape)
         {
             vm.IsTrayOpen = false;
+            e.Handled = true;
+            return;
+        }
+        if (vm.IsMusicListOpen && e.Key == Key.Escape)
+        {
+            vm.IsMusicListOpen = false;
             e.Handled = true;
             return;
         }
