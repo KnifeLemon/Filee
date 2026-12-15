@@ -37,8 +37,8 @@ ko: Outlook 편지함(.pst)의 메일을 한 통씩 EML 파일로 꺼내요
 en: Outlook mailboxes (.pst) open as one EML file per message
 ko: 화학 구조 파일(.mol)을 PNG, SVG, PDF로 그려요
 en: MOL chemical structures (.mol) become PNG, SVG and PDF
-ko: XMind 마인드맵(.xmind)을 PDF, PNG, SVG 등으로 변환할 수 있어요
-en: XMind mind maps (.xmind) convert to PDF, PNG, SVG and more
+ko: XMind 마인드맵(.xmind)을 PDF(시트마다 한 페이지), PNG, SVG 등으로 변환할 수 있어요
+en: XMind mind maps (.xmind) convert to PDF (a page per sheet), PNG, SVG and more
 ko: JSX 파일(.jsx)을 텍스트처럼 PDF, Word 등으로 바꿀 수 있어요
 en: React components (.jsx) convert like text, to PDF, Word and more
 ko: 진행 카드가 두 개 이상이면 화살표를 눌러 한 줄로 접을 수 있어요
@@ -164,8 +164,6 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
-ko: 시트가 여러 개인 XMind 마인드맵은 PDF에서 시트마다 한 페이지로 나오고, 깨진 유니코드 문자가 든 파일은 손상된 파일로 안내해요
-en: Multi-sheet XMind mind maps become a PDF with one page per sheet, and files with broken Unicode text report as damaged
 -->
 
 ### New tools and features
@@ -199,8 +197,8 @@ en: Multi-sheet XMind mind maps become a PDF with one page per sheet, and files 
   with a message.
 
 - **XMind mind maps** (by @YusufMntm, #1004). `.xmind` files (XMind Zen/2020+ and XMind 8) convert to PDF, PNG, SVG
-  and other images; Filee lays out the map itself. Pictures inside topics show as placeholders, and password-protected
-  files can't be opened. (#2204)
+  and other images; Filee lays out the map itself. A PDF has a page for each sheet. Pictures inside topics show as
+  placeholders, and password-protected files can't be opened. (#2204, #2317)
 
 - **React components (`.jsx`) convert like text** (by @HarryHeYu, #2233). A `.jsx` file is read as its source code,
   never run or rendered, so it becomes a PDF, DOCX, HTML, Markdown or the other text formats, like Java and the other
@@ -485,10 +483,6 @@ en: Multi-sheet XMind mind maps become a PDF with one page per sheet, and files 
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
-- **Multi-sheet XMind PDFs get one page per sheet** (follow-up to #2204). Converting an `.xmind` workbook to PDF now
-  writes a separate vector page for each sheet instead of stacking every sheet onto one tall page (SVG output still
-  stacks all sheets). Files whose `content.json` contains a lone UTF-16 surrogate are now refused as damaged instead of
-  failing with a raw error.
 
 ## 2.6.0
 
