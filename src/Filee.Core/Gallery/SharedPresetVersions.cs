@@ -86,6 +86,9 @@ internal static class SharedPresetVersions
         ["mol"] = "2.7.0",
     };
 
+    /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>
+    public const string PageRangeWords = "2.7.0";
+
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>
     public static readonly IReadOnlyDictionary<string, string> Extensions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -131,7 +134,12 @@ internal static class SharedPresetVersions
         if (bundle.SettingsSchema is { } schema)
             needed = Newest(needed, Schemas.FirstOrDefault(s => schema <= s.Schema).Version ?? Next);
         foreach (var preset in bundle.Presets)
+        {
             needed = Newest(needed, Formats.GetValueOrDefault(preset.TargetFormat));
+            // An older Filee reads "odd", "even" or "reverse" as every page (#2298)
+            if (Conversion.PageRange.UsesWords(preset.Pdf.PageRange))
+                needed = Newest(needed, PageRangeWords);
+        }
         foreach (var extension in bundle.Profiles.SelectMany(p => p.Extensions))
         {
             needed = Newest(needed, Extensions.GetValueOrDefault(extension));

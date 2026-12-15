@@ -7,23 +7,77 @@ public static class PageRange
 {
     /// <summary>
     /// Parses a 1-based page range expression. Empty or whitespace means every page.
-    /// Supported forms: <c>"3"</c>, <c>"2-5"</c>, <c>"7-"</c> (to the end), <c>"-4"</c> (from the start), comma separated.
+    /// Supported forms: <c>"3"</c>, <c>"2-5"</c>, <c>"7-"</c> (to the end), <c>"-4"</c> (from the start), comma separated,
+    /// and the words <c>odd</c> and <c>even</c> (alone: those pages of the document; after a span, <c>"1-10 odd"</c>: of the span)
+    /// and <c>reverse</c> (see <see cref="Ordered"/>).
     /// Invalid parts are ignored; out-of-range pages are clamped away.
     /// </summary>
     /// <returns>Sorted, distinct zero-based page indices.</returns>
-    public static IReadOnlyList<int> Parse(string? expression, int pageCount)
+    public static IReadOnlyList<int> Parse(string? expression, int pageCount) => Select(expression, pageCount, out _);
+
+    /// <summary>
+    /// <see cref="Parse"/>, in the order the pages go into one document: last page first when the range says
+    /// <c>reverse</c> (#2298). For outputs that are one document (a PDF, sheets, slides), not files named by page.
+    /// </summary>
+    public static IReadOnlyList<int> Ordered(string? expression, int pageCount)
     {
+        var pages = Select(expression, pageCount, out var reverse);
+        return reverse ? [.. pages.Reverse()] : pages;
+    }
+
+    /// <summary>
+    /// Whether the range uses <c>odd</c>, <c>even</c> or <c>reverse</c>, which a Filee before 2.7.0 reads as every page.
+    /// </summary>
+    public static bool UsesWords(string? expression) =>
+        !string.IsNullOrEmpty(expression) && Words.IsMatch(expression);
+
+    /// <summary>The words a range takes besides numbers, the same in every language (#2298).</summary>
+    public const string Odd = "odd", Even = "even", Reverse = "reverse";
+
+    private static readonly System.Text.RegularExpressions.Regex Words = new(@"\p{L}+", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The words of one comma-separated part: false when one isn't odd, even or reverse.</summary>
+    private static bool ReadWords(string part, out bool odd, out bool even, out bool reverse, out string rest)
+    {
+        odd = even = reverse = false;
+        foreach (System.Text.RegularExpressions.Match word in Words.Matches(part))
+        {
+            switch (word.Value.ToLowerInvariant())
+            {
+                case Odd: odd = true; break;
+                case Even: even = true; break;
+                case Reverse: reverse = true; break;
+                default: rest = part; return false;
+            }
+        }
+        rest = Words.Replace(part, "").Trim();
+        return true;
+    }
+
+    private static IReadOnlyList<int> Select(string? expression, int pageCount, out bool reverse)
+    {
+        reverse = false;
         if (pageCount <= 0)
             return [];
         if (string.IsNullOrWhiteSpace(expression))
             return Enumerable.Range(0, pageCount).ToList();
 
         var pages = new SortedSet<int>();
-        foreach (var raw in expression.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var part in expression.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
+            if (!ReadWords(part, out var odd, out var even, out var backwards, out var raw))
+                continue;
+            reverse |= backwards;
             var dash = raw.IndexOf('-');
             int start, end;
-            if (dash < 0)
+            if (raw.Length == 0)
+            {
+                // "odd" or "even" alone: those pages of the whole document; "reverse" alone picks nothing
+                if (odd == even)
+                    continue;
+                (start, end) = (1, pageCount);
+            }
+            else if (dash < 0)
             {
                 if (!int.TryParse(raw, out start))
                     continue;
@@ -42,7 +96,11 @@ public static class PageRange
             if (start > end)
                 (start, end) = (end, start);
             for (var p = Math.Max(1, start); p <= Math.Min(pageCount, end); p++)
-                pages.Add(p - 1);
+            {
+                // "1-10 odd": only the odd pages of the span (both words: every page of it)
+                if (odd == even || (p % 2 == 1) == odd)
+                    pages.Add(p - 1);
+            }
         }
 
         return pages.Count == 0 ? Enumerable.Range(0, pageCount).ToList() : pages.ToList();
@@ -53,7 +111,8 @@ public static class PageRange
     /// <see cref="Parse"/> would quietly make the best of: every part must be a page number or a span of them, from 1,
     /// and none past the last page when <paramref name="pageCount"/> is known. What a keyboard in another language
     /// types is read too: other digits (Devanagari, Arabic-Indic, Thai, full-width), en, em and full-width dashes,
-    /// full-width, ideographic and Arabic commas. Empty means every page.
+    /// full-width, ideographic and Arabic commas. <c>odd</c>, <c>even</c> and <c>reverse</c> are read in any letter case,
+    /// in every UI language; any other word is invalid. Empty means every page.
     /// </summary>
     public static PageRangeCheck Check(string? expression, int? pageCount)
     {
@@ -62,9 +121,10 @@ public static class PageRange
             return new(PageRangeProblem.None, "", pageCount);
 
         var last = 0;
-        foreach (var raw in text.Split(','))
+        foreach (var piece in text.Split(','))
         {
-            var part = raw.Trim();
+            if (!ReadWords(piece.Trim(), out _, out _, out _, out var part))
+                return new(PageRangeProblem.Invalid, text, null);
             if (part.Length == 0)
                 continue;
             var dash = part.IndexOf('-');
@@ -76,7 +136,7 @@ public static class PageRange
                 return new(PageRangeProblem.Invalid, text, null);
             last = Math.Max(last, Math.Max(start, end));
         }
-        if (last == 0 && !text.Contains('-'))
+        if (last == 0 && !text.Contains('-') && !Words.IsMatch(text)) // a word alone ("odd") picks pages too
             return new(PageRangeProblem.Invalid, text, null);
         if (pageCount is { } count && last > count)
             return new(PageRangeProblem.PastTheEnd, text, null);

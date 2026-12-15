@@ -18,6 +18,63 @@ public class PageRangeTests
     [InlineData("x, 2", 5, new[] { 1 })]
     public void Parses_ranges(string expression, int pages, int[] expected) =>
         Assert.Equal(expected, PageRange.Parse(expression, pages));
+
+    // #2298: odd, even and reverse, the same words in every language.
+    [Theory]
+    [InlineData("odd", 5, new[] { 0, 2, 4 })]
+    [InlineData("even", 5, new[] { 1, 3 })]
+    [InlineData("EVEN", 6, new[] { 1, 3, 5 })]
+    [InlineData("2-5 odd", 6, new[] { 2, 4 })] // the odd pages of the span: 3 and 5
+    [InlineData("odd 2-5", 6, new[] { 2, 4 })]
+    [InlineData("1-4 even, 6", 7, new[] { 1, 3, 5 })]
+    [InlineData("odd even", 3, new[] { 0, 1, 2 })]
+    [InlineData("reverse", 3, new[] { 0, 1, 2 })] // Parse keeps page order; Ordered turns it round
+    [InlineData("2-3 reverse", 5, new[] { 1, 2 })]
+    [InlineData("odd, banana", 3, new[] { 0, 2 })] // another word is ignored, like any invalid part
+    [InlineData("even", 1, new[] { 0 })] // no even page: every page, like any range that picks nothing
+    public void Parses_page_words(string expression, int pages, int[] expected) =>
+        Assert.Equal(expected, PageRange.Parse(expression, pages));
+
+    [Theory]
+    [InlineData("reverse", 4, new[] { 3, 2, 1, 0 })]
+    [InlineData("1-10 reverse", 4, new[] { 3, 2, 1, 0 })]
+    [InlineData("2-3, reverse", 5, new[] { 2, 1 })] // a part of its own turns the whole range
+    [InlineData("odd reverse", 5, new[] { 4, 2, 0 })]
+    [InlineData("Reverse even", 6, new[] { 5, 3, 1 })]
+    [InlineData("2-3", 5, new[] { 1, 2 })]
+    [InlineData("", 3, new[] { 0, 1, 2 })]
+    public void Orders_reversed_ranges_last_page_first(string expression, int pages, int[] expected) =>
+        Assert.Equal(expected, PageRange.Ordered(expression, pages));
+
+    [Theory]
+    [InlineData("odd", 5, 3)]
+    [InlineData("even", 5, 2)]
+    [InlineData("reverse", 5, 5)]
+    [InlineData("1-4 odd, 9", 10, 3)]
+    [InlineData("１－４ even", 10, 2)] // full-width digits and dash
+    public void Checks_page_words(string expression, int pages, int count)
+    {
+        var check = PageRange.Check(expression, pages);
+        Assert.True(check.IsValid, expression);
+        Assert.Equal(count, check.Pages);
+    }
+
+    [Theory]
+    [InlineData("odds")]
+    [InlineData("impair")] // the words stay English in every UI language
+    [InlineData("1-3 banana")]
+    [InlineData("odd, x")]
+    public void Refuses_other_words(string expression) =>
+        Assert.Equal(PageRangeProblem.Invalid, PageRange.Check(expression, 10).Problem);
+
+    [Theory]
+    [InlineData("odd", true)]
+    [InlineData("1-3 Reverse", true)]
+    [InlineData("1-3, 5", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Knows_a_range_with_words(string? expression, bool words) =>
+        Assert.Equal(words, PageRange.UsesWords(expression));
 }
 
 public class FormatRegistryTests

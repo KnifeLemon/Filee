@@ -776,7 +776,7 @@
           </StackPanel>
           <StackPanel Grid.Column="2">
             <TextBlock Classes="label" Text="{DynamicResource presets.page_range}" />
-            <TextBox Text="{Binding PageRange}" PlaceholderText="{DynamicResource presets.page_range_hint}"
+            <TextBox Text="{Binding PageRange}" PlaceholderText="{DynamicResource presets.page_range_hint}" ToolTip.Tip="{DynamicResource pages.words_hint}"
                      AutomationProperties.Name="{DynamicResource presets.page_range}" />
             <!-- #981: a small window asks for the pages of each PDF dropped on the donut. -->
             <CheckBox x:Name="AskPages" Margin="0,6,0,0" Content="{DynamicResource presets.ask_pages}" IsChecked="{Binding AskPageRange}"

@@ -888,6 +888,35 @@ public class ImageAndPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["pages_p2.pdf", "pages_p3.pdf"], job.Outputs.Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public async Task Page_range_words_pick_and_turn_pdf_pages()
+    {
+        // #2298: "reverse" puts the last page first in the PDF; "odd" and "even" pick pages, also when splitting.
+        var dir = fx.NewFolder();
+        var pdf = NumberedPdf(dir, "pages.pdf", 5);
+
+        var reversed = await fx.ConvertAsync([pdf], new Preset { TargetFormat = "pdf", Pdf = { PageRange = "2-4 reverse" } });
+        AssertDone(reversed);
+        Assert.Equal([103.0, 102.0, 101.0], Widths(reversed.Outputs.Single()));
+
+        var all = await fx.ConvertAsync([pdf], new Preset { TargetFormat = "pdf", Pdf = { PageRange = "reverse" } });
+        AssertDone(all);
+        Assert.Equal([104.0, 103.0, 102.0, 101.0, 100.0], Widths(all.Outputs.Single()));
+
+        var odd = await fx.ConvertAsync([pdf], new Preset { TargetFormat = "pdf", Pdf = { PageRange = "odd" } });
+        AssertDone(odd);
+        Assert.Equal([100.0, 102.0, 104.0], Widths(odd.Outputs.Single()));
+
+        var even = await fx.ConvertAsync([pdf], new Preset
+        {
+            TargetFormat = "pdf",
+            Pdf = { SplitPages = true, PageRange = "even" },
+            Output = { Location = OutputLocation.Subfolder, SubfolderName = "{name}" },
+        });
+        AssertDone(even);
+        Assert.Equal(["pages_p2.pdf", "pages_p4.pdf"], even.Outputs.Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
     /// <summary>A PDF whose page widths (100 + its index, in points) tell its pages apart in the results.</summary>
     private static string NumberedPdf(string dir, string name, int pages)
     {

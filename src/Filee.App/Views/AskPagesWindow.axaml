@@ -75,7 +75,7 @@
       </Border>
       <StackPanel>
         <TextBlock Classes="label" Text="{DynamicResource presets.page_range}" />
-        <TextBox x:Name="RangeBox" Text="{Binding Range}" PlaceholderText="{DynamicResource pages.range_hint}"
+        <TextBox x:Name="RangeBox" Text="{Binding Range}" PlaceholderText="{DynamicResource pages.range_hint}" ToolTip.Tip="{DynamicResource pages.words_hint}"
                  AutomationProperties.Name="{DynamicResource presets.page_range}" />
         <TextBlock x:Name="RangeStatus" Classes="caption" Classes.danger="{Binding !IsValid}" Margin="0,6,0,0" TextWrapping="Wrap"
                    Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

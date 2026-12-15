@@ -322,7 +322,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     private static IReadOnlyList<string> SplitOrExtract(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
         using var source = Open(step.InputPath, PdfDocumentOpenMode.Import, ct);
-        var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
+        var pages = PageRange.Ordered(step.Preset.Pdf.PageRange, source.PageCount); // one document: "reverse" counts
         var written = new List<string>();
 
         if (step.Preset.Pdf.SplitPages)
@@ -402,7 +402,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var parts = new List<(string Plain, string? Suffix)>();
         using (var source = Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
         {
-            var pages = PageRange.Parse(options.PageRange, source.PageCount);
+            var pages = PageRange.Ordered(options.PageRange, source.PageCount); // one document: "reverse" counts
             if (options.SplitPages)
             {
                 var groups = PageGroups.Of(pages, options);
