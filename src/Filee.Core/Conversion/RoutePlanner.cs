@@ -182,10 +182,15 @@ public sealed class RoutePlanner
         var dist = new Dictionary<(string Format, int Hops), int> { [(from, 0)] = 0 };
         var prev = new Dictionary<(string Format, int Hops), (string Format, int Hops, RouteStep Step)>();
         // Cheapest first, and the fewest hops when two routes cost the same: the first state of the target that comes
-        // out of the queue is the answer, so the search can stop there.
-        var queue = new PriorityQueue<(string Format, int Hops), (int Cost, int Hops)>();
-        queue.Enqueue((from, 0), (0, 0));
+        // out of the queue is the answer, so the search can stop there. Then the one found first, in the order the
+        // engines list their formats: PNG rather than MIFF between two equal ways.
+        var queue = new PriorityQueue<(string Format, int Hops), (int Cost, int Hops, int Order)>();
+        queue.Enqueue((from, 0), (0, 0, 0));
+        var order = 0;
         (string Format, int Hops)? end = null;
+        // The fewest hops a format has come out of the queue with: from then on only a route to it with fewer still is
+        // worth following, so most formats are looked at once (the palette asks for hundreds of presets at a time).
+        var settled = new Dictionary<string, int>();
 
         while (queue.TryDequeue(out var state, out var priority))
         {
@@ -197,11 +202,15 @@ public sealed class RoutePlanner
                 end = state;
                 break;
             }
-            if (used >= MaxSteps)
+            if (used >= MaxSteps || (settled.TryGetValue(node, out var fewest) && fewest <= used))
                 continue;
+            settled[node] = used;
 
+            var last = used + 1 == MaxSteps;
             foreach (var (converter, edge, edgeCost) in EdgesFrom(node))
             {
+                if (last && edge.To != to)
+                    continue; // no step left after this one
                 if (edge.To == edge.From || edge.FrameSequence || edge.MotionPhoto || edge.LivePhoto || edge.Ocr || edge.Translate || edge.Caption || edge.Upscale
                     || (edge.ImageSourcesOnly && !imageSource) || (edge.NotForImageSources && imageSource)
                     || (edge.Unshaped && shaping)
@@ -210,12 +219,14 @@ public sealed class RoutePlanner
                     continue;
                 var nextCost = priority.Cost + edgeCost;
                 var next = (edge.To, used + 1);
+                if (settled.TryGetValue(edge.To, out var reached) && reached <= used + 1)
+                    continue;
                 if (dist.TryGetValue(next, out var known) && known <= nextCost)
                     continue;
 
                 dist[next] = nextCost;
                 prev[next] = (node, used, new RouteStep(converter, edge.From, edge.To, Unshaped: edge.Unshaped));
-                queue.Enqueue(next, (nextCost, next.Item2));
+                queue.Enqueue(next, (nextCost, next.Item2, ++order));
             }
         }
 

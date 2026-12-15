@@ -135,6 +135,8 @@ ko: Opus·Ogg 음악을 다른 형식으로 바꿔도 가수, 제목, 앨범 정
 en: Opus and Ogg music keeps its artist, title and album tags in other formats
 ko: 보안 수정이 들어간 ExifTool과 H2Orestart 새 버전을 설정 → 엔진에서 받아 주세요
 en: ExifTool and H2Orestart have security fixes: update them under Settings → Engines
+ko: 지원되지 않는다고 나오던 변환 중 약 600가지 조합이 이제 돼요(예: Kindle .azw → HEIC)
+en: Some 600 pairs of formats that said no engine can convert them now work, such as Kindle .azw to HEIC
 -->
 
 ### New tools and features
@@ -408,6 +410,11 @@ en: ExifTool and H2Orestart have security fixes: update them under Settings → 
 - **Newer engines** (by @adnan-bhaldar, #2109). Pandoc 3.14, 7-Zip 26.06 (macOS stays on 25.01), ExifTool 13.68,
   H2Orestart 0.8.1, and calibre 9.20.0 on Windows (macOS and Linux stay on 9.17.0). ExifTool and H2Orestart include
   security fixes, so update them under **Settings → Engines**.
+
+- **More conversions are found** (by @HarryHeYu, #2283). Filee goes through at most three steps to reach a format.
+  When the cheapest way to the format before the last one had used them all, a longer-priced way that still had a step
+  left was overlooked, and the result was "No engine can do this conversion". With every engine installed, some 600
+  pairs of formats work that didn't before, such as a Kindle book (`.azw`) to HEIC.
 
 ## 2.6.0
 

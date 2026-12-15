@@ -258,7 +258,7 @@ public class DefaultPlacementTests(ITestOutputHelper output)
                     new ConversionEdge("png", "html", Cost: 1), new("html", "md", Cost: 1), new("md", "pdf", Cost: 1),
                 ]) { Available = shortcutInstalled },
             ]);
-            // The cheap way to PDF takes every step allowed; the one through DOCX leaves room for the JPG (#2265).
+            // The cheap way to PDF takes every step allowed; the one through DOCX leaves room for the JPG (#2283).
             Assert.Null(Availability(catalog, loc).Check(jpg, [png]));
             if (!shortcutInstalled)
             {

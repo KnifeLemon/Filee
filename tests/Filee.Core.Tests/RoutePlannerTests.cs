@@ -176,6 +176,16 @@ public class RoutePlannerTests
         Assert.True(catalog.CreatePlanner(["office"]).CanConvert("xlsx", "png"));
     }
 
+    /// <summary>Between two routes of the same cost and length, the one listed first wins, whatever the queue's order.</summary>
+    [Fact]
+    public void Equal_routes_go_through_the_format_listed_first()
+    {
+        string[] middle = ["png", "bmp", "tiff", "tga", "pcx", "ppm", "gif"];
+        var planner = new RoutePlanner([new FakeConverter("a",
+            [.. middle.Select(m => new ConversionEdge("pdf", m)), .. middle.Reverse().Select(m => new ConversionEdge(m, "heic"))])]);
+        Assert.Equal(["png", "heic"], planner.Plan("pdf", "heic")!.Steps.Select(s => s.To));
+    }
+
     /// <summary>
     /// A cheaper route that uses every allowed hop must not hide a slightly dearer one that leaves room for the
     /// last step: jpg -> png -> svg -> docx costs 3 but is 3 hops, so it cannot go on to epub, while jpg -> docx is
