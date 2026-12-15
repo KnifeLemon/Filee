@@ -1328,6 +1328,9 @@ internal static class SettingsMigrations
         // v123: "Double size" (#2143), after "Half size" as in a new library, on no donut.
         if (from < 123 && presets.All(p => p.Id != "double-size"))
             changed |= AddLikeNewLibrary(presets, "double-size");
+        // v124: React components (.jsx, #2233) learn the text donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["jsx"]);
         return changed;
     }
 

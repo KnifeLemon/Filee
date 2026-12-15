@@ -35,9 +35,14 @@ ko: .cpg에 EUC-KR이라고 적힌 Shapefile의 한글(똠, 뷁 같은 글자 �
 en: A Shapefile whose .cpg says EUC-KR keeps all its Korean text (똠, 뷁 and other syllables)
 ko: Markdown을 TXT로 바꿀 때 표가 한 줄에 몰리지 않고 행마다 한 줄로 나와요
 en: Markdown to TXT writes a table a row per line, the cells separated by tabs
+ko: JSX 파일(.jsx)을 텍스트처럼 PDF, Word 등으로 바꿀 수 있어요
+en: React components (.jsx) convert like text, to PDF, Word and more
 -->
 
 ### New tools and features
+
+- **React components (`.jsx`) convert like text** (#2233). A `.jsx` file is read as its source code, never run or
+  rendered, so it becomes a PDF, DOCX, HTML, Markdown or the other text formats, like Java and the other source files.
 
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
