@@ -149,12 +149,14 @@ internal static partial class SliceIcons
     private static readonly Dictionary<string, string> DefaultData = new()
     {
         ["half-size"] = "resize",
+        ["double-size"] = "resize",
         ["grayscale"] = "image-filter-black-white",
         ["remove-background"] = "auto-fix",
         ["trim-transparent"] = "crop-free",
         ["tool-crop"] = "crop",
         ["tool-image-edit"] = "image-edit-outline",
         ["tool-hide"] = "blur",
+        ["tool-clean"] = "shield-outline",
         ["tool-sheet-studio"] = "file-document-edit-outline",
         ["tool-pdf-crop"] = "crop",
         ["tool-pdf-pages"] = "file-swap-outline",
@@ -176,6 +178,7 @@ internal static partial class SliceIcons
         ["compress-pdf"] = "arrow-collapse-all",
         ["searchable-pdf"] = "text-recognition",
         ["clean-scan"] = "file-document-outline",
+        ["flatten-pdf"] = "file-pdf-box",
         ["pdf-slides"] = "presentation",
         ["extract-frames-png"] = "filmstrip",
         ["extract-frames-jpg"] = "filmstrip",

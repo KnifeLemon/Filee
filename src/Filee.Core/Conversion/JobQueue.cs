@@ -22,11 +22,17 @@ public sealed partial class JobQueue : IAsyncDisposable
     private readonly ILogger _log;
     private readonly Channel<ConversionJob> _channel = Channel.CreateUnbounded<ConversionJob>();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _engineGates = new();
+    private readonly ImageMemoryGate? _imageMemoryGate;
+    private const string MagickConverterId = "magick";
+    private const long Megabyte = 1024 * 1024;
+    /// <summary>How a reserved output path is identified: one name in any case is one reservation.</summary>
+    private static readonly StringComparer ReservedPaths = StringComparer.OrdinalIgnoreCase;
+
     /// <summary>
     /// Output paths handed out and not released yet, with how many conversions hold each. Also the lock for everything
     /// about output paths.
     /// </summary>
-    private readonly Dictionary<string, Reservation> _reservedOutputs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Reservation> _reservedOutputs = new(ReservedPaths);
     /// <summary>Output folders this queue made (a subfolder, a fixed folder that wasn't there): removed again when left empty.</summary>
     private readonly HashSet<string> _madeFolders = new(Platform.FileSystemPaths.Comparer);
     private readonly Task _worker;
@@ -45,10 +51,16 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// Moves a file to the Recycle Bin / Trash for <see cref="OutputRule.ReplaceOriginal"/>: null when it worked, else
     /// why not. Without it originals are always kept.
     /// </param>
+    /// <param name="imageMemoryGate">
+    /// Memory-aware concurrency gate for the ImageMagick engine (<c>"magick"</c>); null falls back to the plain
+    /// per-engine semaphore.
+    /// </param>
     public JobQueue(ConverterCatalog catalog, IPdfMerger? pdfMerger = null, ILogger<JobQueue>? log = null, IFileCombiner? combiner = null,
-        ITiffMerger? tiffMerger = null, IMediaJoiner? mediaJoiner = null, Func<string, Platform.TrashRefusal?>? moveToTrash = null)
+        ITiffMerger? tiffMerger = null, IMediaJoiner? mediaJoiner = null, Func<string, Platform.TrashRefusal?>? moveToTrash = null,
+        ImageMemoryGate? imageMemoryGate = null)
     {
         _moveToTrash = moveToTrash;
+        _imageMemoryGate = imageMemoryGate;
         _catalog = catalog;
         _pdfMerger = pdfMerger;
         _combiner = combiner;
@@ -173,7 +185,10 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             lock (_reservedOutputs)
             {
-                foreach (var output in job.Outputs)
+                // One allocation is one reservation per file, so a name two files both wrote is released twice. The
+                // distinct is per file, with the reservation's own idea of one name: collapsing the whole job would
+                // drop one of those two reservations.
+                foreach (var output in job.Files.SelectMany(file => file.Outputs.Distinct(ReservedPaths)))
                     Unreserve(output);
                 // Folders no running job writes into any more are the user's from now on.
                 _madeFolders.RemoveWhere(folder => !HasReservationIn(folder));
@@ -344,6 +359,12 @@ public sealed partial class JobQueue : IAsyncDisposable
         var inputs = parts.OfType<PdfMergeInput>().ToList();
         if (inputs.Count == 0 || job.CancellationToken.IsCancellationRequested)
             return;
+
+        if (job.Preset.Pdf.InsertBlankPageBetweenFiles)
+        {
+            for (var i = 0; i < inputs.Count - 1; i++)
+                inputs[i] = inputs[i] with { BlankPageAfter = true };
+        }
 
         var first = job.Files[0];
         var allocator = CreateFinalAllocator(job, first.SourcePath, 1, oneFile: true);
@@ -528,9 +549,10 @@ public sealed partial class JobQueue : IAsyncDisposable
                     return;
                 }
                 // A video's sound can join an audio file, and an audio file plays as music under videos (#1402); a
-                // picture or a document joins nothing.
-                var joins = source.Category == FormatCategory.Video
-                    || source.Category == FormatCategory.Audio && (target.Category == FormatCategory.Audio || withVideo);
+                // picture, a document or an unopened envelope (.m3u8) joins nothing.
+                var isEnvelope = _catalog.All.OfType<IEnvelopeOpener>().Any(o => o.Opens(source.Id));
+                var joins = (source.Category == FormatCategory.Video && !isEnvelope)
+                    || source.IsSound && (target.IsSound || withVideo);
                 if (!joins)
                 {
                     FailFile(job, file, "error.no_route", $"{source.Id} → {target.Id}");
@@ -1275,6 +1297,8 @@ public sealed partial class JobQueue : IAsyncDisposable
         try
         {
             IReadOnlyList<string> inputs = [file.SourcePath];
+            // What a size limit in percent is of: the source, but for a playlist its joined segments.
+            var sized = file.SourcePath;
             // "Save as ZIP": the last step writes into the work folder and the files are packed into one ZIP afterwards.
             var zipResult = finalOutput && runWith.Output.ZipResult;
             // Captions, then translated (#1743): Whisper's own files, kept when the translation can't run or when
@@ -1390,8 +1414,30 @@ public sealed partial class JobQueue : IAsyncDisposable
 
                     async Task<IReadOnlyList<string>> ConvertOnceAsync(ArchivePassword? given)
                     {
-                        var gate = GateFor(step.Converter);
-                        await gate.WaitAsync(ct);
+                        IDisposable? memoryLease = null;
+                        SemaphoreSlim? engineGate = null;
+                        if (_imageMemoryGate is not null && string.Equals(step.Converter.Id, MagickConverterId, StringComparison.Ordinal))
+                        {
+                            var estimated = _imageMemoryGate.NeedsEstimate && step.Converter is IMemoryEstimator estimator
+                                ? estimator.EstimateBytes(input, step.From, step.To)
+                                : 0;
+                            memoryLease = await _imageMemoryGate.AcquireAsync(estimated, info =>
+                            {
+                                if (Interlocked.Exchange(ref job.MemoryWaitLogged, 1) == 0)
+                                {
+                                    _log.LogInformation(
+                                        "Waiting for free memory before starting the next ImageMagick conversion in job {Job} " +
+                                        "({AvailableMb} MB free of {TotalMb} MB, need {NeededMb} MB, {Active} running)",
+                                        job.Id, info.AvailableBytes / Megabyte, info.TotalBytes / Megabyte,
+                                        info.NeededBytes / Megabyte, info.ActiveCount);
+                                }
+                            }, ct);
+                        }
+                        else
+                        {
+                            engineGate = GateFor(step.Converter);
+                            await engineGate.WaitAsync(ct);
+                        }
                         try
                         {
                             // Turned (and covered) once, in step turnAt: every other step gets the preset without rotation,
@@ -1422,11 +1468,14 @@ public sealed partial class JobQueue : IAsyncDisposable
                         }
                         finally
                         {
-                            gate.Release();
+                            memoryLease?.Dispose();
+                            engineGate?.Release();
                         }
                     }
                 }
                 inputs = outputs;
+                if (s == 0 && source.Id == "m3u8" && outputs.Count == 1)
+                    sized = outputs[0];
                 if (step.Caption)
                     captionOutputs = outputs;
             }
@@ -1450,7 +1499,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             }
             // The size limit (#553): a result the engine couldn't fit (HEIC, a render, an animation) isn't handed over.
             if (finalOutput)
-                SizeLimit.Check(runWith, inputs, file.SourcePath);
+                SizeLimit.Check(runWith, inputs, sized);
             // The minimum (#662), on the pictures themselves: after the source was copied over, before they go into a ZIP.
             if (finalOutput && SizeLimit.IsUnderMinimum(runWith, inputs))
                 file.UnderMinimumSize = true;
@@ -1553,7 +1602,8 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// <summary>The translator can't run here (no local AI server, or no model in it): captions are then kept untranslated.</summary>
     private static bool CaptionTranslationUnavailable(string errorKey) =>
         errorKey is "error.translation_needs_engine" or "engines.package.translator.no_model"
-        or "error.translation_needs_server" or "error.ai_server_no_model"; // the same with an OpenAI-compatible server (#1722)
+        or "error.translation_needs_server" or "error.ai_server_no_model" // the same with an OpenAI-compatible server (#1722)
+        or "error.ai_server_timeout"; // a model too slow for the time set (#2222)
 
     /// <summary>
     /// Whisper's untranslated captions as results: copied to names of the output rule, or, for a ZIP
@@ -1842,14 +1892,15 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// "Move the original to the Recycle Bin / Trash" (<see cref="OutputRule.TrashOriginalAfterConvert"/>, #1387): once
     /// every result of <paramref name="file"/> is complete and none has the source's format, the source goes to the
     /// Trash. A result of the source's own format is "Replace the original"'s, and a result at the source's own path
-    /// would be moved with it, so either leaves the source alone. When the Trash refuses, the source stays and the
-    /// file gets a note saying why; nothing is ever deleted for good.
+    /// would be moved with it, so either leaves the source alone. So does a DVD folder's IFO: it is only the index of
+    /// the film, and a VIDEO_TS folder without it plays nowhere. When the Trash refuses, the source stays and the file
+    /// gets a note saying why; nothing is ever deleted for good.
     /// </summary>
     private void TrashOriginal(ConversionJob job, FileResult file, string sourceFormat, IReadOnlyList<string> outputs)
     {
         var source = file.SourcePath;
         if (!job.Preset.Output.TrashOriginalAfterConvert || job.Fetcher is not null || file.OriginalInTrash
-            || outputs.Count == 0 || !File.Exists(source))
+            || sourceFormat == "ifo" || outputs.Count == 0 || !File.Exists(source))
             return;
         foreach (var output in outputs)
         {
@@ -2057,7 +2108,11 @@ public sealed partial class JobQueue : IAsyncDisposable
                     return null;
 
                 var nothingThere = !File.Exists(path) && !Directory.Exists(path);
-                _allocated.Add((path, queue.Reserve(path) && nothingThere));
+                // "Overwrite" and a confirmed path hand the same name out again: that is one output, so it is reserved
+                // once. A second reservation would outlive the job and keep the name taken, so the next conversion
+                // writes "name (2)" although nothing is there.
+                if (!_allocated.Any(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase)))
+                    _allocated.Add((path, queue.Reserve(path) && nothingThere));
                 var folder = Path.GetFullPath(Path.GetDirectoryName(path)!);
                 if (!Directory.Exists(folder))
                 {
@@ -2090,7 +2145,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         /// </summary>
         public void Release(IEnumerable<string> except)
         {
-            var kept = except.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var kept = except.ToHashSet(ReservedPaths);
             lock (queue._reservedOutputs)
             {
                 foreach (var (path, _) in _allocated)

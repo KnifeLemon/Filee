@@ -42,7 +42,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         PdfBuilder.Turn(source, rotate, drawTurned, inset);
         var output = Path.Combine(folder, "signed.pdf");
 
-        PdfSignatureStamper.Stamp(source, output, [new PlacedSignature(0, Spot, Square)]);
+        PdfSignatureStamper.Stamp(source, output, [new PlacedSignature(0, Spot, Square)], TestContext.Current.CancellationToken);
 
         AssertInkAt(output, Spot);
     }
@@ -62,7 +62,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
         var output = Path.Combine(folder, "signed.pdf");
 
-        PdfSignatureStamper.Stamp(source, output, [new PlacedSignature(0, Spot, Square)]);
+        PdfSignatureStamper.Stamp(source, output, [new PlacedSignature(0, Spot, Square)], TestContext.Current.CancellationToken);
 
         AssertInkAt(output, Spot);
     }
@@ -76,7 +76,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var output = Path.Combine(folder, "signed.pdf");
         var photo = new RasterSignature(BluePng(40, 20), 40, 20);
 
-        PdfSignatureStamper.Stamp(source, output, [new PlacedSignature(0, Spot, photo), new PlacedSignature(0, Spot with { Width = 0.1 }, photo)]);
+        PdfSignatureStamper.Stamp(source, output, [new PlacedSignature(0, Spot, photo), new PlacedSignature(0, Spot with { Width = 0.1 }, photo)], TestContext.Current.CancellationToken);
 
         AssertInkAt(output, Spot);
         using var document = PdfReader.Open(output, PdfDocumentOpenMode.Import);
@@ -97,7 +97,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
             stroke.Add(new InkSample(i * 5, 20 + Math.Sin(i / 4.0) * 15, 0, i * 16));
         var drawn = InkStroke.ToArtwork([stroke], InkColor.Black)!;
 
-        PdfSignatureStamper.Stamp(source, output, [new PlacedSignature(0, Spot, drawn)]);
+        PdfSignatureStamper.Stamp(source, output, [new PlacedSignature(0, Spot, drawn)], TestContext.Current.CancellationToken);
 
         Assert.Equal(before, File.ReadAllBytes(source));
         using var read = UglyToad.PdfPig.PdfDocument.Open(output);
@@ -116,7 +116,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(typed.Width > typed.Height);
         var folder = fx.NewFolder();
         var output = Path.Combine(folder, "signed.pdf");
-        PdfSignatureStamper.Stamp(TextPdf(folder), output, [new PlacedSignature(0, Spot, typed)]);
+        PdfSignatureStamper.Stamp(TextPdf(folder), output, [new PlacedSignature(0, Spot, typed)], TestContext.Current.CancellationToken);
         using var read = UglyToad.PdfPig.PdfDocument.Open(output);
         Assert.DoesNotContain("López", read.GetPage(1).Text);
         Assert.Single(read.GetPage(1).Letters.Select(letter => letter.FontName).Distinct());
@@ -139,7 +139,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var source = TextPdf(folder);
 
         Assert.Throws<ArgumentException>(() =>
-            PdfSignatureStamper.Stamp(source, Path.Combine(folder, ".", "contract.pdf"), [new PlacedSignature(0, Spot, Square)]));
+            PdfSignatureStamper.Stamp(source, Path.Combine(folder, ".", "contract.pdf"), [new PlacedSignature(0, Spot, Square)], TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         PdfBuilder.Protect(source, "secret");
 
         var error = Assert.Throws<InvalidOperationException>(() =>
-            PdfSignatureStamper.Stamp(source, Path.Combine(folder, "signed.pdf"), [new PlacedSignature(0, Spot, Square)]));
+            PdfSignatureStamper.Stamp(source, Path.Combine(folder, "signed.pdf"), [new PlacedSignature(0, Spot, Square)], TestContext.Current.CancellationToken));
         Assert.Contains("password", error.Message);
         Assert.Throws<InvalidOperationException>(() => PdfSignatureStamper.HasCertificateSignature(source));
         Assert.Equal(SigningCheck.PasswordProtected, PdfSignatureStamper.Check(source));
@@ -169,7 +169,7 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
         var output = Path.Combine(folder, "signed.pdf");
 
-        PdfSignatureStamper.Stamp(source, output, [new PlacedSignature(0, Spot, Square)]);
+        PdfSignatureStamper.Stamp(source, output, [new PlacedSignature(0, Spot, Square)], TestContext.Current.CancellationToken);
 
         AssertInkAt(output, Spot);
         Assert.False(PdfSignatureStamper.HasCertificateSignature(source));

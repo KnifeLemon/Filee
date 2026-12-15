@@ -7,6 +7,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Filee.App.Controls.Signing;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.App.Views;
@@ -241,6 +242,32 @@ public class PdfSignTests
         {
             try { Directory.Delete(folder, true); } catch (IOException) { }
         }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_stroke_undone_or_cleared_while_it_is_drawn_is_gone(bool clear)
+    {
+        TestServices.EnsureInitialized("en");
+        var pad = new SignatureInkPad { Width = 300, Height = 200 };
+        var window = new Window { Content = pad, Width = 300, Height = 200 };
+        window.Show();
+        RenderTests.Pump();
+        window.MouseDown(new Point(50, 50), MouseButton.Left);
+        window.MouseMove(new Point(90, 70));
+        Assert.False(pad.IsBlank);
+
+        if (clear)
+            pad.Clear();
+        else
+            pad.UndoStroke();
+        window.MouseMove(new Point(120, 90));
+        window.MouseUp(new Point(120, 90), MouseButton.Left);
+
+        Assert.True(pad.IsBlank);
+        Assert.Null(pad.ToSignature());
+        window.Close();
     }
 
     // The signed page rendered large around the signature, as a PDF viewer shows it zoomed in.

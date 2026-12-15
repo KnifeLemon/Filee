@@ -92,6 +92,7 @@ public sealed class ArchiveConverter(ILogger<ArchiveConverter>? logger = null) :
             else if (step.To == "gma")
                 unpacked = Gma.Root(unpacked);
             var items = Directory.EnumerateFileSystemEntries(unpacked)
+                .Where(path => !ArchiveFiles.IsFinderFile(path))
                 .Order(StringComparer.Ordinal)
                 .Select(path => new PackItem(path, Path.GetFileName(path)))
                 .ToList();
@@ -151,6 +152,7 @@ public sealed class ArchiveConverter(ILogger<ArchiveConverter>? logger = null) :
         // is at the top.
         var entries = (GamePacks.Formats.Contains(format) || format == "gma") && inputPaths is [var folder] && Directory.Exists(folder)
             ? Directory.EnumerateFileSystemEntries(format == "gma" ? Gma.Root(folder) : GamePacks.Root(folder, format))
+                .Where(path => !ArchiveFiles.IsFinderFile(path))
                 .Order(StringComparer.Ordinal).Select(path => new PackItem(path, Path.GetFileName(path))).ToList()
             : UniqueEntries(inputPaths);
         await new ArchivePacker(sevenZip).PackAsync(entries, outputPath, format, preset.Archive.Level,

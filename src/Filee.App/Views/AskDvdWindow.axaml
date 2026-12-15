@@ -1,7 +1,7 @@
-<!-- "Choose the DVD title": opens when a DVD-Video disc image is dropped on a video or audio preset (RadialController,
-     AskedDvd). The titles of the disc in a list that can be typed in (a number picks that title), the longest chosen to
-     start with; the audio and subtitle tracks of the title, all ticked. Enter starts it, Esc or closing the window
-     starts nothing. -->
+<!-- "Choose the DVD title": opens when a DVD-Video disc image is dropped on a video, audio or subtitle preset
+     (RadialController, AskedDvd). The titles of the disc in a list that can be typed in (a number picks that title), the
+     longest chosen to start with; the audio and subtitle tracks of the title, all ticked (for a subtitle target, only
+     the subtitle tracks, read with OCR). Enter starts it, Esc or closing the window starts nothing. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Filee.App.ViewModels"
@@ -57,7 +57,7 @@
       <TextBlock x:Name="Reading" Classes="caption" Text="{DynamicResource dvd.reading}" IsVisible="{Binding IsReading}" />
       <!-- The tracks of the title, all ticked to start with, each kind in a card (as the compression window's estimate). -->
       <Grid x:Name="TrackColumns" ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding !IsReading}">
-        <Border x:Name="AudioColumn" Classes="tracks" Grid.ColumnSpan="{Binding ShowsSubtitles, Converter={x:Static vm:AskDvdViewModel.SpanWhenAlone}}">
+        <Border x:Name="AudioColumn" Classes="tracks" IsVisible="{Binding ShowsAudio}" Grid.ColumnSpan="{Binding ShowsSubtitles, Converter={x:Static vm:AskDvdViewModel.SpanWhenAlone}}">
           <StackPanel Spacing="4">
             <TextBlock Classes="label" Text="{DynamicResource dvd.audio}" />
             <ItemsControl x:Name="AudioList" ItemsSource="{Binding AudioTracks}">
@@ -70,7 +70,8 @@
             <TextBlock Classes="caption" Text="{DynamicResource dvd.none}" IsVisible="{Binding ShowsNoAudio}" />
           </StackPanel>
         </Border>
-        <Border x:Name="SubtitleColumn" Classes="tracks" Grid.Column="1" IsVisible="{Binding ShowsSubtitles}">
+        <Border x:Name="SubtitleColumn" Classes="tracks" Grid.Column="{Binding SubtitleColumn}" Grid.ColumnSpan="{Binding SubtitleSpan}"
+                IsVisible="{Binding ShowsSubtitles}">
           <StackPanel Spacing="4">
             <TextBlock Classes="label" Text="{DynamicResource dvd.subtitles}" />
             <ItemsControl x:Name="SubtitleList" ItemsSource="{Binding SubtitleTracks}" IsEnabled="{Binding KeepsSubtitles}">
@@ -84,6 +85,9 @@
             <!-- MP4, WebM, MOV …: a DVD's subtitles are pictures, only MKV holds them. -->
             <TextBlock x:Name="MkvHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource dvd.subtitles_mkv_only}"
                        IsVisible="{Binding ShowsMkvHint}" />
+            <!-- SRT, TXT …: each track ticked becomes its own file, its pictures read with OCR. -->
+            <TextBlock x:Name="OcrHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource dvd.subtitles_ocr}"
+                       IsVisible="{Binding ShowsOcrHint}" />
           </StackPanel>
         </Border>
       </Grid>

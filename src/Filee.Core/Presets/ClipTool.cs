@@ -20,7 +20,7 @@ public static class ClipTool
     private const string ClipEngine = "ffmpeg";
 
     /// <summary>True for a sound (an MP3, a recording): no picture, only a waveform to cut.</summary>
-    public static bool IsSound(string sourceFormat) => FormatRegistry.FindById(sourceFormat)?.Category == FormatCategory.Audio;
+    public static bool IsSound(string sourceFormat) => FormatRegistry.IsSound(sourceFormat);
 
     /// <summary>
     /// The format a clip of a <paramref name="sourceFormat"/> file is written in: its own when one engine writes it
@@ -32,18 +32,22 @@ public static class ClipTool
 
     /// <summary>
     /// True when a clip can be cut of a <paramref name="sourceFormat"/> file: it is a video, or a sound, that can be
-    /// written.
+    /// written. Not a DVD folder's IFO, as a disc image can't be cut either: the clip window seeks in one file, and a
+    /// disc has titles to choose from first.
     /// </summary>
     public static bool CanCut(string sourceFormat, RoutePlanner planner) =>
-        (FormatRegistry.FindById(sourceFormat)?.Category is FormatCategory.Video or FormatCategory.Audio)
+        sourceFormat != "ifo"
+        && (FormatRegistry.FindById(sourceFormat) is { Category: FormatCategory.Video } or { IsSound: true })
         && WritesInOneStep(sourceFormat, TargetFor(sourceFormat, planner), planner);
 
     /// <summary>
     /// One step makes <paramref name="to"/> of <paramref name="from"/>. A sound's step must be FFmpeg's: other engines
-    /// convert sounds too (MIDI, tracker modules) and know nothing of clips.
+    /// convert sounds too (MIDI, tracker modules) and know nothing of clips. Neither does an envelope opener (a local
+    /// .m3u8 playlist, opened into TS or MP4 first).
     /// </summary>
     private static bool WritesInOneStep(string from, string to, RoutePlanner planner) =>
-        planner.Plan(from, to) is { Steps.Count: 1 } route && (!IsSound(from) || route.Steps[0].Converter.Id == ClipEngine);
+        planner.Plan(from, to) is { Steps.Count: 1 } route && (!IsSound(from) || route.Steps[0].Converter.Id == ClipEngine)
+        && route.Steps[0].Converter is not IEnvelopeOpener;
 
     /// <summary>The conversion that writes one stretch of a video, as recorded (see the other overload).</summary>
     public static Preset ConversionOf(Preset tool, string targetFormat, ClipRange clip) =>

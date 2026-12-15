@@ -63,6 +63,21 @@
         "size": 2435272
       }
     },
+    "realesr-animevideov3-x4": {
+      "name": "RealESRGAN Anime Video v3",
+      "scale": 4,
+      "license": "BSD-3-Clause",
+      "author": "Xintao Wang",
+      "description": "Small and fast model for anime and cartoon pictures.",
+      "param": {
+        "sha256": "850A248E7C14C27E5BD8CF7265113A9441036A7DB63963BB8AA5169D788A435E",
+        "size": 3077
+      },
+      "bin": {
+        "sha256": "548A36F9C3F4AB8DA56CD3B13BADF23968BEE207B396DAD14D04B830E5F2AB2D",
+        "size": 1247368
+      }
+    },
     "4xLSDIR": {
       "name": "4x LSDIR",
       "scale": 4,

@@ -54,14 +54,19 @@ internal sealed class GeoMultiPoint(IReadOnlyList<Coord> points) : GeoGeometry
     public override IEnumerable<GeoGeometry> Parts() => Points.Select(p => new GeoPoint(p));
 }
 
-internal sealed class GeoLineString(IReadOnlyList<Coord> points, IReadOnlyList<DateTime?>? times = null) : GeoGeometry
+internal sealed class GeoLineString(
+    IReadOnlyList<Coord> points,
+    IReadOnlyList<DateTime?>? times = null,
+    IReadOnlyList<string?>? pointNames = null) : GeoGeometry
 {
     public IReadOnlyList<Coord> Points { get; } = points;
     /// <summary>UTC times aligned with <see cref="Points"/>, or null when point times are unknown.</summary>
     public IReadOnlyList<DateTime?>? Times { get; } = times;
+    /// <summary>Per-point names aligned with <see cref="Points"/> (GPX route points, RTZ waypoints), or null when none are named.</summary>
+    public IReadOnlyList<string?>? PointNames { get; } = pointNames;
     public override string TypeName => "LineString";
     public override IEnumerable<Coord> Coordinates() => Points;
-    public override GeoGeometry Map(Func<Coord, Coord> map) => new GeoLineString(Map(Points, map), Times);
+    public override GeoGeometry Map(Func<Coord, Coord> map) => new GeoLineString(Map(Points, map), Times, PointNames);
 }
 
 internal sealed class GeoMultiLineString(IReadOnlyList<IReadOnlyList<Coord>> lines) : GeoGeometry
@@ -151,6 +156,18 @@ internal sealed class GeoDataset
 
     /// <summary>True when a missing height must stay absent rather than be written as zero.</summary>
     public bool SparseHeights { get; set; }
+
+    /// <summary>True if a layer was reprojected from a non-WGS 84 datum while reading (e.g. a GeoPackage table).</summary>
+    public bool DatumAssumed { get; set; }
+
+    /// <summary>Number of extended GeoPackage geometries skipped (kept without geometry) while reading.</summary>
+    public int SkippedExtendedGeometries { get; set; }
+
+    /// <summary>Number of GeoPackage geometries with non-finite coordinates skipped (kept without geometry) while reading.</summary>
+    public int SkippedInvalidGeometries { get; set; }
+
+    /// <summary>Number of GeoPackage layers skipped while reading because they are views, not tables.</summary>
+    public int SkippedLayers { get; set; }
 
     /// <summary>The attribute names of all features, in the order they first appear.</summary>
     public List<string> Columns()

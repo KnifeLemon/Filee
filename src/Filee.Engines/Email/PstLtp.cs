@@ -340,6 +340,8 @@ internal sealed class PstPropertyBag(PstHnidResolver? resolver = null)
         return null;
     }
 
+    private const int StrictEucKrCodePage = 51949;
+
     private static string DecodeBytesAsText(byte[] data, int codePage)
     {
         if (data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
@@ -352,7 +354,10 @@ internal sealed class PstPropertyBag(PstHnidResolver? resolver = null)
         {
             try
             {
-                encoding = Encoding.GetEncoding(codePage);
+                // Outlook marks mail that arrived as euc-kr with 51949, strict EUC-KR, which holds only the 2,350 Hangul
+                // syllables of KS X 1001. Such mail is nearly always CP949, so it is read as 949 (똠, 뷁 and many names),
+                // the way DeclaredEncoding reads the euc-kr label.
+                encoding = Encoding.GetEncoding(codePage == StrictEucKrCodePage ? 949 : codePage);
             }
             catch (ArgumentException)
             {

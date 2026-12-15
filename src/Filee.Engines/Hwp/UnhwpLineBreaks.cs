@@ -1,5 +1,5 @@
 // Line breaks inside HWPX paragraphs for Unhwp (issue #1416). 한글 writes a line break as <hp:lineBreak/> inside the
-// paragraph's text (<hp:t>a<hp:lineBreak/>b</hp:t>), and Unhwp 0.13 skips it: every line of the paragraph came out
+// paragraph's text (<hp:t>a<hp:lineBreak/>b</hp:t>), and Unhwp skips it: every line of the paragraph came out
 // joined, indentation and empty lines included. So before Unhwp parses an HWPX that has line breaks, Filee writes a copy
 // in which each one is a private-use character of the text. Unhwp keeps that character as it is (spaces after it too),
 // and its output gets a line break in its place: a newline in plain text, a hard break in Markdown.

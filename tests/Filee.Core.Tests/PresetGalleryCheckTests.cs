@@ -39,6 +39,21 @@ public sealed class PresetGalleryCheckTests
         Assert.Equal(64, derived.Sha256.Length);
     }
 
+    [Theory]
+    [InlineData("odd", true)]
+    [InlineData("1-10 reverse", true)]
+    [InlineData("1-3, 5", false)]
+    public void A_page_range_with_words_needs_the_filee_that_reads_them(string range, bool words)
+    {
+        // An older Filee reads "odd" as every page, so the gallery must not offer the preset there (#2298).
+        var preset = new Preset { Id = "pick", Name = "Pages", TargetFormat = "pdf", Pdf = { PageRange = range } };
+        Assert.True(Check(GalleryFiles.Bundle(preset)).Ok); // the range itself passes the shared-text check
+        // Without a settings schema or new fields, only the range can raise the version.
+        var bundle = new PresetBundle { Presets = [preset] };
+        Assert.Equal(words ? SharedPresetVersions.PageRangeWords : SharedPresetVersions.First,
+            SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
+    }
+
     [Fact]
     public void Every_built_in_preset_can_be_shared()
     {
@@ -184,7 +199,8 @@ public sealed class PresetGalleryCheckTests
         var leftOut = SharedPresetRules.Paths(SharedPresetRules.PresetFields).Where(p => p.LeftOut).Select(p => p.Path).ToHashSet();
         Assert.Equal(["gallery", "image.backdrop.picture", "image.backdrop.pictureLength", "image.backdrop.pictureWritten",
             "image.backdropLook.picture", "image.backdropLook.pictureLength", "image.backdropLook.pictureWritten",
-            "image.frame", "image.frameCaption", "image.frameVideo", "media.clip.music.path", "media.dvd", "output.customFolder", "output.keepFoldersFrom", "pdf.jpegAboveWidth", "pdf.password"], leftOut.Order());
+            "image.frame", "image.frameCaption", "image.frameVideo", "image.targetSizeBytes", "media.clip.music.path", "media.clip.music.songs[].path",
+            "media.dvd", "output.customFolder", "output.keepFoldersFrom", "pdf.jpegAboveWidth", "pdf.password"], leftOut.Order());
     }
 
     /// <summary>The allow-list has every field of <paramref name="type"/>, but none inside a field it leaves out.</summary>
@@ -219,6 +235,7 @@ public sealed class PresetGalleryCheckTests
     [InlineData("pdf.password", "\"hunter2\"", "pdf.password")]
     [InlineData("image.backdrop", "{\"kind\":\"Picture\",\"picture\":\"C:/bg.png\"}", "image.backdrop.picture")]
     [InlineData("media.clip", "{\"music\":{\"path\":\"/home/me/song.mp3\"}}", "media.clip.music.path")]
+    [InlineData("media.clip", "{\"music\":{\"songs\":[{\"path\":\"/home/me/song.mp3\",\"length\":10}]}}", "media.clip.music.songs[0].path")]
     [InlineData("gallery", "\"some-preset\"", "gallery")]
     public void A_left_out_field_with_a_value_fails(string field, string value, string path)
     {
@@ -239,6 +256,39 @@ public sealed class PresetGalleryCheckTests
     {
         var result = Check(GalleryFiles.With(p => Set(p, path, JsonNode.Parse(value))));
         Assert.True(result.Ok, string.Join("\n", result.Errors));
+    }
+
+    [Fact]
+    public void Camera_raw_settings_in_their_ranges_pass()
+    {
+        var preset = new Preset
+        {
+            Id = "raw",
+            Name = "RAW",
+            TargetFormat = "jpg",
+            Image = new ImageOptions
+            {
+                Raw = new RawDevelopOptions
+                {
+                    Picture = RawPicture.CameraJpeg,
+                    WhiteBalance = RawWhiteBalance.Auto,
+                    Temperature = -100,
+                    Tint = 100,
+                    Exposure = -3,
+                    Contrast = 30,
+                    Highlights = -40,
+                    Shadows = 25,
+                    Whites = 10,
+                    Blacks = -15,
+                    Saturation = 20,
+                    Sharpening = 100,
+                    NoiseReduction = 0,
+                    Demosaic = RawDemosaic.ModifiedAhd,
+                },
+                AdjustEachRaw = true,
+            },
+        };
+        Assert.True(Check(GalleryFiles.With(_ => { }, preset)).Ok);
     }
 
     [Fact]
@@ -263,10 +313,17 @@ public sealed class PresetGalleryCheckTests
     [InlineData("image.background", "\"red\"", "field.value")]
     [InlineData("pdf.pagesPerSheet", "5", "field.range")]
     [InlineData("upscale.tileSize", "100", "field.range")]
+    [InlineData("image.raw.exposure", "3.5", "field.range")]
+    [InlineData("image.raw.contrast", "101", "field.range")]
+    [InlineData("image.raw.sharpening", "-1", "field.range")]
+    [InlineData("image.raw.demosaic", "\"Amaze\"", "field.value")]
+    [InlineData("image.raw.pp3", "\"C:/x.pp3\"", "field.unknown")]
     [InlineData("pdf.pageRange", "\"1-x\"", "field.value")]
     [InlineData("pdf.ocrLanguage", "\"eng;rm -rf\"", "field.value")]
     [InlineData("media.spokenLanguage", "\"klingon\"", "field.value")]
     [InlineData("media.cropFrame", "\"crop=iw:ih\"", "field.value")]
+    [InlineData("media.cropPosition", "\"middle\"", "field.value")]
+    [InlineData("media.cropPosition", "\"x=0\"", "field.value")]
     [InlineData("translate.targetLanguage", "\"en; drop\"", "field.value")]
     [InlineData("kind", "\"RunProgram\"", "field.value")]
     [InlineData("translate.model", "\"http://evil.example/m\"", "text.url")]

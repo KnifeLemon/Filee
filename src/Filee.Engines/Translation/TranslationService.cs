@@ -15,8 +15,8 @@ namespace Filee.Engines.Translation;
 /// </summary>
 public sealed class TranslationService : ITranslationService
 {
-    private static readonly TimeSpan OllamaTimeout = TimeSpan.FromMinutes(2);
-
+    // No fixed timeout on the client: each request waits for AiServer.AnswerTimeout on its own timer (#2222), so a
+    // slow model on a long file isn't cut off at 2 minutes.
     private static readonly HttpClient SharedHttpClient = new(new SocketsHttpHandler
     {
         UseProxy = false,
@@ -24,7 +24,7 @@ public sealed class TranslationService : ITranslationService
         ConnectTimeout = TimeSpan.FromSeconds(5)
     })
     {
-        Timeout = OllamaTimeout
+        Timeout = Timeout.InfiniteTimeSpan
     };
 
     private static readonly HttpClient SharedPingClient = new(new SocketsHttpHandler
@@ -201,14 +201,16 @@ public sealed class TranslationService : ITranslationService
         {
             var client = _http ?? SharedHttpClient;
             var body = new { model = modelName };
-            using var res = await client.PostAsJsonAsync(new Uri(OllamaEndpoint.Base, "/api/show"), body, cancellationToken);
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(AiServer.AnswerTimeout);
+            using var res = await client.PostAsJsonAsync(new Uri(OllamaEndpoint.Base, "/api/show"), body, limit.Token);
             if (res.StatusCode == System.Net.HttpStatusCode.NotFound)
                 throw new ConversionRefusedException("error.translation_model_not_found");
 
             if (!res.IsSuccessStatusCode)
                 return true;
 
-            using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(limit.Token), cancellationToken: limit.Token);
             return IsCloudModelElement(doc.RootElement);
         }
         catch (ConversionRefusedException)
@@ -230,10 +232,13 @@ public sealed class TranslationService : ITranslationService
         List<string>? names;
         try
         {
-            names = await ListLocalModelsAsync(_http ?? SharedHttpClient, cancellationToken);
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(AiServer.AnswerTimeout);
+            names = await ListLocalModelsAsync(_http ?? SharedHttpClient, limit.Token);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch when (!cancellationToken.IsCancellationRequested)
         {
+            // An error, or the server not answering in time: a missing server. The caller's own cancel goes on up.
             names = null;
         }
         if (names is null)
@@ -296,16 +301,38 @@ public sealed class TranslationService : ITranslationService
         };
 
         var client = _http ?? SharedHttpClient;
-        using var response = await client.PostAsJsonAsync(new Uri(OllamaEndpoint.Base, "/api/generate"), requestBody, cancellationToken);
-        response.EnsureSuccessStatusCode();
-
-        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
-        if (json.RootElement.TryGetProperty("response", out var resp) && resp.GetString() is { } result && !string.IsNullOrWhiteSpace(result))
+        return await WithAnswerTimeoutAsync(async ct =>
         {
-            return StripThinkTags(result).Trim();
-        }
+            using var response = await client.PostAsJsonAsync(new Uri(OllamaEndpoint.Base, "/api/generate"), requestBody, ct);
+            response.EnsureSuccessStatusCode();
 
-        throw new ConversionRefusedException("error.translation_empty_response");
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            if (json.RootElement.TryGetProperty("response", out var resp) && resp.GetString() is { } result && !string.IsNullOrWhiteSpace(result))
+            {
+                return StripThinkTags(result).Trim();
+            }
+
+            throw new ConversionRefusedException("error.translation_empty_response");
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs one translate request with its own timer: it waits <see cref="AiServer.AnswerTimeout"/> for the whole
+    /// answer (#2222). The caller's cancel stays a cancel; only the timer running out is the timeout error.
+    /// </summary>
+    private static async Task<string> WithAnswerTimeoutAsync(Func<CancellationToken, Task<string>> request, CancellationToken cancellationToken)
+    {
+        var limit = AiServer.AnswerTimeout;
+        using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timer.CancelAfter(limit);
+        try
+        {
+            return await request(timer.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && timer.IsCancellationRequested)
+        {
+            throw new ConversionRefusedException("error.ai_server_timeout", limit.TotalMinutes.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+        }
     }
 
     /// <summary>The same prompt through an OpenAI-compatible <c>/v1/chat/completions</c>, not streamed.</summary>
@@ -327,23 +354,26 @@ public sealed class TranslationService : ITranslationService
         };
 
         var client = _http ?? SharedHttpClient;
-        using var request = AiServer.Request(HttpMethod.Post, new Uri(baseUri, "chat/completions"));
-        request.Content = JsonContent.Create(requestBody);
-        using var response = await client.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
-
-        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
-        if (json.RootElement.ValueKind == JsonValueKind.Object
-            && json.RootElement.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array
-            && choices.GetArrayLength() > 0
-            && choices[0].TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object
-            && message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String
-            && content.GetString() is { } result && !string.IsNullOrWhiteSpace(result))
+        return await WithAnswerTimeoutAsync(async ct =>
         {
-            return StripThinkTags(result).Trim();
-        }
+            using var request = AiServer.Request(HttpMethod.Post, new Uri(baseUri, "chat/completions"));
+            request.Content = JsonContent.Create(requestBody);
+            using var response = await client.SendAsync(request, ct);
+            response.EnsureSuccessStatusCode();
 
-        throw new ConversionRefusedException("error.ai_server_empty_response");
+            using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            if (json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array
+                && choices.GetArrayLength() > 0
+                && choices[0].TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object
+                && message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String
+                && content.GetString() is { } result && !string.IsNullOrWhiteSpace(result))
+            {
+                return StripThinkTags(result).Trim();
+            }
+
+            throw new ConversionRefusedException("error.ai_server_empty_response");
+        }, cancellationToken);
     }
 
     private static string StripThinkTags(string text) =>

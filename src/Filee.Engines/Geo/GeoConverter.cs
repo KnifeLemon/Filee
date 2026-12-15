@@ -1,24 +1,25 @@
-// Geospatial vector data in managed code: GeoJSON, KML, KMZ, GPX, Shapefile and CSV (a WKT column, or longitude and
-// latitude columns) into each other through one in-memory model (GeoModel); Garmin FIT activities and OpenStreetMap XML
-// are read into it too.
+// Geospatial vector data in managed code: GeoJSON, KML, KMZ, GPX, RTZ, Shapefile and CSV (a WKT column, or longitude
+// and latitude columns) into each other through one in-memory model (GeoModel); Garmin FIT activities, OpenStreetMap
+// XML and GeoPackage vector tables are read into it too.
 // FIT goes to CSV straight from its records (FitFormat.WriteCsv). Whatever the source's coordinate system
-// (a .prj or a GeoJSON crs), every result is longitude / latitude in WGS 84. See docs/ENGINES.md, "Geospatial data",
-// for what each format keeps and what it loses.
+// (a .prj, a GeoJSON crs or a GeoPackage srs_id), every result is longitude / latitude in WGS 84. See docs/ENGINES.md,
+// "Geospatial data", for what each format keeps and what it loses.
 
 using Filee.Core.Conversion;
+using Filee.Engines.Geo.GeoPackage;
 using Filee.Engines.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.Engines.Geo;
 
-/// <summary>Converts GeoJSON, KML, KMZ, GPX, Shapefile and CSV points / WKT, and reads Garmin FIT activities and OpenStreetMap XML.</summary>
+/// <summary>Converts GeoJSON, KML, KMZ, GPX, RTZ, Shapefile and CSV points / WKT, and reads Garmin FIT activities, OpenStreetMap XML and GeoPackage vector tables.</summary>
 public sealed class GeoConverter(ILogger? logger = null) : IConverter
 {
     /// <summary>The geospatial formats, each readable and writable.</summary>
-    public static readonly string[] Formats = ["geojson", "kml", "kmz", "gpx", "shp"];
+    public static readonly string[] Formats = ["geojson", "kml", "kmz", "gpx", "rtz", "shp"];
     /// <summary>The geospatial formats that are only read.</summary>
-    public static readonly string[] ReadOnlyFormats = ["fit", "osm"];
+    public static readonly string[] ReadOnlyFormats = ["fit", "osm", "gpkg"];
 
     private readonly ILogger _logger = logger ?? NullLogger.Instance;
 
@@ -41,7 +42,7 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
         .. ReadOnlyFormats.Select(source => new ConversionEdge(source, "csv")),
     ];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("GeoJSON, KML, KMZ, GPX, Shapefile ↔ each other and CSV; Garmin FIT activities, OpenStreetMap XML → geospatial formats and CSV",
+    public EngineStatus GetStatus() => EngineStatus.Available("GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV; Garmin FIT activities, OpenStreetMap XML, GeoPackage → geospatial formats and CSV",
         EngineVersions.BuiltIn);
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
@@ -62,6 +63,12 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
                     notices.Add("notice.geo_rows_without_location");
                 if (dataset.PartsMissing)
                     notices.Add("notice.osm_incomplete");
+                if (dataset.SkippedExtendedGeometries > 0 || dataset.SkippedInvalidGeometries > 0 || dataset.SkippedLayers > 0)
+                {
+                    _logger.LogDebug("{File}: skipped {Layers} layers, {Extended} extended and {Invalid} non-finite geometries",
+                        step.InputPath, dataset.SkippedLayers, dataset.SkippedExtendedGeometries, dataset.SkippedInvalidGeometries);
+                    notices.Add("notice.gpkg_geometries_skipped");
+                }
                 // A GPX track has no start time, but its points keep theirs: the start is lost only when none has one.
                 if (activity is not null && step.To == "gpx" && dataset.Features[0].Geometry is GeoLineString { Times: null }
                     && dataset.Features[0].FindText("time") is not null)
@@ -97,9 +104,11 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
         "kml" => KmlFormat.Read(step.InputPath, zipped: false, cancellationToken),
         "kmz" => KmlFormat.Read(step.InputPath, zipped: true, cancellationToken),
         "gpx" => GpxFormat.Read(step.InputPath, cancellationToken),
+        "rtz" => RtzFormat.Read(step.InputPath, cancellationToken),
         "shp" => ShapefileFormat.Read(step.InputPath, cancellationToken),
         "csv" => GeoCsvFormat.Read(step.InputPath, cancellationToken),
         "osm" => OsmFormat.Read(step.InputPath, cancellationToken),
+        "gpkg" => GeoPackageFormat.Read(step.InputPath, cancellationToken),
         _ => throw new NotSupportedException($"{step.From} is not a geospatial format."),
     };
 
@@ -110,7 +119,7 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
     internal static void ToWgs84(GeoDataset dataset, Notices notices)
     {
         var crs = dataset.Crs;
-        if (crs.IsApproximate)
+        if (crs.IsApproximate || dataset.DatumAssumed)
             notices.Add("notice.geo_datum_assumed");
         var features = dataset.Features;
         for (var i = 0; i < features.Count; i++)
@@ -130,7 +139,7 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
         dataset.Crs = GeoCrs.Wgs84;
     }
 
-    private static bool InRange(GeoGeometry geometry)
+    internal static bool InRange(GeoGeometry geometry)
     {
         foreach (var c in geometry.Coordinates())
         {
@@ -165,6 +174,17 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
                             GeoCsvFormat.Write(dataset, path, cancellationToken);
                             break;
                     }
+                    break;
+                }
+            case "rtz":
+                {
+                    if (step.Output.Allocate("rtz") is not { } path)
+                        return;
+                    // RtzFormat writes to a temp file beside the output and moves it into place only on success, so an
+                    // existing output is never deleted if writing fails or is refused.
+                    if (RtzFormat.Write(dataset, path, cancellationToken))
+                        notices.Add("notice.geo_rtz_one_route");
+                    outputs.Add(path);
                     break;
                 }
             case "shp":
@@ -250,7 +270,7 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
     {
         private static readonly string[] Priority =
         [
-            "notice.geo_datum_assumed", "notice.osm_incomplete", "notice.geo_gpx_lossy", "notice.geo_heights_dropped", "notice.geo_text_cut", "notice.geo_columns_dropped",
+            "notice.geo_datum_assumed", "notice.osm_incomplete", "notice.gpkg_geometries_skipped", "notice.geo_gpx_lossy", "notice.geo_rtz_one_route", "notice.geo_heights_dropped", "notice.geo_text_cut", "notice.geo_columns_dropped",
             "notice.geo_rows_without_location", "notice.geo_field_names", "notice.geo_shapefile_split",
         ];
 

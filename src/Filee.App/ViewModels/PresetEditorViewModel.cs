@@ -4,11 +4,13 @@
 // Works on a clone; Apply() copies the edits back into the original preset (Cancel = just drop the VM).
 
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Filee.App.Services;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
+using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Ocr;
@@ -104,6 +106,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Audio targets without a bitrate or quality to choose.</summary>
     private static readonly HashSet<string> LosslessAudioTargets = ["wav", "flac", "aiff", "wv", "tta", "w64"];
 
+    /// <summary>Sentinel <see cref="Choice{T}.Value"/> for the custom maximum height item in <see cref="MaxHeights"/>.</summary>
+    public const int CustomMaxHeightValue = -1;
+
     private static readonly int[] MaxHeightSteps = [0, 2160, 1440, 1080, 720, 480];
     /// <summary>
     /// The audio bitrates offered, 0 for the one the quality picks (also in the compression window, #1353). 32-64 kbit/s:
@@ -178,11 +183,16 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         }
         TiffCompressions = Enum.GetValues<TiffCompression>().Select(v => new Choice<TiffCompression>(v, v.ToString().ToUpperInvariant())).ToList();
         FitsTiffModes = Enum.GetValues<FitsTiffMode>().Select(v => new Choice<FitsTiffMode>(v, loc[$"presets.fits_tiff.{v}"])).ToList();
+        RawPictures = [new(Core.Presets.RawPicture.Develop, loc["raw.develop"]), new(Core.Presets.RawPicture.CameraJpeg, loc["raw.camera_jpeg"])];
         RasterColourModes = Enum.GetValues<RasterColours>().Select(v => new Choice<RasterColours>(v, loc[$"presets.raster_colours.{v}"])).ToList();
         CleanScanModes = Enum.GetValues<CleanScanMode>().Select(v => new Choice<CleanScanMode>(v, loc[$"presets.clean_scan.{v}"])).ToList();
         MediaQualities = Enum.GetValues<MediaQuality>().Select(v => new Choice<MediaQuality>(v, loc[$"presets.media_quality.{v}"])).ToList();
         MergedCellsChoices = Enum.GetValues<MergedCells>().Select(v => new Choice<MergedCells>(v, loc[$"presets.merged_cells.{v}"])).ToList();
-        MaxHeights = Steps(MaxHeightSteps, _edit.Media.MaxHeight, h => h == 0 ? loc["presets.max_height.original"] : $"{h}p");
+        MaxHeights =
+        [
+            .. MaxHeightSteps.Select(h => new Choice<int>(h, h == 0 ? loc["presets.max_height.original"] : $"{h}p")),
+            new Choice<int>(CustomMaxHeightValue, loc["presets.max_height.custom"]),
+        ];
         // A ratio set outside the editor (a hand-edited preset file) is offered too, instead of being lost.
         // "Pages per sheet" (#737): a number set outside the editor (a hand-edited preset file) is offered too.
         SheetLayouts = [.. PdfOptions.SheetLayouts.Append(_edit.Pdf.PagesPerSheet).Where(n => n is > 1 and <= 16).Distinct().Order()
@@ -207,6 +217,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         CropFrames = [new(VideoCrop.Auto, loc["presets.crop_frame.auto"]),
             .. VideoCrop.Ratios.Append(_edit.Media.CropFrame).Where(r => VideoCrop.TryParseRatio(r, out _, out _)).Distinct()
                 .Select(r => new Choice<string>(r, r))];
+        CropPositions = VideoCrop.Positions.Select(p => new Choice<string>(p, loc[p.Length == 0 ? "presets.crop_position.center" : $"presets.crop_position.{p}"])).ToList();
         AudioBitrates = Steps(BitrateSteps, _edit.Media.AudioBitrateKbps, k => k == 0 ? loc["presets.audio_bitrate.auto"] : $"{k} kbps");
         AudioChannelChoices = new[] { 0, 1, 2 }.Select(c => new Choice<int>(c, loc[$"presets.audio_channels.{c}"])).ToList();
         SampleRates = Steps(SampleRateSteps, _edit.Media.AudioSampleRate,
@@ -253,6 +264,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _pageSize = PageSizes.First(p => p.Value == _edit.Pdf.PageSize);
         _compressionLevel = CompressionLevels.FirstOrDefault(c => c.Value == _edit.Pdf.Compression) ?? CompressionLevels[0];
         _compressWithGhostscript = _edit.Pdf.CompressWithGhostscript;
+        _flattenPdf = _edit.Pdf.Flatten;
         _watermark = _edit.Pdf.Watermark;
         _pageNumbers = _edit.Pdf.PageNumbers;
         _pdfPassword = _edit.Pdf.Password;
@@ -268,12 +280,27 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _resizeFilter = ResizeFilters.FirstOrDefault(f => f.Value == _edit.Image.ResizeFilter) ?? ResizeFilters[0];
         _fitsTiffMode = FitsTiffModes.FirstOrDefault(m => m.Value == _edit.Image.FitsTiff) ?? FitsTiffModes[0];
         _fitsDebayer = _edit.Image.FitsDebayer;
+        _raw = _edit.Image.RawSettings;
+        _rawOpened = JsonSerializer.Serialize(_raw);
+        _rawPicture = RawPictures.First(p => p.Value == _raw.Picture);
+        _rawAdjustEach = _edit.Image.AdjustEachRaw;
         _rasterColours = RasterColourModes.FirstOrDefault(m => m.Value == _edit.Image.RasterColours) ?? RasterColourModes[0];
         _cleanScan = CleanScanModes.FirstOrDefault(m => m.Value == _edit.Image.CleanScan) ?? CleanScanModes[0];
         _mediaQuality = MediaQualities.First(q => q.Value == _edit.Media.Quality);
         _mergedCells = MergedCellsChoices.FirstOrDefault(m => m.Value == _edit.Document.MergedCells) ?? MergedCellsChoices[0];
-        _maxHeight = MaxHeights.First(h => h.Value == _edit.Media.MaxHeight);
+        var storedMaxHeight = _edit.Media.MaxHeight;
+        if (MaxHeightSteps.Contains(storedMaxHeight))
+        {
+            _maxHeight = MaxHeights.First(h => h.Value == storedMaxHeight);
+            _customMaxHeight = storedMaxHeight > 0 ? storedMaxHeight : 1080;
+        }
+        else
+        {
+            _maxHeight = MaxHeights.First(h => h.Value == CustomMaxHeightValue);
+            _customMaxHeight = storedMaxHeight;
+        }
         _cropFrame = CropFrames.FirstOrDefault(c => c.Value == _edit.Media.CropFrame) ?? CropFrames[0];
+        _cropPosition = CropPositions.FirstOrDefault(c => c.Value == _edit.Media.CropPosition) ?? CropPositions[0];
         _pagesPerSheet = SheetLayouts.FirstOrDefault(c => c.Value == _edit.Pdf.PagesPerSheet) ?? SheetLayouts.First(c => c.Value == 4);
         _sheetPaper = SheetPapers.FirstOrDefault(c => c.Value == _edit.Pdf.SheetPaper) ?? SheetPapers[0];
         _sheetOrientation = SheetOrientations.FirstOrDefault(c => c.Value == _edit.Pdf.SheetOrientation) ?? SheetOrientations[0];
@@ -370,6 +397,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _animationSpeed = AnimationSpeeds.First(s => s.Value == _edit.Image.PlaybackSpeed);
         _traceColors = Math.Clamp(_edit.Trace.Colors, TracingOptions.MinColors, TracingOptions.MaxColors);
         _traceDetail = Math.Clamp(_edit.Trace.Detail, 0, 100);
+        _limitPathCommands = _edit.Trace.LimitPathCommands;
         _quality = _edit.Image.Quality;
         // In KB when the size that's set (the maximum, else the minimum) is under 1 MB: 0.05 MB reads as 50 KB.
         var shown = _edit.Image.MaxSizeMb > 0 ? _edit.Image.MaxSizeMb : _edit.Image.MinSizeMb;
@@ -408,11 +436,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _icoSizes = string.Join(", ", _edit.Image.IcoSizes);
         _merge = _edit.Pdf.MergeIntoSingle;
         _sourceBookmarks = _edit.Pdf.SourceBookmarks;
+        _insertBlankPageBetweenFiles = _edit.Pdf.InsertBlankPageBetweenFiles;
         _normalizeMergePaper = _edit.Pdf.NormalizeMergePaper;
         _mergePaper = SheetPapers.First(c => c.Value == _edit.Pdf.MergePaper);
         _mergeOrientation = SheetOrientations.First(c => c.Value == _edit.Pdf.MergeOrientation);
         _marginMm = _edit.Pdf.MarginMm;
         _renderDpi = _edit.Pdf.RenderDpi;
+        _editableSlides = _edit.Pdf.EditableSlides;
         _pageRange = _edit.Pdf.PageRange;
         _askPageRange = _edit.Pdf.AskPageRange;
         _askCompression = _edit.AskCompression;
@@ -511,7 +541,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     }
 
     public bool ShowUpscale => _original.IsUpscaleTool || _edit.Upscale.Enabled;
-    public IReadOnlyList<UpscaleModel> UpscaleModels { get; } = Filee.Engines.Upscale.UpscaleModels.All;
+    [ObservableProperty] private IReadOnlyList<UpscaleModel> _upscaleModels = Filee.Engines.Upscale.UpscaleModels.Choices;
+
+    /// <summary>Lists the model just added with "Add model…" (#1869) and selects it.</summary>
+    public void AddedUpscaleModel(UpscaleModel model)
+    {
+        UpscaleModels = Filee.Engines.Upscale.UpscaleModels.Choices;
+        SelectedUpscaleModel = UpscaleModels.FirstOrDefault(m => string.Equals(m.Id, model.Id, StringComparison.OrdinalIgnoreCase));
+    }
     public IReadOnlyList<Choice<int>> UpscaleTileSizes { get; }
     [ObservableProperty] private UpscaleModel? _selectedUpscaleModel;
     [ObservableProperty] private int _upscaleScale = 4;
@@ -530,6 +567,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>FITS → TIFF: the data as it is, or stretched (ImageOptions.FitsTiff).</summary>
     public IReadOnlyList<Choice<FitsTiffMode>> FitsTiffModes { get; }
+    public IReadOnlyList<Choice<RawPicture>> RawPictures { get; }
 
     /// <summary>Single-band GeoTIFF / SRTM .hgt → PNG: colour ramp or off (ImageOptions.RasterColours).</summary>
     public IReadOnlyList<Choice<RasterColours>> RasterColourModes { get; }
@@ -543,6 +581,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public IReadOnlyList<Choice<int>> MaxHeights { get; }
     /// <summary>"Crop video": the picture inside the black bars, or a ratio.</summary>
     public IReadOnlyList<Choice<string>> CropFrames { get; }
+    /// <summary>"Crop video" to a ratio: where the box sits in the frame, the centre or a side or corner.</summary>
+    public IReadOnlyList<Choice<string>> CropPositions { get; }
     public IReadOnlyList<Choice<int>> SheetLayouts { get; }
 
     /// <summary>PDF → PDF: one PDF, one file per page, or several pages per file (#1259).</summary>
@@ -587,13 +627,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public SliceLabelFields Labels { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowRasterBandsTiff), nameof(ShowMultiPageTiff), nameof(ShowWebp), nameof(ShowIco),
-        nameof(ShowFitsTiff), nameof(ShowFitsDebayer), nameof(ShowRasterColours),
+    [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowRasterBandsTiff), nameof(ShowMultiPageTiff), nameof(ShowRawAdjustEach), nameof(ShowWebp), nameof(ShowIco),
+        nameof(ShowFitsTiff), nameof(ShowFitsDebayer), nameof(ShowCameraRaw), nameof(ShowRasterColours),
         nameof(ShowZipResult), nameof(ShowPdf), nameof(ShowPdfBuild), nameof(ShowSourceBookmarks), nameof(ShowMergePaper), nameof(ShowMergePaperSettings),
-        nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCombine),
+        nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowGroupSize),
+        nameof(ShowPerRangeHint), nameof(PageRangeHint), nameof(ShowPdfCombine),
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
-        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
-        nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowMergedCells),
+        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
+        nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowEditableSlides), nameof(ShowMergedCells),
         nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
@@ -601,7 +642,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
         nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
-        nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(IsValid))]
+        nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
     private Choice<string> _target;
 
     // A target whose fields are all turned off isn't added to Targets (the list follows the switches), but it stays the
@@ -651,7 +692,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
                 return;
             _livePhotoValue = value.Value;
             OnPropertyChanged();
-            foreach (var name in (string[])[nameof(IsLivePhoto), nameof(LivePhotoHint), nameof(ShowImage), nameof(ShowPdf), nameof(ShowSaveEveryFrame), nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(IsValid)])
+            foreach (var name in (string[])[nameof(IsLivePhoto), nameof(LivePhotoHint), nameof(ShowImage), nameof(ShowPdf), nameof(ShowSaveEveryFrame), nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid)])
                 OnPropertyChanged(name);
         }
     }
@@ -771,6 +812,88 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>FITS → other pictures: debayer a colour camera's raw frame (ImageOptions.FitsDebayer).</summary>
     [ObservableProperty] private bool _fitsDebayer;
+
+    /// <summary>
+    /// The Camera RAW settings (#1551, ImageOptions.Raw): the picture here, the rest set in "Develop RAW".
+    /// </summary>
+    private RawDevelopOptions _raw;
+
+    /// <summary>
+    /// The settings as the editor opened or last saved them: a card left unchanged since doesn't write them back, so
+    /// what "Save to preset" in Develop RAW saved meanwhile stays.
+    /// </summary>
+    private string _rawOpened;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RawSummary), nameof(IsRawCameraJpeg))]
+    private Choice<RawPicture> _rawPicture;
+
+    /// <summary>"Adjust each picture before converting": dropped RAWs open "Develop RAW" first.</summary>
+    [ObservableProperty] private bool _rawAdjustEach;
+
+    partial void OnRawPictureChanged(Choice<RawPicture>? oldValue, Choice<RawPicture> newValue)
+    {
+        if (!Choices.Restore(oldValue, newValue, v => RawPicture = v))
+            _raw.Picture = newValue.Value;
+    }
+
+    /// <summary>The settings set in "Develop RAW", in a line.</summary>
+    public string RawSummary => RawDevelopViewModel.SettingsLine(_raw, _loc);
+
+    /// <summary>
+    /// The camera's JPEG is used: its note says the settings below still develop a file without one at full size.
+    /// </summary>
+    public bool IsRawCameraJpeg => RawPicture is { Value: Core.Presets.RawPicture.CameraJpeg };
+
+    /// <summary>
+    /// "Adjust each picture" where it asks: not where all the pictures become one file (a multi-page TIFF, joined
+    /// pictures), as <see cref="AskedRaw.Asks"/>.
+    /// </summary>
+    public bool ShowRawAdjustEach => !(MultiPageTiff && TargetId is "tiff") && !_original.Image.JoinIntoOne;
+
+    /// <summary>The editor's Camera RAW settings, for "Develop RAW" to start from.</summary>
+    internal RawDevelopOptions RawSettings => _raw.Clone();
+
+    /// <summary>
+    /// What "Adjust with a preview…" opens on: the RAW data developed, also under the camera's JPEG, whose settings
+    /// still develop a file without one at full size.
+    /// </summary>
+    internal RawDevelopOptions RawSettingsForPreview
+    {
+        get
+        {
+            var settings = RawSettings;
+            settings.Picture = Core.Presets.RawPicture.Develop;
+            return settings;
+        }
+    }
+
+    /// <summary>
+    /// Takes the settings adjusted in the preview; the picture chosen on the card (the camera's JPEG) stays.
+    /// </summary>
+    internal void UsePreviewSettings(RawDevelopOptions settings)
+    {
+        var kept = settings.Clone();
+        if (IsRawCameraJpeg)
+            kept.Picture = Core.Presets.RawPicture.CameraJpeg;
+        UseRawSettings(kept);
+    }
+
+    /// <summary>
+    /// Takes the settings chosen in "Develop RAW" (within their ranges there; "Adjust each picture" stays).
+    /// </summary>
+    internal void UseRawSettings(RawDevelopOptions settings)
+    {
+        _raw = settings.Clone();
+        RawPicture = RawPictures.First(p => p.Value == _raw.Picture);
+        OnPropertyChanged(nameof(RawSummary));
+    }
+
+    /// <summary>
+    /// Back to the settings that change nothing; the picture chosen above (the camera's JPEG) and "Adjust each
+    /// picture" stay as they are.
+    /// </summary>
+    [RelayCommand]
+    private void ResetRaw() => UseRawSettings(new RawDevelopOptions { Picture = _raw.Picture });
     [ObservableProperty] private Choice<RasterColours> _rasterColours;
     [ObservableProperty] private Choice<CleanScanMode> _cleanScan;
     [ObservableProperty] private int _quality;
@@ -876,12 +999,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _keepEnclosedBackground;
     [ObservableProperty] private string _background;
     [ObservableProperty] private bool _webpLossless;
-    [ObservableProperty] private bool _multiPageTiff;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowRawAdjustEach))] private bool _multiPageTiff;
     [ObservableProperty] private string _icoSizes;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowSourceBookmarks),
-        nameof(ShowMergePaper), nameof(ShowMergePaperSettings), nameof(ShowAskCompressionPdf))]
+        nameof(ShowMergePaper), nameof(ShowMergePaperSettings), nameof(ShowAskCompressionPdf), nameof(ShowPdfFlatten))]
     private bool _merge;
     [ObservableProperty] private bool _sourceBookmarks;
+    [ObservableProperty] private bool _insertBlankPageBetweenFiles;
 
     /// <summary>Fit all merged pages to one paper without changing the image or N-up page settings.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowMergePaperSettings))]
@@ -894,21 +1018,27 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private Choice<PdfSheetOrientation> _mergeOrientation;
     [ObservableProperty] private double _marginMm;
     [ObservableProperty] private int _renderDpi;
+
+    /// <summary>PDF → PPTX: text boxes and pictures over the rest of the page, or each page as one picture (PdfOptions.EditableSlides).</summary>
+    [ObservableProperty] private bool _editableSlides;
     [ObservableProperty] private string _pageRange;
 
     /// <summary>"Ask every time" for the pages (PdfOptions.AskPageRange, #981).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowAskPagesHint))]
     private bool _askPageRange;
 
-    /// <summary>One PDF, one file per page or several pages per file (PdfOptions.SplitPages, SplitEvery, SplitParts).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPageGroups))]
+    /// <summary>
+    /// One PDF, one file per page or several pages per file (PdfOptions.SplitPages, SplitEvery, SplitParts, SplitRanges).
+    /// </summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPageGroups), nameof(ShowGroupSize), nameof(ShowPerRangeHint), nameof(PageRangeHint))]
     private Choice<PageOutput> _pageOutput;
 
     partial void OnPageOutputChanged(Choice<PageOutput>? oldValue, Choice<PageOutput> newValue) =>
         Choices.Restore(oldValue, newValue, v => PageOutput = v);
 
-    /// <summary>With several pages per file: the number is the pages per file, or the equal parts.</summary>
-    [ObservableProperty] private Choice<PageGroupKind> _groupKind;
+    /// <summary>With several pages per file: the number is the pages per file, or the equal parts; or a file per range.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowGroupSize), nameof(ShowPerRangeHint), nameof(PageRangeHint))]
+    private Choice<PageGroupKind> _groupKind;
 
     partial void OnGroupKindChanged(Choice<PageGroupKind>? oldValue, Choice<PageGroupKind> newValue) =>
         Choices.Restore(oldValue, newValue, v => GroupKind = v);
@@ -919,6 +1049,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private Choice<PdfCompression> _compressionLevel;
 
     [ObservableProperty] private bool _compressWithGhostscript;
+
+    [ObservableProperty] private bool _flattenPdf;
 
     /// <summary>A PDF target's finishing: watermark text, page numbers, a password to open it (PdfOptions).</summary>
     [ObservableProperty] private string _watermark;
@@ -939,7 +1071,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Recognize the text of scans and pictures (PdfOptions.Ocr), in <see cref="OcrLanguage"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPageSize), nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrHint))]
+    [NotifyPropertyChangedFor(nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowGroupSize), nameof(ShowPerRangeHint),
+        nameof(PageRangeHint), nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowPageSize), nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrHint))]
     private bool _ocr;
 
     /// <summary>
@@ -1061,8 +1194,26 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public string CopyHint => _loc[MoveInsteadOfCopy ? "presets.move_hint" : "presets.copy_hint"];
     [ObservableProperty] private Choice<MediaQuality> _mediaQuality;
     [ObservableProperty] private Choice<MergedCells> _mergedCells;
-    [ObservableProperty] private Choice<int> _maxHeight;
-    [ObservableProperty] private Choice<string> _cropFrame;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCustomMaxHeight), nameof(CustomMaxHeightError), nameof(IsValid))]
+    private Choice<int> _maxHeight;
+
+    /// <summary>Custom maximum video height in pixels when <see cref="ShowCustomMaxHeight"/> is true (#2103).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CustomMaxHeightError), nameof(IsValid))]
+    private int? _customMaxHeight;
+
+    /// <summary>Smallest custom maximum height allowed in the editor, in pixels.</summary>
+    public decimal MinMaxHeight => MediaOptions.MinHeightLimit;
+
+    /// <summary>Largest custom maximum height allowed in the editor, in pixels.</summary>
+    public decimal MaxMaxHeight => MediaOptions.MaxHeightLimit;
+
+    /// <summary>True when "Custom" is selected in <see cref="MaxHeights"/> (#2103).</summary>
+    public bool ShowCustomMaxHeight => MaxHeight?.Value == CustomMaxHeightValue;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowCropPosition))]
+    private Choice<string> _cropFrame;
+    [ObservableProperty] private Choice<string> _cropPosition;
 
     /// <summary>"Pages per sheet" (#737), for the presets that make sheets (<see cref="ShowSheets"/>).</summary>
     [ObservableProperty] private Choice<int> _pagesPerSheet;
@@ -1151,6 +1302,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private Choice<CadColors> _cadColors;
     [ObservableProperty] private Choice<GcodeView> _gcodeView;
     [ObservableProperty] private int _traceDetail;
+    [ObservableProperty] private bool _limitPathCommands;
     [ObservableProperty] private Choice<double> _animationSpeed;
 
     // A combo box that loses its selection sets null: every choice keeps its value (see Choices.Restore).
@@ -1210,8 +1362,15 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         Choices.Restore(oldValue, newValue, v => RasterColours = v);
     partial void OnMergedCellsChanged(Choice<MergedCells>? oldValue, Choice<MergedCells> newValue) => Choices.Restore(oldValue, newValue, v => MergedCells = v);
     partial void OnMediaQualityChanged(Choice<MediaQuality>? oldValue, Choice<MediaQuality> newValue) => Choices.Restore(oldValue, newValue, v => MediaQuality = v);
-    partial void OnMaxHeightChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => MaxHeight = v);
+    partial void OnMaxHeightChanged(Choice<int>? oldValue, Choice<int> newValue)
+    {
+        if (Choices.Restore(oldValue, newValue, v => MaxHeight = v))
+            return;
+        if (newValue.Value == CustomMaxHeightValue && oldValue is not null && oldValue.Value != CustomMaxHeightValue)
+            CustomMaxHeight = oldValue.Value > 0 ? oldValue.Value : 1080;
+    }
     partial void OnCropFrameChanged(Choice<string>? oldValue, Choice<string> newValue) => Choices.Restore(oldValue, newValue, v => CropFrame = v);
+    partial void OnCropPositionChanged(Choice<string>? oldValue, Choice<string> newValue) => Choices.Restore(oldValue, newValue, v => CropPosition = v);
     partial void OnPagesPerSheetChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => PagesPerSheet = v);
     partial void OnSheetPaperChanged(Choice<PdfSheetPaper>? oldValue, Choice<PdfSheetPaper> newValue) => Choices.Restore(oldValue, newValue, v => SheetPaper = v);
     partial void OnSheetOrientationChanged(Choice<PdfSheetOrientation>? oldValue, Choice<PdfSheetOrientation> newValue) =>
@@ -1242,7 +1401,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool TargetIsImage => TargetId == BuiltInData.SameAsSource || TargetCategory == FormatCategory.Image;
     /// <summary>A video target, or "Cut a clip", whose exact cuts are encoded with the video options.</summary>
     private bool TargetIsVideo => TargetCategory == FormatCategory.Video || _original.IsClipTool;
-    private bool TargetIsAudio => TargetCategory == FormatCategory.Audio;
+    private bool TargetIsAudio => FormatRegistry.IsSound(TargetId);
     private bool TargetIsLossyMedia => TargetIsVideo
         || (TargetIsAudio && !LosslessAudioTargets.Contains(TargetId) && MediaCodecs.Effective(TargetId, _audioCodecValue) != AudioCodec.Alac);
 
@@ -1272,6 +1431,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowFitsTiff => !IsTool && TargetId is "tiff";
     /// <summary>FITS → any other picture is stretched; a colour camera's raw frame can be debayered or kept mono.</summary>
     public bool ShowFitsDebayer => !IsTool && TargetCategory == FormatCategory.Image && TargetId != "tiff";
+    /// <summary>Camera RAW → pictures (#1551): as <see cref="Preset.RawDevelopment"/> applies them.</summary>
+    // As Preset.DevelopsRaw: not "same as source", nor raster bands.
+    public bool ShowCameraRaw => !IsTool && !IsRasterBands && TargetCategory == FormatCategory.Image;
     /// <summary>Colour-mapped PNG preview for single-band GeoTIFF / .hgt rasters (#155): shown when PNG and Maps is on (or already set).</summary>
     public bool ShowRasterColours => !IsTool && !IsRasterBands && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
     public bool ShowIco => TargetId == "ico";
@@ -1293,6 +1455,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowPageSize => ShowPdfBuild && !Recognizes;
     public bool ShowPdfSplit => TargetId == "pdf" && !Recognizes;
     public bool ShowPageGroups => ShowPdfSplit && PageOutput.Value == ViewModels.PageOutput.Groups;
+
+    /// <summary>A file per range (#1832) has no number; its hint says each range between commas is a file.</summary>
+    public bool ShowPerRangeHint => ShowPdfSplit && PageOutputs.PerRange(PageOutput.Value, GroupKind.Value);
+    public bool ShowGroupSize => ShowPageGroups && !ShowPerRangeHint;
+
+    /// <summary>The hint in the empty Pages box: with a file per range it shows ranges that become files.</summary>
+    public string PageRangeHint => _loc[ShowPerRangeHint ? "pages.range_hint_per_range" : "presets.page_range_hint"];
 
     /// <summary>
     /// "Ask every time" under Pages: wherever the pages are, except a merge, where one range would go for every file
@@ -1320,8 +1489,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Compression is for PDF → PDF; Ghostscript and metadata only matter while it is on.</summary>
     public bool ShowPdfCompression => TargetId == "pdf" && !Recognizes;
 
+    /// <summary>Flatten (#2140) is for PDF → PDF too, but not where files become one PDF: PDFs are merged as they are.</summary>
+    public bool ShowPdfFlatten => ShowPdfCompression && !Merge;
+
     /// <summary>XLSX: what a PDF, a Word document or a web page becomes (its tables, PdfTablesConverter and DocumentTablesConverter).</summary>
     public bool ShowPdfTablesNote => TargetId == "xlsx";
+
+    /// <summary>PPTX: whether a PDF's pages become editable slides or pictures (PdfSlidesConverter).</summary>
+    public bool ShowEditableSlides => TargetId == "pptx";
 
     /// <summary>The spreadsheets a document's tables become (PdfTablesConverter, DocumentTablesConverter): merged cells.</summary>
     public bool ShowMergedCells => TargetId is "xlsx" or "ods" or "csv";
@@ -1368,14 +1543,19 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowHardwareEncoding => TargetIsVideo && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue);
     /// <summary>Turn phone videos upright: any video target (MediaOptions.TurnUpright, #1586).</summary>
     public bool ShowTurnUpright => TargetIsVideo;
-    /// <summary>Generate Whisper AI subtitles for speech, or its text alone for TXT.</summary>
-    public bool ShowCaption => MediaOptions.CaptionTargets.Contains(TargetId);
+    /// <summary>
+    /// Generate Whisper AI subtitles for speech, or its text alone for TXT. Not while the administrator policy turns AI
+    /// off: the preset would count as an AI one and go from every list, where it couldn't be unticked again (#1592).
+    /// </summary>
+    public bool ShowCaption => !AiPolicy.DisablesAi && MediaOptions.CaptionTargets.Contains(TargetId);
     /// <summary>M4A / M4B can hold Apple Lossless besides AAC.</summary>
     public bool ShowAudioCodec => AudioCodecs.Count > 1;
     public bool ShowMediaQuality => TargetIsLossyMedia;
     public bool ShowMaxHeight => TargetIsVideo;
     /// <summary>"Crop video" presets (#830), which keep the video's own format.</summary>
     public bool ShowCropFrame => _original.CropsVideo;
+    /// <summary>Where a ratio crop keeps its box (#1602); "remove black bars" has nothing to place.</summary>
+    public bool ShowCropPosition => ShowCropFrame && VideoCrop.TryParseRatio(CropFrame.Value, out _, out _);
 
     /// <summary>"Pages per sheet": shown for the presets that put several PDF pages on a sheet, while they write a PDF.</summary>
     public bool ShowSheets => ShowPdfBuild && _original.Pdf.MakesSheets;
@@ -1451,7 +1631,15 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private static double SizeLimit(decimal? megabytes) => (double)Math.Clamp(megabytes ?? 0, 0, 4096);
 
     public string? NameError => string.IsNullOrWhiteSpace(Name) ? _loc["presets.name_required"] : null;
-    public bool IsValid => NameError is null && SizeRangeError is null && DestinationError is null && CustomSizeError is null && IsoLabelError is null;
+    public bool IsValid => NameError is null && SizeRangeError is null && DestinationError is null && CustomSizeError is null && CustomMaxHeightError is null && IsoLabelError is null;
+
+    /// <summary>
+    /// The custom maximum height box, while shown: must be in <see cref="MediaOptions.MinHeightLimit"/>–<see cref="MediaOptions.MaxHeightLimit"/> (#2103).
+    /// </summary>
+    public string? CustomMaxHeightError => (ShowMaxHeight || IsLivePhoto) && ShowCustomMaxHeight
+        && CustomMaxHeight is not (>= MediaOptions.MinHeightLimit and <= MediaOptions.MaxHeightLimit)
+        ? _loc.Format("presets.max_height_invalid", MediaOptions.MinHeightLimit, MediaOptions.MaxHeightLimit)
+        : null;
 
     /// <summary>
     /// The width × height boxes, while shown: a stretch needs both sides, a box that keeps the aspect at least one.
@@ -1532,6 +1720,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.MultiPageTiff = MultiPageTiff;
         image.FitsTiff = FitsTiffMode.Value;
         image.FitsDebayer = FitsDebayer;
+        // Kept while hidden (another target): they come back with a picture target, and only a picture develops them.
+        // Written only when the card changed them, so settings saved from Develop RAW meanwhile aren't put back.
+        if (JsonSerializer.Serialize(_raw) is var raw && raw != _rawOpened)
+            (image.Raw, _rawOpened) = (_raw.IsNeutral ? null : _raw.Clone(), raw);
+        image.AdjustEachRaw = RawAdjustEach;
         image.RasterColours = ShowRasterColours ? RasterColours.Value : Core.Presets.RasterColours.Off;
         image.RasterBands = IsRasterBands ? _edit.Image.RasterBands : Core.Presets.RasterBands.Off;
         image.IcoSizes = IcoSizes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -1547,25 +1740,29 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         var pdf = _original.Pdf;
         pdf.MergeIntoSingle = Merge;
         pdf.SourceBookmarks = SourceBookmarks;
+        pdf.InsertBlankPageBetweenFiles = InsertBlankPageBetweenFiles;
         pdf.NormalizeMergePaper = NormalizeMergePaper;
         pdf.MergePaper = MergePaper.Value;
         pdf.MergeOrientation = MergeOrientation.Value;
         pdf.PageSize = PageSize.Value;
         pdf.MarginMm = Math.Clamp(MarginMm, 0, 100);
         pdf.RenderDpi = Math.Clamp(RenderDpi, 36, 1200);
+        pdf.EditableSlides = EditableSlides;
         pdf.PageRange = PageRange.Trim();
         pdf.AskPageRange = ShowAskPages && AskPageRange;
         _original.AskCompression = AskCompression && (ShowAskCompressionImage || ShowAskCompressionMedia || ShowAskCompressionPdf);
-        var (split, every, parts) = PageOutputs.Settings(PageOutput.Value, GroupKind.Value, GroupSize);
+        var (split, every, parts, ranges) = PageOutputs.Settings(PageOutput.Value, GroupKind.Value, GroupSize);
         pdf.SplitPages = split;
         // One PDF keeps the numbers of a split, as the pages window does, for when it is chosen again.
         if (split)
-            (pdf.SplitEvery, pdf.SplitParts) = (every, parts);
+            (pdf.SplitEvery, pdf.SplitParts, pdf.SplitRanges) = (every, parts, ranges);
         pdf.CombinePages = CombinePages;
         pdf.TrimPageMargins = TrimPageMargins;
         pdf.SplitTallImage = SplitTallImage;
         pdf.Compression = CompressionLevel.Value;
         pdf.CompressWithGhostscript = CompressWithGhostscript;
+        // Only where the box is shown (#2140): a PDF target without text recognition or merging.
+        pdf.Flatten = ShowPdfFlatten && FlattenPdf;
         if (ShowSheets)
         {
             pdf.PagesPerSheet = PagesPerSheet.Value;
@@ -1602,9 +1799,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
         var media = _original.Media;
         media.Quality = MediaQuality.Value;
-        media.MaxHeight = MaxHeight.Value;
+        media.MaxHeight = ShowCustomMaxHeight ? Math.Clamp(CustomMaxHeight ?? 1080, MediaOptions.MinHeightLimit, MediaOptions.MaxHeightLimit) : MaxHeight.Value;
         if (ShowCropFrame)
             media.CropFrame = CropFrame.Value;
+        media.CropPosition = ShowCropPosition ? CropPosition.Value : "";
         if (ShowVideoMaxSize)
         {
             if (VideoSizeUnitChoice.Value == VideoSizeUnit.Percent)
@@ -1679,6 +1877,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _original.Trace.Mode = TraceMode.Value;
         _original.Trace.Colors = Math.Clamp(TraceColors, TracingOptions.MinColors, TracingOptions.MaxColors);
         _original.Trace.Detail = Math.Clamp(TraceDetail, 0, 100);
+        _original.Trace.LimitPathCommands = LimitPathCommands;
         // Only where they are shown: a version chosen for DWG and left behind by a PNG target is not kept, nor
         // black and white chosen for PDF and left behind by a DWG target.
         _original.Cad.Version = ShowCad ? CadVersion.Value : default;

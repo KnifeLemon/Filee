@@ -70,6 +70,27 @@ public sealed class PresetGalleryVersionTests
     }
 
     [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public void A_preset_with_blank_page_between_files_option_needs_2_7_0(string value)
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "pdf.insertBlankPageBetweenFiles", JsonNode.Parse(value));
+        Assert.Equal("2.7.0", MinVersion(root));
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")] // the field itself, as with the 2.6.0 ones
+    public void A_preset_with_one_file_per_range_needs_2_7_0(string value)
+    {
+        var root = AsTheFirstVersionWroteIt();
+        Assert.NotEqual("2.7.0", MinVersion(root));
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "pdf.splitRanges", JsonNode.Parse(value));
+        Assert.Equal("2.7.0", MinVersion(root));
+    }
+
+    [Theory]
     [InlineData("gpl")]
     [InlineData("smd")]
     [InlineData("nex")]
@@ -95,12 +116,38 @@ public sealed class PresetGalleryVersionTests
         Assert.Equal("2.6.0", MinVersion(AsTheFirstVersionWroteIt(Donut("jpg", extension))));
     }
 
+    [Theory]
+    [InlineData("mol")] // a format added in 2.7.0
+    [InlineData("xmind")]
+    [InlineData("jsx")] // an extension added in 2.7.0 to a format 2.6.0 knew
+    public void A_donut_with_an_extension_added_in_2_7_0_needs_2_7_0(string extension)
+    {
+        var donut = new ToolbarProfile { Id = "d", Name = "D", Extensions = ["jpg", extension], PresetIds = ["insta"], BackPresetIds = [] };
+        Assert.Equal("2.7.0", MinVersion(AsTheFirstVersionWroteIt(donut)));
+    }
+
+    /// <summary>.trp (#1649) is a TS extension 2.6.0 refuses (profile.extension_unknown).</summary>
+    [Fact]
+    public void A_donut_with_trp_needs_2_7_0()
+    {
+        var donut = new ToolbarProfile { Id = "d", Name = "D", Extensions = ["mp4", "trp"], PresetIds = ["insta"], BackPresetIds = [] };
+        Assert.Equal("2.7.0", MinVersion(AsTheFirstVersionWroteIt(donut)));
+    }
+
     [Fact]
     public void A_preset_with_a_settings_schema_newer_than_2_5_0_reads_needs_2_6_0()
     {
         var root = AsTheFirstVersionWroteIt();
         root["settingsSchema"] = SharedPresetVersions.Schemas[0].Schema + 1;
         Assert.Equal("2.6.0", MinVersion(root));
+    }
+
+    [Fact]
+    public void A_preset_with_clip_music_songs_needs_the_next_release()
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.clip.music.songs", JsonNode.Parse("[]"));
+        Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
     }
 
     [Fact]

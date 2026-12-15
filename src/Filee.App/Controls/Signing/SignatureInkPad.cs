@@ -63,12 +63,14 @@ public sealed class SignatureInkPad : Control
 
     public void Clear()
     {
+        _current = null; // a stroke still being drawn goes too
         _strokes.Clear();
         Refresh();
     }
 
     public void UndoStroke()
     {
+        _current = null; // a stroke still being drawn is the last one
         if (_strokes.Count > 0)
             _strokes.RemoveAt(_strokes.Count - 1);
         Refresh();

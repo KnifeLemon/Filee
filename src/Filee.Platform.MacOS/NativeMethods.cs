@@ -591,4 +591,94 @@ internal static class NativeMethods
         var selector = sel_registerName("isKeyWindow");
         return SendBool(window, sel_registerName("respondsToSelector:"), selector) && SendBool(window, selector);
     }
+
+    private const string LibSystem = "/usr/lib/libSystem.B.dylib";
+    private const int HostVmInfo64 = 4;
+    private const uint HostVmInfo64Count = 38; // 152 bytes / sizeof(int)
+
+    // Cached once: mach_host_self() allocates a send right, and page size and installed RAM do not change at runtime.
+    private static readonly Lazy<(uint Host, ulong PageSize, ulong TotalBytes)?> HostMemoryInfo = new(() =>
+    {
+        try
+        {
+            var host = mach_host_self();
+            if (host == 0 || host_page_size(host, out var pageSize) != 0 || pageSize == 0)
+                return null;
+            var size = (nuint)sizeof(ulong);
+            if (sysctlbyname("hw.memsize", out var total, ref size, 0, 0) != 0 || total == 0)
+                return null;
+            return (host, (ulong)pageSize, total);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+    });
+
+    /// <summary>
+    /// Free + inactive physical memory and total RAM on macOS via <c>host_statistics64</c>; null on failure.
+    /// <c>free_count</c> already includes speculative pages in XNU; inactive pages are reclaimable file/cache pages.
+    /// </summary>
+    internal static Filee.Core.Platform.PhysicalMemory? ReadPhysicalMemory()
+    {
+        if (HostMemoryInfo.Value is not { } info)
+            return null;
+        try
+        {
+            var count = HostVmInfo64Count;
+            if (host_statistics64(info.Host, HostVmInfo64, out var stats, ref count) != 0)
+                return null;
+            var pages = (ulong)stats.FreeCount + stats.InactiveCount;
+            var available = pages > ulong.MaxValue / info.PageSize ? info.TotalBytes : Math.Min(pages * info.PageSize, info.TotalBytes);
+            return new Filee.Core.Platform.PhysicalMemory(
+                (long)Math.Min(available, (ulong)long.MaxValue),
+                (long)Math.Min(info.TotalBytes, (ulong)long.MaxValue));
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    // Matches XNU <mach/vm_statistics.h> struct vm_statistics64 (152 bytes, naturally aligned with no padding).
+    [StructLayout(LayoutKind.Sequential)]
+    private struct VmStatistics64
+    {
+        public uint FreeCount;
+        public uint ActiveCount;
+        public uint InactiveCount;
+        public uint WireCount;
+        public ulong ZeroFillCount;
+        public ulong Reactivations;
+        public ulong Pageins;
+        public ulong Pageouts;
+        public ulong Faults;
+        public ulong CowFaults;
+        public ulong Lookups;
+        public ulong Hits;
+        public ulong Purges;
+        public uint PurgeableCount;
+        public uint SpeculativeCount;
+        public ulong Decompressions;
+        public ulong Compressions;
+        public ulong Swapins;
+        public ulong Swapouts;
+        public uint CompressorPageCount;
+        public uint ThrottledCount;
+        public uint ExternalPageCount;
+        public uint InternalPageCount;
+        public ulong TotalUncompressedPagesInCompressor;
+    }
+
+    [DllImport(LibSystem)]
+    private static extern uint mach_host_self();
+
+    [DllImport(LibSystem)]
+    private static extern int host_page_size(uint host, out nuint pageSize);
+
+    [DllImport(LibSystem)]
+    private static extern int host_statistics64(uint host, int flavor, out VmStatistics64 info, ref uint count);
+
+    [DllImport(LibSystem)]
+    private static extern int sysctlbyname([MarshalAs(UnmanagedType.LPUTF8Str)] string name, out ulong oldp, ref nuint oldlenp, nint newp, nuint newlen);
 }

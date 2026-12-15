@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using Filee.Core.Platform;
 using Filee.Core.Settings;
 
 namespace Filee.Engines.Translation;
@@ -43,10 +44,27 @@ public static class AiServer
     /// </summary>
     public static HttpRequestMessage Request(HttpMethod method, Uri uri)
     {
+        if (AiPolicy.DisablesAi)
+            throw new InvalidOperationException("An administrator turned Filee's AI features off.");
         var request = new HttpRequestMessage(method, uri);
         if (ApiKey is { } key && IsOpenAi && OpenAiBase is { } openAi && openAi.IsBaseOf(uri))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         return request;
+    }
+
+    /// <summary>The default for <see cref="AnswerTimeout"/>: the same as the setting's default (#2222).</summary>
+    public static readonly TimeSpan DefaultAnswerTimeout = TimeSpan.FromMinutes(2);
+
+    private static TimeSpan _answerTimeout = DefaultAnswerTimeout;
+
+    /// <summary>
+    /// How long one translate request waits for the server's answer (#2222). Each request has its own timer, so a
+    /// slow model can take longer than a fixed client timeout would allow. Zero or less falls back to the default.
+    /// </summary>
+    public static TimeSpan AnswerTimeout
+    {
+        get => _answerTimeout;
+        set => _answerTimeout = value > TimeSpan.Zero ? value : DefaultAnswerTimeout;
     }
 
     /// <summary>The OpenAI-compatible server's address as the user typed it.</summary>

@@ -92,15 +92,15 @@ $arm64Pins = [ordered]@{
         Sha256 = 'EAC4F747115AA061208FB20E2727E67C8A8AE6AAA60D74F139A9DD6BCBA83172'
     }
     unhwp = @{
-        Version = '0.13.0'
-        Url = 'https://dl.filee.sh/engines/unhwp/0.13.0/unhwp-0.13.0-win-arm64.dll'
-        Sha256 = '2D9760720F281E49B5D472437849E7C66704F8DF0330F378CE350D1561F16621'
+        Version = '0.24.2'
+        Url = 'https://dl.filee.sh/engines/unhwp/0.24.2/unhwp-0.24.2-win-arm64.dll'
+        Sha256 = '9DE9E78D28BF84A4CC4D531C91B516EE82A6C2C3888402752C1D74A7C1A0B495'
     }
     # The official ARM64 installer, a 7z self-extracting archive; it is unpacked, never run.
     '7zip' = @{
-        Version = '26.05'
-        Url = 'https://github.com/ip7z/7zip/releases/download/26.05/7z2605-arm64.exe'
-        Sha256 = '86D5790D5DD84CAB4636C3BB7FAB10D3ED7CD3E57E6119401BD2769E28165268'
+        Version = '26.06'
+        Url = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-arm64.exe'
+        Sha256 = '036A00D478EF81F4B4B85FB37B0F934D558341F3F51AA7D36D2A26454740E625'
     }
 }
 
