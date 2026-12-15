@@ -143,13 +143,20 @@ zh: 制作压缩包时不再包含 macOS 的隐藏文件 .DS_Store
 ko: 이미 그 형식인 파일에는 "엔진 없음" 대신 "이미 JSON 형식이에요"처럼 알려 줘요
 en: A file that's already in the slice's format says so, instead of "No engine can do this conversion"
 zh: 文件已经是目标格式时，会直接说明，不再提示“没有引擎可以完成此转换”
+ko: 페이지 범위에 홀수(odd), 짝수(even), 역순(reverse)을 쓸 수 있어요. 예: 1-10 odd
+en: Page ranges take odd, even and reverse, e.g. 1-10 odd
+zh: 页面范围支持 odd（奇数页）、even（偶数页）和 reverse（倒序），例如 1-10 odd
+ko: 업데이트 버튼의 글자가 "필수" 표시와 겹치지 않아요
+en: The sidebar update button's text no longer runs under the Required pill
+zh: 侧边栏更新按钮的文字不再与“必需”标签重叠
 -->
 
 ### New tools and features
 
-- **Odd, even and reverse in page ranges** (by @cre8ive-marketing, #2298). Next to page numbers, a page range takes `odd` and `even` (alone:
-  those pages of the PDF; after a span, `1-10 odd`: of the span) and `reverse` (last page first: `20-1 reverse`, `odd
-  reverse`, or `reverse` alone for every page), in a preset's *Page range*, the *Choose pages* window and `--pages`.
+- **Odd, even and reverse in page ranges** (by @cre8ive-marketing, #2298). Next to page numbers, a page range takes
+  `odd` and `even` (alone: those pages of the PDF; after a span, `1-10 odd`: of the span) and `reverse` (last page
+  first: `20-1 reverse`, `odd reverse`, or `reverse` alone for every page), in a preset's *Page range*, the *Choose
+  pages* window and `--pages`.
   The words are the same in every language; the box's tooltip explains them in yours. `reverse` turns the pages of a
   PDF made from a PDF (also split into parts) and of pages per sheet; pictures and other files named by page keep the
   page order. A shared preset that uses a word needs this Filee in the gallery, since an older one would take every
@@ -352,7 +359,7 @@ zh: 文件已经是目标格式时，会直接说明，不再提示“没有引�
 
 ### Fixes
 
-- **The sidebar update button keeps its text clear of the pill** (#2186). While an update downloaded, "Downloading…
+- **The sidebar update button keeps its text clear of the pill** (by @cre8ive-marketing, #2186). While an update downloaded, "Downloading…
   45%" ran under the **Required** pill, and a long "Update to …" in German or Russian did the same next to
   **Optional**. The text now takes only the room left beside the pill and ends in "…" when it doesn't fit, and the
   pill steps aside while the update downloads or installs, so the progress shows in full.
