@@ -672,10 +672,10 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var erased = System.Text.Encoding.Latin1.GetString(PdfSlideEraser.EraseContent(content,
             (part, n) => part == PdfSlidePainting.Part.Page(0) && n == 1, (part, n) => n == 0));
 
-        Assert.DoesNotContain("(a)", erased);
-        Assert.Contains("(b) Tj", erased);
-        Assert.Contains("ID \u00ff EI", erased);
-        Assert.DoesNotContain("\u0080", erased);
+        Assert.DoesNotContain("(a)", erased, StringComparison.Ordinal);
+        Assert.Contains("(b) Tj", erased, StringComparison.Ordinal);
+        Assert.Contains("ID \u00ff EI", erased, StringComparison.Ordinal); // the first picture
+        Assert.DoesNotContain("\u0080", erased, StringComparison.Ordinal); // the second one
     }
 
     [Fact]
