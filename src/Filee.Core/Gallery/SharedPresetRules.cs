@@ -230,6 +230,7 @@ internal static class SharedPresetRules
             ("splitPages", Flag),
             ("splitEvery", new IntRule(0, Conversion.PageGroups.MaxSize)),
             ("splitParts", new IntRule(0, Conversion.PageGroups.MaxSize)),
+            ("splitRanges", Flag),
             ("rotation", Enum<PdfRotation>()),
             ("pagesPerSheet", new IntRule(0, 9, [0, 1, .. PdfOptions.SheetLayouts.Select(n => (long)n)])),
             ("sheetPaper", Enum<PdfSheetPaper>()),

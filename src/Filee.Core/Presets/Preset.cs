@@ -1429,8 +1429,8 @@ public sealed class PdfOptions
     public bool AskPageRange { get; set; }
 
     /// <summary>
-    /// For PDF → PDF: write the pages into several files, every page as its own file unless <see cref="SplitEvery"/>
-    /// or <see cref="SplitParts"/> groups them (<see cref="Conversion.PageGroups"/>).
+    /// For PDF → PDF: write the pages into several files, every page as its own file unless <see cref="SplitEvery"/>,
+    /// <see cref="SplitParts"/> or <see cref="SplitRanges"/> groups them (<see cref="Conversion.PageGroups"/>).
     /// </summary>
     public bool SplitPages { get; set; }
 
@@ -1445,6 +1445,13 @@ public sealed class PdfOptions
     /// thirds, #1259). Over <see cref="SplitEvery"/>; 0 or 1 is off.
     /// </summary>
     public int SplitParts { get; set; }
+
+    /// <summary>
+    /// With <see cref="SplitPages"/>: a file for each part of <see cref="PageRange"/> between commas, in the order typed,
+    /// so <c>1-3,4-10</c> makes two files and a page in two parts goes into both (#1832). Over <see cref="SplitParts"/>
+    /// and <see cref="SplitEvery"/>. Off by default, so a preset saved before it reads unchanged.
+    /// </summary>
+    public bool SplitRanges { get; set; }
 
     /// <summary>For PDF → PDF: rotate every selected page without rendering it.</summary>
     [JsonConverter(typeof(LenientEnumJsonConverter<PdfRotation>))]

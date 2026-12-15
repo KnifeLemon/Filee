@@ -27,10 +27,11 @@ public static class AskedPages
     /// <summary>
     /// The preset as it runs for one PDF: the <paramref name="range"/> the user typed (checked by
     /// <see cref="Conversion.PageRange.Check"/>), one PDF or split where <see cref="OffersSplit"/> (one page per file,
-    /// or <paramref name="splitEvery"/> pages per file, or <paramref name="splitParts"/> equal parts, #1259), and no
-    /// asking again (a retry from history converts the same pages). A copy; the saved preset is left alone.
+    /// or <paramref name="splitEvery"/> pages per file, or <paramref name="splitParts"/> equal parts, #1259, or with
+    /// <paramref name="splitRanges"/> a file per range, #1832), and no asking again (a retry from history converts the
+    /// same pages). A copy; the saved preset is left alone.
     /// </summary>
-    public static Preset Apply(Preset preset, string range, bool splitPages, int splitEvery = 0, int splitParts = 0)
+    public static Preset Apply(Preset preset, string range, bool splitPages, int splitEvery = 0, int splitParts = 0, bool splitRanges = false)
     {
         var copy = preset.Clone();
         copy.Pdf.PageRange = range.Trim();
@@ -40,7 +41,7 @@ public static class AskedPages
             copy.Pdf.SplitPages = splitPages;
             // One PDF keeps the preset's numbers, unused, for the next window to start with.
             if (splitPages)
-                (copy.Pdf.SplitEvery, copy.Pdf.SplitParts) = (splitEvery, splitParts);
+                (copy.Pdf.SplitEvery, copy.Pdf.SplitParts, copy.Pdf.SplitRanges) = (splitEvery, splitParts, splitRanges);
             // One PDF needs no folder of its own: the subfolder (Split PDF's "{name}") is for the pages.
             if (!splitPages && copy.Output.Location == OutputLocation.Subfolder)
                 copy.Output.SubfolderOnlyForSeveralFiles = true;

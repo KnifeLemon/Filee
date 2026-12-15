@@ -322,19 +322,19 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     private static IReadOnlyList<string> SplitOrExtract(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
         using var source = Open(step.InputPath, PdfDocumentOpenMode.Import, ct);
-        var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
         var written = new List<string>();
 
         if (step.Preset.Pdf.SplitPages)
         {
-            var groups = PageGroups.Of(pages, step.Preset.Pdf);
+            var groups = PageGroups.Of(step.Preset.Pdf.PageRange, source.PageCount, step.Preset.Pdf);
+            var suffixes = PageGroups.Suffixes(groups);
             for (var i = 0; i < groups.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 using var part = new PdfDocument();
                 foreach (var index in groups[i])
                     Rotate(part.AddPage(source.Pages[index]), step.Preset.Pdf.Rotation);
-                var path = step.Output.Allocate("pdf", PageGroups.Suffix(groups[i]));
+                var path = step.Output.Allocate("pdf", suffixes[i]);
                 if (path is null)
                     continue;
                 SaveDated(part, path);
@@ -344,6 +344,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             return written;
         }
 
+        var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
         if (pages.SequenceEqual(Enumerable.Range(0, source.PageCount)))
         {
             var complete = step.Output.Allocate("pdf");
@@ -402,10 +403,12 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var parts = new List<(string Plain, string? Suffix)>();
         using (var source = Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
         {
-            var pages = PageRange.Parse(options.PageRange, source.PageCount);
+            // A split reads the range itself (PageGroups.Of); the pages decide whether the file itself can be compressed.
+            var pages = options.SplitPages ? [] : PageRange.Parse(options.PageRange, source.PageCount);
             if (options.SplitPages)
             {
-                var groups = PageGroups.Of(pages, options);
+                var groups = PageGroups.Of(options.PageRange, source.PageCount, options);
+                var suffixes = PageGroups.Suffixes(groups);
                 for (var i = 0; i < groups.Count; i++)
                 {
                     using var part = new PdfDocument();
@@ -413,7 +416,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                         Rotate(part.AddPage(source.Pages[index]), options.Rotation);
                     var path = Path.Combine(scratch, $"part-{i + 1}.pdf");
                     SaveDated(part, path);
-                    parts.Add((path, PageGroups.Suffix(groups[i])));
+                    parts.Add((path, suffixes[i]));
                 }
             }
             else if (pages.SequenceEqual(Enumerable.Range(0, source.PageCount)))

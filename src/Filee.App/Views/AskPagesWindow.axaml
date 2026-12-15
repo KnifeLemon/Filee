@@ -1,7 +1,7 @@
 <!-- "Choose pages" (#981): opens when a PDF is dropped on a preset whose pages are set to "Ask every time"
      (RadialController, PdfOptions.AskPageRange). It shows how many pages the PDF has and takes the range; for a PDF
-     target also one PDF, one file per page or several pages per file. Enter starts it, Esc or closing the window
-     starts nothing. -->
+     target also one PDF, one file per page or several pages per file (or a file per range). Enter starts it, Esc or
+     closing the window starts nothing. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Filee.App.ViewModels"
@@ -75,7 +75,7 @@
       </Border>
       <StackPanel>
         <TextBlock Classes="label" Text="{DynamicResource presets.page_range}" />
-        <TextBox x:Name="RangeBox" Text="{Binding Range}" PlaceholderText="{DynamicResource pages.range_hint}"
+        <TextBox x:Name="RangeBox" Text="{Binding Range}" PlaceholderText="{Binding RangeHint}"
                  AutomationProperties.Name="{DynamicResource presets.page_range}" />
         <TextBlock x:Name="RangeStatus" Classes="caption" Classes.danger="{Binding !IsValid}" Margin="0,6,0,0" TextWrapping="Wrap"
                    Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -92,13 +92,15 @@
                          Content="{DynamicResource pages.groups}" AutomationProperties.Name="{DynamicResource pages.groups}" />
           </StackPanel>
         </Border>
-        <!-- Several pages per file: how many pages each, or how many equal parts. -->
+        <!-- Several pages per file: how many pages each, or how many equal parts, or a file per range (no number). -->
         <StackPanel x:Name="GroupRow" Orientation="Horizontal" Spacing="8" IsVisible="{Binding Groups}">
           <NumericUpDown x:Name="GroupSize" Value="{Binding GroupSize}" Minimum="2" Maximum="9999" Increment="1" FormatString="0"
-                         Width="130" AutomationProperties.Name="{DynamicResource pages.groups}" />
+                         Width="130" AutomationProperties.Name="{DynamicResource pages.groups}" IsVisible="{Binding ShowsGroupSize}" />
           <ComboBox x:Name="GroupKind" ItemsSource="{Binding GroupKinds}" SelectedItem="{Binding GroupKind}" MinWidth="170"
                     AutomationProperties.Name="{DynamicResource pages.groups}" />
         </StackPanel>
+        <TextBlock x:Name="PerRangeHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource pages.per_range_hint}"
+                   IsVisible="{Binding PerRange}" />
       </StackPanel>
     </StackPanel>
   </DockPanel>
