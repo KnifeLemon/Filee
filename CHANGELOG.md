@@ -149,9 +149,17 @@ zh: 页面范围支持 odd（奇数页）、even（偶数页）和 reverse（倒
 ko: 업데이트 버튼의 글자가 "필수" 표시와 겹치지 않아요
 en: The sidebar update button's text no longer runs under the Required pill
 zh: 侧边栏更新按钮的文字不再与“必要”标签重叠
+ko: PDF를 PPTX로 바꾸면 글자와 그림을 파워포인트에서 고칠 수 있어요. 직접 만들거나 바꾼 프리셋은 예전처럼 쪽을 그림으로 넣어요
+en: PDF to PPTX makes slides you can edit in PowerPoint. Presets you made or changed keep a picture of each page
+zh: PDF 转 PPTX 现在生成可在 PowerPoint 中编辑的幻灯片。您自己创建或修改过的预设仍把每页存为图片
 -->
 
 ### New tools and features
+
+- **Editable slides from a PDF** (by @Ugoyo, #1150). PDF → PPTX puts the text in text boxes and the pictures on their
+  own, over the rest of the page, so you can change them in PowerPoint. A page that can't be taken apart without losing
+  something stays a picture. PPTX presets you made or changed keep their picture slides; turn on **Editable slides**
+  there to switch. (#2292)
 
 - **Odd, even and reverse in page ranges** (by @cre8ive-marketing, #2298). Next to page numbers, a page range takes
   `odd` and `even` (alone: those pages of the PDF; after a span, `1-10 odd`: of the span) and `reverse` (last page
