@@ -469,10 +469,13 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   output rules (`{name}_clip` next to the video) and the history work as for any conversion. `FfmpegConverter`
   copies one plain stretch with `-ss/-to` and `-c copy` (*Fast, no re-encoding*), or encodes the exact cut.
 - Anything else is one filter graph (`MediaEncoding.ClipGraphOf`): the video is read once, `split`/`trim` per piece,
-  `setpts` and chained `atempo` for speed, `volume`, `color`/`anullsrc` for gaps, `concat`, the music as a second
-  input (`atrim`, `volume`, `afade`, `adelay`, `amix`), then `fade`/`afade`. It is encoded with the preset's quality,
-  size and codec. Music with *Loop music* on (`ClipMusic.Loop`, #1432) is read with `-stream_loop -1` from the file's
-  start instead of `-ss`, its first pass cut with `atrim=start=`, and plays until the clip ends.
+  `setpts` and chained `atempo` for speed, `volume`, `color`/`anullsrc` for gaps, `concat`, the music as one or more
+  inputs (`atrim`, `volume`, `afade`, `adelay`, `amix`), then `fade`/`afade`. It is encoded with the preset's quality,
+  size and codec. A2 holds a list of songs (`ClipMusic.Songs`, #1432; older saved clips with only `Path` / `Length`
+  still load as a one-song list): one song plays with `-ss` or `-stream_loop -1` (*Loop music*, `ClipMusic.Loop`, first
+  pass cut with `atrim=start=`), several songs play back to back through `MediaJoining.ConcatMusicNodes`, and several
+  songs that repeat past the list's end are first joined into one lossless FLAC in the work folder
+  (`MediaJoining.PrepareMusic`, shared with Merge videos) which then repeats with `-stream_loop -1`.
 - Pictures, clips, the preview and Live Photos start at the frame shown at the time chosen (#1205):
   `Engines/Media/KeyFrames` reads the packets before the time with ffprobe, without decoding, for the key frame to read
   from, since FFmpeg's own `-ss` lands between key frames in MPEG-TS and MPEG-PS and skips the leading pictures of an
