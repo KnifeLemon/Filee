@@ -303,8 +303,8 @@ public class FolderWatcherTests
     }
 
     /// <summary>
-    /// My check used the history of handled versions, and a file that failed its one retry stays in it. So a source
-    /// put back to that older version during the next conversion was moved although this batch converted another one.
+    /// A file that failed its one retry stays in the history of handled versions. A source put back to that older
+    /// version during the next conversion must not count as the one this batch converted.
     /// </summary>
     [Fact]
     public async Task A_version_from_an_earlier_failed_turn_is_not_mistaken_for_the_one_this_batch_converted()
