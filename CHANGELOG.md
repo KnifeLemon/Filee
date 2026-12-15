@@ -164,6 +164,8 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
+ko: 클립 자르기의 음악 목록에서 곡을 위아래로 옮겨도 키보드 초점이 그 곡에 남아요
+en: Moving a song up or down in Cut a clip's music list keeps keyboard focus on that song
 -->
 
 ### New tools and features
@@ -483,6 +485,10 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
+- **Cut a clip's music list keeps keyboard focus on the moved song** (follow-up to #2185). Pressing **Move up** or
+  **Move down** in the music list keeps focus on that song's row (switching to the other move button when it reaches
+  the top or bottom), and removing a song moves focus to the next song's row, so the list can be reordered from the
+  keyboard without losing focus.
 
 ## 2.6.0
 
