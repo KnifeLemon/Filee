@@ -135,6 +135,12 @@ public interface IPlatformServices
     /// </summary>
     bool IsUserBusy() => false;
 
+    /// <summary>
+    /// Free and total physical memory right now, for throttling memory-heavy image conversions; null where the
+    /// platform can't read it (the queue then runs without waiting for memory).
+    /// </summary>
+    PhysicalMemory? ReadPhysicalMemory() => null;
+
     /// <summary>System drag threshold in the same units as screen coordinates.</summary>
     int SystemDragThreshold { get; }
 

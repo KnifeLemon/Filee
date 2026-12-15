@@ -17,13 +17,54 @@ namespace Filee.Engines.Magick;
 /// (Filee's own readers and writers, keeping layers between PDN, XCF and PSD), and reads HEIC, camera RAW, DICOM,
 /// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), animated cursors (ANI) and (on Windows) EMF/WMF.
 /// </summary>
-public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner, IRasterBandStacker
+public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner, IRasterBandStacker, IMemoryEstimator
 {
+    /// <summary>
+    /// Formats whose headers are read by Filee's own readers or slow decoders (LibRaw, GDI+) rather than a cheap
+    /// ImageMagick <c>Ping</c>; they fall back to 0 so the memory gate still applies the physical reserve.
+    /// </summary>
+    private static readonly HashSet<string> SkipPingEstimate = new(StringComparer.Ordinal)
+    {
+        "raw", "pdn", "xcf", "vtf", "blp", "fits", "hgt", "kra", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
+    };
+
     public string Id => "magick";
     public string DisplayName => "ImageMagick";
     public int MaxParallelism => 0;
 
     public bool Transforms(string from, string to) => true;
+
+    /// <inheritdoc />
+    public long EstimateBytes(string inputPath, string from, string to)
+    {
+        if (SkipPingEstimate.Contains(from))
+            return 0;
+        try
+        {
+            using var image = new MagickImage();
+            image.Ping(inputPath);
+            return EstimateWorkingMemory(image.Width, image.Height, image.ChannelCount, image.Depth);
+        }
+        catch (Exception ex) when (ex is MagickException or IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Conservative working-memory estimate from an image's header: <c>width × height × channels × bytesPerSample × 3</c>
+    /// (decoded pixel cache, transform copy and encoder buffer).
+    /// </summary>
+    internal static long EstimateWorkingMemory(uint width, uint height, uint channelCount, uint depth)
+    {
+        if (width == 0 || height == 0)
+            return 0;
+        var channels = channelCount == 0 ? 4L : Math.Clamp((long)channelCount, 1L, 5L);
+        var bytesPerSample = Math.Clamp(((long)depth + 7) / 8, 1L, 4L);
+        const long workingCopies = 3;
+        var bytes = (double)width * height * channels * bytesPerSample * workingCopies;
+        return bytes >= long.MaxValue ? long.MaxValue : (long)bytes;
+    }
 
     /// <summary>
     /// Finds the FFmpeg that writes animated AVIF (<see cref="AvifSequenceWriter"/>); null leaves it to ImageMagick.

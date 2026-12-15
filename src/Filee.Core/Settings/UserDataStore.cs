@@ -1325,8 +1325,8 @@ internal static class SettingsMigrations
         // v122: XMind mind maps (.xmind, #1004) learn the vector donut; custom claims stay put.
         if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["xmind"]);
-        // v122: "Double size" (#2143), after "Half size" as in a new library, on no donut.
-        if (from < 122 && presets.All(p => p.Id != "double-size"))
+        // v123: "Double size" (#2143), after "Half size" as in a new library, on no donut.
+        if (from < 123 && presets.All(p => p.Id != "double-size"))
             changed |= AddLikeNewLibrary(presets, "double-size");
         return changed;
     }

@@ -139,6 +139,9 @@ public sealed class ConversionJob
 
     /// <summary>Lets one archive of the job at a time ask for its password and try it.</summary>
     internal SemaphoreSlim ArchivePasswordGate { get; } = new(1, 1);
+
+    /// <summary>Set to 1 once this batch logs that ImageMagick waited for free physical memory.</summary>
+    internal int MemoryWaitLogged;
     public IReadOnlyList<FileResult> Files { get; }
     public JobState State { get; internal set; } = JobState.Queued;
 
