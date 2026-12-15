@@ -76,6 +76,7 @@ public static class EngineRegistry
         new BackupConverter(),
         new HlsPlaylistConverter(),
         new DataConverter(),
+        new FcpXmlConverter(),
         new SubtitleConverter(),
         new WicImageConverter(),
         new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),

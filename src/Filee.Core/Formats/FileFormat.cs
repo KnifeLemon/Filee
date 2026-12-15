@@ -36,7 +36,11 @@ public enum FormatCategory
 /// <c>"tar.gz"</c> are allowed.
 /// </param>
 /// <param name="Writable">False for formats Filee only reads (camera RAW, Apple Pages, ...): not offered as a target.</param>
-public sealed record FileFormat(string Id, string DisplayName, FormatCategory Category, IReadOnlyList<string> Extensions, bool Writable = true)
+/// <param name="Readable">
+/// False for output-only formats that share their file extension with a readable format (for example Final Cut Pro 7
+/// XML, which writes <c>.xml</c> while incoming <c>.xml</c> files remain generic XML).
+/// </param>
+public sealed record FileFormat(string Id, string DisplayName, FormatCategory Category, IReadOnlyList<string> Extensions, bool Writable = true, bool Readable = true)
 {
     /// <summary>Extension (without dot) used when writing a file of this format.</summary>
     public string PrimaryExtension => Extensions[0];

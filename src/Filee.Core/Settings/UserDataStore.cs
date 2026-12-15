@@ -1368,6 +1368,14 @@ internal static class SettingsMigrations
         // v134: local HLS playlists (.m3u8, #689) learn the video donut; custom claims stay put.
         if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["m3u8"]);
+        // v135: Final Cut Pro XML timelines (.fcpxml, #588) learn the data donut and "FCP7 XML" joins the palette;
+        //       custom claims stay put.
+        if (from < 122)
+        {
+            if (presets.All(p => p.Id != "to-fcp7xml"))
+                changed |= AddLikeNewLibrary(presets, "to-fcp7xml");
+            changed |= LearnExtensions(profiles, out _, ["fcpxml"]);
+        }
         return changed;
     }
 
