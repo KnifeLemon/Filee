@@ -33,8 +33,6 @@ ko: .cpg에 EUC-KR이라고 적힌 Shapefile의 한글(똠, 뷁 같은 글자 �
 en: A Shapefile whose .cpg says EUC-KR keeps all its Korean text (똠, 뷁 and other syllables)
 ko: Markdown을 TXT로 바꿀 때 표가 한 줄에 몰리지 않고 행마다 한 줄로 나와요
 en: Markdown to TXT writes a table a row per line, the cells separated by tabs
-ko: 업데이트를 받는 동안 사이드바 버튼의 진행률이 '필수' 표시에 가려지지 않아요
-en: The sidebar update button's progress no longer runs under the Required or Optional pill
 -->
 
 ### New tools and features
