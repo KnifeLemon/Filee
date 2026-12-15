@@ -352,6 +352,11 @@ zh: 文件已经是目标格式时，会直接说明，不再提示“没有引�
 
 ### Fixes
 
+- **The sidebar update button keeps its text clear of the pill** (#2186). While an update downloaded, "Downloading…
+  45%" ran under the **Required** pill, and a long "Update to …" in German or Russian did the same next to
+  **Optional**. The text now takes only the room left beside the pill and ends in "…" when it doesn't fit, and the
+  pill steps aside while the update downloads or installs, so the progress shows in full.
+
 - **JPEG XL pictures in Add background** (#2166). The picture picker of **Add background** didn't list `.jxl`, and a
   JPEG XL picked anyway was refused, though Filee reads JPEG XL everywhere else. It now goes behind like a PNG or JPG,
   also when it was saved under another picture's extension.
