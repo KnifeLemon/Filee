@@ -148,7 +148,7 @@ en: Page ranges take odd, even and reverse, e.g. 1-10 odd
 zh: 页面范围支持 odd（奇数页）、even（偶数页）和 reverse（倒序），例如 1-10 odd
 ko: 업데이트 버튼의 글자가 "필수" 표시와 겹치지 않아요
 en: The sidebar update button's text no longer runs under the Required pill
-zh: 侧边栏更新按钮的文字不再与“必需”标签重叠
+zh: 侧边栏更新按钮的文字不再与“必要”标签重叠
 -->
 
 ### New tools and features
