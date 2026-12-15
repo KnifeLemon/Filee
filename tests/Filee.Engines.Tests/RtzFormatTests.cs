@@ -248,6 +248,35 @@ public class RtzFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["BUSAN", "OSAKA"], mixedRtz.Root.Element(Rtz10 + "waypoints")!.Elements(Rtz10 + "waypoint").Select(w => (string)w.Attribute("name")!).ToArray());
     }
 
+    [Theory]
+    [InlineData("<rte><name>A</name><rtept lat='1' lon='2'><name>P</name></rtept><rtept lat='3' lon='4'/></rte>", false)]
+    [InlineData("<wpt lat='1' lon='2'><name>P</name></wpt><wpt lat='3' lon='4'/>", false)]
+    [InlineData("<rte><rtept lat='1' lon='2'/><rtept lat='3' lon='4'/></rte><rte><rtept lat='5' lon='6'/><rtept lat='7' lon='8'/></rte>", true)]
+    [InlineData("<wpt lat='9' lon='9'><name>Buoy</name></wpt><rte><rtept lat='1' lon='2'/><rtept lat='3' lon='4'/></rte>", true)]
+    [InlineData("<rte><rtept lat='1' lon='2'><ele>5</ele></rtept><rtept lat='3' lon='4'/></rte>", true)]
+    [InlineData("<rte><desc>Coastal</desc><rtept lat='1' lon='2'/><rtept lat='3' lon='4'/></rte>", true)]
+    [InlineData("<trk><trkseg><trkpt lat='1' lon='2'/><trkpt lat='3' lon='4'/></trkseg><trkseg><trkpt lat='5' lon='6'/><trkpt lat='7' lon='8'/></trkseg></trk>", true)]
+    [InlineData("<wpt lat='1' lon='2'><desc>Pilot station</desc></wpt>", true)]
+    public async Task Rtz_output_says_when_one_route_could_not_hold_everything(string body, bool noted)
+    {
+        var gpx = GeoFixtures.WriteText(fx, "plan.gpx", $"<gpx version='1.1' xmlns='http://www.topografix.com/GPX/1/1'>{body}</gpx>");
+        var job = await fx.ConvertAsync(gpx, "rtz");
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Equal(noted ? "notice.geo_rtz_one_route" : null, job.Files.Single().NoticeKey);
+    }
+
+    [Theory]
+    [InlineData("geojson")]
+    [InlineData("gpx")]
+    [InlineData("csv")]
+    public async Task A_route_that_comes_back_whole_has_no_notice(string through)
+    {
+        var between = (await fx.ConvertOkAsync(Rtz(SampleBody), through)).Single();
+        var job = await fx.ConvertAsync(between, "rtz");
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Null(job.Files.Single().NoticeKey);
+    }
+
     [Fact]
     public void Read_and_write_use_invariant_culture_under_comma_decimal_culture()
     {

@@ -269,6 +269,7 @@
   "notice.raw_exif_not_copied": "Les données de l'appareil (EXIF) de cette photo RAW n'ont pas pu être copiées : l'image a été convertie sans elles",
   "notice.geo_datum_assumed": "Le datum n'est pas WGS 84 ; les positions ont été converties comme s'il l'était et peuvent être décalées de plusieurs centaines de mètres",
   "notice.geo_gpx_lossy": "GPX ne contient que des points, des routes et des traces avec quelques champs : les autres attributs ont été omis et les polygones sont devenus des traces",
+  "notice.geo_rtz_one_route": "RTZ ne contient qu'une seule route de points nommés : les autres routes, points, altitudes et attributs ont été omis, et les parties séparées d'une trace ont été reliées",
   "notice.geo_text_cut": "Certains textes dépassaient la taille d'un champ Shapefile (254 octets) et ont été tronqués",
   "notice.geo_columns_dropped": "Un Shapefile contient 255 colonnes au maximum : les autres ont été omises",
   "notice.geo_rows_without_location": "Certaines lignes sans emplacement exploitable ont été conservées sans forme",

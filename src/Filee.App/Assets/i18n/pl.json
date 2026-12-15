@@ -269,6 +269,7 @@
   "notice.raw_exif_not_copied": "Nie udało się skopiować danych aparatu (EXIF) z tego zdjęcia RAW, więc obraz przekonwertowano bez nich",
   "notice.geo_datum_assumed": "Datum nie jest WGS 84; pozycje przeliczono tak, jakby było, więc mogą się różnić nawet o setki metrów",
   "notice.geo_gpx_lossy": "GPX przechowuje tylko punkty, trasy i ślady z kilkoma polami: pozostałe atrybuty pominięto, a poligony stały się śladami",
+  "notice.geo_rtz_one_route": "RTZ przechowuje jedną trasę z nazwanymi punktami: pozostałe trasy, punkty, wysokości i atrybuty pominięto, a oddzielne części śladu połączono",
   "notice.geo_text_cut": "Część tekstu była dłuższa niż pole Shapefile (254 bajty) i została przycięta",
   "notice.geo_columns_dropped": "Shapefile ma najwyżej 255 kolumn: resztę pominięto",
   "notice.geo_rows_without_location": "Wiersze bez odczytywalnego położenia zapisano bez kształtu",

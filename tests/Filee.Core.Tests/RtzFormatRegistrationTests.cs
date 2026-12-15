@@ -25,7 +25,7 @@ public class RtzFormatRegistrationTests
         Assert.Equal(["geo"], FormatFields.Of(format).Select(f => f.Id));
         Assert.False(FormatFields.IsShown("rtz", new HashSet<string> { "geo" }));
         Assert.True(FormatFields.IsShown("rtz", new HashSet<string>()));
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["rtz"]);
+        Assert.Equal("2.7.0", SharedPresetVersions.Formats["rtz"]);
     }
 
     [Fact]

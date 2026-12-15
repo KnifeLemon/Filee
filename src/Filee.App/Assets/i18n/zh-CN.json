@@ -269,6 +269,7 @@
   "notice.raw_exif_not_copied": "无法从这张 RAW 照片复制相机信息 (EXIF)，因此图片已在不含这些信息的情况下转换",
   "notice.geo_datum_assumed": "基准面不是 WGS 84，已按相同处理，位置可能偏差数百米",
   "notice.geo_gpx_lossy": "GPX 只能保存点、路线和轨迹及少数字段，其他属性已省略，面变成了轨迹",
+  "notice.geo_rtz_one_route": "RTZ 只能保存一条由命名航点组成的路线，其他路线、点、高度和属性已省略，轨迹中分开的部分已连接",
   "notice.geo_text_cut": "部分文字超过 Shapefile 字段长度（254 字节），已被截断",
   "notice.geo_columns_dropped": "Shapefile 最多 255 列，多出的列已省略",
   "notice.geo_rows_without_location": "部分行无法读出位置，已不带形状保存",

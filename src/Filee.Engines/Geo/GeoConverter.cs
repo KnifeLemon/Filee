@@ -174,7 +174,8 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
                         return;
                     // RtzFormat writes to a temp file beside the output and moves it into place only on success, so an
                     // existing output is never deleted if writing fails or is refused.
-                    RtzFormat.Write(dataset, path, cancellationToken);
+                    if (RtzFormat.Write(dataset, path, cancellationToken))
+                        notices.Add("notice.geo_rtz_one_route");
                     outputs.Add(path);
                     break;
                 }
@@ -261,7 +262,7 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
     {
         private static readonly string[] Priority =
         [
-            "notice.geo_datum_assumed", "notice.osm_incomplete", "notice.geo_gpx_lossy", "notice.geo_heights_dropped", "notice.geo_text_cut", "notice.geo_columns_dropped",
+            "notice.geo_datum_assumed", "notice.osm_incomplete", "notice.geo_gpx_lossy", "notice.geo_rtz_one_route", "notice.geo_heights_dropped", "notice.geo_text_cut", "notice.geo_columns_dropped",
             "notice.geo_rows_without_location", "notice.geo_field_names", "notice.geo_shapefile_split",
         ];
 

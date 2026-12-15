@@ -263,6 +263,7 @@
   "notice.raw_exif_not_copied": "このRAW写真からカメラ情報（EXIF）をコピーできなかったため、EXIFなしで変換しました",
   "notice.geo_datum_assumed": "測地系がWGS 84ではありません。WGS 84とみなして変換したため、位置が最大で数百メートルずれることがあります",
   "notice.geo_gpx_lossy": "GPXに保存できるのはポイント、ルート、トラックと一部の項目だけです。そのほかの属性は省き、ポリゴンはトラックにしました",
+  "notice.geo_rtz_one_route": "RTZに保存できるのは名前付きポイントのルート1本だけです。ほかのルート、ポイント、高さ、属性は省き、分かれたトラックはつなげました",
   "notice.geo_text_cut": "一部のテキストがShapefileのフィールドの上限（254バイト）を超えたため、切り詰めました",
   "notice.geo_columns_dropped": "Shapefileに入る列は最大255列です。残りの列は省きました",
   "notice.geo_rows_without_location": "使える位置情報のない行は、図形なしで残しました",

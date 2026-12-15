@@ -269,6 +269,7 @@
   "notice.raw_exif_not_copied": "Không thể sao chép thông tin máy ảnh (EXIF) từ ảnh RAW này, nên ảnh đã được chuyển đổi mà không có chúng",
   "notice.geo_datum_assumed": "Hệ quy chiếu không phải WGS 84; vị trí được chuyển đổi như thể là WGS 84 và có thể lệch tới hàng trăm mét",
   "notice.geo_gpx_lossy": "GPX chỉ chứa điểm, lộ trình và đường đi với một vài trường: các thuộc tính khác đã bị bỏ qua và đa giác đã thành đường đi",
+  "notice.geo_rtz_one_route": "RTZ chỉ chứa một lộ trình gồm các điểm có tên: các lộ trình, điểm, độ cao và thuộc tính khác đã bị bỏ qua, và các phần rời của đường đi đã được nối lại",
   "notice.geo_text_cut": "Một số văn bản dài hơn mức trường Shapefile cho phép (254 byte) và đã bị cắt",
   "notice.geo_columns_dropped": "Shapefile chứa tối đa 255 cột: các cột còn lại đã bị bỏ qua",
   "notice.geo_rows_without_location": "Một số hàng không có vị trí dùng được và được giữ lại mà không có hình",

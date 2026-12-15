@@ -263,6 +263,7 @@
   "notice.raw_exif_not_copied": "Bu RAW fotoğrafın fotoğraf makinesi bilgileri (EXIF) kopyalanamadı, bu yüzden resim onlarsız dönüştürüldü",
   "notice.geo_datum_assumed": "Datum WGS 84 değil; konumlar WGS 84 varsayılarak dönüştürüldü ve yüzlerce metre sapabilir",
   "notice.geo_gpx_lossy": "GPX yalnızca birkaç alan içeren noktaları, rotaları ve izleri tutar: diğer öznitelikler çıkarıldı, çokgenler izlere dönüştürüldü",
+  "notice.geo_rtz_one_route": "RTZ yalnızca adlandırılmış noktalardan oluşan tek bir rota tutar: diğer rotalar, noktalar, yükseklikler ve öznitelikler çıkarıldı, izin ayrı parçaları birleştirildi",
   "notice.geo_text_cut": "Bazı metinler Shapefile alan sınırını (254 bayt) aştığı için kesildi",
   "notice.geo_columns_dropped": "Shapefile en fazla 255 sütun tutabilir; kalanlar çıkarıldı",
   "notice.geo_rows_without_location": "Bazı satırların kullanılabilir konumu yok; geometrisiz olarak korundular",

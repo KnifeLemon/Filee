@@ -349,9 +349,10 @@ internal static class RtzFormat
     /// output. Source selection: the first route (<c>gpx_type</c> = <c>route</c>) wins; if none, the first track or
     /// line feature (<see cref="GeoLineString"/> / <see cref="GeoMultiLineString"/>); if none, all point features
     /// (<see cref="GeoPoint"/> / <see cref="GeoMultiPoint"/>) in file order. Tracks or point lists exceeding
-    /// <paramref name="maxWaypoints"/> are refused rather than silently thinned.
+    /// <paramref name="maxWaypoints"/> are refused rather than silently thinned. Returns true if something had no place in
+    /// the route: other features, heights, attributes RTZ doesn't know, or the gaps between a track's parts.
     /// </summary>
-    public static void Write(
+    public static bool Write(
         GeoDataset dataset,
         string path,
         CancellationToken cancellationToken,
@@ -360,7 +361,7 @@ internal static class RtzFormat
         if (dataset.Features.Count == 0)
             throw new ConversionRefusedException("error.geo_empty");
 
-        var (routeName, waypoints) = SelectRoute(dataset, maxWaypoints);
+        var (routeName, waypoints, lossy) = SelectRoute(dataset, maxWaypoints);
         foreach (var wp in waypoints)
             ValidateWritable(wp.Position);
 
@@ -423,6 +424,7 @@ internal static class RtzFormat
 
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temp, fullPath, overwrite: true);
+            return lossy;
         }
         catch
         {
@@ -435,7 +437,7 @@ internal static class RtzFormat
         }
     }
 
-    private static (string RouteName, List<Waypoint> Waypoints) SelectRoute(GeoDataset dataset, int maxWaypoints)
+    private static (string RouteName, List<Waypoint> Waypoints, bool Lossy) SelectRoute(GeoDataset dataset, int maxWaypoints)
     {
         var pointFeatures = dataset.Features
             .Where(f => f.Geometry is GeoPoint)
@@ -450,7 +452,7 @@ internal static class RtzFormat
             if (ExtractLine(feature.Geometry, maxWaypoints) is { } route)
             {
                 var name = feature.FindText("name", "title", "label") ?? dataset.Name;
-                return (name, BuildLineWaypoints(route.Coords, route.PointNames, pointFeatures));
+                return Line(feature, name, route);
             }
         }
 
@@ -460,14 +462,16 @@ internal static class RtzFormat
             if (ExtractLine(feature.Geometry, maxWaypoints) is { } track)
             {
                 var name = feature.FindText("name", "title", "label") ?? dataset.Name;
-                return (name, BuildLineWaypoints(track.Coords, track.PointNames, pointFeatures));
+                return Line(feature, name, track);
             }
         }
 
         // 3. Points only, in file order.
         var points = new List<Waypoint>();
+        var lossy = false;
         foreach (var feature in dataset.Features)
         {
+            lossy |= feature.Geometry is not (GeoPoint or GeoMultiPoint) || LosesDetails(feature, WaypointFields);
             if (feature.Geometry is null)
                 continue;
             var name = feature.FindText("name", "title", "label");
@@ -487,8 +491,32 @@ internal static class RtzFormat
         if (points.Count == 0)
             throw new ConversionRefusedException("error.geo_unsupported_shape");
 
-        return (dataset.Name, points);
+        return (dataset.Name, points, lossy);
+
+        (string RouteName, List<Waypoint> Waypoints, bool Lossy) Line(
+            GeoFeature chosen, string name, (List<Coord> Coords, IReadOnlyList<string?>? PointNames) line)
+        {
+            var waypoints = BuildLineWaypoints(line.Coords, line.PointNames, pointFeatures, out var companions);
+            var used = 1 + (companions ? pointFeatures.Count : 0);
+            var lossy = used < dataset.Features.Count
+                || chosen.Geometry is not GeoLineString && chosen.Geometry!.Parts().Take(2).Count() > 1
+                || LosesDetails(chosen, RouteFields)
+                || companions && pointFeatures.Any(p => LosesDetails(p.Feature, WaypointFields));
+            return (name, waypoints, lossy);
+        }
     }
+
+    // What SelectRoute reads from a feature's attributes; waypoint ids are numbered anew.
+    private static readonly HashSet<string> RouteFields = new(StringComparer.OrdinalIgnoreCase) { "gpx_type", "name", "title", "label" };
+
+    private static readonly HashSet<string> WaypointFields = new(RouteFields, StringComparer.OrdinalIgnoreCase)
+    {
+        "id", "radius", "geometryType", "geometry_type",
+    };
+
+    private static bool LosesDetails(GeoFeature feature, HashSet<string> kept) =>
+        feature.Geometry is { HasZ: true } or GeoLineString { Times: not null }
+        || feature.Properties.Any(p => !kept.Contains(p.Key) && GeoText.ToText(p.Value).Length > 0);
 
     private static (List<Coord> Coords, IReadOnlyList<string?>? PointNames)? ExtractLine(GeoGeometry? geometry, int maxWaypoints)
     {
@@ -522,9 +550,10 @@ internal static class RtzFormat
     private static List<Waypoint> BuildLineWaypoints(
         List<Coord> coords,
         IReadOnlyList<string?>? pointNames,
-        List<(GeoFeature Feature, Coord Point)> pointFeatures)
+        List<(GeoFeature Feature, Coord Point)> pointFeatures,
+        out bool aligned)
     {
-        var aligned = pointFeatures.Count == coords.Count;
+        aligned = pointFeatures.Count == coords.Count;
         if (aligned)
         {
             for (var i = 0; i < coords.Count; i++)

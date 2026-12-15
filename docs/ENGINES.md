@@ -1830,7 +1830,8 @@ On read, a route becomes a route LineString (with `gpx_type` = `route`, `name` f
 names when there are at least two waypoints) plus one Point per waypoint carrying `id`, `name`, `radius` and the leg's
 `geometryType` (`Loxodrome` / `Orthodrome`), inheriting defaults from `<defaultWaypoint>`; duplicate waypoint ids are
 kept in file order, and `<schedules>` and `<extensions>` (such as eGlobe's route-check block) are skipped. On write, the
-first route wins; if none, the first track or line; if only points, all points in file order. Output is written to a
+first route wins; if none, the first track or line; if only points, all points in file order. When that leaves out other
+features, heights, times or attributes, or joins the parts of a track, `notice.geo_rtz_one_route` says so. Output is written to a
 temporary file beside the destination and moved into place on success. Limits: 64 MiB and 100,000 waypoints
 (`error.rtz_too_large`); a track with more points is refused rather than silently thinned. Routes with no waypoints
 (`error.geo_empty`), wrong root / namespace (`error.rtz_not_rtz`), DTDs, or out-of-range coordinates are refused.

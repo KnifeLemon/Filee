@@ -263,6 +263,7 @@
   "notice.raw_exif_not_copied": "Data kamera (EXIF) dari foto RAW ini tidak bisa disalin, jadi gambar dikonversi tanpa data tersebut",
   "notice.geo_datum_assumed": "Datum bukan WGS 84; posisi dikonversi seolah-olah WGS 84 dan dapat meleset hingga ratusan meter",
   "notice.geo_gpx_lossy": "GPX hanya menampung titik, rute, dan trek dengan beberapa bidang: atribut lain tidak disertakan dan poligon diubah menjadi trek",
+  "notice.geo_rtz_one_route": "RTZ hanya menampung satu rute dengan titik bernama: rute, titik, ketinggian, dan atribut lain tidak disertakan, dan bagian trek yang terpisah digabung",
   "notice.geo_text_cut": "Beberapa teks lebih panjang dari yang diizinkan bidang Shapefile (254 bita) dan telah dipotong",
   "notice.geo_columns_dropped": "Shapefile menampung paling banyak 255 kolom: kolom sisanya tidak disertakan",
   "notice.geo_rows_without_location": "Beberapa baris tidak memiliki koordinat yang dapat digunakan dan disimpan tanpa bentuk",
