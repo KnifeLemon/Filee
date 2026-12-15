@@ -207,6 +207,7 @@
   "error.cal_unsupported_type": "Hanya file raster CALS Tipe 1 yang didukung (file Tipe 2/3 bertile tidak didukung)",
   "error.cal_too_large": "Gambar raster CALS ini terlalu besar untuk dikonversi",
   "error.cal_truncated": "File raster CALS ini terpotong dan tidak memiliki data gambar",
+  "error.scel_invalid": "Ini bukan kamus Sogou .scel, atau file rusak",
   "error.fit_no_file_id": "File FIT tidak menyebutkan jenis filenya",
   "error.fit_not_activity": "File FIT ini bukan sebuah aktivitas (hanya aktivitas yang dapat dikonversi)",
   "error.fit_no_positions": "Aktivitas tidak memiliki catatan koordinat posisi: konversikan ke CSV, XLSX, atau JSON",

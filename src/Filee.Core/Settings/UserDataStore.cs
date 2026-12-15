@@ -1340,6 +1340,9 @@ internal static class SettingsMigrations
         // v127: generic backup copies (.bak, #1085) learn the documents donut; custom claims stay put.
         if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["bak"]);
+        // v128: Sogou Pinyin dictionaries (.scel, #2211) learn the data donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["scel"]);
         return changed;
     }
 

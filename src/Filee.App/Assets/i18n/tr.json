@@ -207,6 +207,7 @@
   "error.cal_unsupported_type": "Yalnızca CALS Tip 1 raster dosyaları desteklenir (döşemeli Tip 2/3 dosyaları desteklenmez)",
   "error.cal_too_large": "Bu CALS raster görüntüsü dönüştürülemeyecek kadar büyük",
   "error.cal_truncated": "Bu CALS raster dosyası eksik ve görüntü verisi içermiyor",
+  "error.scel_invalid": "Bu bir Sogou .scel sözlüğü değil veya bozuk",
   "error.fit_no_file_id": "FIT dosyası türünü belirtmiyor",
   "error.fit_not_activity": "Bu FIT dosyası bir etkinlik değil (yalnızca etkinlikler dönüştürülür)",
   "error.fit_no_positions": "Etkinlikte kaydedilmiş konum yok: CSV, XLSX veya JSON'a dönüştürün",

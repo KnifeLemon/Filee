@@ -207,6 +207,7 @@
   "error.cal_unsupported_type": "केवल CALS Type 1 रास्टर फाइलहरू मात्र समर्थित छन् (टाइल गरिएका Type 2/3 फाइलहरू समर्थित छैनन्)",
   "error.cal_too_large": "यो CALS रास्टर छवि रूपान्तरण गर्न धेरै ठूलो छ",
   "error.cal_truncated": "यो CALS रास्टर फाइल अधुरो छ र यसमा कुनै छवि डेटा छैन",
+  "error.scel_invalid": "यो Sogou .scel शब्दकोश होइन, वा यो क्षतिग्रस्त छ",
   "error.fit_no_file_id": "FIT फाइलले फाइलको प्रकार बताउँदैन",
   "error.fit_not_activity": "यो FIT फाइल गतिविधि होइन (गतिविधिहरू मात्र रूपान्तरण हुन्छन्)",
   "error.fit_no_positions": "गतिविधिमा रेकर्ड गरिएका स्थान छैनन्: यसलाई CSV, XLSX वा JSON मा रूपान्तरण गर्नुहोस्",

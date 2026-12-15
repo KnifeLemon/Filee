@@ -207,6 +207,7 @@
   "error.cal_unsupported_type": "تُدعم ملفات CALS النقطية من النوع 1 فقط (ملفات النوع 2 و3 المقسّمة إلى مربعات غير مدعومة)",
   "error.cal_too_large": "صورة CALS النقطية هذه كبيرة جدًا بحيث لا يمكن تحويلها",
   "error.cal_truncated": "ملف CALS النقطي هذا مقطوع ولا يحتوي على بيانات صورة",
+  "error.scel_invalid": "هذا ليس قاموس Sogou بصيغة .scel أو أنه تالف",
   "error.fit_no_file_id": "لا يحدد ملف FIT نوع الملف",
   "error.fit_not_activity": "ملف FIT هذا ليس نشاطًا (يتم تحويل الأنشطة فقط)",
   "error.fit_no_positions": "لا يحتوي النشاط على مواقع مسجلة: حوّله إلى CSV أو XLSX أو JSON",

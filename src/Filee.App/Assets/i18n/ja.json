@@ -207,6 +207,7 @@
   "error.cal_unsupported_type": "CALS Type 1 ラスターファイルのみ対応しています（タイル形式の Type 2/3 は非対応です）",
   "error.cal_too_large": "この CALS ラスター画像は大きすぎて変換できません",
   "error.cal_truncated": "この CALS ラスターファイルは途中で切れており、画像データがありません",
+  "error.scel_invalid": "Sogou の .scel 辞書ではないか、破損しています",
   "error.fit_no_file_id": "FITファイルにファイルの種類が記録されていません",
   "error.fit_not_activity": "このFITファイルはアクティビティではありません（アクティビティのみ変換できます）",
   "error.fit_no_positions": "アクティビティに位置情報が記録されていません。CSV、XLSX、JSONに変換してください",

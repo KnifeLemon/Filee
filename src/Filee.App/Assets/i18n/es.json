@@ -207,6 +207,7 @@
   "error.cal_unsupported_type": "Solo se admiten archivos ráster CALS de tipo 1 (los archivos de tipo 2/3 en mosaico no son compatibles)",
   "error.cal_too_large": "Esta imagen ráster CALS es demasiado grande para convertirla",
   "error.cal_truncated": "Este archivo ráster CALS está truncado y no contiene datos de imagen",
+  "error.scel_invalid": "Este no es un diccionario .scel de Sogou o está dañado",
   "error.fit_no_file_id": "El archivo FIT no indica qué tipo de archivo es",
   "error.fit_not_activity": "Este archivo FIT no es una actividad (solo se convierten actividades)",
   "error.fit_no_positions": "La actividad no tiene posiciones registradas: conviértela a CSV, XLSX o JSON",

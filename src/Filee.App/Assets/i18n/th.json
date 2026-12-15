@@ -207,6 +207,7 @@
   "error.cal_unsupported_type": "รองรับเฉพาะไฟล์แรสเตอร์ CALS Type 1 เท่านั้น (ไม่รองรับไฟล์แบบไทล์ Type 2/3)",
   "error.cal_too_large": "ภาพแรสเตอร์ CALS นี้ใหญ่เกินกว่าจะแปลงได้",
   "error.cal_truncated": "ไฟล์แรสเตอร์ CALS นี้ไม่สมบูรณ์และไม่มีข้อมูลภาพ",
+  "error.scel_invalid": "นี่ไม่ใช่พจนานุกรม Sogou .scel หรือไฟล์เสียหาย",
   "error.fit_no_file_id": "ไฟล์ FIT ไม่ได้ระบุประเภทของไฟล์",
   "error.fit_not_activity": "ไฟล์ FIT นี้ไม่ใช่กิจกรรม (แปลงได้เฉพาะกิจกรรมเท่านั้น)",
   "error.fit_no_positions": "กิจกรรมนี้ไม่มีตำแหน่งที่บันทึกไว้ โปรดแปลงเป็น CSV, XLSX หรือ JSON",

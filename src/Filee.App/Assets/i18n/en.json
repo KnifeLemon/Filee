@@ -213,6 +213,7 @@
   "error.cal_unsupported_type": "Only CALS Type 1 raster files are supported (tiled Type 2/3 files aren't supported)",
   "error.cal_too_large": "This CALS raster image is too large to convert",
   "error.cal_truncated": "This CALS raster file is cut short and has no image data",
+  "error.scel_invalid": "This isn't a Sogou .scel dictionary, or it is damaged",
   "error.fit_no_file_id": "The FIT file doesn't say what kind of file it is",
   "error.fit_not_activity": "This FIT file isn't an activity (only activities are converted)",
   "error.fit_no_positions": "The activity has no recorded positions: convert it to CSV, XLSX or JSON",

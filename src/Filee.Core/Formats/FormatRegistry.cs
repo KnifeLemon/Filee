@@ -242,6 +242,8 @@ public static class FormatRegistry
         new("plist", "Property list", FormatCategory.Data, ["plist"], Writable: false),
         // Microsoft Access Jet 4 databases (Access 2000–2003, issue #1467): user tables read into one JSON file.
         new("mdb", "Access database (Jet 4)", FormatCategory.Data, ["mdb"], Writable: false),
+        // Sogou Pinyin input-method cell dictionaries, read into a word list (issue #2211).
+        new("scel", "Sogou dictionary", FormatCategory.Data, ["scel"], Writable: false),
         // Sequence alignments for phylogenetics and bioinformatics (issue #1798).
         new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
         new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),

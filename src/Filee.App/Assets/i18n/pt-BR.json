@@ -213,6 +213,7 @@
   "error.cal_unsupported_type": "Apenas arquivos raster CALS Tipo 1 são suportados (arquivos Tipo 2/3 em blocos não são suportados)",
   "error.cal_too_large": "Esta imagem raster CALS é grande demais para converter",
   "error.cal_truncated": "Este arquivo raster CALS está incompleto e não tem dados de imagem",
+  "error.scel_invalid": "Este não é um dicionário Sogou .scel ou está danificado",
   "error.fit_no_file_id": "O arquivo FIT não informa seu tipo",
   "error.fit_not_activity": "Este arquivo FIT não é uma atividade (só atividades são convertidas)",
   "error.fit_no_positions": "A atividade não tem posições registradas: converta-a para CSV, XLSX ou JSON",
