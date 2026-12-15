@@ -751,7 +751,7 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
         return accepted ? ranges.Values.ToArray() : null;
     }
 
-    private static string DocText(string value)
+    internal static string DocText(string value)
     {
         const string Low = "\u02D8\u02C7\u02C6\u02D9\u02DD\u02DB\u02DA\u02DC";
         const string High = "\u2022\u2020\u2021\u2026\u2014\u2013\u0192\u2044\u2039\u203A\u2212\u2030\u201E\u201C\u201D\u2018\u2019\u201A\u2122\uFB01\uFB02\u0141\u0152\u0160\u0178\u017D\u0131\u0142\u0153\u0161\u017E";
@@ -993,9 +993,9 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
         return title.ToString();
     }
 
-    private static PdfItem? Value(PdfItem? item) => item is PdfReference reference ? ValueObject(reference.Value) : ValueObject(item);
+    internal static PdfItem? Value(PdfItem? item) => item is PdfReference reference ? ValueObject(reference.Value) : ValueObject(item);
 
-    private static PdfItem? ValueObject(PdfItem? item) => item switch
+    internal static PdfItem? ValueObject(PdfItem? item) => item switch
     {
         PdfStringObject text => new PdfString(text.Value, text.Encoding),
         PdfIntegerObject integer => new PdfInteger(integer.Value),
@@ -1007,10 +1007,10 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
         _ => item,
     };
 
-    private static PdfDictionary? Dictionary(PdfItem? item) => Value(item) as PdfDictionary;
-    private static PdfArray? Array(PdfItem? item) => Value(item) as PdfArray;
-    private static string? Name(PdfItem? item) => (Value(item) as PdfName)?.Value;
-    private static PdfString? Text(PdfItem? item) => Value(item) as PdfString;
+    internal static PdfDictionary? Dictionary(PdfItem? item) => Value(item) as PdfDictionary;
+    internal static PdfArray? Array(PdfItem? item) => Value(item) as PdfArray;
+    internal static string? Name(PdfItem? item) => (Value(item) as PdfName)?.Value;
+    internal static PdfString? Text(PdfItem? item) => Value(item) as PdfString;
     private static PdfItem? Present(PdfItem? item) => Value(item) is { } value and not PdfNull ? value : null;
     private static long? Integer(PdfItem? item) => Value(item) switch
     {
@@ -1019,7 +1019,7 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
         _ => null,
     };
 
-    private static (PdfObjectID Id, PdfObject? Direct) Identity(PdfObject item) =>
+    internal static (PdfObjectID Id, PdfObject? Direct) Identity(PdfObject item) =>
         item.Reference is { } reference ? (reference.ObjectID, null) : (default, item);
 
     private PdfObject? Imported(PdfObject external)
@@ -1044,7 +1044,7 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
         return true;
     }
 
-    private static string Bytes(PdfString text)
+    internal static string Bytes(PdfString text)
     {
         if (text.Encoding != PdfStringEncoding.Unicode && !text.Value.Any(c => c > 255))
             return text.Value;
@@ -1077,7 +1077,7 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
         return count;
     }
 
-    private static int Count(PdfString text) =>
+    internal static int Count(PdfString text) =>
         text.Encoding == PdfStringEncoding.Unicode || text.Value.Any(c => c > 255)
             ? 2 + Encoding.BigEndianUnicode.GetByteCount(text.Value)
             : text.Value.Length;
@@ -1101,6 +1101,15 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
 
     private static PdfString Raw(string bytes) => new(bytes, PdfStringEncoding.RawEncoding);
 
+    internal static int DestinationLength(string? kind) => kind switch
+    {
+        "/XYZ" => 5,
+        "/Fit" or "/FitB" => 2,
+        "/FitH" or "/FitBH" or "/FitV" or "/FitBV" => 3,
+        "/FitR" => 6,
+        _ => -1,
+    };
+
     private PdfArray? MapDestination(PdfItem? item, IReadOnlyDictionary<PdfObjectID, PdfPage> pages)
     {
         var source = Array(item);
@@ -1108,14 +1117,7 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
             !pages.TryGetValue(reference.ObjectID, out var page))
             return null;
         var kind = Name(source.Elements[1]);
-        var length = kind switch
-        {
-            "/XYZ" => 5,
-            "/Fit" or "/FitB" => 2,
-            "/FitH" or "/FitBH" or "/FitV" or "/FitBV" => 3,
-            "/FitR" => 6,
-            _ => -1,
-        };
+        var length = DestinationLength(kind);
         if (length < 0 || source.Elements.Count > length ||
             (kind == "/FitR" && source.Elements.Count != length))
             return null;
@@ -1210,7 +1212,11 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
     }
 
     private void WalkTree(PdfDictionary root, string leaf, Action<PdfArray> pairs, CancellationToken ct,
-        Func<int, bool>? takeItems = null)
+        Func<int, bool>? takeItems = null) =>
+        WalkTree(root, leaf, limits.NameTreeDepth, limits.NameTreeNodes, pairs, ct, takeItems);
+
+    internal static void WalkTree(PdfDictionary root, string leaf, int maxDepth, int maxNodes, Action<PdfArray> pairs,
+        CancellationToken ct, Func<int, bool>? takeItems = null)
     {
         var stack = new Stack<(PdfDictionary? Node, PdfArray? Kids, int Index, int Depth)>();
         var visited = new HashSet<(PdfObjectID Id, PdfObject? Direct)>();
@@ -1236,9 +1242,9 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
                     stack.Push((child, null, 0, entry.Depth + 1));
                 continue;
             }
-            if (entry.Depth > limits.NameTreeDepth)
+            if (entry.Depth > maxDepth)
                 continue;
-            if (visited.Count >= limits.NameTreeNodes)
+            if (visited.Count >= maxNodes)
                 return;
             if (!visited.Add(Identity(entry.Node!)))
                 continue;
