@@ -2688,6 +2688,19 @@ scrambling bits, a straight copy of a CSS-protected disc (`error.dvd_scrambled`:
 even where the FFmpeg build could), and an FFmpeg without the demuxer (`error.dvd_needs_dvdvideo`): gyan.dev's full
 build (Windows) and BtbN's GPL builds (Linux) have it, Homebrew's FFmpeg does not. Directories and IFO files are read
 with their sizes checked and capped at 4 MiB.
+A DVD in the drive (#1606) is the root of a mounted optical disc (`DriveInfo`, `DriveType.CDRom`: a DVD drive with a
+disc in, a mounted disc image) that holds `VIDEO_TS\VIDEO_TS.IFO`, whatever else lies beside it (`autorun.inf`, icons, a
+PC folder; a folder on a hard disk with other files beside `VIDEO_TS` is still not taken for a disc).
+`DvdVideoFolders.DiscIfo` turns it into its `VIDEO_TS.IFO`: on the command line like a DVD folder, and in the app when
+the drive itself is dropped, where the donut opens as for the IFO and its video and sound slots convert the IFO
+(`RadialController.SourcesFor`); `--to iso` or `--to zip` on the command line still takes the whole disc. FFmpeg reads
+the disc's `VIDEO_TS` folder as for a copy on disk. The film is named after the disc's volume label (Windows reads it
+from the disc; Linux and macOS mount the disc in a folder named after it), not "VIDEO_TS", in the "Choose the DVD title"
+window too, and as the disc can't be written, "next to the source" means Downloads in the app and the current folder on
+the command line (`DvdVideoFolders.ForDiscs`, `OutputRule.SourceNames` and `SourceFolders`, set per job, never saved);
+a custom folder or "Ask every time" is used as set. A drive refuses the scrambled sectors of a CSS disc to a program
+that hasn't unlocked it, so on a disc in the drive a read error on the film's first VOB is taken as copy protection
+(`error.dvd_scrambled`), the same refusal as for a scrambled copy; on a hard disk a read error is still one.
 Bink videos (`.bik`, read only, #751), the cutscene format of many games, are read by FFmpeg's `bink` demuxer and
 decoder and go to every video and audio target. FFmpeg has no Bink encoder, so nothing writes `.bik`.
 FLIC animations (`.flc` and `.fli`, read only, #940), from Autodesk Animator and Animator Pro and the cutscenes of DOS
