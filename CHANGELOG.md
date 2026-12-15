@@ -164,6 +164,8 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
+ko: 시트가 여러 개인 XMind 마인드맵은 PDF에서 시트마다 한 페이지로 나오고, 깨진 유니코드 문자가 든 파일은 손상된 파일로 안내해요
+en: Multi-sheet XMind mind maps become a PDF with one page per sheet, and files with broken Unicode text report as damaged
 -->
 
 ### New tools and features
@@ -483,6 +485,10 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
+- **Multi-sheet XMind PDFs get one page per sheet** (follow-up to #2204). Converting an `.xmind` workbook to PDF now
+  writes a separate vector page for each sheet instead of stacking every sheet onto one tall page (SVG output still
+  stacks all sheets). Files whose `content.json` contains a lone UTF-16 surrogate are now refused as damaged instead of
+  failing with a raw error.
 
 ## 2.6.0
 
