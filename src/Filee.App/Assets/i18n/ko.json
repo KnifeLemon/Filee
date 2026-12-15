@@ -129,6 +129,7 @@
   "error.m3u8_missing_segment": "재생 목록에 적힌 영상 조각 파일이 없어요",
   "error.m3u8_empty": "이 재생 목록에 영상 조각이 들어 있지 않아요",
   "error.m3u8_bad_segment": "영상 조각이 재생 목록 형식과 맞지 않아요 (MPEG-TS 또는 분할 MP4 필요)",
+  "error.m3u8_not_enough_space": "영상 조각을 합칠 디스크 공간이 부족해요",
   "error.document_too_large": "이 문서는 풀면 데이터가 너무 크거나 너무 깊이 중첩되어 있어서 안전하게 열 수 없어요",
   "error.omv_newer_version": "이 jamovi 파일은 Filee가 읽을 수 있는 버전보다 더 새로운 아카이브 형식이에요",
   "error.pst_invalid": "올바른 Outlook .pst 파일이 아니거나 손상됐어요",

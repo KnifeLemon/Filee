@@ -123,6 +123,7 @@
   "error.m3u8_missing_segment": "このプレイリストに記載された動画セグメントが見つかりません",
   "error.m3u8_empty": "このプレイリストに動画セグメントが含まれていません",
   "error.m3u8_bad_segment": "動画セグメントがプレイリストの形式と一致しません（MPEG-TS またはフラグメント MP4 が必要です）",
+  "error.m3u8_not_enough_space": "動画セグメントを結合するための空き容量が不足しています",
   "error.document_too_large": "この文書は展開するとデータが大きすぎるか、入れ子が深すぎるため、安全に開けません",
   "error.omv_newer_version": "この jamovi ファイルは Filee が読み込めるより新しいアーカイブ形式を使用しています",
   "error.pst_invalid": "有効な Outlook .pst ファイルではないか、破損しています",

@@ -60,6 +60,9 @@ public sealed class HlsPlaylistConverter : IConverter, IEnvelopeOpener
     /// <summary>Maximum number of media segments allowed (lowerable in tests).</summary>
     internal int MaxSegments { get; init; } = DefaultMaxSegments;
 
+    /// <summary>Free bytes on the drive of a path, or null when unknown (replaced in tests).</summary>
+    internal Func<string, long?> FreeSpace { get; init; } = FrameSequenceWriter.FreeSpace;
+
     public string Id => "hls";
     public string DisplayName => "HLS playlists (built-in)";
     public int MaxParallelism => 0;
@@ -76,6 +79,16 @@ public sealed class HlsPlaylistConverter : IConverter, IEnvelopeOpener
 
     public string InnerFormat(string path, string format) => ValidateAndResolve(path).InnerFormat;
 
+    /// <summary>
+    /// The first file of the playlist at <paramref name="path"/> (the initialization segment of a fragmented MP4) and its
+    /// format, after the same checks as a conversion: enough to read which streams it has.
+    /// </summary>
+    internal (string Path, string Format) FirstSegment(string path)
+    {
+        var resolved = ValidateAndResolve(path);
+        return (resolved.SegmentPaths[0], resolved.InnerFormat);
+    }
+
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -87,6 +100,11 @@ public sealed class HlsPlaylistConverter : IConverter, IEnvelopeOpener
         var output = step.Output.Allocate(step.To);
         if (output is null)
             return [];
+
+        // A few KB of playlist can name the same segment 100,000 times: looked at before the drive is filled.
+        if (FreeSpace(output) is { } free && resolved.TotalBytes > free)
+            throw new ConversionRefusedException("error.m3u8_not_enough_space",
+                $"{FrameSequenceWriter.Gigabytes(resolved.TotalBytes)} > {FrameSequenceWriter.Gigabytes(free)}");
 
         var outputDir = Path.GetDirectoryName(Path.GetFullPath(output))!;
         var temp = Path.Combine(outputDir, $".{Path.GetFileName(output)}.{Guid.NewGuid().ToString("N")[..8]}.filee-tmp");
@@ -304,7 +322,8 @@ public sealed class HlsPlaylistConverter : IConverter, IEnvelopeOpener
 
     /// <summary>
     /// Validates that <paramref name="raw"/> is a relative local path staying inside the playlist's folder, not a URL
-    /// scheme, rooted path, Windows drive or UNC path. Returns the percent-decoded, <c>/</c>-normalized relative path.
+    /// scheme, rooted path, Windows drive or UNC path. Returns the percent-decoded, <c>/</c>-normalized relative path,
+    /// without the query (<c>?token=…</c>) a playlist saved from a web page still has: the files beside it don't.
     /// </summary>
     internal static string ValidateAndNormalizeUri(string raw)
     {
@@ -314,7 +333,9 @@ public sealed class HlsPlaylistConverter : IConverter, IEnvelopeOpener
         if (LooksRooted(raw))
             throw new ConversionRefusedException("error.m3u8_path_outside", raw);
 
-        var decoded = Uri.UnescapeDataString(raw);
+        // Before decoding, so that a "%3F" stays part of the name.
+        var query = raw.IndexOf('?');
+        var decoded = Uri.UnescapeDataString(query < 0 ? raw : raw[..query]);
         if (string.IsNullOrWhiteSpace(decoded) || decoded.Contains('\0') || LooksRooted(decoded)
             || decoded.EndsWith('/') || decoded.EndsWith('\\'))
             throw new ConversionRefusedException("error.m3u8_path_outside", raw);

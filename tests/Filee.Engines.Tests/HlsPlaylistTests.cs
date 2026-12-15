@@ -413,6 +413,51 @@ public sealed class HlsPlaylistTests(EngineFixture fx) : IClassFixture<EngineFix
         Assert.Empty(Directory.GetFiles(folder, "*.filee-tmp", new EnumerationOptions { AttributesToSkip = 0 }));
     }
 
+    [Fact]
+    public void Ffmpeg_is_never_given_a_playlist()
+    {
+        // The Cut a clip window, size estimates and thumbnails ask MediaInput too; nothing there has checked the segments.
+        Assert.Equal("error.m3u8_unsupported", Assert.Throws<ConversionRefusedException>(() => MediaInput.For("index.m3u8")).ErrorKey);
+        Assert.Equal("error.m3u8_unsupported", Assert.Throws<ConversionRefusedException>(() => MediaInput.For("index", "m3u8")).ErrorKey);
+    }
+
+    [Theory]
+    [InlineData("seg1.ts?token=abc", "seg1.ts")]
+    [InlineData("sub/seg%201.ts?a=1&b=../../x", "sub/seg 1.ts")]
+    [InlineData("seg1.ts?next=https://example.com/", "seg1.ts")]
+    [InlineData("what%3F.ts", "what?.ts")]
+    public void A_query_after_a_segment_name_is_ignored(string entry, string expected) =>
+        Assert.Equal([expected], HlsPlaylistConverter.Parse($"#EXTM3U\n#EXTINF:5,\n{entry}\n").Segments);
+
+    [Theory]
+    [InlineData("../x.ts?token=abc")]
+    [InlineData("%2e%2e/x.ts?token=abc")]
+    [InlineData("?token=abc")]
+    public void A_query_does_not_hide_a_path_outside_the_folder(string entry) =>
+        Assert.Equal("error.m3u8_path_outside",
+            Assert.Throws<ConversionRefusedException>(() => HlsPlaylistConverter.Parse($"#EXTM3U\n#EXTINF:5,\n{entry}\n")).ErrorKey);
+
+    [Fact]
+    public async Task Segments_that_do_not_fit_on_the_drive_are_refused_before_anything_is_written()
+    {
+        var folder = fx.NewFolder();
+        await File.WriteAllBytesAsync(Path.Combine(folder, "a.ts"), [0x47, 0x40, 0x00, 0x10], Ct);
+        var playlist = Path.Combine(folder, "long.m3u8");
+        await File.WriteAllTextAsync(playlist, "#EXTM3U\n" + string.Concat(Enumerable.Repeat("#EXTINF:5,\na.ts\n", 10)), Ct);
+        var output = Path.Combine(folder, "long.ts");
+        var step = new ConversionStep(playlist, "m3u8", "ts", new Preset { TargetFormat = "ts" }, new FixedAllocator(output), fx.NewFolder());
+
+        var full = new HlsPlaylistConverter { FreeSpace = _ => 39 };
+        var ex = await Assert.ThrowsAsync<ConversionRefusedException>(() => full.ConvertAsync(step, null, Ct));
+        Assert.Equal("error.m3u8_not_enough_space", ex.ErrorKey);
+        Assert.Equal(["a.ts", "long.m3u8"], Directory.EnumerateFiles(folder).Select(Path.GetFileName).Order());
+
+        // Just enough, and a drive whose free space can't be read (a network share).
+        await new HlsPlaylistConverter { FreeSpace = _ => 40 }.ConvertAsync(step, null, Ct);
+        await new HlsPlaylistConverter { FreeSpace = _ => null }.ConvertAsync(step, null, Ct);
+        Assert.Equal(40, new FileInfo(output).Length);
+    }
+
     // ───────────────────────── End-to-end with FFmpeg (skipped if missing) ─────────────────────────
 
     [Fact]
@@ -454,6 +499,41 @@ public sealed class HlsPlaylistTests(EngineFixture fx) : IClassFixture<EngineFix
         Assert.Contains(streams, s => s.GetProperty("codec_type").GetString() == "audio");
         var duration = double.Parse(json.RootElement.GetProperty("format").GetProperty("duration").GetString()!, CultureInfo.InvariantCulture);
         Assert.InRange(duration, 2.5, 3.6);
+    }
+
+    [Theory]
+    [InlineData("mpegts")]
+    [InlineData("fmp4")]
+    public async Task The_sound_copy_and_a_percentage_limit_look_at_the_segments(string segments)
+    {
+        SkipUnlessFfmpegInstalled();
+        var folder = fx.NewFolder();
+        var playlist = Path.Combine(folder, "index.m3u8");
+        List<string> args =
+        [
+            "-hide_banner", "-nostdin", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=3",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=3",
+            "-c:v", "libx264", "-g", "25", "-crf", "12", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            "-f", "hls", "-hls_time", "1", "-hls_list_size", "0", "-hls_segment_type", segments,
+            "-hls_segment_filename", Path.Combine(folder, segments == "fmp4" ? "seg%03d.m4s" : "seg%03d.ts"),
+            playlist,
+        ];
+        // FFmpeg writes the init segment beside its working folder unless the playlist's own folder is that.
+        var make = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg, args, TimeSpan.FromMinutes(2), Ct, workingDirectory: folder);
+        Assert.True(make.ExitCode == 0, make.StandardError);
+
+        // "Same format as the audio": AAC, read from the first segment and copied.
+        Assert.Equal("m4a", await new FfmpegConverter().AudioCopyTargetAsync(playlist, Ct));
+        var sound = await fx.ConvertAsync([playlist], new Preset { TargetFormat = BuiltInData.SameAsAudio });
+        AssertDone(sound);
+        Assert.Equal(Path.Combine(folder, "index.m4a"), Assert.Single(sound.Outputs));
+
+        // Half of the segments' size, not of the playlist's few hundred bytes.
+        var joined = Directory.EnumerateFiles(folder).Where(f => !f.EndsWith(".m3u8") && !f.EndsWith("index.m4a")).Sum(f => new FileInfo(f).Length);
+        var half = await fx.ConvertAsync([playlist], new Preset { TargetFormat = "mkv", Media = { MaxSizePercent = 50 } });
+        AssertDone(half);
+        Assert.InRange(new FileInfo(Assert.Single(half.Outputs)).Length, new FileInfo(playlist).Length, joined / 2);
     }
 
     private sealed class FixedAllocator(string path) : IOutputAllocator

@@ -123,6 +123,7 @@
   "error.m3u8_missing_segment": "Bu oynatma listesinde yer alan bir video parçası eksik",
   "error.m3u8_empty": "Bu oynatma listesinde hiçbir video parçası yok",
   "error.m3u8_bad_segment": "Video parçaları oynatma listesi biçimiyle eşleşmiyor (MPEG-TS veya parçalı MP4 bekleniyordu)",
+  "error.m3u8_not_enough_space": "Video parçalarını birleştirmek için yeterli boş disk alanı yok",
   "error.document_too_large": "Bu belge açıldığında çok fazla veriye dönüşüyor ya da çok derin iç içe geçmiş, güvenle açılamıyor",
   "error.omv_newer_version": "Bu jamovi dosyası, Filee'nin okuyabileceğinden daha yeni bir arşiv biçimi kullanıyor",
   "error.pst_invalid": "Bu geçerli bir Outlook .pst dosyası değil veya bozuk",

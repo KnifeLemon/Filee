@@ -146,7 +146,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     public async Task<string> AudioCopyTargetAsync(string path, CancellationToken cancellationToken)
     {
         var (_, ffprobe) = _tools ?? Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
-        var info = await MediaInfo.ProbeAsync(ffprobe, MediaInput.For(path), cancellationToken);
+        // A playlist's sound is read from its first checked segment; the file itself only lists them.
+        var (media, format) = FormatRegistry.Detect(path)?.Id == "m3u8" ? new HlsPlaylistConverter().FirstSegment(path) : (path, null);
+        var info = await MediaInfo.ProbeAsync(ffprobe, MediaInput.For(media, format), cancellationToken);
         return info.CopyAudio is { } track ? MediaEncoding.CopyTargetFor(track.Codec) : throw new ConversionRefusedException("error.no_audio");
     }
 
@@ -213,7 +215,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
         // The size limit (#553, #680): refused before anything is encoded when not even a low bitrate fits, else one encode with
         // the bitrate capped at what fits (MediaEncoding.ForSizeLimit), and another at that bitrate only if it missed.
-        var source = step.OriginalSourcePath ?? step.InputPath;
+        // A percentage of a playlist is of its joined segments, the file this step reads: the playlist is a few KB of text.
+        var source = step.OriginalSourcePath is { } original && FormatRegistry.Detect(original)?.Id != "m3u8" ? original : step.InputPath;
         var limit = !still && MediaEncoding.VideoTargets.ContainsKey(step.To) ? SizeLimit.ForVideo(media, source) : 0;
         var kbps = 0;
         if (limit > 0)

@@ -129,6 +129,7 @@
   "error.m3u8_missing_segment": "A video segment listed in this playlist is missing",
   "error.m3u8_empty": "This playlist lists no video segments",
   "error.m3u8_bad_segment": "The video segments don't match the playlist format (expected MPEG-TS or fragmented MP4)",
+  "error.m3u8_not_enough_space": "Not enough free disk space to join the video segments",
   "error.document_too_large": "This document unpacks to too much data or is nested too deeply to open safely",
   "error.omv_newer_version": "This jamovi file uses a newer archive format than Filee can read",
   "error.pst_invalid": "This isn't a valid Outlook .pst file, or it is damaged",

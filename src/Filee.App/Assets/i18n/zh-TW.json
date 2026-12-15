@@ -129,6 +129,7 @@
   "error.m3u8_missing_segment": "此播放清單中列出的影片分段遺失",
   "error.m3u8_empty": "此播放清單中沒有影片分段",
   "error.m3u8_bad_segment": "影片分段與播放清單格式不相符（需要 MPEG-TS 或分片 MP4）",
+  "error.m3u8_not_enough_space": "磁碟空間不足，無法合併影片分段",
   "error.document_too_large": "此文件解壓縮後資料過多或巢狀層級過深，無法安全開啟",
   "error.omv_newer_version": "此 jamovi 檔案的封存格式版本過新，Filee 暫時無法讀取",
   "error.pst_invalid": "這不是有效的 Outlook .pst 檔案，或檔案已損毀",

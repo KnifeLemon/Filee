@@ -129,6 +129,7 @@
   "error.m3u8_missing_segment": "Thiếu một phân đoạn video được liệt kê trong danh sách phát này",
   "error.m3u8_empty": "Danh sách phát này không liệt kê phân đoạn video nào",
   "error.m3u8_bad_segment": "Các phân đoạn video không khớp với định dạng danh sách phát (cần MPEG-TS hoặc MP4 phân mảnh)",
+  "error.m3u8_not_enough_space": "Không đủ dung lượng đĩa trống để ghép các phân đoạn video",
   "error.document_too_large": "Tài liệu này giải nén ra quá nhiều dữ liệu hoặc lồng nhau quá sâu nên không thể mở an toàn",
   "error.omv_newer_version": "Tệp jamovi này dùng định dạng lưu trữ mới hơn phiên bản mà Filee có thể đọc",
   "error.pst_invalid": "Đây không phải tệp Outlook .pst hợp lệ hoặc tệp đã bị hỏng",

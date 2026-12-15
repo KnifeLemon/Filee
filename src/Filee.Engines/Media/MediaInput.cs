@@ -7,6 +7,7 @@
 // options where FFmpeg and ffprobe are run.
 
 using System.Globalization;
+using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Platform;
 
@@ -25,8 +26,8 @@ internal static class MediaInput
     /// name when null). <paramref name="workDirectory"/> holds what Filee writes for it (the Hikvision header); without
     /// one, a folder in Filee's work folder does. <paramref name="notice"/> hears what the user should know, as
     /// a localization key (a .nov export's other recordings left out). Refuses a protected .nov export or one without a
-    /// recording (<see cref="Filee.Core.Conversion.ConversionRefusedException"/>), and throws
-    /// <see cref="InvalidDataException"/> for a damaged one.
+    /// recording (<see cref="ConversionRefusedException"/>), and throws <see cref="InvalidDataException"/> for a damaged
+    /// one. Refuses every .m3u8 playlist: only the segments <see cref="HlsPlaylistConverter"/> joined are for FFmpeg.
     /// </summary>
     /// <param name="dvdTitle">For a DVD-Video disc image, the title chosen (<see cref="Filee.Core.Presets.DvdChoice"/>); null for the longest.</param>
     public static string For(string path, string? format = null, string? workDirectory = null, Action<string>? notice = null,
@@ -34,6 +35,10 @@ internal static class MediaInput
     {
         var full = Path.GetFullPath(path);
         format ??= FormatRegistry.Detect(full)?.Id;
+        // Never FFmpeg's own HLS reader: it would open whatever the playlist names, also files outside its folder and on
+        // other computers. HlsPlaylistConverter checks every segment first (#689).
+        if (format == "m3u8")
+            throw new ConversionRefusedException("error.m3u8_unsupported");
         if (format == "nov")
             return NovExport.InputFor(full, notice);
         if (format == DvdVideoIso.Format)

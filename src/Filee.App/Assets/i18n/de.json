@@ -123,6 +123,7 @@
   "error.m3u8_missing_segment": "Ein in dieser Wiedergabeliste aufgeführtes Videosegment fehlt",
   "error.m3u8_empty": "Diese Wiedergabeliste enthält keine Videosegmente",
   "error.m3u8_bad_segment": "Die Videosegmente passen nicht zum Format der Wiedergabeliste (erwartet: MPEG-TS oder fragmentiertes MP4)",
+  "error.m3u8_not_enough_space": "Nicht genügend freier Speicherplatz, um die Videosegmente zusammenzufügen",
   "error.document_too_large": "Dieses Dokument entpackt sich zu zu vielen Daten oder ist zu tief verschachtelt, um es sicher zu öffnen",
   "error.omv_newer_version": "Diese jamovi-Datei verwendet ein neueres Archivformat, als Filee lesen kann",
   "error.pst_invalid": "Dies ist keine gültige Outlook-.pst-Datei oder sie ist beschädigt",

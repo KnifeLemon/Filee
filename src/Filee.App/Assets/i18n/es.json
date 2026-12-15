@@ -123,6 +123,7 @@
   "error.m3u8_missing_segment": "Falta un segmento de vídeo incluido en esta lista de reproducción",
   "error.m3u8_empty": "Esta lista de reproducción no contiene segmentos de vídeo",
   "error.m3u8_bad_segment": "Los segmentos de vídeo no coinciden con el formato de la lista (se esperaba MPEG-TS o MP4 fragmentado)",
+  "error.m3u8_not_enough_space": "Espacio libre en disco insuficiente para unir los segmentos de vídeo",
   "error.document_too_large": "Este documento se descomprime en demasiados datos o está anidado a demasiada profundidad para abrirlo de forma segura",
   "error.omv_newer_version": "Este archivo de jamovi usa un formato más reciente del que Filee puede leer",
   "error.pst_invalid": "Este no es un archivo .pst de Outlook válido o está dañado",

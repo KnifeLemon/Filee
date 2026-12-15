@@ -123,6 +123,7 @@
   "error.m3u8_missing_segment": "Segmen video yang tercantum dalam daftar putar ini hilang",
   "error.m3u8_empty": "Daftar putar ini tidak mencantumkan segmen video",
   "error.m3u8_bad_segment": "Segmen video tidak sesuai dengan format daftar putar (diharapkan MPEG-TS atau MP4 terfragmentasi)",
+  "error.m3u8_not_enough_space": "Ruang disk kosong tidak cukup untuk menggabungkan segmen video",
   "error.document_too_large": "Dokumen ini terurai menjadi data yang terlalu besar atau bersarang terlalu dalam untuk dibuka dengan aman",
   "error.omv_newer_version": "File jamovi ini menggunakan format arsip yang lebih baru daripada yang bisa dibaca Filee",
   "error.pst_invalid": "Ini bukan file Outlook .pst yang valid, atau file rusak",

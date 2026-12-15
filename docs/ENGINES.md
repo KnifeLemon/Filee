@@ -1381,7 +1381,12 @@ segments sit inside the playlist's folder are supported. `Media/HlsPlaylistConve
   `#EXT-X-BYTERANGE` (`error.m3u8_unsupported`), rooted / UNC / drive paths or `..` climbing out of the playlist's
   folder (`error.m3u8_path_outside`), missing segments (`error.m3u8_missing_segment`), empty playlists
   (`error.m3u8_empty`) and mismatched segment bytes (`error.m3u8_bad_segment`) are all refused before anything is
-  written.
+  written, and so are segments that together need more than the free disk space (`error.m3u8_not_enough_space`). A
+  query after a segment's name (`seg1.ts?token=…`) is ignored.
+- **FFmpeg never gets the playlist**: `MediaInput.For` refuses `.m3u8`, so the Cut a clip window, size estimates and
+  anything else that opens a video can't reach FFmpeg's own HLS reader, which has none of these checks; no thumbnail is
+  made of a playlist either. "Same format as the audio" reads the first segment.
+- **Size limit**: "at most N % of the original" is of the joined segments, not of the playlist file.
 - **Names**: `.m3u8` is not in `FormatRegistry.Envelopes`, so `index.m3u8` becomes `index.mp4` (or `.ts`, `.mkv`, etc.).
 
 ## Data (JSON, YAML, TOML, XML, CSV, vCard, iCalendar, property lists)

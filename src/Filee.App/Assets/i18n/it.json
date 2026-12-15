@@ -122,6 +122,7 @@
 "error.m3u8_missing_segment": "Manca un segmento video elencato in questa playlist",
 "error.m3u8_empty": "Questa playlist non elenca alcun segmento video",
 "error.m3u8_bad_segment": "I segmenti video non corrispondono al formato della playlist (previsto MPEG-TS o MP4 frammentato)",
+"error.m3u8_not_enough_space": "Spazio libero su disco insufficiente per unire i segmenti video",
 "error.document_too_large": "Questo documento si decomprime in troppi dati o è annidato troppo in profondità per essere aperto in sicurezza",
 "error.omv_newer_version": "Questo file jamovi usa un formato di archivio più recente di quelli che Filee può leggere",
 "error.pst_invalid": "Questo non è un file Outlook .pst valido oppure è danneggiato",
