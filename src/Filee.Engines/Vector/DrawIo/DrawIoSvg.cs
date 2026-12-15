@@ -32,15 +32,26 @@ internal static class DrawIoSvg
     private const double LabelPadding = 4;
     private const double LineHeightFactor = 1.25;
 
-    /// <summary>Renders the first page of <paramref name="file"/> as SVG text.</summary>
+    /// <summary>
+    /// Renders the first page of <paramref name="file"/> that has something to draw as SVG text. An empty page is passed
+    /// over, as the PDF does, so a diagram on the second page isn't refused.
+    /// </summary>
     public static string RenderFirstPage(DrawIoFile file, CancellationToken ct = default)
     {
-        if (file.Pages.Count == 0)
-            throw new ConversionRefusedException("error.drawio_empty");
-        return Render(file.Pages[0], ct);
+        foreach (var page in file.Pages)
+        {
+            try
+            {
+                return Render(page, ct);
+            }
+            catch (ConversionRefusedException ex) when (ex.ErrorKey == "error.drawio_empty")
+            {
+            }
+        }
+        throw new ConversionRefusedException("error.drawio_empty");
     }
 
-    /// <summary>Renders the first page of <paramref name="file"/> to <paramref name="outputPath"/> atomically.</summary>
+    /// <summary>Renders the first drawn page of <paramref name="file"/> to <paramref name="outputPath"/> atomically.</summary>
     public static void WriteSvg(DrawIoFile file, string outputPath, CancellationToken ct = default)
     {
         var svg = RenderFirstPage(file, ct);

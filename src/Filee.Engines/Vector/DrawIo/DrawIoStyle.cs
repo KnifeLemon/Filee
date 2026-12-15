@@ -242,6 +242,11 @@ internal sealed class DrawIoStyle
         if (trimmed.Equals("default", StringComparison.OrdinalIgnoreCase))
             return defaultForKeyword;
 
+        // light-dark(light, dark): the light one, as the diagram is drawn on white.
+        const string lightDark = "light-dark(";
+        if (trimmed.StartsWith(lightDark, StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(')'))
+            return NormalizeColor(FirstArgument(trimmed[lightDark.Length..^1]), defaultForKeyword);
+
         if (trimmed[0] == '#')
         {
             var hex = trimmed[1..];
@@ -270,6 +275,30 @@ internal sealed class DrawIoStyle
             return trimmed.ToLowerInvariant();
 
         return null;
+    }
+
+    /// <summary>
+    /// The text before the first comma that isn't inside brackets (<c>rgb(1, 2, 3), #000</c>). Empty for another
+    /// light-dark, which CSS doesn't nest and a hostile file could nest without end.
+    /// </summary>
+    private static string FirstArgument(string arguments)
+    {
+        var depth = 0;
+        var end = arguments.Length;
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            if (arguments[i] == '(')
+                depth++;
+            else if (arguments[i] == ')')
+                depth--;
+            else if (arguments[i] == ',' && depth == 0)
+            {
+                end = i;
+                break;
+            }
+        }
+        var first = arguments[..end].Trim();
+        return first.StartsWith("light-dark", StringComparison.OrdinalIgnoreCase) ? "" : first;
     }
 
     /// <summary>Splits a style string into tokens while keeping embedded <c>data:image/...;base64,...</c> URIs intact.</summary>

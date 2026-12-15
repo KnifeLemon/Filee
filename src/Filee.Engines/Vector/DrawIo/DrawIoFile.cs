@@ -402,7 +402,9 @@ internal sealed class DrawIoFile
             {
                 var ox = cell.Geometry.Offset?.X ?? 0;
                 var oy = cell.Geometry.Offset?.Y ?? 0;
-                labels.Add(new DrawIoEdgeLabel(ownLabel, 0, ox, oy, style));
+                // Where along the line: x runs from -1 (source) to 1 (target), 0 is the middle.
+                var along = cell.Geometry.Relative ? Math.Clamp(cell.Geometry.X, -1, 1) : 0;
+                labels.Add(new DrawIoEdgeLabel(ownLabel, along, ox, oy, style));
             }
             if (attachedEdgeLabels.TryGetValue(cell.Id, out var childLabels))
                 labels.AddRange(childLabels);

@@ -588,6 +588,57 @@ public class DrawIoTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task An_empty_first_page_is_passed_over()
+    {
+        const string blank = "<mxGraphModel><root><mxCell id=\"0\"/><mxCell id=\"1\" parent=\"0\"/></root></mxGraphModel>";
+        const string drawn = """
+            <mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+              <mxCell id="2" value="On page two" style="html=0;" vertex="1" parent="1"><mxGeometry x="10" y="10" width="200" height="40" as="geometry"/></mxCell>
+            </root></mxGraphModel>
+            """;
+        var input = Path.Combine(fx.NewFolder(), "two.drawio");
+        File.WriteAllText(input, WrapMxFile(("Blank", blank), ("Drawn", drawn)));
+
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "svg" });
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Contains("On page two", File.ReadAllText(job.Outputs.Single()));
+
+        // Nothing on any page is still refused.
+        var ex = Assert.Throws<ConversionRefusedException>(() =>
+            DrawIoSvg.RenderFirstPage(DrawIoFile.Parse(WrapMxFile(("A", blank), ("B", blank)), Ct), Ct));
+        Assert.Equal("error.drawio_empty", ex.ErrorKey);
+    }
+
+    [Theory]
+    [InlineData("x=\"-0.5\" relative=\"1\"", -0.5)]
+    [InlineData("x=\"7\" relative=\"1\"", 1)]
+    [InlineData("relative=\"1\"", 0)]
+    [InlineData("x=\"40\"", 0)] // not relative: not a place along the line
+    public void An_edges_own_label_is_placed_along_it(string geometry, double expected)
+    {
+        var page = DrawIoFile.Parse($"""
+            <mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+              <mxCell id="e" value="yes" edge="1" parent="1"><mxGeometry {geometry} as="geometry">
+                <mxPoint x="0" y="0" as="sourcePoint"/><mxPoint x="400" y="0" as="targetPoint"/>
+              </mxGeometry></mxCell>
+            </root></mxGraphModel>
+            """, Ct).Pages.Single();
+        Assert.Equal(expected, Assert.Single(Assert.Single(page.Edges).Labels).RelativePosition);
+    }
+
+    [Theory]
+    [InlineData("light-dark(#FFFFFF, #121212)", "#ffffff")]
+    [InlineData("light-dark(rgb(1, 2, 3), rgb(9, 9, 9))", "rgb(1, 2, 3)")]
+    [InlineData("light-dark(red,blue)", "red")]
+    [InlineData("light-dark(default, #000)", "#123456")]
+    [InlineData("light-dark(light-dark(#fff, #000), #000)", null)]
+    [InlineData("light-dark(\"><script>, #000)", null)]
+    [InlineData("light-dark()", null)]
+    public void The_light_colour_of_a_pair_is_used(string value, string? expected) =>
+        Assert.Equal(expected, DrawIoStyle.NormalizeColor(value, "#123456"));
+
+    [Fact]
     public void Refuses_excessive_parent_nesting_depth()
     {
         var sb = new StringBuilder();
