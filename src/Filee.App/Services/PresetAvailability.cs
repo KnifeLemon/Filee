@@ -285,7 +285,10 @@ public sealed class PresetAvailability
             var mediaFiles = formats.Where(f => f.Category is FormatCategory.Video or FormatCategory.Audio).ToList();
             if (mediaFiles.Count == 0)
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
-            bool CanCaption(RoutePlanner planner) => mediaFiles.Any(f => planner.CanConvert(f.Id, preset.TargetFormat, caption: true));
+            bool CanCaption(RoutePlanner planner) => mediaFiles.Any(f =>
+                planner.CanConvert(f.Id, preset.TargetFormat, caption: true)
+                || EnvelopeInnerFormats(f.Id).Any(inner =>
+                    planner.CanConvert(f.Id, inner) && planner.CanConvert(inner, preset.TargetFormat, caption: true)));
             if (CanCaption(installedPlanner()))
                 return new(PresetUse.Usable, null);
             return packageEnabling(CanCaption) is { } needed
@@ -336,7 +339,7 @@ public sealed class PresetAvailability
             bool Joinable(RoutePlanner planner) => formats.Any(f => preset.Media.Slideshow
                 ? f.Category is FormatCategory.Image or FormatCategory.Vector
                   && (f.Id == "png" || planner.CanConvert(f.Id, "png")) && planner.CanConvert("png", target)
-                : (f.Category == FormatCategory.Video || f.Category == FormatCategory.Audio && target == "m4a")
+                : (f.Category == FormatCategory.Video && !IsEnvelope(f.Id) || f.Category == FormatCategory.Audio && target == "m4a")
                   && planner.CanConvert(f.Id, target));
             if (Joinable(installedPlanner()))
                 return new(PresetUse.Usable, null);
@@ -402,7 +405,10 @@ public sealed class PresetAvailability
             : new(PresetUse.Unusable, _loc["error.no_route"]);
     }
 
-    // The formats an envelope such as .wbk or .bak may hold, so a preset counts as usable when the format inside can
+    private bool IsEnvelope(string formatId) =>
+        _catalog.All.OfType<IEnvelopeOpener>().Any(opener => opener.Opens(formatId));
+
+    // The formats an envelope such as .wbk, .bak or .m3u8 may hold, so a preset counts as usable when the format inside can
     // reach its target. Signed .p7m already declares an edge to every format and is left as it was.
     private IEnumerable<string> EnvelopeInnerFormats(string formatId) =>
         formatId.Equals("p7m", StringComparison.OrdinalIgnoreCase) ? []

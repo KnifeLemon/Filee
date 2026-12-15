@@ -80,7 +80,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// </remarks>
     private static List<ConversionEdge> BuildEdges()
     {
-        var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video && f.Id != DvdVideoIso.IfoFormat).Select(f => f.Id).ToList();
+        // Local HLS playlists (.m3u8) are envelopes opened by HlsPlaylistConverter (IEnvelopeOpener) into ts or mp4
+        // first; FFmpeg must not read .m3u8 directly so offline and path-safety checks always run.
+        var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video && f.Id is not (DvdVideoIso.IfoFormat or "m3u8")).Select(f => f.Id).ToList();
         var audios = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Audio).Select(f => f.Id);
         var videoTargets = MediaEncoding.VideoTargets.Keys.Append("png").ToList();
         return
@@ -152,7 +154,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     public async Task<string> AudioCopyTargetAsync(string path, CancellationToken cancellationToken)
     {
         var (_, ffprobe) = _tools ?? Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
-        var info = await MediaInfo.ProbeAsync(ffprobe, MediaInput.For(path), cancellationToken);
+        // A playlist's sound is read from its first checked segment; the file itself only lists them.
+        var (media, format) = FormatRegistry.Detect(path)?.Id == "m3u8" ? new HlsPlaylistConverter().FirstSegment(path) : (path, null);
+        var info = await MediaInfo.ProbeAsync(ffprobe, MediaInput.For(media, format), cancellationToken);
         return info.CopyAudio is { } track ? MediaEncoding.CopyTargetFor(track.Codec) : throw new ConversionRefusedException("error.no_audio");
     }
 
@@ -219,7 +223,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
         // The size limit (#553, #680): refused before anything is encoded when not even a low bitrate fits, else one encode with
         // the bitrate capped at what fits (MediaEncoding.ForSizeLimit), and another at that bitrate only if it missed.
-        var source = step.OriginalSourcePath ?? step.InputPath;
+        // A percentage of a playlist is of its joined segments, the file this step reads: the playlist is a few KB of text.
+        var source = step.OriginalSourcePath is { } original && FormatRegistry.Detect(original)?.Id != "m3u8" ? original : step.InputPath;
         var limit = !still && MediaEncoding.VideoTargets.ContainsKey(step.To) ? SizeLimit.ForVideo(media, source) : 0;
         var kbps = 0;
         if (limit > 0)

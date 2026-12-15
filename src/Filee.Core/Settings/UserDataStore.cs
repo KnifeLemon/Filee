@@ -1365,6 +1365,9 @@ internal static class SettingsMigrations
         //       left to #2150.
         if (from < 133)
             changed |= LearnExtensions(profiles, out _, ["xps", "oxps"]);
+        // v134: local HLS playlists (.m3u8, #689) learn the video donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["m3u8"]);
         return changed;
     }
 

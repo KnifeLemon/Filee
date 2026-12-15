@@ -543,8 +543,9 @@ public sealed partial class JobQueue : IAsyncDisposable
                     return;
                 }
                 // A video's sound can join an audio file, and an audio file plays as music under videos (#1402); a
-                // picture or a document joins nothing.
-                var joins = source.Category == FormatCategory.Video
+                // picture, a document or an unopened envelope (.m3u8) joins nothing.
+                var isEnvelope = _catalog.All.OfType<IEnvelopeOpener>().Any(o => o.Opens(source.Id));
+                var joins = (source.Category == FormatCategory.Video && !isEnvelope)
                     || source.Category == FormatCategory.Audio && (target.Category == FormatCategory.Audio || withVideo);
                 if (!joins)
                 {
@@ -1290,6 +1291,8 @@ public sealed partial class JobQueue : IAsyncDisposable
         try
         {
             IReadOnlyList<string> inputs = [file.SourcePath];
+            // What a size limit in percent is of: the source, but for a playlist its joined segments.
+            var sized = file.SourcePath;
             // "Save as ZIP": the last step writes into the work folder and the files are packed into one ZIP afterwards.
             var zipResult = finalOutput && runWith.Output.ZipResult;
             // Captions, then translated (#1743): Whisper's own files, kept when the translation can't run or when
@@ -1465,6 +1468,8 @@ public sealed partial class JobQueue : IAsyncDisposable
                     }
                 }
                 inputs = outputs;
+                if (s == 0 && source.Id == "m3u8" && outputs.Count == 1)
+                    sized = outputs[0];
                 if (step.Caption)
                     captionOutputs = outputs;
             }
@@ -1488,7 +1493,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             }
             // The size limit (#553): a result the engine couldn't fit (HEIC, a render, an animation) isn't handed over.
             if (finalOutput)
-                SizeLimit.Check(runWith, inputs, file.SourcePath);
+                SizeLimit.Check(runWith, inputs, sized);
             // The minimum (#662), on the pictures themselves: after the source was copied over, before they go into a ZIP.
             if (finalOutput && SizeLimit.IsUnderMinimum(runWith, inputs))
                 file.UnderMinimumSize = true;
