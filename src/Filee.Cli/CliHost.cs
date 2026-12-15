@@ -44,6 +44,7 @@ internal sealed class CliHost : IAsyncDisposable
         // 'filee engines install' and OCR languages download through the app's proxy setting too.
         ProxySetting.Use(() => store.Settings.Proxy);
         EngineEnvironment.OwnCopies = new Dictionary<string, string>(store.Settings.EngineOwnCopies);
+        EngineEnvironment.WhisperExtraArguments = store.Settings.WhisperExtraArguments;
         EngineEnvironment.LibreOfficeForSlides = store.Settings.LibreOfficeForSlides;
         EngineEnvironment.LibreOfficeForHwp = store.Settings.LibreOfficeForHwp;
         EngineEnvironment.LibreOfficeForDocuments = store.Settings.LibreOfficeForDocuments;

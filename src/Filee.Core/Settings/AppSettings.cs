@@ -344,6 +344,9 @@ public sealed class AppSettings
     /// </summary>
     public Dictionary<string, string> EngineOwnCopies { get; set; } = [];
 
+    /// <summary>Extra arguments for whisper-cli, such as <c>--vad</c> (Settings → Engines → Whisper).</summary>
+    public string WhisperExtraArguments { get; set; } = "";
+
     /// <summary>
     /// With LibreOffice installed, presentations (PPTX, PPT, ODP) → PDF go through it instead of the built-in route
     /// (HWPX writer and rhwp): slide backgrounds and shape positions come out as in PowerPoint.
