@@ -672,8 +672,9 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var erased = System.Text.Encoding.Latin1.GetString(PdfSlideEraser.EraseContent(content,
             (part, n) => part == PdfSlidePainting.Part.Page(0) && n == 1, (part, n) => n == 0));
 
-        Assert.DoesNotContain("(a)", erased, StringComparison.Ordinal);
-        Assert.Contains("(b) Tj", erased, StringComparison.Ordinal);
+        // The text taken out still moves the position on, unseen; the text that stays is drawn as it was.
+        Assert.Contains("3 Tr (a) Tj 0 Tr", erased, StringComparison.Ordinal);
+        Assert.Contains("(b) Tj ET", erased, StringComparison.Ordinal);
         Assert.Contains("ID \u00ff EI", erased, StringComparison.Ordinal); // the first picture
         Assert.DoesNotContain("\u0080", erased, StringComparison.Ordinal); // the second one
     }
@@ -794,6 +795,22 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         if (drawn) // in the background, where it is in the PDF (the green of red letters, the grey of faint black ones)
             Assert.True(Darkest(part, Assert.Single(pictures), 50, 395, 150, 40, PixelChannel.Green) < 0.95, "the text stays in the background");
         Assert.Equal("Only readable text", Assert.Single(Shapes(pptx, document, 1).Texts).Text);
+    }
+
+    [Theory]
+    [InlineData("BT /F1 40 Tf 40 600 Td (Wide words) Tj /Faint gs (DRAFT) Tj ET", 245, 210, 45, 210)] // after it on the line
+    [InlineData("BT /F1 40 Tf 60 TL 40 720 Td (One) ' /Faint gs (DRAFT) ' ET", 45, 210, 45, 150)] // on the line after it
+    public async Task Text_that_stays_keeps_its_place_after_text_that_is_taken_out(string content, double inkX, double inkY, double emptyX, double emptyY)
+    {
+        var folder = fx.NewFolder();
+        var pptx = await ConvertAsync(HandMadePdf(Path.Combine(folder, "place.pdf"), "", FaintState, [content]), Editable);
+
+        using var document = PresentationDocument.Open(pptx, false);
+        var (pictures, texts, part) = Shapes(pptx, document);
+        Assert.DoesNotContain("DRAFT", Assert.Single(texts).Text, StringComparison.Ordinal);
+        var background = Assert.Single(pictures);
+        Assert.True(Darkest(part, background, inkX, inkY, 100, 32) < 0.95, "the faint text is where the PDF has it");
+        Assert.True(Darkest(part, background, emptyX, emptyY, 100, 32) > 0.97, "nothing is where the other text was");
     }
 
     [Fact]

@@ -1182,7 +1182,8 @@ PDF.
     so its text that stays on one page stays on every page.
   - `Pdf/PdfSlideEraser.cs` writes the background: the content streams of the pages, and of the forms they draw, lose
     their text-showing operators and their pictures, except those that stay (each one by the stream it is in and its
-    place there); every other byte stays, so the rest renders exactly as before. Both read the streams with
+    place there); in a stream some of whose text stays, the rest is made invisible instead (`3 Tr`), so what stays
+    doesn't move; every other byte stays, so the rest renders exactly as before. Both read the streams with
     `Pdf/PdfContentTokens.cs`.
   - A page is a picture slide when a text operator gives PdfPig no letters, when a form's text has glyphs without
     characters, or when its drawing can't be followed (forms nested too deep). It is rendered from the PDF as it is (a
