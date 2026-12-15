@@ -63,10 +63,10 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
                     notices.Add("notice.geo_rows_without_location");
                 if (dataset.PartsMissing)
                     notices.Add("notice.osm_incomplete");
-                if (dataset.SkippedExtendedGeometries > 0 || dataset.SkippedInvalidFeatures > 0)
+                if (dataset.SkippedExtendedGeometries > 0 || dataset.SkippedInvalidGeometries > 0 || dataset.SkippedLayers > 0)
                 {
-                    _logger.LogDebug("{File}: skipped {Extended} extended geometries and {Invalid} non-finite features",
-                        step.InputPath, dataset.SkippedExtendedGeometries, dataset.SkippedInvalidFeatures);
+                    _logger.LogDebug("{File}: skipped {Layers} layers, {Extended} extended and {Invalid} non-finite geometries",
+                        step.InputPath, dataset.SkippedLayers, dataset.SkippedExtendedGeometries, dataset.SkippedInvalidGeometries);
                     notices.Add("notice.gpkg_geometries_skipped");
                 }
                 // A GPX track has no start time, but its points keep theirs: the start is lost only when none has one.

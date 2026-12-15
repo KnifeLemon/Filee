@@ -271,7 +271,7 @@
   "notice.geo_shapefile_split": "Shapefile нь зөвхөн нэг төрлийн дүрс агуулдаг тул цэг, шугам, олон өнцөгтийг тусдаа файл болгон хадгаллаа",
   "notice.geo_heights_dropped": "Зарим цэгт өндрийн утга байхгүй бөгөөд Shapefile нэгийг нь ч орхиж чаддаггүй тул бүх өндрийн утгыг хаслаа",
   "notice.osm_incomplete": "Зарим шугам болон талбай нь файлд байхгүй цэгүүдийг (хайчилж авсан хэсэг) ашигласан тул орхигдлоо",
-  "notice.gpkg_geometries_skipped": "GeoPackage дахь зарим өргөтгөсөн эсвэл буруу геометрийг алгаслаа",
+  "notice.gpkg_geometries_skipped": "Filee уншиж чадахгүй тул GeoPackage дахь зарим давхарга эсвэл геометрийг алгаслаа",
   "engine.reason.not_installed": "Суулгаагүй",
   "engine.reason.error": "Шалгах үед алдаа гарлаа",
   "engine.reason.blocked_by_windows": "Windows хаасан (Smart App Control эсвэл өөр аюулгүй байдлын бодлого)",

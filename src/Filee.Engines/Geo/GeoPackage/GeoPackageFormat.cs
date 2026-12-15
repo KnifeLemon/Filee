@@ -65,13 +65,18 @@ internal static class GeoPackageFormat
             throw new ConversionRefusedException("error.geo_empty");
         }
 
+        // gpkg_contents may name a view, which has no rows of its own in the file: leave such a layer out, keep the others.
+        var skippedLayers = entries.RemoveAll(e => db.FindTable(e.TableName) is null);
+        if (entries.Count == 0)
+            throw new ConversionRefusedException("error.geo_empty", "views");
+
         var srsMap = ReadSpatialRefSys(db, cancellationToken);
         var hasFeatureTables = entries.Any(e => e.IsFeatures);
         var geomColumns = hasFeatureTables
             ? ReadGeometryColumns(db, cancellationToken)
             : new Dictionary<string, GeometryColumnEntry>(StringComparer.OrdinalIgnoreCase);
 
-        var dataset = new GeoDataset { Name = datasetName, Crs = GeoCrs.Wgs84, CrsDeclared = true };
+        var dataset = new GeoDataset { Name = datasetName, Crs = GeoCrs.Wgs84, CrsDeclared = true, SkippedLayers = skippedLayers };
         var crsCache = new Dictionary<int, (GeoCrs Crs, bool Declared)>();
         var multiLayer = entries.Count > 1;
         long totalCoordinates = 0;
@@ -106,10 +111,9 @@ internal static class GeoPackageFormat
                         var parsed = ParseGeoPackageGeometry(blob, ref totalCoordinates, maxTotalCoordinates);
                         if (parsed.Status == GeometryStatus.NonFinite)
                         {
-                            dataset.SkippedInvalidFeatures++;
-                            continue;
+                            dataset.SkippedInvalidGeometries++;
                         }
-                        if (parsed.Status == GeometryStatus.Extended)
+                        else if (parsed.Status == GeometryStatus.Extended)
                         {
                             dataset.SkippedExtendedGeometries++;
                         }

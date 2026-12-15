@@ -272,7 +272,7 @@
   "notice.geo_shapefile_split": "Un Shapefile guarda un solo tipo de forma, así que puntos, líneas y polígonos se guardaron en archivos separados",
   "notice.geo_heights_dropped": "Algunos puntos no tienen altura y Shapefile no puede omitirla en uno solo, así que se omitieron todas las alturas",
   "notice.osm_incomplete": "Algunas líneas y áreas usan puntos que no están en el archivo (un recorte del mapa) y se omitieron",
-  "notice.gpkg_geometries_skipped": "Se omitieron algunas geometrías extendidas o no válidas del GeoPackage",
+  "notice.gpkg_geometries_skipped": "Se omitieron algunas capas o geometrías del GeoPackage porque Filee no puede leerlas",
   "engine.reason.not_installed": "No instalado",
   "engine.reason.error": "Error al comprobar",
   "engine.reason.blocked_by_windows": "Bloqueado por Windows (Smart App Control u otra directiva de seguridad)",

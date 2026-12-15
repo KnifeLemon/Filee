@@ -272,7 +272,7 @@
   "notice.geo_shapefile_split": "Shapefileには1種類の図形しか入らないため、ポイント、ライン、ポリゴンを別々のファイルに保存しました",
   "notice.geo_heights_dropped": "高さが記録されていない点があり、Shapefileでは一部の高さだけ省けないため、すべての高さを省きました",
   "notice.osm_incomplete": "ファイルにない点を使うラインやエリアがあったため（切り出したデータ）、それらを省きました",
-  "notice.gpkg_geometries_skipped": "GeoPackage 内の一部の拡張ジオメトリまたは無効なジオメトリをスキップしました",
+  "notice.gpkg_geometries_skipped": "GeoPackage 内の一部のレイヤーまたはジオメトリは、Filee で読み取れないためスキップしました",
   "engine.reason.not_installed": "未インストール",
   "engine.reason.error": "確認中にエラーが発生しました",
   "engine.reason.blocked_by_windows": "Windows によってブロックされています（Smart App Control または別のセキュリティ ポリシー）",

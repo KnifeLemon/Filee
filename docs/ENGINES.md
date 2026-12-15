@@ -1830,17 +1830,19 @@ unpacked, and change files (`.osc`). A file may be up to 256 MiB and 8,000,000 t
 - **Tables and layers.** Every `features` table in `gpkg_contents` is read through `gpkg_geometry_columns` and
   `gpkg_spatial_ref_sys`; `attributes` tables (without geometry) become features with null geometry so CSV and GeoJSON
   keep them. When a file has more than one readable table, each feature gets a `layer` attribute naming its source table
-  (unless the table already has a `layer` column). Non-geometry BLOB columns are omitted.
+  (unless the table already has a `layer` column). Non-geometry BLOB columns are omitted. A layer that is a view has no
+  rows of its own in the file: it is left out with `notice.gpkg_geometries_skipped` and the other layers are converted.
 - **Geometries and CRS.** Standard, ISO (Z / M / ZM) and EWKB-flagged WKB are decoded in either byte order with
   envelope types 0–4; `INTEGER PRIMARY KEY` columns resolve to the B-tree rowid. Extended GeoPackage geometries
-  (header flag `X=1`) are kept without geometry and features with non-finite coordinates are skipped, both noted with
-  `notice.gpkg_geometries_skipped`. Each table's (and geometry's) `srs_id` is converted to WGS 84 through `GeoCrs`
+  (header flag `X=1`) and those with non-finite coordinates are left out and their features keep the attributes, noted
+  with `notice.gpkg_geometries_skipped`. Each table's (and geometry's) `srs_id` is converted to WGS 84 through `GeoCrs`
   (EPSG code first, then WKT 1 definition); unsupported systems are refused (`error.geo_unsupported_crs`).
 - **Limits and exclusions.** Raster tile tables (`tiles`, `2d-gridded-coverage`) are not read: a tiles-only file is
   refused with `error.gpkg_tiles_only`. Only the main `.gpkg` file is read (any `-wal` sidecar is ignored). Pages are
   read on demand with cycle detection on B-tree and overflow chains, B-tree and WKB depth capped at 32, and bounds on
   file size (2 GB), cell payload (64 MB), record header (64 KB), cells per page (16,384), columns (2,000), text value
-  length (1 MiB, cut on a character boundary), rows scanned (5,000,000), features (1,000,000) and coordinates (20,000,000).
+  length (1 MiB, cut on a character boundary), rows scanned (5,000,000), values (100,000,000, missing ones included),
+  features (1,000,000) and coordinates (20,000,000). Rows that add up to more than the file itself are refused as damaged.
 
 **Coordinate systems.** Geographic systems (degrees) and the projections most projected data uses, read from a `.prj`
 (ESRI or OGC WKT 1), a GeoJSON `crs` name or an EPSG code: Transverse Mercator (UTM, Gauss-Krüger, state plane, via

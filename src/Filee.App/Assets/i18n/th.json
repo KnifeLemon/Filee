@@ -272,7 +272,7 @@
   "notice.geo_shapefile_split": "Shapefile เก็บรูปทรงเรขาคณิตได้ชนิดเดียวต่อไฟล์ จุด เส้น และโพลีกอนจึงถูกบันทึกแยกเป็นคนละไฟล์",
   "notice.geo_heights_dropped": "บางจุดไม่มีค่าความสูง และ Shapefile เว้นค่าความสูงไว้เพียงจุดเดียวไม่ได้ จึงตัดค่าความสูงทั้งหมดออก",
   "notice.osm_incomplete": "เส้นและพื้นที่บางส่วนใช้จุดที่ไม่มีอยู่ในไฟล์ (ข้อมูลที่ตัดมาบางส่วน) จึงถูกตัดออก",
-  "notice.gpkg_geometries_skipped": "ข้ามเรขาคณิตแบบขยายหรือที่ไม่ถูกต้องบางรายการใน GeoPackage แล้ว",
+  "notice.gpkg_geometries_skipped": "ข้ามเลเยอร์หรือเรขาคณิตบางรายการใน GeoPackage เพราะ Filee อ่านไม่ได้",
   "engine.reason.not_installed": "ยังไม่ได้ติดตั้ง",
   "engine.reason.error": "เกิดข้อผิดพลาดขณะตรวจสอบ",
   "engine.reason.blocked_by_windows": "ถูก Windows บล็อก (Smart App Control หรือนโยบายความปลอดภัยอื่น)",

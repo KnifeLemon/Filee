@@ -72,9 +72,9 @@ public class GeoPackageFormatTests
     }
 
     [Fact]
-    public void Shared_preset_versions_lists_gpkg_under_next()
+    public void Shared_preset_versions_lists_gpkg()
     {
         Assert.True(SharedPresetVersions.Formats.TryGetValue("gpkg", out var version));
-        Assert.Equal(SharedPresetVersions.Next, version);
+        Assert.Equal("2.7.0", version);
     }
 }

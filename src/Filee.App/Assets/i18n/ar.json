@@ -272,7 +272,7 @@
   "notice.geo_shapefile_split": "تحتفظ Shapefile بنوع واحد من الأشكال، لذا حُفظت النقاط والخطوط والمضلعات في ملفات منفصلة",
   "notice.geo_heights_dropped": "بعض النقاط بلا ارتفاع، ولا يمكن لملف Shapefile ترك ارتفاع نقطة واحدة فارغًا، لذا حُذفت جميع الارتفاعات",
   "notice.osm_incomplete": "بعض الخطوط والمساحات تستخدم نقاطًا غير موجودة في الملف (مقتطف مقصوص)، لذا حُذفت",
-  "notice.gpkg_geometries_skipped": "تم تخطي بعض الأشكال الهندسية الموسّعة أو غير الصالحة في ملف GeoPackage",
+  "notice.gpkg_geometries_skipped": "تم تخطي بعض الطبقات أو الأشكال الهندسية في ملف GeoPackage لأن Filee لا يستطيع قراءتها",
   "engine.reason.not_installed": "غير مثبّت",
   "engine.reason.error": "خطأ أثناء التحقق",
   "engine.reason.blocked_by_windows": "محظور من Windows ‏(Smart App Control أو سياسة أمان أخرى)",

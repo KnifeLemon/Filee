@@ -272,7 +272,7 @@
   "notice.geo_shapefile_split": "Shapefile मा एक प्रकारको आकार मात्र रहन्छ, त्यसैले पोइन्ट, रेखा र पोलिगनहरू छुट्टाछुट्टै फाइलमा सुरक्षित गरिए",
   "notice.geo_heights_dropped": "केही बिन्दुमा उचाइ छैन र Shapefile ले कुनै एउटाको उचाइ मात्र खाली राख्न सक्दैन, त्यसैले सबै उचाइ हटाइए",
   "notice.osm_incomplete": "केही रेखा र क्षेत्रले फाइलमा नभएका बिन्दु प्रयोग गर्छन् (काटिएको भाग), त्यसैले ती हटाइए",
-  "notice.gpkg_geometries_skipped": "GeoPackage का केही विस्तारित वा अमान्य ज्यामितिहरू छोडिए",
+  "notice.gpkg_geometries_skipped": "Filee ले पढ्न नसक्ने भएकाले GeoPackage का केही तह वा ज्यामितिहरू छोडिए",
   "engine.reason.not_installed": "स्थापना गरिएको छैन",
   "engine.reason.error": "जाँच गर्दा त्रुटि भयो",
   "engine.reason.blocked_by_windows": "Windows ले ब्लक गरेको (Smart App Control वा अर्को सुरक्षा नीति)",

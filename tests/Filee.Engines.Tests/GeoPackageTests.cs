@@ -399,19 +399,101 @@ public class GeoPackageTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         var gpkg = WriteGpkg("extended.gpkg", db.Build());
         var dataset = GeoPackageFormat.Read(gpkg, CancellationToken.None);
-        Assert.Equal(2, dataset.Features.Count); // good + extended (kept with null geom); nanPoint skipped
+        Assert.Equal(3, dataset.Features.Count); // extended and nanPoint are kept without geometry
         Assert.Equal(1, dataset.SkippedExtendedGeometries);
-        Assert.Equal(1, dataset.SkippedInvalidFeatures);
+        Assert.Equal(1, dataset.SkippedInvalidGeometries);
         Assert.NotNull(dataset.Features[0].Geometry);
         Assert.Null(dataset.Features[1].Geometry);
         Assert.Equal("curve", dataset.Features[1].FindText("name"));
+        Assert.Null(dataset.Features[2].Geometry);
+        Assert.Equal("bad", dataset.Features[2].FindText("name"));
 
         var job = await fx.ConvertAsync([gpkg], new Preset { TargetFormat = "geojson" });
         Assert.Equal(JobState.Completed, job.State);
         Assert.Equal("notice.gpkg_geometries_skipped", job.Files[0].NoticeKey);
     }
 
+    [Fact]
+    public async Task A_view_among_the_layers_is_skipped_and_noted_and_the_tables_are_converted()
+    {
+        var db = new TestSqliteBuilder();
+        AddGpkgSystemTables(db,
+            contents: [("big_cities", "features", "Big cities", 4326), ("cities", "features", "Cities", 4326)],
+            geomCols: [("big_cities", "geom", "POINT", 4326, 0, 0), ("cities", "geom", "POINT", 4326, 0, 0)]);
+        db.AddTable("cities", "CREATE TABLE cities (fid INTEGER PRIMARY KEY, geom BLOB, name TEXT)",
+            [(1, [null, TestGpkgWkb.Wrap(TestGpkgWkb.Point(2.35, 48.85), 4326), "Paris"])]);
+        db.AddView("big_cities", "CREATE VIEW big_cities AS SELECT * FROM cities");
+
+        var gpkg = WriteGpkg("view.gpkg", db.Build());
+        var feature = Assert.Single(GeoPackageFormat.Read(gpkg, CancellationToken.None).Features);
+        Assert.Equal("Paris", feature.FindText("name"));
+        Assert.Null(feature.FindText("layer")); // one layer is left
+
+        var job = await fx.ConvertAsync([gpkg], new Preset { TargetFormat = "geojson" });
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Equal("notice.gpkg_geometries_skipped", job.Files[0].NoticeKey);
+    }
+
+    [Fact]
+    public async Task Only_views_are_refused_as_without_features()
+    {
+        var db = new TestSqliteBuilder();
+        AddGpkgSystemTables(db,
+            contents: [("big_cities", "features", "Big cities", 4326)],
+            geomCols: [("big_cities", "geom", "POINT", 4326, 0, 0)]);
+        db.AddView("big_cities", "CREATE VIEW big_cities AS SELECT 1");
+
+        var (key, _) = await fx.ConvertFailsAsync(WriteGpkg("views.gpkg", db.Build()), "geojson");
+        Assert.Equal("error.geo_empty", key);
+    }
+
+    [Fact]
+    public void Generated_columns_count_only_when_they_are_stored()
+    {
+        var (columns, _) = SqliteFile.ParseCreateTable(
+            "CREATE TABLE t (id INTEGER PRIMARY KEY, a REAL, twice REAL GENERATED ALWAYS AS (a * 2) VIRTUAL, short AS (a), "
+            + "kept REAL AS (a + 1) STORED, \"as\" TEXT DEFAULT ('x'), last TEXT)");
+        Assert.Equal(["id", "a", "kept", "as", "last"], columns.Select(c => c.Name));
+    }
+
     // ---- Refusals, safety limits, cycles, hostile inputs ----
+
+    [Fact]
+    public void Many_pointers_to_one_cell_are_refused()
+    {
+        const int pageSize = 1024;
+        var file = new byte[pageSize * 2];
+        TestSqliteBuilder.WriteDbHeader(file, pageSize, pageCount: 2, textEncoding: 1);
+        TestSqliteBuilder.WriteLeafPage(file.AsSpan(0, pageSize), headerOffset: 100, [(1L, TestSqliteBuilder.EncodeRecord(
+            ["table", "gpkg_contents", "gpkg_contents", 2L, "CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT)"], textEncoding: 1), 0u)]);
+        var leaf = file.AsSpan(pageSize, pageSize);
+        TestSqliteBuilder.WriteLeafPage(leaf, headerOffset: 0,
+            [(1L, TestSqliteBuilder.EncodeRecord([new string('a', 400), "other"], textEncoding: 1), 0u)]);
+
+        const int pointers = 100;
+        BinaryPrimitives.WriteUInt16BigEndian(leaf[3..5], pointers);
+        for (var i = 1; i < pointers; i++)
+            leaf[8..10].CopyTo(leaf[(8 + i * 2)..]);
+
+        var ex = Assert.Throws<ConversionRefusedException>(() => GeoPackageFormat.Read(WriteGpkg("shared_cell.gpkg", file), CancellationToken.None));
+        Assert.Equal(("error.gpkg_damaged", "overlapping cells"), (ex.ErrorKey, ex.Detail));
+    }
+
+    [Fact]
+    public void Missing_columns_of_short_rows_count_towards_the_value_cap()
+    {
+        var db = new TestSqliteBuilder();
+        AddGpkgSystemTables(db, contents: [("wide", "attributes", "Wide", null)], geomCols: []);
+        var columns = string.Join(", ", Enumerable.Range(0, 200).Select(i => $"c{i} TEXT"));
+        db.AddTable("wide", $"CREATE TABLE wide (id INTEGER PRIMARY KEY, {columns})",
+            [.. Enumerable.Range(1, 20).Select(i => ((long)i, new object?[] { null }))]);
+        var gpkg = WriteGpkg("wide.gpkg", db.Build());
+
+        Assert.Equal(20, GeoPackageFormat.Read(gpkg, CancellationToken.None).Features.Count);
+        var ex = Assert.Throws<ConversionRefusedException>(() =>
+            GeoPackageFormat.Read(gpkg, CancellationToken.None, new SqliteLimits(MaxValuesTotal: 2_000)));
+        Assert.Equal(("error.gpkg_too_large", "2000 values"), (ex.ErrorKey, ex.Detail));
+    }
 
     [Fact]
     public async Task Not_sqlite_and_sqlite_without_gpkg_contents_are_refused_as_not_gpkg()
@@ -688,7 +770,9 @@ public class GeoPackageTests(EngineFixture fx) : IClassFixture<EngineFixture>
     private sealed class TestSqliteBuilder(int pageSize = 4096, int textEncoding = 1)
     {
         private readonly List<byte[]> _pages = [new byte[pageSize]]; // page 1 reserved for sqlite_schema
-        private readonly List<(string Name, uint RootPage, string Sql)> _schemaEntries = [];
+        private readonly List<(string Type, string Name, uint RootPage, string Sql)> _schemaEntries = [];
+
+        public void AddView(string name, string createSql) => _schemaEntries.Add(("view", name, 0, createSql));
 
         public void AddTable(string name, string createSql, IReadOnlyList<(long RowId, object?[] Values)> rows, bool forceInterior = false)
         {
@@ -743,7 +827,7 @@ public class GeoPackageTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 _pages.Add(interior);
             }
 
-            _schemaEntries.Add((name, rootPage, createSql));
+            _schemaEntries.Add(("table", name, rootPage, createSql));
         }
 
         public byte[] Build()
@@ -755,7 +839,7 @@ public class GeoPackageTests(EngineFixture fx) : IClassFixture<EngineFixture>
             {
                 var entry = _schemaEntries[i];
                 var rowId = i + 1L;
-                var payload = EncodeRecord(["table", entry.Name, entry.Name, (long)entry.RootPage, entry.Sql], textEncoding);
+                var payload = EncodeRecord([entry.Type, entry.Name, entry.Name, (long)entry.RootPage, entry.Sql], textEncoding);
                 var (local, overflowPage) = SplitPayload(payload);
                 schemaCells.Add((rowId, local, overflowPage, payload.Length));
                 totalSchemaBytes += VarintLength(payload.Length) + VarintLength(rowId) + local.Length + (overflowPage != 0 ? 4 : 0) + 2;

@@ -43,7 +43,8 @@ internal sealed record SqliteLimits(
     long MaxPayloadBytes = SqliteFile.DefaultMaxPayloadBytes,
     int MaxColumns = SqliteFile.DefaultMaxColumns,
     int MaxTextBytes = SqliteFile.DefaultMaxTextBytes,
-    long MaxRowsTotal = SqliteFile.DefaultMaxRowsTotal);
+    long MaxRowsTotal = SqliteFile.DefaultMaxRowsTotal,
+    long MaxValuesTotal = SqliteFile.DefaultMaxValuesTotal);
 
 /// <summary>Read-only SQLite 3 file reader that scans tables in rowid order directly from disk pages.</summary>
 internal sealed class SqliteFile : IDisposable
@@ -56,6 +57,7 @@ internal sealed class SqliteFile : IDisposable
     internal const int DefaultMaxColumns = 2_000;
     internal const int DefaultMaxTextBytes = 1_048_576;
     internal const long DefaultMaxRowsTotal = 5_000_000;
+    internal const long DefaultMaxValuesTotal = 100_000_000;
 
     private const int HeaderSize = 100;
     private const byte TableInteriorPage = 0x05;
@@ -71,6 +73,8 @@ internal sealed class SqliteFile : IDisposable
     private readonly int _textEncoding;
     private readonly Dictionary<string, SqliteTableSchema> _tables;
     private long _rowsReadTotal;
+    private long _payloadBytesTotal;
+    private long _valuesTotal;
 
     private SqliteFile(Stream stream, bool ownsStream, SqliteLimits limits, int pageSize, int usableSize, int pageCount, int textEncoding)
     {
@@ -286,6 +290,11 @@ internal sealed class SqliteFile : IDisposable
             if (payloadSize > _limits.MaxPayloadBytes)
                 throw new ConversionRefusedException("error.gpkg_too_large", $"{_limits.MaxPayloadBytes / (1L << 20)} MB");
             var rowId = ReadVarint(page.AsSpan(0, _usableSize), ref pos);
+            // Rows never share bytes in a real database, so together they can't be more than the file. Without this, many
+            // pointers to one cell with a long overflow chain turn a small file into gigabytes.
+            _payloadBytesTotal += payloadSize;
+            if (_payloadBytesTotal > _stream.Length)
+                throw Damaged("overlapping cells");
 
             var payload = ReadLeafPayload(page, pageNumber, pos, (int)payloadSize, cancellationToken);
             var values = DecodeRecord(payload, rowId, columns, maxTextBytes);
@@ -365,6 +374,10 @@ internal sealed class SqliteFile : IDisposable
         var columnCount = Math.Max(serialTypes.Count, columns.Count);
         if (columnCount > _limits.MaxColumns)
             throw new ConversionRefusedException("error.gpkg_too_large", $"{_limits.MaxColumns} columns");
+        // A row of a few bytes stands for every column of its table, the missing ones as nulls.
+        _valuesTotal += columnCount;
+        if (_valuesTotal > _limits.MaxValuesTotal)
+            throw new ConversionRefusedException("error.gpkg_too_large", $"{_limits.MaxValuesTotal} values");
         var values = new object?[columnCount];
         long dataPos = headerSize;
 
@@ -532,7 +545,7 @@ internal sealed class SqliteFile : IDisposable
     private readonly record struct SqlToken(TokenKind Kind, string Text);
 
     /// <summary>
-    /// Extracts column names in order and detects any <c>INTEGER PRIMARY KEY</c> rowid alias and <c>WITHOUT ROWID</c>
+    /// Extracts the names of the stored columns in order and detects any <c>INTEGER PRIMARY KEY</c> rowid alias and <c>WITHOUT ROWID</c>
     /// table flag from a SQLite <c>CREATE TABLE</c> statement.
     /// </summary>
     internal static (List<SqliteColumn> Columns, bool WithoutRowId) ParseCreateTable(string sql, int maxColumns = DefaultMaxColumns)
@@ -618,6 +631,8 @@ internal sealed class SqliteFile : IDisposable
                     tableSinglePrimaryKey = pkName;
                 continue;
             }
+            if (IsVirtualColumn(clause))
+                continue;
 
             var name = clause[0].Text;
             var isInteger = IsExactIntegerType(clause);
@@ -643,6 +658,28 @@ internal sealed class SqliteFile : IDisposable
         if (first.Kind != TokenKind.Word)
             return false;
         return first.Text.ToUpperInvariant() is "CONSTRAINT" or "PRIMARY" or "UNIQUE" or "CHECK" or "FOREIGN";
+    }
+
+    /// <summary>
+    /// True for a generated column that isn't <c>STORED</c>: its value is computed when read and isn't in the record, so
+    /// counting it would shift the columns after it.
+    /// </summary>
+    private static bool IsVirtualColumn(List<SqlToken> clause)
+    {
+        var depth = 0;
+        var generated = false;
+        for (var i = 1; i < clause.Count; i++)
+        {
+            if (clause[i] is { Kind: TokenKind.Punctuation, Text: "(" })
+                depth++;
+            else if (clause[i] is { Kind: TokenKind.Punctuation, Text: ")" })
+                depth--;
+            else if (depth == 0 && IsWord(clause[i], "AS") && i + 1 < clause.Count && clause[i + 1] is { Kind: TokenKind.Punctuation, Text: "(" })
+                generated = true;
+            else if (depth == 0 && generated && IsWord(clause[i], "STORED"))
+                return false;
+        }
+        return generated;
     }
 
     private static string? TryExtractSingleTablePrimaryKey(List<SqlToken> clause)

@@ -158,8 +158,11 @@ internal sealed class GeoDataset
     /// <summary>Number of extended GeoPackage geometries skipped (kept without geometry) while reading.</summary>
     public int SkippedExtendedGeometries { get; set; }
 
-    /// <summary>Number of features skipped while reading because their coordinates were non-finite.</summary>
-    public int SkippedInvalidFeatures { get; set; }
+    /// <summary>Number of GeoPackage geometries with non-finite coordinates skipped (kept without geometry) while reading.</summary>
+    public int SkippedInvalidGeometries { get; set; }
+
+    /// <summary>Number of GeoPackage layers skipped while reading because they are views, not tables.</summary>
+    public int SkippedLayers { get; set; }
 
     /// <summary>The attribute names of all features, in the order they first appear.</summary>
     public List<string> Columns()

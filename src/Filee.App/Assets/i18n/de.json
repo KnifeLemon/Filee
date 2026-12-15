@@ -272,7 +272,7 @@
   "notice.geo_shapefile_split": "Ein Shapefile enthält nur einen Geometrietyp. Punkte, Linien und Polygone wurden deshalb in getrennten Dateien gespeichert",
   "notice.geo_heights_dropped": "Einige Punkte haben keine Höhe, und ein Shapefile kann sie nicht einzeln weglassen. Deshalb wurden alle Höhen weggelassen",
   "notice.osm_incomplete": "Einige Linien und Flächen nutzen Punkte, die nicht in der Datei sind (ein zugeschnittener Ausschnitt), und wurden weggelassen",
-  "notice.gpkg_geometries_skipped": "Einige erweiterte oder ungültige Geometrien im GeoPackage wurden übersprungen",
+  "notice.gpkg_geometries_skipped": "Einige Ebenen oder Geometrien im GeoPackage wurden übersprungen, weil Filee sie nicht lesen kann",
   "engine.reason.not_installed": "Nicht installiert",
   "engine.reason.error": "Fehler bei der Prüfung",
   "engine.reason.blocked_by_windows": "Von Windows blockiert (Smart App Control oder eine andere Sicherheitsrichtlinie)",

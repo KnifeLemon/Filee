@@ -278,7 +278,7 @@
   "notice.geo_shapefile_split": "Un Shapefile ne contient qu'un type de forme : les points, lignes et polygones ont été enregistrés dans des fichiers distincts",
   "notice.geo_heights_dropped": "Certains points n'ont pas de hauteur et Shapefile ne peut pas en omettre une seule : toutes les hauteurs ont donc été omises",
   "notice.osm_incomplete": "Certaines lignes et surfaces utilisent des points absents du fichier (un extrait découpé) : elles ont été omises",
-  "notice.gpkg_geometries_skipped": "Certaines géométries étendues ou non valides du GeoPackage ont été ignorées",
+  "notice.gpkg_geometries_skipped": "Certaines couches ou géométries du GeoPackage ont été ignorées, car Filee ne peut pas les lire",
 
   "engine.reason.not_installed": "Non installé",
   "engine.reason.error": "Erreur lors de la vérification",

@@ -278,7 +278,7 @@
   "notice.geo_shapefile_split": "Um Shapefile guarda apenas um tipo de geometria, pelo que os pontos, linhas e polígonos foram guardados em ficheiros separados",
   "notice.geo_heights_dropped": "Alguns pontos não têm altura e um Shapefile não pode omiti-la apenas em alguns, pelo que todas as alturas foram omitidas",
   "notice.osm_incomplete": "Algumas linhas e áreas usam pontos que não estão no ficheiro (um recorte do mapa) e foram omitidas",
-  "notice.gpkg_geometries_skipped": "Algumas geometrias estendidas ou inválidas no GeoPackage foram ignoradas",
+  "notice.gpkg_geometries_skipped": "Algumas camadas ou geometrias do GeoPackage foram ignoradas porque o Filee não as consegue ler",
 
   "engine.reason.not_installed": "Não instalado",
   "engine.reason.error": "Erro na verificação",

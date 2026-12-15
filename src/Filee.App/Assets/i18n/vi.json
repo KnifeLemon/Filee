@@ -278,7 +278,7 @@
   "notice.geo_shapefile_split": "Shapefile chỉ chứa một loại hình, nên điểm, đường và đa giác đã được lưu thành các tệp riêng",
   "notice.geo_heights_dropped": "Một số điểm không có độ cao mà Shapefile không thể bỏ trống, nên mọi độ cao đã bị bỏ qua",
   "notice.osm_incomplete": "Một số đường và vùng dùng các điểm không có trong tệp (một vùng cắt ra), nên đã bị bỏ qua",
-  "notice.gpkg_geometries_skipped": "Một số hình học mở rộng hoặc không hợp lệ trong GeoPackage đã bị bỏ qua",
+  "notice.gpkg_geometries_skipped": "Một số lớp hoặc hình học trong GeoPackage đã bị bỏ qua vì Filee không đọc được",
 
   "engine.reason.not_installed": "Chưa cài đặt",
   "engine.reason.error": "Lỗi khi kiểm tra",
