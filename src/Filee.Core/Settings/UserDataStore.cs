@@ -1384,6 +1384,9 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-musicxml");
             changed |= LearnExtensions(profiles, out _, ["mid", "midi", "musicxml"]);
         }
+        // v137: draw.io diagrams (.drawio, .dio, #1220) learn the vector donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["drawio", "dio"]);
         return changed;
     }
 

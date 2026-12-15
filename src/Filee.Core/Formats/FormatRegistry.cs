@@ -115,6 +115,9 @@ public static class FormatRegistry
         // XMind mind maps (.xmind, #1004), both XMind Zen/2020+ (content.json) and XMind 8 (content.xml): read and
         // laid out by Filee itself as SVG (then PDF, PNG and other images from there).
         new("xmind", "XMind", FormatCategory.Vector, ["xmind"], Writable: false),
+        // draw.io (diagrams.net) XML diagrams (#1220), plain or deflate-compressed: read by Filee itself and drawn as
+        // SVG (then PNG, PDF and other images from there).
+        new("drawio", "draw.io diagram", FormatCategory.Vector, ["drawio", "dio"], Writable: false),
         new("fodg", "FODG", FormatCategory.Vector, ["fodg"], Writable: false),
 
         // PDF
