@@ -9,7 +9,7 @@ namespace Filee.Engines.Media;
 internal static class FlacPicture
 {
     private const int MaxBlocks = 1024;
-    private const int MaxPictureBlockBytes = 16 * 1024 * 1024;
+    private const int MaxPictureBlockBytes = CoverArt.MaxCoverBytes;
     private const long MaxId3Bytes = 64L * 1024 * 1024;
     private const int PictureBlockType = 6;
     private const int InvalidBlockType = 127;

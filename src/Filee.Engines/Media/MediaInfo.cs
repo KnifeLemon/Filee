@@ -101,10 +101,11 @@ internal sealed record AudioStreamInfo(int Channels, int SampleRate, string? Cod
 /// <param name="CoverCodec">FFmpeg's codec name for <paramref name="CoverStreamIndex"/> (<c>mjpeg</c>, <c>png</c>, <c>webp</c>, …), null when none or unknown.</param>
 /// <param name="Lyrics">The file's lyrics tag (#2077): its name as FFmpeg reads it (<c>LYRICS</c>, <c>UNSYNCEDLYRICS</c>,
 /// <c>lyrics-eng</c> from an MP3, …) and the text; null when there is none.</param>
+/// <param name="UndecodableCoverStreamIndex">Index of an attached picture stream FFmpeg couldn't decode (width or height ≤ 0, e.g. JPEG data tagged as PNG), kept for raw-packet recovery.</param>
 internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, AudioStreamInfo? Audio, int? CoverStreamIndex,
     IReadOnlyList<SubtitleStreamInfo>? SubtitleStreams = null, bool RawStream = false, bool HasAttachments = false,
     IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null, string? CoverCodec = null,
-    (string Key, string Text)? Lyrics = null)
+    (string Key, string Text)? Lyrics = null, int? UndecodableCoverStreamIndex = null)
 {
     /// <summary>Decodable audio streams in file order (all when none can be decoded): <see cref="Audio"/> first;
     /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</summary>
@@ -161,6 +162,7 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
 
         VideoStreamInfo? video = null;
         (int Index, string Codec, bool IsFront, long Pixels, bool DirectCopy)? cover = null;
+        (int Index, bool IsFront)? undecodableCover = null;
         List<SubtitleStreamInfo> subtitles = [];
         List<AudioStreamInfo> audios = [];
         List<AudioStreamInfo> undecodable = [];
@@ -180,16 +182,26 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
                         // Album art and thumbnails: kept for audio targets that can hold a cover, never encoded as video.
                         // Prefer the front cover over icons or back covers, then the largest picture, then JPEG/PNG that
                         // can be stream-copied without re-encoding.
-                        if (Text(stream, "codec_name") is { } coverCodec)
+                        var coverIndex = (int)Number(stream, "index");
+                        var isFront = stream.TryGetProperty("tags", out var coverTags)
+                            && string.Equals(Text(coverTags, "comment"), "Cover (front)", StringComparison.OrdinalIgnoreCase);
+                        var coverWidth = (int)Number(stream, "width");
+                        var coverHeight = (int)Number(stream, "height");
+                        if (coverWidth <= 0 || coverHeight <= 0)
+                        {
+                            // FFmpeg couldn't decode this cover (e.g. JPEG data tagged as image/png): keep it out of
+                            // CoverStreamIndex so it is never mapped directly, and remember it for raw-packet recovery.
+                            if (undecodableCover is not { } bad || isFront && !bad.IsFront)
+                                undecodableCover = (coverIndex, isFront);
+                        }
+                        else if (Text(stream, "codec_name") is { } coverCodec)
                         {
                             var directCopy = coverCodec is "mjpeg" or "png";
                             if (directCopy || decodable is null || decodable.Contains(coverCodec))
                             {
-                                var isFront = stream.TryGetProperty("tags", out var coverTags)
-                                    && string.Equals(Text(coverTags, "comment"), "Cover (front)", StringComparison.OrdinalIgnoreCase);
-                                var pixels = (long)Math.Max(0, (int)Number(stream, "width")) * Math.Max(0, (int)Number(stream, "height"));
+                                var pixels = (long)coverWidth * coverHeight;
                                 if (cover is not { } best || (isFront, pixels, directCopy).CompareTo((best.IsFront, best.Pixels, best.DirectCopy)) > 0)
-                                    cover = ((int)Number(stream, "index"), coverCodec, isFront, pixels, directCopy);
+                                    cover = (coverIndex, coverCodec, isFront, pixels, directCopy);
                             }
                         }
                         break;
@@ -236,7 +248,7 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         var raw = root.TryGetProperty("format", out var container) && Text(container, "format_name") is "h264" or "hevc";
         return new MediaInfo(seconds > 0 ? TimeSpan.FromSeconds(seconds) : null, video, audio, cover?.Index,
             subtitles.Count > 0 ? subtitles : null, raw, attachments, audios.Count > 1 ? audios : null, copy, cover?.Codec,
-            container.ValueKind == JsonValueKind.Object ? LyricsOf(container) : null);
+            container.ValueKind == JsonValueKind.Object ? LyricsOf(container) : null, undecodableCover?.Index);
     }
 
     /// <summary>

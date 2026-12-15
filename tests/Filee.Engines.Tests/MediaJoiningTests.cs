@@ -438,5 +438,18 @@ public class MediaJoiningTests
         var audio = MediaEncoding.WithoutMetadata("in.mp3", "out.mp3", "mp3", song);
         Assert.Contains("0:v?", audio); // the album art stays
         Assert.Equal("mp3", After(audio, "-f"));
+
+        // An audio file whose only cover is undecodable must not map 0:v? (stream copy would fail).
+        var brokenCover = new MediaInfo(TimeSpan.FromSeconds(10), null, new AudioStreamInfo(2, 44100, "pcm_s16le"), null,
+            UndecodableCoverStreamIndex: 1);
+        var withoutBroken = MediaEncoding.WithoutMetadata("in.wav", "out.wav", "wav", brokenCover);
+        Assert.DoesNotContain("0:v?", withoutBroken);
+
+        // When both a decodable cover and an undecodable one exist, only the decodable cover stream is mapped.
+        var mixedCover = new MediaInfo(TimeSpan.FromSeconds(10), null, new AudioStreamInfo(2, 44100, "mp3"), 2,
+            UndecodableCoverStreamIndex: 1);
+        var withoutBadOnly = MediaEncoding.WithoutMetadata("in.mp3", "out.mp3", "mp3", mixedCover);
+        Assert.DoesNotContain("0:v?", withoutBadOnly);
+        Assert.Contains("0:2", withoutBadOnly);
     }
 }
