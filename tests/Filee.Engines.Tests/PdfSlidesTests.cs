@@ -2,7 +2,9 @@
 // range, the speaker notes, the Open XML SDK validator, Filee's own PPTX reader as a second reader, clear failures, and
 // routes: the picture deck is reached from a PDF only and is never a step towards another format. Editable slides
 // (the default, #1150): text boxes with the PDF's formatting and links, pictures at their place, text at an angle, a
-// background without the text and pictures, and the content-stream eraser behind it.
+// background without the text and pictures, and the content-stream eraser behind it; pictures that stay in the
+// background (something painted over them, cropped, transparent), text hidden under a picture, and picture slides
+// that share a form with an editable page.
 // The test PDFs are generated (PdfPig's writer, PDFsharp for rotation and passwords) and use the standard 14 fonts.
 
 using System.IO.Compression;
@@ -439,6 +441,171 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         var withPictures = System.Text.Encoding.Latin1.GetString(PdfSlideEraser.EraseContent(System.Text.Encoding.Latin1.GetBytes(content), erasePictures: false));
         Assert.Contains("/CS /G", withPictures);
+    }
+
+    [Fact]
+    public async Task Shapes_painted_over_a_picture_keep_the_pictures_in_the_background()
+    {
+        var folder = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Picture(PdfBuilder.Photo(folder, "backdrop.jpg", MagickFormat.Jpeg, 300, 400), 0, 0, A4Width, A4Height);
+        pdf.Bar(40, 300, 200, 20, (0, 68, 170));
+        pdf.Line("Title on the photo", 20, pdf.Font(bold: true), 40, 100);
+        var pptx = await ConvertAsync(pdf.Save(Path.Combine(folder, "over.pdf")), Editable);
+
+        ValidPackage(pptx);
+        using var document = PresentationDocument.Open(pptx, false);
+        var (pictures, texts, part) = Shapes(pptx, document);
+        Assert.Contains(texts, t => t.Text == "Title on the photo");
+        // The photo stays under the bar: one picture, the page without its text.
+        var background = Assert.Single(pictures);
+        using var stream = ((ImagePart)part.GetPartById(background.BlipFill!.Blip!.Embed!.Value!)).GetStream();
+        using var image = new MagickImage(stream);
+        var scale = image.Width / A4Width;
+        using var bar = image.CloneArea((int)(45 * scale), (int)(302 * scale), (uint)(190 * scale), (uint)(16 * scale));
+        Assert.True(bar.Statistics().GetChannel(PixelChannel.Blue)!.Mean / Quantum.Max > 0.5, "the bar is drawn over the photo");
+        using var photo = image.CloneArea((int)(300 * scale), (int)(500 * scale), (uint)(200 * scale), (uint)(200 * scale));
+        Assert.True(photo.Statistics().GetChannel(PixelChannel.Red)!.Mean / Quantum.Max < 0.97, "the photo is in the background");
+    }
+
+    [Fact]
+    public async Task A_transparent_picture_stays_in_the_background()
+    {
+        var folder = fx.NewFolder();
+        var logo = Path.Combine(folder, "logo.png");
+        using (var see = new MagickImage(new MagickColor("#FF000080"), 100, 100))
+            see.Write(logo, MagickFormat.Png32);
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Line("Under the logo", 12, pdf.Font(), 40, 100);
+        pdf.Picture(logo, 300, 400, 100, 100);
+        var pptx = await ConvertAsync(pdf.Save(Path.Combine(folder, "logo.pdf")), Editable);
+
+        using var document = PresentationDocument.Open(pptx, false);
+        var (pictures, texts, _) = Shapes(pptx, document);
+        Assert.Single(pictures); // not an opaque rectangle over the slide
+        Assert.Contains(texts, t => t.Text == "Under the logo");
+    }
+
+    [Fact]
+    public async Task Text_painted_under_a_picture_is_left_out()
+    {
+        var folder = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Line("Hidden behind the scan", 12, pdf.Font(), 40, 100);
+        pdf.Picture(PdfBuilder.Photo(folder, "scan.jpg", MagickFormat.Jpeg, 300, 400), 0, 0, A4Width, A4Height);
+        pdf.Line("Printed on the scan", 12, pdf.Font(), 40, 200);
+        var pptx = await ConvertAsync(pdf.Save(Path.Combine(folder, "ocr.pdf")), Editable);
+
+        using var document = PresentationDocument.Open(pptx, false);
+        var (pictures, texts, _) = Shapes(pptx, document);
+        Assert.Equal(2, pictures.Count); // the page, and the scan that can be moved
+        Assert.DoesNotContain(texts, t => t.Text.Contains("Hidden", StringComparison.Ordinal));
+        Assert.Contains(texts, t => t.Text == "Printed on the scan");
+    }
+
+    /// <summary>
+    /// A PDF written by hand: a page per content stream, with Helvetica as /F1 and the form /Fm1 (drawing
+    /// <paramref name="form"/>, Helvetica as /F1 too) in its resources.
+    /// </summary>
+    private static string HandMadePdf(string path, string form, params string[] pages)
+    {
+        using var document = new PdfSharp.Pdf.PdfDocument();
+        var font = new PdfSharp.Pdf.PdfDictionary(document);
+        font.Elements["/Type"] = new PdfSharp.Pdf.PdfName("/Font");
+        font.Elements["/Subtype"] = new PdfSharp.Pdf.PdfName("/Type1");
+        font.Elements["/BaseFont"] = new PdfSharp.Pdf.PdfName("/Helvetica");
+        font.Elements["/Encoding"] = new PdfSharp.Pdf.PdfName("/WinAnsiEncoding");
+        document.Internals.AddObject(font);
+        PdfSharp.Pdf.PdfDictionary Resources(bool withForm, PdfSharp.Pdf.PdfDictionary? xForm)
+        {
+            var fonts = new PdfSharp.Pdf.PdfDictionary(document);
+            fonts.Elements["/F1"] = font.Reference;
+            var resources = new PdfSharp.Pdf.PdfDictionary(document);
+            resources.Elements["/Font"] = fonts;
+            if (withForm)
+            {
+                var xObjects = new PdfSharp.Pdf.PdfDictionary(document);
+                xObjects.Elements["/Fm1"] = xForm!.Reference;
+                resources.Elements["/XObject"] = xObjects;
+            }
+            return resources;
+        }
+
+        var shared = new PdfSharp.Pdf.PdfDictionary(document);
+        shared.CreateStream(System.Text.Encoding.Latin1.GetBytes(form));
+        shared.Elements["/Type"] = new PdfSharp.Pdf.PdfName("/XObject");
+        shared.Elements["/Subtype"] = new PdfSharp.Pdf.PdfName("/Form");
+        shared.Elements["/BBox"] = new PdfSharp.Pdf.PdfArray(document, new PdfSharp.Pdf.PdfInteger(0), new PdfSharp.Pdf.PdfInteger(0),
+            new PdfSharp.Pdf.PdfInteger((int)A4Width), new PdfSharp.Pdf.PdfInteger((int)A4Height));
+        shared.Elements["/Resources"] = Resources(false, null);
+        document.Internals.AddObject(shared);
+        foreach (var content in pages)
+        {
+            var page = document.AddPage();
+            page.Elements["/MediaBox"] = new PdfSharp.Pdf.PdfArray(document, new PdfSharp.Pdf.PdfInteger(0), new PdfSharp.Pdf.PdfInteger(0),
+                new PdfSharp.Pdf.PdfInteger((int)A4Width), new PdfSharp.Pdf.PdfInteger((int)A4Height));
+            page.Elements["/Resources"] = Resources(true, shared);
+            var stream = new PdfSharp.Pdf.PdfDictionary(document);
+            stream.CreateStream(System.Text.Encoding.Latin1.GetBytes(content));
+            document.Internals.AddObject(stream);
+            page.Elements["/Contents"] = stream.Reference;
+        }
+        document.Save(path);
+        return path;
+    }
+
+    [Fact]
+    public async Task A_picture_slide_keeps_the_text_of_a_form_it_shares_with_an_editable_page()
+    {
+        var folder = fx.NewFolder();
+        const string header = "BT /F1 14 Tf 40 800 Td (Running header) Tj ET";
+        var path = HandMadePdf(Path.Combine(folder, "shared.pdf"), header,
+            "/Fm1 Do BT /F1 12 Tf 40 700 Td (Readable body text) Tj ET",
+            // Characters the font has no letter for: PdfPig can't read the page, which becomes a picture slide.
+            "/Fm1 Do BT /F1 12 Tf 40 700 Td (\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u000e\u000f) Tj ET");
+        var pptx = await ConvertAsync(path, Editable);
+
+        ValidPackage(pptx);
+        using var document = PresentationDocument.Open(pptx, false);
+        var (_, editableTexts, _) = Shapes(pptx, document, 0);
+        Assert.Contains(editableTexts, t => t.Text == "Running header");
+        var (pictures, texts, part) = Shapes(pptx, document, 1);
+        Assert.Empty(texts);
+        using var stream = ((ImagePart)part.GetPartById(Assert.Single(pictures).BlipFill!.Blip!.Embed!.Value!)).GetStream();
+        using var image = new MagickImage(stream);
+        var scale = image.Width / A4Width;
+        using var top = image.CloneArea((int)(40 * scale), (int)(30 * scale), (uint)(100 * scale), (uint)(14 * scale));
+        Assert.True(top.Statistics().GetChannel(PixelChannel.Red)!.Mean / Quantum.Max < 0.95, "the header is drawn on the picture slide");
+    }
+
+    private const string InlinePicture = "q 100 0 0 100 50 50 cm BI /W 1 /H 1 /CS /G /BPC 8 ID ÿ EI Q";
+
+    [Theory]
+    [InlineData(InlinePicture, false)]
+    [InlineData("q 0 0 300 300 re W n " + InlinePicture + " Q", false)] // a clip holding all of it
+    [InlineData("q 0 0 100 100 re W n " + InlinePicture + " Q", true)] // cropped
+    [InlineData("q 50 100 m 50 150 100 150 100 100 c h W n " + InlinePicture + " Q", true)] // cut to a curve
+    [InlineData("q 0 0 100 100 re W n Q " + InlinePicture, false)] // a clip that ended before it
+    [InlineData("BT 7 Tr /F1 12 Tf (a) Tj ET " + InlinePicture, true)] // text as the clip
+    [InlineData(InlinePicture + " 60 60 20 20 re f", true)] // a box painted over it
+    [InlineData(InlinePicture + " 300 300 20 20 re f", false)] // a box painted elsewhere
+    [InlineData("60 60 20 20 re f " + InlinePicture, false)] // a box painted under it
+    [InlineData(InlinePicture + " 2 w 40 150 m 200 150 l S", true)] // a line along its top edge
+    [InlineData(InlinePicture + " q 10 0 0 10 70 70 cm BI /W 1 /H 1 /IM true ID \u0080 EI Q", true)] // an image mask over it
+    [InlineData(InlinePicture + " q 10 0 0 10 300 300 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080 EI Q", false)] // another picture
+    public void A_page_keeps_its_pictures_when_they_cant_lie_over_the_rest(string content, bool keep) =>
+        Assert.Equal(keep, PdfSlidePainting.ReadContent(System.Text.Encoding.Latin1.GetBytes(content)).KeepPictures);
+
+    [Fact]
+    public void Each_picture_knows_the_text_painted_before_it()
+    {
+        var painting = PdfSlidePainting.ReadContent(System.Text.Encoding.Latin1.GetBytes(
+            "BT /F1 12 Tf (a) Tj [(b)] TJ ET " + InlinePicture + " BT (c) ' ET q 0 0 10 10 re W n " + InlinePicture + " Q"));
+
+        Assert.True(painting.Sure);
+        Assert.Equal(3, painting.TextShows);
+        Assert.Equal(new[] { 2, 3 }, painting.Pictures.Select(p => p.TextShown));
+        Assert.Equal(new[] { true, false }, painting.Pictures.Select(p => p.Covers)); // the second one is cropped
     }
 
     // ───────────────────────── Routes ─────────────────────────

@@ -4,7 +4,8 @@
 // - Editable slides (PdfOptions.EditableSlides, the default, #1150): the page's text becomes text boxes and its
 //   pictures pictures of their own (PdfDocumentReader.ReadSlides), over the page rendered without them
 //   (PdfSlideEraser), which keeps lines, shapes and backgrounds as they are. A page PdfPig can't read, or a PDF
-//   PDFsharp can't take apart, becomes a picture slide as below.
+//   PDFsharp can't take apart, becomes a picture slide as below, rendered from the PDF as it is: a form it shares with
+//   an editable page (a running header) has lost its text in the erased PDF.
 // - Picture slides: the page as one picture, so the slides look exactly like the PDF (they are not editable); the
 //   text of each page (PdfPig, reading order, like PDF → TXT) goes into the slide's speaker notes, so it can still be
 //   searched and copied.
@@ -85,17 +86,18 @@ public sealed class PdfSlidesConverter : IConverter
             try
             {
                 var done = 0;
-                // Pages that render at the same resolution go through PDFium together (one document load).
-                foreach (var run in Runs(pages, page => PageDpi(sizes[page].Width, sizes[page].Height, dpi)))
+                // Pages that render at the same resolution from the same PDF go through PDFium together (one document load).
+                foreach (var run in Runs(pages.Count, i => (PageDpi(sizes[pages[i]].Width, sizes[pages[i]].Height, dpi), slides?[i] is not null)))
                 {
                     var options = new RenderOptions(Dpi: run.Dpi, WithAnnotations: true, WithFormFill: true, BackgroundColor: SKColors.White);
+                    var runPages = run.Slides.Select(i => pages[i]).ToList();
                     var index = 0;
-                    foreach (var bitmap in Conversion.ToImages(background, run.Pages, null, options))
+                    foreach (var bitmap in Conversion.ToImages(run.Editable ? background : pdf, runPages, null, options))
                     {
                         using (bitmap)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            var page = run.Pages[index++];
+                            var page = runPages[index++];
                             var (width, height) = Shown(sizes[page], bitmap);
                             if (deck is null)
                             {
@@ -123,8 +125,8 @@ public sealed class PdfSlidesConverter : IConverter
         }, cancellationToken);
 
     /// <summary>
-    /// The pages as editable slides (null for a page to show as a picture) and the PDF to render their backgrounds
-    /// from: their text erased, and their pictures where the slide has them. Null slides and the PDF itself when PdfPig
+    /// The pages as editable slides (null for a page to show as a picture) and the PDF to render the editable slides'
+    /// backgrounds from: their text erased, and their pictures where the slide has them. Null slides and the PDF itself when PdfPig
     /// or PDFsharp can't take the file apart: every page is then a picture slide, as without the option.
     /// </summary>
     private static (IReadOnlyList<PdfDocumentReader.SlidePage?>? Slides, byte[] Background) Editable(ConversionStep step, byte[] pdf,
@@ -134,7 +136,8 @@ public sealed class PdfSlidesConverter : IConverter
         {
             byte[]? textless = null;
             var media = Path.Combine(step.WorkDirectory, "slide-pictures");
-            var slides = PdfDocumentReader.ReadSlides(step.InputPath, media, pages,
+            var paintings = PdfSlidePainting.Read(pdf, pages);
+            var slides = PdfDocumentReader.ReadSlides(step.InputPath, media, pages, paintings,
                 () => textless ??= PdfSlideEraser.Erase(pdf, pages, _ => true), cancellationToken);
             var editable = Enumerable.Range(0, pages.Count).Where(i => slides[i] is not null).ToList();
             if (editable.Count == 0)
@@ -160,16 +163,16 @@ public sealed class PdfSlidesConverter : IConverter
         return Math.Max(1, (int)Math.Floor(dpi * Math.Sqrt(MaxPagePixels / pixels)));
     }
 
-    /// <summary>Consecutive pages with the same resolution.</summary>
-    private static List<(int Dpi, List<int> Pages)> Runs(IReadOnlyList<int> pages, Func<int, int> dpiOf)
+    /// <summary>Consecutive slides (0 to <paramref name="count"/> - 1) rendered at the same resolution from the same PDF.</summary>
+    private static List<(int Dpi, bool Editable, List<int> Slides)> Runs(int count, Func<int, (int Dpi, bool Editable)> renderingOf)
     {
-        var runs = new List<(int Dpi, List<int> Pages)>();
-        foreach (var page in pages)
+        var runs = new List<(int Dpi, bool Editable, List<int> Slides)>();
+        for (var i = 0; i < count; i++)
         {
-            var dpi = dpiOf(page);
-            if (runs.Count == 0 || runs[^1].Dpi != dpi)
-                runs.Add((dpi, []));
-            runs[^1].Pages.Add(page);
+            var (dpi, editable) = renderingOf(i);
+            if (runs.Count == 0 || runs[^1].Dpi != dpi || runs[^1].Editable != editable)
+                runs.Add((dpi, editable, []));
+            runs[^1].Slides.Add(i);
         }
         return runs;
     }

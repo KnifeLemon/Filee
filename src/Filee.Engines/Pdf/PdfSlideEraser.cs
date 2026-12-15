@@ -11,7 +11,6 @@
 // that doesn't, keeps them: a picture shown twice is better than one lost). Every other byte is copied as it is, so
 // what is left renders exactly as before.
 
-using System.Text;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
 
@@ -46,20 +45,17 @@ internal static class PdfSlideEraser
     /// </summary>
     internal static byte[] EraseContent(byte[] content, bool erasePictures) => new Eraser(null).Erase(content, null, erasePictures, 0);
 
-    private sealed class Eraser(PdfDocument? document)
+    /// <summary>The page's content stream, or null when it draws nothing.</summary>
+    internal static byte[]? Content(PdfPage page)
     {
-        private readonly HashSet<PdfDictionary> _forms = new(ReferenceEqualityComparer.Instance);
-
-        public void ErasePage(PdfPage page, bool erasePictures)
+        switch (PdfCompressor.Resolve(page.Elements["/Contents"]))
         {
-            using var content = new MemoryStream();
-            switch (PdfCompressor.Resolve(page.Elements["/Contents"]))
-            {
-                case PdfDictionary { Stream: not null } single:
-                    content.Write(single.Stream.UnfilteredValue);
-                    break;
-                case PdfArray parts:
-                    // A page's streams are one content stream cut anywhere between tokens: joined with a space between.
+            case PdfDictionary { Stream: not null } single:
+                return single.Stream.UnfilteredValue;
+            case PdfArray parts:
+                // A page's streams are one content stream cut anywhere between tokens: joined with a line break between.
+                using (var content = new MemoryStream())
+                {
                     foreach (var part in parts.Elements.Select(PdfCompressor.Resolve).OfType<PdfDictionary>())
                     {
                         if (part.Stream is null)
@@ -67,29 +63,47 @@ internal static class PdfSlideEraser
                         content.Write(part.Stream.UnfilteredValue);
                         content.WriteByte((byte)'\n');
                     }
-                    break;
-                default:
-                    return; // nothing drawn
-            }
+                    return content.ToArray();
+                }
+            default:
+                return null;
+        }
+    }
 
-            var erased = Erase(content.ToArray(), Resources(page), erasePictures, 0);
+    /// <summary>The page's resources, also when it inherits them from the page tree.</summary>
+    internal static PdfDictionary? Resources(PdfPage page)
+    {
+        PdfDictionary? node = page;
+        for (var depth = 0; node is not null && depth < 64; depth++)
+        {
+            if (PdfCompressor.Resolve(node.Elements["/Resources"]) is PdfDictionary resources)
+                return resources;
+            node = PdfCompressor.Resolve(node.Elements["/Parent"]) as PdfDictionary;
+        }
+        return null;
+    }
+
+    /// <summary>The XObject <paramref name="name"/> ("/Im1") of <paramref name="resources"/>.</summary>
+    internal static PdfDictionary? XObject(PdfDictionary? resources, string name) =>
+        resources is not null && PdfCompressor.Resolve(resources.Elements["/XObject"]) is PdfDictionary xObjects
+            ? PdfCompressor.Resolve(xObjects.Elements[name]) as PdfDictionary
+            : null;
+
+    internal static bool IsMask(PdfDictionary image) => PdfCompressor.Resolve(image.Elements["/ImageMask"]) is PdfBoolean { Value: true };
+
+    private sealed class Eraser(PdfDocument? document)
+    {
+        private readonly HashSet<PdfDictionary> _forms = new(ReferenceEqualityComparer.Instance);
+
+        public void ErasePage(PdfPage page, bool erasePictures)
+        {
+            if (Content(page) is not { } content)
+                return; // nothing drawn
+            var erased = Erase(content, Resources(page), erasePictures, 0);
             var stream = new PdfDictionary(document!);
             stream.CreateStream(erased);
             document!.Internals.AddObject(stream);
             page.Elements["/Contents"] = stream.Reference;
-        }
-
-        /// <summary>The page's resources, also when it inherits them from the page tree.</summary>
-        private static PdfDictionary? Resources(PdfPage page)
-        {
-            PdfDictionary? node = page;
-            for (var depth = 0; node is not null && depth < 64; depth++)
-            {
-                if (PdfCompressor.Resolve(node.Elements["/Resources"]) is PdfDictionary resources)
-                    return resources;
-                node = PdfCompressor.Resolve(node.Elements["/Parent"]) as PdfDictionary;
-            }
-            return null;
         }
 
         private void EraseForm(PdfDictionary form, PdfDictionary? inherited, bool erasePictures, int depth)
@@ -104,22 +118,11 @@ internal static class PdfSlideEraser
             form.Elements.SetInteger("/Length", erased.Length);
         }
 
-        /// <summary>The XObject <paramref name="name"/> ("/Im1") of <paramref name="resources"/>.</summary>
-        private static PdfDictionary? XObject(PdfDictionary? resources, string name) =>
-            resources is not null && PdfCompressor.Resolve(resources.Elements["/XObject"]) is PdfDictionary xObjects
-                ? PdfCompressor.Resolve(xObjects.Elements[name]) as PdfDictionary
-                : null;
-
-        private static bool IsMask(PdfDictionary image) => PdfCompressor.Resolve(image.Elements["/ImageMask"]) is PdfBoolean { Value: true };
-
         /// <summary><paramref name="data"/> without its text-showing operators, and without its pictures if asked.</summary>
         public byte[] Erase(byte[] data, PdfDictionary? resources, bool erasePictures, int depth)
         {
             var output = new MemoryStream(data.Length);
             var copied = 0; // data[copied..] has not been written yet
-            var operands = -1; // where the operands of the coming operator start
-            string? name = null; // the last name operand
-            var i = 0;
 
             void Cut(int from, int to)
             {
@@ -128,228 +131,29 @@ internal static class PdfSlideEraser
                 copied = to;
             }
 
-            while (i < data.Length)
+            PdfContentTokens.Walk(data, op =>
             {
-                var c = data[i];
-                if (IsWhite(c))
+                switch (op.Name)
                 {
-                    i++;
-                    continue;
-                }
-                if (c == '%')
-                {
-                    while (i < data.Length && data[i] is not ((byte)'\r' or (byte)'\n'))
-                        i++;
-                    continue;
-                }
-
-                var start = i;
-                var isOperand = true;
-                switch (c)
-                {
-                    case (byte)'(':
-                        i = SkipString(data, i);
+                    case "Tj" or "TJ" or "'" or "\"":
+                        Cut(op.From, op.End);
                         break;
-                    case (byte)'<':
-                        i = i + 1 < data.Length && data[i + 1] == '<' ? SkipDictionary(data, i) : SkipHex(data, i);
+                    case "BI":
+                        if (erasePictures && !op.InlineMask)
+                            Cut(op.Start, op.End);
                         break;
-                    case (byte)'[' or (byte)']' or (byte)'{' or (byte)'}' or (byte)'>' or (byte)')':
-                        i++;
-                        break;
-                    case (byte)'/':
-                        i++;
-                        while (i < data.Length && IsRegular(data[i]))
-                            i++;
-                        name = Encoding.Latin1.GetString(data, start, i - start);
-                        break;
-                    default:
-                        while (i < data.Length && IsRegular(data[i]))
-                            i++;
-                        isOperand = IsNumber(c) || Is(data, start, i, "true") || Is(data, start, i, "false") || Is(data, start, i, "null");
+                    case "Do" when op.LastName is { } name && XObject(resources, name) is { } xObject:
+                        var subtype = PdfCompressor.Resolve(xObject.Elements["/Subtype"]) is PdfName n ? n.Value : null;
+                        if (subtype == "/Image" && erasePictures && !IsMask(xObject))
+                            Cut(op.From, op.End);
+                        else if (subtype == "/Form")
+                            EraseForm(xObject, resources, erasePictures, depth + 1);
                         break;
                 }
-                if (isOperand)
-                {
-                    if (operands < 0)
-                        operands = start;
-                    continue;
-                }
-
-                var from = operands >= 0 ? operands : start;
-                if (Is(data, start, i, "Tj") || Is(data, start, i, "TJ") || Is(data, start, i, "'") || Is(data, start, i, "\""))
-                {
-                    Cut(from, i);
-                }
-                else if (Is(data, start, i, "BI"))
-                {
-                    var (end, mask) = SkipInlineImage(data, i);
-                    if (erasePictures && !mask)
-                        Cut(start, end);
-                    i = end;
-                }
-                else if (Is(data, start, i, "Do") && name is not null && XObject(resources, name) is { } xObject)
-                {
-                    var subtype = PdfCompressor.Resolve(xObject.Elements["/Subtype"]) is PdfName n ? n.Value : null;
-                    if (subtype == "/Image" && erasePictures && !IsMask(xObject))
-                        Cut(from, i);
-                    else if (subtype == "/Form")
-                        EraseForm(xObject, resources, erasePictures, depth + 1);
-                }
-                operands = -1;
-                name = null;
-            }
+            });
 
             output.Write(data, copied, data.Length - copied);
             return output.ToArray();
         }
-    }
-
-    // ───────────────────────── Tokens ─────────────────────────
-
-    private static bool IsWhite(byte c) => c is 0 or 9 or 10 or 12 or 13 or 32;
-
-    private static bool IsDelimiter(byte c) => c is (byte)'(' or (byte)')' or (byte)'<' or (byte)'>' or (byte)'[' or (byte)']'
-        or (byte)'{' or (byte)'}' or (byte)'/' or (byte)'%';
-
-    private static bool IsRegular(byte c) => !IsWhite(c) && !IsDelimiter(c);
-
-    private static bool IsNumber(byte c) => c is (>= (byte)'0' and <= (byte)'9') or (byte)'+' or (byte)'-' or (byte)'.';
-
-    private static bool Is(byte[] data, int start, int end, string keyword)
-    {
-        if (end - start != keyword.Length)
-            return false;
-        for (var k = 0; k < keyword.Length; k++)
-        {
-            if (data[start + k] != keyword[k])
-                return false;
-        }
-        return true;
-    }
-
-    /// <summary>The end of the literal string at <paramref name="i"/> (balanced parentheses, backslash escapes).</summary>
-    private static int SkipString(byte[] data, int i)
-    {
-        var depth = 0;
-        for (; i < data.Length; i++)
-        {
-            switch (data[i])
-            {
-                case (byte)'\\':
-                    i++;
-                    break;
-                case (byte)'(':
-                    depth++;
-                    break;
-                case (byte)')':
-                    if (--depth == 0)
-                        return i + 1;
-                    break;
-            }
-        }
-        return data.Length;
-    }
-
-    private static int SkipHex(byte[] data, int i)
-    {
-        var end = Array.IndexOf(data, (byte)'>', i + 1);
-        return end < 0 ? data.Length : end + 1;
-    }
-
-    /// <summary>The end of the dictionary at <paramref name="i"/>, with the dictionaries and strings in it.</summary>
-    private static int SkipDictionary(byte[] data, int i)
-    {
-        var depth = 0;
-        while (i < data.Length)
-        {
-            if (data[i] == '<' && i + 1 < data.Length && data[i + 1] == '<')
-            {
-                depth++;
-                i += 2;
-            }
-            else if (data[i] == '>' && i + 1 < data.Length && data[i + 1] == '>')
-            {
-                i += 2;
-                if (--depth == 0)
-                    return i;
-            }
-            else if (data[i] == '(')
-            {
-                i = SkipString(data, i);
-            }
-            else if (data[i] == '<')
-            {
-                i = SkipHex(data, i);
-            }
-            else
-            {
-                i++;
-            }
-        }
-        return data.Length;
-    }
-
-    /// <summary>
-    /// After "BI" at <paramref name="i"/>: the end of the inline image (after its "EI") and whether it is an image mask
-    /// (/IM true or /ImageMask true in its dictionary).
-    /// </summary>
-    private static (int End, bool Mask) SkipInlineImage(byte[] data, int i)
-    {
-        string? key = null;
-        var mask = false;
-        while (i < data.Length)
-        {
-            if (IsWhite(data[i]))
-            {
-                i++;
-                continue;
-            }
-            var start = i;
-            if (data[i] == '/')
-            {
-                i++;
-                while (i < data.Length && IsRegular(data[i]))
-                    i++;
-                var name = Encoding.Latin1.GetString(data, start, i - start);
-                if (key is "/IM" or "/ImageMask")
-                    key = null; // a name as the value
-                else
-                    key = name;
-                continue;
-            }
-            if (data[i] == '(')
-            {
-                i = SkipString(data, i);
-            }
-            else if (data[i] == '<')
-            {
-                i = i + 1 < data.Length && data[i + 1] == '<' ? SkipDictionary(data, i) : SkipHex(data, i);
-            }
-            else if (IsDelimiter(data[i]))
-            {
-                i++;
-            }
-            else
-            {
-                while (i < data.Length && IsRegular(data[i]))
-                    i++;
-                if (Is(data, start, i, "ID"))
-                {
-                    i++; // the one white-space character before the data
-                    break;
-                }
-                if (key is "/IM" or "/ImageMask" && Is(data, start, i, "true"))
-                    mask = true;
-            }
-            key = null;
-        }
-
-        // The data ends at "EI" between white space (or at the end of the stream).
-        for (var j = i; j + 1 < data.Length; j++)
-        {
-            if (data[j] == 'E' && data[j + 1] == 'I' && (j == i || IsWhite(data[j - 1])) && (j + 2 == data.Length || !IsRegular(data[j + 2])))
-                return (j + 2, mask);
-        }
-        return (data.Length, mask);
     }
 }

@@ -10,11 +10,13 @@
 //   ruled tables are not taken apart as for documents: on a slide they are text like any other.
 // - Text at an angle (a label along a chart's axis, a turned page title) is turned level, read the same way and put
 //   back turned: every letter the eraser takes away comes back as text.
-// - Invisible text (the OCR layer of a scan) is left out: the scan itself is the page's picture.
+// - Invisible text (the OCR layer of a scan) is left out: the scan itself is the page's picture. So is text painted
+//   before an opaque picture and under it (PdfSlidePainting), which the PDF hides.
 // - Pictures keep their place, size and angle (a picture flipped in the PDF is shown unflipped). Image masks (a shape
 //   painted through a one-bit picture) stay in the background, which is where the eraser leaves them. A picture
-//   PdfPig can't decode is cut out of the page rendered without its text; a page with too many pictures, or one that
-//   can't be cut out, keeps all its pictures in the background.
+//   PdfPig can't decode is cut out of the page rendered without its text. A page keeps all its pictures in the
+//   background when PdfSlidePainting says they can't lie over it (something painted over one, a picture cropped or
+//   transparent), when it has too many, or when one can't be cut out.
 
 using Filee.Engines.Hwp.Hwpx;
 using UglyToad.PdfPig;
@@ -57,10 +59,11 @@ internal sealed partial class PdfDocumentReader
     /// <summary>
     /// Reads <paramref name="pages"/> (zero-based) of <paramref name="path"/> as editable slides, their pictures
     /// written into <paramref name="mediaFolder"/>. A page PdfPig can't read is null: it becomes a picture of the page.
+    /// <paramref name="paintings"/> says how each page is painted (<see cref="PdfSlidePainting.Read"/>), and
     /// <paramref name="textless"/> gives the PDF with the text of these pages erased, to cut pictures out of.
     /// </summary>
-    public static IReadOnlyList<SlidePage?> ReadSlides(string path, string mediaFolder, IReadOnlyList<int> pages, Func<byte[]> textless,
-        CancellationToken cancellationToken = default)
+    public static IReadOnlyList<SlidePage?> ReadSlides(string path, string mediaFolder, IReadOnlyList<int> pages,
+        IReadOnlyDictionary<int, PdfSlidePainting.Page> paintings, Func<byte[]> textless, CancellationToken cancellationToken = default)
     {
         var reader = new PdfDocumentReader(path, mediaFolder, textOnly: false) { _renderSource = textless };
         PdfDocument pdf;
@@ -81,7 +84,7 @@ internal sealed partial class PdfDocumentReader
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    slides.Add(reader.ReadSlide(pdf.GetPage(index + 1)));
+                    slides.Add(reader.ReadSlide(pdf.GetPage(index + 1), paintings.GetValueOrDefault(index)));
                 }
                 catch (PdfDocumentEncryptedException)
                 {
@@ -97,7 +100,7 @@ internal sealed partial class PdfDocumentReader
     }
 
     /// <summary>The page as a slide, or null when much of its text has no characters to show (a font without a Unicode map).</summary>
-    private SlidePage? ReadSlide(Page page)
+    private SlidePage? ReadSlide(Page page, PdfSlidePainting.Page? painting)
     {
         var content = new PageContent(page.Number - 1, page.Width, page.Height);
         var center = new PdfPoint(page.Width / 2, page.Height / 2);
@@ -106,6 +109,12 @@ internal sealed partial class PdfDocumentReader
 
         // The eraser takes every glyph away: text PdfPig can't turn into characters would be lost, so such a page stays a picture.
         var pageLetters = ContentLetters(page);
+        var images = page.GetImages().ToList();
+        // The painting is followed apart from PdfPig: it is used only when both see the same pictures and text operators.
+        var known = painting is { Sure: true } && painting.Pictures.Count == images.Count
+            && pageLetters.All(l => l.TextSequence <= painting.TextShows);
+        if (known)
+            pageLetters = Uncovered(pageLetters, images, painting!);
         var visible = pageLetters.Where(l => l.RenderingMode != TextRenderingMode.Neither).ToList();
         var unreadable = visible.Count(l => l.Value.Length == 0 || l.Value.Any(c => c == '\uFFFD' || (char.IsControl(c) && c is not ('\t' or '\n' or '\r'))));
         if (unreadable > Math.Max(2, visible.Count / 20))
@@ -125,8 +134,38 @@ internal sealed partial class PdfDocumentReader
                 texts.Add(TextBox(item, angle, center, page.Height, lineRatio));
         }
 
-        var (pictures, kept) = SlidePictures(page, content);
+        var (pictures, kept) = known && !painting!.KeepPictures ? SlidePictures(images, content) : ([], true);
         return new SlidePage(page.Width, page.Height, texts, pictures, kept);
+    }
+
+    /// <summary>
+    /// <paramref name="letters"/> without those painted before an opaque picture (<paramref name="images"/>, in the
+    /// order <paramref name="painting"/> lists them) and under it.
+    /// </summary>
+    private static List<Letter> Uncovered(List<Letter> letters, List<IPdfImage> images, PdfSlidePainting.Page painting)
+    {
+        var covers = painting.Pictures.Select((picture, i) => (picture, Box: images[i].BoundingBox)).Where(c => c.picture.Covers).ToList();
+        if (covers.Count == 0)
+            return letters;
+        return letters.Where(letter =>
+        {
+            var center = letter.BoundingBox.Centroid;
+            return !covers.Any(c => letter.TextSequence <= c.picture.TextShown && Inside(center, c.Box));
+        }).ToList();
+    }
+
+    /// <summary><paramref name="point"/> lies in <paramref name="box"/>, a rectangle that may be turned or mirrored.</summary>
+    private static bool Inside(PdfPoint point, PdfRectangle box)
+    {
+        var (origin, across, up) = (box.BottomLeft, box.BottomRight, box.TopLeft);
+        var (ax, ay, ux, uy) = (across.X - origin.X, across.Y - origin.Y, up.X - origin.X, up.Y - origin.Y);
+        var determinant = ax * uy - ay * ux;
+        if (Math.Abs(determinant) < 1e-9)
+            return false;
+        var (px, py) = (point.X - origin.X, point.Y - origin.Y);
+        var s = (px * uy - py * ux) / determinant;
+        var t = (ax * py - ay * px) / determinant;
+        return s is >= 0 and <= 1 && t is >= 0 and <= 1;
     }
 
     /// <summary>The angle a letter is drawn at, counter-clockwise in whole degrees (-179..180); 0 for level text.</summary>
@@ -209,9 +248,9 @@ internal sealed partial class PdfDocumentReader
     /// The page's pictures, every one but image masks (the eraser takes the same ones away), or none and true when they
     /// must stay in the background.
     /// </summary>
-    private (List<SlidePicture> Pictures, bool Kept) SlidePictures(Page page, PageContent content)
+    private (List<SlidePicture> Pictures, bool Kept) SlidePictures(List<IPdfImage> pageImages, PageContent content)
     {
-        var images = page.GetImages().Where(i => !i.IsImageMask).Take(MaxSlidePictures + 1).ToList();
+        var images = pageImages.Where(i => !i.IsImageMask).ToList();
         if (images.Count > MaxSlidePictures)
             return ([], true);
 
