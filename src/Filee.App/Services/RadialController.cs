@@ -25,6 +25,7 @@ using Filee.App.Services.Triggers;
 using Filee.App.ViewModels;
 using Filee.App.Views;
 using Filee.Core.Conversion;
+using Filee.Core.Formats;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Profiles;
@@ -745,6 +746,7 @@ public sealed class RadialController(
                 files = await conversions.SaveBrowserFilesAsync(drop, (placeholder, ex) =>
                     log.LogWarning(ex, "Saving {File} from a browser for {Preset} failed", Path.GetFileName(placeholder), preset.Id));
             }
+            files = DvdVideoFolders.Collapse(files);
             var discs = new List<(string File, IReadOnlyList<DvdVideoIso.Title> Titles)>();
             foreach (var file in files.Where(AskedDvd.IsDiscImage))
             {

@@ -2,9 +2,9 @@
 // merge, the Cut a clip editor, size estimates). Most files are given as they are. A Wisenet WAVE / Nx Witness export
 // (.nov) is given as its camera recording, read where it lies through the subfile protocol (NovExport); a Hikvision
 // SD-card recording with mu-law sound as a concat of the IMKH header FFmpeg needs and the file (HikvisionStream).
-// A DVD-Video disc image (.iso) is given as its longest title (DvdVideoIso), read by FFmpeg's dvdvideo demuxer: that
-// needs "-f dvdvideo -title N" before "-i", so the input is a "dvdvideo:N:path" marker that Arguments turns into those
-// options where FFmpeg and ffprobe are run.
+// A DVD-Video disc image (.iso) or folder (.ifo) is given as its chosen or default title (DvdVideoIso), read by
+// FFmpeg's dvdvideo demuxer: that needs "-f dvdvideo -title N" before "-i", so the input is a "dvdvideo:N:path" marker
+// that Arguments turns into those options where FFmpeg and ffprobe are run.
 
 using System.Globalization;
 using Filee.Core.Formats;
@@ -36,7 +36,7 @@ internal static class MediaInput
         format ??= FormatRegistry.Detect(full)?.Id;
         if (format == "nov")
             return NovExport.InputFor(full, notice);
-        if (format == DvdVideoIso.Format)
+        if (DvdVideoIso.IsFormat(format))
             return DvdVideoIso.InputFor(full, notice, dvdTitle);
         // Only a video can be a Hikvision recording: sound files and pictures aren't looked into.
         if (format is not null && FormatRegistry.FindById(format) is { Category: not FormatCategory.Video })

@@ -1358,6 +1358,9 @@ internal static class SettingsMigrations
             if (presets.All(p => p.Id != BuiltInData.RtzId))
                 changed |= AddLikeNewLibrary(presets, BuiltInData.RtzId);
         }
+        // v132: DVD-Video folders (.ifo, #2173) learn the video donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["ifo"]);
         return changed;
     }
 

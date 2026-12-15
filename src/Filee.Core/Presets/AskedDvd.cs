@@ -18,10 +18,10 @@ public static class AskedDvd
         && FormatRegistry.FindById(preset.TargetFormat) is { Category: FormatCategory.Video or FormatCategory.Audio };
 
     /// <summary>
-    /// True for a disc image among the dropped files (also a browser file, by its name); whether it holds a DVD-Video
-    /// title is read from the image itself.
+    /// True for a DVD-Video disc image (.iso) or folder index (.ifo) among the dropped files (also a browser file, by
+    /// its name); whether it holds a DVD-Video title is read from the disc itself.
     /// </summary>
-    public static bool IsDiscImage(string path) => FormatRegistry.Detect(path)?.Id == "iso";
+    public static bool IsDiscImage(string path) => FormatRegistry.Detect(path)?.Id is "iso" or "ifo";
 
     /// <summary>The preset as it runs for one disc: its title and tracks. A copy; the saved preset is left alone.</summary>
     public static Preset Apply(Preset preset, DvdChoice choice)

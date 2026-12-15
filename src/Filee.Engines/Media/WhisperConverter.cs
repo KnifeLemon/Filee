@@ -36,7 +36,7 @@ public sealed partial class WhisperConverter : IConverter
 
     private static IReadOnlyList<ConversionEdge> BuildEdges()
     {
-        var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video).Select(f => f.Id).ToList();
+        var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video && f.Id != DvdVideoIso.IfoFormat).Select(f => f.Id).ToList();
         var audios = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Audio).Select(f => f.Id).ToList();
         return
         [

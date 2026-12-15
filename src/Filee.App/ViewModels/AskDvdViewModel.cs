@@ -52,11 +52,11 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
         FileName = Path.GetFileName(path);
         Position = total > 1 ? loc.Format("pages.file_of", index + 1, total) : "";
         Titles = [.. titles.Select(t => new DvdTitleChoice(t.Number, loc.Format("dvd.title_item", t.Number, Length(t.Length), t.Chapters)))];
-        var longest = DvdVideoIso.Longest(titles).Number;
+        var initial = DvdVideoIso.DefaultTitle(titles, path).Number;
         SummaryText = loc.Format("dvd.titles_found", titles.Count);
-        _selectedTitle = Titles.First(t => t.Number == longest);
+        _selectedTitle = Titles.First(t => t.Number == initial);
         _titleText = _selectedTitle.Label;
-        _ = ReadTracksAsync(longest);
+        _ = ReadTracksAsync(initial);
     }
 
     public string FileName { get; }

@@ -97,6 +97,7 @@ internal static class SharedPresetVersions
         ["scel"] = "2.7.0",
         ["gpkg"] = "2.7.0",
         ["rtz"] = "2.7.0",
+        ["ifo"] = Next,
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>
