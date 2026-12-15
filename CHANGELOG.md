@@ -164,6 +164,8 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
+ko: PDF를 EPUB으로 변환할 때 같은 문단을 가리키는 책갈피도 빠지지 않고 모두 목차에 남아요
+en: PDF to EPUB keeps every bookmark in the table of contents even when two land on the same paragraph
 -->
 
 ### New tools and features
@@ -483,6 +485,9 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
+- **PDF to EPUB keeps bookmarks that share a paragraph** (follow-up to #2194). When two or more PDF bookmarks land on
+  the same paragraph, only the first one appeared in the e-book's table of contents. All of them now stay, in outline
+  order and at their own level, linking to the same anchor.
 
 ## 2.6.0
 
