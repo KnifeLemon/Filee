@@ -144,9 +144,9 @@ public class FormatFieldsTests
             new Dictionary<FormatGrade, int>
             {
                 [FormatGrade.Everyday] = 19,
-                [FormatGrade.General] = 104,
-                [FormatGrade.Specialist] = 151,
-                [FormatGrade.Legacy] = 53,
+                [FormatGrade.General] = 105,
+                [FormatGrade.Specialist] = 155,
+                [FormatGrade.Legacy] = 54,
             },
             counts);
     }

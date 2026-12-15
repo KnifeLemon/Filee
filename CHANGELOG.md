@@ -63,6 +63,26 @@ ko: AI 서버 창에서 번역 응답을 기다리는 시간을 정할 수 있�
 en: The AI server window sets how long a translation waits for an answer (1 to 60 minutes)
 ko: Windows에서 설치 프로그램으로 설치한 MSYS2의 FFmpeg, Tesseract, Whisper도 찾아요
 en: On Windows, Filee also finds FFmpeg, Tesseract and Whisper in an installed MSYS2
+ko: CALS 래스터 도면(.cal)을 PDF와 PNG, TIFF 등 그림으로 변환할 수 있어요
+en: CALS raster drawings (.cal) convert to PDF and to PNG, TIFF and other pictures
+ko: Access 2000–2003 데이터베이스(.mdb)를 테이블별로 나눈 JSON 파일로 변환할 수 있어요
+en: Access 2000–2003 databases (.mdb) convert to one JSON file keyed by table name
+ko: .bak 백업 파일의 내용을 보고 원래 형식을 알아내 변환해요
+en: .bak backup files convert as the format their contents show
+ko: 소거우 병음 사전(.scel)을 단어 목록(TXT)이나 Rime 사전(YAML)으로 변환할 수 있어요
+en: Sogou Pinyin dictionaries (.scel) convert to a word list or a Rime dictionary
+ko: GeoPackage(.gpkg)의 벡터 피처와 속성을 GeoJSON, Shapefile, KML, GPX, CSV로 바꿀 수 있어요
+en: GeoPackage (.gpkg) vector features and attributes convert to GeoJSON, Shapefile, KML, GPX and CSV
+ko: ECDIS 항로 파일(RTZ)을 GPX, KML, GeoJSON, Shapefile, CSV와 서로 변환해요
+en: ECDIS route files (RTZ) convert to and from GPX, KML, GeoJSON, Shapefile and CSV
+ko: 브라더 자수 파일(.pes)을 PNG, JPG, PDF, SVG로 그려요
+en: Brother embroidery designs (.pes) turn into PNG, JPG, PDF and SVG
+ko: 위성 수신기 녹화 파일(.trp)을 이름을 바꾸지 않고 바로 변환해요
+en: Satellite receiver recordings (.trp) convert without renaming
+ko: DVD 폴더(VIDEO_TS.IFO)도 ISO처럼 타이틀을 골라 동영상으로 변환할 수 있어요
+en: DVD-Video folders (VIDEO_TS.IFO) convert like disc images, with the title choice
+ko: DVD 이미지(ISO)의 자막을 OCR로 읽어서 SRT나 TXT로 바꿔요
+en: A DVD image's (ISO) subtitles become SRT or TXT, read with OCR
 ko: 업스케일 중 그래픽 메모리가 부족하면 더 작은 타일 크기나 가벼운 모델을 권해요
 en: Upscaling that runs out of graphics memory suggests a smaller tile size or a lighter model
 ko: SRT·SAMI 자막에서 태그가 아닌 < >가 든 글자가 사라지지 않아요
@@ -73,19 +93,11 @@ ko: Markdown 표의 가운데·오른쪽 정렬이 Word와 한글 파일에 남�
 en: Markdown tables keep their column alignment in DOCX and HWPX
 ko: 감시 폴더에서 변환하는 동안 다시 저장된 파일을 옮기지 않고 새 내용으로 한 번 더 변환해요
 en: Watch folders convert a file again when it was saved during its conversion, instead of moving it away
-ko: GeoPackage(.gpkg)의 벡터 피처와 속성을 GeoJSON, Shapefile, KML, GPX, CSV로 바꿀 수 있어요
-en: GeoPackage (.gpkg) vector features and attributes convert to GeoJSON, Shapefile, KML, GPX and CSV
-ko: DVD 이미지(ISO)의 자막을 OCR로 읽어서 SRT나 TXT로 바꿔요
-en: A DVD image's (ISO) subtitles become SRT or TXT, read with OCR
+ko: 음악을 변환해도 가사가 남아요 (MP3, M4A, FLAC, Ogg, Opus)
+en: Lyrics stay when music is converted (MP3, M4A, FLAC, Ogg, Opus)
 -->
 
 ### New tools and features
-
-- **A DVD's subtitles to SRT or TXT** (by @Ugoyo, #1606). Drop a DVD's ISO on SRT, TXT or another subtitle format:
-  **Choose the DVD title** opens with the title's subtitle tracks, those in the preset's OCR language ticked. Each track
-  ticked becomes its own file (`Film.eng.srt`, `Film.fre.srt`), its pictures read with Tesseract (or Apple Vision on a
-  Mac) in the track's own language, as Blu-ray `.sup` subtitles already are. The command line reads the tracks in the
-  preset's OCR language, or the first one. Copy-protected discs are still refused.
 
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
@@ -152,6 +164,48 @@ en: A DVD image's (ISO) subtitles become SRT or TXT, read with OCR
   last, after `PATH` and the usual folders. An MSYS2 unpacked from the archive still needs `PATH` or *Use my copy…*.
   (#2177)
 
+- **CALS raster drawings (`.cal`, `.cals`)** (by @YusufMntm, #2175). Black-and-white scans from engineering and
+  defence archives (MIL-PRF-28002 Type 1) convert to PDF and TIFF with the scan kept as it is, and to PNG, JPG and the
+  other pictures, turned the way the file says. Tiled files (Types 2 and 3) are refused. (#2188)
+
+- **Access databases (`.mdb`)** (by @YusufMntm, #1467). Access 2000-2003 databases convert to one JSON file, each
+  table under its own name, and from there to YAML, TOML and XML. Access 97, `.accdb`, encoded and password-protected
+  files are refused with a message. (#2187)
+
+- **Backup files (`.bak`)** (by @YusufMntm, #1085). A `.bak` is converted as the format its contents show: PDF,
+  pictures, AutoCAD drawings, Word, Excel and PowerPoint (old and new), OpenDocument, EPUB, audio, video and archives.
+  `report.pdf.bak` comes out named after `report.pdf`; a `.bak` Filee can't recognise is refused with a message. Watch
+  folders take `.bak` files only when the rule's include pattern names them. (#2180)
+
+- **Sogou Pinyin dictionaries (`.scel`)** (by @YusufMntm, #2211). Sogou cell dictionaries convert to a word list (TXT,
+  one word per line) or to a Rime dictionary (YAML, with each word's pinyin and weight). For Rime, rename the YAML
+  file to `<name>.dict.yaml`, with the name from its header. (#2235)
+
+- **GeoPackage (`.gpkg`) vector layers** (by @YusufMntm, #1007). A GeoPackage's feature and attribute tables convert
+  to GeoJSON, Shapefile, KML, KMZ, GPX and CSV, read with Filee's own code. Several tables come out together, with a
+  `layer` column naming each one. Raster tiles are not read. (#2223)
+
+- **ECDIS routes (RTZ)** (by @YusufMntm, #1998). IEC 61174 route files (`.rtz`, versions 1.0 to 1.2) convert to and
+  from GPX, KML, KMZ, GeoJSON, Shapefile and CSV, with the route and waypoint names, turn radii and leg types. RTZ is
+  written as version 1.0, one route per file. GPX route points now keep their names too. (#2179)
+
+- **Brother embroidery designs (`.pes`)** (by @cre8ive-marketing, #2116). They turn into PNG, JPG, PDF and SVG the way
+  DST and JEF do: the stitches at real size, each thread in its colour from Brother's chart. Filee reads PES but
+  doesn't write it, and it doesn't turn pictures into embroidery. PES is in the Design field. (#2117)
+
+- **Satellite receiver recordings (`.trp`)** (by @cre8ive-marketing, #1649). A `.trp` is an MPEG transport stream, the
+  same as a `.ts` under another name. It now opens on the video donut and converts to MP4, MKV, MP3 and the rest
+  without renaming. (#2037)
+
+- **DVD folders convert like disc images** (by @YusufMntm, #2173). Drop a VIDEO_TS folder or its `VIDEO_TS.IFO` and
+  choose the title, sound and subtitles as with an ISO. Copy-protected discs are still refused. (#2192)
+
+- **A DVD's subtitles to SRT or TXT** (by @Ugoyo, #1606). Drop a DVD's ISO on SRT, TXT or another subtitle format:
+  **Choose the DVD title** opens with the title's subtitle tracks, those in the preset's OCR language ticked. Each
+  ticked track becomes its own file (`Film.eng.srt`, `Film.fre.srt`), its pictures read with Tesseract (or Apple
+  Vision on a Mac) in the track's own language, as Blu-ray `.sup` subtitles already are. The command line reads the
+  tracks in the preset's OCR language, or the first one. Copy-protected discs are still refused. (#2203)
+
 ### Fixes
 
 - **JPEG XL pictures in Add background** (#2166). The picture picker of **Add background** didn't list `.jxl`, and a
@@ -207,9 +261,10 @@ en: A DVD image's (ISO) subtitles become SRT or TXT, read with OCR
   past what a time span holds, ended the command with a crash and no JSON event. It's now the usual usage error (exit
   code 2).
 
-- **GeoPackage (`.gpkg`) vector features read** (#1007). A GeoPackage's feature and attribute tables now go
-  through the GIS donut to GeoJSON, Shapefile, KML / KMZ, GPX and CSV, read with Filee's own code (no GDAL or
-  SQLite). Several tables come out together, with a `layer` column naming each one. Raster tiles are not read.
+- **Lyrics kept when converting music** (by @cre8ive-marketing, #2077). FFmpeg wrote an MP3's lyrics as a custom text
+  frame that players don't show, so FLAC to MP3 looked like it dropped them. MP3s now get a real lyrics (USLT) frame,
+  and lyrics saved as `UNSYNCEDLYRICS` (foobar2000, MusicBee) or read from an MP3 carry over to M4A, FLAC, Ogg and
+  Opus as well. (#2083)
 
 ## 2.6.0
 
@@ -540,9 +595,6 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   designs already do: the stitches drawn as lines at the design's real size, each thread in its colour from Janome's
   thread chart. Filee reads JEF but doesn't write it, and it doesn't make Wilcom `.emb` files. JEF is in the Design
   field.
-- **Brother embroidery designs (`.pes`) turn into PNG, JPG, PDF and SVG** (#2116), the same way: the stitches at
-  real size, each thread in its colour from Brother's PEC chart. Filee reads PES but doesn't write it, and it doesn't
-  turn pictures into embroidery. PES is in the Design field.
 
 - **Blizzard textures (`.blp`)** (by @YusufMntm, #644). Warcraft III (BLP1: JPEG and palette) and World of Warcraft
   (BLP2: palette, DXT1/DXT3/DXT5 and uncompressed BGRA) textures now open on the images donut and convert to PNG, JPG,
@@ -561,8 +613,6 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
   more GeoTIFFs of the same size, sample type, grid and no-data value into one multi-band GeoTIFF, in the order picked
   when they are dropped. Samples are copied bit for bit and the georeferencing tags are kept; GDAL_METADATA is dropped
   because its items are numbered by band.
-- **Satellite receiver recordings (`.trp`)** (#1649). A `.trp` is an MPEG transport stream, the same as a `.ts`
-  under another name, so it now opens on the video donut and converts to MP4, MKV, MP3 and the rest without renaming.
 
 ### Video and subtitles
 
@@ -867,9 +917,6 @@ zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书�
 - **Picture captions kept from HWP and HWPX** (by @RionHwang0, #2080). A caption under a picture that floats beside
   the text was dropped when converting to DOCX and the other formats. It now comes right after the paragraph the
   picture sits in, as its own paragraphs.
-- **Lyrics kept when converting music** (#2077). FFmpeg wrote an MP3's lyrics as a custom text frame that players don't
-  show, so FLAC → MP3 looked like it dropped them. MP3s now get a real lyrics (USLT) frame, and lyrics saved as
-  `UNSYNCEDLYRICS` (foobar2000, MusicBee) or read from an MP3 carry over to M4A, FLAC, Ogg and Opus as well.
 
 - **Long batches of camera RAW files no longer run out of memory** (#2076). Each RAW photo read left one full picture
   behind in ImageMagick's memory, so after a few hundred files every conversion failed with "cache resources
