@@ -1220,6 +1220,7 @@
 "pages.count_unknown": "Filee non è riuscito a contare le pagine di questo PDF.",
 "pages.range_hint": "Tutte le pagine, oppure ad es. 13-55 o 1-3, 8, 12-15 (la virgola non divide)",
 "pages.range_hint_per_range": "File per intervallo, es. 1-3, 4-10",
+"pages.words_hint": "odd: pagine dispari, even: pagine pari, reverse: dall'ultima pagina. Ad esempio: odd, 1-10 even, 20-1 reverse",
 "pages.selected": "Pagine scelte: {0} di {1}",
 "pages.invalid": "Scrivi i numeri di pagina da 1, come 13-55 o 1-3, 8, 12-15.",
 "pages.past_the_end": "Questo PDF finisce a pagina {0}.",

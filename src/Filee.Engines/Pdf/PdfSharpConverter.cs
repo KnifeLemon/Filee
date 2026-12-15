@@ -385,7 +385,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             return written;
         }
 
-        var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
+        var pages = PageRange.Ordered(step.Preset.Pdf.PageRange, source.PageCount); // one document: "reverse" counts
         if (pages.SequenceEqual(Enumerable.Range(0, source.PageCount)))
         {
             var complete = step.Output.Allocate("pdf");
@@ -445,7 +445,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         using (var source = Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
         {
             // A split reads the range itself (PageGroups.Of); the pages decide whether the file itself can be compressed.
-            var pages = options.SplitPages ? [] : PageRange.Parse(options.PageRange, source.PageCount);
+            var pages = options.SplitPages ? [] : PageRange.Ordered(options.PageRange, source.PageCount);
             if (options.SplitPages)
             {
                 var groups = PageGroups.Of(options.PageRange, source.PageCount, options);

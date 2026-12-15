@@ -13,14 +13,14 @@ public static class PageGroups
     /// <summary>
     /// The pages (zero-based) in the files a split of a PDF of <paramref name="pageCount"/> pages writes, in order: with
     /// <see cref="PdfOptions.SplitRanges"/> a file for each part of <paramref name="range"/> as
-    /// <see cref="PageRange.Parts"/> reads it, else the pages <see cref="PageRange.Parse"/> chooses grouped by
+    /// <see cref="PageRange.Parts"/> reads it, else the pages of <see cref="PageRange.Ordered"/> grouped by
     /// <see cref="Of(IReadOnlyList{int}, PdfOptions)"/>.
     /// </summary>
     public static IReadOnlyList<IReadOnlyList<int>> Of(string? range, int pageCount, PdfOptions options) =>
-        options.SplitRanges ? PageRange.Parts(range, pageCount) : Of(PageRange.Parse(range, pageCount), options);
+        options.SplitRanges ? PageRange.Parts(range, pageCount) : Of(PageRange.Ordered(range, pageCount), options);
 
     /// <summary>
-    /// The pages (zero-based, as <see cref="PageRange.Parse"/> gives them) in the files a split writes, in order:
+    /// The pages (zero-based, as <see cref="PageRange.Ordered"/> gives them) in the files a split writes, in order:
     /// <see cref="PdfOptions.SplitParts"/> files of the same length when it is set, the first ones a page longer when
     /// the pages don't divide evenly (10 pages in thirds are 4, 3 and 3); else <see cref="PdfOptions.SplitEvery"/>
     /// pages to a file, the last one taking what is left; else one page per file.
