@@ -260,6 +260,15 @@
           <CheckBox Content="{DynamicResource presets.save_every_frame}" IsChecked="{Binding SaveEveryFrame}" IsVisible="{Binding ShowSaveEveryFrame}"
                     ToolTip.Tip="{DynamicResource presets.save_every_frame_hint}" Margin="0,0,18,6" />
         </WrapPanel>
+        <StackPanel Spacing="6" IsVisible="{Binding ShowSaveEveryFrame}">
+          <StackPanel Spacing="4" Margin="28,0,0,0" IsVisible="{Binding SaveEveryFrame}">
+            <Grid ColumnDefinitions="Auto,12,120">
+              <TextBlock Classes="label" VerticalAlignment="Center" Text="{DynamicResource presets.frame_interval}" />
+              <NumericUpDown Grid.Column="2" Value="{Binding FrameInterval}" Minimum="1" Maximum="1000" Increment="1" FormatString="0" AutomationProperties.Name="{DynamicResource presets.frame_interval}" />
+            </Grid>
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding FrameEstimate}" />
+          </StackPanel>
+        </StackPanel>
         <StackPanel Spacing="6" IsVisible="{Binding RemoveBackground}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Right" Text="{Binding BackgroundTolerance}" FontWeight="SemiBold" />
@@ -284,15 +293,6 @@
                       ToolTip.Tip="{DynamicResource presets.raster_colours_hint}" AutomationProperties.Name="{DynamicResource presets.raster_colours}" />
           </StackPanel>
         </Grid>
-        <StackPanel Spacing="6" IsVisible="{Binding ShowSaveEveryFrame}">
-          <StackPanel Spacing="4" IsVisible="{Binding SaveEveryFrame}">
-            <Grid ColumnDefinitions="Auto,12,120">
-              <TextBlock Classes="label" VerticalAlignment="Center" Text="{DynamicResource presets.frame_interval}" />
-              <NumericUpDown Grid.Column="2" Value="{Binding FrameInterval}" Minimum="1" Maximum="1000" Increment="1" FormatString="0" AutomationProperties.Name="{DynamicResource presets.frame_interval}" />
-            </Grid>
-            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding FrameEstimate}" />
-          </StackPanel>
-        </StackPanel>
       </StackPanel>
     </Border>
 
@@ -677,21 +677,22 @@
           <ComboBox ItemsSource="{Binding MergedCellsChoices}" SelectedItem="{Binding MergedCells}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.merged_cells}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.merged_cells_hint}" />
         </StackPanel>
-        <WrapPanel x:Name="PdfFields" Margin="0,0,-12,-10">
-          <!-- PDF → PDF: one PDF, one file per page, or several pages per file (#1259) -->
-          <StackPanel x:Name="PageOutputPanel" Spacing="8" IsVisible="{Binding ShowPdfSplit}" Margin="0,0,12,10">
-            <StackPanel>
-              <TextBlock Classes="label" Text="{DynamicResource presets.page_output}" />
-              <ComboBox x:Name="PageOutput" ItemsSource="{Binding PageOutputChoices}" SelectedItem="{Binding PageOutput}" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="{DynamicResource presets.page_output}" />
-            </StackPanel>
-            <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowPageGroups}">
-              <NumericUpDown x:Name="GroupSize" Value="{Binding GroupSize}" Minimum="2" Maximum="9999" Increment="1" FormatString="0"
-                             AutomationProperties.Name="{DynamicResource pages.groups}" />
-              <ComboBox x:Name="GroupKind" Grid.Column="2" ItemsSource="{Binding GroupKinds}" SelectedItem="{Binding GroupKind}" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="{DynamicResource pages.groups}" />
-            </Grid>
+        <!-- PDF → PDF: one PDF, one file per page, or several pages per file (#1259). On a row of its own: a
+             cell of the panel below is too narrow for the number and its kind side by side. -->
+        <StackPanel x:Name="PageOutputPanel" Spacing="8" IsVisible="{Binding ShowPdfSplit}">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource presets.page_output}" />
+            <ComboBox x:Name="PageOutput" ItemsSource="{Binding PageOutputChoices}" SelectedItem="{Binding PageOutput}" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="{DynamicResource presets.page_output}" />
           </StackPanel>
+          <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowPageGroups}">
+            <NumericUpDown x:Name="GroupSize" Value="{Binding GroupSize}" Minimum="2" Maximum="9999" Increment="1" FormatString="0"
+                           AutomationProperties.Name="{DynamicResource pages.groups}" />
+            <ComboBox x:Name="GroupKind" Grid.Column="2" ItemsSource="{Binding GroupKinds}" SelectedItem="{Binding GroupKind}" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="{DynamicResource pages.groups}" />
+          </Grid>
+        </StackPanel>
+        <WrapPanel x:Name="PdfFields" Margin="0,0,-12,-10">
           <StackPanel IsVisible="{Binding ShowPdfCompression}" Margin="0,0,12,10">
             <TextBlock Classes="label" Text="{DynamicResource presets.pdf_compression}" />
             <ComboBox ItemsSource="{Binding CompressionLevels}" SelectedItem="{Binding CompressionLevel}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.pdf_compression}" />

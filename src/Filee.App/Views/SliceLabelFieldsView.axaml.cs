@@ -73,6 +73,7 @@ public partial class SliceLabelFieldsView : UserControl
         var slots = NameContent is not null && TargetContent is not null;
         if (_wide && slots)
         {
+            Order(IconCell, NameSlot, ShortNameCell, TargetSlot, ShowCell, DirectionCell);
             Fields.ColumnDefinitions = ColumnDefinitions.Parse("Auto,12,2*,12,120,12,3*");
             Place(IconCell, 0, 0, 1);
             Place(NameSlot, 0, 2, 1);
@@ -83,6 +84,7 @@ public partial class SliceLabelFieldsView : UserControl
             return;
         }
 
+        Order(NameSlot, TargetSlot, IconCell, ShortNameCell, ShowCell, DirectionCell);
         Fields.ColumnDefinitions = ColumnDefinitions.Parse("*,12,*");
         var row = 0;
         if (slots)
@@ -96,6 +98,17 @@ public partial class SliceLabelFieldsView : UserControl
         Place(ShortNameCell, row, 2, 1, row > 0 ? 14 : 0);
         Place(ShowCell, row + 1, 0, 1, 14);
         Place(DirectionCell, row + 1, 2, 1, 14);
+    }
+
+    /// <summary>Tab goes through the cells in the order of the grid's children: the order they show in.</summary>
+    private void Order(params Control[] cells)
+    {
+        for (var i = 0; i < cells.Length; i++)
+        {
+            var at = Fields.Children.IndexOf(cells[i]);
+            if (at != i)
+                Fields.Children.Move(at, i);
+        }
     }
 
     /// <summary>Puts a control at a row, a column and a column span of its grid, with some space above it.</summary>
