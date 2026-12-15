@@ -192,11 +192,6 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         // A PNG is a still picture (from the image engines), shown for a few seconds.
         var still = step.From == "png";
 
-        // Album art for targets FFmpeg can't put a picture stream into (Ogg, Matroska): prepared on the side.
-        var cover = !still && info.CoverStreamIndex is { } coverStream && MediaEncoding.AudioTargets.ContainsKey(step.To)
-            ? await CoverArt.PrepareAsync(ffmpeg, input, coverStream, step.To, step.WorkDirectory, cancellationToken, info.CoverCodec)
-            : null;
-
         var media = step.Preset.Media;
         // "Same format as the audio" (#1490): the sound track as it is, in the format JobQueue read for it.
         var copy = step.Preset.TargetFormat == BuiltInData.SameAsAudio && !still && info.CopyAudio is { } track && MediaEncoding.AudioTargets.ContainsKey(step.To)
@@ -220,6 +215,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             progress?.Report(1);
             return [output];
         }
+
+        // Album art prepared on the side for Ogg/Matroska, or read straight from a FLAC whose cover FFmpeg dropped.
+        var cover = !still ? await PrepareCoverAsync(ffmpeg, step, input, info, cancellationToken) : null;
 
         // The size limit (#553, #680): refused before anything is encoded when not even a low bitrate fits, else one encode with
         // the bitrate capped at what fits (MediaEncoding.ForSizeLimit), and another at that bitrate only if it missed.
@@ -656,9 +654,10 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             return [];
         try
         {
+            var cover = await PrepareCoverAsync(ffmpeg, step, input, info, cancellationToken);
             var musicSources = await PrepareClipMusicAsync(ffmpeg, ffprobe, edit, step.WorkDirectory, cancellationToken);
             var pass = new FfmpegPass(MediaEncoding.ClipSoundArguments(input, output, step.To, edit, media, info,
-                workDirectory: step.WorkDirectory, musicSources: musicSources), 1);
+                workDirectory: step.WorkDirectory, musicSources: musicSources, cover: cover), 1);
             await RunPassesAsync(ffmpeg, [pass], output, TimeSpan.FromSeconds(edit.Length), progress, cancellationToken);
         }
         catch
@@ -702,6 +701,23 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             }
         }
         return sources;
+    }
+
+    /// <summary>
+    /// Prepares side inputs for cover art: Ogg/Opus comments and Matroska attachments from an ffprobe-visible stream,
+    /// or a fallback read from a FLAC's PICTURE block when FFmpeg's demuxer dropped it (empty or >= 64-byte MIME).
+    /// </summary>
+    private static async Task<CoverExtras?> PrepareCoverAsync(string ffmpeg, ConversionStep step, string input, MediaInfo info,
+        CancellationToken cancellationToken)
+    {
+        if (!MediaEncoding.AudioTargets.ContainsKey(step.To))
+            return null;
+        if (info.CoverStreamIndex is { } coverStream)
+            return await CoverArt.PrepareAsync(ffmpeg, input, coverStream, step.To, step.WorkDirectory, cancellationToken, info.CoverCodec);
+        if (step.From == "flac" && CoverArt.KeepsCover(step.To)
+            && FlacPicture.ReadCover(input, cancellationToken) is { } picture)
+            return await CoverArt.PrepareAsync(ffmpeg, input, picture, step.To, step.WorkDirectory, cancellationToken);
+        return null;
     }
 
     /// <summary>
