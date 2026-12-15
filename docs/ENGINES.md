@@ -2552,6 +2552,10 @@ format, and FFmpeg reads what the file holds, so a `.dat` with no video in it fa
   `hflip_cuda` / `vflip_cuda`) — as it does for every other encoder (Quick Sync, AMF, VideoToolbox, VA-API). H.264
   keeps the software decoder too: it decodes fast enough that the round trip through the chip measured a few percent
   slower, so only HEVC (where the software decoder is the slow part) goes through NVDEC.
+
+  On a machine with 16 or more logical processors three videos convert at once instead of two
+  (`FfmpegConverter.MaxParallelism`): three is the measured best for software and hardware encodes alike, and it stays
+  inside the three concurrent NVENC sessions GeForce drivers have allowed for years.
 - DSD (DSF, DFF) decodes at 2.8 MHz or more: lossless and PCM targets get 88.2 kHz, Vorbis and WMA 44.1 kHz, the
   other lossy encoders their nearest supported rate.
 - Subtitle extraction takes the first text subtitle track (SubRip, ASS/SSA, WebVTT, MP4 timed text, CEA-608, …).
@@ -2577,7 +2581,8 @@ format, and FFmpeg reads what the file holds, so a `.dat` with no video in it fa
 - Progress comes from `-progress` (position ÷ duration from ffprobe); the GIF palette pass reports per-frame stats of
   a discarded copy of its frames. Cancelling kills the process tree, waits (up to 10 seconds) until it has exited and
   deletes the partial output. There is no time limit, but FFmpeg is stopped when it reports nothing for 10 minutes.
-  At most two conversions run at a time (FFmpeg's encoders use every core themselves).
+  At most two conversions run at a time, three from 16 logical processors on (FFmpeg's encoders use every core
+  themselves).
 - Video → PNG writes one still frame (a tenth into the video, where the picture has usually faded in); the image
   engines turn it into JPG, WEBP, PDF, …. The GIF edge costs more, so these routes never go through an animated GIF
   of the whole video.
