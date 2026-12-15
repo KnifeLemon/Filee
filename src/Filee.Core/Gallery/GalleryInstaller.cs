@@ -41,10 +41,13 @@ public static class GalleryInstaller
         if (Platform.AiPolicy.DisablesAi && bundle.Presets.Any(p => p.UsesAi))
             return Failed("install.ai_policy", "needs AI features, which an administrator turned off on this computer");
 
-        // As Import: no path to a picture of someone else's, and the back faces a bundle from before them lacks.
+        // As Import: no path to a picture of someone else's, the back faces a bundle from before them lacks, and the
+        // picture slides of a bundle from before editable slides.
         foreach (var preset in bundle.Presets)
             preset.Image.ForgetBackdropPictures();
         SettingsMigrations.AddBackFaces(bundle.Presets, bundle.Profiles);
+        if (bundle.SettingsSchema is null or < SettingsMigrations.EditableSlidesSchema)
+            SettingsMigrations.KeepPictureSlides(bundle.Presets);
 
         var taken = store.Presets.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);

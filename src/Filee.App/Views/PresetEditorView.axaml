@@ -731,6 +731,11 @@
         </StackPanel>
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_tables_note}" IsVisible="{Binding ShowPdfTablesNote}" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.document_tables_note}" IsVisible="{Binding ShowPdfTablesNote}" />
+        <!-- PDF → PPTX: text boxes and pictures over the rest of the page, or each page as one picture (#1150) -->
+        <StackPanel Spacing="2" IsVisible="{Binding ShowEditableSlides}">
+          <CheckBox Content="{DynamicResource presets.editable_slides}" IsChecked="{Binding EditableSlides}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.editable_slides_hint}" />
+        </StackPanel>
         <!-- Tables → spreadsheet: which merged cells stay merged (DocumentOptions.MergedCells) -->
         <StackPanel Spacing="4" IsVisible="{Binding ShowMergedCells}">
           <TextBlock Classes="label" Text="{DynamicResource presets.merged_cells}" />

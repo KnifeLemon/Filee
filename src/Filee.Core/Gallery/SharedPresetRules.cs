@@ -272,7 +272,8 @@ internal static class SharedPresetRules
             ("password", new LeftOutRule("a password is never shared")),
             ("passwordLeftOut", Flag),
             ("ocr", Flag),
-            ("ocrLanguage", new StringRule(64, SharedText.OcrLanguages)))),
+            ("ocrLanguage", new StringRule(64, SharedText.OcrLanguages)),
+            ("editableSlides", Flag))),
         ("document", Obj(
             ("pdfA", Flag),
             ("leaveOutPictures", Flag),

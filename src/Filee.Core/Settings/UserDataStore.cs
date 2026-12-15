@@ -338,6 +338,9 @@ public sealed class UserDataStore
         }
         // A bundle from a Filee before back faces has none: a built-in donut gets its default one, as on loading.
         SettingsMigrations.AddBackFaces(Presets, bundle.Profiles);
+        // A bundle from a Filee before editable slides keeps its picture slides, as a library does on loading.
+        if (bundle.SettingsSchema is null or < SettingsMigrations.EditableSlidesSchema)
+            SettingsMigrations.KeepPictureSlides(bundle.Presets);
         // Mixed-selection profiles stay mixed: several may exist, and the catch-all is the first one with nothing
         // checked, so an imported one added at the end never replaces ours.
         foreach (var profile in bundle.Profiles)
@@ -424,6 +427,9 @@ public sealed class UserDataStore
 /// <summary>Upgrades settings written by older versions. Add one step per schema bump.</summary>
 internal static class SettingsMigrations
 {
+    /// <summary>The schema that brought editable slides (#1150): presets saved before it keep their picture slides.</summary>
+    internal const int EditableSlidesSchema = 140;
+
     public static void Apply(AppSettings settings)
     {
         // v2: engines "pandoc-hwpx" (HWPX without Hancom Office, placed before "hancom" so HWPX saving needs
@@ -1392,7 +1398,33 @@ internal static class SettingsMigrations
         //      donut.
         if (from < 139 && presets.All(p => p.Id != BuiltInData.CleanId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.CleanId);
+        // v140: editable slides (#1150) are on in new presets and in the built-in ones as they ship; a PPTX preset
+        //      somebody made or changed keeps its picture slides, so no one's results change by surprise.
+        if (from < 140)
+            changed |= KeepPictureSlides(presets);
         return changed;
+    }
+
+    /// <summary>
+    /// Turns <see cref="PdfOptions.EditableSlides"/> off in the PPTX presets of a library or bundle saved before the
+    /// option (#1150), except those still exactly as Filee ships them.
+    /// </summary>
+    internal static bool KeepPictureSlides(IEnumerable<Preset> presets)
+    {
+        var shipped = BuiltInData.CreatePresets().ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var changed = false;
+        foreach (var preset in presets)
+        {
+            if (!string.Equals(preset.TargetFormat, "pptx", StringComparison.OrdinalIgnoreCase) || !preset.Pdf.EditableSlides)
+                continue;
+            if (shipped.TryGetValue(preset.Id, out var builtIn) && Json(preset) == Json(builtIn))
+                continue;
+            preset.Pdf.EditableSlides = false;
+            changed = true;
+        }
+        return changed;
+
+        static string Json(Preset preset) => JsonSerializer.Serialize([preset], FileeJsonContext.Default.ListPreset);
     }
 
     private static bool AddTranslatePreset(List<Preset> presets) => AddLikeNewLibrary(presets, "translate");

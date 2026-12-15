@@ -20,7 +20,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **HWPX writer** | built in | **DOCX (+ DOCM/DOTX/DOTM), XLSX (+ XLSM/XLTX), XLS, XLSB, ODS, CSV, TSV, PPTX (+ PPTM/POTX/POTM/PPSX/PPSM), PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2, HWPX, TXT, Markdown → HWPX** (and with rhwp → PDF and images); ODT, RTF, reStructuredText, LaTeX → HWPX with Pandoc |
 | **DOCX writer** | built in | **HWPX (and HWP through rhwp), PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2, Markdown, TXT, XLSX, XLS, XLSB, ODS, CSV, PPTX (+ variants) → DOCX** |
 | PDF text | built in (PdfPig) | **PDF → TXT, Markdown** (reading order, also two columns; Markdown keeps headings, emphasis, links and the pictures; no OCR) |
-| PDF slides | built in (PDFium, PdfPig) | **PDF → PPTX**: a picture of each page on its own slide (looks like the PDF, not editable), the page's text in the speaker notes |
+| PDF slides | built in (PDFium, PdfPig, PDFsharp) | **PDF → PPTX**: editable slides (the text as text boxes, the pictures as pictures of their own, over the rest of the page), or a picture of each page on its own slide with the page's text in the speaker notes |
 | PDF tables | built in (PdfPig) | **PDF → XLSX, ODS, CSV** (#267): each table drawn with lines on its own sheet, numbers and dates as real values, merged cells and column widths kept |
 | Document tables | built in | **DOCX (+ DOCM/DOTX/DOTM), HTML, MHTML → XLSX, ODS, CSV** (#1016): each table on its own sheet, numbers and dates as real values, merged cells, borders and column widths kept |
 | E-mail | built in (MimeKit, MsgReader) | **EML, Outlook MSG → HTML** (headers + body, inline pictures), **TXT**, **ZIP** (the attachments); **MSG → EML**; **Outlook PST → ZIP / folder** (one EML per message, in its PST folders); **MHTML → HTML** (the saved page in one file, pictures inlined; on to PDF, DOCX, HWPX, TXT, Markdown, EPUB from there) |
@@ -1155,10 +1155,34 @@ tables is left out. The cells are written as in PDF → XLSX (`Office/Sheets/Tab
 
 ## PDF → PPTX
 
-`Pdf/PdfSlidesConverter.cs` turns a PDF into a PowerPoint deck of pictures: every page is rendered (PDFium, as for
-PDF → images) and becomes one picture on its own slide. The slides look exactly like the PDF but are **not
-editable**: there are no text boxes to change, the PDF's layout is not rebuilt. PDF → DOCX is the editable route.
+`Pdf/PdfSlidesConverter.cs` turns a PDF into a PowerPoint deck, one slide per page. With **Editable slides** (on by
+default in the "PPTX (slides)" preset, #1150) each slide can be edited as one made in PowerPoint; turned off, every
+page is rendered (PDFium, as for PDF → images) and becomes one picture on its own slide, which looks exactly like the
+PDF.
 
+- **Editable slides**: the page's text becomes text boxes and its pictures pictures of their own, laid over the rest of
+  the page (lines, shapes, fills, gradients) as one picture.
+  - `Pdf/PdfDocumentReader.Slides.cs` reads words → lines → paragraphs as PDF → DOCX does; each paragraph is one
+    text box with the PDF's fonts, sizes, colours, bold / italic, links and line pitch. A one-line paragraph does not
+    wrap; longer ones wrap in a box a little wider than the PDF's lines. Text at an angle is read level and turned back.
+    Text the PDF hides is left out: the OCR layer of a scan, text under an opaque picture or rectangle painted later,
+    text clipped away, and layers that are off.
+  - Pictures keep their place, size and angle. A picture PdfPig can't decode is cut out of the page rendered without
+    its text.
+  - `Pdf/PdfSlidePainting.cs` follows the page's painting in order (paths, clips, shadings, image masks, forms,
+    transparency, annotations). A page keeps its pictures in the background when something is painted over one (a box
+    or a logo on a full-page photo), when one is cropped by a clipping path that isn't a rectangle holding all of it, or
+    when one shows what is under it (a soft or colour-key mask, transparency in the graphics state); also when it has
+    more than 200. It also tells which text was painted before a picture and under it, which PdfPig numbers its letters
+    by (`Letter.TextSequence`).
+  - `Pdf/PdfSlideEraser.cs` writes the background: the content streams of the pages, and of the forms they draw, lose
+    their text-showing operators (and their pictures, unless the page keeps them); every other byte stays, so the rest
+    renders exactly as before. Both read the streams with `Pdf/PdfContentTokens.cs`.
+  - A page with text that can't come back as a text box is a picture slide: text without characters (a font without a
+    Unicode map, an icon font), text filled with a pattern or used as a clip, faint text (a watermark), or a text
+    operator PdfPig gives no letters for. It is rendered from the PDF as it is (a form it shares with an editable page
+    has lost its text in the erased PDF). A PDF PDFsharp can't take apart gives picture slides only.
+  - Presets from before the option (settings schema 140) keep their picture slides, except the built-in ones as they ship.
 - **Slide size** is the first page's own size (an A4 portrait PDF gives A4 portrait slides, a PDF exported from a
   16:9 deck gives 16:9 slides), within PowerPoint's limits of 1 to 56 inches a side. Every page, also one of another
   size or orientation (pages turned in the PDF are shown turned), is fitted onto the slide without cropping and
@@ -1168,11 +1192,11 @@ editable**: there are no text boxes to change, the PDF's layout is not rebuilt. 
 - **Pictures** are JPEG at the preset's quality (90 by default, as the "PPTX (slides)" preset sets it). Pages are
   rendered on white, as PDF viewers show them, so they have no transparency that would need PNG, and JPEG keeps a
   long deck at a size that is easy to send (an A4 text page at 150 dpi is a few hundred KB).
-- **Speaker notes** hold the page's text, read like PDF → TXT (reading order, the invisible OCR layer of scans
+- **Speaker notes** of picture slides hold the page's text, read like PDF → TXT (reading order, the invisible OCR layer of scans
   included), so it can still be searched and copied. Pages without text get no notes; when PdfPig cannot read a PDF
   that PDFium renders, the deck is written without notes.
 - The package (`Pdf/PictureDeckWriter.cs`) is written by hand: presentation, one slide master with a blank layout,
-  a theme, the slides with their pictures, a notes master and notes slides, and the document properties. The tests
+  a theme, the slides with their pictures (and text boxes), a notes master and notes slides, and the document properties. The tests
   validate it with the Open XML SDK and read it back with Filee's own PPTX reader.
 - The edge is `DirectOnly`: the route planner uses it only for a PDF converted to PPTX. A Word document or an image is
   never turned into picture slides through PDF, and a picture deck is never a step towards ODP, PPSX or another
