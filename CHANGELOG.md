@@ -172,9 +172,10 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   copy in place and starts it again, as on Windows. Your settings in `data` stay, and if the new version can't be
   started, the old one comes back. (#2078)
 - **Editable slides from a PDF** (by @Ugoyo, #1150). PDF → PPTX puts the text in text boxes and the pictures on their
-  own, over the rest of the page, so you can change them in PowerPoint. A page that can't be taken apart without losing
-  something stays a picture. PPTX presets you made or changed keep their picture slides; turn on **Editable slides**
-  there to switch. (#2292)
+  own, over the rest of the page, so you can change them in PowerPoint. What can't be moved without losing something,
+  such as a faint watermark and the photo under it, stays in the background; a page that can't be taken apart at all
+  stays a picture. PPTX presets you made or changed keep their picture slides; turn on **Editable slides** there to
+  switch. (#2292, #2315)
 - **Odd, even and reverse in page ranges** (by @cre8ive-marketing, #2298). Next to page numbers, a page range takes
   `odd` and `even` (alone: those pages of the PDF; after a span, `1-10 odd`: of the span) and `reverse` (last page
   first: `20-1 reverse`, `odd reverse`, or `reverse` alone for every page), in a preset's *Page range*, the *Choose
