@@ -85,7 +85,7 @@ internal static class FrameSequenceWriter
     }
 
     /// <summary>Free bytes on the drive of <paramref name="path"/>; null where that can't be read (some network shares).</summary>
-    private static long? FreeSpace(string path)
+    internal static long? FreeSpace(string path)
     {
         try
         {
@@ -97,6 +97,6 @@ internal static class FrameSequenceWriter
         }
     }
 
-    private static string Gigabytes(long bytes) =>
+    internal static string Gigabytes(long bytes) =>
         string.Create(CultureInfo.InvariantCulture, $"{bytes / 1e9:0.0} GB");
 }

@@ -40,6 +40,11 @@ internal static class DocumentFonts
             ["Cambria"] = ["Caladea"],
             ["Courier New"] = ["Liberation Mono"],
             ["Times New Roman"] = ["Liberation Serif"],
+            // Old names that Windows and LibreOffice draw with these fonts themselves. There's nothing to get for them:
+            // Windows' own "Courier" is a bitmap font, and a search finds only fonts of other names (#2247).
+            ["Courier"] = ["Courier New", "Liberation Mono"],
+            ["Helvetica"] = ["Arial", "Liberation Sans"],
+            ["Times"] = ["Times New Roman", "Liberation Serif"],
         };
 
     public static IReadOnlyList<string> Missing(string path) => Missing(path, Installed, () => RhwpFonts.Refresh());

@@ -15,15 +15,56 @@ namespace Filee.Engines.Magick;
 /// Converts between PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, APNG, MNG, QOI,
 /// DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster and MIFF, reads and writes Paint.NET's PDN and GIMP's XCF
 /// (Filee's own readers and writers, keeping layers between PDN, XCF and PSD), and reads HEIC, camera RAW, DICOM,
-/// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), animated cursors (ANI) and (on Windows) EMF/WMF.
+/// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), CALS raster drawings (CAL), animated cursors (ANI) and (on Windows) EMF/WMF.
 /// </summary>
-public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner, IRasterBandStacker
+public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner, IRasterBandStacker, IMemoryEstimator
 {
+    /// <summary>
+    /// Formats whose headers are read by Filee's own readers or slow decoders (LibRaw, GDI+) rather than a cheap
+    /// ImageMagick <c>Ping</c>; they fall back to 0 so the memory gate still applies the physical reserve.
+    /// </summary>
+    private static readonly HashSet<string> SkipPingEstimate = new(StringComparer.Ordinal)
+    {
+        "raw", "pdn", "xcf", "vtf", "blp", "fits", "hgt", "kra", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
+    };
+
     public string Id => "magick";
     public string DisplayName => "ImageMagick";
     public int MaxParallelism => 0;
 
     public bool Transforms(string from, string to) => true;
+
+    /// <inheritdoc />
+    public long EstimateBytes(string inputPath, string from, string to)
+    {
+        if (SkipPingEstimate.Contains(from))
+            return 0;
+        try
+        {
+            using var image = new MagickImage();
+            image.Ping(inputPath);
+            return EstimateWorkingMemory(image.Width, image.Height, image.ChannelCount, image.Depth);
+        }
+        catch (Exception ex) when (ex is MagickException or IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Conservative working-memory estimate from an image's header: <c>width × height × channels × bytesPerSample × 3</c>
+    /// (decoded pixel cache, transform copy and encoder buffer).
+    /// </summary>
+    internal static long EstimateWorkingMemory(uint width, uint height, uint channelCount, uint depth)
+    {
+        if (width == 0 || height == 0)
+            return 0;
+        var channels = channelCount == 0 ? 4L : Math.Clamp((long)channelCount, 1L, 5L);
+        var bytesPerSample = Math.Clamp(((long)depth + 7) / 8, 1L, 4L);
+        const long workingCopies = 3;
+        var bytes = (double)width * height * channels * bytesPerSample * workingCopies;
+        return bytes >= long.MaxValue ? long.MaxValue : (long)bytes;
+    }
 
     /// <summary>
     /// Finds the FFmpeg that writes animated AVIF (<see cref="AvifSequenceWriter"/>); null leaves it to ImageMagick.
@@ -118,6 +159,10 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
             // SRTM .hgt → TIFF keeps signed 16-bit elevations, voids and GeoTIFF placement, which the Q8 build can't.
             if (step.From == "hgt" && step.To == "tiff")
                 return Hgt.WriteTiff(step, progress, cancellationToken);
+            // CALS raster → TIFF wraps the raw CCITT Group 4 bytes directly into a one-strip Group 4 TIFF unless the
+            // preset edits the picture.
+            if (step.From == "cal" && step.To == "tiff" && Cals.KeptAsItIs(step.Preset.Image))
+                return Cals.WriteTiff(step, progress, cancellationToken);
             // Split a multi-band GeoTIFF into one single-band GeoTIFF per band (#155).
             if (step.Preset.Image.RasterBands == Filee.Core.Presets.RasterBands.Split && step.To == "tiff")
                 return GeoTiffBands.Split(step, progress, cancellationToken);
@@ -208,13 +253,13 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
             {
                 // A copy of FFmpeg that can't write it (an older one whose avif muxer has no loop option, say): ImageMagick
                 // still can, only slower, into the same file.
-                var fallback = ImageEncoder.Write(frames, step.To, new AllocatedPath(path), step.Preset.Image, step.InputPath, animation);
+                var fallback = ImageEncoder.Write(frames, step.To, new AllocatedPath(path), step.Preset.Image, step.InputPath, animation, step.Notice);
                 progress?.Report(1);
                 return fallback;
             }
         }
 
-        var written = ImageEncoder.Write(frames, step.To, step.Output, step.Preset.Image, step.InputPath, animation);
+        var written = ImageEncoder.Write(frames, step.To, step.Output, step.Preset.Image, step.InputPath, animation, step.Notice);
         progress?.Report(1);
         return written;
     }

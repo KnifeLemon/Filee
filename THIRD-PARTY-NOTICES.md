@@ -99,6 +99,7 @@ Downloaded from their official release pages when the user chooses to install th
 | NMKD Superscale (`4x_NMKD-Superscale-SP_178000_G`, nmkd) | WTFPL | https://github.com/upscayl/custom-models |
 | RealESRGAN General (`RealESRGAN_General_x4_v3`, Xintao Wang) | BSD-3-Clause | https://github.com/xinntao/Real-ESRGAN |
 | RealESRGAN General WDN (`RealESRGAN_General_WDN_x4_v3`, Xintao Wang) | BSD-3-Clause | https://github.com/xinntao/Real-ESRGAN |
+| RealESRGAN Anime Video v3 (`realesr-animevideov3-x4`, Xintao Wang) | BSD-3-Clause | https://github.com/xinntao/Real-ESRGAN |
 | 4xLSDIR (`4xLSDIR`, Philip Hofmann / Phhofm) | CC-BY-4.0 | https://github.com/upscayl/custom-models, https://openmodeldb.info/models/4x-LSDIR |
 | 4xLSDIRplusC (`4xLSDIRplusC`, Philip Hofmann / Phhofm) | CC-BY-4.0 | https://github.com/upscayl/custom-models, https://openmodeldb.info/models/4x-LSDIRplusC |
 | 4xLSDIRCompactC3 (`4xLSDIRCompactC3`, Philip Hofmann / Phhofm) | CC-BY-4.0 | https://github.com/upscayl/custom-models, https://openmodeldb.info/models/4x-LSDIRCompactC3 |
@@ -129,6 +130,7 @@ app as its payload. Filee 1.x's installer was built with Inno Setup, which is no
 | Component | License | Project |
 |---|---|---|
 | Janome thread chart (the 78 thread colours in `Filee.Engines/Vector/JefEmbroidery.cs`, from `EmbThreadJef.py`), from pyembroidery | MIT | https://github.com/EmbroidePy/pyembroidery |
+| Brother PEC thread chart (the 64 thread colours in `Filee.Engines/Vector/PesEmbroidery.cs`, from `EmbThreadPec.py`), from pyembroidery | MIT | https://github.com/EmbroidePy/pyembroidery |
 
 ## Fonts and icons
 

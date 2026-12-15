@@ -46,9 +46,9 @@ RUST_TOOLCHAIN = "1.93.1"
 
 # The Unhwp NuGet package in Directory.Packages.props; its nuspec names the commit it was built from (repository
 # commit=...). Upstream builds the library with `cargo build --release --features ffi`; Cargo.lock pins the rest.
-UNHWP_VERSION = "0.13.0"
+UNHWP_VERSION = "0.24.2"
 UNHWP_REPOSITORY = "https://github.com/iyulab/unhwp"
-UNHWP_COMMIT = "405b17e137b3ca06299dcbc8a156599ac7027e91"
+UNHWP_COMMIT = "ac4ae33573e8069cf833af3070ea6db8b8bfff0f"
 
 # Visual C++ runtime DLLs, as src/Filee.Setup/Installation/RuntimeCheck.cs matches them.
 VC_RUNTIME_DLL = re.compile(r"^(vcruntime|msvcp|concrt|vcomp|vccorlib|mfc|mfcm)140[a-z0-9_]*\.dll$", re.IGNORECASE)

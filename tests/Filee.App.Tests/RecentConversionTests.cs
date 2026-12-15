@@ -103,6 +103,8 @@ public class RecentConversionTests
             Assert.True(HistoryThumbnails.CanShow(@"C:\a\movie.MKV"));
             Assert.True(HistoryThumbnails.CanShow(@"C:\a\sample.webm"));
             Assert.True(HistoryThumbnails.CanShow(@"C:\a\phone.MOV"));
+            // A playlist Filee refused is in the history too: FFmpeg would open the files it names, unchecked (#689).
+            Assert.False(HistoryThumbnails.CanShow(@"C:\a\index.m3u8"));
             Assert.False(HistoryThumbnails.CanShow(@"C:\a\report.pdf"));
             Assert.False(HistoryThumbnails.CanShow(@"C:\a\folder"));
         }

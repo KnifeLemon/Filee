@@ -38,8 +38,44 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     public EngineStatus GetStatus() => EngineStatus.Available(version: EngineVersions.Library("PDFsharp", typeof(PdfDocument)));
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        step.From == "pdf" && step.Preset.Pdf.Flatten ? FlattenThenConvertAsync(step, progress, cancellationToken)
+        : GrayOrConvert(step, progress, cancellationToken);
+
+    private static Task<IReadOnlyList<string>> GrayOrConvert(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         step.From == "pdf" && step.Preset.Image.Grayscale ? GrayThenConvertAsync(step, progress, cancellationToken)
         : Convert(step, progress, cancellationToken);
+
+    /// <summary>
+    /// "Flatten" (#2140): PDFium draws the annotations and form fields into the pages first, and every other PDF option
+    /// (gray, pages, compression) then works on that flat file.
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> FlattenThenConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
+    {
+        // A PDF locked with a password keeps its clear message: PDFium would only give an error number.
+        using (Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
+        {
+        }
+        var flat = Path.Combine(step.WorkDirectory, "flat-" + Guid.NewGuid().ToString("N")[..8] + ".pdf");
+        await Task.Run(() =>
+        {
+            PdfFlattener.Flatten(step.InputPath, flat, ct);
+            DropFormFields(flat, ct);
+        }, ct);
+        return await GrayOrConvert(step with { InputPath = flat }, progress, ct);
+    }
+
+    /// <summary>PDFium leaves the form's list of fields behind, with nothing left on the pages to fill in.</summary>
+    private static void DropFormFields(string path, CancellationToken ct)
+    {
+        using (var look = Open(path, PdfDocumentOpenMode.Import, ct))
+        {
+            if (!look.Internals.Catalog.Elements.ContainsKey("/AcroForm"))
+                return;
+        }
+        using var document = OpenForChanges(path, ct);
+        document.Internals.Catalog.Elements.Remove("/AcroForm");
+        SaveDated(document, path);
+    }
 
     /// <summary>
     /// "Grayscale" on a PDF (#1930): Ghostscript rewrites the whole file in gray first, text, vectors and annotations kept
@@ -177,6 +213,9 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     private static IReadOnlyList<string> ImageToPdf(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
         var options = step.Preset.Image;
+        // CALS raster → PDF embeds the raw CCITT Group 4 stream directly unless the preset edits the picture.
+        if (step.From == "cal" && Cals.KeptAsItIs(options))
+            return CalsPictures.WritePdf(step, progress, ct);
         var pdfOptions = step.Preset.Pdf;
         using var images = ImageReader.Read(step.InputPath, step.From, step.Preset, ct);
         var frames = ImageEncoder.SelectFrames(images, AvifSequence.SourceFormat(step.From, step.InputPath), "pdf");
@@ -302,6 +341,8 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         if (output is null)
             return [];
         SaveDated(document, output);
+        // PDFsharp names itself as producer (and creator) on every save: the copy shouldn't say what made it either.
+        PdfScrub.BlankProducer(output);
         return [output];
     }
 
@@ -332,19 +373,19 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     private static IReadOnlyList<string> SplitOrExtract(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
         using var source = Open(step.InputPath, PdfDocumentOpenMode.Import, ct);
-        var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
         var written = new List<string>();
 
         if (step.Preset.Pdf.SplitPages)
         {
-            var groups = PageGroups.Of(pages, step.Preset.Pdf);
+            var groups = PageGroups.Of(step.Preset.Pdf.PageRange, source.PageCount, step.Preset.Pdf);
+            var suffixes = PageGroups.Suffixes(groups);
             for (var i = 0; i < groups.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 using var part = new PdfDocument();
                 foreach (var index in groups[i])
                     Rotate(part.AddPage(source.Pages[index]), step.Preset.Pdf.Rotation);
-                var path = step.Output.Allocate("pdf", PageGroups.Suffix(groups[i]));
+                var path = step.Output.Allocate("pdf", suffixes[i]);
                 if (path is null)
                     continue;
                 SaveDated(part, path);
@@ -354,6 +395,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             return written;
         }
 
+        var pages = PageRange.Ordered(step.Preset.Pdf.PageRange, source.PageCount); // one document: "reverse" counts
         if (pages.SequenceEqual(Enumerable.Range(0, source.PageCount)))
         {
             var complete = step.Output.Allocate("pdf");
@@ -412,10 +454,12 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var parts = new List<(string Plain, string? Suffix)>();
         using (var source = Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
         {
-            var pages = PageRange.Parse(options.PageRange, source.PageCount);
+            // A split reads the range itself (PageGroups.Of); the pages decide whether the file itself can be compressed.
+            var pages = options.SplitPages ? [] : PageRange.Ordered(options.PageRange, source.PageCount);
             if (options.SplitPages)
             {
-                var groups = PageGroups.Of(pages, options);
+                var groups = PageGroups.Of(options.PageRange, source.PageCount, options);
+                var suffixes = PageGroups.Suffixes(groups);
                 for (var i = 0; i < groups.Count; i++)
                 {
                     using var part = new PdfDocument();
@@ -423,7 +467,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                         Rotate(part.AddPage(source.Pages[index]), options.Rotation);
                     var path = Path.Combine(scratch, $"part-{i + 1}.pdf");
                     SaveDated(part, path);
-                    parts.Add((path, PageGroups.Suffix(groups[i])));
+                    parts.Add((path, suffixes[i]));
                 }
             }
             else if (pages.SequenceEqual(Enumerable.Range(0, source.PageCount)))

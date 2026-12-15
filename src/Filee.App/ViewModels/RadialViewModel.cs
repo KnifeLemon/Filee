@@ -227,7 +227,8 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         // A Shapefile selected with its .dbf, .shx, ... picks the donut of the .shp, not the one for unknown files, and
         // counts as one file.
         var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
-        var mainFiles = CompanionFiles.WithoutCompanions(files.Where(p => !folders.Contains(p)).ToList()).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
+        var mainFiles = DvdVideoFolders.Collapse(CompanionFiles.WithoutCompanions(files.Where(p => !folders.Contains(p)).ToList()))
+            .ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
         var counted = files.Where(p => folders.Contains(p) || mainFiles.Contains(p)).ToList();
         _singleInput = counted.Count == 1;
         var foldersOnly = counted.Count > 0 && counted.All(folders.Contains);

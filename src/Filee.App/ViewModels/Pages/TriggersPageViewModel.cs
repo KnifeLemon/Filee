@@ -53,6 +53,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         HoldMilliseconds = gesture.HoldMilliseconds;
         Scope = Scopes.First(s => s.Value == gesture.Scope);
         Clipboard = gesture.Clipboard;
+        OpensClean = gesture.OpensClean;
         Face = Faces.First(f => f.Value == gesture.Face);
         AllowLateModifier = gesture.AllowLateModifier;
         _loading = false;
@@ -84,6 +85,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     [ObservableProperty] private int _holdMilliseconds;
     [ObservableProperty] private Choice<TriggerScope> _scope = null!;
     [ObservableProperty] private bool _clipboard;
+    [ObservableProperty] private bool _opensClean;
     [ObservableProperty] private Choice<DonutFace> _face = null!;
     [ObservableProperty] private bool _allowLateModifier;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(KeyText))] private bool _isRecording;
@@ -125,6 +127,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         _gesture.HoldMilliseconds = Math.Clamp(HoldMilliseconds, 150, 3000);
         _gesture.Scope = Scope.Value;
         _gesture.Clipboard = Clipboard;
+        _gesture.OpensClean = UsesKey && OpensClean;
         _gesture.Face = Face.Value;
         _gesture.AllowLateModifier = AllowLateModifier;
         OnPropertyChanged(nameof(Summary));

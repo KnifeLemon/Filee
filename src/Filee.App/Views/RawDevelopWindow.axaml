@@ -1,0 +1,266 @@
+<!-- "Develop RAW" (#1551): the picture large on the left, before and after split by a handle to drag (or either
+     alone), Before / Split / After and Reset under it; the settings on a card on the right (picture, white balance,
+     tone, colour, detail), then "same settings", Skip, Save to preset and Save & next (from the preset editor: Cancel
+     and Use these settings); the file chip and close on top; after the last picture, a summary when one could not be
+     opened or saved. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Filee.App.ViewModels"
+        xmlns:c="using:Filee.App.Controls"
+        xmlns:p="using:Filee.Core.Presets"
+        x:Class="Filee.App.Views.RawDevelopWindow"
+        x:DataType="vm:RawDevelopViewModel"
+        Title="{DynamicResource raw.title}"
+        Icon="avares://Filee/Assets/Icons/filee.ico"
+        Width="1180" Height="780" MinWidth="820" MinHeight="560">
+  <Window.Styles>
+    <!-- The picture can be dragged only while it is split. -->
+    <Style Selector="Panel#PreviewArea.split">
+      <Setter Property="Cursor" Value="SizeWestEast" />
+    </Style>
+    <Style Selector="Border.float">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+    </Style>
+    <Style Selector="Border.tag">
+      <Setter Property="Background" Value="#99000000" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="9,2" />
+      <Setter Property="Margin" Value="10" />
+    </Style>
+    <Style Selector="Border.tag > TextBlock">
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <!-- A segmented choice: radio buttons drawn as segments, the one chosen raised (a screen reader says which). -->
+    <Style Selector="Border.segments">
+      <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="3" />
+    </Style>
+    <Style Selector="RadioButton.segment">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="12,5" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- A long choice ("Develop the RAW data", in German too) wraps rather than being cut off. -->
+    <Style Selector="RadioButton.segment /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <!-- A value (+5, +0.50 EV) reads left to right in a right-to-left UI too. -->
+    <Style Selector="TextBlock.value">
+      <Setter Property="FlowDirection" Value="LeftToRight" />
+    </Style>
+    <Style Selector="RadioButton.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentFaintBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BoxShadow" Value="0 1 3 0 #22000000" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.group">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+    <Style Selector="ItemsControl > ContentPresenter">
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+  </Window.Styles>
+
+  <Window.DataTemplates>
+    <!-- A slider of the card: its name and value above it. -->
+    <DataTemplate DataType="vm:RawSlider">
+      <StackPanel Spacing="2">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Classes="caption value" Text="{Binding Text}" />
+          <TextBlock Classes="caption" Text="{Binding Label}" />
+        </DockPanel>
+        <Slider Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Value="{Binding Value}" TickFrequency="{Binding Step}"
+                IsSnapToTickEnabled="True" SmallChange="{Binding Step}" LargeChange="{Binding LargeStep}"
+                AutomationProperties.Name="{Binding Label}" />
+      </StackPanel>
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <Panel Background="{DynamicResource PageBrush}">
+    <Grid ColumnDefinitions="*,380" IsVisible="{Binding !IsFinished}">
+      <!-- The picture: before and after, split -->
+      <Grid Grid.Column="0" RowDefinitions="*,Auto" Margin="28,72,16,20">
+        <!-- Never mirrored: the picture isn't, and before stays on the left of the split in a right-to-left UI too. -->
+        <Panel x:Name="PreviewArea" FlowDirection="LeftToRight" Background="Transparent" Classes.split="{Binding IsSplit}">
+          <Viewbox Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Panel x:Name="Picture" ClipToBounds="True">
+              <Image Source="{Binding AfterImage}" Stretch="None" IsVisible="{Binding !IsBefore}"
+                     RenderOptions.BitmapInterpolationMode="HighQuality" />
+              <Panel x:Name="BeforeClip" IsVisible="{Binding !IsAfter}">
+                <Image Source="{Binding BeforeImage}" Stretch="None"
+                       RenderOptions.BitmapInterpolationMode="HighQuality" />
+              </Panel>
+            </Panel>
+          </Viewbox>
+          <!-- The split's line and handle, and the labels, laid on the picture by the window -->
+          <Canvas IsHitTestVisible="False">
+            <Rectangle x:Name="SplitLine" Width="2" Fill="White" IsVisible="{Binding IsSplit}" />
+            <Border x:Name="SplitHandle" Width="36" Height="36" CornerRadius="18" Background="White" BoxShadow="0 1 4 0 #44000000"
+                    IsVisible="{Binding IsSplit}">
+              <TextBlock Text="⇔" Foreground="#333333" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" />
+            </Border>
+            <Border x:Name="BeforeTag" Classes="tag" IsVisible="{Binding !IsAfter}">
+              <TextBlock Text="{DynamicResource raw.before}" />
+            </Border>
+            <Border x:Name="AfterTag" Classes="tag" IsVisible="{Binding !IsBefore}">
+              <TextBlock Text="{DynamicResource raw.after}" />
+            </Border>
+          </Canvas>
+          <Border Classes="float" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="14,6"
+                  IsVisible="{Binding IsReading}">
+            <TextBlock Classes="caption" Text="{DynamicResource raw.reading}" AutomationProperties.LiveSetting="Polite" />
+          </Border>
+        </Panel>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,14,0,0">
+          <Border Classes="segments">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton Classes="segment" Theme="{StaticResource {x:Type ToggleButton}}" GroupName="RawCompare"
+                           IsChecked="{Binding IsBefore, Mode=OneWay}" Content="{DynamicResource raw.before}"
+                           Command="{Binding SetCompareCommand}" CommandParameter="{x:Static vm:RawCompare.Before}" />
+              <RadioButton x:Name="SplitChoice" Classes="segment" Theme="{StaticResource {x:Type ToggleButton}}" GroupName="RawCompare"
+                           IsChecked="{Binding IsSplit, Mode=OneWay}" Content="{DynamicResource raw.split}"
+                           Command="{Binding SetCompareCommand}" CommandParameter="{x:Static vm:RawCompare.Split}" />
+              <RadioButton Classes="segment" Theme="{StaticResource {x:Type ToggleButton}}" GroupName="RawCompare"
+                           IsChecked="{Binding IsAfter, Mode=OneWay}" Content="{DynamicResource raw.after}"
+                           Command="{Binding SetCompareCommand}" CommandParameter="{x:Static vm:RawCompare.After}" />
+            </StackPanel>
+          </Border>
+          <Button Content="{DynamicResource raw.reset}" Command="{Binding ResetCommand}" />
+        </StackPanel>
+      </Grid>
+
+      <!-- The settings -->
+      <Border Grid.Column="1" Classes="card" Margin="0,72,24,24" Padding="18,16">
+        <Grid RowDefinitions="*,Auto">
+          <ScrollViewer>
+            <!-- Clear of the scroll bar, which lies over what scrolls. -->
+            <StackPanel Spacing="10" Margin="0,0,16,0">
+              <TextBlock Classes="group" Text="{DynamicResource raw.picture}" Margin="0" />
+              <Border Classes="segments">
+                <UniformGrid Rows="1">
+                  <RadioButton Classes="segment" Theme="{StaticResource {x:Type ToggleButton}}" GroupName="RawPicture"
+                               IsChecked="{Binding !IsCameraJpeg, Mode=OneWay}" Content="{DynamicResource raw.develop}"
+                               Command="{Binding SetPictureCommand}" CommandParameter="{x:Static p:RawPicture.Develop}" />
+                  <RadioButton Classes="segment" Theme="{StaticResource {x:Type ToggleButton}}" GroupName="RawPicture"
+                               IsChecked="{Binding IsCameraJpeg, Mode=OneWay}" Content="{DynamicResource raw.camera_jpeg}"
+                               Command="{Binding SetPictureCommand}" CommandParameter="{x:Static p:RawPicture.CameraJpeg}" />
+                </UniformGrid>
+              </Border>
+              <TextBlock Classes="caption" Text="{DynamicResource raw.camera_jpeg_note}" TextWrapping="Wrap" IsVisible="{Binding !ShowsSliders}" />
+              <TextBlock Classes="caption" Text="{DynamicResource raw.camera_jpeg_missing}" TextWrapping="Wrap"
+                         IsVisible="{Binding CameraJpegMissing}" AutomationProperties.LiveSetting="Polite" />
+
+              <StackPanel Spacing="10" IsVisible="{Binding ShowsSliders}">
+                <TextBlock Classes="group" Text="{DynamicResource raw.white_balance}" />
+                <Border Classes="segments">
+                  <UniformGrid Rows="1">
+                    <RadioButton Classes="segment" Theme="{StaticResource {x:Type ToggleButton}}" GroupName="RawWhiteBalance"
+                                 IsChecked="{Binding !IsAutoWhiteBalance, Mode=OneWay}" Content="{DynamicResource raw.as_shot}"
+                                 Command="{Binding SetWhiteBalanceCommand}" CommandParameter="{x:Static p:RawWhiteBalance.AsShot}" />
+                    <RadioButton x:Name="AutoWhiteBalanceChoice" Classes="segment" Theme="{StaticResource {x:Type ToggleButton}}" GroupName="RawWhiteBalance"
+                                 IsChecked="{Binding IsAutoWhiteBalance, Mode=OneWay}" Content="{DynamicResource raw.auto}"
+                                 Command="{Binding SetWhiteBalanceCommand}" CommandParameter="{x:Static p:RawWhiteBalance.Auto}" />
+                  </UniformGrid>
+                </Border>
+                <TextBlock Classes="caption" Text="{DynamicResource raw.white_balance_note}" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding WhiteBalanceSliders}" />
+                <TextBlock Classes="group" Text="{DynamicResource raw.tone}" />
+                <ItemsControl ItemsSource="{Binding ToneSliders}" />
+                <TextBlock Classes="group" Text="{DynamicResource raw.colour}" />
+                <ItemsControl ItemsSource="{Binding ColourSliders}" />
+                <TextBlock Classes="group" Text="{DynamicResource raw.detail}" />
+                <ItemsControl ItemsSource="{Binding DetailSliders}" />
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="caption" Text="{DynamicResource raw.demosaic}" />
+                  <ComboBox ItemsSource="{Binding DemosaicMethods}" SelectedItem="{Binding Demosaic}"
+                            HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource raw.demosaic}" />
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Row="1" Spacing="10" Margin="0,10,0,0">
+            <TextBlock Classes="caption" Classes.danger="{Binding StatusIsProblem}" Text="{Binding StatusNotice}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                       IsVisible="{Binding StatusNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <CheckBox Content="{DynamicResource raw.same_settings}" IsChecked="{Binding SameSettings}"
+                      IsVisible="{Binding HasMultipleFiles}" />
+            <!-- On a row of its own: with Skip and Save & next it would push Save off the card in longer languages. -->
+            <Button Content="{DynamicResource raw.save_to_preset}" Command="{Binding SaveToPresetCommand}"
+                    IsVisible="{Binding !IsForPreset}" />
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
+                <Button Content="{DynamicResource crop.skip}" Command="{Binding SkipCommand}" IsVisible="{Binding HasMultipleFiles}" />
+                <Button Content="{DynamicResource common.cancel}" Command="{Binding CloseCommand}" IsVisible="{Binding IsForPreset}" />
+              </StackPanel>
+              <Button Classes="accent" Content="{Binding SaveText}" Command="{Binding SaveCommand}" HorizontalAlignment="Right" Margin="8,0,0,0" />
+            </DockPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Top: the file and close -->
+    <Border Classes="float" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16" Padding="14,6" IsVisible="{Binding !IsFinished}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="{Binding CurrentFileName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="999" Padding="8,2" IsVisible="{Binding HasMultipleFiles}">
+          <TextBlock Classes="caption" Text="{Binding CounterText}" />
+        </Border>
+      </StackPanel>
+    </Border>
+    <!-- Out of the Tab order, which starts at the settings: Enter there would close without saving (Esc closes). -->
+    <Button Classes="icon" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16" Padding="10" Command="{Binding CloseCommand}"
+            KeyboardNavigation.IsTabStop="False"
+            ToolTip.Tip="{DynamicResource common.close}" AutomationProperties.Name="{DynamicResource common.close}">
+      <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Close}" />
+    </Button>
+
+    <!-- After the last picture, when a picture could not be opened or saved -->
+    <Border Classes="card" IsVisible="{Binding IsFinished}" HorizontalAlignment="Center" VerticalAlignment="Center"
+            MaxWidth="540" Margin="24" Padding="26,24">
+      <StackPanel Spacing="14">
+        <c:CropSummaryRing Width="112" Height="112" HorizontalAlignment="Center"
+                           Done="{Binding DoneCount}" Skipped="{Binding SkippedCount}" Failed="{Binding FailedCount}"
+                           AccentBrush="{DynamicResource AccentBrush}" MutedBrush="{DynamicResource TextSecondaryBrush}"
+                           DangerBrush="{DynamicResource DangerBrush}" HubBrush="{DynamicResource SurfaceBrush}"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+        <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" FontSize="16" TextAlignment="Center" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="{DynamicResource SoftRadiusSmall}" Padding="14,10">
+          <ScrollViewer MaxHeight="220">
+            <ItemsControl ItemsSource="{Binding Problems}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <TextBlock Text="{Binding}" FontSize="12" Margin="0,2" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Border>
+        <Button Classes="accent primary" HorizontalAlignment="Center" MinWidth="120"
+                HorizontalContentAlignment="Center" Content="{DynamicResource common.close}" Command="{Binding CloseCommand}" />
+      </StackPanel>
+    </Border>
+  </Panel>
+</Window>

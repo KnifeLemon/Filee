@@ -64,9 +64,19 @@ public sealed partial class UpscalerEngine(ILogger? logger = null)
         var executable = UpscalerConverter.LocateExecutable()
             ?? throw new ConversionRefusedException("error.upscale_needs_engine");
 
-        var modelFolder = await UpscaleModels.EnsureAsync(modelId, progress: null, cancellationToken);
-        var model = UpscaleModels.Find(modelId)
-            ?? throw new InvalidOperationException($"Unknown upscale model '{modelId}'.");
+        string modelFolder;
+        UpscaleModel model;
+        if (UpscaleModels.Find(modelId) is null)
+        {
+            // A custom model (#1869): checked against its recorded SHA-256, never downloaded.
+            model = UpscaleModels.FindCustom(modelId) ?? throw new ConversionRefusedException("error.upscale_model_missing", modelId);
+            modelFolder = UpscaleModels.VerifyCustom(model);
+        }
+        else
+        {
+            modelFolder = await UpscaleModels.EnsureAsync(modelId, progress: null, cancellationToken);
+            model = UpscaleModels.Find(modelId)!;
+        }
 
         Directory.CreateDirectory(workDirectory);
 
@@ -97,7 +107,7 @@ public sealed partial class UpscalerEngine(ILogger? logger = null)
                 {
                     var (exif, icc) = PrepareFrame(frame, tempInput);
 
-                    var arguments = Arguments(tempInput, tempOutput, modelFolder, model.Id, scale, tileSize);
+                    var arguments = Arguments(tempInput, tempOutput, modelFolder, model.Id, scale, tileSize, model.Scale);
 
                     void ParseProgress(string line)
                     {
@@ -123,6 +133,16 @@ public sealed partial class UpscalerEngine(ILogger? logger = null)
 
                     if (IsVulkanRefusal(result.ExitCode, result.StandardError))
                         throw new ConversionRefusedException("error.upscale_needs_vulkan");
+
+                    if (IsOutOfGraphicsMemory(result.ExitCode, result.StandardError))
+                    {
+                        logger?.LogWarning(
+                            "Upscaling ran out of graphics memory (exit code {ExitCode}, tile {TileSize}):\n{StandardError}",
+                            result.ExitCode,
+                            UpscaleOptions.EffectiveTileSize(tileSize),
+                            result.StandardError);
+                        throw OutOfGraphicsMemoryRefusal(tileSize);
+                    }
 
                     if (result.ExitCode != 0 || !File.Exists(tempOutput))
                     {
@@ -160,7 +180,8 @@ public sealed partial class UpscalerEngine(ILogger? logger = null)
 
     /// <summary>
     /// Builds the argument list for <c>upscayl-bin</c>. Passes <c>-t</c> only when <paramref name="tileSize"/> resolves
-    /// to a supported positive tile size, leaving the command line unchanged for automatic sizing (<c>0</c>).
+    /// to a supported positive tile size, leaving the command line unchanged for automatic sizing (<c>0</c>), and
+    /// <c>-z</c> only for a model that doesn't upscale 4 times (upscayl-bin's default), such as a custom 2× one.
     /// </summary>
     internal static List<string> Arguments(
         string inputPath,
@@ -168,7 +189,8 @@ public sealed partial class UpscalerEngine(ILogger? logger = null)
         string modelFolder,
         string modelId,
         int scale,
-        int tileSize = 0)
+        int tileSize = 0,
+        int modelScale = 4)
     {
         var scaleValue = Math.Clamp(scale, 2, 4);
         var arguments = new List<string>
@@ -180,6 +202,11 @@ public sealed partial class UpscalerEngine(ILogger? logger = null)
             "-s", scaleValue.ToString(CultureInfo.InvariantCulture),
             "-f", "png",
         };
+        if (modelScale != 4)
+        {
+            arguments.Add("-z");
+            arguments.Add(Math.Clamp(modelScale, 2, 4).ToString(CultureInfo.InvariantCulture));
+        }
         var effectiveTile = UpscaleOptions.EffectiveTileSize(tileSize);
         if (effectiveTile > 0)
         {
@@ -253,6 +280,36 @@ public sealed partial class UpscalerEngine(ILogger? logger = null)
             || stderr.Contains("vulkan", StringComparison.OrdinalIgnoreCase)
             || stderr.Contains("vkCreateInstance", StringComparison.OrdinalIgnoreCase)
             || stderr.Contains("failed to create instance", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// True when <c>upscayl-bin</c>'s stderr reports a Vulkan / ncnn memory allocation failure (such as
+    /// <c>vkAllocateMemory failed -2</c>), regardless of exit code because ncnn may still exit 0 after writing a
+    /// partial output.
+    /// </summary>
+    internal static bool IsOutOfGraphicsMemory(int exitCode, string stderr)
+    {
+        _ = exitCode;
+        if (string.IsNullOrEmpty(stderr))
+            return false;
+        return stderr.Contains("vkAllocateMemory failed", StringComparison.OrdinalIgnoreCase)
+            || stderr.Contains("VK_ERROR_OUT_OF_DEVICE_MEMORY", StringComparison.OrdinalIgnoreCase)
+            || stderr.Contains("VK_ERROR_OUT_OF_HOST_MEMORY", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Builds the refusal for an out-of-graphics-memory failure: when tile sizing was automatic (<c>0</c> or
+    /// unsupported), suggests setting a tile size; when a tile size was already chosen, names that tile size so the
+    /// user picks a smaller one or a lighter model.
+    /// </summary>
+    internal static ConversionRefusedException OutOfGraphicsMemoryRefusal(int tileSize)
+    {
+        var effective = UpscaleOptions.EffectiveTileSize(tileSize);
+        return effective > 0
+            ? new ConversionRefusedException(
+                "error.upscale_out_of_gpu_memory_tile",
+                effective.ToString(CultureInfo.InvariantCulture))
+            : new ConversionRefusedException("error.upscale_out_of_gpu_memory");
     }
 
     private static void TryDelete(string file)

@@ -17,7 +17,16 @@ namespace Filee.Engines.Vector.Tracing;
 internal sealed record TracedLayer(int Color, List<TracedPath> Paths);
 
 /// <summary>A traced picture: its size in pixels and its shapes, bottom first.</summary>
-internal sealed record TraceResult(int Width, int Height, List<TracedLayer> Layers);
+internal sealed record TraceResult(int Width, int Height, List<TracedLayer> Layers)
+{
+    /// <summary>How many times tracing had to be simplified (and, from the 5th, the picture reduced) to fit the command budget.</summary>
+    public int Retries { get; init; }
+
+    /// <summary>Path commands (M, L, C and Z) of every shape: what laser and CAD software count against their limits.</summary>
+    public int CommandCount => Layers.Sum(l => l.Paths.Sum(CommandsOf));
+
+    internal static int CommandsOf(TracedPath path) => path.Segments.Count + 2;
+}
 
 internal static class ImageTracer
 {
@@ -27,10 +36,67 @@ internal static class ImageTracer
     public static TraceResult Trace(byte[] rgba, int width, int height, TraceSettings settings,
         IProgress<double>? progress = null, CancellationToken ct = default)
     {
-        var layers = settings.Mode == TracingMode.BlackAndWhite
-            ? TraceBlackAndWhite(rgba, width, height, settings, progress, ct)
-            : TraceColors(rgba, width, height, settings, progress, ct);
-        return new TraceResult(width, height, layers);
+        const int maxRounds = 8;
+        var (w, h, pixels) = (width, height, rgba);
+        TraceResult? result = null;
+        for (var round = 0; round <= maxRounds; round++)
+        {
+            ct.ThrowIfCancellationRequested();
+            // From round 5 the picture itself is halved too: the detail is not there to keep within the budget anyway.
+            if (round >= 5 && Math.Min(w, h) >= 64)
+            {
+                (pixels, w, h) = Halve(pixels, w, h);
+                settings = settings with { SpeckleArea = Math.Max(4, settings.SpeckleArea / 2), MinRegion = Math.Max(8, settings.MinRegion / 2), CurveTolerance = Math.Max(0.5, settings.CurveTolerance / 1.4) };
+            }
+            var attempt = round == 0 ? settings : settings.Simplified(round >= 5 ? 4 : round);
+            var layers = attempt.Mode == TracingMode.BlackAndWhite
+                ? TraceBlackAndWhite(pixels, w, h, attempt, round == 0 ? progress : null, ct)
+                : TraceColors(pixels, w, h, attempt, round == 0 ? progress : null, ct);
+            result = new TraceResult(w, h, layers) { Retries = round };
+            if (settings.MaxCommands <= 0 || result.CommandCount <= settings.MaxCommands)
+                break;
+        }
+        return result!;
+    }
+
+    /// <summary>The picture at half its size (each new pixel is the average of up to 2 × 2 old ones, weighted by alpha).</summary>
+    internal static (byte[] Rgba, int Width, int Height) Halve(byte[] rgba, int width, int height)
+    {
+        var nw = Math.Max(1, width / 2);
+        var nh = Math.Max(1, height / 2);
+        var output = new byte[nw * nh * 4];
+        for (var y = 0; y < nh; y++)
+        {
+            for (var x = 0; x < nw; x++)
+            {
+                double r = 0, g = 0, b = 0, a = 0;
+                var n = 0;
+                for (var dy = 0; dy < 2; dy++)
+                {
+                    for (var dx = 0; dx < 2; dx++)
+                    {
+                        var sx = Math.Min(width - 1, x * 2 + dx);
+                        var sy = Math.Min(height - 1, y * 2 + dy);
+                        var o = (sy * width + sx) * 4;
+                        var alpha = rgba[o + 3];
+                        r += rgba[o] * (double)alpha;
+                        g += rgba[o + 1] * (double)alpha;
+                        b += rgba[o + 2] * (double)alpha;
+                        a += alpha;
+                        n++;
+                    }
+                }
+                var t = (y * nw + x) * 4;
+                if (a > 0)
+                {
+                    output[t] = (byte)Math.Round(r / a);
+                    output[t + 1] = (byte)Math.Round(g / a);
+                    output[t + 2] = (byte)Math.Round(b / a);
+                }
+                output[t + 3] = (byte)Math.Round(a / n);
+            }
+        }
+        return (output, nw, nh);
     }
 
     // ───────────────────────── Black and white ─────────────────────────

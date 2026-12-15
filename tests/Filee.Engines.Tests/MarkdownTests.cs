@@ -150,6 +150,30 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Txt_writes_ordered_list_numbers_in_the_list_style_and_delimiter()
+    {
+        var md = Path.Combine(fx.NewFolder(), "styles.md");
+        await File.WriteAllTextAsync(md, """
+            1) 첫째
+            2) 둘째
+
+            a. alpha
+            b. beta
+
+            C. Gamma
+            D. Delta
+
+            ii. two
+            iii. three
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1) 첫째", "2) 둘째", "a. alpha", "b. beta", "C. Gamma", "D. Delta", "ii. two", "iii. three"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
     public async Task Txt_writes_a_table_row_per_line_with_tab_separated_cells()
     {
         var md = Path.Combine(fx.NewFolder(), "table.md");
@@ -167,6 +191,25 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
 
         Assert.Equal(["앞 문단", "항목\t값", "파이프 | 포함\t1,234", "두 번째\t5", "뒤 문단"],
+            text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
+    public async Task Txt_keeps_footnote_references_and_numbers()
+    {
+        var md = Path.Combine(fx.NewFolder(), "notes.md");
+        await File.WriteAllTextAsync(md, """
+            본문 문장[^a]이고 둘째[^b]도 있다.
+
+            [^b]: 둘째 각주
+
+                둘째 문단.
+            [^a]: 첫 각주 설명.
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["본문 문장[1]이고 둘째[2]도 있다.", "[1] 첫 각주 설명.", "[2] 둘째 각주", "둘째 문단."],
             text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
@@ -337,6 +380,46 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.All(texts, t => Assert.Null(t.Format.Shade));
         Assert.All(texts, t => Assert.False(string.IsNullOrEmpty(t.Format.Font)));
         Assert.Equal(box.Rows[0].Cells[0].CellMargin!.Value.Top, box.Rows[2].Cells[0].CellMargin!.Value.Bottom);
+    }
+
+    [Fact]
+    public void Table_columns_keep_the_alignment_of_the_delimiter_row_in_docx()
+    {
+        // "---:" right-aligns a column of amounts and ":---:" centres one, as GitHub and Markdig's HTML show them; the
+        // DOCX and HWPX built from Markdown left every cell at the default alignment.
+        var output = Path.Combine(fx.NewFolder(), "table.docx");
+        const string markdown = "| 항목 | 상태 | 금액 |\n|:---|:---:|---:|\n| 장비 | 완료 | 1,000 |\n| 인건비 | 진행 | 12,500 |\n";
+
+        DocxWriter.Write(MarkdownReader.Read(markdown, fx.NewFolder()), output);
+
+        using var zip = ZipFile.OpenRead(output);
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        var rows = XDocument.Load(zip.GetEntry("word/document.xml")!.Open()).Descendants(w + "tr").ToList();
+        Assert.Equal(3, rows.Count);
+        foreach (var row in rows)
+        {
+            var alignments = row.Elements(w + "tc")
+                .Select(c => (string?)c.Descendants(w + "jc").FirstOrDefault()?.Attribute(w + "val") ?? "left").ToList();
+            Assert.Equal(["left", "center", "right"], alignments);
+        }
+    }
+
+    [Fact]
+    public void A_grid_table_row_below_a_row_spanning_cell_keeps_its_own_columns_alignment()
+    {
+        // The second row holds only B2 and C2: counted from the left they would get the alignment of columns A and B.
+        var output = Path.Combine(fx.NewFolder(), "grid.docx");
+        const string markdown = "+-----:+:---:+-----+\n| A    | B   | C   |\n+      +-----+-----+\n| more | B2  | C2  |\n+------+-----+-----+\n";
+
+        DocxWriter.Write(MarkdownReader.Read(markdown, fx.NewFolder()), output);
+
+        using var zip = ZipFile.OpenRead(output);
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        string Alignment(string text) => (string?)XDocument.Load(zip.GetEntry("word/document.xml")!.Open()).Descendants(w + "p")
+            .Single(p => string.Concat(p.Descendants(w + "t").Select(t => t.Value)) == text)
+            .Descendants(w + "jc").FirstOrDefault()?.Attribute(w + "val") ?? "left";
+        Assert.Equal("center", Alignment("B2"));
+        Assert.Equal("left", Alignment("C2"));
     }
 
     [Fact]

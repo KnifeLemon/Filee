@@ -50,4 +50,35 @@ public sealed class PortableIntegrationTests
         }
         finally { Registry.CurrentUser.DeleteSubKeyTree(path, false); }
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Cleanup_finds_and_removes_the_clean_verb_too(bool owned)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows registry.");
+        var path = @"Software\Filee.PortableTests\" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var root = Registry.CurrentUser.CreateSubKey(path);
+            var executable = @"C:\Portable Filee\Filee.exe";
+            using (var command = root.CreateSubKey(PortableIntegration.CleanVerbKey + @"\command"))
+                command.SetValue(null, $"\"{(owned ? executable : @"C:\Installed\Filee.exe")}\" --clean \"%1\"");
+            Assert.Equal(owned, PortableIntegration.HasRegistryEntries(root, executable));
+            PortableIntegration.RemoveRegistryEntries(root, executable);
+            using var remaining = root.OpenSubKey(PortableIntegration.CleanVerbKey);
+            Assert.Equal(!owned, remaining is not null);
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path, false); }
+    }
+
+    [Fact]
+    public void Clean_with_filee_is_offered_for_every_picture_kind_and_pdf()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The Explorer verb is Windows only.");
+        var appliesTo = WindowsPlatformServices.CleanAppliesTo();
+        foreach (var extension in new[] { "jpg", "png", "heic", "avif", "psd", "webp", "pdf" })
+            Assert.Contains($"System.FileExtension:=.{extension} ", appliesTo + " ");
+        Assert.DoesNotContain("System.FileExtension:=.docx", appliesTo);
+    }
 }

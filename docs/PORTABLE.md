@@ -15,7 +15,9 @@ Installer packages keep using the normal user profile. A distribution package ma
 leave out `filee.portable` and any `data` folder (`installer/linux/INSTALL.txt` says so for packagers), or every user
 of it gets portable mode in a folder they can't write to. When the data folder can't be written, Filee shows the
 error in the UI language's fonts and writes it to stderr too, with the cause, since the log would be in that folder.
-Update a marked copy by replacing its application files while keeping `filee.portable` and `data`.
+On Windows and Linux, use the update option in Filee to update a marked copy in place. Filee keeps
+`filee.portable` and `data` and removes the backup after restarting. On macOS, replace the application
+bundle manually and keep `filee.portable` and `data` beside it.
 
 ### Bringing existing data along
 

@@ -162,7 +162,7 @@ public class ToolbarPaletteViewTests
     /// </summary>
     // "Save as it is" (#1617), a copy to folder, is usable for every file and would sit in every palette these tests list.
     private static void WithoutPictureEditTools(PresetAvailabilityTests.Fixture f) =>
-        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool || p.IsCopyToFolder);
+        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool || p.IsCleanTool || p.IsCopyToFolder);
 
     private static ToolbarProfile Profile(string id, params string[] extensions) => new()
     {
@@ -623,7 +623,7 @@ public class ToolbarPaletteViewTests
     private static View TallView(ToolbarPageViewModel vm)
     {
         var view = new View(vm);
-        view.Window.Height = 1600;
+        view.Window.Height = 1800;
         RenderTests.Pump();
         return view;
     }
@@ -884,6 +884,8 @@ public class ToolbarPaletteViewTests
     public void The_mouse_opens_no_editor_during_a_finger_drag(bool onChip)
     {
         using var f = new PresetAvailabilityTests.Fixture();
+        // "Double size" (#2143) would add a chip that pushes the palette past this page
+        f.Store.Presets.RemoveAll(p => p.Id == "double-size");
         var windows = OpenMain();
         try
         {
@@ -1071,8 +1073,8 @@ public class ToolbarPaletteViewTests
     public void A_finger_drags_as_the_mouse_does_on_a_page_that_fits(bool chip)
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        // "Save as it is" (#1617) and "Frames to video" (#2033) would add chips to the palette these drags cross
-        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id == BuiltInData.FramesToVideoId);
+        // "Save as it is" (#1617), "Frames to video" (#2033) and "Double size" (#2143) would add chips to the palette these drags cross
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is BuiltInData.FramesToVideoId or "double-size");
         using var vm = ThreeSlices(f, out var shown);
         using var view = TallView(vm);
         var to = chip ? view.Center(view.Donut) : view.Center(view.Box);
@@ -1372,13 +1374,13 @@ public class ToolbarPaletteViewTests
     public void A_finger_dragging_a_slice_ends_when_the_mouse_picks_another_donut()
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        // "Save as it is" (#1617) and "Frames to video" (#2033) would add chips to the palette these drags cross
-        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id == BuiltInData.FramesToVideoId);
+        // "Save as it is" (#1617), "Frames to video" (#2033) and "Double size" (#2143) would add chips to the palette these drags cross
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is BuiltInData.FramesToVideoId or "double-size");
         var (page, shown, other) = TwoDonuts(f);
         using var vm = page;
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
-        view.Window.Height = 1600;
+        view.Window.Height = 1800;
         RenderTests.Pump();
         var (shownBefore, otherBefore) = (shown.PresetIds.ToList(), other.PresetIds.ToList());
         var palette = view.Center(view.Box);
@@ -1405,7 +1407,7 @@ public class ToolbarPaletteViewTests
         using var vm = page;
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
-        view.Window.Height = 1600;
+        view.Window.Height = 1800;
         RenderTests.Pump();
         var palette = view.Center(view.Box);
 

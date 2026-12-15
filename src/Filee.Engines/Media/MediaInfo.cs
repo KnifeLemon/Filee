@@ -99,9 +99,14 @@ internal sealed record AudioStreamInfo(int Channels, int SampleRate, string? Cod
 /// <param name="CopyAudio">The track "Same format as the audio" copies (#1490): the one marked default, else the first,
 /// decodable or not; null for none.</param>
 /// <param name="CoverCodec">FFmpeg's codec name for <paramref name="CoverStreamIndex"/> (<c>mjpeg</c>, <c>png</c>, <c>webp</c>, …), null when none or unknown.</param>
+/// <param name="Lyrics">The file's lyrics tag (#2077): its name as FFmpeg reads it (<c>LYRICS</c>, <c>UNSYNCEDLYRICS</c>,
+/// <c>lyrics-eng</c> from an MP3, …) and the text; null when there is none.</param>
+/// <param name="UndecodableCoverStreamIndex">Index of an attached picture stream FFmpeg couldn't decode (width or height ≤ 0, e.g. JPEG data tagged as PNG), kept for raw-packet recovery.</param>
+/// <param name="IsOgg">The source is an Ogg container, where FFmpeg exposes music tags on the audio stream.</param>
 internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, AudioStreamInfo? Audio, int? CoverStreamIndex,
     IReadOnlyList<SubtitleStreamInfo>? SubtitleStreams = null, bool RawStream = false, bool HasAttachments = false,
-    IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null, string? CoverCodec = null)
+    IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null, string? CoverCodec = null,
+    (string Key, string Text)? Lyrics = null, int? UndecodableCoverStreamIndex = null, bool IsOgg = false)
 {
     /// <summary>Decodable audio streams in file order (all when none can be decoded): <see cref="Audio"/> first;
     /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</summary>
@@ -158,6 +163,7 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
 
         VideoStreamInfo? video = null;
         (int Index, string Codec, bool IsFront, long Pixels, bool DirectCopy)? cover = null;
+        (int Index, bool IsFront)? undecodableCover = null;
         List<SubtitleStreamInfo> subtitles = [];
         List<AudioStreamInfo> audios = [];
         List<AudioStreamInfo> undecodable = [];
@@ -177,16 +183,26 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
                         // Album art and thumbnails: kept for audio targets that can hold a cover, never encoded as video.
                         // Prefer the front cover over icons or back covers, then the largest picture, then JPEG/PNG that
                         // can be stream-copied without re-encoding.
-                        if (Text(stream, "codec_name") is { } coverCodec)
+                        var coverIndex = (int)Number(stream, "index");
+                        var isFront = stream.TryGetProperty("tags", out var coverTags)
+                            && string.Equals(Text(coverTags, "comment"), "Cover (front)", StringComparison.OrdinalIgnoreCase);
+                        var coverWidth = (int)Number(stream, "width");
+                        var coverHeight = (int)Number(stream, "height");
+                        if (coverWidth <= 0 || coverHeight <= 0)
+                        {
+                            // FFmpeg couldn't decode this cover (e.g. JPEG data tagged as image/png): keep it out of
+                            // CoverStreamIndex so it is never mapped directly, and remember it for raw-packet recovery.
+                            if (undecodableCover is not { } bad || isFront && !bad.IsFront)
+                                undecodableCover = (coverIndex, isFront);
+                        }
+                        else if (Text(stream, "codec_name") is { } coverCodec)
                         {
                             var directCopy = coverCodec is "mjpeg" or "png";
                             if (directCopy || decodable is null || decodable.Contains(coverCodec))
                             {
-                                var isFront = stream.TryGetProperty("tags", out var coverTags)
-                                    && string.Equals(Text(coverTags, "comment"), "Cover (front)", StringComparison.OrdinalIgnoreCase);
-                                var pixels = (long)Math.Max(0, (int)Number(stream, "width")) * Math.Max(0, (int)Number(stream, "height"));
+                                var pixels = (long)coverWidth * coverHeight;
                                 if (cover is not { } best || (isFront, pixels, directCopy).CompareTo((best.IsFront, best.Pixels, best.DirectCopy)) > 0)
-                                    cover = ((int)Number(stream, "index"), coverCodec, isFront, pixels, directCopy);
+                                    cover = (coverIndex, coverCodec, isFront, pixels, directCopy);
                             }
                         }
                         break;
@@ -227,13 +243,42 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         if (audios.Count == 0)
             audios = undecodable;
         var audio = audios.FirstOrDefault();
-        var seconds = root.TryGetProperty("format", out var format) ? Number(format, "duration") : 0;
+        var hasFormat = root.TryGetProperty("format", out var format);
+        var seconds = hasFormat ? Number(format, "duration") : 0;
         if (seconds <= 0)
             seconds = longestStream;
-        var raw = root.TryGetProperty("format", out var container) && Text(container, "format_name") is "h264" or "hevc";
+        var container = hasFormat ? Text(format, "format_name") : null;
         return new MediaInfo(seconds > 0 ? TimeSpan.FromSeconds(seconds) : null, video, audio, cover?.Index,
-            subtitles.Count > 0 ? subtitles : null, raw, attachments, audios.Count > 1 ? audios : null, copy, cover?.Codec);
+            subtitles.Count > 0 ? subtitles : null, container is "h264" or "hevc", attachments,
+            audios.Count > 1 ? audios : null, copy, cover?.Codec,
+            hasFormat ? LyricsOf(format) : null, UndecodableCoverStreamIndex: undecodableCover?.Index, IsOgg: container == "ogg");
     }
+
+    /// <summary>
+    /// The lyrics tag of the file (#2077), by any of the names taggers and FFmpeg give it. One named exactly
+    /// <c>lyrics</c> wins wherever it stands: it often holds timed lyrics, with the plain text beside it as
+    /// <c>UNSYNCEDLYRICS</c>, and is written under its own name, so another tag must not replace it.
+    /// </summary>
+    private static (string Key, string Text)? LyricsOf(JsonElement format)
+    {
+        if (!format.TryGetProperty("tags", out var tags) || tags.ValueKind != JsonValueKind.Object)
+            return null;
+        (string Key, string Text)? other = null;
+        foreach (var tag in tags.EnumerateObject())
+        {
+            if (tag.Value.ValueKind != JsonValueKind.String || tag.Value.GetString() is not { Length: > 0 } text || !IsLyricsTag(tag.Name))
+                continue;
+            if (tag.Name.Equals("lyrics", StringComparison.OrdinalIgnoreCase))
+                return (tag.Name, text);
+            other ??= (tag.Name, text);
+        }
+        return other;
+    }
+
+    internal static bool IsLyricsTag(string name) =>
+        name.Equals("lyrics", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("unsyncedlyrics", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("lyrics-", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The colour tags of a video stream; null when it has none ("unknown" counts as none).</summary>
     private static VideoColor? ColorOf(JsonElement stream)

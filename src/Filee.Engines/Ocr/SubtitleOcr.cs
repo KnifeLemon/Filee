@@ -1,10 +1,13 @@
-// Blu-ray picture subtitles (.sup) → SRT or plain text via OCR (Tesseract or Apple Vision).
+// Picture subtitles → SRT or plain text via OCR (Tesseract or Apple Vision): Blu-ray ones (.sup, PgsReader) and the
+// tracks of a DVD title (.iso, DvdSubtitles and DvdSubtitleReader). Each caption's pictures are read as dark text on
+// white, and the text keeps the caption's times.
 
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
+using Filee.Engines.Media;
 using Filee.Engines.Pdf;
 using Filee.Engines.Subtitles;
 using Microsoft.Extensions.Logging;
@@ -13,7 +16,14 @@ using SkiaSharp;
 
 namespace Filee.Engines.Ocr;
 
-/// <summary>Converts PGS picture subtitles to text subtitles by preparing each bitmap and running an OCR backend.</summary>
+/// <summary>
+/// Reads the prepared PNGs (relative names in the scratch folder) and returns their text in the same order, reporting
+/// how many are done.
+/// </summary>
+internal delegate Task<IReadOnlyList<string>> Recognizer(string scratch, IReadOnlyList<string> imageNames, Action<int> onDone,
+    CancellationToken cancellationToken);
+
+/// <summary>Converts picture subtitles to text subtitles by preparing each bitmap and running an OCR backend.</summary>
 internal static partial class SubtitleOcr
 {
     /// <summary>White border added around each subtitle bitmap before OCR so edge glyphs are not clipped.</summary>
@@ -31,7 +41,81 @@ internal static partial class SubtitleOcr
     /// </summary>
     public static async Task<IReadOnlyList<string>> ConvertSupAsync(
         ConversionStep step,
-        Func<string, IReadOnlyList<string>, Action<int>, CancellationToken, Task<IReadOnlyList<string>>> recognize,
+        Recognizer recognize,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken,
+        ILogger? logger = null)
+    {
+        using var stream = File.OpenRead(step.InputPath);
+        var totalBytes = stream.CanSeek ? stream.Length : 0;
+        return await ConvertCaptionsAsync(step, PgsReader.Read(stream, cancellationToken),
+                   totalBytes > 0 ? () => (double)stream.Position / totalBytes : null, null, recognize, progress, cancellationToken, logger)
+               ?? throw new ConversionRefusedException("error.sup_no_captions");
+    }
+
+    /// <summary>
+    /// Converts the subtitles of a DVD title (<c>.iso</c>) into <see cref="ConversionStep.To"/>: each track chosen
+    /// (DvdSubtitles.Chosen) becomes its own file, read in the track's language when <paramref name="recognizerFor"/>
+    /// knows it. A track whose pictures hold no text is left out; refused when none is left.
+    /// </summary>
+    /// <param name="recognizerFor">The recognizer for a track, from its language as the disc gives it (<c>fre</c>).</param>
+    public static async Task<IReadOnlyList<string>> ConvertDvdAsync(
+        ConversionStep step,
+        Func<string?, CancellationToken, Task<Recognizer>> recognizerFor,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken,
+        ILogger? logger = null)
+    {
+        var (ffmpeg, ffprobe) = FfmpegConverter.Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
+        await FfmpegConverter.RequireDemuxerAsync(ffmpeg, DvdVideoIso.Format);
+        var input = MediaInput.For(step.InputPath, DvdVideoIso.Format, step.WorkDirectory, step.Notice, step.Preset.Media.Dvd?.Title);
+        var (tracks, length) = await DvdSubtitles.ProbeAsync(ffprobe, input, cancellationToken);
+        var chosen = DvdSubtitles.Chosen(tracks, step.Preset.Media.Dvd, OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage).Select(l => l.Code));
+        if (chosen.Count == 0)
+            throw new ConversionRefusedException("error.dvd_no_subtitles");
+
+        // Copying the tracks reads the whole title: a fifth of the bar; reading the pictures the rest, track by track.
+        const double copied = 0.2;
+        var scratch = Path.Combine(step.WorkDirectory, "dvdsub-" + Guid.NewGuid().ToString("N")[..8]);
+        var files = await DvdSubtitles.ExtractAsync(ffmpeg, input, chosen, scratch, length, Scaled(progress, 0, copied), cancellationToken);
+        var suffixes = DvdSubtitles.Suffixes(chosen);
+        var outputs = new List<string>();
+        var read = false;
+        for (var i = 0; i < chosen.Count; i++)
+        {
+            var share = (1 - copied) / chosen.Count;
+            var data = await File.ReadAllBytesAsync(files[i], cancellationToken);
+            TryDelete(files[i]);
+            var recognize = await recognizerFor(chosen[i].Language, cancellationToken);
+            var written = await ConvertCaptionsAsync(step, DvdSubtitleReader.Read(data, chosen[i].Palette, cancellationToken), null,
+                suffixes[i], recognize, Scaled(progress, copied + i * share, copied + (i + 1) * share), cancellationToken, logger);
+            if (written is null)
+            {
+                (logger ?? NullLogger.Instance).LogInformation("Track {Track} of {File} holds no subtitle text; left out",
+                    chosen[i].Index, Path.GetFileName(step.InputPath));
+                continue;
+            }
+            read = true;
+            outputs.AddRange(written);
+        }
+        if (!read)
+            throw new ConversionRefusedException("error.dvd_no_subtitles");
+        progress?.Report(1);
+        return outputs;
+    }
+
+    /// <summary>
+    /// Reads <paramref name="captions"/> with <paramref name="recognize"/> and writes them as
+    /// <see cref="ConversionStep.To"/>, its name ending with <paramref name="suffix"/>. Returns the file written, none
+    /// when the output rule skips it, or null when no caption held any text.
+    /// </summary>
+    /// <param name="readFraction">How much of the source is read so far, for the first 5 % of the progress; null when unknown.</param>
+    internal static async Task<IReadOnlyList<string>?> ConvertCaptionsAsync(
+        ConversionStep step,
+        IEnumerable<PgsCaption> captions,
+        Func<double>? readFraction,
+        string? suffix,
+        Recognizer recognize,
         IProgress<double>? progress,
         CancellationToken cancellationToken,
         ILogger? logger = null)
@@ -44,34 +128,30 @@ internal static partial class SubtitleOcr
         var imageNames = new List<string>();
         var captionSlices = new List<(TimeSpan Start, TimeSpan End, int StartIndex, int Count)>();
 
-        // Stream captions one at a time so each caption's RGBA buffers are written to PNG and dropped immediately.
-        using (var stream = File.OpenRead(step.InputPath))
+        // Captions come one at a time, so each caption's RGBA buffers are written to PNG and dropped immediately.
+        foreach (var caption in captions)
         {
-            var totalBytes = stream.CanSeek ? stream.Length : 0;
-            foreach (var caption in PgsReader.Read(stream, cancellationToken))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                output ??= step.Output.Allocate(FormatRegistry.Get(step.To).PrimaryExtension);
-                if (output is null)
-                    return [];
+            cancellationToken.ThrowIfCancellationRequested();
+            output ??= step.Output.Allocate(FormatRegistry.Get(step.To).PrimaryExtension, suffix);
+            if (output is null)
+                return [];
 
-                var ordered = caption.Objects.OrderBy(o => o.Y).ThenBy(o => o.X).ToList();
-                var startIndex = imageNames.Count;
-                foreach (var obj in ordered)
-                {
-                    var name = $"c{imageNames.Count:D6}.png";
-                    WritePreparedPng(obj, Path.Combine(scratch, name));
-                    imageNames.Add(name);
-                }
-                captionSlices.Add((caption.Start, caption.End, startIndex, ordered.Count));
-                if (totalBytes > 0)
-                    progress?.Report(0.05 * stream.Position / totalBytes);
+            var ordered = caption.Objects.OrderBy(o => o.Y).ThenBy(o => o.X).ToList();
+            var startIndex = imageNames.Count;
+            foreach (var obj in ordered)
+            {
+                var name = $"c{imageNames.Count:D6}.png";
+                WritePreparedPng(obj, Path.Combine(scratch, name));
+                imageNames.Add(name);
             }
+            captionSlices.Add((caption.Start, caption.End, startIndex, ordered.Count));
+            if (readFraction is not null)
+                progress?.Report(0.05 * readFraction());
         }
         progress?.Report(0.05);
 
         if (output is null || imageNames.Count == 0)
-            throw new ConversionRefusedException("error.sup_no_captions");
+            return null;
 
         var recognized = await recognize(scratch, imageNames, done =>
             progress?.Report(0.05 + 0.9 * done / imageNames.Count), cancellationToken);
@@ -96,16 +176,25 @@ internal static partial class SubtitleOcr
         }
 
         if (dropped > 0)
-            log.LogInformation("Dropped {Dropped} empty PGS caption(s) after OCR of {File}", dropped, Path.GetFileName(step.InputPath));
+            log.LogInformation("Dropped {Dropped} empty picture caption(s) after OCR of {File}", dropped, Path.GetFileName(step.InputPath));
 
         document.Finish();
         if (document.Cues.Count == 0)
-            throw new ConversionRefusedException("error.sup_no_captions");
+            return null;
 
         var data = SubtitleWriter.Write(document, step.To);
         WriteAtomically(output, data, cancellationToken);
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary><paramref name="progress"/> for a part of the work, from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    private static IProgress<double>? Scaled(IProgress<double>? progress, double from, double to) =>
+        progress is null ? null : new ScaledProgress(progress, from, to);
+
+    private sealed class ScaledProgress(IProgress<double> inner, double from, double to) : IProgress<double>
+    {
+        public void Report(double value) => inner.Report(from + (to - from) * Math.Clamp(value, 0, 1));
     }
 
     /// <summary>

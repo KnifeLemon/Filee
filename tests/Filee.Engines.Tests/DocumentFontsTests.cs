@@ -41,6 +41,23 @@ public class DocumentFontsTests
     }
 
     [Fact]
+    public void Old_font_names_the_system_draws_itself_are_not_missing()
+    {
+        var path = Package(new Dictionary<string, string>
+        {
+            ["word/document.xml"] = "<root><rFonts ascii=\"Courier\" hAnsi=\"Helvetica\" cs=\"Times\"/></root>",
+        });
+        try
+        {
+            string[] windows = ["Courier New", "Arial", "Times New Roman"], linux = ["Liberation Mono", "Liberation Sans", "Liberation Serif"];
+            Assert.Empty(DocumentFonts.Missing(path, windows.Contains));
+            Assert.Empty(DocumentFonts.Missing(path, linux.Contains));
+            Assert.Equal(["Courier", "Helvetica", "Times"], DocumentFonts.Missing(path, _ => false));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void A_font_installed_after_filee_started_is_found_after_one_refresh()
     {
         var path = Package(new Dictionary<string, string>
