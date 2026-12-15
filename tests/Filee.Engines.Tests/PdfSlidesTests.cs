@@ -507,7 +507,10 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
     /// A PDF written by hand: a page per content stream, with Helvetica as /F1 and the form /Fm1 (drawing
     /// <paramref name="form"/>, Helvetica as /F1 too) in its resources.
     /// </summary>
-    private static string HandMadePdf(string path, string form, params string[] pages)
+    private static string HandMadePdf(string path, string form, params string[] pages) => HandMadePdf(path, form, null, pages);
+
+    /// <param name="more">Adds to the resources of each page.</param>
+    private static string HandMadePdf(string path, string form, Action<PdfSharp.Pdf.PdfDocument, PdfSharp.Pdf.PdfDictionary>? more, string[] pages)
     {
         using var document = new PdfSharp.Pdf.PdfDocument();
         var font = new PdfSharp.Pdf.PdfDictionary(document);
@@ -544,7 +547,9 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
             var page = document.AddPage();
             page.Elements["/MediaBox"] = new PdfSharp.Pdf.PdfArray(document, new PdfSharp.Pdf.PdfInteger(0), new PdfSharp.Pdf.PdfInteger(0),
                 new PdfSharp.Pdf.PdfInteger((int)A4Width), new PdfSharp.Pdf.PdfInteger((int)A4Height));
-            page.Elements["/Resources"] = Resources(true, shared);
+            var resources = Resources(true, shared);
+            more?.Invoke(document, resources);
+            page.Elements["/Resources"] = resources;
             var stream = new PdfSharp.Pdf.PdfDictionary(document);
             stream.CreateStream(System.Text.Encoding.Latin1.GetBytes(content));
             document.Internals.AddObject(stream);
@@ -606,6 +611,184 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(3, painting.TextShows);
         Assert.Equal(new[] { 2, 3 }, painting.Pictures.Select(p => p.TextShown));
         Assert.Equal(new[] { true, false }, painting.Pictures.Select(p => p.Covers)); // the second one is cropped
+    }
+
+    private static PdfSlidePainting.Page Painting(string content) =>
+        PdfSlidePainting.ReadContent(System.Text.Encoding.Latin1.GetBytes(content));
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("0 0 100 100 re f", true)] // a box over it
+    [InlineData("0 0 100 100 re S", false)] // only its outline
+    [InlineData("0 0 30 100 re f", false)] // a box beside it
+    [InlineData("0 0 m 50 100 l 100 0 l f", false)] // not a rectangle: it may show
+    [InlineData("/Pattern cs /P0 scn 0 0 100 100 re f", false)] // a pattern may have holes
+    [InlineData("q 0 0 30 30 re W n 0 0 100 100 re f Q", false)] // the box is cropped beside it
+    [InlineData("q 0 0 90 90 re W n 100 0 0 100 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \u00ff EI Q", true)] // a cropped picture
+    public void Text_under_something_opaque_is_hidden(string after, bool hidden) =>
+        Assert.Equal(hidden, Painting("BT /F1 12 Tf 50 50 Td (a) Tj ET " + after).Hides(1, 50, 50));
+
+    [Fact]
+    public void Text_outside_its_clip_and_on_top_is_told_apart()
+    {
+        var painting = Painting("q 0 0 100 100 re W n BT (a) Tj ET Q 0 0 300 300 re f BT (b) Tj ET");
+        Assert.True(painting.Hides(1, 200, 50));
+        Assert.False(painting.Hides(2, 200, 50)); // painted after the box
+        Assert.Equal(new[] { 1, 2 }, painting.SeenTexts);
+        Assert.Equal(new[] { 3 }, Painting("BT () Tj 3 Tr (a) Tj 0 Tr (b) Tj ET").SeenTexts);
+    }
+
+    [Theory]
+    [InlineData("BT (a) Tj ET", false)]
+    [InlineData("BT 3 Tr (a) Tj ET", false)] // an OCR layer
+    [InlineData("q BT 7 Tr (a) Tj ET Q", true)] // a clip for what is painted next
+    [InlineData("/Pattern cs /P0 scn BT (a) Tj ET", true)]
+    [InlineData("/Pattern cs /P0 scn 0 0 9 9 re f 0 g BT (a) Tj ET", false)] // the pattern is over
+    public void Text_a_text_box_cant_show_makes_the_page_a_picture(string content, bool stays) =>
+        Assert.Equal(stays, Painting(content).TextStays);
+
+    [Fact]
+    public void The_data_of_an_inline_image_may_read_like_its_end()
+    {
+        // 20 bytes with " EI (" in them, which would open a string and swallow everything after the picture.
+        foreach (var header in new[] { "/W 10 /H 2 /CS /G /BPC 8", "/W 10 /H 2 /CS /G /BPC 8 /F /Fl /L 20" })
+        {
+            var content = System.Text.Encoding.Latin1.GetBytes($"BI {header} ID AAAA EI (BBBBBBBBBBB\nEI 1 0 0 rg BT (gone) Tj ET 0 0 9 9 re f");
+            Assert.Equal("  1 0 0 rg BT   ET 0 0 9 9 re f".Replace(" ", "", StringComparison.Ordinal),
+                System.Text.Encoding.Latin1.GetString(PdfSlideEraser.EraseContent(content, erasePictures: true)).Replace(" ", "", StringComparison.Ordinal));
+        }
+        // Compressed data without a length: what follows the real end is a content stream, not more data.
+        var compressed = System.Text.Encoding.Latin1.GetBytes("BI /W 10 /H 2 /CS /G /BPC 8 /F /Fl ID \u0099\u0001 EI \u0002\u00ff\u0003 EI Q");
+        Assert.Equal("Q", System.Text.Encoding.Latin1.GetString(PdfSlideEraser.EraseContent(compressed, erasePictures: true)).Trim());
+    }
+
+    [Fact]
+    public async Task Text_the_pdf_hides_is_no_text_box()
+    {
+        var folder = fx.NewFolder();
+        PdfSharp.Pdf.PdfDictionary? off = null;
+        var path = HandMadePdf(Path.Combine(folder, "hidden.pdf"), "", (document, resources) =>
+        {
+            if (off is null)
+            {
+                off = new PdfSharp.Pdf.PdfDictionary(document);
+                off.Elements["/Type"] = new PdfSharp.Pdf.PdfName("/OCG");
+                off.Elements["/Name"] = new PdfSharp.Pdf.PdfString("Off");
+                document.Internals.AddObject(off);
+                var configuration = new PdfSharp.Pdf.PdfDictionary(document);
+                configuration.Elements["/OFF"] = new PdfSharp.Pdf.PdfArray(document, off.Reference!);
+                var layers = new PdfSharp.Pdf.PdfDictionary(document);
+                layers.Elements["/OCGs"] = new PdfSharp.Pdf.PdfArray(document, off.Reference!);
+                layers.Elements["/D"] = configuration;
+                document.Internals.Catalog.Elements["/OCProperties"] = layers;
+            }
+            var properties = new PdfSharp.Pdf.PdfDictionary(document);
+            properties.Elements["/L0"] = off.Reference;
+            resources.Elements["/Properties"] = properties;
+        },
+        [
+            "BT /F1 12 Tf 40 700 Td (Old price) Tj ET 1 g 30 690 200 30 re f 0 g BT /F1 12 Tf 40 700 Td (New price) Tj ET " +
+            "q 0 0 200 200 re W n BT /F1 12 Tf 40 100 Td (Inside) Tj 300 0 Td (Cropped) Tj ET Q " +
+            "/OC /L0 BDC BT /F1 12 Tf 40 500 Td (Layer) Tj ET EMC",
+        ]);
+        var pptx = await ConvertAsync(path, Editable);
+
+        using var document = PresentationDocument.Open(pptx, false);
+        var (_, texts, _) = Shapes(pptx, document);
+        Assert.Equal(["Inside", "New price"], texts.Select(t => t.Text).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("q BT /F1 60 Tf 7 Tr 40 400 Td (Clip) Tj ET 1 0 0 rg 0 0 595 842 re f Q")] // letters filled by a box behind them
+    [InlineData("q /Faint gs BT /F1 90 Tf 40 400 Td (DRAFT) Tj ET Q")] // a watermark
+    [InlineData("BT /Glyphs 12 Tf 40 400 Td <00240025> Tj ET")] // glyph numbers, no Unicode map
+    public async Task A_page_whose_text_a_text_box_cant_show_is_a_picture_slide(string content)
+    {
+        var folder = fx.NewFolder();
+        var path = HandMadePdf(Path.Combine(folder, "stays.pdf"), "", (document, resources) =>
+        {
+            var faint = new PdfSharp.Pdf.PdfDictionary(document);
+            faint.Elements["/ca"] = new PdfSharp.Pdf.PdfReal(0.15);
+            var states = new PdfSharp.Pdf.PdfDictionary(document);
+            states.Elements["/Faint"] = faint;
+            resources.Elements["/ExtGState"] = states;
+
+            var system = new PdfSharp.Pdf.PdfDictionary(document);
+            system.Elements["/Registry"] = new PdfSharp.Pdf.PdfString("Adobe");
+            system.Elements["/Ordering"] = new PdfSharp.Pdf.PdfString("Identity");
+            system.Elements["/Supplement"] = new PdfSharp.Pdf.PdfInteger(0);
+            var glyphs = new PdfSharp.Pdf.PdfDictionary(document);
+            glyphs.Elements["/Type"] = new PdfSharp.Pdf.PdfName("/Font");
+            glyphs.Elements["/Subtype"] = new PdfSharp.Pdf.PdfName("/CIDFontType2");
+            glyphs.Elements["/BaseFont"] = new PdfSharp.Pdf.PdfName("/Helvetica");
+            glyphs.Elements["/CIDSystemInfo"] = system;
+            var descriptor = new PdfSharp.Pdf.PdfDictionary(document);
+            descriptor.Elements["/Type"] = new PdfSharp.Pdf.PdfName("/FontDescriptor");
+            descriptor.Elements["/FontName"] = new PdfSharp.Pdf.PdfName("/Helvetica");
+            descriptor.Elements["/Flags"] = new PdfSharp.Pdf.PdfInteger(4);
+            document.Internals.AddObject(descriptor);
+            glyphs.Elements["/FontDescriptor"] = descriptor.Reference;
+            document.Internals.AddObject(glyphs);
+            var font = new PdfSharp.Pdf.PdfDictionary(document);
+            font.Elements["/Type"] = new PdfSharp.Pdf.PdfName("/Font");
+            font.Elements["/Subtype"] = new PdfSharp.Pdf.PdfName("/Type0");
+            font.Elements["/BaseFont"] = new PdfSharp.Pdf.PdfName("/Helvetica");
+            font.Elements["/Encoding"] = new PdfSharp.Pdf.PdfName("/Identity-H");
+            font.Elements["/DescendantFonts"] = new PdfSharp.Pdf.PdfArray(document, glyphs.Reference!);
+            ((PdfSharp.Pdf.PdfDictionary)resources.Elements["/Font"]!).Elements["/Glyphs"] = font;
+        }, ["BT /F1 12 Tf 40 700 Td (Readable body text) Tj ET " + content, "BT /F1 12 Tf 40 700 Td (Only readable text) Tj ET"]);
+        var pptx = await ConvertAsync(path, Editable);
+
+        ValidPackage(pptx);
+        using var document = PresentationDocument.Open(pptx, false);
+        Assert.Empty(Shapes(pptx, document, 0).Texts);
+        Assert.True(PdfSlidePainting.Read(File.ReadAllBytes(path), [0], TestContext.Current.CancellationToken)[0].TextStays);
+        Assert.Equal("Only readable text", Assert.Single(Shapes(pptx, document, 1).Texts).Text);
+    }
+
+    [Fact]
+    public async Task A_bullet_in_a_symbol_font_is_written_without_the_font()
+    {
+        var folder = fx.NewFolder();
+        var path = HandMadePdf(Path.Combine(folder, "bullet.pdf"), "", (document, resources) =>
+        {
+            var symbol = new PdfSharp.Pdf.PdfDictionary(document);
+            symbol.Elements["/Type"] = new PdfSharp.Pdf.PdfName("/Font");
+            symbol.Elements["/Subtype"] = new PdfSharp.Pdf.PdfName("/Type1");
+            symbol.Elements["/BaseFont"] = new PdfSharp.Pdf.PdfName("/Symbol");
+            ((PdfSharp.Pdf.PdfDictionary)resources.Elements["/Font"]!).Elements["/Sy"] = symbol;
+        }, ["BT /Sy 12 Tf 40 700 Td (\u00b7) Tj ET BT /F1 12 Tf 60 700 Td (Item) Tj ET"]);
+        var pptx = await ConvertAsync(path, Editable);
+
+        using var document = PresentationDocument.Open(pptx, false);
+        var (_, texts, _) = Shapes(pptx, document);
+        Assert.Contains(texts, t => t.Text.Contains('\u2022', StringComparison.Ordinal));
+        Assert.DoesNotContain(texts, t => t.Xml.Contains("typeface=\"Symbol\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_picture_in_a_faded_form_stays_in_the_background_whatever_the_form_sets()
+    {
+        var folder = fx.NewFolder();
+        PdfSharp.Pdf.PdfDictionary States(PdfSharp.Pdf.PdfDocument document, string name, double alpha)
+        {
+            var state = new PdfSharp.Pdf.PdfDictionary(document);
+            state.Elements["/ca"] = new PdfSharp.Pdf.PdfReal(alpha);
+            var states = new PdfSharp.Pdf.PdfDictionary(document);
+            states.Elements[name] = state;
+            return states;
+        }
+        var path = HandMadePdf(Path.Combine(folder, "faded.pdf"), "/Full gs " + InlinePicture, (document, resources) =>
+        {
+            resources.Elements["/ExtGState"] = States(document, "/Faint", 0.2);
+            var forms = (PdfSharp.Pdf.PdfDictionary)resources.Elements["/XObject"]!;
+            var form = (PdfSharp.Pdf.PdfDictionary)((PdfSharp.Pdf.Advanced.PdfReference)forms.Elements["/Fm1"]!).Value;
+            ((PdfSharp.Pdf.PdfDictionary)form.Elements["/Resources"]!).Elements["/ExtGState"] = States(document, "/Full", 1);
+        }, ["q /Faint gs /Fm1 Do Q", "/Fm1 Do"]);
+
+        var pages = PdfSlidePainting.Read(File.ReadAllBytes(path), [0, 1], TestContext.Current.CancellationToken);
+        Assert.True(pages[0].KeepPictures);
+        Assert.False(pages[1].KeepPictures);
     }
 
     // ───────────────────────── Routes ─────────────────────────

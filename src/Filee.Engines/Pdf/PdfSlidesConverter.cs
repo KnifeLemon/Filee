@@ -3,8 +3,8 @@
 //
 // - Editable slides (PdfOptions.EditableSlides, the default, #1150): the page's text becomes text boxes and its
 //   pictures pictures of their own (PdfDocumentReader.ReadSlides), over the page rendered without them
-//   (PdfSlideEraser), which keeps lines, shapes and backgrounds as they are. A page PdfPig can't read, or a PDF
-//   PDFsharp can't take apart, becomes a picture slide as below, rendered from the PDF as it is: a form it shares with
+//   (PdfSlideEraser), which keeps lines, shapes and backgrounds as they are. A page whose text
+//   PdfPig can't read or a text box can't show (PdfSlidePainting), or a PDF PDFsharp can't take apart, becomes a picture slide as below, rendered from the PDF as it is: a form it shares with
 //   an editable page (a running header) has lost its text in the erased PDF.
 // - Picture slides: the page as one picture, so the slides look exactly like the PDF (they are not editable); the
 //   text of each page (PdfPig, reading order, like PDF → TXT) goes into the slide's speaker notes, so it can still be
@@ -136,7 +136,7 @@ public sealed class PdfSlidesConverter : IConverter
         {
             byte[]? textless = null;
             var media = Path.Combine(step.WorkDirectory, "slide-pictures");
-            var paintings = PdfSlidePainting.Read(pdf, pages);
+            var paintings = PdfSlidePainting.Read(pdf, pages, cancellationToken);
             var slides = PdfDocumentReader.ReadSlides(step.InputPath, media, pages, paintings,
                 () => textless ??= PdfSlideEraser.Erase(pdf, pages, _ => true), cancellationToken);
             var editable = Enumerable.Range(0, pages.Count).Where(i => slides[i] is not null).ToList();

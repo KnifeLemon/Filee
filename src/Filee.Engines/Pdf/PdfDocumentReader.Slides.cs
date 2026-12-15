@@ -18,6 +18,7 @@
 //   background when PdfSlidePainting says they can't lie over it (something painted over one, a picture cropped or
 //   transparent), when it has too many, or when one can't be cut out.
 
+using System.Text.RegularExpressions;
 using Filee.Engines.Hwp.Hwpx;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
@@ -99,7 +100,10 @@ internal sealed partial class PdfDocumentReader
         }
     }
 
-    /// <summary>The page as a slide, or null when much of its text has no characters to show (a font without a Unicode map).</summary>
+    /// <summary>
+    /// The page as a slide, or null when it must stay a picture: the eraser takes every glyph away, so text that can't
+    /// come back in a text box (no characters for it, or drawn in a way a text box can't show) would be lost.
+    /// </summary>
     private SlidePage? ReadSlide(Page page, PdfSlidePainting.Page? painting)
     {
         var content = new PageContent(page.Number - 1, page.Width, page.Height);
@@ -107,17 +111,24 @@ internal sealed partial class PdfDocumentReader
         var links = Links(page);
         var texts = new List<SlideText>();
 
-        // The eraser takes every glyph away: text PdfPig can't turn into characters would be lost, so such a page stays a picture.
+        // The painting is followed apart from PdfPig: every text-showing operator it sees must have given PdfPig letters.
+        var read = page.Letters.Select(l => l.TextSequence).ToHashSet();
+        if (painting is not { Sure: true, TextStays: false } || read.Any(n => n > painting.TextShows) || !painting.SeenTexts.All(read.Contains))
+            return null;
         var pageLetters = ContentLetters(page);
         var images = page.GetImages().ToList();
-        // The painting is followed apart from PdfPig: it is used only when both see the same pictures and text operators.
-        var known = painting is { Sure: true } && painting.Pictures.Count == images.Count
-            && pageLetters.All(l => l.TextSequence <= painting.TextShows);
+        // Its pictures are used only when both see the same ones.
+        var known = painting.Pictures.Count == images.Count;
         if (known)
-            pageLetters = Uncovered(pageLetters, images, painting!);
+            pageLetters = Uncovered(pageLetters, images, painting);
+        if (Math.Abs(painting.Width - page.Width) < 0.5 && Math.Abs(painting.Height - page.Height) < 0.5)
+            pageLetters = pageLetters.Where(l => l.BoundingBox.Centroid is var at && !painting.Hides(l.TextSequence, at.X, at.Y)).ToList();
         var visible = pageLetters.Where(l => l.RenderingMode != TextRenderingMode.Neither).ToList();
-        var unreadable = visible.Count(l => l.Value.Length == 0 || l.Value.Any(c => c == '\uFFFD' || (char.IsControl(c) && c is not ('\t' or '\n' or '\r'))));
-        if (unreadable > Math.Max(2, visible.Count / 20))
+        // Scripts that need shaping have glyphs without characters of their own (ContentLetters): there a few may be missing.
+        // A glyph that is wide but has no height is most likely a space its font's Unicode map leaves out.
+        var unreadable = visible.Where(HasNoCharacter).ToList();
+        var blank = unreadable.Count(l => l.BoundingBox is { Width: > 0.01, Height: <= 0.01 });
+        if (unreadable.Count - blank > (HasComplexText(pageLetters) ? Math.Max(2, visible.Count / 20) : 0) || blank > Math.Max(2, visible.Count / 4))
             return null;
 
         // Letters by the angle they are drawn at: level text as it is, the rest turned level to be read, then turned back.
@@ -134,8 +145,22 @@ internal sealed partial class PdfDocumentReader
                 texts.Add(TextBox(item, angle, center, page.Height, lineRatio));
         }
 
-        var (pictures, kept) = known && !painting!.KeepPictures ? SlidePictures(images, content) : ([], true);
+        var (pictures, kept) = known && !painting.KeepPictures ? SlidePictures(images, content) : ([], true);
         return new SlidePage(page.Width, page.Height, texts, pictures, kept);
+    }
+
+    /// <summary>Symbol fonts that come with Windows and Office, whose characters are in the private use area.</summary>
+    internal static readonly Regex SymbolFont = new("Symbol|Wingdings|Webdings|Marlett", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// A letter with no character for it: none at all, or one for private use in a font that other computers don't have
+    /// (an icon font).
+    /// </summary>
+    private static bool HasNoCharacter(Letter letter)
+    {
+        if (letter.Value.Any(c => c is >= '\uE000' and <= '\uF8FF'))
+            return !SymbolFont.IsMatch(letter.FontName ?? "");
+        return letter.Value.Length == 0 || letter.Value.Any(c => c == '\uFFFD' || (char.IsControl(c) && c is not ('\t' or '\n' or '\r')));
     }
 
     /// <summary>

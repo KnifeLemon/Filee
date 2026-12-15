@@ -1165,7 +1165,8 @@ PDF.
   - `Pdf/PdfDocumentReader.Slides.cs` reads words → lines → paragraphs as PDF → DOCX does; each paragraph is one
     text box with the PDF's fonts, sizes, colours, bold / italic, links and line pitch. A one-line paragraph does not
     wrap; longer ones wrap in a box a little wider than the PDF's lines. Text at an angle is read level and turned back.
-    Invisible text (the OCR layer of a scan) is left out, and so is text painted under an opaque picture.
+    Text the PDF hides is left out: the OCR layer of a scan, text under an opaque picture or rectangle painted later,
+    text clipped away, and layers that are off.
   - Pictures keep their place, size and angle. A picture PdfPig can't decode is cut out of the page rendered without
     its text.
   - `Pdf/PdfSlidePainting.cs` follows the page's painting in order (paths, clips, shadings, image masks, forms,
@@ -1177,9 +1178,10 @@ PDF.
   - `Pdf/PdfSlideEraser.cs` writes the background: the content streams of the pages, and of the forms they draw, lose
     their text-showing operators (and their pictures, unless the page keeps them); every other byte stays, so the rest
     renders exactly as before. Both read the streams with `Pdf/PdfContentTokens.cs`.
-  - A page PdfPig can't read (much of its text has no characters, a font without a Unicode map) is a picture slide,
-    rendered from the PDF as it is (a form it shares with an editable page has lost its text in the erased PDF). A PDF
-    PDFsharp can't take apart gives picture slides only.
+  - A page with text that can't come back as a text box is a picture slide: text without characters (a font without a
+    Unicode map, an icon font), text filled with a pattern or used as a clip, faint text (a watermark), or a text
+    operator PdfPig gives no letters for. It is rendered from the PDF as it is (a form it shares with an editable page
+    has lost its text in the erased PDF). A PDF PDFsharp can't take apart gives picture slides only.
   - Presets from before the option (settings schema 140) keep their picture slides, except the built-in ones as they ship.
 - **Slide size** is the first page's own size (an A4 portrait PDF gives A4 portrait slides, a PDF exported from a
   16:9 deck gives 16:9 slides), within PowerPoint's limits of 1 to 56 inches a side. Every page, also one of another

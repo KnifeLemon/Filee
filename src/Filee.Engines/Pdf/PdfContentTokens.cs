@@ -222,6 +222,7 @@ internal static class PdfContentTokens
     {
         string? key = null;
         var mask = false;
+        var image = new Dictionary<string, string>(StringComparer.Ordinal); // its entries of one token each, for its length
         while (i < data.Length)
         {
             if (IsWhite(data[i]))
@@ -236,10 +237,15 @@ internal static class PdfContentTokens
                 while (i < data.Length && IsRegular(data[i]))
                     i++;
                 var name = Encoding.Latin1.GetString(data, start, i - start);
-                if (key is "/IM" or "/ImageMask")
-                    key = null; // a name as the value
+                if (key is "/IM" or "/ImageMask" or "/CS" or "/ColorSpace" or "/F" or "/Filter" or "/Intent")
+                {
+                    image.TryAdd(key, name); // a name as the value
+                    key = null;
+                }
                 else
+                {
                     key = name;
+                }
                 continue;
             }
             if (data[i] == '(')
@@ -252,6 +258,8 @@ internal static class PdfContentTokens
             }
             else if (IsDelimiter(data[i]))
             {
+                if (data[i] == '[' && key is not null)
+                    image.TryAdd(key, "["); // an array, whose names are read as keys
                 i++;
             }
             else
@@ -265,16 +273,68 @@ internal static class PdfContentTokens
                 }
                 if (key is "/IM" or "/ImageMask" && Is(data, start, i, "true"))
                     mask = true;
+                if (key is not null)
+                    image.TryAdd(key, Encoding.Latin1.GetString(data, start, i - start));
             }
             key = null;
         }
 
-        // The data ends at "EI" between white space (or at the end of the stream).
+        // The data ends where its length says, when "EI" is there: bytes that read " EI " can be part of it.
+        if (InlineLength(image, mask) is { } length && i + length < data.Length)
+        {
+            var end = (int)(i + length);
+            while (end < data.Length && IsWhite(data[end]))
+                end++;
+            if (IsEnd(data, end))
+                return (end + 2, mask);
+        }
+        // Otherwise at "EI" between white space with more of a content stream after it (or at the end of the stream).
+        var first = -1;
         for (var j = i; j + 1 < data.Length; j++)
         {
-            if (data[j] == 'E' && data[j + 1] == 'I' && (j == i || IsWhite(data[j - 1])) && (j + 2 == data.Length || !IsRegular(data[j + 2])))
+            if (!IsEnd(data, j) || (j > i && !IsWhite(data[j - 1])))
+                continue;
+            if (first < 0)
+                first = j;
+            if (IsText(data, j + 2, Math.Min(data.Length, j + 14)))
                 return (j + 2, mask);
         }
-        return (data.Length, mask);
+        return (first < 0 ? data.Length : first + 2, mask);
+    }
+
+    private static bool IsEnd(byte[] data, int i) =>
+        i + 1 < data.Length && data[i] == 'E' && data[i + 1] == 'I' && (i + 2 == data.Length || !IsRegular(data[i + 2]));
+
+    private static bool IsText(byte[] data, int from, int to)
+    {
+        for (var i = from; i < to; i++)
+        {
+            if (data[i] is 0 or > (byte)'~' || (data[i] < ' ' && !IsWhite(data[i])))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>The bytes of an inline image's data: its /L, or its size when the data isn't compressed; null when neither says.</summary>
+    private static long? InlineLength(Dictionary<string, string> image, bool mask)
+    {
+        long? Number(string key, string longKey) =>
+            (image.TryGetValue(key, out var text) || image.TryGetValue(longKey, out text))
+            && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+        if (Number("/L", "/Length") is { } stated)
+            return stated;
+        if (image.ContainsKey("/F") || image.ContainsKey("/Filter") || Number("/W", "/Width") is not { } width || Number("/H", "/Height") is not { } height)
+            return null;
+        long? components = mask ? 1 : (image.GetValueOrDefault("/CS") ?? image.GetValueOrDefault("/ColorSpace")) switch
+        {
+            "/G" or "/DeviceGray" => 1,
+            "/RGB" or "/DeviceRGB" => 3,
+            "/CMYK" or "/DeviceCMYK" => 4,
+            "[" => 1, // an inline image's only array is an indexed one
+            _ => null,
+        };
+        var bits = mask ? 1 : Number("/BPC", "/BitsPerComponent");
+        return components is null || bits is null or > 16 || width > 1_000_000 ? null : (width * components * bits + 7) / 8 * height;
     }
 }

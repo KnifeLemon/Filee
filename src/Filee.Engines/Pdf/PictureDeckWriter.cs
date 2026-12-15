@@ -236,7 +236,7 @@ internal sealed class PictureDeckWriter : IDisposable
         switch (inline)
         {
             case HText text when text.Text.Length > 0:
-                paragraph.Append("<a:r>").Append(RunProperties("rPr", text.Format, link, points)).Append($"<a:t>{Escape(text.Text)}</a:t></a:r>");
+                paragraph.Append("<a:r>").Append(RunProperties("rPr", WithCharacters(text), link, points)).Append($"<a:t>{Escape(text.Text)}</a:t></a:r>");
                 break;
             case HTab tab:
                 paragraph.Append("<a:r>").Append(RunProperties("rPr", tab.Format, null, points)).Append("<a:t>\t</a:t></a:r>");
@@ -256,6 +256,15 @@ internal sealed class PictureDeckWriter : IDisposable
                 break;
         }
     }
+
+    /// <summary>
+    /// The run's format without a symbol font whose characters the PDF gives in Unicode (a bullet is U+2022, the font
+    /// has it at U+F0B7): the font has no glyph there, and shows a box.
+    /// </summary>
+    private static HCharFormat WithCharacters(HText text) =>
+        text.Format.Font is { } font && PdfDocumentReader.SymbolFont.IsMatch(font) && !text.Text.Any(c => c is >= '\uE000' and <= '\uF8FF')
+            ? text.Format with { Font = null }
+            : text.Format;
 
     /// <summary>DrawingML run properties: size (scaled like the page), bold, italic, colour, font, link.</summary>
     private static string RunProperties(string element, HCharFormat format, string? link, double points)
