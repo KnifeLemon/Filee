@@ -52,6 +52,8 @@ public sealed class VisionConverter : IConverter
         new("sup", "txt", DirectOnly: true),
         new(DvdVideoIso.Format, "srt", Sources: [DvdVideoIso.Format]), // not for a .cue that becomes an ISO
         new(DvdVideoIso.Format, "txt", DirectOnly: true),
+        new(DvdVideoIso.IfoFormat, "srt", Sources: [DvdVideoIso.IfoFormat]),
+        new(DvdVideoIso.IfoFormat, "txt", DirectOnly: true),
     ];
 
     public EngineStatus GetStatus()
@@ -86,7 +88,7 @@ public sealed class VisionConverter : IConverter
         if (step.From == "sup")
             return await SubtitleOcr.ConvertSupAsync(step, (supScratch, names, onDone, ct) =>
                 RecognizePicturesAsync(recognizer, supScratch, names, languages, onDone, ct), progress, cancellationToken);
-        if (step.From == DvdVideoIso.Format)
+        if (DvdVideoIso.IsFormat(step.From))
         {
             // Each track in its own language when Vision reads it, else in the preset's.
             return await SubtitleOcr.ConvertDvdAsync(step, (track, _) =>

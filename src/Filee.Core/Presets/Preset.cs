@@ -281,7 +281,8 @@ public sealed class Preset
     /// True if converting a <paramref name="sourceFormat"/> file transcribes speech into captions
     /// (<see cref="MediaOptions.Caption"/>): the file is a video or audio and the target one of
     /// <see cref="MediaOptions.CaptionTargets"/>. A disc image counts too, though no engine transcribes one: it is then
-    /// refused, not turned into the DVD's own subtitles read with OCR, which isn't what the preset is for.
+    /// refused, not turned into the DVD's own subtitles read with OCR, which isn't what the preset is for. A DVD folder's
+    /// <c>.ifo</c> is a video, so it is refused the same way.
     /// </summary>
     public bool CaptionsVideo(string sourceFormat) =>
         Media.Caption && MediaOptions.CaptionTargets.Contains(TargetFormat)

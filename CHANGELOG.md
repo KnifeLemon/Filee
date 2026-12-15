@@ -81,8 +81,8 @@ ko: 위성 수신기 녹화 파일(.trp)을 이름을 바꾸지 않고 바로 �
 en: Satellite receiver recordings (.trp) convert without renaming
 ko: DVD 폴더(VIDEO_TS.IFO)도 ISO처럼 타이틀을 골라 동영상으로 변환할 수 있어요
 en: DVD-Video folders (VIDEO_TS.IFO) convert like disc images, with the title choice
-ko: DVD 이미지(ISO)의 자막을 OCR로 읽어서 SRT나 TXT로 바꿔요
-en: A DVD image's (ISO) subtitles become SRT or TXT, read with OCR
+ko: DVD 이미지(ISO)와 DVD 폴더(VIDEO_TS.IFO)의 자막을 OCR로 읽어서 SRT나 TXT로 바꿔요
+en: A DVD's subtitles (ISO or VIDEO_TS folder) become SRT or TXT, read with OCR
 ko: 카메라 RAW 사진을 미리보기를 보면서 보정해 변환할 수 있어요
 en: Develop camera RAW photos with a live preview before converting
 ko: 업스케일에 가지고 있는 NCNN 모델을 추가해서 쓸 수 있어요
@@ -289,7 +289,8 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   **Choose the DVD title** opens with the title's subtitle tracks, those in the preset's OCR language ticked. Each
   ticked track becomes its own file (`Film.eng.srt`, `Film.fre.srt`), its pictures read with Tesseract (or Apple
   Vision on a Mac) in the track's own language, as Blu-ray `.sup` subtitles already are. The command line reads the
-  tracks in the preset's OCR language, or the first one. Copy-protected discs are still refused. (#2203)
+  tracks in the preset's OCR language, or the first one. Copy-protected discs are still refused. (#2203) A DVD folder
+  (`VIDEO_TS.IFO`) does the same. (#2314)
 
 - **Develop camera RAW files with a live preview** (by @lightscape-jm, #1551). Image presets have a **Camera RAW**
   card: white balance, exposure, contrast, highlights, shadows, whites, blacks, saturation, sharpening and noise

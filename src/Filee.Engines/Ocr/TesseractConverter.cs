@@ -75,10 +75,13 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
         // Blu-ray picture subtitles (.sup) always need OCR, so these are ordinary edges (not gated by PdfOptions.Ocr).
         new("sup", "srt"),
         new("sup", "txt", DirectOnly: true),
-        // The subtitles of a DVD title, pictures as on a Blu-ray (SubtitleOcr.ConvertDvdAsync, through FFmpeg).
-        // Only for an image that was dropped: BIN/CUE becomes an ISO too, and a .cue isn't a subtitle source.
+        // The subtitles of a DVD title, pictures as on a Blu-ray (SubtitleOcr.ConvertDvdAsync, through FFmpeg), from a
+        // disc image or a DVD folder's IFO. Only for the image or IFO that was dropped: BIN/CUE becomes an ISO too, and a
+        // .cue isn't a subtitle source.
         new(DvdVideoIso.Format, "srt", Sources: [DvdVideoIso.Format]),
         new(DvdVideoIso.Format, "txt", DirectOnly: true),
+        new(DvdVideoIso.IfoFormat, "srt", Sources: [DvdVideoIso.IfoFormat]),
+        new(DvdVideoIso.IfoFormat, "txt", DirectOnly: true),
     ];
 
     public EngineStatus GetStatus()
@@ -107,7 +110,7 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
                 return SubtitleOcr.RecognizeWithTesseractAsync(tesseract, supScratch, joinedCodes, names, onDone, ct);
             }, progress, cancellationToken, logger);
         }
-        if (step.From == DvdVideoIso.Format)
+        if (DvdVideoIso.IsFormat(step.From))
         {
             return await SubtitleOcr.ConvertDvdAsync(step, async (track, ct) =>
             {
