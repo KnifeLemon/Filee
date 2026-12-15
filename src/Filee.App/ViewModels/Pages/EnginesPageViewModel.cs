@@ -92,6 +92,7 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
         _libreOfficeForSheets = store.Settings.LibreOfficeForSheets;
         _useOpenAiServer = store.Settings.AiServer == AiServerKind.OpenAiCompatible;
         _openAiServerUrl = store.Settings.OpenAiServerUrl;
+        _aiServerTimeoutMinutes = Math.Clamp(store.Settings.AiServerTimeoutMinutes, AppSettings.MinAiServerTimeoutMinutes, AppSettings.MaxAiServerTimeoutMinutes);
         _catalog.Changed += OnCatalogChanged;
         Reload();
     }
@@ -179,6 +180,21 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
             return;
         _store.Settings.OpenAiServerUrl = keep;
         _store.SaveSettings();
+    }
+
+    /// <summary>How many minutes one request to the AI server may take to answer, 1 to 60 (#2222).</summary>
+    [ObservableProperty] private int _aiServerTimeoutMinutes;
+
+    partial void OnAiServerTimeoutMinutesChanged(int value)
+    {
+        var minutes = Math.Clamp(value, AppSettings.MinAiServerTimeoutMinutes, AppSettings.MaxAiServerTimeoutMinutes);
+        if (minutes != value)
+        {
+            AiServerTimeoutMinutes = minutes; // runs this again with the clamped value, which saves
+            return;
+        }
+        _store.Settings.AiServerTimeoutMinutes = minutes;
+        _store.SaveSettings(); // App.ApplySettings hands it to the translator
     }
 
     /// <summary>Optional engines that are downloaded on demand.</summary>

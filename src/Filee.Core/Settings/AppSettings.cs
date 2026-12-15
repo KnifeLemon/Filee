@@ -362,6 +362,21 @@ public sealed class AppSettings
     /// </summary>
     public string? OpenAiServerUrl { get; set; }
 
+    /// <summary>The fewest and most minutes <see cref="AiServerTimeoutMinutes"/> is used as (#2222).</summary>
+    public const int MinAiServerTimeoutMinutes = 1, MaxAiServerTimeoutMinutes = 60;
+
+    /// <summary>
+    /// How long Filee waits for the AI server's answer to one request (one chunk of text) before it gives up (#2222).
+    /// A slow model on a long file needs more than the default 2 minutes. Used within 1 to 60 (a hand-edited value
+    /// outside that is clamped, not an error).
+    /// </summary>
+    public int AiServerTimeoutMinutes { get; set; } = 2;
+
+    /// <summary><see cref="AiServerTimeoutMinutes"/> as it is used: clamped to 1 to 60 minutes.</summary>
+    [JsonIgnore]
+    public TimeSpan AiServerTimeout =>
+        TimeSpan.FromMinutes(Math.Clamp(AiServerTimeoutMinutes, MinAiServerTimeoutMinutes, MaxAiServerTimeoutMinutes));
+
     /// <summary>
     /// The model a translation uses when its preset names none: the one picked in Manage Ollama, or none (the
     /// server's own pick) with an OpenAI-compatible server, whose model names differ from Ollama's.
