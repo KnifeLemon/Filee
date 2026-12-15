@@ -399,9 +399,10 @@ public sealed class PresetAvailability
             : new(PresetUse.Unusable, _loc["error.no_route"]);
     }
 
-    // The formats an envelope such as .wbk may hold, so a preset counts as usable when the format inside can reach its
-    // target. A named envelope (.p7m) already has an edge to every format and is left as it was.
-    private IEnumerable<string> EnvelopeInnerFormats(string formatId) => FormatRegistry.IsNamedEnvelope(formatId) ? []
+    // The formats an envelope such as .wbk or .bak may hold, so a preset counts as usable when the format inside can
+    // reach its target. Signed .p7m already declares an edge to every format and is left as it was.
+    private IEnumerable<string> EnvelopeInnerFormats(string formatId) =>
+        formatId.Equals("p7m", StringComparison.OrdinalIgnoreCase) ? []
         : _catalog.All
             .Where(c => c is IEnvelopeOpener opener && opener.Opens(formatId))
             .SelectMany(c => c.Edges.Where(e => e.From.Equals(formatId, StringComparison.OrdinalIgnoreCase)).Select(e => e.To))

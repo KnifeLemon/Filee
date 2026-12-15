@@ -1337,6 +1337,9 @@ internal static class SettingsMigrations
         // v126: Microsoft Access Jet 4 databases (.mdb, #1467) learn the data donut; custom claims stay put.
         if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["mdb"]);
+        // v127: generic backup copies (.bak, #1085) learn the documents donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["bak"]);
         return changed;
     }
 
