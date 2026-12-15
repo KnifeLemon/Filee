@@ -155,6 +155,9 @@ zh: PDF 转 PPTX 现在生成可在 PowerPoint 中编辑的幻灯片。您自己
 ko: 리눅스 포터블 버전도 앱 안에서 바로 업데이트할 수 있어요
 en: Portable copies on Linux can update themselves
 zh: Linux 便携版现在可以在应用内直接更新
+ko: HWPX를 TXT, Markdown, HTML로 바꿀 때 표 안의 표와 그림 설명 뒤의 글이 빠지지 않아요
+en: HWPX to TXT, Markdown and HTML keeps tables inside tables and the text after a picture's caption
+zh: HWPX 转 TXT、Markdown、HTML 时，不再丢失嵌套表格和图片说明后的文字
 -->
 
 ### New tools and features
@@ -372,6 +375,9 @@ zh: Linux 便携版现在可以在应用内直接更新
 
 ### Fixes
 
+- **HWPX to TXT, Markdown and HTML keeps all its text** (by @StatTark, #2081). A table inside a table cell was dropped,
+  and so was the rest of a sentence after a picture with a caption. Both are kept now. Ordinary text of many Hangul
+  documents is also no longer struck through in Markdown and HTML. (#2097)
 - **The sidebar update button keeps its text clear of the pill** (by @cre8ive-marketing, #2186). While an update downloaded, "Downloading…
   45%" ran under the **Required** pill, and a long "Update to …" in German or Russian did the same next to
   **Optional**. The text now takes only the room left beside the pill and ends in "…" when it doesn't fit, and the
