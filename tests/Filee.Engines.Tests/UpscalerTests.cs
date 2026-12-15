@@ -211,9 +211,55 @@ public class UpscalerTests
     [InlineData(1, "vkCreateInstance failed", true)]
     [InlineData(1, "failed to create instance", true)]
     [InlineData(1, "some random io error", false)]
+    [InlineData(-1073741819, "[0 AMD Radeon(TM) 660M]  queueC=1[1]  queueG=0[1]  queueT=2[1]\nvkAllocateMemory failed -2", false)]
     public void IsVulkanRefusal_detects_exit_codes_and_errors(int exitCode, string stderr, bool expected)
     {
         Assert.Equal(expected, UpscalerEngine.IsVulkanRefusal(exitCode, stderr));
+    }
+
+    [Theory]
+    [InlineData(-1073741819, "[0 AMD Radeon(TM) 660M]  queueC=1[1]  queueG=0[1]  queueT=2[1]\nvkAllocateMemory failed -2", true)]
+    [InlineData(0, "vkAllocateMemory failed -2", true)]
+    [InlineData(1, "vkAllocateMemory failed -1", true)]
+    [InlineData(1, "VKALLOCATEMEMORY FAILED -2", true)]
+    [InlineData(1, "VK_ERROR_OUT_OF_DEVICE_MEMORY", true)]
+    [InlineData(0, "vk_error_out_of_host_memory", true)]
+    [InlineData(1, "some random io error", false)]
+    [InlineData(0, "", false)]
+    [InlineData(1, "Invalid GPU Device", false)]
+    [InlineData(1, "no gpu device found", false)]
+    [InlineData(1, "vkCreateInstance failed", false)]
+    [InlineData(1, "failed to create instance", false)]
+    [InlineData(1, "vulkan driver loaded", false)]
+    public void IsOutOfGraphicsMemory_detects_ncnn_and_vulkan_memory_errors(int exitCode, string stderr, bool expected)
+    {
+        Assert.Equal(expected, UpscalerEngine.IsOutOfGraphicsMemory(exitCode, stderr));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    [InlineData(-5)]
+    public void OutOfGraphicsMemoryRefusal_uses_automatic_tile_key_when_no_tile_was_chosen(int tileSize)
+    {
+        var refusal = UpscalerEngine.OutOfGraphicsMemoryRefusal(tileSize);
+
+        Assert.Equal("error.upscale_out_of_gpu_memory", refusal.ErrorKey);
+        Assert.Null(refusal.Detail);
+    }
+
+    [Theory]
+    [InlineData(512, "512")]
+    [InlineData(256, "256")]
+    [InlineData(128, "128")]
+    [InlineData(64, "64")]
+    [InlineData(32, "32")]
+    public void OutOfGraphicsMemoryRefusal_uses_tile_key_and_number_detail_when_tile_was_chosen(int tileSize, string expectedDetail)
+    {
+        var refusal = UpscalerEngine.OutOfGraphicsMemoryRefusal(tileSize);
+
+        Assert.Equal("error.upscale_out_of_gpu_memory_tile", refusal.ErrorKey);
+        Assert.Equal(expectedDetail, refusal.Detail);
     }
 
     [Fact]
