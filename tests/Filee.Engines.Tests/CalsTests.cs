@@ -206,15 +206,17 @@ public class CalsTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Theory]
-    [InlineData("090,180", 90, 6, 100, 160, 0.84, 0.125, 0.125, 0.125)]
-    [InlineData("090,270", 90, 6, 100, 160, 0.84, 0.125, 0.125, 0.125)]
-    [InlineData("180,090", 180, 3, 160, 100, 0.875, 0.84, 0.125, 0.16)]
-    [InlineData("180,270", 180, 3, 160, 100, 0.875, 0.84, 0.125, 0.16)]
-    [InlineData("270,000", 270, 8, 100, 160, 0.16, 0.875, 0.84, 0.875)]
-    [InlineData("270,270", 270, 8, 100, 160, 0.16, 0.875, 0.84, 0.875)]
-    [InlineData("045,135", 0, 1, 160, 100, 0.125, 0.16, 0.875, 0.16)] // unknown -> normal
-    public async Task Orientation_rotates_width_height_and_pixels_in_tiff_png_and_pdf(
-        string rorient, int expectedRotation, int expectedTiffOrientation,
+    [InlineData("090,270", 8, 100, 160, 0.16, 0.875, 0.84, 0.875)]
+    [InlineData("180,270", 3, 160, 100, 0.875, 0.84, 0.125, 0.16)]
+    [InlineData("270,270", 6, 100, 160, 0.84, 0.125, 0.125, 0.125)]
+    [InlineData("000,090", 4, 160, 100, 0.125, 0.84, 0.875, 0.84)] // line progression 90: mirrored
+    [InlineData("180,090", 2, 160, 100, 0.875, 0.16, 0.125, 0.16)]
+    [InlineData("270,090", 5, 100, 160, 0.16, 0.125, 0.16, 0.875)]
+    [InlineData("090,090", 7, 100, 160, 0.84, 0.875, 0.84, 0.125)]
+    [InlineData("045,135", 1, 160, 100, 0.125, 0.16, 0.875, 0.16)] // unknown -> normal
+    [InlineData("090,180", 1, 160, 100, 0.125, 0.16, 0.875, 0.16)] // the line progression is only ever 90 or 270
+    public async Task Orientation_turns_and_mirrors_the_drawing_in_tiff_png_and_pdf(
+        string rorient, int expectedTiffOrientation,
         int expectedWidth, int expectedHeight,
         double blackX, double blackY, double whiteX, double whiteY)
     {
@@ -224,7 +226,7 @@ public class CalsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var source = MakeStandardCals(rawWidth, rawHeight, out _, dpi: dpi, rorient: rorient);
 
         var parsed = Cals.Read(source, TestContext.Current.CancellationToken);
-        Assert.Equal((expectedRotation, (ushort)expectedTiffOrientation), (parsed.Header.RotationDegrees, parsed.Header.TiffOrientation));
+        Assert.Equal((ushort)expectedTiffOrientation, parsed.Header.TiffOrientation);
 
         // 1. TIFF carries the Orientation tag and AutoOrient produces the rotated dimensions and pixels.
         var tiffJob = await fx.ConvertAsync([source], new Preset { TargetFormat = "tiff" });
@@ -249,7 +251,7 @@ public class CalsTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Assert.True(Sample(pngImg, whiteX, whiteY).IsWhite, $"PNG({rorient}) paper not white at ({whiteX},{whiteY})");
         }
 
-        // 3. PDF page size swaps for 90/270° and renders the mark at the exact rotated spot.
+        // 3. PDF page size swaps when the scan lies on its side and renders the mark at the exact rotated spot.
         var pdfJob = await fx.ConvertAsync([source], new Preset { TargetFormat = "pdf" });
         AssertDone(pdfJob);
         var pdfPath = pdfJob.Outputs.Single();
@@ -275,9 +277,8 @@ public class CalsTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "RTYPE: 1");
         var source = SaveCals("plan.cals", header, g4);
 
-        Assert.True(Cals.IsCalsHeader(header));
         var parsed = Cals.Read(source, TestContext.Current.CancellationToken);
-        Assert.Equal((120, 80, 200, 0), (parsed.Header.Width, parsed.Header.Height, parsed.Header.Dpi, parsed.Header.RotationDegrees));
+        Assert.Equal((120, 80, 200, (ushort)1), (parsed.Header.Width, parsed.Header.Height, parsed.Header.Dpi, parsed.Header.TiffOrientation));
 
         var pdfJob = await fx.ConvertAsync([source], new Preset { TargetFormat = "pdf" });
         AssertDone(pdfJob);
@@ -320,7 +321,7 @@ public class CalsTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Works_under_turkish_culture_for_header_parsing_and_pdf_formatting()
     {
-        var source = MakeStandardCals(150, 90, out _, dpi: 200, rorient: "090,180");
+        var source = MakeStandardCals(150, 90, out _, dpi: 200, rorient: "270,270");
         var previous = CultureInfo.CurrentCulture;
         try
         {

@@ -20,9 +20,8 @@ namespace Filee.Engines.Magick;
 /// <param name="Width">Pels per scan line (<c>rpelcnt</c> first value).</param>
 /// <param name="Height">Number of scan lines (<c>rpelcnt</c> second value).</param>
 /// <param name="Dpi">Scanning resolution in dots per inch (<c>rdensty</c>, default 200).</param>
-/// <param name="RotationDegrees">Clockwise display rotation in degrees (0, 90, 180 or 270) from <c>rorient</c>.</param>
-/// <param name="TiffOrientation">Corresponding TIFF Orientation tag 274 value (1, 6, 3 or 8).</param>
-internal sealed record CalsHeader(int Width, int Height, int Dpi, int RotationDegrees, ushort TiffOrientation);
+/// <param name="TiffOrientation">How the drawing is turned or mirrored, as a TIFF Orientation tag 274 value (1 to 8), from <c>rorient</c>.</param>
+internal sealed record CalsHeader(int Width, int Height, int Dpi, ushort TiffOrientation);
 
 /// <summary>A CALS Type 1 file: its parsed header and the raw CCITT Group 4 payload bytes.</summary>
 internal sealed record CalsImage(CalsHeader Header, byte[] Data);
@@ -64,25 +63,6 @@ internal static class Cals
     /// </summary>
     public static bool KeptAsItIs(ImageOptions options) =>
         !options.EditsPicture && !options.ReworksPixels && options.MaxSizeMb <= 0 && options.MinSizeMb <= 0;
-
-    /// <summary>
-    /// True when <paramref name="bytes"/> begins with a valid 2048-byte CALS Type 1 header containing
-    /// <c>rtype: 1</c> and a bounded <c>rpelcnt</c>.
-    /// </summary>
-    public static bool IsCalsHeader(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.Length < HeaderBytes)
-            return false;
-        try
-        {
-            ParseHeader(bytes);
-            return true;
-        }
-        catch (ConversionRefusedException)
-        {
-            return false;
-        }
-    }
 
     /// <summary>Parses and validates the 2048-byte MIL-PRF-28002 ASCII header.</summary>
     /// <exception cref="ConversionRefusedException">
@@ -138,9 +118,9 @@ internal static class Cals
 
         var (width, height) = ParsePelCount(rpelcntValue);
         var dpi = ParseDensity(rdenstyValue);
-        var (rotationDegrees, tiffOrientation) = ParseOrientation(rorientValue);
+        var tiffOrientation = ParseOrientation(rorientValue);
 
-        return new CalsHeader(width, height, dpi, rotationDegrees, tiffOrientation);
+        return new CalsHeader(width, height, dpi, tiffOrientation);
     }
 
     /// <summary>Reads and validates a CALS Type 1 file from disk, enforcing header and payload size limits.</summary>
@@ -386,31 +366,34 @@ internal static class Cals
     }
 
     /// <summary>
-    /// Maps <c>rorient</c> (<c>pelPath,lineProgression</c>) to a clockwise display rotation and TIFF Orientation tag.
-    /// Accepts both the MIL-PRF-28002 relative line-progression form (<c>000,270</c>, <c>090,270</c>, <c>180,270</c>,
-    /// <c>270,270</c>) and the absolute-angle pairs (<c>090,180</c>, <c>180,090</c>, <c>270,000</c>); anything else
-    /// is treated as normal (<c>000,270</c>).
+    /// Maps <c>rorient</c> (<c>pelPath,lineProgression</c>) to a TIFF Orientation tag value. Both angles are measured
+    /// counterclockwise (NISTIR 4567, ITU-T T.417): the pel path from the horizontal axis, the line progression from the
+    /// pel path. So <c>000,270</c> is normal, and a line progression of 90 is a mirrored sheet (scanned from the back).
+    /// Anything else is treated as normal.
     /// </summary>
-    private static (int RotationDegrees, ushort TiffOrientation) ParseOrientation(string? value)
+    private static ushort ParseOrientation(string? value)
     {
         if (value is null)
-            return (0, 1);
+            return 1;
 
         var parts = value.Split(',');
         if (parts.Length != 2
             || !int.TryParse(parts[0].AsSpan().Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var pelPath)
             || !int.TryParse(parts[1].AsSpan().Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var lineProg))
         {
-            return (0, 1);
+            return 1;
         }
 
         return (pelPath, lineProg) switch
         {
-            (0, 270) => (0, 1),
-            (90, 180) or (90, 270) => (90, 6),
-            (180, 90) or (180, 270) => (180, 3),
-            (270, 0) or (270, 270) => (270, 8),
-            _ => (0, 1),
+            (90, 270) => 8,
+            (180, 270) => 3,
+            (270, 270) => 6,
+            (0, 90) => 4,
+            (90, 90) => 7,
+            (180, 90) => 2,
+            (270, 90) => 5,
+            _ => 1,
         };
     }
 

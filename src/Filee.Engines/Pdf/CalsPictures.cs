@@ -1,7 +1,7 @@
 // CALS Type 1 raster drawings → PDF (#2175): embeds the raw CCITT T.6 (Group 4) bitstream directly as a 1-bit
 // /DeviceGray Image XObject with /Filter /CCITTFaxDecode (/K -1, /Columns, /Rows, /EndOfBlock false), avoiding any
 // pixel decoding or recompression. Page size comes from rpelcnt, rdensty and rorient (or the preset's A4 / Letter
-// setting), and the drawing is rotated into place via the PDF content stream's transformation matrix.
+// setting), and the drawing is turned (and mirrored) into place via the PDF content stream's transformation matrix.
 
 using System.Globalization;
 using System.Text;
@@ -29,7 +29,8 @@ internal static class CalsPictures
 
         var pdfOptions = step.Preset.Pdf;
         var dpi = step.Preset.Image.Dpi is > 0 ? step.Preset.Image.Dpi.Value : cals.Header.Dpi;
-        var rotated = cals.Header.RotationDegrees is 90 or 270;
+        // Orientations 5 to 8 lay the scan lines on their side, so width and height swap.
+        var rotated = cals.Header.TiffOrientation >= 5;
         var displayWidthPx = rotated ? cals.Header.Height : cals.Header.Width;
         var displayHeightPx = rotated ? cals.Header.Width : cals.Header.Height;
         var imageWidthPt = displayWidthPx / (double)dpi * PointsPerInch;
@@ -82,7 +83,7 @@ internal static class CalsPictures
 
     /// <summary>
     /// Embeds <paramref name="cals"/>'s raw CCITT Group 4 stream into <paramref name="page"/> inside
-    /// <paramref name="box"/> (points from the top-left), applying the header's clockwise rotation via the CTM.
+    /// <paramref name="box"/> (points from the top-left), turning and mirroring it as the header says via the CTM.
     /// </summary>
     private static void Place(PdfDocument document, PdfPage page, CalsImage cals, XRect box)
     {
@@ -117,23 +118,26 @@ internal static class CalsPictures
         var name = $"/FileeCals{xobjects.Elements.Count + 1}";
         xobjects.Elements[name] = image.Reference;
 
-        // PDF coordinates measure from the bottom-left; rotate the unit square [0,1]×[0,1] into the target box.
+        // PDF coordinates measure from the bottom-left; turn the unit square [0,1]×[0,1] into the target box. The image's
+        // first scan line is the square's top edge, so each matrix puts that edge where the TIFF orientation says.
         var bx = box.X;
         var by = page.Height.Point - box.Y - box.Height;
         var bw = box.Width;
         var bh = box.Height;
 
-        var draw = cals.Header.RotationDegrees switch
+        var (a, b, c, d, e, f) = cals.Header.TiffOrientation switch
         {
-            90 => string.Create(CultureInfo.InvariantCulture,
-                $"q 0 {-bh:0.###} {bw:0.###} 0 {bx:0.###} {by + bh:0.###} cm {name} Do Q\n"),
-            180 => string.Create(CultureInfo.InvariantCulture,
-                $"q {-bw:0.###} 0 0 {-bh:0.###} {bx + bw:0.###} {by + bh:0.###} cm {name} Do Q\n"),
-            270 => string.Create(CultureInfo.InvariantCulture,
-                $"q 0 {bh:0.###} {-bw:0.###} 0 {bx + bw:0.###} {by:0.###} cm {name} Do Q\n"),
-            _ => string.Create(CultureInfo.InvariantCulture,
-                $"q {bw:0.###} 0 0 {bh:0.###} {bx:0.###} {by:0.###} cm {name} Do Q\n"),
+            2 => (-bw, 0.0, 0.0, bh, bx + bw, by),
+            3 => (-bw, 0.0, 0.0, -bh, bx + bw, by + bh),
+            4 => (bw, 0.0, 0.0, -bh, bx, by + bh),
+            5 => (0.0, -bh, -bw, 0.0, bx + bw, by + bh),
+            6 => (0.0, -bh, bw, 0.0, bx, by + bh),
+            7 => (0.0, bh, bw, 0.0, bx, by),
+            8 => (0.0, bh, -bw, 0.0, bx + bw, by),
+            _ => (bw, 0.0, 0.0, bh, bx, by),
         };
+        var draw = string.Create(CultureInfo.InvariantCulture,
+            $"q {a:0.###} {b:0.###} {c:0.###} {d:0.###} {e:0.###} {f:0.###} cm {name} Do Q\n");
         page.Contents.AppendContent().CreateStream(Encoding.ASCII.GetBytes(draw));
     }
 

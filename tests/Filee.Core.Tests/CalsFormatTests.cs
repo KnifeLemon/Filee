@@ -83,15 +83,15 @@ public class CalsFormatTests
     [Theory]
     [InlineData("cal")]
     [InlineData("cals")]
-    public void Shared_preset_using_cal_extension_requires_next_version(string extension)
+    public void Shared_preset_using_cal_extension_requires_its_version(string extension)
     {
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["cal"]);
+        Assert.Equal("2.7.0", SharedPresetVersions.Formats["cal"]);
         var bundle = new PresetBundle
         {
             SettingsSchema = SharedPresetVersions.Schemas[0].Schema,
             Presets = [new Preset { Id = "to-pdf", Name = "PDF", TargetFormat = "pdf" }],
             Profiles = [new ToolbarProfile { Id = "d", Name = "D", Extensions = [extension], PresetIds = ["to-pdf"], BackPresetIds = [] }],
         };
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
+        Assert.Equal("2.7.0", SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
     }
 }

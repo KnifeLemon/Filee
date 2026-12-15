@@ -399,8 +399,8 @@ so a separate ARM64 one would break their updates.
   optional `rorient`) followed by raw CCITT T.6 (Group 4) data. Tiled Type 2/3 files, non-CALS headers and truncated
   files without image data are refused. Filee never decodes Group 4 itself:
   - **PDF**: embeds the raw Group 4 stream directly as a 1-bit `/DeviceGray` Image XObject with `/Filter /CCITTFaxDecode`
-    (`/K -1`, `/Columns`, `/Rows`, `/EndOfBlock false`, `/BlackIs1 false`), sized from `rpelcnt` / `rdensty` and rotated
-    into place from `rorient` (unless the preset edits pixels).
+    (`/K -1`, `/Columns`, `/Rows`, `/EndOfBlock false`, `/BlackIs1 false`), sized from `rpelcnt` / `rdensty` and turned
+    or mirrored into place from `rorient` (unless the preset edits pixels).
   - **TIFF and other picture formats**: wraps the raw Group 4 bytes into a minimal one-strip Group 4 TIFF (`Compression 4`,
     `PhotometricInterpretation 0` WhiteIsZero, `X/YResolution` from `rdensty`, `Orientation` from `rorient`) — written
     directly for CALS → TIFF (unless the preset edits pixels), or handed in memory to ImageMagick for PNG, JPG, WEBP and
