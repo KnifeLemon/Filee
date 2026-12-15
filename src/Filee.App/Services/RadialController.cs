@@ -545,19 +545,16 @@ public sealed class RadialController(
         var onJob = _onJob;
         try
         {
-            // The queue's order is the one the user already set on the Home page. PDF merges also open the chooser for
-            // their blank-page option; images and videos need it for their layout and music choices.
+            // The queue's order is the one the user already set on the Home page; the chooser is only needed for
+            // layout and music choices.
             var videos = preset is { JoinsIntoOneMedia: true, TargetFormat: "mp4", Media.Slideshow: false };
-            var pdfs = preset is { TargetFormat: "pdf", Pdf.MergeIntoSingle: true };
-            var ordered = keepOrder && !preset.JoinsImages && !videos && !pdfs
+            var ordered = keepOrder && !preset.JoinsImages && !videos
                 ? files
                 : await windows.ChooseMergeOrderAsync(files, preset, keepOrder);
             if (ordered is not null && preset.JoinsImages)
                 RememberMergeLayout(preset);
             if (ordered is not null && videos)
                 RememberLoopMusic(preset);
-            if (ordered is not null && pdfs)
-                RememberBlankPageChoice(preset);
             if (ordered is not null && preset.Output.AskEveryTime && web is null)
                 await AskThenConvertAsync(ordered, preset, toClipboard, null, onJob);
             else if (ordered is not null)
@@ -620,23 +617,6 @@ public sealed class RadialController(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             log.LogWarning(ex, "Could not remember whether merged videos loop their music");
-        }
-    }
-
-    /// <summary>Remembers whether the merge-order window inserts a blank page between source PDFs.</summary>
-    private void RememberBlankPageChoice(Preset chosen)
-    {
-        if (store.FindPreset(chosen.Id) is not { TargetFormat: "pdf", Pdf.MergeIntoSingle: true } saved
-            || saved.Pdf.InsertBlankPageBetweenFiles == chosen.Pdf.InsertBlankPageBetweenFiles)
-            return;
-        saved.Pdf.InsertBlankPageBetweenFiles = chosen.Pdf.InsertBlankPageBetweenFiles;
-        try
-        {
-            store.SaveLibrary();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            log.LogWarning(ex, "Could not remember whether merged PDFs add blank pages between files");
         }
     }
 

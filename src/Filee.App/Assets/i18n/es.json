@@ -1099,6 +1099,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "Combinar todos los archivos en un PDF",
   "presets.source_bookmarks": "Añadir un marcador por cada archivo original",
+  "presets.blank_page_between_files": "Añadir una página en blanco entre los archivos de origen",
   "presets.normalize_merge_paper": "Usar un mismo tamaño de papel para todas las páginas combinadas",
   "presets.merge_paper": "Papel para el PDF combinado",
   "presets.merge_paper_hint": "Ajusta cada página al papel seleccionado y la centra sin recortarla. Los ajustes de las páginas de imagen se aplican antes de combinarlas.",

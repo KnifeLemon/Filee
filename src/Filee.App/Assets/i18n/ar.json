@@ -1099,6 +1099,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "دمج كل الملفات في PDF واحد",
   "presets.source_bookmarks": "إضافة إشارة مرجعية لكل ملف أصلي",
+  "presets.blank_page_between_files": "إضافة صفحة فارغة بين الملفات المصدرية",
   "presets.normalize_merge_paper": "استخدام حجم ورق واحد لكل الصفحات المدمجة",
   "presets.merge_paper": "ورق ملف PDF المدمج",
   "presets.merge_paper_hint": "يُلاءم كل صفحة مع الورق المحدد ويضعها في الوسط دون قص. تُطبّق إعدادات صفحات الصور قبل الدمج.",

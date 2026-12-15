@@ -643,6 +643,8 @@
         <CheckBox x:Name="SourceBookmarks" IsChecked="{Binding SourceBookmarks}" IsVisible="{Binding ShowSourceBookmarks}">
           <TextBlock Text="{DynamicResource presets.source_bookmarks}" TextWrapping="Wrap" />
         </CheckBox>
+        <CheckBox x:Name="InsertBlankPageBetweenFiles" Content="{DynamicResource presets.blank_page_between_files}"
+                  IsChecked="{Binding InsertBlankPageBetweenFiles}" IsVisible="{Binding ShowSourceBookmarks}" />
         <StackPanel Spacing="2" IsVisible="{Binding ShowMergePaper}">
           <CheckBox x:Name="NormalizeMergePaper" IsChecked="{Binding NormalizeMergePaper}"
                     AutomationProperties.Name="{DynamicResource presets.normalize_merge_paper}">

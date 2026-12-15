@@ -196,9 +196,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         _mergeOrder?.Close();
         var images = preset is { JoinsImages: true };
         var videos = preset is { JoinsIntoOneMedia: true, TargetFormat: "mp4", Media.Slideshow: false };
-        var pdfs = preset is { TargetFormat: "pdf", Pdf.MergeIntoSingle: true };
-        var vm = new MergeOrderViewModel(files, images ? preset!.Image : null, keepOrder, loc, videos ? preset!.Media : null,
-            pdfs ? preset!.Pdf : null);
+        var vm = new MergeOrderViewModel(files, images ? preset!.Image : null, keepOrder, loc, videos ? preset!.Media : null);
         var dialog = new MergeOrderWindow { DataContext = vm };
         if (preset is not null)
             dialog.StartMerge.Content = loc.DisplayName(preset);
@@ -213,12 +211,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             // Room for the music below the list.
             dialog.Height = 640;
             dialog.MinHeight = 580;
-        }
-        else if (pdfs)
-        {
-            // Room for the blank-page choice below the list.
-            dialog.Height = 580;
-            dialog.MinHeight = 540;
         }
         PrepareWindow(dialog);
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -235,8 +227,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             vm.ApplyTo(preset!.Image);
         if (dialog.Result is not null && videos)
             vm.ApplyTo(preset!.Media);
-        if (dialog.Result is not null && pdfs)
-            vm.ApplyTo(preset!.Pdf);
         vm.Dispose();
         return dialog.Result;
     }

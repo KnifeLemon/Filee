@@ -1099,6 +1099,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "Alle Dateien in einer PDF zusammenführen",
   "presets.source_bookmarks": "Für jede ursprüngliche Datei ein Lesezeichen hinzufügen",
+  "presets.blank_page_between_files": "Zwischen den Quelldateien eine leere Seite einfügen",
   "presets.normalize_merge_paper": "Für alle zusammengeführten Seiten dasselbe Papierformat verwenden",
   "presets.merge_paper": "Papier für die zusammengeführte PDF",
   "presets.merge_paper_hint": "Passt jede Seite ohne Beschneiden an das ausgewählte Papier an und zentriert sie. Einstellungen für Bildseiten werden vor dem Zusammenführen angewendet.",

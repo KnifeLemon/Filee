@@ -1118,6 +1118,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "Juntar todos os ficheiros num PDF",
   "presets.source_bookmarks": "Adicionar um marcador por ficheiro original",
+  "presets.blank_page_between_files": "Adicionar uma página em branco entre os ficheiros de origem",
   "presets.page_size": "Tamanho da página",
   "presets.page_size.FitImage": "Ajustar à imagem",
   "presets.page_size.A4": "A4",

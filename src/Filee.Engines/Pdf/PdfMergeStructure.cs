@@ -688,6 +688,8 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
         _labels.Add(page);
     }
 
+    internal void BlankPageLabel() => _labels.Add(new Page(null, null, 0, 1));
+
     private Range[]? ReadLabels(PdfDocument source, CancellationToken ct)
     {
         if (Dictionary(source.Internals.Catalog.Elements["/PageLabels"]) is not { } tree)

@@ -1099,6 +1099,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "Tüm dosyaları tek PDF'de birleştir",
   "presets.source_bookmarks": "Her özgün dosya için bir yer imi ekle",
+  "presets.blank_page_between_files": "Kaynak dosyaların arasına boş bir sayfa ekle",
   "presets.normalize_merge_paper": "Birleştirilen tüm sayfalarda aynı kâğıt boyutunu kullan",
   "presets.merge_paper": "Birleştirilen PDF'nin kâğıdı",
   "presets.merge_paper_hint": "Her sayfayı seçilen kâğıda sığdırıp kırpmadan ortalar. Görsel sayfası ayarları birleştirmeden önce uygulanır.",

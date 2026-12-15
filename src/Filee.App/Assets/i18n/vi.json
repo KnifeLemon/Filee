@@ -1114,6 +1114,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "Ghép mọi tệp thành một PDF",
   "presets.source_bookmarks": "Thêm dấu trang cho mỗi tệp gốc",
+  "presets.blank_page_between_files": "Thêm trang trống giữa các tệp nguồn",
   "presets.normalize_merge_paper": "Dùng cùng một cỡ giấy cho mọi trang được ghép",
   "presets.merge_paper": "Giấy cho PDF đã ghép",
   "presets.merge_paper_hint": "Căn từng trang vừa với giấy đã chọn và đặt ở giữa mà không cắt xén. Cài đặt trang ảnh được áp dụng trước khi ghép.",

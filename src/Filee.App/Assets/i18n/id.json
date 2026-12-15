@@ -1103,6 +1103,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "Gabungkan semua file menjadi satu PDF",
   "presets.source_bookmarks": "Tambahkan penanda untuk setiap file asli",
+  "presets.blank_page_between_files": "Tambahkan halaman kosong di antara file sumber",
   "presets.page_size": "Ukuran halaman",
   "presets.page_size.FitImage": "Sesuaikan dengan gambar",
   "presets.page_size.A4": "A4",

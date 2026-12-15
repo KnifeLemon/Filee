@@ -1102,6 +1102,7 @@
 "presets.group.pdf": "PDF",
 "presets.merge": "Unisci tutti i file in un unico PDF",
 "presets.source_bookmarks": "Aggiungi un segnalibro per ogni file originale",
+"presets.blank_page_between_files": "Aggiungi una pagina vuota tra i file di origine",
 "presets.page_size": "Formato pagina",
 "presets.page_size.FitImage": "Adatta all'immagine",
 "presets.page_size.A4": "A4",

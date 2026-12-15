@@ -70,6 +70,16 @@ public sealed class PresetGalleryVersionTests
     }
 
     [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public void A_preset_with_blank_page_between_files_option_needs_2_7_0(string value)
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "pdf.insertBlankPageBetweenFiles", JsonNode.Parse(value));
+        Assert.Equal("2.7.0", MinVersion(root));
+    }
+
+    [Theory]
     [InlineData("gpl")]
     [InlineData("smd")]
     [InlineData("nex")]

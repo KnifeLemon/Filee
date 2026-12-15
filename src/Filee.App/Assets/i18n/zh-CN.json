@@ -1114,6 +1114,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "将所有文件合并为一个 PDF",
   "presets.source_bookmarks": "为每个原始文件添加书签",
+  "presets.blank_page_between_files": "在源文件之间添加空白页",
   "presets.normalize_merge_paper": "合并后的所有页面使用同一纸张尺寸",
   "presets.merge_paper": "合并后 PDF 的纸张",
   "presets.merge_paper_hint": "将每页适配到所选纸张并居中放置，不会裁切内容。图片页面设置会在合并前应用。",

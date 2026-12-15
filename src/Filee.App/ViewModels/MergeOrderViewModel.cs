@@ -137,7 +137,7 @@ public sealed partial class MergeOrderViewModel : ObservableObject, IDisposable
     /// "Merge videos" (#1402): its options, of which the window offers whether the music repeats. Null for other merges.
     /// </param>
     public MergeOrderViewModel(IReadOnlyList<string> files, ImageOptions? images = null, bool keepOrder = false, ILocalizer? loc = null,
-        MediaOptions? videos = null, PdfOptions? pdf = null)
+        MediaOptions? videos = null)
     {
         _loc = loc;
         var sources = files.Select(file => new MergeSource(file, RemoveFile, loc));
@@ -159,11 +159,6 @@ public sealed partial class MergeOrderViewModel : ObservableObject, IDisposable
             MergesVideos = true;
             _loopMusic = videos.LoopMusic;
         }
-        if (pdf is not null)
-        {
-            MergesPdfs = true;
-            _insertBlankPageBetweenFiles = pdf.InsertBlankPageBetweenFiles;
-        }
         if (images is null)
             return;
         MergesImages = true;
@@ -184,16 +179,6 @@ public sealed partial class MergeOrderViewModel : ObservableObject, IDisposable
 
     /// <summary>The files are videos that become one: the window offers music under them.</summary>
     public bool MergesVideos { get; }
-
-    /// <summary>The files become one PDF: the window offers a blank page between each source file.</summary>
-    public bool MergesPdfs { get; }
-
-    /// <summary>A blank page separates each source file in the merged PDF.</summary>
-    [ObservableProperty]
-    private bool _insertBlankPageBetweenFiles;
-
-    /// <summary>Writes the blank-page choice made here into <paramref name="pdf"/>.</summary>
-    public void ApplyTo(PdfOptions pdf) => pdf.InsertBlankPageBetweenFiles = InsertBlankPageBetweenFiles;
 
     /// <summary>Some of the files are songs to play under the videos.</summary>
     public bool HasMusic => Files.Any(file => file.IsMusic);

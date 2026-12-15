@@ -1114,6 +1114,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "모든 파일을 하나의 PDF로 합치기",
   "presets.source_bookmarks": "원본 파일마다 책갈피 추가",
+  "presets.blank_page_between_files": "원본 파일 사이에 빈 페이지 추가",
   "presets.normalize_merge_paper": "합친 PDF의 모든 페이지를 같은 용지 크기로 맞추기",
   "presets.merge_paper": "합친 PDF의 용지",
   "presets.merge_paper_hint": "각 페이지를 자르지 않고 선택한 용지에 맞춰 가운데 배치해요. 이미지의 페이지 크기와 여백은 합치기 전에 적용돼요.",

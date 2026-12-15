@@ -624,12 +624,18 @@ public class JobQueueTests
         await using var queue = new JobQueue(catalog, merger);
 
         var job = await Run(queue, [first, second, third],
-            new Preset { TargetFormat = "pdf", Pdf = { MergeIntoSingle = true }, Output = { FileNamePattern = "{name}_merged" } });
+            new Preset
+            {
+                TargetFormat = "pdf",
+                Pdf = { MergeIntoSingle = true, InsertBlankPageBetweenFiles = true },
+                Output = { FileNamePattern = "{name}_merged" }
+            });
 
         Assert.Equal(JobState.Completed, job.State);
         var merged = Path.Combine(dir.Path, "1_merged.pdf");
         Assert.Equal("1.pdf|2.pdf|3.pdf", File.ReadAllText(merged));
         Assert.Equal(second, merger.Inputs[1]); // existing PDFs are merged as-is
+        Assert.Equal([true, true, false], merger.MergeInputs.Select(input => input.BlankPageAfter));
     }
 
     [Theory]

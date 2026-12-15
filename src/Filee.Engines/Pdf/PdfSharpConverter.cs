@@ -162,9 +162,11 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             }
             if (input.BlankPageAfter && lastPage is not null)
             {
+                ct.ThrowIfCancellationRequested();
                 var blank = output.AddPage();
-                blank.Width = lastPage.Width;
-                blank.Height = lastPage.Height;
+                blank.MediaBox = lastPage.EffectiveCropBoxReadOnly;
+                blank.Rotate = lastPage.Rotate;
+                structure.BlankPageLabel();
             }
         }
         structure.Write(ct);

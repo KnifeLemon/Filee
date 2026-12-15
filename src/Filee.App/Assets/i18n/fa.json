@@ -1098,6 +1098,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "ادغام همه فایل‌ها در یک PDF",
   "presets.source_bookmarks": "افزودن نشانک برای هر فایل اصلی",
+  "presets.blank_page_between_files": "افزودن یک صفحهٔ خالی بین فایل‌های مبدأ",
   "presets.normalize_merge_paper": "استفاده از یک اندازه کاغذ برای همه صفحه‌های ادغام‌شده",
   "presets.merge_paper": "کاغذ برای PDF ادغام‌شده",
   "presets.merge_paper_hint": "هر صفحه را بدون برش با کاغذ انتخاب‌شده متناسب و در مرکز قرار می‌دهد. تنظیمات صفحه‌های تصویری پیش از ادغام اعمال می‌شوند.",

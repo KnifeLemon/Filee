@@ -1098,6 +1098,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "Бүх файлыг нэг PDF болгож нэгтгэх",
   "presets.source_bookmarks": "Эх файл бүрт хавчуурга (bookmark) нэмэх",
+  "presets.blank_page_between_files": "Эх файлуудын хооронд хоосон хуудас нэмэх",
   "presets.normalize_merge_paper": "Нэгтгэсэн бүх хуудсанд нэг цаасны хэмжээ ашиглах",
   "presets.merge_paper": "Нэгтгэсэн PDF-ийн цаас",
   "presets.merge_paper_hint": "Хуудас бүрийг сонгосон цаасанд багтааж, тайрахгүйгээр голлуулна. Зургийн хуудасны тохиргоог нэгтгэхээс өмнө хэрэглэнэ.",

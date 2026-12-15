@@ -1099,6 +1099,7 @@
   "presets.group.pdf": "PDF",
   "presets.merge": "รวมทุกไฟล์เป็น PDF เดียว",
   "presets.source_bookmarks": "เพิ่มบุ๊กมาร์กสำหรับไฟล์ต้นฉบับแต่ละไฟล์",
+  "presets.blank_page_between_files": "เพิ่มหน้าว่างระหว่างไฟล์ต้นฉบับ",
   "presets.normalize_merge_paper": "ใช้ขนาดกระดาษเดียวกันกับทุกหน้าในไฟล์ที่รวม",
   "presets.merge_paper": "กระดาษสำหรับ PDF ที่รวมแล้ว",
   "presets.merge_paper_hint": "ปรับแต่ละหน้าให้พอดีกับกระดาษที่เลือกและจัดไว้ตรงกลางโดยไม่ตัดเนื้อหา การตั้งค่าหน้ากระดาษของรูปภาพจะใช้ก่อนรวม",
