@@ -110,7 +110,7 @@ Portable releases keep their data beside the app; see [portable mode](docs/PORTA
 
 Rolling Filee out at work? [For IT admins](docs/FOR-IT-ADMINS.md) shows how to turn the AI features off for every PC with Group Policy.
 
-Filee shows new releases in its menu and updates itself (Setup installs and portable copies on Windows, `install.sh` installs on Linux and macOS), keeping your settings and engines.
+Filee shows new releases in its menu and updates itself (Windows Setup installs, `install.sh` installs on Linux and macOS, and portable copies on Windows and Linux), keeping your settings and engines.
 After an update, a few slides show what's new.
 
 **Windows: Filee doesn't start (no window, no error)?**
