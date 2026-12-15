@@ -56,7 +56,8 @@ public sealed class MarkdownConverter : IConverter
     /// blocks, but the renderers of definition lists, figures and GitHub alerts write their tags regardless, so a TXT
     /// held <c>&lt;dl&gt;&lt;dt&gt;…</c>, <c>&lt;figure&gt;&lt;figcaption&gt;…</c> and an alert's title with its SVG
     /// icon. Those three are written here as lines of text: each term and definition, the figure's content and caption,
-    /// and the alert's title ("Note") before its text. Tables are written a row per line.
+    /// and the alert's title ("Note") before its text. Tables are written a row per line, and the items of an ordered
+    /// list keep their numbers.
     /// </summary>
     internal static string ToPlainText(string markdown)
     {
@@ -75,6 +76,7 @@ public sealed class MarkdownConverter : IConverter
         renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureRenderer>(new PlainFigureRenderer());
         renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureCaptionRenderer>(new PlainFigureCaptionRenderer());
         renderer.ObjectRenderers.ReplaceOrAdd<AlertBlockRenderer>(new PlainAlertRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<ListRenderer>(new PlainListRenderer());
         renderer.ObjectRenderers.ReplaceOrAdd<HtmlTableRenderer>(new PlainTableRenderer());
         return renderer;
     }
@@ -122,6 +124,32 @@ public sealed class MarkdownConverter : IConverter
                     }
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// A list as Markdig's HTML list renderer writes it with HTML off, except that each item of an ordered list starts
+    /// with its number ("3. "), counted from the list's start number. Without HTML the number is otherwise lost, and a
+    /// numbered procedure in the TXT can no longer be followed or referred to ("see step 3").
+    /// </summary>
+    private sealed class PlainListRenderer : HtmlObjectRenderer<ListBlock>
+    {
+        protected override void Write(HtmlRenderer renderer, ListBlock list)
+        {
+            renderer.EnsureLine();
+            var number = list.IsOrdered && int.TryParse(list.OrderedStart, out var start) ? start : 1;
+            foreach (var item in list.OfType<ListItemBlock>())
+            {
+                var implicitParagraph = renderer.ImplicitParagraph;
+                renderer.ImplicitParagraph = !list.IsLoose;
+                renderer.EnsureLine();
+                if (list.IsOrdered)
+                    renderer.Write(number++.ToString(System.Globalization.CultureInfo.InvariantCulture)).Write(". ");
+                renderer.WriteChildren(item);
+                renderer.EnsureLine();
+                renderer.ImplicitParagraph = implicitParagraph;
+            }
+            renderer.EnsureLine();
         }
     }
 

@@ -15,12 +15,13 @@ using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using Filee.Core.Conversion;
+using Filee.Core.Formats;
 using Filee.Engines.Infrastructure;
 using MimeKit;
 
 namespace Filee.Engines.Email;
 
-/// <summary>EML and MSG → HTML, TXT and ZIP (attachments); MSG → EML; MHTML → HTML.</summary>
+/// <summary>EML and MSG → HTML, TXT and ZIP (attachments); MSG → EML; PST → ZIP / folder of EMLs; MHTML → HTML.</summary>
 public sealed partial class EmlConverter : IConverter
 {
     public string Id => "email";
@@ -37,12 +38,14 @@ public sealed partial class EmlConverter : IConverter
     [
         new("eml", "html"), new("eml", "txt"), new("eml", "zip"),
         new("msg", "eml"), new("msg", "html"), new("msg", "txt"), new("msg", "zip"),
+        // Outlook mailbox (.pst): one .eml per message in its PST folder tree, as a ZIP or an extracted folder (#1056).
+        new("pst", "zip"), new("pst", FormatRegistry.Folder),
         // A web archive becomes its page; every HTML target follows from there. The HWPX and DOCX writers read it
         // directly (DocumentReaders), one step shorter.
         new("mhtml", "html"),
     ];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("EML, MSG → HTML, TXT, ZIP (attachments); MSG → EML; MHTML → HTML",
+    public EngineStatus GetStatus() => EngineStatus.Available("EML, MSG → HTML, TXT, ZIP (attachments); MSG → EML; PST → ZIP, folder (EML); MHTML → HTML",
         $"{EngineVersions.BuiltIn} · {EngineVersions.Library("MimeKitLite", typeof(MimeKit.MimeMessage))} · {EngineVersions.Library("MsgReader", typeof(MsgReader.Outlook.Storage))}");
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
@@ -58,6 +61,22 @@ public sealed partial class EmlConverter : IConverter
                 File.WriteAllText(html, page, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 progress?.Report(1);
                 return [html];
+            }
+            if (step.From == "pst")
+            {
+                if (step.To == FormatRegistry.Folder)
+                {
+                    if (step.Output.Allocate("") is not { } folder)
+                        return [];
+                    PstFile.ExportToFolder(step.InputPath, folder, progress, cancellationToken: cancellationToken);
+                    progress?.Report(1);
+                    return [folder];
+                }
+                if (step.Output.Allocate("zip") is not { } zip)
+                    return [];
+                PstFile.ExportToZip(step.InputPath, zip, progress, cancellationToken: cancellationToken);
+                progress?.Report(1);
+                return [zip];
             }
             var message = step.From == "msg" ? OutlookMessage.Load(step.InputPath) : Load(step.InputPath, cancellationToken);
             progress?.Report(0.5);
