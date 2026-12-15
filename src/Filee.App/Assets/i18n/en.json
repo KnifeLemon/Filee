@@ -278,6 +278,7 @@
   "notice.geo_shapefile_split": "A Shapefile holds one kind of shape, so points, lines and polygons were saved as separate files",
   "notice.geo_heights_dropped": "Some points have no height and a Shapefile can't leave one out, so all heights were left out",
   "notice.osm_incomplete": "Some lines and areas use points that aren't in the file (a cut-out extract) and were left out",
+  "notice.fcpxml_clips_left_out": "Titles, generators, multicam and synchronized clips can't be converted and were left out",
 
   "engine.reason.not_installed": "Not installed",
   "engine.reason.error": "Error while checking",

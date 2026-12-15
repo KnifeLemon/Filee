@@ -294,6 +294,131 @@ public class FcpXmlTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(2, new RationalTime(61, 1000).ToFrames(fd)); // 1.525 → 2
     }
 
+    /// <summary>A 25 fps project with a film (r2, picture and stereo sound) and <paramref name="spine"/> on its timeline.</summary>
+    private static string Project(string spine, string format = "frameDuration=\"1/25s\"", string src = "file:///film.mp4") => $"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <fcpxml version="1.10">
+          <resources>
+            <format id="r1" {format} width="1920" height="1080"/>
+            <asset id="r2" name="Film" src="{src}" duration="100s" hasVideo="1" hasAudio="1" audioChannels="2"/>
+            <effect id="r9" name="Basic Title" uid=".../Titles.localized/Basic Title.moti"/>
+          </resources>
+          <library><event><project name="P"><sequence format="r1"><spine>{spine}</spine></sequence></project></event></library>
+        </fcpxml>
+        """;
+
+    private static FcpXml.Timeline Read(string spine) => FcpXml.ParseDocument(XDocument.Parse(Project(spine)), "P", Ct);
+
+    [Theory]
+    [InlineData("", true, true)]
+    [InlineData("srcEnable=\"all\"", true, true)]
+    [InlineData("srcEnable=\"video\"", true, false)]
+    [InlineData("srcEnable=\"audio\"", false, true)]
+    public void A_clip_keeps_only_the_picture_or_the_sound_that_is_on(string enable, bool picture, bool sound)
+    {
+        var timeline = Read($"""
+            <gap offset="0s" duration="10s" start="0s">
+              <asset-clip ref="r2" lane="1" offset="2s" duration="4s" {enable}/>
+            </gap>
+            """);
+
+        var clip = Assert.Single(timeline.Clips);
+        Assert.Equal(picture, clip.VideoAsset is not null);
+        Assert.Equal(sound, clip.AudioAsset is not null);
+        Assert.Equal(sound ? 2 : 0, clip.AudioChannels);
+        Assert.Equal((50L, 150L), (clip.StartFrame, clip.EndFrame));
+        Assert.False(timeline.ClipsLeftOut);
+    }
+
+    [Theory]
+    [InlineData("<title ref=\"r9\" offset=\"0s\" duration=\"5s\"/>")]
+    [InlineData("<video ref=\"r9\" offset=\"0s\" duration=\"5s\"/>")]
+    [InlineData("<mc-clip ref=\"r8\" offset=\"0s\" duration=\"5s\"><mc-source angleID=\"a\"/></mc-clip>")]
+    [InlineData("<sync-clip offset=\"0s\" duration=\"5s\"><asset-clip ref=\"r2\" offset=\"0s\" duration=\"5s\"/><asset-clip ref=\"r2\" lane=\"-1\" offset=\"0s\" duration=\"50s\"/></sync-clip>")]
+    [InlineData("<gap offset=\"0s\" duration=\"5s\"><title ref=\"r9\" lane=\"1\" offset=\"1s\" duration=\"2s\"/></gap>")]
+    public async Task Clips_that_cannot_be_converted_are_left_out_with_a_notice(string leftOut)
+    {
+        var input = WriteFile("left.fcpxml", Project(leftOut + "<asset-clip ref=\"r2\" offset=\"5s\" duration=\"4s\"/>"));
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "fcp7xml" });
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Equal("notice.fcpxml_clips_left_out", job.Files.Single().NoticeKey);
+        var items = ParseOutputXml(await File.ReadAllTextAsync(job.Outputs.Single(), Ct)).Descendants("clipitem").ToList();
+        Assert.Equal(3, items.Count); // the picture and both sound channels of the clip after it
+        Assert.All(items, i => Assert.Equal("125", i.Element("start")!.Value));
+    }
+
+    [Fact]
+    public async Task A_timeline_converted_whole_has_no_notice()
+    {
+        var job = await fx.ConvertAsync([WriteFile("sample.fcpxml", BuildSampleProject2997())], new Preset { TargetFormat = "fcp7xml" });
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Null(job.Files.Single().NoticeKey);
+    }
+
+    [Fact]
+    public void What_is_connected_to_a_title_stays_on_the_timeline()
+    {
+        var timeline = Read("""
+            <title ref="r9" offset="0s" start="10s" duration="5s">
+              <asset-clip ref="r2" lane="1" offset="11s" duration="2s"/>
+            </title>
+            """);
+        Assert.True(timeline.ClipsLeftOut);
+        Assert.Equal((25L, 75L), (Assert.Single(timeline.Clips).StartFrame, timeline.Clips[0].EndFrame));
+    }
+
+    [Fact]
+    public void An_audition_becomes_its_picked_clip_in_its_place()
+    {
+        var timeline = Read("""
+            <audition offset="0s">
+              <asset-clip name="Picked" ref="r2" duration="3s"/>
+              <asset-clip name="Other" ref="r2" duration="9s"/>
+            </audition>
+            <gap duration="5s" start="0s">
+              <audition lane="1" offset="1s"><asset-clip name="Above" ref="r2" duration="2s"/><asset-clip name="Other" ref="r2" duration="4s"/></audition>
+            </gap>
+            """);
+
+        Assert.False(timeline.ClipsLeftOut);
+        Assert.Equal([("Picked", 0, 0L, 75L), ("Above", 1, 100L, 150L)],
+            timeline.Clips.Select(c => (c.Name, c.Lane, c.StartFrame, c.EndFrame)));
+    }
+
+    [Fact]
+    public void Deeply_nested_clips_end_before_the_stack_does()
+    {
+        const int deep = 900; // BoundedXml allows 1000 levels
+        var nested = string.Concat(Enumerable.Repeat("<asset-clip ref=\"r2\" lane=\"1\" offset=\"0s\" start=\"0s\" duration=\"1s\">", deep))
+            + string.Concat(Enumerable.Repeat("</asset-clip>", deep));
+        var timeline = FcpXml.ReadFile(WriteFile("deep.fcpxml", Project($"<gap offset=\"0s\" duration=\"1s\">{nested}</gap>")), Ct);
+
+        Assert.True(timeline.ClipsLeftOut);
+        Assert.Equal(64, timeline.Clips.Count);
+    }
+
+    [Theory]
+    [InlineData("FFVideoFormat1080p25", 1, 25)]
+    [InlineData("FFVideoFormat1080i50", 1, 25)]
+    [InlineData("FFVideoFormat3840x2160p2398", 1001, 24000)]
+    [InlineData("FFVideoFormatDV720x480i5994_16x9", 1001, 30000)]
+    [InlineData("FFVideoFormat1080p60", 1, 60)]
+    [InlineData("FFVideoFormatRateUndefined", 1, 30)]
+    public void A_format_without_a_frame_duration_takes_it_from_its_name(string name, long numerator, long denominator)
+    {
+        var project = Project("<gap offset=\"0s\" duration=\"1s\"/>", $"name=\"{name}\"");
+        Assert.Equal(new RationalTime(numerator, denominator), FcpXml.ParseDocument(XDocument.Parse(project), "P", Ct).Format.FrameDuration);
+    }
+
+    [Fact]
+    public async Task A_control_character_in_a_file_name_is_dropped_instead_of_failing()
+    {
+        var project = Project("<asset-clip ref=\"r2\" offset=\"0s\" duration=\"1s\"/>", src: "file:///clip%01.mov").Replace("name=\"Film\"", "");
+        var xml = await ConvertOkAsync("control.fcpxml", project);
+        Assert.Contains("clip.mov", xml);
+    }
+
     [Fact]
     public async Task Refuses_plain_xml_that_is_not_fcpxml()
     {

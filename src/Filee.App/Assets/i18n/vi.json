@@ -278,6 +278,7 @@
   "notice.geo_shapefile_split": "Shapefile chỉ chứa một loại hình, nên điểm, đường và đa giác đã được lưu thành các tệp riêng",
   "notice.geo_heights_dropped": "Một số điểm không có độ cao mà Shapefile không thể bỏ trống, nên mọi độ cao đã bị bỏ qua",
   "notice.osm_incomplete": "Một số đường và vùng dùng các điểm không có trong tệp (một vùng cắt ra), nên đã bị bỏ qua",
+  "notice.fcpxml_clips_left_out": "Tiêu đề, trình tạo, clip đa máy quay và clip đồng bộ không chuyển đổi được nên đã bị bỏ qua",
 
   "engine.reason.not_installed": "Chưa cài đặt",
   "engine.reason.error": "Lỗi khi kiểm tra",

@@ -272,6 +272,7 @@
   "notice.geo_shapefile_split": "Ein Shapefile enthält nur einen Geometrietyp. Punkte, Linien und Polygone wurden deshalb in getrennten Dateien gespeichert",
   "notice.geo_heights_dropped": "Einige Punkte haben keine Höhe, und ein Shapefile kann sie nicht einzeln weglassen. Deshalb wurden alle Höhen weggelassen",
   "notice.osm_incomplete": "Einige Linien und Flächen nutzen Punkte, die nicht in der Datei sind (ein zugeschnittener Ausschnitt), und wurden weggelassen",
+  "notice.fcpxml_clips_left_out": "Titel, Generatoren, Multicam- und synchronisierte Clips lassen sich nicht umwandeln und wurden weggelassen",
   "engine.reason.not_installed": "Nicht installiert",
   "engine.reason.error": "Fehler bei der Prüfung",
   "engine.reason.blocked_by_windows": "Von Windows blockiert (Smart App Control oder eine andere Sicherheitsrichtlinie)",

@@ -272,6 +272,7 @@
   "notice.geo_shapefile_split": "Shapefile tek bir geometri türü tutar; noktalar, çizgiler ve çokgenler ayrı dosyalara kaydedildi",
   "notice.geo_heights_dropped": "Bazı noktalarda yükseklik yok ve Shapefile tek bir noktanın yüksekliğini boş bırakamıyor; bu nedenle tüm yükseklikler çıkarıldı",
   "notice.osm_incomplete": "Bazı çizgiler ve alanlar dosyada olmayan noktaları kullanıyor (kırpılmış bir kesit); bu nedenle çıkarıldı",
+  "notice.fcpxml_clips_left_out": "Başlıklar, üreteçler, çok kameralı ve eşitlenmiş klipler dönüştürülemediği için atlandı",
   "engine.reason.not_installed": "Kurulu değil",
   "engine.reason.error": "Denetim sırasında hata",
   "engine.reason.blocked_by_windows": "Windows tarafından engellendi (Smart App Control veya başka bir güvenlik ilkesi)",

@@ -199,6 +199,13 @@ internal static class FcpXml
     private const int DefaultHeight = 1080;
     private const int DefaultAudioRate = 48000;
     private const int MaxAudioChannels = 8;
+
+    /// <summary>
+    /// How deep clips connected to connected clips are followed. Real timelines nest a few levels; the recursion must end
+    /// well before the stack does, which can't be caught.
+    /// </summary>
+    private const int MaxNesting = 64;
+
     private static readonly RationalTime DefaultFrameDuration = new(1, 30);
 
     internal sealed record FormatResource(string Id, RationalTime FrameDuration, int Width, int Height, string? Name);
@@ -240,12 +247,27 @@ internal static class FcpXml
         long DurationFrames,
         int AudioRate,
         int AudioChannels,
-        IReadOnlyList<TimelineClip> Clips);
+        IReadOnlyList<TimelineClip> Clips,
+        bool ClipsLeftOut = false);
 
-    /// <summary>Reads an FCPXML file (1.6–1.11) and converts its first project sequence into Final Cut Pro 7 XML.</summary>
-    public static string ConvertFile(string path, CancellationToken cancellationToken = default)
+    /// <summary>What the walk through a timeline keeps track of.</summary>
+    private sealed class Walk
+    {
+        public int Depth { get; set; }
+
+        /// <summary>A clip was met that Final Cut Pro 7 XML gets nothing for: the user is told.</summary>
+        public bool LeftOut { get; set; }
+    }
+
+    /// <summary>
+    /// Reads an FCPXML file (1.6–1.11) and converts its first project sequence into Final Cut Pro 7 XML.
+    /// <paramref name="notice"/> hears, as a localization key, that some clips were left out.
+    /// </summary>
+    public static string ConvertFile(string path, CancellationToken cancellationToken = default, Action<string>? notice = null)
     {
         var timeline = ReadFile(path, cancellationToken);
+        if (timeline.ClipsLeftOut)
+            notice?.Invoke("notice.fcpxml_clips_left_out");
         return WriteFcp7Xml(timeline, cancellationToken);
     }
 
@@ -296,6 +318,7 @@ internal static class FcpXml
         var declaredDuration = RationalTime.Parse(sequence.Attribute("duration")?.Value);
 
         var clips = new List<TimelineClip>();
+        var walk = new Walk();
         var syntheticAssets = new Dictionary<string, AssetResource>(StringComparer.Ordinal);
         var spine = sequence.Element("spine");
         if (spine is not null)
@@ -304,7 +327,7 @@ internal static class FcpXml
             foreach (var element in spine.Elements())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                cursor = ParseSpineItem(element, cursor, tcStart, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, lane: 0);
+                cursor = ParseSpineItem(element, cursor, tcStart, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk, lane: 0);
             }
         }
 
@@ -313,7 +336,7 @@ internal static class FcpXml
         var durationFrames = Math.Max(declaredFrames, maxEnd);
 
         var name = !string.IsNullOrWhiteSpace(projectName) ? projectName : fallbackName;
-        return new Timeline(name, seqFormat, formats, tcStart, dropFrame, durationFrames, seqAudioRate, seqAudioChannels, clips);
+        return new Timeline(name, seqFormat, formats, tcStart, dropFrame, durationFrames, seqAudioRate, seqAudioChannels, clips, walk.LeftOut);
     }
 
     private static void ValidateVersion(string? version)
@@ -348,7 +371,7 @@ internal static class FcpXml
                         if (string.IsNullOrWhiteSpace(id))
                             continue;
                         var fdText = element.Attribute("frameDuration")?.Value;
-                        var frameDuration = string.IsNullOrWhiteSpace(fdText) ? DefaultFrameDuration : RationalTime.Parse(fdText, required: true);
+                        var frameDuration = string.IsNullOrWhiteSpace(fdText) ? FrameDurationFromName(element.Attribute("name")?.Value) : RationalTime.Parse(fdText, required: true);
                         if (frameDuration.Numerator <= 0)
                             throw new ConversionRefusedException("error.fcpxml_malformed_time", fdText);
                         var width = ParsePositiveInt(element.Attribute("width")?.Value, DefaultWidth);
@@ -409,6 +432,26 @@ internal static class FcpXml
         }
 
         return (formats, assets, media);
+    }
+
+    /// <summary>
+    /// The frame duration in the name of one of Final Cut Pro's own formats ("FFVideoFormat1080p25", "…1080i5994", counted
+    /// in fields), for a format that gives nothing else; 30 fps when the name has none.
+    /// </summary>
+    private static RationalTime FrameDurationFromName(string? name)
+    {
+        var format = name?.Split('_')[0] ?? ""; // "FFVideoFormatDV720x480i5994_16x9"
+        return format.LastIndexOfAny(['p', 'i']) is >= 0 and var rate ? format[rate..] switch
+        {
+            "p2398" => new(1001, 24000),
+            "p24" => new(1, 24),
+            "p25" or "i50" => new(1, 25),
+            "p2997" or "i5994" => new(1001, 30000),
+            "p50" => new(1, 50),
+            "p5994" => new(1001, 60000),
+            "p60" => new(1, 60),
+            _ => DefaultFrameDuration,
+        } : DefaultFrameDuration;
     }
 
     private static string ResolveAssetSrc(XElement asset)
@@ -483,22 +526,29 @@ internal static class FcpXml
         Dictionary<string, AssetResource> syntheticAssets,
         FormatResource seqFormat,
         List<TimelineClip> clips,
+        Walk walk,
         int lane)
     {
+        // An audition stands in its clip's place: where it is says the audition, the rest the clip picked in it.
+        var offsetAttr = element.Attribute("offset")?.Value;
+        element = PickedClip(element);
         var kind = element.Name.LocalName;
         // Transitions overlap adjacent spine clips and do not advance the timeline; keep them as cuts.
         if (kind == "transition")
             return cursor;
 
-        var offsetAttr = element.Attribute("offset")?.Value;
         var offset = string.IsNullOrWhiteSpace(offsetAttr) ? cursor : RationalTime.Parse(offsetAttr, required: true);
         var durationAttr = element.Attribute("duration")?.Value;
         var duration = RationalTime.Parse(durationAttr, required: kind is "asset-clip" or "clip" or "gap" or "video" or "audio" or "ref-clip");
         var timelineStart = offset - tcStart;
 
-        ParseItemAt(element, timelineStart, duration, lane, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips);
+        ParseItemAt(element, timelineStart, duration, lane, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk);
         return offset + duration;
     }
+
+    /// <summary>An audition holds alternative clips, the picked one first; anything else is the clip itself.</summary>
+    private static XElement PickedClip(XElement element) =>
+        element.Name.LocalName == "audition" ? element.Elements().FirstOrDefault() ?? element : element;
 
     private static void ParseItemAt(
         XElement element,
@@ -510,7 +560,8 @@ internal static class FcpXml
         Dictionary<string, MediaResource> mediaResources,
         Dictionary<string, AssetResource> syntheticAssets,
         FormatResource seqFormat,
-        List<TimelineClip> clips)
+        List<TimelineClip> clips,
+        Walk walk)
     {
         var kind = element.Name.LocalName;
         var enabled = !string.Equals(element.Attribute("enabled")?.Value, "0", StringComparison.Ordinal);
@@ -520,7 +571,7 @@ internal static class FcpXml
             case "gap":
                 {
                     var start = RationalTime.Parse(element.Attribute("start")?.Value);
-                    ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips);
+                    ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk);
                     break;
                 }
             case "asset-clip":
@@ -533,14 +584,21 @@ internal static class FcpXml
                     if (asset is not null)
                     {
                         var clipName = NonEmpty(element.Attribute("name")?.Value, asset.Name);
-                        var includeAudio = asset.HasAudio && !string.Equals(element.Attribute("audio")?.Value, "0", StringComparison.Ordinal);
+                        // srcEnable: the whole clip, or only its picture (B-roll without its sound) or only its sound.
+                        var enable = element.Attribute("srcEnable")?.Value;
+                        var includeVideo = asset.HasVideo && enable != "audio";
+                        var includeAudio = asset.HasAudio && enable != "video";
                         var sourceIn = start - asset.Start;
                         AddClip(clips, clipName, lane, timelineStart, duration, sourceIn, sourceIn, enabled,
-                            asset.HasVideo ? asset : null, includeAudio ? asset : null,
+                            includeVideo ? asset : null, includeAudio ? asset : null,
                             includeAudio ? asset.AudioChannels : 0, frameDuration);
                     }
+                    else
+                    {
+                        walk.LeftOut = true;
+                    }
 
-                    ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips);
+                    ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk);
                     break;
                 }
             case "video":
@@ -560,8 +618,12 @@ internal static class FcpXml
                         AddClip(clips, clipName, lane, timelineStart, duration, sourceIn, sourceIn, enabled,
                             isVideo ? asset : null, isVideo ? null : asset, audioChannels, frameDuration);
                     }
+                    else
+                    {
+                        walk.LeftOut = true; // a generator: its ref is an effect, not a media file
+                    }
 
-                    ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips);
+                    ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk);
                     break;
                 }
             case "clip":
@@ -639,15 +701,19 @@ internal static class FcpXml
                         AddClip(clips, clipName, lane, timelineStart, duration, videoIn, audioIn, enabled,
                             videoAsset, audioAsset, audioChannels, frameDuration);
                     }
+                    else
+                    {
+                        walk.LeftOut = true;
+                    }
 
                     // Connected clips can sit directly on <clip> or on its <video> component.
-                    ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, consumed);
+                    ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk, consumed);
                     if (videoEl is not null)
                     {
                         var vOffset = RationalTime.Parse(videoEl.Attribute("offset")?.Value);
                         var vStart = RationalTime.Parse(videoEl.Attribute("start")?.Value);
                         var videoTimelineStart = timelineStart + (vOffset - start);
-                        ProcessConnectedChildren(videoEl, videoTimelineStart, vStart, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, consumed);
+                        ProcessConnectedChildren(videoEl, videoTimelineStart, vStart, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk, consumed);
                     }
                     break;
                 }
@@ -665,7 +731,19 @@ internal static class FcpXml
                             asset.HasAudio ? asset.AudioChannels : 0, frameDuration);
                     }
 
-                    ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips);
+                    ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk);
+                    break;
+                }
+            default:
+                {
+                    // Titles, multicam and synchronized clips have no counterpart here. What is connected to one still
+                    // goes onto the timeline; a synchronized clip's children are its own picture and sound.
+                    walk.LeftOut = true;
+                    if (kind is "title" or "mc-clip")
+                    {
+                        var start = RationalTime.Parse(element.Attribute("start")?.Value);
+                        ProcessConnectedChildren(element, timelineStart, start, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk);
+                    }
                     break;
                 }
         }
@@ -713,47 +791,61 @@ internal static class FcpXml
         Dictionary<string, AssetResource> syntheticAssets,
         FormatResource seqFormat,
         List<TimelineClip> clips,
+        Walk walk,
         HashSet<XElement>? consumed = null)
     {
-        foreach (var child in parent.Elements())
+        walk.Depth++;
+        foreach (var element in parent.Elements())
         {
-            if (consumed is not null && consumed.Contains(child))
+            if (consumed is not null && consumed.Contains(element))
                 continue;
 
+            var child = PickedClip(element);
             var childKind = child.Name.LocalName;
-            if (childKind is not ("asset-clip" or "clip" or "video" or "audio" or "ref-clip" or "gap" or "spine"))
+            if (childKind is not ("asset-clip" or "clip" or "video" or "audio" or "ref-clip" or "gap" or "spine"
+                or "title" or "mc-clip" or "sync-clip" or "audition"))
                 continue;
 
-            var laneAttr = child.Attribute("lane")?.Value;
+            var laneAttr = element.Attribute("lane")?.Value;
             if (string.IsNullOrWhiteSpace(laneAttr))
                 continue;
             var lane = ParseLane(laneAttr);
             if (lane == 0)
                 continue;
 
-            var childOffset = RationalTime.Parse(child.Attribute("offset")?.Value);
+            if (walk.Depth > MaxNesting)
+            {
+                walk.LeftOut = true;
+                break;
+            }
+
+            var childOffset = RationalTime.Parse(element.Attribute("offset")?.Value);
             var childTimelineStart = parentTimelineStart + (childOffset - parentStart);
 
             if (childKind == "spine")
             {
                 // Secondary storyline: items inside are laid out back to back starting at childTimelineStart.
                 var cursor = RationalTime.Zero;
-                foreach (var item in child.Elements())
+                foreach (var entry in child.Elements())
                 {
+                    var item = PickedClip(entry);
                     if (item.Name.LocalName == "transition")
                         continue;
-                    var itemOffsetAttr = item.Attribute("offset")?.Value;
+                    var itemOffsetAttr = entry.Attribute("offset")?.Value;
                     var itemOffset = string.IsNullOrWhiteSpace(itemOffsetAttr) ? cursor : RationalTime.Parse(itemOffsetAttr, required: true);
                     var itemDuration = RationalTime.Parse(item.Attribute("duration")?.Value, required: true);
-                    ParseItemAt(item, childTimelineStart + itemOffset, itemDuration, lane, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips);
+                    ParseItemAt(item, childTimelineStart + itemOffset, itemDuration, lane, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk);
                     cursor = itemOffset + itemDuration;
                 }
                 continue;
             }
 
-            var childDuration = RationalTime.Parse(child.Attribute("duration")?.Value, required: true);
-            ParseItemAt(child, childTimelineStart, childDuration, lane, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips);
+            // A clip that is left out doesn't need one.
+            var childDuration = RationalTime.Parse(child.Attribute("duration")?.Value,
+                required: childKind is not ("title" or "mc-clip" or "sync-clip" or "audition"));
+            ParseItemAt(child, childTimelineStart, childDuration, lane, frameDuration, assets, mediaResources, syntheticAssets, seqFormat, clips, walk);
         }
+        walk.Depth--;
     }
 
     private static void AddClip(
@@ -833,7 +925,7 @@ internal static class FcpXml
     internal static string WriteFcp7Xml(Timeline timeline, CancellationToken cancellationToken = default)
     {
         var rate = FcpRate.FromFrameDuration(timeline.Format.FrameDuration);
-        var (videoTracks, audioTracks) = BuildTracks(timeline.Clips);
+        var (videoTracks, audioTracks) = BuildTracks(timeline.Clips, cancellationToken);
 
         // Stable file IDs assigned by first appearance across video then audio tracks.
         var fileIds = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -940,7 +1032,8 @@ internal static class FcpXml
         return Encoding.UTF8.GetString(buffer.ToArray()) + "\n";
     }
 
-    private static (List<List<TrackClipItem>> VideoTracks, List<List<TrackClipItem>> AudioTracks) BuildTracks(IReadOnlyList<TimelineClip> clips)
+    private static (List<List<TrackClipItem>> VideoTracks, List<List<TrackClipItem>> AudioTracks) BuildTracks(IReadOnlyList<TimelineClip> clips,
+        CancellationToken cancellationToken)
     {
         var videoTracks = new List<List<TrackClipItem>>();
         var audioTracks = new List<List<TrackClipItem>>();
@@ -959,6 +1052,7 @@ internal static class FcpXml
 
         foreach (var clip in clips)
         {
+            cancellationToken.ThrowIfCancellationRequested(); // each clip is compared with those already on the tracks
             var group = new List<TrackClipItem>();
 
             if (clip.VideoAsset is not null)
@@ -1350,8 +1444,6 @@ internal static class FcpXml
     /// <summary>Strips characters XML 1.0 cannot hold (control characters other than tab/CR/LF).</summary>
     private static string CleanXml(string text)
     {
-        if (XmlConvert.VerifyXmlChars(text) is null)
-            return text;
         var sb = new StringBuilder(text.Length);
         for (var i = 0; i < text.Length; i++)
         {

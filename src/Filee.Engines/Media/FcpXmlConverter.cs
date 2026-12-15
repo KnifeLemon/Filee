@@ -29,7 +29,7 @@ public sealed class FcpXmlConverter : IConverter
         Task.Run<IReadOnlyList<string>>(() =>
         {
             progress?.Report(0.1);
-            var xml = FcpXml.ConvertFile(step.InputPath, cancellationToken);
+            var xml = FcpXml.ConvertFile(step.InputPath, cancellationToken, step.Notice);
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.8);
 

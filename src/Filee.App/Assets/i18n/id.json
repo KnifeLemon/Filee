@@ -272,6 +272,7 @@
   "notice.geo_shapefile_split": "Shapefile hanya menampung satu jenis bentuk, sehingga titik, garis, dan poligon disimpan sebagai file terpisah",
   "notice.geo_heights_dropped": "Beberapa titik tidak memiliki ketinggian dan Shapefile tidak dapat mengosongkannya, sehingga semua nilai ketinggian tidak disertakan",
   "notice.osm_incomplete": "Beberapa garis dan area memakai titik yang tidak ada di file (potongan peta), sehingga tidak disertakan",
+  "notice.fcpxml_clips_left_out": "Judul, generator, klip multicam, dan klip tersinkron tidak dapat dikonversi dan dilewati",
   "engine.reason.not_installed": "Belum terpasang",
   "engine.reason.error": "Kesalahan saat memeriksa",
   "engine.reason.blocked_by_windows": "Diblokir oleh Windows (Smart App Control atau kebijakan keamanan lain)",
