@@ -1350,6 +1350,14 @@ internal static class SettingsMigrations
         // v130: OGC GeoPackage (.gpkg, #1007) learns the geospatial donut; custom claims stay put.
         if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["gpkg"]);
+        // v131: ECDIS routes (.rtz, #1998) learn the geospatial donut (custom claims stay put) and "RTZ" joins the
+        //       palette after the geospatial presets, not a donut.
+        if (from < 122)
+        {
+            changed |= LearnExtensions(profiles, out _, ["rtz"]);
+            if (presets.All(p => p.Id != BuiltInData.RtzId))
+                changed |= AddLikeNewLibrary(presets, BuiltInData.RtzId);
+        }
         return changed;
     }
 

@@ -494,6 +494,8 @@ public static class FormatRegistry
         new("osm", "OpenStreetMap", FormatCategory.Geo, ["osm"], Writable: false),
         // OGC GeoPackage vector tables (.gpkg, issue #1007) read by Filee's own SQLite/WKB reader; raster tiles aren't read.
         new("gpkg", "GeoPackage", FormatCategory.Geo, ["gpkg"], Writable: false),
+        // ECDIS route exchange XML (IEC 61174, issue #1998).
+        new("rtz", "RTZ", FormatCategory.Geo, ["rtz"]),
     ];
 
     private static readonly Dictionary<string, FileFormat> ById =

@@ -54,14 +54,19 @@ internal sealed class GeoMultiPoint(IReadOnlyList<Coord> points) : GeoGeometry
     public override IEnumerable<GeoGeometry> Parts() => Points.Select(p => new GeoPoint(p));
 }
 
-internal sealed class GeoLineString(IReadOnlyList<Coord> points, IReadOnlyList<DateTime?>? times = null) : GeoGeometry
+internal sealed class GeoLineString(
+    IReadOnlyList<Coord> points,
+    IReadOnlyList<DateTime?>? times = null,
+    IReadOnlyList<string?>? pointNames = null) : GeoGeometry
 {
     public IReadOnlyList<Coord> Points { get; } = points;
     /// <summary>UTC times aligned with <see cref="Points"/>, or null when point times are unknown.</summary>
     public IReadOnlyList<DateTime?>? Times { get; } = times;
+    /// <summary>Per-point names aligned with <see cref="Points"/> (GPX route points, RTZ waypoints), or null when none are named.</summary>
+    public IReadOnlyList<string?>? PointNames { get; } = pointNames;
     public override string TypeName => "LineString";
     public override IEnumerable<Coord> Coordinates() => Points;
-    public override GeoGeometry Map(Func<Coord, Coord> map) => new GeoLineString(Map(Points, map), Times);
+    public override GeoGeometry Map(Func<Coord, Coord> map) => new GeoLineString(Map(Points, map), Times, PointNames);
 }
 
 internal sealed class GeoMultiLineString(IReadOnlyList<IReadOnlyList<Coord>> lines) : GeoGeometry
