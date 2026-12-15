@@ -278,10 +278,20 @@ public class SogouScelTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var bytes = await File.ReadAllBytesAsync(output, TestContext.Current.CancellationToken);
         Assert.False(bytes.AsSpan().StartsWith(Encoding.UTF8.GetPreamble()));
         Assert.Equal(
-            "# Rime dictionary\n# encoding: utf-8\n# converted from sample.scel by Filee\n---\nname: sample\nversion: \"1.0\"\nsort: by_weight\n...\n"
+            "# Rime dictionary\n# encoding: utf-8\n# converted from sample.scel by Filee\n---\nname: sample\nversion: \"1.0\"\nsort: by_weight\n...\n# no comment\n"
             + "你好\tni hao\t5000\n您好\tni hao\t200\n世界\tshi jie\t3000\n中\tzhong\t65000\n",
             Encoding.UTF8.GetString(bytes));
         Assert.EndsWith(".yaml", output);
+    }
+
+    [Fact]
+    public async Task A_word_that_starts_with_a_hash_follows_the_line_that_turns_comments_off()
+    {
+        var path = Path.Combine(fx.NewFolder(), "a.yaml");
+        SogouScel.WriteRime([new ScelEntry("#1", ["yi"], 3)], "a", "a.scel", path, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        Assert.EndsWith("\n...\n# no comment\n#1\tyi\t3\n", text);
     }
 
     [Theory]
