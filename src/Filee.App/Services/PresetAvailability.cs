@@ -134,6 +134,9 @@ public sealed class PresetAvailability
     {
         if (preset.IsCopyToFolder)
             return new(PresetUse.Usable, null);
+        // A custom upscaling model (#1869) that isn't added on this computer, or whose files are gone.
+        if (preset.Upscale.Enabled && !Filee.Engines.Upscale.UpscaleModels.IsUsable(preset.Upscale.Model))
+            return new(PresetUse.Unusable, _loc["error.upscale_model_missing"]);
         // Single-file compressors also implement combining, but cannot hold a directory tree.
         if (formats.Count > 0 && formats.All(f => f.Id == FormatRegistry.Folder) && !BuiltInData.AcceptsFolders(preset))
             return new(PresetUse.Unusable, _loc["error.no_route"]);

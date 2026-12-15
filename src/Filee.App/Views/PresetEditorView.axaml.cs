@@ -42,4 +42,11 @@ public partial class PresetEditorView : UserControl
             return;
         AppHost.Get<WindowService>().ShowRawDevelopWindow(path, vm.RawSettingsForPreview, vm.UsePreviewSettings, top);
     }
+
+    private async void OnAddUpscaleModel(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is PresetEditorViewModel vm && TopLevel.GetTopLevel(this) is Window window
+            && await AppHost.Get<WindowService>().AddUpscaleModelAsync(window) is { } model)
+            vm.AddedUpscaleModel(model);
+    }
 }
