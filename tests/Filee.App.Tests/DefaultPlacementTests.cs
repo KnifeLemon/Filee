@@ -248,6 +248,15 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         Assert.Equal(loc["error.cannot_turn"], new PresetAvailability(rotationCatalog, loc, []).Check(rotate, [png]));
         Assert.Null(Availability(rotationCatalog, loc).Check(rotate, [png]));
 
+        // A JSON on "JSON" beside a YAML slice: nothing is missing (#2257). With another format among them, it's still no route.
+        var data = new ConverterCatalog([new FakeConverter("data", ("yaml", "json"))]);
+        var (json, csv) = (FormatRegistry.Get("json"), FormatRegistry.Get("csv"));
+        var toJson = new Preset { TargetFormat = "json" };
+        Assert.Equal("Already JSON", Availability(data, loc).Check(toJson, [json]));
+        Assert.Equal("Already JSON", Availability(data, loc).Check(toJson, [json, json]));
+        Assert.Equal(loc["error.no_route"], Availability(data, loc).Check(toJson, [csv]));
+        Assert.Equal(loc["error.no_route"], Availability(data, loc).Check(toJson, [json, csv]));
+
         foreach (var shortcutInstalled in new[] { false, true })
         {
             var catalog = new ConverterCatalog([

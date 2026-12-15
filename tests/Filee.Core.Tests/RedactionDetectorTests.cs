@@ -66,6 +66,7 @@ public class RedactionDetectorTests
     [InlineData("98765432101234")]       // too long a run of digits
     [InlineData("10.0.19041.1")]         // a version
     [InlineData("192.168.10.42")]
+    [InlineData("Server 192.168.10 42 is down")] // an address that lost its last dot in text recognition
     [InlineData("file 4711 1234567")]    // no area code's 0 in front
     [InlineData("3782 822463 10005")]    // an Amex number in its own groups
     [InlineData("12:30:45")]

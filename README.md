@@ -252,6 +252,8 @@ It connects to the internet only:
 - to download an update when you press Update, from GitHub or, on Windows when GitHub doesn't answer, the same file
   from Filee's download server (`dl.filee.sh`).
 - to download the conversion engines you choose to install, from the official locations pinned in [`engines.json`](src/Filee.Engines/Infrastructure/engines.json), and the text recognition (OCR) languages a preset uses, pinned in [`ocr-languages.json`](src/Filee.Engines/Infrastructure/ocr-languages.json).
+- to load the preset gallery from filee.sh (or GitHub when filee.sh can't be reached), while its window is open.
+- to download a link you drag onto Filee from a browser.
 - when you click a link, which opens your web browser.
 
 ## Sponsor

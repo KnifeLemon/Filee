@@ -90,7 +90,8 @@ public sealed partial class PhoneDetector : IPiiDetector
             foreach (Match m in regex.Matches(text))
             {
                 var digits = Chars.Digits(m.Value);
-                if (digits is < 9 or > 15 || LooksLikeDate(m.Value) || LooksLikeAddressOrVersion(m.Value) || LooksLikeCard(m.Value))
+                if (digits is < 9 or > 15 || LooksLikeDate(m.Value) || LooksLikeAddressOrVersion(m.Value)
+                    || IpAddressDetector.IsSplitAddress(m.Value) || LooksLikeCard(m.Value))
                     continue;
                 if (found.Any(f => m.Index < f.End && f.Start < m.Index + m.Length))
                     continue;
@@ -135,6 +136,10 @@ public sealed partial class IpAddressDetector : IPiiDetector
     [GeneratedRegex(@"(?<![\w.])(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d)(?:(?:\.| \.|\. )(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){2}(?:\.| \.?|\. )(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\w]|\.\d)")]
     private static partial Regex SplitV4();
 
+    /// <summary>All of <paramref name="value"/> is an IPv4 address with one space in it, not a phone number.</summary>
+    internal static bool IsSplitAddress(string value) =>
+        value.Count(c => c == ' ') == 1 && SplitV4().Match(value) is { Success: true } m && m.Length == value.Length;
+
     [GeneratedRegex(@"(?<![\w:.])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:%[\w]+)?(?![\w:])")]
     private static partial Regex V6();
 
@@ -144,7 +149,7 @@ public sealed partial class IpAddressDetector : IPiiDetector
             yield return new(Kind, m.Index, m.Length, Id);
         foreach (Match m in SplitV4().Matches(text))
         {
-            if (m.Value.Count(c => c == ' ') == 1)
+            if (IsSplitAddress(m.Value))
                 yield return new(Kind, m.Index, m.Length, Id);
         }
         foreach (Match m in V6().Matches(text))

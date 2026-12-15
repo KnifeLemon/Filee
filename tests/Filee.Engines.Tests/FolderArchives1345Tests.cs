@@ -39,6 +39,49 @@ public sealed class FolderArchives1345Tests : IDisposable
         Assert.Equal(combine ? 1 : 2, job.Outputs.Count());
     }
 
+    [Theory]
+    [InlineData("zip")]
+    [InlineData("tar")]
+    [InlineData("7z")]
+    public async Task Finder_files_stay_out_of_a_packed_folder_but_go_in_when_picked(string format)
+    {
+        Assert.SkipUnless(format != "7z" || SevenZip.Locate() is not null, "7z is written by the bundled 7-Zip.");
+        var folder = Folder("mac");
+        File.WriteAllText(Path.Combine(folder, ".DS_Store"), "finder");
+        File.WriteAllText(Path.Combine(folder, "empty", ".DS_Store"), "finder");
+        File.WriteAllText(Path.Combine(folder, "notes.DS_Store"), "mine");
+        var picked = Path.Combine(_root, ".DS_Store");
+        File.WriteAllText(picked, "picked");
+        var output = Path.Combine(_root, "out." + format);
+
+        await new ArchivePacker(SevenZip.Locate()).PackAsync([new PackItem(folder, "mac"), new PackItem(picked, ".DS_Store")],
+            output, format, ArchiveLevel.Normal, Directory.CreateDirectory(Path.Combine(_root, "work")).FullName, null,
+            TestContext.Current.CancellationToken);
+
+        var names = new List<string>();
+        if (format == "zip")
+        {
+            using var zip = System.IO.Compression.ZipFile.OpenRead(output);
+            names.AddRange(zip.Entries.Select(e => e.FullName));
+        }
+        else if (format == "tar")
+        {
+            using var tar = new System.Formats.Tar.TarReader(File.OpenRead(output));
+            while (tar.GetNextEntry() is { } entry)
+                names.Add(entry.Name);
+        }
+        else
+        {
+            var target = Path.Combine(_root, "unpacked");
+            await SevenZip.Locate()!.ExtractAsync(output, target, [], Path.Combine(_root, "work"), TestContext.Current.CancellationToken);
+            names.AddRange(Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories)
+                .Select(f => Path.GetRelativePath(target, f).Replace('\\', '/')));
+        }
+        Assert.Equal([".DS_Store"], names.Where(n => n.EndsWith("/.DS_Store", StringComparison.Ordinal) || n == ".DS_Store"));
+        Assert.Contains("mac/日本語.txt", names);
+        Assert.Contains("mac/notes.DS_Store", names);
+    }
+
     [Fact]
     public async Task Folder_zip_keeps_the_mark_of_an_included_downloaded_file()
     {

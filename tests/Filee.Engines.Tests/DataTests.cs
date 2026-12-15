@@ -64,6 +64,14 @@ public class DataTests(EngineFixture fx) : IClassFixture<EngineFixture>
         """;
 
     [Fact]
+    public async Task Control_characters_xml_cannot_hold_are_left_out()
+    {
+        var xml = await ConvertTextAsync("control.json", """{"a":"x\u0001y\ud83d\ude00z","b":"plain"}""", "xml");
+        Assert.Contains("<a>xy😀z</a>", xml);
+        Assert.Contains("<b>plain</b>", xml);
+    }
+
+    [Fact]
     public async Task Json_to_yaml_keeps_types_quotes_ambiguous_text_and_indents_by_two()
     {
         var yaml = await ConvertTextAsync("sample.json", Sample, "yaml");

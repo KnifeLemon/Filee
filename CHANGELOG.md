@@ -137,6 +137,12 @@ ko: 보안 수정이 들어간 ExifTool과 H2Orestart 새 버전을 설정 → �
 en: ExifTool and H2Orestart have security fixes: update them under Settings → Engines
 ko: 지원되지 않는다고 나오던 변환 중 약 600가지 조합이 이제 돼요(예: Kindle .azw → HEIC)
 en: Some 600 pairs of formats that said no engine can convert them now work, such as Kindle .azw to HEIC
+ko: macOS의 .DS_Store 파일은 이제 압축 파일에 들어가지 않아요
+en: macOS's hidden .DS_Store files stay out of the archives you make
+zh: 制作压缩包时不再包含 macOS 的隐藏文件 .DS_Store
+ko: 이미 그 형식인 파일에는 "엔진 없음" 대신 "이미 JSON 형식이에요"처럼 알려 줘요
+en: A file that's already in the slice's format says so, instead of "No engine can do this conversion"
+zh: 文件已经是目标格式时，会直接说明，不再提示“没有引擎可以完成此转换”
 -->
 
 ### New tools and features
@@ -415,6 +421,18 @@ en: Some 600 pairs of formats that said no engine can convert them now work, suc
   When the cheapest way to the format before the last one had used them all, a longer-priced way that still had a step
   left was overlooked, and the result was "No engine can do this conversion". With every engine installed, some 600
   pairs of formats work that didn't before, such as a Kindle book (`.azw`) to HEIC.
+
+- **No `.DS_Store` in archives** (#2266). ZIP, 7Z, TAR, ISO and the other archives made from a folder, or from another
+  archive, leave out the hidden files macOS keeps there for Finder.
+
+- **A clearer reason for a dimmed slice** (#2257). A JSON file over **JSON** said "No engine can do this conversion", as
+  if something were missing. It now says "Already JSON", and the same for every other format.
+
+- **No missing-font notice for Courier, Helvetica and Times** (#2247). These old names are drawn with Courier New,
+  Arial and Times New Roman, so there's nothing to download for them.
+
+- **Data with control characters converts to XML.** XML can't hold them, and the conversion stopped with an error. Filee
+  now leaves them out.
 
 ## 2.6.0
 

@@ -407,7 +407,10 @@ public sealed class PresetAvailability
             return new(PresetUse.Unusable, _loc["error.cannot_turn"]);
         return packageEnabling(Possible) is { } package
             ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", package.Name))
-            : new(PresetUse.Unusable, _loc["error.no_route"]);
+            // A JSON on "JSON": nothing is missing, there is only nothing to do (#2257).
+            : formats.All(f => f.Id == TargetForId(f.Id) && f.Id == formats[0].Id)
+                ? new(PresetUse.Unusable, _loc.Format("error.already_format", formats[0].DisplayName))
+                : new(PresetUse.Unusable, _loc["error.no_route"]);
     }
 
     private bool IsEnvelope(string formatId) =>
