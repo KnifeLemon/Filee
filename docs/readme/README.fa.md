@@ -12,6 +12,7 @@
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>دانلود</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>لینکدین</b></a> ·
   <a href="https://www.instagram.com/filee.sh/"><b>اینستاگرام</b></a> ·
+  <a href="https://www.youtube.com/@filee-sh"><b>یوتیوب</b></a> ·
   <a href="#نصب">نصب</a> ·
   <a href="#خط-فرمان">خط فرمان</a> ·
   <a href="#توسعه">توسعه</a>
