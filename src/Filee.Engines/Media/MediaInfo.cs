@@ -102,10 +102,11 @@ internal sealed record AudioStreamInfo(int Channels, int SampleRate, string? Cod
 /// <param name="Lyrics">The file's lyrics tag (#2077): its name as FFmpeg reads it (<c>LYRICS</c>, <c>UNSYNCEDLYRICS</c>,
 /// <c>lyrics-eng</c> from an MP3, …) and the text; null when there is none.</param>
 /// <param name="UndecodableCoverStreamIndex">Index of an attached picture stream FFmpeg couldn't decode (width or height ≤ 0, e.g. JPEG data tagged as PNG), kept for raw-packet recovery.</param>
+/// <param name="IsOgg">The source is an Ogg container, where FFmpeg exposes music tags on the audio stream.</param>
 internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, AudioStreamInfo? Audio, int? CoverStreamIndex,
     IReadOnlyList<SubtitleStreamInfo>? SubtitleStreams = null, bool RawStream = false, bool HasAttachments = false,
     IReadOnlyList<AudioStreamInfo>? AudioStreams = null, AudioStreamInfo? CopyAudio = null, string? CoverCodec = null,
-    (string Key, string Text)? Lyrics = null, int? UndecodableCoverStreamIndex = null)
+    (string Key, string Text)? Lyrics = null, int? UndecodableCoverStreamIndex = null, bool IsOgg = false)
 {
     /// <summary>Decodable audio streams in file order (all when none can be decoded): <see cref="Audio"/> first;
     /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</summary>
@@ -242,13 +243,15 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         if (audios.Count == 0)
             audios = undecodable;
         var audio = audios.FirstOrDefault();
-        var seconds = root.TryGetProperty("format", out var format) ? Number(format, "duration") : 0;
+        var hasFormat = root.TryGetProperty("format", out var format);
+        var seconds = hasFormat ? Number(format, "duration") : 0;
         if (seconds <= 0)
             seconds = longestStream;
-        var raw = root.TryGetProperty("format", out var container) && Text(container, "format_name") is "h264" or "hevc";
+        var container = hasFormat ? Text(format, "format_name") : null;
         return new MediaInfo(seconds > 0 ? TimeSpan.FromSeconds(seconds) : null, video, audio, cover?.Index,
-            subtitles.Count > 0 ? subtitles : null, raw, attachments, audios.Count > 1 ? audios : null, copy, cover?.Codec,
-            container.ValueKind == JsonValueKind.Object ? LyricsOf(container) : null, undecodableCover?.Index);
+            subtitles.Count > 0 ? subtitles : null, container is "h264" or "hevc", attachments,
+            audios.Count > 1 ? audios : null, copy, cover?.Codec,
+            hasFormat ? LyricsOf(format) : null, UndecodableCoverStreamIndex: undecodableCover?.Index, IsOgg: container == "ogg");
     }
 
     /// <summary>

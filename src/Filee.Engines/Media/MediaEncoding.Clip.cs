@@ -300,6 +300,8 @@ internal static partial class MediaEncoding
         args.AddRange(AudioCodecArguments(target, codec, options, audio, inVideo: false));
         args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
         args.AddRange(MetadataArguments(metadataInput ?? 0));
+        // The graph's sound has no tags of its own, so this goes for every target, Ogg too.
+        args.AddRange(OggTagArguments(info, target, audio));
         args.AddRange(ContainerArguments(target));
         args.AddRange(["-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;

@@ -1014,6 +1014,24 @@ internal static partial class MediaEncoding
         return ["-metadata", "lyrics=" + tag.Text, "-metadata", tag.Key + "="];
     }
 
+    /// <summary>
+    /// The music tags of an Ogg source (input 0), which live on its audio stream, as the output's global tags: that is
+    /// where the other formats keep them. Goes after <see cref="MetadataArguments"/>; nothing for other sources.
+    /// </summary>
+    private static IEnumerable<string> OggTagArguments(MediaInfo info, string target, AudioStreamInfo audio)
+    {
+        if (!info.IsOgg)
+            yield break;
+        yield return "-map_metadata";
+        yield return $"0:s:a:{audio.Ordinal}";
+        // Mapping stream tags explicitly disables FFmpeg's automatic stream-tag copying, including the cover type.
+        if (info.CoverStreamIndex is { } cover && CoverTargets.Contains(target))
+        {
+            yield return "-map_metadata:s:v:0";
+            yield return $"0:s:{cover}";
+        }
+    }
+
     // ───────────────────────── Audio ─────────────────────────
 
     private static List<string> Audio(string input, string output, string target, MediaTarget spec, MediaOptions options, MediaInfo info,
@@ -1060,6 +1078,9 @@ internal static partial class MediaEncoding
         }
         args.AddRange(MetadataArguments(metadataInput ?? 0));
         args.AddRange(LyricsArguments(info.Lyrics));
+        // Ogg, Opus and Matroska audio take the sound's tags over by themselves.
+        if (target is not ("ogg" or "opus" or "mka"))
+            args.AddRange(OggTagArguments(info, target, audio));
         args.AddRange(ContainerArguments(target));
         args.AddRange(["-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;
