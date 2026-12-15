@@ -546,7 +546,7 @@ public sealed partial class JobQueue : IAsyncDisposable
                 // picture, a document or an unopened envelope (.m3u8) joins nothing.
                 var isEnvelope = _catalog.All.OfType<IEnvelopeOpener>().Any(o => o.Opens(source.Id));
                 var joins = (source.Category == FormatCategory.Video && !isEnvelope)
-                    || source.Category == FormatCategory.Audio && (target.Category == FormatCategory.Audio || withVideo);
+                    || source.IsSound && (target.IsSound || withVideo);
                 if (!joins)
                 {
                     FailFile(job, file, "error.no_route", $"{source.Id} → {target.Id}");

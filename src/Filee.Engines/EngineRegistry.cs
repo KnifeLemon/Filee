@@ -78,6 +78,7 @@ public static class EngineRegistry
         new DataConverter(),
         new FcpXmlConverter(),
         new SubtitleConverter(),
+        new Music.MidiConverter(),
         new WicImageConverter(),
         new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),
         new ExifToolConverter(),

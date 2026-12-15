@@ -38,7 +38,7 @@ public sealed partial class WhisperConverter : IConverter
     {
         // Local HLS playlists (.m3u8) open to ts or mp4 through HlsPlaylistConverter first.
         var videos = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Video && f.Id is not (DvdVideoIso.IfoFormat or "m3u8")).Select(f => f.Id).ToList();
-        var audios = FormatRegistry.Known.Where(f => f.Category == FormatCategory.Audio).Select(f => f.Id).ToList();
+        var audios = FormatRegistry.Known.Where(f => f.IsSound).Select(f => f.Id).ToList();
         return
         [
             // Video -> SRT transcription directly

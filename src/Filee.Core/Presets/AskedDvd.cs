@@ -16,7 +16,7 @@ public static class AskedDvd
     /// </summary>
     public static bool Asks(Preset preset) =>
         !preset.IsGroup && !preset.IsTool && !preset.JoinsIntoOneMedia && !preset.EncodesFrameSequence && preset.Media.Dvd is null
-        && (FormatRegistry.FindById(preset.TargetFormat) is { Category: FormatCategory.Video or FormatCategory.Audio }
+        && (FormatRegistry.FindById(preset.TargetFormat) is { Category: FormatCategory.Video } or { IsSound: true }
             || (ReadsSubtitles(preset.TargetFormat) && !preset.Media.Caption));
 
     /// <summary>
