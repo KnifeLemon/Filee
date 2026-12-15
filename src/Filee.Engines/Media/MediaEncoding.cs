@@ -210,13 +210,19 @@ internal static partial class MediaEncoding
     /// A video target keeps the source's subtitle tracks and fonts (<see cref="SubtitleTracks"/>); false converts without
     /// them, the retry after FFmpeg failed with them.
     /// </param>
+    /// <param name="decodeOnGpu">
+    /// False when a hardware encode has already failed with the pictures decoded on the chip: the retry keeps the
+    /// encoder but decodes (and scales) on the processor, as before the decoder was moved to the chip.
+    /// </param>
     /// <exception cref="InvalidOperationException">The file lacks the stream the target needs (e.g. no audio track).</exception>
     public static IReadOnlyList<FfmpegPass> Plan(string input, string output, string target, MediaOptions options, MediaInfo info, string workDirectory,
         CoverExtras? cover = null, IReadOnlySet<string>? encoders = null, HardwareEncoder? hardware = null, double animationSpeed = 1,
-        ClipRange? clip = null, string? crop = null, bool subtitles = true, SeekPoint? clipSeek = null, ImageOptions? image = null)
+        ClipRange? clip = null, string? crop = null, bool subtitles = true, SeekPoint? clipSeek = null, ImageOptions? image = null,
+        bool decodeOnGpu = true)
     {
         if (clip is { } part && VideoTargets.TryGetValue(target, out var clipTarget))
-            return [new FfmpegPass(Video(input, output, target, clipTarget, options, info, encoders, hardware, part, clipSeek: clipSeek), 1)];
+            return [new FfmpegPass(Video(input, output, target, clipTarget, options, info, encoders, hardware, part, clipSeek: clipSeek,
+                decodeOnGpu: decodeOnGpu), 1)];
         if (target == "gif")
             return AnimatedGif(input, output, options, info, workDirectory, animationSpeed);
         if (target == "apng")
@@ -226,7 +232,8 @@ internal static partial class MediaEncoding
         if (target == "png")
             return [new FfmpegPass(PosterFrame(input, output, info), 1)];
         if (VideoTargets.TryGetValue(target, out var video))
-            return [new FfmpegPass(Video(input, output, target, video, options, info, encoders, hardware, crop: crop, keepSubtitles: subtitles), 1)];
+            return [new FfmpegPass(Video(input, output, target, video, options, info, encoders, hardware, crop: crop, keepSubtitles: subtitles,
+                decodeOnGpu: decodeOnGpu), 1)];
         if (AudioTargets.TryGetValue(target, out var audio))
             return [new FfmpegPass(Audio(input, output, target, audio, options, info, cover), 1)];
         if (SubtitleTargets.ContainsKey(target))
@@ -298,7 +305,7 @@ internal static partial class MediaEncoding
 
     private static List<string> Video(string input, string output, string target, MediaTarget spec, MediaOptions options, MediaInfo info,
         IReadOnlySet<string>? encoders, HardwareEncoder? hardware, ClipRange? clip = null, string? crop = null, bool keepSubtitles = true,
-        SeekPoint? clipSeek = null)
+        SeekPoint? clipSeek = null, bool decodeOnGpu = true)
     {
         var video = info.Video ?? throw new InvalidOperationException("The file has no video stream.");
         // A clip, a crop or a raw stream is encoded anyway, at the preset's quality.
@@ -337,10 +344,16 @@ internal static partial class MediaEncoding
         }
         else if (hardware is not null && HardwareCodec(target, options, info, encode: clip is not null || crop is not null) == hardware.Codec)
         {
-            // VA-API's device is a global option, so it goes before the input.
-            args.InsertRange(Common.Length, HardwareVideo.InputArguments(hardware));
-            args.AddRange(["-vf", cut + crop + ScaleFilter(options.MaxHeight) + HardwareVideo.FilterSuffix(hardware, HardwareVideo.TenBit(hardware.Codec, video))]);
-            args.AddRange(HardwareVideo.CodecArguments(hardware, target, options.Quality, video, options.MaxHeight));
+            // VA-API's device and CUDA's decoder are input options, so they go before the input. With NVDEC the pictures
+            // stay on the chip (scale_cuda scales them there, transpose_cuda turns a phone's portrait video), which saves
+            // the CPU the decoding itself.
+            var tenBit = HardwareVideo.TenBit(hardware.Codec, video);
+            var gpuFrames = decodeOnGpu && HardwareVideo.GpuFrames(hardware, video, crop);
+            args.InsertRange(Common.Length, HardwareVideo.InputArguments(hardware, gpuFrames, video.Rotation));
+            args.AddRange(["-vf", cut + (gpuFrames ? HardwareVideo.TransposeFilter(video.Rotation) : "") + crop + (gpuFrames
+                ? HardwareVideo.GpuScaleFilter(options.MaxHeight, tenBit)
+                : ScaleFilter(options.MaxHeight)) + HardwareVideo.FilterSuffix(hardware, tenBit)]);
+            args.AddRange(HardwareVideo.CodecArguments(hardware, target, options.Quality, video, options.MaxHeight, gpuFrames));
         }
         else
         {
