@@ -71,6 +71,24 @@
       <Setter Property="MinHeight" Value="6" />
       <Setter Property="Height" Value="6" />
     </Style>
+    <!-- Folded (ToastWindow.SetFolded): the cards are neither drawn nor reachable, and the button offers them back. -->
+    <Style Selector="Window.folded ScrollViewer#StackScroller">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button#FoldButton">
+      <Setter Property="AutomationProperties.Name" Value="{DynamicResource toast.fold}" />
+      <Setter Property="ToolTip.Tip" Value="{DynamicResource toast.fold}" />
+    </Style>
+    <Style Selector="Button#FoldButton PathIcon">
+      <Setter Property="Data" Value="{StaticResource Icon.ChevronDown}" />
+    </Style>
+    <Style Selector="Window.folded Button#FoldButton">
+      <Setter Property="AutomationProperties.Name" Value="{DynamicResource toast.unfold}" />
+      <Setter Property="ToolTip.Tip" Value="{DynamicResource toast.unfold}" />
+    </Style>
+    <Style Selector="Window.folded Button#FoldButton PathIcon">
+      <Setter Property="Data" Value="{StaticResource Icon.ChevronUp}" />
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="*,Auto">
@@ -147,9 +165,37 @@
     </ItemsControl.ItemTemplate>
   </ItemsControl>
   </ScrollViewer>
-  <Border x:Name="QueueFooter" Grid.Row="1" Classes="card" Margin="12,0,12,12" Padding="10,4"
+  <!-- From two cards: the fold button beside the waiting count or, folded, the running and failed counts. The 20 px
+       button and 2 px padding keep the line at ToastStackPanel.FooterHeight. -->
+  <Border x:Name="QueueFooter" Grid.Row="1" Classes="card" Margin="12,0,12,12" Padding="10,2"
           BorderThickness="0" IsVisible="False">
-    <TextBlock x:Name="QueueCount" Classes="caption" LineHeight="16" TextTrimming="CharacterEllipsis" />
+    <!-- One text per count, so each keeps its own number and the line follows the reading direction. The texts get
+         only the room beside the button. Left-aligned, the star column is as wide as its text, so the counts sit side
+         by side; short of room, the failed count keeps its width (up to the whole room) and the text before it trims. -->
+    <DockPanel>
+      <Button x:Name="FoldButton" DockPanel.Dock="Right" Classes="icon" Padding="4" Click="OnFold">
+        <PathIcon Width="12" Height="12" />
+      </Button>
+      <Panel x:Name="CountRoom">
+        <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
+          <Grid.Styles>
+            <Style Selector="Grid > TextBlock">
+              <Setter Property="VerticalAlignment" Value="Center" />
+              <Setter Property="LineHeight" Value="16" />
+              <!-- Marks below the baseline (Arabic, Persian, Devanagari) reach past the 16 px line, still inside the footer. -->
+              <Setter Property="ClipToBounds" Value="False" />
+              <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+              <Setter Property="IsVisible" Value="False" />
+            </Style>
+          </Grid.Styles>
+          <TextBlock x:Name="QueueCount" Classes="caption" />
+          <TextBlock x:Name="RunningCount" Classes="caption" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="FoldedStatus" Classes="caption" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="FailedCount" Grid.Column="1" Classes="caption" MaxWidth="{Binding #CountRoom.Bounds.Width}"
+                     Foreground="{DynamicResource DangerBrush}" AutomationProperties.LiveSetting="Polite" />
+        </Grid>
+      </Panel>
+    </DockPanel>
   </Border>
   </Grid>
 </Window>
