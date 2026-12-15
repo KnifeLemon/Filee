@@ -838,11 +838,6 @@
                      IsEnabled="{Binding !PdfA}" AutomationProperties.Name="{DynamicResource presets.pdf_password}" />
           </StackPanel>
         </WrapPanel>
-        <!-- PDF → PDF: annotations and form fields drawn into the pages (#2140) -->
-        <StackPanel Spacing="2" IsVisible="{Binding ShowPdfFlatten}">
-          <CheckBox x:Name="FlattenPdf" Content="{DynamicResource presets.pdf_flatten}" IsChecked="{Binding FlattenPdf}" />
-          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.pdf_flatten_hint}" />
-        </StackPanel>
         <!-- PDF → PDF: make the file smaller (the level itself is one of the fields above) -->
         <StackPanel Spacing="2" IsVisible="{Binding ShowPdfCompression}">
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_compression_hint}" />
@@ -868,6 +863,11 @@
         </StackPanel>
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.ask_pages_hint}" IsVisible="{Binding ShowAskPagesHint}" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_password_hint}" IsVisible="{Binding ShowPdfBuild}" />
+        <!-- PDF → PDF: annotations and form fields drawn into the pages (#2140) -->
+        <StackPanel Spacing="2" IsVisible="{Binding ShowPdfFlatten}">
+          <CheckBox x:Name="FlattenPdf" Content="{DynamicResource presets.pdf_flatten}" IsChecked="{Binding FlattenPdf}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.pdf_flatten_hint}" />
+        </StackPanel>
         <WrapPanel>
           <CheckBox Content="{DynamicResource presets.sheet_borders}" IsChecked="{Binding SheetBorders}" IsVisible="{Binding ShowSheets}" Margin="0,0,18,6" />
           <CheckBox Content="{DynamicResource presets.pdfa}" IsChecked="{Binding PdfA}" IsVisible="{Binding ShowDocument}" Margin="0,0,18,6" />
