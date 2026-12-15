@@ -47,7 +47,8 @@ public sealed partial class EmailDetector : IPiiDetector
 /// Phone numbers: Indian mobiles (<c>+91 98765 43210</c>, <c>098765-43210</c>, <c>9876543210</c>), international numbers
 /// written with a <c>+</c>, North American ones (<c>(415) 555-0132</c>, <c>415 555 0132</c>, <c>4155550132</c>) and the
 /// usual domestic shapes elsewhere: groups of digits with spaces, dots or dashes between them (<c>010-1234-5678</c> in
-/// Korea, <c>090-1234-5678</c> in Japan, <c>020 7946 0958</c> in the UK). Dates, times, IP addresses, versions, card
+/// Korea, <c>090-1234-5678</c> in Japan, <c>020 7946 0958</c> in the UK, <c>06.12.34.56.78</c> in France,
+/// <c>0171 1234567</c> in Germany). Dates, times, IP addresses, versions, card
 /// numbers and long runs of digits without separators (ids) are left to other detectors or alone.
 /// </summary>
 public sealed partial class PhoneDetector : IPiiDetector
@@ -72,6 +73,10 @@ public sealed partial class PhoneDetector : IPiiDetector
     [GeneratedRegex(@"(?<![\w.+-])(?:\(\d{2,5}\)\s?|\d{2,5}[ .-])\d{2,5}(?:[ .-]\d{2,5}){0,3}(?![\w]|[.-]\d)")]
     private static partial Regex Grouped();
 
+    // An area code with its 0, then the rest in one piece, as in Germany: 0171 1234567, 0151/23456789.
+    [GeneratedRegex(@"(?<![\w.+-])0\d{2,4}[ /-]\d{6,8}(?![\w]|[.-]\d)")]
+    private static partial Regex AreaCodeAndNumber();
+
     // Without separators: 10 digits as North America writes them (area codes start 2–9), or 11 starting with 0 (a
     // mobile in Korea, Japan, the UK …). Anything longer is an id.
     [GeneratedRegex(@"(?<![\w.+-])(?:[2-9]\d{9}|0\d{10})(?![\w]|[.-]\d)")]
@@ -80,7 +85,7 @@ public sealed partial class PhoneDetector : IPiiDetector
     public IEnumerable<PiiMatch> Find(string text)
     {
         var found = new List<PiiMatch>();
-        foreach (var regex in new[] { International(), Indian(), NorthAmerican(), Grouped(), Bare() })
+        foreach (var regex in new[] { International(), Indian(), NorthAmerican(), Grouped(), AreaCodeAndNumber(), Bare() })
         {
             foreach (Match m in regex.Matches(text))
             {
@@ -100,11 +105,14 @@ public sealed partial class PhoneDetector : IPiiDetector
 
     private static bool LooksLikeDate(string value) => Date().IsMatch(value.Trim());
 
-    /// <summary>Dots between short groups: 192.168.10.42, 10.0.19041.1 (an address or a version, not a number to call).</summary>
+    /// <summary>
+    /// Dots between four short groups: 192.168.10.42, 10.0.19041.1 (an address or a version, not a number to call).
+    /// Three groups (415.555.0132) or five (06.12.34.56.78) with a phone number's digits are one.
+    /// </summary>
     private static bool LooksLikeAddressOrVersion(string value)
     {
         var parts = value.Split('.');
-        return parts.Length >= 3 && parts.All(p => p.Length is > 0 and <= 5 && p.All(char.IsAsciiDigit));
+        return parts.Length == 4 && parts.All(p => p.Length is > 0 and <= 5 && p.All(char.IsAsciiDigit));
     }
 
     /// <summary>13 or more digits that pass the Luhn check with a card's first digit: the card detector's.</summary>

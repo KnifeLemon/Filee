@@ -179,7 +179,8 @@ public sealed partial class HideWindowViewModel
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _log?.LogWarning(ex, "Could not read the text of {File}", path);
-            if (!_closed)
+            // A late failure of the picture before this one says nothing about this one.
+            if (!_closed && ReferenceEquals(_finding, cts))
                 FindStatus = _loc["clean.read_failed"];
         }
         finally
@@ -195,11 +196,18 @@ public sealed partial class HideWindowViewModel
 
     private bool CanRunFind() => CanFind && !IsFinding;
 
+    /// <summary>
+    /// Stops the search that runs, and is done with it at once: a recognizer may take a while to stop, and the next
+    /// picture (Skip) has to be read without waiting for it. The stopped search then leaves this state alone.
+    /// </summary>
     private void CancelFinding()
     {
+        var running = _finding;
+        _finding = null;
+        IsFinding = false;
         try
         {
-            _finding?.Cancel();
+            running?.Cancel();
         }
         catch (ObjectDisposedException)
         {

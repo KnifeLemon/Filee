@@ -48,6 +48,10 @@ public class RedactionDetectorTests
     [InlineData("01012345678", "01012345678")]
     [InlineData("France 06 12 34 56 78", "06 12 34 56 78")]
     [InlineData("Sydney (02) 9374 4000", "(02) 9374 4000")]
+    [InlineData("415.555.0132", "415.555.0132")]
+    [InlineData("Paris 06.12.34.56.78.", "06.12.34.56.78")]
+    [InlineData("Handy 0171 1234567", "0171 1234567")]
+    [InlineData("0151/23456789", "0151/23456789")]
     public void Phone_finds_numbers(string text, string expected) =>
         Assert.Equal([expected], Found(new PhoneDetector(), text));
 
@@ -61,6 +65,8 @@ public class RedactionDetectorTests
     [InlineData("192.168.1.100")]
     [InlineData("98765432101234")]       // too long a run of digits
     [InlineData("10.0.19041.1")]         // a version
+    [InlineData("192.168.10.42")]
+    [InlineData("file 4711 1234567")]    // no area code's 0 in front
     [InlineData("3782 822463 10005")]    // an Amex number in its own groups
     [InlineData("12:30:45")]
     public void Phone_ignores_dates_versions_and_ids(string text) => Assert.Empty(Found(new PhoneDetector(), text));

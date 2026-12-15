@@ -232,7 +232,7 @@ numbers on pictures (`ImageOptions.Annotations`): points are parts of the pictur
 
 ## Clean tool
 
-"Clean" (`tool-clean`, palette only, settings schema 120) covers personal and secret information on a picture, removes
+"Clean" (`tool-clean`, palette only, settings schema 122) covers personal and secret information on a picture, removes
 its metadata and, optionally, shrinks it to a size, before it is shared. A PDF only has its metadata removed: redacting
 PDFs, with their own review window, is #2091's.
 
@@ -251,7 +251,7 @@ PDFs, with their own review window, is #2091's.
 - **The window** is `HideWindow` in its Clean mode (`HideWindowViewModel.Clean.cs`, `CleanContext`): auto reads the
   picture when it opens, manual on "Find personal info"; each hit is a frame and a `CleanFinding` switch (a switch
   finds its frame by overlap, so a moved or resized frame is still the one turned off). Save is off while the picture
-  is being read. A find past the window's 100 frames is counted in the status, not dropped silently.
+  is being read; Skip stops the reading, and the next picture is read at once. A find past the window's 100 frames is counted in the status, not dropped silently.
 - **The conversion**: `CleanTool.ConversionOf` makes the frames `ImageOptions.HiddenAreas` (covered by `AreaHider`, as
   Pixelate / blur's are), `KeepMetadata` off, and `ImageOptions.TargetSizeBytes` (never shared in the gallery) for the
   shrink, which runs through the same `ImageEncoder.FitToSize` as a size limit, with the target as limit, 90 % of it as

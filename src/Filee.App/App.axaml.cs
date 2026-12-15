@@ -538,8 +538,11 @@ public partial class App : Application
             var added = _launches.Arrived(options.ConvertFiles);
             if (added.Count == 0)
                 return;
+            // "Convert with Filee" right after "Clean with Filee" (or the other way round): each opens its own files.
+            if (_pendingConvertFiles.Count > 0 && _pendingClean != options.Clean)
+                OpenPendingFiles();
             _pendingConvertFiles.AddRange(added);
-            _pendingClean |= options.Clean;
+            _pendingClean = options.Clean;
             _convertDebounce?.Dispose();
             _convertDebounce = DispatcherTimer.RunOnce(OpenPendingFiles, TimeSpan.FromMilliseconds(350));
             return;

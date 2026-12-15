@@ -155,6 +155,7 @@ internal static partial class SliceIcons
         ["tool-crop"] = "crop",
         ["tool-image-edit"] = "image-edit-outline",
         ["tool-hide"] = "blur",
+        ["tool-clean"] = "shield-outline",
         ["tool-sheet-studio"] = "file-document-edit-outline",
         ["tool-pdf-crop"] = "crop",
         ["tool-pdf-pages"] = "file-swap-outline",

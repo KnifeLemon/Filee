@@ -10,6 +10,8 @@ using Filee.App.Controls;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.App.Views;
+using Filee.Core.Conversion;
+using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Redaction;
@@ -26,11 +28,17 @@ public class CleanWindowTests
     private sealed class FakeOcr : IOcrProvider
     {
         public int Reads;
+
+        /// <summary>The pictures asked for, in order.</summary>
+        public List<string> Paths { get; } = [];
         public string Id => "fake";
         public bool IsAvailable => true;
 
         /// <summary>Holds the read until it is completed (a slow recognizer).</summary>
         public TaskCompletionSource? Gate;
+
+        /// <summary>The gated read doesn't notice that it was cancelled until the gate opens.</summary>
+        public bool StopsLate;
 
         /// <summary>Addresses read besides the two, in a grid (past the window's frame limit).</summary>
         public int ExtraAddresses;
@@ -38,8 +46,9 @@ public class CleanWindowTests
         public async Task<RecognizedPage> RecognizeAsync(string imagePath, CancellationToken ct)
         {
             Reads++;
+            Paths.Add(Path.GetFileName(imagePath));
             if (Gate is { } gate)
-                await gate.Task.WaitAsync(ct);
+                await (StopsLate ? gate.Task : gate.Task.WaitAsync(ct));
             List<TextLine> lines =
             [
                 new TextLine([new TextWord("Mail", new TextBox(100, 100, 80, 30)), new TextWord("jane@corp.io", new TextBox(200, 100, 240, 30))]),
@@ -52,16 +61,16 @@ public class CleanWindowTests
         }
     }
 
-    private static string Picture(string folder)
+    private static string Picture(string folder, string name = "shot.png")
     {
-        var path = Path.Combine(folder, "shot.png");
+        var path = Path.Combine(folder, name);
         using var image = new MagickImage(new MagickColor("#F4F1EA"), 1600, 1000);
         image.Write(path, MagickFormat.Png);
         return path;
     }
 
     private static void WithWindow(string language, CleanMode mode, Action<HideWindow, HideWindowViewModel, FakeOcr, List<(string Path, Preset Conversion)>> act,
-        string targetSize = "", Action<FakeOcr>? setUp = null)
+        string targetSize = "", Action<FakeOcr>? setUp = null, bool twoPictures = false)
     {
         TestServices.EnsureInitialized(language);
         var store = AppHost.Get<UserDataStore>();
@@ -77,7 +86,7 @@ public class CleanWindowTests
         {
             var clean = new CleanContext(ocr, SizePresets.BuiltIn,
                 (path, areas, bytes) => CleanTool.ConversionOf(tool, "png", new Filee.Core.Conversion.RoutePlanner([]), areas, bytes));
-            var vm = new HideWindowViewModel([Picture(folder)], tool, AppHost.Get<ILocalizer>(), store,
+            var vm = new HideWindowViewModel(twoPictures ? [Picture(folder), Picture(folder, "second.png")] : [Picture(folder)], tool, AppHost.Get<ILocalizer>(), store,
                 _ => BuiltInData.SameAsSource, (path, conversion) => exported.Add((path, conversion)), clean: clean);
             window = new HideWindow { DataContext = vm, Width = 1040, Height = 720 };
             window.Show();
@@ -162,6 +171,64 @@ public class CleanWindowTests
             WaitFor(() => exported.Count == 1);
             Assert.Equal(2, exported[0].Conversion.Image.HiddenAreas!.Count);
         }, setUp: ocr => ocr.Gate = gate);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)] // the first read fails, after the second one has started
+    public void Skip_while_a_picture_is_read_reads_the_next_one(bool firstFails)
+    {
+        var first = new TaskCompletionSource();
+        var second = new TaskCompletionSource();
+        WithWindow("en", CleanMode.Auto, (_, vm, ocr, exported) =>
+        {
+            WaitFor(() => vm.IsFinding);
+            ocr.Gate = second;
+            vm.SkipCommand.Execute(null);
+            // The first recognizer hasn't stopped yet, and the second picture is read all the same.
+            WaitFor(() => ocr.Reads == 2 && !vm.IsBusy);
+            Assert.Equal(["shot.png", "second.png"], ocr.Paths);
+            Assert.True(vm.IsFinding);
+            Assert.False(vm.CanSave);
+
+            // The old run's end changes nothing: no boxes of the first picture, no error, and Save still waits.
+            if (firstFails)
+                first.SetException(new InvalidOperationException("stopped"));
+            else
+                first.SetResult();
+            for (var i = 0; i < 10; i++)
+            {
+                Pump();
+                Thread.Sleep(10);
+            }
+            Assert.Empty(vm.Findings);
+            Assert.True(vm.IsFinding);
+            Assert.False(vm.CanSave);
+            Assert.Equal(AppHost.Get<ILocalizer>()["clean.reading"], vm.FindStatus);
+
+            second.SetResult();
+            WaitFor(() => !vm.IsFinding);
+            Assert.Equal(2, vm.Findings.Count);
+            vm.SaveCommand.Execute(null);
+            WaitFor(() => exported.Count == 1);
+            Assert.Equal("second.png", Path.GetFileName(exported[0].Path));
+            Assert.Equal(2, exported[0].Conversion.Image.HiddenAreas!.Count);
+        }, setUp: ocr => (ocr.Gate, ocr.StopsLate) = (first, true), twoPictures: true);
+    }
+
+    [AvaloniaFact]
+    public void The_slice_takes_pictures_and_pdfs_and_nothing_else()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var clean = BuiltInData.CleanPresets().Single();
+        var availability = new PresetAvailability(new ConverterCatalog([]), loc, []);
+        var (jpg, pdf, mp3) = (FormatRegistry.Get("jpg"), FormatRegistry.Get("pdf"), FormatRegistry.Get("mp3"));
+
+        Assert.Null(availability.Check(clean, [jpg]));
+        Assert.Null(availability.Check(clean, [pdf]));
+        Assert.Null(availability.Check(clean, [mp3, jpg]));
+        Assert.Equal(loc["error.unsupported_source"], availability.Check(clean, [mp3]));
     }
 
     [AvaloniaFact]

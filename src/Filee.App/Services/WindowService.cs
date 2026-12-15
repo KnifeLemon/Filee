@@ -658,8 +658,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     }
 
     /// <summary>
-    /// "Clean": PDFs among the files are cleaned straight away (what the detectors find taken out, no metadata, shrunk
-    /// to the tool's size); pictures open in the Pixelate / blur window in its Clean mode, to review what was found.
+    /// "Clean": PDFs among the files only lose their metadata, straight away; pictures open in the Pixelate / blur window
+    /// in its Clean mode, to review what was found.
     /// </summary>
     /// <param name="toClipboard">The cleaned copies go on the clipboard too (a Clean shortcut with the clipboard).</param>
     /// <param name="outputFolder">"Next to the source" means this folder (a screenshot from the clipboard).</param>
