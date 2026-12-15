@@ -167,16 +167,17 @@ if ($Runtime.StartsWith('osx-')) {
     }
     $entitlements = Join-Path $root 'installer/macos/entitlements.plist'
     $signOptions = @('--force', '--sign', $SigningIdentity)
-    # Ad-hoc: no secure timestamp, said outright. Left to codesign, replacing the signature of a .NET dylib (signed by
-    # Microsoft with a timestamp) failed builds with "timestamps differ by 182 seconds - check your system clock".
     if ($SigningIdentity -ne '-') { $signOptions += @('--timestamp', '--options', 'runtime') }
-    else { $signOptions += '--timestamp=none' }
     # Every file in Contents/MacOS is code to codesign, the .NET assemblies too (their signature goes into extended
     # attributes): signing the main executable checks all of them. Deepest paths first, the main executable last.
     $mainExecutable = Join-Path $publish 'Filee'
     $files = Get-ChildItem -LiteralPath $publish -Recurse -File | Where-Object { $_.FullName -ne $mainExecutable } |
         Sort-Object { $_.FullName.Length } -Descending
     foreach ($file in $files) {
+        # codesign reads the signature it replaces, and stops when that one's two times don't match: "timestamps differ by
+        # 182 seconds" on the arm64 libclrgc.dylib of .NET 10.0.16, as Microsoft signed it. Gone first, nothing to compare.
+        # An unsigned file has none to remove; the signing below is what's checked.
+        if ($file.Extension -eq '.dylib') { codesign --remove-signature $file.FullName }
         Invoke-Checked "Sign $($file.Name)" { codesign @signOptions --entitlements $entitlements $file.FullName }
     }
     Invoke-Checked 'Sign main executable' { codesign @signOptions --entitlements $entitlements $mainExecutable }
