@@ -16,6 +16,10 @@ change, a language may repeat; a language without lines shows the English ones):
 
 ## Unreleased
 
+<!-- update
+level: optional
+en: Clean hides personal info on pictures before you share them (found by text recognition, every box reviewable), removes metadata and shrinks to a size
+ko: 개인정보 가리기: 공유하기 전에 이미지의 개인정보를 찾아 가리고(상자마다 확인 가능), 메타데이터를 지우고, 원하는 크기로 줄여요
 Rename this heading to the version number when you release it.
 
 <!-- update

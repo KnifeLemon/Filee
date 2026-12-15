@@ -176,6 +176,11 @@ public sealed class PresetAvailability
             return formats.Any(f => HideService.CanOpen(f.Id))
                 ? new(PresetUse.Usable, null)
                 : new(PresetUse.Unusable, _loc["error.images_only"]);
+        // Pictures open in the window, a PDF loses its metadata straight away.
+        if (preset.IsCleanTool)
+            return formats.Any(f => f.Id == "pdf" || HideService.CanOpen(f.Id))
+                ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
         if (preset.IsUpscaleTool)
             return formats.Any(f => UpscaleTool.CanUpscale(f.Id))
                 ? new(PresetUse.Usable, null)

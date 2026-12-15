@@ -184,7 +184,7 @@ public sealed class PresetGalleryCheckTests
         var leftOut = SharedPresetRules.Paths(SharedPresetRules.PresetFields).Where(p => p.LeftOut).Select(p => p.Path).ToHashSet();
         Assert.Equal(["gallery", "image.backdrop.picture", "image.backdrop.pictureLength", "image.backdrop.pictureWritten",
             "image.backdropLook.picture", "image.backdropLook.pictureLength", "image.backdropLook.pictureWritten",
-            "image.frame", "image.frameCaption", "image.frameVideo", "media.clip.music.path", "media.clip.music.songs[].path",
+            "image.frame", "image.frameCaption", "image.frameVideo", "image.targetSizeBytes", "media.clip.music.path", "media.clip.music.songs[].path",
             "media.dvd", "output.customFolder", "output.keepFoldersFrom", "pdf.jpegAboveWidth", "pdf.password"], leftOut.Order());
     }
 

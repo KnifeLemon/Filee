@@ -1391,6 +1391,10 @@ internal static class SettingsMigrations
         //       #2150 and #2012.
         if (from < 138 && presets.All(p => p.Id != BuiltInData.FlattenPdfId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.FlattenPdfId);
+        // v139: "Clean" (redact, remove metadata, shrink to a size), after "Pixelate / blur" as in a new library, on no
+        //      donut.
+        if (from < 139 && presets.All(p => p.Id != BuiltInData.CleanId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CleanId);
         return changed;
     }
 
