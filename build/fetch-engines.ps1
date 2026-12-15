@@ -94,7 +94,7 @@ $arm64Pins = [ordered]@{
     unhwp = @{
         Version = '0.24.2'
         Url = 'https://dl.filee.sh/engines/unhwp/0.24.2/unhwp-0.24.2-win-arm64.dll'
-        Sha256 = ''
+        Sha256 = '9DE9E78D28BF84A4CC4D531C91B516EE82A6C2C3888402752C1D74A7C1A0B495'
     }
     # The official ARM64 installer, a 7z self-extracting archive; it is unpacked, never run.
     '7zip' = @{

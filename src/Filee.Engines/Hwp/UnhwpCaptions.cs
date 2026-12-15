@@ -53,8 +53,9 @@ internal static class UnhwpCaptions
     }
 
     /// <summary>
-    /// Moves the caption of every floating picture that has text after it in the same paragraph. A caption without
-    /// following text is left alone: Unhwp keeps it and the text before the picture.
+    /// Moves the caption of every floating picture that has text after it in the same paragraph, and the captions after a
+    /// moved one, to keep their order. A caption without following text is left alone: Unhwp keeps it and the text before
+    /// the picture.
     /// </summary>
     private static bool MoveCaptions(XDocument document)
     {
@@ -62,12 +63,15 @@ internal static class UnhwpCaptions
         var lastBlock = new Dictionary<XElement, XElement>();
         foreach (var caption in document.Descendants().Where(IsCaption).ToList())
         {
-            var run = caption.Parent?.Parent;
-            var paragraph = run?.Parent;
-            var after = run?.ElementsAfterSelf().Any(e => e.Descendants().Any(HasText)) == true;
+            var picture = caption.Parent!;
+            var run = picture.Parent!;
+            var paragraph = run.Parent;
+            // The text can follow in the picture's own run or in a later one.
+            var after = picture.ElementsAfterSelf().Concat(run.ElementsAfterSelf())
+                .Any(e => e.DescendantsAndSelf().Any(HasText));
             var blocks = caption.Elements().FirstOrDefault(e => e.Name.LocalName == "subList")?.Elements()
                 .Where(e => e.Name.LocalName is "p" or "tbl").ToList();
-            if (!after || paragraph?.Name.LocalName != "p" || blocks is not { Count: > 0 })
+            if (paragraph?.Name.LocalName != "p" || blocks is not { Count: > 0 } || !after && !lastBlock.ContainsKey(paragraph))
                 continue;
             var anchor = lastBlock.GetValueOrDefault(paragraph) ?? paragraph;
             foreach (var block in blocks)

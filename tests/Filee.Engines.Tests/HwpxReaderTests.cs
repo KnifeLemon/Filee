@@ -651,7 +651,9 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     /// one missing), a group, equation, compose, ruby text, notes, a chart with an OLE fallback, and in the second
     /// section other namespace prefixes.
     /// </summary>
-    internal static string HangulStylePackage(string folder, bool twoCaptions = false)
+    /// <param name="twoCaptions">A second captioned picture between the first one and the text after it.</param>
+    /// <param name="oneRun">That text, the pictures and the text before them share one run.</param>
+    internal static string HangulStylePackage(string folder, bool twoCaptions = false, bool oneRun = false)
     {
         const string Namespaces =
             "xmlns:ha=\"http://www.hancom.co.kr/hwpml/2011/app\" xmlns:hp=\"http://www.hancom.co.kr/hwpml/2011/paragraph\" " +
@@ -798,6 +800,16 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "<hp:sz width=\"20000\" widthRelTo=\"ABSOLUTE\" height=\"10000\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>" + Pos(false, 1000, 500) +
             "<hp:outMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/></hp:container>";
 
+        string[] captioned =
+        [
+            T("그림 앞 "),
+            Picture("image1", 5000, 2500, Pos(false, 0, 0),
+                "<hp:caption side=\"BOTTOM\">" + SubList(P("0", R(T("그림 설명"))) + P("0", R(T("설명 둘째 줄")))) + "</hp:caption>"),
+            twoCaptions ? Picture("image1", 3000, 2000, Pos(true, 0, 0),
+                "<hp:caption side=\"BOTTOM\">" + SubList(P("0", R(T("둘째 그림 설명")))) + "</hp:caption>") : "",
+            T("그림 뒤"),
+        ];
+
         var section0 =
             $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\" ?><hs:sec {Namespaces}>" +
             $"<hp:p id=\"0\" paraPrIDRef=\"2\" styleIDRef=\"1\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\">{R(setup + headerControls)}{R(T("제1장 개요"))}</hp:p>" +
@@ -823,10 +835,7 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             P("0", R("<hp:switch><hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/ooxmlchart\"><hp:chart id=\"50\" chartIDRef=\"Chart/chart1.xml\"/></hp:case>" +
                      "<hp:default><hp:ole id=\"51\" objectType=\"EMBEDDED\" binaryItemIDRef=\"ole1\"/></hp:default></hp:switch>" + T("차트 뒤"))) +
             P("0", R(T("다음 단")), columnBreak: true) +
-            P("0", R(T("그림 앞 ")) + R(Picture("image1", 5000, 2500, Pos(false, 0, 0),
-                "<hp:caption side=\"BOTTOM\">" + SubList(P("0", R(T("그림 설명"))) + P("0", R(T("설명 둘째 줄")))) + "</hp:caption>")) +
-                R(twoCaptions ? Picture("image1", 3000, 2000, Pos(true, 0, 0),
-                    "<hp:caption side=\"BOTTOM\">" + SubList(P("0", R(T("둘째 그림 설명")))) + "</hp:caption>") : "") + R(T("그림 뒤"))) +
+            P("0", oneRun ? R(string.Concat(captioned)) : string.Concat(captioned.Select(part => R(part)))) +
             P("0", R(T("다음 문단"))) +
             "</hs:sec>";
 
