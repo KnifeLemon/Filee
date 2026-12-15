@@ -75,9 +75,17 @@ ko: 감시 폴더에서 변환하는 동안 다시 저장된 파일을 옮기지
 en: Watch folders convert a file again when it was saved during its conversion, instead of moving it away
 ko: GeoPackage(.gpkg)의 벡터 피처와 속성을 GeoJSON, Shapefile, KML, GPX, CSV로 바꿀 수 있어요
 en: GeoPackage (.gpkg) vector features and attributes convert to GeoJSON, Shapefile, KML, GPX and CSV
+ko: DVD 이미지(ISO)의 자막을 OCR로 읽어서 SRT나 TXT로 바꿔요
+en: A DVD image's (ISO) subtitles become SRT or TXT, read with OCR
 -->
 
 ### New tools and features
+
+- **A DVD's subtitles to SRT or TXT** (by @Ugoyo, #1606). Drop a DVD's ISO on SRT, TXT or another subtitle format:
+  **Choose the DVD title** opens with the title's subtitle tracks, those in the preset's OCR language ticked. Each track
+  ticked becomes its own file (`Film.eng.srt`, `Film.fre.srt`), its pictures read with Tesseract (or Apple Vision on a
+  Mac) in the track's own language, as Blu-ray `.sup` subtitles already are. The command line reads the tracks in the
+  preset's OCR language, or the first one. Copy-protected discs are still refused.
 
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred

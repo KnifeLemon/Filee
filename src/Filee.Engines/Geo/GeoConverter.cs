@@ -1,6 +1,6 @@
 // Geospatial vector data in managed code: GeoJSON, KML, KMZ, GPX, RTZ, Shapefile and CSV (a WKT column, or longitude
 // and latitude columns) into each other through one in-memory model (GeoModel); Garmin FIT activities, OpenStreetMap
-// and GeoPackage vector tables XML are read into it too.
+// XML and GeoPackage vector tables are read into it too.
 // FIT goes to CSV straight from its records (FitFormat.WriteCsv). Whatever the source's coordinate system
 // (a .prj, a GeoJSON crs or a GeoPackage srs_id), every result is longitude / latitude in WGS 84. See docs/ENGINES.md,
 // "Geospatial data", for what each format keeps and what it loses.

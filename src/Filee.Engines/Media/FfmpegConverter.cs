@@ -104,7 +104,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             // A DVD-Video disc image (.iso) or folder (.ifo) is read as its chosen or default title (DvdVideoIso); a data
             // disc is refused there and still unpacks as an archive. Its video and its sound only, never as a step of a
             // longer route: a disc isn't a source of pictures, documents or text subtitles (a DVD's subtitles are pictures,
-            // kept in MKV).
+            // kept in MKV, or read with OCR straight into SRT / TXT by TesseractConverter and VisionConverter).
             .. from source in DvdVideoIso.Formats from target in MediaEncoding.VideoTargets.Keys
                select new ConversionEdge(source, target, DirectOnly: true),
             .. from source in DvdVideoIso.Formats from target in MediaEncoding.AudioTargets.Keys
@@ -997,7 +997,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// Refuses a tracker module, or a DVD disc image, with Filee's message when this FFmpeg has no demuxer for it, before
     /// FFmpeg reports "Invalid data found when processing input" or "Unknown input format".
     /// </summary>
-    private static async Task RequireDemuxerAsync(string ffmpeg, string? format)
+    internal static async Task RequireDemuxerAsync(string ffmpeg, string? format)
     {
         if (format is not null && TrackerModules.Contains(format) && !ReadsTrackerModules(await DemuxersOfAsync(ffmpeg)))
             throw new ConversionRefusedException("error.tracker_needs_openmpt");

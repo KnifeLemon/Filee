@@ -15,6 +15,7 @@ using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Media;
+using Filee.Engines.Ocr;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -332,7 +333,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     {
         _askDvd?.Close();
         using var vm = new AskDvdViewModel(path, titles, (title, token) => DvdVideoIso.TracksAsync(path, title, token), loc,
-            preset.TargetFormat, index, total);
+            preset.TargetFormat, index, total, [.. OcrLanguages.Parse(preset.Pdf.OcrLanguage).Select(l => l.Code)]);
         var dialog = new AskDvdWindow { DataContext = vm };
         dialog.StartDvd.Content = loc.DisplayName(preset);
         PrepareWindow(dialog);

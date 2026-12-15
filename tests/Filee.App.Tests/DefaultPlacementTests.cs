@@ -189,6 +189,21 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         Assert.False(CombinesPagesOf(preset, FormatRegistry.Get("docx"), directPlanner));
     }
 
+    [AvaloniaTheory]
+    [InlineData("srt")]
+    [InlineData("txt")]
+    public void A_caption_preset_stays_greyed_for_a_dvd_image(string target)
+    {
+        // iso → srt reads the disc's own subtitles with OCR; a caption preset asks for the speech.
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var availability = Availability(new ConverterCatalog([new FakeConverter("tesseract", ("iso", "srt"), ("iso", "txt"))]), loc);
+
+        Assert.Equal(loc["error.unsupported_source"],
+            availability.Check(new Preset { TargetFormat = target, Media = { Caption = true } }, [FormatRegistry.Get("iso")]));
+        Assert.Null(availability.Check(new Preset { TargetFormat = target }, [FormatRegistry.Get("iso")]));
+    }
+
     [AvaloniaFact]
     public void Same_format_as_the_audio_takes_videos_only()
     {
