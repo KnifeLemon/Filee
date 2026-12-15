@@ -455,6 +455,54 @@ public class MdbTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Output_limit_stops_a_table_while_its_rows_are_written()
+    {
+        var builder = new JetTestDatabase();
+        var t = builder.AddTable("Wide", maxRowsPerPage: 20).AddColumn("Text", JetDatabase.ColText);
+        for (var i = 0; i < 100; i++)
+            t.AddRow($"Row payload number {i}");
+        var dir = fx.NewFolder();
+        var mdbPath = Path.Combine(dir, "wide.mdb");
+        File.WriteAllBytes(mdbPath, builder.Build().Bytes);
+
+        // Both limits are passed by this table. Were it held in memory up to its end, the row limit would come first.
+        var limits = new JetLimits { MaxTotalOutputBytes = 1024, FlushBytes = 256, MaxRowsPerTable = 90 };
+        var ex = Assert.Throws<ConversionRefusedException>(() =>
+            JetDatabase.ExportToJson(mdbPath, Path.Combine(dir, "wide.json"), limits: limits, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("error.document_too_large", ex.ErrorKey);
+        Assert.DoesNotContain("rows", ex.Detail, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task Usage_map_naming_a_page_without_rows_keeps_the_rest()
+    {
+        var builder = new JetTestDatabase();
+        builder.AddTable("Items").AddColumn("Id", JetDatabase.ColInt32).AddRow(1).AddRow(2);
+        builder.AddTable("Empty").AddColumn("Id", JetDatabase.ColInt32);
+        var built = builder.Build();
+
+        // "Items" and then MSysObjects itself: the map also names the page before the data page, a table definition.
+        var items = built.Tables["Items"];
+        AddPageBefore(items.UsageMapRow, items.DataPages[0]);
+        AddPageBefore(built.Tables["Empty"].UsageMapRow + 1, built.MSysObjectsDataPage);
+
+        var jsonPath = await ConvertOkAsync(WriteMdb("items.mdb", built.Bytes));
+        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(jsonPath, TestContext.Current.CancellationToken));
+        Assert.Equal([1, 2], doc.RootElement.GetProperty("Items").EnumerateArray().Select(r => r.GetProperty("Id").GetInt32()).ToArray());
+        Assert.Equal(0, doc.RootElement.GetProperty("Empty").GetArrayLength());
+
+        void AddPageBefore(int mapRow, uint dataPage)
+        {
+            Assert.Equal(0x02, built.Bytes[(int)(dataPage - 1) * 4096]);
+            var mapPage = (int)items.UsageMapPage * 4096;
+            var map = mapPage + (BinaryPrimitives.ReadUInt16LittleEndian(built.Bytes.AsSpan(mapPage + 0x0E + mapRow * 2, 2)) & 0x1FFF);
+            BinaryPrimitives.WriteUInt32LittleEndian(built.Bytes.AsSpan(map + 1, 4), dataPage - 1);
+            built.Bytes[map + 5] = 0b11;
+        }
+    }
+
+    [Fact]
     public async Task Mdb_reaches_yaml_through_json_automatically()
     {
         var builder = new JetTestDatabase();

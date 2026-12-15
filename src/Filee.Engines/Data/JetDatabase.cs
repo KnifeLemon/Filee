@@ -22,7 +22,8 @@ internal sealed record JetLimits
 
     /// <summary>Jet 4's format maximum is 2 GB (32-bit signed file offsets).</summary>
     public long MaxFileSizeBytes { get; init; } = 2L * 1024 * 1024 * 1024;
-    public int MaxPagesRead { get; init; } = 1_000_000;
+    /// <summary>Counts every read: a memo page is read again for each memo on it, so this is far above the file's own pages.</summary>
+    public int MaxPagesRead { get; init; } = 10_000_000;
     public int MaxTables { get; init; } = 32_768;
     public int MaxColumnsPerTable { get; init; } = 1_024;
     public int MaxTdefPages { get; init; } = 64;
@@ -34,6 +35,8 @@ internal sealed record JetLimits
     public int MaxBinaryValueBytes { get; init; } = 1024 * 1024;
     /// <summary>Sized from the 2 GB file limit: JSON keys, indentation and base64 expand binary table data.</summary>
     public long MaxTotalOutputBytes { get; init; } = 10L * 1024 * 1024 * 1024;
+    /// <summary>JSON the writer may hold before it goes to the file.</summary>
+    public int FlushBytes { get; init; } = 1024 * 1024;
 }
 
 /// <summary>Reads an unencoded, password-free Access Jet 4 (.mdb) database and exports its user tables as JSON.</summary>
@@ -289,9 +292,8 @@ internal sealed class JetDatabase : IDisposable
         foreach (var dataPage in EnumerateDataPages(catalog, cancellationToken))
         {
             ReadPage(dataPage, _pageBuffer, cancellationToken);
-            if (_pageBuffer[0] != PageTypeData)
-                throw new ConversionRefusedException("error.mdb_invalid", $"page {dataPage}");
-            if (IsLvalPage(_pageBuffer) || BinaryPrimitives.ReadUInt32LittleEndian(_pageBuffer.AsSpan(4, 4)) != catalog.TdefPage)
+            // A usage map can name a page that holds no rows of this table: skip it and keep the rest.
+            if (_pageBuffer[0] != PageTypeData || IsLvalPage(_pageBuffer) || BinaryPrimitives.ReadUInt32LittleEndian(_pageBuffer.AsSpan(4, 4)) != catalog.TdefPage)
                 continue;
 
             var numRows = ReadDataPageRowCount(_pageBuffer, dataPage);
@@ -501,9 +503,7 @@ internal sealed class JetDatabase : IDisposable
         foreach (var dataPage in dataPages)
         {
             ReadPage(dataPage, _pageBuffer, cancellationToken);
-            if (_pageBuffer[0] != PageTypeData)
-                throw new ConversionRefusedException("error.mdb_invalid", $"page {dataPage}");
-            if (IsLvalPage(_pageBuffer) || BinaryPrimitives.ReadUInt32LittleEndian(_pageBuffer.AsSpan(4, 4)) != table.TdefPage)
+            if (_pageBuffer[0] != PageTypeData || IsLvalPage(_pageBuffer) || BinaryPrimitives.ReadUInt32LittleEndian(_pageBuffer.AsSpan(4, 4)) != table.TdefPage)
                 continue;
 
             var numRows = ReadDataPageRowCount(_pageBuffer, dataPage);
@@ -532,6 +532,10 @@ internal sealed class JetDatabase : IDisposable
         {
             writer.WritePropertyName(col.Name);
             WriteColumnValue(row, col, writer, cancellationToken);
+            // The writer keeps everything in memory until it is flushed, and the output limit only sees what reached the
+            // stream. Per value, since one row of memos can be gigabytes by itself.
+            if (writer.BytesPending > _limits.FlushBytes)
+                writer.Flush();
         }
         writer.WriteEndObject();
     }
