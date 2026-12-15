@@ -41,7 +41,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     /// goes through them all. Measured on a Mac with 100,000 short fields: made into rows in about 0.3 s (from a
     /// stand-in for ExifTool's read, whose own time is left out), the window then shown in about 0.04 s, and a search
     /// done in a few hundredths after the pause in the typing. A TIFF of 200 pages, each with its colour profile, has
-    /// about 10,600.
+    /// about 10,800.
     /// </summary>
     internal const int FieldLimit = 100_000;
 
@@ -63,7 +63,9 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     /// <summary>The fields out of reach of Remove location its notice names: a file can have any number.</summary>
     private const int NamesInNotice = 12;
 
-    /// <summary>Groups with a name of their own, in the order shown; any other comes after them, File last.</summary>
+    /// <summary>
+    /// Groups with a name of their own, in the order shown; the others come after them in the file's order, File last.
+    /// </summary>
     private static readonly (string Group, string Key)[] KnownGroups =
     [
         ("GPS", "metadata.group.location"), ("IFD0", "metadata.group.camera"), ("ExifIFD", "metadata.group.exposure"),
@@ -387,7 +389,8 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     internal static string LabelOf(string tag) => Regex.Replace(tag, "(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ");
 
     /// <summary>
-    /// Groups the rows (known groups first, File last), leaving out those that don't match the search.
+    /// Groups the rows (known groups first, the others in the file's order, File last), leaving out those that don't
+    /// match the search.
     /// </summary>
     private void Arrange()
     {
@@ -431,13 +434,13 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
             : family == "File" ? 1000 : 100;
         var addable = CanEdit ? AddableHere() : [];
 
-        var arranged = new List<(int Order, string Group, MetadataGroupViewModel View)>();
+        var arranged = new List<(int Order, MetadataGroupViewModel View)>();
         foreach (var group in _rows.GroupBy(r => (r.Field.Family, r.Field.Group)))
         {
             var rows = group.Where(Matches).ToList();
             if (rows.Count == 0)
                 continue;
-            arranged.Add((Order(group.Key.Group, group.Key.Family), group.Key.Group, new MetadataGroupViewModel(TitleOf(group.Key.Family, group.Key.Group),
+            arranged.Add((Order(group.Key.Group, group.Key.Family), new MetadataGroupViewModel(TitleOf(group.Key.Family, group.Key.Group),
                 group.Key.Group, group.Key.Family, rows,
                 warning: group.Key.Group == "GPS" ? _loc["metadata.location_warning"] : null,
                 addable: addable.TryGetValue(group.Key.Group, out var tags) ? [.. tags.Where(tag => group.All(r => r.Field.Tag != tag))] : [],
@@ -446,11 +449,13 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         // Somewhere to add a title or keywords to a file that has none yet.
         foreach (var (groupName, tags) in addable)
         {
-            if (search.Length > 0 || arranged.Any(a => a.Group == groupName))
+            if (search.Length > 0 || arranged.Any(a => a.View.Raw == groupName))
                 continue;
-            arranged.Add((Order(groupName, ""), groupName, new MetadataGroupViewModel(TitleOf("", groupName), groupName, "", [], null, [.. tags], AddField)));
+            arranged.Add((Order(groupName, ""), new MetadataGroupViewModel(TitleOf("", groupName), groupName, "", [], null, [.. tags], AddField)));
         }
-        Groups = [.. arranged.OrderBy(a => a.Order).ThenBy(a => a.Group, StringComparer.Ordinal).Select(a => a.View)];
+        // The others in the file's order (OrderBy keeps it among equals): a page of a TIFF followed by its profile,
+        // Track2 before Track10.
+        Groups = [.. arranged.OrderBy(a => a.Order).Select(a => a.View)];
         var items = new List<object>();
         foreach (var view in Groups)
         {

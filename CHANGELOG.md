@@ -164,6 +164,9 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
+ko: 메타데이터 창이 여러 페이지 TIFF의 페이지를 순서대로 각 페이지의 색상 프로필과 함께 보여 주고, 영상의 트랙도 1번부터 순서대로 보여 줘요
+en: The Metadata window lists a multi-page TIFF's pages in order, each with its own colour profile, and a video's tracks in order
+zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自己的颜色配置文件，视频的轨道也按顺序列出
 -->
 
 ### New tools and features
@@ -381,6 +384,11 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
 - **A blank page between merged files** (by @Harsha754-ml). A preset that merges into one PDF has a new option, **Add
   a blank page between source files**, for example as a separator when printing. The blank page has the size and
   direction of the page before it, and page labels stay on their own pages. Off by default. (#2279)
+- **The Metadata window follows the file's order** (by @lightscape-jm, #1817). Groups without a name of their own
+  came sorted as text, so a TIFF of 12 pages, for example, listed IFD1, IFD10, IFD11, IFD2 …, with every page's colour
+  profile before the second page's fields, and a video's Track10 came before Track2. They now come in the order they
+  are in the file: each page followed by its own profile, tracks 1 to 10. Location, Camera, Exposure, Description,
+  Keywords and Document stay first, and File last.
 
 ### Fixes
 
