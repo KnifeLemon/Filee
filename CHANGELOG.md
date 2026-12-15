@@ -25,8 +25,6 @@ en: Add background takes JPEG XL (.jxl) pictures as the picture behind
 zh: 添加背景工具也可以选择 JPEG XL（.jxl）图片作为背景
 ko: 메타데이터 창이 지난번 위치와 크기로 열려요
 en: The Metadata window opens where it was last time, at the same size
-ko: 진행 카드가 두 개 이상이면 아래 줄의 화살표로 한 줄로 접을 수 있어요
-en: Fold the progress cards into one line that counts what's running and what failed
 ko: PDF를 합치거나 페이지 편집기로 다시 만들어도 첨부 파일이 남아요
 en: Merged PDFs and PDFs saved from the page editor keep their attachments
 ko: 문자 집합 표시가 없는 한국어 HTML 문서를 한국어 Windows가 아닌 PC에서도 깨지지 않게 읽어요
@@ -35,24 +33,114 @@ ko: .cpg에 EUC-KR이라고 적힌 Shapefile의 한글(똠, 뷁 같은 글자 �
 en: A Shapefile whose .cpg says EUC-KR keeps all its Korean text (똠, 뷁 and other syllables)
 ko: Markdown을 TXT로 바꿀 때 표가 한 줄에 몰리지 않고 행마다 한 줄로 나와요
 en: Markdown to TXT writes a table a row per line, the cells separated by tabs
+ko: Outlook 편지함(.pst)의 메일을 한 통씩 EML 파일로 꺼내요
+en: Outlook mailboxes (.pst) open as one EML file per message
+ko: 화학 구조 파일(.mol)을 PNG, SVG, PDF로 그려요
+en: MOL chemical structures (.mol) become PNG, SVG and PDF
+ko: XMind 마인드맵(.xmind)을 PDF, PNG, SVG 등으로 변환할 수 있어요
+en: XMind mind maps (.xmind) convert to PDF, PNG, SVG and more
 ko: JSX 파일(.jsx)을 텍스트처럼 PDF, Word 등으로 바꿀 수 있어요
 en: React components (.jsx) convert like text, to PDF, Word and more
+ko: 진행 카드가 두 개 이상이면 화살표를 눌러 한 줄로 접을 수 있어요
+en: Fold the progress cards into one line that counts what's running and what failed
+ko: PDF를 입력한 페이지 범위마다 파일 하나로 나눌 수 있어요 (예: 1-3, 4-10)
+en: Split PDF can make one file per range, such as 1-3, 4-10
+ko: 클립 자르기에서 음악 트랙에 여러 곡을 순서대로 이어서 넣을 수 있어요
+en: Cut a clip can play several songs one after another
+ko: 동영상 프리셋의 최대 높이를 원하는 픽셀로 직접 정할 수 있어요
+en: Video presets take any maximum height, not only the ones in the list
+ko: 동영상 자르기 프리셋에서 가운데 대신 남길 위치를 고를 수 있어요
+en: Crop video presets can keep a side or corner instead of the centre
+ko: 사진을 두 배로 키우는 프리셋이 생겼어요 (도넛 툴바 편집기의 팔레트)
+en: A Double size preset makes pictures twice as large (in the toolbar editor's palette)
+ko: NVIDIA 그래픽 카드에서 하드웨어 가속을 켜면 HEVC 동영상을 더 빠르게 변환해요
+en: HEVC videos convert faster on NVIDIA cards with Hardware acceleration on
+ko: 논리 프로세서가 16개 이상인 PC에서는 동영상과 소리를 세 개씩 동시에 변환해요
+en: PCs with 16 or more logical processors convert three videos or sounds at once
+ko: 큰 사진을 한꺼번에 변환할 때 메모리가 부족하면 동시에 변환하는 수를 줄여요
+en: Filee converts fewer large pictures at once when memory runs low
+ko: AI 서버 창에서 번역 응답을 기다리는 시간을 정할 수 있어요 (1~60분)
+en: The AI server window sets how long a translation waits for an answer (1 to 60 minutes)
+ko: Windows에서 설치 프로그램으로 설치한 MSYS2의 FFmpeg, Tesseract, Whisper도 찾아요
+en: On Windows, Filee also finds FFmpeg, Tesseract and Whisper in an installed MSYS2
+ko: 업스케일 중 그래픽 메모리가 부족하면 더 작은 타일 크기나 가벼운 모델을 권해요
+en: Upscaling that runs out of graphics memory suggests a smaller tile size or a lighter model
+ko: SRT·SAMI 자막에서 태그가 아닌 < >가 든 글자가 사라지지 않아요
+en: Subtitles keep text with < and > that isn't a tag
+ko: Markdown을 TXT로 바꿀 때 목록 번호 모양과 각주 번호가 남아요
+en: Markdown to TXT keeps list numbering and footnote numbers
+ko: Markdown 표의 가운데·오른쪽 정렬이 Word와 한글 파일에 남아요
+en: Markdown tables keep their column alignment in DOCX and HWPX
+ko: 감시 폴더에서 변환하는 동안 다시 저장된 파일을 옮기지 않고 새 내용으로 한 번 더 변환해요
+en: Watch folders convert a file again when it was saved during its conversion, instead of moving it away
 -->
 
 ### New tools and features
-
-- **React components (`.jsx`) convert like text** (#2233). A `.jsx` file is read as its source code, never run or
-  rendered, so it becomes a PDF, DOCX, HTML, Markdown or the other text formats, like Java and the other source files.
 
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
   on the main one, and a size larger than the screen is fitted to it.
 
-- **Fold the progress cards** (by @thegr8dooma, #1522). From two progress cards, the arrow on the line under them folds
-  them into that line, which counts the conversions still running and those that failed (in red), then says **Done**
-  or **Cancelled**. Conversions that finish without errors leave after their usual few seconds, so the line goes away
-  by itself; failed ones wait until the cards are shown again. New conversions only add to the count, and the next
-  batch starts unfolded.
+- **Outlook mailboxes (`.pst`)** (by @YusufMntm, #1056). A `.pst` opens in Filee: every message becomes an EML file,
+  in the mailbox's own folders, as a folder or a ZIP. Password-protected mailboxes and `.ost` caches are refused with
+  a message. Korean mail that Outlook marked as `euc-kr` keeps all its syllables (by @RionHwang0, #2225).
+
+- **MOL chemical structures** (by @YusufMntm, #954). `.mol` files (V2000), as KingDraw and other editors export them,
+  become PNG, SVG, PDF and other pictures, with bonds, stereo wedges, charges and isotopes. V3000 files are refused
+  with a message.
+
+- **XMind mind maps** (by @YusufMntm, #1004). `.xmind` files (XMind Zen/2020+ and XMind 8) convert to PDF, PNG, SVG
+  and other images; Filee lays out the map itself. Pictures inside topics show as placeholders, and password-protected
+  files can't be opened. (#2204)
+
+- **React components (`.jsx`) convert like text** (by @HarryHeYu, #2233). A `.jsx` file is read as its source code,
+  never run or rendered, so it becomes a PDF, DOCX, HTML, Markdown or the other text formats, like Java and the other
+  source files.
+
+- **Fold the progress cards** (by @thegr8dooma, #1522). From two progress cards, the arrow on the line under them
+  folds them into that line, which counts the conversions still running and those that failed (in red), then says
+  **Done** or **Cancelled**. Conversions that finish without errors leave after their usual few seconds, so the line
+  goes away by itself; failed ones wait until the cards are shown again. New conversions only add to the count, and
+  the next batch starts unfolded.
+
+- **Split a PDF into one file per range** (by @thegr8dooma, #1832). **Split PDF** has **one file per range** under
+  **Several pages per file**: `1-3, 4-10, 11-21` makes three PDFs, in the order typed. It's in **Choose pages** and
+  the preset editor. The hint now also says that commas alone only pick pages. (#2201)
+
+- **Several songs in Cut a clip** (by @YusufMntm, #1432). The music track of **Cut a clip** takes more than one song.
+  They play one after another; the **Music** button opens the list, where you can change the order, remove songs or
+  add more. **Loop music** repeats the whole list. (#2185)
+
+- **Custom maximum height for videos** (by @YusufMntm, #2103). **Maximum height** in a video preset, and on the Live
+  Photo card, has **Custom**: type any height from 16 to 8640 px. The width follows the video's shape, and a smaller
+  video is never enlarged. (#2149)
+
+- **Crop position for Crop video** (by @YusufMntm, #1602). A Crop video preset that crops to a ratio can keep the
+  left, right, top, bottom or a corner of the frame instead of the centre, the same for every video of a batch.
+  (#2232)
+
+- **Double size for pictures** (by @YusufMntm, #2143). A new built-in **Double size** preset makes a picture twice as
+  wide and high. It's plain resizing, without AI. Find it in the palette of the toolbar editor and drag it onto a
+  donut. (#2150)
+
+- **HEVC videos convert faster on NVIDIA cards** (by @bitgineer, #2156). With **Hardware acceleration** on, the
+  graphics chip now also decodes HEVC (H.265) videos, such as phone recordings, not only encodes. The author measured
+  about 2.4 times the speed. When the chip can't decode a file, the processor does, as before.
+
+- **Three videos at once on fast PCs** (by @bitgineer, #2171). With 16 or more logical processors, Filee converts
+  three videos or sounds at the same time instead of two.
+
+- **Large picture batches no longer fill the memory** (by @YusufMntm, #2102). Filee looks at the free memory and the
+  size of the pictures before it starts another conversion, and waits when there's too little. **Settings → General →
+  Pictures converted at once** sets a fixed number instead. (#2152)
+
+- **Longer answers from the AI server** (by @YusufMntm, #2222). The AI server window sets how long a translation waits
+  for each answer (1 to 60 minutes, 2 by default), so a slow local model is no longer cut off. (#2226)
+
+- **FFmpeg, Tesseract and Whisper from MSYS2** (by @YusufMntm, #1216). On Windows, Filee also finds these engines in
+  an MSYS2 installed with its installer (`ucrt64`, `clang64`, `mingw64`; `clangarm64` first on ARM64). It looks there
+  last, after `PATH` and the usual folders. An MSYS2 unpacked from the archive still needs `PATH` or *Use my copy…*.
+  (#2177)
 
 ### Fixes
 
@@ -81,6 +169,33 @@ en: React components (.jsx) convert like text, to PDF, Word and more
 - **Linux: the Meta key is called Super** (by @cre8ive-marketing, #2126). Gestures in the tray tooltip, the home page
   and **Settings → Triggers**, and the modifier button there, said "Win" on Linux. They now say "Super", as Linux
   desktops do. Windows keeps "Win" and macOS "⌘".
+
+- **Out of graphics memory while upscaling** (by @YusufMntm, #2104). When the graphics card runs out of memory for a
+  model, Upscale now says so and suggests a smaller **Tile size** (256 or 128 on Automatic) or a lighter model,
+  instead of showing the upscaler's crash output. Three messages about the AI server showed a bare `{0}`; they're
+  filled in now. (#2178)
+
+- **Subtitles keep `<` and `>` that aren't tags** (by @RionHwang0, #2242). `a < b && c > d`, `<3` or a title like
+  `<기생충>` in an SRT or SAMI subtitle lost text, as if it were formatting. It's now kept; real tags work as before.
+
+- **Markdown lists and footnotes keep their numbers in TXT** (by @RionHwang0). Every ordered list started again at 1
+  or lost its style; now it keeps its first number, letters, Roman numerals and bracket (#2168, #2243). Footnotes are
+  written as `[1]`, in the text and before each footnote (#2237).
+
+- **Markdown tables keep their column alignment in Word and Hangul files** (by @RionHwang0, #2238). Columns centred or
+  right-aligned with `:---:` and `---:` came out left-aligned in DOCX and HWPX.
+
+- **Watch folders don't move a file that changed while it was converting** (by @HarryHeYu, #2274). With **Move to
+  originals**, a file saved again during its conversion was moved away and the new version never converted. It now
+  stays and is converted on its own turn.
+
+- **Overwrite doesn't leave a name taken** (by @HarryHeYu, #2289). When one conversion asked for the same output
+  twice, its name could stay taken until Filee was restarted, and the next conversion wrote "name (2)" though nothing
+  was there.
+
+- **`watch --settle` refuses a number it can't wait for** (by @HarryHeYu, #2265). `--settle Infinity`, or a number
+  past what a time span holds, ended the command with a crash and no JSON event. It's now the usual usage error (exit
+  code 2).
 
 ## 2.6.0
 
