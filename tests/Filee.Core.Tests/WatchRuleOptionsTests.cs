@@ -62,6 +62,20 @@ public class WatchRuleOptionsTests
         Assert.True(FolderWatcher.ShouldIgnore(jpg, rule));
     }
 
+    [Theory]
+    [InlineData("*.bak", false)]
+    [InlineData("/^plan\\.BAK$/", false)]
+    [InlineData("plan*", true)] // meant for plan.dwg, whose output the backup would replace
+    [InlineData("*.dwg", true)]
+    [InlineData("other*.bak", true)]
+    public void A_backup_is_converted_only_when_a_pattern_names_bak(string pattern, bool ignored)
+    {
+        using var dir = new TempDir();
+        var rule = new WatchRule { Folder = dir.Path, Include = [pattern] };
+
+        Assert.Equal(ignored, FolderWatcher.ShouldIgnore(dir.File("plan.bak"), rule));
+    }
+
     [Fact]
     public void The_folder_name_rules_replace_the_presets_and_empty_ones_keep_them()
     {

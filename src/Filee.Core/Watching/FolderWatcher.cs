@@ -245,7 +245,7 @@ public sealed class FolderWatcher : IAsyncDisposable
     }
 
     /// <summary>True for files a watch folder never converts: temporary, hidden or system files, backups of the previous
-    /// save ("sketch.kra~"), programs, unknown formats, anything inside the output or originals folder, and names the
+    /// save ("sketch.kra~", and "plan.bak" unless the rule asks for .bak), programs, unknown formats, anything inside the output or originals folder, and names the
     /// rule's <see cref="WatchRule.Include"/> leaves out.</summary>
     public static bool ShouldIgnore(string path, WatchRule rule)
     {
@@ -256,6 +256,11 @@ public sealed class FolderWatcher : IAsyncDisposable
         // same output name.
         if (name.Length == 0 || name.StartsWith("~$", StringComparison.Ordinal) || name.StartsWith('.') || name.EndsWith('~')
             || SystemFiles.Contains(name) || TemporaryExtensions.Contains(Path.GetExtension(name)))
+            return true;
+        // Programs rewrite plan.bak on every save of plan.dwg: the same, unless one of the rule's patterns asks for .bak.
+        // "plan*" doesn't, though it matches the name.
+        if (Path.GetExtension(name).Equals(".bak", StringComparison.OrdinalIgnoreCase)
+            && !rule.Include.Any(pattern => pattern.Contains("bak", StringComparison.OrdinalIgnoreCase)))
             return true;
         // Exclude a dedicated output subtree, but never exclude the entire watch root when output is the same
         // folder or one of its parents (issue #234). The running watcher suppresses its actual results instead.

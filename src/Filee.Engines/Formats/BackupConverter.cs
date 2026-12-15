@@ -37,8 +37,9 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
         "mp3", "wav", "flac", "ogg", "m4a",
         "mp4", "mov", "mkv", "webm", "avi",
         "7z", "rar", "gz",
-        "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "zip",
+        "docx", "xlsx", "xlsb", "pptx", "odt", "ods", "odp", "epub", "zip",
         "doc", "xls", "ppt",
+        "dwg",
     ];
 
     public string Id => "backup";
@@ -135,6 +136,8 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
             return DetectOle(path);
         if (IsMp3(head))
             return "mp3";
+        if (IsDwg(head))
+            return "dwg";
 
         return null;
     }
@@ -171,6 +174,10 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
         return true;
     }
 
+    /// <summary>AutoCAD's .bak is a plain copy of the previous DWG, which starts with its version: AC1012 (R13) to AC1032 (2018).</summary>
+    private static bool IsDwg(ReadOnlySpan<byte> head) =>
+        head.Length >= 6 && head.StartsWith("AC10"u8) && char.IsAsciiDigit((char)head[4]) && char.IsAsciiDigit((char)head[5]);
+
     private static string? DetectIsoBmff(ReadOnlySpan<byte> head)
     {
         if (head.Length < 12 || !head[4..8].SequenceEqual("ftyp"u8))
@@ -190,6 +197,9 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
             return "mov";
         if (major.SequenceEqual("M4A "u8))
             return "m4a";
+        // Canon CR3 photos use the same container as MP4 but hold no video.
+        if (major.SequenceEqual("crx "u8))
+            return null;
         if (major.SequenceEqual("avif"u8) || major.SequenceEqual("avis"u8))
             return "avif";
 
@@ -283,6 +293,7 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
 
             var hasWord = false;
             var hasExcel = false;
+            var hasBinaryExcel = false;
             var hasPowerPoint = false;
             foreach (var entry in zip.Entries)
             {
@@ -295,6 +306,8 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
                     hasWord = true;
                 else if (entry.FullName == "xl/workbook.xml")
                     hasExcel = true;
+                else if (entry.FullName == "xl/workbook.bin")
+                    hasBinaryExcel = true;
                 else if (entry.FullName == "ppt/presentation.xml")
                     hasPowerPoint = true;
             }
@@ -303,6 +316,8 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
                 return "docx";
             if (hasExcel)
                 return "xlsx";
+            if (hasBinaryExcel)
+                return "xlsb";
             if (hasPowerPoint)
                 return "pptx";
             return "zip";

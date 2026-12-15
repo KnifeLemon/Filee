@@ -1372,11 +1372,12 @@ every format it can recognise from the file's contents:
   - `%PDF-` → `pdf`; PNG, JPEG, GIF87a/89a, BMP (plausible `BITMAPFILEHEADER` / DIB header), TIFF (`II*\0`, `MM\0*`),
     RIFF subtypes (`WEBP`, `WAVE`, `AVI `) → `webp`, `wav`, `avi`; `{\rtf` → `rtf`; `fLaC` → `flac`; `OggS` → `ogg`;
     ID3v2 or raw MPEG Layer III frame sync → `mp3`; ISO BMFF `ftyp` boxes (`qt  ` → `mov`, `M4A ` → `m4a`, AVIF brands →
-    `avif`, HEIC brands → `heic`, other valid `ftyp` → `mp4`); EBML (`1A 45 DF A3`, `webm` DocType → `webm`, else `mkv`);
-    7z, RAR 4/5 and gzip (`1F 8B 08`) → `7z`, `rar`, `gz`.
+    `avif`, HEIC brands → `heic`, Canon CR3 (`crx `) refused, other valid `ftyp` → `mp4`); EBML (`1A 45 DF A3`, `webm` DocType → `webm`, else `mkv`);
+    7z, RAR 4/5 and gzip (`1F 8B 08`) → `7z`, `rar`, `gz`; `AC10` and two digits → `dwg` (AutoCAD's `.bak` is a copy of
+    the previous DWG).
   - ZIP (`PK\x03\x04`, capped at 10 000 entries, else plain `zip`): `mimetype` entry for OpenDocument (`odt`, `ods`,
-    `odp`) and EPUB (`epub`), or `word/document.xml` / `xl/workbook.xml` / `ppt/presentation.xml` (`docx`, `xlsx`,
-    `pptx`), otherwise `zip`.
+    `odp`) and EPUB (`epub`), or `word/document.xml` / `xl/workbook.xml` / `xl/workbook.bin` /
+    `ppt/presentation.xml` (`docx`, `xlsx`, `xlsb`, `pptx`), otherwise `zip`.
   - OLE (`D0 CF 11 E0 A1 B1 1A E1`, read with `Archives/CompoundFile.cs`): root stream `WordDocument` → `doc`,
     `Workbook` / `Book` → `xls`, `PowerPoint Document` → `ppt`; other OLE containers (`.msg`, encrypted Office) are
     refused.
@@ -1386,6 +1387,8 @@ every format it can recognise from the file's contents:
   (`bak → <detected>`, written unchanged via a temp file and move) to the normal route for that format.
 - **Names**: `.bak` is in `FormatRegistry.Envelopes`, so `report.pdf.bak` becomes `report.pdf` (or `report.png`), and
   `photo.bak` becomes `photo.png` (or `photo.jpg`).
+- **Watch folders** leave `.bak` files alone, as they do other backups: converting one would put the previous version
+  under the same output name. A rule converts them when one of its name patterns names `bak` (`*.bak`).
 
 ## Data (JSON, YAML, TOML, XML, CSV, vCard, iCalendar, property lists)
 

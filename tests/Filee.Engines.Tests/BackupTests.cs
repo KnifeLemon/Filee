@@ -164,6 +164,7 @@ public sealed class BackupTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("rar", BackupConverter.DetectKind(WriteBytes("rar4.bak", [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00, 0xCF])));
         Assert.Equal("rar", BackupConverter.DetectKind(WriteBytes("rar5.bak", [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00])));
         Assert.Equal("gz", BackupConverter.DetectKind(WriteBytes("gz.bak", MakeGzip("hello backup"))));
+        Assert.Equal("dwg", BackupConverter.DetectKind(WriteBytes("dwg.bak", "AC1032\x00\x00"u8.ToArray())));
     }
 
     [Fact]
@@ -171,6 +172,7 @@ public sealed class BackupTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         Assert.Equal("docx", BackupConverter.DetectKind(WriteBytes("d.bak", MakeZip(("word/document.xml", "<w:document/>")))));
         Assert.Equal("xlsx", BackupConverter.DetectKind(WriteBytes("x.bak", MakeZip(("xl/workbook.xml", "<workbook/>")))));
+        Assert.Equal("xlsb", BackupConverter.DetectKind(WriteBytes("xb.bak", MakeZip(("xl/workbook.bin", "x")))));
         Assert.Equal("pptx", BackupConverter.DetectKind(WriteBytes("p.bak", MakeZip(("ppt/presentation.xml", "<p:presentation/>")))));
         Assert.Equal("odt", BackupConverter.DetectKind(WriteBytes("odt.bak", MakeZip(("mimetype", "application/vnd.oasis.opendocument.text"), ("content.xml", "<x/>")))));
         Assert.Equal("ods", BackupConverter.DetectKind(WriteBytes("ods.bak", MakeZip(("mimetype", "application/vnd.oasis.opendocument.spreadsheet"), ("content.xml", "<x/>")))));
@@ -229,6 +231,8 @@ public sealed class BackupTests(EngineFixture fx) : IClassFixture<EngineFixture>
             [(byte)'B', (byte)'M', 0, 0, 0, 0, 1, 0, 0, 0, 54, 0, 0, 0],  // BMP with non-zero reserved field
             MakeBmpHeader(dibSize: 99),                                    // BMP with bogus DIB header size
             [0xFF, 0xF1, 0x50, 0x80],                                      // AAC ADTS (layer 0), not MP3
+            MakeFtyp("crx ", "crx ", "isom"),                              // Canon CR3 photo, not MP4
+            "AC10 is a lane"u8.ToArray(),                                  // text, not a DWG version
             "TAPE\x00\x00\x00\x00SQL Server backup"u8.ToArray(),           // SQL Server TAPE backup
             "Just some plain text\r\n"u8.ToArray(),                        // plain text
             [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08],              // random binary
@@ -287,6 +291,20 @@ public sealed class BackupTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var txtOutput = asTxt.Outputs.Single();
         Assert.Equal("notes.txt", Path.GetFileName(txtOutput));
         Assert.Contains("Backup text round-trip", await File.ReadAllTextAsync(txtOutput, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AutoCAD_backup_converts_as_the_drawing_it_is()
+    {
+        var bak = Path.Combine(fx.NewFolder(), "plan.bak");
+        using (var file = File.Create(bak))
+            ACadSharp.IO.DwgWriter.Write(file, CadBuilder.Sample());
+
+        var asDxf = await fx.ConvertAsync([bak], new Preset { TargetFormat = "dxf" });
+        AssertDone(asDxf);
+        var dxf = asDxf.Outputs.Single();
+        Assert.Equal("plan.dxf", Path.GetFileName(dxf));
+        Assert.Equal(CadBuilder.Census(CadBuilder.Sample()), CadBuilder.Census(ACadSharp.IO.DxfReader.Read(dxf)));
     }
 
     [Fact]
