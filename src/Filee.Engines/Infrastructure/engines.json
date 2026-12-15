@@ -107,10 +107,10 @@
       "kind": "model"
     },
     "exiftool": {
-      "version": "13.65",
-      "url": "https://sourceforge.net/projects/exiftool/files/exiftool-13.65_64.zip/download",
-      "sha256": "3ED377E69485924ABD624B5D6ECBE568D628E0471351D8F1CDE5AF77E2075DCE",
-      "size": 11274193,
+      "version": "13.68",
+      "url": "https://sourceforge.net/projects/exiftool/files/exiftool-13.68_64.zip/download",
+      "sha256": "5A8826D52ECBF52147AD97326B00B35E00168B83FA068931F11BE3984295B7BF",
+      "size": 11282226,
       "kind": "zip"
     },
     "upscayl-bin": {
@@ -153,17 +153,17 @@
           "kind": "tar.xz"
         },
         "calibre": {
-          "version": "9.20.0",
-          "url": "https://download.calibre-ebook.com/9.20.0/calibre-9.20.0-x86_64.txz",
-          "sha256": "7627722D7357A35FA5BF5524EA5F9AE2F11A08B46A9EC58D3120AA6412FA700E",
-          "size": 249492196,
+          "version": "9.17.0",
+          "url": "https://download.calibre-ebook.com/9.17.0/calibre-9.17.0-x86_64.txz",
+          "sha256": "953E4512A6482848CD803C88B6D942E6AFCA65DC3B67C7D1353AE048D616DE53",
+          "size": 201590724,
           "kind": "tar.xz"
         },
         "exiftool": {
-          "version": "13.65",
-          "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.65.tar.gz/download",
-          "sha256": "BF3B7B3AB7DA81A22245F53B77929CDDCB1C5D22AEB9D77BB55905E265338B01",
-          "size": 8032274,
+          "version": "13.68",
+          "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.68.tar.gz/download",
+          "sha256": "5924F8D1C12F1AC2327EAA0FC59516506D3AE14FDAF5E691B025A0946C2453EF",
+          "size": 8044122,
           "kind": "tar.gz"
         },
         "upscayl-bin": {
@@ -206,17 +206,17 @@
           "kind": "tar.xz"
         },
         "calibre": {
-          "version": "9.20.0",
-          "url": "https://download.calibre-ebook.com/9.20.0/calibre-9.20.0-arm64.txz",
-          "sha256": "6C4EDC6946A2582281A8759E40B156AE22CF53DE357ACFC5D8C989205A98661B",
-          "size": 234198436,
+          "version": "9.17.0",
+          "url": "https://download.calibre-ebook.com/9.17.0/calibre-9.17.0-arm64.txz",
+          "sha256": "3C72BB26196F8339CFB0914224D824CCBACCBB635F0DF9C3A55540AE316199BD",
+          "size": 188047576,
           "kind": "tar.xz"
         },
         "exiftool": {
-          "version": "13.65",
-          "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.65.tar.gz/download",
-          "sha256": "BF3B7B3AB7DA81A22245F53B77929CDDCB1C5D22AEB9D77BB55905E265338B01",
-          "size": 8032274,
+          "version": "13.68",
+          "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.68.tar.gz/download",
+          "sha256": "5924F8D1C12F1AC2327EAA0FC59516506D3AE14FDAF5E691B025A0946C2453EF",
+          "size": 8044122,
           "kind": "tar.gz"
         }
       }
@@ -245,10 +245,10 @@
           "kind": "zip"
         },
         "calibre": {
-          "version": "9.20.0",
-          "url": "https://download.calibre-ebook.com/9.20.0/calibre-9.20.0.dmg",
-          "sha256": "F8537B8C34F9694EECEAD09343683BA6F0CEBEE029926D376EA18C510F998FAF",
-          "size": 414933747,
+          "version": "9.17.0",
+          "url": "https://download.calibre-ebook.com/9.17.0/calibre-9.17.0.dmg",
+          "sha256": "FDAB4BD1400996C381845B7A95026F96BD9F68BFEC68CF3D49AFD458B4717842",
+          "size": 357816630,
           "kind": "dmg",
           "minimumMacOS": "14.0"
         },
@@ -260,10 +260,10 @@
           "kind": "dmg"
         },
         "exiftool": {
-          "version": "13.65",
-          "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.65.tar.gz/download",
-          "sha256": "BF3B7B3AB7DA81A22245F53B77929CDDCB1C5D22AEB9D77BB55905E265338B01",
-          "size": 8032274,
+          "version": "13.68",
+          "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.68.tar.gz/download",
+          "sha256": "5924F8D1C12F1AC2327EAA0FC59516506D3AE14FDAF5E691B025A0946C2453EF",
+          "size": 8044122,
           "kind": "tar.gz"
         },
         "upscayl-bin": {
@@ -299,10 +299,10 @@
           "kind": "zip"
         },
         "calibre": {
-          "version": "9.20.0",
-          "url": "https://download.calibre-ebook.com/9.20.0/calibre-9.20.0.dmg",
-          "sha256": "F8537B8C34F9694EECEAD09343683BA6F0CEBEE029926D376EA18C510F998FAF",
-          "size": 414933747,
+          "version": "9.17.0",
+          "url": "https://download.calibre-ebook.com/9.17.0/calibre-9.17.0.dmg",
+          "sha256": "FDAB4BD1400996C381845B7A95026F96BD9F68BFEC68CF3D49AFD458B4717842",
+          "size": 357816630,
           "kind": "dmg",
           "minimumMacOS": "14.0"
         },
@@ -314,10 +314,10 @@
           "kind": "dmg"
         },
         "exiftool": {
-          "version": "13.65",
-          "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.65.tar.gz/download",
-          "sha256": "BF3B7B3AB7DA81A22245F53B77929CDDCB1C5D22AEB9D77BB55905E265338B01",
-          "size": 8032274,
+          "version": "13.68",
+          "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.68.tar.gz/download",
+          "sha256": "5924F8D1C12F1AC2327EAA0FC59516506D3AE14FDAF5E691B025A0946C2453EF",
+          "size": 8044122,
           "kind": "tar.gz"
         },
         "upscayl-bin": {
