@@ -297,7 +297,7 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   subtitles are pictures used to fail on **Extract subtitles**, SRT or TXT ("can't be turned into text without
   OCR"). Its subtitle track is now read with Tesseract (or Apple Vision on a Mac), the track in the preset's OCR
   language or else the first, in the track's own language. It takes longer than a text track: the whole video is read
-  once, then every caption. Without Tesseract Filee says to install it; DVB subtitles are still not read. (#2317)
+  once, then every caption. Without Tesseract Filee says to install it; DVB subtitles are still not read. (#2318)
 
 - **Develop camera RAW files with a live preview** (by @lightscape-jm, #1551). Image presets have a **Camera RAW**
   card: white balance, exposure, contrast, highlights, shadows, whites, blacks, saturation, sharpening and noise
