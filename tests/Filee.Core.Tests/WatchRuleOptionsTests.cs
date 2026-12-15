@@ -50,6 +50,21 @@ public class WatchRuleOptionsTests
         Assert.True(FileNameFilter.Of(["/IMG_(/"]).Matches("anything.jpg"));
     }
 
+    /// <summary>
+    /// A filter can be pasted with a line break in it. Joining the patterns with a line break gives [<c>*.jpg\n*.png</c>]
+    /// and [<c>*.jpg</c>, <c>*.png</c>] the same cache key, and the second list then behaves like the first one.
+    /// </summary>
+    [Fact]
+    public void Two_pattern_lists_that_join_to_the_same_text_are_different_filters()
+    {
+        var pasted = FileNameFilter.Of(["*.jpg\n*.png"]);
+        var twoPatterns = FileNameFilter.Of(["*.jpg", "*.png"]);
+
+        Assert.False(pasted.Matches("photo.jpg"));
+        Assert.True(twoPatterns.Matches("photo.jpg"));
+        Assert.True(twoPatterns.Matches("photo.png"));
+    }
+
     [Fact]
     public void Files_the_patterns_leave_out_are_not_converted()
     {
