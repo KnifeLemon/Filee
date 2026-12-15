@@ -1,18 +1,23 @@
-// A video's picture subtitles (Blu-ray PGS, DVD subpictures: an MKV, TS, M2TS or VOB rip) read with OCR into a text
-// subtitle file, when the video has no text track for FFmpeg's video → SRT / ASS / WebVTT step to take out. FFmpeg copies
-// the one track out as it is (PGS into a .sup, a DVD track into an MPEG program stream), then Filee's own readers
-// (PgsReader, DvdSubtitleReader) and SubtitleOcr read it as a .sup or a DVD's subtitles are read. DVB subtitles have no
-// reader and stay refused.
+// A video's picture subtitles (Blu-ray PGS, DVD subpictures: an MKV, TS, M2TS or VOB rip, a DVD title) read with OCR
+// into text. Two uses:
+// - video → SRT / ASS / WebVTT, when the video has no text track for FFmpeg to take out (ConvertAsync);
+// - video → MP4, MOV, WebM, which can't hold pictures: the tracks are read into SRT files after the video is encoded
+//   and added to it as text tracks, timed text or WebVTT, with their languages (AddAsTextAsync). MKV keeps the
+//   pictures as they are, which is faster.
+// FFmpeg copies the tracks out as they are in one read of the video (PGS into a .sup, a DVD track into an MPEG program
+// stream), then Filee's own readers (PgsReader, DvdSubtitleReader) and SubtitleOcr read them as a .sup or a DVD's
+// subtitles are read. DVB subtitles have no reader and are left out.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Media;
 using Filee.Engines.Subtitles;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.Engines.Ocr;
 
-/// <summary>Reads a picture subtitle track of a video with OCR (Tesseract, or Apple Vision on a Mac).</summary>
+/// <summary>Reads the picture subtitle tracks of a video with OCR (Tesseract, or Apple Vision on a Mac).</summary>
 internal static class VideoSubtitleOcr
 {
     /// <summary>FFmpeg's name for Blu-ray subtitles.</summary>
@@ -21,16 +26,29 @@ internal static class VideoSubtitleOcr
     /// <summary>The picture subtitle codecs Filee reads: Blu-ray PGS and DVD subpictures.</summary>
     internal static readonly IReadOnlySet<string> Codecs = new HashSet<string>([PgsCodec, DvdSubtitles.Codec]);
 
+    /// <summary>Copying the tracks reads the whole video: this share of the progress; reading the pictures the rest.</summary>
+    private const double Copied = 0.2;
+
     /// <summary>
-    /// The picture track to read: the first in one of <paramref name="ocrLanguages"/> (Tesseract codes, the preset's),
-    /// else the first Filee can read; null when the video has none.
+    /// The picture track to read into one subtitle file: the first in one of <paramref name="ocrLanguages"/> (Tesseract
+    /// codes, the preset's), else the first Filee can read; null when the video has none.
     /// </summary>
-    internal static SubtitleStreamInfo? TrackFor(MediaInfo info, IEnumerable<string> ocrLanguages)
+    internal static SubtitleStreamInfo? TrackFor(MediaInfo info, IEnumerable<string> ocrLanguages) =>
+        TracksToRead(info, all: false, ocrLanguages).FirstOrDefault();
+
+    /// <summary>
+    /// The picture tracks read as text for a video: every one Filee reads with <paramref name="all"/> (those ticked in
+    /// "Choose the DVD title", which are all <paramref name="info"/> still has), else those in one of
+    /// <paramref name="ocrLanguages"/>, or else the first. A film with twenty languages isn't read twenty times.
+    /// </summary>
+    internal static IReadOnlyList<SubtitleStreamInfo> TracksToRead(MediaInfo info, bool all, IEnumerable<string> ocrLanguages)
     {
         var readable = info.Subtitles.Where(s => s.Codec is { } codec && Codecs.Contains(codec)).ToList();
+        if (all || readable.Count == 0)
+            return readable;
         var wanted = ocrLanguages.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return readable.FirstOrDefault(s => DvdSubtitles.OcrLanguageOf(s.Language) is { } code && wanted.Contains(code))
-            ?? readable.FirstOrDefault();
+        var inLanguage = readable.Where(s => DvdSubtitles.OcrLanguageOf(s.Language) is { } code && wanted.Contains(code)).ToList();
+        return inLanguage.Count > 0 ? inLanguage : [readable[0]];
     }
 
     /// <summary>
@@ -46,56 +64,149 @@ internal static class VideoSubtitleOcr
 
     /// <summary>
     /// Writes <see cref="ConversionStep.To"/> (SRT, ASS, WebVTT) from picture track <paramref name="track"/> of
-    /// <paramref name="input"/>, read in the track's language when <paramref name="recognizerFor"/> knows it. Copying the
-    /// track reads the whole video: the first fifth of the progress; reading the pictures the rest. Refused when no
-    /// picture held any text.
+    /// <paramref name="input"/>, read in the track's language when <paramref name="recognizerFor"/> knows it. Refused
+    /// when no picture held any text.
     /// </summary>
     internal static async Task<IReadOnlyList<string>> ConvertAsync(string ffmpeg, string ffprobe, ConversionStep step, string input,
         SubtitleStreamInfo track, TimeSpan length, Func<string?, CancellationToken, Task<Recognizer>> recognizerFor,
         IProgress<double>? progress, CancellationToken cancellationToken, ILogger? logger = null)
     {
-        const double copied = 0.2;
         var scratch = Path.Combine(step.WorkDirectory, "picsub-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(scratch);
-        var copyProgress = progress is null ? null : new Progress<double>(value => progress.Report(copied * Math.Clamp(value, 0, 1)));
-        IEnumerable<PgsCaption> captions;
-        if (track.Codec == DvdSubtitles.Codec)
-        {
-            // A DVD track needs its palette, which the video carries with it (the .idx header in an MKV).
-            var (tracks, _) = await DvdSubtitles.ProbeAsync(ffprobe, input, cancellationToken);
-            var dvd = tracks.FirstOrDefault(t => t.Index == track.Index) ?? new DvdSubtitles.Track(track.Index, track.Language, []);
-            var file = (await DvdSubtitles.ExtractAsync(ffmpeg, input, [dvd], scratch, length, copyProgress, cancellationToken))[0];
-            captions = DvdSubtitleReader.Read(await File.ReadAllBytesAsync(file, cancellationToken), dvd.Palette, cancellationToken);
-        }
-        else
-        {
-            var sup = Path.Combine(scratch, $"track-{track.Index}.sup");
-            await CopyPgsAsync(ffmpeg, input, track.Index, sup, length, copyProgress, cancellationToken);
-            captions = PgsReader.Read(new MemoryStream(await File.ReadAllBytesAsync(sup, cancellationToken)), cancellationToken);
-        }
+        var captions = (await ExtractAsync(ffmpeg, ffprobe, input, [track], scratch, length, Part(progress, 0, Copied), cancellationToken))[0];
         var recognize = await recognizerFor(track.Language, cancellationToken);
-        var progressAfter = progress is null ? null : new Progress<double>(value => progress.Report(copied + (1 - copied) * Math.Clamp(value, 0, 1)));
-        var written = await SubtitleOcr.ConvertCaptionsAsync(step, captions, null, null, recognize, progressAfter, cancellationToken, logger)
+        var written = await SubtitleOcr.ConvertCaptionsAsync(step, captions, null, null, recognize, Part(progress, Copied, 1),
+                cancellationToken, logger)
             ?? throw new ConversionRefusedException("error.picture_subtitles_no_text");
         progress?.Report(1);
         return written;
     }
 
-    /// <summary>FFmpeg's arguments that copy PGS track <paramref name="index"/> of <paramref name="input"/> into a .sup file.</summary>
-    internal static List<string> PgsArguments(string input, int index, string output) =>
-        [.. MediaEncoding.Common, "-progress", "pipe:1", "-i", input, "-map", $"0:{index}", "-c", "copy", "-f", "sup", output];
-
-    private static async Task CopyPgsAsync(string ffmpeg, string input, int index, string output, TimeSpan length, IProgress<double>? progress,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// Reads <paramref name="tracks"/> of <paramref name="input"/> with OCR and adds them to <paramref name="video"/> (an
+    /// MP4, MOV or WebM just encoded from it, holding <paramref name="textTracks"/> subtitle tracks already) as text tracks
+    /// with their languages. False, the video left as it is, when none held text; a failure throws, the video untouched.
+    /// </summary>
+    internal static async Task<bool> AddAsTextAsync(string ffmpeg, string ffprobe, ConversionStep step, string input, string video,
+        int textTracks, IReadOnlyList<SubtitleStreamInfo> tracks, TimeSpan length, Func<string?, CancellationToken, Task<Recognizer>> recognizerFor,
+        IProgress<double>? progress, CancellationToken cancellationToken, ILogger? logger = null)
     {
-        var result = await FfmpegRunner.RunAsync(ffmpeg, PgsArguments(input, index, output),
+        var scratch = Path.Combine(step.WorkDirectory, "picsub-" + Guid.NewGuid().ToString("N")[..8]);
+        var captions = await ExtractAsync(ffmpeg, ffprobe, input, tracks, scratch, length, Part(progress, 0, Copied), cancellationToken);
+        var read = new List<(string Path, string? Language)>();
+        var share = (0.95 - Copied) / tracks.Count;
+        for (var i = 0; i < tracks.Count; i++)
+        {
+            var srt = Path.Combine(scratch, $"track-{tracks[i].Index}.srt");
+            var recognize = await recognizerFor(tracks[i].Language, cancellationToken);
+            var written = await SubtitleOcr.ConvertCaptionsAsync(step with { To = "srt", Output = new FixedOutput(srt) }, captions[i], null, null,
+                recognize, Part(progress, Copied + i * share, Copied + (i + 1) * share), cancellationToken, logger);
+            if (written is { Count: > 0 })
+                read.Add((srt, tracks[i].Language));
+            else
+                (logger ?? NullLogger.Instance).LogInformation("Subtitle track {Track} of {File} holds no text; left out",
+                    tracks[i].Index, Path.GetFileName(step.InputPath));
+        }
+        if (read.Count == 0)
+            return false;
+
+        var joined = Path.Combine(scratch, "joined" + Path.GetExtension(video));
+        var result = await FfmpegRunner.RunAsync(ffmpeg, AddArguments(video, read, textTracks, step.To, joined), null, cancellationToken)
+            .ConfigureAwait(false);
+        if (result.ExitCode != 0)
+        {
+            var reason = FfmpegRunner.Summarize(result.StandardError);
+            throw new InvalidOperationException($"FFmpeg couldn't add the subtitles read as text{(reason.Length > 0 ? ": " + reason : ".")}");
+        }
+        File.Move(joined, video, overwrite: true);
+        progress?.Report(1);
+        return true;
+    }
+
+    /// <summary>
+    /// FFmpeg's arguments that copy <paramref name="video"/> with <paramref name="subtitles"/> (SRT files) added after its
+    /// <paramref name="textTracks"/> subtitle tracks, in the text format <paramref name="target"/> holds (timed text in
+    /// MP4 and MOV, WebVTT in WebM), each with its language.
+    /// </summary>
+    internal static List<string> AddArguments(string video, IReadOnlyList<(string Path, string? Language)> subtitles, int textTracks,
+        string target, string output)
+    {
+        var encoder = MediaEncoding.TextSubtitleEncoder(target) ?? throw new NotSupportedException($"'{target}' doesn't take text subtitles.");
+        List<string> arguments = [.. MediaEncoding.Common, "-i", video];
+        foreach (var (path, _) in subtitles)
+            arguments.AddRange(["-i", path]);
+        arguments.AddRange(["-map", "0"]);
+        for (var i = 0; i < subtitles.Count; i++)
+            arguments.AddRange(["-map", $"{i + 1}:0"]);
+        arguments.AddRange(["-c", "copy"]);
+        for (var i = 0; i < subtitles.Count; i++)
+        {
+            var track = textTracks + i;
+            arguments.AddRange([$"-c:s:{track}", encoder]);
+            // As the video gives it (fre, eng): FFmpeg writes it in each container's own way.
+            if (subtitles[i].Language is { Length: > 0 } language && language is not ("und" or "unk"))
+                arguments.AddRange([$"-metadata:s:s:{track}", $"language={language}"]);
+        }
+        return [.. arguments, .. MediaEncoding.ContainerArguments(target), "-f", MediaEncoding.VideoTargets[target].Muxer, output];
+    }
+
+    /// <summary>
+    /// FFmpeg's arguments that copy <paramref name="tracks"/> of <paramref name="input"/> into <paramref name="outputs"/>
+    /// in one read: a Blu-ray track into a .sup, a DVD track into an MPEG program stream with the video's times.
+    /// </summary>
+    internal static List<string> ExtractArguments(string input, IReadOnlyList<SubtitleStreamInfo> tracks, IReadOnlyList<string> outputs)
+    {
+        List<string> arguments = [.. MediaEncoding.Common, "-progress", "pipe:1", "-i", input];
+        for (var i = 0; i < tracks.Count; i++)
+        {
+            arguments.AddRange(["-map", $"0:{tracks[i].Index}", "-c", "copy"]);
+            arguments.AddRange(tracks[i].Codec == DvdSubtitles.Codec ? ["-f", "vob", "-muxpreload", "0", "-muxdelay", "0"] : ["-f", "sup"]);
+            arguments.Add(outputs[i]);
+        }
+        return arguments;
+    }
+
+    /// <summary>The captions of each of <paramref name="tracks"/>, in the same order, copied out in one read of the video.</summary>
+    private static async Task<IReadOnlyList<IEnumerable<PgsCaption>>> ExtractAsync(string ffmpeg, string ffprobe, string input,
+        IReadOnlyList<SubtitleStreamInfo> tracks, string folder, TimeSpan length, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(folder);
+        // A DVD track needs its palette, which the video carries with it (the .idx header in an MKV, the title's on a DVD).
+        var palettes = tracks.Any(t => t.Codec == DvdSubtitles.Codec)
+            ? (await DvdSubtitles.ProbeAsync(ffprobe, input, cancellationToken)).Tracks.ToDictionary(t => t.Index, t => t.Palette)
+            : [];
+        var outputs = tracks.Select(t => Path.Combine(folder, $"track-{t.Index}" + (t.Codec == DvdSubtitles.Codec ? ".vob" : ".sup"))).ToList();
+        var result = await FfmpegRunner.RunAsync(ffmpeg, ExtractArguments(input, tracks, outputs),
             seconds => progress?.Report(length > TimeSpan.Zero ? Math.Clamp(seconds / length.TotalSeconds, 0, 1) : 0),
             cancellationToken).ConfigureAwait(false);
         if (result.ExitCode != 0)
         {
             var reason = FfmpegRunner.Summarize(result.StandardError);
-            throw new InvalidOperationException($"FFmpeg couldn't copy the Blu-ray subtitles{(reason.Length > 0 ? ": " + reason : ".")}");
+            throw new InvalidOperationException($"FFmpeg couldn't copy the picture subtitles{(reason.Length > 0 ? ": " + reason : ".")}");
         }
         progress?.Report(1);
+        var captions = new List<IEnumerable<PgsCaption>>(tracks.Count);
+        for (var i = 0; i < tracks.Count; i++)
+        {
+            var data = await File.ReadAllBytesAsync(outputs[i], cancellationToken);
+            captions.Add(tracks[i].Codec == DvdSubtitles.Codec
+                ? DvdSubtitleReader.Read(data, palettes.GetValueOrDefault(tracks[i].Index) ?? [], cancellationToken)
+                : PgsReader.Read(new MemoryStream(data), cancellationToken));
+        }
+        return captions;
+    }
+
+    /// <summary><paramref name="progress"/> for a part of the work, from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    internal static IProgress<double>? Part(IProgress<double>? progress, double from, double to) =>
+        progress is null ? null : new PartProgress(progress, from, to);
+
+    private sealed class PartProgress(IProgress<double> inner, double from, double to) : IProgress<double>
+    {
+        public void Report(double value) => inner.Report(from + (to - from) * Math.Clamp(value, 0, 1));
+    }
+
+    /// <summary>Gives the one path it was made with.</summary>
+    private sealed class FixedOutput(string path) : IOutputAllocator
+    {
+        public string? Allocate(string extension, string? suffix = null) => path;
     }
 }

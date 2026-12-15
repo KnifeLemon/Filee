@@ -344,7 +344,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     {
         _askDvd?.Close();
         using var vm = new AskDvdViewModel(path, titles, (title, token) => DvdVideoIso.TracksAsync(path, title, token), loc,
-            preset.TargetFormat, index, total, [.. OcrLanguages.Parse(preset.Pdf.OcrLanguage).Select(l => l.Code)]);
+            preset.TargetFormat, index, total, [.. OcrLanguages.Parse(preset.Pdf.OcrLanguage).Select(l => l.Code)],
+            readsAsText: Filee.Engines.Ocr.VideoSubtitleOcr.RecognizersFor(preset) is not null);
         var dialog = new AskDvdWindow { DataContext = vm };
         dialog.StartDvd.Content = loc.DisplayName(preset);
         PrepareWindow(dialog);

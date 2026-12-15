@@ -2871,8 +2871,14 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
 - Video to video keeps the subtitle tracks as switchable tracks, with their language tags (#789,
   `MediaEncoding.SubtitleTracks`). MKV keeps every SRT, ASS, WebVTT, PGS, DVD and DVB track as it is (other text
   tracks become SRT) and its attachments (the fonts ASS subtitles are drawn with). MP4, M4V and MOV get the text tracks
-  as timed text (`mov_text`), WebM as WebVTT. Picture subtitles (PGS, DVD, DVB) can't go into those three: they are
-  left out with a notice that MKV keeps them. TTML and CEA-608 tracks are left out, and other targets (AVI, FLV, TS,
+  as timed text (`mov_text`), WebM as WebVTT. Picture subtitles (PGS, DVD, DVB) can't go into those three. With
+  Tesseract (or Apple Vision on a Mac), the Blu-ray and DVD ones are read as text after the video is encoded
+  (`VideoSubtitleOcr.AddAsTextAsync`, on the last 40 % of the progress): the tracks in the preset's OCR language, else
+  the first, or every track ticked in "Choose the DVD title", which for these targets ticks those in the OCR language
+  to start with and says it takes longer (`dvd.subtitles_as_text`). FFmpeg copies them out in one read, each is read
+  into an SRT in its own language, and a remux (`-c copy`) adds them after the text tracks with their languages; the
+  result says so (`notice.picture_subtitles_read_as_text`). Without an OCR engine, or when reading them fails (logged),
+  they are left out with a notice that MKV keeps them, as are DVB subtitles. TTML and CEA-608 tracks are left out, and other targets (AVI, FLV, TS,
   …) and clips keep no subtitles. When FFmpeg fails with the subtitle tracks, the video is converted once more without
   them (and without the fonts), the first error is logged and the result gets a notice; a cancellation, a stall or an
   output FFmpeg can't write (a full disk, no permission) is not retried.

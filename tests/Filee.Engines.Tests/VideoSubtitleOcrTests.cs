@@ -1,6 +1,6 @@
-// A video's picture subtitles read with OCR into SRT (VideoSubtitleOcr): which track is read, FFmpeg's copy of a Blu-ray
-// track, and real FFmpeg runs on MKVs made here with a PGS track and a DVD subtitle track, read with a stand-in
-// recognizer; with Tesseract installed, the whole video → SRT conversion.
+// A video's picture subtitles read with OCR (VideoSubtitleOcr), into SRT or as text tracks of an MP4, MOV or WebM: which
+// tracks are read, FFmpeg's copy of them and the tracks added, and real FFmpeg runs on MKVs made here with a PGS track
+// and a DVD subtitle track, read with a stand-in recognizer; with Tesseract installed, the whole conversions.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -40,10 +40,47 @@ public class VideoSubtitleOcrTests(EngineFixture fx) : IClassFixture<EngineFixtu
     }
 
     [Fact]
-    public void Ffmpeg_copies_the_blu_ray_track_as_it_is()
+    public void Ffmpeg_copies_every_track_as_it_is_in_one_read()
     {
-        var arguments = VideoSubtitleOcr.PgsArguments("film.mkv", 3, "t.sup");
-        Assert.Equal("-i film.mkv -map 0:3 -c copy -f sup t.sup", string.Join(' ', arguments.SkipWhile(a => a != "-i")));
+        var arguments = VideoSubtitleOcr.ExtractArguments("film.mkv", [new(3, "hdmv_pgs_subtitle", "eng"), new(5, "dvd_subtitle", "fre")],
+            ["a.sup", "b.vob"]);
+        Assert.Equal("-i film.mkv -map 0:3 -c copy -f sup a.sup -map 0:5 -c copy -f vob -muxpreload 0 -muxdelay 0 b.vob",
+            string.Join(' ', arguments.SkipWhile(a => a != "-i")));
+    }
+
+    [Fact]
+    public void A_video_target_reads_the_tracks_in_the_ocr_language_or_else_the_first_or_all_those_chosen()
+    {
+        var info = With(new SubtitleStreamInfo(2, "subrip", "eng"), new(3, "hdmv_pgs_subtitle", "eng"), new(4, "hdmv_pgs_subtitle", "fre"),
+            new(5, "dvd_subtitle", "fre"), new(6, "dvb_subtitle", "fre"));
+
+        Assert.Equal([4, 5], VideoSubtitleOcr.TracksToRead(info, all: false, ["fra"]).Select(t => t.Index));
+        Assert.Equal([3], VideoSubtitleOcr.TracksToRead(info, all: false, ["kor"]).Select(t => t.Index));
+        // The tracks ticked in "Choose the DVD title" are all that's left of the title: every one is read.
+        Assert.Equal([3, 4, 5], VideoSubtitleOcr.TracksToRead(info, all: true, ["kor"]).Select(t => t.Index));
+        Assert.Empty(VideoSubtitleOcr.TracksToRead(With(new SubtitleStreamInfo(2, "subrip", "eng")), all: true, ["eng"]));
+    }
+
+    [Theory]
+    [InlineData("mp4", "mov_text")]
+    [InlineData("m4v", "mov_text")]
+    [InlineData("mov", "mov_text")]
+    [InlineData("webm", "webvtt")]
+    [InlineData("mkv", null)]
+    [InlineData("avi", null)]
+    [InlineData("gif", null)]
+    public void Mp4_mov_and_webm_take_the_pictures_read_as_text(string target, string? encoder) =>
+        Assert.Equal(encoder, MediaEncoding.TextSubtitleEncoder(target));
+
+    [Fact]
+    public void The_tracks_read_are_added_after_the_text_tracks_with_their_languages()
+    {
+        var arguments = VideoSubtitleOcr.AddArguments("film.mp4", [("a.srt", "fre"), ("b.srt", "und"), ("c.srt", null)], 1, "mp4", "out.mp4");
+
+        Assert.Equal("-i film.mp4 -i a.srt -i b.srt -i c.srt -map 0 -map 1:0 -map 2:0 -map 3:0 -c copy -c:s:1 mov_text "
+            + "-metadata:s:s:1 language=fre -c:s:2 mov_text -c:s:3 mov_text -movflags +faststart -f mp4 out.mp4",
+            string.Join(' ', arguments.SkipWhile(a => a != "-i")));
+        Assert.Contains("webvtt", VideoSubtitleOcr.AddArguments("film.webm", [("a.srt", "eng")], 0, "webm", "out.webm"));
     }
 
     [Fact]
@@ -86,6 +123,69 @@ public class VideoSubtitleOcrTests(EngineFixture fx) : IClassFixture<EngineFixtu
 
         Assert.Equal([("Bonjour", 2.0, 5.0), ("Au revoir", 8.0, 12.0)], cues);
         Assert.Equal("fre", recognizedIn);
+    }
+
+    [Fact]
+    public async Task A_blu_ray_track_goes_into_an_mp4_as_a_text_track()
+    {
+        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed.");
+        var (ffmpeg, ffprobe) = Tools!.Value;
+        var folder = fx.NewFolder();
+        var sup = Path.Combine(folder, "track.sup");
+        var bitmap = PgsBuilder.RenderTextBitmap("Hello world");
+        await File.WriteAllBytesAsync(sup, new PgsBuilder()
+            .AddDisplaySet(TimeSpan.FromSeconds(1), 0x80, 0, PgsBuilder.DefaultPalette, [(1, bitmap.Width, bitmap.Height, bitmap.Indices, 0)],
+                [(1, 200, 900, null)])
+            .Clear(TimeSpan.FromSeconds(3))
+            .ToArray(), TestContext.Current.CancellationToken);
+        var mkv = await MuxAsync(folder, sup, "fre");
+        var mp4 = Path.Combine(folder, "film.mp4");
+        var encoded = await ProcessRunner.RunAsync(ffmpeg, [.. MediaEncoding.Common, "-i", mkv, "-map", "0:v", "-c:v", "libx264", mp4],
+            TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        Assert.True(encoded.ExitCode == 0, encoded.StandardError);
+        var info = await MediaInfo.ProbeAsync(ffprobe, mkv, TestContext.Current.CancellationToken);
+        var step = new ConversionStep(mkv, "mkv", "mp4", new Preset { TargetFormat = "mp4" }, new OneOutput(mp4), folder);
+
+        var added = await VideoSubtitleOcr.AddAsTextAsync(ffmpeg, ffprobe, step, mkv, mp4, 0, info.Subtitles, info.Duration ?? TimeSpan.Zero,
+            (_, _) => Task.FromResult<Recognizer>((_, names, onDone, _) =>
+            {
+                onDone(names.Count);
+                return Task.FromResult<IReadOnlyList<string>>(["Bonjour le monde"]);
+            }), null, TestContext.Current.CancellationToken);
+
+        Assert.True(added);
+        var track = Assert.Single((await MediaInfo.ProbeAsync(ffprobe, mp4, TestContext.Current.CancellationToken)).Subtitles);
+        Assert.Equal(("mov_text", "fre"), (track.Codec, track.Language));
+        // Read back out of the MP4: the text with its times.
+        var srt = Path.Combine(folder, "back.srt");
+        var back = await ProcessRunner.RunAsync(ffmpeg, [.. MediaEncoding.Common, "-i", mp4, "-map", "0:s:0", "-c:s", "srt", srt],
+            TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        Assert.True(back.ExitCode == 0, back.StandardError);
+        var cue = Assert.Single(SubtitleReader.Read("srt", await File.ReadAllBytesAsync(srt, TestContext.Current.CancellationToken)).Cues);
+        Assert.Equal(("Bonjour le monde", 1.0, 3.0), (cue.Text, Math.Round(cue.Start.TotalSeconds, 1), Math.Round(cue.End.TotalSeconds, 1)));
+    }
+
+    [Fact]
+    public async Task With_tesseract_a_blu_ray_rip_to_mp4_keeps_its_subtitles_as_text()
+    {
+        Assert.SkipUnless(Tools is not null && TesseractConverter.Locate() is not null && !new VisionConverter().GetStatus().IsAvailable,
+            "FFmpeg or Tesseract is not installed, or Apple Vision reads instead.");
+        var folder = fx.NewFolder();
+        var sup = Path.Combine(folder, "track.sup");
+        var bitmap = PgsBuilder.RenderTextBitmap("Hello world");
+        await File.WriteAllBytesAsync(sup, new PgsBuilder()
+            .AddDisplaySet(TimeSpan.FromSeconds(1), 0x80, 0, PgsBuilder.DefaultPalette, [(1, bitmap.Width, bitmap.Height, bitmap.Indices, 0)],
+                [(1, 200, 900, null)])
+            .Clear(TimeSpan.FromSeconds(3))
+            .ToArray(), TestContext.Current.CancellationToken);
+        var mkv = await MuxAsync(folder, sup, "eng");
+
+        var job = await fx.ConvertAsync([mkv], new Preset { TargetFormat = "mp4", Pdf = { OcrLanguage = "eng" } });
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        Assert.Equal("notice.picture_subtitles_read_as_text", job.Files.Single().NoticeKey);
+        var track = Assert.Single((await MediaInfo.ProbeAsync(Tools.Value.Ffprobe, job.Outputs.Single(), TestContext.Current.CancellationToken)).Subtitles);
+        Assert.Equal(("mov_text", "eng"), (track.Codec, track.Language));
     }
 
     [Fact]
