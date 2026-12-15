@@ -256,6 +256,9 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         Assert.Equal("Already JSON", Availability(data, loc).Check(toJson, [json, json]));
         Assert.Equal(loc["error.no_route"], Availability(data, loc).Check(toJson, [csv]));
         Assert.Equal(loc["error.no_route"], Availability(data, loc).Check(toJson, [json, csv]));
+        // A preset that keeps the format does something else with the file, so there is an engine missing for that.
+        var keepsFormat = new Preset { TargetFormat = BuiltInData.SameAsSource, Image = new() { Resize = ResizeMode.Percent } };
+        Assert.Equal(loc["error.no_route"], Availability(data, loc).Check(keepsFormat, [png]));
 
         foreach (var shortcutInstalled in new[] { false, true })
         {
