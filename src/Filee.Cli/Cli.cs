@@ -615,13 +615,15 @@ internal static class Cli
 
     private static int ListPresets(CliOptions options, CliHost host, TextWriter output)
     {
+        // The AI presets go while the administrator policy turns AI off (#1592), as in the app: their engines are off.
+        var presets = host.Store.Presets.Where(p => !p.IsGroup && !p.IsTool && !(p.UsesAi && AiPolicy.DisablesAi)).ToList();
         if (options.Json)
         {
             WriteJsonDocument(output, json =>
             {
                 json.WriteStartObject();
                 json.WriteStartArray("presets");
-                foreach (var preset in host.Store.Presets.Where(p => !p.IsGroup && !p.IsTool))
+                foreach (var preset in presets)
                 {
                     json.WriteStartObject();
                     json.WriteString("id", preset.Id);
@@ -635,7 +637,7 @@ internal static class Cli
             return Success;
         }
         output.WriteLine($"{"ID",-24} {"NAME",-28} TARGET");
-        foreach (var preset in host.Store.Presets.Where(p => !p.IsGroup && !p.IsTool))
+        foreach (var preset in presets)
             output.WriteLine($"{preset.Id,-24} {host.Texts.DisplayName(preset),-28} {TargetName(preset.TargetFormat)}");
         output.WriteLine();
         output.WriteLine("Use one with: filee convert <files> --preset <id or name>");

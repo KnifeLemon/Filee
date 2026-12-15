@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using Filee.App.Services;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
+using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Ocr;
@@ -1525,8 +1526,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowHardwareEncoding => TargetIsVideo && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue);
     /// <summary>Turn phone videos upright: any video target (MediaOptions.TurnUpright, #1586).</summary>
     public bool ShowTurnUpright => TargetIsVideo;
-    /// <summary>Generate Whisper AI subtitles for speech, or its text alone for TXT.</summary>
-    public bool ShowCaption => MediaOptions.CaptionTargets.Contains(TargetId);
+    /// <summary>
+    /// Generate Whisper AI subtitles for speech, or its text alone for TXT. Not while the administrator policy turns AI
+    /// off: the preset would count as an AI one and go from every list, where it couldn't be unticked again (#1592).
+    /// </summary>
+    public bool ShowCaption => !AiPolicy.DisablesAi && MediaOptions.CaptionTargets.Contains(TargetId);
     /// <summary>M4A / M4B can hold Apple Lossless besides AAC.</summary>
     public bool ShowAudioCodec => AudioCodecs.Count > 1;
     public bool ShowMediaQuality => TargetIsLossyMedia;

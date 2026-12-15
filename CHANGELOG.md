@@ -95,9 +95,17 @@ ko: 감시 폴더에서 변환하는 동안 다시 저장된 파일을 옮기지
 en: Watch folders convert a file again when it was saved during its conversion, instead of moving it away
 ko: 음악을 변환해도 가사가 남아요 (MP3, M4A, FLAC, Ogg, Opus)
 en: Lyrics stay when music is converted (MP3, M4A, FLAC, Ogg, Opus)
+ko: IT 관리자가 그룹 정책으로 Filee의 AI 기능(Whisper, 업스케일, 번역)을 끌 수 있어요
+en: IT admins can turn Filee's AI features (Whisper, upscaling, Translate) off with Group Policy
 -->
 
 ### New tools and features
+
+- **IT admins can turn the AI features off with Group Policy (Windows)** (#1592). A DWORD `DisableAiFeatures` = 1
+  under `HKLM\SOFTWARE\Policies\Filee` (or `HKCU`, where the machine value wins) turns off Whisper, the upscaler and
+  Translate: they can't be downloaded, an installed copy doesn't run, their presets don't appear, and Settings →
+  Engines is hidden. Text recognition (OCR) stays on. A Group Policy template is in `installer/windows/policy`, and
+  [For IT admins](docs/FOR-IT-ADMINS.md) explains it. Without the policy nothing changes.
 
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred

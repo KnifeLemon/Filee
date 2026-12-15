@@ -38,6 +38,8 @@ public static class GalleryInstaller
         var check = SharedBundleCheck.Check(json);
         if (!check.Ok || check.Bundle is not { } bundle)
             return new GalleryInstallResult([], null, check.Errors);
+        if (Platform.AiPolicy.DisablesAi && bundle.Presets.Any(p => p.UsesAi))
+            return Failed("install.ai_policy", "needs AI features, which an administrator turned off on this computer");
 
         // As Import: no path to a picture of someone else's, and the back faces a bundle from before them lacks.
         foreach (var preset in bundle.Presets)
