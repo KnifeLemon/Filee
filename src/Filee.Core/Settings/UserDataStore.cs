@@ -1387,6 +1387,10 @@ internal static class SettingsMigrations
         // v137: draw.io diagrams (.drawio, .dio, #1220) learn the vector donut; custom claims stay put.
         if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["drawio", "dio"]);
+        // v138: "Flatten PDF" (#2140), after "Clean scan" as in a new library, on no donut. 122 and 123 are left to
+        //       #2150 and #2012.
+        if (from < 138 && presets.All(p => p.Id != BuiltInData.FlattenPdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.FlattenPdfId);
         return changed;
     }
 

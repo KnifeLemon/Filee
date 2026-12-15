@@ -1172,6 +1172,18 @@ editable**: there are no text boxes to change, the PDF's layout is not rebuilt. 
 
 Password-protected PDFs fail with the same message as PDF → DOCX.
 
+## Flattening a PDF
+
+"Flatten PDF" (and any PDF → PDF preset with *Flatten annotations and form fields* set) draws the annotations and form
+fields a PDF shows into its pages, so they can't be moved or edited any more. `Pdf/PdfFlattener.cs` does it with PDFium,
+which comes with Filee.
+
+- **What is drawn**: stamps, signatures, notes and filled-in fields, as they look on screen. Text stays text. A field with
+  only a value (a form filled in by a script, with `/NeedAppearances`) is drawn first, so its text isn't lost.
+- **What goes**: hidden notes, popups and links. The page keeps no annotations.
+- It runs before the other options of the preset (grayscale, page range, compression). Presets that merge files into one PDF
+  don't offer it: PDFs are merged as they are.
+
 ## PDF compression
 
 "Compress PDF" (and any PDF → PDF preset with *Compress* set, also with a page range or split into files) makes a
