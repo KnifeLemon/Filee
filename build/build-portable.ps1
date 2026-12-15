@@ -174,6 +174,10 @@ if ($Runtime.StartsWith('osx-')) {
     $files = Get-ChildItem -LiteralPath $publish -Recurse -File | Where-Object { $_.FullName -ne $mainExecutable } |
         Sort-Object { $_.FullName.Length } -Descending
     foreach ($file in $files) {
+        # codesign reads the signature it replaces, and stops when that one's two times don't match: "timestamps differ by
+        # 182 seconds" on the arm64 libclrgc.dylib of .NET 10.0.16, as Microsoft signed it. Gone first, nothing to compare.
+        # An unsigned file has none to remove; the signing below is what's checked.
+        if ($file.Extension -eq '.dylib') { codesign --remove-signature $file.FullName }
         Invoke-Checked "Sign $($file.Name)" { codesign @signOptions --entitlements $entitlements $file.FullName }
     }
     Invoke-Checked 'Sign main executable' { codesign @signOptions --entitlements $entitlements $mainExecutable }
