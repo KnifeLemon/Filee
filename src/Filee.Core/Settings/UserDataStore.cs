@@ -1343,6 +1343,10 @@ internal static class SettingsMigrations
         // v128: Sogou Pinyin dictionaries (.scel, #2211) learn the data donut; custom claims stay put.
         if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["scel"]);
+        // v129: satellite receiver recordings (.trp, #1649) learn the video donut; custom claims stay put. 122 to
+        //       124 are left to #2150, #2012 and #2140.
+        if (from < 129)
+            changed |= LearnExtensions(profiles, out _, ["trp"]);
         return changed;
     }
 
