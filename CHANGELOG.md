@@ -290,7 +290,7 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   ticked track becomes its own file (`Film.eng.srt`, `Film.fre.srt`), its pictures read with Tesseract (or Apple
   Vision on a Mac) in the track's own language, as Blu-ray `.sup` subtitles already are. The command line reads the
   tracks in the preset's OCR language, or the first one. Copy-protected discs are still refused. (#2203) A DVD folder
-  (`VIDEO_TS.IFO`) does the same. (#2314)
+  (`VIDEO_TS.IFO`) does the same. (#2316)
 
 - **Develop camera RAW files with a live preview** (by @lightscape-jm, #1551). Image presets have a **Camera RAW**
   card: white balance, exposure, contrast, highlights, shadows, whites, blacks, saturation, sharpening and noise
