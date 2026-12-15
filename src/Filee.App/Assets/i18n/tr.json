@@ -276,6 +276,8 @@
   "error.dvd_scrambled": "Bu DVD'nin videosu kopya korumalı (CSS ile karıştırılmış) ve Filee kopya korumasını kırmaz",
   "error.dvd_needs_dvdvideo": "Bu FFmpeg DVD-Video disk görüntülerini okuyamaz: libdvdnav olmadan derlenmiş. Filee'nin Windows ve Linux için indirdiği FFmpeg'de var",
   "error.dvd_no_subtitles": "Filee bu DVD başlığında okunacak altyazı bulamadı",
+  "error.picture_subtitles_need_ocr": "Bu videonun altyazıları resim. Metin olarak okumak için Ayarlar → Dönüştürme motorları bölümünden Tesseract kurun",
+  "error.picture_subtitles_no_text": "Filee bu videonun resim altyazılarında metin bulamadı",
   "notice.dvd_titles_left_out": "Bu DVD'de başka başlıklar da var (ekstralar, fragmanlar): yalnızca en uzunu, film dönüştürüldü",
   "notice.under_min_size": "Kaydedildi, ancak en küçük dosya boyutundan küçük",
   "notice.with_under_min_size": "{0} · {1}",

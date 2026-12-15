@@ -276,6 +276,8 @@
   "error.dvd_scrambled": "فيديو قرص DVD هذا محمي من النسخ (مشفّر بـ CSS)، ولا يكسر Filee الحماية من النسخ",
   "error.dvd_needs_dvdvideo": "لا يستطيع FFmpeg هذا قراءة صور أقراص DVD-Video: بُني دون libdvdnav. يتضمنه FFmpeg الذي ينزّله Filee لنظامي Windows وLinux",
   "error.dvd_no_subtitles": "لم يجد Filee ترجمات يمكن قراءتها في عنوان DVD هذا",
+  "error.picture_subtitles_need_ocr": "ترجمات هذا الفيديو صور. ثبّت Tesseract من الإعدادات ← المحركات لقراءتها كنص",
+  "error.picture_subtitles_no_text": "لم يجد Filee أي نص في ترجمات هذا الفيديو المصوّرة",
   "notice.dvd_titles_left_out": "يحتوي قرص DVD هذا على عناوين أخرى (إضافات، إعلانات): حُوّل الأطول فقط، وهو الفيلم",
   "notice.under_min_size": "تم الحفظ، لكنه أصغر من الحد الأدنى لحجم الملف",
   "notice.with_under_min_size": "{0} · {1}",

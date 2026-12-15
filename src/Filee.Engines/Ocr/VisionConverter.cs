@@ -87,15 +87,7 @@ public sealed class VisionConverter : IConverter
             return await SubtitleOcr.ConvertSupAsync(step, (supScratch, names, onDone, ct) =>
                 RecognizePicturesAsync(recognizer, supScratch, names, languages, onDone, ct), progress, cancellationToken);
         if (step.From == DvdVideoIso.Format)
-        {
-            // Each track in its own language when Vision reads it, else in the preset's.
-            return await SubtitleOcr.ConvertDvdAsync(step, (track, _) =>
-            {
-                var read = DvdSubtitles.OcrLanguageOf(track) is { } code && VisionLanguages.For([code], recognizer.Languages) is { } own
-                    ? own : languages;
-                return Task.FromResult<Recognizer>((scratch, names, onDone, ct) => RecognizePicturesAsync(recognizer, scratch, names, read, onDone, ct));
-            }, progress, cancellationToken);
-        }
+            return await SubtitleOcr.ConvertDvdAsync(step, TrackRecognizers(recognizer, languages), progress, cancellationToken);
 
         var scratch = Path.Combine(step.WorkDirectory, "vision-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(scratch);
@@ -131,6 +123,30 @@ public sealed class VisionConverter : IConverter
         }
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary>
+    /// The recognizer for a picture subtitle track (a DVD's, a video's): in the track's own language when Vision reads
+    /// it, else in <paramref name="languages"/> (the preset's, as Vision names them).
+    /// </summary>
+    internal static Func<string?, CancellationToken, Task<Recognizer>> TrackRecognizers(ITextRecognizer recognizer, IReadOnlyList<string> languages) =>
+        (track, _) =>
+        {
+            var read = DvdSubtitles.OcrLanguageOf(track) is { } code && VisionLanguages.For([code], recognizer.Languages) is { } own
+                ? own : languages;
+            return Task.FromResult<Recognizer>((scratch, names, onDone, ct) => RecognizePicturesAsync(recognizer, scratch, names, read, onDone, ct));
+        };
+
+    /// <summary>
+    /// The recognizer for picture subtitles with Apple Vision on this Mac, in <paramref name="chosen"/> (Tesseract codes,
+    /// the preset's OCR languages); null off a Mac, or when Vision doesn't read those languages.
+    /// </summary>
+    internal static Func<string?, CancellationToken, Task<Recognizer>>? TrackRecognizers(IReadOnlyList<OcrLanguage> chosen)
+    {
+        if (!OperatingSystem.IsMacOS() || new AppleVision() is not { IsAvailable: true } vision
+            || VisionLanguages.For([.. chosen.Select(l => l.Code)], vision.Languages) is not { } languages)
+            return null;
+        return TrackRecognizers(vision, languages);
     }
 
     private static async Task<IReadOnlyList<string>> RecognizePicturesAsync(

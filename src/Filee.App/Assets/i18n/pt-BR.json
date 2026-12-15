@@ -282,6 +282,8 @@
   "error.dvd_scrambled": "O vídeo deste DVD é protegido contra cópia (embaralhado por CSS), e o Filee não quebra proteção contra cópia",
   "error.dvd_needs_dvdvideo": "Este FFmpeg não lê imagens de DVD-Video: foi compilado sem libdvdnav. O FFmpeg baixado pelo Filee para Windows e Linux o inclui",
   "error.dvd_no_subtitles": "O Filee não encontrou legendas para ler neste título do DVD",
+  "error.picture_subtitles_need_ocr": "As legendas deste vídeo são imagens. Instale o Tesseract em Configurações → Motores para lê-las como texto",
+  "error.picture_subtitles_no_text": "O Filee não encontrou texto nas legendas em imagem deste vídeo",
   "notice.dvd_titles_left_out": "Este DVD tem outros títulos (extras, trailers): só o mais longo, o filme, foi convertido",
   "notice.under_min_size": "Salvo, mas menor que o tamanho mínimo do arquivo",
   "notice.with_under_min_size": "{0} · {1}",

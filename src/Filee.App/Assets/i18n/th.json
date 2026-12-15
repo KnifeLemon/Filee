@@ -276,6 +276,8 @@
   "error.dvd_scrambled": "วิดีโอของ DVD นี้มีการป้องกันการคัดลอก (เข้ารหัส CSS) และ Filee ไม่ทำลายการป้องกันการคัดลอก",
   "error.dvd_needs_dvdvideo": "FFmpeg นี้อ่านอิมเมจ DVD-Video ไม่ได้ เพราะคอมไพล์โดยไม่มี libdvdnav แต่ FFmpeg ที่ Filee ดาวน์โหลดสำหรับ Windows และ Linux มี",
   "error.dvd_no_subtitles": "Filee ไม่พบคำบรรยายที่อ่านได้ในไตเติล DVD นี้",
+  "error.picture_subtitles_need_ocr": "คำบรรยายของวิดีโอนี้เป็นรูปภาพ ติดตั้ง Tesseract ได้ในการตั้งค่า → เครื่องมือแปลงไฟล์ เพื่ออ่านเป็นข้อความ",
+  "error.picture_subtitles_no_text": "Filee ไม่พบข้อความในคำบรรยายแบบรูปภาพของวิดีโอนี้",
   "notice.dvd_titles_left_out": "DVD นี้มีไตเติลอื่นด้วย (ฟีเจอร์พิเศษ ตัวอย่าง): แปลงเฉพาะไตเติลที่ยาวที่สุดคือภาพยนตร์",
   "notice.under_min_size": "บันทึกแล้ว แต่เล็กกว่าขนาดไฟล์ขั้นต่ำ",
   "notice.with_under_min_size": "{0} · {1}",
