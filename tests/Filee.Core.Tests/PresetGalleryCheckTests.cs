@@ -267,6 +267,8 @@ public sealed class PresetGalleryCheckTests
     [InlineData("pdf.ocrLanguage", "\"eng;rm -rf\"", "field.value")]
     [InlineData("media.spokenLanguage", "\"klingon\"", "field.value")]
     [InlineData("media.cropFrame", "\"crop=iw:ih\"", "field.value")]
+    [InlineData("media.cropPosition", "\"middle\"", "field.value")]
+    [InlineData("media.cropPosition", "\"x=0\"", "field.value")]
     [InlineData("translate.targetLanguage", "\"en; drop\"", "field.value")]
     [InlineData("kind", "\"RunProgram\"", "field.value")]
     [InlineData("translate.model", "\"http://evil.example/m\"", "text.url")]

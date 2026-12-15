@@ -518,6 +518,8 @@ stretch the crop back: `VideoCrop.TargetFor`) and sets `MediaOptions.CropFrame` 
 
 - A ratio crops the largest centred box of the upright picture with square pixels (`MediaEncoding.RatioBox`); a video
   already that shape is refused (`error.crop_same_frame`).
+  `MediaOptions.CropPosition` moves the box along the axis with room to spare (left, right, top, bottom or a corner;
+  empty is the centre), the same for every video of a batch (#1602).
 - Auto runs `cropdetect` (limit as a part of the range, so 10-bit and HDR read alike) over a second at five points of
   the video (the first five seconds of a short one), takes each stretch's final box and the largest of those
   (`MediaEncoding.FinalCrop`, `LargestCrop`); no black bars, or a box under a quarter of the picture, refuses the file

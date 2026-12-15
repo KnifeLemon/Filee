@@ -246,7 +246,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
         // "Crop video" (#830): the box inside the black bars is found before anything is encoded.
         var crop = !still && VideoCrop.Crops(media.CropFrame) && MediaEncoding.VideoTargets.ContainsKey(step.To) && info.Video is { } shown
-            ? await CropFilterAsync(ffmpeg, input, media.CropFrame, shown, info.Duration, cancellationToken)
+            ? await CropFilterAsync(ffmpeg, input, media.CropFrame, media.CropPosition, shown, info.Duration, cancellationToken)
             : null;
 
         var encoders = still ? null : await EncodersOfAsync(ffmpeg);
@@ -338,15 +338,17 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// <summary>
     /// The filters that crop the frame for "Crop video": to the ratio, or (<see cref="VideoCrop.Auto"/>) to the largest
     /// box cropdetect ends a few stretches of the video with. Refuses when that is the whole frame, rather than encode
-    /// the video again as it was.
+    /// the video again as it was. A ratio box sits at <paramref name="position"/> (<see cref="VideoCrop.Positions"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">cropdetect failed, or wrote nothing, on every stretch.</exception>
-    private static async Task<string> CropFilterAsync(string ffmpeg, string input, string frame, VideoStreamInfo video, TimeSpan? duration,
+    private static async Task<string> CropFilterAsync(string ffmpeg, string input, string frame, string position, VideoStreamInfo video, TimeSpan? duration,
         CancellationToken cancellationToken)
     {
         if (VideoCrop.TryParseRatio(frame, out var width, out var height))
         {
-            var ratio = MediaEncoding.RatioBox(video, width, height);
+            if (!VideoCrop.TryParsePosition(position, out var fx, out var fy))
+                (fx, fy) = (0.5, 0.5);
+            var ratio = MediaEncoding.RatioBox(video, width, height, fx, fy);
             return MediaEncoding.IsWholeFrame(ratio, video)
                 ? throw new ConversionRefusedException("error.crop_same_frame", frame)
                 : MediaEncoding.CropFilter(video, ratio);

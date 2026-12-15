@@ -137,6 +137,10 @@ internal static partial class SharedText
     public static string? CropFrame(string text) =>
         text.Length == 0 || VideoCrop.Crops(text) ? null : "is not a frame like 16:9 or auto";
 
+    /// <summary>A position of <see cref="VideoCrop.Positions"/>, or empty for the centre.</summary>
+    public static string? CropPosition(string text) =>
+        VideoCrop.Positions.Contains(text) ? null : "is not a crop position like left or bottom-right";
+
     private static readonly char[] Unsafe = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 
     /// <summary>

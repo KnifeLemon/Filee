@@ -262,6 +262,7 @@ internal static class SharedPresetRules
             ("audioBitrateKbps", new IntRule(0, 1536)),
             ("removeAudio", Flag),
             ("cropFrame", new StringRule(16, SharedText.CropFrame)),
+            ("cropPosition", new StringRule(16, SharedText.CropPosition)),
             ("audioChannels", new IntRule(0, 8)),
             ("audioSampleRate", new IntRule(0, 384_000)),
             ("wavFormat", Enum<WavSampleFormat>()),
