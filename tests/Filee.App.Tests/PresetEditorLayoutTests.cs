@@ -51,6 +51,29 @@ public class PresetEditorLayoutTests
         }
     }
 
+    /// <summary>The PDF card's fields that apply follow each other from the start of the row, whatever is hidden between them.</summary>
+    [AvaloniaTheory]
+    [InlineData("to-jpg", 440.0, 2)]
+    [InlineData("to-jpg", 900.0, 3)]
+    [InlineData("to-pdf", 440.0, 2)]
+    [InlineData("to-pdf", 900.0, 3)]
+    public void Hidden_PDF_fields_leave_no_gap(string presetId, double width, int columns)
+    {
+        var (window, view, _) = Open(presetId, width);
+        try
+        {
+            var shown = view.FindControl<WrapPanel>("PdfFields")!.Children.Where(c => c.IsVisible).ToList();
+            Assert.True(shown.Count > 1);
+            var lefts = shown.Take(columns).Select(c => Math.Round(c.Bounds.X)).Distinct().Order().ToList();
+            for (var i = 0; i < shown.Count; i++)
+                Assert.Equal(lefts[i % columns], Math.Round(shown[i].Bounds.X));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void The_header_fields_are_in_the_order_they_show_in()
     {

@@ -39,14 +39,17 @@ public partial class PresetEditorView : UserControl
 
     /// <summary>
     /// The PDF card's fields flow in a wrapping panel: each cell gets a third of the row when wide, half of it in the
-    /// preset dialog. The cells that do not apply to the target are hidden and leave no gap.
+    /// preset dialog. The cells that do not apply to the target are hidden and leave no gap: the width is the cells'
+    /// own, since WrapPanel.ItemWidth keeps a place for a hidden cell too.
     /// </summary>
     private void ApplyPdfFields()
     {
         var width = PdfFields.Bounds.Width;
         if (width <= 0)
             return;
-        PdfFields.ItemWidth = Math.Floor(width / (_wide ? 3 : 2));
+        var cell = Math.Floor(width / (_wide ? 3 : 2));
+        foreach (var field in PdfFields.Children)
+            field.Width = Math.Max(0, cell - field.Margin.Left - field.Margin.Right);
     }
 
     /// <summary>
