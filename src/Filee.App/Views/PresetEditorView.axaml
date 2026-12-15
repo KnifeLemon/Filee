@@ -103,21 +103,32 @@
             </DockPanel>
             <Slider Minimum="1" Maximum="100" Value="{Binding Quality}" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="{DynamicResource presets.live_photo_quality}" />
           </StackPanel>
-          <UniformGrid Columns="2" ColumnSpacing="12" RowSpacing="10">
+          <Grid ColumnDefinitions="*,12,*">
             <StackPanel>
               <TextBlock Classes="label" Text="{DynamicResource presets.live_photo_video_quality}" />
               <ComboBox ItemsSource="{Binding MediaQualities}" SelectedItem="{Binding MediaQuality}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.live_photo_video_quality}" />
             </StackPanel>
-            <StackPanel>
+            <StackPanel Grid.Column="2">
               <TextBlock Classes="label" Text="{DynamicResource presets.max_height}" />
               <ComboBox ItemsSource="{Binding MaxHeights}" SelectedItem="{Binding MaxHeight}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.max_height}" />
+              <StackPanel Margin="0,6,0,0" IsVisible="{Binding ShowCustomMaxHeight}">
+                <Grid ColumnDefinitions="*,6,Auto">
+                  <NumericUpDown x:Name="LivePhotoCustomMaxHeight" Value="{Binding CustomMaxHeight}" Minimum="{Binding MinMaxHeight}" Maximum="{Binding MaxMaxHeight}" Increment="10" FormatString="0" ShowButtonSpinner="False" HorizontalContentAlignment="Center"
+                                 AutomationProperties.Name="{DynamicResource presets.height}" />
+                  <TextBlock Grid.Column="2" VerticalAlignment="Center" Classes="caption" Text="p" />
+                </Grid>
+                <TextBlock Classes="caption danger" Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding CustomMaxHeightError}"
+                           IsVisible="{Binding CustomMaxHeightError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </StackPanel>
             </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="*,12,*">
             <StackPanel>
               <TextBlock Classes="label" Text="{DynamicResource presets.video_codec}" />
               <ComboBox ItemsSource="{Binding LivePhotoCodecs}" SelectedItem="{Binding LivePhotoCodecChoice}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.video_codec}" />
             </StackPanel>
-            <CheckBox VerticalAlignment="Bottom" Content="{DynamicResource presets.remove_audio}" IsChecked="{Binding RemoveAudio}" />
-          </UniformGrid>
+            <CheckBox Grid.Column="2" VerticalAlignment="Bottom" Content="{DynamicResource presets.remove_audio}" IsChecked="{Binding RemoveAudio}" />
+          </Grid>
         </StackPanel>
       </StackPanel>
     </Border>
@@ -435,7 +446,16 @@
           </StackPanel>
           <StackPanel Grid.Column="2" IsVisible="{Binding ShowMaxHeight}">
             <TextBlock Classes="label" Text="{DynamicResource presets.max_height}" />
-            <ComboBox ItemsSource="{Binding MaxHeights}" SelectedItem="{Binding MaxHeight}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.max_height}" />
+            <ComboBox x:Name="MaxHeightBox" ItemsSource="{Binding MaxHeights}" SelectedItem="{Binding MaxHeight}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.max_height}" />
+            <StackPanel Margin="0,6,0,0" IsVisible="{Binding ShowCustomMaxHeight}">
+              <Grid ColumnDefinitions="*,6,Auto">
+                <NumericUpDown x:Name="CustomMaxHeight" Value="{Binding CustomMaxHeight}" Minimum="{Binding MinMaxHeight}" Maximum="{Binding MaxMaxHeight}" Increment="10" FormatString="0" ShowButtonSpinner="False" HorizontalContentAlignment="Center"
+                               AutomationProperties.Name="{DynamicResource presets.height}" />
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" Classes="caption" Text="p" />
+              </Grid>
+              <TextBlock Classes="caption danger" Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding CustomMaxHeightError}"
+                         IsVisible="{Binding CustomMaxHeightError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
           </StackPanel>
         </Grid>
         <!-- Two per row, whichever apply to the target: hidden ones leave no gap. -->

@@ -2666,9 +2666,11 @@ public class RenderTests
         Assert.Equal(Filee.Core.Presets.ArchiveLevel.Maximum, preset.Archive.Level);
         Assert.True(preset.Archive.CombineIntoOne);
 
-        // A value set outside the editor is offered instead of being lost.
+        // A value outside the fixed steps opens with Custom selected and that number in the box (#2103).
         preset.Media.MaxHeight = 600;
-        Assert.Equal("600p", new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>()).MaxHeight.Label);
+        var custom = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
+        Assert.Equal(PresetEditorViewModel.CustomMaxHeightValue, custom.MaxHeight.Value);
+        Assert.Equal(600, custom.CustomMaxHeight);
     }
 
     [AvaloniaFact]

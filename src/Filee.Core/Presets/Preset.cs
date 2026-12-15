@@ -1629,6 +1629,9 @@ public sealed class MediaOptions
 {
     public MediaQuality Quality { get; set; } = MediaQuality.Balanced;
 
+    /// <summary>Smallest and largest custom <see cref="MaxHeight"/> in pixels (16 to 8640, i.e. 16K).</summary>
+    public const int MinHeightLimit = 16, MaxHeightLimit = 8640;
+
     /// <summary>Largest output height in pixels (e.g. 720); 0 keeps the source size. Never upscales.</summary>
     public int MaxHeight { get; set; }
 
