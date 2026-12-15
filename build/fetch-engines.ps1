@@ -98,9 +98,9 @@ $arm64Pins = [ordered]@{
     }
     # The official ARM64 installer, a 7z self-extracting archive; it is unpacked, never run.
     '7zip' = @{
-        Version = '26.05'
-        Url = 'https://github.com/ip7z/7zip/releases/download/26.05/7z2605-arm64.exe'
-        Sha256 = '86D5790D5DD84CAB4636C3BB7FAB10D3ED7CD3E57E6119401BD2769E28165268'
+        Version = '26.06'
+        Url = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-arm64.exe'
+        Sha256 = '036A00D478EF81F4B4B85FB37B0F934D558341F3F51AA7D36D2A26454740E625'
     }
 }
 
