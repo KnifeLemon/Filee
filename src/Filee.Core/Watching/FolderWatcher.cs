@@ -166,6 +166,9 @@ public sealed class FolderWatcher : IAsyncDisposable
         if (!await _busy.WaitAsync(0))
             return 0; // the previous batch is still converting; new files wait for the next tick
         var ready = new List<string>();
+        // The version each file of this batch was taken at, so the move below compares against it and not against
+        // the history of handled versions (which keeps keys of files that failed their turn).
+        var picked = new Dictionary<string, string>(FileSystemPaths.Comparer);
         try
         {
             var now = _time.GetUtcNow();
@@ -185,7 +188,10 @@ public sealed class FolderWatcher : IAsyncDisposable
                 _pending.TryRemove(path, out _);
                 // A file that was converted before (same size and time) is not converted again.
                 if (_handled.Add(current.Key(path)))
+                {
+                    picked[path] = current.Key(path);
                     ready.Add(path);
+                }
             }
             if (ready.Count == 0 || _stop.IsCancellationRequested)
                 return 0;
@@ -225,7 +231,18 @@ public sealed class FolderWatcher : IAsyncDisposable
                 }
                 if (Rule.Originals == AfterConversion.MoveToOriginals)
                     foreach (var file in job.Files.Where(f => f.State == FileState.Done))
+                    {
+                        // Only the version this batch took goes to the originals folder. A file written again, or put
+                        // back to an older version, is not that one: moving it would take it away before its turn.
+                        var current = Candidate.Of(file.SourcePath, _time.GetUtcNow());
+                        if (picked.TryGetValue(file.SourcePath, out var pickedKey)
+                            && current.Exists && current.Key(file.SourcePath) != pickedKey)
+                        {
+                            _pending[file.SourcePath] = current;
+                            continue;
+                        }
                         MoveToOriginals(Rule, file.SourcePath, _log);
+                    }
                 foreach (var file in job.Files.Where(f => f.State == FileState.Failed))
                     RetryOnce(file.SourcePath);
                 Converted?.Invoke(this, job);
