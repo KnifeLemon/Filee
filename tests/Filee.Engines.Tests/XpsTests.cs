@@ -150,6 +150,50 @@ public class XpsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Near(SKColors.Lime, ColourAt(job.Outputs.Single(), 1, 400, 500));
     }
 
+    [Fact]
+    public async Task A_stroke_without_thickness_draws_nothing()
+    {
+        static string Line(string thickness) =>
+            Page(XpsNamespace, $"""<Path Data="M 80,500 L 700,500" Stroke="#FFFF0000" StrokeThickness="{thickness}"/>""");
+        var file = Package(fx.NewFolder(), "strokes.xps", false, Line("0"), Line("4"));
+
+        var job = await fx.ConvertAsync([file], new Preset { TargetFormat = "pdf" });
+
+        Assert.Equal(JobState.Completed, job.State);
+        bool Blank(int page)
+        {
+            using var bitmap = Conversion.ToImage(File.ReadAllBytes(job.Outputs.Single()), page, null, new RenderOptions(Dpi: 96, BackgroundColor: SKColors.White));
+            return bitmap.Pixels.All(p => p == SKColors.White);
+        }
+        Assert.True(Blank(0));
+        Assert.False(Blank(1));
+    }
+
+    [Fact]
+    public async Task A_picture_named_by_a_dictionary_part_is_looked_up_from_that_part()
+    {
+        var file = Package(fx.NewFolder(), "dictionary.xps", false, Page(XpsNamespace, $"""
+            <FixedPage.Resources><ResourceDictionary Source="/Resources/Shared/brushes.dict"/></FixedPage.Resources>
+            <Path Data="M 80,600 h 400 v 200 h -400 Z" Fill="{"{"}StaticResource Photo{"}"}"/>
+            """));
+        using (var zip = ZipFile.Open(file, ZipArchiveMode.Update))
+        {
+            Add(zip, "Resources/Shared/brushes.dict", $"""
+                <ResourceDictionary xmlns="{XpsNamespace}" xmlns:x="http://schemas.microsoft.com/xps/2005/06/resourcedictionary-key">
+                  <ImageBrush x:Key="Photo" ImageSource="../My%20pictures/50%25.png" Viewbox="0,0,40,20" ViewboxUnits="Absolute" Viewport="80,600,400,200" ViewportUnits="Absolute"/>
+                </ResourceDictionary>
+                """);
+            Add(zip, "Resources/My%20pictures/50%25.png", Picture());
+        }
+
+        var job = await fx.ConvertAsync([file], new Preset { TargetFormat = "pdf" });
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Null(job.Files.Single().NoticeKey);
+        Near(SKColors.Red, ColourAt(job.Outputs.Single(), 0, 180, 700));
+        Near(SKColors.Yellow, ColourAt(job.Outputs.Single(), 0, 380, 700));
+    }
+
     /// <summary>
     /// Thousands of nested AlternateContent → Fallback levels count against the depth limit like Canvases: the page
     /// converts with what is above the limit, instead of overflowing the stack and closing Filee.

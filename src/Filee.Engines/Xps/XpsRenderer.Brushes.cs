@@ -195,9 +195,10 @@ internal sealed partial class XpsRenderer
             : rect;
     }
 
-    /// <summary>A picture part, decoded once; null when it is missing, too large or a kind Filee can't read here.</summary>
+    /// <summary>A picture with more pixels than this isn't read.</summary>
     private const long MaxPicturePixels = 200_000_000;
 
+    /// <summary>A picture part, decoded once; null when it is missing, too large or a kind Filee can't read here.</summary>
     private Picture? LoadPicture(string part)
     {
         if (_pictures.TryGetValue(part, out var cached))

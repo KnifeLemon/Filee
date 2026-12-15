@@ -1018,8 +1018,8 @@ full 140 mm invoice opened there puts its last line on a second page (rhwp's PDF
 
 XPS (`.xps`) and OpenXPS (`.oxps`, ECMA-388) are Windows' print-to-file page formats. `Xps/XpsRenderer*.cs` draws
 their pages straight into a PDF with SkiaSharp (`SKDocument.CreatePdf`), with no external engine; PNG, JPG and the
-other images come from that PDF through PDFium. Both are read only (`Writable: false`) and have no donut of their
-own (they open with the catch-all donut).
+other images come from that PDF through PDFium. Both are read only (`Writable: false`) and open with the office
+donut.
 
 - **Package** (`Xps/XpsPackage.cs`, read like `Ofd/OfdPackage.cs`): `_rels/.rels` → the FixedDocumentSequence → its
   documents → their pages. Part names are percent-decoded and compared case-insensitively, a part split into

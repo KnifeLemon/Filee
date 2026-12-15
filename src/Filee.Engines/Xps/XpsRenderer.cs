@@ -219,7 +219,8 @@ internal sealed partial class XpsRenderer : IDisposable
             else
                 canvas.DrawPath(geometry, paint);
         }
-        if (Property(path, "Path.Stroke", "Stroke", scope) is { } stroke)
+        // A stroke without thickness draws nothing: Skia would make a hairline of it.
+        if (Number(path.Attribute("StrokeThickness"), 1) is var thickness and > 0 && Property(path, "Path.Stroke", "Stroke", scope) is { } stroke)
         {
             using var paint = Brush(stroke, bounds, scope);
             if (paint is null)
@@ -227,7 +228,6 @@ internal sealed partial class XpsRenderer : IDisposable
                 Outline(canvas, geometry);
                 return;
             }
-            var thickness = Math.Max(0, Number(path.Attribute("StrokeThickness"), 1));
             paint.Style = SKPaintStyle.Stroke;
             paint.StrokeWidth = (float)thickness;
             paint.StrokeCap = (string?)path.Attribute("StrokeStartLineCap") switch
@@ -273,10 +273,27 @@ internal sealed partial class XpsRenderer : IDisposable
         var entries = new Dictionary<string, XElement>(StringComparer.Ordinal);
         // A dictionary part many Canvases share is read once (each read counts against the package's read budget).
         if (XpsPackage.Resolve(scope.BaseDir, (string?)dictionary.Attribute("Source")) is { } source
-            && (_dictionaries.TryGetValue(source, out var cached) ? cached : _dictionaries[source] = _package.LoadXml(source)?.Root) is { } remote)
+            && (_dictionaries.TryGetValue(source, out var cached) ? cached : _dictionaries[source] = LoadDictionary(source)) is { } remote)
             AddEntries(entries, remote);
         AddEntries(entries, dictionary);
         return scope with { Resources = [.. scope.Resources, entries] };
+    }
+
+    /// <summary>
+    /// A dictionary part's root. Its picture references are relative to the part itself, and its brushes are used from
+    /// pages in other folders, so they are made absolute here. (Fonts only occur in visual brushes, which aren't drawn.)
+    /// </summary>
+    private XElement? LoadDictionary(string source)
+    {
+        var root = _package.LoadXml(source)?.Root;
+        if (root is null)
+            return null;
+        foreach (var reference in root.Descendants().Attributes("ImageSource"))
+        {
+            if (XpsPackage.Resolve(XpsPackage.DirName(source), reference.Value) is { } part)
+                reference.Value = "/" + string.Join('/', part.Split('/').Select(Uri.EscapeDataString));
+        }
+        return root;
     }
 
     private static void AddEntries(Dictionary<string, XElement> entries, XElement dictionary)
