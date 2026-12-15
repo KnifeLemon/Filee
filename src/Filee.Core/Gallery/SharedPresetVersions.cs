@@ -95,6 +95,7 @@ internal static class SharedPresetVersions
         ["mdb"] = "2.7.0",
         ["bak"] = "2.7.0",
         ["scel"] = "2.7.0",
+        ["gpkg"] = "2.7.0",
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>

@@ -73,6 +73,8 @@ ko: Markdown 표의 가운데·오른쪽 정렬이 Word와 한글 파일에 남�
 en: Markdown tables keep their column alignment in DOCX and HWPX
 ko: 감시 폴더에서 변환하는 동안 다시 저장된 파일을 옮기지 않고 새 내용으로 한 번 더 변환해요
 en: Watch folders convert a file again when it was saved during its conversion, instead of moving it away
+ko: GeoPackage(.gpkg)의 벡터 피처와 속성을 GeoJSON, Shapefile, KML, GPX, CSV로 바꿀 수 있어요
+en: GeoPackage (.gpkg) vector features and attributes convert to GeoJSON, Shapefile, KML, GPX and CSV
 -->
 
 ### New tools and features
@@ -196,6 +198,10 @@ en: Watch folders convert a file again when it was saved during its conversion, 
 - **`watch --settle` refuses a number it can't wait for** (by @HarryHeYu, #2265). `--settle Infinity`, or a number
   past what a time span holds, ended the command with a crash and no JSON event. It's now the usual usage error (exit
   code 2).
+
+- **GeoPackage (`.gpkg`) vector features read** (#1007). A GeoPackage's feature and attribute tables now go
+  through the GIS donut to GeoJSON, Shapefile, KML / KMZ, GPX and CSV, read with Filee's own code (no GDAL or
+  SQLite). Several tables come out together, with a `layer` column naming each one. Raster tiles are not read.
 
 ## 2.6.0
 

@@ -1347,6 +1347,9 @@ internal static class SettingsMigrations
         //       124 are left to #2150, #2012 and #2140.
         if (from < 129)
             changed |= LearnExtensions(profiles, out _, ["trp"]);
+        // v130: OGC GeoPackage (.gpkg, #1007) learns the geospatial donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["gpkg"]);
         return changed;
     }
 
