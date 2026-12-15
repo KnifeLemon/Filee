@@ -293,7 +293,7 @@
   "engine.pdf-text.name": "PDF metin (yerleşik)",
   "engine.pdf-text.description": "İki sütunlu sayfalar dahil PDF metnini okuma sırasıyla çıkarır (taramalar için OCR yoktur).",
   "engine.pdf-slides.name": "PDF slayt (yerleşik)",
-  "engine.pdf-slides.description": "PDF'leri PowerPoint slaytlarına dönüştürür: her sayfa ayrı bir slaytta görsel olur (PDF gibi görünür, düzenlenemez); sayfa metni konuşmacı notlarına eklenir.",
+  "engine.pdf-slides.description": "PDF'leri düzenlenebilir PowerPoint slaytlarına dönüştürür: metin metin kutularına, her görsel sayfanın geri kalanının üstünde ayrı bir görsele dönüşür. Düzenlenebilir slaytlar kapalıyken her sayfa PDF ile tıpatıp aynı tek bir görseldir; metni konuşmacı notlarına eklenir.",
   "engine.pdf-tables.name": "PDF tablo (yerleşik)",
   "engine.pdf-tables.description": "PDF'deki çizgilerle oluşturulmuş tabloları, her biri ayrı çalışma sayfasında olacak şekilde Excel'e dönüştürür; sayı ve tarihler gerçek değerler olarak tutulur.",
   "engine.document-tables.name": "Belge tabloları (yerleşik)",

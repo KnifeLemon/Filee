@@ -293,7 +293,7 @@
   "engine.pdf-text.name": "PDF text (built-in)",
   "engine.pdf-text.description": "استخراج نصوص PDF بترتيب القراءة، بما في ذلك الصفحات ذات العمودين (دون تعرّف ضوئي OCR للمستندات الممسوحة).",
   "engine.pdf-slides.name": "PDF slides (built-in)",
-  "engine.pdf-slides.description": "تحويل PDF إلى شرائح PowerPoint: تصبح كل صفحة صورة على شريحة مستقلة (بنفس مظهر PDF وغير قابلة للتحرير)، مع نص الصفحة في ملاحظات المتحدث.",
+  "engine.pdf-slides.description": "تحويل PDF إلى شرائح PowerPoint قابلة للتحرير: يصبح النص مربعات نص وكل صورة صورة مستقلة فوق بقية الصفحة. وعند إيقاف الشرائح القابلة للتحرير، تصبح كل صفحة صورة واحدة بنفس مظهر PDF، مع نصها في ملاحظات المتحدث.",
   "engine.pdf-tables.name": "PDF tables (built-in)",
   "engine.pdf-tables.description": "يحوّل الجداول المرسومة بخطوط في ملف PDF إلى مصنف Excel، لكل جدول ورقة، مع الأرقام والتواريخ كقيم حقيقية.",
   "engine.document-tables.name": "Document tables (built-in)",

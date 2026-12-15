@@ -300,7 +300,7 @@
   "engine.pdf-text.name": "PDF text (built-in)",
   "engine.pdf-text.description": "按閱讀順序擷取 PDF 中的文字，雙欄頁面也能正確排序（不對掃描檔做文字辨識）。",
   "engine.pdf-slides.name": "PDF slides (built-in)",
-  "engine.pdf-slides.description": "將 PDF 轉換為 PowerPoint 投影片。每頁作為一張圖片放在單獨的投影片上，外觀與 PDF 相同（不可編輯），頁面文字放入講者備忘稿。",
+  "engine.pdf-slides.description": "將 PDF 轉換為可編輯的 PowerPoint 投影片：文字變為文字方塊，每張圖片成為獨立的圖片，位於頁面其餘部分之上。關閉可編輯投影片時，每頁是一張與 PDF 完全相同的圖片，頁面文字放入講者備忘稿。",
   "engine.pdf-tables.name": "PDF tables (built-in)",
   "engine.pdf-tables.description": "把 PDF 中以線條繪製的表格轉成 Excel 活頁簿，每個表格一個工作表，數字與日期為真正的數值。",
   "engine.document-tables.name": "Document tables (built-in)",

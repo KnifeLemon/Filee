@@ -300,7 +300,7 @@
   "engine.pdf-text.name": "Văn bản PDF (tích hợp)",
   "engine.pdf-text.description": "Trích xuất văn bản của PDF theo thứ tự đọc, kể cả trang hai cột (không OCR cho bản quét).",
   "engine.pdf-slides.name": "Trang chiếu PDF (tích hợp)",
-  "engine.pdf-slides.description": "Chuyển PDF thành trang chiếu PowerPoint: mỗi trang thành một ảnh trên một trang chiếu riêng (trông giống PDF, không chỉnh sửa được), văn bản của trang được đưa vào ghi chú của người thuyết trình.",
+  "engine.pdf-slides.description": "Chuyển PDF thành trang chiếu PowerPoint chỉnh sửa được: văn bản thành hộp văn bản và mỗi ảnh thành một ảnh riêng, nằm trên phần còn lại của trang. Khi tắt trang chiếu chỉnh sửa được, mỗi trang là một ảnh giống hệt PDF, văn bản của trang được đưa vào ghi chú của người thuyết trình.",
   "engine.pdf-tables.name": "Bảng PDF (tích hợp)",
   "engine.pdf-tables.description": "Chuyển các bảng kẻ bằng đường kẻ trong PDF thành sổ làm việc Excel, mỗi bảng một trang tính, số và ngày là giá trị thực.",
   "engine.document-tables.name": "Bảng tài liệu (tích hợp)",

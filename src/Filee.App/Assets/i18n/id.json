@@ -293,7 +293,7 @@
   "engine.pdf-text.name": "Teks PDF (bawaan)",
   "engine.pdf-text.description": "Mengekstrak teks PDF sesuai urutan baca, termasuk halaman dua kolom (tanpa OCR untuk dokumen pindai).",
   "engine.pdf-slides.name": "Slide PDF (bawaan)",
-  "engine.pdf-slides.description": "Mengubah PDF menjadi slide PowerPoint: setiap halaman menjadi gambar di slidenya sendiri (persis tampilan PDF, tidak dapat diedit), dengan teks halaman ditaruh di catatan pembicara.",
+  "engine.pdf-slides.description": "Mengubah PDF menjadi slide PowerPoint yang dapat diedit: teks menjadi kotak teks dan setiap gambar menjadi gambar tersendiri di atas sisa halaman. Jika slide yang dapat diedit dimatikan, setiap halaman menjadi satu gambar yang persis seperti PDF, dengan teksnya di catatan pembicara.",
   "engine.pdf-tables.name": "Tabel PDF (bawaan)",
   "engine.pdf-tables.description": "Mengubah tabel bergaris dalam PDF menjadi buku kerja Excel, masing-masing tabel satu lembar, dengan angka dan tanggal sebagai nilai data asli.",
   "engine.document-tables.name": "Tabel dokumen (bawaan)",

@@ -293,7 +293,7 @@
   "engine.pdf-text.name": "PDF text (built-in)",
   "engine.pdf-text.description": "PDF का टेक्स्ट पढ़ने के क्रम में निकालता है, दो-कॉलम वाले पेजों से भी (स्कैन के लिए OCR नहीं)।",
   "engine.pdf-slides.name": "PDF slides (built-in)",
-  "engine.pdf-slides.description": "PDF को PowerPoint स्लाइड में बदलता है: हर पेज अपनी स्लाइड पर एक तस्वीर बन जाता है (PDF जैसा दिखता है, संपादन योग्य नहीं), और पेज का टेक्स्ट स्पीकर नोट्स में रहता है।",
+  "engine.pdf-slides.description": "PDF को संपादन योग्य PowerPoint स्लाइड में बदलता है: टेक्स्ट टेक्स्ट बॉक्स बन जाता है और हर तस्वीर पेज के बाकी हिस्से के ऊपर अलग तस्वीर। संपादन योग्य स्लाइड बंद होने पर हर पेज PDF जैसी दिखने वाली एक तस्वीर होता है, और उसका टेक्स्ट स्पीकर नोट्स में रहता है।",
   "engine.pdf-tables.name": "PDF tables (built-in)",
   "engine.pdf-tables.description": "PDF में रेखाओं से बनी तालिकाओं को Excel वर्कबुक में बदलता है, हर तालिका एक शीट, संख्याओं और तारीखों को असली मानों के रूप में।",
   "engine.document-tables.name": "Document tables (built-in)",

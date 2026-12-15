@@ -300,7 +300,7 @@
   "engine.pdf-text.name": "Texto de PDF (mecanismo integrado)",
   "engine.pdf-text.description": "Extrai o texto de PDFs na ordem de leitura, também de páginas em duas colunas (sem OCR para digitalizações).",
   "engine.pdf-slides.name": "Slides de PDF (mecanismo integrado)",
-  "engine.pdf-slides.description": "Transforma PDFs em slides do PowerPoint: cada página vira uma imagem no próprio slide (parece o PDF, não é editável), com o texto da página nas anotações do apresentador.",
+  "engine.pdf-slides.description": "Transforma PDFs em slides do PowerPoint editáveis: o texto vira caixas de texto e cada imagem uma imagem própria, sobre o resto da página. Sem slides editáveis, cada página é uma única imagem igual ao PDF, com o texto nas anotações do apresentador.",
   "engine.pdf-tables.name": "Tabelas de PDF (mecanismo integrado)",
   "engine.pdf-tables.description": "Transforma as tabelas desenhadas com linhas de um PDF em uma pasta de trabalho do Excel, uma planilha por tabela, com números e datas como valores reais.",
   "engine.document-tables.name": "Tabelas de documentos (mecanismo integrado)",

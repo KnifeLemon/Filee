@@ -300,7 +300,7 @@
   "engine.pdf-text.name": "Texto de PDF (motor integrado)",
   "engine.pdf-text.description": "Extrai o texto de PDF pela ordem de leitura, incluindo páginas com duas colunas (sem OCR para digitalizações).",
   "engine.pdf-slides.name": "Diapositivos de PDF (motor integrado)",
-  "engine.pdf-slides.description": "Converte PDF em diapositivos PowerPoint: cada página torna-se uma imagem num diapositivo próprio (com o aspeto do PDF, sem edição), com o texto da página nas notas do apresentador.",
+  "engine.pdf-slides.description": "Converte PDF em diapositivos PowerPoint editáveis: o texto passa a caixas de texto e cada imagem a uma imagem própria, sobre o resto da página. Sem diapositivos editáveis, cada página é uma única imagem igual ao PDF, com o texto nas notas do apresentador.",
   "engine.pdf-tables.name": "Tabelas PDF (motor integrado)",
   "engine.pdf-tables.description": "Converte as tabelas delimitadas por linhas num PDF num livro do Excel, com uma folha por tabela e valores numéricos e de data.",
   "engine.document-tables.name": "Tabelas de documentos (motor integrado)",

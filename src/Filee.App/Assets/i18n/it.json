@@ -292,7 +292,7 @@
 "engine.pdf-text.name": "Testo PDF (integrato)",
 "engine.pdf-text.description": "Estrae il testo dei PDF nell'ordine di lettura, anche dalle pagine a due colonne (niente OCR per le scansioni).",
 "engine.pdf-slides.name": "Slide PDF (integrato)",
-"engine.pdf-slides.description": "Trasforma i PDF in slide PowerPoint: ogni pagina diventa un'immagine su una slide a sé (identica al PDF, non modificabile), con il testo della pagina nelle note del relatore.",
+"engine.pdf-slides.description": "Trasforma i PDF in slide PowerPoint modificabili: il testo diventa caselle di testo e ogni immagine un'immagine a sé, sopra il resto della pagina. Senza slide modificabili, ogni pagina è un'unica immagine identica al PDF, con il testo nelle note del relatore.",
 "engine.pdf-tables.name": "Tabelle PDF (integrato)",
 "engine.pdf-tables.description": "Trasforma le tabelle disegnate con linee in un PDF in una cartella di lavoro Excel, un foglio ciascuna, con numeri e date come valori veri.",
 "engine.document-tables.name": "Tabelle dei documenti (integrato)",
