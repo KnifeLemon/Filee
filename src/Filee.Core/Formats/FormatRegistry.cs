@@ -107,6 +107,9 @@ public static class FormatRegistry
         new("canvas", "Obsidian Canvas", FormatCategory.Vector, ["canvas"], Writable: false),
         // MDL MOL V2000 chemical structures (#954): 2D connection tables read by Filee itself and drawn as PNG / SVG.
         new("mol", "MOL", FormatCategory.Vector, ["mol"], Writable: false),
+        // XMind mind maps (.xmind, #1004), both XMind Zen/2020+ (content.json) and XMind 8 (content.xml): read and
+        // laid out by Filee itself as SVG (then PDF, PNG and other images from there).
+        new("xmind", "XMind", FormatCategory.Vector, ["xmind"], Writable: false),
         new("fodg", "FODG", FormatCategory.Vector, ["fodg"], Writable: false),
 
         // PDF
