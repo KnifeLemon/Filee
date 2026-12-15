@@ -1,7 +1,12 @@
 // "Sign PDF" window (#2290): where new signatures go, that they stay on the page, that the copy never replaces the
 // original whatever the output rule says, and the window itself in English and Spanish.
 
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.App.Views;
@@ -171,14 +176,17 @@ public class PdfSignTests
     [AvaloniaTheory]
     [InlineData("en")]
     [InlineData("es")]
-    public async Task Window_shows_the_page_the_signature_and_the_notice(string language)
+    public async Task Window_draws_types_and_reads_a_photo_and_places_the_signature(string language)
     {
         TestServices.EnsureInitialized(language);
         var folder = Directory.CreateTempSubdirectory("filee-pdf-sign-window-").FullName;
         try
         {
             var source = MakePdf(folder, "Rental agreement.pdf", 3);
-            var vm = new PdfSignViewModel(source, Tool(), AppHost.Get<ILocalizer>(), Store(folder));
+            var preset = Tool();
+            preset.Output.Location = OutputLocation.CustomFolder;
+            preset.Output.CustomFolder = folder;
+            var vm = new PdfSignViewModel(source, preset, AppHost.Get<ILocalizer>(), Store(folder));
             var window = new PdfSignWindow { DataContext = vm };
             window.Show();
             for (var i = 0; i < 200 && vm.PagePreview is null; i++)
@@ -186,21 +194,132 @@ public class PdfSignTests
                 RenderTests.Pump();
                 await Task.Delay(20, TestContext.Current.CancellationToken);
             }
-            var placed = vm.Place(Name("Ana López"));
+            Assert.NotNull(vm.PagePreview);
+            Assert.True(window.Notice.IsVisible);
+            Assert.False(window.PlaceButton.IsEnabled);
+
+            // Draw: a signature signed on the pad with the mouse, then placed above the line at the bottom.
+            Sign(window);
+            Assert.True(window.PlaceButton.IsEnabled);
+            window.PlaceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var placed = Assert.Single(vm.Placements);
+            Assert.IsType<VectorSignature>(placed.Art);
             vm.Move(placed, placed.Bounds with { X = 0.56, Y = 0.76 });
             RenderTests.Pump();
             RenderTests.Save(window, $"pdf-sign-{language}.png");
-
-            Assert.NotNull(vm.PagePreview);
-            Assert.True(window.Notice.IsVisible);
             Assert.True(window.PageView.Bounds.Width > 300);
             Assert.Same(placed, window.PageView.Selected);
             Assert.True(window.SaveButton.IsEnabled);
+            if (language == "en")
+            {
+                Assert.True(await vm.SaveAsync());
+                SaveCloseUp(Path.Combine(folder, "Rental agreement_signed.pdf"), placed.Bounds, "pdf-sign-result.png");
+            }
+
+            // Type: the name in an installed handwriting font, as curves.
+            window.TypeMode.IsChecked = true;
+            window.NameBox.Text = "Ana López";
+            RenderTests.Pump();
+            Assert.IsType<VectorSignature>(window.TypedPreview.Art);
+            Assert.True(window.PlaceButton.IsEnabled);
+            RenderTests.Save(window, $"pdf-sign-type-{language}.png");
+
+            // Photo: only the ink of a signature photographed on paper is kept.
+            window.PhotoMode.IsChecked = true;
+            await window.LoadPhotoAsync(PhotoOfSignature());
+            for (var i = 0; i < 200 && window.PhotoPreview.Art is null; i++)
+            {
+                RenderTests.Pump();
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+            Assert.IsType<RasterSignature>(window.PhotoPreview.Art);
+            RenderTests.Pump();
+            RenderTests.Save(window, $"pdf-sign-photo-{language}.png");
             window.Close();
         }
         finally
         {
             try { Directory.Delete(folder, true); } catch (IOException) { }
         }
+    }
+
+    // The signed page rendered large around the signature, as a PDF viewer shows it zoomed in.
+    private static void SaveCloseUp(string pdf, RectD bounds, string name)
+    {
+        var page = Filee.Engines.Pdf.PdfPageTools.Preview(pdf, 0, 5000);
+        using var full = SKBitmap.Decode(page.Png);
+        var area = SKRectI.Create(
+            (int)(full.Width * Math.Max(0, bounds.X - 0.25)), (int)(full.Height * Math.Max(0, bounds.Y - 0.05)),
+            (int)(full.Width * Math.Min(bounds.Width + 0.27, 1 - Math.Max(0, bounds.X - 0.25))),
+            (int)(full.Height * Math.Min(bounds.Height + 0.1, 1 - Math.Max(0, bounds.Y - 0.05))));
+        using var part = new SKBitmap();
+        Assert.True(full.ExtractSubset(part, area));
+        using var image = SKImage.FromBitmap(part);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        File.WriteAllBytes(TestServices.ScreenshotPath(name), data.ToArray());
+    }
+
+    // Signs the pad with three mouse strokes: loops, a long tail and a dot-like flick.
+    private static void Sign(PdfSignWindow window)
+    {
+        var pad = window.Pad;
+        Point At(double x, double y) =>
+            pad.TranslatePoint(new Point(pad.Bounds.Width * x, pad.Bounds.Height * y), window)!.Value;
+        void Stroke(IEnumerable<(double X, double Y)> points)
+        {
+            var list = points.ToList();
+            window.MouseMove(At(list[0].X, list[0].Y));
+            window.MouseDown(At(list[0].X, list[0].Y), MouseButton.Left);
+            foreach (var (x, y) in list.Skip(1))
+                window.MouseMove(At(x, y));
+            window.MouseUp(At(list[^1].X, list[^1].Y), MouseButton.Left);
+            RenderTests.Pump();
+        }
+        Stroke(Enumerable.Range(0, 120).Select(i =>
+        {
+            var t = i / 119.0;
+            return (0.12 + 0.55 * t + 0.05 * Math.Sin(t * Math.PI * 8), 0.55 - 0.18 * Math.Sin(t * Math.PI * 4) * (1 - t * 0.6));
+        }));
+        Stroke(Enumerable.Range(0, 40).Select(i =>
+        {
+            var t = i / 39.0;
+            return (0.6 + 0.3 * t, 0.62 - 0.12 * t * t);
+        }));
+        Stroke(Enumerable.Range(0, 12).Select(i => (0.3 + 0.01 * i, 0.3 - 0.004 * i)));
+    }
+
+    // A photo of a signature in blue ballpoint on slightly grey, unevenly lit paper.
+    private static byte[] PhotoOfSignature()
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(1200, 700));
+        var canvas = surface.Canvas;
+        using (var paper = new SKPaint())
+        {
+            paper.Shader = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(1200, 700),
+                [new SKColor(236, 233, 226), new SKColor(214, 210, 202)], SKShaderTileMode.Clamp);
+            canvas.DrawRect(0, 0, 1200, 700, paper);
+        }
+        using var pen = new SKPaint
+        {
+            Color = new SKColor(28, 40, 110),
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 7,
+            StrokeCap = SKStrokeCap.Round,
+            StrokeJoin = SKStrokeJoin.Round,
+        };
+        using var path = new SKPath();
+        path.MoveTo(220, 420);
+        for (var i = 1; i <= 160; i++)
+        {
+            var t = i / 160.0;
+            path.LineTo((float)(220 + 640 * t + 60 * Math.Sin(t * Math.PI * 9)), (float)(420 - 150 * Math.Sin(t * Math.PI * 5) * (1 - t * 0.5)));
+        }
+        path.MoveTo(780, 440);
+        path.CubicTo(860, 470, 960, 400, 1010, 330);
+        canvas.DrawPath(path, pen);
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Jpeg, 90);
+        return data.ToArray();
     }
 }
