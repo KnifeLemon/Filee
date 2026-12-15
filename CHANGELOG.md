@@ -16,14 +16,10 @@ change, a language may repeat; a language without lines shows the English ones):
 
 ## Unreleased
 
-<!-- update
-level: optional
-en: Clean hides personal info on pictures before you share them (found by text recognition, every box reviewable), removes metadata and shrinks to a size
-ko: 개인정보 가리기: 공유하기 전에 이미지의 개인정보를 찾아 가리고(상자마다 확인 가능), 메타데이터를 지우고, 원하는 크기로 줄여요
 Rename this heading to the version number when you release it.
 
 <!-- update
-level: recommended
+level: required
 ko: 배경 추가 도구에서 JPEG XL(.jxl) 사진도 배경으로 고를 수 있어요
 en: Add background takes JPEG XL (.jxl) pictures as the picture behind
 zh: 添加背景工具也可以选择 JPEG XL（.jxl）图片作为背景
@@ -87,6 +83,38 @@ ko: DVD 폴더(VIDEO_TS.IFO)도 ISO처럼 타이틀을 골라 동영상으로 �
 en: DVD-Video folders (VIDEO_TS.IFO) convert like disc images, with the title choice
 ko: DVD 이미지(ISO)의 자막을 OCR로 읽어서 SRT나 TXT로 바꿔요
 en: A DVD image's (ISO) subtitles become SRT or TXT, read with OCR
+ko: 카메라 RAW 사진을 미리보기를 보면서 보정해 변환할 수 있어요
+en: Develop camera RAW photos with a live preview before converting
+ko: 업스케일에 가지고 있는 NCNN 모델을 추가해서 쓸 수 있어요
+en: Add your own NCNN upscaling models to the Upscale tool
+ko: 프리셋 편집 화면이 넓은 창에서 더 촘촘하게 나와서 스크롤이 줄었어요
+en: The preset editor fits more settings in a row, so there's less to scroll
+ko: 모형 공간에 도면 틀이 여러 개 있는 DWG·DXF를 PDF로 바꾸면 틀마다 한 페이지로 나와요
+en: A DWG or DXF with several sheet frames in model space becomes a PDF with one page per frame
+ko: XPS·OXPS 문서를 PDF와 이미지로 변환할 수 있어요
+en: XPS and OpenXPS documents convert to PDF and images
+ko: IT 관리자가 그룹 정책으로 Filee의 AI 기능(Whisper, 업스케일, 번역)을 끌 수 있어요
+en: IT admins can turn Filee's AI features (Whisper, upscaling, Translate) off with Group Policy
+ko: 컴퓨터에 조각 파일이 있는 .m3u8 재생 목록을 하나의 동영상으로 합쳐 변환해요
+en: A local .m3u8 playlist whose segments are on the computer converts to one video
+ko: Final Cut Pro X 타임라인(.fcpxml)을 Premiere Pro가 여는 Final Cut Pro 7 XML로 변환할 수 있어요
+en: Final Cut Pro X timelines (.fcpxml) convert to the Final Cut Pro 7 XML Premiere Pro opens
+ko: MIDI 파일(.mid, .midi)을 MusicXML 악보로 변환할 수 있어요
+en: MIDI files (.mid, .midi) convert to MusicXML sheet music
+ko: draw.io 다이어그램(.drawio, .dio)을 PDF, SVG, PNG로 변환할 수 있어요
+en: draw.io diagrams (.drawio, .dio) convert to PDF, SVG and PNG
+ko: PDF를 EPUB으로 변환하면 PDF 책갈피로 목차를 만들어요
+en: PDF to EPUB builds the table of contents from the PDF's bookmarks
+ko: 개인정보 가리기 도구: 이미지 속 이메일, 전화번호, 카드 번호 등을 찾아 가리고 메타데이터를 지워요
+en: The new Clean tool hides e-mail addresses, phone numbers and other personal info on a picture before you share it, and removes its metadata
+ko: PDF 평탄화 프리셋으로 도장, 서명, 메모, 입력한 양식 필드를 페이지에 합칠 수 있어요
+en: A Flatten PDF preset makes stamps, signatures, notes and filled-in fields part of the page
+ko: Whisper 카드에서 whisper-cli에 추가 인수(예: --vad)를 넘길 수 있어요
+en: The Whisper card takes extra whisper-cli arguments (for example --vad)
+ko: 그림을 따서 만드는 SVG를 레이저 커팅 프로그램이 열 수 있는 크기로 제한할 수 있어요
+en: Traced SVGs can be kept small enough for laser cutting programs to open
+ko: 일반 설정 화면이 넓은 창에서 두 열로 나와서 스크롤이 줄었어요
+en: The General settings page uses two columns in a wide window
 ko: 업스케일 중 그래픽 메모리가 부족하면 더 작은 타일 크기나 가벼운 모델을 권해요
 en: Upscaling that runs out of graphics memory suggests a smaller tile size or a lighter model
 ko: SRT·SAMI 자막에서 태그가 아닌 < >가 든 글자가 사라지지 않아요
@@ -99,23 +127,17 @@ ko: 감시 폴더에서 변환하는 동안 다시 저장된 파일을 옮기지
 en: Watch folders convert a file again when it was saved during its conversion, instead of moving it away
 ko: 음악을 변환해도 가사가 남아요 (MP3, M4A, FLAC, Ogg, Opus)
 en: Lyrics stay when music is converted (MP3, M4A, FLAC, Ogg, Opus)
-ko: IT 관리자가 그룹 정책으로 Filee의 AI 기능(Whisper, 업스케일, 번역)을 끌 수 있어요
-en: IT admins can turn Filee's AI features (Whisper, upscaling, Translate) off with Group Policy
+ko: 앨범 표지 형식이 비어 있는 FLAC도 변환할 때 표지가 남아요
+en: FLAC files whose album art has no type keep the cover when converted
+ko: 표지 형식이 잘못 적힌 WAV, AIFF, MP3도 변환돼요
+en: WAV, AIFF and MP3 files whose cover is labelled with the wrong type convert
+ko: Opus·Ogg 음악을 다른 형식으로 바꿔도 가수, 제목, 앨범 정보가 남아요
+en: Opus and Ogg music keeps its artist, title and album tags in other formats
+ko: 보안 수정이 들어간 ExifTool과 H2Orestart 새 버전을 설정 → 엔진에서 받아 주세요
+en: ExifTool and H2Orestart have security fixes: update them under Settings → Engines
 -->
 
 ### New tools and features
-
-- **IT admins can turn the AI features off with Group Policy (Windows)** (#1592). A DWORD `DisableAiFeatures` = 1
-  under `HKLM\SOFTWARE\Policies\Filee` (or `HKCU`, where the machine value wins) turns off Whisper, the upscaler and
-  Translate: they can't be downloaded, an installed copy doesn't run, their presets don't appear, and Settings →
-  Engines is hidden. Text recognition (OCR) stays on. A Group Policy template is in `installer/windows/policy`, and
-  [For IT admins](docs/FOR-IT-ADMINS.md) explains it. Without the policy nothing changes.
-
-- **Flatten PDF** (by @cre8ive-marketing, #2140). A new built-in **Flatten PDF** preset, in the library and the
-  palette (on no donut), draws the stamps, signatures, notes and filled-in form fields a PDF shows into its pages, so
-  they can't be moved or edited any more and look the same in every viewer. Text stays text. The same choice,
-  **Flatten annotations and form fields**, is in every PDF preset, before compression and grayscale. Hidden notes,
-  popups and links are removed. No new engine: PDFium, already in Filee, does it.
 
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
@@ -224,6 +246,94 @@ en: IT admins can turn Filee's AI features (Whisper, upscaling, Translate) off w
   Vision on a Mac) in the track's own language, as Blu-ray `.sup` subtitles already are. The command line reads the
   tracks in the preset's OCR language, or the first one. Copy-protected discs are still refused. (#2203)
 
+- **Develop camera RAW files with a live preview** (by @lightscape-jm, #1551). Image presets have a **Camera RAW**
+  card: white balance, exposure, contrast, highlights, shadows, whites, blacks, saturation, sharpening and noise
+  reduction, or the JPEG the camera stored in the file. **Adjust with a preview…** opens the new **Develop RAW**
+  window, which shows your photo before, after or split while you move the sliders. Tick **Adjust each picture before
+  converting** to see it for the RAW files you drop on the donut. Watch folders and the command line use the preset's
+  settings. Other pictures aren't affected. (#2069)
+
+- **Your own upscaling models** (by @cre8ive-marketing, #1869). The Upscale window and the preset editor have an **Add
+  model…** button: pick an NCNN model's `.param` file (its `.bin` of the same name beside it) and say once whether it
+  upscales 2×, 3× or 4×. The model is copied into Filee's engines folder and listed after the built-in ones, under its
+  file name. Filee records its checksum and checks it before each run, so a file changed afterwards is refused; add it
+  again to use the new one. A preset naming a model that isn't added on this computer is greyed out with the reason.
+  The trash button removes a model of your own. Also new in the built-in list: **RealESRGAN Anime Video v3**
+  (`realesr-animevideov3-x4`, BSD-3-Clause), a small, fast model for anime and cartoon pictures. (#2006)
+
+- **A more compact preset editor** (by @adnan-bhaldar). On the Presets page, the name, icon and target, the image
+  settings and the PDF settings share rows when there's room, so there's less to scroll. The preset dialog keeps its
+  two columns. (#2240)
+
+- **One PDF page per sheet frame in model space** (by @cre8ive-marketing, #535). A DWG or DXF drawn only in model
+  space, with several title-block frames side by side, used to become one PDF page holding all of them. When the
+  drawing has no layouts of its own, each frame is now a page, top row first and left to right. A frame is a closed
+  rectangle, or a title block inserted as a block, the size of an ISO (A4–A0) or ANSI (A–E) sheet in the drawing's
+  units, at 1:1 or a usual drawing scale. Rectangles that hold only part of the drawing don't count, and with fewer
+  than two frames model space stays one page as before. Pages use the preset's paper size, like layout pages. (#2008)
+
+- **XPS and OpenXPS documents** (by @cre8ive-marketing, #613). `.xps` and `.oxps` files, which Windows writes when you
+  print to the Microsoft XPS Document Writer, now convert to PDF and, through the PDF, to PNG, JPG and the other image
+  formats. Filee draws them itself: page sizes, text in the document's own fonts (so it stays text you can select and
+  search in the PDF), shapes, gradients, transparency and pictures. A shape filled with another drawing (VisualBrush),
+  an opacity mask and JPEG XR pictures aren't drawn yet; the file gets a notice that says so. Filee reads XPS but
+  doesn't write it. (#2012)
+
+- **IT admins can turn the AI features off with Group Policy (Windows)** (by @cre8ive-marketing, #1592). A DWORD
+  `DisableAiFeatures` = 1 under `HKLM\SOFTWARE\Policies\Filee` (or `HKCU`, where the machine value wins) turns off
+  Whisper, the upscaler and Translate: they can't be downloaded, an installed copy doesn't run, their presets don't
+  appear, and Settings → Engines is hidden. Text recognition (OCR) stays on. A Group Policy template is in
+  `installer/windows/policy`, and [For IT admins](docs/FOR-IT-ADMINS.md) explains it. Without the policy nothing
+  changes. (#2209)
+
+- **Local HLS playlists (`.m3u8`)** (by @YusufMntm, #689). A playlist whose segments are on the computer (MPEG-TS, or
+  fragmented MP4 with an init segment) converts to one video or sound: the segments are joined in order, then
+  converted as usual. Playlists that point to the internet, encrypted ones and master playlists are refused with a
+  message saying why. (#2183)
+
+- **Final Cut Pro X timelines to Premiere Pro** (by @YusufMntm, #588). `.fcpxml` converts to the Final Cut Pro 7 XML
+  that Premiere Pro imports, with clips, gaps, connected clips and linked sound. Titles, generators, multicam and
+  synchronized clips are left out, with a notice, and effects aren't carried over. Add "FCP7 XML" to the data donut to
+  use it. (#2193)
+
+- **MIDI to sheet music** (by @YusufMntm, #382). `.mid` and `.midi` files become MusicXML, which MuseScore and other
+  notation programs open. Filee works out note lengths (to a 16th), chords, staves and ties; the key and time
+  signature come from the file. Triplets aren't recognized, and no audio is made. Add "MusicXML" to the audio donut to
+  use it. (#2205)
+
+- **draw.io diagrams** (by @YusufMntm, #1220). `.drawio` and `.dio` files convert to PDF (every page), SVG, PNG and
+  other images (the first page), without a browser. Common shapes, connectors, labels and embedded pictures are drawn;
+  special icon sets come out as plain boxes. (#2195)
+
+- **PDF to EPUB keeps the bookmarks** (by @YusufMntm, #622). The table of contents of the e-book comes from the PDF's
+  bookmarks, with their levels, and chapters start at the top-level ones. (#2194)
+
+- **Clean: hide personal info before you share a picture** (by @sharaj-shreyas, #2123). The new **Clean** tool reads
+  the text on a picture and boxes e-mail addresses, phone numbers, IP addresses, the user name in a folder path, API
+  keys and card numbers. Every box can be turned off, and you can draw your own. Metadata such as the GPS location
+  always goes, and **Shrink to** fits the copy under a size you type ("200 KB") or a preset for Discord, Gmail or
+  WhatsApp. It saves a copy; the original stays. Open it from the donut (add it from the palette), with **Clean with
+  Filee** in Explorer, or with a keyboard shortcut that can also clean a copied screenshot. The text is read on this
+  computer, by Windows, macOS or Tesseract. PDFs only lose their metadata.
+
+- **Flatten PDF** (by @cre8ive-marketing, #2210). A new built-in **Flatten PDF** preset, in the library and the
+  palette (on no donut), draws the stamps, signatures, notes and filled-in form fields a PDF shows into its pages, so
+  they can't be moved or edited any more and look the same in every viewer. Text stays text. The same choice,
+  **Flatten annotations and form fields**, is in every PDF preset, before compression and grayscale. Hidden notes,
+  popups and links are removed. (#2140)
+
+- **Extra arguments for Whisper** (by @YusufMntm, #2234). **Settings → Engines → Whisper** has an *Extra arguments*
+  box. What you type (for example `--vad -vm "C:\models\silero.bin" -sns`) is added to the next transcriptions. The
+  model, the sound file and the output format stay Filee's.
+
+- **Traced SVGs that laser software can open** (by @Marouane-elfadli, #1920). Some laser programs refuse an SVG with
+  very many path commands (#1917). Presets that trace a picture into SVG have a new option that keeps the number of
+  commands under that limit, with a little less detail. It is off by default.
+
+- **Two columns on the General page** (by @adnan-bhaldar). In **Settings → General**, the *General* and *Default save
+  location* cards have the dropdowns and folders on the left and the toggles on the right. A narrow window still shows
+  one column. (#2047)
+
 ### Fixes
 
 - **JPEG XL pictures in Add background** (#2166). The picture picker of **Add background** didn't list `.jxl`, and a
@@ -284,6 +394,21 @@ en: IT admins can turn Filee's AI features (Whisper, upscaling, Translate) off w
   and lyrics saved as `UNSYNCEDLYRICS` (foobar2000, MusicBee) or read from an MP3 carry over to M4A, FLAC, Ogg and
   Opus as well. (#2083)
 
+- **Album art kept from more FLAC files** (by @YusufMntm, #2046). Some files leave the picture's type empty, and
+  FFmpeg then skips the picture, so the converted file had no cover. Filee now reads it itself. Clips cut to OGG, OPUS
+  and MKA keep the cover too.
+
+- **Music with a wrongly labelled cover converts** (by @YusufMntm, #2197). A WAV, AIFF or MP3 whose album art says PNG
+  but is a JPEG (or the other way round) failed to convert. It now converts and keeps the art; a picture that can't be
+  read is left out.
+
+- **Opus and Ogg music keeps its tags in other formats** (by @BravoSignal, #2273). Artist, title, album and track
+  number were lost when Opus or Ogg Vorbis became MP3, M4A, FLAC, WAV or WMA. They're now copied.
+
+- **Newer engines** (by @adnan-bhaldar, #2109). Pandoc 3.14, 7-Zip 26.06 (macOS stays on 25.01), ExifTool 13.68,
+  H2Orestart 0.8.1, and calibre 9.20.0 on Windows (macOS and Linux stay on 9.17.0). ExifTool and H2Orestart include
+  security fixes, so update them under **Settings → Engines**.
+
 ## 2.6.0
 
 <!-- update
@@ -300,7 +425,6 @@ ko: 메타데이터 창이 필드가 많은 파일(최대 10만 개)도 열고, 
 ko: 휴대폰으로 찍은 종이 사진을 반듯하게 펴고 그림자를 없애 스캔한 것 같은 PDF로 만드는 "깨끗한 스캔" 프리셋
 ko: 새 언어: 우크라이나어
 ko: HTML·Word의 PDF 변환, PDF/A 양식 값, PDF 페이지 편집의 책갈피, Excel 날짜, CSV 코드, 다른 달력의 PDF 날짜 문제를 고쳤고, macOS에서 시스템 설정의 "백그라운드에서 허용"에서 Filee를 끄면 로그인 시 시작 스위치도 꺼져요
-ko: 넓은 창에서 일반 설정 카드가 두 열로 배치되어 드롭다운과 저장 위치 설정 옆에 토글이 나란히 표시되며, 창 너비가 좁아지면 자동으로 한 열로 전환돼요.
 en: Translate with a local OpenAI-compatible server (llama.cpp, LM Studio), and generate subtitles translated into another language in one step
 en: Password-protected archives unpack (Filee asks for the password), and a "Save as it is" preset keeps files from the browser unchanged
 en: Update notices have Later and Skip this version and wait out full-screen games; updates come from dl.filee.sh when GitHub doesn't answer, and portable copies and macOS update themselves
@@ -313,7 +437,6 @@ en: The Metadata window opens files with up to 100,000 fields, and GeoTIFF bands
 en: A Clean scan preset turns phone photos of paper pages into a straight, evenly lit PDF that looks scanned
 en: New language: Ukrainian
 en: Fixes for HTML and Word to PDF, PDF/A form fields, bookmarks in the PDF page editor, Excel dates, CSV codes and PDF dates under other calendars; on macOS, turning Filee off under Allow in the Background now turns off its sign-in switch too
-en: Lay out the General settings cards in two columns on wider windows so dropdowns and save-location controls sit beside the toggles instead of leaving empty space on the right, collapsing cleanly to one column when narrowed.
 zh: 翻译可以使用本机上兼容 OpenAI 的服务器（llama.cpp、LM Studio 等），生成字幕时也能直接翻译成其他语言
 zh: 解压有密码的压缩文件时会询问密码，新的"原样保存"预设把从浏览器拖来的文件原样保存
 zh: 更新通知新增"稍后"和"跳过此版本"，全屏游戏时会等待；GitHub 没有响应时改从 dl.filee.sh 下载，便携版和 macOS 也能自行更新
@@ -326,7 +449,6 @@ zh: 元数据窗口可以打开字段很多的文件（最多 10 万个），Geo
 zh: 新的"清晰扫描"预设把手机拍的纸页照片拉直、去掉阴影，做成像扫描件一样的 PDF
 zh: 新语言：乌克兰语
 zh: 修复了 HTML 和 Word 转 PDF、PDF/A 表单值、PDF 页面编辑的书签、Excel 日期、CSV 编码和其他历法下的 PDF 日期等问题；在 macOS 上，在"允许在后台"中关闭 Filee 后，登录时启动的开关也会关闭
-zh: 在较宽的窗口中将“常规”设置卡片改为双栏布局，让下拉菜单和保存位置选项与开关并排显示，减少右侧留白；当窗口变窄时会自动恢复为单栏显示。
 -->
 
 ### New tools and features
@@ -393,15 +515,6 @@ zh: 在较宽的窗口中将“常规”设置卡片改为双栏布局，让下�
   size** choice under the scale slider (**Automatic**, or 512, 256, 128, 64, 32 px). Automatic leaves `upscayl-bin` to
   pick its own tile size as before; smaller tiles pass `-t` so large images use less GPU memory at the cost of speed,
   and the choice is saved with the Upscale preset.
-
-- **Your own upscaling models** (#1869). The Upscale window and the preset editor have an **Add model…** button: pick
-  an NCNN model's `.param` file (its `.bin` of the same name beside it) and say once whether it upscales 2×, 3× or
-  4×. The model is copied into Filee's engines folder and listed after the built-in ones, under its file name. Filee
-  records its checksum and checks it before each run, so a file changed afterwards is refused rather than run; add
-  it again to use the new one. A name that is a built-in model's, or that has spaces or other signs, is refused. A
-  preset naming a custom model that isn't added on this computer (for example one shared from another PC) is greyed
-  out with the reason. The trash button removes a custom model. Also new in the built-in list: **RealESRGAN Anime
-  Video v3** (`realesr-animevideov3-x4`, BSD-3-Clause), a small, fast model for anime and cartoon pictures.
 
 - **Annotate offers white** (by @YusufMntm, #1855). A seventh colour after black, for arrows, boxes, numbers and text
   that stand out on dark pictures and screenshots; a white text gets dark letters, like yellow. The colour circles in
@@ -644,14 +757,6 @@ zh: 在较宽的窗口中将“常规”设置卡片改为双栏布局，让下�
   when they are dropped. Samples are copied bit for bit and the georeferencing tags are kept; GDAL_METADATA is dropped
   because its items are numbered by band.
 
-- **XPS and OpenXPS documents** (#613). `.xps` and `.oxps` files, which Windows writes when you print to the
-  Microsoft XPS Document Writer, now convert to PDF and, through the PDF, to PNG, JPG and the other image formats.
-  Filee draws them itself (no extra engine): page sizes, text in the document's own embedded fonts (so it stays
-  text you can select and search in the PDF), shapes, dashed lines, gradients, transparency and pictures. A few
-  rare things are not drawn yet: a shape filled with another drawing (VisualBrush), an opacity mask, and JPEG XR
-  pictures. Those show as a thin gray outline or are left out, and the file gets a notice that says so. XPS is read
-  only; Filee doesn't write it.
-
 ### Video and subtitles
 
 - **Video → translated subtitles in one step** (by @cre8ive-marketing, #1743). The **Generate subtitles (Whisper)**
@@ -839,14 +944,6 @@ zh: 在较宽的窗口中将“常规”设置卡片改为双栏布局，让下�
   `+007` into numbers, so the leading zeros and the `+` were lost and the non-numbers came out broken. These cells are
   now text, as written.
 
-- **One PDF page per sheet frame in model space** (#535). A DWG or DXF drawn only in model space, with several title-block
-  frames side by side, used to become one PDF page holding all of them. When the drawing has no layouts of its own,
-  each frame is now a page, top row first and left to right. A frame is a closed rectangle, or a title block
-  inserted as a block, the size of an ISO (A4–A0) or ANSI (A–E) sheet in the drawing's units, at 1:1 or a usual
-  drawing scale such as 1:100 or 1/4" = 1'-0". A frame inside another is part of it. With fewer than two frames,
-  model space stays one page as before, and drawings with layouts still get a page per layout. Pages use the
-  preset's paper size, like layout pages.
-
 ### Look and settings
 
 - **The donut's centre shows "cancel"** (by @cre8ive-marketing, #1446). While a dragged file is over the centre, the
@@ -1014,12 +1111,6 @@ zh: 在较宽的窗口中将“常规”设置卡片改为双栏布局，让下�
   same font, whatever its language: on a Korean Windows, Japanese and Chinese Setup showed Korean shapes, and on other
   Windows, Korean and Chinese showed Japanese ones. Setup now uses the interface language's font for Han, as the app
   does since 2.4.0.
-
-- **Two-column General settings cards** (by @adnan-bhaldar). In **Settings → General**, the *General* and *Default
-save location* cards now use a two-column layout instead of leaving the right half empty: dropdowns and folder
-location inputs sit on the left, while toggles (startup, tray, Explorer context menu, and save options) sit on the
-right. In a narrow window, each card collapses back to a single column as before, and right-to-left languages flip
-automatically.
 
 ## 2.5.0
 

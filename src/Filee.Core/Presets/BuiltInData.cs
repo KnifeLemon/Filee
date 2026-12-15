@@ -67,7 +67,7 @@ public static class BuiltInData
             Id = "half-size", NameKey = "preset.half_size", TargetFormat = SameAsSource,
             Image = { Resize = ResizeMode.Percent, ResizePercent = 50 }, Output = { FileNamePattern = "{name}_50" },
         },
-        // Mirror of "Half size" (#2143, added to existing libraries in settings schema 122): on no donut, in the palette only.
+        // Mirror of "Half size" (#2143, added to existing libraries in settings schema 123): on no donut, in the palette only.
         new()
         {
             Id = "double-size", NameKey = "preset.double_size", TargetFormat = SameAsSource,
@@ -196,7 +196,7 @@ public static class BuiltInData
         .. SourceModelPresets(),
         .. GeoPresets(),
         .. GeoRasterPresets(),
-        // ECDIS route exchange XML (IEC 61174, #1998, added to the library in settings schema 122): in the palette
+        // ECDIS route exchange XML (IEC 61174, #1998, added to the library in settings schema 131): in the palette
         // only, in the Maps field (off in a new install).
         new() { Id = RtzId, Name = "RTZ", TargetFormat = "rtz" },
         .. TracePresets(),
@@ -360,11 +360,11 @@ public static class BuiltInData
         },
     ];
 
-    /// <summary>Id of the built-in "Clean" tool (settings schema 122).</summary>
+    /// <summary>Id of the built-in "Clean" tool (settings schema 139).</summary>
     public const string CleanId = "tool-clean";
 
     /// <summary>
-    /// "Clean" (settings schema 122): personal and secret information covered, metadata removed and the file shrunk to
+    /// "Clean" (settings schema 139): personal and secret information covered, metadata removed and the file shrunk to
     /// a size, before a picture or a PDF is shared. In the palette, on no donut (the faces of #806 are full); it opens
     /// from its own keyboard shortcut and the file manager's "Clean with Filee" as well.
     /// </summary>
@@ -581,7 +581,7 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// "Flatten PDF" (#2140, added in settings schema 124): the annotations and form fields a PDF shows drawn into its
+    /// "Flatten PDF" (#2140, added in settings schema 138): the annotations and form fields a PDF shows drawn into its
     /// pages. On no donut, after "Clean scan".
     /// </summary>
     public static List<Preset> FlattenPdfPresets() =>
@@ -809,7 +809,7 @@ public static class BuiltInData
             Id = RingtoneId, NameKey = "preset.iphone_ringtone", TargetFormat = "m4r",
             Media = { RingtoneStart = 0, RingtoneLength = MediaOptions.DefaultRingtoneLength, AskRingtonePart = true },
         },
-        // Sheet music notation from MIDI (#382, added to the library in settings schema 122): in the palette only, in
+        // Sheet music notation from MIDI (#382, added to the library in settings schema 136): in the palette only, in
         // the Pro audio field (off in a new install).
         new() { Id = "to-musicxml", Name = "MusicXML", TargetFormat = "musicxml" },
 
@@ -907,7 +907,7 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// Final Cut Pro 7 XML target (#588, added in settings schema 122): in the palette only, in the Video production &amp;
+    /// Final Cut Pro 7 XML target (#588, added in settings schema 135): in the palette only, in the Video production &amp;
     /// broadcast field (off in a new install). Turns FCPXML timelines into the .xml Premiere Pro and DaVinci Resolve import.
     /// </summary>
     public static List<Preset> TimelinePresets() =>

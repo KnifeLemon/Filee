@@ -1329,48 +1329,46 @@ internal static class SettingsMigrations
         if (from < 123 && presets.All(p => p.Id != "double-size"))
             changed |= AddLikeNewLibrary(presets, "double-size");
         // v124: React components (.jsx, #2233) learn the text donut; custom claims stay put.
-        if (from < 122)
+        if (from < 124)
             changed |= LearnExtensions(profiles, out _, ["jsx"]);
         // v125: CALS raster drawings (.cal, .cals, #2175) learn the images donut; custom claims stay put.
-        if (from < 122)
+        if (from < 125)
             changed |= LearnExtensions(profiles, out _, ["cal", "cals"]);
         // v126: Microsoft Access Jet 4 databases (.mdb, #1467) learn the data donut; custom claims stay put.
-        if (from < 122)
+        if (from < 126)
             changed |= LearnExtensions(profiles, out _, ["mdb"]);
         // v127: generic backup copies (.bak, #1085) learn the documents donut; custom claims stay put.
-        if (from < 122)
+        if (from < 127)
             changed |= LearnExtensions(profiles, out _, ["bak"]);
         // v128: Sogou Pinyin dictionaries (.scel, #2211) learn the data donut; custom claims stay put.
-        if (from < 122)
+        if (from < 128)
             changed |= LearnExtensions(profiles, out _, ["scel"]);
-        // v129: satellite receiver recordings (.trp, #1649) learn the video donut; custom claims stay put. 122 to
-        //       124 are left to #2150, #2012 and #2140.
+        // v129: satellite receiver recordings (.trp, #1649) learn the video donut; custom claims stay put.
         if (from < 129)
             changed |= LearnExtensions(profiles, out _, ["trp"]);
         // v130: OGC GeoPackage (.gpkg, #1007) learns the geospatial donut; custom claims stay put.
-        if (from < 122)
+        if (from < 130)
             changed |= LearnExtensions(profiles, out _, ["gpkg"]);
         // v131: ECDIS routes (.rtz, #1998) learn the geospatial donut (custom claims stay put) and "RTZ" joins the
         //       palette after the geospatial presets, not a donut.
-        if (from < 122)
+        if (from < 131)
         {
             changed |= LearnExtensions(profiles, out _, ["rtz"]);
             if (presets.All(p => p.Id != BuiltInData.RtzId))
                 changed |= AddLikeNewLibrary(presets, BuiltInData.RtzId);
         }
         // v132: DVD-Video folders (.ifo, #2173) learn the video donut; custom claims stay put.
-        if (from < 122)
+        if (from < 132)
             changed |= LearnExtensions(profiles, out _, ["ifo"]);
-        // v133: XPS and OpenXPS documents (.xps, .oxps, #613) learn the office donut; custom claims stay put. 122 is
-        //       left to #2150.
+        // v133: XPS and OpenXPS documents (.xps, .oxps, #613) learn the office donut; custom claims stay put.
         if (from < 133)
             changed |= LearnExtensions(profiles, out _, ["xps", "oxps"]);
         // v134: local HLS playlists (.m3u8, #689) learn the video donut; custom claims stay put.
-        if (from < 122)
+        if (from < 134)
             changed |= LearnExtensions(profiles, out _, ["m3u8"]);
         // v135: Final Cut Pro XML timelines (.fcpxml, #588) learn the data donut and "FCP7 XML" joins the palette;
         //       custom claims stay put.
-        if (from < 122)
+        if (from < 135)
         {
             if (presets.All(p => p.Id != "to-fcp7xml"))
                 changed |= AddLikeNewLibrary(presets, "to-fcp7xml");
@@ -1378,17 +1376,16 @@ internal static class SettingsMigrations
         }
         // v136: Standard MIDI files (.mid, .midi) and MusicXML (.musicxml, #382) learn the audio donut and "MusicXML"
         //       joins the palette after the audio presets, not a donut; custom claims stay put.
-        if (from < 122)
+        if (from < 136)
         {
             if (presets.All(p => p.Id != "to-musicxml"))
                 changed |= AddLikeNewLibrary(presets, "to-musicxml");
             changed |= LearnExtensions(profiles, out _, ["mid", "midi", "musicxml"]);
         }
         // v137: draw.io diagrams (.drawio, .dio, #1220) learn the vector donut; custom claims stay put.
-        if (from < 122)
+        if (from < 137)
             changed |= LearnExtensions(profiles, out _, ["drawio", "dio"]);
-        // v138: "Flatten PDF" (#2140), after "Clean scan" as in a new library, on no donut. 122 and 123 are left to
-        //       #2150 and #2012.
+        // v138: "Flatten PDF" (#2140), after "Clean scan" as in a new library, on no donut.
         if (from < 138 && presets.All(p => p.Id != BuiltInData.FlattenPdfId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.FlattenPdfId);
         // v139: "Clean" (redact, remove metadata, shrink to a size), after "Pixelate / blur" as in a new library, on no

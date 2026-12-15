@@ -232,7 +232,7 @@ numbers on pictures (`ImageOptions.Annotations`): points are parts of the pictur
 
 ## Clean tool
 
-"Clean" (`tool-clean`, palette only, settings schema 122) covers personal and secret information on a picture, removes
+"Clean" (`tool-clean`, palette only, settings schema 139) covers personal and secret information on a picture, removes
 its metadata and, optionally, shrinks it to a size, before it is shared. A PDF only has its metadata removed: redacting
 PDFs, with their own review window, is #2091's.
 

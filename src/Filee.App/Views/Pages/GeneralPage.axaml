@@ -123,6 +123,12 @@
               <TextBox Text="{Binding DefaultFolder}" AutomationProperties.Name="{DynamicResource presets.custom_folder}" />
             </DockPanel>
           </StackPanel>
+          <StackPanel Margin="0,4,0,0">
+            <TextBlock Classes="label" Text="{DynamicResource general.image_parallelism}" />
+            <ComboBox ItemsSource="{Binding ImageParallelismChoices}" SelectedItem="{Binding ImageParallelism}" MinWidth="240"
+                      AutomationProperties.Name="{DynamicResource general.image_parallelism}" />
+          </StackPanel>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.image_parallelism_hint}" Margin="0,-6,0,0" />
         </StackPanel>
         <StackPanel Classes="col-right" Spacing="10">
           <ToggleSwitch Content="{DynamicResource general.keep_dates}" ContentTemplate="{StaticResource WrappingToggleLabel}" IsChecked="{Binding KeepFileDates}" />
@@ -131,12 +137,6 @@
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.collect_dropped_hint}" Margin="0,-6,0,0" />
           <ToggleSwitch Content="{DynamicResource general.zip_geo}" ContentTemplate="{StaticResource WrappingToggleLabel}" IsChecked="{Binding ZipGeoResults}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.zip_geo_hint}" Margin="0,-6,0,0" />
-          <StackPanel Margin="0,4,0,0">
-            <TextBlock Classes="label" Text="{DynamicResource general.image_parallelism}" />
-            <ComboBox ItemsSource="{Binding ImageParallelismChoices}" SelectedItem="{Binding ImageParallelism}" MinWidth="240"
-                      AutomationProperties.Name="{DynamicResource general.image_parallelism}" />
-          </StackPanel>
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.image_parallelism_hint}" Margin="0,-6,0,0" />
         </StackPanel>
       </Grid>
     </Border>
