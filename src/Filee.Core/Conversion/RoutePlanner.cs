@@ -177,20 +177,27 @@ public sealed class RoutePlanner
         // Edges for raster images only (tracing) are left out unless the file itself is one.
         var imageSource = FormatRegistry.FindById(from)?.Category == FormatCategory.Image;
 
-        // Dijkstra over formats. The graph is small (a few hundred nodes).
-        var dist = new Dictionary<string, int> { [from] = 0 };
-        var prev = new Dictionary<string, (string Node, RouteStep Step)>();
-        var hops = new Dictionary<string, int> { [from] = 0 };
-        var queue = new PriorityQueue<string, int>();
-        queue.Enqueue(from, 0);
+        // Dijkstra over (format, hops used). The hops have to be part of the state: a cheaper route that has spent
+        // every allowed hop must not hide a dearer one that still has room for the next step.
+        var dist = new Dictionary<(string Format, int Hops), int> { [(from, 0)] = 0 };
+        var prev = new Dictionary<(string Format, int Hops), (string Format, int Hops, RouteStep Step)>();
+        // Cheapest first, and the fewest hops when two routes cost the same: the first state of the target that comes
+        // out of the queue is the answer, so the search can stop there.
+        var queue = new PriorityQueue<(string Format, int Hops), (int Cost, int Hops)>();
+        queue.Enqueue((from, 0), (0, 0));
+        (string Format, int Hops)? end = null;
 
-        while (queue.TryDequeue(out var node, out var cost))
+        while (queue.TryDequeue(out var state, out var priority))
         {
-            if (cost > dist[node])
+            if (priority.Cost > dist[state])
                 continue; // stale queue entry
+            var (node, used) = state;
             if (node == to)
+            {
+                end = state;
                 break;
-            if (hops[node] >= MaxSteps)
+            }
+            if (used >= MaxSteps)
                 continue;
 
             foreach (var (converter, edge, edgeCost) in EdgesFrom(node))
@@ -201,25 +208,30 @@ public sealed class RoutePlanner
                     || (edge.Sources is { } sources && !sources.Contains(from))
                     || (edge.DirectOnly && (node != from || edge.To != to)))
                     continue;
-                var next = cost + edgeCost;
-                if (dist.TryGetValue(edge.To, out var known) && known <= next)
+                var nextCost = priority.Cost + edgeCost;
+                var next = (edge.To, used + 1);
+                if (dist.TryGetValue(next, out var known) && known <= nextCost)
                     continue;
 
-                dist[edge.To] = next;
-                hops[edge.To] = hops[node] + 1;
-                prev[edge.To] = (node, new RouteStep(converter, edge.From, edge.To, Unshaped: edge.Unshaped));
-                queue.Enqueue(edge.To, next);
+                dist[next] = nextCost;
+                prev[next] = (node, used, new RouteStep(converter, edge.From, edge.To, Unshaped: edge.Unshaped));
+                queue.Enqueue(next, (nextCost, next.Item2));
             }
         }
 
-        if (!prev.ContainsKey(to))
+        if (end is not { } target)
             return null;
 
         var steps = new List<RouteStep>();
-        for (var node = to; node != from; node = prev[node].Node)
-            steps.Add(prev[node].Step);
+        var cursor = target;
+        while (cursor != (from, 0))
+        {
+            var (previousFormat, previousHops, step) = prev[cursor];
+            steps.Add(step);
+            cursor = (previousFormat, previousHops);
+        }
         steps.Reverse();
-        return new Route(steps, dist[to]);
+        return new Route(steps, dist[target]);
     }
 
     /// <summary>True if <paramref name="from"/> can be converted to <paramref name="to"/>.</summary>
