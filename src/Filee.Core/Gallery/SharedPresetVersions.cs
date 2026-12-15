@@ -57,6 +57,22 @@ internal static class SharedPresetVersions
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
         ["presets[].media.cropPosition"] = "2.7.0",
         ["presets[].pdf.splitRanges"] = "2.7.0",
+        ["presets[].image.raw"] = "2.7.0",
+        ["presets[].image.raw.picture"] = "2.7.0",
+        ["presets[].image.raw.whiteBalance"] = "2.7.0",
+        ["presets[].image.raw.temperature"] = "2.7.0",
+        ["presets[].image.raw.tint"] = "2.7.0",
+        ["presets[].image.raw.exposure"] = "2.7.0",
+        ["presets[].image.raw.contrast"] = "2.7.0",
+        ["presets[].image.raw.highlights"] = "2.7.0",
+        ["presets[].image.raw.shadows"] = "2.7.0",
+        ["presets[].image.raw.whites"] = "2.7.0",
+        ["presets[].image.raw.blacks"] = "2.7.0",
+        ["presets[].image.raw.saturation"] = "2.7.0",
+        ["presets[].image.raw.sharpening"] = "2.7.0",
+        ["presets[].image.raw.noiseReduction"] = "2.7.0",
+        ["presets[].image.raw.demosaic"] = "2.7.0",
+        ["presets[].image.adjustEachRaw"] = "2.7.0",
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>

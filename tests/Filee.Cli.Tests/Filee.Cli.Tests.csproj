@@ -21,5 +21,6 @@
 
   <ItemGroup>
     <Compile Include="..\Filee.Engines.Tests\FonBuilder.cs" Link="FonBuilder.cs" />
+    <Compile Include="..\Filee.Engines.Tests\GraphicsBuilders.cs" Link="GraphicsBuilders.cs" />
   </ItemGroup>
 </Project>
