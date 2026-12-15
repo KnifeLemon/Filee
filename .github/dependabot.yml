@@ -1,0 +1,26 @@
+# Weekly update pull requests, one per ecosystem: every update of the week grouped together, so they arrive as one
+# review instead of one each. NuGet versions live in Directory.Packages.props; actions in .github/workflows.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    labels: [build]
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ['*']
+    # PDFsharp 6.5 and later are AGPL-3.0-only and check for a license at run time: Filee stays on 6.2.x.
+    ignore:
+      - dependency-name: "PDFsharp"
+        versions: [">= 6.5"]
+    labels: [build]
+    open-pull-requests-limit: 5
