@@ -62,6 +62,9 @@ public static class FormatRegistry
         // NASA SRTM / DEM elevation tiles (#1793): headerless square grids of big-endian signed 16-bit metres, read by
         // Filee itself into signed 16-bit GeoTIFFs or stretched grayscale pictures.
         new("hgt", "SRTM elevation tile", FormatCategory.Image, ["hgt"], Writable: false),
+        // CALS Type 1 raster drawings (MIL-PRF-28002, #2175): 2048-byte ASCII header over CCITT Group 4 black-and-white
+        // image data, read by Filee itself into PDF (embedded directly) or TIFF and other picture formats.
+        new("cal", "CALS raster", FormatCategory.Image, ["cal", "cals"], Writable: false),
         // Read on Windows only, with its own codec (HDR screenshots of Windows are JPEG XR).
         new("jxr", "JPEG XR", FormatCategory.Image, ["jxr", "wdp", "hdp"], Writable: false),
         // GIMP's own file, read and written by Filee: layers merged for other pictures, kept between XCF, PDN and PSD.

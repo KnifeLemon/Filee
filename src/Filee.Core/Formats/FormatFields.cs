@@ -89,7 +89,7 @@ public static class FormatFields
         ]),
         (FormatGrade.Legacy,
         [
-            "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
+            "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "cal", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
             "xlt", "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb",
             "flv", "3gp", "3g2", "vob", "mod", "rm", "swf", "wtv", "flc", "amr", "au", "voc", "mpc", "spx", "tz", "z",
             "lha", "arj", "eot", "fon", "sub", "s3m"
@@ -153,6 +153,8 @@ public static class FormatFields
         ], ["legacy"]),
         // Kodak Photo CD.
         (["pcd"], ["legacy", "design"]),
+        // CALS raster (MIL-PRF-28002): archival black-and-white scans of engineering and defence drawings.
+        (["cal"], ["legacy", "cad"]),
         // FLIC: Autodesk Animator's animations, also the cutscenes of DOS games.
         (["flc"], ["legacy", "game"]),
         // Musepack, and Scream Tracker 3 modules, which Impulse Tracker's IT replaced.

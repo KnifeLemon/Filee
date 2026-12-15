@@ -1331,6 +1331,9 @@ internal static class SettingsMigrations
         // v124: React components (.jsx, #2233) learn the text donut; custom claims stay put.
         if (from < 122)
             changed |= LearnExtensions(profiles, out _, ["jsx"]);
+        // v125: CALS raster drawings (.cal, .cals, #2175) learn the images donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["cal", "cals"]);
         return changed;
     }
 

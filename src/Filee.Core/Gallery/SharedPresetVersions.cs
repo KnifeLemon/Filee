@@ -90,6 +90,7 @@ internal static class SharedPresetVersions
         ["pst"] = "2.7.0",
         ["mol"] = "2.7.0",
         ["xmind"] = Next,
+        ["cal"] = "2.7.0",
     };
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>

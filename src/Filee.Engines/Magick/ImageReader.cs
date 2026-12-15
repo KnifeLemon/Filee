@@ -2,7 +2,8 @@
 // (LibRaw settings), layered PSD/PSB (one flattened picture instead of one file per layer) and Windows
 // metafiles (rendered at the preset's DPI), APNG (Filee's own reader composes the frames) and uncompressed DICOM
 // (Filee's own reader, as ImageMagick's Q8 build reads only 8-bit DICOM), FITS (Filee's own reader, stretched and
-// debayered as the preset says), SRTM elevation tiles (HGT, Filee's own reader), the photo of an iPhone LIVP, the
+// debayered as the preset says), SRTM elevation tiles (HGT, Filee's own reader), CALS Type 1 raster drawings
+// (Filee's own header reader wrapping the CCITT Group 4 stream into a TIFF), the photo of an iPhone LIVP, the
 // merged picture of a Krita KRA, the layers of a Paint.NET PDN merged as Paint.NET shows them, those of a GIMP XCF
 // as GIMP shows them (Filee's own reader, as ImageMagick reads only 8-bit files without zlib and merges them its own
 // way), the frames of a Valve texture (VTF), a Blizzard texture (BLP) and the icon of a Windows program. Used by every
@@ -54,6 +55,8 @@ internal static class ImageReader
             return [FitsRendering.ToMagick(Fits.Read(path), preset.Image.FitsDebayer)];
         if (formatId == "hgt")
             return [Hgt.ToMagick(path, cancellationToken)];
+        if (formatId == "cal")
+            return Cals.ReadToMagick(path, cancellationToken);
         if (formatId == "tiff" && GeoTiff.TryRead(path, cancellationToken) is { } geoTiff)
             return [geoTiff];
 
