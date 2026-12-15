@@ -593,7 +593,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowZipResult), nameof(ShowPdf), nameof(ShowPdfBuild), nameof(ShowSourceBookmarks), nameof(ShowMergePaper), nameof(ShowMergePaperSettings),
         nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCombine),
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
-        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
+        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
         nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowMergedCells),
         nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
@@ -880,7 +880,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _multiPageTiff;
     [ObservableProperty] private string _icoSizes;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowSourceBookmarks),
-        nameof(ShowMergePaper), nameof(ShowMergePaperSettings), nameof(ShowAskCompressionPdf))]
+        nameof(ShowMergePaper), nameof(ShowMergePaperSettings), nameof(ShowAskCompressionPdf), nameof(ShowPdfFlatten))]
     private bool _merge;
     [ObservableProperty] private bool _sourceBookmarks;
 
@@ -942,7 +942,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Recognize the text of scans and pictures (PdfOptions.Ocr), in <see cref="OcrLanguage"/>.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPageSize), nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrHint))]
+    [NotifyPropertyChangedFor(nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowPageSize), nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrHint))]
     private bool _ocr;
 
     /// <summary>
@@ -1323,6 +1323,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Compression is for PDF → PDF; Ghostscript and metadata only matter while it is on.</summary>
     public bool ShowPdfCompression => TargetId == "pdf" && !Recognizes;
 
+    /// <summary>Flatten (#2140) is for PDF → PDF too, but not where files become one PDF: PDFs are merged as they are.</summary>
+    public bool ShowPdfFlatten => ShowPdfCompression && !Merge;
+
     /// <summary>XLSX: what a PDF, a Word document or a web page becomes (its tables, PdfTablesConverter and DocumentTablesConverter).</summary>
     public bool ShowPdfTablesNote => TargetId == "xlsx";
 
@@ -1569,8 +1572,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         pdf.SplitTallImage = SplitTallImage;
         pdf.Compression = CompressionLevel.Value;
         pdf.CompressWithGhostscript = CompressWithGhostscript;
-        // Only where the box is shown (#2140): a PDF target without text recognition.
-        pdf.Flatten = ShowPdfCompression && FlattenPdf;
+        // Only where the box is shown (#2140): a PDF target without text recognition or merging.
+        pdf.Flatten = ShowPdfFlatten && FlattenPdf;
         if (ShowSheets)
         {
             pdf.PagesPerSheet = PagesPerSheet.Value;

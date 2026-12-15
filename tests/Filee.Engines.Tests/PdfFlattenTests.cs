@@ -88,6 +88,33 @@ public class PdfFlattenTests(EngineFixture fx) : IClassFixture<EngineFixture>
         AssertFlat(job.Outputs.Single());
     }
 
+    /// <summary>
+    /// A form filled in by a script has the value and /NeedAppearances, but nothing drawn (/AP): PDFium's flatten would drop
+    /// the field, and what was typed with it.
+    /// </summary>
+    [Fact]
+    public async Task A_field_without_a_drawn_appearance_keeps_its_text()
+    {
+        var path = RawPdf.Write(Path.Combine(fx.NewFolder(), "script-filled.pdf"),
+        [
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /NeedAppearances true /DR << /Font << /Helv 5 0 R >> >> /DA (/Helv 0 Tf 0 g) >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /Helv 5 0 R >> >> /Annots [6 0 R] >>",
+            RawPdf.Stream("", "BT /Helv 12 Tf 72 400 Td (PAGE-TEXT) Tj ET"),
+            Font,
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (FILLED-BETA) /Rect [50 600 300 624] >>",
+        ]);
+
+        var job = await fx.ConvertAsync([path], Flat());
+
+        AssertDone(job);
+        using var pdf = PigDocument.Open(job.Outputs.Single());
+        var text = pdf.GetPage(1).Text;
+        Assert.Contains("PAGE-TEXT", text);
+        Assert.Contains("FILLED-BETA", text);
+        Assert.Empty(Subtypes(job.Outputs.Single()));
+    }
+
     /// <summary>Every other PDF option works on the flat file.</summary>
     [Fact]
     public async Task A_compressed_page_range_is_flat_too()

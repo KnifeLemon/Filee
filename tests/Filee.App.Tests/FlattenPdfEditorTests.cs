@@ -1,4 +1,5 @@
-// "Flatten" (#2140) in the preset editor: shown for a PDF target without text recognition, saved only there.
+// "Flatten" (#2140) in the preset editor: shown for a PDF target without text recognition or merging, saved
+// only there.
 
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -58,6 +59,31 @@ public class FlattenPdfEditorTests
             vm.Ocr = true;
             RenderTests.Pump();
             Assert.False(Checkbox(window).IsEffectivelyVisible);
+            Save(window);
+            Assert.False(preset.Pdf.Flatten);
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>PDFs that are merged into one are taken as they are, so the box would promise what doesn't happen.</summary>
+    [AvaloniaFact]
+    public void Merging_into_one_pdf_hides_and_clears_it()
+    {
+        TestServices.EnsureInitialized();
+        var preset = new Preset { Id = "test-flatten-merge", Name = "Flatten", TargetFormat = "pdf", Pdf = { Flatten = true } };
+
+        var window = Open(preset);
+        try
+        {
+            var vm = Editor(window);
+            Assert.True(Checkbox(window).IsEffectivelyVisible);
+            vm.Merge = true;
+            RenderTests.Pump();
+            Assert.False(Checkbox(window).IsEffectivelyVisible);
+            vm.Merge = false;
+            RenderTests.Pump();
+            Assert.True(Checkbox(window).IsEffectivelyVisible);
+            vm.Merge = true;
             Save(window);
             Assert.False(preset.Pdf.Flatten);
         }

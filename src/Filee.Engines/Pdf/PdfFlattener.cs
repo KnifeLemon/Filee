@@ -12,6 +12,7 @@ internal static class PdfFlattener
     private const string Pdfium = "pdfium";
     private const int FlatNormalDisplay = 0;
     private const int FlattenFail = 0;
+    private const int RenderAnnotations = 1; // FPDF_ANNOT
     private const uint NoIncremental = 2;
 
     /// <summary>
@@ -44,6 +45,7 @@ internal static class PdfFlattener
                             throw new InvalidOperationException($"PDFium couldn't read page {i + 1}.");
                         try
                         {
+                            DrawMissingAppearances(page);
                             if (FPDFPage_Flatten(page, FlatNormalDisplay) == FlattenFail)
                                 throw new InvalidOperationException($"PDFium couldn't flatten page {i + 1}.");
                         }
@@ -64,6 +66,20 @@ internal static class PdfFlattener
         {
             data.Free();
         }
+    }
+
+    /// <summary>
+    /// What has no drawn appearance yet (a field filled in by a script, with /NeedAppearances) would be dropped by
+    /// FPDFPage_Flatten, its text with it. PDFium draws it when it renders the page with its annotations, and keeps that
+    /// drawing in the document: one pixel is enough.
+    /// </summary>
+    private static void DrawMissingAppearances(IntPtr page)
+    {
+        var dot = FPDFBitmap_Create(1, 1, 0);
+        if (dot == IntPtr.Zero)
+            throw new InvalidOperationException("PDFium couldn't make a picture to draw the form fields on.");
+        FPDF_RenderPageBitmap(dot, page, 0, 0, 1, 1, 0, RenderAnnotations);
+        FPDFBitmap_Destroy(dot);
     }
 
     private static void Save(IntPtr document, string output)
@@ -104,5 +120,8 @@ internal static class PdfFlattener
     [DllImport(Pdfium)] private static extern IntPtr FPDF_LoadPage(IntPtr document, int index);
     [DllImport(Pdfium)] private static extern void FPDF_ClosePage(IntPtr page);
     [DllImport(Pdfium)] private static extern int FPDFPage_Flatten(IntPtr page, int flag);
+    [DllImport(Pdfium)] private static extern IntPtr FPDFBitmap_Create(int width, int height, int alpha);
+    [DllImport(Pdfium)] private static extern void FPDF_RenderPageBitmap(IntPtr bitmap, IntPtr page, int x, int y, int width, int height, int rotate, int flags);
+    [DllImport(Pdfium)] private static extern void FPDFBitmap_Destroy(IntPtr bitmap);
     [DllImport(Pdfium)] private static extern int FPDF_SaveAsCopy(IntPtr document, ref FileWrite writer, uint flags);
 }

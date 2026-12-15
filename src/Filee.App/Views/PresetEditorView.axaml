@@ -720,7 +720,7 @@
           <CheckBox Content="{DynamicResource presets.sheet_borders}" IsChecked="{Binding SheetBorders}" />
         </StackPanel>
         <!-- PDF → PDF: annotations and form fields drawn into the pages (#2140) -->
-        <StackPanel Spacing="2" IsVisible="{Binding ShowPdfCompression}">
+        <StackPanel Spacing="2" IsVisible="{Binding ShowPdfFlatten}">
           <CheckBox x:Name="FlattenPdf" Content="{DynamicResource presets.pdf_flatten}" IsChecked="{Binding FlattenPdf}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.pdf_flatten_hint}" />
         </StackPanel>
