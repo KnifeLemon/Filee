@@ -336,7 +336,7 @@ internal static class XMindFile
 
         if (labelsEl.ValueKind == JsonValueKind.String)
         {
-            var single = labelsEl.GetString()?.Trim();
+            var single = GetString(labelsEl)?.Trim();
             return string.IsNullOrEmpty(single) ? [] : [Truncate(single, MaxLabelLength)];
         }
 
@@ -350,7 +350,7 @@ internal static class XMindFile
                 break;
             if (item.ValueKind == JsonValueKind.String)
             {
-                var text = item.GetString()?.Trim();
+                var text = GetString(item)?.Trim();
                 if (!string.IsNullOrEmpty(text))
                     list.Add(Truncate(text, MaxLabelLength));
             }
@@ -718,8 +718,24 @@ internal static class XMindFile
     private static bool HasNonNullProperty(JsonElement obj, string name) =>
         obj.TryGetProperty(name, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined);
 
+    // JsonElement.GetString throws InvalidOperationException when a JSON string contains a lone UTF-16 surrogate
+    // (such as "\ud800"); refuse the file as damaged rather than surfacing a raw error.
+    private static string? GetString(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.String)
+            return null;
+        try
+        {
+            return value.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            throw NotXMind("invalid Unicode escape in content.json");
+        }
+    }
+
     private static string? GetString(JsonElement obj, string name) =>
-        obj.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        obj.TryGetProperty(name, out var value) ? GetString(value) : null;
 
     private static string? GetAttrLocal(XElement element, string localName) =>
         element.Attributes().FirstOrDefault(a => a.Name.LocalName.Equals(localName, StringComparison.OrdinalIgnoreCase))?.Value;

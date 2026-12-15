@@ -37,8 +37,8 @@ ko: Outlook 편지함(.pst)의 메일을 한 통씩 EML 파일로 꺼내요
 en: Outlook mailboxes (.pst) open as one EML file per message
 ko: 화학 구조 파일(.mol)을 PNG, SVG, PDF로 그려요
 en: MOL chemical structures (.mol) become PNG, SVG and PDF
-ko: XMind 마인드맵(.xmind)을 PDF, PNG, SVG 등으로 변환할 수 있어요
-en: XMind mind maps (.xmind) convert to PDF, PNG, SVG and more
+ko: XMind 마인드맵(.xmind)을 PDF(시트마다 한 페이지), PNG, SVG 등으로 변환할 수 있어요
+en: XMind mind maps (.xmind) convert to PDF (a page per sheet), PNG, SVG and more
 ko: JSX 파일(.jsx)을 텍스트처럼 PDF, Word 등으로 바꿀 수 있어요
 en: React components (.jsx) convert like text, to PDF, Word and more
 ko: 진행 카드가 두 개 이상이면 화살표를 눌러 한 줄로 접을 수 있어요
@@ -202,8 +202,8 @@ en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
   with a message.
 
 - **XMind mind maps** (by @YusufMntm, #1004). `.xmind` files (XMind Zen/2020+ and XMind 8) convert to PDF, PNG, SVG
-  and other images; Filee lays out the map itself. Pictures inside topics show as placeholders, and password-protected
-  files can't be opened. (#2204)
+  and other images; Filee lays out the map itself. A PDF has a page for each sheet. Pictures inside topics show as
+  placeholders, and password-protected files can't be opened. (#2204, #2317)
 
 - **React components (`.jsx`) convert like text** (by @HarryHeYu, #2233). A `.jsx` file is read as its source code,
   never run or rendered, so it becomes a PDF, DOCX, HTML, Markdown or the other text formats, like Java and the other

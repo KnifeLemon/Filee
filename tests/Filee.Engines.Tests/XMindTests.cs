@@ -10,6 +10,7 @@ using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Vector.XMind;
 using ImageMagick;
+using PdfSharp.Pdf.IO;
 
 namespace Filee.Engines.Tests;
 
@@ -340,6 +341,70 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(png.Width > 100 && png.Height > 100);
     }
 
+    [Fact]
+    public void Route_planner_uses_direct_edge_for_pdf_and_svg_for_png()
+    {
+        var planner = fx.Catalog.CreatePlanner();
+        Assert.Equal(["pdf"], planner.Plan("xmind", "pdf")!.Steps.Select(s => s.To));
+        Assert.Equal(["svg", "png"], planner.Plan("xmind", "png")!.Steps.Select(s => s.To));
+    }
+
+    [Fact]
+    public async Task Multi_sheet_workbook_converts_to_one_pdf_page_per_sheet()
+    {
+        var threeSheetJson = """
+            [
+              {
+                "id": "s1",
+                "title": "Sheet One",
+                "rootTopic": {
+                  "id": "r1",
+                  "title": "Alpha Root",
+                  "children": { "attached": [ { "id": "a1", "title": "Alpha Child" } ] }
+                }
+              },
+              {
+                "id": "s2",
+                "title": "Sheet Two",
+                "rootTopic": {
+                  "id": "r2",
+                  "title": "Beta Root",
+                  "children": { "attached": [ { "id": "b1", "title": "Beta Child" } ] }
+                }
+              },
+              {
+                "id": "s3",
+                "title": "Sheet Three",
+                "rootTopic": {
+                  "id": "r3",
+                  "title": "Gamma Root",
+                  "children": { "attached": [ { "id": "g1", "title": "Gamma Child" } ] }
+                }
+              }
+            ]
+            """;
+        var threeSheetInput = WriteJsonXMind(threeSheetJson, "three-sheets.xmind");
+        var threePagePdf = await ConvertAsync(threeSheetInput, "pdf");
+        using (var pdf = PdfReader.Open(threePagePdf, PdfDocumentOpenMode.Import))
+            Assert.Equal(3, pdf.PageCount);
+
+        // SVG output stays unchanged: all three sheets stacked into one drawing.
+        var svgPath = await ConvertAsync(threeSheetInput, "svg");
+        var svg = await File.ReadAllTextAsync(svgPath, Ct);
+        Assert.Contains("Sheet One", svg);
+        Assert.Contains("Sheet Two", svg);
+        Assert.Contains("Sheet Three", svg);
+        Assert.Contains("Alpha Root", svg);
+        Assert.Contains("Beta Root", svg);
+        Assert.Contains("Gamma Root", svg);
+
+        // A one-sheet workbook produces a one-page PDF.
+        var oneSheetInput = WriteJsonXMind(MakeRichContentJson(), "one-sheet.xmind");
+        var onePagePdf = await ConvertAsync(oneSheetInput, "pdf");
+        using (var pdf = PdfReader.Open(onePagePdf, PdfDocumentOpenMode.Import))
+            Assert.Equal(1, pdf.PageCount);
+    }
+
     [Theory]
     [InlineData("org.xmind.ui.logic.right", "LogicRight")]
     [InlineData("org.xmind.ui.logic.left", "LogicLeft")]
@@ -563,6 +628,36 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         var emptyJson = WriteJsonXMind("[]", "empty.xmind");
         Assert.Equal("error.xmind_empty", (await FailAsync(emptyJson)).ErrorKey);
+    }
+
+    [Fact]
+    public async Task Lone_surrogate_in_content_json_is_refused_as_damaged()
+    {
+        var sheetTitleSurrogate = WriteJsonXMind(
+            """[{"id":"s1","title":"Bad \ud800 Sheet","rootTopic":{"id":"r","title":"Root"}}]""",
+            "surrogate-sheet.xmind");
+        Assert.Equal("error.xmind_not_xmind",
+            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(sheetTitleSurrogate, Ct)).ErrorKey);
+        Assert.Equal("error.xmind_not_xmind", (await FailAsync(sheetTitleSurrogate)).ErrorKey);
+
+        var topicTitleSurrogate = WriteJsonXMind(
+            """[{"id":"s1","title":"Sheet","rootTopic":{"id":"r","title":"Bad \ud800 Topic"}}]""",
+            "surrogate-topic.xmind");
+        Assert.Equal("error.xmind_not_xmind",
+            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(topicTitleSurrogate, Ct)).ErrorKey);
+        Assert.Equal("error.xmind_not_xmind", (await FailAsync(topicTitleSurrogate)).ErrorKey);
+
+        var singleLabelSurrogate = WriteJsonXMind(
+            """[{"id":"s1","title":"Sheet","rootTopic":{"id":"r","title":"Root","labels":"Bad \ud800"}}]""",
+            "surrogate-label-single.xmind");
+        Assert.Equal("error.xmind_not_xmind",
+            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(singleLabelSurrogate, Ct)).ErrorKey);
+
+        var arrayLabelSurrogate = WriteJsonXMind(
+            """[{"id":"s1","title":"Sheet","rootTopic":{"id":"r","title":"Root","labels":["ok","Bad \ud800"]}}]""",
+            "surrogate-label-array.xmind");
+        Assert.Equal("error.xmind_not_xmind",
+            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(arrayLabelSurrogate, Ct)).ErrorKey);
     }
 
     [Fact]
