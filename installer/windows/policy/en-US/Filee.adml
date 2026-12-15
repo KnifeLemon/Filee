@@ -7,7 +7,7 @@
   <resources>
     <stringTable>
       <string id="Filee">Filee</string>
-      <string id="SUPPORTED_Filee_2_6">Filee 2.6 or later on Windows</string>
+      <string id="SUPPORTED_Filee_2_7">Filee 2.7 or later on Windows</string>
       <string id="DisableAiFeatures">Turn off Filee's AI features</string>
       <string id="DisableAiFeatures_Explain">Turns off Filee's AI features: Whisper (subtitles from speech), the upscaler (Upscayl) and Translate.
 

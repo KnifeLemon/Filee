@@ -7,6 +7,7 @@ using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
+using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Infrastructure;
@@ -1083,6 +1084,36 @@ public sealed class CliTests : IDisposable
         (code, output, _) = await Run("presets");
         Assert.Equal(Cli.Success, code);
         Assert.Contains("to-png", output);
+    }
+
+    [Fact]
+    public async Task Ai_presets_are_listed_only_while_the_policy_allows_ai()
+    {
+        async Task<(string Text, List<string?> Ids)> Listed()
+        {
+            var (_, text, _) = await Run("presets");
+            var (_, json, _) = await Run("presets", "--json");
+            return (text, [.. Result(json).GetProperty("presets").EnumerateArray().Select(p => p.GetProperty("id").GetString())]);
+        }
+        var before = AiPolicy.DisablesAi;
+        try
+        {
+            AiPolicy.DisablesAi = false;
+            var (text, ids) = await Listed();
+            Assert.Contains("translate", text);
+            Assert.Contains("translate", ids);
+
+            AiPolicy.DisablesAi = true;
+            (text, ids) = await Listed();
+            Assert.DoesNotContain("translate", text);
+            Assert.DoesNotContain("translate", ids);
+            Assert.Contains("to-png", text);
+            Assert.Contains("to-png", ids);
+        }
+        finally
+        {
+            AiPolicy.DisablesAi = before;
+        }
     }
 
     [Fact]

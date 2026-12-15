@@ -20,11 +20,13 @@ With the policy on:
 - **No downloads:** Whisper and the upscaler can't be downloaded: not in Filee, not in Setup, not with
   `filee engines install`.
 - **No running:** a copy that is already installed doesn't run. Translate doesn't contact any AI server.
-- **No presets:** the presets that need these features don't appear: not in the library, the palette, the donuts
-  or the watch folder list. A shared preset that needs them can't be installed from the preset gallery.
+- **No presets:** the presets that need these features don't appear: not in the library, the palette, the donuts,
+  the watch folder list or `filee presets`. A shared preset that needs them can't be installed from the preset gallery.
 - **No Settings → Engines:** the page is hidden, so users can't download, update or remove engines there. Deploy the
   other engines (LibreOffice, Pandoc, …) yourself if your users need them. Filee's first-run window can still offer
   them.
+- **Already installed engines stay on disk:** Whisper or the upscaler from before the policy doesn't run, but Filee
+  can't remove it any more either. Delete its folder under `%LocalAppData%\Filee\engines` if you want it gone.
 
 **Text recognition (Tesseract OCR) stays on.** It isn't one of the AI features, and scanned documents are a main reason
 offices use Filee.

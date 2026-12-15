@@ -11,7 +11,7 @@
   <resources minRequiredRevision="1.0" />
   <supportedOn>
     <definitions>
-      <definition name="SUPPORTED_Filee_2_6" displayName="$(string.SUPPORTED_Filee_2_6)" />
+      <definition name="SUPPORTED_Filee_2_7" displayName="$(string.SUPPORTED_Filee_2_7)" />
     </definitions>
   </supportedOn>
   <categories>
@@ -21,7 +21,7 @@
     <policy name="DisableAiFeatures" class="Both" displayName="$(string.DisableAiFeatures)"
             explainText="$(string.DisableAiFeatures_Explain)" key="SOFTWARE\Policies\Filee" valueName="DisableAiFeatures">
       <parentCategory ref="Filee" />
-      <supportedOn ref="SUPPORTED_Filee_2_6" />
+      <supportedOn ref="SUPPORTED_Filee_2_7" />
       <enabledValue>
         <decimal value="1" />
       </enabledValue>
