@@ -541,6 +541,68 @@ public sealed class CliTests : IDisposable
     public void Sort_is_refused_by_watch_rather_than_ignored() =>
         Assert.Contains("--sort", CliOptions.Parse(["watch", "inbox", "--to", "pdf", "--sort", "name"]).Error);
 
+    /// <summary>--settle takes the seconds a TimeSpan can hold.</summary>
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("0.2", 0.2)]
+    [InlineData("5", 5)]
+    [InlineData("1e2", 100)]
+    public void Settle_takes_the_seconds_a_TimeSpan_can_hold(string value, double seconds)
+    {
+        var options = CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle", value]);
+
+        Assert.Null(options.Error);
+        Assert.Equal(TimeSpan.FromSeconds(seconds), options.SettleTime);
+        Assert.Null(CliOptions.Parse(["watch", "inbox", "--to", "jpg"]).SettleTime);
+    }
+
+    /// <summary>
+    /// The last seconds a TimeSpan holds are taken and the next double above them is refused: the end of what --settle
+    /// takes is the conversion's own, not a number of Filee's, so the two sit one bit apart.
+    /// </summary>
+    [Fact]
+    public void Settle_takes_the_last_seconds_a_TimeSpan_holds_and_refuses_the_next_double()
+    {
+        // FromSeconds multiplies by 10^7, so this still lands on TimeSpan.MaxValue; one bit more overflows.
+        const double last = 922337203685.4777;
+        static string Text(double seconds) => seconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+
+        var taken = CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle", Text(last)]);
+        Assert.Null(taken.Error);
+        Assert.Equal(TimeSpan.MaxValue, taken.SettleTime);
+
+        var refused = CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle", Text(Math.BitIncrement(last))]);
+        Assert.Equal("--settle must be a number of seconds.", refused.Error);
+    }
+
+    /// <summary>A negative zero is no wait at all, not a negative number.</summary>
+    [Fact]
+    public void Settle_takes_a_negative_zero_as_zero() =>
+        Assert.Equal(TimeSpan.Zero, CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle=-0"]).SettleTime);
+
+    /// <summary>
+    /// --settle: a number no TimeSpan can hold (infinity, or past its range) is refused like any other bad value,
+    /// rather than being accepted here and throwing when the watcher is given it.
+    /// </summary>
+    [Theory]
+    [InlineData("Infinity")]
+    [InlineData("1e309")] // reads as infinity
+    [InlineData("1e20")]
+    [InlineData("922337203685478")] // past TimeSpan.MaxValue, which is 922337203685.4775 seconds
+    [InlineData("NaN")]
+    [InlineData("abc")]
+    public void Settle_refuses_seconds_a_TimeSpan_cannot_hold(string value) =>
+        Assert.Equal("--settle must be a number of seconds.",
+            CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle", value]).Error);
+
+    /// <summary>A negative number is a value with an equals sign (after a space it would read as an option).</summary>
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("-Infinity")]
+    public void Settle_refuses_a_negative_number_given_after_an_equals_sign(string value) =>
+        Assert.Equal("--settle must be a number of seconds.",
+            CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle=" + value]).Error);
+
     /// <summary>--option=value is the same as --option value (#1709).</summary>
     [Fact]
     public void An_option_takes_its_value_after_an_equals_sign()
@@ -1003,6 +1065,57 @@ public sealed class CliTests : IDisposable
         await Expect("cli.watch_failed", "watch", Path.Combine(_folder, "nope"), "--to", "jpg", "--json");
         await Expect("cli.unknown_format", "watch", _folder, "--to", "nosuchformat", "--json");
         await Expect("cli.usage", "watch", _folder, "--json");
+    }
+
+    /// <summary>
+    /// A settle time the watcher could never wait for is a usage error with the other bad arguments: exit code 2, the
+    /// line the other bad arguments print, and no watcher.
+    /// </summary>
+    [Theory]
+    [InlineData("Infinity")]
+    [InlineData("1e20")]
+    public async Task Watch_refuses_a_settle_time_a_TimeSpan_cannot_hold(string value)
+    {
+        var (code, output, errors) = await Run("watch", _folder, "--to", "jpg", "--settle", value);
+
+        Assert.Equal(Cli.UsageError, code);
+        Assert.Empty(output);
+        Assert.Contains("filee: --settle must be a number of seconds.", errors);
+        Assert.Contains("Run 'filee help' for usage.", errors);
+    }
+
+    /// <summary>With --json the same error is one JSON event line, as every other watch error is.</summary>
+    [Fact]
+    public async Task Watch_json_reports_a_settle_time_a_TimeSpan_cannot_hold_as_cli_usage()
+    {
+        var (code, output, errors) = await Run("watch", _folder, "--to", "jpg", "--settle", "Infinity", "--json");
+
+        Assert.Equal(Cli.UsageError, code);
+        Assert.Empty(errors);
+        var line = Assert.Single(output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        using var json = JsonDocument.Parse(line);
+        Assert.Equal("error", json.RootElement.GetProperty("event").GetString());
+        Assert.Equal("cli.usage", json.RootElement.GetProperty("errorKey").GetString());
+        Assert.Equal("--settle must be a number of seconds.", json.RootElement.GetProperty("error").GetString());
+    }
+
+    /// <summary>It is settled among the arguments, so neither the settings nor the watcher are opened for it.</summary>
+    [Fact]
+    public async Task Watch_refuses_a_settle_time_it_cannot_hold_before_opening_the_watcher()
+    {
+        var opened = false;
+        var errors = new StringWriter();
+
+        var code = await Cli.RunAsync(["watch", _folder, "--to", "jpg", "--settle", "1e20"], TextWriter.Null, errors,
+            TestContext.Current.CancellationToken, () =>
+            {
+                opened = true;
+                return CliHost.Create(_settings);
+            });
+
+        Assert.Equal(Cli.UsageError, code);
+        Assert.False(opened);
+        Assert.Contains("filee: --settle must be a number of seconds.", errors.ToString());
     }
 
     [Fact]
