@@ -2062,8 +2062,24 @@ public class RenderTests
         Assert.False(vm.ShowPdfCompression);
     }
 
+    /// <summary>The sidebar update text stays inside its own room: never under the pill (#2186).</summary>
+    private static void AssertUpdateTextClearsPill(Button button, string text, bool pillShown)
+    {
+        var label = button.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == text);
+        var pills = button.GetVisualDescendants().OfType<Border>().Where(b => b.CornerRadius.TopLeft == 999 && b.IsEffectivelyVisible).ToList();
+        Assert.Equal(pillShown ? 1 : 0, pills.Count);
+        if (pills.Count == 0)
+            return;
+        // Both corners, so a right-to-left layout (mirrored) gives the same rectangle
+        static Avalonia.Rect In(Avalonia.Visual v, Avalonia.Visual to) =>
+            new(Avalonia.VisualExtensions.TranslatePoint(v, default, to)!.Value,
+                Avalonia.VisualExtensions.TranslatePoint(v, new Avalonia.Point(v.Bounds.Width, v.Bounds.Height), to)!.Value);
+        Assert.False(In(label, button).Intersects(In(pills[0], button)), $"\"{text}\" runs under the pill");
+    }
+
     [AvaloniaTheory]
     [InlineData("en")]
+    [InlineData("de")]
     [InlineData("ja")]
     [InlineData("ko")]
     [InlineData("ru")]
@@ -2121,15 +2137,22 @@ public class RenderTests
             Assert.True(skip.IsVisible); // a required update can be skipped too
             Save(notice, $"update-notice-required-{language}.png");
             Save(window, $"sidebar-update-required-{language}.png");
+            AssertUpdateTextClearsPill(button, vm.UpdateText, pillShown: true);
             updates.Notes = [ReleaseNotes.Parse("9.9.9", "<!-- update\nlevel: optional\nko: 새 기능\nen: A new feature\n-->")];
             Pump();
             Save(window, $"sidebar-update-optional-{language}.png");
+            AssertUpdateTextClearsPill(button, vm.UpdateText, pillShown: true);
 
             // While the installer downloads, the card, the sidebar button and the tray show the progress.
             updates.Step = UpdateStep.Downloading;
             updates.DownloadPercent = 42;
             Pump();
             Assert.Contains("42", vm.UpdateText);
+            AssertUpdateTextClearsPill(button, vm.UpdateText, pillShown: false); // the progress takes the pill's room (#2186)
+            updates.Notes = [ReleaseNotes.Parse("9.9.9", "<!-- update\nlevel: required\nen: Fixes\n-->")];
+            Pump();
+            AssertUpdateTextClearsPill(button, vm.UpdateText, pillShown: false);
+            Save(window, $"sidebar-update-downloading-required-{language}.png");
             Save(notice, $"update-notice-downloading-{language}.png");
             Save(window, $"sidebar-update-downloading-{language}.png");
             updates.Step = UpdateStep.Idle;
