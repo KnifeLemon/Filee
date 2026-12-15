@@ -184,12 +184,14 @@ public class SubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         // Comparisons, "<3" and arrows: a tag name starts with a letter right after "<", so these are text, not tags.
         var document = Read("srt", "1\n00:00:01,000 --> 00:00:02,000\nif a < b && c > d\n\n2\n00:00:03,000 --> 00:00:04,000\n" +
-                                   "I <3 it >_<\n\n3\n00:00:05,000 --> 00:00:06,000\n<i>x</i> < 5 <b>and</b> > 2\n");
+                                   "I <3 it >_<\n\n3\n00:00:05,000 --> 00:00:06,000\n<i>x</i> < 5 <b>and</b> > 2\n\n" +
+                                   "4\n00:00:07,000 --> 00:00:08,000\n<i>x</ i> <기생충>\n");
         Assert.Equal(
         [
             new SubtitleCue(Ms(1000), Ms(2000), "if a < b && c > d"),
             new SubtitleCue(Ms(3000), Ms(4000), "I <3 it >_<"),
             new SubtitleCue(Ms(5000), Ms(6000), "<i>x</i> < 5 <b>and</b> > 2"),
+            new SubtitleCue(Ms(7000), Ms(8000), "<i>x</i> <기생충>"),
         ], document.Cues);
         Assert.Contains("if a &lt; b &amp;&amp; c &gt; d", Write(document, "vtt"));
     }

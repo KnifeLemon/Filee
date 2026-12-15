@@ -106,6 +106,16 @@ public sealed class PresetGalleryVersionTests
         Assert.Equal("2.6.0", MinVersion(AsTheFirstVersionWroteIt(Donut("jpg", extension))));
     }
 
+    [Theory]
+    [InlineData("mol")] // a format added in 2.7.0
+    [InlineData("xmind")]
+    [InlineData("jsx")] // an extension added in 2.7.0 to a format 2.6.0 knew
+    public void A_donut_with_an_extension_added_in_2_7_0_needs_2_7_0(string extension)
+    {
+        var donut = new ToolbarProfile { Id = "d", Name = "D", Extensions = ["jpg", extension], PresetIds = ["insta"], BackPresetIds = [] };
+        Assert.Equal("2.7.0", MinVersion(AsTheFirstVersionWroteIt(donut)));
+    }
+
     [Fact]
     public void A_preset_with_a_settings_schema_newer_than_2_5_0_reads_needs_2_6_0()
     {

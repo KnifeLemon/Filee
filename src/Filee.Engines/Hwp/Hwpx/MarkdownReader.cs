@@ -282,7 +282,8 @@ internal sealed class MarkdownReader
                 Blocks(cell, hCell.Blocks, new Context());
                 if (row.IsHeader)
                     BoldHeader(hCell.Blocks);
-                if (ColumnAlign(table, column) is { } align)
+                // A row below a cell that spans rows has fewer cells: Markdig says which column each one is in (-1 in pipe tables).
+                if (ColumnAlign(table, cell.ColumnIndex >= 0 ? cell.ColumnIndex : column) is { } align)
                     AlignCell(hCell.Blocks, align);
                 column += hCell.ColSpan;
                 hRow.Cells.Add(hCell);

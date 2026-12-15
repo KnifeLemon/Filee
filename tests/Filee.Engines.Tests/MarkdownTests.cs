@@ -405,6 +405,24 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_grid_table_row_below_a_row_spanning_cell_keeps_its_own_columns_alignment()
+    {
+        // The second row holds only B2 and C2: counted from the left they would get the alignment of columns A and B.
+        var output = Path.Combine(fx.NewFolder(), "grid.docx");
+        const string markdown = "+-----:+:---:+-----+\n| A    | B   | C   |\n+      +-----+-----+\n| more | B2  | C2  |\n+------+-----+-----+\n";
+
+        DocxWriter.Write(MarkdownReader.Read(markdown, fx.NewFolder()), output);
+
+        using var zip = ZipFile.OpenRead(output);
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        string Alignment(string text) => (string?)XDocument.Load(zip.GetEntry("word/document.xml")!.Open()).Descendants(w + "p")
+            .Single(p => string.Concat(p.Descendants(w + "t").Select(t => t.Value)) == text)
+            .Descendants(w + "jc").FirstOrDefault()?.Attribute(w + "val") ?? "left";
+        Assert.Equal("center", Alignment("B2"));
+        Assert.Equal("left", Alignment("C2"));
+    }
+
+    [Fact]
     public async Task Markdown_to_pdf_with_built_in_engines()
     {
         var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
