@@ -161,6 +161,9 @@ zh: HWPX 转 TXT、Markdown、HTML 时，不再丢失嵌套表格和图片说明
 ko: PDF를 합칠 때 원본 파일 사이에 빈 페이지를 넣을 수 있어요
 en: Merged PDFs can have a blank page between the source files
 zh: 合并 PDF 时可以在源文件之间添加空白页
+ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
+en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
+zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
 -->
 
 ### New tools and features
@@ -478,6 +481,8 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 
 - **Data with control characters converts to XML.** XML can't hold them, and the conversion stopped with an error. Filee
   now leaves them out.
+- **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
+  edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
 
 ## 2.6.0
 
