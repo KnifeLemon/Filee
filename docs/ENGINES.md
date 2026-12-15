@@ -1454,8 +1454,10 @@ and writes the files; Filee's own renderer draws them with SkiaSharp (one drawin
     axis-aligned four-corner LWPOLYLINE, or a block reference (not an array) whose block's largest such rectangle is
     one, whose size is an ISO A4–A0 or ANSI A–E sheet (either way round) in the drawing's `$INSUNITS` (unitless: tried
     as millimetres and as inches) at 1:1 or a usual drawing scale (metric 1:2 to 1:10000, imperial 1/4" = 1'-0" and
-    the like), within 1 %. Frames on hidden layers, and a frame inside another, don't count; fewer than two frames
-    keep one page of model space. Each page is drawn like a viewport at 1:1 onto its frame (plus 0.25 % room for
+    the like), within 1 %. Frames on hidden layers, invisible ones, and a frame inside another, don't count; fewer than
+    two frames, or more than 500, keep one page of model space. So does a drawing that isn't nearly all inside its
+    frames (two sheet-sized tables on a floor plan): at most a tenth of what is drawn, or one thing in a small
+    drawing, may lie outside, and isn't printed then. Each page is drawn like a viewport at 1:1 onto its frame (plus 0.25 % room for
     the border line), clipped to it, on the preset's paper size. Frames made of separate LINEs aren't found.
   - SVG: the drawing's aspect ratio with a 420 mm (A3) long edge at 96 px/inch, white background, text as `<text>`.
   - Images: the same page rendered at the preset's render resolution (150 dpi → 2480 px on the long edge, at most

@@ -31,18 +31,25 @@ internal sealed partial class CadSceneBuilder
     private const double FrameTolerance = 0.01;
 
     /// <summary>
+    /// More frames than this are pieces of a drawing (a panel layout), not sheets; each page would draw all of model
+    /// space again.
+    /// </summary>
+    private const int MaxFrames = 500;
+
+    /// <summary>
     /// One sheet per sheet frame in model space, in reading order (top row first, then left to right). A frame is a
     /// closed rectangle, or a block reference whose largest closed rectangle is, the size of a standard sheet at a
     /// common drawing scale in the drawing's units; one inside another is part of it. Empty with fewer than two
-    /// frames, so the whole of model space stays one page.
+    /// frames, or with more than <see cref="MaxFrames"/>, so the whole of model space stays one page.
     /// </summary>
-    public static List<LayoutSheet> BuildFrames(CadDocument document)
+    public static List<LayoutSheet> BuildFrames(CadDocument document, CancellationToken cancellationToken)
     {
         var millimetres = UnitMillimetres(document.Header?.InsUnits ?? UnitsType.Unitless);
         var frames = new List<Box2>();
         foreach (var entity in document.ModelSpace.Entities)
         {
-            if (entity.Layer is { } layer && !IsShown(layer))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (entity.IsInvisible || entity.Layer is { } layer && !IsShown(layer))
                 continue;
             var box = entity switch
             {
@@ -52,6 +59,8 @@ internal sealed partial class CadSceneBuilder
             };
             if (box is { } b && IsSheet(b, millimetres) && !frames.Any(f => Same(f, b)))
                 frames.Add(b);
+            if (frames.Count > MaxFrames)
+                return [];
         }
         frames.RemoveAll(inner => frames.Any(outer => !Same(outer, inner) && Contains(outer, inner)));
         if (frames.Count < 2)
@@ -77,6 +86,58 @@ internal sealed partial class CadSceneBuilder
             var centre = new Vec2((frame.MinX + frame.MaxX) / 2, (frame.MinY + frame.MaxY) / 2);
             return new LayoutSheet($"Frame {i + 1}", new CadScene(), [new ViewportView(view, centre, 1)]);
         })];
+    }
+
+    /// <summary>
+    /// True when nearly everything drawn lies in one of <paramref name="frames"/>. Otherwise the rectangles are only part
+    /// of one drawing (tables on a floor plan), and a page per frame would leave the rest of it out. A little beside the
+    /// sheets (a stray note) may stay out: one thing, or a tenth of a larger drawing.
+    /// </summary>
+    public static bool FramesHoldTheDrawing(IReadOnlyList<LayoutSheet> frames, CadScene scene, CancellationToken cancellationToken)
+    {
+        var views = frames.SelectMany(f => f.Viewports).Select(v => v.Frame).ToArray();
+        int outside = 0, all = 0;
+        foreach (var item in scene.Items)
+        {
+            if ((all & 1023) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            var box = BoundsOf(item);
+            if (box.IsEmpty)
+                continue;
+            all++;
+            var (x, y) = ((box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2);
+            if (!Array.Exists(views, f => x >= f.MinX && x <= f.MaxX && y >= f.MinY && y <= f.MaxY))
+                outside++;
+        }
+        return all > 0 && outside <= Math.Max(1, all * 0.1) && outside * 5 <= all;
+    }
+
+    /// <summary>Where <paramref name="item"/> is drawn; empty for a line without ends (XLINE, RAY), which is everywhere.</summary>
+    private static Box2 BoundsOf(ScenePrimitive item)
+    {
+        var box = Box2.Empty;
+        switch (item)
+        {
+            case StrokePrimitive stroke:
+                foreach (var figure in stroke.Figures)
+                    figure.AddTo(ref box);
+                break;
+            case FillPrimitive fill:
+                foreach (var figure in fill.Figures)
+                    figure.AddTo(ref box);
+                break;
+            case HatchLinesPrimitive hatch:
+                foreach (var figure in hatch.Boundary)
+                    figure.AddTo(ref box);
+                break;
+            case TextPrimitive text:
+                box.Add(text.Origin);
+                break;
+            case PointPrimitive point:
+                box.Add(point.Location);
+                break;
+        }
+        return box;
     }
 
     /// <summary>Millimetres per drawing unit, or null for a unitless drawing (tried as millimetres and as inches).</summary>
@@ -121,7 +182,7 @@ internal sealed partial class CadSceneBuilder
             .Multiply(Affine3.Scale(insert.XScale, insert.YScale, insert.ZScale))
             .Multiply(Affine3.Translation(new Vec3(-basePoint.X, -basePoint.Y, -basePoint.Z)));
         return block.Entities.OfType<LwPolyline>()
-            .Where(p => p.Layer is null || IsShown(p.Layer))
+            .Where(p => !p.IsInvisible && (p.Layer is null || IsShown(p.Layer)))
             .Select(p => RectangleOf(p, placement))
             .Where(b => b is not null)
             .MaxBy(b => b!.Value.Width * b.Value.Height);
