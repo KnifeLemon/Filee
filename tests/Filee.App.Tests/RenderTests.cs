@@ -2417,9 +2417,13 @@ public class RenderTests
         vm.TraceMode = vm.TraceModes.Single(m => m.Value == Filee.Core.Presets.TracingMode.BlackAndWhite);
         vm.TraceColors = 200;
         vm.TraceDetail = 80;
+        Assert.False(vm.LimitPathCommands); // off unless it is chosen (#1917)
+        vm.LimitPathCommands = true;
         Assert.True(vm.Apply());
 
         Assert.Equal((Filee.Core.Presets.TracingMode.BlackAndWhite, 64, 80), (preset.Trace.Mode, preset.Trace.Colors, preset.Trace.Detail));
+        Assert.True(preset.Trace.LimitPathCommands);
+        Assert.True(new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>()).LimitPathCommands);
     }
 
     [AvaloniaTheory]

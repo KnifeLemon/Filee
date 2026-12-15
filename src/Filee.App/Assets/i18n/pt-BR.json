@@ -1406,6 +1406,8 @@
   "presets.trace_colors": "Cores",
   "presets.trace_detail": "Detalhe",
   "presets.trace_detail_hint": "Baixo suaviza os contornos e descarta pontinhos.\nAlto segue os pixels de perto e mantém detalhes pequenos.",
+  "presets.trace_limit": "Limitar os comandos de caminho (para software de laser)",
+  "presets.trace_limit_hint": "Alguns programas de laser recusam um SVG com muitos comandos de caminho.\nUma imagem complexa é vetorizada de novo com menos detalhes, para chegar a 40.000.",
   "presets.group.output": "Saída",
   "presets.location": "Salvar em",
   "presets.location.Default": "Local padrão para salvar (Configurações > Geral)",

@@ -681,6 +681,10 @@ route they have no SVG target (PDF → SVG, for example, needs LibreOffice). The
   smooths more and allows the curves 1.15 px of deviation; high detail keeps every pixel's shape (0.25 px). The
   default 50 drops specks under 6 px (black and white) or merges regions under 17 px (colour), at 0.7 px; speck and
   region sizes grow with pictures larger than 1000 px (up to four times).
+- **Command limit** (*Limit path commands*, off by default): some laser software refuses an SVG with many path commands (Flux
+  Beam Studio from 50 000). With the option, a picture that gives more than 40 000 is traced again with larger specks and
+  regions, looser curves and then fewer colours, up to eight times, the last four at half the size each; the SVG keeps the
+  picture's size and says so in a comment, also when the last try is still over the limit.
 - **Size and speed**: pictures over 6 megapixels or 4096 px on a side are reduced before tracing; the SVG keeps the
   original size and says so in a comment. A 2000 × 2000 illustration traces in 1–3 s at 16 colours and well under a
   second in black and white; a noisy 2000 × 2000 photo at 16 colours takes about 4 s (64 colours about 5 s, and a

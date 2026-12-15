@@ -1391,6 +1391,8 @@
   "presets.trace_colors": "Renkler",
   "presets.trace_detail": "Ayrıntı",
   "presets.trace_detail_hint": "Düşük: dış çizgileri yumuşatır, küçük lekeleri kaldırır.\nYüksek: pikselleri yakından izler, küçük ayrıntıları korur.",
+  "presets.trace_limit": "Yol komutlarını sınırla (lazer yazılımları için)",
+  "presets.trace_limit_hint": "Bazı lazer programları, çok fazla yol komutu içeren bir SVG dosyasını açmaz.\nKarmaşık bir görsel, sayıyı 40.000'e indirmek için daha az ayrıntıyla yeniden vektörleştirilir.",
   "presets.group.output": "Çıktı",
   "presets.location": "Kayıt yeri",
   "presets.location.Default": "Varsayılan kayıt konumu (Ayarlar > Genel)",

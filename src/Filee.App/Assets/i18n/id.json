@@ -1391,6 +1391,8 @@
   "presets.trace_colors": "Warna",
   "presets.trace_detail": "Tingkat detail",
   "presets.trace_detail_hint": "Rendah menghaluskan garis tepi dan menghilangkan bintik kecil.\nTinggi mengikuti piksel dengan cermat dan mempertahankan detail halus.",
+  "presets.trace_limit": "Batasi perintah jalur (untuk perangkat lunak laser)",
+  "presets.trace_limit_hint": "Beberapa program laser menolak SVG dengan perintah jalur yang sangat banyak.\nGambar yang rumit divektorisasi ulang dengan detail lebih sedikit agar turun ke 40.000.",
   "presets.group.output": "Penyimpanan",
   "presets.location": "Simpan ke",
   "presets.location.Default": "Lokasi penyimpanan bawaan (Pengaturan > Umum)",

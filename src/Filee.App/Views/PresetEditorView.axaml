@@ -665,6 +665,10 @@
           <Slider Minimum="0" Maximum="100" Value="{Binding TraceDetail}" TickFrequency="1" IsSnapToTickEnabled="True"
                   ToolTip.Tip="{DynamicResource presets.trace_detail_hint}" AutomationProperties.Name="{DynamicResource presets.trace_detail}" />
         </StackPanel>
+        <StackPanel Spacing="2">
+          <CheckBox x:Name="LimitPathCommands" Content="{DynamicResource presets.trace_limit}" IsChecked="{Binding LimitPathCommands}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.trace_limit_hint}" />
+        </StackPanel>
       </StackPanel>
     </Border>
 

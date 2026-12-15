@@ -1406,6 +1406,8 @@
   "presets.trace_colors": "Colours",
   "presets.trace_detail": "Detail",
   "presets.trace_detail_hint": "Low smooths the outlines and drops specks.\nHigh follows the pixels closely and keeps small details.",
+  "presets.trace_limit": "Limit path commands (for laser software)",
+  "presets.trace_limit_hint": "Some laser programs refuse an SVG with very many path commands.\nA busy picture is traced again with less detail, to get it down to 40,000.",
   "presets.group.output": "Output",
   "presets.location": "Save to",
   "presets.location.Default": "Default save location (Settings > General)",
