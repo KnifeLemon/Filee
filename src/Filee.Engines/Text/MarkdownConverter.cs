@@ -3,6 +3,7 @@
 // The HTML also serves as an intermediate step (Markdown → HTML → PDF / DOCX through LibreOffice), so local images
 // get absolute file URIs whenever the page is written away from the Markdown file.
 
+using System.Globalization;
 using System.Net;
 using System.Text;
 using Filee.Core.Conversion;
@@ -12,6 +13,7 @@ using Markdig;
 using Markdig.Extensions.Alerts;
 using Markdig.Extensions.DefinitionLists;
 using Markdig.Extensions.Figures;
+using Markdig.Extensions.Footnotes;
 using Markdig.Extensions.Tables;
 using Markdig.Renderers;
 using Markdig.Renderers.Html;
@@ -57,7 +59,9 @@ public sealed class MarkdownConverter : IConverter
     /// held <c>&lt;dl&gt;&lt;dt&gt;…</c>, <c>&lt;figure&gt;&lt;figcaption&gt;…</c> and an alert's title with its SVG
     /// icon. Those three are written here as lines of text: each term and definition, the figure's content and caption,
     /// and the alert's title ("Note") before its text. Tables are written a row per line, and the items of an ordered
-    /// list keep their numbers.
+    /// list keep their numbers. Footnotes keep their numbers too: a reference is written as "[1]" and each footnote
+    /// starts with the same "[1] ", where the HTML-off rendering dropped the reference and left the footnote text
+    /// unnumbered at the end.
     /// </summary>
     internal static string ToPlainText(string markdown)
     {
@@ -78,6 +82,8 @@ public sealed class MarkdownConverter : IConverter
         renderer.ObjectRenderers.ReplaceOrAdd<AlertBlockRenderer>(new PlainAlertRenderer());
         renderer.ObjectRenderers.ReplaceOrAdd<ListRenderer>(new PlainListRenderer());
         renderer.ObjectRenderers.ReplaceOrAdd<HtmlTableRenderer>(new PlainTableRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlFootnoteLinkRenderer>(new PlainFootnoteLinkRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlFootnoteGroupRenderer>(new PlainFootnoteGroupRenderer());
         return renderer;
     }
 
@@ -178,6 +184,30 @@ public sealed class MarkdownConverter : IConverter
                 renderer.EnsureLine();
             }
             renderer.WriteChildren(alert);
+        }
+    }
+
+    private sealed class PlainFootnoteLinkRenderer : HtmlObjectRenderer<FootnoteLink>
+    {
+        protected override void Write(HtmlRenderer renderer, FootnoteLink link)
+        {
+            // The back link at the end of a footnote only points back to the text; it has nothing to say in a TXT.
+            if (!link.IsBackLink)
+                renderer.Write("[").Write(link.Footnote.Order.ToString(CultureInfo.InvariantCulture)).Write("]");
+        }
+    }
+
+    private sealed class PlainFootnoteGroupRenderer : HtmlObjectRenderer<FootnoteGroup>
+    {
+        protected override void Write(HtmlRenderer renderer, FootnoteGroup group)
+        {
+            foreach (var footnote in group.OfType<Footnote>())
+            {
+                renderer.EnsureLine();
+                renderer.Write("[").Write(footnote.Order.ToString(CultureInfo.InvariantCulture)).Write("] ");
+                renderer.WriteChildren(footnote);
+                renderer.EnsureLine();
+            }
         }
     }
 
