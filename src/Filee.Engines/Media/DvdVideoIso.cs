@@ -7,12 +7,14 @@
 // the "UDF bridge"); for an IFO, straight from the folder it lies in. It also refuses what FFmpeg would turn into
 // garbage or a cryptic error: a disc whose video is still CSS-scrambled (a straight copy of a store-bought disc; Filee
 // doesn't break copy protection) and an image or folder without a DVD-Video title (a data disc still unpacks as an
-// archive).
+// archive). A DVD in the drive is read as its VIDEO_TS folder; there the drive itself refuses the scrambled sectors of a
+// CSS disc to a program that hasn't unlocked it, so a read error on the film is taken as copy protection too (#1606).
 // IFO layout: dvdread's ifo_types.h (VMGI_MAT, TT_SRPT, VTSI_MAT, VTS_PGCITI), see https://dvd.sourceforge.net/dvdinfo/.
 
 using System.Buffers.Binary;
 using System.Text;
 using Filee.Core.Conversion;
+using Filee.Core.Formats;
 using Filee.Core.Presets;
 
 namespace Filee.Engines.Media;
@@ -340,8 +342,11 @@ internal static class DvdVideoIso
     {
         private readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
 
+        private readonly string _directory;
+
         public FolderSource(string directory)
         {
+            _directory = directory;
             if (!System.IO.Directory.Exists(directory))
                 return;
             foreach (var entry in System.IO.Directory.EnumerateFiles(directory))
@@ -364,11 +369,31 @@ internal static class DvdVideoIso
         {
             if (!_files.TryGetValue(name, out var path))
                 return false;
-            using var file = File.OpenRead(path);
-            return DvdVideoIso.IsScrambled(file, 0, file.Length);
+            return IsScrambledFile(() => File.OpenRead(path), InDrive);
         }
 
+        /// <summary>The folder is the VIDEO_TS of a disc in the drive, not a copy on a hard disk.</summary>
+        private bool InDrive() => DvdVideoFolders.DiscOf(Path.Combine(_directory, "VIDEO_TS.IFO")) is not null;
+
         public void Dispose() { }
+    }
+
+    /// <summary>
+    /// True when the VOB <paramref name="open"/> opens is CSS-scrambled. On a disc in the drive
+    /// (<paramref name="inDrive"/>), also when it can't be read: the drive refuses the scrambled sectors of a CSS disc
+    /// ("data error", "I/O error") until a player unlocks it, which Filee doesn't do. Elsewhere a read error is one.
+    /// </summary>
+    internal static bool IsScrambledFile(Func<Stream> open, Func<bool> inDrive)
+    {
+        try
+        {
+            using var file = open();
+            return IsScrambled(file, 0, file.Length);
+        }
+        catch (IOException) when (inDrive())
+        {
+            return true;
+        }
     }
 
     /// <summary>

@@ -104,6 +104,13 @@ public sealed class OutputRule
     public IReadOnlyDictionary<string, string>? SourceFolders { get; set; }
 
     /// <summary>
+    /// The name <c>{name}</c> stands for, by the source's full path, instead of the source's own: a DVD in the drive is
+    /// named after the disc's volume label, not "VIDEO_TS" (#1606). Set per job, never saved with a preset.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, string>? SourceNames { get; set; }
+
+    /// <summary>
     /// Pack what a conversion writes for one file (a Shapefile's .shp, .shx, .dbf, .prj and .cpg, or a single file)
     /// into one ZIP named by the rule, instead of leaving the files themselves. The ZIP is the only output.
     /// </summary>
