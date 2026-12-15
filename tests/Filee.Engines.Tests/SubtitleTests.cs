@@ -180,6 +180,21 @@ public class SubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Srt_angle_brackets_that_are_no_tag_stay_text()
+    {
+        // Comparisons, "<3" and arrows: a tag name starts with a letter right after "<", so these are text, not tags.
+        var document = Read("srt", "1\n00:00:01,000 --> 00:00:02,000\nif a < b && c > d\n\n2\n00:00:03,000 --> 00:00:04,000\n" +
+                                   "I <3 it >_<\n\n3\n00:00:05,000 --> 00:00:06,000\n<i>x</i> < 5 <b>and</b> > 2\n");
+        Assert.Equal(
+        [
+            new SubtitleCue(Ms(1000), Ms(2000), "if a < b && c > d"),
+            new SubtitleCue(Ms(3000), Ms(4000), "I <3 it >_<"),
+            new SubtitleCue(Ms(5000), Ms(6000), "<i>x</i> < 5 <b>and</b> > 2"),
+        ], document.Cues);
+        Assert.Contains("if a &lt; b &amp;&amp; c &gt; d", Write(document, "vtt"));
+    }
+
+    [Fact]
     public void WebVtt_cues_settings_entities_and_voices_are_read()
     {
         var document = Read("vtt", """
