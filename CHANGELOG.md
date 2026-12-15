@@ -147,6 +147,14 @@ zh: 文件已经是目标格式时，会直接说明，不再提示“没有引�
 
 ### New tools and features
 
+- **Odd, even and reverse in page ranges** (by @cre8ive-marketing, #2298). Next to page numbers, a page range takes `odd` and `even` (alone:
+  those pages of the PDF; after a span, `1-10 odd`: of the span) and `reverse` (last page first: `20-1 reverse`, `odd
+  reverse`, or `reverse` alone for every page), in a preset's *Page range*, the *Choose pages* window and `--pages`.
+  The words are the same in every language; the box's tooltip explains them in yours. `reverse` turns the pages of a
+  PDF made from a PDF (also split into parts) and of pages per sheet; pictures and other files named by page keep the
+  page order. A shared preset that uses a word needs this Filee in the gallery, since an older one would take every
+  page.
+
 - **The Metadata window opens where it was last time** (by @YusufMntm, #2139). It keeps its size and position (and
   whether it was maximized) between uses and restarts, as the main window does. A screen that's gone opens it centred
   on the main one, and a size larger than the screen is fitted to it.

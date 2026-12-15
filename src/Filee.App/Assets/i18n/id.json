@@ -1222,6 +1222,7 @@
   "pages.count_unknown": "Filee tidak dapat menghitung halaman PDF ini.",
   "pages.range_hint": "Semua halaman, atau mis. 13-55 atau 1-3, 8, 12-15 (koma hanya memilih)",
   "pages.range_hint_per_range": "File per rentang, mis. 1-3, 4-10",
+  "pages.words_hint": "odd: halaman ganjil, even: halaman genap, reverse: dari halaman terakhir. Contoh: odd, 1-10 even, 20-1 reverse",
   "pages.selected": "Halaman dipilih: {0} dari {1}",
   "pages.invalid": "Ketik nomor halaman mulai dari 1, misalnya 13-55 atau 1-3, 8, 12-15.",
   "pages.past_the_end": "PDF ini berakhir di halaman {0}.",

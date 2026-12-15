@@ -39,6 +39,21 @@ public sealed class PresetGalleryCheckTests
         Assert.Equal(64, derived.Sha256.Length);
     }
 
+    [Theory]
+    [InlineData("odd", true)]
+    [InlineData("1-10 reverse", true)]
+    [InlineData("1-3, 5", false)]
+    public void A_page_range_with_words_needs_the_filee_that_reads_them(string range, bool words)
+    {
+        // An older Filee reads "odd" as every page, so the gallery must not offer the preset there (#2298).
+        var preset = new Preset { Id = "pick", Name = "Pages", TargetFormat = "pdf", Pdf = { PageRange = range } };
+        Assert.True(Check(GalleryFiles.Bundle(preset)).Ok); // the range itself passes the shared-text check
+        // Without a settings schema or new fields, only the range can raise the version.
+        var bundle = new PresetBundle { Presets = [preset] };
+        Assert.Equal(words ? SharedPresetVersions.PageRangeWords : SharedPresetVersions.First,
+            SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
+    }
+
     [Fact]
     public void Every_built_in_preset_can_be_shared()
     {

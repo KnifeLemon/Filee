@@ -1282,6 +1282,19 @@ in the preset library only). Video and audio need FFmpeg.
   that name (as producer, creator and in a comment) is blanked in place (`PdfScrub`). Pages, links, bookmarks and form
   fields stay.
 
+## Page range words
+
+Besides numbers (`13-55`, `1-3, 8, 12-`), a page range takes three words, the same in every UI language (the box's
+tooltip gives them in the user's language) and in any letter case (#2298):
+
+- `odd`, `even`: alone, the odd or even pages of the document; with a span in the same part (`1-10 odd`), of the span.
+- `reverse`: last page first. It turns the whole range (`2-8 reverse`, `odd reverse`, or `reverse` alone for every
+  page), in outputs that are one document: PDF → PDF (extract, split into parts) and pages per sheet. Outputs named by
+  page (pictures, one file per page), OCR, slides and Ghostscript keep the pages in their order.
+
+Any other word makes the range invalid in the *Choose pages* window and on the command line (`--pages`). A shared
+preset whose range has a word needs Filee 2.7.0 in the gallery: an older Filee reads the range as every page.
+
 ## Pages per sheet (N-up)
 
 "Pages per sheet" (#737, `pdf-nup` group in the palette, `PdfOptions.PagesPerSheet` 2, 4, 6, 8 or 9;
@@ -1293,7 +1306,7 @@ in the preset library only). Video and audio need FFmpeg.
 - The sheet: A4, Letter, A3 or the size of the first page; portrait, landscape or (auto) whichever fits the first page
   larger. The long side of the sheet takes more pages (4-up 2 × 2, 6-up 2 × 3, 8-up 2 × 4, 9-up 3 × 3).
 - Options: order (across then down, or down then across), margin and gap in mm (cut down when too large for the
-  sheet), a thin grey border around each page. The page range applies.
+  sheet), a thin grey border around each page. The page range applies, in its order (`reverse` too).
 - Only the page content comes along (as in any N-up): the values of filled form fields, link and comment
   annotations and bookmarks of the source are not on the sheets.
 
