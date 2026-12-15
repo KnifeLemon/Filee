@@ -2718,7 +2718,8 @@ languages in the text" says to add only what the text has.
   Each track becomes its own file (`Film.eng.srt`, `Film.fre.srt` when there are several) and is read in its own
   language when Tesseract (or Vision) has it (ISO 639-2 `fre` → `fra`), else in the preset's. A title without subtitles,
   or whose pictures hold no text, is refused (`error.dvd_no_subtitles`); a track without text among others is left out.
-  Like the video routes, `iso → txt` is `DirectOnly`; `iso → srt` goes on into the other subtitle formats.
+  Like the video routes, `iso → txt` is `DirectOnly`; `iso → srt` goes on into the other subtitle formats, but only from
+  a dropped image (`Sources`), not from a `.cue` that becomes one. A caption preset (Whisper) refuses an `.iso`.
 
 ### Apple Vision on macOS
 

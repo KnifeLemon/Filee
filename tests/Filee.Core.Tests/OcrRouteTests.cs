@@ -168,7 +168,8 @@ public class OcrRouteTests
     public void A_dvd_image_routes_its_subtitles_to_srt_and_txt_only()
     {
         var planner = new RoutePlanner([
-            new FakeConverter("tesseract", [.. OcrEdges, new("iso", "srt"), new("iso", "txt", DirectOnly: true)]),
+            new FakeConverter("tesseract", [.. OcrEdges, new("iso", "srt", Sources: ["iso"]), new("iso", "txt", DirectOnly: true)]),
+            new FakeConverter("archive", new ConversionEdge("cue", "iso")),
             new FakeConverter("ffmpeg", new ConversionEdge("iso", "mkv", DirectOnly: true), new ConversionEdge("mkv", "srt")),
             new FakeConverter("subtitle", new ConversionEdge("srt", "ass"), new ConversionEdge("srt", "txt", DirectOnly: true)),
             new FakeConverter("docx", new ConversionEdge("txt", "docx")),
@@ -179,6 +180,11 @@ public class OcrRouteTests
         Assert.Equal("tesseract:iso→srt, subtitle:srt→ass", Steps(planner.Plan("iso", "ass")));
         Assert.Equal("tesseract:iso→txt", Steps(planner.Plan("iso", "txt")));
         Assert.Null(planner.Plan("iso", "docx"));
+        // A BIN/CUE image still becomes an ISO, but not subtitles by way of one.
+        Assert.Equal("archive:cue→iso", Steps(planner.Plan("cue", "iso")));
+        Assert.Null(planner.Plan("cue", "srt"));
+        Assert.Null(planner.Plan("cue", "ass"));
+        Assert.Null(planner.Plan("cue", "txt"));
     }
 
     [Fact]

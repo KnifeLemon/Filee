@@ -347,6 +347,20 @@ public class DvdSubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Only_a_dvd_image_itself_becomes_subtitles()
+    {
+        // BIN/CUE becomes an ISO as well: without the limit every .cue was offered SRT, by way of a whole disc image.
+        Assert.Equal(["iso"], new TesseractConverter().Edges.Single(e => e is { From: "iso", To: "srt" }).Sources!);
+        Assert.Equal(["iso"], new VisionConverter().Edges.Single(e => e is { From: "iso", To: "srt" }).Sources!);
+
+        var planner = fx.Catalog.CreatePlanner(fx.Catalog.All.Select(c => c.Id).ToArray());
+        Assert.NotNull(planner.Plan("cue", "iso"));
+        Assert.NotNull(planner.Plan("iso", "ass"));
+        Assert.Null(planner.Plan("cue", "srt"));
+        Assert.Null(planner.Plan("cue", "ass"));
+    }
+
+    [Fact]
     public async Task Dvd_captions_become_an_srt_with_their_times_through_the_ocr_pipeline()
     {
         var folder = fx.NewFolder();

@@ -50,7 +50,7 @@ public sealed class VisionConverter : IConverter
         new("pdf", "pdf", Ocr: true),
         new("sup", "srt"),
         new("sup", "txt", DirectOnly: true),
-        new(DvdVideoIso.Format, "srt"),
+        new(DvdVideoIso.Format, "srt", Sources: [DvdVideoIso.Format]), // not for a .cue that becomes an ISO
         new(DvdVideoIso.Format, "txt", DirectOnly: true),
     ];
 

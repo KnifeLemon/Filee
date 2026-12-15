@@ -76,7 +76,8 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
         new("sup", "srt"),
         new("sup", "txt", DirectOnly: true),
         // The subtitles of a DVD title, pictures as on a Blu-ray (SubtitleOcr.ConvertDvdAsync, through FFmpeg).
-        new(DvdVideoIso.Format, "srt"),
+        // Only for an image that was dropped: BIN/CUE becomes an ISO too, and a .cue isn't a subtitle source.
+        new(DvdVideoIso.Format, "srt", Sources: [DvdVideoIso.Format]),
         new(DvdVideoIso.Format, "txt", DirectOnly: true),
     ];
 
