@@ -18,6 +18,7 @@ using Filee.Engines.Heic;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
 using Filee.Engines.Metadata;
+using Filee.Engines.Ocr;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -184,6 +185,15 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             return await CutClipAsync(ffmpeg, ffprobe, step, input, info, progress, cancellationToken);
         if (step.Preset.SplitsVideoOf(step.From) && MediaEncoding.VideoTargets.ContainsKey(step.To))
             return await SplitAsync(ffmpeg, step, input, info, progress, cancellationToken);
+        // Subtitles that are all pictures (a Blu-ray or DVD rip) are read with OCR, more slowly, when Tesseract (or Apple
+        // Vision) is there: FFmpeg can only take out text.
+        if (MediaEncoding.SubtitleTargets.ContainsKey(step.To) && !MediaEncoding.HasTextSubtitles(info)
+            && VideoSubtitleOcr.TrackFor(info, OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage).Select(l => l.Code)) is { } pictures)
+        {
+            var recognizers = VideoSubtitleOcr.RecognizersFor(step.Preset) ?? throw new ConversionRefusedException("error.picture_subtitles_need_ocr");
+            return await VideoSubtitleOcr.ConvertAsync(ffmpeg, ffprobe, step, input, pictures, info.Duration ?? TimeSpan.Zero, recognizers,
+                progress, cancellationToken, _logger);
+        }
 
         var output = step.Output.Allocate(FormatRegistry.Get(step.To).PrimaryExtension);
         if (output is null)

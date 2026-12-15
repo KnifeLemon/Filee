@@ -282,6 +282,8 @@
   "error.dvd_scrambled": "此 DVD 的视频受复制保护（CSS 加扰），Filee 不会破解复制保护",
   "error.dvd_needs_dvdvideo": "此 FFmpeg 无法读取 DVD-Video 光盘映像：编译时未包含 libdvdnav。Filee 为 Windows 和 Linux 下载的 FFmpeg 包含它",
   "error.dvd_no_subtitles": "Filee 在此 DVD 标题中未找到可读取的字幕",
+  "error.picture_subtitles_need_ocr": "此视频的字幕是图片。请在“设置 → 转换引擎”中安装 Tesseract，以将其识别为文字",
+  "error.picture_subtitles_no_text": "Filee 在此视频的图片字幕中未找到文字",
   "notice.dvd_titles_left_out": "此 DVD 还包含其他标题（花絮、预告片）：只转换了最长的正片",
   "notice.under_min_size": "已保存，但小于最小文件大小",
   "notice.with_under_min_size": "{0} · {1}",

@@ -42,7 +42,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | LibreOffice + H2Orestart + Java | **optional download** (~420 MB, 1.3 GB on disk) | older and rare formats only: DOC, XLS, PPT, RTF and OpenDocument → PDF and to each other, output as DOCX/ODT/ODS/ODP; HWP/HWPX → DOCX/ODT; read-only formats (see below) → PDF and their kind's editable formats; FODT, OpenDocument templates (OTT, OTS, OTP) and XLT out; SVG → EMF/WMF/ODG, a PDF page → SVG |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT/RTF, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (reStructuredText, LaTeX, Org, AsciiDoc, Typst, MediaWiki, DocBook, Jupyter, Textile, man, OPML) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT), Markdown and markup → PPTX slides |
 | Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PDF → EPS/PS, PostScript-based AI/AIT → PDF (images through PDF and PDFium); smaller PDFs when a preset asks for it; PDF/A-2b for PDF/A presets; gray PDFs for the Grayscale preset; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
-| Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles → SRT, ASS, WebVTT, … and TXT** |
+| Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
 | Windows text recognition | part of Windows 10 and 11 (Windows only) | **text with word boxes for Clean** (Windows.Media.Ocr, the languages of the user's profile, no download; pictures only; see *Clean tool* in ARCHITECTURE.md) |
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
 | FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata (see "Media tools") |
@@ -2847,8 +2847,9 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   other lossy encoders their nearest supported rate.
 - Subtitle extraction takes the first text subtitle track (SubRip, ASS/SSA, WebVTT, MP4 timed text, CEA-608, …).
   A video without subtitles fails with "The video has no subtitle track."; one with only picture subtitles (Blu-ray
-  PGS, DVD, DVB) says they can't be turned into text without OCR. Video → SAMI, LRC, TTML, … goes through SRT and the
-  subtitle engine (ASS and WebVTT extraction cost 11 so SRT is the hub).
+  PGS or DVD, a Blu-ray or DVD rip) has one of them read with OCR (see *Text recognition (OCR)*), and one with only DVB
+  subtitles says they can't be turned into text. Video → SAMI, LRC, TTML, TXT, … goes through SRT and the subtitle
+  engine (ASS and WebVTT extraction cost 11 so SRT is the hub).
 - Video to video keeps the subtitle tracks as switchable tracks, with their language tags (#789,
   `MediaEncoding.SubtitleTracks`). MKV keeps every SRT, ASS, WebVTT, PGS, DVD and DVB track as it is (other text
   tracks become SRT) and its attachments (the fonts ASS subtitles are drawn with). MP4, M4V and MOV get the text tracks
@@ -3041,6 +3042,16 @@ languages in the text" says to add only what the text has.
   a dropped image (`Sources`), not from a `.cue` that becomes one. A caption preset (Whisper) refuses an `.iso`. A DVD
   folder (`VIDEO_TS.IFO` or `VTS_nn_0.IFO`, #2192) has the same two edges, `ifo → srt` also limited to a dropped IFO,
   and FFmpeg reads its `VIDEO_TS` folder the same way; an `.ifo` is a video, so a caption preset refuses it too.
+- **A video's picture subtitles (MKV, TS, M2TS, VOB … → SRT / ASS / WebVTT / TXT)**: FFmpeg's video → SRT step takes
+  out a text track as before. A video with no text track but a Blu-ray (PGS) or DVD subtitle track (a Blu-ray or DVD
+  rip) has that track read with OCR instead (`Ocr/VideoSubtitleOcr.cs`): the track in the preset's OCR language, else
+  the first. FFmpeg copies it out as it is, PGS into a `.sup` (`-c copy -f sup`), a DVD track into an MPEG program
+  stream with its palette from the video (the `.idx` header an MKV carries), and `PgsReader` or `DvdSubtitleReader` and
+  `SubtitleOcr` read it as a `.sup` or a DVD title's subtitles are read, in the track's own language when the OCR
+  engine has it. Apple Vision reads on a Mac when it has the preset's languages, else Tesseract. Without either, the
+  video is refused with a way out (`error.picture_subtitles_need_ocr`: install Tesseract); pictures without text give
+  `error.picture_subtitles_no_text`. DVB subtitles have no reader in Filee and are still refused. It is slower than
+  taking out a text track: the whole video is read once, then every caption is recognized.
 
 ### Apple Vision on macOS
 

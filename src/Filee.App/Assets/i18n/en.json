@@ -282,6 +282,8 @@
   "error.dvd_scrambled": "This DVD's video is copy-protected (CSS-scrambled), and Filee doesn't break copy protection",
   "error.dvd_needs_dvdvideo": "This FFmpeg can't read DVD-Video disc images: it was built without libdvdnav. Filee's FFmpeg download for Windows and Linux has it",
   "error.dvd_no_subtitles": "Filee found no subtitles to read in this DVD title",
+  "error.picture_subtitles_need_ocr": "This video's subtitles are pictures. Install Tesseract in Settings → Engines to read them as text",
+  "error.picture_subtitles_no_text": "Filee found no text in this video's picture subtitles",
   "notice.dvd_titles_left_out": "This DVD holds other titles (bonus features, trailers): only the longest one, the film, was converted",
   "notice.under_min_size": "Saved, but smaller than the minimum file size",
   "notice.with_under_min_size": "{0} · {1}",

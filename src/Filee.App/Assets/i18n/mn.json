@@ -275,6 +275,8 @@
   "error.dvd_scrambled": "Энэ DVD-ийн видео хуулбарлахаас хамгаалагдсан (CSS) бөгөөд Filee хамгаалалтыг эвддэггүй",
   "error.dvd_needs_dvdvideo": "Энэ FFmpeg DVD-Video дискний дүрс уншиж чадахгүй: libdvdnav-гүй бүтээгдсэн. Filee-ийн Windows болон Linux-д татдаг FFmpeg үүнийг агуулдаг",
   "error.dvd_no_subtitles": "Filee энэ DVD гарчигт унших хадмал олсонгүй",
+  "error.picture_subtitles_need_ocr": "Энэ видеоны хадмал нь зураг байна. Текстээр уншихын тулд Тохиргоо → Хөдөлгүүрүүд хэсгээс Tesseract суулгана уу",
+  "error.picture_subtitles_no_text": "Filee энэ видеоны зурган хадмалаас текст олсонгүй",
   "notice.dvd_titles_left_out": "Энэ DVD-д өөр гарчгууд бий (нэмэлт, трейлер): зөвхөн хамгийн урт нь буюу кино хөрвүүлэгдсэн",
   "notice.under_min_size": "Хадгалагдсан боловч файлын хамгийн бага хэмжээнээс жижиг байна",
   "notice.with_under_min_size": "{0} · {1}",

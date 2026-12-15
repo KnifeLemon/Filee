@@ -290,6 +290,8 @@
   "error.dvd_scrambled": "এই DVD-র ভিডিও কপি-সুরক্ষিত (CSS দিয়ে এনক্রিপ্ট করা), আর Filee কপি সুরক্ষা ভাঙে না",
   "error.dvd_needs_dvdvideo": "এই FFmpeg DVD-Video ডিস্ক ইমেজ পড়তে পারে না: এটি libdvdnav ছাড়া বানানো। Filee-র Windows ও Linux-এর FFmpeg ডাউনলোডে এটি আছে",
   "error.dvd_no_subtitles": "Filee এই DVD টাইটেলে পড়ার মতো কোনো সাবটাইটেল পায়নি",
+  "error.picture_subtitles_need_ocr": "এই ভিডিওর সাবটাইটেলগুলো ছবি। লেখা হিসেবে পড়তে সেটিংস → ইঞ্জিন-এ Tesseract ইনস্টল করুন",
+  "error.picture_subtitles_no_text": "Filee এই ভিডিওর ছবির সাবটাইটেলে কোনো লেখা পায়নি",
   "notice.dvd_titles_left_out": "এই DVD-তে অন্য টাইটেলও আছে (বোনাস, ট্রেলার): শুধু সবচেয়ে লম্বাটি, মানে সিনেমাটি, রূপান্তর করা হয়েছে",
   "notice.under_min_size": "সংরক্ষণ করা হয়েছে, তবে ফাইলের সর্বনিম্ন আকারের চেয়ে ছোট",
   "notice.with_under_min_size": "{0} · {1}",

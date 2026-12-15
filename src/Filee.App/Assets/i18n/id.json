@@ -276,6 +276,8 @@
   "error.dvd_scrambled": "Video DVD ini dilindungi dari penyalinan (diacak CSS), dan Filee tidak membobol perlindungan salinan",
   "error.dvd_needs_dvdvideo": "FFmpeg ini tidak dapat membaca image disk DVD-Video: dibuat tanpa libdvdnav. FFmpeg unduhan Filee untuk Windows dan Linux memilikinya",
   "error.dvd_no_subtitles": "Filee tidak menemukan subtitel untuk dibaca di judul DVD ini",
+  "error.picture_subtitles_need_ocr": "Subtitel video ini berupa gambar. Pasang Tesseract di Pengaturan → Engine untuk membacanya sebagai teks",
+  "error.picture_subtitles_no_text": "Filee tidak menemukan teks dalam subtitel gambar video ini",
   "notice.dvd_titles_left_out": "DVD ini berisi judul lain (fitur bonus, trailer): hanya yang terpanjang, filmnya, yang dikonversi",
   "notice.under_min_size": "Disimpan, tetapi lebih kecil dari ukuran file minimum",
   "notice.with_under_min_size": "{0} · {1}",

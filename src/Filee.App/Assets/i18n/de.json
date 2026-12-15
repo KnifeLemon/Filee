@@ -276,6 +276,8 @@
   "error.dvd_scrambled": "Das Video dieser DVD ist kopiergeschützt (CSS-verschlüsselt), und Filee umgeht keinen Kopierschutz",
   "error.dvd_needs_dvdvideo": "Dieses FFmpeg kann keine DVD-Video-Images lesen: Es wurde ohne libdvdnav gebaut. Filees FFmpeg-Download für Windows und Linux enthält es",
   "error.dvd_no_subtitles": "Filee hat in diesem DVD-Titel keine Untertitel zum Lesen gefunden",
+  "error.picture_subtitles_need_ocr": "Die Untertitel dieses Videos sind Bilder. Installiere Tesseract unter Einstellungen → Module, um sie als Text zu lesen",
+  "error.picture_subtitles_no_text": "Filee hat in den Bilduntertiteln dieses Videos keinen Text gefunden",
   "notice.dvd_titles_left_out": "Diese DVD enthält weitere Titel (Bonusmaterial, Trailer): Nur der längste, der Film, wurde konvertiert",
   "notice.under_min_size": "Gespeichert, aber kleiner als die Mindestdateigröße",
   "notice.with_under_min_size": "{0} · {1}",

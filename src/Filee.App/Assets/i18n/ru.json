@@ -282,6 +282,8 @@
   "error.dvd_scrambled": "Видео на этом DVD защищено от копирования (CSS), а Filee не взламывает защиту",
   "error.dvd_needs_dvdvideo": "Этот FFmpeg не читает образы DVD-Video: он собран без libdvdnav. FFmpeg, который Filee скачивает для Windows и Linux, его содержит",
   "error.dvd_no_subtitles": "Filee не нашёл субтитров для чтения в этом разделе DVD",
+  "error.picture_subtitles_need_ocr": "Субтитры этого видео — изображения. Чтобы прочитать их как текст, установите Tesseract в разделе «Настройки → Движки»",
+  "error.picture_subtitles_no_text": "Filee не нашёл текста в субтитрах-изображениях этого видео",
   "notice.dvd_titles_left_out": "На этом DVD есть другие разделы (бонусы, трейлеры): сконвертирован только самый длинный — фильм",
   "notice.under_min_size": "Сохранено, но меньше минимального размера файла",
   "notice.with_under_min_size": "{0} · {1}",

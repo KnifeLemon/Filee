@@ -1,6 +1,6 @@
-// Picture subtitles → SRT or plain text via OCR (Tesseract or Apple Vision): Blu-ray ones (.sup, PgsReader) and the
-// tracks of a DVD title (.iso, DvdSubtitles and DvdSubtitleReader). Each caption's pictures are read as dark text on
-// white, and the text keeps the caption's times.
+// Picture subtitles → SRT or plain text via OCR (Tesseract or Apple Vision): Blu-ray ones (.sup, PgsReader), the
+// tracks of a DVD title (.iso, DvdSubtitles and DvdSubtitleReader) and a video's picture track (VideoSubtitleOcr). Each
+// caption's pictures are read as dark text on white, and the text keeps the caption's times.
 
 using System.Runtime.InteropServices;
 using System.Text;

@@ -282,6 +282,8 @@
   "error.dvd_scrambled": "Wideo na tym DVD jest zabezpieczone przed kopiowaniem (szyfrowanie CSS), a Filee nie łamie zabezpieczeń",
   "error.dvd_needs_dvdvideo": "Ten FFmpeg nie odczytuje obrazów DVD-Video: zbudowano go bez libdvdnav. FFmpeg pobierany przez Filee dla Windows i Linuksa go ma",
   "error.dvd_no_subtitles": "Filee nie znalazł napisów do odczytania w tym tytule DVD",
+  "error.picture_subtitles_need_ocr": "Napisy w tym filmie są obrazami. Zainstaluj Tesseract w Ustawienia → Silniki, aby odczytać je jako tekst",
+  "error.picture_subtitles_no_text": "Filee nie znalazł tekstu w napisach obrazkowych tego filmu",
   "notice.dvd_titles_left_out": "To DVD zawiera inne tytuły (dodatki, zwiastuny): przekonwertowano tylko najdłuższy, czyli film",
   "notice.under_min_size": "Zapisano, ale plik jest mniejszy niż minimalny rozmiar",
   "notice.with_under_min_size": "{0} · {1}",

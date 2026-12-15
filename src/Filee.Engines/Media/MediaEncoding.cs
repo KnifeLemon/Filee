@@ -411,6 +411,9 @@ internal static partial class MediaEncoding
         return kept;
     }
 
+    /// <summary>True when <paramref name="info"/> has a text subtitle track (not only pictures) FFmpeg can take out.</summary>
+    internal static bool HasTextSubtitles(MediaInfo info) => info.Subtitles.Any(s => s.Codec is { } codec && TextSubtitleCodecs.Contains(codec));
+
     /// <summary>True when the passes map subtitle tracks or attachments (fonts) into the output.</summary>
     internal static bool MapsSubtitles(IReadOnlyList<FfmpegPass> passes) =>
         passes.Any(pass => pass.Arguments.Any(arg => arg == "-c:t" || arg.StartsWith("-c:s:", StringComparison.Ordinal)));

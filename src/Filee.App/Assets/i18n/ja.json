@@ -276,6 +276,8 @@
   "error.dvd_scrambled": "この DVD の映像はコピーガード（CSS）で保護されています。Filee はコピーガードを解除しません",
   "error.dvd_needs_dvdvideo": "この FFmpeg は DVD-Video のディスクイメージを読めません（libdvdnav なしでビルド）。Filee が Windows と Linux 用にダウンロードする FFmpeg には含まれています",
   "error.dvd_no_subtitles": "この DVD タイトルには読み取れる字幕が見つかりませんでした",
+  "error.picture_subtitles_need_ocr": "この動画の字幕は画像です。テキストとして読み取るには、「設定」→「変換エンジン」で Tesseract をインストールしてください",
+  "error.picture_subtitles_no_text": "この動画の画像字幕から文字が見つかりませんでした",
   "notice.dvd_titles_left_out": "この DVD には他のタイトル（特典、予告編）もあります。最も長い本編だけを変換しました",
   "notice.under_min_size": "保存しましたが、最小ファイルサイズより小さいです",
   "notice.with_under_min_size": "{0} · {1}",

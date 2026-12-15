@@ -282,6 +282,8 @@
   "error.dvd_scrambled": "이 DVD의 영상은 복제 방지(CSS 암호화)되어 있어요. Filee는 복제 방지를 풀지 않아요",
   "error.dvd_needs_dvdvideo": "이 FFmpeg은 DVD-Video 디스크 이미지를 읽을 수 없어요(libdvdnav 없이 빌드됨). Filee가 Windows와 Linux용으로 받는 FFmpeg에는 들어 있어요",
   "error.dvd_no_subtitles": "이 DVD 타이틀에서 읽을 자막을 찾지 못했어요",
+  "error.picture_subtitles_need_ocr": "이 동영상의 자막은 그림이에요. 텍스트로 읽으려면 설정 → 변환 엔진에서 Tesseract를 설치해 주세요",
+  "error.picture_subtitles_no_text": "이 동영상의 그림 자막에서 글자를 찾지 못했어요",
   "notice.dvd_titles_left_out": "이 DVD에는 다른 타이틀(부가 영상, 예고편)도 있어요. 가장 긴 타이틀인 본편만 변환했어요",
   "notice.under_min_size": "최소 파일 크기보다 작지만 저장했어요",
   "notice.with_under_min_size": "{0} · {1}",
