@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -153,6 +154,8 @@ public partial class ClipWindow : Window
             Sequence.MusicVolumeDragged += vm.SetMusicVolume;
             vm.PropertyChanged += OnViewModelChanged;
             vm.MarkedFrames.CollectionChanged += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(KeepFocusInList);
+            vm.MusicSongMoved += FocusMovedMusicSong;
+            vm.MusicSongRemoved += FocusAfterMusicSongRemoved;
             Closed += (_, _) => vm.Dispose();
         }
     }
@@ -225,6 +228,49 @@ public partial class ClipWindow : Window
             MarkedFramesButton.Focus(how);
         else
             Focus();
+    }
+
+    /// <summary>
+    /// Keeps focus on a moved song's row after <see cref="ClipWindowViewModel.MusicSongs"/> is rebuilt, falling back
+    /// to the other move button when the song reached the top or bottom and its own button became disabled.
+    /// </summary>
+    private void FocusMovedMusicSong(int index, bool movedUp)
+    {
+        if (_vm is not { IsMusicListOpen: true } vm)
+            return;
+        var how = Moved;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_vm != vm || !vm.IsMusicListOpen)
+                return;
+            var preferred = movedUp ? vm.MoveMusicSongUpCommand : vm.MoveMusicSongDownCommand;
+            var fallback = movedUp ? vm.MoveMusicSongDownCommand : vm.MoveMusicSongUpCommand;
+            var button = FindMusicRowButton(index, preferred) ?? FindMusicRowButton(index, fallback);
+            button?.Focus(how);
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Moves focus to the next song's remove button when a song is removed and the playlist stays open.</summary>
+    private void FocusAfterMusicSongRemoved(int index)
+    {
+        if (_vm is not { IsMusicListOpen: true } vm)
+            return;
+        var how = Moved;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_vm != vm || !vm.IsMusicListOpen || vm.MusicSongs.Count == 0)
+                return;
+            var target = Math.Min(index, vm.MusicSongs.Count - 1);
+            FindMusicRowButton(target, vm.RemoveMusicSongCommand)?.Focus(how);
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    private Button? FindMusicRowButton(int index, ICommand command)
+    {
+        if (MusicSongsList.ContainerFromIndex(index) is not Visual row)
+            return null;
+        return row.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => ReferenceEquals(b.Command, command) && b.IsEffectivelyVisible && b.IsEffectivelyEnabled);
     }
 
     // ───────────────────────── Keys ─────────────────────────

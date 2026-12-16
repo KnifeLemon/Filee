@@ -8,6 +8,7 @@ using Avalonia.Headless.XUnit;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.App.Views;
+using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
@@ -38,6 +39,28 @@ public class AskDvdTests
     {
         TestServices.EnsureInitialized(language);
         return new AskDvdViewModel(@"D:\DVD DISNEY ISO\4_DUMBO.ISO", Titles, Tracks, AppHost.Get<ILocalizer>());
+    }
+
+    [AvaloniaFact]
+    public void A_dvd_in_the_drive_goes_by_its_volume_label()
+    {
+        TestServices.EnsureInitialized("en");
+        var root = Directory.CreateTempSubdirectory("filee-drive-").FullName;
+        try
+        {
+            var ifo = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "VIDEO_TS")).FullName, "VIDEO_TS.IFO");
+            File.WriteAllBytes(ifo, [0]);
+            using (var copy = new AskDvdViewModel(ifo, Titles, Tracks, AppHost.Get<ILocalizer>()))
+                Assert.Equal("VIDEO_TS.IFO", copy.FileName);
+
+            using var discs = DvdVideoFolders.UseDiscs(new DvdVideoFolders.Disc(root, "MY_FILM"));
+            using var vm = new AskDvdViewModel(ifo, Titles, Tracks, AppHost.Get<ILocalizer>());
+            Assert.Equal("MY_FILM", vm.FileName);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [AvaloniaFact]

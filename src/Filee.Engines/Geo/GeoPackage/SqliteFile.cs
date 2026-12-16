@@ -1,11 +1,13 @@
 // Minimal, read-only SQLite 3 database reader built directly from the public SQLite file-format specification
 // (https://www.sqlite.org/fileformat2.html), with no native or third-party SQLite dependency.
 // Reads only what GeoPackage vector tables need: the 100-byte header, table B-tree interior (0x05) and leaf (0x0D)
-// pages, cell payload overflow chains, record headers and serial types, and column names / INTEGER PRIMARY KEY rowid
-// aliases from sqlite_schema's CREATE TABLE statements. Pages are read on demand from a FileStream so large files are
-// never loaded whole into memory; a sidecar -wal file is ignored (only the main database file is read).
+// pages, cell payload overflow chains, record headers and serial types, and column names, DEFAULT literals, and
+// INTEGER PRIMARY KEY rowid aliases from sqlite_schema's CREATE TABLE statements. Pages are read on demand from a
+// FileStream so large files are never loaded whole into memory; a sidecar -wal file is ignored (only the main database
+// file is read).
 
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using Filee.Core.Conversion;
 
@@ -14,7 +16,13 @@ namespace Filee.Engines.Geo.GeoPackage;
 /// <summary>One column parsed from a table's <c>CREATE TABLE</c> statement in <c>sqlite_schema</c>.</summary>
 /// <param name="Name">Unquoted column name in declaration order.</param>
 /// <param name="IsRowIdAlias">True when the column is an <c>INTEGER PRIMARY KEY</c> alias for the B-tree rowid.</param>
-internal sealed record SqliteColumn(string Name, bool IsRowIdAlias);
+/// <param name="DefaultValue">
+/// Literal value from the column's <c>DEFAULT</c> clause (applied to trailing columns missing from short records
+/// written before <c>ALTER TABLE ... ADD COLUMN</c>), or null when the column has no default, defaults to <c>NULL</c>,
+/// or uses a non-literal default (parenthesised expression or <c>CURRENT_TIME</c>/<c>CURRENT_DATE</c>/<c>CURRENT_TIMESTAMP</c>)
+/// which is not evaluated.
+/// </param>
+internal sealed record SqliteColumn(string Name, bool IsRowIdAlias, object? DefaultValue = null);
 
 /// <summary>Metadata for one table in <c>sqlite_schema</c>.</summary>
 internal sealed record SqliteTableSchema(string Name, uint RootPage, IReadOnlyList<SqliteColumn> Columns, bool WithoutRowId)
@@ -44,7 +52,8 @@ internal sealed record SqliteLimits(
     int MaxColumns = SqliteFile.DefaultMaxColumns,
     int MaxTextBytes = SqliteFile.DefaultMaxTextBytes,
     long MaxRowsTotal = SqliteFile.DefaultMaxRowsTotal,
-    long MaxValuesTotal = SqliteFile.DefaultMaxValuesTotal);
+    long MaxValuesTotal = SqliteFile.DefaultMaxValuesTotal,
+    long MaxDefaultsTotal = SqliteFile.DefaultMaxDefaultsTotal);
 
 /// <summary>Read-only SQLite 3 file reader that scans tables in rowid order directly from disk pages.</summary>
 internal sealed class SqliteFile : IDisposable
@@ -58,6 +67,7 @@ internal sealed class SqliteFile : IDisposable
     internal const int DefaultMaxTextBytes = 1_048_576;
     internal const long DefaultMaxRowsTotal = 5_000_000;
     internal const long DefaultMaxValuesTotal = 100_000_000;
+    internal const long DefaultMaxDefaultsTotal = 256L * 1024 * 1024;
 
     private const int HeaderSize = 100;
     private const byte TableInteriorPage = 0x05;
@@ -75,6 +85,7 @@ internal sealed class SqliteFile : IDisposable
     private long _rowsReadTotal;
     private long _payloadBytesTotal;
     private long _valuesTotal;
+    private long _defaultsTotal;
 
     private SqliteFile(Stream stream, bool ownsStream, SqliteLimits limits, int pageSize, int usableSize, int pageCount, int textEncoding)
     {
@@ -374,7 +385,7 @@ internal sealed class SqliteFile : IDisposable
         var columnCount = Math.Max(serialTypes.Count, columns.Count);
         if (columnCount > _limits.MaxColumns)
             throw new ConversionRefusedException("error.gpkg_too_large", $"{_limits.MaxColumns} columns");
-        // A row of a few bytes stands for every column of its table, the missing ones as nulls.
+        // A row of a few bytes stands for every column of its table, the missing ones as defaults or nulls.
         _valuesTotal += columnCount;
         if (_valuesTotal > _limits.MaxValuesTotal)
             throw new ConversionRefusedException("error.gpkg_too_large", $"{_limits.MaxValuesTotal} values");
@@ -460,6 +471,19 @@ internal sealed class SqliteFile : IDisposable
             }
         }
 
+        // SQLite does not rewrite existing rows on ALTER TABLE ... ADD COLUMN, leaving old records short. Missing
+        // trailing columns take their parsed DEFAULT literal (or null when none / non-literal / malformed).
+        for (var i = serialTypes.Count; i < columns.Count; i++)
+        {
+            if (columns[i].IsRowIdAlias)
+                continue;
+            values[i] = columns[i].DefaultValue;
+            // One long default in the schema is written again for every short row, so a small file could fill the disk.
+            _defaultsTotal += values[i] switch { string text => text.Length, byte[] blob => blob.Length, _ => 0 };
+            if (_defaultsTotal > _limits.MaxDefaultsTotal)
+                throw new ConversionRefusedException("error.gpkg_too_large", $"{_limits.MaxDefaultsTotal / (1L << 20)} MB of default values");
+        }
+
         // An INTEGER PRIMARY KEY column is stored as NULL in the record; its value is the B-tree rowid.
         for (var i = 0; i < columns.Count && i < values.Length; i++)
         {
@@ -540,13 +564,13 @@ internal sealed class SqliteFile : IDisposable
 
     // ---- CREATE TABLE parser ----
 
-    private enum TokenKind { Word, Quoted, Punctuation }
+    private enum TokenKind { Word, Quoted, StringLiteral, BlobLiteral, Number, Punctuation, Invalid }
 
     private readonly record struct SqlToken(TokenKind Kind, string Text);
 
     /// <summary>
-    /// Extracts the names of the stored columns in order and detects any <c>INTEGER PRIMARY KEY</c> rowid alias and <c>WITHOUT ROWID</c>
-    /// table flag from a SQLite <c>CREATE TABLE</c> statement.
+    /// Extracts the stored columns in order (including any literal <c>DEFAULT</c> value and <c>INTEGER PRIMARY KEY</c>
+    /// rowid alias flag) and detects <c>WITHOUT ROWID</c> from a SQLite <c>CREATE TABLE</c> statement.
     /// </summary>
     internal static (List<SqliteColumn> Columns, bool WithoutRowId) ParseCreateTable(string sql, int maxColumns = DefaultMaxColumns)
     {
@@ -620,7 +644,7 @@ internal sealed class SqliteFile : IDisposable
         if (current.Count > 0)
             clauses.Add(current);
 
-        var columns = new List<(string Name, bool IsIntegerType, bool InlinePrimaryKey)>();
+        var columns = new List<(string Name, bool IsIntegerType, bool InlinePrimaryKey, object? DefaultValue)>();
         string? tableSinglePrimaryKey = null;
 
         foreach (var clause in clauses)
@@ -637,17 +661,18 @@ internal sealed class SqliteFile : IDisposable
             var name = clause[0].Text;
             var isInteger = IsExactIntegerType(clause);
             var inlinePk = HasInlinePrimaryKey(clause);
-            columns.Add((name, isInteger, inlinePk));
+            var defaultValue = TryExtractDefaultValue(clause);
+            columns.Add((name, isInteger, inlinePk, defaultValue));
             if (columns.Count > maxColumns)
                 throw new ConversionRefusedException("error.gpkg_too_large", $"{maxColumns} columns");
         }
 
         var result = new List<SqliteColumn>(columns.Count);
-        foreach (var (name, isInteger, inlinePk) in columns)
+        foreach (var (name, isInteger, inlinePk, defaultValue) in columns)
         {
             var isAlias = !withoutRowId && isInteger
                 && (inlinePk || (tableSinglePrimaryKey is not null && name.Equals(tableSinglePrimaryKey, StringComparison.OrdinalIgnoreCase)));
-            result.Add(new SqliteColumn(name, isAlias));
+            result.Add(new SqliteColumn(name, isAlias, defaultValue));
         }
         return (result, withoutRowId);
     }
@@ -742,6 +767,182 @@ internal sealed class SqliteFile : IDisposable
         return false;
     }
 
+    /// <summary>
+    /// Extracts the column's <c>DEFAULT</c> literal when it is a constant: integer, signed real, single-quoted string,
+    /// <c>NULL</c>, <c>TRUE</c>/<c>FALSE</c> (1/0 in SQLite), or <c>X'...'</c> blob. Non-literal defaults such as
+    /// parenthesised expressions (<c>DEFAULT (...)</c>) and <c>CURRENT_TIME</c>/<c>CURRENT_DATE</c>/
+    /// <c>CURRENT_TIMESTAMP</c> are not evaluated and return null; malformed defaults likewise return null rather than
+    /// refusing the file.
+    /// </summary>
+    private static object? TryExtractDefaultValue(List<SqlToken> clause)
+    {
+        object? defaultValue = null;
+        var depth = 0;
+        for (var i = 1; i < clause.Count; i++)
+        {
+            if (clause[i].Kind == TokenKind.Punctuation)
+            {
+                if (clause[i].Text == "(")
+                    depth++;
+                else if (clause[i].Text == ")" && depth > 0)
+                    depth--;
+                continue;
+            }
+            if (depth != 0 || !IsWord(clause[i], "DEFAULT"))
+                continue;
+            // Ignore FOREIGN KEY / REFERENCES "... ON DELETE SET DEFAULT" and "... ON UPDATE SET DEFAULT".
+            if (i >= 3 && IsWord(clause[i - 1], "SET") && (IsWord(clause[i - 2], "DELETE") || IsWord(clause[i - 2], "UPDATE")))
+                continue;
+            // Ignore a constraint named DEFAULT rather than a DEFAULT clause.
+            if (i >= 2 && IsWord(clause[i - 1], "CONSTRAINT"))
+                continue;
+
+            // Later DEFAULT clauses override earlier ones in SQLite; reset so an unknown later default does not keep an earlier literal.
+            defaultValue = null;
+            var next = i + 1;
+            if (next >= clause.Count)
+                continue;
+
+            var token = clause[next];
+            object? parsed;
+            int afterValue;
+            if (token.Kind == TokenKind.StringLiteral)
+            {
+                parsed = token.Text;
+                afterValue = next + 1;
+            }
+            else if (token.Kind == TokenKind.BlobLiteral)
+            {
+                if (!TryParseBlobLiteral(token.Text, out var blob))
+                    continue;
+                parsed = blob;
+                afterValue = next + 1;
+            }
+            else if (token.Kind == TokenKind.Number)
+            {
+                if (!TryParseNumberLiteral(token.Text, '\0', out parsed))
+                    continue;
+                afterValue = next + 1;
+            }
+            else if (token is { Kind: TokenKind.Punctuation, Text: "+" or "-" })
+            {
+                if (next + 1 >= clause.Count || clause[next + 1].Kind != TokenKind.Number)
+                    continue;
+                if (!TryParseNumberLiteral(clause[next + 1].Text, token.Text[0], out parsed))
+                    continue;
+                afterValue = next + 2;
+            }
+            else if (IsWord(token, "NULL"))
+            {
+                parsed = null;
+                afterValue = next + 1;
+            }
+            else if (IsWord(token, "TRUE"))
+            {
+                parsed = 1L;
+                afterValue = next + 1;
+            }
+            else if (IsWord(token, "FALSE"))
+            {
+                parsed = 0L;
+                afterValue = next + 1;
+            }
+            else
+            {
+                // Parenthesised expressions DEFAULT (...), CURRENT_TIME / CURRENT_DATE / CURRENT_TIMESTAMP,
+                // or malformed tokens are not evaluated and count as unknown (null).
+                continue;
+            }
+
+            // Only accept a literal when nothing unexpected follows it before the end of the column or the next constraint.
+            if (afterValue < clause.Count
+                && !(clause[afterValue].Kind == TokenKind.Word && IsColumnConstraintStart(clause[afterValue].Text)))
+                continue;
+
+            defaultValue = parsed;
+            i = afterValue - 1;
+        }
+        return defaultValue;
+    }
+
+    private static bool TryParseNumberLiteral(string text, char sign, out object? value)
+    {
+        value = null;
+        if (text.Length >= 2 && text[0] == '0' && text[1] is 'x' or 'X')
+        {
+            var hex = text.AsSpan(2);
+            if (hex.Length == 0)
+                return false;
+            foreach (var c in hex)
+            {
+                if (!char.IsAsciiHexDigit(c))
+                    return false;
+            }
+            hex = hex.TrimStart('0');
+            if (hex.Length == 0)
+            {
+                value = 0L;
+                return true;
+            }
+            if (hex.Length > 16 || !ulong.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var bits))
+                return false;
+            if (sign == '-')
+            {
+                if (bits <= (ulong)long.MaxValue)
+                {
+                    value = -(long)bits;
+                    return true;
+                }
+                if (bits == 0x8000_0000_0000_0000UL)
+                {
+                    value = long.MinValue;
+                    return true;
+                }
+                return false;
+            }
+            value = unchecked((long)bits);
+            return true;
+        }
+
+        var isFloat = text.IndexOfAny(['.', 'e', 'E']) >= 0;
+        var signed = sign == '-' ? "-" + text : text;
+        if (!isFloat)
+        {
+            foreach (var c in text)
+            {
+                if (!char.IsAsciiDigit(c))
+                    return false;
+            }
+            if (long.TryParse(signed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole))
+            {
+                value = whole;
+                return true;
+            }
+        }
+
+        const NumberStyles FloatStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
+        if (double.TryParse(signed, FloatStyles, CultureInfo.InvariantCulture, out var real) && double.IsFinite(real))
+        {
+            value = real;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool TryParseBlobLiteral(string hex, out byte[]? value)
+    {
+        value = null;
+        if ((hex.Length & 1) != 0)
+            return false;
+        foreach (var c in hex)
+        {
+            if (!char.IsAsciiHexDigit(c))
+                return false;
+        }
+        value = hex.Length == 0 ? [] : Convert.FromHexString(hex);
+        return true;
+    }
+
     private static bool IsColumnConstraintStart(string word) =>
         word.ToUpperInvariant() is "CONSTRAINT" or "PRIMARY" or "NOT" or "NULL" or "UNIQUE"
             or "CHECK" or "DEFAULT" or "COLLATE" or "REFERENCES" or "GENERATED" or "AS";
@@ -776,11 +977,29 @@ internal sealed class SqliteFile : IDisposable
                 i = Math.Min(i + 2, sql.Length);
                 continue;
             }
+            if ((ch is 'x' or 'X') && i + 1 < sql.Length && sql[i + 1] == '\'')
+            {
+                i += 2;
+                var start = i;
+                while (i < sql.Length && sql[i] != '\'')
+                    i++;
+                if (i < sql.Length)
+                {
+                    tokens.Add(new SqlToken(TokenKind.BlobLiteral, sql[start..i]));
+                    i++;
+                }
+                else
+                {
+                    tokens.Add(new SqlToken(TokenKind.Invalid, sql[start..i]));
+                }
+                continue;
+            }
             if (ch is '"' or '`' or '\'')
             {
                 var quote = ch;
                 i++;
                 var sb = new StringBuilder();
+                var closed = false;
                 while (i < sql.Length)
                 {
                     if (sql[i] == quote)
@@ -791,12 +1010,14 @@ internal sealed class SqliteFile : IDisposable
                             i += 2;
                             continue;
                         }
+                        closed = true;
                         i++;
                         break;
                     }
                     sb.Append(sql[i++]);
                 }
-                tokens.Add(new SqlToken(TokenKind.Quoted, sb.ToString()));
+                var kind = quote != '\'' ? TokenKind.Quoted : closed ? TokenKind.StringLiteral : TokenKind.Invalid;
+                tokens.Add(new SqlToken(kind, sb.ToString()));
                 continue;
             }
             if (ch == '[')
@@ -808,6 +1029,39 @@ internal sealed class SqliteFile : IDisposable
                 tokens.Add(new SqlToken(TokenKind.Quoted, sql[start..i]));
                 if (i < sql.Length)
                     i++;
+                continue;
+            }
+            if (char.IsAsciiDigit(ch) || (ch == '.' && i + 1 < sql.Length && char.IsAsciiDigit(sql[i + 1])))
+            {
+                var start = i;
+                if (ch == '0' && i + 1 < sql.Length && sql[i + 1] is 'x' or 'X')
+                {
+                    i += 2;
+                    while (i < sql.Length && (char.IsLetterOrDigit(sql[i]) || sql[i] is '_' or '$' or '.'))
+                        i++;
+                }
+                else
+                {
+                    while (i < sql.Length && char.IsAsciiDigit(sql[i]))
+                        i++;
+                    if (i < sql.Length && sql[i] == '.')
+                    {
+                        i++;
+                        while (i < sql.Length && char.IsAsciiDigit(sql[i]))
+                            i++;
+                    }
+                    if (i < sql.Length && sql[i] is 'e' or 'E')
+                    {
+                        i++;
+                        if (i < sql.Length && sql[i] is '+' or '-')
+                            i++;
+                        while (i < sql.Length && char.IsAsciiDigit(sql[i]))
+                            i++;
+                    }
+                    while (i < sql.Length && (char.IsLetterOrDigit(sql[i]) || sql[i] is '_' or '$' or '.'))
+                        i++;
+                }
+                tokens.Add(new SqlToken(TokenKind.Number, sql[start..i]));
                 continue;
             }
             if (ch is '(' or ')' or ',')

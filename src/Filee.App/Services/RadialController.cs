@@ -1011,10 +1011,13 @@ public sealed class RadialController(
     }
 
     /// <summary>
-    /// Keeps folders for direct folder actions and combined archives; other presets convert only the files beside them.
+    /// Keeps folders for direct folder actions and combined archives; other presets convert only the files beside them,
+    /// and a DVD in the drive (the disc's root, #1606) as its VIDEO_TS.IFO, like a DVD folder's index dropped.
     /// </summary>
     internal static IReadOnlyList<string> SourcesFor(Preset preset, IReadOnlyList<string> files) =>
-        preset.PacksIntoOneArchive || BuiltInData.AcceptsFolders(preset) ? files : [.. files.Where(path => !Directory.Exists(path))];
+        preset.PacksIntoOneArchive || BuiltInData.AcceptsFolders(preset)
+            ? files
+            : [.. files.Select(path => Directory.Exists(path) ? DvdVideoFolders.DiscIfo(path) : path).OfType<string>()];
 
     // ───────── Progress ring ─────────
 

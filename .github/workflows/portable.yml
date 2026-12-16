@@ -63,7 +63,7 @@ jobs:
 
       - name: Restore native builds
         id: native-cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/.cache/linux-native/${{ matrix.rid }}
           key: linux-native-${{ matrix.rid }}-ubuntu-22.04-${{ hashFiles('build/build-native.py') }}
@@ -82,7 +82,7 @@ jobs:
 
       - name: Restore cargo downloads
         if: steps.native-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
@@ -141,7 +141,7 @@ jobs:
           global-json-file: global.json
 
       # The disk image's background and window layout (build/build-portable.ps1, installer/macos/dmg).
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         if: runner.os == 'macOS'
         with:
           python-version: '3.13'
@@ -162,7 +162,7 @@ jobs:
         run: ./build/fetch-fonts.ps1
 
       - name: Restore engine downloads
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/.cache/portable-downloads
           key: portable-engines-${{ matrix.rid }}-${{ hashFiles('src/Filee.Engines/Infrastructure/engines.json') }}
@@ -172,7 +172,7 @@ jobs:
       # on a re-run only, and the tests are skipped then.
       - name: Check if the tests already passed in this run
         id: tests-done
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: .tests-passed
           key: tests-passed-${{ github.run_id }}-${{ matrix.rid }}
@@ -216,7 +216,7 @@ jobs:
 
       - name: Save the marker for re-runs
         if: steps.tests-done.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: .tests-passed
           key: tests-passed-${{ github.run_id }}-${{ matrix.rid }}

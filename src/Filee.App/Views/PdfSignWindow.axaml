@@ -1,0 +1,170 @@
+<!-- "Sign PDF" (#2290): make a signature by drawing, typing or from a photo, place it on the pages, save a signed copy. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Filee.App.ViewModels"
+        xmlns:sign="using:Filee.App.Controls.Signing"
+        x:Class="Filee.App.Views.PdfSignWindow"
+        x:DataType="vm:PdfSignViewModel"
+        Title="{DynamicResource pdf_sign.title}"
+        Icon="avares://Filee/Assets/Icons/filee.ico"
+        Width="1080" Height="740" MinWidth="820" MinHeight="560"
+        Opened="OnOpened"
+        WindowStartupLocation="CenterScreen">
+  <Window.KeyBindings>
+    <KeyBinding Gesture="PageUp" Command="{Binding PreviousPageCommand}" />
+    <KeyBinding Gesture="PageDown" Command="{Binding NextPageCommand}" />
+  </Window.KeyBindings>
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Padding="20,12" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource SubtleBorderBrush}" Background="{DynamicResource SurfaceBrush}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <Button Content="{DynamicResource common.cancel}" Click="OnCancel" IsCancel="True" />
+          <Button x:Name="SaveButton" Classes="accent" Content="{DynamicResource pdf_sign.save}" Click="OnSave"
+                  IsEnabled="{Binding CanSave}" />
+        </StackPanel>
+        <TextBlock Text="{Binding Status}" Classes="caption" VerticalAlignment="Center" Margin="0,0,12,0"
+                   TextTrimming="CharacterEllipsis" IsVisible="{Binding HasStatus}" />
+      </DockPanel>
+    </Border>
+
+    <StackPanel DockPanel.Dock="Top" Margin="20,18,20,10" Spacing="10">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h2" Text="{DynamicResource pdf_sign.title}" />
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource pdf_sign.hint}" />
+      </StackPanel>
+      <!-- The author's condition: it must be plain that this is a picture of a signature, not a certificate signature. -->
+      <Border x:Name="Notice" Background="{DynamicResource WarningFaintBrush}" BorderBrush="{DynamicResource WarningBrush}"
+              BorderThickness="1" CornerRadius="6" Padding="12,8">
+        <DockPanel>
+          <PathIcon DockPanel.Dock="Left" Width="16" Height="16" Margin="0,1,10,0" VerticalAlignment="Top"
+                    Foreground="{DynamicResource WarningBrush}"
+                    Data="M13,14H11V10H13M13,18H11V16H13M1,21H23L12,2L1,21Z" />
+          <TextBlock TextWrapping="Wrap" Text="{DynamicResource pdf_sign.notice}" />
+        </DockPanel>
+      </Border>
+    </StackPanel>
+
+    <Grid ColumnDefinitions="*,14,340" Margin="20,0,20,14">
+      <!-- The page, with the signatures placed on it. -->
+      <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8"
+              BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1" Padding="10">
+        <Grid RowDefinitions="Auto,*">
+          <DockPanel Margin="2,0,2,6">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6">
+              <Button Command="{Binding PreviousPageCommand}" ToolTip.Tip="{DynamicResource pdf_sign.previous}"
+                      AutomationProperties.Name="{DynamicResource pdf_sign.previous}">
+                <PathIcon Width="14" Height="14" Data="{StaticResource Icon.ChevronRight}" RenderTransform="rotate(180deg)" />
+              </Button>
+              <TextBlock Text="{Binding PageText}" VerticalAlignment="Center" MinWidth="90" TextAlignment="Center" />
+              <Button Command="{Binding NextPageCommand}" ToolTip.Tip="{DynamicResource pdf_sign.next}"
+                      AutomationProperties.Name="{DynamicResource pdf_sign.next}">
+                <PathIcon Width="14" Height="14" Data="{StaticResource Icon.ChevronRight}" />
+              </Button>
+            </StackPanel>
+            <Button DockPanel.Dock="Right" Classes="danger" Command="{Binding RemoveSelectedCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Delete}" />
+                <TextBlock Text="{DynamicResource pdf_sign.remove}" />
+              </StackPanel>
+            </Button>
+            <TextBlock Classes="caption" Text="{Binding FileName}" VerticalAlignment="Center" Margin="12,0"
+                       TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
+          </DockPanel>
+          <Panel Grid.Row="1">
+            <sign:SignaturePageView x:Name="PageView" Page="{Binding PagePreview}" PageAspect="{Binding PageAspect}"
+                                    Placements="{Binding PagePlacements}" Selected="{Binding Selected}" />
+            <TextBlock Text="{DynamicResource pdf_sign.loading}" Classes="caption" IsHitTestVisible="False"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsPageLoading}" />
+          </Panel>
+        </Grid>
+      </Border>
+
+      <!-- Making a signature. It is kept nowhere: it goes when the window closes. -->
+      <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8"
+              BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1" Padding="14">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,10">
+            <RadioButton x:Name="DrawMode" GroupName="SignMode" IsChecked="True" Content="{DynamicResource pdf_sign.draw}"
+                         IsCheckedChanged="OnModeChanged" />
+            <RadioButton x:Name="TypeMode" GroupName="SignMode" Content="{DynamicResource pdf_sign.type}"
+                         IsCheckedChanged="OnModeChanged" />
+            <RadioButton x:Name="PhotoMode" GroupName="SignMode" Content="{DynamicResource pdf_sign.photo}"
+                         IsCheckedChanged="OnModeChanged" />
+          </StackPanel>
+
+          <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,10,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="{DynamicResource pdf_sign.ink}" VerticalAlignment="Center" />
+              <RadioButton GroupName="SignInk" IsChecked="{Binding IsBlueInk}" Content="{DynamicResource pdf_sign.ink_blue}"
+                           IsCheckedChanged="OnInkChanged" />
+              <RadioButton GroupName="SignInk" IsChecked="{Binding IsBlackInk}" Content="{DynamicResource pdf_sign.ink_black}"
+                           IsCheckedChanged="OnInkChanged" />
+            </StackPanel>
+            <Button x:Name="PlaceButton" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Content="{DynamicResource pdf_sign.place}" Click="OnPlace" IsEnabled="False" />
+          </StackPanel>
+
+          <Panel>
+            <!-- Draw -->
+            <Grid x:Name="DrawPanel" RowDefinitions="*,Auto">
+              <Border Background="White" CornerRadius="6" BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1">
+                <Panel>
+                  <Border Height="1" Background="#C8C8C8" VerticalAlignment="Bottom" Margin="24,0,24,48" IsHitTestVisible="False" />
+                  <TextBlock x:Name="PadHint" Text="{DynamicResource pdf_sign.draw_hint}" Foreground="#8A8A8A"
+                             TextAlignment="Center" TextWrapping="Wrap" Margin="16"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                  <sign:SignatureInkPad x:Name="Pad" />
+                </Panel>
+              </Border>
+              <WrapPanel Grid.Row="1" Margin="0,8,0,0">
+                <Button Margin="0,0,6,6" Click="OnUndoStroke">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Undo}" />
+                    <TextBlock Text="{DynamicResource pdf_sign.undo}" />
+                  </StackPanel>
+                </Button>
+                <Button Margin="0,0,6,6" Content="{DynamicResource pdf_sign.clear}" Click="OnClearPad" />
+                <CheckBox x:Name="SmoothBox" Margin="0,0,6,6" Content="{DynamicResource pdf_sign.smooth}"
+                          IsCheckedChanged="OnSmoothChanged" />
+              </WrapPanel>
+            </Grid>
+
+            <!-- Type -->
+            <StackPanel x:Name="TypePanel" Spacing="8" IsVisible="False">
+              <TextBox x:Name="NameBox" PlaceholderText="{DynamicResource pdf_sign.type_placeholder}" MaxLength="80"
+                       TextChanged="OnNameChanged" />
+              <TextBlock Classes="caption" Text="{DynamicResource pdf_sign.font}" />
+              <ComboBox x:Name="FontBox" HorizontalAlignment="Stretch" SelectionChanged="OnFontChanged" />
+              <Border Background="White" CornerRadius="6" BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1"
+                      Height="120" Padding="12">
+                <sign:SignatureArtView x:Name="TypedPreview" />
+              </Border>
+            </StackPanel>
+
+            <!-- Photo -->
+            <Grid x:Name="PhotoPanel" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="8" IsVisible="False">
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource pdf_sign.photo_hint}" />
+              <Button Grid.Row="1" Content="{DynamicResource pdf_sign.photo_choose}" Click="OnChoosePhoto" />
+              <Border Grid.Row="2" Background="#1E1E1E" CornerRadius="6" MinHeight="120">
+                <sign:SignaturePhotoCropper x:Name="Cropper" />
+              </Border>
+              <Border Grid.Row="3" Background="White" CornerRadius="6" BorderBrush="{DynamicResource SubtleBorderBrush}"
+                      BorderThickness="1" Height="80" Padding="8">
+                <Panel>
+                  <TextBlock x:Name="PhotoMessage" Foreground="#6A6A6A" TextAlignment="Center" TextWrapping="Wrap"
+                             VerticalAlignment="Center" IsVisible="False" />
+                  <sign:SignatureArtView x:Name="PhotoPreview" />
+                </Panel>
+              </Border>
+              <DockPanel Grid.Row="4">
+                <TextBlock Text="{DynamicResource pdf_sign.sensitivity}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <Slider x:Name="Sensitivity" Minimum="0" Maximum="1" Value="0.5" ValueChanged="OnSensitivityChanged" />
+              </DockPanel>
+            </Grid>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

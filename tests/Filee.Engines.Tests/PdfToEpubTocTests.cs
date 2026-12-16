@@ -148,6 +148,16 @@ public class PdfToEpubTocTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return anchor!.Parent!.Value;
     }
 
+    private static int AnchorCount(ZipArchive zip, string href)
+    {
+        var parts = href.Split('#');
+        Assert.Equal(2, parts.Length);
+        var entry = zip.GetEntry("OEBPS/" + parts[0]);
+        Assert.NotNull(entry);
+        var doc = XDocument.Load(entry!.Open());
+        return doc.Descendants().Count(e => e.Attribute("id")?.Value == parts[1]);
+    }
+
     private static List<string> ChapterFiles(ZipArchive zip) =>
         zip.Entries.Select(e => e.FullName)
             .Where(name => name.StartsWith("OEBPS/ch", StringComparison.Ordinal) && name.EndsWith(".xhtml", StringComparison.Ordinal))
@@ -283,7 +293,7 @@ public class PdfToEpubTocTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Very_deep_and_huge_outlines_respect_reader_limits_and_paragraph_cap()
+    public async Task Very_deep_and_huge_outlines_respect_reader_limits_and_share_anchors()
     {
         var dir = fx.NewFolder();
         var pdf = BuildMultiPagePdf(
@@ -314,7 +324,7 @@ public class PdfToEpubTocTests(EngineFixture fx) : IClassFixture<EngineFixture>
             new PdfMergeStructure.Limits { OutlineItems = 15, OutlineDepth = 10 });
         Assert.Equal(10, readTight.Count);
 
-        // Build a flat 80-item outline and verify OutlineItems limit + EPUB never has more TOC entries than paragraphs.
+        // Build a flat 80-item outline and verify OutlineItems limit + entries targeting the same paragraph share anchors.
         var manyPdf = BuildMultiPagePdf(
             Path.Combine(dir, "many.pdf"),
             ["Only paragraph on page one."],
@@ -336,8 +346,12 @@ public class PdfToEpubTocTests(EngineFixture fx) : IClassFixture<EngineFixture>
         EpubAssert.Valid(epub);
         using var zip = ZipFile.OpenRead(epub);
         var nav = ReadNav(zip);
-        Assert.True(nav.Count <= 3, $"Expected at most 3 TOC entries for 3 paragraphs, got {nav.Count}.");
-        Assert.Equal(["Entry 1", "Entry 2", "Entry 3"], nav.Select(e => e.Title));
+        Assert.Equal(80, nav.Count);
+        Assert.Equal(Enumerable.Range(1, 80).Select(i => $"Entry {i}"), nav.Select(e => e.Title));
+        Assert.Equal(3, nav.Select(e => e.Href).Distinct().Count());
+        Assert.Equal(3, ChapterFiles(zip).Count);
+        foreach (var href in nav.Select(e => e.Href).Distinct())
+            Assert.Equal(1, AnchorCount(zip, href));
     }
 
     [Fact]
@@ -378,7 +392,7 @@ public class PdfToEpubTocTests(EngineFixture fx) : IClassFixture<EngineFixture>
             // Empty / whitespace-only title should be dropped.
             var emptyTitle = MakeBookmark(doc, "   ", PageDest(doc, 2));
 
-            // Two bookmarks on page 3 (index 2) whose titles do not match distinct paragraphs -> collapse to first.
+            // Two bookmarks on page 3 (index 2) whose titles do not match distinct paragraphs -> both kept, sharing an anchor.
             var sameParaA = MakeBookmark(doc, "Duplicate Target A", PageDest(doc, 2));
             var sameParaB = MakeBookmark(doc, "Duplicate Target B", PageDest(doc, 2));
 
@@ -402,6 +416,7 @@ public class PdfToEpubTocTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 (1, "Alpha Topic"),
                 (1, "Beta Topic"),
                 (1, "Duplicate Target A"),
+                (1, "Duplicate Target B"),
                 (1, "Preface"),
             ],
             nav.Select(e => (e.Level, e.Title)));
@@ -415,10 +430,12 @@ public class PdfToEpubTocTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("Beta Topic", TargetParagraphText(zip, nav[2].Href));
         Assert.NotEqual(nav[1].Href, nav[2].Href);
 
-        // Collapsed bookmark on page 3 links to the first paragraph of page 3; duplicate title on page 4 has its own anchor.
+        // Both bookmarks on page 3 share one anchor on page 3's first paragraph; duplicate title on page 4 has its own anchor.
+        Assert.Equal(nav[3].Href, nav[4].Href);
+        Assert.Equal(1, AnchorCount(zip, nav[3].Href));
         Assert.StartsWith("Unmatched first paragraph", TargetParagraphText(zip, nav[3].Href));
-        Assert.Equal("Summary", TargetParagraphText(zip, nav[4].Href));
-        Assert.NotEqual(nav[0].Href, nav[4].Href);
+        Assert.Equal("Summary", TargetParagraphText(zip, nav[5].Href));
+        Assert.NotEqual(nav[0].Href, nav[5].Href);
 
         // No empty chapters.
         foreach (var chapter in ChapterFiles(zip))
@@ -512,5 +529,126 @@ public class PdfToEpubTocTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var nav = ReadNav(zip);
         Assert.DoesNotContain(nav, e => e.Title == "Forged Heading");
         Assert.Single(ChapterFiles(zip));
+    }
+
+    [Fact]
+    public async Task Two_sibling_bookmarks_on_same_paragraph_share_one_anchor()
+    {
+        var dir = fx.NewFolder();
+        var pdf = BuildMultiPagePdf(
+            Path.Combine(dir, "siblings-same-target.pdf"),
+            ["Opening paragraph on page one.", "Second paragraph on page one."],
+            ["Opening paragraph on page two.", "Second paragraph on page two."]);
+
+        WithOutlines(pdf, (doc, root) =>
+        {
+            var firstA = MakeBookmark(doc, "Part One", PageDest(doc, 0));
+            var firstB = MakeBookmark(doc, "Chapter One", PageDest(doc, 0));
+            var secondA = MakeBookmark(doc, "Part Two", PageDest(doc, 1));
+            var secondB = MakeBookmark(doc, "Chapter Two", PageDest(doc, 1));
+            LinkChildren(root, firstA, firstB, secondA, secondB);
+        });
+
+        var epub = await ConvertAsync(pdf, "epub");
+        var package = EpubAssert.Valid(epub);
+        Assert.Equal(2, package.Chapters);
+
+        using var zip = ZipFile.OpenRead(epub);
+        Assert.Equal(["OEBPS/ch001.xhtml", "OEBPS/ch002.xhtml"], ChapterFiles(zip));
+
+        var nav = ReadNav(zip);
+        Assert.Equal(nav, ReadNcx(zip));
+        Assert.Equal(
+            [
+                (1, "Part One"),
+                (1, "Chapter One"),
+                (1, "Part Two"),
+                (1, "Chapter Two"),
+            ],
+            nav.Select(e => (e.Level, e.Title)));
+
+        Assert.Equal(nav[0].Href, nav[1].Href);
+        Assert.Equal(nav[2].Href, nav[3].Href);
+        Assert.NotEqual(nav[0].Href, nav[2].Href);
+
+        Assert.Equal(1, AnchorCount(zip, nav[0].Href));
+        Assert.Equal(1, AnchorCount(zip, nav[2].Href));
+        Assert.StartsWith("Opening paragraph on page one.", TargetParagraphText(zip, nav[0].Href));
+        Assert.StartsWith("Opening paragraph on page two.", TargetParagraphText(zip, nav[2].Href));
+    }
+
+    [Fact]
+    public async Task Parent_and_child_bookmarks_on_same_paragraph_keep_both_and_nesting()
+    {
+        var dir = fx.NewFolder();
+        var pdf = BuildMultiPagePdf(
+            Path.Combine(dir, "parent-child-same-target.pdf"),
+            ["Opening paragraph of chapter one.", "Body text on page one."],
+            ["Second section on page two."],
+            ["Opening paragraph of chapter two.", "Body text on page three."]);
+
+        WithOutlines(pdf, (doc, root) =>
+        {
+            var ch1 = MakeBookmark(doc, "Chapter 1", PageDest(doc, 0));
+            var sec11 = MakeBookmark(doc, "1.1 Introduction", PageDest(doc, 0));
+            var sec12 = MakeBookmark(doc, "1.2 Details", PageDest(doc, 1));
+            LinkChildren(ch1, sec11, sec12);
+
+            var ch2 = MakeBookmark(doc, "Chapter 2", PageDest(doc, 2));
+            var sec21 = MakeBookmark(doc, "2.1 Opening", PageDest(doc, 2));
+            LinkChildren(ch2, sec21);
+
+            LinkChildren(root, ch1, ch2);
+        });
+
+        var epub = await ConvertAsync(pdf, "epub");
+        var package = EpubAssert.Valid(epub);
+        Assert.Equal(2, package.Chapters);
+
+        using var zip = ZipFile.OpenRead(epub);
+        Assert.Equal(["OEBPS/ch001.xhtml", "OEBPS/ch002.xhtml"], ChapterFiles(zip));
+
+        var nav = ReadNav(zip);
+        Assert.Equal(nav, ReadNcx(zip));
+        Assert.Equal(
+            [
+                (1, "Chapter 1"),
+                (2, "1.1 Introduction"),
+                (2, "1.2 Details"),
+                (1, "Chapter 2"),
+                (2, "2.1 Opening"),
+            ],
+            nav.Select(e => (e.Level, e.Title)));
+
+        // Parent and child on the same paragraph share one anchor without duplicate XHTML ids.
+        Assert.Equal(nav[0].Href, nav[1].Href);
+        Assert.Equal(nav[3].Href, nav[4].Href);
+        Assert.NotEqual(nav[0].Href, nav[2].Href);
+        Assert.NotEqual(nav[0].Href, nav[3].Href);
+
+        Assert.Equal(1, AnchorCount(zip, nav[0].Href));
+        Assert.Equal(1, AnchorCount(zip, nav[2].Href));
+        Assert.Equal(1, AnchorCount(zip, nav[3].Href));
+
+        Assert.StartsWith("Opening paragraph of chapter one.", TargetParagraphText(zip, nav[0].Href));
+        Assert.StartsWith("Second section on page two.", TargetParagraphText(zip, nav[2].Href));
+        Assert.StartsWith("Opening paragraph of chapter two.", TargetParagraphText(zip, nav[3].Href));
+
+        // Verify valid EPUB nav <ol>/<li> nesting: each chapter <li> wraps a nested <ol> with its children.
+        var navDoc = XDocument.Load(zip.GetEntry("OEBPS/nav.xhtml")!.Open());
+        var topItems = navDoc.Descendants().Single(e => e.Name.LocalName == "nav")
+            .Elements().Single(e => e.Name.LocalName == "ol")
+            .Elements().Where(e => e.Name.LocalName == "li").ToList();
+        Assert.Equal(2, topItems.Count);
+        Assert.Equal(
+            ["1.1 Introduction", "1.2 Details"],
+            topItems[0].Elements().Single(e => e.Name.LocalName == "ol")
+                .Elements().Where(e => e.Name.LocalName == "li")
+                .Select(li => li.Elements().Single(e => e.Name.LocalName == "a").Value));
+        Assert.Equal(
+            ["2.1 Opening"],
+            topItems[1].Elements().Single(e => e.Name.LocalName == "ol")
+                .Elements().Where(e => e.Name.LocalName == "li")
+                .Select(li => li.Elements().Single(e => e.Name.LocalName == "a").Value));
     }
 }

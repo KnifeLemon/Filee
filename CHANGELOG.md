@@ -37,8 +37,8 @@ ko: Outlook 편지함(.pst)의 메일을 한 통씩 EML 파일로 꺼내요
 en: Outlook mailboxes (.pst) open as one EML file per message
 ko: 화학 구조 파일(.mol)을 PNG, SVG, PDF로 그려요
 en: MOL chemical structures (.mol) become PNG, SVG and PDF
-ko: XMind 마인드맵(.xmind)을 PDF, PNG, SVG 등으로 변환할 수 있어요
-en: XMind mind maps (.xmind) convert to PDF, PNG, SVG and more
+ko: XMind 마인드맵(.xmind)을 PDF(시트마다 한 페이지), PNG, SVG 등으로 변환할 수 있어요
+en: XMind mind maps (.xmind) convert to PDF (a page per sheet), PNG, SVG and more
 ko: JSX 파일(.jsx)을 텍스트처럼 PDF, Word 등으로 바꿀 수 있어요
 en: React components (.jsx) convert like text, to PDF, Word and more
 ko: 진행 카드가 두 개 이상이면 화살표를 눌러 한 줄로 접을 수 있어요
@@ -81,8 +81,12 @@ ko: 위성 수신기 녹화 파일(.trp)을 이름을 바꾸지 않고 바로 �
 en: Satellite receiver recordings (.trp) convert without renaming
 ko: DVD 폴더(VIDEO_TS.IFO)도 ISO처럼 타이틀을 골라 동영상으로 변환할 수 있어요
 en: DVD-Video folders (VIDEO_TS.IFO) convert like disc images, with the title choice
-ko: DVD 이미지(ISO)의 자막을 OCR로 읽어서 SRT나 TXT로 바꿔요
-en: A DVD image's (ISO) subtitles become SRT or TXT, read with OCR
+ko: DVD 이미지(ISO)와 DVD 폴더(VIDEO_TS.IFO)의 자막을 OCR로 읽어서 SRT나 TXT로 바꿔요
+en: A DVD's subtitles (ISO or VIDEO_TS folder) become SRT or TXT, read with OCR
+ko: DVD 드라이브를 그대로 끌어다 놓으면 넣어 둔 DVD를 타이틀을 골라 동영상으로 변환해요
+en: Drop the DVD drive itself to convert the disc in it, with the title choice
+ko: 그림 자막만 있는 동영상(블루레이·DVD 립 MKV 등)도 OCR로 읽어서 SRT나 TXT로 꺼내요
+en: A video whose subtitles are pictures (a Blu-ray or DVD rip) gives SRT or TXT, read with OCR
 ko: 카메라 RAW 사진을 미리보기를 보면서 보정해 변환할 수 있어요
 en: Develop camera RAW photos with a live preview before converting
 ko: 업스케일에 가지고 있는 NCNN 모델을 추가해서 쓸 수 있어요
@@ -101,8 +105,8 @@ ko: Final Cut Pro X 타임라인(.fcpxml)을 Premiere Pro가 여는 Final Cut Pr
 en: Final Cut Pro X timelines (.fcpxml) convert to the Final Cut Pro 7 XML Premiere Pro opens
 ko: MIDI 파일(.mid, .midi)을 MusicXML 악보로 변환할 수 있어요
 en: MIDI files (.mid, .midi) convert to MusicXML sheet music
-ko: draw.io 다이어그램(.drawio, .dio)을 PDF, SVG, PNG로 변환할 수 있어요
-en: draw.io diagrams (.drawio, .dio) convert to PDF, SVG and PNG
+ko: draw.io 다이어그램(.drawio, .dio)을 PDF(모든 페이지), SVG, PNG(첫 페이지)로 변환할 수 있어요
+en: draw.io diagrams (.drawio, .dio) convert to PDF (every page), SVG and PNG (the first page)
 ko: PDF를 EPUB으로 변환하면 PDF 책갈피로 목차를 만들어요
 en: PDF to EPUB builds the table of contents from the PDF's bookmarks
 ko: 개인정보 가리기 도구: 이미지 속 이메일, 전화번호, 카드 번호 등을 찾아 가리고 메타데이터를 지워요
@@ -164,8 +168,11 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
-ko: 조각난 MP4 .m3u8 재생 목록을 MP4로 압축하거나 크기를 줄일 때 다시 인코딩해 용량을 줄여요
-en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encodes it instead of only joining the segments
+ko: PDF 서명: 손으로 그리거나 입력하거나 사진에서 가져온 서명을 PDF 사본에 넣어요
+en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
+ko: 메타데이터 창이 여러 페이지 TIFF의 페이지를 순서대로 각 페이지의 색상 프로필과 함께 보여 주고, 영상의 트랙도 1번부터 순서대로 보여 줘요
+en: The Metadata window lists a multi-page TIFF's pages in order, each with its own colour profile, and a video's tracks in order
+zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自己的颜色配置文件，视频的轨道也按顺序列出
 -->
 
 ### New tools and features
@@ -174,9 +181,10 @@ en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encode
   copy in place and starts it again, as on Windows. Your settings in `data` stay, and if the new version can't be
   started, the old one comes back. (#2078)
 - **Editable slides from a PDF** (by @Ugoyo, #1150). PDF → PPTX puts the text in text boxes and the pictures on their
-  own, over the rest of the page, so you can change them in PowerPoint. A page that can't be taken apart without losing
-  something stays a picture. PPTX presets you made or changed keep their picture slides; turn on **Editable slides**
-  there to switch. (#2292)
+  own, over the rest of the page, so you can change them in PowerPoint. What can't be moved without losing something,
+  such as a faint watermark and the photo under it, stays in the background; a page that can't be taken apart at all
+  stays a picture. PPTX presets you made or changed keep their picture slides; turn on **Editable slides** there to
+  switch. (#2292, #2315)
 - **Odd, even and reverse in page ranges** (by @cre8ive-marketing, #2298). Next to page numbers, a page range takes
   `odd` and `even` (alone: those pages of the PDF; after a span, `1-10 odd`: of the span) and `reverse` (last page
   first: `20-1 reverse`, `odd reverse`, or `reverse` alone for every page), in a preset's *Page range*, the *Choose
@@ -199,8 +207,8 @@ en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encode
   with a message.
 
 - **XMind mind maps** (by @YusufMntm, #1004). `.xmind` files (XMind Zen/2020+ and XMind 8) convert to PDF, PNG, SVG
-  and other images; Filee lays out the map itself. Pictures inside topics show as placeholders, and password-protected
-  files can't be opened. (#2204)
+  and other images; Filee lays out the map itself. A PDF has a page for each sheet. Pictures inside topics show as
+  placeholders, and password-protected files can't be opened. (#2204, #2317)
 
 - **React components (`.jsx`) convert like text** (by @HarryHeYu, #2233). A `.jsx` file is read as its source code,
   never run or rendered, so it becomes a PDF, DOCX, HTML, Markdown or the other text formats, like Java and the other
@@ -218,7 +226,8 @@ en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encode
 
 - **Several songs in Cut a clip** (by @YusufMntm, #1432). The music track of **Cut a clip** takes more than one song.
   They play one after another; the **Music** button opens the list, where you can change the order, remove songs or
-  add more. **Loop music** repeats the whole list. (#2185)
+  add more. **Loop music** repeats the whole list. In the list, keyboard focus stays on the song you move.
+  (#2185, #2322)
 
 - **Custom maximum height for videos** (by @YusufMntm, #2103). **Maximum height** in a video preset, and on the Live
   Photo card, has **Custom**: type any height from 16 to 8640 px. The width follows the video's shape, and a smaller
@@ -261,8 +270,9 @@ en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encode
 
 - **Backup files (`.bak`)** (by @YusufMntm, #1085). A `.bak` is converted as the format its contents show: PDF,
   pictures, AutoCAD drawings, Word, Excel and PowerPoint (old and new), OpenDocument, EPUB, audio, video and archives.
-  `report.pdf.bak` comes out named after `report.pdf`; a `.bak` Filee can't recognise is refused with a message. Watch
-  folders take `.bak` files only when the rule's include pattern names them. (#2180)
+  `report.pdf.bak` comes out named after `report.pdf`; a `.bak` Filee can't recognise is refused with a message. A
+  camera RAW is told by the name before `.bak` (`photo.cr2.bak`). Watch folders take `.bak` files only when the rule's
+  include pattern names them. (#2180, #2326)
 
 - **Sogou Pinyin dictionaries (`.scel`)** (by @YusufMntm, #2211). Sogou cell dictionaries convert to a word list (TXT,
   one word per line) or to a Rime dictionary (YAML, with each word's pinyin and weight). For Rime, rename the YAML
@@ -270,11 +280,12 @@ en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encode
 
 - **GeoPackage (`.gpkg`) vector layers** (by @YusufMntm, #1007). A GeoPackage's feature and attribute tables convert
   to GeoJSON, Shapefile, KML, KMZ, GPX and CSV, read with Filee's own code. Several tables come out together, with a
-  `layer` column naming each one. Raster tiles are not read. (#2223)
+  `layer` column naming each one. Raster tiles are not read. (#2223, #2324)
 
 - **ECDIS routes (RTZ)** (by @YusufMntm, #1998). IEC 61174 route files (`.rtz`, versions 1.0 to 1.2) convert to and
   from GPX, KML, KMZ, GeoJSON, Shapefile and CSV, with the route and waypoint names, turn radii and leg types. RTZ is
-  written as version 1.0, one route per file. GPX route points now keep their names too. (#2179)
+  written as version 1.0, one route per file. A CSV has one row per waypoint, with longitude and latitude columns. GPX
+  route points now keep their names too. (#2179, #2327)
 
 - **Brother embroidery designs (`.pes`)** (by @cre8ive-marketing, #2116). They turn into PNG, JPG, PDF and SVG the way
   DST and JEF do: the stitches at real size, each thread in its colour from Brother's chart. Filee reads PES but
@@ -291,7 +302,21 @@ en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encode
   **Choose the DVD title** opens with the title's subtitle tracks, those in the preset's OCR language ticked. Each
   ticked track becomes its own file (`Film.eng.srt`, `Film.fre.srt`), its pictures read with Tesseract (or Apple
   Vision on a Mac) in the track's own language, as Blu-ray `.sup` subtitles already are. The command line reads the
-  tracks in the preset's OCR language, or the first one. Copy-protected discs are still refused. (#2203)
+  tracks in the preset's OCR language, or the first one. Copy-protected discs are still refused. (#2203) A DVD folder
+  (`VIDEO_TS.IFO`) does the same. (#2316)
+
+- **A DVD straight from the drive** (by @Ugoyo, #1606). Drag the DVD drive itself (`D:` in File Explorer) onto the
+  donut: it opens as for a DVD folder, and MKV, MP4 or any video or audio slot shows **Choose the DVD title**. The
+  film is named after the disc (`MY_FILM.mkv`, not `VIDEO_TS.mkv`) and, as a disc can't be written, saved in
+  Downloads unless the preset saves elsewhere. Other files on the disc (`autorun.inf`, a PC folder) don't get in the
+  way. On the command line, `filee convert D:\ --to mkv` does the same and saves in the current folder. Copy-protected
+  (CSS) discs are refused, also when the drive won't let Filee read them. (#2313)
+
+- **A video's picture subtitles to SRT or TXT** (by @Ugoyo). A Blu-ray or DVD rip (MKV, TS, M2TS, VOB …) whose
+  subtitles are pictures used to fail on **Extract subtitles**, SRT or TXT ("can't be turned into text without
+  OCR"). Its subtitle track is now read with Tesseract (or Apple Vision on a Mac), the track in the preset's OCR
+  language or else the first, in the track's own language. It takes longer than a text track: the whole video is read
+  once, then every caption. Without Tesseract Filee says to install it; DVB subtitles are still not read. (#2318)
 
 - **Develop camera RAW files with a live preview** (by @lightscape-jm, #1551). Image presets have a **Camera RAW**
   card: white balance, exposure, contrast, highlights, shadows, whites, blacks, saturation, sharpening and noise
@@ -336,7 +361,7 @@ en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encode
 - **Local HLS playlists (`.m3u8`)** (by @YusufMntm, #689). A playlist whose segments are on the computer (MPEG-TS, or
   fragmented MP4 with an init segment) converts to one video or sound: the segments are joined in order, then
   converted as usual. Playlists that point to the internet, encrypted ones and master playlists are refused with a
-  message saying why. (#2183)
+  message saying why. (#2183, #2329)
 
 - **Final Cut Pro X timelines to Premiere Pro** (by @YusufMntm, #588). `.fcpxml` converts to the Final Cut Pro 7 XML
   that Premiere Pro imports, with clips, gaps, connected clips and linked sound. Titles, generators, multicam and
@@ -350,10 +375,11 @@ en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encode
 
 - **draw.io diagrams** (by @YusufMntm, #1220). `.drawio` and `.dio` files convert to PDF (every page), SVG, PNG and
   other images (the first page), without a browser. Common shapes, connectors, labels and embedded pictures are drawn;
-  special icon sets come out as plain boxes. (#2195)
+  special icon sets come out as plain boxes. When only the first of several pages was converted, Filee says so.
+  (#2195, #2321)
 
 - **PDF to EPUB keeps the bookmarks** (by @YusufMntm, #622). The table of contents of the e-book comes from the PDF's
-  bookmarks, with their levels, and chapters start at the top-level ones. (#2194)
+  bookmarks, with their levels, and chapters start at the top-level ones. (#2194, #2323)
 
 - **Clean: hide personal info before you share a picture** (by @sharaj-shreyas, #2123). The new **Clean** tool reads
   the text on a picture and boxes e-mail addresses, phone numbers, IP addresses, the user name in a folder path, API
@@ -383,6 +409,20 @@ en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encode
 - **A blank page between merged files** (by @Harsha754-ml). A preset that merges into one PDF has a new option, **Add
   a blank page between source files**, for example as a separator when printing. The blank page has the size and
   direction of the page before it, and page labels stay on their own pages. Off by default. (#2279)
+- **The Metadata window follows the file's order** (by @lightscape-jm, #1817). Groups without a name of their own
+  came sorted as text, so a TIFF of 12 pages, for example, listed IFD1, IFD10, IFD11, IFD2 …, with every page's colour
+  profile before the second page's fields, and a video's Track10 came before Track2. They now come in the order they
+  are in the file: each page followed by its own profile, tracks 1 to 10. Location, Camera, Exposure, Description,
+  Keywords and Document stay first, and File last. (#2319)
+
+- **Sign PDF** (by @diegoorta4, #2290). A new tool in the preset library (it isn't on a donut until you put it
+  there) opens a window to sign a PDF: draw the signature with the mouse, a pen or a finger, type your name in a
+  handwriting font installed on your computer, or take it from a photo of your signature on paper. Place it on any
+  page, move and resize it, and save. The signed copy is a new file (`_signed`): the original is never changed,
+  whatever the preset's output settings say. Drawn and typed signatures stay sharp at any zoom, and the page's text
+  stays text. The signature isn't kept anywhere. This is a picture of a signature, not a digital signature with a
+  certificate, and the window says so. A PDF that already has a certificate signature asks first, as the copy
+  wouldn't keep it valid; a PDF that needs a password to open can't be signed.
 
 ### Fixes
 
@@ -485,11 +525,6 @@ en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encode
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
-
-- **Compress video shrinks fragmented MP4 `.m3u8` playlists** (follow-up to #2183). Converting an fMP4 HLS playlist
-  (`#EXT-X-MAP`) to MP4 with **Compress video**, a resolution or size limit, or other video options now joins the
-  segments into a temporary file and re-encodes it with FFmpeg instead of only joining them. Plain MP4 conversion still
-  joins losslessly without FFmpeg.
 
 ## 2.6.0
 
