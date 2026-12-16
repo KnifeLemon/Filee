@@ -282,6 +282,55 @@ public class LibreOfficeLinkedContentTests(EngineFixture fx) : IClassFixture<Eng
         Assert.Contains("FILEEREMOVED", text);
     }
 
+    /// <summary>The field name behind another control word, in pieces, or with characters written as numbers.</summary>
+    [Theory]
+    [InlineData(@"{\*\fldinst {\fldrslt INCLUDEPICTURE ""C:/secret.png"" \\d }}")]
+    [InlineData(@"{\*\fldinst {{\*\fldrslt}INCLUDEPICTURE ""C:/secret.png"" \\d }}")]
+    [InlineData(@"{\*\fldinst {{\*\fldrslt}\fldinst{INCLUDEPICTURE ""C:/secret.png"" \\d }}}")]
+    [InlineData(@"{\*\fldinst {INCLUDEPICTUR\'45 ""C:/secret.png"" \\d }}")]
+    [InlineData(@"{\*\fldinst {INCLUDEPICTUR\u69? ""C:/secret.png"" \\d }}")]
+    [InlineData(@"{\*\fldinst {\uc0 INCL\u85 DEPICTURE ""C:/secret.png"" \\d }}")]
+    [InlineData(@"{\*\fldinst {INCLUDE{}PICTURE ""C:/secret.png"" \\d }}")]
+    [InlineData(@"{\*\fldinst {INCLUDE{\*\unknown zz}PICTURE ""C:/secret.png"" \\d }}")]
+    [InlineData(@"{\*\fldinst {\*\unknown HYPERLINK }INCLUDE{\*\unknown zz}PICTURE ""C:/secret.png"" \\d }")]
+    [InlineData(@"{\*\fldinst {{INCLUDEPICTURE} ""C:/secret.png"" \\d }}")]
+    [InlineData(@"{\*\fldinst \abcdefghijabcdefghijabcdefghijabcINCLUDEPICTURE ""C:/secret.png""}")]
+    [InlineData(@"{\*\fldinst INCLUDE}{\*\fldinst PICTURE ""C:/secret.png""}")]
+    [InlineData(@"\fldinst INCLUDEPICTURE ""C:/secret.png"" \\d")]
+    [InlineData(@"{\*\fldinst INCLUDETEXT ""C:/secret.rtf""}")]
+    [InlineData(@"{\*\fldinst LINK Excel.Sheet.12 ""C:\\\\secret.xlsx"" ""R1C1"" \\a}")]
+    public void Rtf_fields_that_read_a_file_are_renamed_however_they_are_written(string instruction)
+    {
+        var stripped = LinkedContent.StripRtf(Encoding.Latin1.GetBytes(@"{\rtf1\ansi Hello {\field" + instruction + @"{\fldrslt cached}} end}"));
+
+        Assert.NotNull(stripped);
+        var text = Encoding.Latin1.GetString(stripped);
+        Assert.DoesNotContain("secret", text);
+        Assert.Contains("FILEEREMOVED", text);
+        Assert.StartsWith(@"{\rtf1\ansi Hello {\field", text);
+        Assert.EndsWith(" end}", text);
+        Assert.Equal(text.Count(c => c == '{'), text.Count(c => c == '}'));
+    }
+
+    [Theory]
+    [InlineData(@"{\rtf1\ansi \'13 INCLUDEPICTURE ""C:/a.png"" \'14 x\'15}", @"{\rtf1\ansi   INCLUDEPICTURE ""C:/a.png""   x }")]
+    [InlineData("{\\rtf1\\ansi \u0013x\\u20?y}", "{\\rtf1\\ansi  x ?y}")]
+    public void Rtf_field_marks_in_the_text_are_taken_out(string rtf, string expected) =>
+        Assert.Equal(expected, Encoding.Latin1.GetString(LinkedContent.StripRtf(Encoding.Latin1.GetBytes(rtf))!));
+
+    /// <summary>Fields as Word writes them, braces and field names in text and in picture data: nothing to take out.</summary>
+    [Theory]
+    [InlineData(@"{\field\fldedit{\*\fldinst {\rtlch\fcs1 \af0 \ltrch\fcs0 \insrsid123  HYPERLINK ""https://filee.sh/a?b=c"" }{\rtlch {\*\datafield 08d0c9ea79f9bace118c8200aa004ba90b02}}}{\fldrslt link}}")]
+    [InlineData(@"{\field{\*\fldinst { IF {\field{\*\fldinst PAGE}{\fldrslt 1}} > 1 ""more"" ""one"" }}{\fldrslt one}}")]
+    [InlineData(@"{\field{\*\fldinst { = 2 + 3 \\# ""0.00"" }}{\fldrslt 5.00}}")]
+    [InlineData(@"{\field{\*\fldinst  TOC \\o ""1-3"" \\h \\z \\u }{\fldrslt contents}}")]
+    [InlineData(@"{\field{\*\fldinst EMBED Equation.3}{\fldrslt x}}")]
+    [InlineData(@"{\field{\*\fldinst}{\fldrslt x}}")]
+    [InlineData(@"A \{ and \} and \\fldinst INCLUDEPICTURE in the text \'e9\u8364?")]
+    [InlineData("{\\pict\\bin9 {}\\fldins\\par}")]
+    public void Rtf_fields_of_the_document_itself_stay(string content) =>
+        Assert.Null(LinkedContent.StripRtf(Encoding.Latin1.GetBytes(@"{\rtf1\ansi " + content + "}")));
+
     private static void Package(string path, Dictionary<string, string> parts)
     {
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
