@@ -173,6 +173,8 @@ en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
 ko: 메타데이터 창이 여러 페이지 TIFF의 페이지를 순서대로 각 페이지의 색상 프로필과 함께 보여 주고, 영상의 트랙도 1번부터 순서대로 보여 줘요
 en: The Metadata window lists a multi-page TIFF's pages in order, each with its own colour profile, and a video's tracks in order
 zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自己的颜色配置文件，视频的轨道也按顺序列出
+ko: 클립 자르기의 음악 목록에서 곡을 위아래로 옮겨도 키보드 초점이 그 곡에 남아요
+en: Moving a song up or down in Cut a clip's music list keeps keyboard focus on that song
 -->
 
 ### New tools and features
@@ -522,6 +524,10 @@ zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自�
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
+- **Cut a clip's music list keeps keyboard focus on the moved song** (follow-up to #2185). Pressing **Move up** or
+  **Move down** in the music list keeps focus on that song's row (switching to the other move button when it reaches
+  the top or bottom), and removing a song moves focus to the next song's row, so the list can be reordered from the
+  keyboard without losing focus.
 
 ## 2.6.0
 
