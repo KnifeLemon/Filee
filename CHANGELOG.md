@@ -164,6 +164,8 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
+ko: 조각난 MP4 .m3u8 재생 목록을 MP4로 압축하거나 크기를 줄일 때 다시 인코딩해 용량을 줄여요
+en: Compressing or resizing a fragmented MP4 .m3u8 playlist to MP4 now re-encodes it instead of only joining the segments
 -->
 
 ### New tools and features
@@ -483,6 +485,11 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
+
+- **Compress video shrinks fragmented MP4 `.m3u8` playlists** (follow-up to #2183). Converting an fMP4 HLS playlist
+  (`#EXT-X-MAP`) to MP4 with **Compress video**, a resolution or size limit, or other video options now joins the
+  segments into a temporary file and re-encodes it with FFmpeg instead of only joining them. Plain MP4 conversion still
+  joins losslessly without FFmpeg.
 
 ## 2.6.0
 

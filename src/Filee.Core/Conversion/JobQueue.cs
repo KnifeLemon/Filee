@@ -1219,11 +1219,15 @@ public sealed partial class JobQueue : IAsyncDisposable
         // "Metadata": only an engine that writes the metadata and nothing else, never a route that re-encodes the file.
         // An envelope has no such edge: opening it for the file inside would drop the changes without a word.
         var metadata = finalOutput && runWith.EditsMetadata;
+        // An envelope whose inner video is already the target format (e.g. an fMP4 .m3u8 playlist → MP4) still needs
+        // FFmpeg after opening when media options ask to compress, scale, crop, strip metadata, or otherwise re-encode.
+        var reprocess = finalOutput && opener is not null && from.Id == target
+            && from.Category == FormatCategory.Video && runWith.Media.ReprocessesVideo(target);
         var route = opener is null || metadata
             ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 metadata: metadata, upscale: upscale, ocrThrough: ocrThrough)
             : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
-                upscale: upscale);
+                upscale: upscale, reprocess: reprocess);
         // No translator in the planner (Ollama not running): the captions are still written, untranslated, with a note.
         var captionsUntranslated = false;
         if (route is null && captionTranslate && !translate)
@@ -1232,7 +1236,7 @@ public sealed partial class JobQueue : IAsyncDisposable
                 ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
                     metadata: metadata, upscale: upscale)
                 : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
-                    upscale: upscale);
+                    upscale: upscale, reprocess: reprocess);
             captionsUntranslated = route is not null;
         }
         // A clean scan without Tesseract is still made, without its text (#1512).
