@@ -357,13 +357,15 @@ public sealed class GhostscriptConverter : IConverter, IImageTransformer, IPdfAr
 
         var (format, extension) = ImageEncoder.OutputFormat("png", step.Preset.Image);
         var written = new List<string>();
+        // The watermark's logo (#2093), read once for all pages.
+        using var logo = step.Preset.Image.Watermark is { } watermark ? Watermarker.Logo.Open(watermark) : null;
         for (var i = 0; i < files.Count; i++)
         {
             var path = step.Output.Allocate(extension, files.Count > 1 ? $"_p{i + 1}" : null);
             if (path is null)
                 continue;
             using var image = new MagickImage(files[i]);
-            ImageEncoder.ApplyOptions(image, step.Preset.Image, "png");
+            ImageEncoder.ApplyOptions(image, step.Preset.Image, "png", logo);
             image.Write(path, format);
             written.Add(path);
         }

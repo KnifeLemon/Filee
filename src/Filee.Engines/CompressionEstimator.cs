@@ -222,7 +222,7 @@ public sealed class CompressionEstimator : IDisposable
             entry.ImageCache[quality] = encoded;
         }
         var limit = preset.Image.MaxSizeMb > 0 ? SizeLimit.Bytes(preset.Image.MaxSizeMb) : 0;
-        return AskedCompression.Result(entry.Bytes, encoded, limit, preset.Output.OnlyIfSmaller);
+        return AskedCompression.Result(entry.Bytes, encoded, limit, preset.KeepsSmallerOriginal);
     }
 
     private static long? VideoBytes(Entry entry, Preset preset)
@@ -243,7 +243,7 @@ public sealed class CompressionEstimator : IDisposable
                 MediaEncoding.AudioKbps(MediaEncoding.AudioEncoder(target, spec.AudioCodec, media), media, track.Channels) ?? 0);
             encoded = AskedCompression.MediaBytes(length.TotalSeconds, HardwareVideo.BitrateKbps(codec, media.Quality, video, media.MaxHeight) + audio);
         }
-        return AskedCompression.Result(entry.Bytes, encoded, SizeLimit.ForVideo(media, entry.Bytes), preset.Output.OnlyIfSmaller);
+        return AskedCompression.Result(entry.Bytes, encoded, SizeLimit.ForVideo(media, entry.Bytes), preset.KeepsSmallerOriginal);
     }
 
     private static long? AudioBytes(Entry entry, Preset preset)
@@ -253,7 +253,7 @@ public sealed class CompressionEstimator : IDisposable
             || !MediaEncoding.AudioTargets.TryGetValue(preset.TargetFormat, out var spec)
             || MediaEncoding.AudioKbps(MediaEncoding.AudioEncoder(preset.TargetFormat, spec.AudioCodec, media), media, audio.Channels) is not { } kbps)
             return null;
-        return AskedCompression.Result(entry.Bytes, AskedCompression.MediaBytes(length.TotalSeconds, kbps), 0, preset.Output.OnlyIfSmaller);
+        return AskedCompression.Result(entry.Bytes, AskedCompression.MediaBytes(length.TotalSeconds, kbps), 0, preset.KeepsSmallerOriginal);
     }
 
     private static long? PdfBytes(Entry entry, PdfCompression level, CancellationToken cancellationToken)

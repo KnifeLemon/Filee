@@ -84,6 +84,15 @@ internal static class SharedPresetVersions
         ["presets[].image.adjustEachRaw"] = "2.7.0",
         ["presets[].trace.limitPathCommands"] = "2.7.0",
         ["presets[].pdf.editableSlides"] = Next,
+        // The logo watermark (#2093).
+        ["presets[].image.watermark"] = Next,
+        ["presets[].image.watermark.logo"] = Next,
+        ["presets[].image.watermark.logoName"] = Next,
+        ["presets[].image.watermark.position"] = Next,
+        ["presets[].image.watermark.size"] = Next,
+        ["presets[].image.watermark.margin"] = Next,
+        ["presets[].image.watermark.opacity"] = Next,
+        ["presets[].image.watermark.colour"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>

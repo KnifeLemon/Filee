@@ -39,7 +39,7 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
         ShowVideo = kinds.Contains(CompressionKind.Video);
         ShowAudio = kinds.Contains(CompressionKind.Audio);
         ShowPdf = kinds.Contains(CompressionKind.Pdf);
-        OnlyIfSmaller = preset.Output.OnlyIfSmaller;
+        OnlyIfSmaller = preset.KeepsSmallerOriginal;
         SourceBytes = sourceBytes;
         FilesText = files.Count == 1 ? Path.GetFileName(files[0]) : loc.Format("compression.files", files.Count);
         SizeNowText = loc.Format("compression.size_now", AskedCompression.SizeText(sourceBytes));
@@ -67,7 +67,7 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
 
     public long SourceBytes { get; }
 
-    /// <summary>The preset keeps the original when the result isn't smaller (OutputRule.OnlyIfSmaller).</summary>
+    /// <summary>The preset keeps the original when the result isn't smaller (Preset.KeepsSmallerOriginal).</summary>
     public bool OnlyIfSmaller { get; }
 
     public bool ShowImage { get; }

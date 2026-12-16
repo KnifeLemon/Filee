@@ -1,6 +1,7 @@
 using System;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Filee.App.Services;
@@ -17,6 +18,7 @@ public partial class PresetEditorView : UserControl
     {
         InitializeComponent();
         ApplyImageLayout();
+        WatermarkSpots.AddHandler(KeyDownEvent, OnWatermarkSpotKey, RoutingStrategies.Tunnel);
         PdfFields.PropertyChanged += (_, change) =>
         {
             if (change.Property == BoundsProperty)
@@ -119,6 +121,57 @@ public partial class PresetEditorView : UserControl
         if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path)
             return;
         AppHost.Get<WindowService>().ShowRawDevelopWindow(path, vm.RawSettingsForPreview, vm.UsePreviewSettings, top);
+    }
+
+    /// <summary>
+    /// The Watermark card's Choose… (#2093): a PNG, WebP or SVG logo, copied into Filee's data folder.
+    /// </summary>
+    private async void OnChooseWatermarkLogo(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PresetEditorViewModel vm || TopLevel.GetTopLevel(this) is not { } top)
+            return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(Avalonia.Application.Current?.FindResource("watermark.logo_files") as string ?? "Logos")
+            {
+                Patterns = [.. Filee.Core.Presets.WatermarkLogos.Extensions.SelectMany(x => new[] { $"*{x}", $"*{x.ToUpperInvariant()}" })],
+            }],
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
+            await vm.LogoWatermark.ChooseAsync(path);
+    }
+
+    /// <summary>The arrow keys, Home and End on the 3 × 3 picker of the watermark's place.</summary>
+    private void OnWatermarkSpotKey(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not PresetEditorViewModel { LogoWatermark: { } card } || e.KeyModifiers != KeyModifiers.None)
+            return;
+        (int Columns, int Rows)? move = e.Key switch
+        {
+            Key.Left => (-1, 0),
+            Key.Right => (1, 0),
+            Key.Up => (0, -1),
+            Key.Down => (0, 1),
+            Key.Home => (-2, -2),
+            Key.End => (2, 2),
+            _ => null,
+        };
+        if (move is not { } by)
+            return;
+        card.MoveSpot(by.Columns, by.Rows);
+        // The keyboard focus goes with it: a screen reader reads the place chosen, and Space keeps it.
+        WatermarkSpots.ContainerFromItem(card.SelectedSpot)?.Focus(NavigationMethod.Directional);
+        e.Handled = true;
+    }
+
+    private void OnRemoveWatermark(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is PresetEditorViewModel vm)
+        {
+            vm.LogoWatermark.Clear();
+            WatermarkChoose.Focus();
+        }
     }
 
     private async void OnAddUpscaleModel(object? sender, RoutedEventArgs e)

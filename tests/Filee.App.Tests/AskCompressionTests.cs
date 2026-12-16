@@ -215,6 +215,30 @@ public class AskCompressionTests
         Assert.Equal("Filee can't estimate the size of these files.", vm.EstimateText);
     }
 
+    /// <summary>
+    /// A result that isn't smaller is said to keep the original, but not with a watermark (#2093): the original has
+    /// none, so the result is written whatever its size, and the window says so.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData(false, "Probably no smaller: the original is kept as it is.")]
+    [InlineData(true, null)]
+    public async Task With_a_watermark_a_result_that_isn_t_smaller_is_not_said_to_keep_the_original(bool watermark, string? kept)
+    {
+        TestServices.EnsureInitialized();
+        var preset = BuiltInData.CreatePresets().Single(p => p.Id == "compress-image");
+        if (watermark)
+            preset.Image.Watermark = new WatermarkOptions { Logo = "0123456789abcdef0123456789abcdef.png" };
+        using var vm = new AskCompressionViewModel(preset, ["a.jpg"], 1_000_000,
+            (_, _) => Task.FromResult<long?>(1_000_000), AppHost.Get<ILocalizer>(), TimeSpan.Zero);
+        await WaitForEstimate(vm);
+
+        Assert.Equal(!watermark, vm.OnlyIfSmaller);
+        if (kept is not null)
+            Assert.Equal(kept, vm.EstimateText);
+        else
+            Assert.Equal("About 1.0 MB, no smaller than now.", vm.EstimateText);
+    }
+
     /// <summary>Only the newest estimate is shown: one that ends after a later change is dropped.</summary>
     [AvaloniaFact]
     public async Task An_estimate_overtaken_by_a_change_is_not_shown()

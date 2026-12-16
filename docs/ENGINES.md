@@ -436,6 +436,41 @@ so a separate ARM64 one would break their updates.
 - **Rotate and flip** happen after the EXIF orientation is applied, in the one step of a route that turns images
   (`IImageTransformer`). There is no lossless JPEG rotation: a turned JPEG is re-encoded, at its own estimated quality
   when that is lower than the preset's, so a phone photo saved at 75 doesn't come back bigger at 95.
+- **Logo watermark** (preset card *Watermark*, `ImageOptions.Watermark`, #2093; `Magick/Watermarker.cs`) puts a logo on
+  every picture a preset writes, in the same step of the route as rotate and flip, after the picture is upright, resized
+  and made black and white, before a background or frame is added. The card is offered where the editor shows the image
+  options (a picture target, not a tool, GeoTIFF bands split or Live Photo), and a shared preset of another kind comes
+  in without it. A file whose route has no step that changes pictures fails rather than being written without the logo
+  ("works on images only"). PDFs keep their own text watermark.
+  - **The logo** is a PNG, WebP or SVG file of at most 32 MB and 3000 × 3000 pixels (an SVG is drawn at 3000 pixels
+    on its longer side when it is chosen, and kept as that picture; an animated WebP is refused). When it is chosen,
+    Filee copies it into the `watermarks` folder of its data folder, named by its content (the first 16 bytes of its
+    SHA-256), and the preset names only that copy: moving or deleting the original doesn't break the preset, and the
+    preset says nothing about where one's files are. When the app starts it removes copies that no preset and no
+    history entry names and that no conversion has used for 30 days, and removes none while the presets or history
+    can't be read. A preset shared, exported or installed from the gallery keeps its watermark settings but not the
+    logo; its pictures fail ("the watermark logo is missing") until a logo is chosen. A logo that can't be read also
+    fails the picture rather than writing it without the watermark. A portable Filee's first start copies the logos
+    with the presets or history; the command line reads the logos of the data folder it uses.
+  - **Place and size** are parts of each picture's shorter side, so a logo looks the same on tall, wide and panorama
+    pictures: its longer side is 2–60 % of the shorter side (25 % by default), placed at one of nine places with a
+    margin of 0–20 % (4 %), and always kept inside the picture. Opacity is 5–100 % (85 %).
+  - **Colour.** *Automatic* (the default) turns a white, grey or black logo into whichever of white and black stands
+    out against the part of the picture under it: black when that part's mean relative luminance is above
+    √(1.05 × 0.05) − 0.05 ≈ 0.18, where the two have the same WCAG contrast. Transparent parts count as the preset's
+    background colour, or as Add background's colour (the middle of its gradient) when the picture is set on one; a
+    picture behind isn't read for this. A logo in colour (more than 1 in 20 of its visible pixels with channels more
+    than 24 apart) keeps its colours, also on a black-and-white preset; so does one with both light and dark parts
+    (more than 1 in 20 of its visible pixels each in the top and bottom thirds of brightness), such as a mark on white
+    saved without transparency, which one colour would make a solid block. *White* and *Black* make any logo that
+    colour. An animation gets one colour, judged on its first frame, so the logo doesn't flicker; the pages of a
+    document each get their own.
+  - **Colours of the picture.** The logo's sRGB colours are brought into a picture's own colour profile (Adobe RGB, a
+    CMYK print profile such as FOGRA39) before it is laid on, so a brand colour stays that colour; a CMYK picture
+    without a profile gets ImageMagick's plain conversion.
+  - **One watermark per picture written:** each page of a PDF or multi-page TIFF turned into pictures, each frame of an
+    animation, one on a picture merged from several. "Only if smaller" never keeps the original in place of a
+    watermarked result, since the original has no watermark; the compression window's estimate says so too.
 - **Layered files.** PSD/PSB convert from Photoshop's composite (ImageMagick merges the layers when a file was saved
   without "maximize compatibility"). GIMP's XCF and Paint.NET's PDN are read by Filee itself (below).
 - **LIVP** (an iPhone Live Photo as iCloud downloads it: a ZIP of the photo, HEIC or JPEG, and its MOV) is read as its

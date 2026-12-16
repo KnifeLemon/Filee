@@ -131,7 +131,7 @@ public sealed class PresetGalleryCheckTests
             TargetFormat = "docx",
             Translate = { Enabled = true, Model = "llama3.1:8b" },
         }));
-        Assert.Equal(["high", "high", "high", "medium", "medium", "medium", "medium", "info", "info"], SharedPresetWarnings.All.Select(w => w.Severity));
+        Assert.Equal(["high", "high", "high", "medium", "medium", "medium", "medium", "medium", "info", "info"], SharedPresetWarnings.All.Select(w => w.Severity));
     }
 
     [Theory]
@@ -199,7 +199,8 @@ public sealed class PresetGalleryCheckTests
         var leftOut = SharedPresetRules.Paths(SharedPresetRules.PresetFields).Where(p => p.LeftOut).Select(p => p.Path).ToHashSet();
         Assert.Equal(["gallery", "image.backdrop.picture", "image.backdrop.pictureLength", "image.backdrop.pictureWritten",
             "image.backdropLook.picture", "image.backdropLook.pictureLength", "image.backdropLook.pictureWritten",
-            "image.frame", "image.frameCaption", "image.frameVideo", "image.targetSizeBytes", "media.clip.music.path", "media.clip.music.songs[].path",
+            "image.frame", "image.frameCaption", "image.frameVideo", "image.targetSizeBytes", "image.watermark.logo",
+            "image.watermark.logoName", "media.clip.music.path", "media.clip.music.songs[].path",
             "media.dvd", "output.customFolder", "output.keepFoldersFrom", "pdf.jpegAboveWidth", "pdf.password"], leftOut.Order());
     }
 

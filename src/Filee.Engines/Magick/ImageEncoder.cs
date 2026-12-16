@@ -321,7 +321,8 @@ internal static class ImageEncoder
     }
 
     /// <summary>Applies resize / colour / metadata options to one frame.</summary>
-    public static void ApplyOptions(IMagickImage<byte> image, ImageOptions options, string targetFormat)
+    /// <param name="logo">The watermark's logo, read once for many frames; read for this frame when null.</param>
+    public static void ApplyOptions(IMagickImage<byte> image, ImageOptions options, string targetFormat, Watermarker.Logo? logo = null)
     {
         // A marked video frame's copy (#1205): what it says about itself is for the export's strip only. A picture made
         // from it through the image step (resized, converted, marked again as a picture of its own) isn't that frame's
@@ -414,6 +415,13 @@ internal static class ImageEncoder
 
         if (options.Grayscale)
             image.Grayscale();
+
+        // The logo watermark (#2093): on the picture as it is seen and at its final size, after grayscale (a colour
+        // logo stays in colour) and before the metadata goes and alpha is flattened.
+        if (logo is not null)
+            logo.Apply(image, Watermarker.SeenThrough(options));
+        else
+            Watermarker.Apply(image, options);
 
         // "Add background": the picture as it now is (turned, sized, its background removed) set on the look. Before
         // the metadata is dropped and before alpha is flattened, though the canvas has none: it is opaque everywhere.
@@ -786,7 +794,7 @@ internal static class ImageEncoder
         image.Settings.SetDefine(MagickFormat.Icon, "png-compression-size", "256");
     }
 
-    private static MagickColor ParseColor(string hex)
+    internal static MagickColor ParseColor(string hex)
     {
         try
         {
