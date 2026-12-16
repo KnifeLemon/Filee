@@ -175,6 +175,8 @@ en: The Metadata window lists a multi-page TIFF's pages in order, each with its 
 zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自己的颜色配置文件，视频的轨道也按顺序列出
 ko: 클립 자르기의 음악 목록에서 곡을 위아래로 옮겨도 키보드 초점이 그 곡에 남아요
 en: Moving a song up or down in Cut a clip's music list keeps keyboard focus on that song
+ko: PDF를 EPUB으로 변환할 때 같은 문단을 가리키는 책갈피도 빠지지 않고 모두 목차에 남아요
+en: PDF to EPUB keeps every bookmark in the table of contents even when two land on the same paragraph
 -->
 
 ### New tools and features
@@ -528,6 +530,9 @@ en: Moving a song up or down in Cut a clip's music list keeps keyboard focus on 
   **Move down** in the music list keeps focus on that song's row (switching to the other move button when it reaches
   the top or bottom), and removing a song moves focus to the next song's row, so the list can be reordered from the
   keyboard without losing focus.
+- **PDF to EPUB keeps bookmarks that share a paragraph** (follow-up to #2194). When two or more PDF bookmarks land on
+  the same paragraph, only the first one appeared in the e-book's table of contents. All of them now stay, in outline
+  order and at their own level, linking to the same anchor.
 
 ## 2.6.0
 
