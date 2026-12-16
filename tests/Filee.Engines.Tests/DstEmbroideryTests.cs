@@ -119,6 +119,16 @@ public class DstEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(png.Histogram().Count > 2, "the threads are drawn in colour");
     }
 
+    [Theory]
+    [InlineData("svg", true)]
+    [InlineData("svgz", true)]
+    [InlineData("png", true)]
+    [InlineData("jpg", false)]
+    [InlineData("webp", false)]
+    [InlineData("pdf", false)]
+    public void The_stamp_is_only_for_transparent_outputs(string target, bool stamped) =>
+        Assert.Equal(stamped, EmbroiderySvg.Stamps(target));
+
     [Fact]
     public async Task The_stamp_grows_with_a_larger_design()
     {
