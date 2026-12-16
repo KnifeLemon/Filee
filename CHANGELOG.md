@@ -173,12 +173,6 @@ en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
 ko: 메타데이터 창이 여러 페이지 TIFF의 페이지를 순서대로 각 페이지의 색상 프로필과 함께 보여 주고, 영상의 트랙도 1번부터 순서대로 보여 줘요
 en: The Metadata window lists a multi-page TIFF's pages in order, each with its own colour profile, and a video's tracks in order
 zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自己的颜色配置文件，视频的轨道也按顺序列出
-ko: 클립 자르기의 음악 목록에서 곡을 위아래로 옮겨도 키보드 초점이 그 곡에 남아요
-en: Moving a song up or down in Cut a clip's music list keeps keyboard focus on that song
-ko: PDF를 EPUB으로 변환할 때 같은 문단을 가리키는 책갈피도 빠지지 않고 모두 목차에 남아요
-en: PDF to EPUB keeps every bookmark in the table of contents even when two land on the same paragraph
-ko: GeoPackage(.gpkg)에서 나중에 추가한 열의 기본값이 기존 행에서도 비지 않고 나와요
-en: GeoPackage (.gpkg) tables keep default values of columns added later on older rows
 -->
 
 ### New tools and features
@@ -232,7 +226,8 @@ en: GeoPackage (.gpkg) tables keep default values of columns added later on olde
 
 - **Several songs in Cut a clip** (by @YusufMntm, #1432). The music track of **Cut a clip** takes more than one song.
   They play one after another; the **Music** button opens the list, where you can change the order, remove songs or
-  add more. **Loop music** repeats the whole list. (#2185)
+  add more. **Loop music** repeats the whole list. In the list,
+  keyboard focus stays on the song you move. (#2185, #2322)
 
 - **Custom maximum height for videos** (by @YusufMntm, #2103). **Maximum height** in a video preset, and on the Live
   Photo card, has **Custom**: type any height from 16 to 8640 px. The width follows the video's shape, and a smaller
@@ -284,7 +279,7 @@ en: GeoPackage (.gpkg) tables keep default values of columns added later on olde
 
 - **GeoPackage (`.gpkg`) vector layers** (by @YusufMntm, #1007). A GeoPackage's feature and attribute tables convert
   to GeoJSON, Shapefile, KML, KMZ, GPX and CSV, read with Filee's own code. Several tables come out together, with a
-  `layer` column naming each one. Raster tiles are not read. (#2223)
+  `layer` column naming each one. Raster tiles are not read. (#2223, #2324)
 
 - **ECDIS routes (RTZ)** (by @YusufMntm, #1998). IEC 61174 route files (`.rtz`, versions 1.0 to 1.2) convert to and
   from GPX, KML, KMZ, GeoJSON, Shapefile and CSV, with the route and waypoint names, turn radii and leg types. RTZ is
@@ -382,7 +377,7 @@ en: GeoPackage (.gpkg) tables keep default values of columns added later on olde
   (#2195, #2321)
 
 - **PDF to EPUB keeps the bookmarks** (by @YusufMntm, #622). The table of contents of the e-book comes from the PDF's
-  bookmarks, with their levels, and chapters start at the top-level ones. (#2194)
+  bookmarks, with their levels, and chapters start at the top-level ones. (#2194, #2323)
 
 - **Clean: hide personal info before you share a picture** (by @sharaj-shreyas, #2123). The new **Clean** tool reads
   the text on a picture and boxes e-mail addresses, phone numbers, IP addresses, the user name in a folder path, API
@@ -528,17 +523,6 @@ en: GeoPackage (.gpkg) tables keep default values of columns added later on olde
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
-- **Cut a clip's music list keeps keyboard focus on the moved song** (follow-up to #2185). Pressing **Move up** or
-  **Move down** in the music list keeps focus on that song's row (switching to the other move button when it reaches
-  the top or bottom), and removing a song moves focus to the next song's row, so the list can be reordered from the
-  keyboard without losing focus.
-- **PDF to EPUB keeps bookmarks that share a paragraph** (follow-up to #2194). When two or more PDF bookmarks land on
-  the same paragraph, only the first one appeared in the e-book's table of contents. All of them now stay, in outline
-  order and at their own level, linking to the same anchor.
-- **GeoPackage rows written before adding a column keep its default value** (follow-up to #2223). When a column with a
-  literal `DEFAULT` (number, text, `TRUE`/`FALSE`, or blob) was added to a `.gpkg` table with `ALTER TABLE`, older
-  rows came out empty for that column. They now carry the column's default; expression defaults such as `DEFAULT (1+1)`
-  and `CURRENT_TIMESTAMP` still stay empty.
 
 ## 2.6.0
 
