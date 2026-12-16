@@ -226,8 +226,8 @@ zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自�
 
 - **Several songs in Cut a clip** (by @YusufMntm, #1432). The music track of **Cut a clip** takes more than one song.
   They play one after another; the **Music** button opens the list, where you can change the order, remove songs or
-  add more. **Loop music** repeats the whole list. In the list,
-  keyboard focus stays on the song you move. (#2185, #2322)
+  add more. **Loop music** repeats the whole list. In the list, keyboard focus stays on the song you move.
+  (#2185, #2322)
 
 - **Custom maximum height for videos** (by @YusufMntm, #2103). **Maximum height** in a video preset, and on the Live
   Photo card, has **Custom**: type any height from 16 to 8640 px. The width follows the video's shape, and a smaller
@@ -270,8 +270,9 @@ zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自�
 
 - **Backup files (`.bak`)** (by @YusufMntm, #1085). A `.bak` is converted as the format its contents show: PDF,
   pictures, AutoCAD drawings, Word, Excel and PowerPoint (old and new), OpenDocument, EPUB, audio, video and archives.
-  `report.pdf.bak` comes out named after `report.pdf`; a `.bak` Filee can't recognise is refused with a message. Watch
-  folders take `.bak` files only when the rule's include pattern names them. (#2180)
+  `report.pdf.bak` comes out named after `report.pdf`; a `.bak` Filee can't recognise is refused with a message. A
+  camera RAW is told by the name before `.bak` (`photo.cr2.bak`). Watch folders take `.bak` files only when the rule's
+  include pattern names them. (#2180, #2326)
 
 - **Sogou Pinyin dictionaries (`.scel`)** (by @YusufMntm, #2211). Sogou cell dictionaries convert to a word list (TXT,
   one word per line) or to a Rime dictionary (YAML, with each word's pinyin and weight). For Rime, rename the YAML

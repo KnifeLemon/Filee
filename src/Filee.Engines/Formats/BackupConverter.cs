@@ -1,12 +1,14 @@
 // Generic backup files (.bak, #1085): programs rename or copy files by adding or swapping the extension to .bak
 // (report.pdf.bak, photo.bak), which hides the real format from extension-based routing. This engine sniffs the first
-// bytes (and, for ZIP and OLE containers, a bounded look inside) to identify the underlying format (IEnvelopeOpener) and
-// passes an unchanged copy on under that format so every existing route applies.
+// bytes (and, for ZIP and OLE containers, a bounded look inside) to identify the underlying format (IEnvelopeOpener),
+// using a compatible inner extension (photo.cr2.bak, photo.cr3.bak) to distinguish camera RAW from plain TIFF and to
+// recognise Canon CR3, and passes an unchanged copy on under that format so every existing route applies.
 
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using Filee.Core.Conversion;
+using Filee.Core.Formats;
 using Filee.Engines.Archives;
 using Filee.Engines.Infrastructure;
 
@@ -32,7 +34,7 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
     internal static readonly string[] SupportedFormats =
     [
         "pdf",
-        "png", "jpg", "gif", "bmp", "tiff", "webp", "avif", "heic",
+        "png", "jpg", "gif", "bmp", "tiff", "webp", "avif", "heic", "raw",
         "rtf",
         "mp3", "wav", "flac", "ogg", "m4a",
         "mp4", "mov", "mkv", "webm", "avi",
@@ -63,7 +65,11 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
             throw new ConversionRefusedException("error.bak_unknown_format");
         progress?.Report(0.1);
 
-        var output = step.Output.Allocate(step.To);
+        var extension = string.Equals(step.To, "raw", StringComparison.OrdinalIgnoreCase)
+            && InnerExtension(step.InputPath) is { } inner
+            ? inner.ToLowerInvariant()
+            : step.To;
+        var output = step.Output.Allocate(extension);
         if (output is null)
             return [];
 
@@ -87,7 +93,9 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
 
     /// <summary>
     /// The registered format id recognised from the first bytes of <paramref name="path"/> (and, for ZIP and OLE
-    /// containers, a bounded look inside), or null when the file is empty, too short or not a recognised format.
+    /// containers, a bounded look inside), using a compatible inner extension (such as <c>photo.cr2.bak</c> or
+    /// <c>photo.cr3.bak</c>) as a hint for camera RAW, or null when the file is empty, too short or not a recognised
+    /// format.
     /// </summary>
     internal static string? DetectKind(string path)
     {
@@ -99,6 +107,7 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
             return null;
 
         ReadOnlySpan<byte> head = buffer.AsSpan(0, read);
+        var innerExtension = InnerExtension(path);
 
         if (head.StartsWith("%PDF-"u8))
             return "pdf";
@@ -111,7 +120,7 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
         if (head.Length >= 12 && head[..4].SequenceEqual("RIFF"u8))
             return DetectRiff(head);
         if (head.StartsWith(TiffLittle) || head.StartsWith(TiffBig))
-            return "tiff";
+            return IsTiffRawHint(innerExtension) ? "raw" : "tiff";
         if (IsBmp(head))
             return "bmp";
         if (head.StartsWith(@"{\rtf"u8))
@@ -120,7 +129,7 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
             return "flac";
         if (head.StartsWith("OggS"u8))
             return "ogg";
-        if (DetectIsoBmff(head) is { } isoFormat)
+        if (DetectIsoBmff(head, innerExtension) is { } isoFormat)
             return isoFormat;
         if (head.StartsWith(EbmlSignature))
             return DetectEbml(head);
@@ -178,7 +187,32 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
     private static bool IsDwg(ReadOnlySpan<byte> head) =>
         head.Length >= 6 && head.StartsWith("AC10"u8) && char.IsAsciiDigit((char)head[4]) && char.IsAsciiDigit((char)head[5]);
 
-    private static string? DetectIsoBmff(ReadOnlySpan<byte> head)
+    /// <summary>
+    /// The extension immediately before trailing <c>.bak</c> suffixes (<c>photo.cr2.bak</c> → <c>"cr2"</c>), or null
+    /// when <paramref name="path"/> is not a <c>.bak</c> or has no inner extension.
+    /// </summary>
+    private static string? InnerExtension(string path)
+    {
+        var name = Path.GetFileName(path);
+        if (!name.EndsWith(".bak", StringComparison.OrdinalIgnoreCase))
+            return null;
+        while (name.EndsWith(".bak", StringComparison.OrdinalIgnoreCase))
+            name = name[..^4];
+        var extension = FormatRegistry.ExtensionOf(name);
+        return extension.Length > 0 ? extension : null;
+    }
+
+    private static bool IsTiffRawHint(string? innerExtension) =>
+        innerExtension is not null
+        && !innerExtension.Equals("cr3", StringComparison.OrdinalIgnoreCase)
+        && FormatRegistry.FindByExtension(innerExtension)?.Id == "raw";
+
+    private static bool IsCr3Hint(string? innerExtension) =>
+        innerExtension is not null
+        && innerExtension.Equals("cr3", StringComparison.OrdinalIgnoreCase)
+        && FormatRegistry.FindByExtension(innerExtension)?.Id == "raw";
+
+    private static string? DetectIsoBmff(ReadOnlySpan<byte> head, string? innerExtension)
     {
         if (head.Length < 12 || !head[4..8].SequenceEqual("ftyp"u8))
             return null;
@@ -197,9 +231,10 @@ public sealed class BackupConverter : IConverter, IEnvelopeOpener
             return "mov";
         if (major.SequenceEqual("M4A "u8))
             return "m4a";
-        // Canon CR3 photos use the same container as MP4 but hold no video.
+        // Canon CR3 photos use the same container as MP4 but hold no video; recognise them as camera RAW when the
+        // inner extension says CR3, and refuse otherwise so a bare .bak is never mistaken for MP4.
         if (major.SequenceEqual("crx "u8))
-            return null;
+            return IsCr3Hint(innerExtension) ? "raw" : null;
         if (major.SequenceEqual("avif"u8) || major.SequenceEqual("avis"u8))
             return "avif";
 
