@@ -1,6 +1,6 @@
-// Picture subtitles → SRT or plain text via OCR (Tesseract or Apple Vision): Blu-ray ones (.sup, PgsReader) and the
-// tracks of a DVD title (.iso, DvdSubtitles and DvdSubtitleReader). Each caption's pictures are read as dark text on
-// white, and the text keeps the caption's times.
+// Picture subtitles → SRT or plain text via OCR (Tesseract or Apple Vision): Blu-ray ones (.sup, PgsReader), the
+// tracks of a DVD title (.iso, DvdSubtitles and DvdSubtitleReader) and a video's picture track (VideoSubtitleOcr). Each
+// caption's pictures are read as dark text on white, and the text keeps the caption's times.
 
 using System.Runtime.InteropServices;
 using System.Text;
@@ -54,7 +54,7 @@ internal static partial class SubtitleOcr
     }
 
     /// <summary>
-    /// Converts the subtitles of a DVD title (<c>.iso</c>) into <see cref="ConversionStep.To"/>: each track chosen
+    /// Converts the subtitles of a DVD title (a disc image, <c>.iso</c>, or a DVD folder's <c>.ifo</c>) into <see cref="ConversionStep.To"/>: each track chosen
     /// (DvdSubtitles.Chosen) becomes its own file, read in the track's language when <paramref name="recognizerFor"/>
     /// knows it. A track whose pictures hold no text is left out; refused when none is left.
     /// </summary>
@@ -67,8 +67,8 @@ internal static partial class SubtitleOcr
         ILogger? logger = null)
     {
         var (ffmpeg, ffprobe) = FfmpegConverter.Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
-        await FfmpegConverter.RequireDemuxerAsync(ffmpeg, DvdVideoIso.Format);
-        var input = MediaInput.For(step.InputPath, DvdVideoIso.Format, step.WorkDirectory, step.Notice, step.Preset.Media.Dvd?.Title);
+        await FfmpegConverter.RequireDemuxerAsync(ffmpeg, step.From);
+        var input = MediaInput.For(step.InputPath, step.From, step.WorkDirectory, step.Notice, step.Preset.Media.Dvd?.Title);
         var (tracks, length) = await DvdSubtitles.ProbeAsync(ffprobe, input, cancellationToken);
         var chosen = DvdSubtitles.Chosen(tracks, step.Preset.Media.Dvd, OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage).Select(l => l.Code));
         if (chosen.Count == 0)

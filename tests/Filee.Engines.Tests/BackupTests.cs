@@ -339,6 +339,122 @@ public sealed class BackupTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("still-here", await File.ReadAllTextAsync(existingPdf, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public void DetectKind_uses_compatible_inner_extension_as_hint_for_camera_raw()
+    {
+        byte[] tiffLe = [0x49, 0x49, 0x2A, 0x00, 0x08, 0x00];
+        byte[] tiffBe = [0x4D, 0x4D, 0x00, 0x2A, 0x00, 0x08];
+        var cr3 = MakeFtyp("crx ", "crx ", "isom");
+
+        // TIFF-based camera RAW inner extensions (case-insensitive, from FormatRegistry) route to "raw".
+        Assert.Equal("raw", BackupConverter.DetectKind(WriteBytes("photo.cr2.bak", tiffLe)));
+        Assert.Equal("raw", BackupConverter.DetectKind(WriteBytes("IMG.NEF.bak", tiffLe)));
+        Assert.Equal("raw", BackupConverter.DetectKind(WriteBytes("IMG_BE.NEF.BAK", tiffBe)));
+        Assert.Equal("raw", BackupConverter.DetectKind(WriteBytes("photo.dng.bak", tiffLe)));
+        Assert.Equal("raw", BackupConverter.DetectKind(WriteBytes("photo.arw.bak", tiffLe)));
+        Assert.Equal("raw", BackupConverter.DetectKind(WriteBytes("photo.cr2.bak.bak", tiffLe)));
+
+        // Canon CR3 uses ISO BMFF with major brand "crx ", not TIFF.
+        Assert.Equal("raw", BackupConverter.DetectKind(WriteBytes("photo.cr3.bak", cr3)));
+        Assert.Equal("raw", BackupConverter.DetectKind(WriteBytes("IMG.CR3.BAK", cr3)));
+        Assert.Equal("tiff", BackupConverter.DetectKind(WriteBytes("photo.cr3.bak", tiffLe)));
+        Assert.Null(BackupConverter.DetectKind(WriteBytes("photo.cr2.bak", cr3)));
+
+        // Plain TIFF backups and directory names keep today's TIFF result.
+        Assert.Equal("tiff", BackupConverter.DetectKind(WriteBytes("scan.bak", tiffLe)));
+        Assert.Equal("tiff", BackupConverter.DetectKind(WriteBytes("scan-be.bak", tiffBe)));
+        Assert.Equal("tiff", BackupConverter.DetectKind(WriteBytes("scan.tif.bak", tiffLe)));
+        Assert.Equal("tiff", BackupConverter.DetectKind(WriteBytes("scan.tiff.bak", tiffBe)));
+
+        var misleadingDir = Path.Combine(fx.NewFolder(), "export.cr2");
+        Directory.CreateDirectory(misleadingDir);
+        var plainInDir = Path.Combine(misleadingDir, "scan.bak");
+        File.WriteAllBytes(plainInDir, tiffLe);
+        Assert.Equal("tiff", BackupConverter.DetectKind(plainInDir));
+    }
+
+    [Fact]
+    public void DetectKind_lets_content_win_when_inner_extension_disagrees()
+    {
+        var zip = MakeZip(("readme.txt", "plain archive"));
+        var png = EngineFixture.MakeImage(fx.NewFolder(), "photo.cr2.bak", MagickFormat.Png, 64, 64);
+
+        Assert.Equal("zip", BackupConverter.DetectKind(WriteBytes("photo.cr2.bak", zip)));
+        Assert.Equal("png", BackupConverter.DetectKind(png));
+        Assert.Equal("png", BackupConverter.DetectKind(WriteBytes("photo.nef.bak", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])));
+        Assert.Equal("png", BackupConverter.DetectKind(WriteBytes("photo.cr3.bak", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])));
+        Assert.Equal("mp4", BackupConverter.DetectKind(WriteBytes("photo.cr3.bak", MakeFtyp("isom", "isom", "mp41"))));
+        Assert.Null(BackupConverter.DetectKind(WriteBytes("photo.dng.bak", "not a raw file"u8.ToArray())));
+    }
+
+    [Fact]
+    public async Task Camera_raw_bak_routes_through_raw_edges_and_develops_through_JobQueue()
+    {
+        var converter = Assert.IsType<BackupConverter>(fx.Catalog.All.Single(c => c.Id == "backup"));
+        var planner = new RoutePlanner(fx.Catalog.All);
+        byte[] tiffLe = [0x49, 0x49, 0x2A, 0x00, 0x08, 0x00];
+        var cr3 = MakeFtyp("crx ", "crx ", "isom");
+
+        foreach (var path in new[]
+        {
+            WriteBytes("photo.cr2.bak", tiffLe),
+            WriteBytes("IMG.NEF.bak", tiffLe),
+            WriteBytes("photo.dng.bak", tiffLe),
+            WriteBytes("photo.cr3.bak", cr3),
+        })
+        {
+            var inner = converter.InnerFormat(path, "bak");
+            Assert.Equal("raw", inner);
+            var route = planner.PlanThrough("bak", inner, "png");
+            Assert.NotNull(route);
+            Assert.Equal([("bak", "raw"), ("raw", "png")], route.Steps.Select(s => (s.From, s.To)));
+            Assert.Equal(["backup", "magick"], route.Steps.Select(s => s.Converter.Id));
+        }
+
+        // Real Bayer DNG inside .bak develops through LibRaw (RAW white balance applies, which plain TIFF would ignore).
+        var dngBytes = GraphicsBuilders.BayerDng(48, 32);
+        var dngBak = WriteBytes("photo.dng.bak", dngBytes);
+
+        var asShot = await fx.ConvertAsync([dngBak], new Preset
+        {
+            TargetFormat = "png",
+            Image = new ImageOptions { Raw = new RawDevelopOptions { WhiteBalance = RawWhiteBalance.AsShot } },
+        });
+        AssertDone(asShot);
+        var asShotPng = asShot.Outputs.Single();
+        Assert.Equal("photo.png", Path.GetFileName(asShotPng));
+
+        var autoWb = await fx.ConvertAsync([dngBak], new Preset
+        {
+            TargetFormat = "png",
+            Image = new ImageOptions { Raw = new RawDevelopOptions { WhiteBalance = RawWhiteBalance.Auto } },
+        });
+        AssertDone(autoWb);
+        var autoWbPng = autoWb.Outputs.Single();
+
+        using var asShotImg = new MagickImage(asShotPng);
+        using var autoWbImg = new MagickImage(autoWbPng);
+        Assert.NotEqual(
+            asShotImg.GetPixels().ToByteArray(PixelMapping.RGB)!,
+            autoWbImg.GetPixels().ToByteArray(PixelMapping.RGB)!);
+
+        // SameAsSource restores the original inner RAW extension rather than generic ".raw".
+        var same = await fx.ConvertAsync([dngBak], new Preset { TargetFormat = BuiltInData.SameAsSource });
+        AssertDone(same);
+        var restored = same.Outputs.Single();
+        Assert.Equal(Path.Combine(Path.GetDirectoryName(dngBak)!, "photo.dng"), restored);
+        Assert.Equal(dngBytes, await File.ReadAllBytesAsync(restored, TestContext.Current.CancellationToken));
+
+        // When content disagrees with a RAW inner extension, conversion follows the content.
+        var pngFolder = fx.NewFolder();
+        var pngAsCr2Bak = EngineFixture.MakeImage(pngFolder, "photo.cr2.bak", MagickFormat.Png, 64, 64);
+        var pngBytes = await File.ReadAllBytesAsync(pngAsCr2Bak, TestContext.Current.CancellationToken);
+        var samePng = await fx.ConvertAsync([pngAsCr2Bak], new Preset { TargetFormat = BuiltInData.SameAsSource });
+        AssertDone(samePng);
+        Assert.Equal(Path.Combine(pngFolder, "photo.png"), samePng.Outputs.Single());
+        Assert.Equal(pngBytes, await File.ReadAllBytesAsync(samePng.Outputs.Single(), TestContext.Current.CancellationToken));
+    }
+
     private sealed class FixedAllocator(string path) : IOutputAllocator
     {
         public string? Allocate(string extension, string? suffix = null) => path;

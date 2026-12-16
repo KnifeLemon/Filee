@@ -4,6 +4,7 @@
 
 using System.Collections.Concurrent;
 using System.IO;
+using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -764,6 +765,90 @@ public class ClipWindowTests
             var music = Assert.Single(exports).Preset.Media.Clip!.Music!;
             Assert.Equal(["third.mp3", "first.mp3", "second.mp3", "fourth.mp3"], music.Songs.Select(s => Path.GetFileName(s.Path)));
             Assert.Equal((0.5, 160.0, true), (music.Volume, music.TotalLength, music.Loop));
+        });
+    }
+
+    [AvaloniaFact]
+    public void Music_playlist_move_up_and_down_keeps_focus_on_the_moved_song()
+    {
+        WithClipWindow("en", false, ["match.mp4"], (window, vm, frames, _) =>
+        {
+            var adding = vm.AddMusicAsync([
+                Path.Combine("music", "first.mp3"),
+                Path.Combine("music", "second.mp3"),
+                Path.Combine("music", "third.mp3"),
+            ]);
+            WaitFor(() => adding.IsCompleted && vm.MusicCount == 3);
+            vm.ToggleMusicList();
+            Pump();
+
+            var list = window.FindControl<ItemsControl>("MusicSongsList")!;
+            Button RowButton(int index, ICommand command) =>
+                list.ContainerFromIndex(index)!.GetVisualDescendants().OfType<Button>()
+                    .Single(b => ReferenceEquals(b.Command, command));
+            Button FocusedButton() => Assert.IsAssignableFrom<Button>(window.FocusManager?.GetFocusedElement());
+
+            // Move song 2 up to the top: Move up is disabled at index 0, so focus falls back to its Move down button.
+            RowButton(1, vm.MoveMusicSongUpCommand).Focus(NavigationMethod.Tab);
+            Pump();
+            Press(window, Key.Enter);
+            Pump();
+            Assert.Equal(["second.mp3", "first.mp3", "third.mp3"], vm.MusicSongs.Select(s => s.Name));
+            var focused = FocusedButton();
+            Assert.Same(RowButton(0, vm.MoveMusicSongDownCommand), focused);
+            Assert.Equal("second.mp3", Assert.IsType<ClipMusicItem>(focused.CommandParameter).Name);
+            Assert.True(focused.IsEffectivelyEnabled);
+            Assert.Contains(":focus-visible", focused.Classes);
+
+            // Pressing Space on the focused Move down button moves song 2 to the middle and keeps focus on Move down.
+            Press(window, Key.Space);
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+            Pump();
+            Assert.Empty(frames.Played);
+            Assert.Equal(["first.mp3", "second.mp3", "third.mp3"], vm.MusicSongs.Select(s => s.Name));
+            focused = FocusedButton();
+            Assert.Same(RowButton(1, vm.MoveMusicSongDownCommand), focused);
+            Assert.Equal("second.mp3", Assert.IsType<ClipMusicItem>(focused.CommandParameter).Name);
+            Assert.Contains(":focus-visible", focused.Classes);
+
+            // Moving song 2 down to the bottom disables Move down, so focus falls back to its Move up button.
+            Press(window, Key.Enter);
+            Pump();
+            Assert.Equal(["first.mp3", "third.mp3", "second.mp3"], vm.MusicSongs.Select(s => s.Name));
+            focused = FocusedButton();
+            Assert.Same(RowButton(2, vm.MoveMusicSongUpCommand), focused);
+            Assert.Equal("second.mp3", Assert.IsType<ClipMusicItem>(focused.CommandParameter).Name);
+            Assert.True(focused.IsEffectivelyEnabled);
+            Assert.Contains(":focus-visible", focused.Classes);
+
+            // Moving song 2 back up to the middle keeps focus on its Move up button.
+            Press(window, Key.Enter);
+            Pump();
+            Assert.Equal(["first.mp3", "second.mp3", "third.mp3"], vm.MusicSongs.Select(s => s.Name));
+            focused = FocusedButton();
+            Assert.Same(RowButton(1, vm.MoveMusicSongUpCommand), focused);
+            Assert.Equal("second.mp3", Assert.IsType<ClipMusicItem>(focused.CommandParameter).Name);
+
+            // Removing a song moves focus to the next song's remove button while songs remain.
+            RowButton(1, vm.RemoveMusicSongCommand).Focus(NavigationMethod.Tab);
+            Pump();
+            Press(window, Key.Enter);
+            Pump();
+            Assert.Equal(["first.mp3", "third.mp3"], vm.MusicSongs.Select(s => s.Name));
+            focused = FocusedButton();
+            Assert.Same(RowButton(1, vm.RemoveMusicSongCommand), focused);
+            Assert.Equal("third.mp3", Assert.IsType<ClipMusicItem>(focused.CommandParameter).Name);
+
+            // Clicking Move up with the mouse leaves Space to play the video rather than pressing the button.
+            var clicked = RowButton(1, vm.MoveMusicSongUpCommand);
+            var at = clicked.TranslatePoint(new Point(clicked.Bounds.Width / 2, clicked.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(at, MouseButton.Left);
+            window.MouseUp(at, MouseButton.Left);
+            Pump();
+            Assert.Equal(["third.mp3", "first.mp3"], vm.MusicSongs.Select(s => s.Name));
+            Assert.DoesNotContain(":focus-visible", FocusedButton().Classes);
+            Press(window, Key.Space);
+            WaitFor(() => frames.Played.Count == 1 && !vm.IsPlaying);
         });
     }
 
