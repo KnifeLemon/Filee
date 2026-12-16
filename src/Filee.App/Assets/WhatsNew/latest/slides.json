@@ -1,35 +1,29 @@
 {
-  "version": "2.6.0",
+  "version": "2.7.0",
   "slides": [
     {
-      "id": "password",
-      "media": "password.webp", "poster": 22,
-      "title": "whats_new.latest.password.title",
-      "text": "whats_new.latest.password.text"
+      "id": "sign",
+      "media": "sign.webp", "poster": 58,
+      "title": "whats_new.latest.sign.title",
+      "text": "whats_new.latest.sign.text"
     },
     {
-      "id": "dvd",
-      "media": "dvd.webp",
-      "title": "whats_new.latest.dvd.title",
-      "text": "whats_new.latest.dvd.text"
+      "id": "raw",
+      "media": "raw.webp", "poster": 54,
+      "title": "whats_new.latest.raw.title",
+      "text": "whats_new.latest.raw.text"
     },
     {
-      "id": "captions",
-      "media": "captions.webp", "poster": 28,
-      "title": "whats_new.latest.captions.title",
-      "text": "whats_new.latest.captions.text"
+      "id": "clean",
+      "media": "clean.webp", "poster": 1,
+      "title": "whats_new.latest.clean.title",
+      "text": "whats_new.latest.clean.text"
     },
     {
-      "id": "frames",
-      "media": "frames.webp", "poster": 9,
-      "title": "whats_new.latest.frames.title",
-      "text": "whats_new.latest.frames.text"
-    },
-    {
-      "id": "updates",
-      "media": "updates.webp",
-      "title": "whats_new.latest.updates.title",
-      "text": "whats_new.latest.updates.text"
+      "id": "slides",
+      "media": "slides.webp",
+      "title": "whats_new.latest.slides.title",
+      "text": "whats_new.latest.slides.text"
     },
     {
       "id": "formats",

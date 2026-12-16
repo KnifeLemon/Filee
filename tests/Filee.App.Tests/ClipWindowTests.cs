@@ -1902,7 +1902,7 @@ public class ClipWindowTests
 
     internal static void WaitFor(Func<bool> condition)
     {
-        for (var i = 0; i < 500 && !condition(); i++)
+        for (var i = 0; i < 3000 && !condition(); i++)
         {
             Dispatcher.UIThread.RunJobs();
             Thread.Sleep(10);

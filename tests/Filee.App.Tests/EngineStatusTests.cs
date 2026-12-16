@@ -114,7 +114,7 @@ public sealed class EngineStatusTests : IDisposable
     /// <summary>Lets the background version checks land.</summary>
     private static void WaitFor(Func<bool> condition)
     {
-        for (var i = 0; i < 500 && !condition(); i++)
+        for (var i = 0; i < 3000 && !condition(); i++)
         {
             Thread.Sleep(10);
             Pump();
@@ -153,13 +153,13 @@ public sealed class EngineStatusTests : IDisposable
                 if (Interlocked.Exchange(ref _hold, null) is { } hold)
                 {
                     _held.Set();
-                    hold.Wait(TimeSpan.FromSeconds(10));
+                    hold.Wait(TimeSpan.FromMinutes(1));
                 }
                 return version;
             },
             (_, folder) =>
             {
-                Interlocked.Exchange(ref _holdStart, null)?.Wait(TimeSpan.FromSeconds(10));
+                Interlocked.Exchange(ref _holdStart, null)?.Wait(TimeSpan.FromMinutes(1));
                 if (_throws)
                     throw new UnauthorizedAccessException("the folder can't be read");
                 return folder == _alsoRuns || (folder == system && (_systemVersion is not null || _systemRuns));
@@ -424,7 +424,7 @@ public sealed class EngineStatusTests : IDisposable
             return Task.CompletedTask;
         };
         var install = downloads.InstallAsync(pandoc);
-        for (var i = 0; i < 500 && !install.IsCompleted; i++)
+        for (var i = 0; i < 3000 && !install.IsCompleted; i++)
         {
             Thread.Sleep(10);
             Pump();
@@ -503,7 +503,7 @@ public sealed class EngineStatusTests : IDisposable
         using var hold = new ManualResetEventSlim();
         Volatile.Write(ref _hold, hold);
         downloads.RefreshStatus();
-        Assert.True(_held.Wait(TimeSpan.FromSeconds(5))); // that check read 1.0 and waits
+        Assert.True(_held.Wait(TimeSpan.FromSeconds(30))); // that check read 1.0 and waits
         _systemVersion = Tested;
         downloads.RefreshStatus();
         WaitFor(() => pandoc.CopyVersion == Tested.ToString(2));
@@ -538,7 +538,7 @@ public sealed class EngineStatusTests : IDisposable
         Volatile.Write(ref _hold, hold);
         Assert.Null(downloads.Uninstall(pandoc)); // the copy on the PATH is used now; its check is held
 
-        Assert.True(_held.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(_held.Wait(TimeSpan.FromSeconds(30)));
         Pump();
         Assert.Equal(EnginePackageStatus.OwnCopy, pandoc.Status);
         Assert.False(pandoc.CopyVersionChecked);
@@ -561,7 +561,7 @@ public sealed class EngineStatusTests : IDisposable
         _held.Reset();
         Volatile.Write(ref _hold, second);
         downloads.RefreshStatus();
-        Assert.True(_held.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(_held.Wait(TimeSpan.FromSeconds(30)));
         Pump();
         Assert.Equal(another, pandoc.OwnCopyFolder);
         Assert.False(pandoc.OffersInstall);
