@@ -20,8 +20,8 @@ internal static class EmbroiderySvg
     // Light shading factors for the five-stop thread gradient (edge, shoulder, highlight centre).
     private const double GlowEdge = 0.65, GlowShoulder = 1.3, GlowHighlight = 2.0;
 
-    // Padding around the design in 0.1 mm units: 2 mm keeps a sequin disc (radius 20) and the stamp inside.
-    private const int Margin = 20;
+    // Padding around the design in 0.1 mm units: 3 mm keeps a sequin disc (radius 20) and the stamp inside.
+    private const int Margin = 30;
 
     // The file-name stamp stays short and faint, as Embrocad stamps its captures.
     private const int StampMaxChars = 24;
@@ -32,7 +32,7 @@ internal static class EmbroiderySvg
     public static string Fallback(int thread) => Palette[thread % Palette.Length];
 
     /// <summary>
-    /// <paramref name="threads"/> (runs of (x, y) in 0.1 mm, Y up) as SVG with 2 mm around the design and no
+    /// <paramref name="threads"/> (runs of (x, y) in 0.1 mm, Y up) as SVG with 3 mm around the design and no
     /// background, thread <c>t</c> in <paramref name="colorOf"/>(t) shaded with the gradient renderer;
     /// <paramref name="sequins"/> are drawn as golden discs under the threads, and <paramref name="name"/> is stamped
     /// faintly at the bottom right. <paramref name="format"/> names the format in the error for a design without

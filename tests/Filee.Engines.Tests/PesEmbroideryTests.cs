@@ -99,7 +99,7 @@ public class PesEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var svgJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "svg" });
         Assert.True(svgJob.State == JobState.Completed, string.Join("; ", svgJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         var svg = await File.ReadAllTextAsync(svgJob.Outputs.Single(), TestContext.Current.CancellationToken);
-        Assert.Contains("width=\"19mm\"", svg); // 15 mm of design and 2 mm on each side
+        Assert.Contains("width=\"21mm\"", svg); // 15 mm of design and 3 mm on each side
         Assert.Contains("linearGradient id=\"g0\"", svg);
         Assert.Contains("linearGradient id=\"g1\"", svg);
         Assert.Contains("stop-color=\"#ff2e3e\"", svg); // Red thread highlight
