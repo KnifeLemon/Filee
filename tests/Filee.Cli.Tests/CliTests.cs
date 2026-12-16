@@ -2392,4 +2392,25 @@ public sealed class CliTests : IDisposable
         Assert.Equal([disc], Cli.ExpandInputs([disc], recursive: false, missing, foldersAsInputs: true));
         Assert.Empty(missing);
     }
+
+    [Fact]
+    public void A_dvd_in_the_drive_expands_to_its_video_ts_ifo_beside_other_files()
+    {
+        // The drive's root (#1606): what a disc carries beside VIDEO_TS doesn't stop it from being a DVD.
+        var root = Directory.CreateDirectory(Path.Combine(_folder, "drive")).FullName;
+        var videoTs = Directory.CreateDirectory(Path.Combine(root, "VIDEO_TS")).FullName;
+        var vmg = Path.Combine(videoTs, "VIDEO_TS.IFO");
+        File.WriteAllBytes(vmg, [0]);
+        File.WriteAllBytes(Path.Combine(videoTs, "VTS_01_1.VOB"), [0]);
+        File.WriteAllText(Path.Combine(root, "autorun.inf"), "[autorun]");
+        var missing = new List<string>();
+
+        // Not mounted as a disc: a folder with other files, whose files convert one by one as before.
+        Assert.DoesNotContain(vmg, Cli.ExpandInputs([root], recursive: false, missing, foldersAsInputs: false));
+
+        using var discs = DvdVideoFolders.UseDiscs(new DvdVideoFolders.Disc(root, "MY_FILM"));
+        Assert.Equal([vmg], Cli.ExpandInputs([root], recursive: false, missing, foldersAsInputs: false));
+        Assert.Equal([root], Cli.ExpandInputs([root], recursive: false, missing, foldersAsInputs: true));
+        Assert.Empty(missing);
+    }
 }

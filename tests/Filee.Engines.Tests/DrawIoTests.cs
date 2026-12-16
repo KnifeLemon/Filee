@@ -437,6 +437,51 @@ public class DrawIoTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.DoesNotContain("Page Two", svgText);
     }
 
+    [Fact]
+    public async Task Multi_page_drawio_raises_first_page_notice_for_svg_and_png_but_not_pdf()
+    {
+        var page1 = MakePlainModel();
+        var page2 = """
+            <mxGraphModel>
+              <root>
+                <mxCell id="0" />
+                <mxCell id="1" parent="0" />
+                <mxCell id="b1" value="Page Two" style="fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+                  <mxGeometry x="10" y="10" width="200" height="100" as="geometry" />
+                </mxCell>
+              </root>
+            </mxGraphModel>
+            """;
+
+        var input = WriteFile(WrapMxFile(("Page 1", CompressModel(page1)), ("Page 2", page2)), "multi-notice.drawio");
+
+        var svgJob = await fx.ConvertAsync([input], new Preset { TargetFormat = "svg" });
+        Assert.Equal(JobState.Completed, svgJob.State);
+        Assert.Equal("notice.drawio_first_page_only", svgJob.Files.Single().NoticeKey);
+
+        var pngJob = await fx.ConvertAsync([input], new Preset { TargetFormat = "png" });
+        Assert.Equal(JobState.Completed, pngJob.State);
+        Assert.Equal("notice.drawio_first_page_only", pngJob.Files.Single().NoticeKey);
+
+        var pdfJob = await fx.ConvertAsync([input], new Preset { TargetFormat = "pdf" });
+        Assert.Equal(JobState.Completed, pdfJob.State);
+        Assert.Null(pdfJob.Files.Single().NoticeKey);
+    }
+
+    [Fact]
+    public async Task Single_page_drawio_raises_no_notice_for_svg_or_png()
+    {
+        var input = WriteFile(WrapMxFile(("Main", CompressModel(MakePlainModel()))), "single-notice.drawio");
+
+        var svgJob = await fx.ConvertAsync([input], new Preset { TargetFormat = "svg" });
+        Assert.Equal(JobState.Completed, svgJob.State);
+        Assert.Null(svgJob.Files.Single().NoticeKey);
+
+        var pngJob = await fx.ConvertAsync([input], new Preset { TargetFormat = "png" });
+        Assert.Equal(JobState.Completed, pngJob.State);
+        Assert.Null(pngJob.Files.Single().NoticeKey);
+    }
+
     // ───────────────────────── Refusals & Security ─────────────────────────
 
     [Theory]

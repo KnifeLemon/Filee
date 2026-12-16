@@ -7,7 +7,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 |---|---|---|
 | ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), **CALS raster (`.cal`, `.cals`)** (Filee's own Type 1 reader wrapping CCITT Group 4 into TIFF), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (Windows), the photo of an iPhone LIVP, the merged picture of a Krita KRA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), a **Blizzard Texture BLP** (Filee's own reader, for Warcraft III and World of Warcraft), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
 | Windows Imaging Component | part of Windows (Windows only) | **JPEG XR** (JXR, WDP, HDP; HDR screenshots of Windows) → the images ImageMagick writes, and PDF, ICNS, HEIC and SVG through PNG; HDR tone-mapped to SDR |
-| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches as lines; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself; → PDF, PNG, … from there), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
+| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches as lines; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
 | XPS reader | built in (SkiaSharp) | **XPS and OpenXPS → PDF** (vector, text kept as text; → images through PDFium), see [below](#xps-reader) |
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
@@ -31,7 +31,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
-| **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image (`.iso`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
+| **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
 | **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`)**, see [below](#midi--musicxml) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
@@ -42,7 +42,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | LibreOffice + H2Orestart + Java | **optional download** (~420 MB, 1.3 GB on disk) | older and rare formats only: DOC, XLS, PPT, RTF and OpenDocument → PDF and to each other, output as DOCX/ODT/ODS/ODP; HWP/HWPX → DOCX/ODT; read-only formats (see below) → PDF and their kind's editable formats; FODT, OpenDocument templates (OTT, OTS, OTP) and XLT out; SVG → EMF/WMF/ODG, a PDF page → SVG |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT/RTF, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (reStructuredText, LaTeX, Org, AsciiDoc, Typst, MediaWiki, DocBook, Jupyter, Textile, man, OPML) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT), Markdown and markup → PPTX slides |
 | Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PDF → EPS/PS, PostScript-based AI/AIT → PDF (images through PDF and PDFium); smaller PDFs when a preset asks for it; PDF/A-2b for PDF/A presets; gray PDFs for the Grayscale preset; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
-| Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`) picture subtitles → SRT, ASS, WebVTT, … and TXT** |
+| Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
 | Windows text recognition | part of Windows 10 and 11 (Windows only) | **text with word boxes for Clean** (Windows.Media.Ocr, the languages of the user's profile, no download; pictures only; see *Clean tool* in ARCHITECTURE.md) |
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
 | FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata (see "Media tools") |
@@ -615,9 +615,9 @@ so a separate ARM64 one would break their updates.
   10,000 bonds); V3000 files are refused with their own error (`error.mol_v3000_unsupported`).
 - **XMind mind maps** (`.xmind`, #1004, read only; `Vector/XMind/`) are read and laid out by Filee itself — both
   XMind Zen / 2020+ (`content.json`) and XMind 8 (`content.xml`, with optional `styles.xml`) — and rendered as **SVG**
-  (PDF, PNG and other images follow from there; bundled thumbnails are not copied). When both `content.json` and
-  `content.xml` are present, `content.json` wins. Multi-sheet workbooks are stacked top to bottom under their sheet
-  titles in one drawing. Balanced mind maps, logic charts (right/left) and top-down org charts are laid out with
+  (all sheets stacked top to bottom under their sheet titles; PNG, JPG, DXF and other images follow from there; bundled
+  thumbnails are not copied) and **PDF** (one vector page per sheet). When both `content.json` and `content.xml` are
+  present, `content.json` wins. Balanced mind maps, logic charts (right/left) and top-down org charts are laid out with
   wrapped CJK/Latin titles, curved branch connectors, detached (floating) topics below the map, dashed relationship
   curves with labels, topic labels, note indicators, plain-text hyperlinks, image placeholders and plain `#RRGGBB`
   colours; markers, summaries, callouts and embedded image bitmaps are left out. Encrypted archives (`encryptionData`
@@ -1170,18 +1170,25 @@ PDF.
   - Pictures keep their place, size and angle. A picture PdfPig can't decode is cut out of the page rendered without
     its text.
   - `Pdf/PdfSlidePainting.cs` follows the page's painting in order (paths, clips, shadings, image masks, forms,
-    transparency, annotations). A page keeps its pictures in the background when something is painted over one (a box
-    or a logo on a full-page photo), when one is cropped by a clipping path that isn't a rectangle holding all of it, or
-    when one shows what is under it (a soft or colour-key mask, transparency in the graphics state); also when it has
-    more than 200. It also tells which text was painted before a picture and under it, which PdfPig numbers its letters
-    by (`Letter.TextSequence`).
+    transparency, annotations). A picture stays in the background when something is painted over it (a box or a logo
+    on a full-page photo), when it is cropped by a clipping path that isn't a rectangle holding all of it, when it shows
+    what is under it (a soft or colour-key mask, transparency in the graphics state), or when a picture that stays, or
+    text that stays, is painted over it; the page's other pictures still become pictures of their own. A page with more
+    than 200 keeps them all. It also tells which text was painted before a picture and under it, which PdfPig numbers
+    its letters by (`Letter.TextSequence`).
+  - Text that can't come back as a text box stays in the background, and the rest of the page's text becomes text
+    boxes: text filled with a pattern or used as a clip, faint text (a watermark), a font without a Unicode map, and
+    glyphs without characters in the page's own content stream. A form is erased once for all the pages that draw it,
+    so its text that stays on one page stays on every page.
   - `Pdf/PdfSlideEraser.cs` writes the background: the content streams of the pages, and of the forms they draw, lose
-    their text-showing operators (and their pictures, unless the page keeps them); every other byte stays, so the rest
-    renders exactly as before. Both read the streams with `Pdf/PdfContentTokens.cs`.
-  - A page with text that can't come back as a text box is a picture slide: text without characters (a font without a
-    Unicode map, an icon font), text filled with a pattern or used as a clip, faint text (a watermark), or a text
-    operator PdfPig gives no letters for. It is rendered from the PDF as it is (a form it shares with an editable page
-    has lost its text in the erased PDF). A PDF PDFsharp can't take apart gives picture slides only.
+    their text-showing operators and their pictures, except those that stay (each one by the stream it is in and its
+    place there); in a stream some of whose text stays, the rest is made invisible instead (`3 Tr`), so what stays
+    doesn't move; every other byte stays, so the rest renders exactly as before. Both read the streams with
+    `Pdf/PdfContentTokens.cs`.
+  - A page is a picture slide when a text operator gives PdfPig no letters, when a form's text has glyphs without
+    characters, or when its drawing can't be followed (forms nested too deep). It is rendered from the PDF as it is (a
+    form it shares with an editable page has lost its text in the erased PDF). A PDF PDFsharp can't take apart gives
+    picture slides only.
   - Presets from before the option (settings schema 140) keep their picture slides, except the built-in ones as they ship.
 - **Slide size** is the first page's own size (an A4 portrait PDF gives A4 portrait slides, a PDF exported from a
   16:9 deck gives 16:9 slides), within PowerPoint's limits of 1 to 56 inches a side. Every page, also one of another
@@ -1518,12 +1525,14 @@ every format it can recognise from the file's contents:
 
 - **Format detection**: reads at most 4 KB from the start of the file (and, only for ZIP and OLE containers, a bounded
   look inside):
-  - `%PDF-` → `pdf`; PNG, JPEG, GIF87a/89a, BMP (plausible `BITMAPFILEHEADER` / DIB header), TIFF (`II*\0`, `MM\0*`),
-    RIFF subtypes (`WEBP`, `WAVE`, `AVI `) → `webp`, `wav`, `avi`; `{\rtf` → `rtf`; `fLaC` → `flac`; `OggS` → `ogg`;
-    ID3v2 or raw MPEG Layer III frame sync → `mp3`; ISO BMFF `ftyp` boxes (`qt  ` → `mov`, `M4A ` → `m4a`, AVIF brands →
-    `avif`, HEIC brands → `heic`, Canon CR3 (`crx `) refused, other valid `ftyp` → `mp4`); EBML (`1A 45 DF A3`, `webm` DocType → `webm`, else `mkv`);
-    7z, RAR 4/5 and gzip (`1F 8B 08`) → `7z`, `rar`, `gz`; `AC10` and two digits → `dwg` (AutoCAD's `.bak` is a copy of
-    the previous DWG).
+  - `%PDF-` → `pdf`; PNG, JPEG, GIF87a/89a, BMP (plausible `BITMAPFILEHEADER` / DIB header), TIFF (`II*\0`, `MM\0*`;
+    `raw` when the inner extension names a TIFF-based camera RAW such as `photo.cr2.bak`, `IMG.NEF.bak` or
+    `photo.dng.bak`, else `tiff`), RIFF subtypes (`WEBP`, `WAVE`, `AVI `) → `webp`, `wav`, `avi`; `{\rtf` → `rtf`;
+    `fLaC` → `flac`; `OggS` → `ogg`; ID3v2 or raw MPEG Layer III frame sync → `mp3`; ISO BMFF `ftyp` boxes (`qt  ` →
+    `mov`, `M4A ` → `m4a`, AVIF brands → `avif`, HEIC brands → `heic`, Canon CR3 (`crx `) → `raw` when the inner
+    extension is `cr3`, else refused, other valid `ftyp` → `mp4`); EBML (`1A 45 DF A3`, `webm` DocType → `webm`, else
+    `mkv`); 7z, RAR 4/5 and gzip (`1F 8B 08`) → `7z`, `rar`, `gz`; `AC10` and two digits → `dwg` (AutoCAD's `.bak` is a
+    copy of the previous DWG). Content always wins when an inner extension disagrees with the header bytes.
   - ZIP (`PK\x03\x04`, capped at 10 000 entries, else plain `zip`): `mimetype` entry for OpenDocument (`odt`, `ods`,
     `odp`) and EPUB (`epub`), or `word/document.xml` / `xl/workbook.xml` / `xl/workbook.bin` /
     `ppt/presentation.xml` (`docx`, `xlsx`, `xlsb`, `pptx`), otherwise `zip`.
@@ -2688,6 +2697,19 @@ scrambling bits, a straight copy of a CSS-protected disc (`error.dvd_scrambled`:
 even where the FFmpeg build could), and an FFmpeg without the demuxer (`error.dvd_needs_dvdvideo`): gyan.dev's full
 build (Windows) and BtbN's GPL builds (Linux) have it, Homebrew's FFmpeg does not. Directories and IFO files are read
 with their sizes checked and capped at 4 MiB.
+A DVD in the drive (#1606) is the root of a mounted optical disc (`DriveInfo`, `DriveType.CDRom`: a DVD drive with a
+disc in, a mounted disc image) that holds `VIDEO_TS\VIDEO_TS.IFO`, whatever else lies beside it (`autorun.inf`, icons, a
+PC folder; a folder on a hard disk with other files beside `VIDEO_TS` is still not taken for a disc).
+`DvdVideoFolders.DiscIfo` turns it into its `VIDEO_TS.IFO`: on the command line like a DVD folder, and in the app when
+the drive itself is dropped, where the donut opens as for the IFO and its video and sound slots convert the IFO
+(`RadialController.SourcesFor`); `--to iso` or `--to zip` on the command line still takes the whole disc. FFmpeg reads
+the disc's `VIDEO_TS` folder as for a copy on disk. The film is named after the disc's volume label (Windows reads it
+from the disc; Linux and macOS mount the disc in a folder named after it), not "VIDEO_TS", in the "Choose the DVD title"
+window too, and as the disc can't be written, "next to the source" means Downloads in the app and the current folder on
+the command line (`DvdVideoFolders.ForDiscs`, `OutputRule.SourceNames` and `SourceFolders`, set per job, never saved);
+a custom folder or "Ask every time" is used as set. A drive refuses the scrambled sectors of a CSS disc to a program
+that hasn't unlocked it, so on a disc in the drive a read error on the film's first VOB is taken as copy protection
+(`error.dvd_scrambled`), the same refusal as for a scrambled copy; on a hard disk a read error is still one.
 Bink videos (`.bik`, read only, #751), the cutscene format of many games, are read by FFmpeg's `bink` demuxer and
 decoder and go to every video and audio target. FFmpeg has no Bink encoder, so nothing writes `.bik`.
 FLIC animations (`.flc` and `.fli`, read only, #940), from Autodesk Animator and Animator Pro and the cutscenes of DOS
@@ -2827,8 +2849,9 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   other lossy encoders their nearest supported rate.
 - Subtitle extraction takes the first text subtitle track (SubRip, ASS/SSA, WebVTT, MP4 timed text, CEA-608, …).
   A video without subtitles fails with "The video has no subtitle track."; one with only picture subtitles (Blu-ray
-  PGS, DVD, DVB) says they can't be turned into text without OCR. Video → SAMI, LRC, TTML, … goes through SRT and the
-  subtitle engine (ASS and WebVTT extraction cost 11 so SRT is the hub).
+  PGS or DVD, a Blu-ray or DVD rip) has one of them read with OCR (see *Text recognition (OCR)*), and one with only DVB
+  subtitles says they can't be turned into text. Video → SAMI, LRC, TTML, TXT, … goes through SRT and the subtitle
+  engine (ASS and WebVTT extraction cost 11 so SRT is the hub).
 - Video to video keeps the subtitle tracks as switchable tracks, with their language tags (#789,
   `MediaEncoding.SubtitleTracks`). MKV keeps every SRT, ASS, WebVTT, PGS, DVD and DVB track as it is (other text
   tracks become SRT) and its attachments (the fonts ASS subtitles are drawn with). MP4, M4V and MOV get the text tracks
@@ -3004,7 +3027,7 @@ languages in the text" says to add only what the text has.
   batches (or Apple Vision on macOS) in the preset's `PdfOptions.OcrLanguage` to produce SRT or TXT (and through the
   subtitle engine into ASS, WebVTT, SAMI, LRC, TTML and MicroDVD). Unlike PDF/image OCR, `.sup` always needs OCR so its
   edges are ordinary routes and subtitle presets show the OCR language picker directly.
-- **DVD subtitles (`.iso` → SRT / TXT, refs #1606)**: the subtitle tracks of a DVD title are pictures too (subpictures,
+- **DVD subtitles (`.iso` and a DVD folder's `.ifo` → SRT / TXT, refs #1606)**: the subtitle tracks of a DVD title are pictures too (subpictures,
   "VobSub"). `Media/DvdSubtitles.cs` asks ffprobe for the title's DVD subtitle tracks, their languages and the title's
   palette (the `palette:` extradata of the `dvdvideo` demuxer, already in RGB, `-show_data`), then FFmpeg copies every
   track chosen in one read of the title, each into an MPEG program stream (`-c copy -f vob -muxpreload 0 -muxdelay 0`,
@@ -3018,7 +3041,19 @@ languages in the text" says to add only what the text has.
   language when Tesseract (or Vision) has it (ISO 639-2 `fre` → `fra`), else in the preset's. A title without subtitles,
   or whose pictures hold no text, is refused (`error.dvd_no_subtitles`); a track without text among others is left out.
   Like the video routes, `iso → txt` is `DirectOnly`; `iso → srt` goes on into the other subtitle formats, but only from
-  a dropped image (`Sources`), not from a `.cue` that becomes one. A caption preset (Whisper) refuses an `.iso`.
+  a dropped image (`Sources`), not from a `.cue` that becomes one. A caption preset (Whisper) refuses an `.iso`. A DVD
+  folder (`VIDEO_TS.IFO` or `VTS_nn_0.IFO`, #2192) has the same two edges, `ifo → srt` also limited to a dropped IFO,
+  and FFmpeg reads its `VIDEO_TS` folder the same way; an `.ifo` is a video, so a caption preset refuses it too.
+- **A video's picture subtitles (MKV, TS, M2TS, VOB … → SRT / ASS / WebVTT / TXT)**: FFmpeg's video → SRT step takes
+  out a text track as before. A video with no text track but a Blu-ray (PGS) or DVD subtitle track (a Blu-ray or DVD
+  rip) has that track read with OCR instead (`Ocr/VideoSubtitleOcr.cs`): the track in the preset's OCR language, else
+  the first. FFmpeg copies it out as it is, PGS into a `.sup` (`-c copy -f sup`), a DVD track into an MPEG program
+  stream with its palette from the video (the `.idx` header an MKV carries), and `PgsReader` or `DvdSubtitleReader` and
+  `SubtitleOcr` read it as a `.sup` or a DVD title's subtitles are read, in the track's own language when the OCR
+  engine has it. Apple Vision reads on a Mac when it has the preset's languages, else Tesseract. Without either, the
+  video is refused with a way out (`error.picture_subtitles_need_ocr`: install Tesseract); pictures without text give
+  `error.picture_subtitles_no_text`. DVB subtitles have no reader in Filee and are still refused. It is slower than
+  taking out a text track: the whole video is read once, then every caption is recognized.
 
 ### Apple Vision on macOS
 

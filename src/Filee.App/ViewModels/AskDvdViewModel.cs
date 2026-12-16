@@ -38,7 +38,7 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
     private readonly Func<int, CancellationToken, Task<DvdVideoIso.Tracks>> _readTracks;
     private CancellationTokenSource? _reading;
 
-    /// <param name="path">The disc image.</param>
+    /// <param name="path">The disc image, or a DVD folder's (or a disc in the drive's) VIDEO_TS.IFO.</param>
     /// <param name="titles">Its titles (DvdVideoIso.TitlesOf), at least one.</param>
     /// <param name="readTracks">The tracks of a title (DvdVideoIso.TracksAsync); a test gives its own.</param>
     /// <param name="target">The preset's target: a video keeps subtitles, and only MKV keeps a DVD's, which are pictures;
@@ -57,7 +57,8 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
         ShowsSubtitles = ReadsSubtitles || FormatRegistry.FindById(target)?.Category == FormatCategory.Video;
         KeepsSubtitles = ReadsSubtitles || target == "mkv";
         _readTracks = readTracks;
-        FileName = Path.GetFileName(path);
+        // A DVD in the drive goes by its disc's name, not "VIDEO_TS.IFO" (#1606).
+        FileName = DvdVideoFolders.DiscOf(path)?.Label ?? Path.GetFileName(path);
         Position = total > 1 ? loc.Format("pages.file_of", index + 1, total) : "";
         Titles = [.. titles.Select(t => new DvdTitleChoice(t.Number, loc.Format("dvd.title_item", t.Number, Length(t.Length), t.Chapters)))];
         var initial = DvdVideoIso.DefaultTitle(titles, path).Number;

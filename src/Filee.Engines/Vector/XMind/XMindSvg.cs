@@ -36,6 +36,10 @@ internal static class XMindSvg
         return Render(layout, ct);
     }
 
+    /// <summary>Renders a single <paramref name="sheet"/> to standalone SVG text (one page per sheet for PDF output).</summary>
+    public static string Render(XMindSheet sheet, CancellationToken ct = default) =>
+        Render(new XMindWorkbook([sheet]), ct);
+
     /// <summary>Renders <paramref name="workbook"/> and writes it atomically to <paramref name="outputPath"/>.</summary>
     public static void WriteSvg(XMindWorkbook workbook, string outputPath, CancellationToken ct = default)
     {

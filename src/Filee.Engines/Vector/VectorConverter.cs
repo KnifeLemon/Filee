@@ -1,6 +1,6 @@
 // Built-in vector graphics: SVG/SVGZ → PDF (vector) and → raster images with Svg.Skia and SkiaSharp, SVG ↔ SVGZ,
 // SVG → DXF (ACadSharp), raster images → SVG (tracing), Illustrator files → PDF, Obsidian's boards (JSON Canvas)
-// → SVG and Markdown, XMind mind maps → SVG, and draw.io diagrams → SVG and multi-page PDF; embroidery (DST, JEF, PES),
+// → SVG and Markdown, XMind mind maps → SVG and multi-page PDF, and draw.io diagrams → SVG and multi-page PDF; embroidery (DST, JEF, PES),
 // plot (HP-GL) and Gerber PCB files are drawn as SVG first. Other vector formats reach PNG, JPG, … through PDF and PDFium.
 
 using System.IO.Compression;
@@ -62,8 +62,12 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         // MDL MOL V2000 chemical structures (#954): rendered directly to PNG or SVG with SkiaSharp (PDF / other images from there).
         new("mol", "png"),
         new("mol", "svg"),
-        // XMind mind maps (.xmind, #1004): laid out by Filee itself as SVG (PDF, PNG and other images from there).
+        // XMind mind maps (.xmind, #1004): laid out by Filee itself as SVG (all sheets stacked; PNG, JPG, DXF, … from
+        // there), and directly to vector PDF so multi-sheet workbooks put one sheet on each page (cost 19 keeps direct
+        // xmind → pdf cheaper than xmind → svg → pdf while keeping xmind → svg → png cheaper than xmind → pdf → png
+        // via PDFium).
         new("xmind", "svg"),
+        new("xmind", "pdf", 19),
         // draw.io diagrams (.drawio, .dio, #1220): drawn as SVG (first page; PNG, JPG, DXF, … from there), and
         // directly to vector PDF so multi-page diagrams keep every page (cost 19 keeps direct drawio → pdf cheaper
         // than drawio → svg → pdf while keeping drawio → svg → png cheaper than drawio → pdf → png via PDFium).
@@ -92,6 +96,7 @@ public sealed class VectorConverter : IConverter, IImageTransformer
             ("mol", "png") => await Task.Run(() => Molecule(step, asSvg: false, cancellationToken), cancellationToken),
             ("mol", "svg") => await Task.Run(() => Molecule(step, asSvg: true, cancellationToken), cancellationToken),
             ("xmind", "svg") => await Task.Run(() => XMindDrawing(step, cancellationToken), cancellationToken),
+            ("xmind", "pdf") => await Task.Run(() => XMindToPdf(step, cancellationToken), cancellationToken),
             ("drawio", "svg") => await Task.Run(() => DrawIoToSvg(step, cancellationToken), cancellationToken),
             ("drawio", "pdf") => await Task.Run(() => DrawIoToPdf(step, cancellationToken), cancellationToken),
             (_, "svg") => await Task.Run(() => RasterTracing.Run(step, progress, cancellationToken), cancellationToken),
@@ -184,6 +189,35 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         return [output];
     }
 
+    private static IReadOnlyList<string> XMindToPdf(ConversionStep step, CancellationToken ct)
+    {
+        var workbook = XMindFile.Read(step.InputPath, ct);
+        var drawings = new List<SvgRenderer.Drawing>(workbook.Sheets.Count);
+        try
+        {
+            var utf8 = new UTF8Encoding(false);
+            foreach (var sheet in workbook.Sheets)
+            {
+                ct.ThrowIfCancellationRequested();
+                var svg = XMindSvg.Render(sheet, ct);
+                drawings.Add(SvgRenderer.LoadBytes(utf8.GetBytes(svg), step.InputPath));
+            }
+            if (drawings.Count == 0)
+                throw new ConversionRefusedException("error.xmind_empty");
+
+            var output = step.Output.Allocate("pdf");
+            if (output is null)
+                return [];
+            SvgRenderer.WritePdf(drawings, output, FormatRegistry.NameWithoutExtension(step.InputPath), step.Preset.Document.PdfA);
+            return [output];
+        }
+        finally
+        {
+            foreach (var drawing in drawings)
+                drawing.Dispose();
+        }
+    }
+
     private static IReadOnlyList<string> DrawIoToSvg(ConversionStep step, CancellationToken ct)
     {
         var diagram = DrawIoFile.Read(step.InputPath, ct);
@@ -191,6 +225,8 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         if (output is null)
             return [];
         DrawIoSvg.WriteSvg(diagram, output, ct);
+        if (diagram.Pages.Count > 1)
+            step.Notice?.Invoke("notice.drawio_first_page_only");
         return [output];
     }
 

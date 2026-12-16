@@ -158,6 +158,8 @@ public sealed class MetadataWindowTests : IDisposable
         var keywords = Row(vm, "IPTC:Keywords");
         Assert.Equal((true, "harbour\nsummer"), (keywords.IsList, keywords.Value));
         Assert.Contains(vm.Groups, g => g.Title == loc["metadata.group.keywords"] && g.Origin == "IPTC");
+        // The named groups in their own order, the others in the file's (not UserData, XMP-photoshop, XMP-tiff).
+        Assert.Equal(["GPS", "IFD0", "ExifIFD", "XMP-dc", "IPTC", "XMP-photoshop", "XMP-tiff", "UserData", "File"], vm.Groups.Select(g => g.Raw));
         Assert.Equal("Date Time Original", MetadataViewModel.LabelOf("DateTimeOriginal"));
         Assert.Equal("GPS Latitude", MetadataViewModel.LabelOf("GPSLatitude"));
         // What the file decides shows a lock while the rest can be edited.
@@ -2006,17 +2008,19 @@ public sealed class MetadataWindowTests : IDisposable
     private static readonly string[] PageTags =
     [
         "ImageWidth", "ImageHeight", "BitsPerSample", "Compression", "PhotometricInterpretation", "FillOrder", "StripOffsets",
-        "Orientation", "SamplesPerPixel", "RowsPerStrip", "StripByteCounts", "PlanarConfiguration", "ResolutionUnit", "SampleFormat",
+        "Orientation", "SamplesPerPixel", "RowsPerStrip", "StripByteCounts", "PlanarConfiguration", "ResolutionUnit", "Predictor",
+        "SampleFormat",
     ];
 
     /// <summary>
-    /// What ExifTool 12.58 reads from a TIFF of 200 pages, each with its colour profile (10,615 fields, here 10,601):
-    /// the 14 tags of each page's IFD, and the profile's 39 in four groups of their own, numbered from the second page.
+    /// What ExifTool 12.58 reads from a TIFF of <paramref name="pages"/> pages, each with its colour profile, in its
+    /// order (of 200 pages, 10,804 fields shown, here 10,801): File first, then each page's IFD with its 15 tags and
+    /// the profile's 39 in four groups of their own, numbered from the second page.
     /// </summary>
-    private static List<MetadataField> TiffOf200Pages()
+    private static List<MetadataField> TiffOf(int pages)
     {
         var fields = new List<MetadataField> { new("File", "File", "FileType", "TIFF", false) };
-        for (var page = 0; page < 200; page++)
+        for (var page = 0; page < pages; page++)
         {
             fields.AddRange(PageTags.Select(tag => new MetadataField("EXIF", $"IFD{page}", tag, "1", true)));
             var n = page == 0 ? "" : $"{page + 1}";
@@ -2069,7 +2073,7 @@ public sealed class MetadataWindowTests : IDisposable
     [AvaloniaFact]
     public void A_TIFF_of_200_pages_opens_with_every_page_and_its_end_is_reached()
     {
-        var (window, vm) = Showing(TiffOf200Pages(), "scan.tif");
+        var (window, vm) = Showing(TiffOf(200), "scan.tif");
         try
         {
             Assert.Empty(vm.Problems);
@@ -2078,18 +2082,136 @@ public sealed class MetadataWindowTests : IDisposable
             FieldList(window).ScrollToEnd();
             RenderTests.Pump();
 
-            // Every page's group, File last and the last page's before it, on screen at the end.
+            // Every page's group, File last and the last page's profile before it, on screen at the end.
             Assert.Equal(200, vm.Groups.Count(g => g.Raw.StartsWith("IFD", StringComparison.Ordinal)));
-            var lastPage = vm.Items.OfType<MetadataRowViewModel>().Last(r => r.Field.Group.StartsWith("IFD", StringComparison.Ordinal)).Field.Key;
+            var lastProfile = vm.Items.OfType<MetadataRowViewModel>().Last(r => r.Field.Group == "ICC-meas200").Field.Key;
             var laidOut = RowsLaidOut(window);
             Assert.Contains(laidOut, row => KeyOf(row) == "File:FileType" && OnScreen(window, row));
-            Assert.Contains(laidOut, row => KeyOf(row) == lastPage && OnScreen(window, row));
+            Assert.Contains(laidOut, row => KeyOf(row) == lastProfile && OnScreen(window, row));
             Assert.InRange(laidOut.Count, 1, 100);
         }
         finally
         {
             window.Close();
         }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(12)]
+    [InlineData(200)]
+    public void A_TIFF_of_many_pages_lists_them_in_order_each_followed_by_its_profile(int pages)
+    {
+        var vm = Reading(TiffOf(pages), "scan.tif");
+        Wait(() => !vm.IsBusy, 60);
+
+        Assert.Equal(PagesInOrder(pages), vm.Groups.Select(g => g.Raw));
+
+        // A search keeps the order: one line per page (after a pause in the typing, for this many rows).
+        vm.SearchText = "Image Width";
+        Wait(() => vm.Groups.Count == pages);
+        Assert.Equal(Enumerable.Range(0, pages).Select(page => $"IFD{page}"), vm.Groups.Select(g => g.Raw));
+        vm.Dispose();
+    }
+
+    /// <summary>
+    /// The groups of <see cref="TiffOf"/> as the window lists them: the named groups first (the first page's IFD is
+    /// Camera, then Description and Keywords to add to), the first page's profile, then each other page with its own,
+    /// as in the file (not IFD1, IFD10, IFD11, IFD2 …, with every profile before them), and File last.
+    /// </summary>
+    private static string[] PagesInOrder(int pages)
+    {
+        static string[] Profile(string n) => [$"ICC-header{n}", $"ICC_Profile{n}", $"ICC-view{n}", $"ICC-meas{n}"];
+        return
+        [
+            "IFD0", "XMP-dc", "IPTC", .. Profile(""),
+            .. Enumerable.Range(1, pages - 1).SelectMany(page => Profile($"{page + 1}").Prepend($"IFD{page}")),
+            "File",
+        ];
+    }
+
+    /// <summary>
+    /// What ExifTool 12.58 reads from an MP4 of ten tracks (a picture and nine sounds), in its order: two groups Filee
+    /// leaves out, File, the movie's own fields, each track's, the encoder, and another group left out.
+    /// </summary>
+    private static List<MetadataField> VideoOf10Tracks()
+    {
+        static IEnumerable<MetadataField> Group(string family, string group, int tags) =>
+            Enumerable.Range(0, tags).Select(i => new MetadataField(family, group, $"Tag{i}", "1", false));
+        return
+        [
+            new("ExifTool", "ExifTool", "ExifToolVersion", "12.58", false), .. Group("File", "System", 7),
+            .. Group("File", "File", 3), .. Group("QuickTime", "QuickTime", 22), .. Group("QuickTime", "Track1", 32),
+            .. Enumerable.Range(2, 9).SelectMany(track => Group("QuickTime", $"Track{track}", 21)),
+            .. Group("QuickTime", "ItemList", 1), .. Group("Composite", "Composite", 4),
+        ];
+    }
+
+    [AvaloniaFact]
+    public void A_video_of_ten_tracks_lists_them_in_order()
+    {
+        var vm = Reading(VideoOf10Tracks(), "clip.mp4");
+        Wait(() => !vm.IsBusy);
+
+        // Description (to add to) first, then the tracks as in the file: Track10 after Track9, not after Track1.
+        Assert.Equal(["XMP-dc", "QuickTime", .. Enumerable.Range(1, 10).Select(track => $"Track{track}"), "ItemList", "File"], vm.Groups.Select(g => g.Raw));
+        vm.Dispose();
+    }
+
+    [AvaloniaFact]
+    public void The_files_order_stays_when_the_list_is_made_again()
+    {
+        var vm = Reading(TiffOf(12), "scan.tif");
+        Wait(() => !vm.IsBusy && vm.Groups.Count > 0);
+        void SameOrder() => Assert.Equal(PagesInOrder(12), vm.Groups.Select(g => g.Raw));
+        SameOrder();
+        var languages = AppHost.Get<LocalizationService>();
+        try
+        {
+            // What makes the list again: a field added, that field removed, another language.
+            var groups = vm.Groups;
+            vm.Groups.Single(g => g.Raw == "XMP-dc").AddCommand.Execute("Title");
+            Assert.NotSame(groups, vm.Groups);
+            SameOrder();
+            var title = Row(vm, "XMP-dc:Title");
+            title.Value = "Scan";
+            title.CommitCommand.Execute(null);
+            groups = vm.Groups;
+            title.RemoveCommand.Execute(null);
+            Assert.NotSame(groups, vm.Groups);
+            Assert.DoesNotContain(vm.Groups.SelectMany(g => g.Rows), r => r.Field.Key == "XMP-dc:Title");
+            SameOrder();
+            groups = vm.Groups;
+            languages.SetLanguage("de");
+            Assert.NotSame(groups, vm.Groups);
+            Assert.Equal("Kamera", vm.Groups[0].Title);
+            SameOrder();
+        }
+        finally
+        {
+            languages.SetLanguage("en");
+        }
+        SameOrder();
+        vm.Dispose();
+    }
+
+    [AvaloniaFact]
+    public void Each_file_is_listed_in_its_own_order()
+    {
+        var reads = new Dictionary<string, List<MetadataField>> { ["scan.tif"] = TiffOf(12), ["clip.mp4"] = VideoOf10Tracks() };
+        var vm = new MetadataViewModel(Files("scan.tif", "clip.mp4"), Tool(), AppHost.Get<ILocalizer>(), AppHost.Get<UserDataStore>(),
+            new MetadataEngines
+            {
+                Locate = () => "/fake/exiftool",
+                Read = (_, file, _) => Task.FromResult<IReadOnlyList<MetadataField>>(reads[Path.GetFileName(file)]),
+            }, (_, _) => { });
+        Wait(() => !vm.IsBusy && vm.Groups.Count > 0);
+        Assert.Equal(PagesInOrder(12), vm.Groups.Select(g => g.Raw));
+
+        vm.SkipCommand.Execute(null);
+        Wait(() => vm.CurrentIndex == 1 && !vm.IsBusy);
+
+        Assert.Equal(["XMP-dc", "QuickTime", .. Enumerable.Range(1, 10).Select(track => $"Track{track}"), "ItemList", "File"], vm.Groups.Select(g => g.Raw));
+        vm.Dispose();
     }
 
     [AvaloniaFact]
