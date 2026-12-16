@@ -220,6 +220,12 @@ Fixes for three advisories. Please update.
 
 ### Video and subtitles
 
+- **HAP video for live visuals** (by @YusufMntm). MOV presets offer **HAP**, **HAP Alpha** (with transparency) and
+  **HAP Q** (higher quality) under *Video codec*, for software such as Resolume and TouchDesigner. The picture's width
+  and height are rounded to multiples of 4 and the sound is 16-bit PCM. The files are large: quality, bitrate, size
+  limit and hardware acceleration don't apply. Filee's FFmpeg download can write HAP; on macOS it needs Homebrew's
+  `ffmpeg-full`. (#2331)
+
 - **A DVD straight from the drive** (by @Ugoyo, #1606). Drag the DVD drive itself (`D:` in File Explorer) onto the
   donut: it opens as for a DVD folder, and MKV, MP4 or any video or audio slot shows **Choose the DVD title**. The
   film is named after the disc (`MY_FILM.mkv`, not `VIDEO_TS.mkv`) and, as a disc can't be written, saved in

@@ -66,7 +66,7 @@ public static class AskedCompression
             (FormatCategory.Image, FormatCategory.Image) when LossyImageTargets.Contains(target) => CompressionKind.Image,
             // A video written as an animated WebP (FFmpeg's encoder): its quality is the picture quality, as for a GIF → WebP.
             (FormatCategory.Video, FormatCategory.Image) when target == "webp" => CompressionKind.Image,
-            (FormatCategory.Video, FormatCategory.Video) => CompressionKind.Video,
+            (FormatCategory.Video, FormatCategory.Video) when !MediaCodecs.IsHap(target, preset.Media.VideoCodec) => CompressionKind.Video,
             (FormatCategory.Audio or FormatCategory.Video, FormatCategory.Audio) when (source.Category == FormatCategory.Video || source.IsSound) && FormatRegistry.IsSound(targetFormat) => CompressionKind.Audio,
             _ => null,
         };

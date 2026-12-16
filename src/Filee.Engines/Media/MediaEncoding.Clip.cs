@@ -233,12 +233,15 @@ internal static partial class MediaEncoding
         var video = info.Video ?? throw new InvalidOperationException("The file has no video stream.");
         if (!VideoTargets.TryGetValue(target, out var spec))
             throw new NotSupportedException($"FFmpeg cannot write '{target}'.");
-        var (width, height) = ClipSize(video, options.MaxHeight);
+        var effectiveCodec = MediaCodecs.Effective(target, options.VideoCodec);
+        var hap = MediaCodecs.IsHap(effectiveCodec);
+        var (width, height) = ClipSize(video, options.MaxHeight, hap ? 4 : 2);
         var fps = NearestRate(video.FrameRate) ?? "30";
         var encoder = VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders);
         var tenBit = video.IsHighBitDepth && encoder is "libx265" or "libsvtav1" or "libaom-av1";
+        var pixelFormat = hap ? "rgba" : tenBit ? "yuv420p10le" : "yuv420p";
         // "Remove audio" leaves the clip silent, music and all.
-        var graph = ClipGraphOf(input, edit, !options.RemoveAudio && info.Audio is not null, width, height, fps, tenBit ? "yuv420p10le" : "yuv420p",
+        var graph = ClipGraphOf(input, edit, !options.RemoveAudio && info.Audio is not null, width, height, fps, pixelFormat,
             music: !options.RemoveAudio, audioTrack: info.Audio?.Ordinal ?? 0, musicTrack: musicTrack, seek: seek, frameRate: video.FrameRate,
             musicSources: musicSources);
         var audio = graph.HasAudio;
@@ -248,11 +251,11 @@ internal static partial class MediaEncoding
             : graph.Filter;
 
         List<string> args = [.. Common, .. graph.Inputs, .. GraphArguments(filter, workDirectory), "-map", "[v]"];
-        args.AddRange(VideoCodecArguments(target, encoder, options.Quality, video, pal));
+        args.AddRange(VideoCodecArguments(target, encoder, options.Quality, video, pal, videoCodec: effectiveCodec));
         if (audio)
         {
             args.AddRange(["-map", "[a]"]);
-            args.AddRange(AudioCodecArguments(target, spec.AudioCodec, options, new AudioStreamInfo(2, 48000), inVideo: true));
+            args.AddRange(AudioCodecArguments(target, hap ? "pcm_s16le" : spec.AudioCodec, options, new AudioStreamInfo(2, 48000), inVideo: true));
         }
         else
             args.Add("-an");
@@ -342,16 +345,16 @@ internal static partial class MediaEncoding
 
     /// <summary>
     /// The size of a clip's pictures: as the video is shown (pixel aspect and rotation applied), scaled down to
-    /// <paramref name="maxHeight"/> (0: kept), even sides.
+    /// <paramref name="maxHeight"/> (0: kept), sides rounded to a multiple of <paramref name="multiple"/> (2 or 4).
     /// </summary>
-    internal static (int Width, int Height) ClipSize(VideoStreamInfo video, int maxHeight)
+    internal static (int Width, int Height) ClipSize(VideoStreamInfo video, int maxHeight, int multiple = 2)
     {
         var width = video.Width * (video.SampleAspect > 0 ? video.SampleAspect : 1);
         double height = video.Height;
         if (video.IsRotated)
             (width, height) = (height, width);
         var scale = maxHeight > 0 && height > maxHeight ? maxHeight / height : 1;
-        return (Even(Math.Max(16, width * scale)), Even(Math.Max(16, height * scale)));
+        return (MultipleOf(Math.Max(16, width * scale), multiple), MultipleOf(Math.Max(16, height * scale), multiple));
     }
 
     /// <summary>

@@ -2128,6 +2128,12 @@ public enum VideoCodec
     Hevc,
     /// <summary>AV1 (SVT-AV1, or libaom): smaller still, slower to encode.</summary>
     Av1,
+    /// <summary>HAP (DXT1, MOV): GPU-decoded live-visuals codec, smallest HAP flavour, opaque.</summary>
+    Hap,
+    /// <summary>HAP Alpha (DXT5, MOV): HAP with an alpha channel for transparency.</summary>
+    HapAlpha,
+    /// <summary>HAP Q (DXT5-YCoCg, MOV): higher picture quality than HAP, larger files.</summary>
+    HapQ,
 }
 
 /// <summary>Audio codec of an audio target. <see cref="Default"/> is the target's usual codec (AAC for M4A, ...).</summary>
@@ -2146,7 +2152,7 @@ public static class MediaCodecs
     {
         // AV1 in MP4 plays in browsers, Android and Windows; QuickTime (MOV) has no AV1 mapping.
         "mp4" or "m4v" or "mkv" => [VideoCodec.Default, VideoCodec.Hevc, VideoCodec.Av1],
-        "mov" => [VideoCodec.Default, VideoCodec.Hevc],
+        "mov" => [VideoCodec.Default, VideoCodec.Hevc, VideoCodec.Hap, VideoCodec.HapAlpha, VideoCodec.HapQ],
         // The WebM specification allows VP8, VP9 and AV1.
         "webm" => [VideoCodec.Default, VideoCodec.Av1],
         _ => [VideoCodec.Default],
@@ -2162,6 +2168,12 @@ public static class MediaCodecs
     /// <summary>The codec <paramref name="target"/> is written with: the chosen one if the target takes it, else Default.</summary>
     public static VideoCodec Effective(string target, VideoCodec codec) =>
         VideoCodecsFor(target).Contains(codec) ? codec : VideoCodec.Default;
+
+    /// <summary>True when <paramref name="codec"/> is one of the three HAP flavours.</summary>
+    public static bool IsHap(VideoCodec codec) => codec is VideoCodec.Hap or VideoCodec.HapAlpha or VideoCodec.HapQ;
+
+    /// <summary>True when <paramref name="target"/> with <paramref name="codec"/> is written as one of the HAP flavours.</summary>
+    public static bool IsHap(string target, VideoCodec codec) => IsHap(Effective(target, codec));
 
     /// <summary>Video targets whose usual codec is H.264 (the others have their container's own: VP9, MPEG-2, …).</summary>
     public static IReadOnlySet<string> H264Targets { get; } = new HashSet<string> { "mp4", "m4v", "mov", "mkv", "flv", "ts", "m2ts", "3gp", "3g2" };

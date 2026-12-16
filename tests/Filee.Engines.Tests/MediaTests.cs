@@ -1496,6 +1496,78 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Hap_presets_encode_with_hap_mod4_scale_pcm_audio_and_no_rate_control()
+    {
+        var oddVideo = new VideoStreamInfo(1918, 1078, 1, 0, 30, "h264", "yuv420p");
+        var info = new MediaInfo(TimeSpan.FromSeconds(10), oddVideo, new AudioStreamInfo(2, 48000, "aac"), null);
+
+        foreach (var (codec, format) in new[] { (VideoCodec.Hap, "hap"), (VideoCodec.HapAlpha, "hap_alpha"), (VideoCodec.HapQ, "hap_q") })
+        {
+            var args = Args("mov", new MediaOptions { VideoCodec = codec, Quality = MediaQuality.Small, AudioBitrateKbps = 128 }, info);
+            Assert.Equal(("hap", format, "rgba"), (After(args, "-c:v"), After(args, "-format"), After(args, "-pix_fmt")));
+            Assert.DoesNotContain("-crf", args);
+            Assert.DoesNotContain("-b:v", args);
+            Assert.DoesNotContain("-preset", args);
+            Assert.DoesNotContain("-q:v", args);
+            Assert.DoesNotContain("-maxrate", args);
+            Assert.Contains("scale=w='trunc(iw/4)*4':h='trunc(ih/4)*4'", After(args, "-vf"));
+            Assert.Equal("pcm_s16le", After(args, "-c:a"));
+            Assert.DoesNotContain("-b:a", args);
+
+            // WithMaxRate and AtBitrate must leave HAP args untouched.
+            var pass = new[] { new FfmpegPass(args, 1) };
+            Assert.Equal(args, MediaEncoding.WithMaxRate(pass, 500).Single().Arguments);
+            Assert.Equal(args, MediaEncoding.AtBitrate(pass, 500, constant: true).Single().Arguments);
+
+            // HAP sources are never stream-copied because ffprobe doesn't distinguish flavours in VideoStreamInfo.
+            var hapSource = oddVideo with { Codec = "hap", PixelFormat = codec == VideoCodec.HapAlpha ? "rgba" : "rgb0" };
+            Assert.False(MediaEncoding.CanCopyVideo("mov", hapSource, new MediaOptions { VideoCodec = codec }));
+        }
+
+        // MaxHeight scales keeping aspect ratio and rounds both sides to multiples of 4.
+        var scaled = Args("mov", new MediaOptions { VideoCodec = VideoCodec.HapQ, MaxHeight = 720 }, info);
+        Assert.Contains("scale=w=-4:h='trunc(min(ih,720)/4)*4'", After(scaled, "-vf"));
+
+        // RemoveAudio drops the PCM audio stream.
+        var silent = Args("mov", new MediaOptions { VideoCodec = VideoCodec.Hap, RemoveAudio = true }, info);
+        Assert.Contains("-an", silent);
+        Assert.DoesNotContain("-c:a", silent);
+
+        // Non-MOV targets ignore HAP and keep their usual codec and mod-2 scaling.
+        var mp4 = Args("mp4", new MediaOptions { VideoCodec = VideoCodec.HapQ }, info);
+        Assert.Equal("copy", After(mp4, "-c:v"));
+        Assert.Equal("copy", After(mp4, "-c:a"));
+
+        // Missing hap encoder throws a clear exception.
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            MediaEncoding.Plan("in.mp4", "out.mov", "mov", new MediaOptions { VideoCodec = VideoCodec.Hap }, info, "work",
+                encoders: new HashSet<string> { "libx264", "aac" }));
+        Assert.Contains("HAP encoder", error.Message);
+        Assert.Contains("libsnappy", error.Message);
+
+        // ClipEditArguments, FrameSequence and CropOptions handle HAP cleanly.
+        var edit = new ClipEdit { Parts = [new ClipPart { Start = 0, End = 2 }] };
+        var clipArgs = MediaEncoding.ClipEditArguments("in.mp4", "out.mov", "mov", edit,
+            new MediaOptions { VideoCodec = VideoCodec.HapQ }, info, encoders: new HashSet<string> { "hap" });
+        Assert.Equal(("hap", "hap_q", "rgba", "pcm_s16le"),
+            (After(clipArgs, "-c:v"), After(clipArgs, "-format"), After(clipArgs, "-pix_fmt"), After(clipArgs, "-c:a")));
+        Assert.Contains("scale=1920:1080,", After(clipArgs, "-filter_complex"));
+
+        var seqArgs = MediaJoining.FrameSequence("frames.ffconcat", 10, 322, 182, "out.mov", "mov",
+            new MediaOptions { VideoCodec = VideoCodec.HapAlpha }, "hap");
+        Assert.Equal(("hap", "hap_alpha", "rgba"), (After(seqArgs, "-c:v"), After(seqArgs, "-format"), After(seqArgs, "-pix_fmt")));
+        Assert.Contains("pad=320:184:", After(seqArgs, "-vf"));
+        Assert.DoesNotContain("premultiply", After(seqArgs, "-vf"));
+
+        var croppedOpaque = MediaEncoding.CropOptions("mov", new MediaOptions(),
+            oddVideo with { Codec = "hap", PixelFormat = "rgb0" }, new HashSet<string> { "hap" });
+        Assert.Equal(VideoCodec.Hap, croppedOpaque.VideoCodec);
+        var croppedAlpha = MediaEncoding.CropOptions("mov", new MediaOptions(),
+            oddVideo with { Codec = "hap", PixelFormat = "rgba" }, new HashSet<string> { "hap" });
+        Assert.Equal(VideoCodec.HapAlpha, croppedAlpha.VideoCodec);
+    }
+
+    [Fact]
     public void Ten_bit_and_hdr_sources_stay_ten_bit_and_matching_codecs_are_copied()
     {
         var hlg = new VideoColor("bt2020", "arib-std-b67", "bt2020nc", "tv");
@@ -2301,6 +2373,58 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         var webm = await VideoOf(await ConvertAsync(h264, "webm", new MediaOptions { VideoCodec = VideoCodec.Av1, Quality = MediaQuality.Small }));
         Assert.Equal("av1", webm.GetProperty("codec_name").GetString());
+    }
+
+    [Fact]
+    public async Task Hap_presets_convert_odd_sized_video_and_preserve_alpha()
+    {
+        SkipUnlessInstalled();
+        var encoders = await FfmpegConverter.EncodersOfAsync(Tools!.Value.Ffmpeg);
+        Assert.SkipUnless(encoders is null || encoders.Contains("hap"), "FFmpeg in use has no hap encoder");
+
+        var folder = fx.NewFolder();
+        // 322×182 is not divisible by 4 (like 1918×1078), which FFmpeg's hap encoder would refuse without mod-4 scaling.
+        var odd = await MakeClipAsync(folder, "odd.mp4", seconds: 1, size: "322x182");
+
+        // Size limit and bitrate are ignored for HAP (must not refuse or fail).
+        var hapQPath = await ConvertAsync(odd, "mov", new MediaOptions
+        {
+            VideoCodec = VideoCodec.HapQ,
+            MaxSizeMb = 0.001,
+            VideoBitrateKbps = 500,
+        });
+        var ct = TestContext.Current.CancellationToken;
+        var hapQProbe = await ProcessRunner.RunAsync(Tools.Value.Ffprobe,
+            ["-v", "error", "-show_entries", "stream=codec_type,codec_name,codec_tag_string,width,height,pix_fmt", "-of", "json", hapQPath],
+            TimeSpan.FromMinutes(1), ct);
+        var hapQStreams = JsonDocument.Parse(hapQProbe.StandardOutput).RootElement.GetProperty("streams");
+        var hapQVideo = hapQStreams.EnumerateArray().Single(s => s.GetProperty("codec_type").GetString() == "video");
+        var hapQAudio = hapQStreams.EnumerateArray().Single(s => s.GetProperty("codec_type").GetString() == "audio");
+        Assert.Equal(("hap", "HapY"), (hapQVideo.GetProperty("codec_name").GetString(), hapQVideo.GetProperty("codec_tag_string").GetString()));
+        var width = hapQVideo.GetProperty("width").GetInt32();
+        var height = hapQVideo.GetProperty("height").GetInt32();
+        Assert.True(width > 0 && width % 4 == 0, $"Expected width divisible by 4, got {width}");
+        Assert.True(height > 0 && height % 4 == 0, $"Expected height divisible by 4, got {height}");
+        Assert.Equal("pcm_s16le", hapQAudio.GetProperty("codec_name").GetString());
+
+        // HAP Alpha keeps an alpha pixel format (rgba) on a transparent source.
+        var alphaSource = Path.Combine(folder, "alpha.mov");
+        await RunAsync(Tools.Value.Ffmpeg,
+            ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red@0.5:s=130x98:d=1,format=rgba", "-c:v", "png", alphaSource]);
+        var hapAlphaPath = await ConvertAsync(alphaSource, "mov", new MediaOptions { VideoCodec = VideoCodec.HapAlpha });
+        var hapAlphaProbe = await ProcessRunner.RunAsync(Tools.Value.Ffprobe,
+            ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,codec_tag_string,width,height,pix_fmt", "-of", "json", hapAlphaPath],
+            TimeSpan.FromMinutes(1), ct);
+        var hapAlphaVideo = JsonDocument.Parse(hapAlphaProbe.StandardOutput).RootElement.GetProperty("streams")[0];
+        Assert.Equal(("hap", "Hap5", "rgba"),
+            (hapAlphaVideo.GetProperty("codec_name").GetString(), hapAlphaVideo.GetProperty("codec_tag_string").GetString(), hapAlphaVideo.GetProperty("pix_fmt").GetString()));
+        Assert.Equal(0, hapAlphaVideo.GetProperty("width").GetInt32() % 4);
+        Assert.Equal(0, hapAlphaVideo.GetProperty("height").GetInt32() % 4);
+
+        // CompressionEstimator does not produce a bitrate-based estimate for HAP.
+        var hapPreset = new Preset { TargetFormat = "mov", Media = { VideoCodec = VideoCodec.HapQ } };
+        using var estimator = await CompressionEstimator.ReadAsync([odd], hapPreset, cancellationToken: ct);
+        Assert.Null(await estimator.EstimateAsync(CompressionChoice.Of(hapPreset), ct));
     }
 
     [Fact]

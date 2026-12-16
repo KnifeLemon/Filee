@@ -2748,6 +2748,7 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   | APNG | one pass with the `apng` encoder (24-bit RGB, mixed prediction) and muxer, looping; the same frame rates, widths and playback speed as GIF |
   | MP4, M4V, MKV with *Video codec* HEVC · MOV with HEVC | x265 (preset medium, `hvc1` tag in MP4/M4V/MOV) + AAC |
   | MP4, M4V, MKV, WEBM with *Video codec* AV1 | SVT-AV1 (preset 8), or libaom-av1 (cpu-used 6, row multithreading) with an FFmpeg that lacks SVT-AV1 |
+  | MOV with *Video codec* HAP, HAP Alpha or HAP Q | Vidvox HAP (`-c:v hap -format hap` / `hap_alpha` / `hap_q`, `rgba`, frames scaled to multiples of 4) + 16-bit PCM (`pcm_s16le`) |
   | MP3 · M4A/M4B/M4R · AAC · OGG · OPUS · WEBA · MKA · WMA · MP2 · AC3 · E-AC3 · AMR | LAME VBR (V0/V2/V5) or CBR · AAC, or ALAC with *Audio codec* ALAC (M4R: always AAC, see below) · AAC (ADTS) · Vorbis · Opus · Opus · Opus · WMA 2 · MP2 · AC-3 · E-AC-3 · AMR-NB 12.2k (8 kHz mono) |
   | WAV · W64 · AIFF · AU · CAF · VOC · FLAC · WV · TTA | 16-bit PCM (WAV and W64: 8/16/24/32-bit or 32-bit float; WAV switches to RF64 over 4 GB, Sony Wave64 has no limit) · FLAC · WavPack (lossless) · TTA |
   | SRT · ASS · VTT (from video) | the video's first text subtitle track, copied when it already is that format, else converted by FFmpeg |
@@ -2792,14 +2793,17 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   video stays HEVC where the target takes it (10-bit and colour tags kept); *AudioChannels* (0 source, 1 mono, 2 stereo)
   applies to every audio target but AMR; *AudioSampleRate* (8 to 48 kHz) and *WavFormat* (bit depth) apply to WAV and
   W64.
-- *VideoCodec* (Default, HEVC, AV1) and *AudioCodec* (Default, ALAC) pick another codec where the target takes it
-  (`MediaCodecs` in Filee.Core: HEVC for MP4/M4V/MKV/MOV, AV1 for MP4/M4V/MKV/WEBM, ALAC for M4A/M4B); for any other
-  target the usual codec is written. The presets "MP4 HEVC" (on the video donut), "MP4 AV1" and "ALAC" use them. With
-  Default, every video the target takes as it is is copied (HEVC into MKV too); with HEVC or AV1 only a video already in
-  that codec is (the rules above, with AV1 also into MP4) and any other is encoded. HEVC and AV1 keep 10 bits
+- *VideoCodec* (Default, HEVC, AV1, HAP, HAP Alpha, HAP Q) and *AudioCodec* (Default, ALAC) pick another codec where the
+  target takes it (`MediaCodecs` in Filee.Core: HEVC for MP4/M4V/MKV/MOV, AV1 for MP4/M4V/MKV/WEBM, HAP / HAP Alpha /
+  HAP Q for MOV, ALAC for M4A/M4B); for any other target the usual codec is written. The presets "MP4 HEVC" (on the
+  video donut), "MP4 AV1" and "ALAC" use them. With Default, every video the target takes as it is is copied (HEVC into
+  MKV too); with HEVC or AV1 only a video already in that codec is (the rules above, with AV1 also into MP4) and any
+  other is encoded. HAP always re-encodes, scales frames to multiples of 4 (required by DXT blocks), writes 16-bit PCM
+  audio instead of AAC, and ignores quality, bitrate, size limits and hardware acceleration; it needs an FFmpeg built
+  with libsnappy (Filee's download has it; on macOS, Homebrew's `ffmpeg-full`). HEVC and AV1 keep 10 bits
   (`yuv420p10le`, Main 10) for 10-bit and HDR sources and write their colour tags (BT.2020, PQ or HLG), 8-bit 4:2:0
   for the rest. The encoders are looked up with `ffmpeg -encoders` once per FFmpeg, so a copy the user picked without
-  x265 or AV1 fails with a clear message instead of an FFmpeg error. x265 and SVT-AV1 log only errors
+  x265, AV1 or HAP fails with a clear message instead of an FFmpeg error. x265 and SVT-AV1 log only errors
   (`-x265-params log-level=error`, `SVT_LOG=1`).
 - **Hardware encoding** (*Hardware acceleration* in the video card, `MediaOptions.HardwareEncoding`; off by default and
   for older presets, so nobody's results change without asking). H.264, HEVC and AV1 encodes (not VP9 and the
