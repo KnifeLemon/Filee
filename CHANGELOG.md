@@ -173,6 +173,9 @@ en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
 ko: 메타데이터 창이 여러 페이지 TIFF의 페이지를 순서대로 각 페이지의 색상 프로필과 함께 보여 주고, 영상의 트랙도 1번부터 순서대로 보여 줘요
 en: The Metadata window lists a multi-page TIFF's pages in order, each with its own colour profile, and a video's tracks in order
 zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自己的颜色配置文件，视频的轨道也按顺序列出
+ko: SnapGene DNA 파일(.dna)을 FASTA(서열)나 GenBank(.gb, 서열과 피처 주석)로 변환할 수 있어요
+en: SnapGene DNA files (.dna) convert to FASTA (sequence) or GenBank (.gb, sequence and feature annotations)
+zh: SnapGene DNA 文件（.dna）可转换为 FASTA（序列）或 GenBank（.gb，序列和特征注释）
 -->
 
 ### New tools and features
@@ -423,6 +426,11 @@ zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自�
   stays text. The signature isn't kept anywhere. This is a picture of a signature, not a digital signature with a
   certificate, and the window says so. A PDF that already has a certificate signature asks first, as the copy
   wouldn't keep it valid; a PDF that needs a password to open can't be signed.
+
+- **SnapGene .dna to FASTA and GenBank** (#2259). SnapGene DNA files (`.dna`) convert to FASTA (sequence only) or
+  GenBank (`.gb`, sequence with linear or circular topology, optional description and annotated features, including
+  multi-segment `join()` and reverse-strand `complement()` locations and qualifiers). Both outputs are direct
+  conversions only. Add "FASTA" or "GenBank" (in the *Science & medical* field) to the data donut to use them.
 
 ### Fixes
 

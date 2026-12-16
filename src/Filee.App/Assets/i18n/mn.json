@@ -219,6 +219,7 @@
   "error.cal_too_large": "Энэ CALS растер зураг хөрвүүлэхэд хэт том байна",
   "error.cal_truncated": "Энэ CALS растер файл тасарсан бөгөөд зургийн өгөгдөл алга",
   "error.scel_invalid": "Энэ нь Sogou .scel толь биш эсвэл гэмтсэн байна",
+  "error.dna_invalid": "Энэ нь SnapGene .dna файл биш эсвэл гэмтсэн байна",
   "error.fcpxml_not_fcpxml": "Энэ нь хүчинтэй Final Cut Pro XML (.fcpxml) файл биш эсвэл гэмтсэн байна",
   "error.fcpxml_unsupported_version": "Энэ Final Cut Pro XML файл нь дэмжигдээгүй хувилбар ашигласан байна (1.6 ба түүнээс хойшх шаардлагатай)",
   "error.fcpxml_no_sequence": "Энэ Final Cut Pro XML файлд хөрвүүлэх төсөл эсвэл дараалал алга",

@@ -226,6 +226,7 @@
   "error.cal_too_large": "此 CALS 光栅图像太大，无法转换",
   "error.cal_truncated": "此 CALS 光栅文件不完整，没有图像数据",
   "error.scel_invalid": "这不是搜狗 .scel 词库文件，或文件已损坏",
+  "error.dna_invalid": "这不是 SnapGene .dna 文件，或文件已损坏",
   "error.fcpxml_not_fcpxml": "这不是有效的 Final Cut Pro XML (.fcpxml) 文件，或文件已损坏",
   "error.fcpxml_unsupported_version": "此 Final Cut Pro XML 文件使用的版本不受支持（需要 1.6 或更高版本）",
   "error.fcpxml_no_sequence": "此 Final Cut Pro XML 文件中没有可转换的项目或序列",

@@ -256,6 +256,10 @@ public static class FormatRegistry
         new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
         new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),
         new("phy", "PHYLIP", FormatCategory.Data, ["phy", "phylip"]),
+        // SnapGene DNA sequences (.dna, issue #2259): read into FASTA (sequence) or GenBank (.gb, sequence and features).
+        // GenBank is output-only since Filee doesn't read GenBank files.
+        new("dna", "SnapGene DNA", FormatCategory.Data, ["dna"], Writable: false),
+        new("gb", "GenBank", FormatCategory.Data, ["gb", "gbk", "genbank"], Writable: true, Readable: false),
         // Final Cut Pro X timelines (.fcpxml, #588) converted to Final Cut Pro 7 XML (.xml) for Premiere Pro and DaVinci
         // Resolve. FCP7 XML is output-only so dropping a plain .xml file still opens as generic XML.
         new("fcpxml", "Final Cut Pro XML", FormatCategory.Data, ["fcpxml"], Writable: false),

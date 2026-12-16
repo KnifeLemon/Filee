@@ -1405,6 +1405,13 @@ internal static class SettingsMigrations
         // v141: "Sign PDF" (#2290), after the PDF page tools as in a new library, on no donut.
         if (from < 141 && presets.All(p => p.Id != BuiltInData.PdfSignId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.PdfSignId);
+        // v142: SnapGene DNA files (.dna, #2259) learn the data donut and "GenBank" joins the palette; custom claims stay put.
+        if (from < 142)
+        {
+            if (presets.All(p => p.Id != "to-gb"))
+                changed |= AddLikeNewLibrary(presets, "to-gb");
+            changed |= LearnExtensions(profiles, out _, ["dna"]);
+        }
         return changed;
     }
 

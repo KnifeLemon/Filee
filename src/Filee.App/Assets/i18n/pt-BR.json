@@ -226,6 +226,7 @@
   "error.cal_too_large": "Esta imagem raster CALS é grande demais para converter",
   "error.cal_truncated": "Este arquivo raster CALS está incompleto e não tem dados de imagem",
   "error.scel_invalid": "Este não é um dicionário Sogou .scel ou está danificado",
+  "error.dna_invalid": "Este não é um arquivo SnapGene .dna ou está danificado",
   "error.fcpxml_not_fcpxml": "Este não é um arquivo Final Cut Pro XML (.fcpxml) válido ou está corrompido",
   "error.fcpxml_unsupported_version": "Este arquivo Final Cut Pro XML usa uma versão sem suporte (é necessária a 1.6 ou mais recente)",
   "error.fcpxml_no_sequence": "Este arquivo Final Cut Pro XML não tem projeto nem sequência para converter",

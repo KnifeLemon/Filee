@@ -226,6 +226,7 @@
   "error.cal_too_large": "Ảnh raster CALS này quá lớn để chuyển đổi",
   "error.cal_truncated": "Tệp raster CALS này bị cắt ngắn và không có dữ liệu ảnh",
   "error.scel_invalid": "Đây không phải từ điển Sogou .scel hoặc tệp đã bị hỏng",
+  "error.dna_invalid": "Đây không phải tệp SnapGene .dna hoặc tệp đã bị hỏng",
   "error.fcpxml_not_fcpxml": "Đây không phải là tệp Final Cut Pro XML (.fcpxml) hợp lệ hoặc tệp đã bị hỏng",
   "error.fcpxml_unsupported_version": "Tệp Final Cut Pro XML này dùng phiên bản không được hỗ trợ (cần phiên bản 1.6 trở lên)",
   "error.fcpxml_no_sequence": "Tệp Final Cut Pro XML này không có dự án hoặc chuỗi nào để chuyển đổi",

@@ -220,6 +220,7 @@
   "error.cal_too_large": "यह CALS रास्टर छवि कन्वर्ट करने के लिए बहुत बड़ी है",
   "error.cal_truncated": "यह CALS रास्टर फ़ाइल अधूरी है और इसमें कोई छवि डेटा नहीं है",
   "error.scel_invalid": "यह Sogou .scel शब्दकोश नहीं है, या यह क्षतिग्रस्त है",
+  "error.dna_invalid": "यह SnapGene .dna फ़ाइल नहीं है, या यह क्षतिग्रस्त है",
   "error.fcpxml_not_fcpxml": "यह मान्य Final Cut Pro XML (.fcpxml) फ़ाइल नहीं है या यह क्षतिग्रस्त है",
   "error.fcpxml_unsupported_version": "यह Final Cut Pro XML फ़ाइल असमर्थित संस्करण का उपयोग करती है (1.6 या नया आवश्यक है)",
   "error.fcpxml_no_sequence": "इस Final Cut Pro XML फ़ाइल में कन्वर्ट करने के लिए कोई प्रोजेक्ट या सीक्वेंस नहीं है",
