@@ -164,6 +164,8 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
+ko: Final Cut Pro X 타임라인(.fcpxml)의 동기화된 클립(sync-clip)도 영상과 별도 음성을 함께 변환해요
+en: Final Cut Pro X timelines (.fcpxml) now keep synchronized clips (sync-clip) with their picture and separate sound
 -->
 
 ### New tools and features
@@ -381,6 +383,9 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
 - **A blank page between merged files** (by @Harsha754-ml). A preset that merges into one PDF has a new option, **Add
   a blank page between source files**, for example as a separator when printing. The blank page has the size and
   direction of the page before it, and page labels stay on their own pages. Off by default. (#2279)
+- **Synchronized clips in Final Cut Pro X timelines** (follow-up to #2193). `.fcpxml` conversion now reads
+  `<sync-clip>` containers—common for camera footage synced with separate sound—mapping each child clip's local time
+  into the timeline, trimming it to the sync clip's window, and keeping its video and separate audio tracks.
 
 ### Fixes
 
