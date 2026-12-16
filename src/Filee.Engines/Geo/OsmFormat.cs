@@ -8,6 +8,7 @@
 using System.Globalization;
 using System.Xml;
 using Filee.Core.Conversion;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Geo;
 
@@ -89,7 +90,7 @@ internal static class OsmFormat
         var children = new ElementReader(maxTags);
         try
         {
-            using var xml = XmlReader.Create(stream, settings);
+            using var xml = DeclaredEncoding.CreateXmlReader(stream, settings);
             xml.MoveToContent();
             if (xml.NodeType != XmlNodeType.Element || xml.LocalName != "osm")
                 throw new InvalidDataException("The file is XML but not OpenStreetMap: the root element is not <osm>.");

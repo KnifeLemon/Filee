@@ -12,6 +12,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia;
+using Filee.App;
 using Filee.Setup.Installation;
 using Filee.Setup.Payload;
 using Filee.Setup.Platform;
@@ -132,7 +133,9 @@ internal static class Program
             tasks = tasks with { ModernMenu = false };
         var marker = payload.Manifest.EngineMarker;
         var engines = previous is null
-            ? payload.Manifest.Engines.Select(e => (e, EngineInstalled(e, paths, marker))).ToList()
+            // Not the AI engines while an administrator's policy turns AI off (#1592).
+            ? payload.Manifest.Engines.Where(e => !(Filee.Core.Platform.AiPolicy.DisablesAi && Filee.Core.Platform.AiPolicy.PackageIds.Contains(e.Id)))
+                .Select(e => (e, EngineInstalled(e, paths, marker))).ToList()
             : [];
         var choices = new InstallChoices(folder, scope, tasks,
             engines.Where(e => e.e.Suggested && !e.Item2).Select(e => e.e.Id).ToList(),
@@ -390,7 +393,8 @@ internal static class Program
     /// <summary>
     /// Also used by the XAML previewer (the tests have their own, headless, builder). Software rendering: Setup's one
     /// small window doesn't need the GPU, and without ANGLE there is no av_libglesv2.dll to carry (see
-    /// NativeLibraries). The redirection surface keeps the window's transparency.
+    /// NativeLibraries). The redirection surface keeps the window's transparency. Windows' fonts come through
+    /// SystemUiFontCollection, so Han takes the UI language's font (SoftPalette.SystemFontFamilies).
     /// </summary>
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
@@ -400,6 +404,7 @@ internal static class Program
                 RenderingMode = [Win32RenderingMode.Software],
                 CompositionMode = [Win32CompositionMode.RedirectionSurface],
             })
+            .ConfigureFonts(fonts => fonts.AddFontCollection(new SystemUiFontCollection()))
             .LogToTrace();
 
     /// <summary>

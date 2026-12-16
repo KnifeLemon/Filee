@@ -391,6 +391,65 @@
               </Button>
             </Grid>
             <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource theme.progress_ring_hint}" />
+            <!-- How long the ring stays at the cursor before the progress card at the bottom right takes over. -->
+            <StackPanel Margin="0,6,0,0" Spacing="8">
+              <TextBlock Classes="label" Text="{DynamicResource theme.ring_time}" />
+              <Grid ColumnDefinitions="*,10,*,10,*,10,*" AutomationProperties.Name="{DynamicResource theme.ring_time}">
+                <Button Grid.Column="0" Classes="mode-btn" Classes.selected="{Binding IsRing5}"
+                        Command="{Binding SetProgressRingSecondsCommand}" CommandParameter="5"
+                        AutomationProperties.Name="{DynamicResource theme.ring_time.5}">
+                  <Grid ColumnDefinitions="Auto,*" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Viewbox Width="18" Height="18" VerticalAlignment="Center">
+                      <Canvas Width="24" Height="24">
+                        <Path Classes="mode-icon" Data="{StaticResource Icon.RingTime}" />
+                      </Canvas>
+                    </Viewbox>
+                    <TextBlock Grid.Column="1" Classes="mode-text" Margin="8,0,0,0" Text="{DynamicResource theme.ring_time.5}"
+                               TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
+                <Button Grid.Column="2" Classes="mode-btn" Classes.selected="{Binding IsRing10}"
+                        Command="{Binding SetProgressRingSecondsCommand}" CommandParameter="10"
+                        AutomationProperties.Name="{DynamicResource theme.ring_time.10}">
+                  <Grid ColumnDefinitions="Auto,*" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Viewbox Width="18" Height="18" VerticalAlignment="Center">
+                      <Canvas Width="24" Height="24">
+                        <Path Classes="mode-icon" Data="{StaticResource Icon.RingTime}" />
+                      </Canvas>
+                    </Viewbox>
+                    <TextBlock Grid.Column="1" Classes="mode-text" Margin="8,0,0,0" Text="{DynamicResource theme.ring_time.10}"
+                               TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
+                <Button Grid.Column="4" Classes="mode-btn" Classes.selected="{Binding IsRing15}"
+                        Command="{Binding SetProgressRingSecondsCommand}" CommandParameter="15"
+                        AutomationProperties.Name="{DynamicResource theme.ring_time.15}">
+                  <Grid ColumnDefinitions="Auto,*" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Viewbox Width="18" Height="18" VerticalAlignment="Center">
+                      <Canvas Width="24" Height="24">
+                        <Path Classes="mode-icon" Data="{StaticResource Icon.RingTime}" />
+                      </Canvas>
+                    </Viewbox>
+                    <TextBlock Grid.Column="1" Classes="mode-text" Margin="8,0,0,0" Text="{DynamicResource theme.ring_time.15}"
+                               TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
+                <Button Grid.Column="6" Classes="mode-btn" Classes.selected="{Binding IsRingAlways}"
+                        Command="{Binding SetProgressRingSecondsCommand}" CommandParameter="0"
+                        AutomationProperties.Name="{DynamicResource theme.ring_time.Always}">
+                  <Grid ColumnDefinitions="Auto,*" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Viewbox Width="18" Height="18" VerticalAlignment="Center">
+                      <Canvas Width="24" Height="24">
+                        <Path Classes="mode-icon" Data="{StaticResource Icon.RingAlways}" />
+                      </Canvas>
+                    </Viewbox>
+                    <TextBlock Grid.Column="1" Classes="mode-text" Margin="8,0,0,0" Text="{DynamicResource theme.ring_time.Always}"
+                               TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
+              </Grid>
+            </StackPanel>
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource theme.ring_time_hint}" />
           </StackPanel>
         </Border>
       </StackPanel>

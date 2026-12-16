@@ -171,23 +171,27 @@ A release with features worth showing gets slides, which Filee shows once after 
 
 1. Write the CHANGELOG section with its `<!-- update -->` lines first: the slides are the visual version of it.
    Pick 5–7 features; put the small ones together on a last "And more" slide.
-2. Add `src/Filee.App/Assets/WhatsNew/<version>/slides.json` (copy the previous one): per slide an `id`, the
-   `media` file and the i18n keys `whats_new.<version with _>.<id>.title` / `.text`.
-3. Add the keys to **every** `src/Filee.App/Assets/i18n/*.json` (a title and one or two short sentences; Chinese
-   without fullwidth `；` / `：`).
-4. Add a `Generate_<version>` method to `tests/Filee.App.Tests/WhatsNewMedia.cs` with a scene per slide (real
-   windows driven frame by frame; start each clip on a frame that explains the slide on its own, since reduced
-   motion shows only that one) and run it:
+2. Edit `src/Filee.App/Assets/WhatsNew/latest/slides.json`: set its `version`, and per slide an `id`, the `media`
+   file and the i18n keys `whats_new.latest.<id>.title` / `.text`. The folder and the keys always say `latest`:
+   they belong to the newest deck, so a release replaces them instead of adding a second set.
+3. Replace the `whats_new.latest.*` keys in **every** `src/Filee.App/Assets/i18n/*.json` with the new slides' (a
+   title and one or two short sentences; Chinese without fullwidth `；` / `：`); drop the keys of slides the new
+   deck doesn't have.
+4. In `tests/Filee.App.Tests/WhatsNewMedia.cs` replace the scenes of `Generate_latest` with a
+   scene per slide (real windows driven frame by frame; start each clip on a frame that explains the slide on its
+   own, since reduced motion shows only that one) and run it:
 
    ```
    dotnet build tests/Filee.App.Tests
    tests/Filee.App.Tests/bin/Debug/net10.0/Filee.App.Tests.exe -method "Filee.App.Tests.WhatsNewMedia.*" -explicit only
    ```
 
-   `FILEE_WHATSNEW_ONLY=crop,theme` renders only those clips. Each file must stay under 400 KB (the test checks it,
-   and `WhatsNewTests` checks all of them together stay under 2 MB); look at the first frames in
+   `FILEE_WHATSNEW_ONLY=gallery,share` renders only those clips. Each file must stay under 400 KB (the test checks
+   it, and `WhatsNewTests` checks all of them together stay under 4 MB); look at the first frames in
    `bin/.../screenshots/<language>/whatsnew-*.png` and at the window in `whatsnew-window-*.png`.
-5. Run `dotnet test`: `WhatsNewTests` checks that every slide's media and keys exist.
+5. Delete the media files of slides the new deck no longer has from `Assets/WhatsNew/latest/`. Only the newest deck
+   is kept, since nothing shows an older one and every deck is shipped in the app and in Setup.
+6. Run `dotnet test`: `WhatsNewTests` checks that every slide's media and keys exist.
 
 To try it in the app, build with the new version (`dotnet run --project src/Filee.App -p:Version=X.Y.Z`) against a
 data folder whose settings say an older version was seen (`"whatsNewSeenVersion": "1.0.0"`, `FILEE_DATA_DIR`), or

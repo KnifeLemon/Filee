@@ -64,7 +64,7 @@ public sealed class FolderIsoConverter : IConverter
                 foreach (var entry in directory.EnumerateFileSystemInfos())
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (FileSystemPaths.Comparer.Equals(entry.FullName, output)) continue;
+                    if (FileSystemPaths.Comparer.Equals(entry.FullName, output) || ArchiveFiles.IsFinderFile(entry.FullName)) continue;
                     if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
                         throw new ConversionRefusedException("error.iso_link", entry.Name);
                     var name = prefix + entry.Name;

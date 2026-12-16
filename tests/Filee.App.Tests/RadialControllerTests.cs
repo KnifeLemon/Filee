@@ -10,6 +10,7 @@ using Filee.App.Services;
 using Filee.App.Services.Triggers;
 using Filee.App.ViewModels;
 using Filee.App.Views;
+using Filee.Core.Formats;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
@@ -367,6 +368,35 @@ public class RadialControllerTests
     }
 
     [AvaloniaFact]
+    public void Every_file_of_a_dvd_folder_stays_until_the_preset_is_known()
+    {
+        // "Copy to folder" and the ZIP presets take the files as they are: with only VIDEO_TS.IFO left the film is lost.
+        TestServices.EnsureInitialized("en");
+        var radial = AppHost.Get<RadialController>();
+        var model = AppHost.Get<RadialViewModel>();
+        var folder = Directory.CreateTempSubdirectory("filee-dvd-");
+        string[] dvd = [.. new[] { "VIDEO_TS.IFO", "VIDEO_TS.BUP", "VTS_01_1.VOB" }.Select(name => Path.Combine(folder.FullName, name))];
+        var (ifo, bup, vob) = (dvd[0], dvd[1], dvd[2]);
+        try
+        {
+            foreach (var file in dvd)
+                File.WriteAllBytes(file, [0]);
+            radial.ShowForFiles(400, 400, [ifo, bup, vob]);
+            Assert.Equal([ifo, bup, vob], model.Files);
+
+            // The index can also come last, from a later launch.
+            radial.ShowForFiles(400, 400, [bup, vob], forAnotherProcess: true);
+            Assert.True(radial.TryAddFiles([ifo]));
+            Assert.Equal([bup, vob, ifo], model.Files);
+        }
+        finally
+        {
+            radial.Close(animate: false);
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
     public void A_later_launch_does_not_join_a_donut_that_is_closed_or_open_for_something_else()
     {
         TestServices.EnsureInitialized("en");
@@ -392,6 +422,19 @@ public class RadialControllerTests
         }
     }
 
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(10, 10)]
+    [InlineData(15, 15)]
+    [InlineData(7, 5)]   // not one of the choices (a hand-edited file): today's 5 seconds
+    [InlineData(-1, 5)]
+    public void The_ring_hands_over_to_the_progress_card_after_the_time_chosen(int setting, int seconds) =>
+        Assert.Equal(TimeSpan.FromSeconds(seconds), RadialController.HandOffDelay(setting));
+
+    [Fact]
+    public void Always_keeps_the_ring_until_the_job_ends_so_no_hand_off_timer_starts() =>
+        Assert.Null(RadialController.HandOffDelay(0));
+
     [Fact]
     public void Folder_archive_presets_keep_folders_while_image_presets_take_only_files()
     {
@@ -409,6 +452,48 @@ public class RadialControllerTests
         finally
         {
             Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_dvd_in_the_drive_opens_the_video_donut_and_converts_as_its_video_ts_ifo()
+    {
+        // The drive itself dropped (#1606): its root, with VIDEO_TS and the files a disc carries beside it.
+        TestServices.EnsureInitialized("en");
+        var model = AppHost.Get<RadialViewModel>();
+        var root = Directory.CreateTempSubdirectory("filee-drive-").FullName;
+        try
+        {
+            var videoTs = Directory.CreateDirectory(Path.Combine(root, "VIDEO_TS")).FullName;
+            var ifo = Path.Combine(videoTs, "VIDEO_TS.IFO");
+            File.WriteAllBytes(ifo, [0]);
+            File.WriteAllBytes(Path.Combine(videoTs, "VTS_01_1.VOB"), [0]);
+            File.WriteAllText(Path.Combine(root, "autorun.inf"), "[autorun]");
+            var mkv = new Preset { TargetFormat = "mkv" };
+            var zip = new Preset { TargetFormat = "zip", Archive = { CombineIntoOne = true } };
+
+            // A folder on a hard disk is a folder, as before.
+            Assert.Empty(RadialController.SourcesFor(mkv, [root]));
+
+            using var discs = DvdVideoFolders.UseDiscs(new DvdVideoFolders.Disc(root, "MY_FILM"));
+            Assert.Equal([ifo], RadialController.SourcesFor(mkv, [root + Path.DirectorySeparatorChar]));
+            // A folder preset still takes the whole disc.
+            Assert.Equal([root], RadialController.SourcesFor(zip, [root]));
+
+            // The donut its VIDEO_TS.IFO opens, slice for slice, greyed or not (the tests have no FFmpeg).
+            model.Load([ifo], clickMode: true);
+            var asIfo = model.Items.Select(item => (item.Id, item.IsEnabled, item.DisabledReason)).ToList();
+            var title = model.CenterTitle;
+            model.Load([root], clickMode: true);
+            Assert.Equal([root], model.Files);
+            Assert.Contains("DVD-Video", model.CenterTitle);
+            Assert.Equal(title, model.CenterTitle);
+            Assert.Equal(asIfo, model.Items.Select(item => (item.Id, item.IsEnabled, item.DisabledReason)));
+            Assert.Contains(asIfo, item => item.Id.Contains("mp4", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 }

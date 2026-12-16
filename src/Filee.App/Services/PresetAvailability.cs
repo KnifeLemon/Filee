@@ -4,6 +4,7 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
+using Filee.Engines.Media;
 
 namespace Filee.App.Services;
 
@@ -134,6 +135,9 @@ public sealed class PresetAvailability
     {
         if (preset.IsCopyToFolder)
             return new(PresetUse.Usable, null);
+        // A custom upscaling model (#1869) that isn't added on this computer, or whose files are gone.
+        if (preset.Upscale.Enabled && !Filee.Engines.Upscale.UpscaleModels.IsUsable(preset.Upscale.Model))
+            return new(PresetUse.Unusable, _loc["error.upscale_model_missing"]);
         // Single-file compressors also implement combining, but cannot hold a directory tree.
         if (formats.Count > 0 && formats.All(f => f.Id == FormatRegistry.Folder) && !BuiltInData.AcceptsFolders(preset))
             return new(PresetUse.Unusable, _loc["error.no_route"]);
@@ -141,7 +145,7 @@ public sealed class PresetAvailability
         if (preset.IsClipTool)
         {
             // Any video or sound among the files: the others are left out when the clip window opens.
-            var videos = formats.Where(f => f.Category is FormatCategory.Video or FormatCategory.Audio).ToList();
+            var videos = formats.Where(f => f.Category == FormatCategory.Video || f.IsSound).ToList();
             if (videos.Count == 0)
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
             bool CanCut(RoutePlanner planner) => videos.Any(f => ClipTool.CanCut(f.Id, planner));
@@ -173,6 +177,11 @@ public sealed class PresetAvailability
             return formats.Any(f => HideService.CanOpen(f.Id))
                 ? new(PresetUse.Usable, null)
                 : new(PresetUse.Unusable, _loc["error.images_only"]);
+        // Pictures open in the window, a PDF loses its metadata straight away.
+        if (preset.IsCleanTool)
+            return formats.Any(f => f.Id == "pdf" || HideService.CanOpen(f.Id))
+                ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
         if (preset.IsUpscaleTool)
             return formats.Any(f => UpscaleTool.CanUpscale(f.Id))
                 ? new(PresetUse.Usable, null)
@@ -244,8 +253,18 @@ public sealed class PresetAvailability
             && formats.All(f => !Filee.Engines.Magick.ImageEncoder.HoldsAlpha(preset.TargetFormat == BuiltInData.SameAsSource ? f.Id : preset.TargetFormat)))
             return new(PresetUse.Unusable, _loc["error.no_transparency"]);
 
+        // GeoTIFF band split / stack (#155): only GeoTIFF (.tif/.tiff) sources; stack also needs the band stacker.
+        if (preset.Image.RasterBands != RasterBands.Off && preset.TargetFormat == "tiff")
+        {
+            if (preset.StacksBands && _catalog.All.OfType<IRasterBandStacker>().FirstOrDefault() is null)
+                return new(PresetUse.Unusable, _loc["error.no_route"]);
+            return formats.Any(f => f.Id == "tiff")
+                ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
+        }
+
         // Colour-mapped raster preview (#155): only GeoTIFF and SRTM .hgt carry raster elevation/index bands.
-        if (preset.Image.RasterColours != RasterColours.Off && preset.TargetFormat == "png")
+        if (preset.Image.RasterBands == RasterBands.Off && preset.Image.RasterColours != RasterColours.Off && preset.TargetFormat == "png")
             return formats.Any(f => f.Id is "tiff" or "hgt")
                 ? new(PresetUse.Usable, null)
                 : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
@@ -269,13 +288,15 @@ public sealed class PresetAvailability
         // "Caption": Whisper transcribes speech in video and audio into SRT subtitles.
         if (formats.Any(f => preset.CaptionsVideo(f.Id)))
         {
-            if (!OperatingSystem.IsWindows())
-                return new(PresetUse.Unusable, _loc["engine.reason.unsupported_platform"]);
-
-            var mediaFiles = formats.Where(f => f.Category is FormatCategory.Video or FormatCategory.Audio).ToList();
+            // A DVD folder's IFO is a video, but no engine transcribes a disc (its route to SRT is its own subtitles, read
+            // with OCR): refused like a disc image, not offered a caption engine to install.
+            var mediaFiles = formats.Where(f => (f.Category == FormatCategory.Video || f.IsSound) && !DvdVideoIso.IsFormat(f.Id)).ToList();
             if (mediaFiles.Count == 0)
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
-            bool CanCaption(RoutePlanner planner) => mediaFiles.Any(f => planner.CanConvert(f.Id, preset.TargetFormat, caption: true));
+            bool CanCaption(RoutePlanner planner) => mediaFiles.Any(f =>
+                planner.CanConvert(f.Id, preset.TargetFormat, caption: true)
+                || EnvelopeInnerFormats(f.Id).Any(inner =>
+                    planner.CanConvert(f.Id, inner) && planner.CanConvert(inner, preset.TargetFormat, caption: true)));
             if (CanCaption(installedPlanner()))
                 return new(PresetUse.Usable, null);
             return packageEnabling(CanCaption) is { } needed
@@ -308,13 +329,25 @@ public sealed class PresetAvailability
                 : new(PresetUse.Unusable, _loc["error.no_route"]);
         }
 
+        if (preset.EncodesFrameSequence)
+        {
+            bool CanEncodeSequence(RoutePlanner planner) => planner.Includes("ffmpeg") && formats.Any(f =>
+                f.Category is FormatCategory.Image or FormatCategory.Vector
+                && (f.Id == "png" || planner.CanConvert(f.Id, "png")));
+            if (CanEncodeSequence(installedPlanner()))
+                return new(PresetUse.Usable, null);
+            return packageEnabling(CanEncodeSequence) is { } encoder
+                ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", encoder.Name))
+                : new(PresetUse.Unusable, _loc["error.no_route"]);
+        }
+
         if (preset.JoinsIntoOneMedia)
         {
             var target = preset.TargetFormat;
             bool Joinable(RoutePlanner planner) => formats.Any(f => preset.Media.Slideshow
                 ? f.Category is FormatCategory.Image or FormatCategory.Vector
                   && (f.Id == "png" || planner.CanConvert(f.Id, "png")) && planner.CanConvert("png", target)
-                : (f.Category == FormatCategory.Video || f.Category == FormatCategory.Audio && target == "m4a")
+                : (f.Category == FormatCategory.Video && !IsEnvelope(f.Id) || f.IsSound && target == "m4a")
                   && planner.CanConvert(f.Id, target));
             if (Joinable(installedPlanner()))
                 return new(PresetUse.Usable, null);
@@ -343,12 +376,17 @@ public sealed class PresetAvailability
         bool CanConvertOne(RoutePlanner planner, string fromId)
         {
             var target = TargetForId(fromId);
+            // A clean scan into a PDF cleans photos only: a PDF or a document would just be merged or converted (#1512).
+            if (preset.TargetFormat == "pdf" && preset.Image.CleanScan != CleanScanMode.Off
+                && FormatRegistry.FindById(fromId)?.Category != FormatCategory.Image)
+                return false;
             if (merge && fromId == "pdf" && !turns && !preset.RecognizesTextOf(fromId))
                 return true; // merged as it is
             var frames = preset.SavesFramesOf(fromId);
             var motion = preset.ExtractsMotionOf(fromId);
             var live = preset.MakesLivePhotoOf(fromId);
-            var ocr = preset.RecognizesTextOf(fromId);
+            // A clean scan of a picture is made without Tesseract too, only without its text (#1512).
+            var ocr = preset.RecognizesTextOf(fromId) && (preset.Image.CleanScan == CleanScanMode.Off || fromId == "pdf");
             var translate = preset.TranslatesDocument(fromId);
             if (!turns)
                 return planner.CanConvert(fromId, target, frames, motionPhoto: motion, livePhoto: live, ocr: ocr, translate: translate);
@@ -372,12 +410,21 @@ public sealed class PresetAvailability
             return new(PresetUse.Unusable, _loc["error.cannot_turn"]);
         return packageEnabling(Possible) is { } package
             ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", package.Name))
-            : new(PresetUse.Unusable, _loc["error.no_route"]);
+            // A JSON on "JSON": nothing is missing, there is only nothing to do (#2257). A preset that does more than convert
+            // (Clean scan, Half size) has something to do, and no engine for it.
+            : formats.All(f => f.Id == preset.TargetFormat && !preset.RecognizesTextOf(f.Id) && !preset.TranslatesDocument(f.Id))
+              && !preset.Image.EditsPicture
+                ? new(PresetUse.Unusable, _loc.Format("error.already_format", formats[0].DisplayName))
+                : new(PresetUse.Unusable, _loc["error.no_route"]);
     }
 
-    // The formats an envelope such as .wbk may hold, so a preset counts as usable when the format inside can reach its
-    // target. A named envelope (.p7m) already has an edge to every format and is left as it was.
-    private IEnumerable<string> EnvelopeInnerFormats(string formatId) => FormatRegistry.IsNamedEnvelope(formatId) ? []
+    private bool IsEnvelope(string formatId) =>
+        _catalog.All.OfType<IEnvelopeOpener>().Any(opener => opener.Opens(formatId));
+
+    // The formats an envelope such as .wbk, .bak or .m3u8 may hold, so a preset counts as usable when the format inside can
+    // reach its target. Signed .p7m already declares an edge to every format and is left as it was.
+    private IEnumerable<string> EnvelopeInnerFormats(string formatId) =>
+        formatId.Equals("p7m", StringComparison.OrdinalIgnoreCase) ? []
         : _catalog.All
             .Where(c => c is IEnvelopeOpener opener && opener.Opens(formatId))
             .SelectMany(c => c.Edges.Where(e => e.From.Equals(formatId, StringComparison.OrdinalIgnoreCase)).Select(e => e.To))

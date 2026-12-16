@@ -350,11 +350,34 @@ public class AskPagesTests
         vm.EachPage = true;
         Assert.Equal(new PageChoice("", true), vm.Result());
 
+        // One file per range (#1832): no number, a hint for the ranges, the range as typed.
+        Assert.Equal("All pages, or e.g. 13-55 or 1-3, 8, 12-15 (commas only pick pages)", vm.RangeHint);
+        vm.Groups = true;
+        Assert.True(vm.ShowsGroupSize);
+        vm.GroupKind = vm.GroupKinds.Single(k => k.Value == PageGroupKind.PerRange);
+        Assert.Equal("one file per range", vm.GroupKind.Label);
+        Assert.False(vm.ShowsGroupSize);
+        Assert.True(vm.PerRange);
+        Assert.Equal("A file per range, e.g. 1-3, 4-10", vm.RangeHint);
+        vm.Range = "1-3, 4-10, 11-12";
+        Assert.Equal(new PageChoice("1-3, 4-10, 11-12", true, 0, 0, true), vm.Result());
+        // Overlapping ranges are fine; the pages chosen count each page once.
+        vm.Range = "1-5, 3-8";
+        Assert.Equal("Pages chosen: 8 of 120", vm.Status);
+        vm.Range = "119-125";
+        Assert.Null(vm.Result());
+        vm.EachPage = true;
+        Assert.False(vm.PerRange);
+        Assert.Equal("All pages, or e.g. 13-55 or 1-3, 8, 12-15 (commas only pick pages)", vm.RangeHint);
+
         // It starts with the preset's split.
         var thirds = split.Clone();
         thirds.Pdf.SplitParts = 3;
         var again = new AskPagesViewModel("a.pdf", 10, thirds, loc);
         Assert.Equal((PageOutput.Groups, 3, PageGroupKind.EqualParts), (again.Output, again.GroupSize, again.GroupKind.Value));
+        thirds.Pdf.SplitRanges = true;
+        var ranges = new AskPagesViewModel("a.pdf", 10, thirds, loc);
+        Assert.Equal((PageOutput.Groups, PageGroupKind.PerRange), (ranges.Output, ranges.GroupKind.Value));
 
         // PDF → PNG: no one PDF / one file per page, whatever the preset has.
         var png = new AskPagesViewModel("a.pdf", 5, new Preset { TargetFormat = "png", Pdf = { SplitPages = true, SplitEvery = 4 } }, loc);
@@ -458,6 +481,24 @@ public class AskPagesTests
             Assert.Contains("danger", window.FindControl<TextBlock>("RangeStatus")!.Classes);
             Assert.True(bounds.Contains(Box("StartPages")));
             RenderTests.Save(window, $"ask-pages-{language}-{look}-past-the-end.png");
+
+            // One file per range (#1832): the number gives way to the kind alone and a hint, all inside the window.
+            vm.Range = "1-3, 4-10, 11-21";
+            vm.Groups = true;
+            vm.GroupKind = vm.GroupKinds.Single(k => k.Value == PageGroupKind.PerRange);
+            CaretAtEnd();
+            Assert.False(window.FindControl<Control>("GroupSize")!.IsVisible);
+            bounds = new Rect(window.Bounds.Size);
+            foreach (var name in (string[])["RangeBox", "GroupKind", "PerRangeHint", "StartPages", "CancelPages"])
+            {
+                var box = Box(name);
+                Assert.True(box.Width > 0 && bounds.Contains(box), $"{name} {box} outside {bounds}");
+            }
+            RenderTests.Save(window, $"ask-pages-{language}-{look}-per-range.png");
+            // Emptied, the box shows the example for ranges.
+            vm.Range = "";
+            RenderTests.Pump();
+            RenderTests.Save(window, $"ask-pages-{language}-{look}-per-range-empty.png");
         }
         finally
         {
@@ -570,5 +611,75 @@ public class AskPagesTests
         vm.PageOutput = vm.PageOutputChoices.Single(c => c.Value == PageOutput.EachPage);
         Assert.True(vm.Apply());
         Assert.Equal((true, 0, 0), (split.Pdf.SplitPages, split.Pdf.SplitEvery, split.Pdf.SplitParts));
+    }
+
+    /// <summary>
+    /// The preset editor's one file per range (#1832): the kind takes the whole row with no number, a hint says each
+    /// range is a file and so does the Pages box; saved into the preset and read back, and left for another choice.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("en", false)]
+    [InlineData("ar", true)]
+    public void The_editor_makes_one_file_per_range(string language, bool dark)
+    {
+        TestServices.EnsureInitialized(language);
+        var theme = AppHost.Get<ThemeService>();
+        var loc = AppHost.Get<ILocalizer>();
+        var split = BuiltInData.CreatePresets().Single(p => p.Id == "pdf-split");
+        var vm = new PresetEditorViewModel(split, loc);
+        Assert.Equal(loc["presets.page_range_hint"], vm.PageRangeHint);
+        vm.PageOutput = vm.PageOutputChoices.Single(c => c.Value == PageOutput.Groups);
+        Assert.True(vm.ShowGroupSize);
+        vm.GroupKind = vm.GroupKinds.Single(k => k.Value == PageGroupKind.PerRange);
+        Assert.False(vm.ShowGroupSize);
+        Assert.True(vm.ShowPerRangeHint);
+        Assert.Equal(loc["pages.range_hint_per_range"], vm.PageRangeHint);
+        vm.PageRange = "";
+        if (dark)
+            theme.Apply(new ThemeSettings { Mode = ThemeMode.Dark }, language);
+        try
+        {
+            var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
+            window.Show();
+            RenderTests.Pump();
+            var controls = window.GetVisualDescendants().OfType<Control>().ToList();
+            Assert.False(controls.Single(c => c.Name == "GroupSize").IsEffectivelyVisible);
+            Assert.True(controls.Single(c => c.Name == "PerRangeHint").IsEffectivelyVisible);
+            // The kind spans the row the number shared with it.
+            var kind = controls.Single(c => c.Name == "GroupKind");
+            var row = controls.Single(c => c.Name == "PageOutput");
+            Assert.Equal(row.Bounds.Width, kind.Bounds.Width, 0.5);
+            // The empty Pages box shows the hint for ranges.
+            RenderTests.Save(window, $"split-ranges-editor-{language}-{(dark ? "dark" : "light")}.png");
+            vm.PageRange = "1-3, 4-10, 11-21";
+            RenderTests.Pump();
+            window.Close();
+        }
+        finally
+        {
+            if (dark)
+                theme.Apply(new ThemeSettings(), language);
+        }
+        Assert.True(vm.Apply());
+        Assert.Equal((true, 0, 0, true, "1-3, 4-10, 11-21"),
+            (split.Pdf.SplitPages, split.Pdf.SplitEvery, split.Pdf.SplitParts, split.Pdf.SplitRanges, split.Pdf.PageRange));
+        // The preset gallery says so too; other splits read as before.
+        Assert.Contains($"{loc["pages.groups"]}: {loc["pages.per_range"]}", GallerySummaries.Describe(split, [split], loc).Options);
+
+        vm = new PresetEditorViewModel(split, loc);
+        Assert.Equal((PageOutput.Groups, PageGroupKind.PerRange), (vm.PageOutput.Value, vm.GroupKind.Value));
+        vm.GroupKind = vm.GroupKinds.Single(k => k.Value == PageGroupKind.PagesPerFile);
+        vm.GroupSize = 5;
+        Assert.True(vm.Apply());
+        Assert.Equal((true, 5, 0, false), (split.Pdf.SplitPages, split.Pdf.SplitEvery, split.Pdf.SplitParts, split.Pdf.SplitRanges));
+        Assert.Contains(loc["presets.split"], GallerySummaries.Describe(split, [split], loc).Options);
+
+        // A target without the choice shows the ordinary hint, whatever was chosen for PDFs.
+        vm = new PresetEditorViewModel(split, loc);
+        vm.GroupKind = vm.GroupKinds.Single(k => k.Value == PageGroupKind.PerRange);
+        Assert.True(vm.ShowPerRangeHint);
+        vm.Ocr = true;
+        Assert.False(vm.ShowPerRangeHint);
+        Assert.Equal(loc["presets.page_range_hint"], vm.PageRangeHint);
     }
 }

@@ -37,6 +37,7 @@ public class AskedCompressionTests
     [Theory]
     [InlineData("compress-image", "photo.jpg", CompressionKind.Image)]
     [InlineData("compress-image", "photo.webp", CompressionKind.Image)]
+    [InlineData("compress-image", "photo.jxl", CompressionKind.Image)]
     [InlineData("compress-image", "screen.png", null)]
     [InlineData("compress-image", "phone.heic", null)]
     [InlineData("compress-image", "scan.tiff", null)]
@@ -55,6 +56,7 @@ public class AskedCompressionTests
         var toJpg = new Preset { TargetFormat = "jpg", AskCompression = true };
 
         Assert.Equal(CompressionKind.Image, AskedCompression.KindOf(toJpg, "screen.png"));
+        Assert.Equal(CompressionKind.Image, AskedCompression.KindOf(new Preset { TargetFormat = "jxl", AskCompression = true }, "screen.png"));
         Assert.Equal([CompressionKind.Image, CompressionKind.Pdf],
             AskedCompression.KindsOf(new Preset { TargetFormat = BuiltInData.SameAsSource }, ["b.pdf", "a.jpg", "c.jpg", "notes.txt"]));
     }

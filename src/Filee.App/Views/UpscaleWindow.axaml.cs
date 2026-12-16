@@ -37,6 +37,12 @@ public partial class UpscaleWindow : Window
         Close();
     }
 
+    private async void OnAddModel(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is UpscaleViewModel vm && await AppHost.Get<WindowService>().AddUpscaleModelAsync(this) is { } model)
+            vm.RefreshModels(model.Id);
+    }
+
     private async void OnDeleteModel(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not UpscaleViewModel vm || vm.SelectedModel is null)
@@ -44,13 +50,18 @@ public partial class UpscaleWindow : Window
 
         var loc = AppHost.Get<ILocalizer>();
         var windows = AppHost.Get<WindowService>();
-        var message = loc.Format("engines.model.delete_confirm", vm.SelectedModel.Name);
+        // A model of the user's own can't be downloaded again: only Filee's copy goes, but the originals may be gone too.
+        var message = loc.Format(vm.SelectedModel.IsCustom ? "engines.model.delete_custom_confirm" : "engines.model.delete_confirm",
+            vm.SelectedModel.Name);
         try
         {
             if (await windows.ConfirmAsync(this, message, destructive: true))
             {
                 UpscaleModels.Uninstall(vm.SelectedModel.Id);
-                vm.NotifyModelStatusChanged();
+                if (vm.SelectedModel.IsCustom)
+                    vm.RefreshModels();
+                else
+                    vm.NotifyModelStatusChanged();
             }
         }
         catch (Exception ex)

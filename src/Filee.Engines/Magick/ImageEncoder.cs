@@ -18,15 +18,17 @@ internal static class ImageEncoder
     /// encoded by ImageMagick); FITS is read by Filee's own <see cref="Fits"/> and written to TIFF by
     /// <see cref="FitsRendering"/>; SRTM HGT is read by Filee's own <see cref="Hgt"/> (signed 16-bit GeoTIFF via
     /// <see cref="TiffWriter"/>, stretched grayscale for other targets).
-    /// ANI (an animated cursor) is read by Filee's own <see cref="Ani"/>, its frames decoded by ImageMagick. GIMP's XCF
-    /// is read and written by Filee's own <see cref="Xcf"/> and <see cref="XcfWriter"/>.
+    /// ANI (an animated cursor) is read by Filee's own <see cref="Ani"/>, its frames decoded by ImageMagick. CALS
+    /// raster (<c>.cal</c>, <c>.cals</c>) is read by Filee's own <see cref="Cals"/> (CCITT Group 4 wrapped in a
+    /// one-strip TIFF for ImageMagick, or embedded directly into PDF). GIMP's XCF is read and written by Filee's own
+    /// <see cref="Xcf"/> and <see cref="XcfWriter"/>.
     /// </summary>
     public static readonly string[] Readable =
     [
         "png", "jpg", "webp", "tiff", "bmp", "gif", "ico", "avif", "heic",
         "jxl", "jp2", "psd", "psb", "tga", "ppm", "xcf", "raw",
         "apng", "mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff",
-        "dcm", "pcd", "exr", "hdr", "fits", "hgt", "ani",
+        "dcm", "pcd", "exr", "hdr", "fits", "hgt", "cal", "ani",
     ];
 
     /// <summary>Vector metafiles ImageMagick rasterizes (Windows only: it uses GDI+).</summary>
@@ -254,6 +256,18 @@ internal static class ImageEncoder
         return scale <= 1 ? 1 : Math.Max(1, Math.Min(scale, Math.Sqrt(MaxEnlargedPixels / (width * height))));
     }
 
+    /// <summary>The ImageMagick filter for <paramref name="filter"/>, or null for Auto (ImageMagick chooses).</summary>
+    public static FilterType? Filter(ResizeFilter filter) => filter switch
+    {
+        ResizeFilter.Lanczos => FilterType.Lanczos,
+        ResizeFilter.Mitchell => FilterType.Mitchell,
+        ResizeFilter.CatmullRom => FilterType.Catrom,
+        ResizeFilter.Bilinear => FilterType.Triangle,
+        ResizeFilter.Box => FilterType.Box,
+        ResizeFilter.Nearest => FilterType.Point,
+        _ => null,
+    };
+
     /// <summary>Turns and mirrors an image as <paramref name="options"/> say (part of <see cref="ApplyOptions"/>).</summary>
     public static void Turn(IMagickImage<byte> image, ImageOptions options)
     {
@@ -286,7 +300,7 @@ internal static class ImageEncoder
         if (!image.HasAlpha)
             return;
         int width = (int)image.Width, height = (int)image.Height;
-        var rgba = image.GetPixels().ToByteArray(PixelMapping.RGBA)!;
+        var rgba = PixelBytes.Read(image, PixelMapping.RGBA)!;
         int left = width, top = height, right = -1, bottom = -1;
         for (var y = 0; y < height; y++)
         {
@@ -309,6 +323,12 @@ internal static class ImageEncoder
     /// <summary>Applies resize / colour / metadata options to one frame.</summary>
     public static void ApplyOptions(IMagickImage<byte> image, ImageOptions options, string targetFormat)
     {
+        // A marked video frame's copy (#1205): what it says about itself is for the export's strip only. A picture made
+        // from it through the image step (resized, converted, marked again as a picture of its own) isn't that frame's
+        // copy, so the text goes, and a frame being saved gets its own below. Routes that skip this step can keep it;
+        // MarkedFrames replaces only copies named as Annotate names them.
+        var carried = FrameTags.FromText(image.GetAttribute(FrameTags.Key));
+        image.RemoveAttribute(FrameTags.Key);
         var turned = options.TurnsOrMirrors || image.Orientation is not (Orientation.TopLeft or Orientation.Undefined);
         image.AutoOrient();
 
@@ -327,6 +347,14 @@ internal static class ImageEncoder
             exif.RemoveThumbnail();
             image.SetProfile(exif);
         }
+
+        // Set on the image, so every later resize uses it: the ones below, the format caps, icons and cursors, and the
+        // copies the file-size fit scales down. Auto leaves FilterType unset and ImageMagick picks (issue #1601).
+        if (Filter(options.ResizeFilter) is { } filter)
+            image.FilterType = filter;
+
+        // "Clean scan" (#1512): the border around the page trimmed before it is sized, so the page fills it.
+        ScanCleaner.TrimBorder(image, options.CleanScan);
 
         // A hand-edited presets.json or an imported bundle can carry sizes the editor would never write, and a
         // width of 0 or below would wrap to about 4 billion px in the (uint) casts below: such a size is skipped,
@@ -381,6 +409,9 @@ internal static class ImageEncoder
         if (options.RemoveBackground)
             BackgroundRemover.Apply(image, options.BackgroundTolerance, options.KeepEnclosedBackground);
 
+        // After sizing: straightened, the light evened out; a black-and-white page is not made grey again by a resize.
+        ScanCleaner.Clean(image, options.CleanScan);
+
         if (options.Grayscale)
             image.Grayscale();
 
@@ -388,6 +419,11 @@ internal static class ImageEncoder
         // the metadata is dropped and before alpha is flattened, though the canvas has none: it is opaque everywhere.
         if (options.Backdrop is { } look)
             BackdropComposer.Apply(image, look);
+
+        // The export of marked video frames: the time and note in a strip below the picture as it now is, read from its
+        // own text before the metadata goes. A PDF page draws them itself, as outlines (Pdf/FramePage).
+        if (targetFormat != "pdf")
+            Annotations.FrameCaption.Apply(image, options, carried);
 
         if (options.Dpi is > 0)
             image.Density = new Density(options.Dpi.Value, options.Dpi.Value, DensityUnit.PixelsPerInch);
@@ -398,6 +434,25 @@ internal static class ImageEncoder
             image.Strip();
             if (colorProfile is not null)
                 image.SetProfile(colorProfile);
+        }
+
+        // A marked video frame's copy says what it is (#1205), after the metadata is dropped so it stays: one plain
+        // ASCII text (tEXt, or zTXt when long). Magick's Strip keeps the picture's other text (a title, an author) and
+        // only tells the PNG writer to leave every text chunk out; so that text goes here, and the writer may write
+        // text again, which is then this alone. With metadata removal on, the video's name, length and size go too:
+        // they say where the frame came from, which is what removing metadata is for. The frame's time, number and
+        // note stay, and so does a key made from the video's name, length and size, which Cut a clip's list needs to
+        // match the copy to its video. It can't be read back to them, though someone who has the video can tell that a
+        // copy came from it, as the list does (FrameTags.WithoutVideo).
+        if (options.Frame is { } frame)
+        {
+            if (!options.KeepMetadata)
+                foreach (var name in image.AttributeNames.ToList())
+                    image.RemoveAttribute(name);
+            image.SetAttribute(FrameTags.Key, FrameTags.ToText(options.KeepMetadata ? frame : FrameTags.WithoutVideo(frame)));
+            if (image.GetArtifact("png:exclude-chunk") is { } excluded)
+                image.SetArtifact("png:exclude-chunk", string.Join(',', excluded.Split(',')
+                    .Where(chunk => chunk.Trim() is not ("tEXt" or "zTXt") && !chunk.Trim().Equals("all", StringComparison.OrdinalIgnoreCase))));
         }
 
         if (NoAlpha.Contains(targetFormat) && image.HasAlpha)
@@ -475,8 +530,9 @@ internal static class ImageEncoder
     /// The frames are an animation: write them into one file even for a WebP or AVIF target (ImageMagick writes several
     /// frames as an AVIF image sequence, whose first frame is also the still picture for viewers that don't play it).
     /// </param>
+    /// <param name="notice">Gets a note for the file's result (a size target that couldn't be met).</param>
     public static List<string> Write(IReadOnlyList<IMagickImage<byte>> frames, string targetFormat, IOutputAllocator output,
-        ImageOptions? options = null, string? sourcePath = null, bool animation = false)
+        ImageOptions? options = null, string? sourcePath = null, bool animation = false, Action<string>? notice = null)
     {
         var written = new List<string>();
         if (targetFormat is "pdn" or "xcf")
@@ -545,7 +601,15 @@ internal static class ImageEncoder
                 frames[i].Depth = 8;
             frames[i].Write(path, format);
             // Animations and multi-page files written above aren't fitted: the queue refuses them when they're too large.
-            if (options is { MaxSizeMb: > 0 } or { MinSizeMb: > 0 })
+            if (options is { TargetSizeBytes: > 0 })
+            {
+                // "Clean" → shrink: the same fitting as a size limit, aiming for 90–100 % of the target, and keeping the
+                // smallest result it got to (with a notice) where a limit would refuse.
+                var target = options.TargetSizeBytes.Value;
+                if (!FitToSize(frames[i], path, format, target, (long)(target * TargetFloor), keepPixels: false, keepSmallest: true))
+                    notice?.Invoke("notice.shrink_missed");
+            }
+            else if (options is { MaxSizeMb: > 0 } or { MinSizeMb: > 0 })
                 FitToSize(frames[i], path, format, SizeLimit.Bytes(options.MaxSizeMb), SizeLimit.MinimumBytes(options.MinSizeMb), options.MaxSizeKeepsPixels);
             // ImageMagick writes a CUR as an icon: made a cursor, its hotspot at the top left (CursorFile).
             if (targetFormat == "cur")
@@ -580,33 +644,47 @@ internal static class ImageEncoder
     /// </summary>
     internal const int MinKeptPixelsQuality = 10;
 
+    /// <summary>The part of a "Clean" size target the fitted picture should reach: 90–100 % of it.</summary>
+    internal const double TargetFloor = 0.9;
+
     /// <summary>
     /// Saves <paramref name="image"/> again until <paramref name="path"/> is at most <paramref name="limit"/> bytes: a
     /// lower quality first (down to <see cref="MinFittedQuality"/>, where a lossy format still looks fine), then fewer
     /// pixels, but never below a long edge of <see cref="MinFittedLongEdge"/>. With <paramref name="keepPixels"/> the
     /// pixels stay and only the quality goes down, to <see cref="MinKeptPixelsQuality"/>. Refuses when it still doesn't
-    /// fit, rather than hand over a file that breaks the limit or a thumbnail. Under <paramref name="minimum"/> (#662), a
-    /// lossy format is saved again at a higher quality, never with more pixels, up to 100 or until the next step would
-    /// break the limit; the queue tells about a file that stays under it.
+    /// fit, rather than hand over a file that breaks the limit or a thumbnail, unless <paramref name="keepSmallest"/>
+    /// keeps that smallest result. Under <paramref name="minimum"/> (#662), a lossy format is saved again at a higher
+    /// quality, never with more pixels, searched by halves up to 100 for the best that stays within the limit; the queue
+    /// tells about a file that stays under it.
     /// </summary>
     /// <param name="limit">Most bytes; 0 = no limit.</param>
     /// <param name="minimum">Fewest bytes; 0 = no minimum.</param>
     /// <param name="keepPixels">Never make the picture smaller (<see cref="ImageOptions.MaxSizeKeepsPixels"/>).</param>
-    internal static void FitToSize(IMagickImage<byte> image, string path, MagickFormat format, long limit, long minimum = 0, bool keepPixels = false)
+    /// <param name="keepSmallest">
+    /// Keep the smallest result when the limit can't be met, instead of refusing ("Clean": a target, not a limit).
+    /// </param>
+    /// <returns>Whether the file is within <paramref name="limit"/>.</returns>
+    internal static bool FitToSize(IMagickImage<byte> image, string path, MagickFormat format, long limit, long minimum = 0,
+        bool keepPixels = false, bool keepSmallest = false)
     {
         var size = new FileInfo(path).Length;
         if (limit <= 0)
             limit = long.MaxValue;
         if (size <= limit && size >= minimum)
-            return;
+            return true;
         using var copy = image.Clone();
         var lossy = format is MagickFormat.Jpeg or MagickFormat.WebP or MagickFormat.Avif or MagickFormat.Jxl or MagickFormat.Jp2;
         var floor = Math.Min(MinFittedLongEdge, Math.Max(copy.Width, copy.Height));
         var lowestQuality = (uint)(keepPixels ? MinKeptPixelsQuality : MinFittedQuality);
+        // The lowest quality known to be over the limit: the search back up for the minimum stays under it.
+        var tooLarge = 101u;
         while (size > limit)
         {
             if (lossy && copy.Quality > lowestQuality)
+            {
+                tooLarge = copy.Quality;
                 copy.Quality = Math.Max(lowestQuality, copy.Quality - 10);
+            }
             else if (keepPixels)
                 break;
             else
@@ -617,27 +695,46 @@ internal static class ImageEncoder
                 // The file shrinks about as the pixel count does: aim a little under the limit, but not below the floor.
                 var scale = Math.Max(Math.Clamp(Math.Sqrt((double)limit / size) * 0.95, 0.3, 0.9), (double)floor / longEdge);
                 copy.Resize(new MagickGeometry((uint)Math.Max(1, Math.Round(copy.Width * scale)), (uint)Math.Max(1, Math.Round(copy.Height * scale))));
+                // Fewer pixels: a higher quality may fit again.
+                tooLarge = 101u;
             }
             copy.Write(path, format);
             size = new FileInfo(path).Length;
         }
         if (size > limit)
-            throw new ConversionRefusedException("error.over_size_limit", SizeLimit.Describe(size, limit, image: true));
-
-        // Still the copy fitted above (its quality and pixels), never the picture as it came.
-        while (lossy && size < minimum && copy.Quality < 100)
         {
-            var previous = copy.Quality;
-            copy.Quality = Math.Min(100, previous + 10);
-            copy.Write(path, format);
-            size = new FileInfo(path).Length;
-            if (size > limit)
+            if (keepSmallest)
+                return false;
+            throw new ConversionRefusedException("error.over_size_limit", SizeLimit.Describe(size, limit, image: true));
+        }
+
+        // Still the copy fitted above (its pixels), never the picture as it came: the highest quality under the limit,
+        // by halves between the one that fits and the lowest known to be over it.
+        if (lossy && size < minimum && copy.Quality < 100)
+        {
+            uint fits = copy.Quality, over = Math.Min(tooLarge, 101u);
+            for (var step = 0; step < 7 && over - fits > 1; step++)
             {
-                copy.Quality = previous;
+                var mid = (fits + over) / 2;
+                copy.Quality = mid;
                 copy.Write(path, format);
-                break;
+                size = new FileInfo(path).Length;
+                if (size > limit)
+                    over = mid;
+                else
+                {
+                    fits = mid;
+                    if (size >= minimum)
+                        break;
+                }
+            }
+            if (copy.Quality != fits)
+            {
+                copy.Quality = fits;
+                copy.Write(path, format);
             }
         }
+        return true;
     }
 
     /// <summary>

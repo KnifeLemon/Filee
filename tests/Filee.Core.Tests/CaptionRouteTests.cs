@@ -2,6 +2,7 @@
 // Supports both video and audio files directly to SRT subtitles.
 
 using Filee.Core.Conversion;
+using Filee.Core.Formats;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 
@@ -93,6 +94,33 @@ public class CaptionRouteTests
         Assert.Equal("whisper:mp4→txt", Steps(planner.Plan("mp4", "txt", caption: true)));
         Assert.Equal("whisper:mp3→txt", Steps(planner.Plan("mp3", "txt", caption: true)));
         Assert.Null(planner.Plan("mp4", "txt"));
+    }
+
+    /// <summary>
+    /// An ISO's (or a DVD folder's IFO's) route to SRT is the disc's own subtitles read with OCR: not the speech this
+    /// preset asks for.
+    /// </summary>
+    [Theory]
+    [InlineData("srt", "film.iso")]
+    [InlineData("txt", "film.iso")]
+    [InlineData("srt", "VIDEO_TS.IFO")]
+    [InlineData("txt", "VIDEO_TS.IFO")]
+    public async Task A_caption_preset_refuses_a_dvd_image_instead_of_reading_its_subtitles(string target, string name)
+    {
+        using var dir = new TempDir();
+        var disc = dir.File(name);
+        var from = FormatRegistry.Detect(disc)!.Id;
+        var ocr = new FakeConverter("tesseract", new ConversionEdge(from, "srt", Sources: [from]), new ConversionEdge(from, "txt", DirectOnly: true));
+        await using var queue = new JobQueue(new ConverterCatalog([ocr, new FakeConverter("whisper", CaptionEdges)]));
+
+        var captions = new ConversionJob([disc], new Preset { TargetFormat = target, Media = { Caption = true } }, "Captions");
+        await queue.RunAsync(captions);
+        Assert.Equal("error.no_route", Assert.Single(captions.Files).ErrorKey);
+
+        // Without the caption option the disc's subtitles are read.
+        var subtitles = new ConversionJob([disc], new Preset { TargetFormat = target }, "Subtitles");
+        await queue.RunAsync(subtitles);
+        Assert.Equal(JobState.Completed, subtitles.State);
     }
 
     [Fact]

@@ -9,11 +9,12 @@ using Filee.Core.Formats;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Archives;
 
 /// <summary>The archive engine.</summary>
-public sealed class ArchiveConverter : IConverter, IFileCombiner
+public sealed class ArchiveConverter(ILogger<ArchiveConverter>? logger = null) : IConverter, IFileCombiner
 {
     /// <summary>Archive formats Filee writes (plus <see cref="FormatRegistry.Folder"/>).</summary>
     private static readonly string[] ArchiveTargets = ["zip", "7z", "tar", "tgz", "tbz2", "txz", "gma", .. GamePacks.Formats];
@@ -67,7 +68,7 @@ public sealed class ArchiveConverter : IConverter, IFileCombiner
         if (step.From == "cue" && step.To == "iso")
             return await Task.Run(() => CueSheet.ConvertToIso(step, progress, cancellationToken), cancellationToken);
         var sevenZip = _sevenZip ??= SevenZip.Locate();
-        var extractor = new ArchiveExtractor(sevenZip);
+        var extractor = new ArchiveExtractor(sevenZip, logger: logger, password: step.ArchivePassword?.Value);
         if (step.To == FormatRegistry.Folder)
             return await ExtractToFolderAsync(step, extractor, progress, cancellationToken);
 
@@ -91,6 +92,7 @@ public sealed class ArchiveConverter : IConverter, IFileCombiner
             else if (step.To == "gma")
                 unpacked = Gma.Root(unpacked);
             var items = Directory.EnumerateFileSystemEntries(unpacked)
+                .Where(path => !ArchiveFiles.IsFinderFile(path))
                 .Order(StringComparer.Ordinal)
                 .Select(path => new PackItem(path, Path.GetFileName(path)))
                 .ToList();
@@ -150,6 +152,7 @@ public sealed class ArchiveConverter : IConverter, IFileCombiner
         // is at the top.
         var entries = (GamePacks.Formats.Contains(format) || format == "gma") && inputPaths is [var folder] && Directory.Exists(folder)
             ? Directory.EnumerateFileSystemEntries(format == "gma" ? Gma.Root(folder) : GamePacks.Root(folder, format))
+                .Where(path => !ArchiveFiles.IsFinderFile(path))
                 .Order(StringComparer.Ordinal).Select(path => new PackItem(path, Path.GetFileName(path))).ToList()
             : UniqueEntries(inputPaths);
         await new ArchivePacker(sevenZip).PackAsync(entries, outputPath, format, preset.Archive.Level,

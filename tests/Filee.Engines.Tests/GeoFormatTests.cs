@@ -465,6 +465,20 @@ public class GeoFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
         """;
 
     [Fact]
+    public async Task Gpx_declared_euc_kr_keeps_the_syllables_only_cp949_has()
+    {
+        // Korean GPS files declared EUC-KR are CP949; 똠 and 뷁 are not among the 2,350 syllables of strict EUC-KR.
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var gpx = """<?xml version="1.0" encoding="euc-kr"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="37.5" lon="127"><name>똠방각하 뷁</name></wpt></gpx>""";
+        var path = Path.Combine(fx.NewFolder(), "korean.gpx");
+        await File.WriteAllBytesAsync(path, Encoding.GetEncoding(949).GetBytes(gpx), TestContext.Current.CancellationToken);
+
+        using var doc = await ToGeoJsonAsync(path);
+
+        Assert.Equal("똠방각하 뷁", Features(doc)[0].GetProperty("properties").GetProperty("name").GetString());
+    }
+
+    [Fact]
     public async Task Gpx_waypoints_routes_and_tracks_become_features()
     {
         using var doc = await ToGeoJsonAsync(GeoFixtures.WriteText(fx, "sample.gpx", GpxSample));

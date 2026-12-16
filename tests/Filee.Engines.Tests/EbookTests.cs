@@ -411,6 +411,20 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Fb2_declared_euc_kr_keeps_the_syllables_only_cp949_has()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var xml = """<?xml version="1.0" encoding="EUC-KR"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><description><title-info><book-title>똠방각하</book-title><lang>ko</lang></title-info></description><body><section><p>뷁 햏 쓩</p></section></body></FictionBook>""";
+        var path = Path.Combine(fx.NewFolder(), "korean.fb2");
+        File.WriteAllBytes(path, Encoding.GetEncoding(949).GetBytes(xml));
+
+        var book = Fb2Reader.ReadBook(path, fx.NewFolder());
+
+        Assert.Equal("똠방각하", book.Metadata.Title);
+        Assert.Contains("뷁 햏 쓩", Hwp.Hwpx.PlainTextWriter.Write(book.Document));
+    }
+
+    [Fact]
     public async Task Epub_to_fb2_round_trips()
     {
         var fb2 = await ConvertAsync(EbookBuilders.Epub(fx.NewFolder()), "fb2");

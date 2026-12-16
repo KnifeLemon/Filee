@@ -1,6 +1,6 @@
 // "Choose pages" (#981): the pages of one PDF dropped on a preset that asks for them (PdfOptions.AskPageRange), and for
-// a PDF target whether they become one PDF, one file per page or several pages per file (#1259). The range is checked
-// as it is typed.
+// a PDF target whether they become one PDF, one file per page or several pages per file (#1259), also a file per range
+// typed (#1832). The range is checked as it is typed.
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using Filee.Core.Conversion;
@@ -11,9 +11,10 @@ namespace Filee.App.ViewModels;
 
 /// <summary>
 /// What the user chose: the range as it is used (empty for every page), split into files or not, and with a split the
-/// pages per file or the equal parts (0 for one page per file; PdfOptions.SplitEvery, SplitParts).
+/// pages per file or the equal parts (0 for one page per file; PdfOptions.SplitEvery, SplitParts) or a file per range
+/// (PdfOptions.SplitRanges).
 /// </summary>
-public sealed record PageChoice(string Range, bool SplitPages, int SplitEvery = 0, int SplitParts = 0);
+public sealed record PageChoice(string Range, bool SplitPages, int SplitEvery = 0, int SplitParts = 0, bool SplitRanges = false);
 
 /// <summary>What a PDF → PDF makes of its pages: one PDF, one file per page, or several pages per file (#1259).</summary>
 public enum PageOutput
@@ -23,11 +24,15 @@ public enum PageOutput
     Groups,
 }
 
-/// <summary>With <see cref="PageOutput.Groups"/>: the number is the pages per file, or the parts of the same length.</summary>
+/// <summary>
+/// With <see cref="PageOutput.Groups"/>: the number is the pages per file, or the parts of the same length; or there is
+/// no number and each range between commas is a file (#1832).
+/// </summary>
 public enum PageGroupKind
 {
     PagesPerFile,
     EqualParts,
+    PerRange,
 }
 
 /// <summary>The split as PdfOptions keeps it, read for the window and the preset editor and written back.</summary>
@@ -38,32 +43,41 @@ public static class PageOutputs
 
     public static PageOutput Of(PdfOptions pdf) =>
         !pdf.SplitPages ? PageOutput.OnePdf
-        : pdf.SplitParts > 1 || pdf.SplitEvery > 1 ? PageOutput.Groups
+        : pdf.SplitRanges || pdf.SplitParts > 1 || pdf.SplitEvery > 1 ? PageOutput.Groups
         : PageOutput.EachPage;
 
     /// <summary>The kind of group the preset has, also while it makes one PDF (the numbers are kept then).</summary>
-    public static PageGroupKind KindOf(PdfOptions pdf) => pdf.SplitParts > 1 ? PageGroupKind.EqualParts : PageGroupKind.PagesPerFile;
+    public static PageGroupKind KindOf(PdfOptions pdf) =>
+        pdf.SplitRanges ? PageGroupKind.PerRange : pdf.SplitParts > 1 ? PageGroupKind.EqualParts : PageGroupKind.PagesPerFile;
 
     public static int SizeOf(PdfOptions pdf) =>
         pdf.SplitParts > 1 ? pdf.SplitParts : pdf.SplitEvery > 1 ? pdf.SplitEvery : DefaultGroupSize;
 
-    /// <summary>PdfOptions.SplitPages, SplitEvery and SplitParts for the choice; the numbers are 0 where they don't apply.</summary>
-    public static (bool Split, int Every, int Parts) Settings(PageOutput output, PageGroupKind kind, int size)
+    /// <summary>
+    /// PdfOptions.SplitPages, SplitEvery, SplitParts and SplitRanges for the choice; the numbers are 0 where they don't
+    /// apply.
+    /// </summary>
+    public static (bool Split, int Every, int Parts, bool Ranges) Settings(PageOutput output, PageGroupKind kind, int size)
     {
         size = Math.Clamp(size, 2, PageGroups.MaxSize);
         return output switch
         {
-            PageOutput.OnePdf => (false, 0, 0),
-            PageOutput.Groups when kind == PageGroupKind.EqualParts => (true, 0, size),
-            PageOutput.Groups => (true, size, 0),
-            _ => (true, 0, 0),
+            PageOutput.OnePdf => (false, 0, 0, false),
+            PageOutput.Groups when kind == PageGroupKind.PerRange => (true, 0, 0, true),
+            PageOutput.Groups when kind == PageGroupKind.EqualParts => (true, 0, size, false),
+            PageOutput.Groups => (true, size, 0, false),
+            _ => (true, 0, 0, false),
         };
     }
+
+    /// <summary>A file per range is chosen: the number box hides, and the hints say each range is a file of its own.</summary>
+    public static bool PerRange(PageOutput output, PageGroupKind kind) => output == PageOutput.Groups && kind == PageGroupKind.PerRange;
 
     public static IReadOnlyList<Choice<PageGroupKind>> Kinds(ILocalizer loc) =>
     [
         new(PageGroupKind.PagesPerFile, loc["pages.per_file"]),
         new(PageGroupKind.EqualParts, loc["pages.equal_parts"]),
+        new(PageGroupKind.PerRange, loc["pages.per_range"]),
     ];
 }
 
@@ -108,7 +122,8 @@ public sealed partial class AskPagesViewModel : ObservableObject
     private string _range;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OnePdf), nameof(EachPage), nameof(Groups), nameof(SplitPages))]
+    [NotifyPropertyChangedFor(nameof(OnePdf), nameof(EachPage), nameof(Groups), nameof(SplitPages), nameof(ShowsGroupSize),
+        nameof(PerRange), nameof(RangeHint))]
     private PageOutput _output;
 
     /// <summary>The segments of the switch; a segment unchecked by the next one changes nothing.</summary>
@@ -149,6 +164,7 @@ public sealed partial class AskPagesViewModel : ObservableObject
     public IReadOnlyList<Choice<PageGroupKind>> GroupKinds { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsGroupSize), nameof(PerRange), nameof(RangeHint))]
     private Choice<PageGroupKind> _groupKind;
 
     partial void OnGroupKindChanged(Choice<PageGroupKind>? oldValue, Choice<PageGroupKind> newValue) =>
@@ -157,6 +173,15 @@ public sealed partial class AskPagesViewModel : ObservableObject
     /// <summary>With <see cref="Groups"/>: the pages per file, or the parts.</summary>
     [ObservableProperty]
     private int _groupSize;
+
+    /// <summary>The number shows for pages per file and equal parts; a file per range has none.</summary>
+    public bool ShowsGroupSize => Groups && !PerRange;
+
+    /// <summary>A file per range: the hint below the choice says so.</summary>
+    public bool PerRange => PageOutputs.PerRange(Output, GroupKind.Value);
+
+    /// <summary>The hint in the empty range box: with a file per range it shows ranges that become files.</summary>
+    public string RangeHint => _loc[PerRange ? "pages.range_hint_per_range" : "pages.range_hint"];
 
     /// <summary>The range checked; the button starts nothing while it isn't valid.</summary>
     [ObservableProperty]
@@ -188,7 +213,7 @@ public sealed partial class AskPagesViewModel : ObservableObject
     {
         if (!IsValid)
             return null;
-        var (split, every, parts) = PageOutputs.Settings(OffersSplit ? Output : PageOutput.OnePdf, GroupKind.Value, GroupSize);
-        return new PageChoice(Check.Text, split, every, parts);
+        var (split, every, parts, ranges) = PageOutputs.Settings(OffersSplit ? Output : PageOutput.OnePdf, GroupKind.Value, GroupSize);
+        return new PageChoice(Check.Text, split, every, parts, ranges);
     }
 }

@@ -41,6 +41,8 @@ public partial class SetupTextsTests
     [InlineData("mn", "en-US", "mn")]
     [InlineData("auto", "mn-MN", "mn")]
     [InlineData(null, "mni", "en")]
+    [InlineData("uk", "en-US", "uk")]
+    [InlineData("auto", "uk-UA", "uk")]
     [InlineData("TR", "en-US", "tr")]
     [InlineData("auto", "tr-TR", "tr")]
     [InlineData(null, "tr-CY", "tr")]

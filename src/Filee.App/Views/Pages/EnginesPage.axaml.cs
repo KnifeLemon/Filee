@@ -401,6 +401,13 @@ public partial class EnginesPage : UserControl
             await new LibreOfficeOptionsWindow { DataContext = vm }.ShowDialog(window);
     }
 
+    /// <summary>Ollama or an OpenAI-compatible server for translation (#1722), in its own window.</summary>
+    private async void OnAiServer(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is Window window && DataContext is EnginesPageViewModel vm)
+            await new AiServerWindow { DataContext = vm }.ShowDialog(window);
+    }
+
     private async void OnManageOllama(object? sender, RoutedEventArgs e)
     {
         if (TopLevel.GetTopLevel(this) is not Window window)

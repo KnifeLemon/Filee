@@ -36,7 +36,7 @@ public static class AskedCompression
     /// has a quality for it: Filee writes it through FFmpeg, and ImageMagick can't encode the tile the estimate rests
     /// on. A HEIC file converts with the preset's own quality, as a PNG does.
     /// </summary>
-    public static readonly IReadOnlySet<string> LossyImageTargets = new HashSet<string>(["jpg", "webp", "avif"]);
+    public static readonly IReadOnlySet<string> LossyImageTargets = new HashSet<string>(["jpg", "webp", "avif", "jxl"]);
 
     /// <summary>
     /// The preset asks for the compression of the files dropped on it (<see cref="Preset.AskCompression"/>). Not a
@@ -44,7 +44,9 @@ public static class AskedCompression
     /// </summary>
     public static bool Asks(Preset preset) =>
         preset.AskCompression && !preset.IsGroup && !preset.IsTool
-        && !preset.JoinsIntoOneMedia && !preset.JoinsImages && !(preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle);
+        && !preset.JoinsIntoOneMedia && !preset.EncodesFrameSequence && !preset.JoinsImages && !preset.StacksBands
+        && preset.Image.RasterBands == RasterBands.Off
+        && !(preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle);
 
     /// <summary>
     /// What the window sets for <paramref name="path"/> on <paramref name="preset"/>, or null when the preset converts
@@ -56,7 +58,8 @@ public static class AskedCompression
         if (FormatRegistry.Detect(path) is not { } source)
             return null;
         var target = preset.TargetFormat == BuiltInData.SameAsSource ? source.Id : preset.TargetFormat;
-        var category = FormatRegistry.FindById(target)?.Category;
+        var targetFormat = FormatRegistry.FindById(target);
+        var category = targetFormat?.Category;
         return (source.Category, category) switch
         {
             (FormatCategory.Pdf, FormatCategory.Pdf) when !preset.RecognizesTextOf("pdf") && !preset.Pdf.MakesSheets => CompressionKind.Pdf,
@@ -64,7 +67,7 @@ public static class AskedCompression
             // A video written as an animated WebP (FFmpeg's encoder): its quality is the picture quality, as for a GIF → WebP.
             (FormatCategory.Video, FormatCategory.Image) when target == "webp" => CompressionKind.Image,
             (FormatCategory.Video, FormatCategory.Video) => CompressionKind.Video,
-            (FormatCategory.Audio or FormatCategory.Video, FormatCategory.Audio) => CompressionKind.Audio,
+            (FormatCategory.Audio or FormatCategory.Video, FormatCategory.Audio) when (source.Category == FormatCategory.Video || source.IsSound) && FormatRegistry.IsSound(targetFormat) => CompressionKind.Audio,
             _ => null,
         };
     }

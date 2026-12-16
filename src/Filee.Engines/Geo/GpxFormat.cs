@@ -1,9 +1,10 @@
 // GPX 1.0 / 1.1 in and out. Reading turns every waypoint into a Point, every route into a LineString and every track
 // into a LineString (one segment) or MultiLineString (several), with name, comment, description, source, symbol, type,
 // time and the point's elevation (as the height). "gpx_type" says which of the three a feature was. Per-point times of
-// tracks are not kept. Writing puts Points into waypoints, lines into tracks (or routes when gpx_type says "route"),
-// and the outlines of polygons into tracks, since GPX has no areas; only the fields above survive. Writing keeps
-// point times when a line has them. GPX is WGS 84.
+// tracks are not kept. Writing puts Points into waypoints (skipping companion points already carried by a sibling
+// route line, as in RTZ), lines into tracks (or routes when gpx_type says "route"), and the outlines of polygons into
+// tracks, since GPX has no areas; only the fields above survive. Writing keeps point times when a line has them. GPX
+// is WGS 84.
 
 using System.Globalization;
 using System.Xml;
@@ -42,8 +43,14 @@ internal static class GpxFormat
                     }
                 case "rte":
                     {
-                        var line = element.Elements().Where(e => e.Name.LocalName == "rtept").Select(Position).ToList();
-                        dataset.Features.Add(new GeoFeature(line.Count < 2 ? null : new GeoLineString(line), Properties(element, "route")));
+                        var routePoints = element.Elements().Where(e => e.Name.LocalName == "rtept").ToList();
+                        var line = routePoints.Select(Position).ToList();
+                        var names = routePoints
+                            .Select(p => p.Elements().FirstOrDefault(e => e.Name.LocalName == "name")?.Value.Trim())
+                            .Select(n => string.IsNullOrEmpty(n) ? null : n)
+                            .ToList();
+                        var pointNames = names.Any(n => n is not null) ? names : null;
+                        dataset.Features.Add(new GeoFeature(line.Count < 2 ? null : new GeoLineString(line, pointNames: pointNames), Properties(element, "route")));
                         break;
                     }
                 case "trk":
@@ -100,15 +107,19 @@ internal static class GpxFormat
         writer.WriteStartElement("gpx", Gpx.NamespaceName);
         writer.WriteAttributeString("version", "1.1");
         writer.WriteAttributeString("creator", "Filee");
+        var hasRouteLine = dataset.Features.Any(f => f.Role == GeoFeatureRole.RouteLine && f.Geometry is not null);
+        var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "gpx_type", "time" };
+        foreach (var field in Fields)
+            kept.Add(field);
         foreach (var feature in dataset.Features)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (feature.Geometry is not { } geometry)
                 continue;
-            var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "gpx_type", "time" };
-            foreach (var field in Fields)
-                kept.Add(field);
             lossy |= feature.Properties.Any(p => !kept.Contains(p.Key) && GeoText.ToText(p.Value).Length > 0);
+            // Companion waypoints already emitted as <rtept> inside a sibling <rte> are not repeated as loose <wpt>.
+            if (hasRouteLine && feature.Role == GeoFeatureRole.RoutePoint)
+                continue;
             var asRoute = string.Equals(feature.FindText("gpx_type"), "route", StringComparison.OrdinalIgnoreCase);
             // Points become waypoints; every line, and the outline of every polygon, is a segment of the feature's track
             // (or a route of its own), so one feature stays one track.
@@ -147,8 +158,8 @@ internal static class GpxFormat
             {
                 writer.WriteStartElement("rte");
                 WriteFields(writer, feature, trackFields: true);
-                foreach (var point in line.Points)
-                    WritePoint(writer, "rtept", point, feature, withFields: false);
+                for (var i = 0; i < line.Points.Count; i++)
+                    WritePoint(writer, "rtept", line.Points[i], feature, withFields: false, pointName: line.PointNames?[i]);
                 writer.WriteEndElement();
             }
             return;
@@ -165,7 +176,7 @@ internal static class GpxFormat
         writer.WriteEndElement();
     }
 
-    private static void WritePoint(XmlWriter writer, string element, Coord point, GeoFeature feature, bool withFields, DateTime? pointTime = null)
+    private static void WritePoint(XmlWriter writer, string element, Coord point, GeoFeature feature, bool withFields, DateTime? pointTime = null, string? pointName = null)
     {
         writer.WriteStartElement(element);
         writer.WriteAttributeString("lat", GeoText.Degrees(point.Y));
@@ -179,6 +190,10 @@ internal static class GpxFormat
             if (Time(feature.FindText("time")) is { } time)
                 writer.WriteElementString("time", time);
             WriteFields(writer, feature, trackFields: false);
+        }
+        else if (!string.IsNullOrEmpty(pointName))
+        {
+            writer.WriteElementString("name", GeoXml.Clean(pointName));
         }
         writer.WriteEndElement();
     }

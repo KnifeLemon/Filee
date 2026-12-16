@@ -129,18 +129,17 @@ public sealed partial class UpdateService : ObservableObject
         || OperatingSystem.IsMacOS() && IsMacInstalled(AppContext.BaseDirectory);
 
     /// <summary>
-    /// Installed by Windows Setup or Linux install.sh, and not marked portable. A marked copy is updated manually
+    /// Installed by Windows Setup or Linux install.sh, and not marked portable. A marked copy uses the portable updater
     /// so an installer cannot register it or replace the user's installed copy.
     /// </summary>
     public static bool IsInstalled => !PortableMode.IsEnabled && InstalledCopy;
 
     /// <summary>
-    /// Whether Filee can update itself in-place: installed Windows (Setup), portable Windows (marked with filee.portable),
-    /// or installed Linux (install.sh).
+    /// Whether this installed or marked portable copy supports in-place updates.
     /// </summary>
     public static bool CanSelfUpdate =>
         (OperatingSystem.IsWindows() && (IsInstalled || PortableMode.IsEnabled))
-        || (OperatingSystem.IsLinux() && IsLinuxInstalled(AppContext.BaseDirectory));
+        || (OperatingSystem.IsLinux() && (IsInstalled || PortableMode.IsEnabled));
 
     internal static bool IsInstalledIn(string folder) =>
         File.Exists(Path.Combine(folder, "uninstall.exe")) || File.Exists(Path.Combine(folder, "unins000.exe"));
@@ -370,8 +369,16 @@ public sealed partial class UpdateService : ObservableObject
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             var tag = json.RootElement.TryGetProperty("tag_name", out var value) ? value.GetString() : null;
+            // GitHub leaves pre-releases out of /releases/latest, but a test version (the 3.0.0 Beta) published without
+            // the flag, or tagged "v3.0.0-beta.1", would still come here, and TryParse reads that tag as 3.0.0. Such a
+            // release is never offered: the answer counts as "no update".
+            if (IsTrue(json.RootElement, "prerelease") || IsTrue(json.RootElement, "draft") || IsPreRelease(tag))
+            {
+                _log.LogInformation("Update check: {Tag} is a pre-release, not offered", tag);
+                tag = null;
+            }
             var newer = IsNewer(tag, CurrentVersion) ? Normalize(tag!) : null;
-            (_installer, _checksums) = TargetPlatform != "unsupported"
+            (_installer, _checksums) = tag is not null && TargetPlatform != "unsupported"
                 ? FindFiles(json.RootElement, TargetPlatform)
                 : (null, null);
             // No other platform's installer instead: on an ARM64 build, a release with only the x64 Setup would install
@@ -419,8 +426,7 @@ public sealed partial class UpdateService : ObservableObject
             if (json.RootElement.ValueKind != JsonValueKind.Array)
                 return null;
             var releases = json.RootElement.EnumerateArray()
-                .Where(r => !(r.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True)
-                            && !(r.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True))
+                .Where(r => !IsTrue(r, "draft") && !IsTrue(r, "prerelease"))
                 .Select(r => (Tag: r.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "",
                               Body: r.TryGetProperty("body", out var b) ? b.GetString() : null))
                 .ToList();
@@ -433,6 +439,10 @@ public sealed partial class UpdateService : ObservableObject
             return null;
         }
     }
+
+    /// <summary>Whether a release's <paramref name="flag"/> ("draft", "prerelease") is set.</summary>
+    private static bool IsTrue(JsonElement release, string flag) =>
+        release.TryGetProperty(flag, out var value) && value.ValueKind == JsonValueKind.True;
 
     /// <summary>Checks shortly after start and then every few hours while <paramref name="enabled"/> says so.</summary>
     public void StartPeriodicChecks(Func<bool> enabled, TimeSpan firstDelay)
@@ -478,9 +488,11 @@ public sealed partial class UpdateService : ObservableObject
             return;
         }
 
-        if (IsWindowsTarget(TargetPlatform))
+        var linuxPortable = OperatingSystem.IsLinux() && PortableMode.IsEnabled
+            && TargetPlatform.StartsWith("linux-", StringComparison.OrdinalIgnoreCase);
+        if (IsWindowsTarget(TargetPlatform) || linuxPortable)
         {
-            if (IsWindowsPortable(TargetPlatform))
+            if (IsWindowsPortable(TargetPlatform) || linuxPortable)
             {
                 string? workspace = null;
                 string archive;
@@ -503,9 +515,9 @@ public sealed partial class UpdateService : ObservableObject
                 try
                 {
                     Directory.CreateDirectory(stagingDir);
-                    payloadDir = ExtractZipArchive(archive, stagingDir);
+                    payloadDir = linuxPortable ? ExtractLinuxArchive(archive, stagingDir) : ExtractZipArchive(archive, stagingDir);
                     var newFileeExe = Path.Combine(payloadDir, "Filee.exe");
-                    if (ExpectedPublisher is not null)
+                    if (!linuxPortable && ExpectedPublisher is not null)
                     {
                         await Task.Run(() => CheckPublisher(newFileeExe));
                     }
@@ -519,7 +531,7 @@ public sealed partial class UpdateService : ObservableObject
                 }
 
                 var targetInstallDir = WindowsInstallDirectoryOverride ?? AppContext.BaseDirectory;
-                var stagingExe = Path.Combine(payloadDir, "Filee.exe");
+                var stagingExe = Path.Combine(payloadDir, linuxPortable ? "Filee" : "Filee.exe");
                 var currentPid = Environment.ProcessId;
                 var logDir = Path.Combine(UserDataStore.DefaultDirectory, "logs");
                 Directory.CreateDirectory(logDir);
@@ -529,6 +541,8 @@ public sealed partial class UpdateService : ObservableObject
                 Process? helper;
                 try
                 {
+                    if (linuxPortable)
+                        targetInstallDir = UnixPortableUpdatePaths.ResolveRoot(Environment.ProcessPath!);
                     var startInfo = new ProcessStartInfo(stagingExe)
                     {
                         WorkingDirectory = payloadDir,
@@ -544,14 +558,14 @@ public sealed partial class UpdateService : ObservableObject
 
                     helper = StartProcess(startInfo);
                 }
-                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or InvalidDataException or UnauthorizedAccessException)
                 {
                     DeleteSecureWorkspace(workspace);
                     Fail("start", ex);
                     return;
                 }
 
-                _log.LogInformation("Started Windows portable update helper for {Version}, exiting current process", LatestVersion);
+                _log.LogInformation("Started portable update helper for {Version}, exiting current process", LatestVersion);
                 Step = UpdateStep.Installing;
                 RequestApplicationShutdown?.Invoke();
                 return;
@@ -1538,14 +1552,11 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>Gets the default root directory where secure workspaces are allocated.</summary>
     internal static string GetDefaultWorkspaceBaseDirectory()
     {
+        // XDG_DATA_HOME, or ~/.local/share when it isn't an absolute path, as the XDG spec asks (#2125). Not verified:
+        // a folder that doesn't exist yet would come back as "".
         if (OperatingSystem.IsLinux())
-        {
-            var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-            var root = !string.IsNullOrWhiteSpace(dataHome)
-                ? dataHome
-                : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(root, "filee");
-        }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify), "filee");
         if (OperatingSystem.IsMacOS())
             return Path.Combine(UserDataStore.DefaultDirectory, "updates");
         return Path.GetTempPath();
@@ -1738,7 +1749,7 @@ public sealed partial class UpdateService : ObservableObject
 
     /// <summary>
     /// Removes leftover portable update backups (<c>.backup-&lt;pid&gt;</c> in the install folder) and
-    /// staged workspaces (<c>.update-&lt;pid&gt;-&lt;token&gt;</c> in <c>%TEMP%</c>) once the new version starts.
+    /// staged workspaces (<c>.update-&lt;pid&gt;-&lt;token&gt;</c> in the workspace root) once the new version starts.
     /// Active PIDs, symlinks, and foreign directories are never touched.
     /// </summary>
     public static void CleanupPortableUpdateArtifacts(string? installDir = null, string? workspaceRoot = null, ILogger? log = null)
@@ -1810,11 +1821,9 @@ public sealed partial class UpdateService : ObservableObject
     {
         if (IsLinuxInstalled(AppContext.BaseDirectory))
             return AppContext.BaseDirectory;
-        var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-        var root = !string.IsNullOrWhiteSpace(dataHome)
-            ? dataHome
-            : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(root, "filee", "application");
+        // Where install.sh puts it: XDG_DATA_HOME, or ~/.local/share when it isn't an absolute path (#2125).
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify), "filee", "application");
     }
 
     /// <summary>Locates the Filee application bundle being updated on macOS.</summary>
@@ -1828,6 +1837,13 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>True when release tag <paramref name="tag"/> ("v1.2.0") is a higher version than <paramref name="current"/>.</summary>
     internal static bool IsNewer(string? tag, string current) =>
         TryParse(tag, out var latest) && TryParse(current, out var installed) && latest > installed;
+
+    /// <summary>
+    /// True when release tag <paramref name="tag"/> has a pre-release part ("v3.0.0-beta.1", "3.0.0-rc.1"): a test
+    /// version, never offered as an update. Build metadata alone ("2.6.0+abc") doesn't count.
+    /// </summary>
+    internal static bool IsPreRelease(string? tag) =>
+        !string.IsNullOrWhiteSpace(tag) && tag.Split('+')[0].Contains('-', StringComparison.Ordinal);
 
     /// <summary>"v1.2" / "1.2.0-beta+abc" → 1.2.0 (missing parts are 0, suffixes ignored).</summary>
     internal static bool TryParse(string? text, out Version version)

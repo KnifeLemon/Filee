@@ -22,12 +22,14 @@ internal static class EpubWriter
         var package = new EpubPackage(title, language, book.Metadata);
         var imageFolder = EbookFiles.NewFolder(workFolder, "epub-images");
 
+        var bookmarkTargets = new Dictionary<string, string>(StringComparer.Ordinal);
         var chapters = XhtmlWriter.Write(book.Document, new XhtmlOptions
         {
             SplitChapters = true,
             ChapterFile = i => $"ch{i + 1:000}.xhtml",
             ImageSource = path => package.AddImage(path, imageFolder),
             Epub = true,
+            BookmarkTargets = bookmarkTargets,
         });
 
         // A cover page for covers the content does not show already (MOBI and FB2 keep the cover apart).
@@ -38,9 +40,11 @@ internal static class EpubWriter
             package.AddPage("cover.xhtml", XhtmlWriter.Page(title, body, language, "style.css", epub: true));
         }
 
+        var explicitToc = ExplicitToc(book.Toc, bookmarkTargets);
+        var chapterTitles = ChapterTitles(explicitToc);
         foreach (var chapter in chapters)
-            package.AddPage(chapter.FileName, XhtmlWriter.Page(chapter.Title ?? title, chapter.Body, language, "style.css", epub: true));
-        package.Toc.AddRange(TableOfContents(chapters, title));
+            package.AddPage(chapter.FileName, XhtmlWriter.Page(chapter.Title ?? chapterTitles.GetValueOrDefault(chapter.FileName) ?? title, chapter.Body, language, "style.css", epub: true));
+        package.Toc.AddRange(explicitToc.Count > 0 ? explicitToc : TableOfContents(chapters, title));
         package.Save(outputPath, XhtmlWriter.Css, fixedLayout: false);
     }
 
@@ -65,6 +69,38 @@ internal static class EpubWriter
         if (count == 0)
             throw new InvalidDataException("The comic contains no readable pictures.");
         package.Save(outputPath, "body{margin:0;padding:0;}\n.page{margin:0;padding:0;}\nimg{display:block;margin:0;padding:0;}\n", fixedLayout: true);
+    }
+
+    /// <summary>Resolves explicit TOC entries against rendered bookmark targets, keeping nesting levels contiguous.</summary>
+    private static List<XhtmlHeading> ExplicitToc(IReadOnlyList<BookTocEntry>? entries, Dictionary<string, string> bookmarkTargets)
+    {
+        if (entries is null || entries.Count == 0)
+            return [];
+        var result = new List<XhtmlHeading>(entries.Count);
+        var depthStack = new Stack<int>();
+        foreach (var entry in entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Title) || !bookmarkTargets.TryGetValue(entry.BookmarkName, out var target))
+                continue;
+            var rawDepth = Math.Max(1, entry.Level);
+            while (depthStack.Count > 0 && depthStack.Peek() >= rawDepth)
+                depthStack.Pop();
+            depthStack.Push(rawDepth);
+            result.Add(new XhtmlHeading(depthStack.Count, entry.Title, target));
+        }
+        return result;
+    }
+
+    private static Dictionary<string, string> ChapterTitles(IReadOnlyList<XhtmlHeading> toc)
+    {
+        var titles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in toc)
+        {
+            var file = entry.Target.Split('#')[0];
+            if (file.Length > 0)
+                titles.TryAdd(file, entry.Text);
+        }
+        return titles;
     }
 
     /// <summary>

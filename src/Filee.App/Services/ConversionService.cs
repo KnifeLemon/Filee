@@ -71,6 +71,12 @@ public sealed class ConversionService
     /// </summary>
     public event EventHandler? FeedbackDue;
 
+    /// <summary>
+    /// Asks for the password of an encrypted archive in a job the user started (#1791). Watched folders don't ask: no
+    /// one may be at the computer, so such a file fails as before.
+    /// </summary>
+    public Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? AskArchivePassword { get; set; }
+
     /// <summary>Raised (UI thread) when a job the user started finished: any job but a watched folder's.</summary>
     public event EventHandler? UserJobFinished;
 
@@ -93,11 +99,11 @@ public sealed class ConversionService
             return null;
         }
         // A preset on "Default" saves where Settings > General says (read now, so a changed default applies at once).
-        preset = _store.Settings.WithDefaultOutput(preset);
-        if (preset.Translate.Enabled && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredOllamaModel))
+        preset = WithBrowserSaveFolder(_store.Settings.WithDefaultOutput(preset));
+        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredTranslateModel))
         {
             preset = preset.Clone();
-            preset.Translate.Model = _store.Settings.PreferredOllamaModel;
+            preset.Translate.Model = _store.Settings.PreferredTranslateModel;
         }
         WebDropFetcher? fetcher = null;
         if (web is not null)
@@ -115,9 +121,11 @@ public sealed class ConversionService
         {
             // A file that came in through a shortcut is saved next to the shortcut, not next to its target (#1706).
             preset = Filee.Core.Platform.ShortcutFolders.Shared.Apply(preset, files);
+            // A DVD in the drive (#1606) is named after the disc and saved in Downloads: the disc can't be written.
+            preset = Filee.Core.Formats.DvdVideoFolders.ForDiscs(preset, files, _platform.DownloadsFolder);
         }
         var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
-        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders);
+        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders, AskArchivePassword);
         if (toClipboard)
         {
             _clipboardJobs[job.Id] = 0;
@@ -213,6 +221,28 @@ public sealed class ConversionService
         }
     }
 
+    /// <summary>
+    /// A Copy to folder that saves into the folder for files from a browser (#1617): that folder as it is set now, or
+    /// Downloads.
+    /// </summary>
+    internal Preset WithBrowserSaveFolder(Preset preset)
+    {
+        if (!preset.IsCopyToFolder || !preset.Output.BrowserSaveFolder)
+            return preset;
+        var copy = preset.Clone();
+        copy.Output.Location = OutputLocation.CustomFolder;
+        copy.Output.CustomFolder = BrowserDropOptions().Folder;
+        // Made like a normal browser save makes it; if it can't be, the copy says the folder is missing.
+        try
+        {
+            Directory.CreateDirectory(copy.Output.CustomFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+        return copy;
+    }
+
     /// <summary>Where files dragged from a browser are saved, as Settings › General says now.</summary>
     public WebDropOptions BrowserDropOptions()
     {
@@ -255,6 +285,17 @@ public sealed class ConversionService
         var job = await finished.Task;
         _waiting.TryRemove(job.Id, out _);
         return job;
+    }
+
+    /// <summary>Completes when <paramref name="vm"/>'s job has ended, however it ended.</summary>
+    public async Task WhenFinished(JobViewModel vm)
+    {
+        var finished = _waiting.GetOrAdd(vm.Job.Id, _ => new TaskCompletionSource<ConversionJob>(TaskCreationOptions.RunContinuationsAsynchronously));
+        // The job may have finished before the wait was registered.
+        if (vm.Job.State is not (JobState.Queued or JobState.Running))
+            finished.TrySetResult(vm.Job);
+        await finished.Task;
+        _waiting.TryRemove(vm.Job.Id, out _);
     }
 
     /// <summary>Moves a job into the toast window (no-op if it is already there or gone).</summary>

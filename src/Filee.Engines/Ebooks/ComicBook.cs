@@ -168,7 +168,7 @@ internal static class ComicBook
         }
         if (document.PageCount == 0)
             throw new InvalidDataException("The comic contains no readable pictures.");
-        document.Save(output);
+        PdfSharpConverter.SaveDated(document, output);
     }
 
     /// <summary>Writes pages into a CBZ (stored: pictures do not compress further), numbered in order.</summary>

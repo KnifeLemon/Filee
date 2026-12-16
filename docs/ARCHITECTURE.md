@@ -230,6 +230,47 @@ numbers on pictures (`ImageOptions.Annotations`): points are parts of the pictur
 - `AnnotateTool.ConversionOf` (Core) turns the tool into a conversion in the picture's own format (as Pixelate / blur),
   run by the job queue; `ReworksPixels` includes the marks.
 
+## Clean tool
+
+"Clean" (`tool-clean`, palette only, settings schema 139) covers personal and secret information on a picture, removes
+its metadata and, optionally, shrinks it to a size, before it is shared. A PDF only has its metadata removed: redacting
+PDFs, with their own review window, is #2091's.
+
+- **Detectors** (`Core/Redaction`): one `IPiiDetector` per kind, regular expressions with light rules (e-mail, phone,
+  IP, the user name of a home folder path, API keys, high-entropy strings, Luhn-checked card numbers, tried on every run
+  of whole digit groups so a card next to its expiry is found), each turned off by id in
+  `CleanOptions.DisabledDetectors`. `PiiDetectors.FindAll` merges overlapping matches.
+- **Text with boxes**: `IOcrProvider` gives a `RecognizedPage` of lines of words with boxes. `Engines/Ocr/OcrProviders`
+  picks `WindowsOcr` (Windows.Media.Ocr through WinRT's ABI from plain net10.0: activation factories from combase.dll,
+  calls through v-table slots, RecognizeAsync polled through IAsyncInfo, RoInitialize once per thread; pictures up to
+  2200 px read at twice their size), then Apple Vision, then Tesseract with language data already on disk (Filee's own
+  or the system's tessdata, never downloaded here). Every recognizer reads the picture turned by its EXIF orientation
+  (`OrientedPicture`), as Pixelate / blur shows it. `BoxMapper` joins a line's words with spaces, runs the detectors
+  and makes each match the union of the boxes of the words it covers (part of a word in proportion to its characters,
+  one character of slack), padded by 15 % of the line's height.
+- **The window** is `HideWindow` in its Clean mode (`HideWindowViewModel.Clean.cs`, `CleanContext`): auto reads the
+  picture when it opens, manual on "Find personal info"; each hit is a frame and a `CleanFinding` switch (a switch
+  finds its frame by overlap, so a moved or resized frame is still the one turned off). Save is off while the picture
+  is being read; Skip stops the reading, and the next picture is read at once. A find past the window's 100 frames is counted in the status, not dropped silently.
+- **The conversion**: `CleanTool.ConversionOf` makes the frames `ImageOptions.HiddenAreas` (covered by `AreaHider`, as
+  Pixelate / blur's are), `KeepMetadata` off, and `ImageOptions.TargetSizeBytes` (never shared in the gallery) for the
+  shrink, which runs through the same `ImageEncoder.FitToSize` as a size limit, with the target as limit, 90 % of it as
+  minimum and `keepSmallest` (the smallest result and `notice.shrink_missed` instead of a refusal). A PDF gets
+  `PdfOptions.RemoveMetadata` only; the PDF engine then blanks PDFsharp's own producer, creator and comment in place
+  (`PdfScrub`, outside streams), for "Remove metadata" too.
+- **Shrink** (`Core/Shrink`): `SizeTarget` parses sizes (KB and MB of 1,000, as `SizeLimit`; a bare number is KB; a
+  comma before exactly three digits separates thousands), and `SizePresets` merges the built-in ones (Discord, Gmail,
+  WhatsApp, named by `clean.size.*`) with `size-presets.json` in the data folder.
+- **Entry points**: the tool slice; **Clean with Filee** (`--clean`, a classic per-user verb whose `AppliesTo` lists
+  every picture extension of the format registry and `.pdf`, `IPlatformServices.SetCleanContextMenu`, Windows only;
+  a portable copy's cleanup knows it too); a keyboard shortcut with `TriggerGesture.OpensClean`, which with
+  `Clipboard` saves a copied screenshot in a work folder named like a job's, opens it in Clean, puts the cleaned copy
+  back on the clipboard (saved in the browser-drop folder) and deletes the screenshot once the window is closed and its
+  conversions have ended (the sweep after a crash takes a folder left behind).
+- **No network**: `CleanNoNetworkTests` walks the IL of the Clean and Shrink code in Filee.Core and Filee.Engines and
+  every method of those two it reaches (interface and virtual calls to their implementations there), and fails on an
+  HTTP client, a socket, a web request or a name lookup. It doesn't see the App side or calls through delegates.
+
 ## Add background tool
 
 "Add background" (`tool-background`, palette only, settings schema 64) sets pictures on a gradient, a colour or a
@@ -280,6 +321,8 @@ without touching the file's content.
 - Remove location takes what ExifTool can write. What it can't reach is said, not hidden: a place kept whole with a
   block (a camera's maker notes, a C2PA manifest; `ExifTool.LocationOutOfReach`) is named in the window, and a video
   always says its tracks can hold location (an action camera's or a drone's route), which ExifTool can't remove.
+- `Engines/Metadata/RawExif` copies a camera RAW file's EXIF into the picture LibRaw decodes (#1545), with
+  `ExifTool.ExifBlockAsync`, for ImageMagick, the HEIC writer and the Upscale tool (see *Camera RAW* in ENGINES.md).
 - `Engines/Metadata/ExifToolConverter` is that engine (`exiftool` package: Windows build renamed from
   `exiftool(-k).exe`, the Perl version elsewhere, or one on the PATH). Its edges are the formats `exiftool -listwf`
   names; a file of an extension it doesn't write shows read-only, saying so. `ExifTool` reads with `-j -G0:1` (lists as
@@ -307,9 +350,12 @@ without touching the file's content.
 - Without ExifTool the window reads nothing and offers Settings → Engines: a metadata library inside Filee can be made
   to hang or fill the memory by a small file, and can't be stopped, while ExifTool runs apart under limits of time,
   memory and output: a small file can make it hold and print gigabytes of text, and a file over them goes to the summary
-  as holding too much past the output or memory limit, as unreadable past the time limit, or with more than 3,000
-  fields, 256 KB of text to show or a field name over 256 characters, as the window lays out every row, and search waits
-  for a pause in the typing above 500 rows. A row shows and searches the first 32 KB of a value, and one longer can be
+  as holding too much past the output or memory limit, as unreadable past the time limit, or with more than 100,000
+  fields or 4 M characters of text to show (a search goes through every row) or a field name over 256 characters, and
+  search waits for a pause in the typing above 500 rows or 1 M characters. The window lists each group's header, its
+  rows and its end (Add field) as one list on a virtualizing panel, so only the rows on screen are laid out; Tab goes on
+  from row to row past them, bringing each on screen, the row with the focus stays laid out while scrolled away, and a
+  list made again keeps the rows shown. A row shows and searches the first 32 KB of a value, and one longer can be
   removed but not typed in. Closing the window stops the read. ExifTool's write has only its time limit, but the reads
   around a save have these limits, so a conversion of a file over them is refused. It reads the file with ExifTool once
   it is installed.
@@ -440,6 +486,23 @@ without a password but requires an owner password for modify mode uses the same 
 its outlines and form fields are not preserved by that fallback. Generated copies are writable even when the source
 has the read-only attribute; the source's bytes and attributes are left alone.
 
+`tool-pdf-sign` (#2290) opens `Views/PdfSignWindow`, one per PDF. It is in the preset library but on no donut.
+Before the window opens, `PdfSignatureStamper.Check` refuses a PDF that needs a password, and a PDF that carries a
+certificate signature (a dictionary with `/ByteRange` and `/Contents`) opens only after the user agrees, since the
+signed copy no longer carries a valid certificate signature. The window says plainly that it adds a picture of a
+signature, not a digital signature with a certificate.
+A signature is drawn on `Controls/Signing/SignatureInkPad` (a pen's pressure makes the line thicker), typed in a
+handwriting font installed on the computer (Filee ships none; letters the font lacks come from another installed
+font), or framed in a photo with `SignaturePhotoCropper`, where `PhotoSignature` keeps only the ink. Drawn and typed
+signatures are filled vector paths; a photo is one PNG with an alpha channel. `SignaturePageView` shows the page as
+it is displayed (rotation and crop box applied) and lets each signature be moved, resized with its shape kept, nudged
+with the arrow keys and removed with Delete. Positions are fractions of the displayed page, so `PdfSignatureStamper`
+maps them through `/Rotate` and a crop box that need not start at 0, 0. It wraps the page's own content in `q … Q`
+and appends the signatures after it, so the page's text stays text. The output follows the preset's folder and name
+(`{name}_signed`), but replacing, trashing or moving the original is always off, a name that comes out as the
+original's gets a number instead, and the stamper refuses to write over its input. The signature is kept nowhere: it
+lives as long as the window.
+
 ## Clip window
 
 The Cut a clip tool (`tool-clip`, first on the back of the video donut) opens `Views/ClipWindow` instead of running a
@@ -464,10 +527,13 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   output rules (`{name}_clip` next to the video) and the history work as for any conversion. `FfmpegConverter`
   copies one plain stretch with `-ss/-to` and `-c copy` (*Fast, no re-encoding*), or encodes the exact cut.
 - Anything else is one filter graph (`MediaEncoding.ClipGraphOf`): the video is read once, `split`/`trim` per piece,
-  `setpts` and chained `atempo` for speed, `volume`, `color`/`anullsrc` for gaps, `concat`, the music as a second
-  input (`atrim`, `volume`, `afade`, `adelay`, `amix`), then `fade`/`afade`. It is encoded with the preset's quality,
-  size and codec. Music with *Loop music* on (`ClipMusic.Loop`, #1432) is read with `-stream_loop -1` from the file's
-  start instead of `-ss`, its first pass cut with `atrim=start=`, and plays until the clip ends.
+  `setpts` and chained `atempo` for speed, `volume`, `color`/`anullsrc` for gaps, `concat`, the music as one or more
+  inputs (`atrim`, `volume`, `afade`, `adelay`, `amix`), then `fade`/`afade`. It is encoded with the preset's quality,
+  size and codec. A2 holds a list of songs (`ClipMusic.Songs`, #1432; older saved clips with only `Path` / `Length`
+  still load as a one-song list): one song plays with `-ss` or `-stream_loop -1` (*Loop music*, `ClipMusic.Loop`, first
+  pass cut with `atrim=start=`), several songs play back to back through `MediaJoining.ConcatMusicNodes`, and several
+  songs that repeat past the list's end are first joined into one lossless FLAC in the work folder
+  (`MediaJoining.PrepareMusic`, shared with Merge videos) which then repeats with `-stream_loop -1`.
 - Pictures, clips, the preview and Live Photos start at the frame shown at the time chosen (#1205):
   `Engines/Media/KeyFrames` reads the packets before the time with ffprobe, without decoding, for the key frame to read
   from, since FFmpeg's own `-ss` lands between key frames in MPEG-TS and MPEG-PS and skips the leading pictures of an
@@ -484,6 +550,25 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   and never replaces or trashes the frame; the frame goes once its marked copy is saved, cancelled or skipped, when
   Annotate closes with it unsaved, and when Filee quits. Annotate sits above the clip window, which stays on top, while
   frames from it wait. The time beside Play is the time of the frame in the picture.
+- A marked copy says what it is (#1205 step 3): the video's name, length and size, the frame's time as the playhead had
+  it, its number (counted from 0 as FFmpeg's `n`, from packet times without decoding, or decoding where packets have no
+  display time: `KeyFrames.FrameNumberAsync`) and the note typed in Annotate, as one PNG text, `Filee:Frame`, holding
+  ASCII JSON (`Core/Presets/FrameTags`; `ImageOptions.Frame`, written by `ImageEncoder.ApplyOptions` after metadata is
+  dropped, and removed from any other picture made from a copy through the image step). The save waits for the number.
+  With Annotate set to remove metadata, the copy doesn't say which video it came from: the video's name, length and
+  size give way to a one-way key made from them (`FrameTags.WithoutVideo`, `VideoKey`), by which the list still
+  matches the copy to its video; the PDF export takes the name for each page's foot from the video it is run on
+  (`ImageOptions.FrameVideo`).
+- Cut a clip's "Marked frames" button lists a video's copies, found by that text (`FrameTags.ReadFile` reads the text
+  chunks only) in the folder Annotate's rules, with the app-wide output settings, give a frame saved alone, and in the
+  last 500 folders copies were saved to (`marked-frames.json` in Filee's data folder); ticks mark them on both
+  timelines. Marking a frame again replaces its copy: an earlier copy of that frame, named as Annotate named it, goes
+  to the Trash (with the Overwrite rule the new copy takes its place). The list's ✕ moves a copy to the Trash.
+- The export is two ordinary conversions over the copies (`Core/Presets/FrameExport`): one PDF (A4, Letter in the US,
+  pages numbered, frames wider than 1920 px as JPEG), each page drawing the frame's time, number and note under the
+  picture as outlines (`Engines/Pdf/FramePage`); or a folder of PNGs, each copy with a strip below the picture holding
+  the same (`ImageOptions.FrameCaption`, `Engines/Annotations/FrameCaption`). Both lay the text out as Annotate's labels
+  are (`LabelText`).
 
 ## Crop video
 
@@ -494,6 +579,8 @@ stretch the crop back: `VideoCrop.TargetFor`) and sets `MediaOptions.CropFrame` 
 
 - A ratio crops the largest centred box of the upright picture with square pixels (`MediaEncoding.RatioBox`); a video
   already that shape is refused (`error.crop_same_frame`).
+  `MediaOptions.CropPosition` moves the box along the axis with room to spare (left, right, top, bottom or a corner;
+  empty is the centre), the same for every video of a batch (#1602).
 - Auto runs `cropdetect` (limit as a part of the range, so 10-bit and HDR read alike) over a second at five points of
   the video (the first five seconds of a short one), takes each stretch's final box and the largest of those
   (`MediaEncoding.FinalCrop`, `LargestCrop`); no black bars, or a box under a quarter of the picture, refuses the file
@@ -584,9 +671,10 @@ Bump `AppSettings.CurrentSchemaVersion` and add a step to `SettingsMigrations` w
 After an update, Filee shows the new version's features once as slides (an animation or picture, a title, a line or
 two). The pieces:
 
-- `Assets/WhatsNew/<version>/slides.json` lists the slides: `id`, `media` (a file next to it), and the i18n keys of
-  `title` and `text` (`whats_new.<version>.<id>.title`, in every language file). `SlideDeck` (Controls) reads every
-  manifest from the assembly's resources; a broken one is skipped.
+- `Assets/WhatsNew/latest/slides.json` lists the slides and the deck's `version`: `id`, `media` (a file next to it), and the i18n keys of
+  `title` and `text` (`whats_new.latest.<id>.title`, in every language file). `SlideDeck` (Controls) reads every
+  manifest from the assembly's resources; a broken one is skipped. Only the newest deck is kept in the repository:
+  the code never shows an older one, so each release replaces the deck in place (CONTRIBUTING.md, "Releasing").
 - `AnimatedImage` shows GIF, animated WebP or a still picture. Avalonia's `Image` shows only the first frame, so
   `AnimatedImageDecoder` decodes frames with Skia's `SKCodec`, which also says which earlier frame each one is drawn
   over (`RequiredFrame`, disposal included). The file is copied into an `SKData` and each frame is decoded straight
@@ -626,10 +714,10 @@ shows, so one still held when Filee quits comes back at the next start. The side
 don't wait, and the cards that answer the user (update failed, rolled back, progress) don't go through it.
 
 Whether the update card is due is `UpdateNoticeRules.IsDue`, a pure function of the settings, the version, its level,
-the time and the version already shown in this run. A required update shows once per run and has no Skip. A
-recommended one shows once per version (`NotifiedUpdateVersion`); Later, or the card's X, keeps that version away for 3
-days (`SnoozedUpdateVersion`, `SnoozedUpdateUntil`), and Skip this version for good (`SkippedUpdateVersion`). An optional
-one has no card. Both hold one version only, so a newer one shows as usual, and the sidebar and tray entries stay.
+the time and the version already shown in this run. A required update shows once per run. A recommended one shows once
+per version (`NotifiedUpdateVersion`); Later, or the card's X, keeps that version away for 3 days
+(`SnoozedUpdateVersion`, `SnoozedUpdateUntil`). Skip this version, on every card whatever its level, keeps it away for
+good (`SkippedUpdateVersion`). An optional one has no card. Both hold one version only, so a newer one shows as usual, and the sidebar and tray entries stay.
 `UpdateFound` comes after every check that finds a newer version, not only the first, so the check every 6 hours brings
 a put-off card back while Filee keeps running in the tray, with no timer of its own. The first-run window
 (`EngineSetupWindow`) says that Filee announces new versions, with the `CheckForUpdates` switch of Settings → About.

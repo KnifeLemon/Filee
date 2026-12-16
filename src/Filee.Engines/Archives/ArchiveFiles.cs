@@ -6,6 +6,12 @@ namespace Filee.Engines.Archives;
 /// <summary>Copy, naming and folder-moving helpers.</summary>
 internal static class ArchiveFiles
 {
+    /// <summary>
+    /// macOS's <c>.DS_Store</c>: how Finder shows a folder, of no use to anyone who unpacks it. Left out of every archive
+    /// made from a folder or another archive; one the user picked by itself still goes in (#2266).
+    /// </summary>
+    public static bool IsFinderFile(string path) => Path.GetFileName(path) == ".DS_Store" && File.Exists(path);
+
     /// <summary>Copies a stream, failing when it holds more than <paramref name="maxBytes"/> (a lying or damaged header).</summary>
     /// <param name="tooLarge">The error for more than <paramref name="maxBytes"/>, when it isn't a lying header.</param>
     public static long CopyLimited(Stream from, Stream to, long maxBytes, CancellationToken cancellationToken, Action<long>? progress = null,

@@ -24,8 +24,11 @@ internal sealed class BookMetadata
     public string? CoverImage { get; set; }
 }
 
-/// <summary>An e-book: content and metadata.</summary>
-internal sealed record Book(HDocument Document, BookMetadata Metadata)
+/// <summary>An explicit navigation entry targeting a named <see cref="HBookmark"/> (e.g. from PDF bookmarks).</summary>
+internal sealed record BookTocEntry(int Level, string Title, string BookmarkName);
+
+/// <summary>An e-book: content, metadata and optional explicit table of contents.</summary>
+internal sealed record Book(HDocument Document, BookMetadata Metadata, IReadOnlyList<BookTocEntry>? Toc = null)
 {
     /// <summary>The title to show: metadata, the document's own title, the first heading, else the file name.</summary>
     public string DisplayTitle(string sourcePath)

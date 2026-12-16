@@ -135,11 +135,23 @@ public interface IPlatformServices
     /// </summary>
     bool IsUserBusy() => false;
 
+    /// <summary>
+    /// Free and total physical memory right now, for throttling memory-heavy image conversions; null where the
+    /// platform can't read it (the queue then runs without waiting for memory).
+    /// </summary>
+    PhysicalMemory? ReadPhysicalMemory() => null;
+
     /// <summary>System drag threshold in the same units as screen coordinates.</summary>
     int SystemDragThreshold { get; }
 
     /// <summary>True if the user asked the OS to reduce animations.</summary>
     bool PrefersReducedMotion { get; }
+
+    /// <summary>
+    /// Whether the system will start Filee at sign-in, read from the system (macOS: Allow in the Background), or null
+    /// where Filee can't tell or hasn't registered anything yet (then the setting stands).
+    /// </summary>
+    bool? StartsWithSystem() => null;
 
     /// <summary>
     /// Adds or removes "start with the system". Throws <see cref="StartupEntryNotKeptException"/> where the platform can
@@ -149,6 +161,12 @@ public interface IPlatformServices
 
     /// <summary>Adds or removes the file manager context-menu entry ("Convert with Filee") and Send To shortcut.</summary>
     void SetContextMenu(bool enabled, string executablePath, string label);
+
+    /// <summary>
+    /// A second file manager entry, "Clean with Filee" (<c>--clean</c>), next to the one of <see cref="SetContextMenu"/>.
+    /// Nothing where the platform has none.
+    /// </summary>
+    void SetCleanContextMenu(bool enabled, string executablePath, string label) { }
 
     /// <summary>State of the Windows 11 top-level File Explorer menu entry for the app at <paramref name="executablePath"/>.</summary>
     ModernContextMenuState GetModernContextMenuState(string executablePath);
@@ -214,10 +232,16 @@ public interface IPlatformServices
 }
 
 /// <summary>
-/// The "start with the system" entry read back after writing it was gone or different: something (security software,
-/// usually) took it away. The message is English, for the log; the UI says it in the user's language.
+/// The "start with the system" entry did not take effect: it was removed or changed right after writing it, or the
+/// system has background launch disabled for Filee. The message is English, for the log; <see cref="MessageKey"/>
+/// names the text shown in the UI.
 /// </summary>
-public sealed class StartupEntryNotKeptException(string message) : IOException(message);
+public sealed class StartupEntryNotKeptException(string message, string messageKey = "general.startup_entry_missing")
+    : IOException(message)
+{
+    /// <summary>Localization key for the message shown under the switch.</summary>
+    public string MessageKey { get; } = messageKey;
+}
 
 /// <summary>
 /// What <see cref="IPlatformServices.ReadClipboard"/> found: <see cref="Files"/>, or else the bytes of a picture in

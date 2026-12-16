@@ -40,27 +40,44 @@ internal static class DocumentFonts
             ["Cambria"] = ["Caladea"],
             ["Courier New"] = ["Liberation Mono"],
             ["Times New Roman"] = ["Liberation Serif"],
+            // Old names that Windows and LibreOffice draw with these fonts themselves. There's nothing to get for them:
+            // Windows' own "Courier" is a bitmap font, and a search finds only fonts of other names (#2247).
+            ["Courier"] = ["Courier New", "Liberation Mono"],
+            ["Helvetica"] = ["Arial", "Liberation Sans"],
+            ["Times"] = ["Times New Roman", "Liberation Serif"],
         };
 
-    public static IReadOnlyList<string> Missing(string path) => Missing(path, Installed);
+    public static IReadOnlyList<string> Missing(string path) => Missing(path, Installed, () => RhwpFonts.Refresh());
 
-    internal static IReadOnlyList<string> Missing(string path, Func<string, bool> installed)
+    /// <param name="refresh">
+    /// Reads the installed fonts again; called once when a font is missing, since the user may have installed it after
+    /// Filee started (the warning sends them to get it), and the font list Filee read then doesn't have it (#2041).
+    /// </param>
+    internal static IReadOnlyList<string> Missing(string path, Func<string, bool> installed, Action? refresh = null)
     {
         try
         {
             if (!PackageExtensions.Contains(Path.GetExtension(path)))
                 return [];
-            var referenced = Referenced(path);
-            return referenced.Where(face => !installed(face)
-                    && (!MetricAliases.TryGetValue(face, out var aliases) || !aliases.Any(installed)))
-                .Order(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var missing = Absent(Referenced(path), installed);
+            if (missing.Count > 0 && refresh is not null)
+            {
+                refresh();
+                missing = Absent(missing, installed);
+            }
+            return missing;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return [];
         }
     }
+
+    private static List<string> Absent(IEnumerable<string> faces, Func<string, bool> installed) =>
+        faces.Where(face => !installed(face)
+                && (!MetricAliases.TryGetValue(face, out var aliases) || !aliases.Any(installed)))
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     private static bool Installed(string face)
     {

@@ -23,6 +23,9 @@ internal sealed class MsgBuilder
     public List<(string FileName, byte[] Data, string MimeType, string? ContentId)> Attachments { get; } = [];
     public List<MsgBuilder> AttachedMessages { get; } = [];
 
+    /// <summary>When non-empty, writes file attachments and embedded messages in this exact order.</summary>
+    public List<object> OrderedAttachments { get; } = [];
+
     public void Save(string path)
     {
         using var root = RootStorage.Create(path, OpenMcdf.Version.V3, StorageModeFlags.None);
@@ -71,7 +74,7 @@ internal sealed class MsgBuilder
         }
 
         var count = 0;
-        foreach (var (fileName, data, mimeType, contentId) in Attachments)
+        void WriteFileAttachment(string fileName, byte[] data, string mimeType, string? contentId)
         {
             var attachment = new Properties(storage.CreateStorage($"__attach_version1.0_#{count:X8}"));
             attachment.Fixed(0x3705, Long, BitConverter.GetBytes(1)); // ATTACH_BY_VALUE
@@ -90,7 +93,8 @@ internal sealed class MsgBuilder
             attachment.Save(8);
             count++;
         }
-        foreach (var message in AttachedMessages)
+
+        void WriteEmbeddedMessage(MsgBuilder message)
         {
             var storageOfAttachment = storage.CreateStorage($"__attach_version1.0_#{count:X8}");
             var attachment = new Properties(storageOfAttachment);
@@ -102,6 +106,29 @@ internal sealed class MsgBuilder
             var embedded = storageOfAttachment.CreateStorage("__substg1.0_3701000D");
             message.WriteMessage(embedded, topLevel: false);
             count++;
+        }
+
+        if (OrderedAttachments.Count > 0)
+        {
+            foreach (var item in OrderedAttachments)
+            {
+                switch (item)
+                {
+                    case ValueTuple<string, byte[], string, string?> file:
+                        WriteFileAttachment(file.Item1, file.Item2, file.Item3, file.Item4);
+                        break;
+                    case MsgBuilder embedded:
+                        WriteEmbeddedMessage(embedded);
+                        break;
+                }
+            }
+        }
+        else
+        {
+            foreach (var (fileName, data, mimeType, contentId) in Attachments)
+                WriteFileAttachment(fileName, data, mimeType, contentId);
+            foreach (var message in AttachedMessages)
+                WriteEmbeddedMessage(message);
         }
 
         // Header: reserved, next recipient id, next attachment id, recipient count, attachment count (+ reserved at

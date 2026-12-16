@@ -12,9 +12,12 @@ public static class GestureText
         if (modifiers.HasFlag(ModifierKeys.Ctrl)) parts.Add(OperatingSystem.IsMacOS() ? "⌃" : "Ctrl");
         if (modifiers.HasFlag(ModifierKeys.Alt)) parts.Add(OperatingSystem.IsMacOS() ? "⌥ Option" : "Alt");
         if (modifiers.HasFlag(ModifierKeys.Shift)) parts.Add("Shift");
-        if (modifiers.HasFlag(ModifierKeys.Meta)) parts.Add(OperatingSystem.IsMacOS() ? "⌘" : "Win");
+        if (modifiers.HasFlag(ModifierKeys.Meta)) parts.Add(OperatingSystem.IsMacOS() ? "⌘" : MetaKey);
         return parts.Count == 0 ? "—" : string.Join(" + ", parts);
     }
+
+    /// <summary>The Meta key off macOS: Linux desktops call it Super (#2126).</summary>
+    public static string MetaKey => OperatingSystem.IsLinux() ? "Super" : "Win";
 
     public static string Describe(TriggerGesture gesture)
     {

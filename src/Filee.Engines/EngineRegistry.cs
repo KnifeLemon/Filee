@@ -1,12 +1,14 @@
 // THE place where conversion engines are registered. Adding an engine = one line in CreateAll.
 
 using Filee.Core.Conversion;
+using Filee.Core.Platform;
 using Filee.Engines.Archives;
 using Filee.Engines.Cad;
 using Filee.Engines.Data;
 using Filee.Engines.Ebooks;
 using Filee.Engines.Email;
 using Filee.Engines.Fonts;
+using Filee.Engines.Formats;
 using Filee.Engines.Geo;
 using Filee.Engines.Hwp;
 using Filee.Engines.Hwp.Hwpx;
@@ -40,9 +42,13 @@ public static class EngineRegistry
     /// The app's log; FFmpeg writes which hardware encoders work and when one failed, LibreOffice when a file needed
     /// its container repacked.
     /// </param>
+    /// <remarks>With the administrator policy that turns AI off (<see cref="AiPolicy"/>), the AI engines are left out.</remarks>
     public static IReadOnlyList<IConverter> CreateAll(EngineEnvironment env, ILoggerFactory? loggers = null) =>
+        [.. Every(env, loggers).Where(c => !AiPolicy.DisablesAi || !AiPolicy.ConverterIds.Contains(c.Id))];
+
+    private static IConverter[] Every(EngineEnvironment env, ILoggerFactory? loggers) =>
     [
-        new MagickImageConverter(),
+        new MagickImageConverter(loggers?.CreateLogger<MagickImageConverter>()),
         new FolderIsoConverter(),
         new PdfSharpConverter(),
         new PdfiumConverter(),
@@ -52,14 +58,14 @@ public static class EngineRegistry
         new SpreadsheetConverter(),
         new OoxmlConverter(),
         new Office.Slides.SlidesMarkdownConverter(),
-        new HwpxConverter(),
+        new HwpxConverter(loggers?.CreateLogger<HwpxConverter>()),
         new Translation.TranslatorConverter(loggers?.CreateLogger<Translation.TranslatorConverter>()),
-        new ArchiveConverter(),
+        new ArchiveConverter(loggers?.CreateLogger<ArchiveConverter>()),
         new VectorConverter(),
         new Palettes.PaletteConverter(),
         new IcnsConverter(),
         new FontConverter(),
-        new DocxWriterConverter(),
+        new DocxWriterConverter(loggers?.CreateLogger<DocxWriterConverter>()),
         new PdfTextConverter(),
         new PdfSlidesConverter(),
         new PdfTablesConverter(),
@@ -67,14 +73,19 @@ public static class EngineRegistry
         new EmlConverter(),
         new P7mConverter(),
         new WordBackupConverter(),
+        new BackupConverter(),
+        new HlsPlaylistConverter(),
         new DataConverter(),
+        new FcpXmlConverter(),
         new SubtitleConverter(),
+        new Music.MidiConverter(),
         new WicImageConverter(),
         new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),
         new ExifToolConverter(),
-        new Upscale.UpscalerConverter(),
+        new Upscale.UpscalerConverter(loggers?.CreateLogger<Upscale.UpscalerConverter>()),
         new FfmpegConverter(loggers?.CreateLogger<FfmpegConverter>()),
         new CadConverter(),
+        new Xps.XpsConverter(loggers?.CreateLogger<Xps.XpsConverter>()),
         new Gcode.GcodeConverter(loggers?.CreateLogger<Gcode.GcodeConverter>()),
         new ModelConverter(),
         new ImageTo3DConverter(),
@@ -83,7 +94,7 @@ public static class EngineRegistry
         new PandocConverter(),
         new GhostscriptConverter(),
         new VisionConverter(), // before Tesseract: a Mac's OCR step (Tesseract reads the languages Vision doesn't)
-        new TesseractConverter(),
+        new TesseractConverter(loggers?.CreateLogger<TesseractConverter>()),
         new CalibreConverter(),
         new WeasyPrintConverter(),
         new LibreOfficeConverter(env, loggers?.CreateLogger<LibreOfficeConverter>()),

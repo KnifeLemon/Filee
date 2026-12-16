@@ -44,7 +44,8 @@ internal static class GallerySummaries
 
     private static IEnumerable<string> Options(Preset preset, ILocalizer loc)
     {
-        var category = FormatRegistry.FindById(preset.TargetFormat)?.Category;
+        var targetFormat = FormatRegistry.FindById(preset.TargetFormat);
+        var category = targetFormat?.Category;
         var pictures = category == FormatCategory.Image || preset.TargetFormat == BuiltInData.SameAsSource || preset.IsTool;
         var image = preset.Image;
         if (pictures)
@@ -76,7 +77,7 @@ internal static class GallerySummaries
         }
 
         var pdf = preset.Pdf;
-        if (pdf.MergeIntoSingle || image.JoinIntoOne || preset.Media.JoinIntoOne || preset.Archive.CombineIntoOne)
+        if (pdf.MergeIntoSingle || image.JoinIntoOne || preset.Media.JoinIntoOne || preset.Archive.CombineIntoOne || preset.StacksBands)
             yield return loc["gallery.option.merge"];
         if (preset.TargetFormat == "pdf")
         {
@@ -84,8 +85,9 @@ internal static class GallerySummaries
                 yield return loc[$"presets.pdf_compression.{pdf.Compression}"];
             if (pdf.MakesSheets)
                 yield return $"{loc["presets.pages_per_sheet"]} {pdf.PagesPerSheet}";
+            // One file per range (#1832) says so; every other split reads as before.
             if (pdf.SplitPages)
-                yield return loc["presets.split"];
+                yield return pdf.SplitRanges ? $"{loc["pages.groups"]}: {loc["pages.per_range"]}" : loc["presets.split"];
             if (pdf.Ocr)
                 yield return loc["presets.ocr"];
             if (pdf.Watermark.Length > 0)
@@ -94,7 +96,7 @@ internal static class GallerySummaries
         if (pdf.PageRange.Length > 0)
             yield return loc.Format("gallery.option.pages", pdf.PageRange);
 
-        if (category is FormatCategory.Video or FormatCategory.Audio)
+        if (category == FormatCategory.Video || targetFormat?.IsSound == true)
         {
             var media = preset.Media;
             if (media.Quality != MediaQuality.Balanced)
@@ -107,7 +109,7 @@ internal static class GallerySummaries
                 yield return loc["presets.turn_upright"];
         }
 
-        if (preset.Translate.Enabled)
+        if (preset.Translate.Enabled || (preset.Media.Caption && preset.Media.TranslateCaptions))
             yield return loc.Format("gallery.option.translate", LanguageName(preset.Translate.TargetLanguage));
         if (preset.AskCompression)
             yield return loc["gallery.option.ask_compression"];

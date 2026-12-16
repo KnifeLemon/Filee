@@ -1,0 +1,313 @@
+// "Clean scan" (#1512) on generated photos of pages only (no sample files): a shadow gradient and uneven light, a page
+// turned 3° and 7°, thin 1 px lines, a red stamp. The page is straightened, the paper becomes white, thin lines survive
+// black and white, the stamp keeps its colour in colour, and three phone photos make a small three-page PDF.
+
+using Filee.Core.Conversion;
+using Filee.Core.Presets;
+using Filee.Engines.Magick;
+using Filee.Engines.Pdf;
+using ImageMagick;
+using ImageMagick.Drawing;
+using PdfSharp.Pdf;
+using PdfSharp.Pdf.Advanced;
+using PdfSharp.Pdf.IO;
+
+namespace Filee.Engines.Tests;
+
+public class CleanScanTests(EngineFixture fx) : IClassFixture<EngineFixture>
+{
+    private static readonly MagickColor Paper = new("#F2EEE4");
+
+    /// <summary>
+    /// A page as a phone photographs it: a long bar near the top (for measuring the tilt), "text" rows of short bars,
+    /// thin lines, optionally a red stamp; turned by <paramref name="tilt"/>°, then darkened by a shadow across it and
+    /// a lamp's uneven light.
+    /// </summary>
+    private static MagickImage Page(int width = 1240, int height = 1754, double tilt = 0, bool stamp = false, bool shadow = true)
+    {
+        var page = new MagickImage(Paper, (uint)width, (uint)height);
+        var ink = new Drawables().FillColor(new MagickColor("#1A1A1A")).DisableStrokeAntialias()
+            .Rectangle(width * 0.15, height * 0.12, width * 0.85, height * 0.12 + 20);
+        for (var row = 0; row < 12; row++)
+        {
+            var y = height * 0.35 + row * 40;
+            for (var word = 0; word < 8; word++)
+            {
+                var x = width * 0.12 + word * width * 0.095;
+                ink.Rectangle(x, y, x + width * 0.07, y + 14);
+            }
+        }
+        ink.Draw(page);
+        // Thin lines: black and mid-grey, 1 px.
+        for (var i = 0; i < 4; i++)
+        {
+            var y = height * 0.72 + i * 30;
+            new Drawables().DisableStrokeAntialias().StrokeWidth(1).StrokeColor(new MagickColor(i % 2 == 0 ? "#000000" : "#555555"))
+                .Line(width * 0.1, y, width * 0.9, y).Draw(page);
+        }
+        if (stamp)
+        {
+            new Drawables().FillColor(new MagickColor("#D02828")).StrokeColor(new MagickColor("#D02828"))
+                .Circle(width * 0.75, height * 0.88, width * 0.75 + 70, height * 0.88).Draw(page);
+        }
+        if (tilt != 0)
+        {
+            page.BackgroundColor = Paper;
+            page.Rotate(tilt);
+            page.Crop(new MagickGeometry((uint)width, (uint)height) { }, Gravity.Center);
+            page.ResetPage();
+        }
+        if (shadow)
+        {
+            using var falloff = new MagickImage("gradient:white-#4A4A4A", (uint)height, (uint)width);
+            falloff.Rotate(-90); // dark on the right
+            page.Composite(falloff, CompositeOperator.Multiply);
+            using var lamp = new MagickImage("radial-gradient:white-#B4B4B4", (uint)width, (uint)height);
+            page.Composite(lamp, CompositeOperator.Multiply);
+        }
+        return page;
+    }
+
+    private static MagickImage Cleaned(MagickImage page, CleanScanMode mode)
+    {
+        ImageEncoder.ApplyOptions(page, new ImageOptions { CleanScan = mode }, "png");
+        return page;
+    }
+
+    /// <summary>The slope of the long bar near the top, in degrees: its top edge at 30 % and at 70 % of the width.</summary>
+    private static double Tilt(IMagickImage<byte> image)
+    {
+        using var grey = image.Clone();
+        grey.Grayscale();
+        var (width, height) = ((int)grey.Width, (int)grey.Height);
+        var pixels = grey.GetPixels().ToByteArray(PixelMapping.RGB)!;
+        int TopOfBar(int x)
+        {
+            for (var y = 0; y < height * 0.3; y++)
+                if (pixels[(y * width + x) * 3] < 100)
+                    return y;
+            throw new Xunit.Sdk.XunitException($"no bar in column {x}");
+        }
+        int left = (int)(width * 0.3), right = (int)(width * 0.7);
+        return Math.Atan2(TopOfBar(right) - TopOfBar(left), right - left) * 180 / Math.PI;
+    }
+
+    private static double Mean(IMagickImage<byte> image, int x, int y, int size = 24)
+    {
+        using var patch = image.CloneArea(new MagickGeometry(x, y, (uint)size, (uint)size));
+        patch.Grayscale();
+        return patch.GetPixels().ToByteArray(PixelMapping.RGB)!.Average(b => (double)b);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(-7)]
+    public void A_turned_page_comes_out_straight(double degrees)
+    {
+        using var page = Page(tilt: degrees);
+        Assert.InRange(Math.Abs(Tilt(page)), degrees * 0.7, 90); // the test picture is turned
+
+        using var cleaned = Cleaned(page, CleanScanMode.Grey);
+
+        Assert.InRange(Tilt(cleaned), -0.5, 0.5);
+    }
+
+    [Theory]
+    [InlineData(CleanScanMode.Colour)]
+    [InlineData(CleanScanMode.Grey)]
+    [InlineData(CleanScanMode.BlackAndWhite)]
+    public void The_shadowed_paper_becomes_white_in_every_corner(CleanScanMode mode)
+    {
+        using var page = Page(tilt: 3);
+        static IEnumerable<double> Corners(IMagickImage<byte> image)
+        {
+            var (w, h) = ((int)image.Width, (int)image.Height);
+            return new[] { (6, 6), (w - 30, 6), (6, h - 30), (w - 30, h - 30) }.Select(c => Mean(image, c.Item1, c.Item2));
+        }
+        var shadowed = Corners(page).Min();
+        Assert.True(shadowed < 130, $"the darkest corner is {shadowed:0}"); // the photo has a real shadow
+
+        using var cleaned = Cleaned(page, mode);
+
+        Assert.All(Corners(cleaned), mean => Assert.True(mean > 235, $"{mode}: a corner is {mean:0}"));
+    }
+
+    [Fact]
+    public void Thin_lines_survive_black_and_white()
+    {
+        using var cleaned = Cleaned(Page(), CleanScanMode.BlackAndWhite);
+
+        var (width, height) = ((int)cleaned.Width, (int)cleaned.Height);
+        var pixels = cleaned.GetPixels().ToByteArray(PixelMapping.RGB)!;
+        Assert.All(pixels, value => Assert.True(value is 0 or 255));
+        // Rows in the lower part that are black for most of their length: the four 1 px lines, grey ones too.
+        var lines = 0;
+        for (var y = (int)(height * 0.65); y < height; y++)
+        {
+            var black = 0;
+            for (var x = 0; x < width; x++)
+                if (pixels[(y * width + x) * 3] == 0)
+                    black++;
+            if (black > width * 0.6 && (y == 0 || RowBlack(pixels, width, y - 1) <= width * 0.6))
+                lines++;
+        }
+        Assert.Equal(4, lines);
+    }
+
+    private static int RowBlack(byte[] pixels, int width, int y) => Enumerable.Range(0, width).Count(x => pixels[(y * width + x) * 3] == 0);
+
+    [Fact]
+    public void A_red_stamp_keeps_its_colour_in_colour_and_turns_grey_in_grey()
+    {
+        using var colour = Cleaned(Page(stamp: true), CleanScanMode.Colour);
+        using var grey = Cleaned(Page(stamp: true), CleanScanMode.Grey);
+
+        foreach (var (image, red) in new[] { (colour, true), (grey, false) })
+        {
+            // The stamp's centre, where the page was trimmed by no more than its border.
+            var (x, y) = ((int)(image.Width * 0.75), (int)(image.Height * 0.88));
+            var pixel = image.GetPixels().GetPixel(x, y).ToColor()!;
+            var reddish = pixel.R - Math.Max(pixel.G, pixel.B);
+            if (red)
+                Assert.True(reddish > 80, $"stamp is {pixel}");
+            else
+                Assert.True(Math.Abs(reddish) < 8, $"stamp is {pixel}");
+        }
+    }
+
+    /// <summary>The photo as a page of a PDF, through PDFsharp's image → PDF step with the "Clean scan" preset.</summary>
+    private async Task<string> ToPdfAsync(string photo, Preset preset)
+    {
+        var dir = fx.NewFolder();
+        var output = Path.Combine(dir, Path.GetFileNameWithoutExtension(photo) + ".pdf");
+        var step = new ConversionStep(photo, "jpg", "pdf", preset, new SinglePath(output), dir);
+        return (await new PdfSharpConverter().ConvertAsync(step, null, TestContext.Current.CancellationToken)).Single();
+    }
+
+    private static List<PdfDictionary> Pictures(PdfDocument document) =>
+        [.. document.Pages.Cast<PdfPage>().Select(page => page.Resources.Elements.GetDictionary("/XObject")!.Elements.Values.Single())
+            .Select(item => (PdfDictionary)((PdfReference)item!).Value)];
+
+    private string Photo(string name, int width, int height, int seed)
+    {
+        using var page = Page(width, height, tilt: seed % 2 == 0 ? 3 : -2, stamp: true);
+        page.AddNoise(NoiseType.Gaussian, 0.3); // sensor noise
+        var path = Path.Combine(fx.NewFolder(), name);
+        page.Quality = 92;
+        page.Write(path, MagickFormat.Jpeg);
+        return path;
+    }
+
+    [Fact]
+    public async Task Three_phone_photos_make_a_small_pdf_in_their_order()
+    {
+        var preset = BuiltInData.CreatePresets().Single(p => p.Id == "clean-scan");
+        string[] photos = [Photo("1.jpg", 2480, 3508, 0), Photo("2.jpg", 3508, 2480, 1), Photo("3.jpg", 2480, 3508, 2)];
+        var pages = new List<PdfMergeInput>();
+        foreach (var photo in photos)
+            pages.Add(new(await ToPdfAsync(photo, preset), Path.GetFileName(photo)));
+        var merged = Path.Combine(fx.NewFolder(), "scan.pdf");
+
+        await new PdfSharpConverter().MergeAsync(pages, merged, sourceBookmarks: false, paper: null, TestContext.Current.CancellationToken);
+
+        using var document = PdfReader.Open(merged, PdfDocumentOpenMode.Import);
+        var pictures = Pictures(document);
+        Assert.Equal(3, pictures.Count);
+        var sizes = pictures.Select(p => (Width: p.Elements.GetInteger("/Width"), Height: p.Elements.GetInteger("/Height"))).ToList();
+        Assert.Equal([false, true, false], sizes.Select(s => s.Width > s.Height)); // portrait, landscape, portrait
+        Assert.All(sizes, s => Assert.InRange(Math.Max(s.Width, s.Height), 1500, 2339)); // scaled down, never above A4 at 200 dpi
+        Assert.All(pictures, p => Assert.Equal("/DCTDecode", p.Elements.GetName("/Filter")));
+        Assert.All(pictures, p => Assert.Equal("/DeviceGray", p.Elements.GetName("/ColorSpace")));
+        var length = new FileInfo(merged).Length;
+        Assert.True(length < 1_500_000, $"three pages are {length} bytes");
+        // A4 paper, each page its own way up: not the photo's 72 or 96 dpi, which made pages 60-80 cm tall.
+        var paper = document.Pages.Cast<PdfPage>().Select(page => (Width: (int)Math.Round(page.Width.Point), Height: (int)Math.Round(page.Height.Point))).ToList();
+        Assert.Equal([(595, 842), (842, 595), (595, 842)], paper);
+    }
+
+    [Fact]
+    public async Task Black_and_white_pages_are_one_bit_in_the_pdf()
+    {
+        var preset = BuiltInData.CreatePresets().Single(p => p.Id == "clean-scan");
+        preset.Image.CleanScan = CleanScanMode.BlackAndWhite;
+
+        var grey = new FileInfo(await ToPdfAsync(Photo("g.jpg", 1240, 1754, 0), BuiltInData.CreatePresets().Single(p => p.Id == "clean-scan"))).Length;
+        var pdf = await ToPdfAsync(Photo("bw.jpg", 1240, 1754, 0), preset);
+
+        using (var document = PdfReader.Open(pdf, PdfDocumentOpenMode.Import))
+            Assert.Equal(1, Pictures(document).Single().Elements.GetInteger("/BitsPerComponent"));
+        Assert.True(new FileInfo(pdf).Length < grey, $"black and white {new FileInfo(pdf).Length} bytes, grey {grey}");
+        // Shown the right way round, not inverted: white paper, black ink.
+        var shown = PdfPreviewDocument.Open(pdf).RenderPage(1, 800, TestContext.Current.CancellationToken);
+        using var page = new MagickImage(shown.Png);
+        Assert.True(Mean(page, 4, 4, 16) > 240, $"paper is {Mean(page, 4, 4, 16):0}");
+        var whole = Mean(page, 0, 0, (int)Math.Min(page.Width, page.Height));
+        Assert.True(whole < 250, $"the page is all white ({whole:0}): no ink");
+    }
+
+    [Fact]
+    public void A_dark_table_around_the_page_is_trimmed_and_paper_filling_the_photo_is_not()
+    {
+        using var table = new MagickImage(new MagickColor("#3A3530"), 1400, 1900);
+        using (var page = Page(shadow: false))
+            table.Composite(page, 80, 73);
+
+        using var cleaned = Cleaned(table, CleanScanMode.Grey);
+        using var filling = Cleaned(Page(), CleanScanMode.Grey);
+
+        Assert.InRange((int)cleaned.Width, 1240, 1260);
+        Assert.InRange((int)cleaned.Height, 1754, 1774);
+        Assert.True(Mean(cleaned, 2, 2, 8) > 235, $"corner is {Mean(cleaned, 2, 2, 8):0}");
+        Assert.Equal((1240u, 1754u), (filling.Width, filling.Height)); // a shadow across the paper is not a border
+    }
+
+    [Fact]
+    public void Paper_filling_the_photo_with_its_shadow_in_the_top_left_corner_keeps_its_size()
+    {
+        using var page = Page();
+        page.Flip();
+        page.Flop(); // the darkest corner is now the top-left one
+
+        using var cleaned = Cleaned(page, CleanScanMode.Grey);
+
+        Assert.Equal((1240u, 1754u), (cleaned.Width, cleaned.Height));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(-7)]
+    public void A_crooked_page_on_a_dark_table_comes_out_straight_with_no_table_left(double degrees)
+    {
+        var table = new MagickColor("#3A3530");
+        using var photo = new MagickImage(table, 1700, 2200);
+        using (var page = Page(shadow: false))
+            photo.Composite(page, Gravity.Center);
+        photo.BackgroundColor = table;
+        photo.Rotate(degrees);
+        photo.ResetPage();
+        photo.Crop(new MagickGeometry(1700, 2200), Gravity.Center);
+        photo.ResetPage();
+
+        using var cleaned = Cleaned(photo, CleanScanMode.Grey);
+
+        Assert.InRange(Tilt(cleaned), -0.5, 0.5);
+        Assert.InRange((int)cleaned.Width, 1220, 1290);
+        Assert.InRange((int)cleaned.Height, 1730, 1810);
+        // A strip along each edge, not only the corners: wedges of table would show as dark slivers there.
+        var (w, h) = ((int)cleaned.Width, (int)cleaned.Height);
+        foreach (var (x, y, sw, sh) in new[] { (3, 3, w - 6, 6), (3, h - 9, w - 6, 6), (3, 3, 6, h - 6), (w - 9, 3, 6, h - 6) })
+        {
+            using var strip = cleaned.CloneArea(new MagickGeometry(x, y, (uint)sw, (uint)sh));
+            var darkest = strip.GetPixels().ToByteArray(PixelMapping.RGB)!.Chunk(3).Select(p => p.Average(b => (double)b))
+                .Chunk(Math.Max(sw, sh) / 20).Select(part => part.Average()).Min();
+            Assert.True(darkest > 220, $"{degrees}°: the edge strip at {x},{y} has a part at {darkest:0}");
+        }
+    }
+
+    private sealed class SinglePath(string path) : IOutputAllocator
+    {
+        public string? Allocate(string extension, string? suffix = null) => path;
+    }
+}

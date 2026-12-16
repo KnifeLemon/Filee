@@ -13,7 +13,7 @@ namespace Filee.Engines.Office.Slides;
 public sealed class SlidesMarkdownConverter : IConverter
 {
     /// <summary>PowerPoint's formats: the presentation, macro-enabled ones, templates and slide shows.</summary>
-    private static readonly string[] Sources = ["pptx", "pptm", "potx", "potm", "ppsx"];
+    private static readonly string[] Sources = ["pptx", "pptm", "potx", "potm", "ppsx", "ppsm"];
 
     public string Id => "slides-md";
     public string DisplayName => "Slides to Markdown (built-in)";

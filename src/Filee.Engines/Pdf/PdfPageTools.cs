@@ -147,11 +147,14 @@ public static class PdfPageTools
             }
             structure.Normalize(occurrences, cancellationToken);
             foreach (var source in sources.Values)
+            {
                 structure.Carry(source, maps[source], cancellationToken, partial: true);
+                structure.Attachments(source, cancellationToken);
+            }
             structure.Separate(output.Pages, cancellationToken);
             structure.Write(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            output.Save(outputPath);
+            PdfSharpConverter.SaveDated(output, outputPath);
         }
         finally
         {
@@ -206,7 +209,7 @@ public static class PdfPageTools
             PdfSharpConverter.CopyWritable(inputPath, outputPath);
         using var document = PdfSharpConverter.OpenForChanges(outputPath);
         change(document);
-        document.Save(outputPath);
+        PdfSharpConverter.SaveDated(document, outputPath);
     }
 
     private static int NormaliseRotation(int rotation) => ((rotation % 360) + 360) % 360;

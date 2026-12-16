@@ -48,6 +48,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Before anything is started: the key is taken out of the environment programs Filee starts would inherit.
+        Filee.Engines.Translation.AiServer.ReadApiKey();
         if (args.Length > 0 && args[0] == "--update-swap")
         {
             if (!CommandLine.TryParseUpdateSwap(args, out var swapOptions))

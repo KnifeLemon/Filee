@@ -13,6 +13,7 @@
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Data;
 
@@ -39,8 +40,9 @@ internal static class XmlData
         XDocument document;
         try
         {
-            // The reader picks the encoding from the BOM or the declaration (<?xml encoding="EUC-KR"?>).
-            using var reader = XmlReader.Create(path, settings);
+            // The reader picks the encoding from the BOM or the declaration (<?xml encoding="EUC-KR"?>, read as CP949).
+            using var stream = File.OpenRead(path);
+            using var reader = DeclaredEncoding.CreateXmlReader(stream, settings);
             document = XDocument.Load(reader);
         }
         catch (XmlException ex)
@@ -204,8 +206,6 @@ internal static class XmlData
     /// <summary>Removes characters XML 1.0 cannot hold (most control characters).</summary>
     private static string Clean(string text)
     {
-        if (XmlConvert.VerifyXmlChars(text) is null)
-            return text;
         var sb = new StringBuilder(text.Length);
         for (var i = 0; i < text.Length; i++)
         {

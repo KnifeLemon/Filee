@@ -38,6 +38,12 @@ internal sealed class SevenZip(string executable)
     /// </summary>
     private const string NoPassword = "-pfilee-no-password";
 
+    /// <summary>
+    /// The password switch: the dummy one without a password. A real one isn't passed on the command line, where other
+    /// programs could read it, but typed into 7-Zip's prompt (<see cref="RunAsync"/>), as UTF-8 (-sccUTF-8).
+    /// </summary>
+    private static string[] PasswordSwitch(string? password) => password is null ? [NoPassword] : [];
+
     public string Executable { get; } = executable;
 
     /// <summary>Filee's own copy (engines/7zip), never one installed on the system.</summary>
@@ -48,11 +54,12 @@ internal sealed class SevenZip(string executable)
             : null;
 
     /// <summary>Lists the entries of an archive.</summary>
-    public async Task<IReadOnlyList<SevenZipEntry>> ListAsync(string archive, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<SevenZipEntry>> ListAsync(string archive, CancellationToken cancellationToken, string? password = null)
     {
-        var result = await RunAsync(["l", "-slt", "-sccUTF-8", "-bsp0", NoPassword, "--", Path.GetFullPath(archive)], cancellationToken);
+        var result = await RunAsync(["l", "-slt", "-sccUTF-8", "-bsp0", .. PasswordSwitch(password), "--", Path.GetFullPath(archive)],
+            cancellationToken, password);
         if (result.ExitCode is not (0 or 1))
-            throw Failure(archive, result);
+            throw Failure(archive, result, password is not null);
         return ParseListing(result.StandardOutput);
     }
 
@@ -62,9 +69,9 @@ internal sealed class SevenZip(string executable)
     /// On Windows the archive's Mark of the Web goes onto every unpacked file (-snz), as Explorer does.
     /// </summary>
     public async Task ExtractAsync(string archive, string outputDirectory, IReadOnlyCollection<string> exclude,
-        string workDirectory, CancellationToken cancellationToken)
+        string workDirectory, CancellationToken cancellationToken, string? password = null)
     {
-        List<string> args = ["x", "-y", "-aou", "-sccUTF-8", "-scsUTF-8", "-bsp0", "-bb0", NoPassword, "-o" + Path.GetFullPath(outputDirectory)];
+        List<string> args = ["x", "-y", "-aou", "-sccUTF-8", "-scsUTF-8", "-bsp0", "-bb0", .. PasswordSwitch(password), "-o" + Path.GetFullPath(outputDirectory)];
         if (OperatingSystem.IsWindows())
             args.Add("-snz");
         if (exclude.Count > 0)
@@ -76,10 +83,10 @@ internal sealed class SevenZip(string executable)
         }
         args.AddRange(["--", Path.GetFullPath(archive)]);
 
-        var result = await RunAsync(args, cancellationToken);
+        var result = await RunAsync(args, cancellationToken, password);
         if (result.ExitCode is 0 or 1 || result.ExitCode == 2 && OnlyLinkErrors(result))
             return;
-        throw Failure(archive, result);
+        throw Failure(archive, result, password is not null);
     }
 
     /// <summary>
@@ -189,8 +196,9 @@ internal sealed class SevenZip(string executable)
             ? time
             : null;
 
-    private Task<ProcessResult> RunAsync(IEnumerable<string> arguments, CancellationToken cancellationToken) =>
-        ProcessRunner.RunAsync(Executable, arguments, Timeout, cancellationToken);
+    /// <param name="password">Typed into 7-Zip's password prompt when it asks; never part of the arguments.</param>
+    private Task<ProcessResult> RunAsync(IEnumerable<string> arguments, CancellationToken cancellationToken, string? password = null) =>
+        ProcessRunner.RunAsync(Executable, arguments, Timeout, cancellationToken, standardInput: password);
 
     /// <summary>True when every error 7-Zip reported is about a link it did not create (we never want links).</summary>
     private static bool OnlyLinkErrors(ProcessResult result)
@@ -202,14 +210,15 @@ internal sealed class SevenZip(string executable)
     }
 
     /// <summary>Turns a failed 7-Zip run on an archive into an exception with a message users understand.</summary>
-    private static Exception Failure(string archive, ProcessResult result)
+    /// <param name="withPassword">A password was given: "Wrong password" means that one is wrong, not that none was.</param>
+    private static Exception Failure(string archive, ProcessResult result, bool withPassword = false)
     {
         var name = Path.GetFileName(archive);
         var text = result.StandardError + "\n" + result.StandardOutput;
         bool Has(string s) => text.Contains(s, StringComparison.OrdinalIgnoreCase);
 
         if (Has("Wrong password") || Has("encrypted archive"))
-            return ArchiveSafety.Encrypted(name);
+            return ArchiveSafety.PasswordNeeded(name, wrongPassword: withPassword);
         if (Has("Cannot open the file as") || Has("Is not archive") || Has("Can not open the file as"))
             return new InvalidDataException($"{name} is not a valid archive, or not the kind its extension says.");
         if (Has("Unexpected end") || Has("Data Error") || Has("CRC Failed") || Has("Headers Error") || Has("Missing volume"))

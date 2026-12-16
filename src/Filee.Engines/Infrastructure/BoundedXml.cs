@@ -103,7 +103,7 @@ internal sealed class BoundedXml
             XmlResolver = null,
             IgnoreWhitespace = !options.HasFlag(LoadOptions.PreserveWhitespace),
         };
-        using var reader = new DepthLimitedReader(XmlReader.Create(stream, settings), name);
+        using var reader = new DepthLimitedReader(DeclaredEncoding.CreateXmlReader(stream, settings), name);
         return XDocument.Load(reader, options);
     }
 

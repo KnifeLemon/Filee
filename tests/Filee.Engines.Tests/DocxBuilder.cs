@@ -55,11 +55,11 @@ internal sealed class DocxBuilder
         return this;
     }
 
-    /// <summary>Adds a PNG and returns its relationship id.</summary>
-    public string Image(byte[] png)
+    /// <summary>Adds a picture (a PNG unless <paramref name="extension"/> says otherwise) and returns its relationship id.</summary>
+    public string Image(byte[] data, string extension = "png")
     {
-        var name = $"media/image{_media.Count + 1}.png";
-        _media["word/" + name] = png;
+        var name = $"media/image{_media.Count + 1}.{extension}";
+        _media["word/" + name] = data;
         return Relationship("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", name);
     }
 
@@ -98,7 +98,7 @@ internal sealed class DocxBuilder
         Write("[Content_Types].xml",
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
             "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
-            "<Default Extension=\"png\" ContentType=\"image/png\"/>" +
+            "<Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"emf\" ContentType=\"image/x-emf\"/>" +
             "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
             overrides + "</Types>");
         Write("_rels/.rels",

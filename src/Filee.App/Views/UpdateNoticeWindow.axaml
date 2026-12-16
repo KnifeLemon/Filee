@@ -1,7 +1,7 @@
 <!-- "A new version is out" card in the bottom-right corner (UpdateService.UpdateFound): how much it matters and what
      it changes. Required updates show it every start, recommended ones once per version, optional ones never
      (UpdateNoticeRules). Later, or the X, brings a recommended one back after 3 days and a required one at the next
-     start; Skip this version, not offered on required updates, keeps that version's card away for good. It goes
+     start; Skip this version, offered at every level, keeps that version's card away for good. It goes
      through QuietNotices: during a full-screen game or video, or a presentation, it waits until the user next uses
      Filee (the main window, the donut, a conversion they started), so it never appears over the game. -->
 <Window xmlns="https://github.com/avaloniaui"

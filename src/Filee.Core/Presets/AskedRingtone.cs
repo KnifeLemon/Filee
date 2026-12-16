@@ -12,7 +12,7 @@ public static class AskedRingtone
         preset.Media.AskRingtonePart && preset.TargetFormat == "m4r" && !preset.IsGroup && !preset.IsTool;
 
     /// <summary>True for a sound among the dropped files, whose part is asked for.</summary>
-    public static bool IsSound(string path) => FormatRegistry.Detect(path)?.Category == FormatCategory.Audio;
+    public static bool IsSound(string path) => FormatRegistry.IsSound(FormatRegistry.Detect(path));
 
     /// <summary>
     /// The preset as it runs for one sound: the part from <paramref name="start"/>, <paramref name="length"/> seconds long

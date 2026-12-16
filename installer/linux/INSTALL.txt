@@ -49,7 +49,8 @@ sudo pacman -S icu openssl krb5 zlib fontconfig freetype2 libx11 libice libsm li
 
 Later Ubuntu releases ship a newer libicu (find its name with apt-cache search
 libicu). Other distributions use different package names. The desktop needs an
-X11 server (or XWayland), fontconfig, FreeType and the X11 libraries above.
+X11 server (or XWayland), FreeType and the X11 libraries above. The desktop and
+filee-cli both need fontconfig: it finds a font for text in any script.
 X11 supports the global gesture toolbar; it needs libXtst and libXt (libxtst6,
 libxt6). A native Wayland session has additional input restrictions; use the
 drop window and file-manager actions, or the experimental setup below.
