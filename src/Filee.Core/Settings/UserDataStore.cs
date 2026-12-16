@@ -62,6 +62,40 @@ public sealed class UserDataStore
     /// <summary>Raised after a history entry was added or changed, or the history cleared.</summary>
     public event EventHandler? HistoryChanged;
 
+    /// <summary>
+    /// The folder in the data folder that keeps the copies of watermark logos (<see cref="WatermarkLogos"/>).
+    /// </summary>
+    public const string WatermarkFolderName = "watermarks";
+
+    /// <summary>Where this data folder keeps the copies of watermark logos.</summary>
+    public string WatermarkFolder => Path.Combine(Directory, WatermarkFolderName);
+
+    /// <summary>
+    /// Makes this data folder's copies the watermark logos every conversion of this process reads
+    /// (<see cref="WatermarkLogos.Folder"/>): the app and the command line, each at its start.
+    /// </summary>
+    public void UseWatermarkLogos() => WatermarkLogos.Folder = WatermarkFolder;
+
+    /// <summary>
+    /// Removes the copies of watermark logos no preset and no history entry uses (a logo replaced, a preset deleted)
+    /// and that nothing used in the last 30 days (<see cref="WatermarkLogos.RemoveUnused"/>). Run once at start, before
+    /// any conversion: a conversion started before a logo was replaced still reads the old one. Nothing is removed when
+    /// the presets or the history couldn't be read: read as the defaults they name no copy, and restored they would
+    /// name ones gone.
+    /// </summary>
+    public void RemoveUnusedWatermarkLogos()
+    {
+        if (_unreadable.Contains(PresetsPath) || _unreadable.Contains(HistoryPath))
+            return;
+        WatermarkLogos.RemoveUnused(WatermarkFolder, Presets.Concat(History.Select(entry => entry.Preset).OfType<Preset>())
+            .Select(preset => preset.Image.Watermark?.Logo));
+    }
+
+    /// <summary>
+    /// The files <see cref="Load"/> found but couldn't read (kept as <c>.broken</c>; the defaults used instead).
+    /// </summary>
+    private readonly HashSet<string> _unreadable = [];
+
     private string SettingsPath => Path.Combine(Directory, "settings.json");
     private string PresetsPath => Path.Combine(Directory, "presets.json");
     private string ProfilesPath => Path.Combine(Directory, "profiles.json");
@@ -387,6 +421,8 @@ public sealed class UserDataStore
         {
             // A path to a picture in someone else's bundle is not one of ours to open (a network share, say).
             preset.Image.ForgetBackdropPictures();
+            // A watermark logo is a copy in the Filee folder of the computer that made the bundle.
+            preset.ForgetWatermarkLogo();
             // Sending originals to the Recycle Bin / Trash is on only where this user ticked it on this PC (#1387).
             preset.Output.TrashOriginalAfterConvert = false;
             Presets.RemoveAll(p => p.Id == preset.Id);
@@ -458,6 +494,7 @@ public sealed class UserDataStore
         {
             // Keep the broken file for inspection and continue with defaults.
             _log.LogWarning(ex, "Could not read {Path}; using defaults", path);
+            _unreadable.Add(path);
             try
             {
                 File.Copy(path, path + ".broken", overwrite: true);

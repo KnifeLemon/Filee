@@ -124,6 +124,15 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>"From the preset gallery (…)" for a preset installed from there (#1530); null for every other.</summary>
     public string? GalleryNote { get; }
 
+    /// <summary>The Watermark card (#2093): a logo on every picture the preset writes.</summary>
+    public WatermarkCardViewModel LogoWatermark { get; }
+
+    /// <summary>
+    /// With a watermark, a preset that replaces the originals or puts them in the Trash leaves only the watermarked
+    /// pictures where they were: the card says so.
+    /// </summary>
+    public bool ShowWatermarkOriginalsHint => LogoWatermark.IsOn && ShowReplaceOriginal && (ReplaceOriginal || TrashOriginal);
+
     public PresetEditorViewModel(Preset preset, ILocalizer loc, IReadOnlySet<string>? turnedOff = null, bool folderInput = false)
         : this(preset, loc, turnedOff, null, folderInput)
     {
@@ -138,6 +147,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _loc = loc;
         FolderInput = folderInput || preset.TargetFormat == "iso";
         Labels = new SliceLabelFields(preset, loc);
+        LogoWatermark = new WatermarkCardViewModel(_edit.Image.Watermark, loc);
+        LogoWatermark.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WatermarkCardViewModel.IsOn))
+                OnPropertyChanged(nameof(ShowWatermarkOriginalsHint));
+        };
         GalleryNote = preset.Gallery is { } gallery ? loc.Format("presets.from_gallery", gallery) : null;
 
         // ~150 formats in registry order, which groups them by category; the category is shown next to each name
@@ -1177,9 +1192,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Geospatial targets: the result is saved as one ZIP (OutputRule.ZipResult).</summary>
     [ObservableProperty] private bool _zipResult;
     /// <summary>The result takes the original's place, which goes to the Recycle Bin / Trash (OutputRule.ReplaceOriginal).</summary>
-    [ObservableProperty] private bool _replaceOriginal;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWatermarkOriginalsHint))] private bool _replaceOriginal;
     /// <summary>The original goes to the Recycle Bin / Trash after a conversion to another format (OutputRule.TrashOriginalAfterConvert, #1387).</summary>
-    [ObservableProperty] private bool _trashOriginal;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWatermarkOriginalsHint))] private bool _trashOriginal;
     /// <summary>Copy to folder: the files are moved instead of copied (OutputRule.MoveInsteadOfCopy, #856).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CopyHint), nameof(CopyAction))]
     private bool _moveInsteadOfCopy;
@@ -1730,6 +1745,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.KeepMetadata = KeepMetadata;
         image.KeepColorProfile = KeepColorProfile;
         image.Grayscale = Grayscale;
+        // Only for pictures: on another target the files would fail ("works on images only") with the card hidden.
+        image.Watermark = ShowImage ? LogoWatermark.ToOptions() : null;
         image.CleanScan = CleanScan.Value;
         image.RemoveBackground = RemoveBackground;
         image.BackgroundTolerance = Math.Clamp(BackgroundTolerance, 0, 100);

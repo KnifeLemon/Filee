@@ -227,10 +227,13 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
         // Before the options: frames dropped for speed aren't resized for nothing.
         if (animation && step.Preset.Image.ChangesSpeed)
             frames = AnimationTiming.ChangeSpeed(frames, step.Preset.Image.PlaybackSpeed, step.To);
+        // The watermark's logo (#2093) is read once for all frames; an animation's keeps the colour the first frame
+        // decided, so it doesn't flash as it plays.
+        using var logo = step.Preset.Image.Watermark is { } watermark ? Watermarker.Logo.Open(watermark, settle: animation) : null;
         foreach (var frame in frames)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ImageEncoder.ApplyOptions(frame, step.Preset.Image, step.To);
+            ImageEncoder.ApplyOptions(frame, step.Preset.Image, step.To, logo);
             // Animations aren't trimmed: each frame trimmed alone would shift. Trimming all frames to one box could be added.
             if (step.Preset.Image.TrimTransparent && !(animation && frames.Count > 1))
                 ImageEncoder.TrimTransparentBorders(frame);

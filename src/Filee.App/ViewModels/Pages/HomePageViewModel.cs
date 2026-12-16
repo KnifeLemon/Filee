@@ -58,8 +58,10 @@ public sealed partial class HistoryItemViewModel : ObservableObject
         FormatBadge = extension.Length > 4 ? extension[..4] : extension;
         var picture = _output ?? entry.Sources.FirstOrDefault(s => HistoryThumbnails.CanShow(s) && ConversionService.Exists(s));
         ThumbnailSource = picture is not null && HistoryThumbnails.CanShow(picture) ? picture : null;
-        // Only entries that remember their preset (Filee 1.8 and later) and still have a failed file to convert.
-        CanRetry = conversions is not null && entry.Preset is not null && entry.Failures.Any(f => ConversionService.Exists(f.Source));
+        // Only entries that remember their preset (Filee 1.8 and later) and still have a failed file that preset can
+        // convert.
+        CanRetry = conversions is not null && entry.Preset is not null
+                   && entry.Failures.Any(f => !f.FailsAgainAsItWas && ConversionService.Exists(f.Source));
         CanUndo = store is not null && UndoLeft();
         UndoneText = entry.Undone ? loc[entry.OriginalsInTrash ? "home.undone_original" : "home.undone"] : "";
     }
@@ -119,7 +121,8 @@ public sealed partial class HistoryItemViewModel : ObservableObject
     private void Retry()
     {
         if (_conversions is not null && _entry.Preset is not null)
-            _conversions.Retry(_entry.Failures.Select(f => f.Source), _entry.Preset, _entry.WatchRuleId);
+            _conversions.Retry(_entry.Failures.Where(f => !f.FailsAgainAsItWas).Select(f => f.Source), _entry.Preset,
+                _entry.WatchRuleId);
     }
 
     [ObservableProperty] private bool _canUndo;

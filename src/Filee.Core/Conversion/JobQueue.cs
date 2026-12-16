@@ -951,12 +951,12 @@ public sealed partial class JobQueue : IAsyncDisposable
     }
 
     /// <summary>
-    /// Why a file the preset turns, mirrors, covers parts of, draws on or sets on a background can't be: no step of its
-    /// route changes images.
+    /// Why a file the preset turns, mirrors, covers parts of, draws on, sets on a background or puts a watermark on
+    /// can't be: no step of its route changes images.
     /// </summary>
     private static string CannotReworkKey(ImageOptions image) =>
         image.HidesAreas ? "error.cannot_hide"
-        : image.HasAnnotations || image.AddsBackdrop ? "error.images_only"
+        : image.HasAnnotations || image.AddsBackdrop || image.HasWatermark ? "error.images_only"
         : "error.cannot_turn";
 
     /// <summary>
@@ -1494,9 +1494,10 @@ public sealed partial class JobQueue : IAsyncDisposable
                 inputs = [.. KeepOriginalCaptions(captionOutputs, zipResult ? null : final), .. inputs];
 
             // Under "Save as ZIP" the output is still in the work folder: the source copied over it goes into the ZIP.
-            // Never with hidden parts: the source copied over the result would show them again. Never for an envelope,
-            // which isn't a file of the result's format.
-            var copiedSource = finalOutput && runWith.Output.OnlyIfSmaller && !runWith.Image.HidesAreas && opener is null && inputs.Count == 1
+            // Never with hidden parts or a watermark (KeepsSmallerOriginal), nor for an envelope, which isn't a file of
+            // the result's format.
+            var copiedSource = finalOutput && runWith.KeepsSmallerOriginal
+                && opener is null && inputs.Count == 1
                 && CopyIfNotSmaller(file.SourcePath, inputs[0]);
             if (copiedSource)
                 file.NoticeKey = "notice.pdf_not_smaller";
@@ -1576,6 +1577,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             copy.Image.HiddenAreas = null;
             copy.Image.Annotations = null;
             copy.Image.Backdrop = null;
+            copy.Image.Watermark = null;
             copy.Image.Frame = null;
             copy.Image.FrameCaption = null;
             copy.Image.FrameVideo = null;

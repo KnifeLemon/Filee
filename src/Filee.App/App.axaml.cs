@@ -79,6 +79,19 @@ public partial class App : Application
         var store = AppHost.Get<UserDataStore>();
         if (Program.PreloadedStore is null)
             store.Load();
+        // Watermark logos (#2093) are read from this data folder's copies. Copies no preset or history entry names (a
+        // logo replaced, a preset deleted) are removed now, before anything converts: a conversion running when a
+        // logo was replaced still read the old one. Only the app removes them, so an unsaved choice in its preset
+        // editor is never taken from under it by a command-line run.
+        store.UseWatermarkLogos();
+        try
+        {
+            store.RemoveUnusedWatermarkLogos();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.LogWarning(ex, "Could not tidy the watermark logos; unused ones stay until the next start");
+        }
         // Before anything downloads: the proxy from Settings, read for each request so a change there applies at once.
         ProxySetting.Use(() => store.Settings.Proxy);
         if (!string.IsNullOrWhiteSpace(store.Settings.Proxy))

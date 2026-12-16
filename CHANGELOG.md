@@ -14,6 +14,27 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+<!-- update
+level: optional
+ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
+en: Picture presets can put your logo on every picture, white or black to stand out where it lands
+zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
+-->
+
+### New tools and features
+
+- **Logo watermark for pictures** (by @lightscape-jm, #2093). Picture presets have a **Watermark** card: choose a
+  PNG, WebP or SVG logo and its place (nine spots, with the arrow keys too), size and margin (as parts of each
+  picture's shorter side, so a logo looks the same on tall and wide pictures), opacity and colour. **Automatic** makes
+  a white, grey or black logo white or black, whichever stands out on the part of each picture it lands on; a logo in
+  colour stays as it is, also on a black-and-white preset. Filee keeps its own copy of the logo, so the preset works
+  from the donut, watch folders and the command line. A preset shared in the gallery comes without the logo, and
+  you choose your own. PDFs keep their own text watermark.
+
 ## 2.8.0
 
 <!-- update

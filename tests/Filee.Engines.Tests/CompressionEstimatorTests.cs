@@ -85,6 +85,38 @@ public class CompressionEstimatorTests(EngineFixture fx) : IClassFixture<EngineF
         Assert.InRange(high!.Value, middle!.Value, estimator.SourceBytes);
     }
 
+    /// <summary>
+    /// "Only if smaller" keeps the original when the result isn't smaller, so the estimate never shows more than the
+    /// original; but never with a watermark (#2093): the original has no watermark, so the result is written whatever
+    /// its size, and the estimate shows that size.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task With_a_watermark_a_result_bigger_than_the_original_is_estimated_as_it_is(bool watermark)
+    {
+        // A flat PNG is tiny; as a JPEG it is several times bigger.
+        var source = Path.Combine(fx.NewFolder(), "flat.png");
+        using (var flat = new MagickImage(new MagickColor("#6080A0"), 1500, 1000))
+            flat.Write(source, MagickFormat.Png);
+        var preset = new Preset { TargetFormat = "jpg", AskCompression = true, Output = { OnlyIfSmaller = true } };
+        if (watermark)
+        {
+            var logoFile = Path.Combine(fx.NewFolder(), "logo.png");
+            using (var white = new MagickImage(MagickColors.White, 40, 40))
+                white.Write(logoFile, MagickFormat.Png);
+            preset.Image.Watermark = new WatermarkOptions { Logo = WatermarkLogos.Import(logoFile, WatermarkLogos.Folder) };
+        }
+        using var estimator = await CompressionEstimator.ReadAsync([source], preset, cancellationToken: Ct);
+
+        var estimate = Assert.NotNull(await estimator.EstimateAsync(With(preset, 90), Ct));
+
+        if (watermark)
+            Assert.True(estimate > estimator.SourceBytes * 2, $"{estimate} vs {estimator.SourceBytes}");
+        else
+            Assert.Equal(estimator.SourceBytes, estimate);
+    }
+
     [Fact]
     public async Task The_size_limit_of_the_preset_caps_the_estimate()
     {

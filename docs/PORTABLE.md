@@ -23,12 +23,12 @@ bundle manually and keep `filee.portable` and `data` beside it.
 
 Close the previous Filee copy before starting the portable app. If portable data has no settings, library,
 history or downloaded engines and the normal profile contains `settings.json`, the app offers a one-time import.
-It copies settings, presets, profiles, history and downloaded engines, with percentage progress. Originals stay
-untouched. Settings, presets, profiles and history each have their own checkbox; downloaded engines are one
-additional group, including shared dependencies. Available choices are selected by default. The engines choice
-shows their size when it can be measured. Custom profiles may need their matching presets; import both to keep
-custom actions. History can be excluded independently. Unselected engines can be installed later; without imported
-settings, normal setup opens.
+It copies settings, presets, profiles, history and downloaded engines, with percentage progress; the folder of watermark
+logos comes with presets or history. Originals stay untouched. Settings, presets, profiles and history each have their
+own checkbox; downloaded engines are one additional group, including shared dependencies. Available choices are selected
+by default. The engines choice shows their size when it can be measured. Custom profiles may need their matching
+presets; import both to keep custom actions. History can be excluded independently. Unselected engines can be installed
+later; without imported settings, normal setup opens.
 Choose **Import existing data** to copy the selected categories, or **Start fresh** to use defaults and
 remember that choice. This appears before Home and engine setup. A failed copy can be retried;
 existing portable data is never overwritten. Start the desktop app before using the CLI if you want to import.

@@ -145,4 +145,11 @@ public sealed class HistoryFailure
 
     /// <summary>Detail of the reason (an engine's message, the formats of a missing route).</summary>
     public string? ErrorDetail { get; set; }
+
+    /// <summary>
+    /// Retried with the preset its job ran with, it fails again: a watermark with no logo chosen (#2093). The logo is
+    /// chosen in the preset, then the file converted again.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool FailsAgainAsItWas => ErrorKey == "error.watermark_no_logo";
 }
