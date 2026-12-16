@@ -173,6 +173,9 @@ en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
 ko: 메타데이터 창이 여러 페이지 TIFF의 페이지를 순서대로 각 페이지의 색상 프로필과 함께 보여 주고, 영상의 트랙도 1번부터 순서대로 보여 줘요
 en: The Metadata window lists a multi-page TIFF's pages in order, each with its own colour profile, and a video's tracks in order
 zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自己的颜色配置文件，视频的轨道也按顺序列出
+ko: Deluxe Paint 그림(.lbm, .ilbm, .iff — Amiga IFF ILBM과 DOS PBM)을 PNG, JPG 등으로 변환할 수 있어요
+en: Deluxe Paint pictures (.lbm, .ilbm, .iff — Amiga IFF ILBM and DOS PBM) convert to PNG, JPG and other pictures
+zh: Deluxe Paint 图片（.lbm、.ilbm、.iff，支持 Amiga IFF ILBM 和 DOS PBM）可以转换为 PNG、JPG 等图片格式
 -->
 
 ### New tools and features
@@ -423,6 +426,11 @@ zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自�
   stays text. The signature isn't kept anywhere. This is a picture of a signature, not a digital signature with a
   certificate, and the window says so. A PDF that already has a certificate signature asks first, as the copy
   wouldn't keep it valid; a PDF that needs a password to open can't be signed.
+
+- **Deluxe Paint pictures (`.lbm`, IFF ILBM)** (#2264). Amiga ILBM (planar 1–8, 24 and 32-bit, Extra Half-Brite, HAM6
+  and HAM8) and MS-DOS PBM (`.lbm`, `.ilbm`, `.iff`) pictures convert to PNG, JPG and the other image formats,
+  uncompressed or ByteRun1-compressed, with transparency from a mask plane or transparent colour. Exact pixels are kept
+  without aspect-ratio scaling, and other IFF files such as `8SVX` or `ANIM` are refused with a message.
 
 ### Fixes
 

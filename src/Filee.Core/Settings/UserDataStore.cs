@@ -1405,6 +1405,9 @@ internal static class SettingsMigrations
         // v141: "Sign PDF" (#2290), after the PDF page tools as in a new library, on no donut.
         if (from < 141 && presets.All(p => p.Id != BuiltInData.PdfSignId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.PdfSignId);
+        // v142: Deluxe Paint pictures (.lbm, .ilbm, .iff, #2264) learn the images donut; custom claims stay put.
+        if (from < 142)
+            changed |= LearnExtensions(profiles, out _, ["lbm", "ilbm", "iff"]);
         return changed;
     }
 
