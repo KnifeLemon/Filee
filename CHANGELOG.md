@@ -164,6 +164,8 @@ zh: 合并 PDF 时可以在源文件之间添加空白页
 ko: 도넛 툴바 화면에서 프리셋을 위아래 가장자리로 끌면 화면이 따라 스크롤돼요
 en: The Donut Toolbar page scrolls while you drag a preset to its top or bottom edge
 zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚动
+ko: .bak 안의 카메라 RAW 사진(photo.cr2.bak, photo.cr3.bak 등)을 일반 TIFF 대신 카메라 RAW로 변환해요
+en: Camera RAW photos inside a .bak (photo.cr2.bak, photo.cr3.bak and the rest) convert as RAW instead of plain TIFF
 -->
 
 ### New tools and features
@@ -483,6 +485,11 @@ zh: 在环形工具栏页面把预设拖到上下边缘时，页面会随之滚�
   now leaves them out.
 - **The Donut Toolbar page scrolls while you drag** (by @SeoJCalive, #2190). Holding a preset near the top or bottom
   edge of the page now scrolls it, so a preset from the bottom of the list reaches the donut in one go. (#2299)
+
+- **Camera RAW photos inside `.bak` files convert as RAW** (follow-up to #2180). TIFF-based camera RAW backups
+  (`photo.cr2.bak`, `photo.nef.bak`, `photo.dng.bak` and the rest) were read as plain TIFF, and Canon CR3 backups
+  (`photo.cr3.bak`) were refused. When a `.bak` has a compatible RAW inner extension, Filee now routes it through the
+  camera RAW converter; when the bytes disagree with the name, the contents still win.
 
 ## 2.6.0
 
