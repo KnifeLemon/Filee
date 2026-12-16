@@ -37,10 +37,10 @@ internal static class EmbroiderySvg
     public static string Fallback(int thread) => Palette[thread % Palette.Length];
 
     /// <summary>
-    /// True for targets that can stay transparent (SVG, SVGZ and PNG): the stamp belongs there. On an opaque
-    /// image it is baked in at the design's scale and can end up tiny or huge, so it is left off.
+    /// False for targets drawn without a background (SVG, SVGZ and PNG); every other target is opaque and gets
+    /// the stamp.
     /// </summary>
-    public static bool Stamps(string targetFormat) => targetFormat is "svg" or "svgz" or "png";
+    public static bool Stamps(string targetFormat) => targetFormat is not ("svg" or "svgz" or "png");
 
     /// <summary>
     /// <paramref name="threads"/> (runs of (x, y) in 0.1 mm, Y up) as SVG with at least 3 mm around the design and

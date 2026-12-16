@@ -108,8 +108,7 @@ public class DstEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("<g fill=\"url(#g0)\">", svg);
         Assert.Contains("<g fill=\"url(#g1)\">", svg);
         Assert.DoesNotContain("fill=\"#FFFFFF\"", svg); // no background
-        Assert.Contains(">badge.dst</text>", svg); // the file-name stamp
-        Assert.Contains("font-size=\"10\"", svg); // 1 mm on a small design
+        Assert.DoesNotContain("</text>", svg); // no stamp on a transparent output
 
         var pngJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
         Assert.True(pngJob.State == JobState.Completed, string.Join("; ", pngJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
@@ -120,31 +119,29 @@ public class DstEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Theory]
-    [InlineData("svg", true)]
-    [InlineData("svgz", true)]
-    [InlineData("png", true)]
-    [InlineData("jpg", false)]
-    [InlineData("webp", false)]
-    [InlineData("pdf", false)]
-    public void The_stamp_is_only_for_transparent_outputs(string target, bool stamped) =>
+    [InlineData("svg", false)]
+    [InlineData("svgz", false)]
+    [InlineData("png", false)]
+    [InlineData("jpg", true)]
+    [InlineData("webp", true)]
+    [InlineData("pdf", true)]
+    public void The_stamp_is_only_for_outputs_with_a_background(string target, bool stamped) =>
         Assert.Equal(stamped, EmbroiderySvg.Stamps(target));
 
     [Fact]
-    public async Task The_stamp_grows_with_a_larger_design()
+    public void The_stamp_grows_with_a_larger_design()
     {
+        Assert.Contains("font-size=\"10\"", DstEmbroidery.ToSvg(TwoSquares(), "small.dst")); // the 1 mm floor
+
         // A 109 mm square drawn from nine 12.1 mm steps on each side.
         List<(int, int, char)> records = [];
         for (var i = 0; i < 9; i++)
             records.Add((121, 0, 's'));
         for (var i = 0; i < 9; i++)
             records.Add((0, 121, 's'));
-        var path = Path.Combine(fx.NewFolder(), "large.dst");
-        await File.WriteAllBytesAsync(path, Dst([.. records]), TestContext.Current.CancellationToken);
 
-        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "svg" });
+        var svg = DstEmbroidery.ToSvg(Dst([.. records]), "large.dst");
 
-        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
-        var svg = await File.ReadAllTextAsync(job.Outputs.Single(), TestContext.Current.CancellationToken);
         Assert.Contains("font-size=\"32.7\"", svg); // 3 % of 109 mm, not the small design's 1 mm floor
     }
 
