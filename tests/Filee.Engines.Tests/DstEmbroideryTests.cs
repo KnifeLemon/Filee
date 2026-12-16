@@ -107,11 +107,14 @@ public class DstEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("stop-color=\"#96252e\"", svg); // thread 1's shaded edge
         Assert.Contains("<g fill=\"url(#g0)\">", svg);
         Assert.Contains("<g fill=\"url(#g1)\">", svg);
+        Assert.DoesNotContain("fill=\"#FFFFFF\"", svg); // no background
+        Assert.Contains(">badge.dst</text>", svg); // the file-name stamp
 
         var pngJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
         Assert.True(pngJob.State == JobState.Completed, string.Join("; ", pngJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         using var png = new MagickImage(pngJob.Outputs.Single());
         Assert.True(png.Width > png.Height); // two squares side by side
+        Assert.True(png.HasAlpha, "the background stays transparent");
         Assert.True(png.Histogram().Count > 2, "the threads are drawn in colour");
     }
 

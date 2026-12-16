@@ -1,4 +1,5 @@
-// Embroidery designs (DST, JEF, PES) drawn as SVG with the gradient renderer: glossy thread stitches and golden sequins.
+// Embroidery designs (DST, JEF, PES) drawn as SVG with the gradient renderer: glossy thread stitches, golden sequins
+// and a subtle file-name stamp, on a transparent background.
 
 using System.Globalization;
 using System.Text;
@@ -19,29 +20,38 @@ internal static class EmbroiderySvg
     // Light shading factors for the five-stop thread gradient (edge, shoulder, highlight centre).
     private const double GlowEdge = 0.65, GlowShoulder = 1.3, GlowHighlight = 2.0;
 
+    // Padding around the design in 0.1 mm units: 2 mm keeps a sequin disc (radius 20) and the stamp inside.
+    private const int Margin = 20;
+
+    // The file-name stamp stays short and faint, as Embrocad stamps its captures.
+    private const int StampMaxChars = 24;
+    private const string StampColor = "#64748b";
+    private const double StampOpacity = 0.45;
+
     /// <summary>The colour of thread <paramref name="thread"/> when the design names none.</summary>
     public static string Fallback(int thread) => Palette[thread % Palette.Length];
 
     /// <summary>
-    /// <paramref name="threads"/> (runs of (x, y) in 0.1 mm, Y up) as SVG on white with 2 mm around the design, thread
-    /// <c>t</c> in <paramref name="colorOf"/>(t) shaded with the gradient renderer; <paramref name="sequins"/> are
-    /// drawn as golden discs under the threads. <paramref name="format"/> names the format in the error for a design
-    /// without stitches.
+    /// <paramref name="threads"/> (runs of (x, y) in 0.1 mm, Y up) as SVG with 2 mm around the design and no
+    /// background, thread <c>t</c> in <paramref name="colorOf"/>(t) shaded with the gradient renderer;
+    /// <paramref name="sequins"/> are drawn as golden discs under the threads, and <paramref name="name"/> is stamped
+    /// faintly at the bottom right. <paramref name="format"/> names the format in the error for a design without
+    /// stitches.
     /// </summary>
     public static string Write(
         List<List<List<(int X, int Y)>>> threads,
         Func<int, string> colorOf,
         string format,
-        IReadOnlyList<(int X, int Y)>? sequins = null)
+        IReadOnlyList<(int X, int Y)>? sequins = null,
+        string? name = null)
     {
         var points = threads.SelectMany(t => t).SelectMany(r => r).ToList();
         if (sequins is { Count: > 0 })
             points.AddRange(sequins);
         if (points.Count == 0)
             throw new InvalidDataException($"The {format} file has no stitches.");
-        const int margin = 20; // 2 mm around the design
-        int minX = points.Min(p => p.X) - margin, maxX = points.Max(p => p.X) + margin;
-        int minY = points.Min(p => p.Y) - margin, maxY = points.Max(p => p.Y) + margin;
+        int minX = points.Min(p => p.X) - Margin, maxX = points.Max(p => p.X) + Margin;
+        int minY = points.Min(p => p.Y) - Margin, maxY = points.Max(p => p.Y) + Margin;
         int width = maxX - minX, height = maxY - minY;
         string Mm(int tenths) => (tenths / 10.0).ToString("0.#", CultureInfo.InvariantCulture);
 
@@ -56,7 +66,6 @@ internal static class EmbroiderySvg
         if (sequins is { Count: > 0 })
             AppendSequinDefs(svg);
         svg.Append("</defs>");
-        svg.Append($"<rect width=\"{width}\" height=\"{height}\" fill=\"#FFFFFF\"/>");
         if (sequins is { Count: > 0 })
         {
             // Sequins go under the thread groups so tack-down stitches stay visible on top.
@@ -75,8 +84,46 @@ internal static class EmbroiderySvg
             }
             svg.Append("</g>");
         }
+        if (name is not null)
+            AppendStamp(svg, width, height, name);
         return svg.Append("</svg>").ToString();
     }
+
+    /// <summary>The file name in faint gray at the bottom right, sized with the design.</summary>
+    private static void AppendStamp(StringBuilder svg, int width, int height, string name)
+    {
+        var text = Truncate(name);
+        if (text.Length == 0)
+            return;
+        var fontSize = Math.Max(8, Math.Min(24, height * 0.028));
+        var margin = fontSize * 0.6;
+        var x = width - margin;
+        var y = height - margin;
+        svg.Append($"<text x=\"{N(x)}\" y=\"{N(y)}\" text-anchor=\"end\" font-family=\"sans-serif\" font-weight=\"600\" font-size=\"{N(fontSize)}\" fill=\"{StampColor}\" fill-opacity=\"{StampOpacity.ToString(CultureInfo.InvariantCulture)}\">{Escape(text)}</text>");
+    }
+
+    /// <summary>
+    /// The name cut to <see cref="StampMaxChars"/>, keeping its extension: "a very long design name.pes" becomes
+    /// "a very long desig….pes".
+    /// </summary>
+    private static string Truncate(string name)
+    {
+        var trimmed = name.Trim();
+        if (trimmed.Length <= StampMaxChars)
+            return trimmed;
+        var dot = trimmed.LastIndexOf('.');
+        var hasExtension = dot > 0 && dot < trimmed.Length - 1 && trimmed.Length - dot <= 8;
+        if (!hasExtension)
+            return $"{trimmed[..(StampMaxChars - 1)].TrimEnd()}…";
+        var extension = trimmed[dot..];
+        var stem = trimmed[..dot];
+        var keep = Math.Max(1, StampMaxChars - extension.Length - 1);
+        return $"{stem[..keep].TrimEnd()}…{extension}";
+    }
+
+    /// <summary>A name with the characters XML reserves replaced by entities.</summary>
+    private static string Escape(string text) =>
+        text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
 
     /// <summary>A five-stop lengthwise thread gradient for thread <paramref name="thread"/>.</summary>
     private static void AppendThreadGradient(StringBuilder svg, int thread, string hex)
