@@ -20,20 +20,25 @@ internal static class EmbroiderySvg
     // Light shading factors for the five-stop thread gradient (edge, shoulder, highlight centre).
     private const double GlowEdge = 0.65, GlowShoulder = 1.3, GlowHighlight = 2.0;
 
-    // Padding around the design in 0.1 mm units: 3 mm keeps a sequin disc (radius 20) and the stamp inside.
-    private const int Margin = 30;
+    // Smallest padding around the design in 0.1 mm units: 3 mm, which keeps a sequin disc (radius 20) clear.
+    private const int MinMargin = 30;
 
     // The file-name stamp stays short and faint, as Embrocad stamps its captures.
     private const int StampMaxChars = 24;
     private const string StampColor = "#64748b";
     private const double StampOpacity = 0.45;
 
+    // The stamp takes this share of the design's shorter side, kept between 1 mm and 6 mm: a stamp in
+    // tenths of a millimetre that shrank proportionally would vanish on a big design and swamp a tiny one.
+    private const double StampShare = 0.03;
+    private const double StampMinSize = 10, StampMaxSize = 60;
+
     /// <summary>The colour of thread <paramref name="thread"/> when the design names none.</summary>
     public static string Fallback(int thread) => Palette[thread % Palette.Length];
 
     /// <summary>
-    /// <paramref name="threads"/> (runs of (x, y) in 0.1 mm, Y up) as SVG with 3 mm around the design and no
-    /// background, thread <c>t</c> in <paramref name="colorOf"/>(t) shaded with the gradient renderer;
+    /// <paramref name="threads"/> (runs of (x, y) in 0.1 mm, Y up) as SVG with at least 3 mm around the design and
+    /// no background, thread <c>t</c> in <paramref name="colorOf"/>(t) shaded with the gradient renderer;
     /// <paramref name="sequins"/> are drawn as golden discs under the threads, and <paramref name="name"/> is stamped
     /// faintly at the bottom right. <paramref name="format"/> names the format in the error for a design without
     /// stitches.
@@ -50,8 +55,12 @@ internal static class EmbroiderySvg
             points.AddRange(sequins);
         if (points.Count == 0)
             throw new InvalidDataException($"The {format} file has no stitches.");
-        int minX = points.Min(p => p.X) - Margin, maxX = points.Max(p => p.X) + Margin;
-        int minY = points.Min(p => p.Y) - Margin, maxY = points.Max(p => p.Y) + Margin;
+        int left = points.Min(p => p.X), right = points.Max(p => p.X);
+        int bottom = points.Min(p => p.Y), top = points.Max(p => p.Y);
+        var fontSize = StampSizeFor(right - left, top - bottom);
+        var margin = MarginFor(fontSize);
+        int minX = left - margin, maxX = right + margin;
+        int minY = bottom - margin, maxY = top + margin;
         int width = maxX - minX, height = maxY - minY;
         string Mm(int tenths) => (tenths / 10.0).ToString("0.#", CultureInfo.InvariantCulture);
 
@@ -85,20 +94,33 @@ internal static class EmbroiderySvg
             svg.Append("</g>");
         }
         if (name is not null)
-            AppendStamp(svg, width, height, name);
+            AppendStamp(svg, width, height, margin, fontSize, name);
         return svg.Append("</svg>").ToString();
     }
 
-    /// <summary>The file name in faint gray at the bottom right, sized with the design.</summary>
-    private static void AppendStamp(StringBuilder svg, int width, int height, string name)
+    /// <summary>
+    /// The stamp's text size for a design of <paramref name="width"/> by <paramref name="height"/> tenths of a
+    /// millimetre: <see cref="StampShare"/> of its shorter side, held between <see cref="StampMinSize"/> and
+    /// <see cref="StampMaxSize"/> so it stays readable and never dominates.
+    /// </summary>
+    private static double StampSizeFor(int width, int height) =>
+        Math.Clamp(Math.Min(width, height) * StampShare, StampMinSize, StampMaxSize);
+
+    /// <summary>
+    /// The padding for a stamp of <paramref name="fontSize"/>: at least <see cref="MinMargin"/>, and enough for
+    /// the stamp's height plus half of it again below the design.
+    /// </summary>
+    private static int MarginFor(double fontSize) =>
+        Math.Max(MinMargin, (int)Math.Ceiling(fontSize * 1.5));
+
+    /// <summary>The file name in faint gray at the bottom right, inside the padding band.</summary>
+    private static void AppendStamp(StringBuilder svg, int width, int height, int margin, double fontSize, string name)
     {
         var text = Truncate(name);
         if (text.Length == 0)
             return;
-        var fontSize = Math.Max(8, Math.Min(24, height * 0.028));
-        var margin = fontSize * 0.6;
-        var x = width - margin;
-        var y = height - margin;
+        var x = width - margin * 0.5;
+        var y = height - margin + fontSize + 2;
         svg.Append($"<text x=\"{N(x)}\" y=\"{N(y)}\" text-anchor=\"end\" font-family=\"sans-serif\" font-weight=\"600\" font-size=\"{N(fontSize)}\" fill=\"{StampColor}\" fill-opacity=\"{StampOpacity.ToString(CultureInfo.InvariantCulture)}\">{Escape(text)}</text>");
     }
 

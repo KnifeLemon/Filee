@@ -109,6 +109,7 @@ public class DstEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("<g fill=\"url(#g1)\">", svg);
         Assert.DoesNotContain("fill=\"#FFFFFF\"", svg); // no background
         Assert.Contains(">badge.dst</text>", svg); // the file-name stamp
+        Assert.Contains("font-size=\"10\"", svg); // 1 mm on a small design
 
         var pngJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
         Assert.True(pngJob.State == JobState.Completed, string.Join("; ", pngJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
@@ -116,6 +117,25 @@ public class DstEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(png.Width > png.Height); // two squares side by side
         Assert.True(png.HasAlpha, "the background stays transparent");
         Assert.True(png.Histogram().Count > 2, "the threads are drawn in colour");
+    }
+
+    [Fact]
+    public async Task The_stamp_grows_with_a_larger_design()
+    {
+        // A 109 mm square drawn from nine 12.1 mm steps on each side.
+        List<(int, int, char)> records = [];
+        for (var i = 0; i < 9; i++)
+            records.Add((121, 0, 's'));
+        for (var i = 0; i < 9; i++)
+            records.Add((0, 121, 's'));
+        var path = Path.Combine(fx.NewFolder(), "large.dst");
+        await File.WriteAllBytesAsync(path, Dst([.. records]), TestContext.Current.CancellationToken);
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "svg" });
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var svg = await File.ReadAllTextAsync(job.Outputs.Single(), TestContext.Current.CancellationToken);
+        Assert.Contains("font-size=\"32.7\"", svg); // 3 % of 109 mm, not the small design's 1 mm floor
     }
 
     [Fact]
