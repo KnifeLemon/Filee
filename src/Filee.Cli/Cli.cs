@@ -85,6 +85,8 @@ internal static class Cli
         IReadOnlyList<string> ordered = options.Sort is { } sort
             ? FileSorter.Sort(files.Select(FileStamp.Read).ToList(), file => file, sort, foldersTogether: true).Select(file => file.FilePath).ToList()
             : files;
+        // A DVD in the drive (#1606) is named after the disc and, the disc being read-only, saved in the current folder.
+        preset = DvdVideoFolders.ForDiscs(preset, ordered, Directory.GetCurrentDirectory());
 
         ArchivePassword? password = null;
         if (options.ArchivePassword is { } typed)

@@ -260,6 +260,49 @@ public sealed class DvdVideoIsoTests : IDisposable
         Assert.Equal("error.dvd_scrambled", refused.ErrorKey);
     }
 
+    // ───────────────────────── A DVD in the drive (#1606) ─────────────────────────
+
+    [Fact]
+    public void A_disc_in_the_drive_is_read_from_its_video_ts_folder()
+    {
+        var (videoTs, vmg) = FolderDisc("drive-disc", new(1, 1, TimeSpan.FromSeconds(15)), new(2, 1, TimeSpan.FromMinutes(3)));
+        var root = Path.GetDirectoryName(videoTs)!;
+        File.WriteAllText(Path.Combine(root, "autorun.inf"), "[autorun]");
+
+        using var discs = DvdVideoFolders.UseDiscs(new DvdVideoFolders.Disc(root, "FILEE_TEST"));
+        Assert.Equal(vmg, DvdVideoFolders.DiscIfo(root));
+        Assert.Equal([1, 2], DvdVideoIso.TitlesOf(vmg).Select(t => t.Number));
+        Assert.Equal($"dvdvideo:2:{videoTs}", MediaInput.For(vmg));
+    }
+
+    [Fact]
+    public void A_scrambled_disc_in_the_drive_is_refused()
+    {
+        var (videoTs, vmg) = FolderScrambledOrNot("drive-css", scrambled: true, new TitleSpec(1, 1, TimeSpan.FromMinutes(80)));
+
+        using var discs = DvdVideoFolders.UseDiscs(new DvdVideoFolders.Disc(Path.GetDirectoryName(videoTs)!, "STORE_FILM"));
+        Assert.Equal("error.dvd_scrambled", Assert.Throws<ConversionRefusedException>(() => MediaInput.For(vmg)).ErrorKey);
+    }
+
+    [Fact]
+    public void A_read_error_on_the_film_of_a_disc_in_the_drive_is_copy_protection()
+    {
+        // A drive refuses the scrambled sectors of a CSS disc to a program that hasn't unlocked it: the read fails.
+        Assert.True(DvdVideoIso.IsScrambledFile(() => new FailingStream(), inDrive: () => true));
+        // On a hard disk a read error is one, not a protected disc.
+        Assert.Throws<IOException>(() => DvdVideoIso.IsScrambledFile(() => new FailingStream(), inDrive: () => false));
+        // A disc that reads is checked as before.
+        Assert.False(DvdVideoIso.IsScrambledFile(() => new MemoryStream(Vob(scrambled: false)), inDrive: () => true));
+        Assert.True(DvdVideoIso.IsScrambledFile(() => new MemoryStream(Vob(scrambled: true)), inDrive: () => false));
+    }
+
+    /// <summary>A VOB on a CSS disc as the drive gives it before it's unlocked: every read fails.</summary>
+    private sealed class FailingStream() : MemoryStream(new byte[64 * Sector])
+    {
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("Data error (cyclic redundancy check).");
+        public override int Read(Span<byte> buffer) => throw new IOException("Data error (cyclic redundancy check).");
+    }
+
     [Fact]
     public void Ifo_reaches_the_same_ffmpeg_targets_as_iso_and_is_read_only()
     {

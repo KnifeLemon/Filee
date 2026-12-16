@@ -572,6 +572,12 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
 
     public event Action? CloseRequested;
 
+    /// <summary>A song was moved in the A2 playlist: its new index and whether it moved up.</summary>
+    public event Action<int, bool>? MusicSongMoved;
+
+    /// <summary>A song was removed from the A2 playlist at its former index while songs remain.</summary>
+    public event Action<int>? MusicSongRemoved;
+
     /// <param name="files">The videos, one after the other.</param>
     /// <param name="tool">The "Cut a clip" preset: name, output rule and the media options of an encoded clip.</param>
     /// <param name="frames">Length, pictures, sound and playing of a video (FFmpeg).</param>
@@ -1117,7 +1123,9 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         if (!CanEdit || _cutter is null || item is not { CanMoveUp: true })
             return;
         StopPlaying();
-        _cutter.MoveMusicSong(item.Index, item.Index - 1);
+        var to = item.Index - 1;
+        if (_cutter.MoveMusicSong(item.Index, to))
+            MusicSongMoved?.Invoke(to, true);
     }
 
     /// <summary>Moves a song one place later in the A2 playlist.</summary>
@@ -1127,7 +1135,9 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         if (!CanEdit || _cutter is null || item is not { CanMoveDown: true })
             return;
         StopPlaying();
-        _cutter.MoveMusicSong(item.Index, item.Index + 1);
+        var to = item.Index + 1;
+        if (_cutter.MoveMusicSong(item.Index, to))
+            MusicSongMoved?.Invoke(to, false);
     }
 
     /// <summary>Removes one song from the A2 playlist (taking the music away when it was the last).</summary>
@@ -1137,8 +1147,14 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         if (!CanEdit || _cutter is null || item is null)
             return;
         StopPlaying();
-        if (_cutter.RemoveMusicSong(item.Index) && _cutter.Music is null)
-            SelectedLane = ClipLane.Video;
+        var index = item.Index;
+        if (_cutter.RemoveMusicSong(index))
+        {
+            if (_cutter.Music is null)
+                SelectedLane = ClipLane.Video;
+            else
+                MusicSongRemoved?.Invoke(index);
+        }
     }
 
     /// <summary>Takes all music away from A2.</summary>

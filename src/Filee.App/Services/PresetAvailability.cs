@@ -4,6 +4,7 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
+using Filee.Engines.Media;
 
 namespace Filee.App.Services;
 
@@ -287,7 +288,9 @@ public sealed class PresetAvailability
         // "Caption": Whisper transcribes speech in video and audio into SRT subtitles.
         if (formats.Any(f => preset.CaptionsVideo(f.Id)))
         {
-            var mediaFiles = formats.Where(f => f.Category == FormatCategory.Video || f.IsSound).ToList();
+            // A DVD folder's IFO is a video, but no engine transcribes a disc (its route to SRT is its own subtitles, read
+            // with OCR): refused like a disc image, not offered a caption engine to install.
+            var mediaFiles = formats.Where(f => (f.Category == FormatCategory.Video || f.IsSound) && !DvdVideoIso.IsFormat(f.Id)).ToList();
             if (mediaFiles.Count == 0)
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
             bool CanCaption(RoutePlanner planner) => mediaFiles.Any(f =>
