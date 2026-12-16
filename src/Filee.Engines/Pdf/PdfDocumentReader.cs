@@ -332,10 +332,10 @@ internal sealed partial class PdfDocumentReader
         var pageLetters = Levelled(ContentLetters(page), new PdfPoint(page.Width / 2, page.Height / 2));
         var words = TextWords(pageLetters, Links(page));
 
-        if (words.Count == 0)
+        if (words.Count == 0 || (!_textOnly && !_ocrLayer && UnreadableOnWhite(words)))
         {
-            // A scan, a page of drawings, or a page whose text runs sideways as shown (a portrait page turned by
-            // /Rotate): the rendered page keeps everything.
+            // A scan, a page of drawings, a page whose text runs sideways as shown (a portrait page turned by
+            // /Rotate), or a page whose text is too light for the white paper: the rendered page keeps everything.
             content.Scanned = true;
             if (!_textOnly)
                 content.ScanPath = RenderScan(page.Number - 1);
@@ -460,6 +460,45 @@ internal sealed partial class PdfDocumentReader
         var level = new PdfRectangle(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Max(c => c.X), corners.Max(c => c.Y));
         return new Letter(letter.Value, level, level, Turn(letter.StartBaseLine), Turn(letter.EndBaseLine), letter.Width, letter.FontSize,
             letter.FontDetails, letter.RenderingMode, letter.StrokeColor, letter.FillColor, letter.PointSize, letter.TextSequence);
+    }
+
+    /// <summary>
+    /// Whether a noticeable part of the page's visible text would be invisible on the white paper: light letters
+    /// ("#D9D9D9" and lighter, white and yellow included) need a dark background behind them, and the background of
+    /// a text page — a colour band drawn as vectors, a picture — is never written (only tables become drawings).
+    /// Such a page (a designed résumé with white text on a dark band, a title over a photo) is read as a scan
+    /// instead, which keeps its look. Pages of dark text are unaffected.
+    /// </summary>
+    private static bool UnreadableOnWhite(List<TextWord> words)
+    {
+        var unreadable = 0;
+        var total = 0;
+        foreach (var word in words)
+        {
+            if (word.Format.Color is not { } color)
+                continue;
+            total += word.Text.Length;
+            if (Luminance(color) >= 0.85)
+                unreadable += word.Text.Length;
+        }
+        return total > 0 && unreadable * 10 >= total;
+    }
+
+    /// <summary>The perceived brightness of a "#RRGGBB" colour, 0 (black) to 1 (white); 0 for colours without RGB.</summary>
+    private static double Luminance(string color)
+    {
+        if (color.Length != 7 || color[0] != '#')
+            return 0;
+        try
+        {
+            return (0.299 * Convert.ToInt32(color[1..3], 16)
+                  + 0.587 * Convert.ToInt32(color[3..5], 16)
+                  + 0.114 * Convert.ToInt32(color[5..7], 16)) / 255;
+        }
+        catch (FormatException)
+        {
+            return 0;
+        }
     }
 
     // ───────────────────────── Text formatting ─────────────────────────

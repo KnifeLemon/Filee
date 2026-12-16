@@ -412,6 +412,33 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal((59500, 84200), (scan.Width, scan.Height));
     }
 
+    /// <summary>
+    /// A designed résumé: white text on a dark band drawn as vectors. A text page never keeps its vector
+    /// background, so the white text would come out invisible on the white paper: the page is read as a scan,
+    /// which keeps its look. Plain text still reads the words (they are in the file, only the look needs the band).
+    /// </summary>
+    [Fact]
+    public async Task Light_text_that_needs_its_background_is_read_as_a_page_picture()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Bar(0, 0, 595, 120, (52, 58, 75));
+        pdf.Line("Jane Doe", 20, pdf.Font(bold: true), 50, 60, (255, 255, 255));
+        pdf.Line("jane@example.com | 555-1234", 11, pdf.Font(), 50, 90, (255, 255, 255));
+        var path = pdf.Save(Path.Combine(dir, "resume.pdf"));
+
+        var docx = await ConvertAsync(path, "docx");
+
+        ValidPackage(docx);
+        var section = Assert.Single(ReadBack(docx).Sections);
+        var scan = section.Blocks.OfType<HParagraph>().Single().Inlines.OfType<HImage>().Single();
+        Assert.Equal((59500, 84200), (scan.Width, scan.Height));
+        Assert.Equal(new HAnchor("PAPER", "LEFT", 0, "PAPER", "TOP", 0, "BEHIND_TEXT", true), scan.Anchor);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken);
+        Assert.Contains("Jane Doe", text);
+    }
+
     [Fact]
     public async Task Pdf_to_hwpx_goes_through_the_document_model()
     {
