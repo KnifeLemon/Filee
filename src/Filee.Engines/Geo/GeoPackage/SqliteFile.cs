@@ -52,7 +52,8 @@ internal sealed record SqliteLimits(
     int MaxColumns = SqliteFile.DefaultMaxColumns,
     int MaxTextBytes = SqliteFile.DefaultMaxTextBytes,
     long MaxRowsTotal = SqliteFile.DefaultMaxRowsTotal,
-    long MaxValuesTotal = SqliteFile.DefaultMaxValuesTotal);
+    long MaxValuesTotal = SqliteFile.DefaultMaxValuesTotal,
+    long MaxDefaultsTotal = SqliteFile.DefaultMaxDefaultsTotal);
 
 /// <summary>Read-only SQLite 3 file reader that scans tables in rowid order directly from disk pages.</summary>
 internal sealed class SqliteFile : IDisposable
@@ -66,6 +67,7 @@ internal sealed class SqliteFile : IDisposable
     internal const int DefaultMaxTextBytes = 1_048_576;
     internal const long DefaultMaxRowsTotal = 5_000_000;
     internal const long DefaultMaxValuesTotal = 100_000_000;
+    internal const long DefaultMaxDefaultsTotal = 256L * 1024 * 1024;
 
     private const int HeaderSize = 100;
     private const byte TableInteriorPage = 0x05;
@@ -83,6 +85,7 @@ internal sealed class SqliteFile : IDisposable
     private long _rowsReadTotal;
     private long _payloadBytesTotal;
     private long _valuesTotal;
+    private long _defaultsTotal;
 
     private SqliteFile(Stream stream, bool ownsStream, SqliteLimits limits, int pageSize, int usableSize, int pageCount, int textEncoding)
     {
@@ -472,8 +475,13 @@ internal sealed class SqliteFile : IDisposable
         // trailing columns take their parsed DEFAULT literal (or null when none / non-literal / malformed).
         for (var i = serialTypes.Count; i < columns.Count; i++)
         {
-            if (!columns[i].IsRowIdAlias)
-                values[i] = columns[i].DefaultValue;
+            if (columns[i].IsRowIdAlias)
+                continue;
+            values[i] = columns[i].DefaultValue;
+            // One long default in the schema is written again for every short row, so a small file could fill the disk.
+            _defaultsTotal += values[i] switch { string text => text.Length, byte[] blob => blob.Length, _ => 0 };
+            if (_defaultsTotal > _limits.MaxDefaultsTotal)
+                throw new ConversionRefusedException("error.gpkg_too_large", $"{_limits.MaxDefaultsTotal / (1L << 20)} MB of default values");
         }
 
         // An INTEGER PRIMARY KEY column is stored as NULL in the record; its value is the B-tree rowid.

@@ -689,6 +689,21 @@ public class GeoPackageTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_long_default_repeated_by_many_short_rows_is_refused()
+    {
+        var db = new TestSqliteBuilder();
+        AddGpkgSystemTables(db, contents: [("long", "attributes", "Long", null)], geomCols: []);
+        db.AddTable("long", $"CREATE TABLE long (id INTEGER PRIMARY KEY, note TEXT DEFAULT '{new string('a', 1000)}')",
+            [.. Enumerable.Range(1, 20).Select(i => ((long)i, new object?[] { null }))]);
+        var gpkg = WriteGpkg("long_default.gpkg", db.Build());
+
+        Assert.Equal(20, GeoPackageFormat.Read(gpkg, CancellationToken.None, new SqliteLimits(MaxDefaultsTotal: 20_000)).Features.Count);
+        var ex = Assert.Throws<ConversionRefusedException>(() =>
+            GeoPackageFormat.Read(gpkg, CancellationToken.None, new SqliteLimits(MaxDefaultsTotal: 19_999)));
+        Assert.Equal("error.gpkg_too_large", ex.ErrorKey);
+    }
+
+    [Fact]
     public async Task Not_sqlite_and_sqlite_without_gpkg_contents_are_refused_as_not_gpkg()
     {
         var notSqlite = WriteGpkg("plain.gpkg", Encoding.UTF8.GetBytes("not a sqlite database at all"));
