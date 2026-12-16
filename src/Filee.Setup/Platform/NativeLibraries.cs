@@ -11,8 +11,9 @@
 //
 // Libraries named without a folder are the other way in: .NET first tries the folder of Setup.exe (for a download,
 // Downloads), and Windows then searches the PATH too. Setup only needs Windows' own libraries besides the two above, so
-// those come from System32 only. (.NET's own start-up code, before Main, still tries Setup.exe's folder for a few of
-// Windows' libraries: that folder must not be one a standard user can change when Setup runs elevated.)
+// those come from System32 only. (.NET's own code still tries Setup.exe's folder for a few of Windows' libraries, before
+// Main and after it, without asking Resolve: so Setup never runs elevated from a folder a standard user can change, see
+// ElevatedCopy.)
 
 using System.ComponentModel;
 using System.Diagnostics;

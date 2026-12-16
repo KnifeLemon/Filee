@@ -24,7 +24,7 @@ internal static class PdfFlattener
     /// <summary>Writes <paramref name="input"/> to <paramref name="output"/> with every page flattened.</summary>
     public static void Flatten(string input, string output, CancellationToken ct)
     {
-        var bytes = File.ReadAllBytes(input);
+        var bytes = PdfPreflight.Checked(File.ReadAllBytes(input), ct);
         var data = GCHandle.Alloc(bytes, GCHandleType.Pinned);
         try
         {

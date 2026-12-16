@@ -37,7 +37,7 @@ public sealed class PdfPreviewSource
 
     public static PdfPreviewSource Open(string path)
     {
-        var pdf = File.ReadAllBytes(path);
+        var pdf = PdfPreflight.Checked(File.ReadAllBytes(path));
         try
         {
             var sizes = Conversion.GetPageSizes(pdf, null)
