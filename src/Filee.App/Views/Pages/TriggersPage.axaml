@@ -1,9 +1,31 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Filee.App.ViewModels.Pages"
+             xmlns:vms="using:Filee.App.ViewModels"
              xmlns:c="using:Filee.App.Controls"
              x:Class="Filee.App.Views.Pages.TriggersPage"
              x:DataType="vm:TriggersPageViewModel">
+  <UserControl.Styles>
+    <!-- Translated choices can need more than one line (the same rule as the preset editor), so the narrower columns of the
+         cards below never cut a choice off. -->
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="ItemTemplate">
+        <DataTemplate x:DataType="vms:IChoice">
+          <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+        </DataTemplate>
+      </Setter>
+    </Style>
+    <!-- The small (i) next to a title: the note that used to sit under it shows on hover, and on a click or tap too. -->
+    <Style Selector="Button.icon.info">
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+  </UserControl.Styles>
+
   <StackPanel Spacing="18">
     <DockPanel>
       <Button DockPanel.Dock="Right" Classes="accent" Command="{Binding AddCommand}">
@@ -45,8 +67,8 @@
               <TextBlock Text="{DynamicResource triggers.connect_section_title}" Classes="h2" FontWeight="Bold" Margin="0,4,0,0" />
             </StackPanel>
 
-            <Border Classes="card">
-              <StackPanel Spacing="14">
+            <Border Classes="card" Padding="14">
+              <StackPanel>
                 <!-- Header: on/off, summary, remove -->
                 <DockPanel>
                   <Button DockPanel.Dock="Right" Classes="icon danger"
@@ -66,180 +88,251 @@
                   </StackPanel>
                 </DockPanel>
 
-              <Grid ColumnDefinitions="*,16,*" RowDefinitions="Auto,14,Auto,14,Auto">
-                <StackPanel>
-                  <TextBlock Classes="label" Text="{DynamicResource triggers.kind}" />
-                  <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource triggers.kind}" />
-                </StackPanel>
-                <StackPanel Grid.Column="2">
-                  <TextBlock Classes="label" Text="{DynamicResource triggers.scope}" />
-                  <ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding Scope}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource triggers.scope}" />
-                </StackPanel>
+                <!-- Gesture, where it is active and which face of the donut it opens: three to a row when there is room,
+                     two or one in a narrower window. Which face the donut opens on: a second gesture with other modifiers
+                     opens the back (#195); the note about that is in the (i). -->
+                <c:ColumnsPanel TopGap="10" MinColumnWidth="240" MaxColumns="3" ColumnSpacing="12" RowSpacing="10">
+                  <StackPanel>
+                    <TextBlock Classes="label" Text="{DynamicResource triggers.kind}" />
+                    <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource triggers.kind}" />
+                  </StackPanel>
+                  <StackPanel>
+                    <TextBlock Classes="label" Text="{DynamicResource triggers.scope}" />
+                    <ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding Scope}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource triggers.scope}" />
+                  </StackPanel>
+                  <StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,0,4">
+                      <TextBlock Classes="label" Margin="0" VerticalAlignment="Center" Text="{DynamicResource triggers.face}" />
+                      <Button Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.face_note}"
+                              AutomationProperties.Name="{DynamicResource triggers.face_note}">
+                        <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
+                        <Button.Flyout>
+                          <Flyout Placement="BottomEdgeAlignedLeft">
+                            <TextBlock Classes="caption" MaxWidth="320" TextWrapping="Wrap" Text="{DynamicResource triggers.face_note}" />
+                          </Flyout>
+                        </Button.Flyout>
+                      </Button>
+                    </StackPanel>
+                    <ComboBox ItemsSource="{Binding Faces}" SelectedItem="{Binding Face}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="{DynamicResource triggers.face}" AutomationProperties.HelpText="{DynamicResource triggers.face_note}" />
+                  </StackPanel>
+                </c:ColumnsPanel>
 
-                <StackPanel Grid.Row="2">
-                  <TextBlock Classes="label" Text="{DynamicResource triggers.modifiers}" />
-                  <WrapPanel>
-                    <ToggleButton Content="Ctrl" IsChecked="{Binding Ctrl}" Margin="0,0,6,6" />
-                    <ToggleButton Content="Alt" IsChecked="{Binding Alt}" Margin="0,0,6,6" />
-                    <ToggleButton Content="Shift" IsChecked="{Binding Shift}" Margin="0,0,6,6" />
-                    <ToggleButton Content="{Binding MetaLabel}" IsChecked="{Binding Meta}" Margin="0,0,6,6" />
-                  </WrapPanel>
-                </StackPanel>
+                <!-- Modifier keys, next to the mouse button or, for a keyboard shortcut, the key -->
+                <c:ColumnsPanel TopGap="10" MinColumnWidth="290" MaxColumns="2" ColumnSpacing="12" RowSpacing="10">
+                  <StackPanel>
+                    <TextBlock Classes="label" Text="{DynamicResource triggers.modifiers}" />
+                    <WrapPanel Margin="0,0,0,-6">
+                      <ToggleButton Content="Ctrl" IsChecked="{Binding Ctrl}" Margin="0,0,6,6" />
+                      <ToggleButton Content="Alt" IsChecked="{Binding Alt}" Margin="0,0,6,6" />
+                      <ToggleButton Content="Shift" IsChecked="{Binding Shift}" Margin="0,0,6,6" />
+                      <ToggleButton Content="{Binding MetaLabel}" IsChecked="{Binding Meta}" Margin="0,0,6,6" />
+                    </WrapPanel>
+                  </StackPanel>
 
-                <StackPanel Grid.Row="2" Grid.Column="2" Spacing="10">
                   <StackPanel IsVisible="{Binding UsesMouse}">
                     <TextBlock Classes="label" Text="{DynamicResource triggers.button}" />
                     <ComboBox ItemsSource="{Binding Buttons}" SelectedItem="{Binding Button}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource triggers.button}" />
                   </StackPanel>
+
                   <StackPanel IsVisible="{Binding UsesKey}">
                     <TextBlock Classes="label" Text="{DynamicResource triggers.key}" />
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <Border Classes="badge" MinWidth="120" Padding="12,6">
-                        <TextBlock Text="{Binding KeyText}" FontWeight="SemiBold" />
+                    <WrapPanel Margin="0,0,0,-6">
+                      <Border Classes="badge" MinWidth="110" Padding="12,6" Margin="0,0,6,6">
+                        <TextBlock Text="{Binding KeyText}" FontWeight="SemiBold" VerticalAlignment="Center" />
                       </Border>
-                      <ToggleButton Classes="recorder" IsChecked="{Binding IsRecording}">
+                      <ToggleButton Classes="recorder" IsChecked="{Binding IsRecording}" Margin="0,0,6,6">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Record}" Foreground="{DynamicResource DangerBrush}" />
                           <TextBlock Text="{Binding RecordLabel}" />
                         </StackPanel>
                       </ToggleButton>
-                      <Button Classes="ghost danger" Content="{DynamicResource triggers.clear}" Command="{Binding ClearKeyCommand}" />
-                    </StackPanel>
+                      <Button Classes="ghost danger" Content="{DynamicResource triggers.clear}" Command="{Binding ClearKeyCommand}" Margin="0,0,6,6" />
+                    </WrapPanel>
                   </StackPanel>
-                </StackPanel>
+                </c:ColumnsPanel>
 
-                <!-- Which face the donut opens on: a second gesture with other modifiers opens the back (#195) -->
-                <StackPanel Grid.Row="4">
-                  <TextBlock Classes="label" Text="{DynamicResource triggers.face}" />
-                  <ComboBox ItemsSource="{Binding Faces}" SelectedItem="{Binding Face}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource triggers.face}" />
-                </StackPanel>
-                <TextBlock Grid.Row="4" Grid.Column="2" Classes="caption" TextWrapping="Wrap" VerticalAlignment="Bottom"
-                           Text="{DynamicResource triggers.face_note}" />
-              </Grid>
+                <!-- What else the gesture does. Rows that do not apply to the chosen gesture are hidden and leave no gap; when
+                     none applies the panel itself takes no room. Each note is in the (i) beside its title. -->
+                <c:ColumnsPanel TopGap="10" MinColumnWidth="340" MaxColumns="2" ColumnSpacing="24" RowSpacing="10">
+                  <!-- Clipboard shortcut: converts the files or the picture on the clipboard and puts the results back -->
+                  <DockPanel IsVisible="{Binding UsesClipboard}" VerticalAlignment="Center">
+                    <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"
+                                  VerticalAlignment="Center" IsChecked="{Binding Clipboard}"
+                                  AutomationProperties.Name="{DynamicResource triggers.clipboard}"
+                                  AutomationProperties.HelpText="{DynamicResource triggers.clipboard_note}" />
+                    <WrapPanel VerticalAlignment="Center">
+                      <TextBlock Text="{DynamicResource triggers.clipboard}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Button Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.clipboard_note}"
+                              AutomationProperties.Name="{DynamicResource triggers.clipboard_note}">
+                        <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
+                        <Button.Flyout>
+                          <Flyout Placement="BottomEdgeAlignedLeft">
+                            <TextBlock Classes="caption" MaxWidth="320" TextWrapping="Wrap" Text="{DynamicResource triggers.clipboard_note}" />
+                          </Flyout>
+                        </Button.Flyout>
+                      </Button>
+                    </WrapPanel>
+                  </DockPanel>
 
-              <!-- Clipboard shortcut: converts the files or the picture on the clipboard and puts the results back -->
-              <DockPanel IsVisible="{Binding UsesClipboard}">
-                <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"
-                              VerticalAlignment="Center" IsChecked="{Binding Clipboard}"
-                              AutomationProperties.Name="{DynamicResource triggers.clipboard}" />
-                <StackPanel Spacing="2">
-                  <TextBlock Text="{DynamicResource triggers.clipboard}" TextWrapping="Wrap" />
-                  <TextBlock Classes="caption" Text="{DynamicResource triggers.clipboard_note}" TextWrapping="Wrap" />
-                </StackPanel>
-              </DockPanel>
+                  <!-- Keyboard shortcut: opens "Clean" (redact, remove metadata, shrink) instead of the donut -->
+                  <DockPanel IsVisible="{Binding UsesKey}" VerticalAlignment="Center">
+                    <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"
+                                  VerticalAlignment="Center" IsChecked="{Binding OpensClean}"
+                                  AutomationProperties.Name="{DynamicResource triggers.opens_clean}"
+                                  AutomationProperties.HelpText="{DynamicResource triggers.opens_clean_note}" />
+                    <WrapPanel VerticalAlignment="Center">
+                      <TextBlock Text="{DynamicResource triggers.opens_clean}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Button Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.opens_clean_note}"
+                              AutomationProperties.Name="{DynamicResource triggers.opens_clean_note}">
+                        <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
+                        <Button.Flyout>
+                          <Flyout Placement="BottomEdgeAlignedLeft">
+                            <TextBlock Classes="caption" MaxWidth="320" TextWrapping="Wrap" Text="{DynamicResource triggers.opens_clean_note}" />
+                          </Flyout>
+                        </Button.Flyout>
+                      </Button>
+                    </WrapPanel>
+                  </DockPanel>
 
-              <!-- Keyboard shortcut: opens "Clean" (redact, remove metadata, shrink) instead of the donut -->
-              <DockPanel IsVisible="{Binding UsesKey}">
-                <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"
-                              VerticalAlignment="Center" IsChecked="{Binding OpensClean}"
-                              AutomationProperties.Name="{DynamicResource triggers.opens_clean}" />
-                <StackPanel Spacing="2">
-                  <TextBlock Text="{DynamicResource triggers.opens_clean}" TextWrapping="Wrap" />
-                  <TextBlock Classes="caption" Text="{DynamicResource triggers.opens_clean_note}" TextWrapping="Wrap" />
-                </StackPanel>
-              </DockPanel>
+                  <!-- Drag only: the modifier keys may also be pressed once the drag is under way, unless turned off (#1863) -->
+                  <DockPanel IsVisible="{Binding UsesLateModifier}" VerticalAlignment="Center">
+                    <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"
+                                  VerticalAlignment="Center" IsChecked="{Binding AllowLateModifier}"
+                                  AutomationProperties.Name="{DynamicResource triggers.late_modifier}"
+                                  AutomationProperties.HelpText="{DynamicResource triggers.late_modifier_note}" />
+                    <WrapPanel VerticalAlignment="Center">
+                      <TextBlock Text="{DynamicResource triggers.late_modifier}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Button Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.late_modifier_note}"
+                              AutomationProperties.Name="{DynamicResource triggers.late_modifier_note}">
+                        <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
+                        <Button.Flyout>
+                          <Flyout Placement="BottomEdgeAlignedLeft">
+                            <TextBlock Classes="caption" MaxWidth="320" TextWrapping="Wrap" Text="{DynamicResource triggers.late_modifier_note}" />
+                          </Flyout>
+                        </Button.Flyout>
+                      </Button>
+                    </WrapPanel>
+                  </DockPanel>
 
-              <!-- Drag only: the modifier keys may also be pressed once the drag is under way, unless turned off (#1863) -->
-              <DockPanel IsVisible="{Binding UsesLateModifier}">
-                <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"
-                              VerticalAlignment="Center" IsChecked="{Binding AllowLateModifier}"
-                              AutomationProperties.Name="{DynamicResource triggers.late_modifier}" />
-                <StackPanel Spacing="2">
-                  <TextBlock Text="{DynamicResource triggers.late_modifier}" TextWrapping="Wrap" />
-                  <TextBlock Classes="caption" Text="{DynamicResource triggers.late_modifier_note}" TextWrapping="Wrap" />
-                </StackPanel>
-              </DockPanel>
+                  <!-- Drag: how far the pointer moves before it counts. The value has a column of its own so the slider keeps
+                       its length while it changes between "System default" and a number of pixels. -->
+                  <Grid IsVisible="{Binding UsesThreshold}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                    <TextBlock Classes="label" Margin="0" VerticalAlignment="Center" Text="{DynamicResource triggers.threshold}" />
+                    <Slider Grid.Column="1" Minimum="0" Maximum="80" Value="{Binding DragThreshold}" TickFrequency="1" IsSnapToTickEnabled="True"
+                            VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource triggers.threshold}" />
+                    <TextBlock Grid.Column="2" MinWidth="104" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding ThresholdText}" FontWeight="SemiBold" />
+                  </Grid>
 
-              <StackPanel IsVisible="{Binding UsesThreshold}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" Text="{Binding ThresholdText}" FontWeight="SemiBold" />
-                  <TextBlock Classes="label" Text="{DynamicResource triggers.threshold}" />
-                </DockPanel>
-                <Slider Minimum="0" Maximum="80" Value="{Binding DragThreshold}" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="{DynamicResource triggers.threshold}" />
+                  <!-- Hold: how long the button is held -->
+                  <Grid IsVisible="{Binding UsesHold}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                    <TextBlock Classes="label" Margin="0" VerticalAlignment="Center" Text="{DynamicResource triggers.hold_ms}" />
+                    <Slider Grid.Column="1" Minimum="150" Maximum="2000" Value="{Binding HoldMilliseconds}" TickFrequency="50" IsSnapToTickEnabled="True"
+                            VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource triggers.hold_ms}" />
+                    <TextBlock Grid.Column="2" MinWidth="64" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold">
+                      <Run Text="{Binding HoldMilliseconds}" /><Run Text=" ms" />
+                    </TextBlock>
+                  </Grid>
+                </c:ColumnsPanel>
               </StackPanel>
-              <StackPanel IsVisible="{Binding UsesHold}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" FontWeight="SemiBold">
-                    <Run Text="{Binding HoldMilliseconds}" /><Run Text=" ms" />
-                  </TextBlock>
-                  <TextBlock Classes="label" Text="{DynamicResource triggers.hold_ms}" />
-                </DockPanel>
-                <Slider Minimum="150" Maximum="2000" Value="{Binding HoldMilliseconds}" TickFrequency="50" IsSnapToTickEnabled="True" AutomationProperties.Name="{DynamicResource triggers.hold_ms}" />
-              </StackPanel>
-            </StackPanel>
-          </Border>
+            </Border>
           </StackPanel>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
 
     <!-- Flipping the open donut to its other face: a key (recorded) and the mouse wheel -->
-    <Border x:Name="FlipCard" Classes="card">
+    <Border x:Name="FlipCard" Classes="card" Padding="14">
       <StackPanel Spacing="10" DataContext="{Binding Flip}" x:DataType="vm:FlipOptionsViewModel">
-        <TextBlock Classes="label" Text="{DynamicResource triggers.flip_title}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource triggers.flip_description}" />
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <TextBlock Text="{DynamicResource triggers.key}" VerticalAlignment="Center" Margin="0,0,6,0" />
-          <Border Classes="badge" MinWidth="120" Padding="12,6">
-            <TextBlock Text="{Binding KeyText}" FontWeight="SemiBold" />
-          </Border>
-          <ToggleButton x:Name="FlipRecorder" IsChecked="{Binding IsRecording}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Record}" Foreground="{DynamicResource DangerBrush}" />
-              <TextBlock Text="{DynamicResource triggers.record}" />
-            </StackPanel>
-          </ToggleButton>
-          <Button Classes="ghost" Content="{DynamicResource triggers.flip_reset}" Command="{Binding ResetKeyCommand}" />
-          <Button Classes="ghost danger" Content="{DynamicResource triggers.clear}" Command="{Binding ClearKeyCommand}" />
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <TextBlock Classes="label" Margin="0" VerticalAlignment="Center" Text="{DynamicResource triggers.flip_title}" />
+          <Button Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.flip_description}"
+                  AutomationProperties.Name="{DynamicResource triggers.flip_description}">
+            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <TextBlock Classes="caption" MaxWidth="320" TextWrapping="Wrap" Text="{DynamicResource triggers.flip_description}" />
+              </Flyout>
+            </Button.Flyout>
+          </Button>
         </StackPanel>
+        <c:ColumnsPanel MinColumnWidth="330" MaxColumns="2" ColumnSpacing="24" RowSpacing="10">
+          <WrapPanel VerticalAlignment="Center" Margin="0,0,0,-6">
+            <TextBlock Text="{DynamicResource triggers.key}" VerticalAlignment="Center" Margin="0,0,6,6" />
+            <Border Classes="badge" MinWidth="100" Padding="12,6" Margin="0,0,6,6">
+              <TextBlock Text="{Binding KeyText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </Border>
+            <ToggleButton x:Name="FlipRecorder" IsChecked="{Binding IsRecording}" Margin="0,0,6,6">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Record}" Foreground="{DynamicResource DangerBrush}" />
+                <TextBlock Text="{DynamicResource triggers.record}" />
+              </StackPanel>
+            </ToggleButton>
+            <Button Classes="ghost" Content="{DynamicResource triggers.flip_reset}" Command="{Binding ResetKeyCommand}" Margin="0,0,6,6" />
+            <Button Classes="ghost danger" Content="{DynamicResource triggers.clear}" Command="{Binding ClearKeyCommand}" Margin="0,0,6,6" />
+          </WrapPanel>
+          <DockPanel VerticalAlignment="Center">
+            <ToggleSwitch x:Name="FlipWheel" DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0"
+                          Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding FlipWithWheel}"
+                          AutomationProperties.Name="{DynamicResource triggers.flip_wheel}" />
+            <TextBlock Text="{DynamicResource triggers.flip_wheel}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </DockPanel>
+        </c:ColumnsPanel>
         <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{Binding Error}"
                    IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <DockPanel>
-          <ToggleSwitch x:Name="FlipWheel" DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0"
-                        Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding FlipWithWheel}"
-                        AutomationProperties.Name="{DynamicResource triggers.flip_wheel}" />
-          <TextBlock Text="{DynamicResource triggers.flip_wheel}" TextWrapping="Wrap" VerticalAlignment="Center" />
-        </DockPanel>
       </StackPanel>
     </Border>
 
-    <Border Classes="card">
-      <StackPanel Spacing="8" DataContext="{Binding ExcludedApps}" x:DataType="vm:ExcludedAppsViewModel">
-        <TextBlock Classes="label" Text="{DynamicResource triggers.excluded}" />
-        <c:TagEditor Tags="{Binding Tags}" Suggestions="{Binding Suggestions}" Text="{Binding Text}"
-                     AddCommand="{Binding AddCommand}" RemoveCommand="{Binding RemoveCommand}"
-                     PlaceholderText="{DynamicResource triggers.excluded_hint}" />
-        <!-- Pick from the apps that have a window open now -->
-        <Button HorizontalAlignment="Left" Command="{Binding LoadRunningAppsCommand}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Plus}" />
-            <TextBlock Text="{DynamicResource triggers.excluded_pick}" />
-          </StackPanel>
-          <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedLeft">
-              <StackPanel Spacing="8" Width="280">
-                <TextBox Text="{Binding RunningSearch}" Watermark="{DynamicResource common.search}">
-                  <TextBox.InnerLeftContent>
-                    <PathIcon Width="14" Height="14" Margin="10,0,0,0" Data="{StaticResource Icon.Search}" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  </TextBox.InnerLeftContent>
-                </TextBox>
-                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource triggers.excluded_none_running}"
-                           IsVisible="{Binding NoRunningApps}" />
-                <ScrollViewer MaxHeight="280">
-                  <ItemsControl ItemsSource="{Binding VisibleRunningApps}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="x:String">
-                        <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding}"
-                                Command="{Binding $parent[ItemsControl].((vm:ExcludedAppsViewModel)DataContext).AddCommand}" CommandParameter="{Binding}" />
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </ScrollViewer>
-              </StackPanel>
-            </Flyout>
-          </Button.Flyout>
-        </Button>
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource triggers.excluded_note}" />
+    <Border Classes="card" Padding="14">
+      <StackPanel Spacing="10" DataContext="{Binding ExcludedApps}" x:DataType="vm:ExcludedAppsViewModel">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <TextBlock Classes="label" Margin="0" VerticalAlignment="Center" Text="{DynamicResource triggers.excluded}" />
+          <Button Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.excluded_note}"
+                  AutomationProperties.Name="{DynamicResource triggers.excluded_note}">
+            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <TextBlock Classes="caption" MaxWidth="320" TextWrapping="Wrap" Text="{DynamicResource triggers.excluded_note}" />
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+        <!-- The apps typed in (and the ones already added, under the field), with the picker for running apps beside them -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <c:TagEditor Tags="{Binding Tags}" Suggestions="{Binding Suggestions}" Text="{Binding Text}"
+                       AddCommand="{Binding AddCommand}" RemoveCommand="{Binding RemoveCommand}"
+                       PlaceholderText="{DynamicResource triggers.excluded_hint}" />
+          <!-- Pick from the apps that have a window open now -->
+          <Button Grid.Column="1" VerticalAlignment="Top" Command="{Binding LoadRunningAppsCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Plus}" />
+              <TextBlock Text="{DynamicResource triggers.excluded_pick}" />
+            </StackPanel>
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel Spacing="8" Width="280">
+                  <TextBox Text="{Binding RunningSearch}" Watermark="{DynamicResource common.search}">
+                    <TextBox.InnerLeftContent>
+                      <PathIcon Width="14" Height="14" Margin="10,0,0,0" Data="{StaticResource Icon.Search}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </TextBox.InnerLeftContent>
+                  </TextBox>
+                  <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource triggers.excluded_none_running}"
+                             IsVisible="{Binding NoRunningApps}" />
+                  <ScrollViewer MaxHeight="280">
+                    <ItemsControl ItemsSource="{Binding VisibleRunningApps}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                          <Button Classes="ghost" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding}"
+                                  Command="{Binding $parent[ItemsControl].((vm:ExcludedAppsViewModel)DataContext).AddCommand}" CommandParameter="{Binding}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </Grid>
       </StackPanel>
     </Border>
   </StackPanel>
