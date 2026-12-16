@@ -112,8 +112,12 @@ public class JefEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(svgJob.State == JobState.Completed, string.Join("; ", svgJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         var svg = await File.ReadAllTextAsync(svgJob.Outputs.Single(), TestContext.Current.CancellationToken);
         Assert.Contains("width=\"29mm\"", svg); // 25 mm of design and 2 mm on each side
-        Assert.Contains("stroke=\"#FF0000\"", svg);
-        Assert.Contains("stroke=\"#0B2F84\"", svg);
+        Assert.Contains("linearGradient id=\"g0\"", svg);
+        Assert.Contains("linearGradient id=\"g1\"", svg);
+        Assert.Contains("stop-color=\"#ff0000\"", svg); // Red thread highlight
+        Assert.Contains("stop-color=\"#071f56\"", svg); // Blue thread shaded edge
+        Assert.Contains("<g fill=\"url(#g0)\">", svg);
+        Assert.Contains("<g fill=\"url(#g1)\">", svg);
 
         var pngJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
         Assert.True(pngJob.State == JobState.Completed, string.Join("; ", pngJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
