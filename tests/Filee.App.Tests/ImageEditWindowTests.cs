@@ -256,6 +256,8 @@ public class ImageEditWindowTests
             Assert.False(vm.ShowQuality);
         });
         WithWindow(["icon.png", "photo.jpg"], (_, vm, _) => Assert.True(vm.ShowQuality));
+        WithWindow(["photo.jxl"], (_, vm, _) => Assert.True(vm.ShowQuality));
+        WithWindow(["icon.png", "photo.jxl"], (_, vm, _) => Assert.True(vm.ShowQuality));
     }
 
     [AvaloniaFact]

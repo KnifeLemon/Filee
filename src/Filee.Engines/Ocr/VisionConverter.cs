@@ -11,6 +11,7 @@
 // page of a TIFF.
 
 using Filee.Core.Conversion;
+using Filee.Engines.Media;
 using Filee.Engines.Pdf;
 using ImageMagick;
 
@@ -44,7 +45,16 @@ public sealed class VisionConverter : IConverter
     public int MaxParallelism => 1;
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
-        [.. TesseractConverter.ImageSources.Select(f => new ConversionEdge(f, "pdf", Ocr: true)), new("pdf", "pdf", Ocr: true)];
+    [
+        .. TesseractConverter.ImageSources.Select(f => new ConversionEdge(f, "pdf", Ocr: true)),
+        new("pdf", "pdf", Ocr: true),
+        new("sup", "srt"),
+        new("sup", "txt", DirectOnly: true),
+        new(DvdVideoIso.Format, "srt", Sources: [DvdVideoIso.Format]), // not for a .cue that becomes an ISO
+        new(DvdVideoIso.Format, "txt", DirectOnly: true),
+        new(DvdVideoIso.IfoFormat, "srt", Sources: [DvdVideoIso.IfoFormat]),
+        new(DvdVideoIso.IfoFormat, "txt", DirectOnly: true),
+    ];
 
     public EngineStatus GetStatus()
     {
@@ -74,6 +84,12 @@ public sealed class VisionConverter : IConverter
             throw new ConversionRefusedException("error.ocr_needs_tesseract",
                 string.Join(", ", chosen.Where(l => VisionLanguages.For(l.Code, recognizer.Languages) is null).Select(l => l.NativeName)));
         }
+
+        if (step.From == "sup")
+            return await SubtitleOcr.ConvertSupAsync(step, (supScratch, names, onDone, ct) =>
+                RecognizePicturesAsync(recognizer, supScratch, names, languages, onDone, ct), progress, cancellationToken);
+        if (DvdVideoIso.IsFormat(step.From))
+            return await SubtitleOcr.ConvertDvdAsync(step, TrackRecognizers(recognizer, languages), progress, cancellationToken);
 
         var scratch = Path.Combine(step.WorkDirectory, "vision-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(scratch);
@@ -109,6 +125,77 @@ public sealed class VisionConverter : IConverter
         }
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary>
+    /// The recognizer for a picture subtitle track (a DVD's, a video's): in the track's own language when Vision reads
+    /// it, else in <paramref name="languages"/> (the preset's, as Vision names them).
+    /// </summary>
+    internal static Func<string?, CancellationToken, Task<Recognizer>> TrackRecognizers(ITextRecognizer recognizer, IReadOnlyList<string> languages) =>
+        (track, _) =>
+        {
+            var read = DvdSubtitles.OcrLanguageOf(track) is { } code && VisionLanguages.For([code], recognizer.Languages) is { } own
+                ? own : languages;
+            return Task.FromResult<Recognizer>((scratch, names, onDone, ct) => RecognizePicturesAsync(recognizer, scratch, names, read, onDone, ct));
+        };
+
+    /// <summary>
+    /// The recognizer for picture subtitles with Apple Vision on this Mac, in <paramref name="chosen"/> (Tesseract codes,
+    /// the preset's OCR languages); null off a Mac, or when Vision doesn't read those languages.
+    /// </summary>
+    internal static Func<string?, CancellationToken, Task<Recognizer>>? TrackRecognizers(IReadOnlyList<OcrLanguage> chosen)
+    {
+        if (!OperatingSystem.IsMacOS() || new AppleVision() is not { IsAvailable: true } vision
+            || VisionLanguages.For([.. chosen.Select(l => l.Code)], vision.Languages) is not { } languages)
+            return null;
+        return TrackRecognizers(vision, languages);
+    }
+
+    private static async Task<IReadOnlyList<string>> RecognizePicturesAsync(
+        ITextRecognizer recognizer,
+        string scratch,
+        IReadOnlyList<string> names,
+        IReadOnlyList<string> languages,
+        Action<int> onDone,
+        CancellationToken cancellationToken)
+    {
+        var results = new string[names.Count];
+        using var gate = new SemaphoreSlim(Runs);
+        var tasks = new List<Task>(names.Count);
+        var done = 0;
+        try
+        {
+            for (var i = 0; i < names.Count; i++)
+            {
+                await gate.WaitAsync(cancellationToken);
+                if (tasks.Any(t => t.IsFaulted))
+                {
+                    gate.Release();
+                    break;
+                }
+                var index = i;
+                var path = Path.Combine(scratch, names[index]);
+                tasks.Add(Task.Run(() =>
+                {
+                    try
+                    {
+                        var lines = Recognize(recognizer, path, languages, cancellationToken);
+                        results[index] = string.Join('\n', lines.Select(l => string.Join(' ', l.Words.Select(w => w.Text))));
+                        onDone(Interlocked.Increment(ref done));
+                    }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                }, cancellationToken));
+            }
+        }
+        finally
+        {
+            await Task.WhenAll(tasks).ContinueWith(_ => { }, TaskScheduler.Default);
+        }
+        await Task.WhenAll(tasks);
+        return results;
     }
 
     /// <summary>

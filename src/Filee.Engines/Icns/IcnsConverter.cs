@@ -37,6 +37,7 @@ public sealed class IcnsConverter : IConverter, IImageTransformer
     private static IReadOnlyList<string> WriteIcon(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
         using var images = ImageReader.Read(step.InputPath, step.From, step.Preset, ct);
+        Metadata.RawExif.NoteMissingCameraJpeg(step.From, step.Preset, images, step.Notice);
         // An icon holds one picture: the first page/frame, or the largest icon of an .ico.
         var master = ImageEncoder.SelectFrames(images, step.From, "icns")[0];
         ImageEncoder.ApplyOptions(master, step.Preset.Image, "icns");
@@ -51,7 +52,8 @@ public sealed class IcnsConverter : IConverter, IImageTransformer
             if (!encoded.TryGetValue(size, out var png))
             {
                 using var icon = master.Clone();
-                icon.FilterType = FilterType.Lanczos;
+                // The preset's filter (#1601); Automatic stays Lanczos, as an icon is mostly made smaller.
+                icon.FilterType = ImageEncoder.Filter(step.Preset.Image.ResizeFilter) ?? FilterType.Lanczos;
                 icon.Resize(new MagickGeometry((uint)size, (uint)size) { IgnoreAspectRatio = true });
                 icon.Strip(); // EXIF/XMP would be repeated in all ten entries
                 png = icon.ToByteArray(MagickFormat.Png32);

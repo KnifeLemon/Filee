@@ -154,6 +154,8 @@ public sealed partial class DonutMenu : Control
     private Spring[] _hover = [];
     private double[] _open = [];
     private Spring _centerPulse;
+    // #1446: how far the centre shows "drop here to cancel" (0 to 1); fades with the file over it.
+    private Spring _cancel;
     private double _openClock = double.MaxValue;
     private TimeSpan? _lastFrame;
     private bool _animating;
@@ -275,6 +277,12 @@ public sealed partial class DonutMenu : Control
 
     /// <summary>True while an external drag hovers the hole (drop = cancel).</summary>
     public bool IsCenterHot => _externalCenterHot;
+
+    /// <summary>How far the centre is drawn in its cancel look right now (0 to 1).</summary>
+    internal double CancelAmount => Motion.Enabled ? _cancel.Value : _externalCenterHot ? 1 : 0;
+
+    /// <summary>The ring and tint of the centre while a file over it would cancel: <see cref="DangerBrush"/> at this opacity.</summary>
+    internal const double CancelTint = 0.22;
 
     /// <summary>Currently emphasised slice (pointer hover or external highlight), or -1.</summary>
     public int ActiveIndex => _externalHighlight >= 0 ? _externalHighlight : _hoverIndex;
@@ -814,6 +822,7 @@ public sealed partial class DonutMenu : Control
         for (var i = 0; i < _hover.Length; i++)
             _hover[i] = new Spring { Value = i == ActiveIndex ? 1 : 0 };
         _centerPulse = default;
+        _cancel = new Spring { Value = _externalCenterHot ? 1 : 0 };
         _expand = new Spring { Value = _expanded >= 0 ? 1 : 0 };
         if (_expanded < 0)
             _shownExpanded = -1;
@@ -863,6 +872,7 @@ public sealed partial class DonutMenu : Control
             }
             Array.Fill(_open, _closing ? 0 : 1);
             _centerPulse = default;
+            _cancel = new Spring { Value = _externalCenterHot ? 1 : 0 };
             _expand = new Spring { Value = _expanded >= 0 ? 1 : 0 };
             if (_expanded < 0)
                 _shownExpanded = -1;
@@ -879,6 +889,7 @@ public sealed partial class DonutMenu : Control
             for (var i = 0; i < _hover.Length; i++)
                 active |= i == ActiveIndex ? _hover[i].Step(1, dt) : _hover[i].Step(0, dt, 320, CriticalDamping);
             active |= _centerPulse.Step(0, dt, 260, 12);
+            active |= _cancel.Step(_externalCenterHot ? 1 : 0, dt, 400, CriticalDamping);
             // A soft bounce opening, like the slices popping out; folding away settles without one. The bounce grows the
             // ring by about a pixel, well inside the room kept for it (SubRingSpaceFor).
             active |= _expanded >= 0 ? _expand.Step(1, dt, 320, 24) : _expand.Step(0, dt, 320, CriticalDamping);
@@ -1087,16 +1098,19 @@ public sealed partial class DonutMenu : Control
         var radius = (r1 - 6) * pulse;
         var cancelHot = _externalCenterHot;
         context.DrawEllipse(CenterBrush, BorderPen(), center, radius, radius);
-        if (cancelHot)
-            context.DrawEllipse(WithOpacity(DangerBrush, 0.18), null, center, radius, radius);
+        // #1446: a file over the centre would cancel; the system's ⊘ cursor alone was easy to miss.
+        var cancel = CancelAmount;
+        if (cancel > 0)
+            context.DrawEllipse(WithOpacity(DangerBrush, CancelTint * cancel), new Pen(WithOpacity(DangerBrush, cancel), 2), center, radius, radius);
 
         // The text and its icons grow and shrink with the donut, as the hub does.
         var scale = DonutScale;
         using var scaled = context.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y) * Matrix.CreateScale(scale, scale) *
                                                  Matrix.CreateTranslation(center.X, center.Y));
         var key = new CenterPlanKey(CenterNotice, CenterTitle, CenterSubtitle, CenterHint, CenterHintWheel,
-            radius, scale, bold, regular, Foreground, cancelHot ? DangerBrush : SecondaryForeground,
-            SecondaryForeground, CultureInfo.CurrentUICulture.Name, TextDirection);
+            // The bold "cancel" line keeps the text colour: red on the red tint misses 4.5:1 in the Soft and light looks.
+            radius, scale, bold, regular, Foreground, cancelHot ? Foreground : SecondaryForeground,
+            SecondaryForeground, CultureInfo.CurrentUICulture.Name, TextDirection, cancelHot);
         if (!_centerPlans.TryGetValue(key, out var plan))
         {
             if (_centerPlans.Count >= MaxCachedPlans) _centerPlans.Clear();
@@ -1104,6 +1118,8 @@ public sealed partial class DonutMenu : Control
         }
         if (string.IsNullOrEmpty(CenterNotice))
         {
+            if (cancelHot)
+                DrawCancelMark(context, new Point(center.X, center.Y + plan.TitleTop - CancelMarkSize / 2 - CancelMarkGap), cancel);
             // Preserve the original absolute-coordinate draw order, including subpixel icon placement.
             var y = center.Y + plan.TitleTop;
             DrawCentered(context, plan.Title!, center.X, y);
@@ -1130,7 +1146,18 @@ public sealed partial class DonutMenu : Control
 
     private readonly record struct CenterPlanKey(string? Notice, string? Title, string? Subtitle, string? Hint,
         bool Wheel, double Radius, double Scale, Typeface Bold, Typeface Regular, IBrush? Foreground,
-        IBrush? ActionBrush, IBrush? HintBrush, string Culture, FlowDirection Direction);
+        IBrush? ActionBrush, IBrush? HintBrush, string Culture, FlowDirection Direction, bool Cancel);
+
+    private const double CancelMarkSize = 12, CancelMarkGap = 4;
+
+    /// <summary>The ✕ above the centre's text while a drop there would cancel, in <see cref="DangerBrush"/>.</summary>
+    private void DrawCancelMark(DrawingContext context, Point at, double opacity)
+    {
+        var pen = new Pen(WithOpacity(DangerBrush, opacity), 2.2, lineCap: PenLineCap.Round);
+        var half = CancelMarkSize / 2;
+        context.DrawLine(pen, new Point(at.X - half, at.Y - half), new Point(at.X + half, at.Y + half));
+        context.DrawLine(pen, new Point(at.X - half, at.Y + half), new Point(at.X + half, at.Y - half));
+    }
     private sealed record CenterPlan(FormattedText? Title, FormattedText Subtitle, FormattedText? Hint,
         double TitleTop, double SubtitleTop, double HintTop, double HintScale);
     private readonly Dictionary<CenterPlanKey, CenterPlan> _centerPlans = new();
@@ -1143,7 +1170,8 @@ public sealed partial class DonutMenu : Control
             ? CachedText(key.Notice!, key.Regular, 11.5, key.Foreground, maxWidth, int.MaxValue)
             : CachedText(key.Title ?? "", key.Bold, 14, key.Foreground, maxWidth, 2);
         // This is deliberately identical to the no-notice action layout. The notice never takes its width.
-        var subtitle = CachedText(key.Subtitle ?? "", key.Regular, 11.5, key.ActionBrush, maxWidth, 2);
+        // #1446: "Drop here to cancel" in bold while it applies.
+        var subtitle = CachedText(key.Subtitle ?? "", key.Cancel ? key.Bold : key.Regular, 11.5, key.ActionBrush, maxWidth, 2);
         var hintIcons = FlipArrowSize + (key.Wheel ? MouseWidth + MouseGap : 0) + IconGap;
         var hint = string.IsNullOrEmpty(key.Hint) ? null
             : CachedText(key.Hint, key.Regular, 10.5, key.HintBrush, maxWidth * 0.85 - hintIcons);
@@ -1151,6 +1179,9 @@ public sealed partial class DonutMenu : Control
         var hintGap = 5.0;
         var total = title.Height + (string.IsNullOrEmpty(key.Subtitle) ? 0 : subtitle.Height + subtitleGap)
             + (hint is null ? 0 : hint.Height + hintGap);
+        // The ✕ sits above the title; the block stays centred with it.
+        var cancelMark = key.Cancel && !notice ? CancelMarkSize + CancelMarkGap : 0;
+        total += cancelMark;
         var fitScale = 1.0;
         var complete = true;
         if (notice)
@@ -1165,7 +1196,7 @@ public sealed partial class DonutMenu : Control
                 key.Foreground, maxWidth, int.MaxValue).Height;
             total = title.Height + otherHeight;
         }
-        var titleTop = -total / 2;
+        var titleTop = -total / 2 + cancelMark;
         var subtitleTop = titleTop + title.Height + subtitleGap;
         var hintTop = (string.IsNullOrEmpty(key.Subtitle) ? titleTop + title.Height : subtitleTop + subtitle.Height) + hintGap;
         // The no-notice path retains the original file count, metric spacing and unscaled hint.

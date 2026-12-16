@@ -135,7 +135,7 @@ internal static class VtfWriter
     /// </summary>
     internal static (float R, float G, float B) Reflectivity(IMagickImage<byte> texture)
     {
-        var rgba = texture.GetPixels().ToByteArray(PixelMapping.RGBA)
+        var rgba = PixelBytes.Read(texture, PixelMapping.RGBA)
             ?? throw new InvalidOperationException("The texture's pixels could not be read.");
         Span<double> linear = stackalloc double[256];
         for (var i = 0; i < 256; i++)

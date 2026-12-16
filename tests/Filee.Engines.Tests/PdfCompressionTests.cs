@@ -231,6 +231,21 @@ public class PdfCompressionTests(EngineFixture fx) : IClassFixture<EngineFixture
             groups.Outputs.Select(Path.GetFileName).Order(StringComparer.Ordinal));
         var first = groups.Outputs.Single(o => o.EndsWith("_p1-2.pdf", StringComparison.Ordinal));
         Assert.Equal([$"{Sentence} 1", $"{Sentence} 2"], Texts(first));
+
+        // One file per range (#1832), each compressed, in the order typed; the same pages twice get two names.
+        var ranges = Compress();
+        ranges.Pdf.SplitPages = true;
+        ranges.Pdf.SplitRanges = true;
+        ranges.Pdf.PageRange = "3, 1-2, 2-, 3-3";
+        ranges.Output.Location = OutputLocation.Subfolder;
+        ranges.Output.SubfolderName = "ranges";
+        var byRange = await fx.ConvertAsync([source], ranges);
+        AssertDone(byRange);
+        var files = byRange.Outputs.ToList();
+        Assert.Equal(["report_compressed_p3.pdf", "report_compressed_p1-2.pdf", "report_compressed_p2-3.pdf", "report_compressed_p3 (2).pdf"],
+            files.Select(Path.GetFileName));
+        Assert.Equal([$"{Sentence} 2", $"{Sentence} 3"], Texts(files[2]));
+        Assert.All(byRange.Outputs, o => Assert.All(Pictures(o), p => Assert.InRange(p.Width, 448, 452)));
     }
 
     [Fact]

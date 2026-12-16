@@ -36,6 +36,7 @@ public static class BackdropComposer
         [".heic"] = MagickFormat.Heic,
         [".heif"] = MagickFormat.Heif,
         [".avif"] = MagickFormat.Avif,
+        [".jxl"] = MagickFormat.Jxl,
     };
 
     /// <summary>Where everything goes on the canvas, in pixels.</summary>
@@ -130,7 +131,7 @@ public static class BackdropComposer
 
         // The picture's pixels, its corners cut round in them: exact and the same in every tile, where a clip's
         // smoothing depended on the canvas's size.
-        var pixels = image.GetPixels().ToByteArray(PixelMapping.RGBA) ?? throw new InvalidOperationException("The picture's pixels could not be read.");
+        var pixels = PixelBytes.Read(image, PixelMapping.RGBA) ?? throw new InvalidOperationException("The picture's pixels could not be read.");
         CutCorners(pixels, width, height, Math.Min(layout.Radius, Math.Min(width, height) / 2.0));
         var shape = look.Shadow > 0 ? ShadowOf(width, height, look.Shadow) : (ShadowShape?)null;
         using var picture = Pinned.Of(pixels, width, height);
@@ -446,7 +447,7 @@ public static class BackdropComposer
             picture.Crop(new MagickGeometry(left, top, (uint)keepWidth, (uint)keepHeight));
             picture.ResetPage();
         }
-        var pixels = picture.GetPixels().ToByteArray(PixelMapping.RGBA) ?? throw new InvalidOperationException("The picture behind could not be read.");
+        var pixels = PixelBytes.Read(picture, PixelMapping.RGBA) ?? throw new InvalidOperationException("The picture behind could not be read.");
         return new Cover(Pinned.Of(pixels, keepWidth, keepHeight), width, height, left, top);
     }
 
@@ -586,6 +587,9 @@ public static class BackdropComposer
             return MagickFormat.Bmp;
         if ((At(0, "II") && head[2] == 42 && head[3] == 0) || (At(0, "MM") && head[2] == 0 && head[3] == 42))
             return MagickFormat.Tiff;
+        // JPEG XL: a bare codestream, or the ISO box container that starts with a "JXL " box.
+        if ((head[0] == 0xFF && head[1] == 0x0A) || (head[3] == 0x0C && At(4, "JXL ")))
+            return MagickFormat.Jxl;
         if (At(4, "ftyp"))
             return At(8, "avif") || At(8, "avis") ? MagickFormat.Avif : At(8, "heic") || At(8, "heix") || At(8, "mif1") ? MagickFormat.Heic : MagickFormat.Unknown;
         return MagickFormat.Unknown;

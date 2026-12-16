@@ -264,7 +264,7 @@ public sealed class CompressionEstimator : IDisposable
             using var document = PdfSharpConverter.OpenForChanges(entry.Path, cancellationToken);
             PdfCompressor.Compress(document, level, keepMetadata: true, cancellationToken);
             using var counter = new CountingStream();
-            document.Save(counter, closeStream: false);
+            PdfSharpConverter.SaveDated(document, counter, closeStream: false);
             compressed = counter.Length;
             entry.PdfCache[level] = compressed;
         }

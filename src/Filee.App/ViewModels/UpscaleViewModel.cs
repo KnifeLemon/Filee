@@ -80,6 +80,8 @@ public sealed partial class UpscaleViewModel : ObservableObject, IDisposable
                 return "";
             if (UpscaleModels.IsInstalled(SelectedModel.Id))
                 return _loc["upscale.model_ready"];
+            if (SelectedModel.IsCustom)
+                return _loc["error.upscale_model_missing"];
             var sizeMb = (SelectedModel.TotalSize / 1_000_000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
             return _loc.Format("upscale.model_download_size", sizeMb);
         }
@@ -161,15 +163,16 @@ public sealed partial class UpscaleViewModel : ObservableObject, IDisposable
         Target = Targets[0];
     }
 
-    public void RefreshModels()
+    /// <summary>Lists the curated and custom models again and selects <paramref name="select"/>, or the tool's model.</summary>
+    public void RefreshModels(string? select = null)
     {
         Models.Clear();
-        foreach (var m in UpscaleModels.All)
+        foreach (var m in UpscaleModels.Choices)
         {
             Models.Add(m);
         }
 
-        var initialId = !string.IsNullOrWhiteSpace(_tool.Upscale.Model) ? _tool.Upscale.Model : UpscaleModels.Default;
+        var initialId = select ?? (!string.IsNullOrWhiteSpace(_tool.Upscale.Model) ? _tool.Upscale.Model : UpscaleModels.Default);
         SelectedModel = Models.FirstOrDefault(m => string.Equals(m.Id, initialId, StringComparison.OrdinalIgnoreCase))
             ?? Models.FirstOrDefault();
 
@@ -215,7 +218,7 @@ public sealed partial class UpscaleViewModel : ObservableObject, IDisposable
 
         try
         {
-            if (!UpscaleModels.IsInstalled(model.Id))
+            if (!model.IsCustom && !UpscaleModels.IsInstalled(model.Id))
             {
                 ProgressText = _loc["upscale.downloading_model"];
                 var progress = new Progress<Filee.Engines.Infrastructure.EngineInstallProgress>(p =>

@@ -50,6 +50,7 @@ public class LibreOfficeRouteTests(EngineFixture fx) : IClassFixture<EngineFixtu
     [Theory]
     [InlineData("docx")]
     [InlineData("xlsx")]
+    [InlineData("xlsb")]
     public void Word_and_excel_go_the_built_in_way_unless_libreoffice_is_chosen(string from)
     {
         // Issue #66 (Chinese punctuation in DOCX) and #67 (Excel print setup): a choice in Settings → Engines.
@@ -76,6 +77,7 @@ public class LibreOfficeRouteTests(EngineFixture fx) : IClassFixture<EngineFixtu
     [InlineData("md")]
     [InlineData("html")]
     [InlineData("xlsx")]
+    [InlineData("xlsb")]
     [InlineData("pptx")]
     [InlineData("hwpx")]
     public void Text_that_needs_shaping_goes_to_libreoffice_whatever_is_chosen(string from)

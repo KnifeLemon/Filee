@@ -11,6 +11,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Geo;
 
@@ -427,7 +428,7 @@ internal static class GeoXml
         };
         try
         {
-            using var reader = XmlReader.Create(stream, settings);
+            using var reader = DeclaredEncoding.CreateXmlReader(stream, settings);
             var document = new XDocument();
             XContainer current = document;
             var depth = 0;

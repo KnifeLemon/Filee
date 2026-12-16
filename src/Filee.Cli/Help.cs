@@ -124,6 +124,9 @@ internal static class Help
                                  ISO filesystem; an explicit choice overrides the preset (default: Joliet).
               --iso-label <label>
                                  ISO volume label; overrides the preset. Empty uses the input name.
+              --password <password>
+                                 Password of encrypted archives (ZIP, 7Z, RAR) to unpack; - reads it from the
+                                 input, which keeps it out of the command line
           -o, --output <folder>  Save there instead of next to the sources
           -r, --recursive        Include sub folders
               --sort <order>     The order files merge in: name, name-desc, modified, modified-desc, created or
@@ -131,7 +134,12 @@ internal static class Help
                                  By name, each folder's files stay together, sub folders first. Where a file has
                                  no creation date (some Linux file systems), created uses its change or modified date
           -q, --quality <1-100>  Image quality for JPG, WebP, AVIF, …
-              --pages <range>    The pages of PDFs, e.g. 13-55 or 1-3,8,12-15 (default: the preset's)
+              --merged-cells <smart|keep|fill>
+                                 PDF, DOCX or HTML tables to XLSX, ODS or CSV: smart keeps the header's merges and
+                                 numbers, fills text spanning the body's rows; keep merges as drawn; fill repeats
+                                 each value
+              --pages <range>    The pages of PDFs, e.g. 13-55 or 1-3,8,12-15 (default: the preset's).
+                                 Also odd, even (1-10 odd) and reverse (last page first, PDF to PDF)
               --split-every <n>  PDF to PDF: a file for every n pages, named _p1-50, _p51-100, … (1: one per page).
                                  With a length (90s, 10m, 1h30m, 1:30:00), video to video: a part for every
                                  so long, named _part1, _part2, …, copied without encoding again

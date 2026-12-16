@@ -16,7 +16,8 @@ public static class AskedLocation
         || preset.Image.MultiPageTiff && preset.TargetFormat == "tiff"
         || preset.PacksIntoOneArchive
         || preset.JoinsIntoOneMedia
-        || preset.JoinsImages;
+        || preset.JoinsImages
+        || preset.StacksBands;
 
     /// <summary>
     /// The name the save dialog suggests for <paramref name="source"/>: the preset's name pattern and renames, and the
@@ -26,10 +27,10 @@ public static class AskedLocation
     {
         if (preset.IsCopyToFolder)
             return Path.GetFileName(Path.TrimEndingDirectorySeparator(source));
-        var tokens = new OutputPathResolver.Tokens(source, presetName, 1, DateTime.Now, sourceIsFolder);
+        var tokens = OutputPathResolver.Named(preset.Output, new OutputPathResolver.Tokens(source, presetName, 1, DateTime.Now, sourceIsFolder));
         var name = OutputPathResolver.Sanitize(
             OutputPathResolver.Rename(OutputPathResolver.ExpandPattern(preset.Output.FileNamePattern, tokens), preset.Output.Renames),
-            sourceIsFolder ? Path.GetFileName(Path.TrimEndingDirectorySeparator(source)) : FormatRegistry.NameWithoutExtension(source));
+            tokens.SourceName);
         var extension = Extension(preset, source);
         return extension.Length == 0 ? name : $"{name}.{extension}";
     }

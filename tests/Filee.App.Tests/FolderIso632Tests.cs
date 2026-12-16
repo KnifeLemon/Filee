@@ -251,6 +251,8 @@ public class FolderIso632Tests
         var folders = store.Profiles.Single(p => p.Id == "folders");
         // Remove ISO so it should become available again. ZIP stays placed, but must still qualify its group.
         folders.PresetIds.Remove("to-iso");
+        // "Save" (#1617), a copy to folder, takes folders too and would add the Edit tab this test checks is absent.
+        store.Presets.RemoveAll(p => p.IsCopyToFolder);
         store.Presets.Add(new Preset
         {
             Id = "folder-group",

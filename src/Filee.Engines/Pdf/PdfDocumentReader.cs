@@ -109,6 +109,9 @@ internal sealed partial class PdfDocumentReader
     private readonly bool _textOnly;
     private readonly bool _ocrLayer;
     private byte[]? _pdfBytes;
+
+    /// <summary>What pictures PdfPig can't decode are cut out of instead of the PDF itself (the slides' PDF without its text).</summary>
+    private Func<byte[]>? _renderSource;
     private int _pictures;
 
     private PdfDocumentReader(string path, string mediaFolder, bool textOnly, bool ocrLayer = false)
@@ -133,6 +136,20 @@ internal sealed partial class PdfDocumentReader
     /// Reads only the text, including invisible text (the OCR layer of scanned PDFs); pictures and scans are left out.
     /// </summary>
     public static HDocument ReadText(string path) => new PdfDocumentReader(path, "", textOnly: true).ReadDocument();
+
+    /// <summary>Plain text extracted from a PDF together with the first emitted paragraph index of each page (-1 if empty).</summary>
+    internal sealed record ExtractedPdfText(string Text, int[] PageStarts, int ParagraphCount);
+
+    /// <summary>
+    /// Like <see cref="ReadText"/> followed by <see cref="PlainText"/>, also recording which paragraph starts each PDF page.
+    /// </summary>
+    public static ExtractedPdfText ReadTextWithPages(string path)
+    {
+        var reader = new PdfDocumentReader(path, "", textOnly: true);
+        var paragraphPages = new Dictionary<HParagraph, int>(ReferenceEqualityComparer.Instance);
+        var document = reader.ReadDocument(paragraphPages, out var pageCount);
+        return PlainTextWithPages(document, paragraphPages, pageCount);
+    }
 
     // ───────────────────────── Model of a page ─────────────────────────
 
@@ -233,9 +250,13 @@ internal sealed partial class PdfDocumentReader
 
     // ───────────────────────── Document ─────────────────────────
 
-    private HDocument ReadDocument()
+    private HDocument ReadDocument(Dictionary<HParagraph, int>? paragraphPages = null) =>
+        ReadDocument(paragraphPages, out _);
+
+    private HDocument ReadDocument(Dictionary<HParagraph, int>? paragraphPages, out int pageCount)
     {
         PdfDocument pdf;
+        PdfPreflight.Check(_path, forPdfPig: true);
         try
         {
             pdf = PdfDocument.Open(_path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
@@ -258,11 +279,12 @@ internal sealed partial class PdfDocumentReader
                 throw PasswordProtected();
             }
 
+            pageCount = pages.Count;
             RemoveRepeatedHeadersAndFooters(pages);
             foreach (var page in pages.Where(p => !p.Scanned))
                 page.Items = ReadingOrder(page.Items);
             var title = NullIfBlank(pdf.Information.Title);
-            return Build(pages, title);
+            return Build(pages, title, paragraphPages);
         }
     }
 
@@ -276,6 +298,7 @@ internal sealed partial class PdfDocumentReader
     /// </summary>
     public static IReadOnlyList<string> PageTexts(string path, IReadOnlyList<int> pages, CancellationToken cancellationToken = default)
     {
+        PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
         var reader = new PdfDocumentReader(path, "", textOnly: true);
         try
         {
@@ -308,13 +331,43 @@ internal sealed partial class PdfDocumentReader
         // are that part's size, width and height swapped on a page turned by 90°, as PDFium renders it.
         var content = new PageContent(page.Number - 1, page.Width, page.Height);
 
-        var links = page.GetHyperlinks()
+        var pageLetters = Levelled(ContentLetters(page), new PdfPoint(page.Width / 2, page.Height / 2));
+        var words = TextWords(pageLetters, Links(page));
+
+        if (words.Count == 0)
+        {
+            // A scan, a page of drawings, or a page whose text runs sideways as shown (a portrait page turned by
+            // /Rotate): the rendered page keeps everything.
+            content.Scanned = true;
+            if (!_textOnly)
+                content.ScanPath = RenderScan(page.Number - 1);
+            return content;
+        }
+
+        // Plain text (TXT, page texts for slides) keeps table cells as paragraphs in reading order.
+        var tables = _textOnly ? [] : RuledTables(page.Paths, words);
+        content.Items = words.Count > 0 ? TextItems(words) : [];
+        content.Items.AddRange(tables.Select(t => new Item { Table = t }));
+        // A picture in a table cell goes into that cell, the others stay pictures of the page.
+        if (!_textOnly)
+            content.Items.AddRange(PlacePictures(tables, Pictures(page, content)));
+        return content;
+    }
+
+    /// <summary>The page's links to web pages and e-mail addresses, with their boxes.</summary>
+    private static List<(PdfRectangle Bounds, string Uri)> Links(Page page) =>
+        page.GetHyperlinks()
             .Where(h => h.Uri is { } uri && (uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)))
             .Select(h => (h.Bounds, Uri: h.Uri!))
             .ToList();
 
+    /// <summary>
+    /// The horizontal words of <paramref name="pageLetters"/> with their boxes and formatting, linked where they lie in
+    /// one of <paramref name="links"/>. Invisible text (an OCR layer) only when the text is read or OCR was asked for.
+    /// </summary>
+    private List<TextWord> TextWords(List<Letter> pageLetters, List<(PdfRectangle Bounds, string Uri)> links)
+    {
         // Text that needs shaping (Arabic, Indic, ...) is read in content-stream order (PdfDocumentReader.ComplexText).
-        var pageLetters = Levelled(ContentLetters(page), new PdfPoint(page.Width / 2, page.Height / 2));
         var pageWords = HasComplexText(pageLetters)
             ? ComplexWords(pageLetters)
             : NearestNeighbourWordExtractor.Instance.GetWords(pageLetters.Where(l => l.Value.Length > 0).ToList())
@@ -345,25 +398,7 @@ internal sealed partial class PdfDocumentReader
             words.Add(new TextWord(CleanText(word.Text), box.Left, box.Right, box.Top, box.Bottom,
                 lead.StartBaseLine.Y, Math.Max(1, size), format, link, word.DrawnForward));
         }
-
-        if (words.Count == 0)
-        {
-            // A scan, a page of drawings, or a page whose text runs sideways as shown (a portrait page turned by
-            // /Rotate): the rendered page keeps everything.
-            content.Scanned = true;
-            if (!_textOnly)
-                content.ScanPath = RenderScan(page.Number - 1);
-            return content;
-        }
-
-        // Plain text (TXT, page texts for slides) keeps table cells as paragraphs in reading order.
-        var tables = _textOnly ? [] : RuledTables(page.Paths, words);
-        content.Items = words.Count > 0 ? TextItems(words) : [];
-        content.Items.AddRange(tables.Select(t => new Item { Table = t }));
-        // A picture in a table cell goes into that cell, the others stay pictures of the page.
-        if (!_textOnly)
-            content.Items.AddRange(PlacePictures(tables, Pictures(page, content)));
-        return content;
+        return words;
     }
 
     /// <summary>Words → lines → paragraphs, with tabbed rows joined.</summary>
@@ -584,7 +619,7 @@ internal sealed partial class PdfDocumentReader
 
     private SKBitmap Render(int pageIndex)
     {
-        _pdfBytes ??= File.ReadAllBytes(_path);
+        _pdfBytes ??= PdfPreflight.Checked(_renderSource?.Invoke() ?? File.ReadAllBytes(_path));
         return Conversion.ToImage(_pdfBytes, pageIndex, null,
             new RenderOptions(Dpi: RenderDpi, WithAnnotations: true, WithFormFill: true, BackgroundColor: SKColors.White));
     }
@@ -691,7 +726,7 @@ internal sealed partial class PdfDocumentReader
 
     // ───────────────────────── Building the document ─────────────────────────
 
-    private HDocument Build(List<PageContent> pages, string? title)
+    private HDocument Build(List<PageContent> pages, string? title, Dictionary<HParagraph, int>? paragraphPages = null)
     {
         var document = new HDocument { Title = title };
         var items = pages.SelectMany(p => p.Items.Where(i => !i.IsPicture && !i.IsTable)).ToList();
@@ -752,6 +787,15 @@ internal sealed partial class PdfDocumentReader
                 blocks.Insert(first, new HParagraph { MarkFormat = new HCharFormat(Size: 100) });
             if (!newSection && blocks[first] is HParagraph startOfPage)
                 startOfPage.PageBreakBefore = true;
+
+            if (paragraphPages is not null)
+            {
+                for (var i = first; i < blocks.Count; i++)
+                {
+                    if (blocks[i] is HParagraph paragraph)
+                        paragraphPages[paragraph] = page.Index;
+                }
+            }
         }
         if (document.Sections.Count == 0)
         {
@@ -844,14 +888,15 @@ internal sealed partial class PdfDocumentReader
         return paragraph;
     }
 
-    private static HParagraph TextParagraph(Item item, Item? previous, Dictionary<double, int> headingLevels, double lineRatio)
+    /// <param name="leaders">A table-of-contents entry's dot leader becomes a tab with a dot leader; off, the dots stay text (slides).</param>
+    private static HParagraph TextParagraph(Item item, Item? previous, Dictionary<double, int> headingLevels, double lineRatio, bool leaders = true)
     {
         var size = item.Size;
         var paragraph = new HParagraph();
         var rightToLeft = item.RightToLeft;
         // A table-of-contents entry: title, dot leader and page number on one line. It becomes a left-aligned paragraph
         // (indented like the PDF's level) with a right tab with dot leader at the right edge of the text.
-        var entry = !rightToLeft && item.Lines.Count == 1 && item.Lines[0].LeaderIndex >= 0;
+        var entry = leaders && !rightToLeft && item.Lines.Count == 1 && item.Lines[0].LeaderIndex >= 0;
         if (!entry && headingLevels.TryGetValue(Math.Round(size), out var level) && item.Lines.Count <= 3 && item.Text.Length <= 200)
             paragraph.HeadingLevel = level;
 
@@ -906,7 +951,7 @@ internal sealed partial class PdfDocumentReader
             LineSpacing: new HLineSpacing(HLineSpacingKind.AtLeast, Hwp(Math.Clamp(pitch, size, size * 3))),
             RightToLeft: rightToLeft ? true : null);
         paragraph.MarkFormat = new HCharFormat(Size: (int)(Math.Round(size * 2) * 50));
-        Runs(item, paragraph.Inlines, rightToLeft);
+        Runs(item, paragraph.Inlines, rightToLeft, leaders);
         return paragraph;
     }
 
@@ -931,7 +976,7 @@ internal sealed partial class PdfDocumentReader
     /// become spaces (not inside CJK text or after a hyphen), or
     /// line breaks where the line ended early on purpose. Tabs of a tabbed row stay tabs.
     /// </summary>
-    private static void Runs(Item item, List<HInline> output, bool rightToLeft)
+    private static void Runs(Item item, List<HInline> output, bool rightToLeft, bool leaders = true)
     {
         var pieces = new List<(string Text, HCharFormat Format, string? Link)>();
         for (var l = 0; l < item.Lines.Count; l++)
@@ -942,7 +987,7 @@ internal sealed partial class PdfDocumentReader
                 : rightToLeft ? PartsFromTheRight(line)
                 : (line.Words, line.Tabs);
             // The dot leader of a table-of-contents entry becomes a tab (the paragraph has a right tab with dot leader).
-            var leaderIndex = !rightToLeft && ReferenceEquals(words, line.Words) ? line.LeaderIndex : -1;
+            var leaderIndex = leaders && !rightToLeft && ReferenceEquals(words, line.Words) ? line.LeaderIndex : -1;
             for (var w = 0; w < words.Count; w++)
             {
                 var word = words[w];
@@ -1223,7 +1268,7 @@ internal sealed partial class PdfDocumentReader
     }
 
     /// <summary>Chinese and Japanese text has no spaces between words (Korean does).</summary>
-    private static bool IsCjk(char ch) => ch is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '豈' and <= '﫿' or >= '＀' and <= '｠' or >= '　' and <= '〿';
+    internal static bool IsCjk(char ch) => ch is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿' or >= '豈' and <= '﫿' or >= '＀' and <= '｠' or >= '　' and <= '〿';
 
     // ───────────────────────── Helpers ─────────────────────────
 
@@ -1241,13 +1286,7 @@ internal sealed partial class PdfDocumentReader
         var sb = new StringBuilder();
         foreach (var paragraph in document.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>())
         {
-            var text = string.Concat(paragraph.Inlines.SelectMany(i => i is HLink link ? link.Content : [i]).Select(i => i switch
-            {
-                HText t => t.Text,
-                HTab => "\t",
-                HLineBreak => "\r\n",
-                _ => "",
-            })).Trim();
+            var text = ParagraphPlainText(paragraph);
             if (text.Length == 0)
                 continue;
             if (sb.Length > 0)
@@ -1255,5 +1294,56 @@ internal sealed partial class PdfDocumentReader
             sb.Append(text);
         }
         return sb.Length == 0 ? "" : sb.Append("\r\n").ToString();
+    }
+
+    private static ExtractedPdfText PlainTextWithPages(HDocument document, Dictionary<HParagraph, int> paragraphPages, int pageCount)
+    {
+        var pageStarts = new int[pageCount];
+        Array.Fill(pageStarts, -1);
+        var sb = new StringBuilder();
+        var paragraphIndex = 0;
+        foreach (var paragraph in document.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>())
+        {
+            var text = ParagraphPlainText(paragraph);
+            if (text.Length == 0)
+                continue;
+            if (paragraphPages.TryGetValue(paragraph, out var page) && page >= 0 && page < pageCount && pageStarts[page] < 0)
+                pageStarts[page] = paragraphIndex;
+            if (sb.Length > 0)
+                sb.Append("\r\n\r\n");
+            sb.Append(text);
+            paragraphIndex += PlainTextParagraphCount(text);
+        }
+        var result = sb.Length == 0 ? "" : sb.Append("\r\n").ToString();
+        return new ExtractedPdfText(result, pageStarts, paragraphIndex);
+    }
+
+    private static string ParagraphPlainText(HParagraph paragraph) =>
+        string.Concat(paragraph.Inlines.SelectMany(i => i is HLink link ? link.Content : [i]).Select(i => i switch
+        {
+            HText t => t.Text,
+            HTab => "\t",
+            HLineBreak => "\r\n",
+            _ => "",
+        })).Trim();
+
+    /// <summary>Counts paragraphs as <see cref="Ebooks.PlainText.ToDocument"/> splits them, in case a PDF glyph carries blank lines.</summary>
+    private static int PlainTextParagraphCount(string text)
+    {
+        var count = 0;
+        var inParagraph = false;
+        foreach (var line in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            if (line.Trim().Length == 0)
+            {
+                inParagraph = false;
+            }
+            else if (!inParagraph)
+            {
+                count++;
+                inParagraph = true;
+            }
+        }
+        return count;
     }
 }

@@ -28,20 +28,978 @@ namespace Filee.App.Tests;
 [Collection("MainWindow")]
 public class ToolbarPaletteViewTests
 {
+    [AvaloniaFact]
+    public async Task Dragging_a_chip_near_the_top_edge_scrolls_up_on_the_real_dispatcher_timer()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        f.Store.Presets.Clear();
+        for (var i = 0; i < 60; i++)
+            f.Store.Presets.Add(new Preset { Id = $"scroll-{i}", Name = $"Scroll fixture preset {i:00}", TargetFormat = "jpg" });
+        using var vm = f.PageWithPalette("png");
+        Dispatcher.UIThread.RunJobs();
+        using var view = new View(vm);
+        view.Window.Height = 560;
+        RenderTests.Pump();
+        var scroller = (ScrollViewer)view.Window.Content!;
+        var chip = view.Chip("scroll-59");
+        chip.BringIntoView();
+        RenderTests.Pump();
+        Assert.True(scroller.Extent.Height > scroller.Viewport.Height);
+        Assert.True(scroller.Offset.Y > 0);
+        var from = view.Center(chip);
+        var hit = view.Window.InputHitTest(from) as Visual;
+        Assert.True(hit == chip || chip.IsVisualAncestorOf(hit));
+        view.Window.MouseDown(from, MouseButton.Left);
+        view.Window.MouseMove(from.WithY(from.Y - 8), RawInputModifiers.LeftMouseButton);
+        RenderTests.Pump();
+        Assert.True(view.Ghost.IsVisible);
+        var y0 = scroller.Offset.Y;
+        var edge = scroller.TranslatePoint(new Point(scroller.Viewport.Width / 2, 12), view.Window)!.Value;
+        view.Window.MouseMove(edge, RawInputModifiers.LeftMouseButton);
+        var count = 0;
+        var done = new TaskCompletionSource();
+        var timer = ToolbarPage.CreateScrollTimer(TimeSpan.FromMilliseconds(16), () =>
+        {
+            if (++count == 10)
+                done.TrySetResult();
+        });
+        timer.Start();
+        try
+        {
+            await done.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.Equal(10, count);
+            Assert.True(view.Ghost.IsVisible);
+            Console.WriteLine($"Real timer deliveries: {count}; outer offset before: {y0}; after: {scroller.Offset.Y}; extent: {scroller.Extent.Height}; viewport: {scroller.Viewport.Height}");
+            Assert.True(scroller.Offset.Y < y0, $"Expected upward scrolling: before={y0}, after={scroller.Offset.Y}, counter={count}");
+        }
+        finally
+        {
+            timer.Stop();
+            view.Window.MouseUp(edge, MouseButton.Left);
+        }
+    }
+    private sealed class ManualScrollTicks
+    {
+        private sealed class Registration(TimeSpan interval, Action tick)
+        {
+            public readonly TimeSpan Interval = interval;
+            public readonly Action Tick = tick;
+            public TimeSpan Due;
+            public bool Active;
+            public int Starts;
+            public int Deliveries;
+        }
+
+        private readonly List<Registration> _registrations = [];
+        private TimeSpan _now;
+        public int RegistrationCount => _registrations.Count;
+        public int ActiveCount => _registrations.Count(r => r.Active);
+        public int StartCount(int index = 0) => _registrations[index].Starts;
+        public int DeliveryCount(int index = 0) => _registrations[index].Deliveries;
+
+        public (Action Start, Action Stop) CreateTimer(TimeSpan interval, Action tick)
+        {
+            var registration = new Registration(interval, tick);
+            _registrations.Add(registration);
+            return (() =>
+            {
+                registration.Starts++;
+                if (registration.Active)
+                    return;
+                registration.Active = true;
+                registration.Due = _now + interval;
+            }, () => registration.Active = false);
+        }
+
+        public void Advance(TimeSpan elapsed)
+        {
+            var until = _now + elapsed;
+            while (true)
+            {
+                var next = TimeSpan.MaxValue;
+                foreach (var registration in _registrations)
+                    if (registration.Active && registration.Due < next)
+                        next = registration.Due;
+                if (next > until)
+                    break;
+                _now = next;
+                foreach (var registration in _registrations)
+                {
+                    if (!registration.Active || registration.Due != next)
+                        continue;
+                    registration.Due += registration.Interval;
+                    registration.Deliveries++;
+                    registration.Tick();
+                }
+            }
+            _now = until;
+        }
+    }
+
+    private static readonly TimeSpan ScrollPeriod = TimeSpan.FromMilliseconds(16);
+    private static readonly TimeSpan TenScrollPeriods = TimeSpan.FromMilliseconds(160);
+
+    private static void ScrollPresets(PresetAvailabilityTests.Fixture f)
+    {
+        f.Store.Presets.Clear();
+        for (var i = 0; i < 60; i++)
+            f.Store.Presets.Add(new Preset { Id = $"scroll-{i}", Name = $"Scroll fixture preset {i:00}", TargetFormat = "jpg" });
+        f.Store.Presets.Add(new Preset
+        {
+            Id = "scroll-group",
+            Name = "Scroll fixture group",
+            Kind = PresetKind.Group,
+            SubPresetIds = ["scroll-0", "scroll-1", "scroll-2"]
+        });
+        f.Store.Presets.Add(new Preset
+        {
+            Id = "scroll-palette-group",
+            Name = "Scroll palette group",
+            Kind = PresetKind.Group,
+            SubPresetIds = ["scroll-3"]
+        });
+    }
+
+    private static ToolbarPageViewModel ScrollPage(PresetAvailabilityTests.Fixture f, out ToolbarProfile profile)
+    {
+        ScrollPresets(f);
+        profile = Profile("scroll-profile", "png");
+        profile.PresetIds = ["scroll-0", "scroll-group", "scroll-1"];
+        profile.BackPresetIds = ["scroll-0", "scroll-group", "scroll-1"];
+        var vm = f.Page(profile);
+        Dispatcher.UIThread.RunJobs();
+        return vm;
+    }
+
+    private static Point InWindow(View view, Point inScroller) => view.Scroller.TranslatePoint(inScroller, view.Window)!.Value;
+    private static Point Edge(View view, bool bottom = false) => InWindow(view,
+        new Point(view.Scroller.Viewport.Width / 2, bottom ? view.Scroller.Viewport.Height - 12 : 12));
+
+    private static void AssertHit(View view, Control target, Point at)
+    {
+        // Hit testing uses the rendered scene, not just the newly arranged control bounds.
+        RenderTests.Pump();
+        var hit = view.Window.InputHitTest(at) as Visual;
+        Assert.True(hit == target || target.IsVisualAncestorOf(hit), $"Expected {target.Name} at {at}, hit {hit?.GetType().Name}");
+    }
+
+    private static void StartBottomChip(View view)
+    {
+        var chip = view.Chip("scroll-59");
+        chip.BringIntoView();
+        RenderTests.Pump();
+        Assert.True(view.Scroller.Extent.Height > view.Scroller.Viewport.Height);
+        Assert.True(view.Scroller.Offset.Y > 0);
+        var from = view.Center(chip);
+        AssertHit(view, chip, from);
+        view.Window.MouseDown(from, MouseButton.Left);
+        view.Window.MouseMove(from.WithY(from.Y - 8), RawInputModifiers.LeftMouseButton);
+        Assert.True(view.Ghost.IsVisible);
+    }
+
+    private static int DonutField(View view, string name) =>
+        (int)typeof(DonutMenu).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(view.Donut)!;
+
+    private static void AssertCleared(View view, ManualScrollTicks driver)
+    {
+        Assert.Equal(0, driver.ActiveCount);
+        Assert.False(view.Ghost.IsVisible);
+        Assert.Equal(-1, DonutField(view, "_previewSlot"));
+        Assert.Equal(-1, DonutField(view, "_dimmedIndex"));
+        Assert.DoesNotContain("over", view.Box.Classes);
+    }
+
+    private static void AssertStopped(View view, ManualScrollTicks driver)
+    {
+        AssertCleared(view, driver);
+        view.Window.UpdateLayout();
+        var offset = view.Scroller.Offset;
+        var delivered = driver.DeliveryCount();
+        driver.Advance(TenScrollPeriods);
+        Assert.Equal(delivered, driver.DeliveryCount());
+        Assert.Equal(offset, view.Scroller.Offset);
+    }
+
+    private static void AdvanceWithPositiveControl(ManualScrollTicks driver)
+    {
+        var count = 0;
+        var timer = driver.CreateTimer(ScrollPeriod, () => count++);
+        timer.Start();
+        driver.Advance(TenScrollPeriods);
+        timer.Stop();
+        Assert.Equal(10, count);
+    }
+
+    [Fact]
+    public void Manual_scroll_driver_delivers_only_started_timers_for_ten_periods()
+    {
+        var driver = new ManualScrollTicks();
+        var count = 0;
+        var timer = driver.CreateTimer(ScrollPeriod, () => count++);
+        Assert.Equal(1, driver.RegistrationCount);
+        driver.Advance(TenScrollPeriods);
+        Assert.Equal(0, count);
+        timer.Start();
+        driver.Advance(TimeSpan.FromMilliseconds(8));
+        timer.Start();
+        driver.Advance(TimeSpan.FromMilliseconds(152));
+        Assert.Equal(10, count);
+        Assert.Equal(10, driver.DeliveryCount());
+        timer.Stop();
+        driver.Advance(TenScrollPeriods);
+        Assert.Equal(10, count);
+        Assert.Equal(0, driver.ActiveCount);
+        var stoppedDuringTick = 0;
+        Action stop = null!;
+        var reentrant = driver.CreateTimer(ScrollPeriod, () => { stoppedDuringTick++; stop(); });
+        stop = reentrant.Stop;
+        reentrant.Start();
+        driver.Advance(TenScrollPeriods);
+        Assert.Equal(1, stoppedDuringTick);
+    }
+
+    private static async Task ObserveRealTicks()
+    {
+        var count = 0;
+        var done = new TaskCompletionSource();
+        var timer = ToolbarPage.CreateScrollTimer(ScrollPeriod, () =>
+        {
+            if (++count == 10)
+                done.TrySetResult();
+        });
+        timer.Start();
+        try
+        {
+            await done.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.Equal(10, count);
+        }
+        finally { timer.Stop(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Default_scroll_timer_stops_delivering_after_stop()
+    {
+        var count = 0;
+        var timer = ToolbarPage.CreateScrollTimer(ScrollPeriod, () => count++);
+        timer.Start();
+        try
+        {
+            await ObserveRealTicks();
+            Assert.True(count > 0);
+        }
+        finally { timer.Stop(); }
+        var stoppedAt = count;
+        await ObserveRealTicks();
+        Assert.Equal(stoppedAt, count);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void Dragging_a_chip_or_slice_near_the_top_or_bottom_edge_scrolls_until_the_bounds(bool chip, bool bottom)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out _);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        Assert.Equal(1, driver.RegistrationCount);
+        Assert.Equal(0, driver.ActiveCount);
+        if (chip)
+            StartBottomChip(view);
+        else
+            view.DragSlice(0, Edge(view, bottom));
+        Assert.Equal(1, driver.StartCount());
+        Assert.Equal(1, driver.ActiveCount);
+        var max = view.Scroller.Extent.Height - view.Scroller.Viewport.Height;
+        Assert.True(max > 28);
+        view.Scroller.Offset = view.Scroller.Offset.WithY(max / 2);
+        view.Scroller.UpdateLayout();
+        var edge = Edge(view, bottom);
+        view.Window.MouseMove(edge, RawInputModifiers.LeftMouseButton);
+        var y0 = view.Scroller.Offset.Y;
+        AdvanceWithPositiveControl(driver);
+        Assert.Equal(10, driver.DeliveryCount());
+        Assert.Equal(y0 + (bottom ? 140 : -140), view.Scroller.Offset.Y, 5);
+
+        foreach (var pause in new[] { new Point(view.Scroller.Viewport.Width / 2, view.Scroller.Viewport.Height / 2),
+            new Point(-1, 12), new Point(view.Scroller.Viewport.Width, 12), new Point(200, -1), new Point(200, view.Scroller.Viewport.Height) })
+        {
+            view.Window.MouseMove(InWindow(view, pause), RawInputModifiers.LeftMouseButton);
+            var paused = view.Scroller.Offset;
+            driver.Advance(TenScrollPeriods);
+            Assert.Equal(paused, view.Scroller.Offset);
+            Assert.True(view.Ghost.IsVisible);
+        }
+        view.Window.MouseMove(edge, RawInputModifiers.LeftMouseButton);
+        var resumed = view.Scroller.Offset.Y;
+        driver.Advance(ScrollPeriod);
+        Assert.Equal(resumed + (bottom ? 14 : -14), view.Scroller.Offset.Y, 5);
+        driver.Advance(TimeSpan.FromMilliseconds(16 * (Math.Ceiling(max / 14) + 1)));
+        Assert.Equal(bottom ? max : 0, view.Scroller.Offset.Y, 5);
+        var boundary = view.Scroller.Offset;
+        driver.Advance(TenScrollPeriods);
+        Assert.Equal(boundary, view.Scroller.Offset);
+        view.Window.MouseUp(edge, MouseButton.Left);
+        AssertStopped(view, driver);
+    }
+
+    [AvaloniaFact]
+    public void A_page_that_fits_keeps_its_offset_during_an_active_edge_drag()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out _);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 4000);
+        Assert.True(view.Scroller.Extent.Height <= view.Scroller.Viewport.Height);
+        view.DragSlice(0, Edge(view));
+        Assert.Equal(1, driver.ActiveCount);
+        driver.Advance(TenScrollPeriods);
+        Assert.Equal(0, view.Scroller.Offset.Y);
+        view.Window.MouseUp(Edge(view), MouseButton.Left);
+        AssertStopped(view, driver);
+    }
+
+    private static Point DonutSlot(View view, int slot, int count)
+    {
+        var center = new Point(view.Donut.Bounds.Width / 2, view.Donut.Bounds.Height / 2);
+        return view.Donut.TranslatePoint(DonutGeometry.PointAt(center, view.Donut.OuterRadius * 0.75,
+            DonutGeometry.MidAngle(slot, count)), view.Window)!.Value;
+    }
+
+    private static int ExpectedSlot(View view, Point inWindow, bool adding)
+    {
+        var point = view.Window.TranslatePoint(inWindow, view.Donut)!.Value;
+        var center = new Point(view.Donut.Bounds.Width / 2, view.Donut.Bounds.Height / 2);
+        var count = view.Donut.Items!.Count;
+        var hit = view.Donut.HitTest(point);
+        return hit.Kind == DonutHitKind.Center ? adding ? count : -1
+            : hit.Kind is DonutHitKind.Segment or DonutHitKind.EditButton
+                ? DonutGeometry.IndexAt(DonutGeometry.AngleOf(center, point), adding ? count + 1 : count) : -1;
+    }
+
+    [AvaloniaTheory]
+    [InlineData("insert")]
+    [InlineData("move")]
+    [InlineData("remove")]
+    public void Auto_scroll_under_a_still_pointer_updates_ghost_preview_and_drop_target(string operation)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out var profile);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        var adding = operation == "insert";
+        if (adding)
+            StartBottomChip(view);
+        else
+        {
+            view.DragSlice(0, Edge(view, true));
+            if (operation == "move")
+            {
+                view.Scroller.Offset = view.Scroller.Offset.WithY(600);
+                view.Scroller.UpdateLayout();
+            }
+        }
+        var root = view.Page.FindControl<Grid>("Root")!;
+        var x = operation == "remove" ? view.Center(view.Box).X : view.Center(view.Donut).X;
+        var pointer = Edge(view, operation == "remove").WithX(x);
+        view.Window.MouseMove(pointer, RawInputModifiers.LeftMouseButton);
+        var initialOffset = view.Scroller.Offset.Y;
+        var previousSlot = DonutField(view, "_previewSlot");
+        var changedPreview = false;
+        var reached = false;
+        for (var tick = 0; tick < 250; tick++)
+        {
+            driver.Advance(ScrollPeriod);
+            var expected = ExpectedSlot(view, pointer, adding);
+            var overPalette = new Rect(view.Box.Bounds.Size).Contains(view.Window.TranslatePoint(pointer, view.Box)!.Value);
+            var removing = !adding && overPalette;
+            Assert.Equal(removing ? -1 : expected, DonutField(view, "_previewSlot"));
+            Assert.Equal(removing, view.Box.Classes.Contains("over"));
+            changedPreview |= previousSlot != DonutField(view, "_previewSlot");
+            // Layout the ghost after checking the target, so this cannot repair stale target coordinates.
+            view.Ghost.UpdateLayout();
+            var inRoot = view.Window.TranslatePoint(pointer, root)!.Value;
+            var wanted = root.TranslatePoint(inRoot + new Point(12, 12), view.Window)!.Value;
+            var actual = view.Ghost.TranslatePoint(default, view.Window)!.Value;
+            Assert.Equal(wanted.X, actual.X, 5);
+            Assert.Equal(wanted.Y, actual.Y, 5);
+            Assert.True(view.Ghost.IsVisible);
+            if (operation == "remove" ? removing : expected >= 0 && (adding || expected != 0))
+            {
+                var before = profile.PresetIds.ToList();
+                if (adding)
+                    before.Insert(expected, "scroll-59");
+                else if (operation == "remove")
+                    before.RemoveAt(0);
+                else
+                {
+                    var moved = before[0];
+                    before.RemoveAt(0);
+                    before.Insert(expected, moved);
+                }
+                view.Window.MouseUp(pointer, MouseButton.Left);
+                Assert.Equal(before, profile.PresetIds);
+                Assert.Equal(before, view.Donut.Items!.Select(i => i.Id));
+                reached = true;
+                break;
+            }
+        }
+        Assert.True(reached);
+        Assert.NotEqual(initialOffset, view.Scroller.Offset.Y);
+        Assert.True(changedPreview || operation == "remove");
+        AssertStopped(view, driver);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("front", "preset", false)]
+    [InlineData("front", "preset", true)]
+    [InlineData("back", "preset", false)]
+    [InlineData("back", "preset", true)]
+    [InlineData("group", "preset", false)]
+    [InlineData("group", "preset", true)]
+    [InlineData("front", "group", false)]
+    [InlineData("front", "group", true)]
+    [InlineData("back", "group", false)]
+    [InlineData("back", "group", true)]
+    [InlineData("front", "slice", false)]
+    [InlineData("front", "slice", true)]
+    [InlineData("back", "slice", false)]
+    [InlineData("back", "slice", true)]
+    [InlineData("front", "group slice", false)]
+    [InlineData("front", "group slice", true)]
+    [InlineData("group", "slice", false)]
+    [InlineData("group", "slice", true)]
+    public void Auto_scroll_completes_every_toolbar_drag_path(string face, string source, bool holeOrRemove)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out var profile);
+        if (face == "back")
+            vm.EditingBack = true;
+        if (face == "group")
+            vm.OpenGroupAt(1);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        var list = face == "group" ? f.Preset("scroll-group").SubPresetIds : face == "back" ? profile.BackPresetIds! : profile.PresetIds;
+        var expected = list.ToList();
+        var chip = source is "preset" or "group";
+        var id = source == "group" ? "scroll-palette-group" : "scroll-59";
+        var fromIndex = source == "group slice" ? 1 : 0;
+        if (chip)
+        {
+            var border = view.Chip(id);
+            border.BringIntoView();
+            RenderTests.Pump();
+            var from = view.Center(border);
+            AssertHit(view, border, from);
+            view.Window.MouseDown(from, MouseButton.Left);
+            view.Window.MouseMove(Edge(view, source == "group"), RawInputModifiers.LeftMouseButton);
+        }
+        else
+            view.DragSlice(fromIndex, Edge(view, true));
+        Assert.True(view.Ghost.IsVisible);
+        var y0 = view.Scroller.Offset.Y;
+        driver.Advance(TenScrollPeriods);
+        Assert.NotEqual(y0, view.Scroller.Offset.Y);
+        // Return the destination to view using only the active drag's edge timer.
+        var removing = !chip && holeOrRemove;
+        var destination = removing ? Edge(view, true).WithX(view.Center(view.Box).X) : Edge(view).WithX(view.Center(view.Donut).X);
+        view.Window.MouseMove(destination, RawInputModifiers.LeftMouseButton);
+        if (removing)
+        {
+            driver.Advance(TenScrollPeriods);
+            destination = Edge(view, true).WithX(view.Center(view.Box).X);
+        }
+        else
+            driver.Advance(TimeSpan.FromMilliseconds(16 * 250));
+        view.Window.UpdateLayout();
+        if (!removing)
+            destination = holeOrRemove ? view.Center(view.Donut) : DonutSlot(view, chip ? 1 : 2, expected.Count + (chip ? 1 : 0));
+        AssertHit(view, removing ? view.Box : view.Donut, destination);
+        view.Window.MouseMove(destination, RawInputModifiers.LeftMouseButton);
+        if (removing)
+        {
+            Assert.Contains("over", view.Box.Classes);
+            expected.RemoveAt(fromIndex);
+        }
+        else if (chip)
+        {
+            var slot = holeOrRemove ? expected.Count : 1;
+            Assert.Equal(slot, DonutField(view, "_previewSlot"));
+            expected.Insert(slot, id);
+        }
+        else
+        {
+            Assert.Equal(2, DonutField(view, "_previewSlot"));
+            var moved = expected[fromIndex];
+            expected.RemoveAt(fromIndex);
+            expected.Insert(2, moved);
+        }
+        view.Window.MouseUp(destination, MouseButton.Left);
+        Assert.Equal(expected, list);
+        Assert.Equal(expected, view.Donut.Items!.Select(i => i.Id));
+        AssertStopped(view, driver);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("hover")]
+    [InlineData("short press")]
+    [InlineData("unavailable")]
+    [InlineData("right click")]
+    [InlineData("double click")]
+    [InlineData("enter")]
+    [InlineData("apps")]
+    [InlineData("shift f10")]
+    public void Non_drag_interactions_do_not_start_auto_scroll(string interaction)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out _);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        var windows = OpenMain();
+        try
+        {
+            if (interaction == "unavailable")
+            {
+                f.Preset("scroll-59").TargetFormat = "wav";
+                f.Store.SaveLibrary();
+                vm.PaletteSearch = "Scroll fixture preset 59";
+                RenderTests.Pump();
+            }
+            var border = view.Chip("scroll-59");
+            border.BringIntoView();
+            RenderTests.Pump();
+            var at = view.Center(border);
+            AssertHit(view, border, at);
+            switch (interaction)
+            {
+                case "hover": view.Window.MouseMove(Edge(view)); break;
+                case "short press":
+                    view.Window.MouseDown(at, MouseButton.Left);
+                    view.Window.MouseMove(at + new Point(2, 2), RawInputModifiers.LeftMouseButton);
+                    break;
+                case "unavailable":
+                    Assert.False(((PaletteChip)border.DataContext!).CanAdd);
+                    view.Window.MouseDown(at, MouseButton.Left);
+                    view.Window.MouseMove(Edge(view), RawInputModifiers.LeftMouseButton);
+                    break;
+                case "right click": view.Click(border, MouseButton.Right); break;
+                case "double click": DoubleTap(border); break;
+                default:
+                    Assert.True(border.Focus());
+                    view.Window.KeyPress(interaction == "enter" ? Key.Enter : interaction == "apps" ? Key.Apps : Key.F10,
+                        interaction == "shift f10" ? RawInputModifiers.Shift : RawInputModifiers.None, PhysicalKey.None, null);
+                    break;
+            }
+            Assert.Equal(0, driver.StartCount());
+            Assert.Equal(0, driver.ActiveCount);
+            var offset = view.Scroller.Offset;
+            AdvanceWithPositiveControl(driver);
+            Assert.Equal(offset, view.Scroller.Offset);
+            Assert.False(view.Ghost.IsVisible);
+            view.Window.MouseUp(at, MouseButton.Left);
+        }
+        finally { CloseMain(windows); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("release")]
+    [InlineData("capture loss")]
+    [InlineData("press again")]
+    [InlineData("face")]
+    [InlineData("profile")]
+    [InlineData("slices")]
+    [InlineData("detach")]
+    public void Ending_or_leaving_a_drag_stops_auto_scroll_and_clears_visuals(string ending)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out _);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        view.DragSlice(0, Edge(view, true));
+        driver.Advance(ScrollPeriod);
+        Assert.True(view.Scroller.Offset.Y > 0);
+        switch (ending)
+        {
+            case "release": view.Window.MouseUp(Edge(view, true), MouseButton.Left); break;
+            case "capture loss": view.Pressed!.Capture(null); break;
+            case "press again":
+                view.Donut.RaiseEvent(new PointerPressedEventArgs(view.Donut, view.Pressed!, view.Window, Edge(view), 0,
+                    new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None));
+                break;
+            case "face": vm.EditingBack = true; break;
+            case "profile":
+                var other = Profile("scroll-other", "png");
+                f.Store.Profiles.Add(other);
+                vm.Profiles.Add(new ProfileItemViewModel(other, f.Loc));
+                vm.SelectedProfile = vm.Profiles[^1];
+                break;
+            case "slices": vm.RemoveAt(0); break;
+            case "detach": view.Scroller.Content = null; break;
+        }
+        RenderTests.Pump();
+        AssertStopped(view, driver);
+        view.Window.MouseUp(Edge(view), MouseButton.Left);
+        if (ending == "detach")
+            view.Scroller.Content = view.Page;
+        RenderTests.Pump();
+        StartBottomChip(view);
+        Assert.Equal(1, driver.ActiveCount);
+        view.Window.MouseMove(Edge(view), RawInputModifiers.LeftMouseButton);
+        var y0 = view.Scroller.Offset.Y;
+        driver.Advance(ScrollPeriod);
+        Assert.True(view.Scroller.Offset.Y < y0);
+        view.Window.MouseUp(Edge(view), MouseButton.Left);
+        AssertStopped(view, driver);
+    }
+
+    private static Pointer StartPenSlice(View view, Point to)
+    {
+        var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Pen, true);
+        var from = view.Slice(0);
+        AssertHit(view, view.Donut, from);
+        view.Donut.RaiseEvent(new PointerPressedEventArgs(view.Donut, pointer, view.Window, from, 0,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None));
+        MovePen(view, pointer, to);
+        Assert.Null(pointer.Captured);
+        Assert.True(view.Ghost.IsVisible);
+        return pointer;
+    }
+
+    private static void MovePen(View view, IPointer pointer, Point at) => view.Donut.RaiseEvent(
+        new PointerEventArgs(InputElement.PointerMovedEvent, view.Donut, pointer, view.Window, at, 0,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other), KeyModifiers.None));
+
+    [AvaloniaFact]
+    public void Leaving_the_page_stops_an_uncaptured_pen_drag_without_capture_loss()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out _);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        var lost = 0;
+        view.Page.FindControl<Grid>("Root")!.AddHandler(InputElement.PointerCaptureLostEvent, (_, _) => lost++, RoutingStrategies.Direct);
+        var pointer = StartPenSlice(view, Edge(view, true));
+        Assert.Equal(1, driver.ActiveCount);
+        driver.Advance(ScrollPeriod);
+        Assert.True(view.Scroller.Offset.Y > 0);
+        Assert.Null(pointer.Captured);
+        Assert.Null(vm.OpenGroup);
+        Assert.False(vm.IsAdjustingLook);
+        Assert.Equal(0, lost);
+        view.Scroller.Content = null;
+        Assert.Equal(0, lost);
+        RenderTests.Pump();
+        Assert.Null(pointer.Captured);
+        AssertStopped(view, driver);
+    }
+
+    [AvaloniaFact]
+    public void Deactivating_the_window_stops_auto_scroll_and_clears_drag_visuals()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out _);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        StartBottomChip(view);
+        view.Window.MouseMove(Edge(view), RawInputModifiers.LeftMouseButton);
+        var y0 = view.Scroller.Offset.Y;
+        driver.Advance(ScrollPeriod);
+        Assert.True(view.Scroller.Offset.Y < y0);
+        var owner = view.Pressed!;
+        var lost = 0;
+        view.Page.FindControl<Grid>("Root")!.AddHandler(InputElement.PointerCaptureLostEvent, (_, e) =>
+        {
+            if (e.Pointer == owner)
+                lost++;
+        }, RoutingStrategies.Direct);
+        var deactivated = 0;
+        var activated = 0;
+        view.Window.Deactivated += (_, _) => deactivated++;
+        view.Window.Activated += (_, _) => activated++;
+        Assert.True(view.Window.IsActive);
+        view.Window.Hide();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, deactivated);
+        Assert.False(view.Window.IsActive);
+        Assert.Same(view.Window, TopLevel.GetTopLevel(view.Page));
+        Assert.Equal(0, lost);
+        AssertStopped(view, driver);
+        view.Window.Show();
+        view.Window.Activate();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(activated > 0);
+        Assert.True(view.Window.IsActive);
+        Assert.Equal(0, lost);
+        view.Window.MouseUp(Edge(view), MouseButton.Left);
+        StartBottomChip(view);
+        Assert.Equal(1, driver.ActiveCount);
+        view.Window.MouseMove(Edge(view), RawInputModifiers.LeftMouseButton);
+        y0 = view.Scroller.Offset.Y;
+        driver.Advance(ScrollPeriod);
+        Assert.True(view.Scroller.Offset.Y < y0);
+        view.Window.MouseUp(Edge(view), MouseButton.Left);
+        AssertStopped(view, driver);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Changing_the_edited_group_ends_a_drag_without_changing_either_list(bool leaving, bool chip)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out var profile);
+        if (leaving)
+            vm.OpenGroupAt(1);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        var front = profile.PresetIds.ToList();
+        var back = profile.BackPresetIds!.ToList();
+        var group = f.Preset("scroll-group");
+        var children = group.SubPresetIds.ToList();
+        Assert.Equal(front[0], children[0]);
+        var lost = 0;
+        if (chip)
+        {
+            StartBottomChip(view);
+            view.Window.MouseMove(Edge(view), RawInputModifiers.LeftMouseButton);
+        }
+        else
+            view.DragSlice(0, Edge(view, true));
+        var y0 = view.Scroller.Offset.Y;
+        driver.Advance(ScrollPeriod);
+        Assert.NotEqual(y0, view.Scroller.Offset.Y);
+        view.Page.FindControl<Grid>("Root")!.AddHandler(InputElement.PointerCaptureLostEvent, (_, _) => lost++, RoutingStrategies.Direct);
+        if (leaving)
+            vm.CloseGroupCommand.Execute(null);
+        else
+            vm.OpenGroupAt(1);
+        Assert.Equal(0, lost);
+        RenderTests.Pump();
+        AssertStopped(view, driver);
+        view.Donut.BringIntoView();
+        RenderTests.Pump();
+        var destination = view.Center(view.Donut);
+        AssertHit(view, view.Donut, destination);
+        view.Window.MouseUp(destination, MouseButton.Left);
+        Assert.Equal(front, profile.PresetIds);
+        Assert.Equal(back, profile.BackPresetIds);
+        Assert.Equal(children, group.SubPresetIds);
+    }
+
+    [AvaloniaFact]
+    public void Narrow_window_scrolls_the_outer_viewer_while_keeping_horizontal_offset_and_scaled_donut_drop()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out var profile);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, width: 740, height: 560);
+        var editor = view.Page.FindControl<ScrollViewer>("EditorScroller")!;
+        Assert.True(editor.Extent.Width > editor.Viewport.Width);
+        editor.Offset = editor.Offset.WithX(40);
+        editor.UpdateLayout();
+        var horizontal = editor.Offset.X;
+        Assert.True(horizontal > 0);
+        var fit = view.Page.FindControl<Viewbox>("DonutFit")!;
+        Assert.True(fit.Bounds.Width < view.Donut.Bounds.Width);
+        StartBottomChip(view);
+        horizontal = editor.Offset.X;
+        Assert.True(horizontal > 0);
+        view.Window.MouseMove(Edge(view), RawInputModifiers.LeftMouseButton);
+        var y0 = view.Scroller.Offset.Y;
+        driver.Advance(TenScrollPeriods);
+        Assert.True(view.Scroller.Offset.Y < y0);
+        Assert.Equal(horizontal, editor.Offset.X);
+        driver.Advance(TimeSpan.FromMilliseconds(16 * 250));
+        var destination = DonutSlot(view, 1, profile.PresetIds.Count + 1);
+        AssertHit(view, view.Donut, destination);
+        view.Window.MouseMove(destination, RawInputModifiers.LeftMouseButton);
+        Assert.Equal(1, DonutField(view, "_previewSlot"));
+        view.Window.MouseUp(destination, MouseButton.Left);
+        Assert.Equal(["scroll-0", "scroll-59", "scroll-group", "scroll-1"], profile.PresetIds);
+        Assert.Equal(profile.PresetIds, view.Donut.Items!.Select(i => i.Id));
+        Assert.Equal(horizontal, editor.Offset.X);
+        AssertStopped(view, driver);
+    }
+
+    [AvaloniaFact]
+    public void Main_window_hosts_toolbar_page_inside_outer_page_scroller()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        var (window, page, _) = DonutEditorTests.Open();
+        try { Assert.Same(window.FindControl<ScrollViewer>("PageScroller"), page.FindAncestorOfType<ScrollViewer>()); }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Dragging_the_preview_window_handle_does_not_scroll_the_toolbar_page(bool group)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out _);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        if (group)
+            vm.OpenGroupAt(1);
+        else
+            vm.AdjustLookCommand.Execute(null);
+        RenderTests.Pump();
+        var preview = view.Page.Preview!;
+        Assert.True(preview.IsVisible);
+        var middle = new Point(preview.Bounds.Width / 2, preview.Bounds.Height / 2);
+        preview.MouseDown(middle, MouseButton.Left);
+        preview.Position = new PixelPoint(preview.Position.X + 30, preview.Position.Y + 30);
+        preview.MouseMove(middle, RawInputModifiers.LeftMouseButton);
+        Assert.True(preview.IsDragging);
+        var y0 = view.Scroller.Offset.Y;
+        AdvanceWithPositiveControl(driver);
+        Assert.Equal(0, driver.StartCount());
+        Assert.Equal(y0, view.Scroller.Offset.Y);
+        preview.MouseUp(middle, MouseButton.Left);
+        Assert.False(view.Ghost.IsVisible);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Auto_scroll_in_open_group_editing_works_while_the_preview_window_is_open(bool slice)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out _);
+        vm.OpenGroupAt(1);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        Assert.True(view.Page.Preview!.IsVisible);
+        if (slice)
+            view.DragSlice(0, Edge(view, true));
+        else
+        {
+            StartBottomChip(view);
+            view.Window.MouseMove(Edge(view), RawInputModifiers.LeftMouseButton);
+        }
+        var y0 = view.Scroller.Offset.Y;
+        driver.Advance(TenScrollPeriods);
+        Assert.NotEqual(y0, view.Scroller.Offset.Y);
+        view.Window.MouseMove(Edge(view), RawInputModifiers.LeftMouseButton);
+        driver.Advance(TimeSpan.FromMilliseconds(16 * 250));
+        var destination = slice ? DonutSlot(view, 2, 3) : view.Center(view.Donut);
+        AssertHit(view, view.Donut, destination);
+        view.Window.MouseMove(destination, RawInputModifiers.LeftMouseButton);
+        view.Window.MouseUp(destination, MouseButton.Left);
+        Assert.Equal(slice ? ["scroll-1", "scroll-2", "scroll-0"] : ["scroll-0", "scroll-1", "scroll-2", "scroll-59"],
+            f.Preset("scroll-group").SubPresetIds);
+        Assert.True(view.Page.Preview.IsVisible);
+        AssertStopped(view, driver);
+    }
+
+    [AvaloniaFact]
+    public void Auto_scroll_cancels_active_smooth_scroll_without_rebound()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out _);
+        var motion = Motion.Enabled;
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        try
+        {
+            Motion.Set(true);
+            Assert.True(Motion.Enabled);
+            SmoothScroll.SetIsEnabled(view.Scroller, true);
+            Assert.True(SmoothScroll.GetIsEnabled(view.Scroller));
+            StartBottomChip(view);
+            view.Scroller.Offset = view.Scroller.Offset.WithY(view.Scroller.Offset.Y - 100);
+            view.Scroller.UpdateLayout();
+            var wheel = view.Chip("scroll-50");
+            wheel.BringIntoView();
+            view.Scroller.UpdateLayout();
+            var at = view.Center(wheel);
+            AssertHit(view, wheel, at);
+            Assert.DoesNotContain(wheel.GetSelfAndVisualAncestors(), v => v is DonutMenu or Slider or NumericUpDown or ComboBox or CropCanvas or HideCanvas);
+            Assert.Equal(Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, view.Page.FindControl<ScrollViewer>("EditorScroller")!.VerticalScrollBarVisibility);
+            view.Window.MouseMove(Edge(view), RawInputModifiers.LeftMouseButton);
+            // Route from the verified palette hit without pumping a render frame between wheel and scroll tick.
+            wheel.RaiseEvent(new PointerWheelEventArgs(wheel, view.Pressed!, view.Window, at, 0,
+                new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other), KeyModifiers.None, new Vector(0, -1)));
+            var states = typeof(SmoothScroll).GetField("States", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+            object?[] arguments = [view.Scroller, null];
+            Assert.True((bool)states.GetType().GetMethod("TryGetValue")!.Invoke(states, arguments)!);
+            var state = arguments[1]!;
+            var active = state.GetType().GetField("Active")!;
+            Assert.True((bool)active.GetValue(state)!);
+            var y0 = view.Scroller.Offset.Y;
+            Assert.InRange(y0, 15, view.Scroller.Extent.Height - view.Scroller.Viewport.Height - 15);
+            var delivered = driver.DeliveryCount();
+            driver.Advance(ScrollPeriod);
+            Assert.Equal(delivered + 1, driver.DeliveryCount());
+            Assert.InRange(y0 - view.Scroller.Offset.Y, double.Epsilon, 14);
+            Assert.False((bool)active.GetValue(state)!);
+            var after = view.Scroller.Offset;
+            RenderTests.Pump();
+            Assert.Equal(after, view.Scroller.Offset);
+            view.Window.MouseUp(Edge(view), MouseButton.Left);
+            RenderTests.Pump();
+            Assert.Equal(after, view.Scroller.Offset);
+            AssertStopped(view, driver);
+        }
+        finally { Motion.Set(motion); }
+    }
+
+    [AvaloniaFact]
+    public void Pen_primary_drag_uses_auto_scroll_and_ignores_foreign_pointer()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = ScrollPage(f, out var profile);
+        var driver = new ManualScrollTicks();
+        using var view = new View(vm, driver.CreateTimer, height: 560);
+        var pointer = StartPenSlice(view, Edge(view, true));
+        var foreign = new Pointer(Pointer.GetNextFreeId(), PointerType.Pen, false);
+        var root = view.Page.FindControl<Grid>("Root")!;
+        MovePen(view, foreign, Edge(view));
+        root.RaiseEvent(new PointerCaptureLostEventArgs(root, foreign));
+        driver.Advance(TenScrollPeriods);
+        Assert.Equal(140, view.Scroller.Offset.Y);
+        Assert.True(view.Ghost.IsVisible);
+        Assert.Equal(1, driver.StartCount());
+        Assert.Equal(1, driver.ActiveCount);
+        MovePen(view, pointer, Edge(view));
+        // RaiseEvent does not flush input-induced layout; measure timer movement after that layout settles.
+        view.Scroller.UpdateLayout();
+        var y0 = view.Scroller.Offset.Y;
+        driver.Advance(TenScrollPeriods);
+        Assert.Equal(Math.Max(0, y0 - 140), view.Scroller.Offset.Y);
+        var before = profile.PresetIds.ToList();
+        root.RaiseEvent(new PointerCaptureLostEventArgs(root, pointer));
+        AssertStopped(view, driver);
+        Assert.Equal(before, profile.PresetIds);
+    }
+
     /// <summary>A ToolbarPage for a fixture view model in a window, and the controls of its palette column.</summary>
     private sealed class View : IDisposable
     {
-        public View(ToolbarPageViewModel vm)
+        public View(ToolbarPageViewModel vm, Func<TimeSpan, Action, (Action Start, Action Stop)>? createScrollTimer = null,
+            double width = 1080, double height = 820)
         {
-            Page = new ToolbarPage { DataContext = vm };
+            Page = createScrollTimer is null ? new ToolbarPage() : new ToolbarPage(createScrollTimer);
+            Page.DataContext = vm;
             // In a scroll viewer, as the main window shows this page (MainWindowViewModel.PageScroll).
-            Window = new Window { Width = 1080, Height = 820, Content = new ScrollViewer { Content = Page } };
+            Window = new Window { Width = width, Height = height, Content = new ScrollViewer { Content = Page } };
             Window.Show();
             RenderTests.Pump();
+            if (createScrollTimer is not null)
+            {
+                // Selecting a profile can bring its row into view; edge fixtures start with the donut visible.
+                Scroller.Offset = default;
+                RenderTests.Pump();
+            }
             Page.AddHandler(InputElement.PointerPressedEvent, (_, e) => Pressed = e.Pointer, RoutingStrategies.Tunnel, handledEventsToo: true);
         }
 
         public ToolbarPage Page { get; }
+        public ScrollViewer Scroller => (ScrollViewer)Window.Content!;
         public Window Window { get; }
         public ListBox Tabs => Page.FindControl<ListBox>("PaletteTabs")!;
         public TextBox Search => Page.FindControl<TextBox>("PaletteSearchBox")!;
@@ -160,8 +1118,9 @@ public class ToolbarPaletteViewTests
     /// tab, and every PDF, video or sound donut the Metadata tool, which a test of the tools would otherwise always
     /// see.
     /// </summary>
+    // "Save as it is" (#1617), a copy to folder, is usable for every file and would sit in every palette these tests list.
     private static void WithoutPictureEditTools(PresetAvailabilityTests.Fixture f) =>
-        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool);
+        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool || p.IsCleanTool || p.IsCopyToFolder);
 
     private static ToolbarProfile Profile(string id, params string[] extensions) => new()
     {
@@ -622,7 +1581,7 @@ public class ToolbarPaletteViewTests
     private static View TallView(ToolbarPageViewModel vm)
     {
         var view = new View(vm);
-        view.Window.Height = 1600;
+        view.Window.Height = 1800;
         RenderTests.Pump();
         return view;
     }
@@ -883,6 +1842,8 @@ public class ToolbarPaletteViewTests
     public void The_mouse_opens_no_editor_during_a_finger_drag(bool onChip)
     {
         using var f = new PresetAvailabilityTests.Fixture();
+        // "Double size" (#2143) would add a chip that pushes the palette past this page
+        f.Store.Presets.RemoveAll(p => p.Id == "double-size");
         var windows = OpenMain();
         try
         {
@@ -1070,6 +2031,8 @@ public class ToolbarPaletteViewTests
     public void A_finger_drags_as_the_mouse_does_on_a_page_that_fits(bool chip)
     {
         using var f = new PresetAvailabilityTests.Fixture();
+        // "Save as it is" (#1617), "Frames to video" (#2033) and "Double size" (#2143) would add chips to the palette these drags cross
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is BuiltInData.FramesToVideoId or "double-size");
         using var vm = ThreeSlices(f, out var shown);
         using var view = TallView(vm);
         var to = chip ? view.Center(view.Donut) : view.Center(view.Box);
@@ -1326,7 +2289,8 @@ public class ToolbarPaletteViewTests
         RenderTests.Pump();
         Assert.NotSame(slices, vm.DonutItems);
 
-        var drop = view.Center(view.Box);
+        // Keep the removal target away from the page edge: this test exercises rebuild retention, not auto-scroll.
+        var drop = view.Box.TranslatePoint(new Point(view.Box.Bounds.Width / 2, 24), view.Window)!.Value;
         view.Window.MouseMove(drop);
         RenderTests.Pump();
         Assert.True(view.Ghost.IsVisible);
@@ -1369,11 +2333,13 @@ public class ToolbarPaletteViewTests
     public void A_finger_dragging_a_slice_ends_when_the_mouse_picks_another_donut()
     {
         using var f = new PresetAvailabilityTests.Fixture();
+        // "Save as it is" (#1617), "Frames to video" (#2033) and "Double size" (#2143) would add chips to the palette these drags cross
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is BuiltInData.FramesToVideoId or "double-size");
         var (page, shown, other) = TwoDonuts(f);
         using var vm = page;
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
-        view.Window.Height = 1600;
+        view.Window.Height = 1800;
         RenderTests.Pump();
         var (shownBefore, otherBefore) = (shown.PresetIds.ToList(), other.PresetIds.ToList());
         var palette = view.Center(view.Box);
@@ -1400,7 +2366,7 @@ public class ToolbarPaletteViewTests
         using var vm = page;
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
-        view.Window.Height = 1600;
+        view.Window.Height = 1800;
         RenderTests.Pump();
         var palette = view.Center(view.Box);
 

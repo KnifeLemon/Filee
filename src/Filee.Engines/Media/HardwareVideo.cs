@@ -148,9 +148,71 @@ internal static class HardwareVideo
         return (int)Math.Clamp(Math.Round(width * height * fps * bitsPerPixel / 1000), 300, 100_000);
     }
 
-    /// <summary>Global options before the input: VA-API needs its device.</summary>
-    public static string[] InputArguments(HardwareEncoder encoder) =>
-        encoder.Api == HardwareApi.Vaapi ? ["-vaapi_device", VaapiDevice] : [];
+    /// <summary>
+    /// Global options before the input: VA-API needs its device, and NVIDIA's decoder (NVDEC) is told to hand its
+    /// pictures to the encoder on the chip (<paramref name="gpuFrames"/>) instead of copying them to system memory.
+    /// A rotation note is applied by <see cref="TransposeFilter"/> on the chip, so FFmpeg is told to leave the pictures
+    /// (and the tag) as they are.
+    /// </summary>
+    public static string[] InputArguments(HardwareEncoder encoder, bool gpuFrames = false, int rotation = 0)
+    {
+        if (encoder.Api == HardwareApi.Vaapi)
+            return ["-vaapi_device", VaapiDevice];
+        if (!gpuFrames)
+            return [];
+        List<string> args = ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"];
+        if (rotation != 0)
+            args.AddRange(["-display_rotation", "0"]);
+        return [.. args];
+    }
+
+    /// <summary>
+    /// True when the pictures can stay on the graphics chip from decoding to encoding: NVIDIA decodes with NVDEC and
+    /// hands NVENC its frames, so the CPU neither decodes nor copies them. Only where nothing in between needs system
+    /// memory: the scaling is done by <c>scale_cuda</c> and a phone's rotation note by <c>transpose_cuda</c>
+    /// (<see cref="GpuScaleFilter"/>, <see cref="TransposeFilter"/>), so a crop (that would need <c>crop_cuda</c>), a
+    /// picture that isn't square pixels or a format NVDEC can't decode keep the usual path: software decode, encode on
+    /// the chip. 180° stays out: this FFmpeg has no <c>hflip_cuda</c> / <c>vflip_cuda</c>.
+    /// <para>
+    /// HEVC only: software H.264 decoding is fast enough that the round trip through the chip measured a few percent
+    /// slower (1080p and 2160p on an RTX 3090), while HEVC's software decoder is what the chip really saves.
+    /// </para>
+    /// </summary>
+    public static bool GpuFrames(HardwareEncoder encoder, VideoStreamInfo video, string? crop = null)
+    {
+        if (encoder.Api != HardwareApi.Nvenc || crop is not null)
+            return false;
+        if (video.Rotation is not (0 or 90 or -90 or 270) || video.HasAlpha || Math.Abs(video.SampleAspect - 1) > 0.001)
+            return false;
+        // NVDEC decodes HEVC in 8 or 10 bits, and only 4:2:0 (not 4:2:2 or 4:4:4).
+        if (video.PixelFormat is { } format && !format.Contains("420", StringComparison.Ordinal))
+            return false;
+        return video.Codec is "hevc";
+    }
+
+    /// <summary>
+    /// The rotation note as a filter on the chip, in the direction FFmpeg's own <c>autorotate</c> would turn the picture
+    /// (a display matrix of -90 / 270 is a clockwise quarter turn). Prepended to the filter chain, so the scaling sees
+    /// the picture as it is shown.
+    /// </summary>
+    public static string TransposeFilter(int rotation) => rotation switch
+    {
+        90 => "transpose_cuda=cclock,",
+        -90 or 270 => "transpose_cuda=clock,",
+        _ => "",
+    };
+
+    /// <summary>
+    /// The scaling for pictures the chip keeps: the same size rule as <see cref="MediaEncoding.ScaleFilter"/>, done by
+    /// the chip, which also converts them to the format the encoder takes (NV12, or P010 for 10-bit HEVC / AV1).
+    /// </summary>
+    public static string GpuScaleFilter(int maxHeight, bool tenBit)
+    {
+        var format = tenBit ? "p010le" : "nv12";
+        return maxHeight > 0
+            ? $"scale_cuda=w=-2:h='trunc(min(ih,{Math.Max(16, maxHeight)})/2)*2':format={format}"
+            : $"scale_cuda=w='trunc(iw/2)*2':h='trunc(ih/2)*2':format={format}";
+    }
 
     /// <summary>
     /// Appended to the video filter chain: VA-API encodes frames in GPU memory, so the scaled frames are converted to
@@ -164,7 +226,8 @@ internal static class HardwareVideo
     /// Main 10 and AV1), the source's HDR colour tags, and the <c>hvc1</c> tag Apple players need for HEVC in MP4/MOV.
     /// AV1 needs no tag (<c>av01</c> in MP4; MKV and WebM have none).
     /// </summary>
-    public static List<string> CodecArguments(HardwareEncoder encoder, string target, MediaQuality quality, VideoStreamInfo video, int maxHeight)
+    public static List<string> CodecArguments(HardwareEncoder encoder, string target, MediaQuality quality, VideoStreamInfo video, int maxHeight,
+        bool gpuFrames = false)
     {
         var codec = encoder.Codec;
         var av1 = codec == "av1";
@@ -214,8 +277,9 @@ internal static class HardwareVideo
             args.AddRange(["-profile:v", "high"]);
         else if (codec == "hevc")
             args.AddRange(["-profile:v", tenBit ? "main10" : "main"]);
-        // VA-API's frames are already uploaded in the right format (FilterSuffix).
-        if (encoder.Api != HardwareApi.Vaapi)
+        // VA-API's frames are already uploaded in the right format (FilterSuffix), and pictures the chip keeps are
+        // converted by scale_cuda (GpuScaleFilter): -pix_fmt there would ask FFmpeg to copy them to system memory.
+        if (encoder.Api != HardwareApi.Vaapi && !gpuFrames)
             args.AddRange(["-pix_fmt", tenBit ? "p010le" : "nv12"]);
         if (tenBit)
             args.AddRange(MediaEncoding.ColorArguments(video));

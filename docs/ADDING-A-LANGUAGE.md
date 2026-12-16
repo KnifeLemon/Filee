@@ -51,11 +51,7 @@ their list of UI languages. The maintainers add the language to the website (fil
 A slide may supply `localizedMedia` entries, for example
 `"pt-PT": { "media": "pt-PT/crop.webp", "poster": 57 }`. The code uses the exact UI language, otherwise the shared
 recording; regional variants do not borrow each other's recordings. Poster indices belong to each recording.
-The optional `FILEE_WHATSNEW_LANGUAGE` environment variable makes `WhatsNewMedia.Generate_2_0_0` generate a
-language's recordings and register them in the shared manifest. Rebuild App and Setup after generating them.
-The language-showcase slide intentionally demonstrates several languages and stays shared. Browser and flip
-are desktop recordings made outside the headless generator: retain the shared recordings until localized desktop
-scenes show the full interaction. Do not automatically replace them with abbreviated headless scenes.
+No deck has localized recordings at the moment: `WhatsNewMedia.Generate_latest` writes the shared ones only.
 
 Compact action names can use `preset.<name>.donut` when the donut already shows the target format underneath.
 Keep the full action name for the preset editor; custom names always take priority. `.short` is for a group's inner

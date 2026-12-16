@@ -105,7 +105,7 @@ internal static class PdfSheets
         List<(int Index, ShownPage Shown)> pages;
         byte[]? mended;
         using (var source = PdfSharpConverter.Open(input, PdfDocumentOpenMode.Import, out mended, cancellationToken))
-            pages = [.. PageRange.Parse(options.PageRange, source.PageCount).Select(i => (i, Shown(source.Pages[i])))];
+            pages = [.. PageRange.Ordered(options.PageRange, source.PageCount).Select(i => (i, Shown(source.Pages[i])))];
         if (pages.Count == 0)
             throw new InvalidOperationException("The PDF has no pages in the chosen range.");
 
@@ -130,7 +130,7 @@ internal static class PdfSheets
             }
             progress?.Report(Math.Min(1, (first + perSheet) / (double)pages.Count));
         }
-        document.Save(output);
+        PdfSharpConverter.SaveDated(document, output);
     }
 
     /// <summary>

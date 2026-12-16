@@ -56,6 +56,8 @@
   <ItemGroup>
     <Compile Include="..\Filee.App\Services\SoftPalette.cs" Link="Shared\SoftPalette.cs" />
     <Compile Include="..\Filee.App\Services\AppLanguages.cs" Link="Shared\AppLanguages.cs" />
+    <!-- Windows' fonts with a letter matched only in the family asked for, so Han follows the UI language. -->
+    <Compile Include="..\Filee.App\SystemUiFontCollection.cs" Link="Shared\SystemUiFontCollection.cs" />
     <!-- The "What's new" slides on the progress card: the app's slideshow, its player and deck reader, and the media. -->
     <Compile Include="..\Filee.App\Controls\AnimatedImage.cs" Link="Shared\AnimatedImage.cs" />
     <Compile Include="..\Filee.App\Controls\AnimatedImageDecoder.cs" Link="Shared\AnimatedImageDecoder.cs" />

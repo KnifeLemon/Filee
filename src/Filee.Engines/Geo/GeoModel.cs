@@ -54,14 +54,19 @@ internal sealed class GeoMultiPoint(IReadOnlyList<Coord> points) : GeoGeometry
     public override IEnumerable<GeoGeometry> Parts() => Points.Select(p => new GeoPoint(p));
 }
 
-internal sealed class GeoLineString(IReadOnlyList<Coord> points, IReadOnlyList<DateTime?>? times = null) : GeoGeometry
+internal sealed class GeoLineString(
+    IReadOnlyList<Coord> points,
+    IReadOnlyList<DateTime?>? times = null,
+    IReadOnlyList<string?>? pointNames = null) : GeoGeometry
 {
     public IReadOnlyList<Coord> Points { get; } = points;
     /// <summary>UTC times aligned with <see cref="Points"/>, or null when point times are unknown.</summary>
     public IReadOnlyList<DateTime?>? Times { get; } = times;
+    /// <summary>Per-point names aligned with <see cref="Points"/> (GPX route points, RTZ waypoints), or null when none are named.</summary>
+    public IReadOnlyList<string?>? PointNames { get; } = pointNames;
     public override string TypeName => "LineString";
     public override IEnumerable<Coord> Coordinates() => Points;
-    public override GeoGeometry Map(Func<Coord, Coord> map) => new GeoLineString(Map(Points, map), Times);
+    public override GeoGeometry Map(Func<Coord, Coord> map) => new GeoLineString(Map(Points, map), Times, PointNames);
 }
 
 internal sealed class GeoMultiLineString(IReadOnlyList<IReadOnlyList<Coord>> lines) : GeoGeometry
@@ -101,14 +106,29 @@ internal sealed class GeoCollection(IReadOnlyList<GeoGeometry> geometries) : Geo
     public override IEnumerable<GeoGeometry> Parts() => Geometries.SelectMany(g => g.Parts());
 }
 
+/// <summary>How a feature relates to sibling features of the same route (e.g. RTZ).</summary>
+internal enum GeoFeatureRole
+{
+    /// <summary>An independent feature.</summary>
+    Standalone,
+    /// <summary>A route line whose vertices are also carried as sibling <see cref="RoutePoint"/> features.</summary>
+    RouteLine,
+    /// <summary>A waypoint that is also a vertex of a sibling <see cref="RouteLine"/> feature.</summary>
+    RoutePoint,
+}
+
 /// <summary>
 /// One feature: a geometry (null when the record has no location) and its attributes in file order. A value is a
 /// <see cref="string"/>, <see cref="long"/>, <see cref="double"/>, <see cref="bool"/> or null.
 /// </summary>
-internal sealed class GeoFeature(GeoGeometry? geometry, List<KeyValuePair<string, object?>> properties)
+internal sealed class GeoFeature(
+    GeoGeometry? geometry,
+    List<KeyValuePair<string, object?>> properties,
+    GeoFeatureRole role = GeoFeatureRole.Standalone)
 {
     public GeoGeometry? Geometry { get; } = geometry;
     public List<KeyValuePair<string, object?>> Properties { get; } = properties;
+    public GeoFeatureRole Role { get; } = role;
 
     /// <summary>The value of the first attribute called <paramref name="names"/> (compared without case), or null.</summary>
     public object? Find(params string[] names)
@@ -152,12 +172,27 @@ internal sealed class GeoDataset
     /// <summary>True when a missing height must stay absent rather than be written as zero.</summary>
     public bool SparseHeights { get; set; }
 
+    /// <summary>True if a layer was reprojected from a non-WGS 84 datum while reading (e.g. a GeoPackage table).</summary>
+    public bool DatumAssumed { get; set; }
+
+    /// <summary>Number of extended GeoPackage geometries skipped (kept without geometry) while reading.</summary>
+    public int SkippedExtendedGeometries { get; set; }
+
+    /// <summary>Number of GeoPackage geometries with non-finite coordinates skipped (kept without geometry) while reading.</summary>
+    public int SkippedInvalidGeometries { get; set; }
+
+    /// <summary>Number of GeoPackage layers skipped while reading because they are views, not tables.</summary>
+    public int SkippedLayers { get; set; }
+
     /// <summary>The attribute names of all features, in the order they first appear.</summary>
-    public List<string> Columns()
+    public List<string> Columns() => Columns(Features);
+
+    /// <summary>The attribute names of <paramref name="features"/>, in the order they first appear.</summary>
+    public static List<string> Columns(IEnumerable<GeoFeature> features)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var columns = new List<string>();
-        foreach (var feature in Features)
+        foreach (var feature in features)
         {
             foreach (var (key, _) in feature.Properties)
             {

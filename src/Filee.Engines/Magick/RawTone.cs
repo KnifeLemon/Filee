@@ -39,7 +39,7 @@ internal static class RawTone
     private static void ToSrgb(IMagickImage<byte> image)
     {
         var table = Table.Value;
-        var pixels = image.GetPixels().ToByteArray(PixelMapping.RGB);
+        var pixels = PixelBytes.Read(image, PixelMapping.RGB);
         if (pixels is null)
             return;
         for (var i = 0; i < pixels.Length; i++)

@@ -91,6 +91,19 @@ public class VCardTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task A_card_labelled_euc_kr_keeps_the_syllables_only_cp949_has()
+    {
+        // Phones labelled their CP949 bytes EUC-KR; 똠 and 뷁 are only in CP949.
+        var card = $"BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=EUC-KR;ENCODING=QUOTED-PRINTABLE:{QuotedPrintable("뷁", Cp949)};{QuotedPrintable("똠방", Cp949)};;;\r\nTEL:010-0000-0000\r\nEND:VCARD\r\n";
+        var path = Path.Combine(fx.NewFolder(), "phone.vcf");
+        await File.WriteAllBytesAsync(path, Encoding.ASCII.GetBytes(card), TestContext.Current.CancellationToken);
+
+        var csv = await File.ReadAllTextAsync(await ConvertAsync(path, "csv"), TestContext.Current.CancellationToken);
+
+        Assert.Contains("뷁똠방,똠방,뷁", csv);
+    }
+
+    [Fact]
     public async Task Utf16_cards_are_read()
     {
         var path = Path.Combine(fx.NewFolder(), "phone.vcf");

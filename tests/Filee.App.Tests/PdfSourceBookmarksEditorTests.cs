@@ -17,6 +17,37 @@ namespace Filee.App.Tests;
 public class PdfSourceBookmarksEditorTests
 {
     [AvaloniaFact]
+    public void Blank_page_option_saves_and_reopens_with_the_merge_preset()
+    {
+        TestServices.EnsureInitialized();
+        var preset = new Preset { Id = "test-blank-page", Name = "Merge", TargetFormat = "pdf" };
+        preset.Pdf.MergeIntoSingle = true;
+        var window = Open(preset);
+        try
+        {
+            var checkbox = BlankPageCheckbox(window);
+            Assert.True(checkbox.IsEffectivelyVisible);
+            Assert.False(checkbox.IsChecked);
+            checkbox.IsChecked = true;
+            Save(window);
+            Assert.True(preset.Pdf.InsertBlankPageBetweenFiles);
+        }
+        finally { window.Close(); }
+
+        window = Open(preset);
+        try
+        {
+            Assert.True(BlankPageCheckbox(window).IsChecked);
+            Editor(window).Merge = false;
+            RenderTests.Pump();
+            Assert.False(BlankPageCheckbox(window).IsEffectivelyVisible);
+            Save(window);
+            Assert.True(preset.Pdf.InsertBlankPageBetweenFiles);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void Source_bookmarks_checkbox_saves_reopens_and_turns_off()
     {
         TestServices.EnsureInitialized();
@@ -182,6 +213,9 @@ public class PdfSourceBookmarksEditorTests
 
     private static CheckBox Checkbox(PresetEditorWindow window) =>
         window.GetVisualDescendants().OfType<CheckBox>().Single(checkbox => checkbox.Name == "SourceBookmarks");
+
+    private static CheckBox BlankPageCheckbox(PresetEditorWindow window) =>
+        window.GetVisualDescendants().OfType<CheckBox>().Single(checkbox => checkbox.Name == "InsertBlankPageBetweenFiles");
 
     private static void Save(PresetEditorWindow window)
     {

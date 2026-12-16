@@ -36,6 +36,7 @@ internal static class PdfBlankPages
         try
         {
             int removed;
+            PdfPreflight.Check(fullPath);
             using (var document = PdfReader.Open(fullPath, PdfDocumentOpenMode.Modify))
             {
                 var blank = Enumerable.Range(0, document.PageCount).Where(i => IsBlank(document.Pages[i])).ToList();
@@ -45,7 +46,7 @@ internal static class PdfBlankPages
                 for (var i = blank.Count - 1; i >= 0; i--)
                     document.Pages.RemoveAt(blank[i]);
                 removed = blank.Count;
-                document.Save(temp);
+                PdfSharpConverter.SaveDated(document, temp);
             }
             File.Move(temp, fullPath, overwrite: true);
             return removed;

@@ -19,6 +19,16 @@ public enum ThemeStyle
     MaterialYou,
 }
 
+/// <summary>Which local AI server translation talks to (Settings → Engines → AI server, #1722).</summary>
+public enum AiServerKind
+{
+    /// <summary>Ollama's own API (/api/tags, /api/generate), at OLLAMA_HOST or 127.0.0.1:11434.</summary>
+    Ollama,
+
+    /// <summary>An OpenAI-compatible API (/v1/models, /v1/chat/completions): llama.cpp, LM Studio, vLLM, …</summary>
+    OpenAiCompatible,
+}
+
 /// <summary>How the donut's progress ring looks while a conversion runs (Settings → Theme).</summary>
 public enum ProgressRingStyle
 {
@@ -76,6 +86,24 @@ public sealed class ThemeSettings
     /// before it) reads as the arc, so it needs no schema step.
     /// </summary>
     public ProgressRingStyle ProgressRing { get; set; } = ProgressRingStyle.Arc;
+
+    /// <summary>The seconds the progress ring stays at the cursor, unless the user changes it.</summary>
+    public const int DefaultProgressRingSeconds = 5;
+
+    /// <summary>The choices Settings → Theme offers for <see cref="ProgressRingSeconds"/>, in the order shown (0 = always).</summary>
+    public static readonly IReadOnlyList<int> ProgressRingSecondsChoices = [DefaultProgressRingSeconds, 10, 15, 0];
+
+    /// <summary>
+    /// How long the donut's progress ring stays at the cursor while a conversion runs, before the progress card at the
+    /// bottom right takes over: 5, 10 or 15 seconds, or 0 to keep the ring until the job finishes. A missing value
+    /// (settings from before it) reads as 5, today's time, so it needs no schema step. Any other number (a hand-edited
+    /// file) also reads as 5.
+    /// </summary>
+    public int ProgressRingSeconds { get; set; } = DefaultProgressRingSeconds;
+
+    /// <summary>The value <see cref="ProgressRingSeconds"/> stands for: itself when it is one of the choices, else 5.</summary>
+    public static int NormalizeProgressRingSeconds(int seconds) =>
+        ProgressRingSecondsChoices.Contains(seconds) ? seconds : DefaultProgressRingSeconds;
 
     public ThemeSettings Clone() => (ThemeSettings)MemberwiseClone();
 }
@@ -186,7 +214,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 109;
+    public const int CurrentSchemaVersion = 141;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -213,6 +241,12 @@ public sealed class AppSettings
 
     /// <summary>Record finished conversions in the history (home page). Off: nothing new is recorded.</summary>
     public bool KeepHistory { get; set; } = true;
+
+    /// <summary>
+    /// Marked video frames (#1205) are exported as one PDF (true) or a folder of PNGs (false), as chosen last. Missing
+    /// in older settings, which reads as a PDF, so it needs no schema step.
+    /// </summary>
+    public bool FrameExportAsPdf { get; set; } = true;
 
     /// <summary>
     /// How many finished conversions the history keeps, newest first (<see cref="MinHistoryLimit"/> to
@@ -310,6 +344,9 @@ public sealed class AppSettings
     /// </summary>
     public Dictionary<string, string> EngineOwnCopies { get; set; } = [];
 
+    /// <summary>Extra arguments for whisper-cli, such as <c>--vad</c> (Settings → Engines → Whisper).</summary>
+    public string WhisperExtraArguments { get; set; } = "";
+
     /// <summary>
     /// With LibreOffice installed, presentations (PPTX, PPT, ODP) → PDF go through it instead of the built-in route
     /// (HWPX writer and rhwp): slide backgrounds and shape positions come out as in PowerPoint.
@@ -318,6 +355,37 @@ public sealed class AppSettings
 
     /// <summary>Active local model for offline translation (e.g. "llama3.2", "qwen2.5").</summary>
     public string? PreferredOllamaModel { get; set; }
+
+    /// <summary>The local AI server translation uses. Ollama unless the user switches (#1722).</summary>
+    public AiServerKind AiServer { get; set; }
+
+    /// <summary>
+    /// The OpenAI-compatible server's base address, e.g. <c>http://localhost:8080/v1</c>. Only an address on this
+    /// computer is used; anything else is refused and shown.
+    /// </summary>
+    public string? OpenAiServerUrl { get; set; }
+
+    /// <summary>The fewest and most minutes <see cref="AiServerTimeoutMinutes"/> is used as (#2222).</summary>
+    public const int MinAiServerTimeoutMinutes = 1, MaxAiServerTimeoutMinutes = 60;
+
+    /// <summary>
+    /// How long Filee waits for the AI server's answer to one request (one chunk of text) before it gives up (#2222).
+    /// A slow model on a long file needs more than the default 2 minutes. Used within 1 to 60 (a hand-edited value
+    /// outside that is clamped, not an error).
+    /// </summary>
+    public int AiServerTimeoutMinutes { get; set; } = 2;
+
+    /// <summary><see cref="AiServerTimeoutMinutes"/> as it is used: clamped to 1 to 60 minutes.</summary>
+    [JsonIgnore]
+    public TimeSpan AiServerTimeout =>
+        TimeSpan.FromMinutes(Math.Clamp(AiServerTimeoutMinutes, MinAiServerTimeoutMinutes, MaxAiServerTimeoutMinutes));
+
+    /// <summary>
+    /// The model a translation uses when its preset names none: the one picked in Manage Ollama, or none (the
+    /// server's own pick) with an OpenAI-compatible server, whose model names differ from Ollama's.
+    /// </summary>
+    [JsonIgnore]
+    public string? PreferredTranslateModel => AiServer == AiServerKind.Ollama ? PreferredOllamaModel : null;
 
     /// <summary>
     /// With LibreOffice and H2Orestart installed, HWP / HWPX → PDF go through it instead of rhwp: a way around a
@@ -349,6 +417,37 @@ public sealed class AppSettings
     public bool ZipGeoResults { get; set; }
 
     /// <summary>
+    /// Maximum ImageMagick picture conversions running at once (Settings → General, #2102): 0 means Auto (up to one
+    /// per logical core, waiting while free physical memory is low); a positive number caps concurrent ImageMagick
+    /// conversions at that count. Missing in older settings, which reads as 0 (Auto), so it needs no schema step.
+    /// </summary>
+    public int ImageParallelism { get; set; }
+
+    /// <summary>The value <see cref="ImageParallelism"/> stands for: 0 (Auto) for 0 or negative, else itself.</summary>
+    public static int NormalizeImageParallelism(int value) => value > 0 ? value : 0;
+
+    /// <summary>
+    /// Choices Settings → General offers for <see cref="ImageParallelism"/> on a computer with
+    /// <paramref name="processorCount"/> logical cores: Auto (0), then fixed powers of two up to the core count (plus
+    /// <paramref name="current"/> if a hand-edited or migrated setting picked another positive count).
+    /// </summary>
+    public static IReadOnlyList<int> ImageParallelismChoices(int processorCount, int current = 0)
+    {
+        var cores = Math.Max(1, processorCount);
+        int[] presets = [1, 2, 4, 8, 16];
+        var choices = new List<int> { 0 };
+        foreach (var count in presets)
+        {
+            if (count <= cores)
+                choices.Add(count);
+        }
+        var normalized = NormalizeImageParallelism(current);
+        if (normalized > 0 && !choices.Contains(normalized))
+            choices.Add(normalized);
+        return choices;
+    }
+
+    /// <summary>
     /// How large Filee's windows draw everything (Theme → Window size; Ctrl + mouse wheel, Ctrl + plus / minus, Ctrl + 0):
     /// 1 as designed, 0.7 to 1.8. A missing value (settings from before it) reads as 1, so it needs no schema step.
     /// </summary>
@@ -365,6 +464,12 @@ public sealed class AppSettings
     /// once. A Filee from before it skips the property, so it needs no schema step.
     /// </summary>
     public WindowBounds? MainWindow { get; set; }
+
+    /// <summary>
+    /// Where the Metadata tool window was when it last closed, so the next time opens it there (#2139). Null until it
+    /// has closed once. A Filee from before it skips the property, so it needs no schema step.
+    /// </summary>
+    public WindowBounds? MetadataWindow { get; set; }
 
     /// <summary>
     /// Where the Donut toolbar page's donut on screen was dragged to: its centre against the main window's top-left
@@ -431,8 +536,9 @@ internal sealed class IconPreferenceJsonConverter : JsonConverter<bool>
 }
 
 /// <summary>
-/// A window's place (<see cref="AppSettings.MainWindow"/>): its top-left corner in screen pixels and its size in
-/// device-independent pixels, as Avalonia gives them; a part not known is null. Maximized keeps the size it had before.
+/// A window's place (<see cref="AppSettings.MainWindow"/>, <see cref="AppSettings.MetadataWindow"/>): its top-left
+/// corner in screen pixels and its size in device-independent pixels, as Avalonia gives them; a part not known is null.
+/// Maximized keeps the size it had before.
 /// </summary>
 public sealed class WindowBounds
 {

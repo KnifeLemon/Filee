@@ -8,6 +8,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Geo;
 
@@ -26,7 +27,10 @@ internal readonly record struct DbfLosses(bool NamesChanged, bool TextCut, bool 
 
 internal static class DbfFormat
 {
-    /// <summary>Names tools write in a .cpg for Korean Windows text, all code page 949.</summary>
+    /// <summary>
+    /// Names tools write in a .cpg for Korean Windows text, all code page 949. The EUC-KR labels ("EUC-KR", "korean",
+    /// ...) are read as code page 949 too, through <see cref="DeclaredEncoding.IsKorean"/>.
+    /// </summary>
     private static readonly HashSet<string> KoreanNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "CP949", "UHC", "MS949", "WINDOWS-949", "X-WINDOWS-949", "KS_C_5601-1987",
@@ -181,7 +185,9 @@ internal static class DbfFormat
             {
                 if (name.Equals("UTF-8", StringComparison.OrdinalIgnoreCase) || name.Equals("UTF8", StringComparison.OrdinalIgnoreCase) || name == "65001")
                     return new UTF8Encoding(false);
-                if (KoreanNames.Contains(name))
+                // Korean shapefiles often carry "EUC-KR" in the .cpg. Encoding.GetEncoding would read that as strict
+                // EUC-KR (code page 51949), which turns the syllables only CP949 has (똠, 뷁, many place names) into "?".
+                if (KoreanNames.Contains(name) || DeclaredEncoding.IsKorean(name))
                     return Encoding.GetEncoding(949);
                 if (int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var page))
                     return Encoding.GetEncoding(page);

@@ -91,6 +91,7 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     private readonly MarkedFrames? _marks;
     private readonly Action<string, string?>? _annotate;
+    private readonly Action<IReadOnlyList<string>, Preset>? _exportFrames;
 
     /// <summary>
     /// Cancelled when the window closes, unless it closed after the last video (F, then Enter): a frame being taken
@@ -215,8 +216,23 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(LoopMusic))]
     private ClipMusic? _music;
 
-    /// <summary>The loudness of the whole music file, for A2.</summary>
+    /// <summary>The loudness of the music playlist, for A2.</summary>
     [ObservableProperty] private IReadOnlyList<float> _musicLoudness = [];
+
+    /// <summary>The songs on A2 in the order they play (#1432), for the music list card.</summary>
+    public ObservableCollection<ClipMusicItem> MusicSongs { get; } = [];
+
+    /// <summary>How many songs are on A2.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMultipleMusicSongs))]
+    [NotifyPropertyChangedFor(nameof(MusicSpoken))]
+    private int _musicCount;
+
+    /// <summary>The music list card is open.</summary>
+    [ObservableProperty] private bool _isMusicListOpen;
+
+    /// <summary>Per-song loudness cached by path so reordering or removing a song updates A2 at once.</summary>
+    private readonly Dictionary<string, float[]> _songLoudness = new(Filee.Core.Platform.FileSystemPaths.Comparer);
 
     /// <summary>The loudness of the clip's stretch of the video (<see cref="DetailStart"/> to <see cref="DetailEnd"/>), for A1.</summary>
     [ObservableProperty] private IReadOnlyList<float> _detailLoudness = [];
@@ -321,6 +337,14 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
 
     public bool HasStatusNotice => !string.IsNullOrWhiteSpace(StatusNotice);
     public bool HasMusic => Music is not null;
+    public bool HasMultipleMusicSongs => MusicCount > 1;
+
+    /// <summary>What a screen reader says for the Music button ("Music", or "Music: 3" with several songs).</summary>
+    public string MusicSpoken => MusicCount > 1 ? _loc.Format("clip.music_spoken", MusicCount) : _loc["clip.music"];
+
+    /// <summary>The patterns the music picker shows: every audio format (<see cref="MergeOrderViewModel.MusicPatterns"/>) plus common videos.</summary>
+    public static IReadOnlyList<string> MusicPatterns { get; } =
+        [.. MergeOrderViewModel.MusicPatterns.Concat(["*.mp4", "*.mkv", "*.mov", "*.webm"]).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>What the window is busy with ("Preparing…" before the clip plays), or empty.</summary>
     /// <summary>The music picker's title and the name of the files it lists.</summary>
@@ -548,6 +572,12 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
 
     public event Action? CloseRequested;
 
+    /// <summary>A song was moved in the A2 playlist: its new index and whether it moved up.</summary>
+    public event Action<int, bool>? MusicSongMoved;
+
+    /// <summary>A song was removed from the A2 playlist at its former index while songs remain.</summary>
+    public event Action<int>? MusicSongRemoved;
+
     /// <param name="files">The videos, one after the other.</param>
     /// <param name="tool">The "Cut a clip" preset: name, output rule and the media options of an encoded clip.</param>
     /// <param name="frames">Length, pictures, sound and playing of a video (FFmpeg).</param>
@@ -560,13 +590,19 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
     /// <param name="annotate">
     /// Opens a frame "Mark this frame" took in Annotate, with a note about it; null: the window offers no marking.
     /// </param>
+    /// <param name="exportFrames">
+    /// Starts the export of the marked frames (their copies in time order, the export's preset).
+    /// </param>
     public ClipWindowViewModel(IReadOnlyList<string> files, Preset tool, ILocalizer loc, UserDataStore store, IVideoFrameSource frames,
         Func<string, string> targetFor, Action<string, Preset> export, ILogger? log = null, bool ringtone = false,
-        MarkedFrames? marks = null, Action<string, string?>? annotate = null)
+        MarkedFrames? marks = null, Action<string, string?>? annotate = null, Action<IReadOnlyList<string>, Preset>? exportFrames = null)
     {
         _ringtone = ringtone;
         _marks = marks;
         _annotate = annotate;
+        _exportFrames = exportFrames;
+        if (marks is not null)
+            marks.CopiesChanged += OnCopiesChanged;
         _files = files;
         _tool = tool;
         _loc = loc;
@@ -609,8 +645,13 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         SaveText = _loc[index < _files.Count - 1 ? "clip.save_next" : "clip.save"];
         ClearPictures();
         UseCutter(null);
+        // The last video's list, ticks and export go at once, not when the next one has been read.
+        _trayCts?.Cancel();
+        ShowMarkedFrames([]);
         Loudness = [];
+        _songLoudness.Clear();
         MusicLoudness = [];
+        IsMusicListOpen = false;
         _detailWanted = default;
         var oldDetail = DetailThumbnails;
         DetailThumbnails = [];
@@ -644,6 +685,7 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
 
         _video = video;
         HasPicture = video.HasPicture;
+        _ = ReloadMarkedFramesAsync();
         Duration = video.Duration;
         ViewEnd = video.Duration;
         SelectedLane = ClipLane.Video;
@@ -748,6 +790,10 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
             _edit = cutter?.ToEdit();
             Pieces = cutter?.Pieces.ToList() ?? [];
             Music = cutter?.Music;
+            RefreshMusicSongs();
+            if (!HasMusic)
+                IsMusicListOpen = false;
+            MusicLoudness = CombineMusicLoudness(Music, _songLoudness);
             Start = cutter?.Start ?? 0;
             End = cutter?.End ?? 0;
             Length = cutter?.Length ?? 0;
@@ -757,6 +803,7 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
             CanFast = cutter is null || _edit!.IsPlainCut;
             FitView(refit: false);
             SequencePlayhead = _edit?.ClipTimeAt(Playhead) ?? 0;
+            SequenceMarkedTimes = InClip(MarkedTimes);
             if (cutter is not null && (cutter.Start, cutter.End) != _detailWanted)
                 ScheduleDetail();
             if (SelectedIndex >= Pieces.Count)
@@ -983,35 +1030,76 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Puts the sound of the file at <paramref name="path"/> under the clip as music (A2), from the clip's start.</summary>
-    public async Task AddMusicAsync(string path)
+    /// <summary>Puts the sound of the file at <paramref name="path"/> under the clip as music (A2), appended to any songs already there.</summary>
+    public Task AddMusicAsync(string path) => AddMusicAsync([path]);
+
+    /// <summary>
+    /// Appends the sound of each file in <paramref name="paths"/> to the music on A2 (#1432), in order. Files without
+    /// readable sound are refused with <c>clip.no_music</c> while any valid songs picked alongside them are kept.
+    /// </summary>
+    public async Task AddMusicAsync(IEnumerable<string> paths)
     {
         if (!CanEdit || _ringtone || _cutter is null)
+            return;
+        var list = paths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        if (list.Count == 0)
             return;
         StopPlaying();
         var cutter = _cutter;
         var ct = _fileCts.Token;
         IsAddingMusic = true;
+        var added = new List<ClipSong>();
+        var anyFailed = false;
         try
         {
-            var length = await _frames.ReadSoundLengthAsync(path, ct);
-            if (ct.IsCancellationRequested || !ReferenceEquals(cutter, _cutter))
-                return;
-            cutter.SetMusic(new ClipMusic { Path = path, Length = length });
-            SelectedLane = ClipLane.Music;
-            RefreshPieceControls();
-            MusicLoudness = [];
-            var loudness = await _frames.ReadLoudnessAsync(path, 0, length, DetailLoudnessSteps, _workFolder, ct);
-            if (!ct.IsCancellationRequested && cutter.Music?.Path == path)
-                MusicLoudness = loudness;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            _log?.LogWarning(ex, "Could not add {File} as music", path);
-            ShowMessage(_loc["clip.no_music"]);
+            foreach (var path in list)
+            {
+                try
+                {
+                    var length = await _frames.ReadSoundLengthAsync(path, ct);
+                    if (ct.IsCancellationRequested || !ReferenceEquals(cutter, _cutter))
+                        return;
+                    added.Add(new ClipSong { Path = path, Length = length });
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    _log?.LogWarning(ex, "Could not add {File} as music", path);
+                    anyFailed = true;
+                }
+            }
+            if (added.Count > 0)
+            {
+                cutter.AddMusicSongs(added);
+                SelectedLane = ClipLane.Music;
+                RefreshPieceControls();
+                foreach (var song in added)
+                {
+                    if (_songLoudness.ContainsKey(song.Path))
+                        continue;
+                    try
+                    {
+                        var loudness = await _frames.ReadLoudnessAsync(song.Path, 0, song.Length, DetailLoudnessSteps, _workFolder, ct);
+                        if (ct.IsCancellationRequested || !ReferenceEquals(cutter, _cutter))
+                            return;
+                        _songLoudness[song.Path] = loudness;
+                        MusicLoudness = CombineMusicLoudness(cutter.Music, _songLoudness);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        _log?.LogDebug(ex, "No loudness of music {File}", song.Path);
+                    }
+                }
+            }
+            if (anyFailed)
+                ShowMessage(_loc["clip.no_music"]);
         }
         finally
         {
@@ -1019,17 +1107,114 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Takes the music away.</summary>
+    /// <summary>Opens or closes the A2 music playlist card.</summary>
+    [RelayCommand]
+    public void ToggleMusicList()
+    {
+        IsTrayOpen = false;
+        IsExporting = false;
+        IsMusicListOpen = !IsMusicListOpen && HasMusic;
+    }
+
+    /// <summary>Moves a song one place earlier in the A2 playlist.</summary>
+    [RelayCommand]
+    public void MoveMusicSongUp(ClipMusicItem? item)
+    {
+        if (!CanEdit || _cutter is null || item is not { CanMoveUp: true })
+            return;
+        StopPlaying();
+        var to = item.Index - 1;
+        if (_cutter.MoveMusicSong(item.Index, to))
+            MusicSongMoved?.Invoke(to, true);
+    }
+
+    /// <summary>Moves a song one place later in the A2 playlist.</summary>
+    [RelayCommand]
+    public void MoveMusicSongDown(ClipMusicItem? item)
+    {
+        if (!CanEdit || _cutter is null || item is not { CanMoveDown: true })
+            return;
+        StopPlaying();
+        var to = item.Index + 1;
+        if (_cutter.MoveMusicSong(item.Index, to))
+            MusicSongMoved?.Invoke(to, false);
+    }
+
+    /// <summary>Removes one song from the A2 playlist (taking the music away when it was the last).</summary>
+    [RelayCommand]
+    public void RemoveMusicSong(ClipMusicItem? item)
+    {
+        if (!CanEdit || _cutter is null || item is null)
+            return;
+        StopPlaying();
+        var index = item.Index;
+        if (_cutter.RemoveMusicSong(index))
+        {
+            if (_cutter.Music is null)
+                SelectedLane = ClipLane.Video;
+            else
+                MusicSongRemoved?.Invoke(index);
+        }
+    }
+
+    /// <summary>Takes all music away from A2.</summary>
     [RelayCommand]
     public void RemoveMusic()
     {
         if (CanEdit && _cutter?.Music is not null)
         {
             StopPlaying();
+            IsMusicListOpen = false;
             _cutter.SetMusic(null);
             MusicLoudness = [];
             SelectedLane = ClipLane.Video;
         }
+    }
+
+    private void RefreshMusicSongs()
+    {
+        var songs = Music?.Playlist ?? [];
+        MusicSongs.Clear();
+        for (var i = 0; i < songs.Count; i++)
+        {
+            var name = Path.GetFileName(songs[i].Path);
+            MusicSongs.Add(new ClipMusicItem(i, songs.Count, songs[i], _loc.Format("home.queue_remove_file", name)));
+        }
+        MusicCount = songs.Count;
+    }
+
+    /// <summary>
+    /// Combines the cached per-song loudness arrays in playlist order, proportional to each song's length, so A2 draws
+    /// the whole list (and any repeats) back to back. Returns the song's own array for a single song.
+    /// </summary>
+    private static IReadOnlyList<float> CombineMusicLoudness(ClipMusic? music, Dictionary<string, float[]> cache)
+    {
+        if (music is null)
+            return [];
+        var songs = music.Playlist;
+        if (songs.Count == 0)
+            return [];
+        if (songs.Count == 1)
+            return cache.TryGetValue(songs[0].Path, out var single) ? single : [];
+        var total = music.TotalLength;
+        if (total <= 0)
+            return [];
+        var any = false;
+        var combined = new float[DetailLoudnessSteps];
+        var cursor = 0.0;
+        for (var s = 0; s < songs.Count; s++)
+        {
+            var start = (int)Math.Round(cursor / total * DetailLoudnessSteps);
+            cursor += songs[s].Length;
+            var end = s == songs.Count - 1 ? DetailLoudnessSteps : (int)Math.Round(cursor / total * DetailLoudnessSteps);
+            if (!cache.TryGetValue(songs[s].Path, out var levels) || levels.Length == 0 || end <= start)
+                continue;
+            any = true;
+            var span = end - start;
+            for (var i = 0; i < span; i++)
+                combined[start + i] = levels[(int)((long)i * levels.Length / span)];
+        }
+        return any ? combined : [];
     }
 
     /// <summary>The music dragged to start <paramref name="offset"/> seconds into the clip.</summary>
@@ -1520,7 +1705,9 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         IsMarkingFrame = true;
         try
         {
-            frame = _marks.NewPath(video, seconds);
+            // Its number is counted meanwhile (packets only, usually well under a second); the save waits for it. Not
+            // with the window's token: a frame still in Annotate after this window closes keeps its number.
+            frame = _marks.NewPath(video, seconds, _video?.Duration ?? 0, counting => _frames.FrameNumberAsync(video, seconds, counting));
             var still = await _frames.WriteStillAsync(video, seconds, frame, _markCts.Token);
             // Dropped meanwhile: the window closed, or Filee is quitting and took the frames.
             if (_markCts.IsCancellationRequested || !_marks.IsWanted(frame))
@@ -1548,6 +1735,279 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         {
             IsMarkingFrame = false;
         }
+    }
+
+    // ───────────────────────── The marked frames (#1205 step 3) ─────────────────────────
+
+    /// <summary>The file open now.</summary>
+    internal string? CurrentFile => CurrentIndex < _files.Count ? _files[CurrentIndex] : null;
+
+    /// <summary>The video's marked copies, in time order, as the list beside "Mark this frame" shows them.</summary>
+    public ObservableCollection<MarkedFrameItem> MarkedFrames { get; } = [];
+
+    /// <summary>How many there are: the button's badge.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMarkedFrames))]
+    [NotifyPropertyChangedFor(nameof(MarkedFramesSpoken))]
+    [NotifyPropertyChangedFor(nameof(ExportFramesText))]
+    private int _markedCount;
+
+    /// <summary>The list's export button: "Export 3 frames…".</summary>
+    public string ExportFramesText => MarkedCount == 1 ? _loc["clip.export_frames_one"] : _loc.Format("clip.export_frames", MarkedCount);
+
+    /// <summary>What a screen reader says for the button: "Marked frames: 3".</summary>
+    public string MarkedFramesSpoken => _loc.Format("clip.marked_frames_spoken", MarkedCount);
+
+    /// <summary>The "Marked frames" button shows: a video with marked copies, where frames can be marked.</summary>
+    public bool HasMarkedFrames => MarkedCount > 0 && ShowsMarkFrame;
+
+    /// <summary>The list is open.</summary>
+    [ObservableProperty] private bool _isTrayOpen;
+
+    /// <summary>The marked frames' times in the video: the overview's ticks.</summary>
+    [ObservableProperty] private IReadOnlyList<double> _markedTimes = [];
+
+    /// <summary>Those inside the clip, as times in the clip: the sequence's ticks.</summary>
+    [ObservableProperty] private IReadOnlyList<double> _sequenceMarkedTimes = [];
+
+    /// <summary>The export card is open.</summary>
+    [ObservableProperty] private bool _isExporting;
+
+    /// <summary>The export is one PDF (true) or a folder of PNGs; the choice is remembered.</summary>
+    public bool ExportAsPdf
+    {
+        get => _store.Settings.FrameExportAsPdf;
+        set
+        {
+            if (_store.Settings.FrameExportAsPdf == value)
+                return;
+            _store.Settings.FrameExportAsPdf = value;
+            _store.SaveQuietly(); // read only here: nothing else re-applies the settings for it
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ExportAsPngs));
+            OnPropertyChanged(nameof(ExportTarget));
+        }
+    }
+
+    public bool ExportAsPngs
+    {
+        get => !ExportAsPdf;
+        set => ExportAsPdf = !value;
+    }
+
+    /// <summary>
+    /// What the export makes, next to the video, as it will be named: "Site walk frames.pdf", or the folder "Site walk
+    /// frames", with " (2)" when that is taken.
+    /// </summary>
+    public string ExportTarget => CurrentFile is { } video ? Path.GetFileName(FrameExport.Target(video, ExportAsPdf, ExportFolders.ContainsKey)) : "";
+
+    /// <summary>
+    /// The PNG folders handed to exports, made only when their jobs run: by any Cut a clip window while Filee runs, so
+    /// an export queued before the window was closed and opened again keeps its folder to itself.
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> ExportFolders = new(Filee.Core.Platform.FileSystemPaths.Comparer);
+
+    private CancellationTokenSource? _trayCts;
+
+    /// <summary>A copy was saved or removed (on another thread): the list reads again if it is this video's.</summary>
+    private void OnCopiesChanged(string video) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        if (!_closed && CurrentFile is { } open && Filee.Core.Platform.FileSystemPaths.Comparer.Equals(Path.GetFullPath(video), Path.GetFullPath(open)))
+            _ = ReloadMarkedFramesAsync();
+    });
+
+    /// <summary>
+    /// Reads the video's marked copies again (off the UI thread) and shows them; their pictures are read once the list
+    /// is open.
+    /// </summary>
+    internal async Task ReloadMarkedFramesAsync()
+    {
+        _trayCts?.Cancel();
+        if (_closed)
+            return; // the window has let its list go already
+        if (_marks is null || _video is not { HasPicture: true } video || CurrentFile is not { } path)
+        {
+            ShowMarkedFrames([]);
+            return;
+        }
+        var cts = _trayCts = new CancellationTokenSource();
+        var tool = _store.AnnotateToolAsSaved();
+        IReadOnlyList<MarkedCopy> copies;
+        try
+        {
+            copies = await _marks.CopiesOfAsync(path, video.Duration, tool, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _log?.LogWarning(ex, "Could not read the marked frames of {File}", path);
+            return;
+        }
+        if (cts.IsCancellationRequested || _closed)
+            return;
+        ShowMarkedFrames(copies);
+        if (IsTrayOpen)
+            ReadThumbnails();
+    }
+
+    /// <summary>
+    /// Shows <paramref name="copies"/>: a copy listed already, unchanged, keeps its row and its picture, so a save or a
+    /// remove reads only what is new.
+    /// </summary>
+    private void ShowMarkedFrames(IReadOnlyList<MarkedCopy> copies)
+    {
+        var word = _loc["clip.frame_number"];
+        var kept = MarkedFrames.ToDictionary(item => item.Copy);
+        MarkedFrames.Clear();
+        foreach (var copy in copies)
+            MarkedFrames.Add(kept.Remove(copy, out var item) ? item
+                : new MarkedFrameItem(copy, FrameTags.Label(copy.Facts, word, CultureInfo.CurrentCulture),
+                    !string.IsNullOrWhiteSpace(copy.Facts.Note) ? copy.Facts.Note.Trim() : _loc["clip.marked_no_note"], _loc["clip.remove_marked"]));
+        foreach (var gone in kept.Values)
+            gone.Thumbnail?.Dispose();
+        MarkedCount = copies.Count;
+        MarkedTimes = [.. copies.Select(c => c.Facts.FrameSeconds)];
+        SequenceMarkedTimes = InClip(MarkedTimes);
+        if (copies.Count == 0)
+            IsTrayOpen = IsExporting = false;
+    }
+
+    /// <summary>
+    /// The times of <paramref name="times"/> in the clip (as the sequence lays it out), for those it keeps.
+    /// </summary>
+    private List<double> InClip(IReadOnlyList<double> times) =>
+        _edit is { } edit ? [.. times.Where(t => edit.Parts.Any(p => t >= p.Start && t <= p.End)).Select(edit.ClipTimeAt)] : [];
+
+    partial void OnIsTrayOpenChanged(bool value)
+    {
+        if (value)
+            ReadThumbnails();
+    }
+
+    /// <summary>Reads the pictures the list doesn't have yet, a few at a time, off the UI thread.</summary>
+    private void ReadThumbnails()
+    {
+        var ct = _trayCts?.Token ?? CancellationToken.None;
+        foreach (var item in MarkedFrames.Where(item => item.Thumbnail is null && !item.Reading).ToList())
+        {
+            item.Reading = true;
+            _ = ThumbnailAsync(item, ct);
+        }
+    }
+
+    /// <summary>
+    /// At most this many listed pictures are read at once (the timeline's own pictures go three at a time too).
+    /// </summary>
+    private readonly SemaphoreSlim _thumbnailGate = new(ParallelThumbnails);
+
+    private async Task ThumbnailAsync(MarkedFrameItem item, CancellationToken ct)
+    {
+        try
+        {
+            await _thumbnailGate.WaitAsync(ct);
+            try
+            {
+                var bitmap = await Task.Run(() =>
+                {
+                    using var file = File.OpenRead(item.Copy.Path);
+                    return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(file, ThumbnailWidth);
+                }, ct);
+                if (ct.IsCancellationRequested || _closed)
+                    bitmap.Dispose();
+                else
+                    item.Thumbnail = bitmap;
+            }
+            finally
+            {
+                _thumbnailGate.Release();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or ArgumentException or InvalidOperationException)
+        {
+        }
+        finally
+        {
+            item.Reading = false;
+            // Cut short by a reload (a save, a ✕) whose own read skipped it while this one ran: read again for the
+            // list.
+            if (ct.IsCancellationRequested && !_closed && IsTrayOpen && item.Thumbnail is null && MarkedFrames.Contains(item))
+                ReadThumbnails();
+        }
+    }
+
+    /// <summary>
+    /// How wide a listed frame's picture is decoded, in pixels (twice what it shows at, for sharp screens).
+    /// </summary>
+    private const int ThumbnailWidth = 144;
+
+    [RelayCommand]
+    private void ToggleTray()
+    {
+        IsExporting = false;
+        IsMusicListOpen = false;
+        IsTrayOpen = !IsTrayOpen && HasMarkedFrames;
+    }
+
+    /// <summary>A row clicked: the playhead goes to that frame, and the list closes.</summary>
+    [RelayCommand]
+    private void GoToMarkedFrame(MarkedFrameItem? item)
+    {
+        if (item is null || _closed)
+            return;
+        IsTrayOpen = false;
+        ActiveHandle = ClipHandle.Playhead;
+        // The copy keeps the frame's time as the playhead had it, so the picture shows that frame.
+        MovePlayhead(item.Copy.Facts.FrameSeconds);
+    }
+
+    /// <summary>
+    /// The ✕: the copy to the Trash (off the UI thread: a network drive can be slow), or what stopped it said.
+    /// </summary>
+    [RelayCommand]
+    private async Task RemoveMarkedFrameAsync(MarkedFrameItem? item)
+    {
+        if (item is null || _marks is not { } marks || CurrentFile is not { } video)
+            return;
+        if (await Task.Run(() => marks.Remove(item.Copy, video)) is { } refusal && !_closed)
+            ShowMessage(_loc[refusal.ReasonKey]);
+    }
+
+    [RelayCommand]
+    private void OpenExport()
+    {
+        if (!HasMarkedFrames || _exportFrames is null)
+            return;
+        IsTrayOpen = false;
+        OnPropertyChanged(nameof(ExportTarget));
+        IsExporting = true;
+    }
+
+    [RelayCommand]
+    private void CancelExport() => IsExporting = false;
+
+    /// <summary>Export: one job over the copies in time order, shown in the toast like any other.</summary>
+    [RelayCommand]
+    private void Export()
+    {
+        if (!IsExporting || _exportFrames is null || CurrentFile is not { } video)
+            return;
+        IsExporting = false;
+        var word = _loc["clip.frame_number"];
+        Preset preset;
+        if (ExportAsPdf)
+            preset = FrameExport.Pdf(video, FrameExport.UsesLetter(RegionInfo.CurrentRegion), word);
+        else
+        {
+            // A folder handed to an export still queued isn't made yet: the next export takes the next name, and a
+            // cancelled one leaves no empty folder.
+            var folder = FrameExport.Target(video, pdf: false, ExportFolders.ContainsKey);
+            ExportFolders[folder] = true;
+            preset = FrameExport.Pngs(video, word, folder);
+        }
+        _exportFrames([.. MarkedFrames.Select(item => item.Copy.Path)], preset);
     }
 
     /// <summary>
@@ -1721,6 +2181,11 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         if (_closed)
             return;
         _closed = true;
+        if (_marks is not null)
+            _marks.CopiesChanged -= OnCopiesChanged;
+        _trayCts?.Cancel();
+        foreach (var item in MarkedFrames)
+            item.Thumbnail?.Dispose();
         if (!_keepsMarking)
             _markCts.Cancel();
         _playCts?.Cancel();
@@ -1745,6 +2210,8 @@ public sealed partial class ClipWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(DeleteText));
         OnPropertyChanged(nameof(BusyText));
         OnPropertyChanged(nameof(SelectionText));
+        OnPropertyChanged(nameof(MusicSpoken));
+        RefreshMusicSongs();
     }
 
     private static void TryDelete(string path)

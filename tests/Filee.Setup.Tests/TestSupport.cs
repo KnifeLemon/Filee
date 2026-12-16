@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Headless;
+using Filee.App;
 using Filee.Setup.Installation;
 using Filee.Setup.Platform;
 
@@ -16,6 +17,7 @@ public static class TestAppBuilder
         AppBuilder.Configure<App>()
             .UseSkia()
             .UseHarfBuzz()
+            .ConfigureFonts(fonts => fonts.AddFontCollection(new SystemUiFontCollection()))
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }
 

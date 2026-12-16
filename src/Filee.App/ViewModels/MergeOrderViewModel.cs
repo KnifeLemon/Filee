@@ -35,7 +35,7 @@ public sealed partial class MergeSource(string path, Action<MergeSource> remove,
     public FileFormat? Format { get; } = FormatRegistry.Detect(path);
 
     /// <summary>An audio file: in a merge of videos, music played under them.</summary>
-    public bool IsMusic => Format?.Category == FormatCategory.Audio;
+    public bool IsMusic => FormatRegistry.IsSound(Format);
 
     /// <summary>The extension ("PDF", "PNG"), shown when the file has no picture.</summary>
     public string FormatBadge => Format is null ? "" : Format.PrimaryExtension.TrimStart('.').ToUpperInvariant();
@@ -195,7 +195,7 @@ public sealed partial class MergeOrderViewModel : ObservableObject, IDisposable
 
     /// <summary>The patterns of the audio files the picker shows: the formats Filee reads as sound.</summary>
     public static IReadOnlyList<string> MusicPatterns { get; } =
-        [.. FormatRegistry.Known.Where(f => f.Category == FormatCategory.Audio).SelectMany(f => f.Extensions).Distinct().Select(e => "*." + e)];
+        [.. FormatRegistry.Known.Where(f => f.IsSound).SelectMany(f => f.Extensions).Distinct().Select(e => "*." + e)];
 
     /// <summary>
     /// Songs picked with "Add music…": the audio files among <paramref name="paths"/> that aren't in the list yet go to
@@ -206,7 +206,7 @@ public sealed partial class MergeOrderViewModel : ObservableObject, IDisposable
         var added = new List<MergeSource>();
         foreach (var path in paths)
         {
-            if (FormatRegistry.Detect(path)?.Category != FormatCategory.Audio
+            if (!FormatRegistry.IsSound(FormatRegistry.Detect(path))
                 || Files.Concat(added).Any(file => string.Equals(file.Path, path, StringComparison.OrdinalIgnoreCase)))
                 continue;
             var source = new MergeSource(path, RemoveFile, _loc);

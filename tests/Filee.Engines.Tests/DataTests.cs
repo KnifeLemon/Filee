@@ -64,6 +64,14 @@ public class DataTests(EngineFixture fx) : IClassFixture<EngineFixture>
         """;
 
     [Fact]
+    public async Task Control_characters_xml_cannot_hold_are_left_out()
+    {
+        var xml = await ConvertTextAsync("control.json", """{"a":"x\u0001y\ud83d\ude00z","b":"plain"}""", "xml");
+        Assert.Contains("<a>xy😀z</a>", xml);
+        Assert.Contains("<b>plain</b>", xml);
+    }
+
+    [Fact]
     public async Task Json_to_yaml_keeps_types_quotes_ambiguous_text_and_indents_by_two()
     {
         var yaml = await ConvertTextAsync("sample.json", Sample, "yaml");
@@ -285,6 +293,22 @@ public class DataTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("<catalog xmlns:dc=\"http://purl.org/dc/elements/1.1/\" version=\"2\">", xml);
         Assert.Contains("    <dc:title>한국어 책</dc:title>\n    <price currency=\"KRW\">15000</price>\n    <note />\n    <summary></summary>\n    <body>a &lt; b</body>\n", xml);
         Assert.Equal(2, xml.Split("<book ").Length - 1);
+    }
+
+    [Theory]
+    [InlineData("euc-kr")]
+    [InlineData("EUC-KR")]
+    [InlineData("ks_c_5601-1987")]
+    public async Task Xml_declared_euc_kr_keeps_the_syllables_only_cp949_has(string label)
+    {
+        // Korean XML declared EUC-KR is nearly always saved as CP949; 똠, 뷁 and 햏 are not among the 2,350 syllables
+        // of strict EUC-KR.
+        var path = Write("note.xml", $"<?xml version=\"1.0\" encoding='{label}'?><note><t>똠방각하 회의: 뷁 햏</t></note>",
+            Encoding.GetEncoding(949));
+
+        var json = await File.ReadAllTextAsync(await ConvertAsync(path, "json"), TestContext.Current.CancellationToken);
+
+        Assert.Contains("\"t\": \"똠방각하 회의: 뷁 햏\"", json);
     }
 
     [Fact]

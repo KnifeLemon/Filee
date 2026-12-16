@@ -32,6 +32,7 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
         Modes = Enum.GetValues<ThemeMode>().Select(m => new Choice<ThemeMode>(m, loc[$"theme.mode.{m}"])).ToList();
         Mode = Modes.First(m => m.Value == theme.Mode);
         ProgressRing = theme.ProgressRing;
+        ProgressRingSeconds = ThemeSettings.NormalizeProgressRingSeconds(theme.ProgressRingSeconds);
         if (!string.IsNullOrEmpty(theme.PresetKey) &&
             ThemeService.Presets.FirstOrDefault(p => string.Equals(p.Key, theme.PresetKey, StringComparison.OrdinalIgnoreCase)) is { } initialPreset)
         {
@@ -96,6 +97,16 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
 
     /// <summary>The dial of ticks is the chosen progress ring (the other card shows the arc).</summary>
     public bool IsTickRing => ProgressRing == ProgressRingStyle.Ticks;
+
+    /// <summary>How long the ring stays at the cursor before the progress card takes over (5, 10, 15 seconds; 0 = Always).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsRing5), nameof(IsRing10), nameof(IsRing15), nameof(IsRingAlways))]
+    private int _progressRingSeconds;
+
+    // The four ring-time buttons mark the one that is on.
+    public bool IsRing5 => ProgressRingSeconds == 5;
+    public bool IsRing10 => ProgressRingSeconds == 10;
+    public bool IsRing15 => ProgressRingSeconds == 15;
+    public bool IsRingAlways => ProgressRingSeconds == 0;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(AccentBrush), nameof(PreviewBackdrop))] private Color _accent;
     [ObservableProperty] private string _accentHex = "";
 
@@ -174,6 +185,12 @@ public sealed partial class ThemePageViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void SetProgressRing(ProgressRingStyle target) => ProgressRing = target;
+
+    partial void OnProgressRingSecondsChanged(int value) => Save(t => t.ProgressRingSeconds = value);
+
+    [RelayCommand]
+    private void SetProgressRingSeconds(string seconds) =>
+        ProgressRingSeconds = ThemeSettings.NormalizeProgressRingSeconds(int.Parse(seconds, System.Globalization.CultureInfo.InvariantCulture));
 
     partial void OnModeChanged(Choice<ThemeMode>? oldValue, Choice<ThemeMode> newValue)
     {

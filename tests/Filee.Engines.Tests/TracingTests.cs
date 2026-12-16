@@ -120,6 +120,81 @@ public class TracingTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return different / (a.Length / 4.0);
     }
 
+    /// <summary>The RGBA pixels of a noisy grey gradient, as a photo is: it gives far more path commands than laser software takes.</summary>
+    private static byte[] BusyPicture(int size)
+    {
+        var rgba = new byte[size * size * 4];
+        var random = new Random(7);
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                // Noisy gradient: thousands of small regions at every grey level.
+                var v = (byte)Math.Clamp((x + y) / 4 + random.Next(-40, 40), 0, 255);
+                var o = (y * size + x) * 4;
+                rgba[o] = rgba[o + 1] = rgba[o + 2] = v;
+                rgba[o + 3] = 255;
+            }
+        }
+        return rgba;
+    }
+
+    /// <summary>
+    /// A busy grey photo-like picture gave ~175 000 path commands, which Flux Beam Studio refuses (it imports a black
+    /// placeholder). With the preset's option, tracing simplifies itself until the SVG is under the command budget.
+    /// </summary>
+    [Fact]
+    public void Busy_picture_stays_under_the_command_budget()
+    {
+        const int size = 600;
+        var rgba = BusyPicture(size);
+        var ct = TestContext.Current.CancellationToken;
+        var options = new TracingOptions { Mode = TracingMode.Color, Colors = 16, Detail = 80 };
+        var unlimited = ImageTracer.Trace(rgba, size, size, TraceSettings.From(options, size), ct: ct);
+        options.LimitPathCommands = true;
+        var limited = ImageTracer.Trace(rgba, size, size, TraceSettings.From(options, size), ct: ct);
+        Assert.Equal(0, unlimited.Retries); // off by default: traced once, with all its detail
+        Assert.True(unlimited.CommandCount > TraceSettings.DefaultMaxCommands, $"test picture too simple: {unlimited.CommandCount}");
+        Assert.True(limited.CommandCount <= TraceSettings.DefaultMaxCommands, $"{limited.CommandCount} commands");
+        Assert.True(limited.Retries > 0);
+    }
+
+    /// <summary>Only a preset with the option simplifies, and its SVG says so (#1917).</summary>
+    [Fact]
+    public async Task The_command_limit_is_an_option_that_is_off()
+    {
+        const int size = 600;
+        var dir = fx.NewFolder();
+        var png = Path.Combine(dir, "busy.png");
+        using (var image = new MagickImage())
+        {
+            image.ReadPixels(BusyPicture(size), new PixelReadSettings(size, size, StorageType.Char, PixelMapping.RGBA));
+            image.Write(png);
+        }
+
+        var full = await ConvertAsync(png, Colors(16, 80));
+        Assert.Empty(XDocument.Load(full).DescendantNodes().OfType<XComment>());
+        Assert.True(CommandsOf(full) > TraceSettings.DefaultMaxCommands, $"{CommandsOf(full)} commands");
+
+        var preset = Colors(16, 80);
+        preset.Trace.LimitPathCommands = true;
+        var limited = await ConvertAsync(png, preset);
+        Assert.Contains(XDocument.Load(limited).DescendantNodes().OfType<XComment>(), c => c.Value.Contains("Simplified to", StringComparison.Ordinal));
+        Assert.InRange(CommandsOf(limited), 1, TraceSettings.DefaultMaxCommands);
+        Assert.Equal((size.ToString(CultureInfo.InvariantCulture), "0 0 600 600"),
+            (XDocument.Load(limited).Root!.Attribute("width")?.Value, XDocument.Load(limited).Root!.Attribute("viewBox")?.Value));
+    }
+
+    [Fact]
+    public void The_note_in_the_svg_says_when_the_limit_was_not_reached()
+    {
+        Assert.Equal("Simplified to 39000 path commands (limit 40000) so laser and CAD software can import it.", RasterTracing.LimitNote(39_000, 40_000));
+        Assert.Contains("still more than the 40000", RasterTracing.LimitNote(41_000, 40_000), StringComparison.Ordinal);
+    }
+
+    /// <summary>The path commands written in an SVG.</summary>
+    private static int CommandsOf(string svg) => PathsOf(svg).Sum(p => p.Attribute("d")!.Value.Count(c => c is 'M' or 'L' or 'C' or 'Z'));
+
     private static XElement[] PathsOf(string svg) => XDocument.Load(svg).Descendants(Svg + "path").ToArray();
 
     private static int SubpathsOf(XElement path) => path.Attribute("d")!.Value.Count(c => c == 'M');
@@ -466,9 +541,10 @@ public class TracingTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     // SVGZ is unpacked, a plot file's pen moves (HpglPlot) and an embroidery design's stitches (DstEmbroidery,
-    // JefEmbroidery) are drawn as lines, an Obsidian board (JSON Canvas) as its cards: none of them is tracing.
+    // JefEmbroidery) are drawn as lines, an Obsidian board (JSON Canvas) as its cards, a MOL structure as its atoms
+    // and bonds, an XMind map as its topics and connectors, and a draw.io diagram as its shapes and edges: none of them is tracing.
     private static bool IsTracing(RouteStep step) =>
-        step.Converter is VectorConverter && step.To == "svg" && step.From is not ("svgz" or "plt" or "dst" or "jef" or "gerber" or "canvas");
+        step.Converter is VectorConverter && step.To == "svg" && step.From is not ("svgz" or "plt" or "dst" or "jef" or "pes" or "gerber" or "canvas" or "mol" or "xmind" or "drawio");
 
     /// <summary>The vector engine without its tracing edges.</summary>
     private sealed class WithoutTracing(IConverter inner) : IConverter

@@ -571,14 +571,89 @@ public class UpdateServiceTests
         Assert.Equal(["99.0.0", "99.0.0"], announced);
     }
 
+    [Theory]
+    [InlineData("v3.0.0-beta.1", true)]
+    [InlineData("3.0.0-rc.1", true)]
+    [InlineData("v3.0.0-beta+abc", true)]
+    [InlineData("v2.6.1", false)]
+    [InlineData("v2.6.1+build.5", false)]
+    [InlineData("v2.6.1+build-5", false)] // a hyphen in the build metadata isn't a pre-release
+    [InlineData(null, false)]
+    public void Pre_release_tags_are_told_apart(string? tag, bool preRelease) =>
+        Assert.Equal(preRelease, UpdateService.IsPreRelease(tag));
+
+    /// <summary>The next patch of this build ("2.5.1" on 2.5.0), and the next major's first Beta ("3.0.0-beta.1").</summary>
+    private static (string Stable, string Beta) NextTags()
+    {
+        UpdateService.TryParse(UpdateService.CurrentVersion, out var current);
+        return ($"v{current.Major}.{current.Minor}.{current.Build + 1}", $"v{current.Major + 1}.0.0-beta.1");
+    }
+
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task A_newer_stable_release_is_still_offered()
+    {
+        var (stable, _) = NextTags();
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new LatestRelease(stable)) { TargetPlatform = "win" };
+
+        Assert.True(await updates.RefreshAsync(announce: false));
+
+        Assert.Equal(stable.TrimStart('v'), updates.LatestVersion);
+        Assert.True(updates.IsUpdateAvailable);
+    }
+
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task A_release_flagged_as_pre_release_is_never_offered()
+    {
+        // GitHub leaves these out of /releases/latest; if one comes anyway, it still isn't an update.
+        var (stable, _) = NextTags();
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new LatestRelease(stable, preRelease: true)) { TargetPlatform = "win" };
+        var announced = 0;
+        updates.UpdateFound += (_, _) => announced++;
+
+        Assert.True(await updates.RefreshAsync(announce: true));
+
+        Assert.Null(updates.LatestVersion);
+        Assert.False(updates.IsUpdateAvailable);
+        Assert.Null(updates.Installer);
+        Assert.Equal(0, announced);
+    }
+
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task A_draft_release_is_never_offered()
+    {
+        var (stable, _) = NextTags();
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new LatestRelease(stable, draft: true)) { TargetPlatform = "win" };
+
+        Assert.True(await updates.RefreshAsync(announce: false));
+
+        Assert.Null(updates.LatestVersion);
+    }
+
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task A_beta_tag_without_the_pre_release_flag_is_never_offered()
+    {
+        // The 3.0.0 Beta published by mistake without the flag: TryParse alone would read v3.0.0-beta.1 as 3.0.0.
+        var (_, beta) = NextTags();
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new LatestRelease(beta)) { TargetPlatform = "win" };
+        var announced = 0;
+        updates.UpdateFound += (_, _) => announced++;
+
+        Assert.True(await updates.RefreshAsync(announce: true));
+
+        Assert.Null(updates.LatestVersion);
+        Assert.False(updates.IsUpdateAvailable);
+        Assert.Null(updates.Installer);
+        Assert.Equal(0, announced);
+    }
+
     /// <summary>GitHub's "latest release" answer for <paramref name="tag"/>, with its installer and checksums.</summary>
-    private sealed class LatestRelease(string tag) : HttpMessageHandler
+    private sealed class LatestRelease(string tag, bool preRelease = false, bool draft = false) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var version = tag.TrimStart('v');
             var json = $$"""
-                {"tag_name":"{{tag}}","assets":[
+                {"tag_name":"{{tag}}","prerelease":{{(preRelease ? "true" : "false")}},"draft":{{(draft ? "true" : "false")}},"assets":[
                   {"name":"Filee-{{version}}-win-Setup.exe","browser_download_url":"{{Base}}Filee-{{version}}-win-Setup.exe","size":1234},
                   {"name":"Filee-{{version}}-SHA256SUMS.txt","browser_download_url":"{{Base}}Filee-{{version}}-SHA256SUMS.txt","size":100}]}
                 """;

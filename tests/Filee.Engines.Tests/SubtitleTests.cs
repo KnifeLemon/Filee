@@ -99,6 +99,18 @@ public class SubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_sami_file_declaring_euc_kr_keeps_the_syllables_only_cp949_has()
+    {
+        // Korean SAMI files often say charset=euc-kr while being saved as CP949; 똠 and 뷁 are only in CP949.
+        var smi = Cp949.GetBytes("""
+            <SAMI><HEAD><META http-equiv="Content-Type" content="text/html; charset=euc-kr"></HEAD>
+            <BODY><SYNC Start=1000><P Class=KRCC>똠방각하 뷁</BODY></SAMI>
+            """);
+
+        Assert.Contains("똠방각하 뷁", SubtitleEncoding.Decode(smi, ansiCodePage: 1252));
+    }
+
+    [Fact]
     public async Task A_cp949_sami_file_becomes_a_utf8_srt_with_the_korean_class()
     {
         var folder = fx.NewFolder();
@@ -165,6 +177,23 @@ public class SubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
             new SubtitleCue(Ms(3500), Ms(4250), "<b>Second</b> cue"),
             new SubtitleCue(Ms(5000), Ms(6000), "Third 2024"),
         ], document.Cues);
+    }
+
+    [Fact]
+    public void Srt_angle_brackets_that_are_no_tag_stay_text()
+    {
+        // Comparisons, "<3" and arrows: a tag name starts with a letter right after "<", so these are text, not tags.
+        var document = Read("srt", "1\n00:00:01,000 --> 00:00:02,000\nif a < b && c > d\n\n2\n00:00:03,000 --> 00:00:04,000\n" +
+                                   "I <3 it >_<\n\n3\n00:00:05,000 --> 00:00:06,000\n<i>x</i> < 5 <b>and</b> > 2\n\n" +
+                                   "4\n00:00:07,000 --> 00:00:08,000\n<i>x</ i> <기생충>\n");
+        Assert.Equal(
+        [
+            new SubtitleCue(Ms(1000), Ms(2000), "if a < b && c > d"),
+            new SubtitleCue(Ms(3000), Ms(4000), "I <3 it >_<"),
+            new SubtitleCue(Ms(5000), Ms(6000), "<i>x</i> < 5 <b>and</b> > 2"),
+            new SubtitleCue(Ms(7000), Ms(8000), "<i>x</i> <기생충>"),
+        ], document.Cues);
+        Assert.Contains("if a &lt; b &amp;&amp; c &gt; d", Write(document, "vtt"));
     }
 
     [Fact]

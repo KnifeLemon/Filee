@@ -2,6 +2,7 @@
 // compression itself is in PdfCompressor, with Ghostscript as an optional second try) and removes their metadata.
 // It also finishes every PDF a job writes with a watermark, page numbers or a password (PdfFinishing).
 
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -37,6 +38,99 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     public EngineStatus GetStatus() => EngineStatus.Available(version: EngineVersions.Library("PDFsharp", typeof(PdfDocument)));
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        step.From == "pdf" && step.Preset.Pdf.Flatten ? FlattenThenConvertAsync(step, progress, cancellationToken)
+        : GrayOrConvert(step, progress, cancellationToken);
+
+    private static Task<IReadOnlyList<string>> GrayOrConvert(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        step.From == "pdf" && step.Preset.Image.Grayscale ? GrayThenConvertAsync(step, progress, cancellationToken)
+        : Convert(step, progress, cancellationToken);
+
+    /// <summary>
+    /// "Flatten" (#2140): PDFium draws the annotations and form fields into the pages first, and every other PDF option
+    /// (gray, pages, compression) then works on that flat file.
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> FlattenThenConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
+    {
+        // A PDF locked with a password keeps its clear message: PDFium would only give an error number.
+        using (Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
+        {
+        }
+        var flat = Path.Combine(step.WorkDirectory, "flat-" + Guid.NewGuid().ToString("N")[..8] + ".pdf");
+        await Task.Run(() =>
+        {
+            PdfFlattener.Flatten(step.InputPath, flat, ct);
+            DropFormFields(flat, ct);
+        }, ct);
+        return await GrayOrConvert(step with { InputPath = flat }, progress, ct);
+    }
+
+    /// <summary>PDFium leaves the form's list of fields behind, with nothing left on the pages to fill in.</summary>
+    private static void DropFormFields(string path, CancellationToken ct)
+    {
+        using (var look = Open(path, PdfDocumentOpenMode.Import, ct))
+        {
+            if (!look.Internals.Catalog.Elements.ContainsKey("/AcroForm"))
+                return;
+        }
+        using var document = OpenForChanges(path, ct);
+        document.Internals.Catalog.Elements.Remove("/AcroForm");
+        SaveDated(document, path);
+    }
+
+    /// <summary>
+    /// "Grayscale" on a PDF (#1930): Ghostscript rewrites the whole file in gray first, text, vectors and annotations kept
+    /// as they are, and every PDF option (sheets, metadata, pages, compression) then works on that gray file. Without
+    /// Ghostscript the file fails instead of being copied in colour.
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> GrayThenConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
+    {
+        // A PDF locked with a password keeps its clear message: Ghostscript would only say it failed (exit 1).
+        using (Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
+        {
+        }
+        var gs = GhostscriptConverter.Locate() ?? throw new ConversionRefusedException("error.grayscale_needs_ghostscript");
+        var gray = Path.Combine(step.WorkDirectory, "gray-" + Guid.NewGuid().ToString("N")[..8] + ".pdf");
+        // The gray pass is most of the work: it reports the first 80 %, the PDF options the rest.
+        await GhostscriptConverter.GrayPdfAsync(gs, step.InputPath, gray, step.WorkDirectory, ct,
+            progress is null ? null : new Part(progress, 0, 0.8));
+        GrayNoteColours(gray, ct);
+        return await Convert(step with { InputPath = gray }, progress is null ? null : new Part(progress, 0.8, 0.2), ct);
+    }
+
+    /// <summary>
+    /// pdfwrite grays what annotations draw, but may keep their /C and /IC colours in RGB, which a viewer uses for the
+    /// note's icon and its list: they become the same gray.
+    /// </summary>
+    private static void GrayNoteColours(string path, CancellationToken ct)
+    {
+        using var document = Open(path, PdfDocumentOpenMode.Modify, ct);
+        var changed = false;
+        foreach (var page in document.Pages)
+        {
+            for (var i = 0; i < page.Annotations.Count; i++)
+            {
+                var note = page.Annotations[i];
+                foreach (var key in new[] { "/C", "/IC" })
+                {
+                    if (note.Elements.GetArray(key) is not { Elements.Count: 3 } rgb)
+                        continue;
+                    var gray = 0.299 * rgb.Elements.GetReal(0) + 0.587 * rgb.Elements.GetReal(1) + 0.114 * rgb.Elements.GetReal(2);
+                    note.Elements[key] = new PdfArray(document, new PdfReal(Math.Round(gray, 4)));
+                    changed = true;
+                }
+            }
+        }
+        if (changed)
+            SaveDated(document, path);
+    }
+
+    /// <summary>Reports a step's progress as the part <paramref name="start"/> … start + share of the whole.</summary>
+    private sealed class Part(IProgress<double> whole, double start, double share) : IProgress<double>
+    {
+        public void Report(double value) => whole.Report(start + Math.Clamp(value, 0, 1) * share);
+    }
+
+    private static Task<IReadOnlyList<string>> Convert(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         step.From != "pdf" ? Task.Run(() => ImageToPdf(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf.MakesSheets ? Task.Run(() => Sheets(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf is { Compression: PdfCompression.None, RemoveMetadata: true, SplitPages: false, PageRange: "" }
@@ -70,6 +164,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             var transforms = normalizer is null ? null : new Dictionary<PdfObjectID, PdfMergePaperFitter.Transform>();
             var occurrences = normalizer is null ? null : new List<(PdfPage Source, PdfPage Imported, PdfMergePaperFitter.Transform Transform)>();
             PdfPage? firstPage = null;
+            PdfPage? lastPage = null;
             var index = 0;
             foreach (var page in source.Pages)
             {
@@ -84,11 +179,13 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 var imported = output.AddPage(page);
                 structure.Label(source, index++, ct);
                 firstPage ??= imported;
+                lastPage = imported;
                 pages[page.Reference!.ObjectID] = imported;
                 if (transform is not null)
                     occurrences!.Add((page, imported, transform));
             }
             structure.Carry(source, pages, ct, sourceBookmarks ? input.SourceName : null, firstPage, transforms);
+            structure.Attachments(source, ct);
             if (normalizer is not null)
             {
                 foreach (var (original, imported, transform) in occurrences!)
@@ -99,15 +196,26 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                     normalizer.Annotations(original, imported, transform);
                 }
             }
+            if (input.BlankPageAfter && lastPage is not null)
+            {
+                ct.ThrowIfCancellationRequested();
+                var blank = output.AddPage();
+                blank.MediaBox = lastPage.EffectiveCropBoxReadOnly;
+                blank.Rotate = lastPage.Rotate;
+                structure.BlankPageLabel();
+            }
         }
         structure.Write(ct);
-        output.Save(outputPath);
+        SaveDated(output, outputPath);
     }
 
     /// <summary>Places every frame of an image (TIFF pages, ...) on its own PDF page.</summary>
     private static IReadOnlyList<string> ImageToPdf(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
         var options = step.Preset.Image;
+        // CALS raster → PDF embeds the raw CCITT Group 4 stream directly unless the preset edits the picture.
+        if (step.From == "cal" && Cals.KeptAsItIs(options))
+            return CalsPictures.WritePdf(step, progress, ct);
         var pdfOptions = step.Preset.Pdf;
         using var images = ImageReader.Read(step.InputPath, step.From, step.Preset, ct);
         var frames = ImageEncoder.SelectFrames(images, AvifSequence.SourceFormat(step.From, step.InputPath), "pdf");
@@ -120,6 +228,11 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             var dpi = frame.Density.Units == DensityUnit.PixelsPerInch && frame.Density.X > 0 ? frame.Density.X
                 : frame.Density.Units == DensityUnit.PixelsPerCentimeter && frame.Density.X > 0 ? frame.Density.X * 2.54
                 : 96.0;
+
+            // A marked video frame's time and note, drawn under it as outlines (#1205); read before its text is
+            // dropped.
+            var facts = options.FrameCaption is { } && pdfOptions.PageSize != PdfPageSize.FitImage
+                ? FrameTags.FromText(frame.GetAttribute(FrameTags.Key)) : null;
 
             // "pdf" as target: resize / grayscale / metadata apply, no format-specific encoding settings.
             ImageEncoder.ApplyOptions(frame, options, "pdf");
@@ -142,6 +255,13 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             var drawHeight = imageHeightPt * scale;
 
             var box = new XRect(margin + (boxWidth - drawWidth) / 2, margin + (boxHeight - drawHeight) / 2, drawWidth, drawHeight);
+            FramePage.Layout? caption = null;
+            if (facts is not null)
+            {
+                caption = FramePage.Place(new XRect(margin, margin, boxWidth, boxHeight - FramePage.FooterRoom), imageWidthPt, imageHeightPt,
+                    facts, options.FrameCaption!);
+                box = caption.Picture;
+            }
             if (CmykPictures.Keeps(frame))
             {
                 // Print work keeps its colours: CMYK (and its profile) in the PDF too (#1027).
@@ -149,10 +269,15 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             }
             else
             {
-                using var stream = EncodeForPdf(frame, step.From, options);
+                using var stream = EncodeForPdf(frame, step.From, options, pdfOptions);
                 using var ximage = XImage.FromStream(stream);
                 using var gfx = XGraphics.FromPdfPage(page);
                 gfx.DrawImage(ximage, box);
+            }
+            if (caption is not null)
+            {
+                using var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
+                FramePage.Draw(gfx, caption, options.FrameVideo ?? facts!.VideoName, pageWidth, pageHeight, margin);
             }
 
             progress?.Report((i + 1.0) / frames.Count);
@@ -161,8 +286,35 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var path = step.Output.Allocate("pdf");
         if (path is null)
             return [];
-        document.Save(path);
+        SaveDated(document, path);
         return [path];
+    }
+
+    /// <summary>
+    /// Saves <paramref name="document"/> with its dates in the Gregorian calendar, as the PDF format wants them.
+    /// PDFsharp writes them in the thread's calendar: under a regional format with another calendar (Umm al-Qura, Thai
+    /// Buddhist, Persian) the file got that calendar's year as a Gregorian one (1448 in Saudi Arabia in 2026), and a
+    /// save threw where a date is outside that calendar: such a year from an earlier save, or the year 1 PDFsharp
+    /// writes for a PDF without a creation date, under Saudi Arabia's and Iran's calendars.
+    /// </summary>
+    internal static void SaveDated(PdfDocument document, string path) => InvariantDates(() => document.Save(path));
+
+    /// <inheritdoc cref="SaveDated(PdfDocument, string)"/>
+    internal static void SaveDated(PdfDocument document, Stream stream, bool closeStream) =>
+        InvariantDates(() => document.Save(stream, closeStream));
+
+    private static void InvariantDates(Action save)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            save();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     /// <summary>"Pages per sheet" (PdfSheets): the pages of the range, several to a sheet, in one new PDF.</summary>
@@ -188,13 +340,16 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var output = step.Output.Allocate("pdf");
         if (output is null)
             return [];
-        document.Save(output);
+        SaveDated(document, output);
+        // PDFsharp names itself as producer (and creator) on every save: the copy shouldn't say what made it either.
+        PdfScrub.BlankProducer(output);
         return [output];
     }
 
     /// <summary>
     /// Drops the document information and every XMP packet (document, pages, pictures, forms) and the private data of
-    /// the apps that made the file. PDFsharp writes a new XMP packet with only its own name and the save date.
+    /// the apps that made the file. PDFsharp writes a new XMP packet with only its own name and, as there is no
+    /// creation date left, the year 1 for its dates.
     /// </summary>
     internal static void StripMetadata(PdfDocument document)
     {
@@ -218,28 +373,29 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     private static IReadOnlyList<string> SplitOrExtract(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
         using var source = Open(step.InputPath, PdfDocumentOpenMode.Import, ct);
-        var pages = PageRange.Parse(step.Preset.Pdf.PageRange, source.PageCount);
         var written = new List<string>();
 
         if (step.Preset.Pdf.SplitPages)
         {
-            var groups = PageGroups.Of(pages, step.Preset.Pdf);
+            var groups = PageGroups.Of(step.Preset.Pdf.PageRange, source.PageCount, step.Preset.Pdf);
+            var suffixes = PageGroups.Suffixes(groups);
             for (var i = 0; i < groups.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 using var part = new PdfDocument();
                 foreach (var index in groups[i])
                     Rotate(part.AddPage(source.Pages[index]), step.Preset.Pdf.Rotation);
-                var path = step.Output.Allocate("pdf", PageGroups.Suffix(groups[i]));
+                var path = step.Output.Allocate("pdf", suffixes[i]);
                 if (path is null)
                     continue;
-                part.Save(path);
+                SaveDated(part, path);
                 written.Add(path);
                 progress?.Report((i + 1.0) / groups.Count);
             }
             return written;
         }
 
+        var pages = PageRange.Ordered(step.Preset.Pdf.PageRange, source.PageCount); // one document: "reverse" counts
         if (pages.SequenceEqual(Enumerable.Range(0, source.PageCount)))
         {
             var complete = step.Output.Allocate("pdf");
@@ -261,7 +417,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var output = step.Output.Allocate("pdf");
         if (output is null)
             return [];
-        extract.Save(output);
+        SaveDated(extract, output);
         return [output];
     }
 
@@ -298,18 +454,20 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var parts = new List<(string Plain, string? Suffix)>();
         using (var source = Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
         {
-            var pages = PageRange.Parse(options.PageRange, source.PageCount);
+            // A split reads the range itself (PageGroups.Of); the pages decide whether the file itself can be compressed.
+            var pages = options.SplitPages ? [] : PageRange.Ordered(options.PageRange, source.PageCount);
             if (options.SplitPages)
             {
-                var groups = PageGroups.Of(pages, options);
+                var groups = PageGroups.Of(options.PageRange, source.PageCount, options);
+                var suffixes = PageGroups.Suffixes(groups);
                 for (var i = 0; i < groups.Count; i++)
                 {
                     using var part = new PdfDocument();
                     foreach (var index in groups[i])
                         Rotate(part.AddPage(source.Pages[index]), options.Rotation);
                     var path = Path.Combine(scratch, $"part-{i + 1}.pdf");
-                    part.Save(path);
-                    parts.Add((path, PageGroups.Suffix(groups[i])));
+                    SaveDated(part, path);
+                    parts.Add((path, suffixes[i]));
                 }
             }
             else if (pages.SequenceEqual(Enumerable.Range(0, source.PageCount)))
@@ -331,7 +489,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 foreach (var index in pages)
                     Rotate(extract.AddPage(source.Pages[index]), options.Rotation);
                 var path = Path.Combine(scratch, "pages.pdf");
-                extract.Save(path);
+                SaveDated(extract, path);
                 parts.Add((path, null));
             }
         }
@@ -366,7 +524,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         {
             using var document = OpenForChanges(plain, ct);
             PdfCompressor.Compress(document, level, preset.Image.KeepMetadata, ct);
-            document.Save(builtIn);
+            SaveDated(document, builtIn);
             candidates.Add(builtIn);
         }
         catch (Exception ex) when (gs is not null && ex is not OperationCanceledException)
@@ -443,6 +601,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     private static PdfDocument OpenTolerant(string path, PdfDocumentOpenMode mode, CancellationToken cancellationToken, out byte[]? mended)
     {
         mended = null;
+        PdfPreflight.Check(path, cancellationToken);
         try
         {
             return PdfReader.Open(path, mode);
@@ -452,6 +611,8 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         {
             if (PdfRepair.RepairFile(path, cancellationToken) is not { } repaired)
                 throw;
+            // The mend blanks surplus ">>", which can leave what follows nested deeper: checked again.
+            PdfPreflight.Check(repaired, cancellationToken);
             try
             {
                 var document = PdfReader.Open(new MemoryStream(repaired), mode);
@@ -487,14 +648,33 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     /// Encodes a frame for embedding. Lossy photos (<see cref="IsLossyPhoto"/>) go in as JPEG (no generational loss
     /// beyond one re-encode at high quality); everything else, and any frame with transparency, losslessly as PNG.
     /// </summary>
-    private static MemoryStream EncodeForPdf(IMagickImage<byte> frame, string sourceFormat, ImageOptions options)
+    private static MemoryStream EncodeForPdf(IMagickImage<byte> frame, string sourceFormat, ImageOptions options, PdfOptions pdf)
     {
         // PDFsharp takes grey and RGB pictures; CMYK ones are placed by CmykPictures, this is only a safety net (#1055).
         PdfPictures.ToRgb(frame);
         var stream = new MemoryStream();
-        if (IsLossyPhoto(sourceFormat) && !frame.HasAlpha)
+        if (options.CleanScan == CleanScanMode.BlackAndWhite)
+        {
+            // "Clean scan" (#1512): a 1-bit BMP, which PDFsharp keeps at 1 bit (its PNG reader takes 8 bits only).
+            frame.ColorType = ColorType.Bilevel;
+            frame.Write(stream, MagickFormat.Bmp3);
+        }
+        else if (options.CleanScan != CleanScanMode.Off)
+        {
+            // Colour and grey pages as JPEG at the preset's quality, whatever the photo was saved as.
+            frame.Quality = (uint)Math.Clamp(options.Quality, 1, 100);
+            frame.Write(stream, MagickFormat.Jpeg);
+        }
+        else if (IsLossyPhoto(sourceFormat) && !frame.HasAlpha)
         {
             frame.Quality = JpegQuality(options);
+            frame.Write(stream, MagickFormat.Jpeg);
+        }
+        else if (pdf.JpegAboveWidth is { } above && frame.Width > above && !frame.HasAlpha)
+        {
+            // Asked for (the export of marked video frames, #1205): wide pictures as a high-quality JPEG, four to five
+            // times smaller than lossless.
+            frame.Quality = JpegAboveQuality;
             frame.Write(stream, MagickFormat.Jpeg);
         }
         else
@@ -504,6 +684,9 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         stream.Position = 0;
         return stream;
     }
+
+    /// <summary>The quality of a picture put in a PDF as JPEG for <see cref="PdfOptions.JpegAboveWidth"/>.</summary>
+    private const uint JpegAboveQuality = 92;
 
     /// <summary>
     /// A source already stored lossily as a photo: JPEG, and HEIC (the format id "heic" also covers .heif and .hif).

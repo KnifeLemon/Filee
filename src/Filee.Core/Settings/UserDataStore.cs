@@ -126,12 +126,37 @@ public sealed class UserDataStore
     public void SaveDonutLook() => Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
 
     /// <summary>
+    /// Keeps a choice that only its own window reads (the export of marked frames: PDF or PNGs), quietly as
+    /// <see cref="SaveUiScale"/>: nothing else re-applies the settings for it.
+    /// </summary>
+    public void SaveQuietly() => Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+
+    /// <summary>The Annotate tool as saved in the library, or the built-in one when it isn't there.</summary>
+    public Preset AnnotateTool() => FindPreset(BuiltInData.AnnotateId) is { IsAnnotateTool: true } saved ? saved : BuiltInData.AnnotatePresets().Single();
+
+    /// <summary>
+    /// The Annotate tool with the app-wide output settings applied (<see cref="AppSettings.WithDefaultOutput"/>), as a
+    /// save with it runs: where its copies are written.
+    /// </summary>
+    public Preset AnnotateToolAsSaved() => Settings.WithDefaultOutput(AnnotateTool());
+
+    /// <summary>
     /// Remembers where the main window was (<see cref="AppSettings.MainWindow"/>), quietly as <see cref="SaveUiScale"/>:
     /// nothing else depends on it.
     /// </summary>
     public void SaveMainWindow(WindowBounds bounds)
     {
         Settings.MainWindow = bounds;
+        Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+    }
+
+    /// <summary>
+    /// Remembers where the Metadata window was (<see cref="AppSettings.MetadataWindow"/>), quietly as
+    /// <see cref="SaveUiScale"/>: nothing else depends on it.
+    /// </summary>
+    public void SaveMetadataWindow(WindowBounds bounds)
+    {
+        Settings.MetadataWindow = bounds;
         Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
     }
 
@@ -313,6 +338,9 @@ public sealed class UserDataStore
         }
         // A bundle from a Filee before back faces has none: a built-in donut gets its default one, as on loading.
         SettingsMigrations.AddBackFaces(Presets, bundle.Profiles);
+        // A bundle from a Filee before editable slides keeps its picture slides, as a library does on loading.
+        if (bundle.SettingsSchema is null or < SettingsMigrations.EditableSlidesSchema)
+            SettingsMigrations.KeepPictureSlides(bundle.Presets);
         // Mixed-selection profiles stay mixed: several may exist, and the catch-all is the first one with nothing
         // checked, so an imported one added at the end never replaces ours.
         foreach (var profile in bundle.Profiles)
@@ -399,6 +427,9 @@ public sealed class UserDataStore
 /// <summary>Upgrades settings written by older versions. Add one step per schema bump.</summary>
 internal static class SettingsMigrations
 {
+    /// <summary>The schema that brought editable slides (#1150): presets saved before it keep their picture slides.</summary>
+    internal const int EditableSlidesSchema = 140;
+
     public static void Apply(AppSettings settings)
     {
         // v2: engines "pandoc-hwpx" (HWPX without Hancom Office, placed before "hancom" so HWPX saving needs
@@ -1257,7 +1288,146 @@ internal static class SettingsMigrations
         // v109: 3D Studio models (.3ds, #1895) learn the 3D donut; custom claims stay put.
         if (from < 109)
             changed |= LearnExtensions(profiles, out _, ["3ds"]);
+        // v110: Adobe Illustrator templates (.ait, #1726) learn the vector donut; custom claims stay put.
+        if (from < 110)
+            changed |= LearnExtensions(profiles, out _, ["ait"]);
+        // v111: macro-enabled PowerPoint slide shows (.ppsm, #1950) learn the presentations donut; custom claims stay put.
+        if (from < 111)
+            changed |= LearnExtensions(profiles, out _, ["ppsm"]);
+        // v112: jamovi data files (.omv, #1818) learn the spreadsheets donut; custom claims stay put.
+        if (from < 112)
+            changed |= LearnExtensions(profiles, out _, ["omv"]);
+        // v113: Windows Installer packages (.msi, #1960) learn the archives donut; custom claims stay put.
+        if (from < 113)
+            changed |= LearnExtensions(profiles, out _, ["msi"]);
+        // v114: Blu-ray picture subtitles (.sup, #1872) learn the subtitles donut; custom claims stay put.
+        if (from < 114)
+            changed |= LearnExtensions(profiles, out _, ["sup"]);
+        // v115: GeoTIFF band split and stack (#155) join the palette after the colour-mapped raster presets, not a donut.
+        if (from < 115)
+        {
+            foreach (var id in new[] { "geo-split-bands", "geo-stack-bands" })
+                if (presets.All(p => p.Id != id))
+                    changed |= AddLikeNewLibrary(presets, id);
+        }
+        // v116: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut.
+        if (from < 116 && presets.All(p => p.Id != "clean-scan"))
+            changed |= AddLikeNewLibrary(presets, "clean-scan");
+        // v117: AI agent skill packages (.skill, #2014) learn the archives donut; custom claims stay put.
+        if (from < 117)
+            changed |= LearnExtensions(profiles, out _, ["skill"]);
+        // v118: "Frames to video" (#2033), after the media tools as in a new library, on no donut.
+        if (from < 118 && presets.All(p => p.Id != BuiltInData.FramesToVideoId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.FramesToVideoId);
+        // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
+        if (from < 119)
+            changed |= LearnExtensions(profiles, out _, ["xlsb"]);
+        // v120: Outlook mailbox files (.pst, #1056) learn the documents donut; custom claims stay put.
+        if (from < 120)
+            changed |= LearnExtensions(profiles, out _, ["pst"]);
+        // v121: MDL MOL V2000 chemical structures (.mol, #954) learn the vector donut; custom claims stay put.
+        if (from < 121)
+            changed |= LearnExtensions(profiles, out _, ["mol"]);
+        // v122: XMind mind maps (.xmind, #1004) learn the vector donut; custom claims stay put.
+        if (from < 122)
+            changed |= LearnExtensions(profiles, out _, ["xmind"]);
+        // v123: "Double size" (#2143), after "Half size" as in a new library, on no donut.
+        if (from < 123 && presets.All(p => p.Id != "double-size"))
+            changed |= AddLikeNewLibrary(presets, "double-size");
+        // v124: React components (.jsx, #2233) learn the text donut; custom claims stay put.
+        if (from < 124)
+            changed |= LearnExtensions(profiles, out _, ["jsx"]);
+        // v125: CALS raster drawings (.cal, .cals, #2175) learn the images donut; custom claims stay put.
+        if (from < 125)
+            changed |= LearnExtensions(profiles, out _, ["cal", "cals"]);
+        // v126: Microsoft Access Jet 4 databases (.mdb, #1467) learn the data donut; custom claims stay put.
+        if (from < 126)
+            changed |= LearnExtensions(profiles, out _, ["mdb"]);
+        // v127: generic backup copies (.bak, #1085) learn the documents donut; custom claims stay put.
+        if (from < 127)
+            changed |= LearnExtensions(profiles, out _, ["bak"]);
+        // v128: Sogou Pinyin dictionaries (.scel, #2211) learn the data donut; custom claims stay put.
+        if (from < 128)
+            changed |= LearnExtensions(profiles, out _, ["scel"]);
+        // v129: satellite receiver recordings (.trp, #1649) learn the video donut; custom claims stay put.
+        if (from < 129)
+            changed |= LearnExtensions(profiles, out _, ["trp"]);
+        // v130: OGC GeoPackage (.gpkg, #1007) learns the geospatial donut; custom claims stay put.
+        if (from < 130)
+            changed |= LearnExtensions(profiles, out _, ["gpkg"]);
+        // v131: ECDIS routes (.rtz, #1998) learn the geospatial donut (custom claims stay put) and "RTZ" joins the
+        //       palette after the geospatial presets, not a donut.
+        if (from < 131)
+        {
+            changed |= LearnExtensions(profiles, out _, ["rtz"]);
+            if (presets.All(p => p.Id != BuiltInData.RtzId))
+                changed |= AddLikeNewLibrary(presets, BuiltInData.RtzId);
+        }
+        // v132: DVD-Video folders (.ifo, #2173) learn the video donut; custom claims stay put.
+        if (from < 132)
+            changed |= LearnExtensions(profiles, out _, ["ifo"]);
+        // v133: XPS and OpenXPS documents (.xps, .oxps, #613) learn the office donut; custom claims stay put.
+        if (from < 133)
+            changed |= LearnExtensions(profiles, out _, ["xps", "oxps"]);
+        // v134: local HLS playlists (.m3u8, #689) learn the video donut; custom claims stay put.
+        if (from < 134)
+            changed |= LearnExtensions(profiles, out _, ["m3u8"]);
+        // v135: Final Cut Pro XML timelines (.fcpxml, #588) learn the data donut and "FCP7 XML" joins the palette;
+        //       custom claims stay put.
+        if (from < 135)
+        {
+            if (presets.All(p => p.Id != "to-fcp7xml"))
+                changed |= AddLikeNewLibrary(presets, "to-fcp7xml");
+            changed |= LearnExtensions(profiles, out _, ["fcpxml"]);
+        }
+        // v136: Standard MIDI files (.mid, .midi) and MusicXML (.musicxml, #382) learn the audio donut and "MusicXML"
+        //       joins the palette after the audio presets, not a donut; custom claims stay put.
+        if (from < 136)
+        {
+            if (presets.All(p => p.Id != "to-musicxml"))
+                changed |= AddLikeNewLibrary(presets, "to-musicxml");
+            changed |= LearnExtensions(profiles, out _, ["mid", "midi", "musicxml"]);
+        }
+        // v137: draw.io diagrams (.drawio, .dio, #1220) learn the vector donut; custom claims stay put.
+        if (from < 137)
+            changed |= LearnExtensions(profiles, out _, ["drawio", "dio"]);
+        // v138: "Flatten PDF" (#2140), after "Clean scan" as in a new library, on no donut.
+        if (from < 138 && presets.All(p => p.Id != BuiltInData.FlattenPdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.FlattenPdfId);
+        // v139: "Clean" (redact, remove metadata, shrink to a size), after "Pixelate / blur" as in a new library, on no
+        //      donut.
+        if (from < 139 && presets.All(p => p.Id != BuiltInData.CleanId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CleanId);
+        // v140: editable slides (#1150) are on in new presets and in the built-in ones as they ship; a PPTX preset
+        //      somebody made or changed keeps its picture slides, so no one's results change by surprise.
+        if (from < 140)
+            changed |= KeepPictureSlides(presets);
+        // v141: "Sign PDF" (#2290), after the PDF page tools as in a new library, on no donut.
+        if (from < 141 && presets.All(p => p.Id != BuiltInData.PdfSignId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.PdfSignId);
         return changed;
+    }
+
+    /// <summary>
+    /// Turns <see cref="PdfOptions.EditableSlides"/> off in the PPTX presets of a library or bundle saved before the
+    /// option (#1150), except those still exactly as Filee ships them.
+    /// </summary>
+    internal static bool KeepPictureSlides(IEnumerable<Preset> presets)
+    {
+        var shipped = BuiltInData.CreatePresets().ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var changed = false;
+        foreach (var preset in presets)
+        {
+            if (!string.Equals(preset.TargetFormat, "pptx", StringComparison.OrdinalIgnoreCase) || !preset.Pdf.EditableSlides)
+                continue;
+            if (shipped.TryGetValue(preset.Id, out var builtIn) && Json(preset) == Json(builtIn))
+                continue;
+            preset.Pdf.EditableSlides = false;
+            changed = true;
+        }
+        return changed;
+
+        static string Json(Preset preset) => JsonSerializer.Serialize([preset], FileeJsonContext.Default.ListPreset);
     }
 
     private static bool AddTranslatePreset(List<Preset> presets) => AddLikeNewLibrary(presets, "translate");

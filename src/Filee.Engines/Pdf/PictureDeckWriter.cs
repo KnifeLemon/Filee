@@ -1,5 +1,6 @@
 // Writes a PowerPoint presentation (PPTX, PresentationML / ECMA-376) whose slides each show one picture, fitted and
-// centred, with optional speaker notes: the package PDF → PPTX needs. Written by hand like the DOCX writer (the Open XML
+// centred, with optional speaker notes: the package PDF → PPTX needs. An editable slide (PdfDocumentReader.ReadSlides)
+// has text boxes and pictures over that picture, placed and sized as on the page. Written by hand like the DOCX writer (the Open XML
 // SDK is only used by the tests, which validate the output with it), as small as PowerPoint, LibreOffice Impress and
 // Keynote accept: presentation, one slide master with one blank layout, a theme, presentation / view / table style
 // properties, the slides with their pictures, a notes master and notes slides when there is text, and the document
@@ -55,6 +56,7 @@ internal sealed class PictureDeckWriter : IDisposable
     private readonly FileStream _file;
     private readonly ZipArchive _zip;
     private readonly List<bool> _slideHasNotes = [];
+    private bool _png;
     private bool _saved;
 
     /// <param name="path">The PPTX to write; it appears only once <see cref="Save"/> has finished.</param>
@@ -110,32 +112,8 @@ internal sealed class PictureDeckWriter : IDisposable
     /// </summary>
     public void AddSlide(ReadOnlySpan<byte> jpeg, double width, double height, string name, string? notes)
     {
-        var number = _slideHasNotes.Count + 1;
         var hasNotes = !string.IsNullOrWhiteSpace(notes);
-        _slideHasNotes.Add(hasNotes);
-
-        using (var media = _zip.CreateEntry($"ppt/media/image{number}.jpeg", CompressionLevel.NoCompression).Open())
-            media.Write(jpeg);
-
-        var (x, y, cx, cy) = Fit(width, height);
-        var slide = new StringBuilder($"<p:sld {Namespaces}><p:cSld>").Append(TreeStart)
-            .Append("<p:pic><p:nvPicPr>")
-            .Append($"<p:cNvPr id=\"2\" name=\"{Escape(name)}\" descr=\"{Escape(name)}\"/>")
-            .Append("<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>")
-            .Append("<p:blipFill><a:blip r:embed=\"rId2\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>")
-            .Append($"<p:spPr><a:xfrm><a:off x=\"{N(x)}\" y=\"{N(y)}\"/><a:ext cx=\"{N(cx)}\" cy=\"{N(cy)}\"/></a:xfrm>")
-            .Append("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>")
-            .Append("</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>");
-        Write($"ppt/slides/slide{number}.xml", slide.ToString());
-        List<(string, string, string)> relationships =
-        [
-            ("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"),
-            ("rId2", "image", $"../media/image{number}.jpeg"),
-        ];
-        if (hasNotes)
-            relationships.Add(("rId3", "notesSlide", $"../notesSlides/notesSlide{number}.xml"));
-        Write($"ppt/slides/_rels/slide{number}.xml.rels", Rels([.. relationships]));
-
+        var number = WriteSlide(jpeg, width, height, name, null, hasNotes);
         if (!hasNotes)
             return;
         var body = new StringBuilder();
@@ -153,6 +131,193 @@ internal sealed class PictureDeckWriter : IDisposable
             ("rId1", "notesMaster", "../notesMasters/notesMaster1.xml"),
             ("rId2", "slide", $"../slides/slide{number}.xml")));
     }
+
+    /// <summary>
+    /// Adds an editable slide: <paramref name="background"/> (a JPEG of the page without its text and pictures) fitted
+    /// like <see cref="AddSlide"/> for a page of <paramref name="width"/> × <paramref name="height"/>, with the text
+    /// boxes and pictures of <paramref name="page"/> over it, scaled with the page.
+    /// </summary>
+    public void AddEditableSlide(ReadOnlySpan<byte> background, double width, double height, string name, PdfDocumentReader.SlidePage page) =>
+        WriteSlide(background, width, height, name, page, hasNotes: false);
+
+    /// <summary>Writes a slide and its relationships; returns its number.</summary>
+    private int WriteSlide(ReadOnlySpan<byte> jpeg, double width, double height, string name, PdfDocumentReader.SlidePage? page, bool hasNotes)
+    {
+        var number = _slideHasNotes.Count + 1;
+        _slideHasNotes.Add(hasNotes);
+
+        using (var media = _zip.CreateEntry($"ppt/media/image{number}.jpeg", CompressionLevel.NoCompression).Open())
+            media.Write(jpeg);
+
+        var (x, y, cx, cy) = Fit(width, height);
+        var slide = new StringBuilder($"<p:sld {Namespaces}><p:cSld>").Append(TreeStart)
+            .Append(Picture(2, name, "rId2", x, y, cx, cy, 0, false));
+        List<(string, string, string)> relationships =
+        [
+            ("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"),
+            ("rId2", "image", $"../media/image{number}.jpeg"),
+        ];
+        if (hasNotes)
+            relationships.Add(("rId3", "notesSlide", $"../notesSlides/notesSlide{number}.xml"));
+        if (page is not null)
+            Shapes(slide, page, number, x, y, cx / Math.Max(page.Width, 1e-6), relationships);
+        slide.Append("</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>");
+        Write($"ppt/slides/slide{number}.xml", slide.ToString());
+        Write($"ppt/slides/_rels/slide{number}.xml.rels", Rels([.. relationships]));
+        return number;
+    }
+
+    /// <summary>
+    /// The pictures, then the text boxes, of an editable slide: page points × <paramref name="scale"/> EMU, from the
+    /// page's corner at (<paramref name="left"/>, <paramref name="top"/>) on the slide.
+    /// </summary>
+    private void Shapes(StringBuilder slide, PdfDocumentReader.SlidePage page, int number, long left, long top, double scale,
+        List<(string Id, string Type, string Target)> relationships)
+    {
+        var id = 3;
+        long X(double points) => left + (long)Math.Round(points * scale);
+        long Y(double points) => top + (long)Math.Round(points * scale);
+        long Size(double points) => Math.Max(1, (long)Math.Round(points * scale));
+
+        foreach (var picture in page.Pictures)
+        {
+            var extension = Path.GetExtension(picture.Path).Equals(".png", StringComparison.OrdinalIgnoreCase) ? "png" : "jpeg";
+            var media = $"ppt/media/picture{number}-{id}.{extension}";
+            _zip.CreateEntryFromFile(picture.Path, media, extension == "png" ? CompressionLevel.Optimal : CompressionLevel.NoCompression);
+            _png |= extension == "png";
+            var relationship = $"rId{relationships.Count + 1}";
+            relationships.Add((relationship, "image", "../media/" + media["ppt/media/".Length..]));
+            slide.Append(Picture(id, $"Picture {id - 2}", relationship, X(picture.Left), Y(picture.Top), Size(picture.Width), Size(picture.Height),
+                picture.Rotation, picture.FlipV));
+            id++;
+        }
+
+        // Font sizes, line pitch and indents shrink or grow with the page (a page larger than a slide can be).
+        var points = scale / EmuPerPoint;
+        foreach (var text in page.Texts)
+        {
+            var paragraph = new StringBuilder();
+            foreach (var inline in text.Inlines)
+                Run(paragraph, inline, null, points, relationships);
+            if (paragraph.Length == 0)
+                continue;
+            // DrawingML's alignment is left or right on the slide; a right-to-left paragraph's start is its right side.
+            var align = text.Align switch
+            {
+                HAlign.Center => "ctr",
+                HAlign.Justify or HAlign.Distribute => "just",
+                HAlign.Right => text.RightToLeft ? "l" : "r",
+                _ => text.RightToLeft ? "r" : "l",
+            };
+            var properties = new StringBuilder($"<a:pPr algn=\"{align}\"");
+            var margin = Emu(text.MarginLeft * scale);
+            if (margin > 0)
+                properties.Append($" marL=\"{N(margin)}\"");
+            var indent = Emu(text.Indent * scale);
+            if (indent != 0)
+                properties.Append($" indent=\"{N(Math.Max(indent, -margin))}\"");
+            if (text.RightToLeft)
+                properties.Append(" rtl=\"1\"");
+            properties.Append($"><a:lnSpc><a:spcPts val=\"{N(Math.Clamp((long)Math.Round(text.LinePitch * points * 100), 0, 158400))}\"/></a:lnSpc>")
+                .Append("<a:spcBef><a:spcPts val=\"0\"/></a:spcBef><a:spcAft><a:spcPts val=\"0\"/></a:spcAft><a:buNone/></a:pPr>");
+            slide.Append($"<p:sp><p:nvSpPr><p:cNvPr id=\"{N(id)}\" name=\"TextBox {N(id - 2)}\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>")
+                .Append("<p:spPr>").Append(Transform(X(text.Left), Y(text.Top), Size(text.Width), Size(text.Height), text.Rotation, false))
+                .Append("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>")
+                .Append($"<p:txBody><a:bodyPr wrap=\"{(text.Wrap ? "square" : "none")}\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\" rtlCol=\"0\" anchor=\"t\">")
+                .Append("<a:noAutofit/></a:bodyPr><a:lstStyle/>")
+                .Append("<a:p>").Append(properties).Append(paragraph).Append("</a:p></p:txBody></p:sp>");
+            id++;
+        }
+    }
+
+    /// <summary>A run, line break or tab of a text box; a link's runs get a click to its address.</summary>
+    private static void Run(StringBuilder paragraph, HInline inline, string? link, double points, List<(string Id, string Type, string Target)> relationships)
+    {
+        switch (inline)
+        {
+            case HText text when text.Text.Length > 0:
+                paragraph.Append("<a:r>").Append(RunProperties("rPr", WithCharacters(text), link, points)).Append($"<a:t>{Escape(text.Text)}</a:t></a:r>");
+                break;
+            case HTab tab:
+                paragraph.Append("<a:r>").Append(RunProperties("rPr", tab.Format, null, points)).Append("<a:t>\t</a:t></a:r>");
+                break;
+            case HLineBreak lineBreak:
+                paragraph.Append("<a:br>").Append(RunProperties("rPr", lineBreak.Format, null, points)).Append("</a:br>");
+                break;
+            case HLink hyperlink:
+                string? id = null;
+                if (Uri.TryCreate(hyperlink.Target, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto")
+                {
+                    id = $"rId{relationships.Count + 1}";
+                    relationships.Add((id, "hyperlink", uri.AbsoluteUri));
+                }
+                foreach (var content in hyperlink.Content)
+                    Run(paragraph, content, id, points, relationships);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The run's format without a symbol font whose characters the PDF gives in Unicode (a bullet is U+2022, the font
+    /// has it at U+F0B7): the font has no glyph there, and shows a box.
+    /// </summary>
+    private static HCharFormat WithCharacters(HText text) =>
+        text.Format.Font is { } font && PdfDocumentReader.SymbolFont.IsMatch(font) && !text.Text.Any(c => c is >= '\uE000' and <= '\uF8FF')
+            ? text.Format with { Font = null }
+            : text.Format;
+
+    /// <summary>DrawingML run properties: size (scaled like the page), bold, italic, colour, font, link.</summary>
+    private static string RunProperties(string element, HCharFormat format, string? link, double points)
+    {
+        var sb = new StringBuilder($"<a:{element} lang=\"en-US\"");
+        if (format.Size is { } size)
+            sb.Append($" sz=\"{N(Math.Clamp((long)Math.Round(size * points), 100, 400000))}\"");
+        if (format.Bold == true)
+            sb.Append(" b=\"1\"");
+        if (format.Italic == true)
+            sb.Append(" i=\"1\"");
+        if (format.Underline == true)
+            sb.Append(" u=\"sng\"");
+        if (format.Strike == true)
+            sb.Append(" strike=\"sngStrike\"");
+        if (format.Superscript == true)
+            sb.Append(" baseline=\"30000\"");
+        else if (format.Subscript == true)
+            sb.Append(" baseline=\"-25000\"");
+        sb.Append(" dirty=\"0\">");
+        if (format.Color is ['#', .. var hex] && hex.Length == 6 && hex.All(Uri.IsHexDigit))
+            sb.Append($"<a:solidFill><a:srgbClr val=\"{hex.ToUpperInvariant()}\"/></a:solidFill>");
+        if (!string.IsNullOrWhiteSpace(format.Font))
+        {
+            var font = Escape(format.Font);
+            var eastAsian = string.IsNullOrWhiteSpace(format.EastAsianFont) ? font : Escape(format.EastAsianFont);
+            sb.Append($"<a:latin typeface=\"{font}\"/><a:ea typeface=\"{eastAsian}\"/><a:cs typeface=\"{font}\"/>");
+        }
+        if (link is not null)
+            sb.Append($"<a:hlinkClick r:id=\"{link}\"/>");
+        return sb.Append($"</a:{element}>").ToString();
+    }
+
+    /// <summary>A picture shape showing the image of relationship <paramref name="relationship"/>.</summary>
+    private static string Picture(int id, string name, string relationship, long x, long y, long cx, long cy, double rotation, bool flipV) =>
+        "<p:pic><p:nvPicPr>" +
+        $"<p:cNvPr id=\"{N(id)}\" name=\"{Escape(name)}\" descr=\"{Escape(name)}\"/>" +
+        "<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>" +
+        $"<p:blipFill><a:blip r:embed=\"{relationship}\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>" +
+        $"<p:spPr>{Transform(x, y, cx, cy, rotation, flipV)}" +
+        "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>";
+
+    /// <summary>A shape's place and size (EMU), turned by <paramref name="rotation"/> degrees clockwise about its centre.</summary>
+    private static string Transform(long x, long y, long cx, long cy, double rotation, bool flipV)
+    {
+        var angle = (long)Math.Round(rotation * 60000) % 21600000;
+        if (angle < 0)
+            angle += 21600000;
+        var attributes = (angle != 0 ? $" rot=\"{N(angle)}\"" : "") + (flipV ? " flipV=\"1\"" : "");
+        return $"<a:xfrm{attributes}><a:off x=\"{N(x)}\" y=\"{N(y)}\"/><a:ext cx=\"{N(cx)}\" cy=\"{N(cy)}\"/></a:xfrm>";
+    }
+
+    private static long Emu(double value) => (long)Math.Round(value);
 
     /// <summary>Writes the parts that list the slides and moves the finished file into place.</summary>
     public void Save()
@@ -252,6 +417,8 @@ internal sealed class PictureDeckWriter : IDisposable
             .Append("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>")
             .Append("<Default Extension=\"xml\" ContentType=\"application/xml\"/>")
             .Append("<Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/>");
+        if (_png)
+            sb.Append("<Default Extension=\"png\" ContentType=\"image/png\"/>");
         void Override(string part, string type) => sb.Append($"<Override PartName=\"/{part}\" ContentType=\"{type}\"/>");
         Override("ppt/presentation.xml", PresentationTypes + "presentation.main+xml");
         Override("ppt/slideMasters/slideMaster1.xml", PresentationTypes + "slideMaster+xml");
@@ -349,7 +516,9 @@ internal sealed class PictureDeckWriter : IDisposable
         foreach (var (id, type, target) in relationships)
         {
             var fullType = type.Contains("://", StringComparison.Ordinal) ? type : Relationships + type;
-            sb.Append($"<Relationship Id=\"{id}\" Type=\"{fullType}\" Target=\"{target}\"/>");
+            // A hyperlink points outside the package.
+            var mode = type == "hyperlink" ? " TargetMode=\"External\"" : "";
+            sb.Append($"<Relationship Id=\"{id}\" Type=\"{fullType}\" Target=\"{Escape(target)}\"{mode}/>");
         }
         return sb.Append("</Relationships>").ToString();
     }

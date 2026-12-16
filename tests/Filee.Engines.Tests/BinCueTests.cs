@@ -253,6 +253,19 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("FILE \"Déjà vu.bin\" BINARY", CueSheet.DecodeCue(Encoding.UTF8.GetBytes("FILE \"Déjà vu.bin\" BINARY")));
     }
 
+    [Fact]
+    public void A_korean_cue_is_read_as_cp949_on_a_pc_with_another_code_page()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var korean = Encoding.GetEncoding(949).GetBytes("FILE \"음악 앨범 똠.bin\" BINARY\r\n  TRACK 01 MODE1/2048\r\n");
+
+        Assert.Contains("음악 앨범 똠.bin", CueSheet.DecodeCue(korean, ansiCodePage: 1252), StringComparison.Ordinal);
+        Assert.Contains("음악 앨범 똠.bin", CueSheet.DecodeCue(korean, ansiCodePage: 949), StringComparison.Ordinal);
+        // A Western sheet is still read in the PC's code page.
+        var western = Encoding.GetEncoding(1252).GetBytes("FILE \"Déjà vu.bin\" BINARY\r\n");
+        Assert.Contains("Déjà vu.bin", CueSheet.DecodeCue(western, ansiCodePage: 1252), StringComparison.Ordinal);
+    }
+
     private static bool Utf8IsValid(byte[] bytes)
     {
         try

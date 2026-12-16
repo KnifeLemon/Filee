@@ -104,6 +104,13 @@ public sealed class OutputRule
     public IReadOnlyDictionary<string, string>? SourceFolders { get; set; }
 
     /// <summary>
+    /// The name <c>{name}</c> stands for, by the source's full path, instead of the source's own: a DVD in the drive is
+    /// named after the disc's volume label, not "VIDEO_TS" (#1606). Set per job, never saved with a preset.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, string>? SourceNames { get; set; }
+
+    /// <summary>
     /// Pack what a conversion writes for one file (a Shapefile's .shp, .shx, .dbf, .prj and .cpg, or a single file)
     /// into one ZIP named by the rule, instead of leaving the files themselves. The ZIP is the only output.
     /// </summary>
@@ -138,6 +145,26 @@ public sealed class OutputRule
     /// browser have no original and are saved as when copying. A Filee from before it ignores it and copies.
     /// </summary>
     public bool MoveInsteadOfCopy { get; set; }
+
+    /// <summary>
+    /// Copy to folder only (#1617): the destination is the folder Settings → General names for files dragged from a
+    /// browser (Downloads when none is set), read when the files are dropped, never copied into
+    /// <see cref="CustomFolder"/>. A Filee from before it sees an empty folder and asks for one.
+    /// </summary>
+    public bool BrowserSaveFolder { get; set; }
+
+    /// <summary>
+    /// This rule for a single output file: with <see cref="SubfolderOnlyForSeveralFiles"/> it is saved next to the
+    /// source instead of in the subfolder.
+    /// </summary>
+    public OutputRule ForOneFile()
+    {
+        if (!SubfolderOnlyForSeveralFiles || Location != OutputLocation.Subfolder)
+            return this;
+        var single = Clone();
+        single.Location = OutputLocation.SameFolder;
+        return single;
+    }
 
     public OutputRule Clone()
     {

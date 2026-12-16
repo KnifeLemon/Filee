@@ -7,6 +7,7 @@ using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
+using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Infrastructure;
@@ -37,6 +38,39 @@ public sealed class CliTests : IDisposable
         var rejected = await Run("convert", folder, "--to", "zip", "--iso-filesystem", "udf201");
         Assert.NotEqual(0, rejected.Code);
         Assert.Contains("requires an ISO target", rejected.Errors);
+    }
+
+    /// <summary>
+    /// A saved preset's Camera RAW settings develop a RAW from the command line too (#1551); "adjust each picture" asks
+    /// nothing there, and the RAW converts with the settings as saved.
+    /// </summary>
+    [Fact]
+    public async Task A_preset_s_Camera_RAW_settings_apply_from_the_command_line()
+    {
+        var raw = Path.Combine(_folder, "shot.dng");
+        File.WriteAllBytes(raw, Filee.Engines.Tests.GraphicsBuilders.LinearDng(120, 80, 1));
+        var store = new Filee.Core.Settings.UserDataStore(_settings);
+        store.Load();
+        foreach (var (id, exposure) in new[] { ("raw-plain", 0.0), ("raw-darker", -1.0) })
+            store.Presets.Add(new Filee.Core.Presets.Preset
+            {
+                Id = id,
+                Name = id,
+                TargetFormat = "png",
+                Image = { Raw = new Filee.Core.Presets.RawDevelopOptions { Exposure = exposure }, AdjustEachRaw = true },
+            });
+        store.SaveLibrary();
+
+        async Task<double> Mean(string id)
+        {
+            var output = Directory.CreateDirectory(Path.Combine(_folder, id)).FullName;
+            var result = await Run("convert", raw, "--preset", id, "--output", output);
+            Assert.True(result.Code == 0, result.Errors + result.Output);
+            using var png = new ImageMagick.MagickImage(Path.Combine(output, "shot.png"));
+            return png.GetPixels().ToByteArray(ImageMagick.PixelMapping.RGB)!.Average(v => (double)v);
+        }
+
+        Assert.True(await Mean("raw-darker") < await Mean("raw-plain") - 10);
     }
 
     [Theory]
@@ -491,6 +525,21 @@ public sealed class CliTests : IDisposable
         Assert.StartsWith(error, CliOptions.Parse(args).Error);
     }
 
+    /// <summary>--password (#1791): taken as it is, a leading dash too; "-" means read it from the input.</summary>
+    [Theory]
+    [InlineData("--password", "-", "-")]
+    [InlineData("--password", "-starts-with-dash", "-starts-with-dash")]
+    [InlineData("--password=a=b", null, "a=b")]
+    public void Password_is_taken_as_it_is(string option, string? value, string expected)
+    {
+        string[] args = value is null ? ["convert", "a.zip", "--to", "folder", option] : ["convert", "a.zip", "--to", "folder", option, value];
+        var options = CliOptions.Parse(args);
+        Assert.Null(options.Error);
+        Assert.Equal(expected, options.ArchivePassword);
+        Assert.Equal(["a.zip"], options.Inputs);
+        Assert.Equal("--password needs a value.", CliOptions.Parse(["convert", "a.zip", "--to", "folder", "--password"]).Error);
+    }
+
     /// <summary>--split-every with a length (#1259): parts of a video; a plain number stays pages of a PDF.</summary>
     [Theory]
     [InlineData("50", 50, null)]
@@ -525,6 +574,68 @@ public sealed class CliTests : IDisposable
     [Fact]
     public void Sort_is_refused_by_watch_rather_than_ignored() =>
         Assert.Contains("--sort", CliOptions.Parse(["watch", "inbox", "--to", "pdf", "--sort", "name"]).Error);
+
+    /// <summary>--settle takes the seconds a TimeSpan can hold.</summary>
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("0.2", 0.2)]
+    [InlineData("5", 5)]
+    [InlineData("1e2", 100)]
+    public void Settle_takes_the_seconds_a_TimeSpan_can_hold(string value, double seconds)
+    {
+        var options = CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle", value]);
+
+        Assert.Null(options.Error);
+        Assert.Equal(TimeSpan.FromSeconds(seconds), options.SettleTime);
+        Assert.Null(CliOptions.Parse(["watch", "inbox", "--to", "jpg"]).SettleTime);
+    }
+
+    /// <summary>
+    /// The last seconds a TimeSpan holds are taken and the next double above them is refused: the end of what --settle
+    /// takes is the conversion's own, not a number of Filee's, so the two sit one bit apart.
+    /// </summary>
+    [Fact]
+    public void Settle_takes_the_last_seconds_a_TimeSpan_holds_and_refuses_the_next_double()
+    {
+        // FromSeconds multiplies by 10^7, so this still lands on TimeSpan.MaxValue; one bit more overflows.
+        const double last = 922337203685.4777;
+        static string Text(double seconds) => seconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+
+        var taken = CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle", Text(last)]);
+        Assert.Null(taken.Error);
+        Assert.Equal(TimeSpan.MaxValue, taken.SettleTime);
+
+        var refused = CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle", Text(Math.BitIncrement(last))]);
+        Assert.Equal("--settle must be a number of seconds.", refused.Error);
+    }
+
+    /// <summary>A negative zero is no wait at all, not a negative number.</summary>
+    [Fact]
+    public void Settle_takes_a_negative_zero_as_zero() =>
+        Assert.Equal(TimeSpan.Zero, CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle=-0"]).SettleTime);
+
+    /// <summary>
+    /// --settle: a number no TimeSpan can hold (infinity, or past its range) is refused like any other bad value,
+    /// rather than being accepted here and throwing when the watcher is given it.
+    /// </summary>
+    [Theory]
+    [InlineData("Infinity")]
+    [InlineData("1e309")] // reads as infinity
+    [InlineData("1e20")]
+    [InlineData("922337203685478")] // past TimeSpan.MaxValue, which is 922337203685.4775 seconds
+    [InlineData("NaN")]
+    [InlineData("abc")]
+    public void Settle_refuses_seconds_a_TimeSpan_cannot_hold(string value) =>
+        Assert.Equal("--settle must be a number of seconds.",
+            CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle", value]).Error);
+
+    /// <summary>A negative number is a value with an equals sign (after a space it would read as an option).</summary>
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("-Infinity")]
+    public void Settle_refuses_a_negative_number_given_after_an_equals_sign(string value) =>
+        Assert.Equal("--settle must be a number of seconds.",
+            CliOptions.Parse(["watch", "inbox", "--to", "jpg", "--settle=" + value]).Error);
 
     /// <summary>--option=value is the same as --option value (#1709).</summary>
     [Fact]
@@ -812,6 +923,45 @@ public sealed class CliTests : IDisposable
             Directory.EnumerateFiles(Path.Combine(_folder, "halves"), "*.pdf").Select(path => Path.GetFileName(path)).Order().ToArray());
     }
 
+    /// <summary>
+    /// A preset saved with one file per range (#1832) splits by its ranges here too, --pages included; --split-every
+    /// and --split-parts still go over it.
+    /// </summary>
+    [Fact]
+    public async Task A_preset_with_one_file_per_range_splits_by_the_ranges()
+    {
+        var source = Path.Combine(_folder, "book.pdf");
+        using (var document = new PdfSharp.Pdf.PdfDocument())
+        {
+            for (var i = 0; i < 10; i++)
+                document.AddPage();
+            document.Save(source);
+        }
+        AddPresets(new Preset { Id = "ranges", Name = "Ranges", TargetFormat = "pdf", Pdf = { SplitPages = true, SplitRanges = true, PageRange = "6-, 1-2" } });
+        string[] Files(string folder) =>
+            [.. Directory.EnumerateFiles(Path.Combine(_folder, folder), "*.pdf").Select(path => Path.GetFileName(path)).Order()];
+
+        var (code, _, errors) = await Run("convert", source, "--preset", "ranges", "-o", Path.Combine(_folder, "saved"));
+        Assert.Equal(Cli.Success, code);
+        Assert.Equal("", errors);
+        Assert.Equal(["book_p1-2.pdf", "book_p6-10.pdf"], Files("saved"));
+
+        (code, _, errors) = await Run("convert", source, "--preset", "ranges", "--pages", "1-3,3-4", "-o", Path.Combine(_folder, "typed"));
+        Assert.Equal(Cli.Success, code);
+        Assert.Equal("", errors);
+        Assert.Equal(["book_p1-3.pdf", "book_p3-4.pdf"], Files("typed"));
+
+        (code, _, errors) = await Run("convert", source, "--preset", "ranges", "--split-every", "4", "-o", Path.Combine(_folder, "every"));
+        Assert.Equal(Cli.Success, code);
+        Assert.Equal("", errors);
+        Assert.Equal(["book_p1-7.pdf", "book_p8-10.pdf"], Files("every"));
+
+        (code, _, errors) = await Run("convert", source, "--preset", "ranges", "--split-parts", "2", "-o", Path.Combine(_folder, "parts"));
+        Assert.Equal(Cli.Success, code);
+        Assert.Equal("", errors);
+        Assert.Equal(["book_p1-7.pdf", "book_p8-10.pdf"], Files("parts"));
+    }
+
     [Fact]
     public async Task A_folder_converts_the_files_filee_knows()
     {
@@ -858,6 +1008,7 @@ public sealed class CliTests : IDisposable
     [InlineData(new[] { "convert", "a.png", "--preset", "rotate" }, "rotate-left, rotate-right, rotate-180")]
     [InlineData(new[] { "convert", "--to", "jpg" }, "at least one file")]
     [InlineData(new[] { "convert", "a.png", "--to", "jpg", "--quality", "300" }, "--quality")]
+    [InlineData(new[] { "convert", "a.png", "--to", "xlsx", "--merged-cells", "some" }, "--merged-cells")]
     [InlineData(new[] { "convert", "a.png", "--to", "pdf", "--pages", "1-x" }, "--pages")]
     [InlineData(new[] { "convert", "a.png", "--to", "pdf", "--split-every", "0" }, "--split-every")]
     [InlineData(new[] { "convert", "a.png", "--to", "pdf", "--split-parts", "1" }, "--split-parts")]
@@ -989,6 +1140,57 @@ public sealed class CliTests : IDisposable
         await Expect("cli.usage", "watch", _folder, "--json");
     }
 
+    /// <summary>
+    /// A settle time the watcher could never wait for is a usage error with the other bad arguments: exit code 2, the
+    /// line the other bad arguments print, and no watcher.
+    /// </summary>
+    [Theory]
+    [InlineData("Infinity")]
+    [InlineData("1e20")]
+    public async Task Watch_refuses_a_settle_time_a_TimeSpan_cannot_hold(string value)
+    {
+        var (code, output, errors) = await Run("watch", _folder, "--to", "jpg", "--settle", value);
+
+        Assert.Equal(Cli.UsageError, code);
+        Assert.Empty(output);
+        Assert.Contains("filee: --settle must be a number of seconds.", errors);
+        Assert.Contains("Run 'filee help' for usage.", errors);
+    }
+
+    /// <summary>With --json the same error is one JSON event line, as every other watch error is.</summary>
+    [Fact]
+    public async Task Watch_json_reports_a_settle_time_a_TimeSpan_cannot_hold_as_cli_usage()
+    {
+        var (code, output, errors) = await Run("watch", _folder, "--to", "jpg", "--settle", "Infinity", "--json");
+
+        Assert.Equal(Cli.UsageError, code);
+        Assert.Empty(errors);
+        var line = Assert.Single(output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        using var json = JsonDocument.Parse(line);
+        Assert.Equal("error", json.RootElement.GetProperty("event").GetString());
+        Assert.Equal("cli.usage", json.RootElement.GetProperty("errorKey").GetString());
+        Assert.Equal("--settle must be a number of seconds.", json.RootElement.GetProperty("error").GetString());
+    }
+
+    /// <summary>It is settled among the arguments, so neither the settings nor the watcher are opened for it.</summary>
+    [Fact]
+    public async Task Watch_refuses_a_settle_time_it_cannot_hold_before_opening_the_watcher()
+    {
+        var opened = false;
+        var errors = new StringWriter();
+
+        var code = await Cli.RunAsync(["watch", _folder, "--to", "jpg", "--settle", "1e20"], TextWriter.Null, errors,
+            TestContext.Current.CancellationToken, () =>
+            {
+                opened = true;
+                return CliHost.Create(_settings);
+            });
+
+        Assert.Equal(Cli.UsageError, code);
+        Assert.False(opened);
+        Assert.Contains("filee: --settle must be a number of seconds.", errors.ToString());
+    }
+
     [Fact]
     public async Task Json_with_a_value_or_after_double_dash_does_not_make_errors_json()
     {
@@ -1067,6 +1269,36 @@ public sealed class CliTests : IDisposable
         (code, output, _) = await Run("presets");
         Assert.Equal(Cli.Success, code);
         Assert.Contains("to-png", output);
+    }
+
+    [Fact]
+    public async Task Ai_presets_are_listed_only_while_the_policy_allows_ai()
+    {
+        async Task<(string Text, List<string?> Ids)> Listed()
+        {
+            var (_, text, _) = await Run("presets");
+            var (_, json, _) = await Run("presets", "--json");
+            return (text, [.. Result(json).GetProperty("presets").EnumerateArray().Select(p => p.GetProperty("id").GetString())]);
+        }
+        var before = AiPolicy.DisablesAi;
+        try
+        {
+            AiPolicy.DisablesAi = false;
+            var (text, ids) = await Listed();
+            Assert.Contains("translate", text);
+            Assert.Contains("translate", ids);
+
+            AiPolicy.DisablesAi = true;
+            (text, ids) = await Listed();
+            Assert.DoesNotContain("translate", text);
+            Assert.DoesNotContain("translate", ids);
+            Assert.Contains("to-png", text);
+            Assert.Contains("to-png", ids);
+        }
+        finally
+        {
+            AiPolicy.DisablesAi = before;
+        }
     }
 
     [Fact]
@@ -2101,5 +2333,84 @@ public sealed class CliTests : IDisposable
         public Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Preset preset,
             string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Unexpected media join");
+    }
+
+    [Theory]
+    [InlineData("smart", MergedCells.Smart)]
+    [InlineData("KEEP", MergedCells.Keep)]
+    [InlineData("fill", MergedCells.Fill)]
+    public void Merged_cells_choice_is_read(string value, MergedCells expected) =>
+        Assert.Equal(expected, CliOptions.Parse(["convert", "a.pdf", "--to", "xlsx", "--merged-cells", value]).MergedCells);
+
+    [Fact]
+    public async Task Merged_cells_option_is_refused_for_a_target_that_is_not_a_spreadsheet()
+    {
+        var html = Path.Combine(_folder, "table.html");
+        File.WriteAllText(html, "<table><tr><th>Item</th><th>Sales</th></tr><tr><td>A</td><td>100</td></tr></table>");
+        foreach (var target in new[] { "pdf", "docx", "zip" })
+        {
+            var rejected = await Run("convert", html, "--to", target, "--merged-cells", "keep", "--output", _folder);
+            Assert.NotEqual(0, rejected.Code);
+            Assert.Contains("--merged-cells requires an XLSX, ODS or CSV target", rejected.Errors);
+            Assert.False(File.Exists(Path.Combine(_folder, "table." + target)));
+        }
+        // A saved preset's target counts the same as --to.
+        var store = new UserDataStore(_settings);
+        store.Load();
+        store.Presets.Add(new Preset { Id = "merged-pdf", Name = "To PDF", TargetFormat = "pdf" });
+        store.SaveLibrary();
+        var fromPreset = await Run("convert", html, "--preset", "merged-pdf", "--merged-cells", "fill", "--output", _folder);
+        Assert.NotEqual(0, fromPreset.Code);
+        Assert.Contains("--merged-cells requires an XLSX, ODS or CSV target", fromPreset.Errors);
+        foreach (var target in new[] { "xlsx", "ods", "csv" })
+        {
+            var output = Directory.CreateDirectory(Path.Combine(_folder, "out-" + target)).FullName;
+            var accepted = await Run("convert", html, "--to", target, "--merged-cells", "keep", "--output", output);
+            Assert.True(accepted.Code == 0, accepted.Errors + accepted.Output);
+            Assert.True(File.Exists(Path.Combine(output, "table." + target)), accepted.Output);
+        }
+    }
+
+    [Fact]
+    public void Dvd_video_folder_expands_to_one_video_ts_ifo_for_video_targets_and_stays_a_folder_for_iso()
+    {
+        var disc = Directory.CreateDirectory(Path.Combine(_folder, "dvd-disc")).FullName;
+        var videoTs = Directory.CreateDirectory(Path.Combine(disc, "VIDEO_TS")).FullName;
+        Directory.CreateDirectory(Path.Combine(disc, "AUDIO_TS"));
+        var vmg = Path.Combine(videoTs, "VIDEO_TS.IFO");
+        var vts = Path.Combine(videoTs, "VTS_01_0.IFO");
+        var vob = Path.Combine(videoTs, "VTS_01_1.VOB");
+        File.WriteAllBytes(vmg, [0]);
+        File.WriteAllBytes(vts, [0]);
+        File.WriteAllBytes(vob, [0]);
+
+        var missing = new List<string>();
+        Assert.Equal([vmg], Cli.ExpandInputs([videoTs], recursive: false, missing, foldersAsInputs: false));
+        Assert.Equal([vmg], Cli.ExpandInputs([disc], recursive: false, missing, foldersAsInputs: false));
+        Assert.Equal([vmg], Cli.ExpandInputs([vts, vmg, vob], recursive: false, missing, foldersAsInputs: false));
+        // Folder targets (--to iso, --to zip) keep the folder itself.
+        Assert.Equal([disc], Cli.ExpandInputs([disc], recursive: false, missing, foldersAsInputs: true));
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void A_dvd_in_the_drive_expands_to_its_video_ts_ifo_beside_other_files()
+    {
+        // The drive's root (#1606): what a disc carries beside VIDEO_TS doesn't stop it from being a DVD.
+        var root = Directory.CreateDirectory(Path.Combine(_folder, "drive")).FullName;
+        var videoTs = Directory.CreateDirectory(Path.Combine(root, "VIDEO_TS")).FullName;
+        var vmg = Path.Combine(videoTs, "VIDEO_TS.IFO");
+        File.WriteAllBytes(vmg, [0]);
+        File.WriteAllBytes(Path.Combine(videoTs, "VTS_01_1.VOB"), [0]);
+        File.WriteAllText(Path.Combine(root, "autorun.inf"), "[autorun]");
+        var missing = new List<string>();
+
+        // Not mounted as a disc: a folder with other files, whose files convert one by one as before.
+        Assert.DoesNotContain(vmg, Cli.ExpandInputs([root], recursive: false, missing, foldersAsInputs: false));
+
+        using var discs = DvdVideoFolders.UseDiscs(new DvdVideoFolders.Disc(root, "MY_FILM"));
+        Assert.Equal([vmg], Cli.ExpandInputs([root], recursive: false, missing, foldersAsInputs: false));
+        Assert.Equal([root], Cli.ExpandInputs([root], recursive: false, missing, foldersAsInputs: true));
+        Assert.Empty(missing);
     }
 }

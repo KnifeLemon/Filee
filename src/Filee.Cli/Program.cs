@@ -6,6 +6,7 @@ using Filee.Cli;
 using Filee.Core.Settings;
 
 Console.OutputEncoding = Encoding.UTF8;
+Filee.Engines.Translation.AiServer.ReadApiKey();
 IDisposable? portable;
 try { portable = PortableMode.Initialize(); }
 catch (PortableStorageException ex)

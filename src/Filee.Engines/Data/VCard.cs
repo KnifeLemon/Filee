@@ -10,6 +10,7 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Data;
 
@@ -366,7 +367,7 @@ internal static partial class VCard
             {
                 try
                 {
-                    return Encoding.GetEncoding(charset).GetString(bytes);
+                    return DeclaredEncoding.Get(charset).GetString(bytes);
                 }
                 catch (ArgumentException)
                 {

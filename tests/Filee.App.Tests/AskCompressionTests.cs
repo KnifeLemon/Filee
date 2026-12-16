@@ -389,6 +389,7 @@ public class AskCompressionTests
         Assert.False(heic.AskCompression);
 
         Assert.True(new PresetEditorViewModel(new Preset { TargetFormat = "jpg" }, loc).ShowAskCompressionImage);
+        Assert.True(new PresetEditorViewModel(new Preset { TargetFormat = "jxl" }, loc).ShowAskCompressionImage);
         Assert.True(new PresetEditorViewModel(BuiltInData.CreatePresets().Single(p => p.Id == "compress-image"), loc).ShowAskCompressionImage);
     }
 

@@ -10,6 +10,7 @@ using Filee.App.Services;
 using Filee.Core.Formats;
 using Filee.Core.History;
 using Filee.Core.Localization;
+using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Core.Watching;
@@ -29,7 +30,7 @@ public sealed partial class WatchFoldersPageViewModel : ObservableObject, IDispo
         _service = service;
         _loc = loc;
         _conversions = conversions;
-        Presets = store.Presets.Where(p => !p.IsGroup && !p.IsTool).Select(p => new Choice<string>(p.Id, loc.DisplayName(p), FormatLabels.NameOf(loc, p.TargetFormat))).ToList();
+        Presets = store.Presets.Where(p => !p.IsGroup && !p.IsTool && !(p.UsesAi && AiPolicy.DisablesAi)).Select(p => new Choice<string>(p.Id, loc.DisplayName(p), FormatLabels.NameOf(loc, p.TargetFormat))).ToList();
         OriginalsChoices =
         [
             new Choice<AfterConversion>(AfterConversion.Keep, loc["watch.originals_keep"]),
@@ -154,6 +155,7 @@ public sealed partial class WatchFoldersPageViewModel : ObservableObject, IDispo
         if (start.Length == 0 || start.IndexOfAny(['*', '?', '/']) >= 0)
             return [];
         return FormatRegistry.Known
+            .Where(f => f.Readable)
             .SelectMany(format => format.Extensions.Select(extension => (Extension: extension, Format: format)))
             .Where(e => e.Extension.StartsWith(start, StringComparison.OrdinalIgnoreCase) && !e.Extension.Contains('.'))
             .Select(e => new TagSuggestion($"*.{e.Extension}", $"*.{e.Extension}", e.Format.DisplayName))

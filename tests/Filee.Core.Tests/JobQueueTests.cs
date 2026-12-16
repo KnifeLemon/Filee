@@ -624,12 +624,18 @@ public class JobQueueTests
         await using var queue = new JobQueue(catalog, merger);
 
         var job = await Run(queue, [first, second, third],
-            new Preset { TargetFormat = "pdf", Pdf = { MergeIntoSingle = true }, Output = { FileNamePattern = "{name}_merged" } });
+            new Preset
+            {
+                TargetFormat = "pdf",
+                Pdf = { MergeIntoSingle = true, InsertBlankPageBetweenFiles = true },
+                Output = { FileNamePattern = "{name}_merged" }
+            });
 
         Assert.Equal(JobState.Completed, job.State);
         var merged = Path.Combine(dir.Path, "1_merged.pdf");
         Assert.Equal("1.pdf|2.pdf|3.pdf", File.ReadAllText(merged));
         Assert.Equal(second, merger.Inputs[1]); // existing PDFs are merged as-is
+        Assert.Equal([true, true, false], merger.MergeInputs.Select(input => input.BlankPageAfter));
     }
 
     [Theory]
@@ -1636,5 +1642,187 @@ public class JobQueueTests
         var done = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.Equal(JobState.Completed, done.State);
+    }
+
+    /// <summary>An engine that asks for the same output path twice, which "overwrite" allows (the resolver returns the
+    /// taken name rather than numbering it). <see cref="Twice"/> is off for the control run.</summary>
+    private sealed class TwiceAllocating(string id, params ConversionEdge[] edges) : IConverter
+    {
+        public bool Twice { get; set; } = true;
+
+        public string Id => id;
+        public string DisplayName => id;
+        public IReadOnlyList<ConversionEdge> Edges => edges;
+        public int MaxParallelism => 0;
+        public EngineStatus GetStatus() => EngineStatus.Available();
+
+        public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            var first = step.Output.Allocate(step.To);
+            var second = Twice ? step.Output.Allocate(step.To) : first;
+            Assert.Equal(first, second); // the policy lets both writes land on the same file
+            File.WriteAllText(second!, "written twice");
+            progress?.Report(1);
+            return Task.FromResult<IReadOnlyList<string>>([second!]);
+        }
+    }
+
+    /// <summary>
+    /// A name handed out twice in one conversion is released once per output, so the second reservation has to be given
+    /// back too: the next conversion that wants that name must get it, not "name (2)".
+    /// </summary>
+    [Fact]
+    public async Task A_name_asked_for_twice_is_free_again_after_the_job()
+    {
+        using var dir = new TempDir();
+        var source = dir.File("one.jpg");
+        var converter = new TwiceAllocating("twice", new ConversionEdge("jpg", "png"));
+        await using var queue = new JobQueue(new ConverterCatalog([converter]));
+
+        var over = new Preset { TargetFormat = "png", Output = { Conflict = ConflictPolicy.Overwrite } };
+        var first = await Run(queue, [source], over);
+        Assert.Equal(JobState.Completed, first.State);
+        var written = Path.Combine(dir.Path, "one.png");
+        Assert.True(File.Exists(written));
+        File.Delete(written); // the name is free on disk; only a lost reservation could still hold it
+
+        converter.Twice = false; // a plain single allocation: it must get the free name, not "one (2).png"
+        var second = await Run(queue, [source], new Preset { TargetFormat = "png" });
+        Assert.Equal(JobState.Completed, second.State);
+        Assert.Equal([written], second.Outputs);
+        Assert.True(File.Exists(written));
+    }
+
+    /// <summary>
+    /// Two files of one job can land on the same name with overwrite. Each conversion holds that name once, so both
+    /// reservations have to be given back when the job ends, not just one.
+    /// </summary>
+    [Fact]
+    public async Task Two_conversions_holding_the_same_name_release_it_between_them()
+    {
+        using var dir = new TempDir();
+        var jpg = dir.File("photo.jpg");
+        var gif = dir.File("photo.gif");
+        var converter = new FakeConverter("magick", new ConversionEdge("jpg", "png"), new ConversionEdge("gif", "png"))
+        {
+            MaxParallelism = 1, // one after the other: this engine writes straight to the name, and two writes at once fail
+        };
+        await using var queue = new JobQueue(new ConverterCatalog([converter]));
+
+        var over = new Preset { TargetFormat = "png", Output = { Conflict = ConflictPolicy.Overwrite } };
+        var job = await Run(queue, [jpg, gif], over);
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.All(job.Files, f => Assert.Equal(FileState.Done, f.State));
+        var written = Path.Combine(dir.Path, "photo.png");
+        Assert.All(job.Files, f => Assert.Contains(written, f.Outputs));
+        File.Delete(written); // nothing on disk holds the name now
+
+        var next = await Run(queue, [jpg], new Preset { TargetFormat = "png" });
+        Assert.Equal([written], next.Outputs);
+    }
+
+
+    /// <summary>Holds its reservation until the test lets it go on, so another job can finish first.</summary>
+    private sealed class HoldingConverter(string id, TaskCompletionSource<string> started, TaskCompletionSource gate, params ConversionEdge[] edges)
+        : IConverter
+    {
+        public string Id => id;
+        public string DisplayName => id;
+        public IReadOnlyList<ConversionEdge> Edges => edges;
+        public int MaxParallelism => 0;
+        public EngineStatus GetStatus() => EngineStatus.Available();
+
+        public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            var path = step.Output.Allocate(step.To)!;
+            started.SetResult(path);
+            await gate.Task;
+            File.WriteAllText(path, "held");
+            progress?.Report(1);
+            return [path];
+        }
+    }
+
+    /// <summary>A converter that writes its output once but reports the path twice.</summary>
+    private sealed class ReportingTwice(string id, params ConversionEdge[] edges) : IConverter
+    {
+        public string Id => id;
+        public string DisplayName => id;
+        public IReadOnlyList<ConversionEdge> Edges => edges;
+        public int MaxParallelism => 0;
+        public EngineStatus GetStatus() => EngineStatus.Available();
+
+        public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            var path = step.Output.Allocate(step.To)!;
+            File.WriteAllText(path, "once");
+            progress?.Report(1);
+            return Task.FromResult<IReadOnlyList<string>>([path, path]);
+        }
+    }
+
+    /// <summary>
+    /// Two conversions can hold the same name under overwrite. A conversion that reports its output twice must not
+    /// release the other one's holder: while the first is still running, the name stays taken.
+    /// </summary>
+    [Fact]
+    public async Task Reporting_an_output_twice_does_not_release_another_conversions_hold_on_the_name()
+    {
+        using var dir = new TempDir();
+        var jpg = dir.File("photo.jpg");
+        var gif = dir.File("photo.gif");
+        var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var alpha = new HoldingConverter("alpha", started, gate, new ConversionEdge("jpg", "png"));
+        var beta = new ReportingTwice("beta", new ConversionEdge("gif", "png"));
+        await using var queue = new JobQueue(new ConverterCatalog([alpha, beta]));
+
+        var over = new Preset { TargetFormat = "png", Output = { Conflict = ConflictPolicy.Overwrite } };
+        var holding = new ConversionJob([jpg], over, "Test");
+        var holdingTask = queue.RunAsync(holding);
+        Exception? failure = null;
+        try
+        {
+            var path = await started.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+            var second = await Run(queue, [gif], over);
+            Assert.Equal(JobState.Completed, second.State);
+            Assert.Equal(2, second.Outputs.Count(output => output == path));
+            File.Delete(path); // nothing on disk holds the name now
+
+            // The held conversion still owns the name: a plain conversion has to take the next one.
+            var third = await Run(queue, [gif], new Preset { TargetFormat = "png" });
+            Assert.Equal(JobState.Completed, third.State);
+            Assert.Equal(2, third.Outputs.Count());
+            Assert.All(third.Outputs, output => Assert.Equal(Path.Combine(dir.Path, "photo (2).png"), output));
+
+            gate.SetResult();
+            await holdingTask.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            Assert.Equal(JobState.Completed, holding.State);
+            foreach (var file in Directory.GetFiles(dir.Path, "photo*.png"))
+                File.Delete(file);
+            var fourth = await Run(queue, [gif], new Preset { TargetFormat = "png" });
+            Assert.Equal(JobState.Completed, fourth.State);
+            Assert.Equal(2, fourth.Outputs.Count());
+            Assert.All(fourth.Outputs, output => Assert.Equal(path, output));
+        }
+        catch (Exception ex)
+        {
+            failure = ex; // a cleanup failure below must not replace this one
+            throw;
+        }
+        finally
+        {
+            gate.TrySetResult(); // the held conversion must not outlive a failed assertion
+            try
+            {
+                await holdingTask.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            }
+            catch (Exception) when (failure is not null)
+            {
+                // the assertion above is the failure worth reporting
+            }
+        }
     }
 }

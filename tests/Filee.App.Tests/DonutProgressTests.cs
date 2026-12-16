@@ -115,19 +115,30 @@ public class DonutProgressTests
     }
 
     [AvaloniaFact]
-    public void Ring_states_render()
+    public void Ring_states_render() => RenderRingStates(tickDial: false, suffix: "");
+
+    // The tick dial (Settings → Theme → Progress ring → Ticks) in the same four states, with the caption it shows in the app.
+    [AvaloniaFact]
+    public void Tick_ring_states_render() => RenderRingStates(tickDial: true, suffix: "-ticks");
+
+    private static void RenderRingStates(bool tickDial, string suffix)
     {
         var (window, donut) = Create();
+        if (tickDial)
+        {
+            donut.TickProgress = true;
+            donut.ProgressCaption = "PNG → WEBP";
+        }
 
         donut.BeginProgress();
         donut.SetProgress(0.42);
         Run(donut, () => false, 1.2);
-        Save(window, "progress-running.png");
+        Save(window, $"progress-running{suffix}.png");
 
         donut.CompleteProgress(DonutProgressOutcome.Succeeded, () => { });
         Run(donut, () => donut.ShownOutcome is not null);
         Run(donut, () => false, 0.4); // let the ✓ pop settle
-        Save(window, "progress-success.png");
+        Save(window, $"progress-success{suffix}.png");
 
         donut.BeginProgress();
         donut.SetProgress(0.6);
@@ -135,14 +146,17 @@ public class DonutProgressTests
         donut.CompleteProgress(DonutProgressOutcome.Failed, () => { });
         Run(donut, () => donut.ShownOutcome is not null);
         Run(donut, () => false, 0.4);
-        Save(window, "progress-failed.png");
+        Save(window, $"progress-failed{suffix}.png");
 
-        // Mid-collapse frame, to see the slices being sucked in.
-        donut.PlayOpenAnimation();
-        Run(donut, () => false, 0.6);
-        donut.BeginProgress();
-        Run(donut, () => false, 0.15);
-        Save(window, "progress-collapsing.png");
+        // The slices being sucked in is a picture of the donut, not of the ring, so it is the same for both styles.
+        if (!tickDial)
+        {
+            donut.PlayOpenAnimation();
+            Run(donut, () => false, 0.6);
+            donut.BeginProgress();
+            Run(donut, () => false, 0.15);
+            Save(window, "progress-collapsing.png");
+        }
         window.Close();
     }
 

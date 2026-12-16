@@ -1239,7 +1239,7 @@ public partial class UserDataStoreTests
         Assert.Equal(ids.IndexOf("models") + 1, ids.IndexOf("geo"));
         Assert.Equal(ids.IndexOf("mixed") - 1, ids.IndexOf("geo"));
         var geo = profiles.Single(p => p.Id == "geo");
-        Assert.Equal(["geojson", "kml", "kmz", "gpx", "shp", "fit", "osm"], geo.Extensions);
+        Assert.Equal(["geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz"], geo.Extensions);
         Assert.Equal(BuiltInData.GeoProfile().PresetIds, geo.PresetIds);
         Assert.All(geo.PresetIds, id => Assert.Contains(presets, p => p.Id == id));
         Assert.False(SettingsMigrations.ApplyToLibrary(24, presets, profiles)); // once only
@@ -1253,10 +1253,10 @@ public partial class UserDataStoreTests
         profiles.Insert(0, new ToolbarProfile { Id = "earth", Name = "Earth", Extensions = ["kml", "kmz"] });
 
         Assert.True(SettingsMigrations.ApplyToLibrary(24, presets, profiles));
-        Assert.Equal(["geojson", "gpx", "shp", "fit", "osm"], profiles.Single(p => p.Id == "geo").Extensions);
+        Assert.Equal(["geojson", "gpx", "shp", "fit", "osm", "gpkg", "rtz"], profiles.Single(p => p.Id == "geo").Extensions);
 
         var taken = BuiltInData.ProfilesSchema58().Where(p => p.Id != "geo").ToList();
-        taken.Insert(0, new ToolbarProfile { Id = "all", Name = "All", Extensions = ["geojson", "kml", "kmz", "gpx", "shp", "fit", "osm"] });
+        taken.Insert(0, new ToolbarProfile { Id = "all", Name = "All", Extensions = ["geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz"] });
         var geoIds = BuiltInData.GeoPresets().Select(p => p.Id).ToHashSet();
         var withoutPresets = BuiltInData.CreatePresets().Where(p => !geoIds.Contains(p.Id)).ToList();
 
@@ -1279,7 +1279,7 @@ public partial class UserDataStoreTests
         var geo = profiles.Single(p => p.Id == "geo");
         Assert.Equal(["to-kml"], geo.PresetIds);
         // The extensions of the default donut that no donut takes yet are added to it, after the user's own.
-        Assert.Equal(["kml", "geojson", "kmz", "gpx", "shp", "fit", "osm"], geo.Extensions);
+        Assert.Equal(["kml", "geojson", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz"], geo.Extensions);
     }
 
     [Fact]
@@ -1992,5 +1992,89 @@ public partial class UserDataStoreTests
 
         Assert.NotNull(target.FindPreset("shared"));
         Assert.Single(target.Profiles, p => p.IsFallback);
+    }
+
+    [Fact]
+    public void Version_111_libraries_learn_omv_on_the_spreadsheets_donut_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var spreadsheets = profiles.Single(p => p.Id == "spreadsheets");
+        spreadsheets.Extensions.Remove("omv");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.Contains("omv", spreadsheets.Extensions);
+        Assert.False(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(112, presets, profiles));
+
+        spreadsheets.Extensions.Remove("omv");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-jamovi", Extensions = ["OMV"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
+        Assert.DoesNotContain("omv", spreadsheets.Extensions);
+    }
+
+    [Fact]
+    public void Version_116_libraries_learn_skill_on_the_archives_donut_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var archives = profiles.Single(p => p.Id == "archives");
+        archives.Extensions.Remove("skill");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(116, presets, profiles));
+        Assert.Contains("skill", archives.Extensions);
+        Assert.False(SettingsMigrations.ApplyToLibrary(116, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(117, presets, profiles));
+
+        archives.Extensions.Remove("skill");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-skills", Extensions = ["SKILL"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(116, presets, profiles));
+        Assert.DoesNotContain("skill", archives.Extensions);
+        Assert.Equal("my-skills", ProfileSelector.Select(profiles, ["my-skill.skill"])?.Id);
+    }
+
+    [Fact]
+    public void Saved_version_116_libraries_learn_skill_once()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+        store.Settings.SchemaVersion = 116;
+        foreach (var profile in store.Profiles)
+            profile.Extensions.Remove("skill");
+        store.SaveLibrary();
+        store.SaveSettings();
+
+        var upgraded = new UserDataStore(dir.Path);
+        upgraded.Load();
+        var archives = upgraded.Profiles.Single(p => p.Id == "archives").Extensions;
+        Assert.Contains("skill", archives);
+        Assert.Equal(AppSettings.CurrentSchemaVersion, upgraded.Settings.SchemaVersion);
+
+        archives.Remove("skill");
+        upgraded.SaveLibrary();
+        upgraded.SaveSettings();
+        var reloaded = new UserDataStore(dir.Path);
+        reloaded.Load();
+        Assert.DoesNotContain("skill", reloaded.Profiles.Single(p => p.Id == "archives").Extensions);
+    }
+
+    [Fact]
+    public void Version_118_libraries_learn_xlsb_on_the_spreadsheets_donut_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var spreadsheets = profiles.Single(p => p.Id == "spreadsheets");
+        spreadsheets.Extensions.Remove("xlsb");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(118, presets, profiles));
+        Assert.Contains("xlsb", spreadsheets.Extensions);
+        Assert.False(SettingsMigrations.ApplyToLibrary(118, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
+
+        spreadsheets.Extensions.Remove("xlsb");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-xlsb", Extensions = ["XLSB"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(118, presets, profiles));
+        Assert.DoesNotContain("xlsb", spreadsheets.Extensions);
     }
 }
