@@ -406,6 +406,9 @@ zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自�
 - **Two columns on the General page** (by @adnan-bhaldar). In **Settings → General**, the *General* and *Default save
   location* cards have the dropdowns and folders on the left and the toggles on the right. A narrow window still shows
   one column. (#2047)
+- **Shorter cards on the Shortcuts page** (by @adnan-bhaldar). The fields of a gesture sit side by side, and so do
+  the settings under them; a narrow window has fewer columns. The long notes are behind the (i) next to each title:
+  point at it or click it. (#2333)
 - **A blank page between merged files** (by @Harsha754-ml). A preset that merges into one PDF has a new option, **Add
   a blank page between source files**, for example as a separator when printing. The blank page has the size and
   direction of the page before it, and page labels stay on their own pages. Off by default. (#2279)

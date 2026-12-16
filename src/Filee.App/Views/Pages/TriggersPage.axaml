@@ -161,9 +161,8 @@
                                   VerticalAlignment="Center" IsChecked="{Binding Clipboard}"
                                   AutomationProperties.Name="{DynamicResource triggers.clipboard}"
                                   AutomationProperties.HelpText="{DynamicResource triggers.clipboard_note}" />
-                    <WrapPanel VerticalAlignment="Center">
-                      <TextBlock Text="{DynamicResource triggers.clipboard}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                      <Button Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.clipboard_note}"
+                    <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+                      <Button DockPanel.Dock="Right" Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.clipboard_note}"
                               AutomationProperties.Name="{DynamicResource triggers.clipboard_note}">
                         <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
                         <Button.Flyout>
@@ -172,7 +171,8 @@
                           </Flyout>
                         </Button.Flyout>
                       </Button>
-                    </WrapPanel>
+                      <TextBlock Text="{DynamicResource triggers.clipboard}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </DockPanel>
                   </DockPanel>
 
                   <!-- Keyboard shortcut: opens "Clean" (redact, remove metadata, shrink) instead of the donut -->
@@ -181,9 +181,8 @@
                                   VerticalAlignment="Center" IsChecked="{Binding OpensClean}"
                                   AutomationProperties.Name="{DynamicResource triggers.opens_clean}"
                                   AutomationProperties.HelpText="{DynamicResource triggers.opens_clean_note}" />
-                    <WrapPanel VerticalAlignment="Center">
-                      <TextBlock Text="{DynamicResource triggers.opens_clean}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                      <Button Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.opens_clean_note}"
+                    <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+                      <Button DockPanel.Dock="Right" Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.opens_clean_note}"
                               AutomationProperties.Name="{DynamicResource triggers.opens_clean_note}">
                         <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
                         <Button.Flyout>
@@ -192,7 +191,8 @@
                           </Flyout>
                         </Button.Flyout>
                       </Button>
-                    </WrapPanel>
+                      <TextBlock Text="{DynamicResource triggers.opens_clean}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </DockPanel>
                   </DockPanel>
 
                   <!-- Drag only: the modifier keys may also be pressed once the drag is under way, unless turned off (#1863) -->
@@ -201,9 +201,8 @@
                                   VerticalAlignment="Center" IsChecked="{Binding AllowLateModifier}"
                                   AutomationProperties.Name="{DynamicResource triggers.late_modifier}"
                                   AutomationProperties.HelpText="{DynamicResource triggers.late_modifier_note}" />
-                    <WrapPanel VerticalAlignment="Center">
-                      <TextBlock Text="{DynamicResource triggers.late_modifier}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                      <Button Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.late_modifier_note}"
+                    <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+                      <Button DockPanel.Dock="Right" Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.late_modifier_note}"
                               AutomationProperties.Name="{DynamicResource triggers.late_modifier_note}">
                         <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
                         <Button.Flyout>
@@ -212,24 +211,25 @@
                           </Flyout>
                         </Button.Flyout>
                       </Button>
-                    </WrapPanel>
+                      <TextBlock Text="{DynamicResource triggers.late_modifier}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </DockPanel>
                   </DockPanel>
 
-                  <!-- Drag: how far the pointer moves before it counts. The value has a column of its own so the slider keeps
-                       its length while it changes between "System default" and a number of pixels. -->
-                  <Grid IsVisible="{Binding UsesThreshold}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                  <!-- Drag: how far the pointer moves before it counts. The slider has a row of its own: beside a long
+                       translated title and "System default" it was too short to set a distance with. -->
+                  <Grid IsVisible="{Binding UsesThreshold}" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" VerticalAlignment="Center">
                     <TextBlock Classes="label" Margin="0" VerticalAlignment="Center" Text="{DynamicResource triggers.threshold}" />
-                    <Slider Grid.Column="1" Minimum="0" Maximum="80" Value="{Binding DragThreshold}" TickFrequency="1" IsSnapToTickEnabled="True"
+                    <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="80" Value="{Binding DragThreshold}" TickFrequency="1" IsSnapToTickEnabled="True"
                             VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource triggers.threshold}" />
-                    <TextBlock Grid.Column="2" MinWidth="104" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding ThresholdText}" FontWeight="SemiBold" />
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding ThresholdText}" FontWeight="SemiBold" />
                   </Grid>
 
                   <!-- Hold: how long the button is held -->
-                  <Grid IsVisible="{Binding UsesHold}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                  <Grid IsVisible="{Binding UsesHold}" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" VerticalAlignment="Center">
                     <TextBlock Classes="label" Margin="0" VerticalAlignment="Center" Text="{DynamicResource triggers.hold_ms}" />
-                    <Slider Grid.Column="1" Minimum="150" Maximum="2000" Value="{Binding HoldMilliseconds}" TickFrequency="50" IsSnapToTickEnabled="True"
+                    <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="150" Maximum="2000" Value="{Binding HoldMilliseconds}" TickFrequency="50" IsSnapToTickEnabled="True"
                             VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource triggers.hold_ms}" />
-                    <TextBlock Grid.Column="2" MinWidth="64" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold">
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold">
                       <Run Text="{Binding HoldMilliseconds}" /><Run Text=" ms" />
                     </TextBlock>
                   </Grid>
