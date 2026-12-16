@@ -14,7 +14,7 @@ public class ImageFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
     /// <summary>Formats Filee reads and writes with ImageMagick's own coders (APNG is Filee's, see ApngTests).</summary>
     private static readonly string[] ReadWrite = ["mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff"];
 
-    private static readonly string[] ReadOnly = ["dcm", "pcd", "exr", "hdr"];
+    private static readonly string[] ReadOnly = ["dcm", "pcd", "exr", "hdr", "aseprite"];
 
     private static void AssertDone(ConversionJob job)
     {

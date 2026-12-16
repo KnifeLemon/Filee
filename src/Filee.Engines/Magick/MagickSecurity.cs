@@ -27,7 +27,7 @@ internal static class MagickSecurity
     /// </summary>
     internal static readonly string[] Modules =
     [
-        "BMP", "CMYK", "DCM", "DDS", "DIB", "DNG", "EMF", "EXR", "GIF", "GRADIENT", "GRAY", "HDR", "HEIC", "ICON", "JP2",
+        "ASE", "BMP", "CMYK", "DCM", "DDS", "DIB", "DNG", "EMF", "EXR", "GIF", "GRADIENT", "GRAY", "HDR", "HEIC", "ICON", "JP2",
         "JPEG", "JXL", "MIFF", "PCD", "PCX", "PDF", "PLASMA", "PNG", "PNM", "PSD", "QOI", "RGB", "SGI", "SUN", "SVG", "TGA",
         "TIFF", "WBMP", "WEBP", "XBM", "XC", "XCF", "XPM",
     ];

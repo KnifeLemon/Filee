@@ -28,7 +28,7 @@ internal static class ImageEncoder
         "png", "jpg", "webp", "tiff", "bmp", "gif", "ico", "avif", "heic",
         "jxl", "jp2", "psd", "psb", "tga", "ppm", "xcf", "raw",
         "apng", "mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff",
-        "dcm", "pcd", "exr", "hdr", "fits", "hgt", "cal", "ani",
+        "dcm", "pcd", "exr", "hdr", "fits", "hgt", "cal", "ani", "aseprite",
     ];
 
     /// <summary>Vector metafiles ImageMagick rasterizes (Windows only: it uses GDI+).</summary>
@@ -148,6 +148,7 @@ internal static class ImageEncoder
         "hdr" => MagickFormat.Hdr,
         // Every frame is a PNG; Apng assembles the animation (ImageMagick would need FFmpeg for it).
         "apng" => MagickFormat.Png,
+        "aseprite" => MagickFormat.Aseprite,
         _ => throw new NotSupportedException($"ImageMagick cannot handle '{formatId}'."),
     };
 

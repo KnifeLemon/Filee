@@ -79,6 +79,8 @@ public static class FormatRegistry
         new("vtf", "Valve Texture (VTF)", FormatCategory.Image, ["vtf"]),
         // Blizzard's texture for Warcraft III and World of Warcraft, read by Filee: JPEG, palette and DXT.
         new("blp", "Blizzard Texture (BLP)", FormatCategory.Image, ["blp"], Writable: false),
+        // Aseprite and LibreSprite sprites (#2351), read only: ImageMagick composites the layers as saved.
+        new("aseprite", "Aseprite", FormatCategory.Image, ["aseprite"], Writable: false),
         // iPhone Live Photo as one ZIP (iCloud downloads): the photo, or its video with FFmpeg.
         new("livp", "Live Photo (LIVP)", FormatCategory.Image, ["livp"], Writable: false),
         // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file.
