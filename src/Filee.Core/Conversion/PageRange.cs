@@ -91,8 +91,9 @@ public static class PageRange
         return !blank && IsReversed(expression!) ? [.. parts.Select(part => (IReadOnlyList<int>)[.. part.Reverse()])] : parts;
     }
 
+    // Normalized here because a preset keeps the range as typed, and Check accepts other digits, dashes and commas.
     private static string[] Split(string expression) =>
-        expression.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Normalize(expression).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     private static bool IsReversed(string expression) =>
         Split(expression).Any(part => ReadWords(part, out _, out _, out var reverse, out _) && reverse);
@@ -201,7 +202,7 @@ public static class PageRange
         }
     }
 
-    /// <summary>The range in the digits, hyphens and commas <see cref="Parse"/> reads.</summary>
+    /// <summary>The range in ASCII digits, hyphens and commas.</summary>
     private static string Normalize(string expression) =>
         string.Create(expression.Length, expression, (chars, source) =>
         {

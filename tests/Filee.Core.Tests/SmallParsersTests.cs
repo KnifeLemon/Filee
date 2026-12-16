@@ -76,6 +76,22 @@ public class PageRangeTests
     public void One_file_per_range_takes_page_words(string expression, int pages, string files) =>
         Assert.Equal(files, string.Join('|', PageRange.Parts(expression, pages).Select(part => string.Join(' ', part))));
 
+    // A preset saves the range as typed, so Parse reads what Check accepts, not only ASCII.
+    [Theory]
+    [InlineData("١-٣", 5, "0 1 2")] // Arabic-Indic digits
+    [InlineData("1，3", 5, "0|2")] // full-width comma
+    [InlineData("२–४ odd", 5, "2")] // Devanagari digits, en dash: the odd page of 2-4
+    [InlineData("1、 ٤ reverse", 5, "0|3")] // ideographic comma; reverse is read, the parts keep one page each
+    public void Reads_the_digits_dashes_and_commas_Check_accepts(string expression, int pages, string files)
+    {
+        Assert.Equal(files, string.Join('|', PageRange.Parts(expression, pages).Select(part => string.Join(' ', part))));
+        Assert.Equal(files.Replace('|', ' ').Split(' ').Select(int.Parse).Order(), PageRange.Parse(expression, pages));
+    }
+
+    [Fact]
+    public void Ordered_reads_native_digits_too() =>
+        Assert.Equal([2, 1, 0], PageRange.Ordered("١-٣ reverse", 5));
+
     [Fact]
     public void Split_parts_of_a_reversed_range_start_at_the_last_page() =>
         Assert.Equal([[4, 3], [2, 1], [0]], PageGroups.Of("reverse", 5, new Presets.PdfOptions { SplitPages = true, SplitEvery = 2 }));
