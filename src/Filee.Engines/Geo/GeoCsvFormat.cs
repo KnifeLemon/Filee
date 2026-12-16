@@ -2,8 +2,9 @@
 // shape) or in a pair of longitude / latitude columns (lon, lng, long, longitude, x and lat, latitude, y; a decimal
 // comma is accepted); the other columns become attributes, typed as numbers or true / false when they look like them.
 // Rows with no usable location stay in the data without a geometry. Writing gives longitude and latitude columns (and
-// elevation) when every geometry is a point, otherwise one WKT column; the attributes follow. CSV has no coordinate
-// system, so it is always WGS 84.
+// elevation) when every geometry is a point (leaving out a sibling route line whose waypoints are already point
+// features, as in RTZ), otherwise one WKT column; the attributes follow. CSV has no coordinate system, so it is always
+// WGS 84.
 
 using System.Globalization;
 using Filee.Core.Conversion;
@@ -140,8 +141,13 @@ internal static class GeoCsvFormat
     /// <summary>Writes the dataset (in longitude / latitude) as CSV.</summary>
     public static void Write(GeoDataset dataset, string path, CancellationToken cancellationToken)
     {
-        var columns = dataset.Columns();
-        var geometries = dataset.Features.Select(f => f.Geometry).OfType<GeoGeometry>().ToList();
+        // When a route's waypoints are also present as separate point features (RTZ), omit the companion route line so
+        // CSV writes longitude / latitude columns with the waypoint attributes instead of a WKT column.
+        var features = dataset.Features.Any(f => f.Role == GeoFeatureRole.RoutePoint)
+            ? dataset.Features.Where(f => f.Role != GeoFeatureRole.RouteLine).ToList()
+            : dataset.Features;
+        var columns = GeoDataset.Columns(features);
+        var geometries = features.Select(f => f.Geometry).OfType<GeoGeometry>().ToList();
         // An attribute that already is a longitude, latitude or WKT column would be mistaken for the geometry when the
         // CSV is read again, so such a dataset gets its geometry as WKT.
         var ambiguous = columns.Any(c => LonNames.Contains(Key(c)) || LatNames.Contains(Key(c)) || WktNames.Contains(Key(c)));
@@ -163,7 +169,7 @@ internal static class GeoCsvFormat
         }).ToList();
 
         List<List<string>> rows = [[.. geometryNames, .. columns]];
-        foreach (var feature in dataset.Features)
+        foreach (var feature in features)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var row = new List<string>(geometryNames.Count + columns.Count);

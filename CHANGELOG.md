@@ -284,7 +284,8 @@ zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自�
 
 - **ECDIS routes (RTZ)** (by @YusufMntm, #1998). IEC 61174 route files (`.rtz`, versions 1.0 to 1.2) convert to and
   from GPX, KML, KMZ, GeoJSON, Shapefile and CSV, with the route and waypoint names, turn radii and leg types. RTZ is
-  written as version 1.0, one route per file. GPX route points now keep their names too. (#2179)
+  written as version 1.0, one route per file. A CSV has one row per waypoint, with longitude and latitude columns. GPX
+  route points now keep their names too. (#2179, #2327)
 
 - **Brother embroidery designs (`.pes`)** (by @cre8ive-marketing, #2116). They turn into PNG, JPG, PDF and SVG the way
   DST and JEF do: the stitches at real size, each thread in its colour from Brother's chart. Filee reads PES but
@@ -360,12 +361,12 @@ zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自�
 - **Local HLS playlists (`.m3u8`)** (by @YusufMntm, #689). A playlist whose segments are on the computer (MPEG-TS, or
   fragmented MP4 with an init segment) converts to one video or sound: the segments are joined in order, then
   converted as usual. Playlists that point to the internet, encrypted ones and master playlists are refused with a
-  message saying why. (#2183)
+  message saying why. (#2183, #2329)
 
 - **Final Cut Pro X timelines to Premiere Pro** (by @YusufMntm, #588). `.fcpxml` converts to the Final Cut Pro 7 XML
-  that Premiere Pro imports, with clips, gaps, connected clips and linked sound. Titles, generators, multicam and
-  synchronized clips are left out, with a notice, and effects aren't carried over. Add "FCP7 XML" to the data donut to
-  use it. (#2193)
+  that Premiere Pro imports, with clips, gaps, connected clips, synchronized clips and linked sound. Titles, generators
+  and multicam clips are left out, with a notice, and effects aren't carried over. Add "FCP7 XML" to the data donut to
+  use it. (#2193, #2330)
 
 - **MIDI to sheet music** (by @YusufMntm, #382). `.mid` and `.midi` files become MusicXML, which MuseScore and other
   notation programs open. Filee works out note lengths (to a 16th), chords, staves and ties; the key and time

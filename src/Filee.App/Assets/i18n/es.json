@@ -323,7 +323,7 @@
   "notice.geo_heights_dropped": "Algunos puntos no tienen altura y Shapefile no puede omitirla en uno solo, así que se omitieron todas las alturas",
   "notice.osm_incomplete": "Algunas líneas y áreas usan puntos que no están en el archivo (un recorte del mapa) y se omitieron",
   "notice.gpkg_geometries_skipped": "Se omitieron algunas capas o geometrías del GeoPackage porque Filee no puede leerlas",
-  "notice.fcpxml_clips_left_out": "Los títulos, generadores, clips multicámara y clips sincronizados no se pueden convertir y se omitieron",
+  "notice.fcpxml_clips_left_out": "Los títulos, generadores y clips multicámara no se pueden convertir y se omitieron",
   "notice.drawio_first_page_only": "Este diagrama tiene varias páginas: solo se convirtió la primera. Convierte a PDF para conservar todas las páginas",
   "engine.reason.not_installed": "No instalado",
   "engine.reason.error": "Error al comprobar",

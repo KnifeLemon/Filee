@@ -2073,6 +2073,28 @@ public sealed class MediaOptions
     [JsonIgnore]
     public double FadeDuration => Crossfade ? Math.Min(CrossfadeSeconds, SlideDuration / 2) : 0;
 
+    /// <summary>
+    /// True when any video or audio option asks FFmpeg to re-encode, scale, crop, split, mute, or strip metadata from
+    /// a video already in <paramref name="target"/> format (such as a fragmented MP4 HLS playlist converted to MP4 with
+    /// "Compress video"). When false, opening an envelope whose inner format is already <paramref name="target"/> is
+    /// enough without running FFmpeg.
+    /// </summary>
+    public bool ReprocessesVideo(string target) =>
+        Quality == MediaQuality.Small
+        || MaxHeight > 0
+        || MaxSizeMb > 0
+        || MaxSizePercent > 0
+        || VideoBitrateKbps > 0
+        || AudioBitrateKbps > 0
+        || AudioChannels is 1 or 2
+        || RemoveAudio
+        || VideoCrop.Crops(CropFrame)
+        || MediaCodecs.Effective(target.ToLowerInvariant(), VideoCodec) != VideoCodec.Default
+        || TurnUpright
+        || RemoveMetadata
+        || Splits
+        || Clip is { Parts.Count: > 0 };
+
     public MediaOptions Clone()
     {
         var copy = (MediaOptions)MemberwiseClone();

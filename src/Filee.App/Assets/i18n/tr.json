@@ -323,7 +323,7 @@
   "notice.geo_heights_dropped": "Bazı noktalarda yükseklik yok ve Shapefile tek bir noktanın yüksekliğini boş bırakamıyor; bu nedenle tüm yükseklikler çıkarıldı",
   "notice.osm_incomplete": "Bazı çizgiler ve alanlar dosyada olmayan noktaları kullanıyor (kırpılmış bir kesit); bu nedenle çıkarıldı",
   "notice.gpkg_geometries_skipped": "Filee okuyamadığı için GeoPackage içindeki bazı katmanlar veya geometriler atlandı",
-  "notice.fcpxml_clips_left_out": "Başlıklar, üreteçler, çok kameralı ve eşitlenmiş klipler dönüştürülemediği için atlandı",
+  "notice.fcpxml_clips_left_out": "Başlıklar, üreteçler ve çok kameralı klipler dönüştürülemediği için atlandı",
   "notice.drawio_first_page_only": "Bu diyagramda birden çok sayfa var: yalnızca ilki dönüştürüldü. Tüm sayfaları korumak için PDF'ye dönüştürün",
   "engine.reason.not_installed": "Kurulu değil",
   "engine.reason.error": "Denetim sırasında hata",

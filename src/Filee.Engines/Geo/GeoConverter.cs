@@ -134,7 +134,7 @@ public sealed class GeoConverter(ILogger? logger = null) : IConverter
                     : new ConversionRefusedException("error.geo_unknown_crs", dataset.CrsDeclared ? crs.Name : null);
             }
             if (!ReferenceEquals(converted, geometry))
-                features[i] = new GeoFeature(converted, features[i].Properties);
+                features[i] = new GeoFeature(converted, features[i].Properties, features[i].Role);
         }
         dataset.Crs = GeoCrs.Wgs84;
     }

@@ -323,7 +323,7 @@
   "notice.geo_heights_dropped": "高さが記録されていない点があり、Shapefileでは一部の高さだけ省けないため、すべての高さを省きました",
   "notice.osm_incomplete": "ファイルにない点を使うラインやエリアがあったため（切り出したデータ）、それらを省きました",
   "notice.gpkg_geometries_skipped": "GeoPackage 内の一部のレイヤーまたはジオメトリは、Filee で読み取れないためスキップしました",
-  "notice.fcpxml_clips_left_out": "タイトル、ジェネレータ、マルチカムクリップ、同期クリップは変換できないため、省かれました",
+  "notice.fcpxml_clips_left_out": "タイトル、ジェネレータ、マルチカムクリップは変換できないため、省かれました",
   "notice.drawio_first_page_only": "この図には複数のページがあります。最初のページだけを変換しました。すべてのページを残すには PDF に変換してください",
   "engine.reason.not_installed": "未インストール",
   "engine.reason.error": "確認中にエラーが発生しました",

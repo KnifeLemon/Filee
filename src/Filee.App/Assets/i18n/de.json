@@ -323,7 +323,7 @@
   "notice.geo_heights_dropped": "Einige Punkte haben keine Höhe, und ein Shapefile kann sie nicht einzeln weglassen. Deshalb wurden alle Höhen weggelassen",
   "notice.osm_incomplete": "Einige Linien und Flächen nutzen Punkte, die nicht in der Datei sind (ein zugeschnittener Ausschnitt), und wurden weggelassen",
   "notice.gpkg_geometries_skipped": "Einige Ebenen oder Geometrien im GeoPackage wurden übersprungen, weil Filee sie nicht lesen kann",
-  "notice.fcpxml_clips_left_out": "Titel, Generatoren, Multicam- und synchronisierte Clips lassen sich nicht umwandeln und wurden weggelassen",
+  "notice.fcpxml_clips_left_out": "Titel, Generatoren und Multicam-Clips lassen sich nicht umwandeln und wurden weggelassen",
   "notice.drawio_first_page_only": "Dieses Diagramm enthält mehrere Seiten: nur die erste wurde umgewandelt. Wandle in PDF um, um alle Seiten zu behalten",
   "engine.reason.not_installed": "Nicht installiert",
   "engine.reason.error": "Fehler bei der Prüfung",

@@ -329,7 +329,7 @@
   "notice.geo_heights_dropped": "Some points have no height and a Shapefile can't leave one out, so all heights were left out",
   "notice.osm_incomplete": "Some lines and areas use points that aren't in the file (a cut-out extract) and were left out",
   "notice.gpkg_geometries_skipped": "Some layers or geometries in the GeoPackage were skipped because Filee can't read them",
-  "notice.fcpxml_clips_left_out": "Titles, generators, multicam and synchronized clips can't be converted and were left out",
+  "notice.fcpxml_clips_left_out": "Titles, generators and multicam clips can't be converted and were left out",
   "notice.drawio_first_page_only": "This diagram has several pages: only the first was converted. Convert to PDF to keep every page",
 
   "engine.reason.not_installed": "Not installed",

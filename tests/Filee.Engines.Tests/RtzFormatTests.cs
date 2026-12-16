@@ -132,6 +132,8 @@ public class RtzFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["23.02", "21.55", "19.2"], rtepts.Select(p => (string)p.Attribute("lat")!).ToArray());
         Assert.Equal(["-82.75", "-86.125", "-96.13"], rtepts.Select(p => (string)p.Attribute("lon")!).ToArray());
         Assert.Equal(["MARIEL", "YUCATAN", "VERACRUZ"], rtepts.Select(p => p.Element(Gpx11 + "name")!.Value).ToArray());
+        // Route points stay inside <rte> and are not repeated as loose <wpt> entries.
+        Assert.Empty(doc.Root.Elements(Gpx11 + "wpt"));
     }
 
     [Fact]
@@ -148,10 +150,103 @@ public class RtzFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("Orthodrome", wp2Data["geometryType"]);
 
         var csv = File.ReadAllLines((await fx.ConvertOkAsync(input, "csv")).Single());
-        Assert.Equal(5, csv.Length);
-        Assert.Contains("radius", csv[0]);
-        Assert.Contains("geometryType", csv[0]);
-        Assert.Contains("Orthodrome", csv[3]);
+        Assert.Equal(4, csv.Length);
+        Assert.Equal("longitude,latitude,id,name,radius,geometryType", csv[0].TrimStart('\uFEFF'));
+        Assert.Equal("-82.75,23.02,1,MARIEL,0.8,", csv[1]);
+        Assert.Equal("-86.125,21.55,2,YUCATAN,0.5,Orthodrome", csv[2]);
+        Assert.Equal("-96.13,19.2,3,VERACRUZ,0.5,Loxodrome", csv[3]);
+    }
+
+    [Fact]
+    public async Task Single_waypoint_rtz_writes_gpx_waypoint_and_csv_lon_lat()
+    {
+        var input = Rtz("""
+            <routeInfo routeName="Single" />
+            <waypoints>
+              <waypoint id="1" name="ANCHORAGE" radius="0.3"><position lat="51.5" lon="-0.1" /></waypoint>
+            </waypoints>
+            """, name: "single.rtz");
+
+        var gpx = XDocument.Load((await fx.ConvertOkAsync(input, "gpx")).Single());
+        Assert.Empty(gpx.Root!.Elements(Gpx11 + "rte"));
+        var wpt = Assert.Single(gpx.Root.Elements(Gpx11 + "wpt"));
+        Assert.Equal(("51.5", "-0.1", "ANCHORAGE"),
+            ((string)wpt.Attribute("lat")!, (string)wpt.Attribute("lon")!, wpt.Element(Gpx11 + "name")!.Value));
+
+        var csv = File.ReadAllLines((await fx.ConvertOkAsync(input, "csv")).Single());
+        Assert.Equal(2, csv.Length);
+        Assert.Equal("longitude,latitude,id,name,radius", csv[0].TrimStart('\uFEFF'));
+        Assert.Equal("-0.1,51.5,1,ANCHORAGE,0.3", csv[1]);
+    }
+
+    [Fact]
+    public void Gpx_keeps_loose_waypoints_alongside_an_rtz_route_without_repeating_route_points()
+    {
+        var dataset = RtzFormat.Read(Rtz(SampleBody), CancellationToken.None);
+        dataset.Features.Add(new GeoFeature(
+            new GeoPoint(new Coord(-84.0, 22.0)),
+            [new("name", "BUOY")]));
+
+        var gpxPath = Path.Combine(fx.NewFolder(), "route-plus-buoy.gpx");
+        GpxFormat.Write(dataset, gpxPath, CancellationToken.None);
+
+        var doc = XDocument.Load(gpxPath);
+        var rte = Assert.Single(doc.Root!.Elements(Gpx11 + "rte"));
+        Assert.Equal(3, rte.Elements(Gpx11 + "rtept").Count());
+        var wpt = Assert.Single(doc.Root.Elements(Gpx11 + "wpt"));
+        Assert.Equal(("22", "-84", "BUOY"),
+            ((string)wpt.Attribute("lat")!, (string)wpt.Attribute("lon")!, wpt.Element(Gpx11 + "name")!.Value));
+    }
+
+    [Fact]
+    public async Task Rtz_to_csv_to_rtz_round_trip_keeps_waypoints_radius_and_geometry_type()
+    {
+        var csvPath = (await fx.ConvertOkAsync(Rtz(SampleBody), "csv")).Single();
+        var rtzPath = (await fx.ConvertOkAsync(csvPath, "rtz")).Single();
+
+        var doc = XDocument.Load(rtzPath);
+        var waypoints = doc.Root!.Element(Rtz10 + "waypoints")!.Elements(Rtz10 + "waypoint").ToList();
+        Assert.Equal(3, waypoints.Count);
+        Assert.Equal(["23.02", "21.55", "19.2"], waypoints.Select(w => (string)w.Element(Rtz10 + "position")!.Attribute("lat")!).ToArray());
+        Assert.Equal(["-82.75", "-86.125", "-96.13"], waypoints.Select(w => (string)w.Element(Rtz10 + "position")!.Attribute("lon")!).ToArray());
+        Assert.Equal(["MARIEL", "YUCATAN", "VERACRUZ"], waypoints.Select(w => (string)w.Attribute("name")!).ToArray());
+        Assert.Equal(["0.8", "0.5", "0.5"], waypoints.Select(w => (string)w.Attribute("radius")!).ToArray());
+        Assert.Null(waypoints[0].Element(Rtz10 + "leg"));
+        Assert.Equal("Orthodrome", (string)waypoints[1].Element(Rtz10 + "leg")!.Attribute("geometryType")!);
+        Assert.Equal("Loxodrome", (string)waypoints[2].Element(Rtz10 + "leg")!.Attribute("geometryType")!);
+    }
+
+    [Fact]
+    public async Task Non_rtz_point_and_mixed_geojson_keep_existing_csv_and_gpx_output()
+    {
+        var pointsGeoJson = GeoFixtures.Points(fx, "geojson");
+
+        var pointsCsv = File.ReadAllText((await fx.ConvertOkAsync(pointsGeoJson, "csv")).Single()).TrimStart('\uFEFF');
+        Assert.StartsWith("longitude,latitude,name,n\r\n10.5,20.25,A,1\r\n-5,40,B,2\r\n", pointsCsv);
+
+        var pointsGpx = XDocument.Load((await fx.ConvertOkAsync(pointsGeoJson, "gpx")).Single());
+        Assert.Empty(pointsGpx.Root!.Elements(Gpx11 + "rte"));
+        var wpts = pointsGpx.Root.Elements(Gpx11 + "wpt").ToList();
+        Assert.Equal(2, wpts.Count);
+        Assert.Equal(["A", "B"], wpts.Select(w => w.Element(Gpx11 + "name")!.Value).ToArray());
+
+        // A non-RTZ source with a route line and an explicit point still keeps WKT in CSV and both <rte> and <wpt> in GPX.
+        const string mixed = """
+            {"type":"FeatureCollection","features":[
+              {"type":"Feature","properties":{"gpx_type":"route","name":"Track"},"geometry":{"type":"LineString","coordinates":[[1,2],[3,4]]}},
+              {"type":"Feature","properties":{"name":"Mark"},"geometry":{"type":"Point","coordinates":[1,2]}}
+            ]}
+            """;
+        var mixedPath = GeoFixtures.WriteText(fx, "mixed-non-rtz.geojson", mixed);
+
+        var mixedCsv = File.ReadAllLines((await fx.ConvertOkAsync(mixedPath, "csv")).Single());
+        Assert.Equal(3, mixedCsv.Length);
+        Assert.StartsWith("wkt,", mixedCsv[0].TrimStart('\uFEFF'));
+
+        var mixedGpx = XDocument.Load((await fx.ConvertOkAsync(mixedPath, "gpx")).Single());
+        Assert.Single(mixedGpx.Root!.Elements(Gpx11 + "rte"));
+        var mark = Assert.Single(mixedGpx.Root.Elements(Gpx11 + "wpt"));
+        Assert.Equal("Mark", mark.Element(Gpx11 + "name")!.Value);
     }
 
     [Fact]
