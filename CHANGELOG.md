@@ -26,7 +26,7 @@ ko: DVD를 드라이브에서 바로 변환하고, DVD와 영상의 그림 자�
 ko: 새 형식: Outlook 편지함(.pst), XMind, draw.io, Access(.mdb), GeoPackage, XPS, Final Cut Pro(.fcpxml), 악보로 바꾸는 MIDI, 선박 항로(.rtz), 자수(.pes) 등
 ko: PDF 페이지 범위에 odd(홀수), even(짝수), reverse(역순)를 쓸 수 있고, 범위마다 파일을 나누고, 합칠 때 빈 페이지를 넣을 수 있어요
 ko: 리눅스 포터블 버전도 앱 안에서 바로 업데이트하고, 진행 카드를 접을 수 있고, 설정 화면이 더 짧아졌어요
-ko: 보안 수정이 들어간 ExifTool과 H2Orestart 새 버전을 설정 → 엔진에서 받아 주세요
+ko: 설치 프로그램, PDF, RTF의 보안 문제를 고쳤어요. ExifTool과 H2Orestart에도 보안 수정이 있으니 설정 → 엔진에서 업데이트해 주세요
 ko: 음악의 가사·표지·태그, PDF를 합칠 때의 첨부 파일, HWPX의 표 안의 표, 한국어 HTML과 Shapefile 글자가 빠지거나 깨지지 않아요
 en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
 en: Develop camera RAW files with a live preview: white balance, exposure, shadows and more
@@ -36,7 +36,7 @@ en: DVDs convert straight from the drive, and picture subtitles of DVDs and vide
 en: New formats: Outlook mailboxes (.pst), XMind, draw.io, Access (.mdb), GeoPackage, XPS, Final Cut Pro (.fcpxml), MIDI to sheet music, ship routes (.rtz), embroidery (.pes) and more
 en: PDF page ranges take odd, even and reverse, Split PDF makes a file per range, and merged PDFs can have blank pages between files
 en: Portable copies on Linux update themselves, progress cards fold, and the settings pages are shorter
-en: ExifTool and H2Orestart have security fixes: update them under Settings → Engines
+en: Security fixes for Setup, PDF and RTF files. ExifTool and H2Orestart have some too: update them under Settings → Engines
 en: Fixes: music keeps its lyrics, cover and tags, merged PDFs their attachments, HWPX its nested tables, and Korean HTML pages and Shapefiles their text
 zh: "签署 PDF"可以把手绘、输入或从照片中提取的签名放到 PDF 副本上
 zh: 相机 RAW 显影窗口：一边预览一边调整白平衡、曝光、阴影等
@@ -46,9 +46,25 @@ zh: 可以直接转换光驱中的 DVD，并用 OCR 把 DVD 和视频的图形�
 zh: 新格式：Outlook 邮箱（.pst）、XMind、draw.io、Access（.mdb）、GeoPackage、XPS、Final Cut Pro（.fcpxml）、MIDI 转乐谱、船舶航线（.rtz）、刺绣（.pes）等
 zh: PDF 页面范围支持 odd（奇数页）、even（偶数页）和 reverse（倒序），可以按范围拆分成多个文件，合并时可以添加空白页
 zh: Linux 便携版可以在应用内直接更新，进度卡片可以折叠，设置页面更短
-zh: ExifTool 和 H2Orestart 有安全修复，请在"设置 → 引擎"中更新
+zh: 修复了安装程序、PDF 和 RTF 的安全问题。ExifTool 和 H2Orestart 也有安全修复，请在"设置 → 引擎"中更新
 zh: 修复：音乐保留歌词、封面和标签，合并 PDF 保留附件，HWPX 保留嵌套表格，韩文网页和 Shapefile 不再乱码
 -->
+
+### Security
+
+Fixes for three advisories. Please update.
+
+- **RTF files can't pull in a picture from your computer**
+  ([GHSA-q3g2-h838-2fgj](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-q3g2-h838-2fgj), reported by @zachariah-mithani, thank you). Filee removes links to
+  local pictures from an RTF file before LibreOffice opens it; a field written in an unusual way got past that. Fields
+  are now read the way an RTF reader reads them.
+- **Setup with admin rights**
+  ([GHSA-7h9x-pc2w-r3ww](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-7h9x-pc2w-r3ww), found in our own review). When Setup installs for all users, it now
+  runs from a folder only administrators can change, so another program can't slip it a library from Downloads or the
+  update folder.
+- **PDFs built to use up memory or end a conversion**
+  ([GHSA-56ww-5426-m46r](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-56ww-5426-m46r), found in our own review). Filee checks a PDF's structure before
+  opening it and refuses one that is nested or expands far too much, with a clear message.
 
 ### New tools and features
 
