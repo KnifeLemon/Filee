@@ -173,6 +173,8 @@ en: Sign PDF puts a drawn, typed or photographed signature on a copy of a PDF
 ko: 메타데이터 창이 여러 페이지 TIFF의 페이지를 순서대로 각 페이지의 색상 프로필과 함께 보여 주고, 영상의 트랙도 1번부터 순서대로 보여 줘요
 en: The Metadata window lists a multi-page TIFF's pages in order, each with its own colour profile, and a video's tracks in order
 zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自己的颜色配置文件，视频的轨道也按顺序列出
+ko: MOV 동영상 프리셋의 비디오 코덱에서 HAP, HAP Alpha, HAP Q를 고를 수 있어요
+en: MOV presets offer HAP, HAP Alpha and HAP Q as video codecs for live visuals
 -->
 
 ### New tools and features
@@ -423,6 +425,11 @@ zh: 元数据窗口按顺序列出多页 TIFF 的各页，每页后面是它自�
   stays text. The signature isn't kept anywhere. This is a picture of a signature, not a digital signature with a
   certificate, and the window says so. A PDF that already has a certificate signature asks first, as the copy
   wouldn't keep it valid; a PDF that needs a password to open can't be signed.
+
+- **HAP video codec for MOV** (#2331). MOV presets offer **HAP**, **HAP Alpha** (with transparency) and **HAP Q**
+  (higher quality) under *Video codec*, for live-visuals software such as Resolume and TouchDesigner. Frames are scaled
+  to multiples of 4, sound is written as 16-bit PCM, and quality, bitrate, size limit and hardware acceleration do not
+  apply. Needs an FFmpeg built with libsnappy (Filee's download has it; on macOS use Homebrew's `ffmpeg-full`).
 
 ### Fixes
 

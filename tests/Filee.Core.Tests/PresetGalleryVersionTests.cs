@@ -150,6 +150,18 @@ public sealed class PresetGalleryVersionTests
         Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
     }
 
+    [Theory]
+    [InlineData("Hap")]
+    [InlineData("HapAlpha")]
+    [InlineData("HapQ")]
+    public void A_preset_with_a_hap_video_codec_needs_the_next_release(string codec)
+    {
+        var root = AsTheFirstVersionWroteIt();
+        root["presets"]![0]!["targetFormat"] = "mov";
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.videoCodec", JsonValue.Create(codec));
+        Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
+    }
+
     [Fact]
     public void Every_listed_field_format_and_extension_is_one_the_app_knows()
     {

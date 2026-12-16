@@ -498,10 +498,16 @@ internal static class MediaJoining
     {
         var target = MediaEncoding.VideoTargets[format];
         var fps = options.EffectiveSequenceFrameRate;
-        var evenWidth = MediaEncoding.Even(Math.Max(2, width));
-        var evenHeight = MediaEncoding.Even(Math.Max(2, height));
-        var filter = $"premultiply=inplace=1,{Fit(evenWidth, evenHeight, ":flags=lanczos")}," +
-                     "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1";
+        var effectiveCodec = MediaCodecs.Effective(format, options.VideoCodec);
+        var hap = MediaCodecs.IsHap(effectiveCodec);
+        var multiple = hap ? 4 : 2;
+        var evenWidth = MediaEncoding.MultipleOf(Math.Max(multiple, width), multiple);
+        var evenHeight = MediaEncoding.MultipleOf(Math.Max(multiple, height), multiple);
+        var filter = hap
+            ? (effectiveCodec == VideoCodec.HapAlpha ? "" : "premultiply=inplace=1,")
+              + $"{Fit(evenWidth, evenHeight, ":flags=lanczos", effectiveCodec == VideoCodec.HapAlpha ? "black@0" : "black")},format=rgba,setsar=1"
+            : $"premultiply=inplace=1,{Fit(evenWidth, evenHeight, ":flags=lanczos")}," +
+              "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1";
 
         List<string> args =
         [
@@ -510,9 +516,12 @@ internal static class MediaJoining
             "-vf", filter,
             "-frames:v", Text(frameCount),
         ];
-        var frame = new VideoStreamInfo(evenWidth, evenHeight, 1, 0, fps, PixelFormat: "yuv420p");
-        args.AddRange(MediaEncoding.VideoCodecArguments(format, encoder, options.Quality, frame, pal: false));
-        args.AddRange(["-r", Text(fps), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-an"]);
+        var frame = new VideoStreamInfo(evenWidth, evenHeight, 1, 0, fps, PixelFormat: hap ? "rgba" : "yuv420p");
+        args.AddRange(MediaEncoding.VideoCodecArguments(format, encoder, options.Quality, frame, pal: false, videoCodec: effectiveCodec));
+        if (hap)
+            args.AddRange(["-r", Text(fps), "-an"]);
+        else
+            args.AddRange(["-r", Text(fps), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-an"]);
         args.AddRange(MediaEncoding.ContainerArguments(format));
         args.AddRange(["-f", target.Muxer, "-progress", "pipe:1", output]);
         return args;
@@ -520,11 +529,11 @@ internal static class MediaJoining
 
     // ───────────────────────── Helpers ─────────────────────────
 
-    /// <summary>Fits a picture into <paramref name="width"/> × <paramref name="height"/>, centred, with black bars.</summary>
+    /// <summary>Fits a picture into <paramref name="width"/> × <paramref name="height"/>, centred, with bars of <paramref name="padColor"/>.</summary>
     /// <param name="scaleOptions">More options of the scale filter, e.g. <c>":flags=lanczos"</c>.</param>
-    private static string Fit(int width, int height, string scaleOptions = "") =>
+    private static string Fit(int width, int height, string scaleOptions = "", string padColor = "black") =>
         $"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2{scaleOptions}," +
-        $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black,setsar=1";
+        $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:{padColor},setsar=1";
 
     private static string Seconds(double seconds) => seconds.ToString("0.###", CultureInfo.InvariantCulture);
 
