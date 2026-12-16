@@ -75,6 +75,7 @@ internal sealed partial class PdfDocumentReader
     {
         var reader = new PdfDocumentReader(path, mediaFolder, textOnly: false) { _renderSource = textless };
         PdfDocument pdf;
+        PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
         try
         {
             pdf = PdfDocument.Open(path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });

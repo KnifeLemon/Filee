@@ -51,7 +51,7 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(async () =>
         {
-            var pdf = await File.ReadAllBytesAsync(step.InputPath, cancellationToken);
+            var pdf = PdfPreflight.Checked(await File.ReadAllBytesAsync(step.InputPath, cancellationToken), cancellationToken);
             var pageCount = Conversion.GetPageCount(pdf, null);
             var pages = PageRange.Parse(step.Preset.Pdf.PageRange, pageCount);
             var dpi = Math.Clamp(step.Preset.Pdf.RenderDpi, 36, 1200);
