@@ -269,7 +269,7 @@ public sealed class UserDataStore
         var claimed = Profiles.Where(p => p != profile && !p.IsFallback)
             .SelectMany(p => p.Extensions)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        profile.Name = "";
+        profile.Name = builtIn.NameKey is null ? builtIn.Name : "";
         profile.NameKey = builtIn.NameKey;
         profile.Extensions = builtIn.IsFallback ? builtIn.Extensions : builtIn.Extensions.Where(e => !claimed.Contains(e)).ToList();
         profile.PresetIds = builtIn.PresetIds;
@@ -923,7 +923,16 @@ internal static class SettingsMigrations
             changed |= AddMediaTools(presets, profiles);
         // v38: Tajima embroidery designs (.dst) learn the vector donut; custom claims stay put.
         if (from < 38)
-            changed |= LearnExtensions(profiles, out _, ["dst"]);
+        {
+            changed |= LearnExtensions(profiles, out var claimed38, ["dst"]);
+            // The vector donut no longer lists it by default (v142 moved embroidery to its own donut), so an older
+            // library still gets it as this step always did.
+            if (!claimed38.Contains("dst") && profiles.FirstOrDefault(p => p.Id == "vector") is { } vector38)
+            {
+                vector38.Extensions.Add("dst");
+                changed = true;
+            }
+        }
         // v39: PowerShell scripts (.ps1) learn the text donut; custom claims stay put.
         if (from < 39)
             changed |= LearnExtensions(profiles, out _, ["ps1"]);
@@ -1405,6 +1414,41 @@ internal static class SettingsMigrations
         // v141: "Sign PDF" (#2290), after the PDF page tools as in a new library, on no donut.
         if (from < 141 && presets.All(p => p.Id != BuiltInData.PdfSignId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.PdfSignId);
+        // v142: embroidery designs get their own donut with the DST / JEF / PES group; its extensions move from the
+        //      vector donut, but a custom donut that took one keeps it.
+        if (from < 142)
+        {
+            foreach (var preset in BuiltInData.EmbroideryPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
+                changed |= AddLikeNewLibrary(presets, preset.Id);
+            if (profiles.All(p => p.Id != "embroidery"))
+            {
+                var vector = profiles.FirstOrDefault(p => p.Id == "vector");
+                var embroidery = BuiltInData.CreateProfiles().Single(p => p.Id == "embroidery");
+                if (vector is not null)
+                {
+                    embroidery.Extensions = embroidery.Extensions
+                        .Where(e => vector.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase)).ToList();
+                    vector.Extensions.RemoveAll(e => embroidery.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase));
+                }
+                else
+                {
+                    var claimed = profiles.Where(p => !p.IsFallback)
+                        .SelectMany(p => p.Extensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    embroidery.Extensions = embroidery.Extensions.Where(e => !claimed.Contains(e)).ToList();
+                }
+                if (embroidery.Extensions.Count > 0)
+                {
+                    var ids = presets.Select(p => p.Id).ToHashSet();
+                    embroidery.PresetIds = embroidery.PresetIds.Where(ids.Contains).ToList();
+                    embroidery.BackPresetIds = embroidery.BackPresetIds?.Where(ids.Contains).ToList();
+                    var at = profiles.FindIndex(p => p.Id == "vector");
+                    if (at < 0)
+                        at = profiles.FindIndex(p => p.IsFallback);
+                    profiles.Insert(at < 0 ? profiles.Count : at, embroidery);
+                    changed = true;
+                }
+            }
+        }
         return changed;
     }
 
@@ -1681,17 +1725,24 @@ internal static class SettingsMigrations
         var current = BuiltInData.CreateProfiles().ToDictionary(p => p.Id);
         var ids = presets.Select(p => p.Id).ToHashSet();
         var changed = false;
-        foreach (var profile in profiles.Where(p => p.BackPresetIds is null && frozen.ContainsKey(p.Id)))
+        foreach (var profile in profiles.Where(p => p.BackPresetIds is null && current.ContainsKey(p.Id)))
         {
             var front = storedFronts?.GetValueOrDefault(profile.Id) ?? profile.PresetIds;
             var fresh = current[profile.Id];
+            if (!frozen.TryGetValue(profile.Id, out var old))
+            {
+                // A donut added after schema 58: its current back face is the only one it ever had.
+                profile.BackPresetIds = (fresh.BackPresetIds ?? []).Where(ids.Contains).ToList();
+                changed = true;
+                continue;
+            }
             // Presentations, CAD and mixed have the same front in both layouts, so the front can't tell a new library
             // from an existing one. Text: the Filee 1.0.1 front plus HWP from schema 7 is exactly the new text front.
             // Their schema 58 back faces hold every slot of the new ones.
             var isNew = front.SequenceEqual(fresh.PresetIds)
-                        && !fresh.PresetIds.SequenceEqual(frozen[profile.Id].PresetIds)
+                        && !fresh.PresetIds.SequenceEqual(old.PresetIds)
                         && profile.Id != "text";
-            profile.BackPresetIds = ((isNew ? fresh : frozen[profile.Id]).BackPresetIds ?? []).Where(ids.Contains).ToList();
+            profile.BackPresetIds = ((isNew ? fresh : old).BackPresetIds ?? []).Where(ids.Contains).ToList();
             changed = true;
         }
         return changed;

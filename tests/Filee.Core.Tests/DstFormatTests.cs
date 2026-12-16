@@ -20,20 +20,44 @@ public class DstFormatTests
     }
 
     [Fact]
+    public void Version_142_moves_embroidery_to_its_own_donut()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var ids = BuiltInData.EmbroideryPresets().Select(p => p.Id).ToHashSet();
+        presets.RemoveAll(p => ids.Contains(p.Id));
+        profiles.RemoveAll(p => p.Id == "embroidery");
+        var vector = profiles.Single(p => p.Id == "vector");
+        vector.Extensions.AddRange(["dst", "jef", "pes"]);
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(141, presets, profiles));
+
+        var embroidery = profiles.Single(p => p.Id == "embroidery");
+        Assert.Contains("to-dst", embroidery.PresetIds);
+        Assert.All(["dst", "jef", "pes"], e => Assert.DoesNotContain(e, vector.Extensions));
+        Assert.Equal("embroidery", ProfileSelector.Select(profiles, ["design.dst"])?.Id);
+    }
+
+    [Fact]
     public void Version_37_vector_donuts_learn_it_without_taking_a_custom_claim()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
+        profiles.RemoveAll(p => p.Id == "embroidery"); // the donut of v142 did not exist at schema 37
         foreach (var profile in profiles)
             profile.Extensions.Remove("dst");
         Assert.True(SettingsMigrations.ApplyToLibrary(37, presets, profiles));
-        Assert.Contains("dst", profiles.Single(p => p.Id == "vector").Extensions);
+        // v38 gives it to the vector donut, and v142 later moves it to the embroidery donut.
+        Assert.Contains("dst", profiles.Single(p => p.Id == "embroidery").Extensions);
+        Assert.DoesNotContain("dst", profiles.Single(p => p.Id == "vector").Extensions);
 
         profiles = BuiltInData.CreateProfiles();
+        profiles.RemoveAll(p => p.Id == "embroidery");
         foreach (var profile in profiles)
             profile.Extensions.Remove("dst");
         profiles.Insert(0, new ToolbarProfile { Id = "my-cad", Name = "Sheet sets", Extensions = ["dst"] });
         SettingsMigrations.ApplyToLibrary(37, presets, profiles);
         Assert.DoesNotContain("dst", profiles.Single(p => p.Id == "vector").Extensions);
+        Assert.Contains("dst", profiles.Single(p => p.Id == "my-cad").Extensions);
     }
 }
