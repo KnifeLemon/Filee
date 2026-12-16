@@ -55,16 +55,19 @@ zh: 修复：音乐保留歌词、封面和标签，合并 PDF 保留附件，HW
 Fixes for three advisories. Please update.
 
 - **RTF files can't pull in a picture from your computer**
-  ([GHSA-q3g2-h838-2fgj](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-q3g2-h838-2fgj), reported by @zachariah-mithani, thank you). Filee removes links to
-  local pictures from an RTF file before LibreOffice opens it; a field written in an unusual way got past that. Fields
-  are now read the way an RTF reader reads them.
+  ([GHSA-q3g2-h838-2fgj](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-q3g2-h838-2fgj),
+  reported by @zachariah-mithani, thank you). Filee removes links to local pictures from an RTF file before
+  LibreOffice opens it; a field written in an unusual way got past that. Fields are now read the way an RTF reader
+  reads them.
 - **Setup with admin rights**
-  ([GHSA-7h9x-pc2w-r3ww](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-7h9x-pc2w-r3ww), found in our own review). When Setup installs for all users, it now
-  runs from a folder only administrators can change, so another program can't slip it a library from Downloads or the
-  update folder.
+  ([GHSA-7h9x-pc2w-r3ww](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-7h9x-pc2w-r3ww),
+  found in our own review). When Setup asks for admin rights to install for all users, it now continues from a folder
+  only administrators can change, so it doesn't load a library that another program left in Downloads or in the update
+  folder. Start Setup normally and let it ask, not with *Run as administrator*.
 - **PDFs built to use up memory or end a conversion**
-  ([GHSA-56ww-5426-m46r](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-56ww-5426-m46r), found in our own review). Filee checks a PDF's structure before
-  opening it and refuses one that is nested or expands far too much, with a clear message.
+  ([GHSA-56ww-5426-m46r](https://github.com/KnifeLemon/Filee/security/advisories/GHSA-56ww-5426-m46r),
+  found in our own review). Filee checks a PDF's structure before opening it and refuses one that is nested too deeply
+  or unpacks to far too much, with a clear message.
 
 ### New tools and features
 
