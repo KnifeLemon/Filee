@@ -3015,8 +3015,8 @@ languages in the text" says to add only what the text has.
   (PDFium) and recognized page by page: a page is rendered when one of at most four Tesseract runs (fewer on PCs with
   fewer cores) is free, each with one thread (`OMP_THREAD_LIMIT=1`), and its picture is deleted once its PDF exists,
   so a long scan never has more than four pictures in the work folder. A PDF whose
-  pages all have text is copied with a note. The new document keeps the pages and the document information, not
-  bookmarks or form fields.
+  pages all have text is copied with a note. The new document keeps the pages, bookmarks and document information.
+  It drops interactive form fields.
 - DOCX, Markdown and HWPX read the OCR layer as the page's text (`PdfDocumentReader.ReadWithOcrLayer`): the words
   become paragraphs, the scan behind them is left out, and Tesseract's placeholder font is dropped. Without OCR an
   OCR layer stays invisible there and the page stays a picture, as before. TXT always reads it.
