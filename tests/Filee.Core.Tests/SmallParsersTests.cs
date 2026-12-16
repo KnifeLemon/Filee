@@ -81,7 +81,8 @@ public class PageRangeTests
     [InlineData("١-٣", 5, "0 1 2")] // Arabic-Indic digits
     [InlineData("1，3", 5, "0|2")] // full-width comma
     [InlineData("२–४ odd", 5, "2")] // Devanagari digits, en dash: the odd page of 2-4
-    [InlineData("1、 ٤ reverse", 5, "0|3")] // ideographic comma; reverse is read, the parts keep one page each
+    [InlineData("1-2、 ٤ reverse", 5, "1 0|3")] // ideographic comma; reverse turns each part
+    [InlineData("１—３، 5", 5, "0 1 2|4")] // full-width digits, em dash, Arabic comma
     public void Reads_the_digits_dashes_and_commas_Check_accepts(string expression, int pages, string files)
     {
         Assert.Equal(files, string.Join('|', PageRange.Parts(expression, pages).Select(part => string.Join(' ', part))));
