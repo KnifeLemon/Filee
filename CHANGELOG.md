@@ -14,6 +14,25 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+<!-- update
+level: required
+ko: 원시 동영상 스트림(.h264, .m2v, .m4v)으로 만든 라이브 포토와 클립이 고른 프레임에서 정확히 시작해요
+en: Live Photos and clips of raw video streams (.h264, .m2v, .m4v) start on the frame chosen
+zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
+-->
+
+### Fixes
+
+- **Raw video streams cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
+  failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
+  opens, started 4 frames early. Such a stream has no index to seek by, so Filee now reads it from its start. Raw
+  streams converted to MP4, MOV, MKV or WebM also keep each frame's own timing, so 3:2 film from a DVD and 120 fps
+  H.264 keep every frame.
+
 ## 2.7.0
 
 <!-- update

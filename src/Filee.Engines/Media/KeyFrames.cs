@@ -19,6 +19,15 @@
 // anything: kept in the file's own times, an MP4 clip lost its first frame to the encoder's 1/fps grid, and its
 // chapters stayed where they were. The picture is cut by trim in the stream's own ticks, moved as FFmpeg rounds the
 // move, and not moved by setpts, which drops frame durations in FFmpeg 7.0 to 8.0 (an MP4 clip lost its last frame).
+// A stream without a container (a raw .h264, .m2v or .m4v) has no times of its own: FFmpeg counts its frames from the
+// first one it decodes, so its own seek lands on a key frame before the time (or, in H.264, reads nothing at all) and
+// counts from 0 there, and -itsoffset is left out. It is read from its start, where FFmpeg's times are the frames' own
+// (3:2 pulldown, video and film in one stream, and MPEG-1 included, whose headers name another rate), except in MPEG-4
+// Part 2, whose times FFmpeg makes a thousand times too small at NTSC rates: that is read at the rate its headers name
+// (-r). Its frames keep those times: a clip of it is trimmed unmoved and moved by -ss after -i (CutOutput), which keeps
+// each frame's length where setpts drops it in FFmpeg 7.x (an MP4 clip of a raw H.264 stream loses its last frame), and
+// it is given no rate of its own (fps), which drops every other frame of a 3:2 pulldown cut between frames. An edited
+// clip and a Live Photo, whose own fps follows, are moved by setpts before the trim.
 // FFmpeg's -progress counts from its first report with -copyts, so what is encoded reports each picture's time too.
 //
 // A copy keeps what FFmpeg's seek lands on, which each demuxer decides its own way: an MP4 lands on the last key frame
@@ -73,8 +82,18 @@ namespace Filee.Engines.Media;
 /// How many video packets a copy keeps, where its end can't be given as a time (an AVI's key and P-frames have no time
 /// to be shown at, and FFmpeg's end stops only at a frame that has one); null otherwise.
 /// </param>
+/// <param name="Raw">
+/// A stream without a container (a raw <c>.h264</c>, <c>.m2v</c>, <c>.m4v</c>), read from its start: it has no times of
+/// its own to place a copy by, so a copy of it is encoded instead (as a conversion of one is, by
+/// <see cref="MediaInfo.RawStream"/>, which knows only H.264 and H.265).
+/// </param>
+/// <param name="ReadRate">
+/// The rate a stream without a container is read at (<c>-r</c> before <c>-i</c>, <see cref="FrameRate"/>): an MPEG-4
+/// Part 2 stream's, whose times FFmpeg otherwise makes a thousand times too small at NTSC rates; null otherwise.
+/// </param>
 internal readonly record struct SeekPoint(double From, double? Origin, double CopyFrom, double Start, (long Num, long Den)? Tick = null,
-    double? Key = null, double? KeyShown = null, double? CopyAfter = null, double? CopyTo = null, int? CopyFrames = null)
+    double? Key = null, double? KeyShown = null, double? CopyAfter = null, double? CopyTo = null, int? CopyFrames = null,
+    bool Raw = false, (long Num, long Den)? ReadRate = null)
 {
     /// <summary>
     /// Seeking straight to <paramref name="seconds"/> as FFmpeg does by itself, with times counted from there.
@@ -89,10 +108,15 @@ internal readonly record struct SeekPoint(double From, double? Origin, double Co
     internal const double Tolerance = 0.000001;
 
     /// <summary>
-    /// The input options of a picture: <c>-copyts</c> when the times are the file's own (<see cref="Time"/>), and
-    /// <c>-ss</c>.
+    /// The input options of a picture: <c>-copyts</c> when the times are the file's own (<see cref="Time"/>), the rate
+    /// an MPEG-4 Part 2 stream without a container is read at (<see cref="FrameRate"/>), and <c>-ss</c>.
     /// </summary>
-    public string[] Input => [.. Origin is null ? Array.Empty<string>() : ["-copyts"], .. MediaEncoding.SeekTo(From)];
+    public string[] Input => [.. Origin is null ? Array.Empty<string>() : ["-copyts"], .. FrameRate, .. MediaEncoding.SeekTo(From)];
+
+    /// <summary>
+    /// The rate a stream without a container is read at (<see cref="ReadRate"/>), a frame a <see cref="Tick"/>.
+    /// </summary>
+    private string[] FrameRate => KeyFrames.ReadArguments(ReadRate);
 
     /// <summary>
     /// <paramref name="seconds"/> from the file's start as a picture's timestamps (<see cref="Input"/>) read it, less
@@ -108,11 +132,13 @@ internal readonly record struct SeekPoint(double From, double? Origin, double Co
     /// back by <see cref="Shift"/> so that what is kept starts at time 0, and the encoder and the muxer count from
     /// there as they did before (chapters included); nothing kept goes below 0, where an MP4's encoder rounded the
     /// first frame away. FFmpeg's own cut at <c>-ss</c> is left out: it ignores the move, and the trims
-    /// (<see cref="Clip"/>, <see cref="VideoTrim"/>) cut instead.
+    /// (<see cref="Clip"/>, <see cref="VideoTrim"/>) cut instead. A stream without a container (<see cref="Raw"/>) is
+    /// read from its start and moved by <see cref="CutOutput"/> or <see cref="VideoTrim"/> instead, so its times are
+    /// the same as any other file's only after them (such a stream has no sound for <see cref="Clip"/> to cut).
     /// </summary>
     public string[] EncodeInput => Origin is not null
-        ? ["-copyts", "-noaccurate_seek", .. MediaEncoding.SeekTo(From),
-            .. Shift != 0 ? ["-itsoffset", (-Shift / 1_000_000.0).ToString("0.000000", CultureInfo.InvariantCulture)]
+        ? ["-copyts", "-noaccurate_seek", .. FrameRate, .. MediaEncoding.SeekTo(From),
+            .. Shift != 0 && !Raw ? ["-itsoffset", Microseconds(-Shift)]
                 : Array.Empty<string>()]
         : MediaEncoding.SeekTo(From);
 
@@ -139,22 +165,60 @@ internal readonly record struct SeekPoint(double From, double? Origin, double Co
     /// where it is known, moved as FFmpeg moves them: a time in seconds is rounded to the nearest tick, a whole frame
     /// in an AVI, and in microseconds (<c>settb</c>) the frames of a part played faster stepped unevenly.
     /// </summary>
-    public string VideoTrim(double start, double? end = null) => Origin is { } origin && Tick is { Num: > 0, Den: > 0 } tick
-        ? $"trim=start_pts={Ticks(origin, start, tick)}" + (end is { } e ? $":end_pts={Ticks(origin, e, tick)}" : "")
+    public string VideoTrim(double start, double? end = null) => Move + Trim(start, end, moved: true);
+
+    /// <summary>
+    /// The video <c>trim</c> of a clip encoded as it is (<see cref="VideoTrim"/>), given with <see cref="CutOutput"/>:
+    /// a stream without a container (<see cref="Raw"/>) is trimmed in its own times, unmoved, so each frame keeps its
+    /// length, which setpts drops in FFmpeg 7.x (an MP4 clip lost its last frame), and its time.
+    /// </summary>
+    public string CutTrim(double start, double end) => Raw ? Trim(start, end, moved: false) : VideoTrim(start, end);
+
+    /// <summary>
+    /// The output options of a clip encoded as it is (<see cref="CutTrim"/>): in a stream without a container
+    /// (<see cref="Raw"/>), the move of <see cref="EncodeInput"/> as <c>-ss</c> after <c>-i</c>, which takes the same
+    /// microseconds off every time, after the trim, before the encoder and its progress report
+    /// (<see cref="MediaEncoding.FrameProgress"/>).
+    /// </summary>
+    public string[] CutOutput => Raw && Shift != 0 ? ["-ss", Microseconds(Shift)] : [];
+
+    private string Trim(double start, double? end, bool moved) => Origin is { } origin && Tick is { Num: > 0, Den: > 0 } tick
+        ? $"trim=start_pts={Ticks(origin, start, tick, moved)}" + (end is { } e ? $":end_pts={Ticks(origin, e, tick, moved)}" : "")
         : $"trim=start={Clip(start)}" + (end is { } e2 ? $":end={Clip(e2)}" : "");
+
+    /// <summary>
+    /// The move of <see cref="EncodeInput"/> in a stream without a container (<see cref="Raw"/>), where FFmpeg's
+    /// decoder counts the times itself and leaves <c>-itsoffset</c> out: made before the trim instead, in the stream's
+    /// ticks, rounded as <c>-itsoffset</c> is, so every time named after it is the same as in any other file. Only
+    /// where a frame rate of its own follows (an edited clip's, a Live Photo's): setpts drops the frames' lengths in
+    /// FFmpeg 7.x.
+    /// </summary>
+    private string Move => Raw && Shift != 0 && Tick is { Num: > 0, Den: > 0 } tick ? $"setpts=PTS-{Moved(tick)}," : "";
+
+    /// <summary><paramref name="microseconds"/> in seconds, sign and all, as FFmpeg reads a time.</summary>
+    private static string Microseconds(long microseconds) => (microseconds / 1_000_000.0).ToString("0.000000", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The first tick at or after <paramref name="seconds"/> (less the <see cref="Tolerance"/>) once
     /// <see cref="EncodeInput"/> has moved it: FFmpeg moves each timestamp by <see cref="Shift"/> in the stream's
-    /// ticks, rounded to the nearest, halves away from 0 (<c>av_rescale_q</c>).
+    /// ticks, rounded to the nearest, halves away from 0 (<c>av_rescale_q</c>); unmoved, where it isn't
+    /// (<paramref name="moved"/>: <see cref="CutTrim"/>).
     /// </summary>
-    private long Ticks(double origin, double seconds, (long Num, long Den) tick)
+    private long Ticks(double origin, double seconds, (long Num, long Den) tick, bool moved)
+    {
+        var at = Math.Ceiling((origin + seconds - Tolerance) * tick.Den / tick.Num);
+        return Math.Max(0, (long)at - (moved ? Moved(tick) : 0));
+    }
+
+    /// <summary>
+    /// <see cref="Shift"/> in the stream's ticks, rounded to the nearest, halves away from 0, as FFmpeg moves each
+    /// timestamp (<c>av_rescale_q</c>).
+    /// </summary>
+    private long Moved((long Num, long Den) tick)
     {
         var scale = (Int128)tick.Num * 1_000_000;
         var ticks = (Int128)Shift * tick.Den;
-        var moved = (long)((ticks + (ticks < 0 ? -scale / 2 : scale / 2)) / scale);
-        var at = Math.Ceiling((origin + seconds - Tolerance) * tick.Den / tick.Num);
-        return Math.Max(0, (long)at - moved);
+        return (long)((ticks + (ticks < 0 ? -scale / 2 : scale / 2)) / scale);
     }
 
     private static string Number(double seconds, bool signed = false) =>
@@ -167,7 +231,11 @@ internal readonly record struct SeekPoint(double From, double? Origin, double Co
 /// By the time a key frame is shown, with no margin for B-frames (MOV, MP4, MXF, NUT).
 /// </param>
 /// <param name="Reordered">A stream has B-frames, so its frames are decoded before they are shown.</param>
-internal readonly record struct Seeking(bool Unindexed, bool ByShownTime, bool Reordered);
+/// <param name="Raw">
+/// A stream without a container, whose times FFmpeg makes up from where it starts reading (<c>RawStreams</c>).
+/// </param>
+/// <param name="ReadRate">The rate such a stream is read at (<see cref="SeekPoint.ReadRate"/>): MPEG-4's.</param>
+internal readonly record struct Seeking(bool Unindexed, bool ByShownTime, bool Reordered, bool Raw = false, (long Num, long Den)? ReadRate = null);
 
 /// <summary>Finds where reading has to start for an exact frame (see the file header).</summary>
 internal static class KeyFrames
@@ -203,10 +271,76 @@ internal static class KeyFrames
     /// <summary>
     /// Elementary streams without a container (<c>format_name</c> as ffprobe gives it), whose timestamps FFmpeg makes
     /// up from where it starts reading: some report a start time all the same (MPEG-4 Part 2's <c>m4v</c> one of 0).
+    /// FFmpeg's seek lands on a key frame before the time and counts from 0 there (MPEG-2: which one can't be told
+    /// beforehand), near the end (NTSC MPEG-4, whose times FFmpeg makes a thousand times too small), or reads nothing
+    /// at all (H.264, whose packets carry no times), so they are read from their start.
     /// </summary>
-    private static readonly HashSet<string> RawStreams =
+    internal static readonly HashSet<string> RawStreams =
         ["m4v", "h261", "h263", "h264", "hevc", "vvc", "evc", "mpegvideo", "cavsvideo", "avs2", "avs3", "dirac", "vc1", "obu", "mjpeg",
             "mjpeg_2000"];
+
+    /// <summary>
+    /// The frame rate of a stream without a container from the <paramref name="times"/> FFmpeg gives its first decoded
+    /// frames (in <paramref name="timeBase"/>), read from its start as a clip reads it: the fastest they come over two
+    /// steps, so a 3:2 pulldown's frames, 3 and 2 fields long in turn, count in pairs (23.976), and a stream of video
+    /// and film is written at its video's rate (29.97), which drops none of either, where the video comes in those
+    /// first frames (one that opens with film is written at the film's rate, and loses a video frame in five later
+    /// where the format has a fixed rate and in an edited clip: a known limit). Its headers' rate, ffprobe's
+    /// <c>r_frame_rate</c>, is another: H.264 and MPEG-1 name twice the frame rate, a soft-telecined MPEG-2 stream (an
+    /// NTSC film DVD's, 23.976 fps) the field rate, 60000/1001, and an H.264 stream without timing (VideoToolbox's) its
+    /// time base, 1200000/1; and its packets' lengths are fields' in field-coded H.264 (a broadcast's), which FFmpeg
+    /// decodes a frame of two fields at a time. Null where there are fewer than two frames, any doesn't step forward,
+    /// or the rate is 1000 fps or more.
+    /// </summary>
+    internal static (long Num, long Den)? RawRate(IReadOnlyList<long> times, (long Num, long Den) timeBase)
+    {
+        if (times.Count < 2 || timeBase is not { Num: > 0, Den: > 0 })
+            return null;
+        var steps = Math.Min(2, times.Count - 1);
+        long? shortest = null;
+        for (var i = 0; i + steps < times.Count; i++)
+        {
+            if (times[i + 1] <= times[i] || times[i + steps] <= times[i + steps - 1])
+                return null;
+            shortest = Math.Min(shortest ?? long.MaxValue, times[i + steps] - times[i]);
+        }
+        return Rate(steps * (System.Numerics.BigInteger)timeBase.Den, (System.Numerics.BigInteger)shortest!.Value * timeBase.Num);
+    }
+
+    /// <summary>
+    /// The rate an MPEG-4 Part 2 stream without a container is read at (<see cref="SeekPoint.ReadRate"/>): the one its
+    /// headers name, ffprobe's <c>r_frame_rate</c> (<paramref name="nominal"/>), as FFmpeg's own times for it are a
+    /// thousand times too small at NTSC rates; where they name none, FFmpeg's own, its <c>avg_frame_rate</c>
+    /// (<paramref name="average"/>, 25 for every such stream), else 25.
+    /// </summary>
+    internal static (long Num, long Den) HeaderRate(string? nominal, string? average)
+    {
+        static (long Num, long Den)? Named(string? text) => Fraction(text) is var (num, den) ? Rate(num, den) : null;
+        return Named(nominal) ?? Named(average) ?? (25, 1);
+    }
+
+    /// <summary>A fraction as ffprobe writes one (<c>30000/1001</c>); null unless both parts are whole
+    /// numbers.</summary>
+    private static (long Num, long Den)? Fraction(string? text) =>
+        text?.Split('/') is [var n, var d]
+        && long.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out var num)
+        && long.TryParse(d, NumberStyles.None, CultureInfo.InvariantCulture, out var den)
+            ? (num, den) : null;
+
+    /// <summary>The input options that read a stream without a container at <paramref name="rate"/>
+    /// (<see cref="SeekPoint.ReadRate"/>), if any.</summary>
+    internal static string[] ReadArguments((long Num, long Den)? rate) => rate is var (num, den) ? ["-r", $"{num}/{den}"] : [];
+
+    /// <summary>
+    /// <paramref name="num"/>/<paramref name="den"/> in lowest terms; null unless above 0 and below 1000.
+    /// </summary>
+    private static (long Num, long Den)? Rate(System.Numerics.BigInteger num, System.Numerics.BigInteger den)
+    {
+        if (num <= 0 || den <= 0 || num >= den * 1000)
+            return null;
+        var common = System.Numerics.BigInteger.GreatestCommonDivisor(num, den);
+        return num / common <= long.MaxValue && den / common <= long.MaxValue ? ((long)(num / common), (long)(den / common)) : null;
+    }
 
     /// <summary>
     /// How much earlier than <c>-ss</c> FFmpeg seeks a video with B-frames in other formats, in seconds.
@@ -238,14 +372,17 @@ internal static class KeyFrames
     /// Where to start reading the first video stream of <paramref name="input"/> (as <c>-map 0:V:0</c> picks it) for
     /// the frame at <paramref name="seconds"/> from the file's start (see the file header). A stream without a
     /// container (a raw <c>.h264</c>, <c>.m2v</c> or <c>.m4v</c>, whose frames FFmpeg counts from wherever it starts
-    /// reading) is read from its start. When ffprobe can't read the file or finds no key frame within
-    /// <see cref="LastReach"/>, FFmpeg seeks to the time itself, as it always did.
+    /// reading) is read from its start, where FFmpeg's times are the frames' own (<see cref="SeekPoint.Raw"/>). When
+    /// ffprobe can't read the file or finds no key frame within <see cref="LastReach"/>, FFmpeg seeks to the time
+    /// itself, as it always did.
     /// </summary>
     public static async Task<SeekPoint> FindAsync(string ffprobe, string input, double seconds, CancellationToken cancellationToken)
     {
         seconds = double.IsFinite(seconds) ? Math.Max(0, seconds) : 0;
         if (await FormatAsync(ffprobe, input, cancellationToken).ConfigureAwait(false) is not var (file, origin, how, tick))
             return SeekPoint.Plain(seconds);
+        if (how.Raw)
+            return new SeekPoint(0, 0, 0, seconds, tick, Raw: true, ReadRate: how.ReadRate);
         var unindexed = how.Unindexed;
         // The clip window looks at one file again and again: start where the last look found a key frame.
         var first = Reaches.TryGetValue(file, out var known) ? known : unindexed ? UnindexedReach : FirstReach;
@@ -457,8 +594,55 @@ internal static class KeyFrames
     }
 
     /// <summary>
-    /// The file's cache key, start time, how FFmpeg seeks it, and its first video stream's time base; null when ffprobe
-    /// can't read it or it has no start time.
+    /// The frame rate of <paramref name="input"/> if it is a stream without a container, and whether it is read at that
+    /// rate (<see cref="SeekPoint.ReadRate"/>, MPEG-4 Part 2's): its first <see cref="RateFrames"/> frames decoded by
+    /// <paramref name="ffmpeg"/>, read as a clip reads them (<c>-copyts</c>), and timed (<see cref="RawRate"/>). Null
+    /// for any other file, one that can't be read, or one whose frames give no rate. What is found, a rate or none, is
+    /// kept for the file, so a stream that decodes nothing until the time limit costs that wait once. With the rate,
+    /// the time base FFmpeg gives the frames as it decodes them.
+    /// </summary>
+    public static async Task<((long Num, long Den) Rate, bool Paced, (long Num, long Den) Ticks)?> RawRateAsync(string ffmpeg, string ffprobe,
+        string input, CancellationToken cancellationToken)
+    {
+        if (await FormatAsync(ffprobe, input, cancellationToken).ConfigureAwait(false) is not (var file, _, { Raw: true } how, _))
+            return null;
+        if (how.ReadRate is { } read)
+            return (read, true, (read.Den, read.Num));
+        if (RawRates.TryGetValue(file, out var known))
+            return known is { } kept ? (kept.Rate, false, kept.Ticks) : null;
+        // Each frame's time as decoded, in the stream's own ticks (named on the #tb line), on standard output: FFmpeg's
+        // log stays silent, as a damaged stream can fill it with errors for every slice, and holds the file's name.
+        ((long Num, long Den) Rate, (long Num, long Den) Ticks)? found = null;
+        if (await RunAsync(ffmpeg, ["-hide_banner", "-nostdin", "-nostats", "-v", "quiet", "-copyts", .. MediaInput.Open(input), "-map", "0:V:0",
+                "-frames:v", RateFrames.ToString(CultureInfo.InvariantCulture), "-c:v", "wrapped_avframe", "-enc_time_base", "demux",
+                "-fps_mode", "passthrough", "-f", "framecrc", "-"], cancellationToken).ConfigureAwait(false) is { } frames)
+        {
+            (long Num, long Den)? ticks = null;
+            List<long> times = [];
+            foreach (var line in frames.Split('\n'))
+            {
+                // #tb 0: 1/1200000, then 0,      dts,      pts, duration, size, crc
+                if (line.StartsWith("#tb 0:", StringComparison.Ordinal))
+                    ticks = Fraction(line[6..].Trim());
+                else if (!line.StartsWith('#') && line.Split(',') is [_, _, var pts, ..]
+                    && long.TryParse(pts.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var time))
+                    times.Add(time);
+            }
+            found = ticks is { } tb && RawRate(times, tb) is { } rate ? (rate, tb) : null;
+        }
+        RawRates[file] = found;
+        return found is { } measured ? (measured.Rate, false, measured.Ticks) : null;
+    }
+
+    /// <summary>How many frames of a stream without a container <see cref="RawRateAsync"/> times: 60 pairs.</summary>
+    private const int RateFrames = 121;
+
+    private static readonly ConcurrentDictionary<string, ((long Num, long Den) Rate, (long Num, long Den) Ticks)?> RawRates = new();
+
+    /// <summary>
+    /// The file's cache key, start time (0 for a stream without a container, read from its start), how FFmpeg seeks
+    /// it, and its first video stream's time base; null when ffprobe can't read it or it has no start time. A caller
+    /// that seeks by the file's own times checks <see cref="Seeking.Raw"/>: a stream without a container has none.
     /// </summary>
     private static async Task<(string File, double Origin, Seeking How, (long Num, long Den)? Tick)?> FormatAsync(string ffprobe, string input,
         CancellationToken cancellationToken)
@@ -479,7 +663,7 @@ internal static class KeyFrames
             return (key, known.Origin, known.How, known.Tick);
         var json = await RunAsync(ffprobe,
             ["-hide_banner", "-v", "error", "-show_entries",
-                "format=start_time,format_name:stream=codec_type,has_b_frames,time_base:stream_disposition=attached_pic",
+                "format=start_time,format_name:stream=codec_type,has_b_frames,time_base,r_frame_rate,avg_frame_rate:stream_disposition=attached_pic",
                 "-print_format", "json", input],
             cancellationToken).ConfigureAwait(false);
         if (json is null)
@@ -487,12 +671,13 @@ internal static class KeyFrames
         try
         {
             using var document = JsonDocument.Parse(json);
-            // A stream without timestamps (FFmpeg makes them up from where it starts reading) has no start time either,
-            // or reports 0 all the same.
-            if (!document.RootElement.TryGetProperty("format", out var format) || Time(format, "start_time") is not { } origin)
+            if (!document.RootElement.TryGetProperty("format", out var format))
                 return null;
             var names = format.TryGetProperty("format_name", out var name) && name.GetString() is { } text ? text.Split(',') : [];
-            if (names.Any(RawStreams.Contains))
+            // A stream without timestamps (FFmpeg makes them up from where it starts reading) has no start time either,
+            // or reports 0 all the same: read from its start, they begin at 0.
+            var raw = names.Any(RawStreams.Contains);
+            if ((raw ? 0 : Time(format, "start_time")) is not { } origin)
                 return null;
             List<JsonElement> streams = document.RootElement.TryGetProperty("streams", out var list) && list.ValueKind == JsonValueKind.Array
                 ? [.. list.EnumerateArray()] : [];
@@ -503,18 +688,25 @@ internal static class KeyFrames
                 && !(stream.TryGetProperty("disposition", out var disposition) && disposition.TryGetProperty("attached_pic", out var picture)
                     && picture.ValueKind == JsonValueKind.Number && picture.GetInt32() == 1));
             var tick = video.ValueKind == JsonValueKind.Object && video.TryGetProperty("time_base", out var timeBase)
-                && timeBase.GetString()?.Split('/') is [var n, var d]
-                && long.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out var num)
-                && long.TryParse(d, NumberStyles.None, CultureInfo.InvariantCulture, out var den) && num > 0 && den > 0
-                ? (num, den) : ((long, long)?)null;
+                && Fraction(timeBase.GetString()) is { Num: > 0, Den: > 0 } fraction ? fraction : ((long, long)?)null;
+            // An MPEG-4 Part 2 stream is read at its headers' rate, a frame a tick (SeekPoint.FrameRate).
+            (long Num, long Den)? readRate = null;
+            if (raw && names.Contains("m4v"))
+            {
+                var named = video.ValueKind == JsonValueKind.Object;
+                var rate = HeaderRate(named && video.TryGetProperty("r_frame_rate", out var nominal) ? nominal.GetString() : null,
+                    named && video.TryGetProperty("avg_frame_rate", out var average) ? average.GetString() : null);
+                (readRate, tick) = (rate, (rate.Den, rate.Num));
+            }
             (double Origin, Seeking How, (long Num, long Den)? Tick) found = (origin,
-                new Seeking(names.Any(Unindexed.Contains), names.Any(ByShownTime.Contains), reordered), tick);
+                new Seeking(names.Any(Unindexed.Contains), names.Any(ByShownTime.Contains), reordered, raw, readRate), tick);
             // A clip window looks at one file again and again; a queue of conversions goes through many once each.
             if (Formats.Count > 64)
             {
                 Formats.Clear();
                 Reaches.Clear();
                 Shown.Clear();
+                RawRates.Clear();
             }
             Formats[key] = found;
             return (key, found.Origin, found.How, found.Tick);
@@ -547,7 +739,7 @@ internal static class KeyFrames
     public static async Task<long?> FrameNumberAsync(string ffprobe, string input, double seconds, CancellationToken cancellationToken)
     {
         seconds = double.IsFinite(seconds) ? Math.Max(0, seconds) : 0;
-        if (await FormatAsync(ffprobe, input, cancellationToken).ConfigureAwait(false) is not var (_, origin, _, _))
+        if (await FormatAsync(ffprobe, input, cancellationToken).ConfigureAwait(false) is not var (_, origin, how, _) || how.Raw)
             return null;
         // A frame shown up to a microsecond before the time is the one taken there, as the still takes it, so it isn't
         // counted as before it (SeekPoint.Tolerance).
@@ -632,12 +824,15 @@ internal static class KeyFrames
     /// <summary>How far past the time the count reads, in seconds (<see cref="FrameNumberAsync"/>).</summary>
     private const double NumberReach = 2;
 
-    /// <summary>ffprobe's output, or null when it couldn't run or failed.</summary>
-    private static async Task<string?> RunAsync(string ffprobe, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    /// <summary>
+    /// The standard output of <paramref name="program"/> (ffprobe, or FFmpeg for <see cref="RawRateAsync"/>), or null
+    /// when it couldn't run or failed.
+    /// </summary>
+    private static async Task<string?> RunAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         try
         {
-            var result = await ProcessRunner.RunAsync(ffprobe, MediaInput.Arguments(arguments), LookTimeout, cancellationToken).ConfigureAwait(false);
+            var result = await ProcessRunner.RunAsync(program, MediaInput.Arguments(arguments), LookTimeout, cancellationToken).ConfigureAwait(false);
             return result.ExitCode == 0 ? result.StandardOutput : null;
         }
         catch (Exception ex) when (ex is TimeoutException or Win32Exception or IOException or InvalidOperationException

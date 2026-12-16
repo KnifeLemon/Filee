@@ -321,8 +321,8 @@ internal static partial class MediaEncoding
         // A clip: read from the key frame found before its start (KeyFrames), its first frame time 0, and cut at both
         // ends by trims, sound and picture alike, so its first and last frames are exact.
         var seek = clip is { } range ? clipSeek ?? SeekPoint.Plain(range.Start) : (SeekPoint?)null;
-        var cut = clip is { } part && seek is { } at ? at.VideoTrim(part.Start, part.End) + "," : "";
-        List<string> args = [.. Common, .. seek?.EncodeInput ?? [], "-i", input, "-map", "0:V:0"];
+        var cut = clip is { } part && seek is { } at ? at.CutTrim(part.Start, part.End) + "," : "";
+        List<string> args = [.. Common, .. seek?.EncodeInput ?? info.ReadInput, "-i", input, .. seek?.CutOutput ?? [], "-map", "0:V:0"];
         for (var i = 0; i < tracks.Count; i++)
             args.AddRange(["-map", $"0:a:{tracks[i].Ordinal}"]);
         // Subtitle tracks stay switchable (#789), with their language tags (FFmpeg copies stream tags with each stream). A
@@ -337,6 +337,14 @@ internal static partial class MediaEncoding
 
         var effectiveCodec = MediaCodecs.Effective(target, options.VideoCodec);
         var hap = MediaCodecs.IsHap(effectiveCodec);
+        // A stream without a container keeps each frame's own time, in the time base it is decoded in, where the encode
+        // sets no rate (no -r): else FFmpeg writes MP4 at its guess of the rate, which repeats every fourth frame of a
+        // 3:2 pulldown on FFmpeg 6.1 and keeps 201 of 960 frames of a 120 fps H.264 stream on 6.1 to 9.0, and with that
+        // guess as the time base, puts the 120 fps frames it keeps on one time. No finer than 1/120000, in which the
+        // frames of the common rates (24, 25, 30, 50, 60, 120 and their 1000/1001) are exact: in FFmpeg's 1/1200000, an
+        // MP4 or MOV longer than 29.8 minutes needs a 64-bit length, and FFmpeg says a MOV that long won't play in
+        // QuickTime (at 1/120000, past 4.97 hours).
+        List<string> codec = [];
         if (clip is null && crop is null && !info.RawStream && CanCopyVideo(target, video, options))
         {
             args.AddRange(["-c:v", "copy"]);
@@ -355,15 +363,22 @@ internal static partial class MediaEncoding
             args.AddRange(["-vf", cut + (gpuFrames ? HardwareVideo.TransposeFilter(video.Rotation) : "") + crop + (gpuFrames
                 ? HardwareVideo.GpuScaleFilter(options.MaxHeight, tenBit)
                 : ScaleFilter(options.MaxHeight)) + HardwareVideo.FilterSuffix(hardware, tenBit)]);
-            args.AddRange(HardwareVideo.CodecArguments(hardware, target, options.Quality, video, options.MaxHeight, gpuFrames));
+            codec = HardwareVideo.CodecArguments(hardware, target, options.Quality, video, options.MaxHeight, gpuFrames);
         }
         else
         {
             var pal = IsPal(video.FrameRate);
             args.AddRange(["-vf", cut + crop + (target is "vob" or "dv" ? DvdOrDvFilter(video, pal) : ScaleFilter(options.MaxHeight, hap ? 4 : 2))]);
             // Only this path keeps alpha: a still picture and an edited clip pass through format=yuv420p first (PlanStill, ClipGraphOf).
-            args.AddRange(VideoCodecArguments(target, VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders), options.Quality, video, pal,
-                alpha: video.HasAlpha, videoCodec: effectiveCodec));
+            codec = [.. VideoCodecArguments(target, VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders), options.Quality, video, pal,
+                alpha: video.HasAlpha, videoCodec: effectiveCodec)];
+        }
+        args.AddRange(codec);
+        if (info.WithoutContainer && codec.Count > 0 && !codec.Contains("-r"))
+        {
+            args.AddRange(["-fps_mode", "passthrough"]);
+            if (info.StreamTimeBase is var (num, den))
+                args.AddRange(["-enc_time_base", den > 120000 * num ? "1/120000" : $"{num}/{den}"]);
         }
 
         if (tracks.Count == 0)
