@@ -85,6 +85,9 @@ internal static class PesEmbroidery
         "#FFC8C8", // 64 Applique
     ];
 
+    /// <summary>Brother's PEC thread chart by number, for the writer to find the nearest one.</summary>
+    internal static IReadOnlyList<string> ThreadChart => Chart;
+
     /// <summary>A thread's colour: its chart colour, or a colour of DST's palette for a number the chart doesn't have.</summary>
     internal static string ColorOf(int number, int thread) =>
         number is > 0 and < 65 ? Chart[number] : EmbroiderySvg.Fallback(thread);

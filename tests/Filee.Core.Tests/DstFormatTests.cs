@@ -1,4 +1,4 @@
-// Tajima embroidery designs (.dst, issue #397) are a read-only vector format, learnt by existing vector donuts.
+// Tajima embroidery designs (.dst, issue #397) are a vector format, learnt by existing vector donuts.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -9,11 +9,14 @@ namespace Filee.Core.Tests;
 
 public class DstFormatTests
 {
-    [Fact]
-    public void Dst_is_a_read_only_vector_format()
+    [Theory]
+    [InlineData("dst", "badge.dst")]
+    [InlineData("jef", "badge.jef")]
+    [InlineData("pes", "badge.pes")]
+    public void Embroidery_formats_are_writable_vectors(string id, string file)
     {
-        var format = FormatRegistry.Detect("badge.dst")!;
-        Assert.Equal(("dst", FormatCategory.Vector, false), (format.Id, format.Category, format.Writable));
+        var format = FormatRegistry.Detect(file)!;
+        Assert.Equal((id, FormatCategory.Vector, true), (format.Id, format.Category, format.Writable));
     }
 
     [Fact]

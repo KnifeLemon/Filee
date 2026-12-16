@@ -229,13 +229,9 @@ internal static class EmbroiderySvg
     /// <summary>Lightens (factor above 1) or darkens a #RRGGBB colour, clamped to 0–255.</summary>
     private static string Shift(string hex, double factor)
     {
-        var raw = hex.Trim().TrimStart('#');
-        if (raw.Length == 3)
-            raw = $"{raw[0]}{raw[0]}{raw[1]}{raw[1]}{raw[2]}{raw[2]}";
-        if (raw.Length != 6 || !int.TryParse(raw, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb))
-            rgb = 0;
-        int Channel(int shift) => Math.Clamp((int)(((rgb >> shift) & 0xFF) * factor + 0.5), 0, 255);
-        return $"#{Channel(16):x2}{Channel(8):x2}{Channel(0):x2}";
+        var (r, g, b) = EmbroideryColors.Rgb(hex);
+        int Channel(int value) => Math.Clamp((int)(value * factor + 0.5), 0, 255);
+        return $"#{Channel(r):x2}{Channel(g):x2}{Channel(b):x2}";
     }
 
     /// <summary>Compact SVG number at one decimal place, without a trailing .0 or negative zero.</summary>
