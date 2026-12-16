@@ -168,6 +168,7 @@ internal static class PdfPrintableAnnotations
     /// </summary>
     private static bool PageTreeIsSafe(string input)
     {
+        PdfPreflight.Check(input);
         using var document = PdfReader.Open(input, PdfDocumentOpenMode.Import);
         if (PdfCompressor.Resolve(document.Internals.Catalog.Elements["/Pages"]) is not PdfDictionary root)
             return false;
