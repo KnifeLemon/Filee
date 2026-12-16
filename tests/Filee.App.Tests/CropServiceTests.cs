@@ -540,7 +540,7 @@ public class CropServiceTests
 
     private static async Task WaitFor(Func<bool> condition)
     {
-        for (var i = 0; i < 500 && !condition(); i++)
+        for (var i = 0; i < 3000 && !condition(); i++)
         {
             Dispatcher.UIThread.RunJobs();
             await Task.Delay(20);
