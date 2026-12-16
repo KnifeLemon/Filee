@@ -177,6 +177,8 @@ ko: 클립 자르기의 음악 목록에서 곡을 위아래로 옮겨도 키보
 en: Moving a song up or down in Cut a clip's music list keeps keyboard focus on that song
 ko: PDF를 EPUB으로 변환할 때 같은 문단을 가리키는 책갈피도 빠지지 않고 모두 목차에 남아요
 en: PDF to EPUB keeps every bookmark in the table of contents even when two land on the same paragraph
+ko: GeoPackage(.gpkg)에서 나중에 추가한 열의 기본값이 기존 행에서도 비지 않고 나와요
+en: GeoPackage (.gpkg) tables keep default values of columns added later on older rows
 -->
 
 ### New tools and features
@@ -533,6 +535,10 @@ en: PDF to EPUB keeps every bookmark in the table of contents even when two land
 - **PDF to EPUB keeps bookmarks that share a paragraph** (follow-up to #2194). When two or more PDF bookmarks land on
   the same paragraph, only the first one appeared in the e-book's table of contents. All of them now stay, in outline
   order and at their own level, linking to the same anchor.
+- **GeoPackage rows written before adding a column keep its default value** (follow-up to #2223). When a column with a
+  literal `DEFAULT` (number, text, `TRUE`/`FALSE`, or blob) was added to a `.gpkg` table with `ALTER TABLE`, older
+  rows came out empty for that column. They now carry the column's default; expression defaults such as `DEFAULT (1+1)`
+  and `CURRENT_TIMESTAMP` still stay empty.
 
 ## 2.6.0
 

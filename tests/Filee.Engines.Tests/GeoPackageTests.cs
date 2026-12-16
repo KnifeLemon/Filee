@@ -456,6 +456,199 @@ public class GeoPackageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["id", "a", "kept", "as", "last"], columns.Select(c => c.Name));
     }
 
+    [Fact]
+    public async Task Short_rows_written_before_alter_table_add_column_use_column_defaults_in_geojson_and_csv()
+    {
+        var db = new TestSqliteBuilder();
+        AddGpkgSystemTables(db,
+            contents: [("places", "features", "Places", 4326)],
+            geomCols: [("places", "geom", "POINT", 4326, 0, 0)]);
+
+        var p1 = TestGpkgWkb.Wrap(TestGpkgWkb.Point(10, 20), 4326);
+        var p2 = TestGpkgWkb.Wrap(TestGpkgWkb.Point(11, 21), 4326);
+        var p3 = TestGpkgWkb.Wrap(TestGpkgWkb.Point(12, 22), 4326);
+
+        // Represents a table created with (fid, geom, name) and later extended via ALTER TABLE ... ADD COLUMN ... DEFAULT.
+        const string sql =
+            "CREATE TABLE places (fid INTEGER PRIMARY KEY, geom BLOB, name TEXT, "
+            + "n INTEGER DEFAULT 7, s TEXT DEFAULT 'x', r REAL DEFAULT -1.5, u TEXT DEFAULT NULL, "
+            + "e INTEGER DEFAULT (1+1), flag INTEGER DEFAULT TRUE, off INTEGER DEFAULT FALSE, "
+            + "ts TEXT DEFAULT CURRENT_TIMESTAMP, raw BLOB DEFAULT X'01AB')";
+
+        db.AddTable("places", sql,
+            [
+                // Short record written before ADD COLUMN: missing trailing columns get their parsed defaults.
+                (1, [null, p1, "old"]),
+                // Short record that explicitly stored NULL for n: stored NULL stays NULL, later missing columns get defaults.
+                (2, [null, p2, "old-null-n", null]),
+                // Full record written after ADD COLUMN: keeps all explicit values.
+                (3, [null, p3, "new", 99L, "custom", 2.25, "present", 42L, 0L, 1L, "2026-01-01", new byte[] { 0xFF }]),
+            ]);
+
+        var gpkg = WriteGpkg("added_defaults.gpkg", db.Build());
+
+        // Low-level SqliteFile check (also verifies X'01AB' blob default, which GeoPackageFormat omits as non-geometry BLOB).
+        using (var reader = SqliteFile.Open(gpkg, CancellationToken.None))
+        {
+            var table = reader.FindTable("places")!;
+            var rows = reader.ReadRows(table, CancellationToken.None).ToList();
+            Assert.Equal(3, rows.Count);
+            Assert.Equal(new byte[] { 0x01, 0xAB }, Assert.IsType<byte[]>(rows[0].Values[11]));
+            Assert.Equal(new byte[] { 0xFF }, Assert.IsType<byte[]>(rows[2].Values[11]));
+        }
+
+        // GeoJSON
+        using var doc = await ToGeoJsonAsync(gpkg);
+        var features = doc.RootElement.GetProperty("features");
+        Assert.Equal(3, features.GetArrayLength());
+
+        var oldProps = features[0].GetProperty("properties");
+        Assert.Equal(1, oldProps.GetProperty("fid").GetInt64());
+        Assert.Equal("old", oldProps.GetProperty("name").GetString());
+        Assert.Equal(7, oldProps.GetProperty("n").GetInt64());
+        Assert.Equal("x", oldProps.GetProperty("s").GetString());
+        Assert.Equal(-1.5, oldProps.GetProperty("r").GetDouble());
+        Assert.Equal(JsonValueKind.Null, oldProps.GetProperty("u").ValueKind);
+        Assert.Equal(JsonValueKind.Null, oldProps.GetProperty("e").ValueKind);
+        Assert.Equal(1, oldProps.GetProperty("flag").GetInt64());
+        Assert.Equal(0, oldProps.GetProperty("off").GetInt64());
+        Assert.Equal(JsonValueKind.Null, oldProps.GetProperty("ts").ValueKind);
+        Assert.False(oldProps.TryGetProperty("raw", out _));
+
+        var explicitNullProps = features[1].GetProperty("properties");
+        Assert.Equal(JsonValueKind.Null, explicitNullProps.GetProperty("n").ValueKind);
+        Assert.Equal("x", explicitNullProps.GetProperty("s").GetString());
+        Assert.Equal(-1.5, explicitNullProps.GetProperty("r").GetDouble());
+
+        var newProps = features[2].GetProperty("properties");
+        Assert.Equal(3, newProps.GetProperty("fid").GetInt64());
+        Assert.Equal("new", newProps.GetProperty("name").GetString());
+        Assert.Equal(99, newProps.GetProperty("n").GetInt64());
+        Assert.Equal("custom", newProps.GetProperty("s").GetString());
+        Assert.Equal(2.25, newProps.GetProperty("r").GetDouble());
+        Assert.Equal("present", newProps.GetProperty("u").GetString());
+        Assert.Equal(42, newProps.GetProperty("e").GetInt64());
+        Assert.Equal(0, newProps.GetProperty("flag").GetInt64());
+        Assert.Equal(1, newProps.GetProperty("off").GetInt64());
+        Assert.Equal("2026-01-01", newProps.GetProperty("ts").GetString());
+        Assert.False(newProps.TryGetProperty("raw", out _));
+
+        // CSV
+        var csvPath = (await fx.ConvertOkAsync(gpkg, "csv")).Single();
+        var csvLines = File.ReadAllLines(csvPath, Encoding.UTF8);
+        Assert.Equal(4, csvLines.Length);
+        Assert.Equal("longitude,latitude,fid,name,n,s,r,u,e,flag,off,ts", csvLines[0]);
+        Assert.Equal("10,20,1,old,7,x,-1.5,,,1,0,", csvLines[1]);
+        Assert.Equal("11,21,2,old-null-n,,x,-1.5,,,1,0,", csvLines[2]);
+        Assert.Equal("12,22,3,new,99,custom,2.25,present,42,0,1,2026-01-01", csvLines[3]);
+    }
+
+    [Fact]
+    public void ParseCreateTable_reads_default_literals_and_treats_expressions_and_malformed_defaults_as_unknown()
+    {
+        var (columns, _) = SqliteFile.ParseCreateTable(
+            "CREATE TABLE t ("
+            + "id INTEGER PRIMARY KEY, "
+            + "i_pos INTEGER DEFAULT 7, "
+            + "i_plus INTEGER DEFAULT +7, "
+            + "i_neg INTEGER DEFAULT -7, "
+            + "i_zero INTEGER DEFAULT -0, "
+            + "i_min INTEGER DEFAULT -9223372036854775808, "
+            + "i_hex INTEGER DEFAULT -0x10, "
+            + "i_big REAL DEFAULT 99999999999999999999, "
+            + "r_neg REAL DEFAULT -1.5, "
+            + "r_dot REAL DEFAULT -.5, "
+            + "r_trail REAL DEFAULT 5., "
+            + "r_exp REAL DEFAULT -2.5e-2, "
+            + "r_spaced REAL DEFAULT - /*c*/ 1.5, "
+            + "s_esc TEXT DEFAULT 'it''s ''ok''', "
+            + "s_empty TEXT DEFAULT '', "
+            + "b_true INTEGER DEFAULT TRUE, "
+            + "b_false INTEGER DEFAULT false, "
+            + "n_null TEXT DEFAULT NULL, "
+            + "blob_v BLOB DEFAULT x'01aB', "
+            + "blob_empty BLOB DEFAULT X'', "
+            + "expr_p INTEGER DEFAULT (1+1), "
+            + "expr_s TEXT DEFAULT ('x'), "
+            + "now_t TEXT DEFAULT CURRENT_TIME, "
+            + "now_d TEXT DEFAULT CURRENT_DATE, "
+            + "now_ts TEXT DEFAULT CURRENT_TIMESTAMP, "
+            + "c_not_null INTEGER CONSTRAINT d1 DEFAULT 42 NOT NULL CHECK (c_not_null > 0), "
+            + "c_fk INTEGER DEFAULT 9 REFERENCES parent(id) ON DELETE SET DEFAULT, "
+            + "c_fk_only INTEGER REFERENCES parent(id) ON UPDATE SET DEFAULT, "
+            + "c_multi INTEGER DEFAULT 1 DEFAULT 2, "
+            + "c_multi_unk INTEGER DEFAULT 1 DEFAULT (1+1), "
+            + "\"default\" TEXT DEFAULT 'quoted-col', "
+            + "bad_empty INT DEFAULT, "
+            + "bad_sign INT DEFAULT -, "
+            + "bad_dbl_sign INT DEFAULT - -1, "
+            + "bad_expr INT DEFAULT 5 + 1, "
+            + "bad_concat TEXT DEFAULT 'a' || 'b', "
+            + "bad_num REAL DEFAULT 1.2.3, "
+            + "bad_exp REAL DEFAULT 1e, "
+            + "bad_inf REAL DEFAULT 1e999, "
+            + "bad_word INT DEFAULT 123abc, "
+            + "bad_hex INT DEFAULT 0xGG, "
+            + "bad_blob_odd BLOB DEFAULT X'0', "
+            + "bad_blob_hex BLOB DEFAULT X'ZZ', "
+            + "bad_dquote TEXT DEFAULT \"not-single\", "
+            + "bad_sign_bool INT DEFAULT -TRUE, "
+            + "bad_kw INT DEFAULT NOT NULL)");
+
+        var byName = columns.ToDictionary(c => c.Name, c => c.DefaultValue);
+        Assert.Equal(7L, byName["i_pos"]);
+        Assert.Equal(7L, byName["i_plus"]);
+        Assert.Equal(-7L, byName["i_neg"]);
+        Assert.Equal(0L, byName["i_zero"]);
+        Assert.Equal(long.MinValue, byName["i_min"]);
+        Assert.Equal(-16L, byName["i_hex"]);
+        Assert.Equal(1e20, Assert.IsType<double>(byName["i_big"]));
+        Assert.Equal(-1.5, byName["r_neg"]);
+        Assert.Equal(-0.5, byName["r_dot"]);
+        Assert.Equal(5.0, byName["r_trail"]);
+        Assert.Equal(-0.025, Assert.IsType<double>(byName["r_exp"]), 10);
+        Assert.Equal(-1.5, byName["r_spaced"]);
+        Assert.Equal("it's 'ok'", byName["s_esc"]);
+        Assert.Equal("", byName["s_empty"]);
+        Assert.Equal(1L, byName["b_true"]);
+        Assert.Equal(0L, byName["b_false"]);
+        Assert.Null(byName["n_null"]);
+        Assert.Equal(new byte[] { 0x01, 0xAB }, Assert.IsType<byte[]>(byName["blob_v"]));
+        Assert.Empty(Assert.IsType<byte[]>(byName["blob_empty"]));
+        Assert.Null(byName["expr_p"]);
+        Assert.Null(byName["expr_s"]);
+        Assert.Null(byName["now_t"]);
+        Assert.Null(byName["now_d"]);
+        Assert.Null(byName["now_ts"]);
+        Assert.Equal(42L, byName["c_not_null"]);
+        Assert.Equal(9L, byName["c_fk"]);
+        Assert.Null(byName["c_fk_only"]);
+        Assert.Equal(2L, byName["c_multi"]);
+        Assert.Null(byName["c_multi_unk"]);
+        Assert.Equal("quoted-col", byName["default"]);
+        Assert.Null(byName["bad_empty"]);
+        Assert.Null(byName["bad_sign"]);
+        Assert.Null(byName["bad_dbl_sign"]);
+        Assert.Null(byName["bad_expr"]);
+        Assert.Null(byName["bad_concat"]);
+        Assert.Null(byName["bad_num"]);
+        Assert.Null(byName["bad_exp"]);
+        Assert.Null(byName["bad_inf"]);
+        Assert.Null(byName["bad_word"]);
+        Assert.Null(byName["bad_hex"]);
+        Assert.Null(byName["bad_blob_odd"]);
+        Assert.Null(byName["bad_blob_hex"]);
+        Assert.Null(byName["bad_dquote"]);
+        Assert.Null(byName["bad_sign_bool"]);
+        Assert.Null(byName["bad_kw"]);
+
+        // Unterminated string / blob defaults must never throw.
+        var (unclosedStr, _) = SqliteFile.ParseCreateTable("CREATE TABLE u1 (a TEXT DEFAULT 'unterminated)");
+        Assert.Empty(unclosedStr);
+        var (unclosedBlob, _) = SqliteFile.ParseCreateTable("CREATE TABLE u2 (a BLOB DEFAULT X'01)");
+        Assert.Empty(unclosedBlob);
+    }
+
     // ---- Refusals, safety limits, cycles, hostile inputs ----
 
     [Fact]
@@ -493,6 +686,21 @@ public class GeoPackageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var ex = Assert.Throws<ConversionRefusedException>(() =>
             GeoPackageFormat.Read(gpkg, CancellationToken.None, new SqliteLimits(MaxValuesTotal: 2_000)));
         Assert.Equal(("error.gpkg_too_large", "2000 values"), (ex.ErrorKey, ex.Detail));
+    }
+
+    [Fact]
+    public void A_long_default_repeated_by_many_short_rows_is_refused()
+    {
+        var db = new TestSqliteBuilder();
+        AddGpkgSystemTables(db, contents: [("long", "attributes", "Long", null)], geomCols: []);
+        db.AddTable("long", $"CREATE TABLE long (id INTEGER PRIMARY KEY, note TEXT DEFAULT '{new string('a', 1000)}')",
+            [.. Enumerable.Range(1, 20).Select(i => ((long)i, new object?[] { null }))]);
+        var gpkg = WriteGpkg("long_default.gpkg", db.Build());
+
+        Assert.Equal(20, GeoPackageFormat.Read(gpkg, CancellationToken.None, new SqliteLimits(MaxDefaultsTotal: 20_000)).Features.Count);
+        var ex = Assert.Throws<ConversionRefusedException>(() =>
+            GeoPackageFormat.Read(gpkg, CancellationToken.None, new SqliteLimits(MaxDefaultsTotal: 19_999)));
+        Assert.Equal("error.gpkg_too_large", ex.ErrorKey);
     }
 
     [Fact]
