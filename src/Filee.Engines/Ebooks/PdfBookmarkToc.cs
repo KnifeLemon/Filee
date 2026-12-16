@@ -1,6 +1,6 @@
 // Maps PDF bookmarks (carried from PdfTextConverter via PdfPageOutlineSidecar) onto the paragraphs of a plain-text
-// HDocument for EPUB export: inserts unique bookmark anchors, marks top-level bookmark paragraphs to split chapters,
-// and returns normalized TOC entries.
+// HDocument for EPUB export: inserts one bookmark anchor per targeted paragraph (shared when bookmarks land on the
+// same paragraph), marks top-level bookmark paragraphs to split chapters, and returns normalized TOC entries.
 
 using System.Text;
 using Filee.Engines.Hwp.Hwpx;
@@ -32,19 +32,13 @@ internal static class PdfBookmarkToc
             normalizedCache[index] ??= Normalize(HDocumentWalker.Text(paragraphs[index].Inlines));
 
         var mapped = new List<(string Title, int Depth, int ParagraphIndex)>();
-        var claimed = new HashSet<int>();
         foreach (var entry in sidecar.Outlines)
         {
-            if (claimed.Count >= paragraphs.Count)
-                break;
             var title = entry.Title.Trim();
             if (title.Length == 0)
                 continue;
             var paragraphIndex = ResolveParagraph(entry.PageIndex, title, sidecar.PageStarts, paragraphs.Count, NormalizedParagraph);
             if (paragraphIndex < 0 || paragraphIndex >= paragraphs.Count)
-                continue;
-            // Bookmarks pointing to the same paragraph collapse to the first one (keeps TOC <= paragraphs, no empty chapters).
-            if (!claimed.Add(paragraphIndex))
                 continue;
             mapped.Add((title, Math.Max(1, entry.Depth), paragraphIndex));
         }
@@ -53,20 +47,25 @@ internal static class PdfBookmarkToc
             return null;
 
         // Normalize nesting levels with an ancestor stack so skipped levels (e.g. a dropped parent) never turn siblings
-        // into children and every level stays within previousLevel + 1.
+        // into children and every level stays within previousLevel + 1. Bookmarks landing on the same paragraph share
+        // one anchor so every outline entry stays without adding duplicate ids to the XHTML.
         var depthStack = new Stack<int>();
+        var anchors = new Dictionary<int, string>();
         var toc = new List<BookTocEntry>(mapped.Count);
-        for (var i = 0; i < mapped.Count; i++)
+        foreach (var (title, rawDepth, paragraphIndex) in mapped)
         {
-            var (title, rawDepth, paragraphIndex) = mapped[i];
             while (depthStack.Count > 0 && depthStack.Peek() >= rawDepth)
                 depthStack.Pop();
             depthStack.Push(rawDepth);
             var level = depthStack.Count;
 
-            var bookmarkName = $"_toc{i + 1}";
             var paragraph = paragraphs[paragraphIndex];
-            paragraph.Inlines.Insert(0, new HBookmark(bookmarkName));
+            if (!anchors.TryGetValue(paragraphIndex, out var bookmarkName))
+            {
+                bookmarkName = $"_toc{anchors.Count + 1}";
+                anchors[paragraphIndex] = bookmarkName;
+                paragraph.Inlines.Insert(0, new HBookmark(bookmarkName));
+            }
             if (level == 1 && paragraphIndex > 0)
                 paragraph.PageBreakBefore = true;
             toc.Add(new BookTocEntry(level, title, bookmarkName));

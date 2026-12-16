@@ -334,7 +334,6 @@ public class FcpXmlTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("<title ref=\"r9\" offset=\"0s\" duration=\"5s\"/>")]
     [InlineData("<video ref=\"r9\" offset=\"0s\" duration=\"5s\"/>")]
     [InlineData("<mc-clip ref=\"r8\" offset=\"0s\" duration=\"5s\"><mc-source angleID=\"a\"/></mc-clip>")]
-    [InlineData("<sync-clip offset=\"0s\" duration=\"5s\"><asset-clip ref=\"r2\" offset=\"0s\" duration=\"5s\"/><asset-clip ref=\"r2\" lane=\"-1\" offset=\"0s\" duration=\"50s\"/></sync-clip>")]
     [InlineData("<gap offset=\"0s\" duration=\"5s\"><title ref=\"r9\" lane=\"1\" offset=\"1s\" duration=\"2s\"/></gap>")]
     public async Task Clips_that_cannot_be_converted_are_left_out_with_a_notice(string leftOut)
     {
@@ -384,6 +383,199 @@ public class FcpXmlTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.False(timeline.ClipsLeftOut);
         Assert.Equal([("Picked", 0, 0L, 75L), ("Above", 1, 100L, 150L)],
             timeline.Clips.Select(c => (c.Name, c.Lane, c.StartFrame, c.EndFrame)));
+    }
+
+    [Fact]
+    public async Task Sync_clip_on_spine_emits_video_and_separate_lane_audio_at_expected_times()
+    {
+        const string fcpxml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <fcpxml version="1.10">
+              <resources>
+                <format id="r1" name="FFVideoFormat1080p25" frameDuration="1/25s" width="1920" height="1080"/>
+                <asset id="r2" name="Cam A" src="file:///media/camA.mov" start="0s" duration="30s" hasVideo="1" format="r1" hasAudio="0"/>
+                <asset id="r3" name="Boom Mic" src="file:///media/boom.wav" start="0s" duration="60s" hasVideo="0" hasAudio="1" audioChannels="2" audioRate="48000"/>
+              </resources>
+              <library><event><project name="Sync Test"><sequence format="r1" tcStart="0s" duration="7s">
+                <spine>
+                  <gap offset="0s" duration="2s"/>
+                  <sync-clip name="Take 1" offset="2s" start="0s" duration="5s">
+                    <asset-clip name="Cam A" ref="r2" offset="0s" start="0s" duration="5s"/>
+                    <asset-clip name="Boom Mic" ref="r3" lane="-1" offset="0s" start="0s" duration="5s"/>
+                    <sync-source sourceID="storyline">
+                      <audio-role-source role="dialogue.dialogue-1" active="0"/>
+                    </sync-source>
+                  </sync-clip>
+                </spine>
+              </sequence></project></event></library>
+            </fcpxml>
+            """;
+
+        var input = WriteFile("sync-spine.fcpxml", fcpxml);
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "fcp7xml" });
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Null(job.Files.Single().NoticeKey);
+
+        var doc = ParseOutputXml(await File.ReadAllTextAsync(job.Outputs.Single(), Ct));
+        var seq = doc.Root!.Element("sequence")!;
+        Assert.Equal("175", seq.Element("duration")?.Value);
+
+        var v1 = Assert.Single(seq.Element("media")!.Element("video")!.Elements("track"));
+        var videoItem = Assert.Single(v1.Elements("clipitem"));
+        Assert.Equal("Cam A", videoItem.Element("name")?.Value);
+        Assert.Equal(("50", "175", "0", "125"),
+            (videoItem.Element("start")?.Value, videoItem.Element("end")?.Value, videoItem.Element("in")?.Value, videoItem.Element("out")?.Value));
+
+        var audioTracks = seq.Element("media")!.Element("audio")!.Elements("track").ToList();
+        Assert.Equal(2, audioTracks.Count);
+        var audioItems = audioTracks.Select(t => Assert.Single(t.Elements("clipitem"))).ToList();
+        Assert.All(audioItems, a =>
+        {
+            Assert.Equal("Boom Mic", a.Element("name")?.Value);
+            Assert.Equal(("50", "175", "0", "125"),
+                (a.Element("start")?.Value, a.Element("end")?.Value, a.Element("in")?.Value, a.Element("out")?.Value));
+        });
+
+        var fileUrls = doc.Descendants("file").Where(f => f.HasElements).Select(f => f.Element("pathurl")?.Value).ToList();
+        Assert.Contains("file:///media/camA.mov", fileUrls);
+        Assert.Contains("file:///media/boom.wav", fileUrls);
+    }
+
+    [Fact]
+    public void Sync_clip_with_trimmed_head_shifts_times_and_trims_overflowing_children()
+    {
+        const string fcpxml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <fcpxml version="1.10">
+              <resources>
+                <format id="r1" name="FFVideoFormat1080p25" frameDuration="1/25s" width="1920" height="1080"/>
+                <asset id="r2" name="Cam A" src="file:///camA.mov" start="0s" duration="30s" hasVideo="1" format="r1" hasAudio="0"/>
+                <asset id="r3" name="Boom" src="file:///boom.wav" start="0s" duration="60s" hasVideo="0" hasAudio="1" audioChannels="2" audioRate="48000"/>
+              </resources>
+              <library><event><project name="Trimmed Sync"><sequence format="r1" tcStart="0s">
+                <spine>
+                  <sync-clip name="Trimmed" offset="4s" start="2s" duration="5s">
+                    <asset-clip name="Cam A" ref="r2" offset="0s" start="1s" duration="10s"/>
+                    <asset-clip name="Boom Full" ref="r3" lane="-1" offset="0s" start="0s" duration="50s"/>
+                    <asset-clip name="Boom Late" ref="r3" lane="-2" offset="3s" start="0s" duration="20s"/>
+                    <asset-clip name="Before Window" ref="r3" lane="-3" offset="0s" start="0s" duration="2s"/>
+                  </sync-clip>
+                </spine>
+              </sequence></project></event></library>
+            </fcpxml>
+            """;
+
+        var timeline = FcpXml.ParseDocument(XDocument.Parse(fcpxml), "Trimmed Sync", Ct);
+
+        Assert.False(timeline.ClipsLeftOut);
+        Assert.Equal(225L, timeline.DurationFrames);
+        Assert.Equal(3, timeline.Clips.Count);
+
+        var cam = timeline.Clips[0];
+        Assert.Equal(("Cam A", 0, 100L, 225L, 75L, 200L),
+            (cam.Name, cam.Lane, cam.StartFrame, cam.EndFrame, cam.InFrame, cam.OutFrame));
+        Assert.NotNull(cam.VideoAsset);
+        Assert.Null(cam.AudioAsset);
+
+        var boomFull = timeline.Clips[1];
+        Assert.Equal(("Boom Full", -1, 100L, 225L, 50L, 175L),
+            (boomFull.Name, boomFull.Lane, boomFull.StartFrame, boomFull.EndFrame, boomFull.AudioInFrame, boomFull.AudioOutFrame));
+        Assert.Null(boomFull.VideoAsset);
+        Assert.NotNull(boomFull.AudioAsset);
+
+        var boomLate = timeline.Clips[2];
+        Assert.Equal(("Boom Late", -2, 125L, 225L, 0L, 100L),
+            (boomLate.Name, boomLate.Lane, boomLate.StartFrame, boomLate.EndFrame, boomLate.AudioInFrame, boomLate.AudioOutFrame));
+    }
+
+    [Fact]
+    public void Sync_clip_nested_in_connected_lane_inherits_lane_and_enabled_state()
+    {
+        const string fcpxml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <fcpxml version="1.10">
+              <resources>
+                <format id="r1" name="FFVideoFormat1080p25" frameDuration="1/25s" width="1920" height="1080"/>
+                <asset id="r2" name="Main" src="file:///main.mov" start="0s" duration="30s" hasVideo="1" format="r1" hasAudio="0"/>
+                <asset id="r3" name="B-Roll" src="file:///broll.mov" start="0s" duration="30s" hasVideo="1" format="r1" hasAudio="0"/>
+                <asset id="r4" name="Ext Mic" src="file:///mic.wav" start="0s" duration="30s" hasVideo="0" hasAudio="1" audioChannels="1" audioRate="48000"/>
+              </resources>
+              <library><event><project name="Connected Sync"><sequence format="r1" tcStart="0s">
+                <spine>
+                  <asset-clip name="Main" ref="r2" offset="0s" start="0s" duration="10s">
+                    <sync-clip name="Connected Sync" lane="1" offset="2s" start="1s" duration="4s" enabled="0">
+                      <asset-clip name="B-Roll" ref="r3" offset="0s" start="0s" duration="10s"/>
+                      <audio name="Ext Mic" ref="r4" lane="-1" offset="0s" start="0s" duration="10s"/>
+                    </sync-clip>
+                  </asset-clip>
+                </spine>
+              </sequence></project></event></library>
+            </fcpxml>
+            """;
+
+        var timeline = FcpXml.ParseDocument(XDocument.Parse(fcpxml), "Connected Sync", Ct);
+
+        Assert.False(timeline.ClipsLeftOut);
+        Assert.Equal(3, timeline.Clips.Count);
+
+        Assert.Equal(("Main", 0, 0L, 250L, true),
+            (timeline.Clips[0].Name, timeline.Clips[0].Lane, timeline.Clips[0].StartFrame, timeline.Clips[0].EndFrame, timeline.Clips[0].Enabled));
+        Assert.Equal(("B-Roll", 1, 50L, 150L, 25L, 125L, false),
+            (timeline.Clips[1].Name, timeline.Clips[1].Lane, timeline.Clips[1].StartFrame, timeline.Clips[1].EndFrame,
+                timeline.Clips[1].InFrame, timeline.Clips[1].OutFrame, timeline.Clips[1].Enabled));
+        Assert.Equal(("Ext Mic", -1, 50L, 150L, 25L, 125L, false),
+            (timeline.Clips[2].Name, timeline.Clips[2].Lane, timeline.Clips[2].StartFrame, timeline.Clips[2].EndFrame,
+                timeline.Clips[2].AudioInFrame, timeline.Clips[2].AudioOutFrame, timeline.Clips[2].Enabled));
+    }
+
+    [Fact]
+    public async Task Sync_clip_with_unreadable_or_malformed_child_matches_clip_behavior()
+    {
+        // Unreadable child (<title>) is skipped with a notice while valid siblings stay, just like in <clip>.
+        var syncWithTitle = Read("""
+            <sync-clip offset="0s" duration="5s">
+              <asset-clip name="Cam" ref="r2" offset="0s" duration="5s"/>
+              <title ref="r9" lane="1" offset="1s" duration="2s"/>
+            </sync-clip>
+            """);
+        var clipWithTitle = Read("""
+            <clip name="Cam" offset="0s" duration="5s">
+              <video ref="r2" offset="0s" start="0s" duration="5s"/>
+              <audio ref="r2" lane="-1" offset="0s" start="0s" duration="5s"/>
+              <title ref="r9" lane="1" offset="1s" duration="2s"/>
+            </clip>
+            """);
+
+        Assert.Equal(clipWithTitle.ClipsLeftOut, syncWithTitle.ClipsLeftOut);
+        Assert.True(syncWithTitle.ClipsLeftOut);
+        var kept = Assert.Single(syncWithTitle.Clips);
+        Assert.Equal(("Cam", 0, 0L, 125L), (kept.Name, kept.Lane, kept.StartFrame, kept.EndFrame));
+
+        // Malformed time on a child inside <sync-clip> is refused with the same error key as in <clip>.
+        var syncBadTime = await ConvertFailAsync("sync-bad-time.fcpxml", Project("""
+            <sync-clip offset="0s" duration="5s">
+              <asset-clip ref="r2" offset="0s" duration="not-a-time"/>
+            </sync-clip>
+            """));
+        var clipBadTime = await ConvertFailAsync("clip-bad-time.fcpxml", Project("""
+            <clip offset="0s" duration="5s">
+              <video ref="r2" offset="0s" start="0s" duration="5s"/>
+              <asset-clip ref="r2" lane="1" offset="0s" duration="not-a-time"/>
+            </clip>
+            """));
+        Assert.Equal(clipBadTime.ErrorKey, syncBadTime.ErrorKey);
+        Assert.Equal("error.fcpxml_malformed_time", syncBadTime.ErrorKey);
+
+        // Missing required duration on a connected <sync-clip> is refused.
+        var missingDuration = await ConvertFailAsync("sync-no-dur.fcpxml", Project("""
+            <gap offset="0s" duration="5s">
+              <sync-clip lane="1" offset="0s">
+                <asset-clip ref="r2" offset="0s" duration="5s"/>
+              </sync-clip>
+            </gap>
+            """));
+        Assert.Equal("error.fcpxml_malformed_time", missingDuration.ErrorKey);
     }
 
     [Fact]

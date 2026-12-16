@@ -1402,6 +1402,9 @@ internal static class SettingsMigrations
         //      somebody made or changed keeps its picture slides, so no one's results change by surprise.
         if (from < 140)
             changed |= KeepPictureSlides(presets);
+        // v141: "Sign PDF" (#2290), after the PDF page tools as in a new library, on no donut.
+        if (from < 141 && presets.All(p => p.Id != BuiltInData.PdfSignId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.PdfSignId);
         return changed;
     }
 

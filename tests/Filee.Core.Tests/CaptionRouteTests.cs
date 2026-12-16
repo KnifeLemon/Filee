@@ -2,6 +2,7 @@
 // Supports both video and audio files directly to SRT subtitles.
 
 using Filee.Core.Conversion;
+using Filee.Core.Formats;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 
@@ -95,15 +96,21 @@ public class CaptionRouteTests
         Assert.Null(planner.Plan("mp4", "txt"));
     }
 
-    /// <summary>An ISO's route to SRT is the disc's own subtitles read with OCR: not the speech this preset asks for.</summary>
+    /// <summary>
+    /// An ISO's (or a DVD folder's IFO's) route to SRT is the disc's own subtitles read with OCR: not the speech this
+    /// preset asks for.
+    /// </summary>
     [Theory]
-    [InlineData("srt")]
-    [InlineData("txt")]
-    public async Task A_caption_preset_refuses_a_dvd_image_instead_of_reading_its_subtitles(string target)
+    [InlineData("srt", "film.iso")]
+    [InlineData("txt", "film.iso")]
+    [InlineData("srt", "VIDEO_TS.IFO")]
+    [InlineData("txt", "VIDEO_TS.IFO")]
+    public async Task A_caption_preset_refuses_a_dvd_image_instead_of_reading_its_subtitles(string target, string name)
     {
         using var dir = new TempDir();
-        var disc = dir.File("film.iso");
-        var ocr = new FakeConverter("tesseract", new ConversionEdge("iso", "srt", Sources: ["iso"]), new ConversionEdge("iso", "txt", DirectOnly: true));
+        var disc = dir.File(name);
+        var from = FormatRegistry.Detect(disc)!.Id;
+        var ocr = new FakeConverter("tesseract", new ConversionEdge(from, "srt", Sources: [from]), new ConversionEdge(from, "txt", DirectOnly: true));
         await using var queue = new JobQueue(new ConverterCatalog([ocr, new FakeConverter("whisper", CaptionEdges)]));
 
         var captions = new ConversionJob([disc], new Preset { TargetFormat = target, Media = { Caption = true } }, "Captions");

@@ -3,9 +3,11 @@
 //
 // - Editable slides (PdfOptions.EditableSlides, the default, #1150): the page's text becomes text boxes and its
 //   pictures pictures of their own (PdfDocumentReader.ReadSlides), over the page rendered without them
-//   (PdfSlideEraser), which keeps lines, shapes and backgrounds as they are. A page whose text
-//   PdfPig can't read or a text box can't show (PdfSlidePainting), or a PDF PDFsharp can't take apart, becomes a picture slide as below, rendered from the PDF as it is: a form it shares with
-//   an editable page (a running header) has lost its text in the erased PDF.
+//   (PdfSlideEraser), which keeps lines, shapes and backgrounds as they are. Text a text box can't show (a watermark)
+//   and pictures that can't lie over the rest (a photo with a logo painted over it) stay in that background
+//   (PdfSlidePainting); the rest of the page stays editable. A page whose text PdfPig can't read, or a PDF PDFsharp
+//   can't take apart, becomes a picture slide as below, rendered from the PDF as it is: a form it shares with an
+//   editable page (a running header) has lost its text in the erased PDF.
 // - Picture slides: the page as one picture, so the slides look exactly like the PDF (they are not editable); the
 //   text of each page (PdfPig, reading order, like PDF → TXT) goes into the slide's speaker notes, so it can still be
 //   searched and copied.
@@ -126,8 +128,8 @@ public sealed class PdfSlidesConverter : IConverter
 
     /// <summary>
     /// The pages as editable slides (null for a page to show as a picture) and the PDF to render the editable slides'
-    /// backgrounds from: their text erased, and their pictures where the slide has them. Null slides and the PDF itself when PdfPig
-    /// or PDFsharp can't take the file apart: every page is then a picture slide, as without the option.
+    /// backgrounds from: their text erased where the slide has it, and their pictures too. Null slides and the PDF
+    /// itself when PdfPig or PDFsharp can't take the file apart: every page is then a picture slide, as without the option.
     /// </summary>
     private static (IReadOnlyList<PdfDocumentReader.SlidePage?>? Slides, byte[] Background) Editable(ConversionStep step, byte[] pdf,
         IReadOnlyList<int> pages, CancellationToken cancellationToken)
@@ -138,12 +140,24 @@ public sealed class PdfSlidesConverter : IConverter
             var media = Path.Combine(step.WorkDirectory, "slide-pictures");
             var paintings = PdfSlidePainting.Read(pdf, pages, cancellationToken);
             var slides = PdfDocumentReader.ReadSlides(step.InputPath, media, pages, paintings,
-                () => textless ??= PdfSlideEraser.Erase(pdf, pages, _ => true), cancellationToken);
+                () => textless ??= PdfSlideEraser.Erase(pdf, pages, (_, _) => false, (_, _) => true), cancellationToken);
             var editable = Enumerable.Range(0, pages.Count).Where(i => slides[i] is not null).ToList();
             if (editable.Count == 0)
                 return (null, pdf);
-            var kept = editable.Where(i => slides[i]!.PicturesKept).Select(i => pages[i]).ToHashSet();
-            return (slides, PdfSlideEraser.Erase(pdf, editable.Select(i => pages[i]), kept.Contains));
+
+            // What stays in the backgrounds, by the content stream it is in: a form's, wherever one page keeps it.
+            var texts = new HashSet<(PdfSlidePainting.Part, int)>();
+            var pictures = new HashSet<(PdfSlidePainting.Part, int)>();
+            foreach (var i in editable)
+            {
+                var painting = paintings[pages[i]];
+                foreach (var n in slides[i]!.KeptTexts)
+                    texts.Add((painting.Texts[n - 1].Part, painting.Texts[n - 1].Local));
+                foreach (var k in slides[i]!.KeptPictures)
+                    pictures.Add((painting.Pictures[k].Part, painting.Pictures[k].Local));
+            }
+            return (slides, PdfSlideEraser.Erase(pdf, editable.Select(i => pages[i]),
+                (part, n) => texts.Contains((part, n)), (part, n) => pictures.Contains((part, n))));
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {

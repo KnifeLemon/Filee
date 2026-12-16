@@ -135,7 +135,8 @@ internal static class RtzFormat
             Name = !string.IsNullOrEmpty(routeName) ? routeName : Path.GetFileNameWithoutExtension(path),
         };
 
-        if (waypoints.Count >= 2)
+        var hasRouteLine = waypoints.Count >= 2;
+        if (hasRouteLine)
         {
             var coords = new List<Coord>(waypoints.Count);
             List<string?>? pointNames = null;
@@ -151,9 +152,13 @@ internal static class RtzFormat
             var routeProps = new List<KeyValuePair<string, object?>> { new("gpx_type", "route") };
             if (!string.IsNullOrEmpty(routeName))
                 routeProps.Add(new("name", routeName));
-            dataset.Features.Add(new GeoFeature(new GeoLineString(coords, pointNames: pointNames), routeProps));
+            dataset.Features.Add(new GeoFeature(
+                new GeoLineString(coords, pointNames: pointNames), routeProps, GeoFeatureRole.RouteLine));
         }
 
+        // Waypoints are tagged as RoutePoint only when a sibling RouteLine carries them too; a single-waypoint
+        // route has no line and stays Standalone so GPX still writes it as a <wpt>.
+        var pointRole = hasRouteLine ? GeoFeatureRole.RoutePoint : GeoFeatureRole.Standalone;
         foreach (var wp in waypoints)
         {
             var props = new List<KeyValuePair<string, object?>>(4);
@@ -165,7 +170,7 @@ internal static class RtzFormat
                 props.Add(new("radius", radius));
             if (wp.GeometryType is not null)
                 props.Add(new("geometryType", wp.GeometryType));
-            dataset.Features.Add(new GeoFeature(new GeoPoint(wp.Position), props));
+            dataset.Features.Add(new GeoFeature(new GeoPoint(wp.Position), props, pointRole));
         }
 
         return dataset;
@@ -545,7 +550,7 @@ internal static class RtzFormat
 
     /// <summary>
     /// Pairs a selected route or track line with companion point features when they align 1-to-1 by position (as after
-    /// an RTZ → GeoJSON / KML / CSV round trip), so waypoint names, radii and leg geometry types survive.
+    /// an RTZ → GeoJSON / KML round trip), so waypoint names, radii and leg geometry types survive.
     /// </summary>
     private static List<Waypoint> BuildLineWaypoints(
         List<Coord> coords,

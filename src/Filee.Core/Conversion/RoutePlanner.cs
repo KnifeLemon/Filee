@@ -266,8 +266,13 @@ public sealed class RoutePlanner
     /// <see cref="Plan"/> finds it with the same options. Null when the envelope can't be opened to that format or the
     /// file inside can't become <paramref name="to"/>.
     /// </summary>
+    /// <param name="reprocess">
+    /// Even when <paramref name="through"/> already equals <paramref name="to"/>, append a same-format conversion step
+    /// (for example a fragmented MP4 playlist opened to MP4 and then re-encoded by FFmpeg for "Compress video").
+    /// </param>
     public Route? PlanThrough(string from, string through, string to, bool frames = false, bool shaping = false, bool motionPhoto = false,
-        bool livePhoto = false, bool ocr = false, bool caption = false, bool translate = false, bool upscale = false)
+        bool livePhoto = false, bool ocr = false, bool caption = false, bool translate = false, bool upscale = false,
+        bool reprocess = false)
     {
         from = from.ToLowerInvariant();
         through = through.ToLowerInvariant();
@@ -279,7 +284,7 @@ public sealed class RoutePlanner
         if (open.Converter is null)
             return null;
         var step = new RouteStep(open.Converter, from, through);
-        if (through == to && !(frames || motionPhoto || livePhoto || ocr || caption || translate || upscale))
+        if (through == to && !(frames || motionPhoto || livePhoto || ocr || caption || translate || upscale || reprocess))
             return new Route([step], open.Cost);
         return Plan(through, to, frames, shaping, motionPhoto, livePhoto, ocr, caption, translate, upscale: upscale) is { } rest
             ? new Route([step, .. rest.Steps], open.Cost + rest.Cost)

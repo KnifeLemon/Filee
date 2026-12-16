@@ -1703,7 +1703,10 @@ public class JobQueueTests
         using var dir = new TempDir();
         var jpg = dir.File("photo.jpg");
         var gif = dir.File("photo.gif");
-        var converter = new FakeConverter("magick", new ConversionEdge("jpg", "png"), new ConversionEdge("gif", "png"));
+        var converter = new FakeConverter("magick", new ConversionEdge("jpg", "png"), new ConversionEdge("gif", "png"))
+        {
+            MaxParallelism = 1, // one after the other: this engine writes straight to the name, and two writes at once fail
+        };
         await using var queue = new JobQueue(new ConverterCatalog([converter]));
 
         var over = new Preset { TargetFormat = "png", Output = { Conflict = ConflictPolicy.Overwrite } };

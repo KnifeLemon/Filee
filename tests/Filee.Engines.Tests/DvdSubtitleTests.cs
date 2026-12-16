@@ -352,10 +352,16 @@ public class DvdSubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // BIN/CUE becomes an ISO as well: without the limit every .cue was offered SRT, by way of a whole disc image.
         Assert.Equal(["iso"], new TesseractConverter().Edges.Single(e => e is { From: "iso", To: "srt" }).Sources!);
         Assert.Equal(["iso"], new VisionConverter().Edges.Single(e => e is { From: "iso", To: "srt" }).Sources!);
+        // A DVD folder's IFO (#2192) the same way: only the one dropped.
+        Assert.Equal(["ifo"], new TesseractConverter().Edges.Single(e => e is { From: "ifo", To: "srt" }).Sources!);
+        Assert.Equal(["ifo"], new VisionConverter().Edges.Single(e => e is { From: "ifo", To: "srt" }).Sources!);
+        Assert.Contains(new TesseractConverter().Edges, e => e is { From: "ifo", To: "txt", DirectOnly: true });
 
         var planner = fx.Catalog.CreatePlanner(fx.Catalog.All.Select(c => c.Id).ToArray());
         Assert.NotNull(planner.Plan("cue", "iso"));
         Assert.NotNull(planner.Plan("iso", "ass"));
+        Assert.NotNull(planner.Plan("ifo", "ass"));
+        Assert.NotNull(planner.Plan("ifo", "txt"));
         Assert.Null(planner.Plan("cue", "srt"));
         Assert.Null(planner.Plan("cue", "ass"));
     }

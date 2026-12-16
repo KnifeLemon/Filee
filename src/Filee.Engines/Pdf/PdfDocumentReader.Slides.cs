@@ -12,11 +12,16 @@
 //   back turned: every letter the eraser takes away comes back as text.
 // - Invisible text (the OCR layer of a scan) is left out: the scan itself is the page's picture. So is text painted
 //   before an opaque picture and under it (PdfSlidePainting), which the PDF hides.
+// - Text a text box can't show stays in the background, where the eraser leaves it (PdfSlidePainting.Page.Staying: a
+//   watermark, text filled with a pattern, a font without characters). So do the text-showing operators of the page's
+//   own content stream with glyphs that have no character, when there are more than a few (a form's are erased
+//   wherever it is drawn: there the page stays a picture).
 // - Pictures keep their place, size and angle (a picture flipped in the PDF is shown unflipped). Image masks (a shape
 //   painted through a one-bit picture) stay in the background, which is where the eraser leaves them. A picture
-//   PdfPig can't decode is cut out of the page rendered without its text. A page keeps all its pictures in the
-//   background when PdfSlidePainting says they can't lie over it (something painted over one, a picture cropped or
-//   transparent), when it has too many, or when one can't be cut out.
+//   PdfPig can't decode is cut out of the page rendered without its text. A picture stays in the background when
+//   PdfSlidePainting says it can't lie over it (something painted over it, cropped or transparent), when text that
+//   stays in the background is painted over it, or when a picture that stays is painted over it; all of the page's
+//   pictures do when it has too many, or when one can't be cut out.
 
 using System.Text.RegularExpressions;
 using Filee.Engines.Hwp.Hwpx;
@@ -52,10 +57,12 @@ internal sealed partial class PdfDocumentReader
     internal sealed record SlidePicture(double Left, double Top, double Width, double Height, double Rotation, bool FlipV, string Path);
 
     /// <summary>
-    /// A page as an editable slide, its size in points as shown. <paramref name="PicturesKept"/>: the pictures stay in
-    /// the background (too many, or one that couldn't be cut out), and <paramref name="Pictures"/> is empty.
+    /// A page as an editable slide, its size in points as shown. What the eraser leaves in its background:
+    /// <paramref name="KeptTexts"/>, the text-showing operators (counted from 1, as PdfSlidePainting.Page.Texts), and
+    /// <paramref name="KeptPictures"/>, the pictures (counted from 0, as PdfSlidePainting.Page.Pictures).
     /// </summary>
-    internal sealed record SlidePage(double Width, double Height, IReadOnlyList<SlideText> Texts, IReadOnlyList<SlidePicture> Pictures, bool PicturesKept);
+    internal sealed record SlidePage(double Width, double Height, IReadOnlyList<SlideText> Texts, IReadOnlyList<SlidePicture> Pictures,
+        IReadOnlySet<int> KeptTexts, IReadOnlySet<int> KeptPictures);
 
     /// <summary>
     /// Reads <paramref name="pages"/> (zero-based) of <paramref name="path"/> as editable slides, their pictures
@@ -101,8 +108,9 @@ internal sealed partial class PdfDocumentReader
     }
 
     /// <summary>
-    /// The page as a slide, or null when it must stay a picture: the eraser takes every glyph away, so text that can't
-    /// come back in a text box (no characters for it, or drawn in a way a text box can't show) would be lost.
+    /// The page as a slide, or null when it must stay a picture: the eraser takes away the glyphs it doesn't leave in
+    /// the background, so text that can't come back in a text box (no characters for it, or drawn in a way a text box
+    /// can't show) would be lost where it can't stay.
     /// </summary>
     private SlidePage? ReadSlide(Page page, PdfSlidePainting.Page? painting)
     {
@@ -113,9 +121,10 @@ internal sealed partial class PdfDocumentReader
 
         // The painting is followed apart from PdfPig: every text-showing operator it sees must have given PdfPig letters.
         var read = page.Letters.Select(l => l.TextSequence).ToHashSet();
-        if (painting is not { Sure: true, TextStays: false } || read.Any(n => n > painting.TextShows) || !painting.SeenTexts.All(read.Contains))
+        if (painting is not { Sure: true } || read.Any(n => n > painting.TextShows) || !painting.SeenTexts.All(read.Contains))
             return null;
-        var pageLetters = ContentLetters(page);
+        var staying = new HashSet<int>(painting.Staying);
+        var pageLetters = ContentLetters(page).Where(l => !staying.Contains(l.TextSequence)).ToList();
         var images = page.GetImages().ToList();
         // Its pictures are used only when both see the same ones.
         var known = painting.Pictures.Count == images.Count;
@@ -129,7 +138,14 @@ internal sealed partial class PdfDocumentReader
         var unreadable = visible.Where(HasNoCharacter).ToList();
         var blank = unreadable.Count(l => l.BoundingBox is { Width: > 0.01, Height: <= 0.01 });
         if (unreadable.Count - blank > (HasComplexText(pageLetters) ? Math.Max(2, visible.Count / 20) : 0) || blank > Math.Max(2, visible.Count / 4))
-            return null;
+        {
+            // Their text-showing operators stay in the background, when they are the page's own.
+            var shows = unreadable.Select(l => l.TextSequence).ToHashSet();
+            if (shows.Any(n => n < 1 || n > painting.Texts.Count || painting.Texts[n - 1].Part.Form))
+                return null;
+            staying.UnionWith(shows);
+            pageLetters = pageLetters.Where(l => !shows.Contains(l.TextSequence)).ToList();
+        }
 
         // Letters by the angle they are drawn at: level text as it is, the rest turned level to be read, then turned back.
         foreach (var group in pageLetters.GroupBy(Angle).OrderBy(g => g.Key))
@@ -145,9 +161,29 @@ internal sealed partial class PdfDocumentReader
                 texts.Add(TextBox(item, angle, center, page.Height, lineRatio));
         }
 
-        var (pictures, kept) = known && !painting.KeepPictures ? SlidePictures(images, content) : ([], true);
-        return new SlidePage(page.Width, page.Height, texts, pictures, kept);
+        // The pictures that lie over the background: those PdfSlidePainting lets go, without text that stays in the
+        // background painted over them, nor a picture that stays painted over them.
+        var moving = new bool[painting.Pictures.Count];
+        if (known)
+        {
+            var over = page.Letters.Where(l => staying.Contains(l.TextSequence)).Select(l => (l.TextSequence, Box: Level(l.BoundingBox))).ToList();
+            var boxes = images.Select(i => Level(i.BoundingBox)).ToList();
+            var stays = painting.Pictures.Select((picture, i) => picture.Stays || images[i].IsImageMask
+                || over.Any(o => o.TextSequence > picture.TextShown && o.Box.Overlaps(boxes[i]))).ToArray();
+            PdfSlidePainting.Settle(stays, boxes);
+            moving = stays.Select(s => !s).ToArray();
+        }
+        var (pictures, cut) = moving.Any(m => m) ? SlidePictures(images, moving, content) : ([], true);
+        if (!cut)
+            moving = new bool[painting.Pictures.Count];
+        var kept = Enumerable.Range(0, moving.Length).Where(i => !moving[i]).ToHashSet();
+        return new SlidePage(page.Width, page.Height, texts, pictures, staying, kept);
     }
+
+    /// <summary>The level box around <paramref name="box"/>, a rectangle that may be turned or mirrored.</summary>
+    private static PdfSlidePainting.Box Level(PdfRectangle box) =>
+        PdfSlidePainting.Box.None.Add((box.BottomLeft.X, box.BottomLeft.Y)).Add((box.BottomRight.X, box.BottomRight.Y))
+            .Add((box.TopLeft.X, box.TopLeft.Y)).Add((box.TopRight.X, box.TopRight.Y));
 
     /// <summary>Symbol fonts that come with Windows and Office, whose characters are in the private use area.</summary>
     internal static readonly Regex SymbolFont = new("Symbol|Wingdings|Webdings|Marlett", RegexOptions.CultureInvariant);
@@ -270,14 +306,14 @@ internal sealed partial class PdfDocumentReader
     }
 
     /// <summary>
-    /// The page's pictures, every one but image masks (the eraser takes the same ones away), or none and true when they
-    /// must stay in the background.
+    /// The page's pictures that are <paramref name="moving"/> out of the background (the eraser takes the same ones
+    /// away), or none and false when the page's pictures must all stay there: too many, or one that can't be cut out.
     /// </summary>
-    private (List<SlidePicture> Pictures, bool Kept) SlidePictures(List<IPdfImage> pageImages, PageContent content)
+    private (List<SlidePicture> Pictures, bool Cut) SlidePictures(List<IPdfImage> pageImages, bool[] moving, PageContent content)
     {
-        var images = pageImages.Where(i => !i.IsImageMask).ToList();
-        if (images.Count > MaxSlidePictures)
-            return ([], true);
+        if (pageImages.Count(i => !i.IsImageMask) > MaxSlidePictures)
+            return ([], false);
+        var images = pageImages.Where((image, i) => moving[i] && !image.IsImageMask).ToList();
 
         var pictures = new List<SlidePicture>(images.Count);
         SkiaSharp.SKBitmap? rendered = null;
@@ -314,7 +350,7 @@ internal sealed partial class PdfDocumentReader
                     rendered ??= Render(content.Index);
                     path = bounds.Width >= 1 && bounds.Height >= 1 ? Crop(rendered, bounds, content) : null;
                     if (path is null)
-                        return ([], true);
+                        return ([], false);
                     pictures.Add(new SlidePicture(bounds.Left, content.Height - bounds.Top, bounds.Width, bounds.Height, 0, false, path));
                     continue;
                 }
@@ -327,6 +363,6 @@ internal sealed partial class PdfDocumentReader
         {
             rendered?.Dispose();
         }
-        return (pictures, false);
+        return (pictures, true);
     }
 }
