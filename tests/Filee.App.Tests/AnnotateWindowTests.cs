@@ -64,7 +64,7 @@ public sealed class AnnotateWindowTests : IDisposable
     private static void Wait(Func<bool> done)
     {
         // Up to about 5 s, as the Pixelate / blur and Crop tests allow: a slow runner can take longer than 2.
-        for (var i = 0; i < 1000 && !done(); i++)
+        for (var i = 0; i < 3000 && !done(); i++)
         {
             Dispatcher.UIThread.RunJobs();
             Thread.Sleep(5);

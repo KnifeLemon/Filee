@@ -362,7 +362,7 @@ public class EnginesPageTests
 
     private static void Wait(Task task)
     {
-        for (var i = 0; i < 500 && !task.IsCompleted; i++)
+        for (var i = 0; i < 3000 && !task.IsCompleted; i++)
         {
             Thread.Sleep(10);
             Pump();

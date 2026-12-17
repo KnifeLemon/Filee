@@ -13,7 +13,8 @@
 //    page's own elements (#id, e.g. an inline SVG's <use href="#icon">); hyperlinks stay.
 //    Pictures the page may use by the rule every reader follows (DocumentFiles: inside the document's own folder) are
 //    put into the copy as data: URIs, because the profile keeps LibreOffice from loading even those;
-//  * RTF: INCLUDEPICTURE fields (their last result stays, as for any field LibreOffice doesn't know).
+//  * RTF: INCLUDEPICTURE and the other fields that read a file or a program (RtfFieldLinks; their last result stays, as
+//    for any field LibreOffice doesn't know).
 // The user's own file is never changed: the result is a copy under the same name in a folder of its own.
 
 using System.IO.Compression;
@@ -242,28 +243,10 @@ internal static partial class LinkedContent
     /// </summary>
     private static bool SameDocument(string address) => address.TrimStart().StartsWith('#');
 
-    /// <summary>RTF whose INCLUDEPICTURE fields are renamed to a field LibreOffice doesn't know, or null without any.</summary>
-    internal static byte[]? StripRtf(byte[] rtf)
-    {
-        var text = Encoding.Latin1.GetString(rtf);
-        var builder = new StringBuilder(text.Length);
-        var changed = false;
-        var at = 0;
-        // LibreOffice takes the field type from the first word of the instruction, after any control words.
-        for (var start = text.IndexOf(@"\fldinst", StringComparison.Ordinal); start >= 0;
-             start = text.IndexOf(@"\fldinst", at, StringComparison.Ordinal))
-        {
-            var end = text.IndexOf(@"\fldrslt", start, StringComparison.Ordinal);
-            end = end < 0 ? text.Length : end;
-            var instruction = text[start..end];
-            var renamed = IncludePicture().Replace(instruction, "FILEEREMOVED");
-            builder.Append(text, at, start - at).Append(renamed);
-            changed |= renamed != instruction;
-            at = end;
-        }
-        builder.Append(text, at, text.Length - at);
-        return changed ? Encoding.Latin1.GetBytes(builder.ToString()) : null;
-    }
+    /// <summary>RTF whose fields that read from outside it are renamed to one LibreOffice doesn't know, or null without any.</summary>
+    internal static byte[]? StripRtf(byte[] rtf) =>
+        // Latin-1 keeps every byte as it is, \bin data too.
+        RtfFieldLinks.Strip(Encoding.Latin1.GetString(rtf)) is { } stripped ? Encoding.Latin1.GetBytes(stripped) : null;
 
     private static string? Write(string input, string workDirectory, byte[]? content)
     {
@@ -319,7 +302,4 @@ internal static partial class LinkedContent
 
     [GeneratedRegex("""@import\s+(?:url\(\))?\s*(?:"[^"]*"|'[^']*')?[^;]*;?""", RegexOptions.IgnoreCase)]
     private static partial Regex Import();
-
-    [GeneratedRegex("INCLUDEPICTURE", RegexOptions.IgnoreCase)]
-    private static partial Regex IncludePicture();
 }

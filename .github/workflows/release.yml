@@ -52,7 +52,9 @@ jobs:
           if [ "${version%%[-+]*}" != "${props%%[-+]*}" ]; then
             echo "::error::Tag $TAG does not match <Version>$props</Version> in Directory.Build.props"; exit 1
           fi
-          if ! sed 's/[[:space:]]*$//' CHANGELOG.md | grep -qxF "## ${version%%[-+]*}"; then
+          # grep reads the file itself: in a pipe, -q ends at the first match and pipefail reports the cut-off writer.
+          heading="## ${version%%[-+]*}"
+          if ! grep -qE "^${heading//./\\.}[[:space:]]*$" CHANGELOG.md; then
             echo "::error::CHANGELOG.md has no '## ${version%%[-+]*}' section"; exit 1
           fi
 

@@ -231,9 +231,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
         // The size limit (#553, #680): refused before anything is encoded when not even a low bitrate fits, else one encode with
         // the bitrate capped at what fits (MediaEncoding.ForSizeLimit), and another at that bitrate only if it missed.
+        // HAP has no rate control, so size limits and bitrates are ignored for it (#2331).
         // A percentage of a playlist is of its joined segments, the file this step reads: the playlist is a few KB of text.
+        var isHap = MediaCodecs.IsHap(step.To, media.VideoCodec);
         var source = step.OriginalSourcePath is { } original && FormatRegistry.Detect(original)?.Id != "m3u8" ? original : step.InputPath;
-        var limit = !still && MediaEncoding.VideoTargets.ContainsKey(step.To) ? SizeLimit.ForVideo(media, source) : 0;
+        var limit = !still && !isHap && MediaEncoding.VideoTargets.ContainsKey(step.To) ? SizeLimit.ForVideo(media, source) : 0;
         var kbps = 0;
         if (limit > 0)
         {
@@ -248,9 +250,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         }
 
         // A set video bitrate (#1616): software rate control, as for the size limit, and a size limit that needs less wins.
-        // Not for DVD (VOB) and DV, whose rates are fixed.
+        // Not for DVD (VOB), DV or HAP, which have no bitrate control.
         var bitrate = 0;
-        if (!still && media.VideoBitrateKbps > 0 && MediaEncoding.VideoTargets.ContainsKey(step.To) && step.To is not ("vob" or "dv"))
+        if (!still && !isHap && media.VideoBitrateKbps > 0 && MediaEncoding.VideoTargets.ContainsKey(step.To) && step.To is not ("vob" or "dv"))
         {
             bitrate = media.VideoBitrateKbps;
             if (kbps > 0 && kbps < bitrate)

@@ -476,13 +476,13 @@
             <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.video_parts_hint}" />
           </StackPanel>
         </StackPanel>
-        <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowMediaQuality}">
-          <StackPanel>
+        <UniformGrid Columns="2" ColumnSpacing="12" IsVisible="{Binding ShowMediaQualityRow}">
+          <StackPanel IsVisible="{Binding ShowMediaQuality}">
             <TextBlock Classes="label" Text="{DynamicResource presets.media_quality}" />
             <ComboBox ItemsSource="{Binding MediaQualities}" SelectedItem="{Binding MediaQuality}" HorizontalAlignment="Stretch"
                       ToolTip.Tip="{DynamicResource presets.media_quality_hint}" AutomationProperties.Name="{DynamicResource presets.media_quality}" />
           </StackPanel>
-          <StackPanel Grid.Column="2" IsVisible="{Binding ShowMaxHeight}">
+          <StackPanel IsVisible="{Binding ShowMaxHeight}">
             <TextBlock Classes="label" Text="{DynamicResource presets.max_height}" />
             <ComboBox x:Name="MaxHeightBox" ItemsSource="{Binding MaxHeights}" SelectedItem="{Binding MaxHeight}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.max_height}" />
             <StackPanel Margin="0,6,0,0" IsVisible="{Binding ShowCustomMaxHeight}">
@@ -495,7 +495,7 @@
                          IsVisible="{Binding CustomMaxHeightError, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
           </StackPanel>
-        </Grid>
+        </UniformGrid>
         <!-- Two per row, whichever apply to the target: hidden ones leave no gap. -->
         <UniformGrid Columns="2" ColumnSpacing="12" RowSpacing="10">
           <StackPanel IsVisible="{Binding ShowVideoMaxSize}">
@@ -522,6 +522,8 @@
             <TextBlock Classes="label" Text="{DynamicResource presets.video_codec}" />
             <ComboBox ItemsSource="{Binding VideoCodecs}" SelectedItem="{Binding VideoCodecChoice}" HorizontalAlignment="Stretch"
                       ToolTip.Tip="{DynamicResource presets.video_codec_hint}" AutomationProperties.Name="{DynamicResource presets.video_codec}" />
+            <TextBlock Classes="caption" Margin="0,4,0,0" TextWrapping="Wrap"
+                       Text="{DynamicResource presets.video_codec_hap_hint}" IsVisible="{Binding ShowHapHint}" />
           </StackPanel>
           <StackPanel IsVisible="{Binding ShowAudioCodec}">
             <TextBlock Classes="label" Text="{DynamicResource presets.audio_codec}" />
