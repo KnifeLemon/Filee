@@ -201,9 +201,12 @@ public sealed class ProcessRunnerOutputTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "cmd.exe and a Job Object.");
         // The child writes its process id and waits a minute with the script's output pipes, which it inherits like
-        // soffice.bin; the script writes a complete PDF and exits.
+        // soffice.bin; the script writes a complete PDF and exits. It first waits for the end of its input, which the
+        // runner closes once the script is in the job: a child started before that isn't in the job and would hold the
+        // output for its whole minute.
         var script = Script("""
             @echo off
+            set /p go=
             start /b %SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command "[IO.File]::WriteAllText('%~dp0child.pid', $PID); Start-Sleep -Seconds 60"
             >"%~dp0out\out.pdf" echo %%PDF-1.4
             >>"%~dp0out\out.pdf" echo %%%%EOF

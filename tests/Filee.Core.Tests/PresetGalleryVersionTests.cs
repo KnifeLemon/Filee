@@ -143,23 +143,23 @@ public sealed class PresetGalleryVersionTests
     }
 
     [Fact]
-    public void A_preset_with_clip_music_songs_needs_the_next_release()
+    public void A_preset_with_clip_music_songs_needs_2_7_0()
     {
         var root = AsTheFirstVersionWroteIt();
         PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.clip.music.songs", JsonNode.Parse("[]"));
-        Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
+        Assert.Equal("2.7.0", MinVersion(root));
     }
 
     [Theory]
     [InlineData("Hap")]
     [InlineData("HapAlpha")]
     [InlineData("HapQ")]
-    public void A_preset_with_a_hap_video_codec_needs_the_next_release(string codec)
+    public void A_preset_with_a_hap_video_codec_needs_2_7_0(string codec)
     {
         var root = AsTheFirstVersionWroteIt();
         root["presets"]![0]!["targetFormat"] = "mov";
         PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.videoCodec", JsonValue.Create(codec));
-        Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
+        Assert.Equal("2.7.0", MinVersion(root));
     }
 
     [Fact]
