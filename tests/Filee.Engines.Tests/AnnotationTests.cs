@@ -347,7 +347,7 @@ public class AnnotationTests(EngineFixture fx) : IClassFixture<EngineFixture>
     /// <summary>
     /// A minimal ICC v2 grey display profile with a gamma curve: what scanners and phones embed in greyscale.
     /// </summary>
-    private static byte[] GreyProfile(double gamma)
+    internal static byte[] GreyProfile(double gamma)
     {
         static byte[] Be(uint v) => [(byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v];
         static byte[] Sig(string s) => System.Text.Encoding.ASCII.GetBytes(s);

@@ -82,10 +82,14 @@ internal static class HeicWriter
             cancellationToken)
             .GetAwaiter().GetResult();
         var pictures = new List<Picture>();
-        foreach (var frame in ImageEncoder.SelectFrames(images, AvifSequence.SourceFormat(step.From, step.InputPath), "heic"))
+        var frames = ImageEncoder.SelectFrames(images, AvifSequence.SourceFormat(step.From, step.InputPath), "heic");
+        // The watermark's logo (#2093), read once. The pictures are pages (HEIC keeps no animation's frames, which
+        // SelectFrames cuts to the first): each takes the colour that stands out on it.
+        using var logo = step.Preset.Image.Watermark is { } watermark ? Watermarker.Logo.Open(watermark) : null;
+        foreach (var frame in frames)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ImageEncoder.ApplyOptions(frame, step.Preset.Image, "heic");
+            ImageEncoder.ApplyOptions(frame, step.Preset.Image, "heic", logo);
             var icc = frame.GetColorProfile()?.ToByteArray();
             byte[]? exif = null;
             if (frame.GetExifProfile() is { } profile)

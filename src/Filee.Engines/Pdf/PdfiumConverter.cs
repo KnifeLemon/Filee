@@ -99,6 +99,8 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
         var (format, extension) = ImageEncoder.OutputFormat(step.To, step.Preset.Image);
         var stack = step.Preset.Pdf.CombinePages && pages.Count > 1 && !MultiPageTargets.Contains(step.To);
 
+        // The watermark's logo (#2093), read once for all pages.
+        using var logo = step.Preset.Image.Watermark is { } watermark ? Watermarker.Logo.Open(watermark) : null;
         try
         {
             var index = 0;
@@ -118,7 +120,7 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                     progress?.Report((double)index / pages.Count * 0.8);
                     continue;
                 }
-                ImageEncoder.ApplyOptions(frame, step.Preset.Image, step.To);
+                ImageEncoder.ApplyOptions(frame, step.Preset.Image, step.To, logo);
 
                 if (MultiPageTargets.Contains(step.To))
                 {
@@ -148,7 +150,7 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                 for (var part = 0; part < parts.Count; part++)
                 {
                     using var tall = Stack(parts[part]);
-                    ImageEncoder.ApplyOptions(tall, unturned, step.To); // also scales it to fit the format
+                    ImageEncoder.ApplyOptions(tall, unturned, step.To, logo); // also scales it to fit the format
                     if (step.Output.Allocate(extension, parts.Count > 1 ? $"_{part + 1}" : null) is { } path)
                     {
                         tall.Write(path, format);

@@ -41,6 +41,8 @@ internal sealed class CliHost : IAsyncDisposable
     {
         var store = new UserDataStore(dataDirectory ?? UserDataStore.DefaultDirectory);
         store.Load();
+        // Watermark logos are read from this data folder's copies (#2093).
+        store.UseWatermarkLogos();
         // 'filee engines install' and OCR languages download through the app's proxy setting too.
         ProxySetting.Use(() => store.Settings.Proxy);
         EngineEnvironment.OwnCopies = new Dictionary<string, string>(store.Settings.EngineOwnCopies);
