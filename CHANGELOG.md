@@ -71,6 +71,17 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
 - **Page ranges typed with other digits work in presets** (by @thegr8dooma, #2352). A PDF preset whose **Pages** was
   typed as `١-٣` or `1，3` converted every page. It now converts the pages you typed. (#2353)
 
+- **Bold Chinese text looks bold in PDFs** (#2346). Fonts without a bold style of their own, such as SimSun, SimHei,
+  KaiTi and FangSong, get an imitated one in documents converted to PDF or pictures, and it was too thin to see. It is
+  now clearly heavier. Spreadsheets aren't covered yet.
+
+- **PDF to Word: Chinese forms keep their rows and notes** (#1311). Two rows of fields above a table became one
+  paragraph, numbered notes ran together, and text came out slanted when a PDF called its upright font "italic". Rows
+  and notes now stay apart, the text stays upright, and Microsoft YaHei keeps its name, so Word uses that font.
+
+- **The donut's animation stops when the donut closes** (#2374). It could go on behind the hidden window; someone saw
+  Filee keep one processor core busy after a Ctrl+drag that brought no files.
+
 - **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
 
 ## 2.7.0
