@@ -89,7 +89,7 @@ public static class FormatFields
         ]),
         (FormatGrade.Legacy,
         [
-            "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "cal", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
+            "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "cal", "ilbm", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
             "xlt", "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb",
             "flv", "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "flc", "amr", "au", "voc", "mpc", "spx", "tz", "z",
             "lha", "arj", "eot", "fon", "sub", "s3m"
@@ -159,6 +159,8 @@ public static class FormatFields
         (["cal"], ["legacy", "cad"]),
         // FLIC: Autodesk Animator's animations, also the cutscenes of DOS games.
         (["flc"], ["legacy", "game"]),
+        // IFF ILBM / PBM: Deluxe Paint pictures on Amiga and MS-DOS, also retro game art.
+        (["ilbm"], ["legacy", "game"]),
         // Musepack, and Scream Tracker 3 modules, which Impulse Tracker's IT replaced.
         (["mpc", "s3m"], ["legacy", "audio-pro"]),
         // Tracker modules: made in trackers (MilkyTracker, OpenMPT) by musicians, also for game soundtracks.
