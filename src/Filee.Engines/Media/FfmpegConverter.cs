@@ -596,6 +596,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                 var pass = new FfmpegPass(MediaEncoding.ClipEditArguments(input, output, step.To, edit, media, info,
                     await EncodersOfAsync(ffmpeg), seek: seek, workDirectory: step.WorkDirectory, musicSources: musicSources), 1);
                 await RunPassesAsync(ffmpeg, [pass], output, duration, progress, cancellationToken);
+                await EnsureFramesAsync(ffprobe, output, seek, cancellationToken);
             }
             catch
             {
@@ -609,7 +610,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         var clip = new ClipRange(edit.Parts[0].Start, edit.Parts[0].End);
         try
         {
-            if (!media.ExactCut)
+            // A stream without a container has no times to place a copy by: encoded exactly instead.
+            if (!media.ExactCut && !seek.Raw)
             {
                 try
                 {
@@ -641,6 +643,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                     clipSeek: seek, decodeOnGpu: decodeOnGpu);
             await RunWithFallbackAsync(Plan(hardware), hardware, Plan,
                 planned => RunPassesAsync(ffmpeg, planned, output, duration, progress, cancellationToken), output, _logger, cancellationToken);
+            await EnsureFramesAsync(ffprobe, output, seek, cancellationToken);
         }
         catch
         {
@@ -649,6 +652,25 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         }
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary>
+    /// A clip of a stream without a container (<see cref="SeekPoint.Raw"/>), whose length is unknown or only estimated
+    /// from its bit rate, so a clip may not be kept within it beforehand (<see cref="ClipEdit.Clamped"/>): one past its
+    /// end holds no frame, and fails as a clip with no part of the video left does. Only its first packet is read: a
+    /// count of every packet of a large clip on a slow disk could run past the time limit.
+    /// </summary>
+    private static async Task EnsureFramesAsync(string ffprobe, string output, SeekPoint seek, CancellationToken cancellationToken)
+    {
+        if (!seek.Raw)
+            return;
+        var counted = await ProcessRunner.RunAsync(ffprobe,
+            ["-hide_banner", "-v", "error", "-select_streams", "V:0", "-read_intervals", "%+#1", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0",
+                output], TimeSpan.FromMinutes(1), cancellationToken);
+        // csv: the count, then a comma in some formats (MPEG program streams).
+        if (counted.ExitCode == 0 && !(long.TryParse(counted.StandardOutput.Trim().Split(',')[0], System.Globalization.CultureInfo.InvariantCulture,
+                out var packets) && packets > 0))
+            throw new InvalidOperationException("The clip has no part of the video left.");
     }
 
     /// <summary>
