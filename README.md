@@ -108,7 +108,7 @@ winget install KnifeLemon.Filee
 
 Portable releases keep their data beside the app; see [portable mode](docs/PORTABLE.md).
 
-Rolling Filee out at work? [For IT admins](docs/FOR-IT-ADMINS.md) shows how to turn the AI features off for every PC with Group Policy.
+Rolling Filee out at work? [For IT admins](docs/FOR-IT-ADMINS.md) shows how to turn the AI features off for every PC with Group Policy, and how to install the optional engines without internet.
 
 Filee shows new releases in its menu and updates itself (Windows Setup installs, `install.sh` installs on Linux and macOS, and portable copies on Windows and Linux), keeping your settings and engines.
 After an update, a few slides show what's new.

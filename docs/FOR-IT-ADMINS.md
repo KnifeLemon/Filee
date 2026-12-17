@@ -65,6 +65,34 @@ The template is in the repository: [`installer/windows/policy`](../installer/win
 
 The PCs get it at the next Group Policy refresh (or run `gpupdate /force`). Users then restart Filee.
 
+## Install the engines without internet
+
+LibreOffice, Pandoc, FFmpeg and the other optional engines aren't in the installer; Filee downloads them when a user
+wants them. For PCs without internet, save them once and install them from a folder or a network share (#2371).
+
+**1. On a PC with internet** and the same Filee version, save every engine:
+
+```powershell
+$cli = "$env:ProgramFiles\Filee\filee-cli.exe"
+(& $cli engines --json | ConvertFrom-Json).engines | Where-Object downloadable |
+  ForEach-Object { & $cli engines download $_.id -o "D:\filee-engines\$($_.id)" }
+```
+
+**2. On each PC without internet**, install what is in the folder:
+
+```powershell
+$cli = "$env:ProgramFiles\Filee\filee-cli.exe"
+Get-ChildItem "D:\filee-engines" -Directory |
+  ForEach-Object { & $cli engines install $_.Name --from $_.FullName }
+```
+
+- **Run step 2 as the user**, for example in a logon script: engines go to that user's `%LocalAppData%\Filee\engines`.
+- **Only some engines:** delete the folders of the others before step 2.
+- **Space:** all engines together are over 1 GB to download. LibreOffice alone takes about 1.3 GB once installed.
+- **After a Filee update**, save the engines again: a new version can use newer engines. Each file is checked against
+  the SHA-256 that this version of Filee expects, and nothing is installed when one doesn't match.
+- **With the AI policy on**, Whisper and the upscaler are refused; the others install as usual.
+
 ## Support Filee
 
 If your organisation relies on Filee, please consider
