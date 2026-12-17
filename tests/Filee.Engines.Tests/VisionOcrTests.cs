@@ -315,6 +315,38 @@ public class VisionConverterTests(EngineFixture fx) : IClassFixture<EngineFixtur
     }
 
     [Fact]
+    public async Task Searchable_pdf_keeps_nested_bookmarks_on_scanned_pages()
+    {
+        var folder = fx.NewFolder();
+        var image = VisionFakes.Picture(folder, "scan.png", 600, 800);
+        var pagePdf = (await fx.ConvertAsync([image], new Preset { TargetFormat = "pdf" })).Outputs.Single();
+        var scan = Path.Combine(folder, "bookmarked-scan.pdf");
+        using (var page = PdfReader.Open(pagePdf, PdfDocumentOpenMode.Import))
+        using (var document = new PdfDocument())
+        {
+            var first = document.AddPage(page.Pages[0]);
+            var second = document.AddPage(page.Pages[0]);
+            document.Outlines.Add("Chapter", first).Outlines.Add("Section", second);
+            document.Save(scan);
+        }
+
+        var output = Path.Combine(folder, "searchable.pdf");
+        var recognizer = new VisionFakes.Recognizer();
+        await new VisionConverter(recognizer, new VisionFakes.Tesseract(available: false))
+            .ConvertAsync(Step(scan, "pdf", output, Ocr()), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, recognizer.Calls.Count);
+        Assert.Equal(VisionFakes.Text, PageText(output, 2));
+        using var result = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+        var chapter = Assert.Single(result.Outlines);
+        var section = Assert.Single(chapter.Outlines);
+        Assert.Equal("Chapter", chapter.Title);
+        Assert.Equal("Section", section.Title);
+        Assert.Same(result.Pages[0], chapter.DestinationPage);
+        Assert.Same(result.Pages[1], section.DestinationPage);
+    }
+
+    [Fact]
     public async Task A_pdf_with_text_on_every_page_is_copied_with_a_note()
     {
         var folder = fx.NewFolder();
