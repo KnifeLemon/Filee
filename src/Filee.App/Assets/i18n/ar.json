@@ -220,6 +220,7 @@
   "error.cal_too_large": "صورة CALS النقطية هذه كبيرة جدًا بحيث لا يمكن تحويلها",
   "error.cal_truncated": "ملف CALS النقطي هذا مقطوع ولا يحتوي على بيانات صورة",
   "error.scel_invalid": "هذا ليس قاموس Sogou بصيغة .scel أو أنه تالف",
+  "error.dna_invalid": "هذا ليس ملف SnapGene بصيغة .dna أو أنه تالف",
   "error.fcpxml_not_fcpxml": "هذا ليس ملف Final Cut Pro XML (.fcpxml) صالحاً، أو أنه تالف",
   "error.fcpxml_unsupported_version": "يستخدم ملف Final Cut Pro XML هذا إصداراً غير مدعوم (يلزم الإصدار 1.6 أو أحدث)",
   "error.fcpxml_no_sequence": "لا يحتوي ملف Final Cut Pro XML هذا على مشروع أو تسلسل لتحويله",

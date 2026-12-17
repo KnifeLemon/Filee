@@ -219,6 +219,7 @@
   "error.cal_too_large": "Це растрове зображення CALS завелике для конвертації",
   "error.cal_truncated": "Цей растровий файл CALS обрізаний і не містить даних зображення",
   "error.scel_invalid": "Це не словник Sogou .scel або він пошкоджений",
+  "error.dna_invalid": "Це не файл SnapGene .dna або він пошкоджений",
   "error.fcpxml_not_fcpxml": "Це не коректний файл Final Cut Pro XML (.fcpxml), або він пошкоджений",
   "error.fcpxml_unsupported_version": "Цей файл Final Cut Pro XML використовує непідтримувану версію (потрібна 1.6 або новіша)",
   "error.fcpxml_no_sequence": "У цьому файлі Final Cut Pro XML немає проєкту або послідовності для конвертації",

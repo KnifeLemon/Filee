@@ -199,6 +199,9 @@ public static class BuiltInData
         .. CatalogPresets(),
         .. DataPresets(),
         .. SequenceAlignmentPresets(),
+        // GenBank target from SnapGene .dna (#2259, added in settings schema 142): in the palette only, in the
+        // Science & medical field (off in a new install).
+        new() { Id = "to-gb", Name = "GenBank", TargetFormat = "gb" },
         .. TimelinePresets(),
         .. CodecAndSubtitlePresets(),
         .. ModelPresets(),

@@ -27,8 +27,8 @@ public class FormatFieldsTests
     [
         "3ds", "3g2", "3gp", "3mf", "602", "aab", "ac3", "act", "adoc", "ai", "amr", "ani", "ape", "apks", "arj", "ass", "au", "azw",
         "azw4", "bik", "blp", "bsp", "bz2", "cab", "caf", "cal", "cavs", "cdr", "cgm", "chm", "cpio", "cue", "cur", "cwk", "dav", "dbk", "dcm", "dds", "deb",
-        "dff", "dot", "dsf", "dss", "dst", "dts", "dv", "dwg", "eac3", "eot", "eps", "exr", "fasta", "fbx", "fcp7xml", "fcpxml", "fit", "fits",
-        "flc", "flv", "fodg", "fodp", "fods", "fodt", "fon", "gcode", "geojson", "gerber", "glb", "gltf", "gma", "gpkg", "gpl", "gpx", "gz", "h264", "h265", "har",
+        "dff", "dna", "dot", "dsf", "dss", "dst", "dts", "dv", "dwg", "eac3", "eot", "eps", "exr", "fasta", "fbx", "fcp7xml", "fcpxml", "fit", "fits",
+        "flc", "flv", "fodg", "fodp", "fods", "fodt", "fon", "gb", "gcode", "geojson", "gerber", "glb", "gltf", "gma", "gpkg", "gpl", "gpx", "gz", "h264", "h265", "har",
         "hdr", "hgt", "htmlz", "icns", "ifo", "ilbm", "ipynb", "it", "jar", "jef", "jp2", "jsonl", "kml", "kmz", "kra", "lha", "lit", "lrf", "lwp", "lz",
         "lzma", "m3u8", "m4s", "man", "mcaddon", "mcpack", "mctemplate", "mcw", "mcworld", "mdb", "mdl", "mediawiki", "mid", "miff", "mng", "mobi",
         "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "nex", "nov", "nupkg", "obj", "oeb", "omv",
@@ -47,7 +47,7 @@ public class FormatFieldsTests
         { "font", ["otf", "ttf", "woff", "woff2"] },
         { "game", ["bik", "blp", "bsp", "cue", "dds", "gma", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "smd", "usm", "vpk", "vtf"] },
         { "design", ["act", "ai", "cdr", "dst", "eps", "exr", "gpl", "hdr", "jef", "kra", "pdn", "pes", "plt", "ps", "psb", "psd", "raw", "xcf"] },
-        { "science", ["dcm", "fasta", "fits", "mol", "nex", "omv", "phy"] },
+        { "science", ["dcm", "dna", "fasta", "fits", "gb", "mol", "nex", "omv", "phy"] },
         { "developer", [
                 "aab", "ani", "apks", "bz2", "cab", "cpio", "cur", "deb", "fodg", "fodp", "fods", "fodt", "gz", "har",
                 "icns", "jar", "jsonl", "lz", "lzma", "m3u8", "m4s", "man", "mdb", "miff", "msi", "msix", "nupkg", "pam", "pfm", "plist", "ppm", "qoi",
@@ -74,7 +74,7 @@ public class FormatFieldsTests
         { "font", ["eot", "fon", "otf", "ttf", "woff", "woff2"] },
         { "game", ["bik", "blp", "bsp", "cue", "dds", "flc", "gma", "ilbm", "it", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "pal", "smd", "tga", "usm", "vpk", "vtf", "xm"] },
         { "design", ["act", "ai", "cdr", "dst", "eps", "exr", "gpl", "hdr", "jef", "jp2", "kra", "pal", "pcd", "pdn", "pes", "plt", "ps", "psb", "psd", "raw", "xcf"] },
-        { "science", ["dcm", "fasta", "fits", "ipynb", "jp2", "mol", "nex", "omv", "phy"] },
+        { "science", ["dcm", "dna", "fasta", "fits", "gb", "ipynb", "jp2", "mol", "nex", "omv", "phy"] },
         { "developer", [
                 "aab", "ani", "apks", "bz2", "cab", "caf", "chm", "cpio", "cur", "deb", "fodg", "fodp", "fods", "fodt",
                 "gz", "har", "icns", "ipynb", "jar", "jsonl", "lz", "lzma", "m3u8", "m4s", "man", "mdb", "miff", "msi", "msix", "nupkg", "pam", "pfm",
@@ -145,7 +145,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 108,
-                [FormatGrade.Specialist] = 160,
+                [FormatGrade.Specialist] = 162,
                 [FormatGrade.Legacy] = 55,
             },
             counts);

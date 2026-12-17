@@ -1455,6 +1455,13 @@ internal static class SettingsMigrations
         // (.lbm, .ilbm, .iff, #2264) the images donut; custom claims stay put.
         if (from < 142)
             changed |= LearnExtensions(profiles, out _, ["tsx", "lbm", "ilbm", "iff"]);
+        // v142: SnapGene DNA files (.dna, #2259) learn the data donut and "GenBank" joins the palette; custom claims stay put.
+        if (from < 142)
+        {
+            if (presets.All(p => p.Id != "to-gb"))
+                changed |= AddLikeNewLibrary(presets, "to-gb");
+            changed |= LearnExtensions(profiles, out _, ["dna"]);
+        }
         return changed;
     }
 

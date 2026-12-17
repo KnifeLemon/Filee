@@ -220,6 +220,7 @@
   "error.cal_too_large": "ภาพแรสเตอร์ CALS นี้ใหญ่เกินกว่าจะแปลงได้",
   "error.cal_truncated": "ไฟล์แรสเตอร์ CALS นี้ไม่สมบูรณ์และไม่มีข้อมูลภาพ",
   "error.scel_invalid": "นี่ไม่ใช่พจนานุกรม Sogou .scel หรือไฟล์เสียหาย",
+  "error.dna_invalid": "นี่ไม่ใช่ไฟล์ SnapGene .dna หรือไฟล์เสียหาย",
   "error.fcpxml_not_fcpxml": "ไฟล์นี้ไม่ใช่ไฟล์ Final Cut Pro XML (.fcpxml) ที่ถูกต้องหรือไฟล์เสียหาย",
   "error.fcpxml_unsupported_version": "ไฟล์ Final Cut Pro XML นี้ใช้เวอร์ชันที่ไม่รองรับ (ต้องเป็นเวอร์ชัน 1.6 ขึ้นไป)",
   "error.fcpxml_no_sequence": "ไฟล์ Final Cut Pro XML นี้ไม่มีโปรเจกต์หรือซีเควนซ์ให้แปลง",

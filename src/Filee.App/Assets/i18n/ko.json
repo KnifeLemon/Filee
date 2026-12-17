@@ -226,6 +226,7 @@
   "error.cal_too_large": "이 CALS 래스터 이미지가 너무 커서 변환할 수 없어요",
   "error.cal_truncated": "이 CALS 래스터 파일이 잘려 있어 이미지 데이터가 없어요",
   "error.scel_invalid": "Sogou .scel 사전이 아니거나 손상되었어요",
+  "error.dna_invalid": "SnapGene .dna 파일이 아니거나 손상되었어요",
   "error.fcpxml_not_fcpxml": "Final Cut Pro XML(.fcpxml) 파일이 아니거나 손상되었어요",
   "error.fcpxml_unsupported_version": "지원하지 않는 버전의 Final Cut Pro XML 파일이에요 (1.6 이상이 필요해요)",
   "error.fcpxml_no_sequence": "이 Final Cut Pro XML 파일에는 변환할 프로젝트나 시퀀스가 없어요",

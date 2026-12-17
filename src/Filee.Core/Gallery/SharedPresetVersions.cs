@@ -134,6 +134,8 @@ internal static class SharedPresetVersions
         ["musicxml"] = "2.7.0",
         ["drawio"] = "2.7.0",
         ["ilbm"] = "2.8.0",
+        ["dna"] = "2.8.0",
+        ["gb"] = "2.8.0",
     };
 
     /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>

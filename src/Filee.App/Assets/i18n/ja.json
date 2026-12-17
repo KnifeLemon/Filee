@@ -220,6 +220,7 @@
   "error.cal_too_large": "この CALS ラスター画像は大きすぎて変換できません",
   "error.cal_truncated": "この CALS ラスターファイルは途中で切れており、画像データがありません",
   "error.scel_invalid": "Sogou の .scel 辞書ではないか、破損しています",
+  "error.dna_invalid": "SnapGene の .dna ファイルではないか、破損しています",
   "error.fcpxml_not_fcpxml": "Final Cut Pro XML (.fcpxml) ファイルではないか、破損しています",
   "error.fcpxml_unsupported_version": "この Final Cut Pro XML ファイルは未対応のバージョンです（1.6 以降が必要です）",
   "error.fcpxml_no_sequence": "この Final Cut Pro XML ファイルには変換できるプロジェクトやシーケンスがありません",

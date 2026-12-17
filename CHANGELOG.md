@@ -18,12 +18,51 @@ change, a language may repeat; a language without lines shows the English ones):
 
 Rename this heading to the version number when you release it.
 
+<!-- update
+level: required
+ko: 프리셋과 툴바뿐 아니라 앱 설정(테마, 단축키, 언어, 엔진 우선순위 등)도 파일로 내보내고 가져올 수 있어요
+ko: 새 형식: SnapGene(.dna)을 FASTA나 GenBank로, Deluxe Paint 그림(.lbm, .ilbm, .iff), TypeScript React 코드(.tsx)
+ko: 원시 동영상 스트림(.h264, .m2v, .m4v)으로 만든 라이브 포토와 클립이 고른 프레임에서 정확히 시작해요
+ko: 검색 가능한 PDF에 책갈피가 남고, 다른 나라 숫자로 쓴 페이지 범위도 프리셋에서 적용돼요
+en: Export and import your app settings too: theme, shortcuts, language, engine priority and more
+en: New formats: SnapGene (.dna) to FASTA or GenBank, Deluxe Paint pictures (.lbm, .ilbm, .iff) and TypeScript React code (.tsx)
+en: Live Photos and clips of raw video streams (.h264, .m2v, .m4v) start on the frame chosen
+en: Searchable PDFs keep their bookmarks, and presets read page ranges typed with other digits
+zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
+zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
+zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
+zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入的页面范围
+-->
+
+### New
+
+- **Export and import your app settings** (by @adnan-bhaldar, #2334). **Export…** and **Import…** on the General page
+  now ask what to take: presets and toolbars, app settings, or both. The settings are the theme, donut look, shortcuts,
+  language, engine priority, turned-off fields and excluded apps. Importing replaces yours, and adds the excluded apps
+  to the ones you have. Folders, the proxy, window places and anything else tied to one PC stay out of the file.
+  (#2367)
+
 ### New formats
+
+- **SnapGene `.dna` to FASTA and GenBank** (by @YusufMntm, #2259). FASTA holds the sequence. GenBank (`.gb`) also holds
+  its features with their names, direction and notes, and whether the sequence is circular. Add **FASTA** or
+  **GenBank** to the data donut to use them. (#2342)
+
+- **Deluxe Paint pictures (`.lbm`, `.ilbm`, `.iff`)** (by @YusufMntm, #2264). Amiga ILBM pictures, with Extra
+  Half-Brite, HAM6 and HAM8, and MS-DOS PBM ones convert to PNG, JPG and the other image formats, with their
+  transparency and exact pixels. Other IFF files, such as `8SVX` sounds and `ANIM` animations, are refused with a
+  message. (#2344)
 
 - **TypeScript React components (`.tsx`) convert like text** (by @adnan-bhaldar). A `.tsx` file is read as its source
   code, like `.jsx`, and becomes TXT, PDF, DOCX and the other text formats. Nothing in it runs. (#2349)
 
 ### Fixes
+
+- **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
+  failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
+  opens, started 4 frames early. Such a stream has no index to seek by, so Filee now reads it from its start. Raw
+  streams converted to MP4, MOV, MKV or WebM also keep each frame's own timing, so 3:2 film from a DVD and 120 fps
+  H.264 keep every frame. (#2360)
 
 - **Searchable PDFs keep their bookmarks** (by @itzsaad09). Recognizing a scanned PDF dropped its bookmarks; they now
   come along, with their levels, and open the right page. With a page range, bookmarks to pages that aren't in the new

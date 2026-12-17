@@ -234,6 +234,7 @@
   "error.cal_too_large": "این تصویر رستری CALS برای تبدیل بیش از حد بزرگ است",
   "error.cal_truncated": "این فایل رستری CALS ناقص است و هیچ داده تصویری ندارد",
   "error.scel_invalid": "این یک فرهنگ لغت .scel سوگو نیست یا آسیب دیده است",
+  "error.dna_invalid": "این یک فایل .dna مربوط به SnapGene نیست یا آسیب دیده است",
   "error.fcpxml_not_fcpxml": "این یک فایل معتبر Final Cut Pro XML (.fcpxml) نیست یا خراب است",
   "error.fcpxml_unsupported_version": "این فایل Final Cut Pro XML از نسخه پشتیبانی‌نشده استفاده می‌کند (نسخه 1.6 یا جدیدتر لازم است)",
   "error.fcpxml_no_sequence": "این فایل Final Cut Pro XML هیچ پروژه یا سکانسی برای تبدیل ندارد",

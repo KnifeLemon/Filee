@@ -1,4 +1,4 @@
-// The app settings an Export file may carry next to the presets and toolbars (Settings → General → Export…, Import…, #issue).
+// The app settings an Export file may carry next to the presets and toolbars (Settings → General → Export…, Import…, #2334).
 //
 // A class of its own with only the fields below, not AppSettings: a setting added to AppSettings later stays out of
 // the file until somebody adds it here on purpose. Left out on purpose: everything tied to one PC (window places,
