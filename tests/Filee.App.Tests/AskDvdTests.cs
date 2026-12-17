@@ -154,6 +154,34 @@ public class AskDvdTests
         Assert.All(mkv.SubtitleTracks, t => Assert.True(t.Keep));
     }
 
+    [AvaloniaTheory]
+    [InlineData("mp4")]
+    [InlineData("mov")]
+    [InlineData("webm")]
+    public void With_an_ocr_engine_mp4_mov_and_webm_take_the_subtitles_read_as_text(string target)
+    {
+        // Each track read is slow: those in the OCR language are ticked to start with, and the window says it takes longer.
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        using var vm = new AskDvdViewModel("film.iso", Titles, Tracks, loc, target, ocrLanguages: ["fra"], readsAsText: true);
+        Assert.True(vm.KeepsSubtitles);
+        Assert.True(vm.ShowsAsTextHint);
+        Assert.False(vm.ShowsMkvHint);
+        Assert.False(vm.ShowsOcrHint);
+        Assert.Equal([7], vm.Result()!.SubtitleTracks);
+        Assert.Contains("longer", loc["dvd.subtitles_as_text"]);
+
+        // MKV keeps the pictures: nothing is read, every track kept as before.
+        using var mkv = new AskDvdViewModel("film.iso", Titles, Tracks, loc, "mkv", ocrLanguages: ["fra"], readsAsText: true);
+        Assert.False(mkv.ShowsAsTextHint);
+        Assert.All(mkv.SubtitleTracks, t => Assert.True(t.Keep));
+        // No OCR engine: left out, as before.
+        using var without = new AskDvdViewModel("film.iso", Titles, Tracks, loc, target, ocrLanguages: ["fra"]);
+        Assert.False(without.ShowsAsTextHint);
+        Assert.True(without.ShowsMkvHint);
+        Assert.Empty(without.Result()!.SubtitleTracks);
+    }
+
     [AvaloniaFact]
     public void A_subtitle_target_reads_the_tracks_in_the_ocr_language()
     {

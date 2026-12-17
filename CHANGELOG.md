@@ -24,10 +24,12 @@ ko: 프리셋과 툴바뿐 아니라 앱 설정(테마, 단축키, 언어, 엔�
 ko: 새 형식: SnapGene(.dna)을 FASTA나 GenBank로, Deluxe Paint 그림(.lbm, .ilbm, .iff), TypeScript React 코드(.tsx)
 ko: 원시 동영상 스트림(.h264, .m2v, .m4v)으로 만든 라이브 포토와 클립이 고른 프레임에서 정확히 시작해요
 ko: 검색 가능한 PDF에 책갈피가 남고, 다른 나라 숫자로 쓴 페이지 범위도 프리셋에서 적용돼요
+ko: 블루레이·DVD 그림 자막을 MP4, MOV, WebM으로 변환할 때 빼지 않고 글자로 읽어 넣어요
 en: Export and import your app settings too: theme, shortcuts, language, engine priority and more
 en: New formats: SnapGene (.dna) to FASTA or GenBank, Deluxe Paint pictures (.lbm, .ilbm, .iff) and TypeScript React code (.tsx)
 en: Live Photos and clips of raw video streams (.h264, .m2v, .m4v) start on the frame chosen
 en: Searchable PDFs keep their bookmarks, and presets read page ranges typed with other digits
+en: Blu-ray and DVD picture subtitles go into MP4, MOV and WebM, read as text, instead of being left out
 zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
 zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
 zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
@@ -41,6 +43,15 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
   language, engine priority, turned-off fields and excluded apps. Importing replaces yours, and adds the excluded apps
   to the ones you have. Folders, the proxy, window places and anything else tied to one PC stay out of the file.
   (#2367)
+
+- **Picture subtitles kept in MP4, MOV and WebM** (by @Ugoyo). These formats can't hold Blu-ray or DVD subtitles,
+  which are pictures, so they were left out. With Tesseract (or Apple Vision on a Mac) they are now read as text after
+  the video is converted and added as subtitle tracks with their languages: the tracks in the preset's OCR language, or
+  else the first. A language the video already has as a text track (an English SRT next to an English PGS) isn't read
+  again. For a DVD, **Choose the DVD title** lets you tick the tracks to read and says it takes longer. A video made to
+  fit a size limit is kept without them if they would take it over. **Read Blu-ray and DVD subtitles as text** in the
+  video options turns it off, for a quick MKV â†’ MP4 copy. MKV still keeps them as they are, and is faster. Without
+  Tesseract, or if reading them fails, they are left out as before. (#2320)
 
 ### New formats
 

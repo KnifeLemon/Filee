@@ -429,6 +429,13 @@ internal static partial class MediaEncoding
         return kept;
     }
 
+    /// <summary>
+    /// The text subtitle encoder of a video target that holds text subtitles but not pictures (timed text in MP4, M4V and
+    /// MOV, WebVTT in WebM); null for MKV, which keeps pictures as they are, and for targets without subtitles.
+    /// </summary>
+    internal static string? TextSubtitleEncoder(string target) =>
+        target != "mkv" && SubtitleEncoders.TryGetValue(target, out var encoder) ? encoder : null;
+
     /// <summary>True when <paramref name="info"/> has a text subtitle track (not only pictures) FFmpeg can take out.</summary>
     internal static bool HasTextSubtitles(MediaInfo info) => info.Subtitles.Any(s => s.Codec is { } codec && TextSubtitleCodecs.Contains(codec));
 

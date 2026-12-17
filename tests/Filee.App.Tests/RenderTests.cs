@@ -2738,6 +2738,35 @@ public class RenderTests
     }
 
     [AvaloniaFact]
+    public void Preset_editor_offers_reading_picture_subtitles_for_mp4_mov_and_webm_and_round_trips()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var preset = new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Quick MP4" };
+        var vm = new PresetEditorViewModel(preset, loc);
+        Assert.True(vm.ShowReadPictureSubtitles);
+        Assert.True(vm.ReadPictureSubtitles); // on as Filee ships it
+        vm.ReadPictureSubtitles = false;
+
+        foreach (var target in new[] { "mov", "webm" })
+        {
+            vm.Target = vm.Targets.Single(t => t.Value == target);
+            Assert.True(vm.ShowReadPictureSubtitles, target);
+        }
+        // MKV keeps the pictures; AVI and sound targets keep no subtitles.
+        foreach (var target in new[] { "mkv", "avi", "mp3" })
+        {
+            vm.Target = vm.Targets.Single(t => t.Value == target);
+            Assert.False(vm.ShowReadPictureSubtitles, target);
+        }
+        vm.Target = vm.Targets.Single(t => t.Value == "mp4");
+
+        Assert.True(vm.Apply());
+        Assert.False(preset.Media.ReadPictureSubtitles);
+        Assert.False(new PresetEditorViewModel(preset, loc).ReadPictureSubtitles);
+    }
+
+    [AvaloniaFact]
     public void Preset_editor_offers_turn_upright_for_video_targets_and_round_trips()
     {
         TestServices.EnsureInitialized("en");
