@@ -112,6 +112,31 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
     /// a stream ffprobe names no codec for counts as undecodable when the codec table is known.</summary>
     public IReadOnlyList<AudioStreamInfo> AudioTracks => AudioStreams ?? (Audio is null ? [] : [Audio]);
 
+    /// <summary>
+    /// The file is a stream without a container (a raw <c>.h264</c>, <c>.m2v</c>, <c>.m4v</c>:
+    /// <c>KeyFrames.RawStreams</c>), whose frames FFmpeg times itself; <see cref="RawStream"/> is the H.264 and H.265
+    /// ones.
+    /// </summary>
+    internal bool WithoutContainer { get; init; }
+
+    /// <summary>
+    /// The frame rate a stream without a container is read at (<c>-r</c> before <c>-i</c>, <see cref="ReadInput"/>): an
+    /// MPEG-4 Part 2 stream's (<see cref="SeekPoint.ReadRate"/>), whose times FFmpeg makes a thousand times too small
+    /// at NTSC rates; null for any other file.
+    /// </summary>
+    internal (long Num, long Den)? ReadRate { get; init; }
+
+    /// <summary>The input options that read the file at <see cref="ReadRate"/>, if any.</summary>
+    internal string[] ReadInput => KeyFrames.ReadArguments(ReadRate);
+
+    /// <summary>
+    /// The time base the frames of a stream without a container are timed in as FFmpeg decodes them (1/1200000, or for
+    /// one read at <see cref="ReadRate"/>, one frame a tick, which FFmpeg's 1/1200000 holds exactly); null for any
+    /// other file. An encode that keeps each frame's time encodes in it, or in 1/120000 where it is finer: left to
+    /// FFmpeg's guess of the rate, a 120 fps H.264 stream's frames fell on one time.
+    /// </summary>
+    internal (long Num, long Den)? StreamTimeBase { get; init; }
+
     /// <summary>Every subtitle stream, in file order.</summary>
     public IReadOnlyList<SubtitleStreamInfo> Subtitles => SubtitleStreams ?? [];
 
@@ -134,7 +159,13 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
             throw new InvalidOperationException($"FFmpeg cannot read this file{(reason.Length > 0 ? ": " + reason : ".")}");
         }
         var ffmpeg = Path.Combine(Path.GetDirectoryName(ffprobe) ?? "", EngineEnvironment.ProgramName("ffmpeg.exe"));
-        return Parse(result.StandardOutput, await FfmpegConverter.DecodableCodecsOfAsync(ffmpeg).ConfigureAwait(false));
+        var info = Parse(result.StandardOutput, await FfmpegConverter.DecodableCodecsOfAsync(ffmpeg).ConfigureAwait(false));
+        // ffprobe's rate of a stream without a container is FFmpeg's guess, 25 fps, or its headers', which may be twice
+        // it: its frames' own is timed from them (KeyFrames.RawRateAsync), so an encode's rate keeps every frame.
+        if (info is { WithoutContainer: true, Video: { } video }
+            && await KeyFrames.RawRateAsync(ffmpeg, ffprobe, input, cancellationToken).ConfigureAwait(false) is var ((num, den), paced, ticks))
+            info = info with { Video = video with { FrameRate = num / (double)den }, ReadRate = paced ? (num, den) : null, StreamTimeBase = ticks };
+        return info;
     }
 
     /// <summary>
@@ -251,7 +282,10 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         return new MediaInfo(seconds > 0 ? TimeSpan.FromSeconds(seconds) : null, video, audio, cover?.Index,
             subtitles.Count > 0 ? subtitles : null, container is "h264" or "hevc", attachments,
             audios.Count > 1 ? audios : null, copy, cover?.Codec,
-            hasFormat ? LyricsOf(format) : null, UndecodableCoverStreamIndex: undecodableCover?.Index, IsOgg: container == "ogg");
+            hasFormat ? LyricsOf(format) : null, UndecodableCoverStreamIndex: undecodableCover?.Index, IsOgg: container == "ogg")
+        {
+            WithoutContainer = container?.Split(',').Any(KeyFrames.RawStreams.Contains) == true,
+        };
     }
 
     /// <summary>

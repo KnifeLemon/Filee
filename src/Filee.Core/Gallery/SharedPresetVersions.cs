@@ -133,6 +133,9 @@ internal static class SharedPresetVersions
         ["mid"] = "2.7.0",
         ["musicxml"] = "2.7.0",
         ["drawio"] = "2.7.0",
+        ["ilbm"] = "2.8.0",
+        ["dna"] = "2.8.0",
+        ["gb"] = "2.8.0",
     };
 
     /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>
@@ -150,6 +153,7 @@ internal static class SharedPresetVersions
         ["skill"] = "2.6.0",
         ["jsx"] = "2.7.0",
         ["trp"] = "2.7.0",
+        ["tsx"] = "2.8.0",
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>
