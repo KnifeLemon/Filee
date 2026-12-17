@@ -34,7 +34,7 @@ zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从
 zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入的页面范围
 -->
 
-### New
+### New tools and features
 
 - **Export and import your app settings** (by @adnan-bhaldar, #2334). **Export…** and **Import…** on the General page
   now ask what to take: presets and toolbars, app settings, or both. The settings are the theme, donut look, shortcuts,
