@@ -1429,6 +1429,8 @@
   "presets.hardware_encoding_hint": "用顯示卡編碼 H.264、HEVC 和 AV1。\n速度快得多，也更省電。\n相同檔案大小時畫質略低。\n沒有可用的顯示卡時（AV1 需要較新的顯示卡）照常編碼。",
   "presets.turn_upright": "將手機直式影片轉正",
   "presets.turn_upright_hint": "重新編碼手機拍攝的直式影片，使其在會橫向顯示的電視與播放器上也能正常直式播放。\n以高畫質儲存（HEVC 影片仍為 HEVC），耗時較長。\n不含旋轉標記的影片不受影響。",
+  "presets.read_picture_subtitles": "將藍光和 DVD 字幕辨識為文字",
+  "presets.read_picture_subtitles_hint": "MP4、MOV 和 WebM 無法容納這些圖片字幕：會用 OCR 辨識後以文字加入。每條字幕都要辨識，所以耗時較長。\n關閉：不保留這些字幕。MKV 會原樣保留。",
   "presets.caption_video": "產生字幕 (Whisper)",
   "presets.caption_video_hint": "使用 Whisper 將影片與音訊中的語音轉錄為 SRT 字幕檔。 格式選 TXT 時，只輸出說話的文字，不含時間戳記。",
   "presets.spoken_language": "語音語言",

@@ -61,6 +61,25 @@ public class VideoSubtitleOcrTests(EngineFixture fx) : IClassFixture<EngineFixtu
         Assert.Empty(VideoSubtitleOcr.TracksToRead(With(new SubtitleStreamInfo(2, "subrip", "eng")), all: true, ["eng"]));
     }
 
+    [Fact]
+    public void A_language_the_video_keeps_as_text_is_not_read_again()
+    {
+        // A rip with an English SRT and English and French PGS tracks, converted to MP4: the SRT goes in as it is.
+        var info = With(new SubtitleStreamInfo(2, "subrip", "eng"), new(3, "hdmv_pgs_subtitle", "eng"), new(4, "hdmv_pgs_subtitle", "fre"));
+
+        Assert.Empty(VideoSubtitleOcr.TracksToRead(info, all: false, ["eng"], into: "mp4"));
+        Assert.Equal([4], VideoSubtitleOcr.TracksToRead(info, all: false, ["eng", "fra"], into: "mp4").Select(t => t.Index));
+        Assert.Equal([4], VideoSubtitleOcr.TracksToRead(info, all: false, ["kor"], into: "webm").Select(t => t.Index));
+        Assert.Equal([4], VideoSubtitleOcr.TracksToRead(info, all: true, ["kor"], into: "mov").Select(t => t.Index));
+        // Into SRT the one track is chosen as before (a video with a text track never gets there).
+        Assert.Equal([3], VideoSubtitleOcr.TracksToRead(info, all: false, ["eng"]).Select(t => t.Index));
+        // The same language however the video writes it (en, eng); a track without a language says nothing.
+        Assert.Empty(VideoSubtitleOcr.TracksToRead(With(new SubtitleStreamInfo(2, "ass", "en"), new(3, "dvd_subtitle", "eng")),
+            all: true, ["eng"], into: "mp4"));
+        Assert.Equal([3], VideoSubtitleOcr.TracksToRead(With(new SubtitleStreamInfo(2, "subrip", "und"), new(3, "hdmv_pgs_subtitle", null)),
+            all: false, ["eng"], into: "mp4").Select(t => t.Index));
+    }
+
     [Theory]
     [InlineData("mp4", "mov_text")]
     [InlineData("m4v", "mov_text")]
@@ -163,6 +182,66 @@ public class VideoSubtitleOcrTests(EngineFixture fx) : IClassFixture<EngineFixtu
         Assert.True(back.ExitCode == 0, back.StandardError);
         var cue = Assert.Single(SubtitleReader.Read("srt", await File.ReadAllBytesAsync(srt, TestContext.Current.CancellationToken)).Cues);
         Assert.Equal(("Bonjour le monde", 1.0, 3.0), (cue.Text, Math.Round(cue.Start.TotalSeconds, 1), Math.Round(cue.End.TotalSeconds, 1)));
+    }
+
+    [Fact]
+    public async Task A_video_with_its_subtitles_over_the_size_limit_is_kept_without_them()
+    {
+        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed.");
+        var (ffmpeg, ffprobe) = Tools!.Value;
+        var folder = fx.NewFolder();
+        var sup = Path.Combine(folder, "track.sup");
+        var bitmap = PgsBuilder.RenderTextBitmap("Hello world");
+        await File.WriteAllBytesAsync(sup, new PgsBuilder()
+            .AddDisplaySet(TimeSpan.FromSeconds(1), 0x80, 0, PgsBuilder.DefaultPalette, [(1, bitmap.Width, bitmap.Height, bitmap.Indices, 0)],
+                [(1, 200, 900, null)])
+            .Clear(TimeSpan.FromSeconds(3))
+            .ToArray(), TestContext.Current.CancellationToken);
+        var mkv = await MuxAsync(folder, sup, "fre");
+        var mp4 = Path.Combine(folder, "film.mp4");
+        var encoded = await ProcessRunner.RunAsync(ffmpeg, [.. MediaEncoding.Common, "-i", mkv, "-map", "0:v", "-c:v", "libx264", mp4],
+            TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        Assert.True(encoded.ExitCode == 0, encoded.StandardError);
+        var info = await MediaInfo.ProbeAsync(ffprobe, mkv, TestContext.Current.CancellationToken);
+        var step = new ConversionStep(mkv, "mkv", "mp4", new Preset { TargetFormat = "mp4" }, new OneOutput(mp4), folder);
+        var made = await File.ReadAllBytesAsync(mp4, TestContext.Current.CancellationToken);
+
+        // The video was made to fit to the byte: the text track would take it over.
+        var added = await VideoSubtitleOcr.AddAsTextAsync(ffmpeg, ffprobe, step, mkv, mp4, 0, info.Subtitles, info.Duration ?? TimeSpan.Zero,
+            (_, _) => Task.FromResult<Recognizer>((_, names, onDone, _) =>
+            {
+                onDone(names.Count);
+                return Task.FromResult<IReadOnlyList<string>>(["Bonjour le monde"]);
+            }), null, TestContext.Current.CancellationToken, limit: made.Length);
+
+        Assert.False(added);
+        Assert.Equal(made, await File.ReadAllBytesAsync(mp4, TestContext.Current.CancellationToken));
+        Assert.Empty((await MediaInfo.ProbeAsync(ffprobe, mp4, TestContext.Current.CancellationToken)).Subtitles);
+        Assert.True(VideoSubtitleOcr.Fits(mp4, made.Length));
+        Assert.True(VideoSubtitleOcr.Fits(mp4, 0)); // no limit
+        Assert.False(VideoSubtitleOcr.Fits(mp4, made.Length - 1));
+    }
+
+    [Fact]
+    public async Task With_the_option_off_the_picture_subtitles_are_left_out_as_before()
+    {
+        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed.");
+        var folder = fx.NewFolder();
+        var sup = Path.Combine(folder, "track.sup");
+        var bitmap = PgsBuilder.RenderTextBitmap("Hello world");
+        await File.WriteAllBytesAsync(sup, new PgsBuilder()
+            .AddDisplaySet(TimeSpan.FromSeconds(1), 0x80, 0, PgsBuilder.DefaultPalette, [(1, bitmap.Width, bitmap.Height, bitmap.Indices, 0)],
+                [(1, 200, 900, null)])
+            .Clear(TimeSpan.FromSeconds(3))
+            .ToArray(), TestContext.Current.CancellationToken);
+        var mkv = await MuxAsync(folder, sup, "eng");
+
+        // Even with Tesseract installed, nothing is read.
+        var job = await fx.ConvertAsync([mkv], new Preset { TargetFormat = "mp4", Pdf = { OcrLanguage = "eng" }, Media = { ReadPictureSubtitles = false } });
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        Assert.Equal("notice.picture_subtitles_left_out", job.Files.Single().NoticeKey);
+        Assert.Empty((await MediaInfo.ProbeAsync(Tools.Value.Ffprobe, job.Outputs.Single(), TestContext.Current.CancellationToken)).Subtitles);
     }
 
     [Fact]

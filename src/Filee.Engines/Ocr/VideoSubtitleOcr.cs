@@ -40,16 +40,41 @@ internal static class VideoSubtitleOcr
     /// The picture tracks read as text for a video: every one Filee reads with <paramref name="all"/> (those ticked in
     /// "Choose the DVD title", which are all <paramref name="info"/> still has), else those in one of
     /// <paramref name="ocrLanguages"/>, or else the first. A film with twenty languages isn't read twenty times.
+    /// With <paramref name="into"/> (MP4, MOV, WebM), a track whose language the video keeps a text track of there is
+    /// left out: a rip often has both an English SRT and an English PGS, and the OCR of the second takes minutes for a
+    /// worse copy. Nothing is read when the text tracks already give an OCR language.
     /// </summary>
-    internal static IReadOnlyList<SubtitleStreamInfo> TracksToRead(MediaInfo info, bool all, IEnumerable<string> ocrLanguages)
+    internal static IReadOnlyList<SubtitleStreamInfo> TracksToRead(MediaInfo info, bool all, IEnumerable<string> ocrLanguages, string? into = null)
     {
-        var readable = info.Subtitles.Where(s => s.Codec is { } codec && Codecs.Contains(codec)).ToList();
+        HashSet<string> asText = into is null ? [] : TextLanguages(info, into);
+        var readable = info.Subtitles.Where(s => s.Codec is { } codec && Codecs.Contains(codec)
+            && (LanguageKey(s.Language) is not { } key || !asText.Contains(key))).ToList();
         if (all || readable.Count == 0)
             return readable;
         var wanted = ocrLanguages.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var inLanguage = readable.Where(s => DvdSubtitles.OcrLanguageOf(s.Language) is { } code && wanted.Contains(code)).ToList();
-        return inLanguage.Count > 0 ? inLanguage : [readable[0]];
+        if (inLanguage.Count > 0)
+            return inLanguage;
+        // The OCR language is there as text already: the other languages aren't read in its place.
+        return wanted.Overlaps(asText) ? [] : [readable[0]];
     }
+
+    /// <summary>The languages of the text subtitle tracks <paramref name="info"/> keeps in <paramref name="target"/>.</summary>
+    private static HashSet<string> TextLanguages(MediaInfo info, string target)
+    {
+        var kept = MediaEncoding.SubtitleTracks(target, info).Select(t => t.Index).ToHashSet();
+        return info.Subtitles.Where(s => kept.Contains(s.Index) && (s.Codec is null || !Codecs.Contains(s.Codec)))
+            .Select(s => LanguageKey(s.Language)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// A track's language to compare by: the Tesseract code (<c>fre</c>, <c>fra</c> and <c>fr</c> are all <c>fra</c>),
+    /// else the tag as it is; null when the video doesn't say (<c>und</c>).
+    /// </summary>
+    private static string? LanguageKey(string? language) =>
+        string.IsNullOrWhiteSpace(language) || language.Trim().ToLowerInvariant() is "und" or "unk" or "mul" or "zxx" or "mis"
+            ? null
+            : DvdSubtitles.OcrLanguageOf(language) ?? language.Trim().ToLowerInvariant();
 
     /// <summary>
     /// The recognizer for picture subtitles on this computer, for a track's language: Apple Vision on a Mac when it reads
@@ -84,11 +109,12 @@ internal static class VideoSubtitleOcr
     /// <summary>
     /// Reads <paramref name="tracks"/> of <paramref name="input"/> with OCR and adds them to <paramref name="video"/> (an
     /// MP4, MOV or WebM just encoded from it, holding <paramref name="textTracks"/> subtitle tracks already) as text tracks
-    /// with their languages. False, the video left as it is, when none held text; a failure throws, the video untouched.
+    /// with their languages. False, the video left as it is, when none held text or when the video with them would be
+    /// over <paramref name="limit"/> bytes (the preset's size limit, 0 for none); a failure throws, the video untouched.
     /// </summary>
     internal static async Task<bool> AddAsTextAsync(string ffmpeg, string ffprobe, ConversionStep step, string input, string video,
         int textTracks, IReadOnlyList<SubtitleStreamInfo> tracks, TimeSpan length, Func<string?, CancellationToken, Task<Recognizer>> recognizerFor,
-        IProgress<double>? progress, CancellationToken cancellationToken, ILogger? logger = null)
+        IProgress<double>? progress, CancellationToken cancellationToken, ILogger? logger = null, long limit = 0)
     {
         var scratch = Path.Combine(step.WorkDirectory, "picsub-" + Guid.NewGuid().ToString("N")[..8]);
         var captions = await ExtractAsync(ffmpeg, ffprobe, input, tracks, scratch, length, Part(progress, 0, Copied), cancellationToken);
@@ -116,6 +142,13 @@ internal static class VideoSubtitleOcr
         {
             var reason = FfmpegRunner.Summarize(result.StandardError);
             throw new InvalidOperationException($"FFmpeg couldn't add the subtitles read as text{(reason.Length > 0 ? ": " + reason : ".")}");
+        }
+        if (!Fits(joined, limit))
+        {
+            (logger ?? NullLogger.Instance).LogInformation("{File} with its subtitles read as text would be over the size limit; kept without them",
+                Path.GetFileName(step.InputPath));
+            File.Delete(joined);
+            return false;
         }
         File.Move(joined, video, overwrite: true);
         progress?.Report(1);
@@ -194,6 +227,9 @@ internal static class VideoSubtitleOcr
         }
         return captions;
     }
+
+    /// <summary>True when <paramref name="file"/> is at most <paramref name="limit"/> bytes, or there is no limit (0).</summary>
+    internal static bool Fits(string file, long limit) => limit <= 0 || new FileInfo(file).Length <= limit;
 
     /// <summary><paramref name="progress"/> for a part of the work, from <paramref name="from"/> to <paramref name="to"/>.</summary>
     internal static IProgress<double>? Part(IProgress<double>? progress, double from, double to) =>

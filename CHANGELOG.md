@@ -47,9 +47,11 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
 - **Picture subtitles kept in MP4, MOV and WebM** (by @Ugoyo). These formats can't hold Blu-ray or DVD subtitles,
   which are pictures, so they were left out. With Tesseract (or Apple Vision on a Mac) they are now read as text after
   the video is converted and added as subtitle tracks with their languages: the tracks in the preset's OCR language, or
-  else the first. For a DVD, **Choose the DVD title** lets you tick the tracks to read and says it takes longer. MKV
-  still keeps them as they are, and is faster. Without Tesseract, or if reading them fails, they are left out as
-  before. (#2320)
+  else the first. A language the video already has as a text track (an English SRT next to an English PGS) isn't read
+  again. For a DVD, **Choose the DVD title** lets you tick the tracks to read and says it takes longer. A video made to
+  fit a size limit is kept without them if they would take it over. **Read Blu-ray and DVD subtitles as text** in the
+  video options turns it off, for a quick MKV â†’ MP4 copy. MKV still keeps them as they are, and is faster. Without
+  Tesseract, or if reading them fails, they are left out as before. (#2320)
 
 ### New formats
 

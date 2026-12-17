@@ -1414,6 +1414,8 @@
   "presets.hardware_encoding_hint": "H.264, HEVC ve AV1'i grafik işlemcisinde kodlar.\nÇok daha hızlıdır ve daha az güç tüketir.\nAynı dosya boyutunda kalite biraz daha düşüktür.\nUygun işlemci yoksa (AV1 için yeni bir model gerekir) video normal şekilde kodlanır.",
   "presets.turn_upright": "Telefon videolarını dik konuma getir",
   "presets.turn_upright_hint": "Dikey telefon videolarını yeniden kodlar; böylece yan gösteren TV ve oynatıcılarda da dik oynatılır.\nYüksek kalitede kaydeder (HEVC videolar HEVC kalır), ancak daha uzun sürer.\nDöndürme bilgisi olmayan videolar etkilenmez.",
+  "presets.read_picture_subtitles": "Blu-ray ve DVD altyazılarını metin olarak oku",
+  "presets.read_picture_subtitles_hint": "MP4, MOV ve WebM resim olan bu altyazıları tutamaz: OCR ile okunur ve metin olarak eklenir. Her altyazı okunduğu için daha uzun sürer.\nKapalı: altyazılar eklenmez. MKV onları olduğu gibi tutar.",
   "presets.caption_video": "Altyazı oluştur (Whisper)",
   "presets.caption_video_hint": "Whisper kullanarak video ve sesteki konuşmaları bir SRT altyazı dosyasına dönüştürür. TXT biçiminde yalnızca konuşulan metin, zaman bilgisi olmadan yazılır.",
   "presets.spoken_language": "Konuşulan dil",

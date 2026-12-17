@@ -1813,6 +1813,13 @@ public sealed class MediaOptions
     /// </summary>
     public bool TurnUpright { get; set; }
 
+    /// <summary>
+    /// MP4, MOV and WebM, which can't hold Blu-ray or DVD subtitles (pictures): read them with OCR after the video is
+    /// converted and add them as text tracks (#2320), which takes longer. Off, they are left out, as before. On by default,
+    /// and for presets saved before it existed.
+    /// </summary>
+    public bool ReadPictureSubtitles { get; set; } = true;
+
     /// <summary>Picture formats a video's frames can be saved as (<see cref="SaveEveryFrame"/>).</summary>
     public static readonly IReadOnlyList<string> FrameTargets = ["png", "jpg"];
 

@@ -1414,6 +1414,8 @@
   "presets.hardware_encoding_hint": "Kodiert H.264, HEVC und AV1 auf dem Grafikchip.\nDeutlich schneller und stromsparender.\nEtwas geringere Qualität bei gleicher Dateigröße.\nOhne geeigneten Chip (AV1 benötigt einen neueren) wird das Video wie gewohnt kodiert.",
   "presets.turn_upright": "Handyvideos aufrecht drehen",
   "presets.turn_upright_hint": "Kodiert hochkant gefilmte Handyvideos neu, damit sie auch auf Fernsehern und Playern aufrecht laufen, die sie sonst quer zeigen.\nSpeichert in hoher Qualität (HEVC-Videos bleiben HEVC), dauert länger.\nVideos ohne Drehungsvermerk bleiben unverändert.",
+  "presets.read_picture_subtitles": "Blu-ray- und DVD-Untertitel als Text lesen",
+  "presets.read_picture_subtitles_hint": "MP4, MOV und WebM können diese Untertitel, die Bilder sind, nicht aufnehmen: Sie werden per OCR gelesen und als Text hinzugefügt. Dauert länger, da jeder Untertitel gelesen wird.\nAus: Sie werden weggelassen. MKV behält sie unverändert.",
   "presets.caption_video": "Untertitel erstellen (Whisper)",
   "presets.caption_video_hint": "Transkribiert Sprache in Videos und Audio mit Whisper in eine SRT-Untertiteldatei. Mit TXT als Format wird nur der gesprochene Text geschrieben, ohne Zeitangaben.",
   "presets.spoken_language": "Gesprochene Sprache",

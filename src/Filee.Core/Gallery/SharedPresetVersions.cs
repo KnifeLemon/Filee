@@ -84,6 +84,7 @@ internal static class SharedPresetVersions
         ["presets[].image.adjustEachRaw"] = "2.7.0",
         ["presets[].trace.limitPathCommands"] = "2.7.0",
         ["presets[].pdf.editableSlides"] = "2.7.0",
+        ["presets[].media.readPictureSubtitles"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>

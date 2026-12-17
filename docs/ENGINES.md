@@ -2877,8 +2877,12 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   the first, or every track ticked in "Choose the DVD title", which for these targets ticks those in the OCR language
   to start with and says it takes longer (`dvd.subtitles_as_text`). FFmpeg copies them out in one read, each is read
   into an SRT in its own language, and a remux (`-c copy`) adds them after the text tracks with their languages; the
-  result says so (`notice.picture_subtitles_read_as_text`). Without an OCR engine, or when reading them fails (logged),
-  they are left out with a notice that MKV keeps them, as are DVB subtitles. TTML and CEA-608 tracks are left out, and other targets (AVI, FLV, TS,
+  result says so (`notice.picture_subtitles_read_as_text`). A track in a language the video already keeps as a text
+  track is not read again, and nothing is when the text tracks give the OCR language. With a size limit the video
+  with them must still fit, or it is kept without them. **Read Blu-ray and DVD subtitles as text** in the video options
+  (`MediaOptions.ReadPictureSubtitles`, on by default and for older presets) turns it off. Without an OCR engine, with
+  the option off, or when reading them fails (logged), they are left out with a notice that MKV keeps them, as are DVB
+  subtitles. TTML and CEA-608 tracks are left out, and other targets (AVI, FLV, TS,
   …) and clips keep no subtitles. When FFmpeg fails with the subtitle tracks, the video is converted once more without
   them (and without the fonts), the first error is logged and the result gets a notice; a cancellation, a stall or an
   output FFmpeg can't write (a full disk, no permission) is not retried.

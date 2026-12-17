@@ -301,10 +301,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             : MediaEncoding.RingtoneRange(step.To, media, info) is { } ringtone ? TimeSpan.FromSeconds(ringtone.Length)
             : info.Duration / speed;
         // Picture subtitles (Blu-ray, DVD) can't go into MP4, MOV or WebM: with Tesseract (or Apple Vision) they are read as
-        // text after the video is encoded, more slowly, and added as text tracks. MKV keeps the pictures, faster.
-        var asText = !still && MediaEncoding.TextSubtitleEncoder(step.To) is not null
+        // text after the video is encoded, more slowly, and added as text tracks, unless the preset turns it off. MKV keeps
+        // the pictures, faster. A language the video already keeps as text isn't read again.
+        var asText = !still && step.Preset.Media.ReadPictureSubtitles && MediaEncoding.TextSubtitleEncoder(step.To) is not null
             ? VideoSubtitleOcr.TracksToRead(info, all: step.Preset.Media.Dvd is not null && MediaInput.IsDvdVideo(input),
-                OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage).Select(l => l.Code))
+                OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage).Select(l => l.Code), into: step.To)
             : [];
         var readers = asText.Count > 0 ? VideoSubtitleOcr.RecognizersFor(step.Preset) : null;
         var whole = progress;
@@ -345,14 +346,15 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             }
         }
 
-        // The picture subtitles read as text. A failure leaves the video as it was encoded, without them, as before.
+        // The picture subtitles read as text. A failure leaves the video as it was encoded, without them, as before; so does
+        // a size limit the video with them would miss (they are added after the video was made to fit).
         var readAsText = false;
         if (readers is not null && !withoutSubtitles)
         {
             try
             {
                 readAsText = await VideoSubtitleOcr.AddAsTextAsync(ffmpeg, ffprobe, step, input, output, MediaEncoding.SubtitleTracks(step.To, info).Count,
-                    asText, info.Duration ?? TimeSpan.Zero, readers, VideoSubtitleOcr.Part(whole, 0.6, 1), cancellationToken, _logger);
+                    asText, info.Duration ?? TimeSpan.Zero, readers, VideoSubtitleOcr.Part(whole, 0.6, 1), cancellationToken, _logger, limit);
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {

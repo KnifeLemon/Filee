@@ -664,6 +664,33 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
+    public void Reading_picture_subtitles_as_text_is_saved_and_is_on_for_presets_from_before_it()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+        Assert.All(store.Presets, p => Assert.True(p.Media.ReadPictureSubtitles)); // on as Filee ships it
+        store.Presets.Add(new Preset { Id = "fast", Name = "Fast", TargetFormat = "mp4", Media = { ReadPictureSubtitles = false } });
+        store.Presets.Add(new Preset { Id = "old", Name = "Old", TargetFormat = "mp4", Media = { ReadPictureSubtitles = false } });
+        store.SaveLibrary();
+
+        // A Filee from before the option (2.7.0) saved no "readPictureSubtitles".
+        var path = Path.Combine(dir.Path, "presets.json");
+        var presets = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsArray();
+        Assert.False((bool)presets.Single(p => (string?)p!["id"] == "fast")!["media"]!["readPictureSubtitles"]!);
+        Assert.True(presets.Single(p => (string?)p!["id"] == "old")!["media"]!.AsObject().Remove("readPictureSubtitles"));
+        File.WriteAllText(path, presets.ToJsonString());
+
+        var reloaded = new UserDataStore(dir.Path);
+        reloaded.Load();
+
+        var fast = reloaded.FindPreset("fast")!;
+        Assert.False(fast.Media.ReadPictureSubtitles);
+        Assert.False(fast.Clone().Media.ReadPictureSubtitles);
+        Assert.True(reloaded.FindPreset("old")!.Media.ReadPictureSubtitles);
+    }
+
+    [Fact]
     public void Animation_speed_is_saved_and_is_the_original_speed_for_presets_from_before_it()
     {
         using var dir = new TempDir();
