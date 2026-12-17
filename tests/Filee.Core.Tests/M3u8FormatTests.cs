@@ -31,7 +31,7 @@ public class M3u8FormatTests
         Assert.Equal("index", FormatRegistry.NameWithoutExtension("index.m3u8"));
         Assert.Equal("stream.ts", FormatRegistry.NameWithoutExtension("stream.ts.m3u8"));
         Assert.False(FormatRegistry.IsNamedEnvelope("m3u8"));
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["m3u8"]);
+        Assert.Equal("2.7.0", SharedPresetVersions.Formats["m3u8"]);
     }
 
     [Fact]

@@ -52,8 +52,8 @@ public class FcpXmlFormatTests
         Assert.DoesNotContain(BuiltInData.CreateProfiles(),
             p => p.PresetIds.Contains("to-fcp7xml") || p.BackPresetIds?.Contains("to-fcp7xml") == true);
 
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["fcpxml"]);
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["fcp7xml"]);
+        Assert.Equal("2.7.0", SharedPresetVersions.Formats["fcpxml"]);
+        Assert.Equal("2.7.0", SharedPresetVersions.Formats["fcp7xml"]);
     }
 
     [Fact]
