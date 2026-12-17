@@ -366,6 +366,7 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
             result.Info.Keywords = source.Info.Keywords;
         }
         var recognized = new List<PdfDocument>();
+        // A page tree may list one page twice: bookmarks go to its first copy.
         var outputPages = new Dictionary<PdfObjectID, PdfPage>();
         try
         {
@@ -375,15 +376,15 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
                 var original = source.Pages[page];
                 if (hasText[page])
                 {
-                    outputPages.Add(original.Reference!.ObjectID, result.AddPage(original));
+                    outputPages.TryAdd(original.Reference!.ObjectID, result.AddPage(original));
                     continue;
                 }
                 var scan = PdfReader.Open(Path.Combine(scratch, $"p{page}.pdf"), PdfDocumentOpenMode.Import);
                 recognized.Add(scan);
-                outputPages.Add(original.Reference!.ObjectID, result.AddPage(scan.Pages[0]));
+                outputPages.TryAdd(original.Reference!.ObjectID, result.AddPage(scan.Pages[0]));
             }
             var structure = new PdfMergeStructure(result, new());
-            structure.CarryBookmarks(source, outputPages, cancellationToken);
+            structure.CarryBookmarks(source, outputPages, cancellationToken, partial: pages.Count < source.PageCount);
             structure.Write(cancellationToken);
             PdfSharpConverter.SaveDated(result, output);
         }

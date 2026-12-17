@@ -203,8 +203,8 @@ public static class FormatRegistry
 
         // Plain text / markup
         // Text logs (CrossOver's .cxlog too), source code (Arduino and Processing sketches, JavaServer Pages templates,
-        // React components in JavaScript and TypeScript), database schemas (DBML), proxy scripts, style sheets and settings files are read as plain
-        // text, never executed, compiled or translated (issues #273, #284, #254, #388, #368, #607, #536, #630, #661,
+        // React components in JavaScript and TypeScript), database schemas (DBML), proxy scripts, style sheets and
+        // settings files are read as plain text, never executed, compiled or translated (issues #273, #284, #254, #388, #368, #607, #536, #630, #661,
         // #660, #864, #828, #980, #997, #854, #1176, #1383, #1789, #2233).
         new("txt", "TXT", FormatCategory.Text,
             ["txt", "log", "cxlog", "py", "pac", "bat", "cmd", "command", "lua", "css", "ps1", "sql", "ahk", "ini", "rsc",

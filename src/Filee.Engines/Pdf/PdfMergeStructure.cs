@@ -769,14 +769,18 @@ internal sealed class PdfMergeStructure(PdfDocument output, PdfMergeStructure.Li
         return text.ToString();
     }
 
-    /// <summary>Copies the outline and its destinations when the output contains rebuilt pages.</summary>
-    internal void CarryBookmarks(PdfDocument source, IReadOnlyDictionary<PdfObjectID, PdfPage> pages, CancellationToken ct)
+    /// <summary>
+    /// Copies the outline and its destinations when the output contains rebuilt pages. With <paramref name="partial"/>
+    /// only some of the source's pages are in the output: bookmarks to the others go.
+    /// </summary>
+    internal void CarryBookmarks(PdfDocument source, IReadOnlyDictionary<PdfObjectID, PdfPage> pages, CancellationToken ct,
+        bool partial = false)
     {
         var catalog = source.Internals.Catalog;
         if (catalog.Elements["/Outlines"] is null)
             return;
         var names = ReadDestinations(catalog, pages, ct);
-        CarryOutlines(catalog, pages, names, _outlines, 1, 0, ct, partial: false);
+        CarryOutlines(catalog, pages, names, _outlines, 1, 0, ct, partial);
     }
 
     internal void Carry(PdfDocument source, IReadOnlyDictionary<PdfObjectID, PdfPage> pages, CancellationToken ct,

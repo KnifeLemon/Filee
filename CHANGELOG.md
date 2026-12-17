@@ -18,6 +18,22 @@ change, a language may repeat; a language without lines shows the English ones):
 
 Rename this heading to the version number when you release it.
 
+### New formats
+
+- **TypeScript React components (`.tsx`) convert like text** (by @adnan-bhaldar). A `.tsx` file is read as its source
+  code, like `.jsx`, and becomes TXT, PDF, DOCX and the other text formats. Nothing in it runs. (#2349)
+
+### Fixes
+
+- **Searchable PDFs keep their bookmarks** (by @itzsaad09). Recognizing a scanned PDF dropped its bookmarks; they now
+  come along, with their levels, and open the right page. With a page range, bookmarks to pages that aren't in the new
+  PDF are left out. Form fields still don't come along. (#2354)
+
+- **Page ranges typed with other digits work in presets** (by @thegr8dooma, #2352). A PDF preset whose **Pages** was
+  typed as `١-٣` or `1，3` converted every page. It now converts the pages you typed. (#2353)
+
+- **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
+
 ## 2.7.0
 
 <!-- update
