@@ -123,6 +123,8 @@ public sealed class RhwpConverter : IConverter, ITextShapingCheck
                 result = await ProcessRunner.RunAsync(exe, arguments, TimeLimit(text), cancellationToken);
             if (!Written(temp))
                 throw new InvalidOperationException($"rhwp failed (exit {result.ExitCode}). {result.StandardError.Trim()}");
+            if (step.To == "pdf")
+                RhwpBold.Widen(temp);
         }
         catch (TimeoutException ex)
         {

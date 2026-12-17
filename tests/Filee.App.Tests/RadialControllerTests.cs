@@ -310,6 +310,31 @@ public class RadialControllerTests
         Assert.False(radial.Window.IsVisible);
     }
 
+    /// <summary>#2374: a frame loop going on behind the hidden window kept a processor core busy.</summary>
+    [AvaloniaFact]
+    public void No_animation_goes_on_once_the_window_is_hidden()
+    {
+        TestServices.EnsureInitialized("en");
+        var radial = AppHost.Get<RadialController>();
+        Motion.Configure(false, () => false);
+        radial.ShowForDrag(400, 400);
+        var donut = radial.Window!.DonutControl;
+        donut.SetExternalHighlight(0);
+        donut.PlayOpenAnimation();
+        Assert.True(donut.IsAnimating);
+
+        radial.OnDragGestureEnded();
+
+        Assert.False(radial.Window.IsVisible);
+        Assert.False(donut.IsAnimating);
+
+        // The next donut animates again.
+        radial.ShowForDrag(400, 400);
+        donut.PlayOpenAnimation();
+        Assert.True(donut.IsAnimating);
+        radial.Close(animate: false);
+    }
+
     [AvaloniaFact]
     public void Esc_closes_a_donut_whose_ring_already_finished()
     {
