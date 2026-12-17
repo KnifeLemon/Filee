@@ -309,24 +309,70 @@ public sealed class UserDataStore
     /// <summary>
     /// Exports presets and profiles to a shareable JSON file, without PDF passwords or paths to one's own pictures.
     /// </summary>
-    public void Export(string path) =>
+    public void Export(string path) => Export(path, BundleParts.Library);
+
+    /// <summary>
+    /// Exports the chosen <paramref name="parts"/> to a JSON file: the presets and toolbars (as above) and/or the app
+    /// settings, only the ones <see cref="BundleSettings"/> lists, never those tied to this PC.
+    /// </summary>
+    public void Export(string path, BundleParts parts)
+    {
+        var library = parts.HasFlag(BundleParts.Library);
         Write(path, new PresetBundle
         {
             SettingsSchema = AppSettings.CurrentSchemaVersion,
-            Presets = [.. Presets.Select(p => p.ForSharing())],
-            Profiles = Profiles,
+            Presets = library ? Presets.Select(p => p.ForSharing()).ToList() : [],
+            Profiles = library ? Profiles : [],
+            Settings = parts.HasFlag(BundleParts.Settings) ? BundleSettings.From(Settings) : null,
         }, FileeJsonContext.Default.PresetBundle);
+    }
 
-    /// <summary>
-    /// Imports presets and profiles from a bundle. Items with an existing id are replaced, new ones added.
-    /// </summary>
-    /// <returns>Number of imported presets + profiles.</returns>
-    public int Import(string path)
+    /// <summary>Reads a bundle file without importing it, to see which parts it has (<see cref="PartsOf"/>).</summary>
+    public static PresetBundle ReadBundle(string path)
     {
         using var stream = File.OpenRead(path);
-        var bundle = JsonSerializer.Deserialize(stream, FileeJsonContext.Default.PresetBundle)
-                     ?? throw new InvalidDataException("Empty preset bundle.");
+        return JsonSerializer.Deserialize(stream, FileeJsonContext.Default.PresetBundle)
+               ?? throw new InvalidDataException("Empty preset bundle.");
+    }
 
+    /// <summary>The parts <paramref name="bundle"/> has: presets or toolbars, and app settings.</summary>
+    public static BundleParts PartsOf(PresetBundle bundle) =>
+        (bundle.Presets is { Count: > 0 } || bundle.Profiles is { Count: > 0 } ? BundleParts.Library : BundleParts.None)
+        | (bundle.Settings is not null ? BundleParts.Settings : BundleParts.None);
+
+    /// <summary>
+    /// Imports the presets and toolbars of a bundle (the app settings it may carry are not read). Items with an
+    /// existing id are replaced, new ones added.
+    /// </summary>
+    /// <returns>Number of imported presets + profiles.</returns>
+    public int Import(string path) => Import(path, BundleParts.Library).Items;
+
+    /// <summary>
+    /// Imports the chosen <paramref name="parts"/> of a bundle. Presets and toolbars: items with an existing id are
+    /// replaced, new ones added. App settings: the theme, donut look, shortcuts, language, engine priority and
+    /// turned-off fields replace the ones here, the excluded apps are added to them.
+    /// </summary>
+    /// <exception cref="SettingsFromNewerFileeException">The settings are from a newer Filee; nothing was changed.</exception>
+    public ImportResult Import(string path, BundleParts parts)
+    {
+        var bundle = ReadBundle(path);
+        var settings = parts.HasFlag(BundleParts.Settings) ? bundle.Settings : null;
+        var settingsSchema = bundle.SettingsSchema ?? AppSettings.CurrentSchemaVersion;
+        // Looked at before anything is changed: settings from a newer Filee may mean what this one can't read.
+        if (settings is not null && settingsSchema > AppSettings.CurrentSchemaVersion)
+            throw new SettingsFromNewerFileeException();
+
+        var items = parts.HasFlag(BundleParts.Library) ? ImportLibrary(bundle) : 0;
+        if (settings is not null)
+        {
+            settings.ApplyTo(Settings, settingsSchema);
+            SaveSettings();
+        }
+        return new ImportResult(items, settings is not null);
+    }
+
+    private int ImportLibrary(PresetBundle bundle)
+    {
         foreach (var preset in bundle.Presets)
         {
             // A path to a picture in someone else's bundle is not one of ours to open (a network share, say).

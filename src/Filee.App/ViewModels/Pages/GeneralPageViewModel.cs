@@ -371,18 +371,44 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenDataFolder() => _platform.RevealInFileManager(_store.Directory);
 
-    public void Export(string path)
+    public void Export(string path, BundleParts parts)
     {
-        _store.Export(path);
+        _store.Export(path, parts);
         LibraryMessage = Path.GetFileName(path);
     }
 
-    public void Import(string path)
+    /// <summary>
+    /// The parts a file has (presets and toolbars, app settings), to ask what to take from it only when it has both; null,
+    /// with the reason in <see cref="LibraryMessage"/>, when it can't be read.
+    /// </summary>
+    public BundleParts? PartsIn(string path)
     {
         try
         {
-            var count = _store.Import(path);
-            LibraryMessage = _loc.Format("general.imported", count);
+            return UserDataStore.PartsOf(UserDataStore.ReadBundle(path));
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            LibraryMessage = ex.Message;
+            return null;
+        }
+    }
+
+    public void Import(string path, BundleParts parts)
+    {
+        try
+        {
+            var result = _store.Import(path, parts);
+            var said = new List<string>();
+            if (result.Items > 0 || !result.SettingsApplied)
+                said.Add(_loc.Format("general.imported", result.Items));
+            if (result.SettingsApplied)
+                said.Add(_loc["general.imported_settings"]);
+            LibraryMessage = string.Join(" · ", said);
+        }
+        catch (SettingsFromNewerFileeException)
+        {
+            LibraryMessage = _loc["general.settings_too_new"];
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidDataException)
         {
