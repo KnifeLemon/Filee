@@ -880,8 +880,6 @@
   "update.level_hint.Required": "Таны файлуудад нөлөөлөх алдааг зассан. Шинэчилнэ үү.",
   "update.level_hint.Recommended": "Алдаануудыг зассан.",
   "update.level_hint.Optional": "Шинэ боломжууд. Хүссэн үедээ шинэчилнэ үү.",
-  "update.pill.Required": "Заавал",
-  "update.pill.Optional": "Сонголтоор",
   "update.more_changes": "… болон дахин {0}",
   "general.data_folder": "Тохиргооны хавтас",
   "general.open_data_folder": "Нээх",

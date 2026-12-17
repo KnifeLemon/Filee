@@ -880,8 +880,6 @@
   "update.level_hint.Required": "مشکلاتی را که فایل‌های شما را تحت تأثیر قرار می‌دهند رفع می‌کند. لطفاً به‌روزرسانی نمایید.",
   "update.level_hint.Recommended": "باگ‌ها و اشکالات را برطرف می‌کند.",
   "update.level_hint.Optional": "امکانات جدید. هر زمان که مایل بودید به‌روزرسانی کنید.",
-  "update.pill.Required": "ضروری",
-  "update.pill.Optional": "اختیاری",
   "update.more_changes": "… و {0} مورد دیگر",
   "general.data_folder": "پوشه تنظیمات",
   "general.open_data_folder": "باز کردن",

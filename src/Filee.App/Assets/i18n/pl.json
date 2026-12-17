@@ -897,8 +897,6 @@
   "update.level_hint.Required": "Naprawia problemy dotyczące Twoich plików. Zaktualizuj.",
   "update.level_hint.Recommended": "Naprawia błędy.",
   "update.level_hint.Optional": "Nowe funkcje. Zaktualizuj, kiedy chcesz.",
-  "update.pill.Required": "Wymagana",
-  "update.pill.Optional": "Opcjonalna",
   "update.more_changes": "… i jeszcze {0}",
   "general.data_folder": "Folder ustawień",
   "general.open_data_folder": "Otwórz",

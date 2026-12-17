@@ -893,8 +893,6 @@
   "update.level_hint.Required": "변환 결과에 영향을 주는 문제를 고쳐요. 꼭 업데이트하세요.",
   "update.level_hint.Recommended": "버그를 고쳤어요.",
   "update.level_hint.Optional": "새 기능이에요. 필요할 때 업데이트하면 돼요.",
-  "update.pill.Required": "필수",
-  "update.pill.Optional": "선택",
   "update.more_changes": "… 외 {0}개",
   "general.data_folder": "설정 폴더",
   "general.open_data_folder": "열기",
