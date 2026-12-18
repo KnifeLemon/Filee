@@ -109,7 +109,7 @@ internal static class PesWriter
                     colorTwo = !colorTwo;
                     break;
                 case EmbroideryMove.End:
-                    output.WriteByte(0xFF);
+                    output.Write([0xFF, 0x00]);
                     return;
             }
             (x, y) = (nextX, nextY);
@@ -141,7 +141,7 @@ internal static class PesWriter
     /// <summary>One coordinate: 7 bits in one byte, or 12 bits with the long flag in two.</summary>
     private static void WriteValue(Stream output, int value, bool isLong, int flag)
     {
-        if (!isLong && value > -64 && value < 63)
+        if (!isLong && value is >= -64 and <= 63)
         {
             output.WriteByte((byte)(value & 0x7F));
             return;

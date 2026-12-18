@@ -108,10 +108,9 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         return written;
     }
 
-    private static IReadOnlyList<string> Embroidery(ConversionStep step, Func<byte[], string?, string> toSvg)
+    private static IReadOnlyList<string> Embroidery(ConversionStep step, Func<byte[], string> toSvg)
     {
-        var stamp = EmbroiderySvg.Stamps(step.Preset.TargetFormat) ? Path.GetFileName(step.InputPath) : null;
-        var svg = toSvg(File.ReadAllBytes(step.InputPath), stamp);
+        var svg = toSvg(File.ReadAllBytes(step.InputPath));
         var output = step.Output.Allocate("svg");
         if (output is null)
             return [];

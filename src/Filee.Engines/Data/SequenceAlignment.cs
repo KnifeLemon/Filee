@@ -29,7 +29,7 @@ internal sealed record SequenceRecord(string Name, string Sequence);
 internal sealed class SequenceAlignment(IReadOnlyList<SequenceRecord> sequences, SequenceDataType dataType = SequenceDataType.Unknown)
 {
     private const int MaxCommentDepth = 64;
-    private const int FastaLineWidth = 60;
+    internal const int FastaLineWidth = 60;
     private const int StrictPhylipNameWidth = 10;
 
     /// <summary>Sequences in their original order.</summary>

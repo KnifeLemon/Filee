@@ -75,6 +75,7 @@ internal sealed partial class PdfDocumentReader
     {
         var reader = new PdfDocumentReader(path, mediaFolder, textOnly: false) { _renderSource = textless };
         PdfDocument pdf;
+        PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
         try
         {
             pdf = PdfDocument.Open(path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
@@ -86,6 +87,7 @@ internal sealed partial class PdfDocumentReader
 
         using (pdf)
         {
+            reader._pdf = pdf;
             var slides = new List<SlidePage?>(pages.Count);
             foreach (var index in pages)
             {
@@ -115,6 +117,7 @@ internal sealed partial class PdfDocumentReader
     private SlidePage? ReadSlide(Page page, PdfSlidePainting.Page? painting)
     {
         var content = new PageContent(page.Number - 1, page.Width, page.Height);
+        NoteEmbeddedStyles(page);
         var center = new PdfPoint(page.Width / 2, page.Height / 2);
         var links = Links(page);
         var texts = new List<SlideText>();

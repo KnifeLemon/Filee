@@ -66,6 +66,12 @@ internal sealed partial class PdfDocumentReader
         ["CourierNewPS"] = "Courier New",
         ["CourierNewPSMT"] = "Courier New",
         ["MalgunGothic"] = "Malgun Gothic",
+        ["MicrosoftYaHei"] = "Microsoft YaHei",
+        ["MicrosoftYaHeiUI"] = "Microsoft YaHei UI",
+        ["MicrosoftJhengHei"] = "Microsoft JhengHei",
+        ["MicrosoftJhengHeiUI"] = "Microsoft JhengHei UI",
+        ["YuGothic"] = "Yu Gothic",
+        ["YuMincho"] = "Yu Mincho",
         ["SegoeUI"] = "Segoe UI",
         ["TrebuchetMS"] = "Trebuchet MS",
         ["CenturyGothic"] = "Century Gothic",
@@ -158,7 +164,15 @@ internal sealed partial class PdfDocumentReader
     /// <paramref name="DrawnForward"/>: its page draws right-to-left text left to right in reading order (PageWord).
     /// </summary>
     private sealed record TextWord(string Text, double Left, double Right, double Top, double Bottom, double Baseline, double Size, HCharFormat Format, string? Link,
-        bool DrawnForward = false);
+        bool DrawnForward = false)
+    {
+        /// <summary>
+        /// The width that has to fit at the end of a line for the word to start there: all of it, or in Chinese and
+        /// Japanese text, which wraps between any two characters, its first two characters (a punctuation mark may not
+        /// start a line, so one alone moves on with the character before it).
+        /// </summary>
+        public double Start { get; init; } = Right - Left;
+    }
 
     /// <summary>A text line (or the part of it in one column).</summary>
     private sealed class TextLine(List<TextWord> words, int row = 0)
@@ -256,6 +270,7 @@ internal sealed partial class PdfDocumentReader
     private HDocument ReadDocument(Dictionary<HParagraph, int>? paragraphPages, out int pageCount)
     {
         PdfDocument pdf;
+        PdfPreflight.Check(_path, forPdfPig: true);
         try
         {
             pdf = PdfDocument.Open(_path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
@@ -267,6 +282,7 @@ internal sealed partial class PdfDocumentReader
 
         using (pdf)
         {
+            _pdf = pdf;
             var pages = new List<PageContent>();
             try
             {
@@ -297,10 +313,12 @@ internal sealed partial class PdfDocumentReader
     /// </summary>
     public static IReadOnlyList<string> PageTexts(string path, IReadOnlyList<int> pages, CancellationToken cancellationToken = default)
     {
+        PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
         var reader = new PdfDocumentReader(path, "", textOnly: true);
         try
         {
             using var pdf = PdfDocument.Open(path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+            reader._pdf = pdf;
             var texts = new List<string>(pages.Count);
             foreach (var index in pages)
             {
@@ -328,6 +346,7 @@ internal sealed partial class PdfDocumentReader
         // /Rotate and measured from the bottom-left corner of its visible part (the crop box). Page.Width and Height
         // are that part's size, width and height swapped on a page turned by 90°, as PDFium renders it.
         var content = new PageContent(page.Number - 1, page.Width, page.Height);
+        NoteEmbeddedStyles(page);
 
         var pageLetters = Levelled(ContentLetters(page), new PdfPoint(page.Width / 2, page.Height / 2));
         var words = TextWords(pageLetters, Links(page));
@@ -394,7 +413,8 @@ internal sealed partial class PdfDocumentReader
             if (invisible)
                 format = format with { Font = null, Bold = false, Italic = false };
             words.Add(new TextWord(CleanText(word.Text), box.Left, box.Right, box.Top, box.Bottom,
-                lead.StartBaseLine.Y, Math.Max(1, size), format, link, word.DrawnForward));
+                lead.StartBaseLine.Y, Math.Max(1, size), format, link, word.DrawnForward)
+            { Start = StartWidth(letters, box) });
         }
         return words;
     }
@@ -464,12 +484,18 @@ internal sealed partial class PdfDocumentReader
 
     // ───────────────────────── Text formatting ─────────────────────────
 
-    private static HCharFormat Format(Letter letter, double size)
+    private HCharFormat Format(Letter letter, double size)
     {
         var name = letter.FontName ?? letter.FontDetails?.Name ?? "";
         var bold = letter.FontDetails?.IsBold == true || letter.RenderingMode == TextRenderingMode.FillThenStroke
                    || Regex.IsMatch(name, "Bold|Black|Heavy|Semibold|SemiBold|Demi", RegexOptions.CultureInvariant);
         var italic = letter.FontDetails?.IsItalic == true || Regex.IsMatch(name, "Italic|Oblique", RegexOptions.CultureInvariant);
+        // The embedded font is the plain one, whatever it is called (issue #1311).
+        if (_embeddedStyles.GetValueOrDefault(name) is { } style)
+        {
+            bold &= style.Bold || letter.RenderingMode == TextRenderingMode.FillThenStroke;
+            italic &= style.Italic || IsSlanted(letter);
+        }
         return new HCharFormat(
             Bold: bold,
             Italic: italic,
@@ -543,6 +569,18 @@ internal sealed partial class PdfDocumentReader
     }
 
     /// <summary>The blocks of Alphabetic and Arabic Presentation Forms, without the noncharacters in them.</summary>
+    /// <summary><see cref="TextWord.Start"/> of a word made of <paramref name="letters"/>, left to right.</summary>
+    private static double StartWidth(List<Letter> letters, PdfRectangle box)
+    {
+        var han = 0;
+        foreach (var letter in letters)
+        {
+            if (letter.Value.Length > 0 && IsCjk(letter.Value[0]) && ++han == 2)
+                return Math.Clamp(letter.GlyphRectangle.Right - box.Left, 0, box.Right - box.Left);
+        }
+        return box.Right - box.Left;
+    }
+
     private static bool IsPresentationForm(char ch) => ch is >= 'ﬀ' and <= 'ﬆ' or >= 'יִ' and <= '﷏' or >= 'ﷰ' and <= '﷿' or >= 'ﹰ' and <= 'ﻼ';
 
     // ───────────────────────── Pictures ─────────────────────────
@@ -617,7 +655,7 @@ internal sealed partial class PdfDocumentReader
 
     private SKBitmap Render(int pageIndex)
     {
-        _pdfBytes ??= _renderSource?.Invoke() ?? File.ReadAllBytes(_path);
+        _pdfBytes ??= PdfPreflight.Checked(_renderSource?.Invoke() ?? File.ReadAllBytes(_path));
         return Conversion.ToImage(_pdfBytes, pageIndex, null,
             new RenderOptions(Dpi: RenderDpi, WithAnnotations: true, WithFormFill: true, BackgroundColor: SKColors.White));
     }
@@ -1086,7 +1124,7 @@ internal sealed partial class PdfDocumentReader
             return false;
         var em = line.Size;
         var column = item.ContainerRight - item.ContainerLeft;
-        var firstWord = line.First.Right - line.First.Left;
+        var firstWord = line.First.Start;
         if (rightToLeft)
         {
             // Mirrored: right-to-left lines end at the left.

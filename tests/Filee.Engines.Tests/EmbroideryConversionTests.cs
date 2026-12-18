@@ -85,5 +85,38 @@ public class EmbroideryConversionTests(EngineFixture fx) : IClassFixture<EngineF
         var threads = Read(to, await File.ReadAllBytesAsync(output, TestContext.Current.CancellationToken));
         Assert.Equal(2, threads.Count);
         AssertSameShape(TwoSquares().Threads, threads);
+
+        var expectedNotice = (from, to) switch
+        {
+            ("dst", "jef" or "pes") => "notice.dst_no_colors",
+            ("jef" or "pes", "dst") => "notice.dst_drops_colors",
+            _ => null,
+        };
+        Assert.Equal(expectedNotice, job.Files.Single().NoticeKey);
+    }
+
+    [Theory]
+    [InlineData("jef")]
+    [InlineData("pes")]
+    public async Task Converting_dst_with_sequins_notes_dropped_colors_and_sequins(string to)
+    {
+        var path = Path.Combine(fx.NewFolder(), "sequins.dst");
+        var bytes = new List<byte>();
+        var header = "LA:SEQUINS         \rST:0000004\rCO:  0\r";
+        bytes.AddRange(header.Select(c => (byte)c));
+        bytes.AddRange(Enumerable.Repeat((byte)' ', 512 - header.Length));
+        // One stitch, sequin mode on, sequin drop, sequin mode off, stitch, end.
+        bytes.AddRange([0x01, 0x00, 0x03]); // (1,0) stitch
+        bytes.AddRange([0x00, 0x00, 0x43]); // sequin mode on
+        bytes.AddRange([0x01, 0x00, 0x83]); // sequin drop
+        bytes.AddRange([0x00, 0x00, 0x43]); // sequin mode off
+        bytes.AddRange([0x01, 0x00, 0x03]); // (1,0) stitch
+        bytes.AddRange([0x00, 0x00, 0xF3]); // end
+        await File.WriteAllBytesAsync(path, [.. bytes], TestContext.Current.CancellationToken);
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = to });
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        Assert.Equal("notice.dst_no_colors_or_sequins", job.Files.Single().NoticeKey);
     }
 }

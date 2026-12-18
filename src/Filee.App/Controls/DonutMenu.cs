@@ -751,6 +751,9 @@ public sealed partial class DonutMenu : Control
     private int _loop;           // the current frame loop; frames of an older one are ignored
     private long _lastTick;      // Environment.TickCount64 of the last frame or frame request
 
+    /// <summary>Whether a frame loop is running.</summary>
+    internal bool IsAnimating => _animating;
+
     /// <summary>Frame requests asked again before the animation is finished at once (see <see cref="CheckLoop"/>).</summary>
     internal const int FrameRetries = 2;
 
@@ -808,6 +811,15 @@ public sealed partial class DonutMenu : Control
             StartLoop();
             return;
         }
+        StopAnimations();
+    }
+
+    /// <summary>
+    /// Ends the frame loop and sets the animations to their end. Called when the window hides: nothing is seen then, and
+    /// a loop going on behind a hidden window would keep a processor core busy until the next donut (#2374).
+    /// </summary>
+    internal void StopAnimations()
+    {
         _animating = false;
         _loop++;
         FinishAnimations();

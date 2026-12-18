@@ -20,7 +20,7 @@ public class DstFormatTests
     }
 
     [Fact]
-    public void Version_142_moves_embroidery_to_its_own_donut()
+    public void Version_143_moves_embroidery_to_its_own_donut()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
@@ -30,7 +30,7 @@ public class DstFormatTests
         var vector = profiles.Single(p => p.Id == "vector");
         vector.Extensions.AddRange(["dst", "jef", "pes"]);
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(141, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(142, presets, profiles));
 
         var embroidery = profiles.Single(p => p.Id == "embroidery");
         Assert.Contains("to-dst", embroidery.PresetIds);
@@ -43,11 +43,11 @@ public class DstFormatTests
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
-        profiles.RemoveAll(p => p.Id == "embroidery"); // the donut of v142 did not exist at schema 37
+        profiles.RemoveAll(p => p.Id == "embroidery"); // the donut of v143 did not exist at schema 37
         foreach (var profile in profiles)
             profile.Extensions.Remove("dst");
         Assert.True(SettingsMigrations.ApplyToLibrary(37, presets, profiles));
-        // v38 gives it to the vector donut, and v142 later moves it to the embroidery donut.
+        // v38 gives it to the vector donut, and v143 later moves it to the embroidery donut.
         Assert.Contains("dst", profiles.Single(p => p.Id == "embroidery").Extensions);
         Assert.DoesNotContain("dst", profiles.Single(p => p.Id == "vector").Extensions);
 

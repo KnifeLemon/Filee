@@ -80,9 +80,9 @@ internal static class DstEmbroidery
     /// <summary>
     /// The design as SVG at its real size (millimetres), the threads in <see cref="EmbroiderySvg"/>'s colours in turn.
     /// </summary>
-    public static string ToSvg(byte[] data, string? name = null)
+    public static string ToSvg(byte[] data)
     {
         var (threads, sequins) = ReadDesign(data);
-        return EmbroiderySvg.Write(threads, EmbroiderySvg.Fallback, "DST", sequins, name);
+        return EmbroiderySvg.Write(threads, EmbroiderySvg.Fallback, "DST", sequins);
     }
 }

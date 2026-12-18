@@ -107,42 +107,37 @@ public class DstEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("stop-color=\"#96252e\"", svg); // thread 1's shaded edge
         Assert.Contains("<g fill=\"url(#g0)\">", svg);
         Assert.Contains("<g fill=\"url(#g1)\">", svg);
-        Assert.DoesNotContain("fill=\"#FFFFFF\"", svg); // no background
-        Assert.DoesNotContain("</text>", svg); // no stamp on a transparent output
+        Assert.Contains("fill=\"#FFFFFF\"", svg); // white background
+        Assert.DoesNotContain("</text>", svg); // no stamp
 
         var pngJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
         Assert.True(pngJob.State == JobState.Completed, string.Join("; ", pngJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         using var png = new MagickImage(pngJob.Outputs.Single());
         Assert.True(png.Width > png.Height); // two squares side by side
-        Assert.True(png.HasAlpha, "the background stays transparent");
         Assert.True(png.Histogram().Count > 2, "the threads are drawn in colour");
     }
 
-    [Theory]
-    [InlineData("svg", false)]
-    [InlineData("svgz", false)]
-    [InlineData("png", false)]
-    [InlineData("jpg", true)]
-    [InlineData("webp", true)]
-    [InlineData("pdf", true)]
-    public void The_stamp_is_only_for_outputs_with_a_background(string target, bool stamped) =>
-        Assert.Equal(stamped, EmbroiderySvg.Stamps(target));
+    [Fact]
+    public void Stitch_rotations_keep_four_decimals()
+    {
+        var svg = DstEmbroidery.ToSvg(Dst((10, 27, 's')));
+
+        Assert.Contains("matrix(0.3473 -0.9377 0.9377 0.3473", svg);
+    }
 
     [Fact]
-    public void The_stamp_grows_with_a_larger_design()
+    public void Large_designs_fall_back_to_plain_lines()
     {
-        Assert.Contains("font-size=\"10\"", DstEmbroidery.ToSvg(TwoSquares(), "small.dst")); // the 1 mm floor
+        var records = Enumerable.Range(0, EmbroiderySvg.GradientStitchLimit + 10)
+            .Select(i => (i % 2 == 0 ? 10 : -10, 5, 's'))
+            .ToArray();
 
-        // A 109 mm square drawn from nine 12.1 mm steps on each side.
-        List<(int, int, char)> records = [];
-        for (var i = 0; i < 9; i++)
-            records.Add((121, 0, 's'));
-        for (var i = 0; i < 9; i++)
-            records.Add((0, 121, 's'));
+        var svg = DstEmbroidery.ToSvg(Dst(records));
 
-        var svg = DstEmbroidery.ToSvg(Dst([.. records]), "large.dst");
-
-        Assert.Contains("font-size=\"32.7\"", svg); // 3 % of 109 mm, not the small design's 1 mm floor
+        Assert.Contains("fill=\"#FFFFFF\"", svg);
+        Assert.Contains("<polyline points=\"", svg);
+        Assert.DoesNotContain("<linearGradient", svg);
+        Assert.DoesNotContain("<rect x=\"", svg);
     }
 
     [Fact]

@@ -20,7 +20,8 @@ internal static class ImageEncoder
     /// <see cref="TiffWriter"/>, stretched grayscale for other targets).
     /// ANI (an animated cursor) is read by Filee's own <see cref="Ani"/>, its frames decoded by ImageMagick. CALS
     /// raster (<c>.cal</c>, <c>.cals</c>) is read by Filee's own <see cref="Cals"/> (CCITT Group 4 wrapped in a
-    /// one-strip TIFF for ImageMagick, or embedded directly into PDF). GIMP's XCF is read and written by Filee's own
+    /// one-strip TIFF for ImageMagick, or embedded directly into PDF). Deluxe Paint IFF ILBM / PBM (<c>.lbm</c>,
+    /// <c>.ilbm</c>, <c>.iff</c>) is read by Filee's own <see cref="Ilbm"/>. GIMP's XCF is read and written by Filee's own
     /// <see cref="Xcf"/> and <see cref="XcfWriter"/>.
     /// </summary>
     public static readonly string[] Readable =
@@ -28,7 +29,7 @@ internal static class ImageEncoder
         "png", "jpg", "webp", "tiff", "bmp", "gif", "ico", "avif", "heic",
         "jxl", "jp2", "psd", "psb", "tga", "ppm", "xcf", "raw",
         "apng", "mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff",
-        "dcm", "pcd", "exr", "hdr", "fits", "hgt", "cal", "ani",
+        "dcm", "pcd", "exr", "hdr", "fits", "hgt", "cal", "ani", "ilbm",
     ];
 
     /// <summary>Vector metafiles ImageMagick rasterizes (Windows only: it uses GDI+).</summary>

@@ -1,5 +1,5 @@
-// Embroidery designs (DST, JEF, PES) drawn as SVG with the gradient renderer: glossy thread stitches, golden sequins
-// and a subtle file-name stamp, on a transparent background.
+// Embroidery designs (DST, JEF, PES) drawn as SVG on white: glossy gradient thread stitches for small and medium
+// designs, plain lines above GradientStitchLimit so large designs stay fast and light, and golden sequin discs.
 
 using System.Globalization;
 using System.Text;
@@ -21,137 +21,89 @@ internal static class EmbroiderySvg
     private const double GlowEdge = 0.65, GlowShoulder = 1.3, GlowHighlight = 2.0;
 
     // Smallest padding around the design in 0.1 mm units: 3 mm, which keeps a sequin disc (radius 20) clear.
-    private const int MinMargin = 30;
+    private const int Margin = 30;
 
-    // The file-name stamp stays short and faint, as Embrocad stamps its captures.
-    private const int StampMaxChars = 24;
-    private const string StampColor = "#64748b";
-    private const double StampOpacity = 0.45;
-
-    // The stamp takes this share of the design's shorter side, kept between 1 mm and 6 mm: a stamp in
-    // tenths of a millimetre that shrank proportionally would vanish on a big design and swamp a tiny one.
-    private const double StampShare = 0.03;
-    private const double StampMinSize = 10, StampMaxSize = 60;
+    // Above this stitch count, fall back to plain polylines so large designs stay fast and small in PDF/SVG.
+    internal const int GradientStitchLimit = 5000;
 
     /// <summary>The colour of thread <paramref name="thread"/> when the design names none.</summary>
     public static string Fallback(int thread) => Palette[thread % Palette.Length];
 
     /// <summary>
-    /// False for targets drawn without a background (SVG, SVGZ and PNG); every other target is opaque and gets
-    /// the stamp.
-    /// </summary>
-    public static bool Stamps(string targetFormat) => targetFormat is not ("svg" or "svgz" or "png");
-
-    /// <summary>
-    /// <paramref name="threads"/> (runs of (x, y) in 0.1 mm, Y up) as SVG with at least 3 mm around the design and
-    /// no background, thread <c>t</c> in <paramref name="colorOf"/>(t) shaded with the gradient renderer;
-    /// <paramref name="sequins"/> are drawn as golden discs under the threads, and <paramref name="name"/> is stamped
-    /// faintly at the bottom right. <paramref name="format"/> names the format in the error for a design without
+    /// <paramref name="threads"/> (runs of (x, y) in 0.1 mm, Y up) as SVG on white with 3 mm around the design,
+    /// thread <c>t</c> in <paramref name="colorOf"/>(t) shaded with the gradient renderer up to
+    /// <see cref="GradientStitchLimit"/> stitches and as plain lines beyond it; <paramref name="sequins"/> are drawn
+    /// as golden discs under the threads. <paramref name="format"/> names the format in the error for a design without
     /// stitches.
     /// </summary>
     public static string Write(
         List<List<List<(int X, int Y)>>> threads,
         Func<int, string> colorOf,
         string format,
-        IReadOnlyList<(int X, int Y)>? sequins = null,
-        string? name = null)
+        IReadOnlyList<(int X, int Y)>? sequins = null)
     {
         var points = threads.SelectMany(t => t).SelectMany(r => r).ToList();
         if (sequins is { Count: > 0 })
             points.AddRange(sequins);
         if (points.Count == 0)
             throw new InvalidDataException($"The {format} file has no stitches.");
-        int left = points.Min(p => p.X), right = points.Max(p => p.X);
-        int bottom = points.Min(p => p.Y), top = points.Max(p => p.Y);
-        var fontSize = StampSizeFor(right - left, top - bottom);
-        var margin = MarginFor(fontSize);
-        int minX = left - margin, maxX = right + margin;
-        int minY = bottom - margin, maxY = top + margin;
+        int minX = points.Min(p => p.X) - Margin, maxX = points.Max(p => p.X) + Margin;
+        int minY = points.Min(p => p.Y) - Margin, maxY = points.Max(p => p.Y) + Margin;
         int width = maxX - minX, height = maxY - minY;
         string Mm(int tenths) => (tenths / 10.0).ToString("0.#", CultureInfo.InvariantCulture);
 
+        var stitchCount = threads.Sum(t => t.Sum(r => Math.Max(0, r.Count - 1)));
+        var useGradient = stitchCount <= GradientStitchLimit;
+        var hasSequins = sequins is { Count: > 0 };
+
         var svg = new StringBuilder();
         svg.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{Mm(width)}mm\" height=\"{Mm(height)}mm\" viewBox=\"0 0 {width} {height}\">");
-        svg.Append("<defs>");
-        for (var t = 0; t < threads.Count; t++)
+        if (useGradient || hasSequins)
         {
-            if (threads[t].Count > 0)
-                AppendThreadGradient(svg, t, colorOf(t));
+            svg.Append("<defs>");
+            if (useGradient)
+            {
+                for (var t = 0; t < threads.Count; t++)
+                {
+                    if (threads[t].Count > 0)
+                        AppendThreadGradient(svg, t, colorOf(t));
+                }
+            }
+            if (hasSequins)
+                AppendSequinDefs(svg);
+            svg.Append("</defs>");
         }
-        if (sequins is { Count: > 0 })
-            AppendSequinDefs(svg);
-        svg.Append("</defs>");
-        if (sequins is { Count: > 0 })
+        svg.Append($"<rect width=\"{width}\" height=\"{height}\" fill=\"#FFFFFF\"/>");
+        if (hasSequins)
         {
             // Sequins go under the thread groups so tack-down stitches stay visible on top.
-            foreach (var sequin in sequins)
+            foreach (var sequin in sequins!)
                 AppendSequin(svg, sequin.X - minX, maxY - sequin.Y);
         }
         for (var t = 0; t < threads.Count; t++)
         {
             if (threads[t].Count == 0)
                 continue;
-            svg.Append($"<g fill=\"url(#g{t})\">");
-            foreach (var run in threads[t])
+            if (useGradient)
             {
-                for (var i = 1; i < run.Count; i++)
-                    AppendStitch(svg, run[i - 1], run[i], minX, maxY);
+                svg.Append($"<g fill=\"url(#g{t})\">");
+                foreach (var run in threads[t])
+                {
+                    for (var i = 1; i < run.Count; i++)
+                        AppendStitch(svg, run[i - 1], run[i], minX, maxY);
+                }
+                svg.Append("</g>");
             }
-            svg.Append("</g>");
+            else
+            {
+                svg.Append($"<g fill=\"none\" stroke=\"{colorOf(t)}\" stroke-width=\"{ThreadDiameter}\" stroke-linecap=\"round\" stroke-linejoin=\"round\">");
+                foreach (var run in threads[t])
+                    svg.Append("<polyline points=\"").AppendJoin(' ', run.Select(p => $"{p.X - minX},{maxY - p.Y}")).Append("\"/>");
+                svg.Append("</g>");
+            }
         }
-        if (name is not null)
-            AppendStamp(svg, width, height, margin, fontSize, name);
         return svg.Append("</svg>").ToString();
     }
-
-    /// <summary>
-    /// The stamp's text size for a design of <paramref name="width"/> by <paramref name="height"/> tenths of a
-    /// millimetre: <see cref="StampShare"/> of its shorter side, held between <see cref="StampMinSize"/> and
-    /// <see cref="StampMaxSize"/> so it stays readable and never dominates.
-    /// </summary>
-    private static double StampSizeFor(int width, int height) =>
-        Math.Clamp(Math.Min(width, height) * StampShare, StampMinSize, StampMaxSize);
-
-    /// <summary>
-    /// The padding for a stamp of <paramref name="fontSize"/>: at least <see cref="MinMargin"/>, and enough for
-    /// the stamp's height plus half of it again below the design.
-    /// </summary>
-    private static int MarginFor(double fontSize) =>
-        Math.Max(MinMargin, (int)Math.Ceiling(fontSize * 1.5));
-
-    /// <summary>The file name in faint gray at the bottom right, inside the padding band.</summary>
-    private static void AppendStamp(StringBuilder svg, int width, int height, int margin, double fontSize, string name)
-    {
-        var text = Truncate(name);
-        if (text.Length == 0)
-            return;
-        var x = width - margin * 0.5;
-        var y = height - margin + fontSize + 2;
-        svg.Append($"<text x=\"{N(x)}\" y=\"{N(y)}\" text-anchor=\"end\" font-family=\"sans-serif\" font-weight=\"600\" font-size=\"{N(fontSize)}\" fill=\"{StampColor}\" fill-opacity=\"{StampOpacity.ToString(CultureInfo.InvariantCulture)}\">{Escape(text)}</text>");
-    }
-
-    /// <summary>
-    /// The name cut to <see cref="StampMaxChars"/>, keeping its extension: "a very long design name.pes" becomes
-    /// "a very long desig….pes".
-    /// </summary>
-    private static string Truncate(string name)
-    {
-        var trimmed = name.Trim();
-        if (trimmed.Length <= StampMaxChars)
-            return trimmed;
-        var dot = trimmed.LastIndexOf('.');
-        var hasExtension = dot > 0 && dot < trimmed.Length - 1 && trimmed.Length - dot <= 8;
-        if (!hasExtension)
-            return $"{trimmed[..(StampMaxChars - 1)].TrimEnd()}…";
-        var extension = trimmed[dot..];
-        var stem = trimmed[..dot];
-        var keep = Math.Max(1, StampMaxChars - extension.Length - 1);
-        return $"{stem[..keep].TrimEnd()}…{extension}";
-    }
-
-    /// <summary>A name with the characters XML reserves replaced by entities.</summary>
-    private static string Escape(string text) =>
-        text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
 
     /// <summary>A five-stop lengthwise thread gradient for thread <paramref name="thread"/>.</summary>
     private static void AppendThreadGradient(StringBuilder svg, int thread, string hex)
@@ -223,7 +175,7 @@ internal static class EmbroiderySvg
         var sin = dy / len;
         var cx = (x1 + x2) / 2;
         var cy = (y1 + y2) / 2;
-        svg.Append($"<rect x=\"{N(-total / 2)}\" y=\"{N(-ThreadDiameter / 2.0)}\" width=\"{N(total)}\" height=\"{ThreadDiameter}\" transform=\"matrix({N(cos)} {N(sin)} {N(-sin)} {N(cos)} {N(cx)} {N(cy)})\"/>");
+        svg.Append($"<rect x=\"{N(-total / 2)}\" y=\"{N(-ThreadDiameter / 2.0)}\" width=\"{N(total)}\" height=\"{ThreadDiameter}\" transform=\"matrix({R(cos)} {R(sin)} {R(-sin)} {R(cos)} {N(cx)} {N(cy)})\"/>");
     }
 
     /// <summary>Lightens (factor above 1) or darkens a #RRGGBB colour, clamped to 0–255.</summary>
@@ -238,6 +190,13 @@ internal static class EmbroiderySvg
     private static string N(double value)
     {
         var text = Math.Round(value, 1).ToString("0.#", CultureInfo.InvariantCulture);
+        return text == "-0" ? "0" : text;
+    }
+
+    /// <summary>Rotation matrix component at four decimal places so stitch angles hit the needle holes.</summary>
+    private static string R(double value)
+    {
+        var text = Math.Round(value, 4).ToString("0.####", CultureInfo.InvariantCulture);
         return text == "-0" ? "0" : text;
     }
 }

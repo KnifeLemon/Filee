@@ -116,6 +116,7 @@ internal static partial class MediaEncoding
         {
             "hevc" => VideoCodec.Hevc,
             "av1" => VideoCodec.Av1,
+            "hap" => video.HasAlpha ? VideoCodec.HapAlpha : VideoCodec.Hap,
             _ => VideoCodec.Default,
         };
         if (options.VideoCodec != VideoCodec.Default || codec == VideoCodec.Default || !MediaCodecs.VideoCodecsFor(target).Contains(codec))

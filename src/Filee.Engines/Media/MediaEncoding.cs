@@ -321,8 +321,8 @@ internal static partial class MediaEncoding
         // A clip: read from the key frame found before its start (KeyFrames), its first frame time 0, and cut at both
         // ends by trims, sound and picture alike, so its first and last frames are exact.
         var seek = clip is { } range ? clipSeek ?? SeekPoint.Plain(range.Start) : (SeekPoint?)null;
-        var cut = clip is { } part && seek is { } at ? at.VideoTrim(part.Start, part.End) + "," : "";
-        List<string> args = [.. Common, .. seek?.EncodeInput ?? [], "-i", input, "-map", "0:V:0"];
+        var cut = clip is { } part && seek is { } at ? at.CutTrim(part.Start, part.End) + "," : "";
+        List<string> args = [.. Common, .. seek?.EncodeInput ?? info.ReadInput, "-i", input, .. seek?.CutOutput ?? [], "-map", "0:V:0"];
         for (var i = 0; i < tracks.Count; i++)
             args.AddRange(["-map", $"0:a:{tracks[i].Ordinal}"]);
         // Subtitle tracks stay switchable (#789), with their language tags (FFmpeg copies stream tags with each stream). A
@@ -335,6 +335,16 @@ internal static partial class MediaEncoding
         if (fonts)
             args.AddRange(["-map", "0:t"]);
 
+        var effectiveCodec = MediaCodecs.Effective(target, options.VideoCodec);
+        var hap = MediaCodecs.IsHap(effectiveCodec);
+        // A stream without a container keeps each frame's own time, in the time base it is decoded in, where the encode
+        // sets no rate (no -r): else FFmpeg writes MP4 at its guess of the rate, which repeats every fourth frame of a
+        // 3:2 pulldown on FFmpeg 6.1 and keeps 201 of 960 frames of a 120 fps H.264 stream on 6.1 to 9.0, and with that
+        // guess as the time base, puts the 120 fps frames it keeps on one time. No finer than 1/120000, in which the
+        // frames of the common rates (24, 25, 30, 50, 60, 120 and their 1000/1001) are exact: in FFmpeg's 1/1200000, an
+        // MP4 or MOV longer than 29.8 minutes needs a 64-bit length, and FFmpeg says a MOV that long won't play in
+        // QuickTime (at 1/120000, past 4.97 hours).
+        List<string> codec = [];
         if (clip is null && crop is null && !info.RawStream && CanCopyVideo(target, video, options))
         {
             args.AddRange(["-c:v", "copy"]);
@@ -353,15 +363,22 @@ internal static partial class MediaEncoding
             args.AddRange(["-vf", cut + (gpuFrames ? HardwareVideo.TransposeFilter(video.Rotation) : "") + crop + (gpuFrames
                 ? HardwareVideo.GpuScaleFilter(options.MaxHeight, tenBit)
                 : ScaleFilter(options.MaxHeight)) + HardwareVideo.FilterSuffix(hardware, tenBit)]);
-            args.AddRange(HardwareVideo.CodecArguments(hardware, target, options.Quality, video, options.MaxHeight, gpuFrames));
+            codec = HardwareVideo.CodecArguments(hardware, target, options.Quality, video, options.MaxHeight, gpuFrames);
         }
         else
         {
             var pal = IsPal(video.FrameRate);
-            args.AddRange(["-vf", cut + crop + (target is "vob" or "dv" ? DvdOrDvFilter(video, pal) : ScaleFilter(options.MaxHeight))]);
+            args.AddRange(["-vf", cut + crop + (target is "vob" or "dv" ? DvdOrDvFilter(video, pal) : ScaleFilter(options.MaxHeight, hap ? 4 : 2))]);
             // Only this path keeps alpha: a still picture and an edited clip pass through format=yuv420p first (PlanStill, ClipGraphOf).
-            args.AddRange(VideoCodecArguments(target, VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders), options.Quality, video, pal,
-                alpha: video.HasAlpha));
+            codec = [.. VideoCodecArguments(target, VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders), options.Quality, video, pal,
+                alpha: video.HasAlpha, videoCodec: effectiveCodec)];
+        }
+        args.AddRange(codec);
+        if (info.WithoutContainer && codec.Count > 0 && !codec.Contains("-r"))
+        {
+            args.AddRange(["-fps_mode", "passthrough"]);
+            if (info.StreamTimeBase is var (num, den))
+                args.AddRange(["-enc_time_base", den > 120000 * num ? "1/120000" : $"{num}/{den}"]);
         }
 
         if (tracks.Count == 0)
@@ -372,9 +389,10 @@ internal static partial class MediaEncoding
         {
             // Each track on its own: copied where the container takes it, else encoded for its own channel count. A
             // clip's sound is encoded too: copied, it would start with the packets before the seek point (a second early).
+            // HAP writes 16-bit PCM (what VJ software expects) instead of AAC.
             var trackArgs = clip is null && CanCopyAudio(target, tracks[i], options)
                 ? ["-c:a", "copy"]
-                : AudioCodecArguments(target, spec.AudioCodec, options, tracks[i], inVideo: true);
+                : AudioCodecArguments(target, hap ? "pcm_s16le" : spec.AudioCodec, options, tracks[i], inVideo: true);
             args.AddRange(tracks.Count == 1 ? trackArgs : ForAudioTrack(trackArgs, i));
         }
         for (var i = 0; i < subtitles.Count; i++)
@@ -701,6 +719,9 @@ internal static partial class MediaEncoding
         {
             VideoCodec.Hevc => codec == "hevc",
             VideoCodec.Av1 => codec == "av1",
+            // ffprobe reports codec_name "hap" for all three flavours (Hap1 / Hap5 / HapY), and Filee doesn't probe
+            // codec_tag_string, so HAP always re-encodes to guarantee the chosen flavour, mod-4 size and PCM audio.
+            VideoCodec.Hap or VideoCodec.HapAlpha or VideoCodec.HapQ => false,
             _ => codecs.Video.Contains(codec),
         };
         return takes && (codec == "prores" || video.PixelFormat is { } format && PlayablePixelFormats.Contains(format));
@@ -708,7 +729,7 @@ internal static partial class MediaEncoding
 
     /// <summary>
     /// The encoder for a video that has to be encoded: the preset's codec where the target takes it (x265 for HEVC;
-    /// SVT-AV1 for AV1, libaom where an FFmpeg lacks SVT-AV1), else the target's usual one.
+    /// SVT-AV1 for AV1, libaom where an FFmpeg lacks SVT-AV1; hap for HAP / HAP Alpha / HAP Q), else the target's usual one.
     /// </summary>
     /// <exception cref="InvalidOperationException">The FFmpeg in use has no encoder for the chosen codec.</exception>
     internal static string VideoEncoder(string target, string defaultEncoder, VideoCodec codec, IReadOnlySet<string>? encoders)
@@ -726,6 +747,12 @@ internal static partial class MediaEncoding
                 return "libaom-av1";
             case VideoCodec.Av1:
                 throw new InvalidOperationException("This FFmpeg has no AV1 encoder (libsvtav1 or libaom-av1). Filee's FFmpeg download has one.");
+            case VideoCodec.Hap or VideoCodec.HapAlpha or VideoCodec.HapQ when Has("hap"):
+                return "hap";
+            case VideoCodec.Hap or VideoCodec.HapAlpha or VideoCodec.HapQ:
+                throw new InvalidOperationException(OperatingSystem.IsMacOS()
+                    ? "This FFmpeg has no HAP encoder (hap, needs libsnappy). Install ffmpeg-full from Homebrew (brew install ffmpeg-full) and select it in Settings → Engines."
+                    : "This FFmpeg has no HAP encoder (hap, needs libsnappy). Filee's FFmpeg download has one.");
             default:
                 return defaultEncoder;
         }
@@ -733,20 +760,21 @@ internal static partial class MediaEncoding
 
     /// <summary>
     /// True when the audio stream can be copied: the container takes it, no bitrate is set and the channels stay
-    /// as they are.
+    /// as they are. HAP always writes 16-bit PCM instead of copying compressed sound.
     /// </summary>
     internal static bool CanCopyAudio(string target, AudioStreamInfo audio, MediaOptions options) =>
-        options.Quality != MediaQuality.Small && options.AudioBitrateKbps <= 0
+        !MediaCodecs.IsHap(target, options.VideoCodec)
+        && options.Quality != MediaQuality.Small && options.AudioBitrateKbps <= 0
         && (options.AudioChannels is not (1 or 2) || options.AudioChannels == audio.Channels)
         && Remuxable.TryGetValue(target, out var codecs) && audio.Codec is { } codec && codecs.Audio.Contains(codec);
 
     /// <summary>
-    /// Scales down to <paramref name="maxHeight"/> (never up) keeping the aspect ratio, and makes both sides even,
-    /// which 4:2:0 encoders require (an odd-sized GIF or phone video would otherwise fail).
+    /// Scales down to <paramref name="maxHeight"/> (never up) keeping the aspect ratio, and makes both sides a multiple
+    /// of <paramref name="multiple"/> (2 for 4:2:0 encoders, 4 for HAP's 4×4 DXT texture blocks).
     /// </summary>
-    internal static string ScaleFilter(int maxHeight) => maxHeight > 0
-        ? $"scale=w=-2:h='trunc(min(ih,{Math.Max(16, maxHeight)})/2)*2'"
-        : "scale=w='trunc(iw/2)*2':h='trunc(ih/2)*2'";
+    internal static string ScaleFilter(int maxHeight, int multiple = 2) => maxHeight > 0
+        ? $"scale=w=-{multiple}:h='trunc(min(ih,{Math.Max(16, maxHeight)})/{multiple})*{multiple}'"
+        : $"scale=w='trunc(iw/{multiple})*{multiple}':h='trunc(ih/{multiple})*{multiple}'";
 
     /// <summary>
     /// DVD and DV frames are always 720×480 (NTSC) or 720×576 (PAL), shown at 4:3 or 16:9 through the pixel aspect.
@@ -861,13 +889,19 @@ internal static partial class MediaEncoding
     }
 
     /// <param name="alpha">Keep the source's transparency where the codec can (VP9 only, #1198).</param>
+    /// <param name="videoCodec">The effective <see cref="VideoCodec"/> when the encoder needs its flavour (HAP).</param>
     internal static IEnumerable<string> VideoCodecArguments(string target, string codec, MediaQuality quality, VideoStreamInfo video, bool pal,
-        bool alpha = false)
+        bool alpha = false, VideoCodec videoCodec = VideoCodec.Default)
     {
         // Constant quantizer for the MPEG-style codecs: 2 is the best useful value, 4 good, 7 visibly compressed.
         var quantizer = Text(Choose(quality, 2, 4, 7));
         switch (codec)
         {
+            case "hap":
+                // Vidvox HAP in MOV (#2331): FFmpeg's hap encoder only accepts rgba input (passing rgb0 warns and
+                // auto-selects rgba); -format picks the DXT texture flavour (hap = DXT1 opaque, hap_alpha = DXT5
+                // with alpha, hap_q = DXT5-YCoCg opaque). Rate-control options do not apply to HAP.
+                return ["-c:v", "hap", "-format", HapFormat(videoCodec), "-pix_fmt", "rgba"];
             case "libx264":
                 // CRF 18 is visually lossless, 23 is x264's default, 28 is clearly smaller. Preset medium is x264's
                 // default speed/size balance; yuv420p (8-bit 4:2:0) is the only format every H.264 decoder plays.
@@ -1590,7 +1624,18 @@ internal static partial class MediaEncoding
 
     private static string Text(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    internal static int Even(double value) => Math.Max(2, (int)Math.Round(value / 2) * 2);
+    /// <summary>FFmpeg's <c>-format</c> value for one of the HAP flavours.</summary>
+    internal static string HapFormat(VideoCodec codec) => codec switch
+    {
+        VideoCodec.HapAlpha => "hap_alpha",
+        VideoCodec.HapQ => "hap_q",
+        _ => "hap",
+    };
+
+    internal static int Even(double value) => MultipleOf(value, 2);
+
+    /// <summary>Rounds <paramref name="value"/> to the nearest multiple of <paramref name="multiple"/> (at least <paramref name="multiple"/>).</summary>
+    internal static int MultipleOf(double value, int multiple) => Math.Max(multiple, (int)Math.Round(value / multiple) * multiple);
 
     /// <summary>The even number at or below <paramref name="value"/> (a tiny rounding margin keeps 1080.0000001 at 1080).</summary>
     private static int EvenDown(double value) => Math.Max(2, (int)Math.Floor(value / 2 + 1e-6) * 2);

@@ -231,9 +231,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
         // The size limit (#553, #680): refused before anything is encoded when not even a low bitrate fits, else one encode with
         // the bitrate capped at what fits (MediaEncoding.ForSizeLimit), and another at that bitrate only if it missed.
+        // HAP has no rate control, so size limits and bitrates are ignored for it (#2331).
         // A percentage of a playlist is of its joined segments, the file this step reads: the playlist is a few KB of text.
+        var isHap = MediaCodecs.IsHap(step.To, media.VideoCodec);
         var source = step.OriginalSourcePath is { } original && FormatRegistry.Detect(original)?.Id != "m3u8" ? original : step.InputPath;
-        var limit = !still && MediaEncoding.VideoTargets.ContainsKey(step.To) ? SizeLimit.ForVideo(media, source) : 0;
+        var limit = !still && !isHap && MediaEncoding.VideoTargets.ContainsKey(step.To) ? SizeLimit.ForVideo(media, source) : 0;
         var kbps = 0;
         if (limit > 0)
         {
@@ -248,9 +250,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         }
 
         // A set video bitrate (#1616): software rate control, as for the size limit, and a size limit that needs less wins.
-        // Not for DVD (VOB) and DV, whose rates are fixed.
+        // Not for DVD (VOB), DV or HAP, which have no bitrate control.
         var bitrate = 0;
-        if (!still && media.VideoBitrateKbps > 0 && MediaEncoding.VideoTargets.ContainsKey(step.To) && step.To is not ("vob" or "dv"))
+        if (!still && !isHap && media.VideoBitrateKbps > 0 && MediaEncoding.VideoTargets.ContainsKey(step.To) && step.To is not ("vob" or "dv"))
         {
             bitrate = media.VideoBitrateKbps;
             if (kbps > 0 && kbps < bitrate)
@@ -594,6 +596,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                 var pass = new FfmpegPass(MediaEncoding.ClipEditArguments(input, output, step.To, edit, media, info,
                     await EncodersOfAsync(ffmpeg), seek: seek, workDirectory: step.WorkDirectory, musicSources: musicSources), 1);
                 await RunPassesAsync(ffmpeg, [pass], output, duration, progress, cancellationToken);
+                await EnsureFramesAsync(ffprobe, output, seek, cancellationToken);
             }
             catch
             {
@@ -607,7 +610,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         var clip = new ClipRange(edit.Parts[0].Start, edit.Parts[0].End);
         try
         {
-            if (!media.ExactCut)
+            // A stream without a container has no times to place a copy by: encoded exactly instead.
+            if (!media.ExactCut && !seek.Raw)
             {
                 try
                 {
@@ -639,6 +643,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                     clipSeek: seek, decodeOnGpu: decodeOnGpu);
             await RunWithFallbackAsync(Plan(hardware), hardware, Plan,
                 planned => RunPassesAsync(ffmpeg, planned, output, duration, progress, cancellationToken), output, _logger, cancellationToken);
+            await EnsureFramesAsync(ffprobe, output, seek, cancellationToken);
         }
         catch
         {
@@ -647,6 +652,25 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         }
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary>
+    /// A clip of a stream without a container (<see cref="SeekPoint.Raw"/>), whose length is unknown or only estimated
+    /// from its bit rate, so a clip may not be kept within it beforehand (<see cref="ClipEdit.Clamped"/>): one past its
+    /// end holds no frame, and fails as a clip with no part of the video left does. Only its first packet is read: a
+    /// count of every packet of a large clip on a slow disk could run past the time limit.
+    /// </summary>
+    private static async Task EnsureFramesAsync(string ffprobe, string output, SeekPoint seek, CancellationToken cancellationToken)
+    {
+        if (!seek.Raw)
+            return;
+        var counted = await ProcessRunner.RunAsync(ffprobe,
+            ["-hide_banner", "-v", "error", "-select_streams", "V:0", "-read_intervals", "%+#1", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0",
+                output], TimeSpan.FromMinutes(1), cancellationToken);
+        // csv: the count, then a comma in some formats (MPEG program streams).
+        if (counted.ExitCode == 0 && !(long.TryParse(counted.StandardOutput.Trim().Split(',')[0], System.Globalization.CultureInfo.InvariantCulture,
+                out var packets) && packets > 0))
+            throw new InvalidOperationException("The clip has no part of the video left.");
     }
 
     /// <summary>

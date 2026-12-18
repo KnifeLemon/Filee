@@ -257,6 +257,11 @@ public sealed class HlsPlaylistTests(EngineFixture fx) : IClassFixture<EngineFix
         Assert.Equal([("hls", "m3u8", "mp4")],
             mp4Direct.Steps.Select(s => (s.Converter.Id, s.From, s.To)));
 
+        var mp4Reencoded = planner.PlanThrough("m3u8", "mp4", "mp4", reprocess: true);
+        Assert.NotNull(mp4Reencoded);
+        Assert.Equal([("hls", "m3u8", "mp4"), ("ffmpeg", "mp4", "mp4")],
+            mp4Reencoded.Steps.Select(s => (s.Converter.Id, s.From, s.To)));
+
         var tsToMp3 = planner.PlanThrough("m3u8", "ts", "mp3");
         Assert.NotNull(tsToMp3);
         Assert.Equal([("hls", "m3u8", "ts"), ("ffmpeg", "ts", "mp3")],
@@ -458,6 +463,95 @@ public sealed class HlsPlaylistTests(EngineFixture fx) : IClassFixture<EngineFix
         Assert.Equal(40, new FileInfo(output).Length);
     }
 
+    [Fact]
+    public void Media_options_reprocess_video_matches_options_that_modify_same_format_video()
+    {
+        Assert.False(new MediaOptions().ReprocessesVideo("mp4"));
+        Assert.False(new MediaOptions { Quality = MediaQuality.Balanced }.ReprocessesVideo("mp4"));
+        Assert.False(new MediaOptions { Quality = MediaQuality.High }.ReprocessesVideo("mp4"));
+        Assert.False(new MediaOptions { HardwareEncoding = true }.ReprocessesVideo("mp4"));
+
+        Assert.True(new MediaOptions { Quality = MediaQuality.Small }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { MaxHeight = 1080 }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { MaxSizeMb = 10 }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { MaxSizePercent = 50 }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { VideoBitrateKbps = 500 }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { AudioBitrateKbps = 96 }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { AudioChannels = 1 }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { RemoveAudio = true }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { CropFrame = "16:9" }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { VideoCodec = VideoCodec.Hevc }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { VideoCodec = VideoCodec.Av1 }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { TurnUpright = true }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { RemoveMetadata = true }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { SplitParts = 2 }.ReprocessesVideo("mp4"));
+    }
+
+    [Fact]
+    public async Task Fmp4_compress_joins_to_work_folder_then_hands_off_to_ffmpeg_and_cleans_up()
+    {
+        var folder = fx.NewFolder();
+        var init = MovieBoxes.Box("ftyp", Encoding.ASCII.GetBytes("iso6"), MovieBoxes.U32(0), Encoding.ASCII.GetBytes("iso6msdh"));
+        var frag1 = MovieBoxes.Box("moof", [0x01, 0x02, 0x03, 0x04]);
+        var frag2 = MovieBoxes.Box("moof", [0x05, 0x06, 0x07, 0x08]);
+        byte[] joinedBytes = [.. init, .. frag1, .. frag2];
+        await File.WriteAllBytesAsync(Path.Combine(folder, "init.mp4"), init, Ct);
+        await File.WriteAllBytesAsync(Path.Combine(folder, "seg1.m4s"), frag1, Ct);
+        await File.WriteAllBytesAsync(Path.Combine(folder, "seg2.m4s"), frag2, Ct);
+
+        var playlist = Path.Combine(folder, "movie.m3u8");
+        await File.WriteAllTextAsync(playlist, """
+            #EXTM3U
+            #EXT-X-VERSION:7
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-MAP:URI="init.mp4"
+            #EXTINF:4.0,
+            seg1.m4s
+            #EXTINF:4.0,
+            seg2.m4s
+            #EXT-X-ENDLIST
+            """, Ct);
+
+        var recorder = new RecordingMp4Converter();
+        await using var queue = new JobQueue(new ConverterCatalog([new HlsPlaylistConverter(), recorder]));
+
+        // Plain MP4 (no re-encode options): lossless join only, FFmpeg step is not invoked.
+        var plainJob = new ConversionJob([playlist], new Preset { TargetFormat = "mp4" }, "MP4");
+        await queue.RunAsync(plainJob);
+        AssertDone(plainJob);
+        Assert.Empty(recorder.Steps);
+        Assert.Equal(joinedBytes, await File.ReadAllBytesAsync(Assert.Single(plainJob.Outputs), Ct));
+
+        // Compress video: HLS joins into the job's work folder, then the mp4 → mp4 step runs on it.
+        var compress = BuiltInData.CreatePresets().Single(p => p.Id == "compress-video").Clone();
+        var compressJob = new ConversionJob([playlist], compress, "Compress video");
+        await queue.RunAsync(compressJob);
+        AssertDone(compressJob);
+        var recorded = Assert.Single(recorder.Steps);
+        Assert.Equal(("mp4", "mp4", MediaQuality.Small, 1080),
+            (recorded.From, recorded.To, recorded.Quality, recorded.MaxHeight));
+        Assert.StartsWith(Path.GetFullPath(recorded.WorkDirectory), Path.GetFullPath(recorded.InputPath), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(joinedBytes, recorded.InputBytes);
+        Assert.Equal(Path.Combine(folder, "movie_compressed.mp4"), Assert.Single(compressJob.Outputs));
+        Assert.False(File.Exists(recorded.InputPath));
+        Assert.False(Directory.Exists(recorded.WorkDirectory));
+
+        // Failure in the second step under ConflictPolicy.Overwrite leaves an existing output intact and cleans up.
+        var existing = Path.Combine(folder, "movie_compressed.mp4");
+        await File.WriteAllTextAsync(existing, "keep-existing-output", Ct);
+        var failing = new RecordingMp4Converter { FailWith = new ConversionRefusedException("error.over_size_limit") };
+        await using var failQueue = new JobQueue(new ConverterCatalog([new HlsPlaylistConverter(), failing]));
+        compress.Output.Conflict = ConflictPolicy.Overwrite;
+        var failedJob = new ConversionJob([playlist], compress, "Compress video");
+        await failQueue.RunAsync(failedJob);
+        Assert.Equal(JobState.Failed, failedJob.State);
+        Assert.Equal("error.over_size_limit", failedJob.Files.Single().ErrorKey);
+        Assert.Equal("keep-existing-output", await File.ReadAllTextAsync(existing, Ct));
+        var failedStep = Assert.Single(failing.Steps);
+        Assert.False(File.Exists(failedStep.InputPath));
+        Assert.False(Directory.Exists(failedStep.WorkDirectory));
+    }
+
     // ───────────────────────── End-to-end with FFmpeg (skipped if missing) ─────────────────────────
 
     [Fact]
@@ -536,8 +630,130 @@ public sealed class HlsPlaylistTests(EngineFixture fx) : IClassFixture<EngineFix
         Assert.InRange(new FileInfo(Assert.Single(half.Outputs)).Length, new FileInfo(playlist).Length, joined / 2);
     }
 
+    [Fact]
+    public async Task Real_fmp4_hls_playlist_compress_video_reencodes_to_smaller_mp4_while_plain_mp4_stays_lossless()
+    {
+        SkipUnlessFfmpegInstalled();
+        var folder = fx.NewFolder();
+        var playlist = Path.Combine(folder, "index.m3u8");
+        List<string> args =
+        [
+            "-hide_banner", "-nostdin", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=3",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=3", "-ac", "2",
+            "-c:v", "libx264", "-g", "25", "-crf", "10", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            "-f", "hls", "-hls_time", "1", "-hls_list_size", "0", "-hls_segment_type", "fmp4",
+            "-hls_segment_filename", Path.Combine(folder, "seg%03d.m4s"),
+            playlist,
+        ];
+        var make = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg, args, TimeSpan.FromMinutes(2), Ct, workingDirectory: folder);
+        Assert.True(make.ExitCode == 0, make.StandardError);
+
+        // Plain MP4 (Compress video off): exact lossless byte-concatenation of init + fragments.
+        var parsed = HlsPlaylistConverter.Parse(await File.ReadAllTextAsync(playlist, Ct));
+        var expectedJoined = new MemoryStream();
+        foreach (var segment in parsed.Segments)
+            expectedJoined.Write(await File.ReadAllBytesAsync(Path.Combine(folder, segment.Replace('/', Path.DirectorySeparatorChar)), Ct));
+
+        var plainJob = await fx.ConvertAsync([playlist], new Preset { TargetFormat = "mp4" });
+        AssertDone(plainJob);
+        var plainOutput = Assert.Single(plainJob.Outputs);
+        Assert.Equal(Path.Combine(folder, "index.mp4"), plainOutput);
+        Assert.Equal(expectedJoined.ToArray(), await File.ReadAllBytesAsync(plainOutput, Ct));
+
+        // Built-in "Compress video" preset: re-encoded by FFmpeg, strictly smaller than the joined fMP4.
+        var compress = BuiltInData.CreatePresets().Single(p => p.Id == "compress-video").Clone();
+        var compressJob = await fx.ConvertAsync([playlist], compress);
+        AssertDone(compressJob);
+        var compressedOutput = Assert.Single(compressJob.Outputs);
+        Assert.Equal(Path.Combine(folder, "index_compressed.mp4"), compressedOutput);
+        Assert.True(new FileInfo(compressedOutput).Length < new FileInfo(plainOutput).Length,
+            $"Expected compressed MP4 ({new FileInfo(compressedOutput).Length} B) to be smaller than joined fMP4 ({new FileInfo(plainOutput).Length} B).");
+
+        var probe = await ProcessRunner.RunAsync(Tools!.Value.Ffprobe,
+            ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", compressedOutput],
+            TimeSpan.FromMinutes(1), Ct);
+        Assert.True(probe.ExitCode == 0, probe.StandardError);
+        using var json = JsonDocument.Parse(probe.StandardOutput);
+        var streams = json.RootElement.GetProperty("streams").EnumerateArray().ToList();
+        Assert.Contains(streams, s => s.GetProperty("codec_type").GetString() == "video" && s.GetProperty("codec_name").GetString() == "h264");
+        Assert.Contains(streams, s => s.GetProperty("codec_type").GetString() == "audio" && s.GetProperty("codec_name").GetString() == "aac");
+        var duration = double.Parse(json.RootElement.GetProperty("format").GetProperty("duration").GetString()!, CultureInfo.InvariantCulture);
+        Assert.InRange(duration, 2.5, 3.6);
+
+        // Scaling and percentage size limits to MP4 also run FFmpeg on fMP4 playlists.
+        var scaledJob = await fx.ConvertAsync([playlist], new Preset
+        {
+            TargetFormat = "mp4",
+            Media = { MaxHeight = 240 },
+            Output = { FileNamePattern = "{name}_240p" },
+        });
+        AssertDone(scaledJob);
+        var scaledOutput = Assert.Single(scaledJob.Outputs);
+        var scaledProbe = await MediaInfo.ProbeAsync(Tools!.Value.Ffprobe, scaledOutput, Ct);
+        Assert.NotNull(scaledProbe.Video);
+        Assert.Equal(240, scaledProbe.Video.Height);
+    }
+
+    [Fact]
+    public async Task Real_ts_hls_playlist_compress_video_behaviour_is_unchanged()
+    {
+        SkipUnlessFfmpegInstalled();
+        var folder = fx.NewFolder();
+        var playlist = Path.Combine(folder, "index.m3u8");
+        List<string> args =
+        [
+            "-hide_banner", "-nostdin", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=3",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=3", "-ac", "2",
+            "-c:v", "libx264", "-g", "25", "-crf", "10", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            "-f", "hls", "-hls_time", "1", "-hls_list_size", "0", "-hls_segment_type", "mpegts",
+            "-hls_segment_filename", Path.Combine(folder, "seg%03d.ts"),
+            playlist,
+        ];
+        var make = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg, args, TimeSpan.FromMinutes(2), Ct);
+        Assert.True(make.ExitCode == 0, make.StandardError);
+
+        var plainJob = await fx.ConvertAsync([playlist], new Preset { TargetFormat = "mp4" });
+        AssertDone(plainJob);
+        var plainOutput = Assert.Single(plainJob.Outputs);
+
+        var compress = BuiltInData.CreatePresets().Single(p => p.Id == "compress-video").Clone();
+        var compressJob = await fx.ConvertAsync([playlist], compress);
+        AssertDone(compressJob);
+        var compressedOutput = Assert.Single(compressJob.Outputs);
+        Assert.Equal(Path.Combine(folder, "index_compressed.mp4"), compressedOutput);
+        Assert.True(new FileInfo(compressedOutput).Length < new FileInfo(plainOutput).Length);
+    }
+
     private sealed class FixedAllocator(string path) : IOutputAllocator
     {
         public string? Allocate(string extension, string? suffix = null) => path;
+    }
+
+    private sealed record RecordedStep(string InputPath, string WorkDirectory, string From, string To, MediaQuality Quality, int MaxHeight, byte[] InputBytes);
+
+    private sealed class RecordingMp4Converter : IConverter
+    {
+        public List<RecordedStep> Steps { get; } = [];
+        public Exception? FailWith { get; init; }
+        public string Id => "ffmpeg";
+        public string DisplayName => "Fake FFmpeg";
+        public IReadOnlyList<ConversionEdge> Edges { get; } = [new("mp4", "mp4")];
+        public int MaxParallelism => 1;
+        public EngineStatus GetStatus() => EngineStatus.Available();
+
+        public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+        {
+            var bytes = await File.ReadAllBytesAsync(step.InputPath, cancellationToken);
+            Steps.Add(new(step.InputPath, step.WorkDirectory, step.From, step.To, step.Preset.Media.Quality, step.Preset.Media.MaxHeight, bytes));
+            if (FailWith is not null)
+                throw FailWith;
+            var output = step.Output.Allocate(step.To);
+            if (output is null)
+                return [];
+            await File.WriteAllBytesAsync(output, "reencoded"u8.ToArray(), cancellationToken);
+            return [output];
+        }
     }
 }

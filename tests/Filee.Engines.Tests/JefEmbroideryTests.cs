@@ -118,8 +118,8 @@ public class JefEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("stop-color=\"#071f56\"", svg); // Blue thread shaded edge
         Assert.Contains("<g fill=\"url(#g0)\">", svg);
         Assert.Contains("<g fill=\"url(#g1)\">", svg);
-        Assert.DoesNotContain("fill=\"#FFFFFF\"", svg); // no background
-        Assert.DoesNotContain("</text>", svg); // no stamp on a transparent output
+        Assert.Contains("fill=\"#FFFFFF\"", svg); // white background
+        Assert.DoesNotContain("</text>", svg); // no stamp
 
         var pngJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
         Assert.True(pngJob.State == JobState.Completed, string.Join("; ", pngJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));

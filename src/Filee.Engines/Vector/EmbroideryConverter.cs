@@ -25,34 +25,39 @@ public sealed class EmbroideryConverter : IConverter
         Task.Run<IReadOnlyList<string>>(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var source = Read(step.From, File.ReadAllBytes(step.InputPath)) with { Name = Path.GetFileName(step.InputPath) };
+            var (source, hasSequins) = Read(step.From, File.ReadAllBytes(step.InputPath));
+            source = source with { Name = Path.GetFileName(step.InputPath) };
             var bytes = Write(step.To, source);
             var output = step.Output.Allocate(step.To);
             if (output is null)
                 return [];
             File.WriteAllBytes(output, bytes);
+            if (step.From == "dst" && step.To is "jef" or "pes")
+                step.Notice?.Invoke(hasSequins ? "notice.dst_no_colors_or_sequins" : "notice.dst_no_colors");
+            else if (step.To == "dst" && step.From is "jef" or "pes")
+                step.Notice?.Invoke("notice.dst_drops_colors");
             progress?.Report(1);
             return [output];
         }, cancellationToken);
 
-    private static EmbroiderySource Read(string format, byte[] data)
+    private static (EmbroiderySource Source, bool HasSequins) Read(string format, byte[] data)
     {
         switch (format)
         {
             case "dst":
                 {
-                    var (threads, _) = DstEmbroidery.ReadDesign(data);
-                    return new(threads, [.. threads.Select((_, t) => EmbroiderySvg.Fallback(t))], "");
+                    var (threads, sequins) = DstEmbroidery.ReadDesign(data);
+                    return (new(threads, [.. threads.Select((_, t) => EmbroiderySvg.Fallback(t))], ""), sequins.Count > 0);
                 }
             case "jef":
                 {
                     var (threads, numbers) = JefEmbroidery.Read(data);
-                    return new(threads, [.. threads.Select((_, t) => JefEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t))], "");
+                    return (new(threads, [.. threads.Select((_, t) => JefEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t))], ""), false);
                 }
             case "pes":
                 {
                     var (threads, numbers) = PesEmbroidery.Read(data);
-                    return new(threads, [.. threads.Select((_, t) => PesEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t))], "");
+                    return (new(threads, [.. threads.Select((_, t) => PesEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t))], ""), false);
                 }
             default:
                 throw new InvalidDataException($"Can't read {format} as an embroidery design.");

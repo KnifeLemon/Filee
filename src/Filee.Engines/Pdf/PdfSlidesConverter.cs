@@ -55,7 +55,7 @@ public sealed class PdfSlidesConverter : IConverter
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(() =>
         {
-            var pdf = File.ReadAllBytes(step.InputPath);
+            var pdf = PdfPreflight.Checked(File.ReadAllBytes(step.InputPath), cancellationToken);
             int pageCount;
             IList<System.Drawing.SizeF> sizes;
             try

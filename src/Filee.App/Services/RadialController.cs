@@ -305,8 +305,10 @@ public sealed class RadialController(
         window.Closing += (_, _) => RestoreNativeWindow();
         window.PropertyChanged += (_, change) =>
         {
-            if (change.Property == RadialWindow.IsVisibleProperty && !change.GetNewValue<bool>())
-                RestoreNativeWindow();
+            if (change.Property != RadialWindow.IsVisibleProperty || change.GetNewValue<bool>())
+                return;
+            RestoreNativeWindow();
+            donut.StopAnimations();
         };
 
         // On native Wayland, hiding an xdg_toplevel surface causes the compositor to destroy its surface,

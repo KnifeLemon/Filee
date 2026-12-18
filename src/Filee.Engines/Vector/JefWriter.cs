@@ -99,14 +99,14 @@ internal static class JefWriter
             switch (move)
             {
                 case EmbroideryMove.Stitch:
-                    count += WriteSplit(output, dx, -dy, []);
+                    count += WriteSplit(output, dx, dy, []);
                     break;
                 case EmbroideryMove.Jump:
                     if (dx != 0 || dy != 0)
-                        count += WriteSplit(output, dx, -dy, [0x80, 0x02]);
+                        count += WriteSplit(output, dx, dy, [0x80, 0x02]);
                     break;
                 case EmbroideryMove.ColorChange:
-                    count += WriteSplit(output, dx, -dy, [0x80, 0x01]);
+                    count += WriteSplit(output, dx, dy, [0x80, 0x01]);
                     break;
                 case EmbroideryMove.End:
                     output.Write([0x80, 0x10]);
@@ -136,7 +136,7 @@ internal static class JefWriter
             else
                 output.Write(prefix);
             output.WriteByte((byte)((currentX - previousX) & 0xFF));
-            output.WriteByte((byte)(-(currentY - previousY) & 0xFF));
+            output.WriteByte((byte)((currentY - previousY) & 0xFF));
             (previousX, previousY) = (currentX, currentY);
         }
         return steps;

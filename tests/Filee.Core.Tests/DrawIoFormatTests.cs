@@ -88,6 +88,6 @@ public class DrawIoFormatTests
     public void Shared_preset_versions_lists_drawio_under_next()
     {
         Assert.True(SharedPresetVersions.Formats.TryGetValue("drawio", out var version));
-        Assert.Equal(SharedPresetVersions.Next, version);
+        Assert.Equal("2.7.0", version);
     }
 }

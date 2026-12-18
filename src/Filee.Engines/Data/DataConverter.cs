@@ -8,6 +8,7 @@
 // targets, and plain text as the YAML listing of their tree. Sequence alignments are read and written by SequenceAlignment.
 // Access Jet 4 databases (.mdb) are read by JetDatabase and exported to one JSON file keyed by table name.
 // Sogou Pinyin dictionaries (.scel) are read by SogouScel and written as a word list (TXT) or a Rime dictionary (YAML).
+// SnapGene DNA files (.dna) are read by SnapGeneDna and written as FASTA (sequence only) or GenBank (.gb, with features).
 
 using System.Text;
 using Filee.Core.Conversion;
@@ -17,7 +18,7 @@ using Filee.Engines.Office.Sheets;
 
 namespace Filee.Engines.Data;
 
-/// <summary>JSON, JSON Lines, YAML, TOML, XML and CSV into each other; vCard and iCalendar ↔ CSV; HAR and property lists → all of them; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime; NEXUS, FASTA and PHYLIP alignments ↔ each other.</summary>
+/// <summary>JSON, JSON Lines, YAML, TOML, XML and CSV into each other; vCard and iCalendar ↔ CSV; HAR and property lists → all of them; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime; NEXUS, FASTA and PHYLIP alignments ↔ each other; SnapGene DNA (.dna) → FASTA and GenBank.</summary>
 public sealed class DataConverter : IConverter
 {
     private static readonly string[] Trees = ["json", "jsonl", "yaml", "toml", "xml"];
@@ -44,10 +45,13 @@ public sealed class DataConverter : IConverter
         new("csv", "ics"),
         new("txt", "csv", DirectOnly: true),
         .. Alignments.SelectMany(from => Alignments.Where(to => to != from).Select(to => new ConversionEdge(from, to))),
+        // SnapGene DNA sequences: sequence-only FASTA or annotated GenBank, direct steps only.
+        new("dna", "fasta", DirectOnly: true),
+        new("dna", "gb", DirectOnly: true),
     ];
 
     public EngineStatus GetStatus() =>
-        EngineStatus.Available("JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other; vCard and iCalendar ↔ CSV; property lists → each of them and TXT; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime YAML; NEXUS, FASTA and PHYLIP alignments ↔ each other",
+        EngineStatus.Available("JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other; vCard and iCalendar ↔ CSV; property lists → each of them and TXT; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime YAML; NEXUS, FASTA and PHYLIP alignments ↔ each other; SnapGene DNA (.dna) → FASTA and GenBank",
             $"{EngineVersions.BuiltIn} · {EngineVersions.Library("YamlDotNet", typeof(YamlDotNet.RepresentationModel.YamlStream))}"
             + $" · {EngineVersions.Library("Tomlyn", typeof(Tomlyn.TomlSerializer))}");
 
@@ -78,6 +82,20 @@ public sealed class DataConverter : IConverter
                     SogouScel.WriteWordList(dictionary.Entries, scelOutput, cancellationToken);
                 progress?.Report(1);
                 return [scelOutput];
+            }
+            if (step.From == "dna")
+            {
+                var record = SnapGeneDna.Read(step.InputPath, cancellationToken);
+                progress?.Report(0.6);
+                var name = Path.GetFileNameWithoutExtension(step.OriginalSourcePath ?? step.InputPath);
+                if (step.Output.Allocate(step.To) is not { } dnaOutput)
+                    return [];
+                if (step.To == "gb")
+                    SnapGeneDna.WriteGenBank(record, name, dnaOutput, cancellationToken);
+                else
+                    SnapGeneDna.WriteFasta(record, name, dnaOutput, cancellationToken);
+                progress?.Report(1);
+                return [dnaOutput];
             }
             if (step.From is "nex" or "fasta" or "phy")
             {

@@ -635,9 +635,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
         nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
         nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowEditableSlides), nameof(ShowMergedCells),
-        nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
+        nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMediaQualityRow), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
-        nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
+        nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
         nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
@@ -735,12 +735,15 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private VideoCodec _videoCodecValue;
     private AudioCodec _audioCodecValue;
 
-    /// <summary>The video codecs the target can hold (H.264 / VP9, HEVC, AV1); one entry for most targets.</summary>
+    /// <summary>The video codecs the target can hold (H.264 / VP9, HEVC, AV1, HAP); one entry for most targets.</summary>
     public IReadOnlyList<Choice<VideoCodec>> VideoCodecs =>
         [.. MediaCodecs.VideoCodecsFor(TargetId).Select(c => new Choice<VideoCodec>(c, _loc[c switch
         {
             VideoCodec.Hevc => "presets.video_codec.hevc",
             VideoCodec.Av1 => "presets.video_codec.av1",
+            VideoCodec.Hap => "presets.video_codec.hap",
+            VideoCodec.HapAlpha => "presets.video_codec.hap_alpha",
+            VideoCodec.HapQ => "presets.video_codec.hap_q",
             _ => TargetId == "webm" ? "presets.video_codec.vp9" : "presets.video_codec.h264",
         }]))];
 
@@ -761,8 +764,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
                 return;
             _videoCodecValue = value.Value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(ShowHardwareEncoding));
-            OnPropertyChanged(nameof(CanConstantBitrate));
+            foreach (var name in (string[])[
+                nameof(ShowHapHint), nameof(ShowMediaQuality), nameof(ShowMediaQualityRow),
+                nameof(ShowVideoMaxSize), nameof(ShowVideoBitrate), nameof(CanConstantBitrate),
+                nameof(ShowAudioBitrate), nameof(ShowAskCompressionMedia), nameof(ShowHardwareEncoding),
+                nameof(ShowMedia)])
+                OnPropertyChanged(name);
         }
     }
 
@@ -786,7 +793,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             _audioCodecValue = value.Value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ShowMediaQuality));
+            OnPropertyChanged(nameof(ShowMediaQualityRow));
             OnPropertyChanged(nameof(ShowAudioBitrate));
+            OnPropertyChanged(nameof(ShowAskCompressionMedia));
             OnPropertyChanged(nameof(ShowMedia));
         }
     }
@@ -1402,7 +1411,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>A video target, or "Cut a clip", whose exact cuts are encoded with the video options.</summary>
     private bool TargetIsVideo => TargetCategory == FormatCategory.Video || _original.IsClipTool;
     private bool TargetIsAudio => FormatRegistry.IsSound(TargetId);
-    private bool TargetIsLossyMedia => TargetIsVideo
+    /// <summary>A MOV target with one of the three HAP codecs chosen: no quality, size limit, bitrate or audio bitrate applies.</summary>
+    private bool IsHapVideo => TargetIsVideo && MediaCodecs.IsHap(TargetId, _videoCodecValue);
+    private bool TargetIsLossyMedia => (TargetIsVideo && !IsHapVideo)
         || (TargetIsAudio && !LosslessAudioTargets.Contains(TargetId) && MediaCodecs.Effective(TargetId, _audioCodecValue) != AudioCodec.Alac);
 
     /// <summary>GeoTIFF band split / stack presets are preset-driven while targeting TIFF; retargeting drops the band mode on save.</summary>
@@ -1537,9 +1548,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowAudioChannels => TargetIsAudio && TargetId != "amr";
     /// <summary>Sample rate and sample format: the PCM of WAV and W64 takes any.</summary>
     public bool ShowWav => TargetId is "wav" or "w64";
-    /// <summary>MP4, MKV, MOV and WebM can be written with HEVC or AV1 besides their usual codec.</summary>
+    /// <summary>MP4, MKV, MOV and WebM can be written with HEVC, AV1 or HAP besides their usual codec.</summary>
     public bool ShowVideoCodec => TargetIsVideo && VideoCodecs.Count > 1;
-    /// <summary>Hardware encoding applies to H.264, HEVC and AV1 only (not VP9, MPEG-2, …).</summary>
+    /// <summary>Short note under Video codec while a HAP flavour is chosen, warning that the files are large.</summary>
+    public bool ShowHapHint => ShowVideoCodec && IsHapVideo;
+    /// <summary>Hardware encoding applies to H.264, HEVC and AV1 only (not VP9, MPEG-2, HAP, …).</summary>
     public bool ShowHardwareEncoding => TargetIsVideo && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue);
     /// <summary>Turn phone videos upright: any video target (MediaOptions.TurnUpright, #1586).</summary>
     public bool ShowTurnUpright => TargetIsVideo;
@@ -1551,6 +1564,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>M4A / M4B can hold Apple Lossless besides AAC.</summary>
     public bool ShowAudioCodec => AudioCodecs.Count > 1;
     public bool ShowMediaQuality => TargetIsLossyMedia;
+    /// <summary>Shows the row containing Media quality and Max height while at least one applies (HAP hides quality but keeps Max height).</summary>
+    public bool ShowMediaQualityRow => ShowMediaQuality || ShowMaxHeight;
     public bool ShowMaxHeight => TargetIsVideo;
     /// <summary>"Crop video" presets (#830), which keep the video's own format.</summary>
     public bool ShowCropFrame => _original.CropsVideo;
@@ -1561,8 +1576,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowSheets => ShowPdfBuild && _original.Pdf.MakesSheets;
     /// <summary>A size limit for a converted video; a clip is cut, not fitted.</summary>
     public bool ShowVideoMaxSize => TargetCategory == FormatCategory.Video && !_original.IsClipTool
-        // Not where nothing fits it: a join, slideshow or frame sequence, or VOB and DV, which have a fixed bitrate.
-        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && TargetId is not ("vob" or "dv");
+        // Not where nothing fits it: a join, slideshow or frame sequence, or VOB, DV and HAP, which have no bitrate control.
+        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && TargetId is not ("vob" or "dv") && !IsHapVideo;
     public bool ShowAudioBitrate => TargetIsLossyMedia;
     /// <summary>A set video bitrate (#1616): where a size limit can be set too (not VOB or DV, whose rates are fixed).</summary>
     public bool ShowVideoBitrate => ShowVideoMaxSize;
@@ -1798,7 +1813,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _original.Document.MergedCells = MergedCells.Value;
 
         var media = _original.Media;
-        media.Quality = MediaQuality.Value;
+        media.Quality = ShowMediaQuality ? MediaQuality.Value : Core.Presets.MediaQuality.Balanced;
         media.MaxHeight = ShowCustomMaxHeight ? Math.Clamp(CustomMaxHeight ?? 1080, MediaOptions.MinHeightLimit, MediaOptions.MaxHeightLimit) : MaxHeight.Value;
         if (ShowCropFrame)
             media.CropFrame = CropFrame.Value;
@@ -1821,7 +1836,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             media.MaxSizeMb = 0;
             media.MaxSizePercent = 0;
         }
-        media.AudioBitrateKbps = AudioBitrate.Value;
+        media.AudioBitrateKbps = ShowAudioBitrate ? AudioBitrate.Value : 0;
         media.RemoveAudio = RemoveAudio;
         // Only where the option is shown, as with SaveEveryFrame below.
         (media.SplitEverySeconds, media.SplitParts) = !ShowVideoParts ? (0, 0) : VideoSplitKind.Value switch
@@ -1838,7 +1853,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             ? (_videoCodecValue == VideoCodec.Hevc ? VideoCodec.Hevc : VideoCodec.Default)
             : MediaCodecs.Effective(TargetId, _videoCodecValue);
         media.AudioCodec = MediaCodecs.Effective(TargetId, _audioCodecValue);
-        media.HardwareEncoding = HardwareEncoding;
+        media.HardwareEncoding = ShowHardwareEncoding && HardwareEncoding;
         media.VideoBitrateKbps = ShowVideoBitrate && !VideoBitrateBlockedBySplit ? (int)Math.Clamp(Math.Round(VideoBitrateMbps * 1000), 0, 200_000) : 0;
         media.ConstantBitrate = media.VideoBitrateKbps > 0 && CanConstantBitrate && ConstantBitrate;
         media.TurnUpright = ShowTurnUpright && TurnUpright;

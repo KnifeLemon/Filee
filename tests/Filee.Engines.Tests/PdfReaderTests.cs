@@ -561,12 +561,90 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("password", job.Files.Single().ErrorDetail, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Chinese has no spaces: a whole line is one word, and a form's gaps are those between its columns. The rows of the
+    /// form and the numbered notes still stay apart, and a wrapped line still joins (#1311).
+    /// </summary>
+    [Fact]
+    public async Task Chinese_form_rows_and_numbered_notes_stay_apart()
+    {
+        var font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf");
+        Assert.SkipUnless(File.Exists(font), "no font with Han characters (Malgun Gothic) on this system");
+        var pdf = new PdfBuilder().NewPage();
+        var han = pdf.TrueType(await File.ReadAllBytesAsync(font, TestContext.Current.CancellationToken));
+        foreach (var (y, values) in new[] { (100, new[] { "大同公司", "金一", "1234" }), (122, ["東方大學", "李三", "5678"]) })
+        {
+            foreach (var (x, text) in new[] { 50, 170, 300 }.Zip(["甲方", "姓名", "電話"]))
+                pdf.Line(text, 10, han, x, y);
+            foreach (var (x, text) in new[] { 95, 215, 345 }.Zip(values))
+                pdf.Line(text, 10, han, x, y);
+        }
+        // Lines of 40 characters wrap; the last line of each note is short.
+        var full = string.Concat(Enumerable.Repeat("一二三四五六七八九十", 4));
+        pdf.Line("注意", 10, han, 50, 170);
+        pdf.Line("1." + full, 10, han, 50, 184);
+        pdf.Line("大小中", 10, han, 50, 198);
+        pdf.Line("2." + full, 10, han, 50, 212);
+        pdf.Line("東西南北", 10, han, 50, 226);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "form.pdf"));
+
+        var text1 = await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+        [
+            "甲方\t大同公司\t姓名\t金一\t電話\t1234", "甲方\t東方大學\t姓名\t李三\t電話\t5678",
+            "注意", "1." + full + "大小中", "2." + full + "東西南北",
+        ], text1.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>TCPDF names the plain font it embeds "…,Italic" when a style is asked for: the page shows upright text (#1311).</summary>
+    [Theory]
+    [InlineData(0, 0, false, false)]
+    [InlineData(3, 0, true, true)]
+    [InlineData(0, 0.2, false, true)] // slanted by the program
+    public async Task The_embedded_font_decides_about_bold_and_italic(int macStyle, double slant, bool bold, bool italic)
+    {
+        var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
+        Assert.SkipUnless(File.Exists(file), "no Arial on this system");
+        var path = Path.Combine(fx.NewFolder(), "named.pdf");
+        var builder = new PdfBuilder().NewPage();
+        builder.Line("Upright text", 20, builder.TrueType(await File.ReadAllBytesAsync(file, TestContext.Current.CancellationToken)), 50, 100);
+        builder.Save(path);
+        using (var document = PdfSharp.Pdf.IO.PdfReader.Open(path, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Modify))
+        {
+            foreach (var item in document.Internals.GetAllObjects().OfType<PdfSharp.Pdf.PdfDictionary>().ToList())
+            {
+                if (item.Elements.ContainsKey("/BaseFont"))
+                    item.Elements.SetName("/BaseFont", "/AAAAAC+Arial,BoldItalic");
+                if (item.Elements.GetObject("/FontFile2") is PdfSharp.Pdf.PdfDictionary embedded)
+                {
+                    var font = embedded.Stream.UnfilteredValue;
+                    var head = Enumerable.Range(0, font[5]).Select(t => 12 + t * 16).Single(r => font.AsSpan(r, 4).SequenceEqual("head"u8));
+                    font[System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(font.AsSpan(head + 8)) + 45] = (byte)macStyle;
+                    embedded.Stream.Value = font;
+                    embedded.Elements.Remove("/Filter");
+                    embedded.Elements.SetInteger("/Length", font.Length);
+                }
+            }
+            if (slant > 0)
+                document.Pages[0].Contents.PrependContent().CreateStream(System.Text.Encoding.ASCII.GetBytes(
+                    string.Create(System.Globalization.CultureInfo.InvariantCulture, $"1 0 {slant} 1 0 0 cm\n")));
+            document.Save(path);
+        }
+
+        var docx = ReadBack(await ConvertAsync(path, "docx"));
+
+        var run = Paragraphs(docx.Sections.SelectMany(s => s.Blocks)).SelectMany(p => p.Inlines).OfType<HText>().First(t => t.Text.Contains("Upright"));
+        Assert.Equal((bold, italic), (run.Format.Bold == true, run.Format.Italic == true));
+    }
+
     [Theory]
     [InlineData("ABCDEF+TimesNewRomanPS-BoldMT", "Times New Roman")]
     [InlineData("Arial-BoldMT", "Arial")]
     [InlineData("Helvetica-Oblique", "Arial")]
     [InlineData("QWERTY+MalgunGothic,Bold", "Malgun Gothic")]
     [InlineData("NanumGothic", "NanumGothic")]
+    [InlineData("AAAAAC+MicrosoftYaHei,Italic", "Microsoft YaHei")]
     [InlineData("TGNRPS+ArialUnicodeMS", "Arial Unicode MS")]
     [InlineData("RESVUN+NirmalaUI-Bold", "Nirmala UI")]
     [InlineData("BAAAAA+ArialMT", "Arial")]

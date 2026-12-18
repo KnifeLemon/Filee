@@ -112,9 +112,9 @@ public class MidiFormatTests
     public void Shared_preset_versions_lists_mid_and_musicxml_under_next()
     {
         Assert.True(SharedPresetVersions.Formats.TryGetValue("mid", out var midVersion));
-        Assert.Equal(SharedPresetVersions.Next, midVersion);
+        Assert.Equal("2.7.0", midVersion);
         Assert.True(SharedPresetVersions.Formats.TryGetValue("musicxml", out var xmlVersion));
-        Assert.Equal(SharedPresetVersions.Next, xmlVersion);
+        Assert.Equal("2.7.0", xmlVersion);
     }
 
     [Fact]

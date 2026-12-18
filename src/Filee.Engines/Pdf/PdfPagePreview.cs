@@ -30,7 +30,7 @@ public sealed class PdfPreviewDocument
 
     public static PdfPreviewDocument Open(string path)
     {
-        var bytes = File.ReadAllBytes(path);
+        var bytes = PdfPreflight.Checked(File.ReadAllBytes(path));
         var sizes = Conversion.GetPageSizes(bytes)
             .Select(size => ((double)size.Width, (double)size.Height)).ToArray();
         return new PdfPreviewDocument(bytes, sizes);

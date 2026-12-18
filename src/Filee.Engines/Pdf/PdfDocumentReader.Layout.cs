@@ -16,6 +16,13 @@ internal sealed partial class PdfDocumentReader
         "^([•◦▪▫●○■□‣⁃∙·\\-–—*]|\\(?\\d{1,3}[.)]|\\(?[a-zA-Z][.)]|[ivxIVX]{1,4}[.)]|[①-⑳]|[가-하][.)])$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    /// <summary>The same for a number with Chinese or Japanese text right behind it, which is one word with it ("1.委托方").</summary>
+    private static readonly Regex HanListStart = new(
+        "^(\\(?\\d{1,2}[.)]|\\d{1,2}、|（\\d{1,2}）|[一二三四五六七八九十]{1,3}、|[①-⑳])[\\u3040-\\u30FF\\u3400-\\u9FFF“《【]",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static bool StartsList(TextWord word) => ListStart.IsMatch(word.Text) || HanListStart.IsMatch(word.Text);
+
     /// <summary>
     /// A word that holds the dot leader of a table-of-contents entry: "Title.........12" is one word for PdfPig. The
     /// title before the dots and the page number after them are optional.
@@ -78,10 +85,19 @@ internal sealed partial class PdfDocumentReader
         }
         var space = gaps.Count > 0 ? Math.Max(0.5, Median(gaps.Where(g => g > 0))) : 3;
 
+        var parts = rows.ConvertAll(FormParts);
         var lines = new List<TextLine>();
         for (var r = 0; r < rows.Count; r++)
         {
             var row = rows[r];
+            if ((r > 0 && SameParts(row, parts[r], rows[r - 1], parts[r - 1]))
+                || (r + 1 < rows.Count && SameParts(row, parts[r], rows[r + 1], parts[r + 1])))
+            {
+                var tabbed = new TextLine(row, r);
+                tabbed.Tabs.AddRange(parts[r]);
+                lines.Add(tabbed);
+                continue;
+            }
             var current = new List<TextWord> { row[0] };
             for (var i = 1; i < row.Count; i++)
             {
@@ -98,6 +114,27 @@ internal sealed partial class PdfDocumentReader
         }
         return lines;
     }
+
+    /// <summary>
+    /// Where the parts of a row of a Chinese or Japanese form start (the first left out): the words after a gap wider
+    /// than 1.5 em. Such text has no spaces, so the gaps between a form's labels and values are most of its page's gaps
+    /// and pass for spaces; two rows of fields then became one paragraph (issue #1311).
+    /// </summary>
+    private static List<int> FormParts(List<TextWord> row)
+    {
+        var parts = new List<int>();
+        for (var i = 1; i < row.Count; i++)
+        {
+            if (row[i].Left - row[i - 1].Right > 1.5 * Math.Min(row[i].Size, row[i - 1].Size))
+                parts.Add(i);
+        }
+        return parts.Count >= 2 && IsCjk(row[0].Text[^1]) ? parts : [];
+    }
+
+    /// <summary>Whether the parts of two rows next to each other start at the same places: at least three of them.</summary>
+    private static bool SameParts(List<TextWord> row, List<int> parts, List<TextWord> other, List<int> otherParts) =>
+        parts.Count >= 2 && parts.Count == otherParts.Count && Math.Abs(row[0].Left - other[0].Left) <= 1.5
+        && parts.Zip(otherParts).All(pair => Math.Abs(row[pair.First].Left - other[pair.Second].Left) <= 1.5);
 
     /// <summary>
     /// Joins the parts of a split row again, with a tab between them, where no column gutter lies between the parts
@@ -262,10 +299,10 @@ internal sealed partial class PdfDocumentReader
     {
         var last = item.Lines[^1];
         var em = line.Size;
-        if (ListStart.IsMatch(line.First.Text))
+        if (StartsList(line.First))
             return true;
-        var listItem = ListStart.IsMatch(item.Lines[0].First.Text) || item.Lines[0].Tabs.Count > 0;
-        var firstWord = line.First.Right - line.First.Left;
+        var listItem = StartsList(item.Lines[0].First) || item.Lines[0].Tabs.Count > 0;
+        var firstWord = line.First.Start;
         if (line.RightToLeft && last.RightToLeft)
         {
             // The same, mirrored: right-to-left lines start at the right.

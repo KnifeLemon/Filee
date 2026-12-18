@@ -6,8 +6,8 @@
 // (Filee's own header reader wrapping the CCITT Group 4 stream into a TIFF), the photo of an iPhone LIVP, the
 // merged picture of a Krita KRA, the layers of a Paint.NET PDN merged as Paint.NET shows them, those of a GIMP XCF
 // as GIMP shows them (Filee's own reader, as ImageMagick reads only 8-bit files without zlib and merges them its own
-// way), the frames of a Valve texture (VTF), a Blizzard texture (BLP) and the icon of a Windows program. Used by every
-// engine that takes a raster image as input.
+// way), the frames of a Valve texture (VTF), a Blizzard texture (BLP), Deluxe Paint IFF ILBM / PBM pictures and the
+// icon of a Windows program. Used by every engine that takes a raster image as input.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -49,6 +49,8 @@ internal static class ImageReader
             return Vtf.Read(path);
         if (formatId == "blp")
             return Blp.Read(path);
+        if (formatId == "ilbm")
+            return Ilbm.Read(path, cancellationToken);
         if (formatId == FormatRegistry.Program)
             return ReadPackaged(ProgramIcon.Read(path), "ico", preset);
         if (formatId == "fits")

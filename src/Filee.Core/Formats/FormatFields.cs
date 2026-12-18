@@ -80,7 +80,7 @@ public static class FormatFields
             "jp2", "psd", "psb", "ppm", "icns", "qoi", "dds", "cur", "xpm", "xbm", "pam", "pfm", "miff", "dcm",
             "exr", "hdr", "fits", "hgt", "xcf", "kra", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "jef", "pes", "fodg",
             "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "nex", "fasta", "phy", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
+            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
             "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
             "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
             "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
@@ -89,7 +89,7 @@ public static class FormatFields
         ]),
         (FormatGrade.Legacy,
         [
-            "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "cal", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
+            "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "cal", "ilbm", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
             "xlt", "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb",
             "flv", "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "flc", "amr", "au", "voc", "mpc", "spx", "tz", "z",
             "lha", "arj", "eot", "fon", "sub", "s3m"
@@ -110,8 +110,8 @@ public static class FormatFields
         (["dcm", "fits"], ["science"]),
         // SRTM elevation tiles: read as images/GeoTIFFs, made for maps and GIS.
         (["hgt"], ["geo"]),
-        // Sequence alignments: phylogenetics and bioinformatics.
-        (["nex", "fasta", "phy"], ["science"]),
+        // Sequence alignments and DNA sequences: phylogenetics and bioinformatics.
+        (["nex", "fasta", "phy", "dna", "gb"], ["science"]),
         // jamovi statistical data sets (statistics).
         (["omv"], ["science"]),
         // Chemical structure files (MDL MOL V2000).
@@ -159,6 +159,8 @@ public static class FormatFields
         (["cal"], ["legacy", "cad"]),
         // FLIC: Autodesk Animator's animations, also the cutscenes of DOS games.
         (["flc"], ["legacy", "game"]),
+        // IFF ILBM / PBM: Deluxe Paint pictures on Amiga and MS-DOS, also retro game art.
+        (["ilbm"], ["legacy", "game"]),
         // Musepack, and Scream Tracker 3 modules, which Impulse Tracker's IT replaced.
         (["mpc", "s3m"], ["legacy", "audio-pro"]),
         // Tracker modules: made in trackers (MilkyTracker, OpenMPT) by musicians, also for game soundtracks.
