@@ -18,7 +18,8 @@
 //
 // Tables drawn with lines become tables (PdfDocumentReader.Tables). Not converted: tables without rules (their cells
 // come out as paragraphs in reading order), other vector drawings on text pages, annotations other than links, form
-// fields.
+// fields. Text light enough to be invisible without such a drawing behind it (white on a dark band) is written in the
+// automatic colour, so it stays readable on the white paper.
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -332,10 +333,10 @@ internal sealed partial class PdfDocumentReader
         var pageLetters = Levelled(ContentLetters(page), new PdfPoint(page.Width / 2, page.Height / 2));
         var words = TextWords(pageLetters, Links(page));
 
-        if (words.Count == 0 || (!_textOnly && !_ocrLayer && UnreadableOnWhite(words)))
+        if (words.Count == 0)
         {
             // A scan, a page of drawings, a page whose text runs sideways as shown (a portrait page turned by
-            // /Rotate), or a page whose text is too light for the white paper: the rendered page keeps everything.
+            // /Rotate): the rendered page keeps everything.
             content.Scanned = true;
             if (!_textOnly)
                 content.ScanPath = RenderScan(page.Number - 1);
@@ -344,6 +345,8 @@ internal sealed partial class PdfDocumentReader
 
         // Plain text (TXT, page texts for slides) keeps table cells as paragraphs in reading order.
         var tables = _textOnly ? [] : RuledTables(page.Paths, words);
+        if (!_textOnly)
+            DarkenLightText(words);
         content.Items = words.Count > 0 ? TextItems(words) : [];
         content.Items.AddRange(tables.Select(t => new Item { Table = t }));
         // A picture in a table cell goes into that cell, the others stay pictures of the page.
@@ -463,25 +466,20 @@ internal sealed partial class PdfDocumentReader
     }
 
     /// <summary>
-    /// Whether a noticeable part of the page's visible text would be invisible on the white paper: light letters
-    /// ("#D9D9D9" and lighter, white and yellow included) need a dark background behind them, and the background of
-    /// a text page — a colour band drawn as vectors, a picture — is never written (only tables become drawings).
-    /// Such a page (a designed résumé with white text on a dark band, a title over a photo) is read as a scan
-    /// instead, which keeps its look. Pages of dark text are unaffected.
+    /// Text too light for the white paper (white, yellow, "#D9D9D9" and lighter: luminance ≥ 0.85) has a dark
+    /// background in the PDF — a colour band drawn as vectors, a picture — that a text page never writes, so it would
+    /// come out invisible. It is written in the automatic colour instead: readable and editable, though the band is
+    /// lost as it is for every page. Runs after <see cref="RuledTables"/>, so words in a shaded cell keep their
+    /// colour (the fill is written with them).
     /// </summary>
-    private static bool UnreadableOnWhite(List<TextWord> words)
+    private static void DarkenLightText(List<TextWord> words)
     {
-        var unreadable = 0;
-        var total = 0;
-        foreach (var word in words)
+        for (var i = 0; i < words.Count; i++)
         {
-            if (word.Format.Color is not { } color)
-                continue;
-            total += word.Text.Length;
-            if (Luminance(color) >= 0.85)
-                unreadable += word.Text.Length;
+            var word = words[i];
+            if (word.Format.Color is { } color && Luminance(color) >= 0.85)
+                words[i] = word with { Format = word.Format with { Color = null } };
         }
-        return total > 0 && unreadable * 10 >= total;
     }
 
     /// <summary>The perceived brightness of a "#RRGGBB" colour, 0 (black) to 1 (white); 0 for colours without RGB.</summary>
