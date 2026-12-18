@@ -1462,6 +1462,9 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-gb");
             changed |= LearnExtensions(profiles, out _, ["dna"]);
         }
+        // v143: Aseprite sprites (.aseprite, #2351) learn the images donut; custom claims stay put.
+        if (from < 143)
+            changed |= LearnExtensions(profiles, out _, ["aseprite"]);
         return changed;
     }
 

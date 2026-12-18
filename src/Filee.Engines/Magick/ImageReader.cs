@@ -51,6 +51,8 @@ internal static class ImageReader
             return Blp.Read(path);
         if (formatId == "ilbm")
             return Ilbm.Read(path, cancellationToken);
+        if (formatId == "aseprite")
+            return Aseprite.Read(path, cancellationToken);
         if (formatId == FormatRegistry.Program)
             return ReadPackaged(ProgramIcon.Read(path), "ico", preset);
         if (formatId == "fits")
