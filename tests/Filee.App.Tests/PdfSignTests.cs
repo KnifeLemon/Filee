@@ -270,6 +270,149 @@ public class PdfSignTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task Zoom_stays_within_its_limits_and_a_settled_zoom_renders_the_page_sharper()
+    {
+        TestServices.EnsureInitialized("en");
+        var folder = Directory.CreateTempSubdirectory("filee-pdf-sign-zoom-vm-").FullName;
+        try
+        {
+            using var vm = new PdfSignViewModel(MakePdf(folder, "form.pdf"), Tool(), AppHost.Get<ILocalizer>(), Store(folder));
+            await vm.LoadAsync();
+            Assert.Equal(PdfSignViewModel.MinZoom, vm.Zoom);
+            Assert.Equal("100%", vm.ZoomText);
+            Assert.False(vm.ZoomOutCommand.CanExecute(null));
+            Assert.False(vm.ZoomFitCommand.CanExecute(null));
+
+            for (var i = 0; i < 20; i++)
+                vm.ZoomInCommand.Execute(null);
+            Assert.Equal(PdfSignViewModel.MaxZoom, vm.Zoom);
+            Assert.Equal("400%", vm.ZoomText);
+            Assert.False(vm.ZoomInCommand.CanExecute(null));
+            vm.ZoomTo(double.NaN);
+            Assert.Equal(PdfSignViewModel.MinZoom, vm.Zoom);
+            vm.ZoomTo(2);
+            vm.ZoomFitCommand.Execute(null);
+            Assert.Equal(PdfSignViewModel.MinZoom, vm.Zoom);
+
+            // Shown larger, the page is rendered larger, up to the limit and no further.
+            var fitted = vm.PagePreview!.PixelSize.Height;
+            await vm.RenderForAsync(20_000);
+            Assert.Equal(PdfSignViewModel.MaxPreviewSize, vm.RenderedSize);
+            Assert.InRange(vm.PagePreview!.PixelSize.Height, 4000, PdfSignViewModel.MaxPreviewSize);
+            Assert.False(vm.IsPageLoading);
+            // A little larger is not worth rendering again; back to fitting the window lets go of the large picture.
+            await vm.RenderForAsync(4000);
+            Assert.Equal(PdfSignViewModel.MaxPreviewSize, vm.RenderedSize);
+            await vm.RenderForAsync(900);
+            Assert.Equal(PdfSignViewModel.PreviewSize, vm.RenderedSize);
+            Assert.Equal(fitted, vm.PagePreview!.PixelSize.Height);
+        }
+        finally
+        {
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Zooming_keeps_the_page_under_the_pointer_and_moves_nothing_placed()
+    {
+        TestServices.EnsureInitialized("en");
+        var folder = Directory.CreateTempSubdirectory("filee-pdf-sign-zoom-").FullName;
+        try
+        {
+            var source = MakePdf(folder, "Rental agreement.pdf");
+            var preset = Tool();
+            preset.Output.Location = OutputLocation.CustomFolder;
+            preset.Output.CustomFolder = folder;
+            var vm = new PdfSignViewModel(source, preset, AppHost.Get<ILocalizer>(), Store(folder));
+            var window = new PdfSignWindow { DataContext = vm, Height = 900 };
+            window.Show();
+            for (var i = 0; i < 200 && vm.PagePreview is null; i++)
+            {
+                RenderTests.Pump();
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+            var page = window.PageView;
+            var placed = vm.Place(Name());
+            vm.Move(placed, placed.Bounds with { X = 0.56, Y = 0.76 });
+            RenderTests.Pump();
+            var bounds = placed.Bounds;
+            var widthOnScreen = page.AreaOf(bounds).Width;
+            Point Middle() => page.TranslatePoint(page.AreaOf(placed.Bounds).Center, window)!.Value;
+
+            // Ctrl + wheel over the signature zooms towards it: it stays under the pointer, three notches larger.
+            var at = Middle(); // within 2 px: the scroll offset snaps to whole pixels
+            window.MouseWheel(at, new Vector(0, 3), RawInputModifiers.Control);
+            RenderTests.Pump();
+            Assert.Equal(Math.Pow(1.2, 3), vm.Zoom, 6);
+            Assert.True(Distance(at, Middle()) < 2, $"{at} -> {Middle()}");
+            Assert.Equal(bounds, placed.Bounds);
+            // As large as the zoom on screen (a little more, as the margin around the page doesn't grow).
+            Assert.InRange(page.AreaOf(placed.Bounds).Width / widthOnScreen, vm.Zoom, vm.Zoom * 1.1);
+            RenderTests.Save(window, "pdf-sign-zoom.png");
+
+            // The plain wheel scrolls the larger page instead of zooming.
+            var offset = window.PageScroller.Offset;
+            window.MouseWheel(at, new Vector(0, -1));
+            RenderTests.Pump();
+            Assert.Equal(Math.Pow(1.2, 3), vm.Zoom, 6);
+            Assert.True(window.PageScroller.Offset.Y > offset.Y);
+
+            // Dragging the signature moves it by as much of the page as the pointer travels at this size.
+            var from = Middle();
+            window.MouseDown(from, MouseButton.Left);
+            window.MouseMove(from + new Point(40, 0));
+            window.MouseUp(from + new Point(40, 0), MouseButton.Left);
+            RenderTests.Pump();
+            Assert.Equal(bounds.X + 40 / page.PageArea.Width, placed.Bounds.X, 4);
+            Assert.Equal(bounds.Y, placed.Bounds.Y, 6);
+
+            // Dragging an empty part of the page scrolls it, and selects nothing.
+            var empty = window.PageScroller.TranslatePoint(new Point(30, 30), window)!.Value;
+            offset = window.PageScroller.Offset;
+            window.MouseDown(empty, MouseButton.Left);
+            window.MouseMove(empty - new Point(25, 0));
+            window.MouseUp(empty - new Point(25, 0), MouseButton.Left);
+            RenderTests.Pump();
+            Assert.Equal(offset.X + 25, window.PageScroller.Offset.X, 1);
+            Assert.Null(vm.Selected);
+
+            // Ctrl + 0 fits the page again, Ctrl + plus is one step.
+            window.KeyPress(Key.D0, RawInputModifiers.Control, PhysicalKey.None, null);
+            Assert.Equal(PdfSignViewModel.MinZoom, vm.Zoom);
+            window.KeyPress(Key.OemPlus, RawInputModifiers.Control, PhysicalKey.None, null);
+            Assert.Equal(PdfSignViewModel.ZoomStep, vm.Zoom, 6);
+            window.ZoomInButton.Command!.Execute(null);
+            Assert.Equal(PdfSignViewModel.ZoomStep * PdfSignViewModel.ZoomStep, vm.Zoom, 6);
+
+            // Once it settles the page is rendered for its size on screen (at 156 % the usual picture is still sharp
+            // enough), and saving puts the signature where it is.
+            window.RenderSharper();
+            RenderTests.Pump();
+            Assert.Equal(PdfSignViewModel.PreviewSize, vm.RenderedSize);
+            window.ZoomAt(PdfSignViewModel.MaxZoom, null);
+            window.RenderSharper();
+            for (var i = 0; i < 200 && vm.RenderedSize == PdfSignViewModel.PreviewSize; i++)
+            {
+                RenderTests.Pump();
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+            Assert.True(vm.RenderedSize > PdfSignViewModel.PreviewSize, $"{window.PageView.PageArea} at {vm.Zoom}");
+            var moved = placed.Bounds;
+            Assert.True(await vm.SaveAsync());
+            Assert.Equal(moved, placed.Bounds);
+            Assert.True(File.Exists(Path.Combine(folder, "Rental agreement_signed.pdf")));
+            window.Close();
+        }
+        finally
+        {
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
+    }
+
+    private static double Distance(Point a, Point b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
     // The signed page rendered large around the signature, as a PDF viewer shows it zoomed in.
     private static void SaveCloseUp(string pdf, RectD bounds, string name)
     {
