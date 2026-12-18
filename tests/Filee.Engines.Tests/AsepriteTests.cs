@@ -327,7 +327,7 @@ public class AsepriteTests(EngineFixture fx) : IClassFixture<EngineFixture>
         await File.WriteAllBytesAsync(path, Sprite(2, 2, 32,
             FrameBlock(100, Layer("Layer 1"), Cel(0, 0, 0, quad, 2, 2, compressed: true))), TestContext.Current.CancellationToken);
 
-        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" }, TestContext.Current.CancellationToken);
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
 
         AssertCompleted(job, 1);
         var output = Assert.Single(job.Outputs);
@@ -596,7 +596,7 @@ public class AsepriteTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var (_, _, frames) = Aseprite.Decode(ThreeFrames(), TestContext.Current.CancellationToken);
 
-        Assert.Equal([10u, 23u, 47u], frames.Select(f => f.DelayTicks).ToArray());
+        Assert.Equal([100u, 230u, 470u], frames.Select(f => f.DelayMs).ToArray());
         Assert.Equal("#FF0000FF", Color(frames[0].Rgba, 2, 0, 0));
         Assert.Equal("#FFFF00FF", Color(frames[1].Rgba, 2, 0, 0));
         Assert.Equal("#0000FFFF", Color(frames[2].Rgba, 2, 0, 0));
@@ -608,7 +608,7 @@ public class AsepriteTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var path = Path.Combine(fx.NewFolder(), "sprite.aseprite");
         await File.WriteAllBytesAsync(path, ThreeFrames(), TestContext.Current.CancellationToken);
 
-        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "gif" }, TestContext.Current.CancellationToken);
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "gif" });
 
         AssertCompleted(job, 1);
         using var gif = new MagickImageCollection(Assert.Single(job.Outputs));
@@ -625,7 +625,7 @@ public class AsepriteTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var path = Path.Combine(fx.NewFolder(), "sprite.aseprite");
         await File.WriteAllBytesAsync(path, ThreeFrames(), TestContext.Current.CancellationToken);
 
-        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" }, TestContext.Current.CancellationToken);
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
 
         AssertCompleted(job, 1);
         var output = Assert.Single(job.Outputs);
@@ -704,11 +704,109 @@ public class AsepriteTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(0xA5E0, BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4)));
         Assert.Equal(48, BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(8)));
 
-        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "png" }, TestContext.Current.CancellationToken);
+        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "png" });
 
         AssertCompleted(job, 1);
         using var png = new MagickImage(Assert.Single(job.Outputs));
         Assert.Equal(48u, png.Width);
         Assert.Equal(48u, png.Height);
+    }
+
+    [Fact]
+    public void An_rgba_sprite_ignores_a_palette_too_large_for_indexed_pixels()
+    {
+        var entries = new (byte R, byte G, byte B, byte A)[300];
+        for (var i = 0; i < entries.Length; i++)
+            entries[i] = ((byte)i, (byte)(i * 3), (byte)(i * 7), 255);
+        var quad = Pixels8((255, 0, 0, 255), (0, 255, 0, 128), (0, 0, 255, 255), (0, 0, 0, 0));
+        var file = Sprite(2, 2, 32, FrameBlock(100, Palette(0, entries), Layer("Layer 1"), Cel(0, 0, 0, quad, 2, 2)));
+
+        var (width, _, frames) = Aseprite.Decode(file, TestContext.Current.CancellationToken);
+
+        Assert.Equal("#FF0000FF", Color(frames[0].Rgba, width, 0, 0));
+    }
+
+    [Fact]
+    public void An_old_palette_chunk_updates_only_the_indices_it_names()
+    {
+        byte[] indices = [0, 1, 0, 1];
+        var file = Sprite(2, 2, 8, transparentIndex: 255, speed: 100, headerFlags: 1,
+            FrameBlock(100, OldPalette((0, 255, 0, 0), (1, 0, 0, 255)), Layer("Layer 1"), Cel(0, 0, 0, indices, 2, 2)),
+            FrameBlock(100, OldPalette((1, 0, 255, 0)), Cel(0, 0, 0, indices, 2, 2)));
+
+        var (width, _, frames) = Aseprite.Decode(file, TestContext.Current.CancellationToken);
+
+        Assert.Equal("#FF0000FF", Color(frames[0].Rgba, width, 0, 0));
+        Assert.Equal("#0000FFFF", Color(frames[0].Rgba, width, 1, 0));
+        Assert.Equal("#FF0000FF", Color(frames[1].Rgba, width, 0, 0)); // index 0 keeps the colour it had
+        Assert.Equal("#00FF00FF", Color(frames[1].Rgba, width, 1, 0));
+    }
+
+    [Fact]
+    public void Layers_nested_deeper_than_Filee_draws_are_refused()
+    {
+        var file = Sprite(1, 1, 32, FrameBlock(100, Layer("Root"), Layer("Deep", childLevel: 33), Cel(0, 0, 0, [1, 2, 3, 255], 1, 1)));
+
+        AssertRefused(file, "nests its layers");
+    }
+
+    [Fact]
+    public void A_sprite_with_more_chunks_than_Filee_reads_is_refused()
+    {
+        var chunks = new List<byte[]> { Layer("Layer 1"), Cel(0, 0, 0, [1, 2, 3, 255], 1, 1) };
+        for (var i = 0; i < 65_535; i++)
+            chunks.Add(LinkedCel(0, 0, 0, frame: 0));
+        var file = Sprite(1, 1, 32, FrameBlock(100, chunks.ToArray()));
+
+        AssertRefused(file, "more chunks than Filee reads");
+    }
+
+    [Fact]
+    public void A_sprite_with_more_cels_than_Filee_reads_is_refused()
+    {
+        var chunks = new List<byte[]> { Layer("Layer 1"), Cel(0, 0, 0, [1, 2, 3, 255], 1, 1) };
+        for (var i = 0; i < 32_768; i++)
+            chunks.Add(LinkedCel(0, 0, 0, frame: 0));
+        var file = Sprite(1, 1, 32, FrameBlock(100, chunks.ToArray()));
+
+        AssertRefused(file, "more than 32768 cels");
+    }
+
+    [Fact]
+    public void A_sprite_with_too_many_pixels_across_frames_is_refused()
+    {
+        var header = new byte[128];
+        BinaryPrimitives.WriteUInt32LittleEndian(header, 128);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(4), 0xA5E0);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(6), 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8), 16384);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(10), 16384);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(12), 32);
+
+        AssertRefused(header, "too many pixels");
+    }
+
+    [Fact]
+    public async Task Odd_frame_durations_keep_their_milliseconds_until_the_target_quantises_them()
+    {
+        byte[] red = [255, 0, 0, 255], yellow = [255, 255, 0, 255], blue = [0, 0, 255, 255];
+        var file = Sprite(1, 1, 32,
+            FrameBlock(17, Layer("Layer 1"), Cel(0, 0, 0, red, 1, 1)),
+            FrameBlock(33, Cel(0, 0, 0, yellow, 1, 1)),
+            FrameBlock(125, Cel(0, 0, 0, blue, 1, 1)));
+        var (_, _, frames) = Aseprite.Decode(file, TestContext.Current.CancellationToken);
+        Assert.Equal([17u, 33u, 125u], frames.Select(f => f.DelayMs).ToArray());
+        var path = Path.Combine(fx.NewFolder(), "odd.aseprite");
+        await File.WriteAllBytesAsync(path, file, TestContext.Current.CancellationToken);
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "webp" });
+
+        AssertCompleted(job, 1);
+        using var webp = new MagickImageCollection(Assert.Single(job.Outputs));
+        Assert.Equal(3, webp.Count);
+        // The WebP writer here keeps hundredths of a second, so the odd milliseconds round at the target: 17 -> 20,
+        // 33 -> 30, 125 -> 130. The reader itself kept the file's milliseconds.
+        Assert.Equal([20, 30, 130], webp.Select(DelayMilliseconds).ToArray());
+        Assert.Equal("#FFFF00FF", Color(webp[1], 0, 0));
     }
 }

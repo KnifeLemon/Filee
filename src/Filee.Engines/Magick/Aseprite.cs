@@ -21,14 +21,17 @@ internal static class Aseprite
     internal const long MaxPixels = PaintNet.MaxPixels;
 
     /// <summary>The most pixels read across all frames of one sprite: the decoded frames are held in memory together.</summary>
-    internal const long MaxTotalPixels = 2 * MaxPixels;
+    internal const long MaxTotalPixels = MaxPixels;
 
     /// <summary>The most pixels all cels of one sprite may decode to together (a sprite may hold many large cels).</summary>
-    private const long MaxCelsPixels = 2 * MaxPixels;
+    private const long MaxCelsPixels = MaxPixels;
 
     private const int MaxFrames = 4_096;
     private const int MaxLayers = 4_096;
     private const int MaxGroupDepth = 32;
+    private const int MaxChunks = 65_536;
+    private const int MaxCels = 32_768;
+    private const int MaxPaletteEvents = 65_536;
     private const int HeaderSize = 128, FrameHeaderSize = 16, ChunkHeaderSize = 6;
     private const long MaxFileBytes = 1L << 30;
 
@@ -38,7 +41,7 @@ internal static class Aseprite
     private const int MaxBlend = 18;
 
     /// <summary>A decoded frame: its straight RGBA pixels and its delay in hundredths of a second (GIF ticks).</summary>
-    internal readonly record struct Frame(byte[] Rgba, uint DelayTicks);
+    internal readonly record struct Frame(byte[] Rgba, uint DelayMs);
 
     /// <summary>Reads the Aseprite sprite at <paramref name="path"/> into one image per frame.</summary>
     /// <exception cref="InvalidDataException">The file isn't an Aseprite sprite Filee can read, or it is damaged.</exception>
@@ -51,15 +54,17 @@ internal static class Aseprite
         var images = new MagickImageCollection();
         try
         {
-            foreach (var frame in frames)
+            for (var i = 0; i < frames.Count; i++)
             {
+                var frame = frames[i];
                 var image = new MagickImage();
                 try
                 {
                     image.ReadPixels(frame.Rgba, new PixelReadSettings((uint)width, (uint)height, StorageType.Char, PixelMapping.RGBA));
+                    frames[i] = default; // the pixels live in the ImageMagick image now
                     image.Page = new MagickGeometry(0, 0, (uint)width, (uint)height);
-                    image.AnimationTicksPerSecond = 100;
-                    image.AnimationDelay = frame.DelayTicks;
+                    image.AnimationTicksPerSecond = 1000;
+                    image.AnimationDelay = frame.DelayMs;
                     image.AnimationIterations = 0;
                     image.GifDisposeMethod = GifDisposeMethod.Background;
                 }
@@ -116,6 +121,9 @@ internal static class Aseprite
         var durations = new int[frameCount];
         var hasNewPalette = false;
         long decodedPixels = 0;
+        var chunkBudget = 0;
+        var celBudget = 0;
+        var paletteBudget = 0;
         var position = HeaderSize;
         for (var frameIndex = 0; frameIndex < frameCount; frameIndex++)
         {
@@ -133,8 +141,11 @@ internal static class Aseprite
             int duration = BinaryPrimitives.ReadUInt16LittleEndian(data[(position + 8)..]);
             long newChunks = BinaryPrimitives.ReadUInt32LittleEndian(data[(position + 12)..]);
             long chunkCount = newChunks != 0 ? newChunks : oldChunks;
-            if (chunkCount > 1_000_000)
-                throw Refuse("The Aseprite file has a frame claiming too many chunks.");
+            if (chunkCount > MaxChunks)
+                throw Refuse("The Aseprite file has more chunks than Filee reads.");
+            chunkBudget += (int)chunkCount;
+            if (chunkBudget > MaxChunks)
+                throw Refuse("The Aseprite file has more chunks than Filee reads.");
             var frameEnd = position + (int)frameSize;
             durations[frameIndex] = duration != 0 ? duration : speed != 0 ? speed : 100;
 
@@ -152,16 +163,24 @@ internal static class Aseprite
                 switch (chunkType)
                 {
                     case 0x2004 when frameIndex == 0:
+                        if (layers.Count >= MaxLayers)
+                            throw Refuse($"The sprite has more than {MaxLayers} layers.");
                         layers.Add(ReadLayer(payload));
                         break;
                     case 0x2005:
-                        frameCels[frameIndex].Add(ReadCel(payload, depth, ref decodedPixels));
+                        if (++celBudget > MaxCels)
+                            throw Refuse($"The sprite has more than {MaxCels} cels.");
+                        frameCels[frameIndex].Add(ReadCel(payload, depth, ref decodedPixels, cancellationToken));
                         break;
-                    case 0x2019:
+                    case 0x2019 when depth == 8:
+                        if (++paletteBudget > MaxPaletteEvents)
+                            throw Refuse($"The sprite has more than {MaxPaletteEvents} palette chunks.");
                         paletteEvents[frameIndex].Add(ReadNewPalette(payload));
                         hasNewPalette = true;
                         break;
-                    case 0x0004 or 0x0011:
+                    case 0x0004 or 0x0011 when depth == 8:
+                        if (++paletteBudget > MaxPaletteEvents)
+                            throw Refuse($"The sprite has more than {MaxPaletteEvents} palette chunks.");
                         paletteEvents[frameIndex].Add(ReadOldPalette(payload, shift: chunkType == 0x0011 ? 2 : 0));
                         break;
                     default:
@@ -222,19 +241,16 @@ internal static class Aseprite
                 }
             }
             var rgba = renderer.Render(tree, frameCels[frameIndex], frameIndex);
-            frames.Add(new Frame(rgba, DelayTicks(durations[frameIndex])));
+            frames.Add(new Frame(rgba, (uint)durations[frameIndex]));
         }
         return (width, height, frames);
     }
-
-    private static uint DelayTicks(int milliseconds) =>
-        (uint)Math.Clamp(Math.Round(milliseconds / 10.0, MidpointRounding.AwayFromZero), 0, int.MaxValue);
 
     private static bool FitsBudget(int width, int height) => (long)width * height <= MaxPixels;
 
     private static InvalidDataException Refuse(string message) => new(message);
 
-    private sealed record Layer(ushort Flags, byte Type, byte ChildLevel, int Blend, int Opacity)
+    private sealed record Layer(ushort Flags, int Type, int ChildLevel, int Blend, int Opacity)
     {
         public bool Visible => (Flags & FlagLayerVisible) != 0;
         public bool Background => (Flags & FlagLayerBackground) != 0;
@@ -260,12 +276,14 @@ internal static class Aseprite
             throw Refuse("A layer chunk of the Aseprite file is cut off inside its name.");
         if (type == LayerTypeTilemap && 18 + nameLength + 4 > payload.Length)
             throw Refuse("A tilemap layer chunk of the Aseprite file is cut off before its tileset.");
-        if (childLevel > MaxLayers)
-            throw Refuse("A layer chunk of the Aseprite file nests deeper than the file has layers.");
-        return new Layer((ushort)flags, (byte)Math.Min(type, 255), (byte)Math.Min(childLevel, 255), blend, opacity);
+        if (type is not (LayerTypeNormal or LayerTypeGroup or LayerTypeTilemap))
+            throw Refuse("The Aseprite sprite has a layer of an unknown type.");
+        if (childLevel > MaxGroupDepth)
+            throw Refuse($"The Aseprite sprite nests its layers deeper than {MaxGroupDepth} groups.");
+        return new Layer((ushort)flags, type, childLevel, blend, opacity);
     }
 
-    private static Cel ReadCel(ReadOnlySpan<byte> payload, int depth, ref long decodedPixels)
+    private static Cel ReadCel(ReadOnlySpan<byte> payload, int depth, ref long decodedPixels, CancellationToken cancellationToken)
     {
         if (payload.Length < 16)
             throw Refuse("A cel chunk of the Aseprite file is cut off.");
@@ -311,12 +329,12 @@ internal static class Aseprite
         }
         if (body.Length == 0)
             throw Refuse("A compressed cel of the Aseprite file is empty.");
-        cel.Pixels = Inflate(body, expected);
+        cel.Pixels = Inflate(body, expected, cancellationToken);
         return cel;
     }
 
     /// <summary>Decompresses one zlib cel into exactly <paramref name="expected"/> bytes; more or fewer is damage.</summary>
-    private static byte[] Inflate(ReadOnlySpan<byte> body, int expected)
+    private static byte[] Inflate(ReadOnlySpan<byte> body, int expected, CancellationToken cancellationToken)
     {
         var buffer = new byte[expected];
         try
@@ -326,6 +344,7 @@ internal static class Aseprite
             var read = 0;
             while (read < expected)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var got = zlib.Read(buffer, read, expected - read);
                 if (got == 0)
                     throw Refuse("A compressed cel of the Aseprite file unpacks to fewer pixels than its size.");
@@ -348,9 +367,13 @@ internal static class Aseprite
     private sealed class PaletteEvent(PaletteKind kind)
     {
         public PaletteKind Kind { get; } = kind;
-        public int First { get; init; }
+        public int[] Indexes { get; init; } = [];
         public byte[] Colors { get; init; } = [];
-        public void Apply(byte[] palette) => Colors.CopyTo(palette, First * 4);
+        public void Apply(byte[] palette)
+        {
+            for (var i = 0; i < Indexes.Length; i++)
+                Colors.AsSpan(i * 4, 4).CopyTo(palette.AsSpan(Indexes[i] * 4, 4));
+        }
     }
 
     private static byte[] DefaultPalette()
@@ -396,16 +419,15 @@ internal static class Aseprite
                     throw Refuse("A palette entry name of the Aseprite file is cut off.");
             }
         }
-        return new PaletteEvent(PaletteKind.New) { First = (int)first, Colors = colors };
+        return new PaletteEvent(PaletteKind.New) { Indexes = Enumerable.Range((int)first, (int)(last - first + 1)).ToArray(), Colors = colors };
     }
 
     private static PaletteEvent ReadOldPalette(ReadOnlySpan<byte> payload, int shift)
     {
         if (payload.Length < 2)
             throw Refuse("An old palette chunk of the Aseprite file is cut off.");
-        var colors = new byte[256 * 4];
-        for (var i = 0; i < 256; i++)
-            colors[i * 4 + 3] = 255;
+        var indexes = new List<int>();
+        var colors = new List<byte>();
         int packets = BinaryPrimitives.ReadUInt16LittleEndian(payload);
         var offset = 2;
         var index = 0;
@@ -421,13 +443,15 @@ internal static class Aseprite
                 throw Refuse("An old palette chunk of the Aseprite file is out of range.");
             for (var i = 0; i < count; i++, index++)
             {
-                colors[index * 4] = Scale(payload[offset], shift);
-                colors[index * 4 + 1] = Scale(payload[offset + 1], shift);
-                colors[index * 4 + 2] = Scale(payload[offset + 2], shift);
+                indexes.Add(index);
+                colors.Add(Scale(payload[offset], shift));
+                colors.Add(Scale(payload[offset + 1], shift));
+                colors.Add(Scale(payload[offset + 2], shift));
+                colors.Add(255);
                 offset += 3;
             }
         }
-        return new PaletteEvent(PaletteKind.Old) { First = 0, Colors = colors };
+        return new PaletteEvent(PaletteKind.Old) { Indexes = indexes.ToArray(), Colors = colors.ToArray() };
     }
 
     private static byte Scale(byte value, int shift) => shift == 0 ? value : (byte)((value << shift) | (value >> (6 - shift)));
@@ -561,6 +585,8 @@ internal static class Aseprite
             var pixels = image.Pixels;
             for (var cy = top; cy < bottom; cy++)
             {
+                if ((cy & 0x3F) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
                 var y = image.Y + cy;
                 for (var cx = left - image.X; cx < right - image.X; cx++)
                 {
