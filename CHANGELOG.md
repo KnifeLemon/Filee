@@ -144,7 +144,9 @@ Fixes for three advisories. Please update.
 - **Sign PDF** (by @diegoorta4, #2290). A new tool in the preset library (it isn't on a donut until you put it
   there) opens a window to sign a PDF: draw the signature with the mouse, a pen or a finger, type your name in a
   handwriting font installed on your computer, or take it from a photo of your signature on paper. Place it on any
-  page, move and resize it, and save. The signed copy is a new file (`_signed`): the original is never changed,
+  page, move and resize it, and save. To put it exactly on a line or in a small box, zoom in on the page (#2339):
+  Ctrl + mouse wheel or a touchpad pinch towards the pointer, Ctrl + plus / minus / 0, or the buttons above the page,
+  then scroll or drag an empty part of the page. The signed copy is a new file (`_signed`): the original is never changed,
   whatever the preset's output settings say. Drawn and typed signatures stay sharp at any zoom, and the page's text
   stays text. The signature isn't kept anywhere. This is a picture of a signature, not a digital signature with a
   certificate, and the window says so. A PDF that already has a certificate signature asks first, as the copy
