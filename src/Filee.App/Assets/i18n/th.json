@@ -881,8 +881,6 @@
   "update.level_hint.Required": "แก้ไขปัญหาที่ส่งผลต่อไฟล์ของคุณ โปรดอัปเดต",
   "update.level_hint.Recommended": "แก้ไขข้อผิดพลาด",
   "update.level_hint.Optional": "ฟีเจอร์ใหม่ อัปเดตเมื่อใดก็ได้ตามต้องการ",
-  "update.pill.Required": "จำเป็น",
-  "update.pill.Optional": "ไม่บังคับ",
   "update.more_changes": "… และอีก {0} รายการ",
   "general.data_folder": "โฟลเดอร์การตั้งค่า",
   "general.open_data_folder": "เปิด",

@@ -884,8 +884,6 @@
 "update.level_hint.Required": "Risolve problemi che interessano i tuoi file. Aggiorna.",
 "update.level_hint.Recommended": "Corregge dei bug.",
 "update.level_hint.Optional": "Nuove funzioni. Aggiorna quando vuoi.",
-"update.pill.Required": "Obbligatorio",
-"update.pill.Optional": "Facoltativo",
 "update.more_changes": "… e altre {0}",
 "general.data_folder": "Cartella delle impostazioni",
 "general.open_data_folder": "Apri",

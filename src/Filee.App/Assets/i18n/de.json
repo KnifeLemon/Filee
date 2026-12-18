@@ -881,8 +881,6 @@
   "update.level_hint.Required": "Behebt Probleme, die deine Dateien betreffen. Bitte aktualisieren.",
   "update.level_hint.Recommended": "Behebt Fehler.",
   "update.level_hint.Optional": "Neue Funktionen. Aktualisiere, wann du möchtest.",
-  "update.pill.Required": "Erforderlich",
-  "update.pill.Optional": "Optional",
   "update.more_changes": "… und {0} weitere",
   "general.data_folder": "Einstellungsordner",
   "general.open_data_folder": "Öffnen",

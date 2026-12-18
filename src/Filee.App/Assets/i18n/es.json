@@ -881,8 +881,6 @@
   "update.level_hint.Required": "Corrige problemas que afectan a tus archivos. Actualiza, por favor.",
   "update.level_hint.Recommended": "Corrige errores.",
   "update.level_hint.Optional": "Novedades. Actualiza cuando quieras.",
-  "update.pill.Required": "Obligatoria",
-  "update.pill.Optional": "Opcional",
   "update.more_changes": "… y {0} más",
   "general.data_folder": "Carpeta de ajustes",
   "general.open_data_folder": "Abrir",

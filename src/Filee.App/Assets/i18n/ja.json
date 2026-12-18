@@ -885,8 +885,6 @@
   "update.level_hint.Required": "ファイルに影響する問題を修正します。更新してください。",
   "update.level_hint.Recommended": "不具合を修正します。",
   "update.level_hint.Optional": "新機能を追加します。お好きなときに更新してください。",
-  "update.pill.Required": "必須",
-  "update.pill.Optional": "任意",
   "update.more_changes": "…ほか{0}件",
   "general.data_folder": "設定フォルダー",
   "general.open_data_folder": "開く",

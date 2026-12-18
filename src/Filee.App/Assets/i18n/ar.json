@@ -881,8 +881,6 @@
   "update.level_hint.Required": "يصلح مشكلات تؤثر في ملفاتك. يُرجى التحديث.",
   "update.level_hint.Recommended": "يصلح أخطاء.",
   "update.level_hint.Optional": "ميزات جديدة. حدّث متى شئت.",
-  "update.pill.Required": "ضروري",
-  "update.pill.Optional": "اختياري",
   "update.more_changes": "… و{0} تغييرات أخرى",
   "general.data_folder": "مجلد الإعدادات",
   "general.open_data_folder": "فتح",

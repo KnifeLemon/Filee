@@ -893,8 +893,6 @@
   "update.level_hint.Required": "Sửa các sự cố ảnh hưởng đến tệp của bạn. Vui lòng cập nhật.",
   "update.level_hint.Recommended": "Sửa lỗi.",
   "update.level_hint.Optional": "Tính năng mới. Cập nhật khi bạn muốn.",
-  "update.pill.Required": "Bắt buộc",
-  "update.pill.Optional": "Tùy chọn",
   "update.more_changes": "… và {0} thay đổi khác",
   "general.data_folder": "Thư mục cài đặt",
   "general.open_data_folder": "Mở",

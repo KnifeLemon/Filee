@@ -885,8 +885,6 @@
   "update.level_hint.Required": "Memperbaiki masalah yang memengaruhi file Anda. Harap perbarui.",
   "update.level_hint.Recommended": "Memperbaiki bug.",
   "update.level_hint.Optional": "Fitur baru. Perbarui kapan pun Anda inginkan.",
-  "update.pill.Required": "Wajib",
-  "update.pill.Optional": "Opsional",
   "update.more_changes": "… dan {0} lainnya",
   "general.data_folder": "Folder pengaturan",
   "general.open_data_folder": "Buka",
