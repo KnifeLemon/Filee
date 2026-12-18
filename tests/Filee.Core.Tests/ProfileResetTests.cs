@@ -33,6 +33,10 @@ public class ProfileResetTests
         store.Profiles.Clear();
         store.Profiles.AddRange(BuiltInData.ProfilesSchema58());
         store.Profiles.Insert(store.Profiles.FindIndex(p => p.Id == "archives") + 1, BuiltIn("folders"));
+        // The state after the v142 migration: the embroidery donut holds DST, JEF and PES.
+        var vector = store.Profiles.Single(p => p.Id == "vector");
+        vector.Extensions.RemoveAll(e => e is "dst" or "jef" or "pes");
+        store.Profiles.Insert(store.Profiles.FindIndex(p => p.Id == "vector"), BuiltIn("embroidery"));
         store.SaveLibrary();
 
         foreach (var profile in store.Profiles.ToList())

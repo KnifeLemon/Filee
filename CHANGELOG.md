@@ -32,9 +32,17 @@ zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题�
 zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
 zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
 zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入的页面范围
+ko: 자수 파일(.dst, .jef, .pes)을 서로 변환할 수 있고, 실의 광택과 스팽글을 살려 그려요
+en: Embroidery designs (.dst, .jef, .pes) convert to each other and render with shaded threads and sequins
+zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线迹和亮片渲染效果
 -->
 
 ### New tools and features
+
+- **Embroidery designs convert between DST, JEF and PES, and render with shaded threads** (by @Fahad090NP, #397). Tajima
+  DST, Janome JEF and Brother PES can now be written as well as read, on their own Embroidery donut. Small and medium
+  designs are drawn with glossy thread gradients and golden sequin discs, while large designs stay as plain lines so
+  they remain fast. (#2364)
 
 - **Export and import your app settings** (by @adnan-bhaldar, #2334). **Export…** and **Import…** on the General page
   now ask what to take: presets and toolbars, app settings, or both. The settings are the theme, donut look, shortcuts,

@@ -332,6 +332,9 @@
   "notice.gpkg_geometries_skipped": "Некоторые слои или геометрии в GeoPackage были пропущены, так как Filee не может их прочитать",
   "notice.fcpxml_clips_left_out": "Титры, генераторы и мультикамерные клипы нельзя преобразовать, они пропущены",
   "notice.drawio_first_page_only": "В этой диаграмме несколько страниц: преобразована только первая. Чтобы сохранить все страницы, конвертируйте в PDF",
+  "notice.dst_no_colors": "Файлы DST не хранят цвета нитей, поэтому использованы цвета по умолчанию",
+  "notice.dst_no_colors_or_sequins": "Файлы DST не хранят цвета нитей (использованы цвета по умолчанию), а пайетки не были сохранены",
+  "notice.dst_drops_colors": "Файлы DST не хранят цвета нитей, поэтому цвета нитей не сохранились",
 
   "engine.reason.not_installed": "Не установлен",
   "engine.reason.error": "Ошибка при проверке",
@@ -393,6 +396,8 @@
   "engine.slides-md.description": "Слайды PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) в Markdown, по разделу на слайд: заголовки, списки, таблицы, изображения и заметки докладчика, готово для reveal.js.",
   "engine.palette.name": "Цветовые палитры (built-in)",
   "engine.palette.description": "Цветовые палитры (PAL, GIMP GPL, Adobe ACT) друг в друга, в список HEX-кодов (TXT, JSON) или в изображение образцов цветов.",
+  "engine.embroidery.name": "Вышивка (встроенный)",
+  "engine.embroidery.description": "Конвертирует Tajima DST, Janome JEF и Brother PES друг в друга.",
   "engine.midi.name": "MIDI (built-in)",
   "engine.midi.description": "Стандартные MIDI-файлы (.mid, .midi) в ноты MusicXML.\nОпределяет нотоносцы, аккорды и лиги; тональность и размер берутся из файла. Звук не синтезируется.",
   "engine.model3d.name": "3D models (built-in)",

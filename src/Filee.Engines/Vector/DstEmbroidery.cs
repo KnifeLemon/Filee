@@ -1,9 +1,10 @@
-// Tajima DST embroidery designs (issue #397) as SVG: the stitches as lines, a colour per thread, for the vector engine
-// to render to PNG, JPG or PDF. A DST file is a 512-byte text header ("LA:" name, stitch count, extents) and 3-byte
-// stitch records. Each record moves the needle by up to ±121 in X and Y (0.1 mm units): byte 0 holds the ±1 and ±9
-// bits of both axes, byte 1 the ±3 and ±27 bits, byte 2 the ±81 bits and, in its top two bits, what the record is (a
-// stitch, a jump, a colour change or a sequin-mode switch; 0xF3 there ends the design). Threads have no colours in DST,
-// so the colour changes cycle through a fixed palette (EmbroiderySvg).
+// Tajima DST embroidery designs (issue #397) as SVG: the stitches as glossy gradient lines, a colour per thread, and
+// sequin drops as golden discs, for the vector engine to render to PNG, JPG or PDF. A DST file is a 512-byte text
+// header ("LA:" name, stitch count, extents) and 3-byte stitch records. Each record moves the needle by up to ±121 in
+// X and Y (0.1 mm units): byte 0 holds the ±1 and ±9 bits of both axes, byte 1 the ±3 and ±27 bits, byte 2 the ±81
+// bits and, in its top two bits, what the record is (a stitch, a jump or sequin drop, a colour change, or a
+// sequin-mode switch; 0xF3 there ends the design). Threads have no colours in DST, so colour changes cycle through a
+// fixed palette (EmbroiderySvg).
 
 namespace Filee.Engines.Vector;
 
@@ -13,13 +14,21 @@ internal static class DstEmbroidery
 
     /// <summary>The stitched runs of each thread, in file order, as (x, y) in 0.1 mm with Y up.</summary>
     /// <exception cref="InvalidDataException">The file isn't a DST embroidery design (AutoCAD sheet sets use .dst too).</exception>
-    public static List<List<List<(int X, int Y)>>> Read(byte[] data)
+    public static List<List<List<(int X, int Y)>>> Read(byte[] data) => ReadDesign(data).Threads;
+
+    /// <summary>
+    /// The stitched runs of each thread and the positions where sequins were dropped, as (x, y) in 0.1 mm with Y up.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The file isn't a DST embroidery design (AutoCAD sheet sets use .dst too).</exception>
+    public static (List<List<List<(int X, int Y)>>> Threads, List<(int X, int Y)> Sequins) ReadDesign(byte[] data)
     {
         if (data.Length < HeaderSize || data[0] != 'L' || data[1] != 'A' || data[2] != ':')
             throw new InvalidDataException("The file isn't a Tajima DST embroidery design (it has no \"LA:\" header).");
 
         List<List<List<(int X, int Y)>>> threads = [[]];
+        var sequins = new List<(int X, int Y)>();
         List<(int X, int Y)>? run = null;
+        bool sequinMode = false;
         int x = 0, y = 0;
         for (var i = HeaderSize; i + 3 <= data.Length; i += 3)
         {
@@ -35,9 +44,17 @@ internal static class DstEmbroidery
                 threads.Add([]); // colour change: the next thread
                 run = null;
             }
-            else if ((b2 & 0x43) == 0x43 || (b2 & 0x83) == 0x83)
+            else if ((b2 & 0x43) == 0x43)
             {
-                run = null; // a jump, or a sequin-mode switch or drop: no thread
+                sequinMode = !sequinMode; // sequin-mode switch: no thread
+                run = null;
+            }
+            else if ((b2 & 0x83) == 0x83)
+            {
+                // A jump, or in sequin mode a sequin drop: no thread.
+                if (sequinMode)
+                    sequins.Add((x, y));
+                run = null;
             }
             else
             {
@@ -51,7 +68,7 @@ internal static class DstEmbroidery
             }
         }
         threads.RemoveAll(t => t.Count == 0);
-        return threads;
+        return (threads, sequins);
     }
 
     /// <summary>One axis of a record: the ±1 and ±9 bits of byte 0, ±3 and ±27 of byte 1, ±81 of byte 2.</summary>
@@ -63,5 +80,9 @@ internal static class DstEmbroidery
     /// <summary>
     /// The design as SVG at its real size (millimetres), the threads in <see cref="EmbroiderySvg"/>'s colours in turn.
     /// </summary>
-    public static string ToSvg(byte[] data) => EmbroiderySvg.Write(Read(data), EmbroiderySvg.Fallback, "DST");
+    public static string ToSvg(byte[] data)
+    {
+        var (threads, sequins) = ReadDesign(data);
+        return EmbroiderySvg.Write(threads, EmbroiderySvg.Fallback, "DST", sequins);
+    }
 }
