@@ -189,7 +189,10 @@ public sealed class PresetGalleryCheckTests
         // renamed must not leave a stale name behind.
         AssertCovers(typeof(Preset), SharedPresetRules.PresetFields);
         AssertCovers(typeof(ToolbarProfile), SharedPresetRules.ProfileFields);
-        Assert.Equal(ModelPaths(typeof(PresetBundle)).Where(p => !p.StartsWith("presets[]", StringComparison.Ordinal) && !p.StartsWith("profiles[]", StringComparison.Ordinal)).Order(),
+        // The app settings of an export (settings, #issue) are not a shared preset's to have: the allow-list names none of
+        // them, so the check refuses a file that carries them (BundleSettingsTests).
+        Assert.Equal(ModelPaths(typeof(PresetBundle)).Where(p => !p.StartsWith("presets[]", StringComparison.Ordinal) && !p.StartsWith("profiles[]", StringComparison.Ordinal)
+                && p != "settings" && !p.StartsWith("settings.", StringComparison.Ordinal)).Order(),
             SharedPresetRules.BundleFields.Fields.Keys.Order());
     }
 

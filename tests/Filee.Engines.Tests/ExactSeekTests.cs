@@ -232,6 +232,20 @@ public class ExactSeekTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_clip_of_a_stream_without_a_container_keeps_its_frames_times()
+    {
+        // Moved by setpts, an MP4 clip of a raw H.264 stream lost its last frame on FFmpeg 7.x (which CI doesn't run):
+        // its frames are trimmed in their own times and the clip is moved by -ss after the input.
+        var seek = new SeekPoint(0, 0, 0, 4.03, (1, 1200000), Raw: true);
+
+        var trim = seek.CutTrim(4.03, 5.03);
+
+        Assert.StartsWith("trim=start_pts=", trim, StringComparison.Ordinal);
+        Assert.Equal("-ss", seek.CutOutput[0]);
+        Assert.Equal(4.03, double.Parse(seek.CutOutput[1], CultureInfo.InvariantCulture), 0.000002);
+    }
+
+    [Fact]
     public async Task Without_ffprobe_a_frame_is_seeked_as_before()
     {
         var missing = Path.Combine(fx.NewFolder(), EngineEnvironment.ProgramName("ffprobe.exe"));
@@ -239,29 +253,78 @@ public class ExactSeekTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(SeekPoint.Plain(0), await KeyFrames.FindAsync(missing, "in.mp4", double.NaN, Ct));
     }
 
-    [Fact]
-    public async Task A_file_ffprobe_cant_read_is_seeked_as_before()
+    [Theory]
+    [InlineData("junk.mp4")]
+    [InlineData("junk.h264")] // named as a stream without a container
+    public async Task A_file_ffprobe_cant_read_is_seeked_as_before(string name)
     {
         SkipUnlessInstalled();
-        var junk = Path.Combine(fx.NewFolder(), "junk.mp4");
+        var junk = Path.Combine(fx.NewFolder(), name);
         await File.WriteAllTextAsync(junk, "not a video", Ct);
         Assert.Equal(SeekPoint.Plain(7), await KeyFrames.FindAsync(Tools!.Value.Ffprobe, junk, 7, Ct));
     }
 
+    public static TheoryData<string> RawStreamVideos =>
+        ["raw.h264", "raw.m2v", "raw.m4v", "raw30.h264", "raw30.m2v", "raw30.m4v", "raw.m1v", "pulldown.m2v", "raw30.hevc", "bframes.m2v",
+            "bframes.m4v"];
+
+    /// <summary>
+    /// When frame <paramref name="frame"/> of a soft-telecined stream (<see cref="Telecine"/>) is shown, as FFmpeg
+    /// times it: <c>pulldown.m2v</c>'s frames are 3 and 2 fields of 1/59.94 s long in turn, <c>hybrid.m2v</c>'s first
+    /// 100 a frame of 29.97 fps each and the rest the same.
+    /// </summary>
+    private static double PulldownAt(string name, int frame)
+    {
+        var plain = name == "hybrid.m2v" ? Math.Min(frame, HybridVideoFrames) : 0;
+        var film = frame - plain;
+        return (plain * 2 + film / 2 * 5 + film % 2 * 3) * 1001 / 60000.0;
+    }
+
+    /// <summary>The frames of <c>hybrid.m2v</c> before its film (<see cref="Telecine"/>).</summary>
+    private const int HybridVideoFrames = 100;
+
+    /// <summary>The frames of a soft-telecined stream shown from <paramref name="start"/> to
+    /// <paramref name="end"/>.</summary>
+    private static List<int> PulldownFrames(string name, int count, double start, double end) =>
+        [.. Enumerable.Range(0, count).Where(f => PulldownAt(name, f) >= start - 0.000001 && PulldownAt(name, f) < end - 0.000001)];
+
+    /// <summary>
+    /// <paramref name="got"/> holds every frame of <paramref name="want"/> in order, each once, or (where
+    /// <paramref name="repeats"/>: a fixed rate above some frames' own, which shows them for longer) once or more.
+    /// </summary>
+    private static void AssertEveryFrame(IReadOnlyList<int> want, IReadOnlyList<int> got, bool repeats, string what)
+    {
+        var seen = repeats ? Unrepeated(got) : got;
+        Assert.True(want.SequenceEqual(seen), $"{what}: want {string.Join(",", want)}; got {string.Join(",", got)}");
+    }
+
+    /// <summary>The frame numbers <paramref name="got"/> with each run of one number left as one.</summary>
+    private static List<int> Unrepeated(IReadOnlyList<int> got) => [.. got.Where((n, i) => i == 0 || got[i - 1] != n)];
+
+    /// <summary>
+    /// When frame <paramref name="frame"/> of a numbered raw stream is shown: its own rate (<see cref="VideoOf"/>)
+    /// names it, as ffprobe names no time for the frames of a raw H.264 stream, nor for the first of a raw MPEG-2.
+    /// </summary>
+    private static double ShownAt(string name, int frame) =>
+        VideoOf(name).Rate.Split('/') is [var num, var den] ? frame * double.Parse(den, CultureInfo.InvariantCulture) / double.Parse(num, CultureInfo.InvariantCulture)
+            : frame / double.Parse(VideoOf(name).Rate, CultureInfo.InvariantCulture);
+
     [Theory]
-    [InlineData("raw.h264", "libx264", false)]
-    [InlineData("raw.m2v", "mpeg2video", true)]
-    [InlineData("raw.m4v", "mpeg4", true, "m4v")] // its demuxer reports a start time of 0 all the same
-    public async Task A_stream_without_timestamps_is_seeked_as_before(string name, string codec, bool picture, string? format = null)
+    [MemberData(nameof(RawStreamVideos))]
+    public async Task A_frame_of_a_stream_without_a_container_is_the_one_at_its_time(string name)
     {
         SkipUnlessInstalled();
-        // FFmpeg makes up a raw stream's timestamps from wherever it starts reading, so no time in it can be named:
-        // read as its own times, the MPEG-2 stream's picture at 14 s was missing. (FFmpeg's own seek finds no picture
-        // in a raw H.264 stream at all.)
-        var video = await NumberedAsync(name, "25", 20, ["-c:v", codec, "-g", "25", .. format is null ? Array.Empty<string>() : ["-f", format]]);
-        Assert.Equal(SeekPoint.Plain(14), await KeyFrames.FindAsync(Tools!.Value.Ffprobe, video, 14, Ct));
-        if (picture)
-            Assert.True(await VideoFrames.WriteFrameAsync(video, 14, Path.Combine(fx.NewFolder(), "14.jpg"), Height, Ct));
+        // FFmpeg makes up a raw stream's times from wherever it starts reading, and its own seek lands on a key frame
+        // before the time (MPEG-2, MPEG-4: the picture was that key frame's) or nowhere (H.264: no picture at all).
+        // Read from the start, the times are the frames' own (an NTSC MPEG-4 stream's FFmpeg's own were a thousand
+        // times too small, so it is read at its own rate). The first frame shown at 5 s is 125 at 25 fps, 150 at 29.97
+        // (149.85), and 120 at 23.976 (119.88; in a 3:2 pulldown it is shown at 5.005 s, the one before at 4.971).
+        var video = await VideoAsync(name, 6);
+        var seek = await KeyFrames.FindAsync(Tools!.Value.Ffprobe, video, 5, Ct);
+        Assert.Equal(0, seek.From);
+        var output = Path.Combine(fx.NewFolder(), "5.jpg");
+        Assert.True(await VideoFrames.WriteFrameAsync(video, 5, output, Height, Ct));
+        Assert.Equal((int)Math.Ceiling(5 / ShownAt(name, 1) - 0.000001), await NumberOfPictureAsync(output));
     }
 
     // ───────────────────────── Numbered videos ─────────────────────────
@@ -322,30 +385,40 @@ public class ExactSeekTests(EngineFixture fx) : IClassFixture<EngineFixture>
     /// </summary>
     private async Task<List<(double Time, int Number, bool Key)>> FramesAsync(string path)
     {
-        var raw = Path.Combine(fx.NewFolder(), "frames.gray");
-        var decoded = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg,
-            [.. MediaEncoding.Common, "-i", path, "-map", "0:V:0", "-fps_mode", "passthrough", "-vf", $"scale={Width}:{Height}",
-                "-f", "rawvideo", "-pix_fmt", "gray", raw], TimeSpan.FromMinutes(2), Ct);
-        Assert.True(decoded.ExitCode == 0, decoded.StandardError);
+        var numbers = await NumbersAsync(path);
         var probed = await ProcessRunner.RunAsync(Tools!.Value.Ffprobe,
             ["-v", "error", "-select_streams", "V:0", "-show_entries", "frame=best_effort_timestamp_time,pts_time,pkt_dts_time,key_frame:format=start_time",
                 "-print_format", "json", path], TimeSpan.FromMinutes(1), Ct);
         Assert.True(probed.ExitCode == 0, probed.StandardError);
         using var json = JsonDocument.Parse(probed.StandardOutput);
         var start = Seconds(json.RootElement.GetProperty("format"), "start_time") ?? 0;
-        var bytes = await File.ReadAllBytesAsync(raw, Ct);
         var frames = new List<(double, int, bool)>();
         var index = 0;
         foreach (var frame in json.RootElement.GetProperty("frames").EnumerateArray())
         {
             var time = Seconds(frame, "best_effort_timestamp_time") ?? Seconds(frame, "pts_time") ?? Seconds(frame, "pkt_dts_time");
-            if (time is { } t && (index + 1) * Width * Height <= bytes.Length)
-                frames.Add((t - start, Number(bytes, index * Width * Height),
+            if (time is { } t && index < numbers.Count)
+                frames.Add((t - start, numbers[index],
                     frame.TryGetProperty("key_frame", out var key) && key.ValueKind == JsonValueKind.Number && key.GetInt32() == 1));
             index++;
         }
         Assert.NotEmpty(frames);
         return frames;
+    }
+
+    /// <summary>
+    /// The numbers of every frame FFmpeg decodes, in the order shown, times or not: ffprobe gives the last frame of an
+    /// MPEG program stream none, so <see cref="FramesAsync"/> leaves it out.
+    /// </summary>
+    private async Task<List<int>> NumbersAsync(string path)
+    {
+        var raw = Path.Combine(fx.NewFolder(), "numbers.gray");
+        var decoded = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg,
+            [.. MediaEncoding.Common, "-i", path, "-map", "0:V:0", "-fps_mode", "passthrough", "-vf", $"scale={Width}:{Height}",
+                "-f", "rawvideo", "-pix_fmt", "gray", raw], TimeSpan.FromMinutes(2), Ct);
+        Assert.True(decoded.ExitCode == 0, decoded.StandardError);
+        var bytes = await File.ReadAllBytesAsync(raw, Ct);
+        return [.. Enumerable.Range(0, bytes.Length / (Width * Height)).Select(i => Number(bytes, i * Width * Height))];
     }
 
     private static double? Seconds(JsonElement element, string name) =>
@@ -413,6 +486,32 @@ public class ExactSeekTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "-f", "mpegts"]),
         // Recorded just before its 26.5 h clock wraps round, at frame 70: FFmpeg gives its times from -2.32 s.
         "wrap.ts" => ("30", "128x32", [.. Ts, "-output_ts_offset", "95440"]),
+        // Streams without a container (#2030), a key frame a second: no times of their own (H.264's packets have none
+        // at all), and FFmpeg's seek lands elsewhere than the time.
+        "raw.h264" => ("25", "128x32", ["-c:v", "libx264", "-g", "25", "-pix_fmt", "yuv420p", "-f", "h264"]),
+        "raw.m2v" => ("25", "128x32", ["-c:v", "mpeg2video", "-g", "25", "-f", "mpeg2video"]),
+        "raw.m4v" => ("25", "128x32", ["-c:v", "mpeg4", "-g", "25", "-f", "m4v"]),
+        "raw30.h264" => ("30000/1001", "128x32", ["-c:v", "libx264", "-g", "30", "-pix_fmt", "yuv420p", "-f", "h264"]),
+        "raw30.m2v" => ("30000/1001", "128x32", ["-c:v", "mpeg2video", "-g", "15", "-f", "mpeg2video"]),
+        "raw30.m4v" => ("30000/1001", "128x32", ["-c:v", "mpeg4", "-g", "30", "-f", "m4v"]),
+        "raw30.hevc" => ("30000/1001", "128x32", ["-c:v", "libx265", "-x265-params", "keyint=30:log-level=error", "-pix_fmt", "yuv420p", "-f", "hevc"]),
+        // B-frames, as a DVD's MPEG-2 and a DivX or Xvid MPEG-4 stream have.
+        "bframes.m2v" => ("30000/1001", "128x32", ["-c:v", "mpeg2video", "-g", "12", "-bf", "2", "-f", "mpeg2video"]),
+        "bframes.m4v" => ("30000/1001", "128x32", ["-c:v", "mpeg4", "-g", "30", "-bf", "2", "-f", "m4v"]),
+        // Faster than ffprobe's frame rate guess goes (r_frame_rate 240/1): written as FFmpeg's 25 fps, an MP4 kept
+        // 101 of 480 frames.
+        "raw120.h264" => ("120", "128x32", ["-c:v", "libx264", "-g", "120", "-pix_fmt", "yuv420p", "-f", "h264"]),
+        // MPEG-1 names twice its frame rate in ffprobe's r_frame_rate (50/1 for 25 fps). At a constant bit rate, as a
+        // Video CD's, which ffprobe works its length out from (5.75 s of 6): FFmpeg's own variable rate is written as
+        // 104857200 bit/s, and that length as 0.43 ms.
+        "raw.m1v" => ("25", "128x32", ["-c:v", "mpeg1video", "-g", "25", "-b:v", "200k", "-minrate", "200k", "-maxrate", "200k", "-bufsize", "200k",
+            "-f", "mpeg1video"]),
+        // Film on video: 23.976 fps shown at 29.97 by 3:2 pulldown, its frames 3 and 2 fields long in turn,
+        // soft-telecined after encoding (Telecine) as an NTSC film DVD is; its headers name 60000/1001. (FFmpeg's
+        // libx264 ignores x264's pulldown=32, and CI has no x264 program to make a 3:2 H.264 stream with.) hybrid.m2v
+        // is 29.97 fps video for HybridVideoFrames frames and film after, as a DVD of a film's extras is.
+        "pulldown.m2v" => ("24000/1001", "128x32", ["-c:v", "mpeg2video", "-g", "12", "-bf", "0", "-f", "mpeg2video"]),
+        "hybrid.m2v" => ("30000/1001", "128x32", ["-c:v", "mpeg2video", "-g", "12", "-bf", "0", "-f", "mpeg2video"]),
         _ => throw new ArgumentException(name, nameof(name)),
     };
 
@@ -424,8 +523,48 @@ public class ExactSeekTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var (rate, size, codec) = VideoOf(name);
         // With sound, an MPEG-TS file starts with it, and its frames are shown at times that aren't round.
-        return await NumberedAsync(name, rate, seconds, codec, beepFrame: name is "soundfirst.ts" or "sound.wmv" or "sound.avi" ? 50 : null, tone: name == "sound.flv",
-            size: size);
+        var video = await NumberedAsync(name, rate, seconds, codec, beepFrame: name is "soundfirst.ts" or "sound.wmv" or "sound.avi" ? 50 : null,
+            tone: name == "sound.flv", size: size);
+        if (name is "pulldown.m2v" or "hybrid.m2v")
+            await File.WriteAllBytesAsync(video, Telecine(await File.ReadAllBytesAsync(video, Ct), name == "hybrid.m2v" ? HybridVideoFrames : 0), Ct);
+        return video;
+    }
+
+    /// <summary>
+    /// An MPEG-2 stream of progressive 23.976 fps pictures in display order (no B-frames), soft-telecined to 29.97 as
+    /// an NTSC film DVD is: its sequence header names 30000/1001 (<c>frame_rate_code</c> 4) and interlaced video
+    /// (<c>progressive_sequence</c> 0), and each picture is a progressive frame whose fields show 3, 2, 3, 2… times in
+    /// turn (<c>top_field_first</c>, <c>repeat_first_field</c>: 1 1, 0 0, 0 1, 1 0), after its first
+    /// <paramref name="plain"/> pictures, which stay a frame long.
+    /// </summary>
+    private static byte[] Telecine(byte[] stream, int plain = 0)
+    {
+        (bool Top, bool Repeat)[] pattern = [(true, true), (false, false), (false, true), (true, false)];
+        var picture = -1;
+        for (var i = 0; i + 9 <= stream.Length; i++)
+        {
+            if (stream[i] != 0 || stream[i + 1] != 0 || stream[i + 2] != 1)
+                continue;
+            var at = i + 4;
+            switch (stream[i + 3])
+            {
+                case 0xB3: // sequence header: frame_rate_code is the low half of its fourth byte
+                    stream[at + 3] = (byte)((stream[at + 3] & 0xF0) | 4);
+                    break;
+                case 0x00:
+                    picture++;
+                    break;
+                case 0xB5 when stream[at] >> 4 == 1: // sequence extension
+                    stream[at + 1] &= 0xF7;
+                    break;
+                case 0xB5 when stream[at] >> 4 == 8 && picture >= 0: // picture coding extension
+                    var (top, repeat) = picture < plain ? (true, false) : pattern[(picture - plain) % 4];
+                    stream[at + 3] = (byte)((stream[at + 3] & 0x7D) | (top ? 0x80 : 0) | (repeat ? 0x02 : 0));
+                    stream[at + 4] |= 0x80;
+                    break;
+            }
+        }
+        return stream;
     }
 
     // ───────────────────────── The clip window's picture ─────────────────────────
@@ -631,12 +770,18 @@ public class ExactSeekTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"counting took {watch.Elapsed}");
     }
 
-    /// <summary>A stream without a container has no times to count by: no number, rather than a wrong one.</summary>
-    [Fact]
-    public async Task A_file_with_no_packet_times_has_no_number()
+    /// <summary>
+    /// A stream without a container has no times to count by: no number, rather than a wrong one. ffprobe gives a raw
+    /// H.264 stream's frames no times, and those of a raw MPEG-2 or MPEG-4 stream from a frame late.
+    /// </summary>
+    [Theory]
+    [InlineData("raw.h264")]
+    [InlineData("raw30.m2v")]
+    [InlineData("raw30.m4v")]
+    public async Task A_file_with_no_packet_times_has_no_number(string name)
     {
         SkipUnlessInstalled();
-        var video = await NumberedAsync("raw.h264", "25", 2, ["-c:v", "libx264", "-g", "25"]);
+        var video = await VideoAsync(name, 2);
         Assert.Null(await VideoFrames.FrameNumberAsync(video, 1.0, Ct));
     }
 
@@ -817,6 +962,309 @@ public class ExactSeekTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var clip = await CutAsync(video, ClipEdit.Of(new ClipRange(frames[first].Time, frames[end].Time)), exact: true);
 
         Assert.Equal(frames[first..end].Select(f => f.Number), (await FramesAsync(clip)).Select(f => f.Number));
+    }
+
+    [Theory]
+    // Each in the format the clip window writes it in: H.264 can't be written as it is, so MP4.
+    [InlineData("raw.h264", "mp4", "exact")] // failed: FFmpeg's seek read nothing
+    [InlineData("raw.h264", "mp4", "copy")]
+    [InlineData("raw.h264", "mp4", "edited")]
+    [InlineData("raw.m2v", "mpg", "exact")] // 96–120: from the key frame FFmpeg's seek landed on
+    [InlineData("raw.m2v", "mpg", "copy")]
+    [InlineData("raw.m2v", "mpg", "edited")]
+    [InlineData("raw.m4v", "m4v", "exact")]
+    [InlineData("raw.m4v", "m4v", "copy")]
+    [InlineData("raw.m4v", "m4v", "edited")]
+    // At 29.97 fps: read as 25 fps (FFmpeg's guess), an MPEG clip kept 22 of 25 frames, and an NTSC MPEG-4 stream's
+    // own times were a thousand times too small.
+    [InlineData("raw30.h264", "mp4", "exact")]
+    [InlineData("raw30.h264", "mp4", "copy")]
+    [InlineData("raw30.h264", "mp4", "edited")]
+    [InlineData("raw30.m2v", "mpg", "exact")]
+    [InlineData("raw30.m2v", "mpg", "copy")]
+    [InlineData("raw30.m2v", "mpg", "edited")]
+    [InlineData("raw30.m4v", "m4v", "exact")]
+    [InlineData("raw30.m4v", "m4v", "copy")]
+    [InlineData("raw30.m4v", "m4v", "edited")]
+    // Read at their headers' rate (ffprobe's r_frame_rate), raw MPEG-1 would go at twice its speed, and a
+    // soft-telecined MPEG-2 stream (an NTSC film DVD's) 2.5 times: FFmpeg's own times are right for them.
+    [InlineData("raw.m1v", "mpg", "exact")]
+    [InlineData("raw.m1v", "mpg", "copy")]
+    [InlineData("raw.m1v", "mpg", "edited")]
+    [InlineData("pulldown.m2v", "mpg", "exact")]
+    [InlineData("pulldown.m2v", "mpg", "copy")]
+    [InlineData("pulldown.m2v", "mpg", "edited")]
+    public async Task A_clip_of_a_stream_without_a_container_has_the_chosen_frames(string name, string target, string how)
+    {
+        SkipUnlessInstalled();
+        // A copy of such a stream can't be placed by its times (it has none), so it is encoded exactly instead.
+        var video = await VideoAsync(name, 6);
+        var edit = how == "edited"
+            ? new ClipEdit { Parts = [new ClipPart { Start = ShownAt(name, 25), End = ShownAt(name, 50) }, new ClipPart { Start = ShownAt(name, 100), End = ShownAt(name, 125) }] }
+            : ClipEdit.Of(new ClipRange(ShownAt(name, 100), ShownAt(name, 125)));
+
+        var clip = await CutAsync(video, edit, exact: how != "copy", target: target);
+
+        List<int> want = how == "edited" ? [.. Enumerable.Range(25, 25), .. Enumerable.Range(100, 25)] : [.. Enumerable.Range(100, 25)];
+        var got = await NumbersAsync(clip);
+        Assert.True(want.SequenceEqual(got), $"want {string.Join(",", want)}; got {string.Join(",", got)}");
+        // Its times start at 0, as a clip of any other file's do (FFmpeg's own times for the stream started 4 s in). An
+        // MPEG program stream starts its times later by its muxer's own delay.
+        if (how != "edited" && target != "mpg")
+            Assert.InRange(await StartTimeAsync(clip), 0, ShownAt(name, 1) + 0.001);
+    }
+
+    [Theory]
+    // 3:2 pulldown: from a start a third of a frame or more after a frame, a single rate put on the frames (fps after
+    // the trim) drops every other frame: 98, 98, 100, 100… for 97–120.
+    [InlineData("pulldown.m2v", "mp4", "exact", 4.03)]
+    [InlineData("pulldown.m2v", "mp4", "copy", 4.03)]
+    [InlineData("pulldown.m2v", "mpg", "exact", 4.03)]
+    [InlineData("pulldown.m2v", "mp4", "edited", 4.03)]
+    [InlineData("pulldown.m2v", "mp4", "exact", 2.018)]
+    [InlineData("pulldown.m2v", "mp4", "exact", 4.0)]
+    // Video, then film: one rate for the whole stream, from its first frames, repeated the film's frames or dropped
+    // the video's. In MPEG-2 at 29.97 (the rate the whole stream is written at) the film's frames are shown as 3:2.
+    [InlineData("hybrid.m2v", "mp4", "exact", 4.03)]
+    [InlineData("hybrid.m2v", "mp4", "copy", 4.03)]
+    [InlineData("hybrid.m2v", "mpg", "exact", 4.03)]
+    [InlineData("hybrid.m2v", "mp4", "edited", 4.03)]
+    [InlineData("hybrid.m2v", "mp4", "exact", 3.0)] // across the change
+    public async Task A_clip_of_a_stream_without_a_container_from_between_frames_keeps_every_frame(string name, string target, string how, double start)
+    {
+        SkipUnlessInstalled();
+        var video = await VideoAsync(name, 6);
+        var count = (await NumbersAsync(video)).Count;
+        var edit = how == "edited"
+            ? new ClipEdit { Parts = [new ClipPart { Start = start - 2, End = start - 1 }, new ClipPart { Start = start, End = start + 1 }] }
+            : ClipEdit.Of(new ClipRange(start, start + 1));
+
+        var clip = await CutAsync(video, edit, exact: how != "copy", target: target);
+
+        var got = await NumbersAsync(clip);
+        if (how != "edited")
+        {
+            AssertEveryFrame(PulldownFrames(name, count, start, start + 1), got, repeats: name == "hybrid.m2v" && target == "mpg", $"{target} {how}");
+            return;
+        }
+        // An edited clip is a picture every 1/fps from each part's start, at the video's rate: a frame shown from
+        // between two pictures goes in the nearest, the first one of a part is shown from its start, and a frame due
+        // after the part's last picture isn't. None in between is left out.
+        List<int> first = PulldownFrames(name, count, start - 2, start - 1), second = PulldownFrames(name, count, start, start + 1);
+        var seen = Unrepeated(got);
+        Assert.True(new[] { first, first[..^1] }.Any(a => new[] { second, second[..^1] }.Any(b => a.Concat(b).SequenceEqual(seen))),
+            $"edited: want {string.Join(",", first)} and {string.Join(",", second)}, a last one of each due after its part; got {string.Join(",", got)}");
+    }
+
+    [Theory]
+    [InlineData("pulldown.m2v")]
+    [InlineData("hybrid.m2v")]
+    public async Task A_live_photo_of_a_stream_without_a_container_from_between_frames_keeps_every_frame(string name)
+    {
+        SkipUnlessInstalled();
+        // At 4.03 s, a single rate put on a 3:2 pulldown (fps after the trim) left every other frame out of the movie.
+        var video = await VideoAsync(name, 6);
+        var count = (await NumbersAsync(video)).Count;
+        var preset = new Preset { TargetFormat = "jpg", Media = { LivePhoto = LivePhotoKind.Apple } };
+        preset.Media.LivePhotoStart = 4.03;
+        preset.Media.LivePhotoLength = 1.5;
+        preset.Media.LivePhotoCover = 0;
+
+        var job = await fx.ConvertAsync([video], preset);
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        // The movie is written at its own fixed rate, above the film's: a frame may show twice, but none is left out.
+        // Its end is the frame its length rounds to, a frame either way.
+        var want = PulldownFrames(name, count, 4.03, 5.53);
+        var got = await NumbersAsync(Assert.Single(job.Outputs, p => p.EndsWith(".mov", StringComparison.Ordinal)));
+        var seen = Unrepeated(got);
+        Assert.True(seen.Count >= want.Count - 1 && want.Take(seen.Count).SequenceEqual(seen),
+            $"want {string.Join(",", want)}; got {string.Join(",", got)}");
+        Assert.Equal(want[0], await NumberOfPictureAsync(Assert.Single(job.Outputs, p => p.EndsWith(".jpg", StringComparison.Ordinal))));
+    }
+
+    /// <summary>The start time ffprobe gives <paramref name="path"/>.</summary>
+    private async Task<double> StartTimeAsync(string path)
+    {
+        var probed = await ProcessRunner.RunAsync(Tools!.Value.Ffprobe, ["-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", path],
+            TimeSpan.FromMinutes(1), Ct);
+        Assert.True(probed.ExitCode == 0, probed.StandardError);
+        return double.Parse(probed.StandardOutput.Trim(), CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [MemberData(nameof(RawStreamVideos))]
+    public async Task Playback_of_a_stream_without_a_container_starts_with_the_frame_asked_for(string name)
+    {
+        SkipUnlessInstalled();
+        var video = await VideoAsync(name, 4);
+
+        Assert.Equal(40, await FirstPlayedAsync(video, ClipEdit.Of(new ClipRange(ShownAt(name, 40), ShownAt(name, 70)))));
+    }
+
+    [Theory]
+    [MemberData(nameof(RawStreamVideos))]
+    public async Task A_live_photo_of_a_stream_without_a_container_starts_with_the_frame_asked_for(string name)
+    {
+        SkipUnlessInstalled();
+        var video = await VideoAsync(name, 4);
+        var preset = new Preset { TargetFormat = "jpg", Media = { LivePhoto = LivePhotoKind.Apple } };
+        preset.Media.LivePhotoStart = ShownAt(name, 40);
+        preset.Media.LivePhotoLength = 1.5;
+        preset.Media.LivePhotoCover = 0;
+
+        var job = await fx.ConvertAsync([video], preset);
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var movie = Assert.Single(job.Outputs, p => p.EndsWith(".mov", StringComparison.Ordinal));
+        Assert.Equal(40, (await FramesAsync(movie))[0].Number);
+        Assert.Equal(40, await NumberOfPictureAsync(Assert.Single(job.Outputs, p => p.EndsWith(".jpg", StringComparison.Ordinal))));
+    }
+
+    public static TheoryData<string, string> RawStreamConversions =>
+        [.. new[] { "mp4", "mpg" }.SelectMany(target => RawStreamVideos.Select(row => ((string)row.Data, target))), ("hybrid.m2v", "mp4"), ("hybrid.m2v", "mpg"),
+            ("raw120.h264", "mp4")];
+
+    [Theory]
+    [InlineData("raw.h264", true)]
+    [InlineData("raw30.m2v", true)]
+    [InlineData("raw30.m4v", false)]
+    public async Task A_clip_past_the_end_of_a_stream_without_a_container_fails(string name, bool edited)
+    {
+        SkipUnlessInstalled();
+        // Such a stream doesn't say how long it is, so the clip isn't kept within it beforehand: an MP4 clip after its
+        // end was a file without a frame, reported as done.
+        var video = await VideoAsync(name, 1);
+        var edit = ClipEdit.Of(new ClipRange(4.03, 5.03));
+        if (edited)
+            edit.Parts[0].Volume = 0.5;
+        var tool = BuiltInData.CreatePresets().Single(p => p.Id == "tool-clip");
+        tool.Media.ExactCut = true;
+
+        var job = await fx.ConvertAsync([video], ClipTool.ConversionOf(tool, "mp4", edit));
+
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Contains("no part of the video left", string.Join("; ", job.Files.Select(f => f.ErrorDetail)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(RawStreamConversions))]
+    public async Task A_stream_without_a_container_is_converted_with_every_frame(string name, string target)
+    {
+        SkipUnlessInstalled();
+        // To MP4, each frame keeps its own time: FFmpeg 6.1 made it a constant rate and repeated every fourth frame of
+        // a 3:2 pulldown. MPEG-2 is written at the broadcast rate nearest the video's (MediaInfo): read as 25 fps
+        // (FFmpeg's guess), a 29.97 fps stream lost every sixth frame, and an NTSC MPEG-4 stream, FFmpeg's own times
+        // for it a thousand times too small, kept 3. A stream of video and film is written at 29.97, its film shown as
+        // 3:2. The 120 fps stream is 2 s long: a picture's number has 8 bits.
+        var video = await VideoAsync(name, name == "raw120.h264" ? 2 : 4);
+        var want = await NumbersAsync(video);
+
+        var job = await fx.ConvertAsync([video], new Preset { TargetFormat = target });
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        AssertEveryFrame(want, await NumbersAsync(Assert.Single(job.Outputs)), repeats: name == "hybrid.m2v" && target == "mpg", target);
+        // In a time base no finer than 1/120000 (the common rates' frames exact in it): at FFmpeg's 1/1200000, an MP4
+        // or MOV longer than 29.8 minutes needs a 64-bit length, and FFmpeg calls such a MOV unplayable in QuickTime.
+        var probed = await ProcessRunner.RunAsync(Tools!.Value.Ffprobe, ["-v", "error", "-select_streams", "V:0", "-show_entries", "stream=time_base",
+            "-of", "csv=p=0", Assert.Single(job.Outputs)], TimeSpan.FromMinutes(1), Ct);
+        Assert.True(probed.StandardOutput.Trim().Split(',')[0].Split('/') is [var tbNum, var tbDen] && long.Parse(tbDen, CultureInfo.InvariantCulture)
+            / (double)long.Parse(tbNum, CultureInfo.InvariantCulture) <= 120000, $"{target}: time base {probed.StandardOutput.Trim()}");
+        // At the video's own speed: each frame shown when it is in the stream, within half a frame of its rate, or for
+        // film shown as 3:2 within a frame of 23.976 fps (a repeat of a film frame at 29.97 comes a frame late).
+        var film = name is "pulldown.m2v" or "hybrid.m2v";
+        var within = (film ? 1001 / 24000.0 : ShownAt(name, 1) / 2) + 0.002;
+        foreach (var (time, number, _) in await FramesAsync(Assert.Single(job.Outputs)))
+        {
+            var at = film ? PulldownAt(name, number) : ShownAt(name, number);
+            Assert.True(Math.Abs(time - at) <= within, $"{target}: frame {number} at {time}, want {at}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RawStreamVideos))]
+    public async Task A_stream_without_a_container_has_its_frames_own_rate(string name)
+    {
+        SkipUnlessInstalled();
+        // ffprobe's avg_frame_rate of every such stream is 25/1 (FFmpeg's guess), and its r_frame_rate is twice the
+        // rate for H.264 and MPEG-1, and the field rate (60000/1001) for a soft-telecined MPEG-2 stream.
+        var video = await VideoAsync(name, 4);
+
+        var info = await MediaInfo.ProbeAsync(Tools!.Value.Ffprobe, video, Ct);
+
+        Assert.Equal(1 / ShownAt(name, 1), info.Video!.FrameRate, 0.001);
+    }
+
+    [Theory]
+    [InlineData("n:0 pts:-10000 n:1 pts:-5000.h264")] // read as frame times, a rate of 240
+    [InlineData("n:0 pts:99999999999999999999.h264")] // too large a number: the probe failed
+    public async Task A_stream_without_a_container_has_its_frames_own_rate_whatever_its_name(string fileName)
+    {
+        SkipUnlessInstalled();
+        // Windows doesn't allow ':' in a file name; macOS and Linux do (Finder shows it as '/').
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows doesn't allow ':' in a file name");
+        var video = Path.Combine(Path.GetDirectoryName(await VideoAsync("raw.h264", 4))!, fileName);
+        File.Copy(await VideoAsync("raw.h264", 4), video, overwrite: true);
+
+        var info = await MediaInfo.ProbeAsync(Tools!.Value.Ffprobe, video, Ct);
+
+        Assert.Equal(1 / ShownAt("raw.h264", 1), info.Video!.FrameRate, 0.001);
+    }
+
+    [Theory]
+    // FFmpeg's times for each frame it decodes, from 0 a frame apart, in 1/1200000 s.
+    [InlineData("48000", 120, 0, 25L, 1L)]
+    [InlineData("40040", 120, 0, 30000L, 1001L)]
+    // 3:2 pulldown, its frames 3 and 2 fields long in turn: in pairs of them.
+    [InlineData("60060 40040", 120, 0, 24000L, 1001L)]
+    [InlineData("40040 60060", 7, 0, 24000L, 1001L)]
+    // 29.97 fps video, then film: at the video's rate, which drops no frame of either (one rate over all 120 frames,
+    // 28.8 fps, dropped a frame of the video each second).
+    [InlineData("40040*99 60060 40040", 120, 0, 30000L, 1001L)]
+    [InlineData("60060 40040 60060 40040 40040", 120, 0, 30000L, 1001L)] // a 3:2 cadence broken by an edit
+    // The first frame decoded later than 0 (not seen from FFmpeg 6.1 to 9.0, which time a stream cut in the middle of a
+    // group of pictures from its first decoded frame): the steps alone give the rate.
+    [InlineData("40040", 120, 96000, 30000L, 1001L)]
+    [InlineData("48000", 47, 0, 25L, 1L)] // an odd number of frames
+    [InlineData("48000", 2, 0, 25L, 1L)]
+    [InlineData("48000", 1, 0, null, null)] // a step is needed
+    [InlineData("48000", 0, 0, null, null)]
+    [InlineData("0", 120, 0, null, null)] // no time between them
+    [InlineData("48000*20 0", 120, 0, null, null)]
+    [InlineData("1000", 120, 0, null, null)] // 1200 fps: not a rate
+    public void A_stream_without_a_container_is_read_at_the_rate_of_its_frames(string steps, int count, long first, long? num, long? den)
+    {
+        // "40040*99 60060 40040": 99 steps of 40040, then 60060 and 40040 in turn.
+        var words = steps.Split(' ');
+        var (lead, leads) = words[0].Split('*') is [var step, var times2] ? (long.Parse(step), int.Parse(times2)) : (0L, 0);
+        var pattern = words.Skip(leads > 0 ? 1 : 0).Select(long.Parse).ToArray();
+        List<long> times = [];
+        for (var i = 0; i < count; i++)
+            times.Add(i == 0 ? first : times[^1] + (i - 1 < leads ? lead : pattern[(i - 1 - leads) % pattern.Length]));
+
+        Assert.Equal(num is { } n && den is { } d ? ((long, long)?)(n, d) : null, KeyFrames.RawRate(times, (1, 1200000)));
+    }
+
+    [Theory]
+    // MPEG-4 Part 2 is read at its headers' rate (r_frame_rate): FFmpeg's own times for it are wrong at NTSC rates.
+    [InlineData("30000/1001", "25/1", 30000, 1001)]
+    [InlineData("1200000/1", "25/1", 25, 1)] // none named: FFmpeg's own, avg_frame_rate
+    [InlineData("x", null, 25, 1)]
+    public void An_mpeg4_stream_without_a_container_is_read_at_its_headers_rate(string nominal, string? average, long num, long den) =>
+        Assert.Equal((num, den), KeyFrames.HeaderRate(nominal, average));
+
+    [Fact]
+    public async Task A_cut_off_stream_without_a_container_is_cut_where_asked()
+    {
+        SkipUnlessInstalled();
+        // A raw stream copied off a card or a capture cut short ends in the middle of a frame.
+        var video = await VideoAsync("raw.h264", 6);
+        var bytes = await File.ReadAllBytesAsync(video, Ct);
+        await File.WriteAllBytesAsync(video, bytes[..(bytes.Length * 9 / 10)], Ct);
+
+        var clip = await CutAsync(video, ClipEdit.Of(new ClipRange(ShownAt("raw.h264", 100), ShownAt("raw.h264", 125))), exact: true);
+
+        Assert.Equal(Enumerable.Range(100, 25), await NumbersAsync(clip));
     }
 
     [Fact]
@@ -1211,17 +1659,24 @@ public class ExactSeekTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Theory]
-    [InlineData("exact")]
-    [InlineData("edited")]
-    [InlineData("live photo")]
-    public async Task A_clips_progress_reaches_its_length(string kind)
+    [InlineData("exact", "30fps.ts")]
+    [InlineData("edited", "30fps.ts")]
+    [InlineData("live photo", "30fps.ts")]
+    // A stream without a container is read from its start, its frames' own times kept (#2030).
+    [InlineData("exact", "raw.h264")]
+    [InlineData("edited", "raw.h264")]
+    [InlineData("live photo", "raw.h264")]
+    [InlineData("exact", "pulldown.m2v")]
+    [InlineData("edited", "pulldown.m2v")]
+    [InlineData("live photo", "pulldown.m2v")]
+    public async Task A_clips_progress_reaches_its_length(string kind, string name)
     {
         SkipUnlessInstalled();
         // With -copyts, FFmpeg's -progress counted from its first report: a clip ended its progress well short of 1,
         // and mixed with each picture's time it went back and forth.
         if (await FfmpegVersionAsync() is { Major: < 6 } old)
             Assert.Skip($"FFmpeg {old} has no picture times, and this clip is over before its second -progress report");
-        var video = await VideoAsync("30fps.ts", 4);
+        var video = await VideoAsync(name, 4);
         var info = await MediaInfo.ProbeAsync(Tools!.Value.Ffprobe, video, Ct);
         var range = new ClipRange(0.7, 3.7);
         var seek = await KeyFrames.FindAsync(Tools!.Value.Ffprobe, video, range.Start, Ct);

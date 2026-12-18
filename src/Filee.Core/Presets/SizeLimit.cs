@@ -93,18 +93,19 @@ public static class SizeLimit
     }
 
     /// <summary>The limit for a result of <paramref name="path"/>'s kind: pictures and videos have their own; 0 = none.</summary>
-    public static long For(Preset preset, string path, string? sourcePath = null) => FormatRegistry.Detect(path)?.Category switch
+    public static long For(Preset preset, string path, string? sourcePath = null) => FormatRegistry.Detect(path) switch
     {
-        FormatCategory.Image when preset.Image.MaxSizeMb > 0 => Bytes(preset.Image.MaxSizeMb),
-        FormatCategory.Video => ForVideo(preset.Media, sourcePath),
+        { Category: FormatCategory.Image } when preset.Image.MaxSizeMb > 0 => Bytes(preset.Image.MaxSizeMb),
+        // HAP has no rate control, so size limits do not apply to it (#2331).
+        { Category: FormatCategory.Video, Id: var id } when !MediaCodecs.IsHap(id, preset.Media.VideoCodec) => ForVideo(preset.Media, sourcePath),
         _ => 0,
     };
 
     /// <summary>The limit for a result of <paramref name="path"/>'s kind: pictures and videos have their own; 0 = none.</summary>
-    public static long For(Preset preset, string path, IEnumerable<string>? sourcePaths) => FormatRegistry.Detect(path)?.Category switch
+    public static long For(Preset preset, string path, IEnumerable<string>? sourcePaths) => FormatRegistry.Detect(path) switch
     {
-        FormatCategory.Image when preset.Image.MaxSizeMb > 0 => Bytes(preset.Image.MaxSizeMb),
-        FormatCategory.Video => ForVideo(preset.Media, sourcePaths),
+        { Category: FormatCategory.Image } when preset.Image.MaxSizeMb > 0 => Bytes(preset.Image.MaxSizeMb),
+        { Category: FormatCategory.Video, Id: var id } when !MediaCodecs.IsHap(id, preset.Media.VideoCodec) => ForVideo(preset.Media, sourcePaths),
         _ => 0,
     };
 

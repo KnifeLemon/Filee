@@ -1,5 +1,5 @@
-// Aseprite sprites (.aseprite, #2351), read only by the ImageMagick build Filee ships: they open the images donut, which
-// existing libraries learn without taking a donut of the user's own, and belong to the Games and Design fields.
+// Aseprite sprites (.aseprite, #2351), read only by Filee's own reader: they open the images donut, which existing
+// libraries learn without taking a donut of the user's own, and belong to the Games and Design fields.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -32,20 +32,20 @@ public class AsepriteFormatTests
     }
 
     [Fact]
-    public void Version_141_libraries_learn_aseprite_without_taking_custom_claims()
+    public void Version_142_libraries_learn_aseprite_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         var images = profiles.Single(p => p.Id == "images");
         images.Extensions.Remove("aseprite");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(141, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(142, presets, profiles));
         Assert.Contains("aseprite", images.Extensions);
-        Assert.False(SettingsMigrations.ApplyToLibrary(141, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(142, presets, profiles));
 
         images.Extensions.Remove("aseprite");
         profiles.Insert(0, new ToolbarProfile { Id = "my-sprites", Extensions = ["ASEPRITE"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(141, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(142, presets, profiles));
         Assert.DoesNotContain("aseprite", images.Extensions); // the user's own donut has it
         Assert.Equal("my-sprites", ProfileSelector.Select(profiles, ["hero.aseprite"])?.Id);
     }

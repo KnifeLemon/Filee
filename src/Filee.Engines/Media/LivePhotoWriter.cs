@@ -55,7 +55,9 @@ internal static class LivePhotoWriter
         var png = Path.Combine(step.WorkDirectory, token + ".png");
         var photo = Path.Combine(step.WorkDirectory, token + "." + photoExtension);
 
-        var encoder = MediaEncoding.VideoEncoder("mov", "libx264", options.VideoCodec, encoders);
+        // Live / Motion Photos only take H.264 or HEVC; HAP and other MOV codecs fall back to H.264.
+        var clipCodec = options.VideoCodec == VideoCodec.Hevc ? VideoCodec.Hevc : VideoCodec.Default;
+        var encoder = MediaEncoding.VideoEncoder("mov", "libx264", clipCodec, encoders);
         var audio = options.RemoveAudio ? null : info.Audio;
         // Both the clip and its photo are decoded from the key frame before the start (KeyFrames), so an MPEG-TS video
         // or an open group of pictures starts on time too.

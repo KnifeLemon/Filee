@@ -230,7 +230,8 @@ public sealed class CompressionEstimator : IDisposable
         var media = preset.Media;
         var target = preset.TargetFormat;
         if (entry.Media is not { Video: { } video, Duration: { TotalSeconds: > 0 } length } info
-            || !MediaEncoding.VideoTargets.TryGetValue(target, out var spec))
+            || !MediaEncoding.VideoTargets.TryGetValue(target, out var spec)
+            || MediaCodecs.IsHap(target, media.VideoCodec))
             return null;
         long encoded;
         if (MediaEncoding.CanCopyVideo(target, video, media))

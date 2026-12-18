@@ -75,6 +75,6 @@ public class XMindFormatTests
     public void Shared_preset_versions_lists_xmind_under_next()
     {
         Assert.True(SharedPresetVersions.Formats.TryGetValue("xmind", out var version));
-        Assert.Equal(SharedPresetVersions.Next, version);
+        Assert.Equal("2.7.0", version);
     }
 }

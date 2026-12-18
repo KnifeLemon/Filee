@@ -14,6 +14,76 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+<!-- update
+level: required
+ko: 프리셋과 툴바뿐 아니라 앱 설정(테마, 단축키, 언어, 엔진 우선순위 등)도 파일로 내보내고 가져올 수 있어요
+ko: 새 형식: SnapGene(.dna)을 FASTA나 GenBank로, Deluxe Paint 그림(.lbm, .ilbm, .iff), TypeScript React 코드(.tsx)
+ko: 원시 동영상 스트림(.h264, .m2v, .m4v)으로 만든 라이브 포토와 클립이 고른 프레임에서 정확히 시작해요
+ko: 검색 가능한 PDF에 책갈피가 남고, 다른 나라 숫자로 쓴 페이지 범위도 프리셋에서 적용돼요
+en: Export and import your app settings too: theme, shortcuts, language, engine priority and more
+en: New formats: SnapGene (.dna) to FASTA or GenBank, Deluxe Paint pictures (.lbm, .ilbm, .iff) and TypeScript React code (.tsx)
+en: Live Photos and clips of raw video streams (.h264, .m2v, .m4v) start on the frame chosen
+en: Searchable PDFs keep their bookmarks, and presets read page ranges typed with other digits
+zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
+zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
+zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
+zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入的页面范围
+-->
+
+### New tools and features
+
+- **Export and import your app settings** (by @adnan-bhaldar, #2334). **Export…** and **Import…** on the General page
+  now ask what to take: presets and toolbars, app settings, or both. The settings are the theme, donut look, shortcuts,
+  language, engine priority, turned-off fields and excluded apps. Importing replaces yours, and adds the excluded apps
+  to the ones you have. Folders, the proxy, window places and anything else tied to one PC stay out of the file.
+  (#2367)
+
+### New formats
+
+- **SnapGene `.dna` to FASTA and GenBank** (by @YusufMntm, #2259). FASTA holds the sequence. GenBank (`.gb`) also holds
+  its features with their names, direction and notes, and whether the sequence is circular. Add **FASTA** or
+  **GenBank** to the data donut to use them. (#2342)
+
+- **Deluxe Paint pictures (`.lbm`, `.ilbm`, `.iff`)** (by @YusufMntm, #2264). Amiga ILBM pictures, with Extra
+  Half-Brite, HAM6 and HAM8, and MS-DOS PBM ones convert to PNG, JPG and the other image formats, with their
+  transparency and exact pixels. Other IFF files, such as `8SVX` sounds and `ANIM` animations, are refused with a
+  message. (#2344)
+
+- **TypeScript React components (`.tsx`) convert like text** (by @adnan-bhaldar). A `.tsx` file is read as its source
+  code, like `.jsx`, and becomes TXT, PDF, DOCX and the other text formats. Nothing in it runs. (#2349)
+
+### Fixes
+
+- **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
+  failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
+  opens, started 4 frames early. Such a stream has no index to seek by, so Filee now reads it from its start. Raw
+  streams converted to MP4, MOV, MKV or WebM also keep each frame's own timing, so 3:2 film from a DVD and 120 fps
+  H.264 keep every frame. (#2360)
+
+- **Searchable PDFs keep their bookmarks** (by @itzsaad09). Recognizing a scanned PDF dropped its bookmarks; they now
+  come along, with their levels, and open the right page. With a page range, bookmarks to pages that aren't in the new
+  PDF are left out. Form fields still don't come along. (#2354)
+
+- **Page ranges typed with other digits work in presets** (by @thegr8dooma, #2352). A PDF preset whose **Pages** was
+  typed as `١-٣` or `1，3` converted every page. It now converts the pages you typed. (#2353)
+
+- **Bold Chinese text looks bold in PDFs** (#2346). Fonts without a bold style of their own, such as SimSun, SimHei,
+  KaiTi and FangSong, get an imitated one in documents converted to PDF or pictures, and it was too thin to see. It is
+  now clearly heavier. Spreadsheets aren't covered yet.
+
+- **PDF to Word: Chinese forms keep their rows and notes** (#1311). Two rows of fields above a table became one
+  paragraph, numbered notes ran together, and text came out slanted when a PDF called its upright font "italic". Rows
+  and notes now stay apart, the text stays upright, and Microsoft YaHei keeps its name, so Word uses that font.
+
+- **The donut's animation stops when the donut closes** (#2374). It could go on behind the hidden window; someone saw
+  Filee keep one processor core busy after a Ctrl+drag that brought no files.
+
+- **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
+
 ## 2.7.0
 
 <!-- update
@@ -219,6 +289,12 @@ Fixes for three advisories. Please update.
   source files.
 
 ### Video and subtitles
+
+- **HAP video for live visuals** (by @YusufMntm). MOV presets offer **HAP**, **HAP Alpha** (with transparency) and
+  **HAP Q** (higher quality) under *Video codec*, for software such as Resolume and TouchDesigner. The picture's width
+  and height are rounded to multiples of 4 and the sound is 16-bit PCM. The files are large: quality, bitrate, size
+  limit and hardware acceleration don't apply. Filee's FFmpeg download can write HAP; on macOS it needs Homebrew's
+  `ffmpeg-full`. (#2331)
 
 - **A DVD straight from the drive** (by @Ugoyo, #1606). Drag the DVD drive itself (`D:` in File Explorer) onto the
   donut: it opens as for a DVD folder, and MKV, MP4 or any video or audio slot shows **Choose the DVD title**. The

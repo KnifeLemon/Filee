@@ -355,8 +355,7 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
         }
         await Task.WhenAll(runs);
 
-        // A new document: the pages and the document information come along (not when the preset removes metadata),
-        // bookmarks and form fields don't.
+        // Rebuild the PDF and carry the bookmarks over once all replacement pages are known.
         using var source = PdfSharpConverter.Open(step.InputPath, PdfDocumentOpenMode.Import);
         using var result = new PdfDocument();
         if (!step.Preset.Pdf.RemoveMetadata)
@@ -367,19 +366,26 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
             result.Info.Keywords = source.Info.Keywords;
         }
         var recognized = new List<PdfDocument>();
+        // A page tree may list one page twice: bookmarks go to its first copy.
+        var outputPages = new Dictionary<PdfObjectID, PdfPage>();
         try
         {
             foreach (var page in pages)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                var original = source.Pages[page];
                 if (hasText[page])
                 {
-                    result.AddPage(source.Pages[page]);
+                    outputPages.TryAdd(original.Reference!.ObjectID, result.AddPage(original));
                     continue;
                 }
                 var scan = PdfReader.Open(Path.Combine(scratch, $"p{page}.pdf"), PdfDocumentOpenMode.Import);
                 recognized.Add(scan);
-                result.AddPage(scan.Pages[0]);
+                outputPages.TryAdd(original.Reference!.ObjectID, result.AddPage(scan.Pages[0]));
             }
+            var structure = new PdfMergeStructure(result, new());
+            structure.CarryBookmarks(source, outputPages, cancellationToken, partial: pages.Count < source.PageCount);
+            structure.Write(cancellationToken);
             PdfSharpConverter.SaveDated(result, output);
         }
         finally

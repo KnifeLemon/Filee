@@ -1,0 +1,42 @@
+<!-- Settings → General → Export… / Import…: what goes in the file, or what is taken from it. A card over the main window (not a
+     window of its own), shown by MainWindow.AskLibraryPartsAsync. Asked on Export always, and on Import only when the file
+     has both the presets and toolbars and the app settings. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Filee.App.Views.LibraryPartsCard"
+             Focusable="True"
+             IsVisible="False">
+  <!-- The dimmed backdrop keeps clicks from reaching the page behind; a click on it cancels, like Esc. -->
+  <Grid Background="#99000000" PointerPressed="OnBackdropPressed">
+    <Border Classes="card" MaxWidth="440" Margin="24" Padding="26,24" HorizontalAlignment="Center" VerticalAlignment="Center"
+            KeyboardNavigation.TabNavigation="Cycle">
+      <StackPanel Spacing="16">
+        <TextBlock x:Name="ExportTitle" Classes="h2" TextWrapping="Wrap" Text="{DynamicResource general.parts_export_title}" />
+        <TextBlock x:Name="ImportTitle" Classes="h2" TextWrapping="Wrap" Text="{DynamicResource general.parts_import_title}" IsVisible="False" />
+        <!-- Label on the left, the switch on the right, no "On" / "Off" text. -->
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{DynamicResource general.parts_library}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+          <ToggleSwitch x:Name="LibraryToggle" Grid.Column="1" IsChecked="True" OnContent="{x:Null}" OffContent="{x:Null}"
+                        MinWidth="0" AutomationProperties.Name="{DynamicResource general.parts_library}" />
+        </Grid>
+        <Border Height="1" Background="{DynamicResource SubtleBorderBrush}" />
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{DynamicResource general.parts_settings}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+            <ToggleSwitch x:Name="SettingsToggle" Grid.Column="1" IsChecked="True" OnContent="{x:Null}" OffContent="{x:Null}"
+                          MinWidth="0" AutomationProperties.Name="{DynamicResource general.parts_settings}" />
+          </Grid>
+          <TextBlock x:Name="ExportHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.parts_settings_hint}" />
+          <TextBlock x:Name="ImportHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.parts_settings_hint_import}" IsVisible="False" />
+        </StackPanel>
+        <!-- Translated actions can need a second row; never push an action outside the card. -->
+        <WrapPanel HorizontalAlignment="Right">
+          <Button MinWidth="88" Margin="0,4,8,0" HorizontalContentAlignment="Center" Content="{DynamicResource common.cancel}"
+                  Click="OnCancel" IsCancel="True" />
+          <Button x:Name="Confirm" Classes="accent" MinWidth="88" Margin="0,4,0,0" HorizontalContentAlignment="Center"
+                  Content="{DynamicResource common.ok}" Click="OnConfirm" IsDefault="True" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

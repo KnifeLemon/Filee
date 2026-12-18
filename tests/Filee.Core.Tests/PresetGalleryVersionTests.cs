@@ -126,6 +126,14 @@ public sealed class PresetGalleryVersionTests
         Assert.Equal("2.7.0", MinVersion(AsTheFirstVersionWroteIt(donut)));
     }
 
+    /// <summary>.tsx is an extension added in 2.8.0 to a format 2.7.0 knew.</summary>
+    [Fact]
+    public void A_donut_with_tsx_needs_2_8_0()
+    {
+        var donut = new ToolbarProfile { Id = "d", Name = "D", Extensions = ["jpg", "tsx"], PresetIds = ["insta"], BackPresetIds = [] };
+        Assert.Equal("2.8.0", MinVersion(AsTheFirstVersionWroteIt(donut)));
+    }
+
     /// <summary>.trp (#1649) is a TS extension 2.6.0 refuses (profile.extension_unknown).</summary>
     [Fact]
     public void A_donut_with_trp_needs_2_7_0()
@@ -143,11 +151,23 @@ public sealed class PresetGalleryVersionTests
     }
 
     [Fact]
-    public void A_preset_with_clip_music_songs_needs_the_next_release()
+    public void A_preset_with_clip_music_songs_needs_2_7_0()
     {
         var root = AsTheFirstVersionWroteIt();
         PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.clip.music.songs", JsonNode.Parse("[]"));
-        Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
+        Assert.Equal("2.7.0", MinVersion(root));
+    }
+
+    [Theory]
+    [InlineData("Hap")]
+    [InlineData("HapAlpha")]
+    [InlineData("HapQ")]
+    public void A_preset_with_a_hap_video_codec_needs_2_7_0(string codec)
+    {
+        var root = AsTheFirstVersionWroteIt();
+        root["presets"]![0]!["targetFormat"] = "mov";
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.videoCodec", JsonValue.Create(codec));
+        Assert.Equal("2.7.0", MinVersion(root));
     }
 
     [Fact]
