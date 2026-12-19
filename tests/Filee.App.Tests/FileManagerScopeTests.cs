@@ -43,6 +43,7 @@ public class LinuxFileManagerScopeTests
     [InlineData("dolphin")]
     [InlineData("xfdesktop")]
     [InlineData("flea")]
+    [InlineData("favnyr")]
     [InlineData("ROX-Filer")]
     [InlineData("rox-filer")]
     [InlineData("rox")]

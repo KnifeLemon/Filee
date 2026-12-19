@@ -15,6 +15,7 @@ public sealed class LinuxPlatformServices : IPlatformServices
     private static readonly HashSet<string> FileManagers = new(StringComparer.OrdinalIgnoreCase)
     {
         "thunar", "nautilus", "org.gnome.nautilus", "nemo", "dolphin", "caja", "pcmanfm", "pcmanfm-qt", "xfdesktop", "flea", "flea-gui",
+        "favnyr",
         "rox-filer", "rox", "rox-pinboard",
     };
 
