@@ -101,6 +101,27 @@ internal static class ImageReader
                 "This DICOM image is compressed in a way Filee can't read (more than 8 bits per sample, or an unusual " +
                 "compression). Export it uncompressed from the viewing software and try again. (" + ex.Message + ")", ex);
         }
+        catch (MagickException ex) when (formatId == "gif" && IsColormapIndexError(ex.Message))
+        {
+            // A GIF's pixels can reference colour indexes past its colour table: browsers still show it, ImageMagick
+            // rejects it (InvalidColormapIndex). Pad every colour table with black so each index has an entry.
+            images.Dispose();
+            var repaired = RepairColourTables(File.ReadAllBytes(path));
+            if (repaired is null)
+                throw;
+            MagickImageCollection? again = null;
+            try
+            {
+                again = new MagickImageCollection();
+                again.Read(repaired, settings);
+                return again;
+            }
+            catch
+            {
+                again?.Dispose();
+                throw;
+            }
+        }
         catch
         {
             images.Dispose();
@@ -250,4 +271,91 @@ internal static class ImageReader
             DisableAutoBrightness = false,
         });
     }
+
+    /// <summary>ImageMagick's colormap error: pixel indexes past the end of a GIF colour table.</summary>
+    private static bool IsColormapIndexError(string message) =>
+        message.Replace(" ", "", StringComparison.Ordinal).Contains("ColormapIndex", StringComparison.OrdinalIgnoreCase); // "InvalidColormapIndex" or "invalid colormap index"
+
+    /// <summary>
+    /// A copy of <paramref name="gif"/> with every colour table padded to 256 black entries, so indexes past a
+    /// table's end resolve to black instead of InvalidColormapIndex; null when the file is not a GIF it can walk.
+    /// </summary>
+    private static byte[]? RepairColourTables(byte[] gif)
+    {
+        if (gif.Length < 13 || !IsGif(gif)) return null;
+        var packed = gif[10];
+        var hasGlobal = (packed & 0x80) != 0;
+        var globalEnd = hasGlobal ? 13 + 3 * (2 << (packed & 7)) : 13;
+        if (globalEnd > gif.Length) return null;
+
+        using var result = new MemoryStream(gif.Length + 768);
+        result.Write(gif, 0, 10);
+        result.WriteByte(hasGlobal ? (byte)(packed | 0x07) : packed); // 256 entries
+        result.Write(gif, 11, 2);
+        if (hasGlobal)
+            WritePaddedTable(result, gif, 13, globalEnd);
+
+        var i = globalEnd;
+        while (i < gif.Length)
+        {
+            var marker = gif[i++];
+            if (marker == 0x3B)
+            {
+                result.WriteByte(0x3B); // trailer
+                break;
+            }
+            if (marker == 0x21) // extension: label + sub-blocks
+            {
+                if (i >= gif.Length) return null;
+                result.WriteByte(0x21);
+                result.WriteByte(gif[i++]);
+                if (!CopySubBlocks(result, gif, ref i)) return null;
+            }
+            else if (marker == 0x2C) // image descriptor + optional local colour table + data
+            {
+                if (i + 9 > gif.Length) return null;
+                result.Write(gif, i - 1, 9); // through the last size byte
+                var localPacked = gif[i + 8];
+                var hasLocal = (localPacked & 0x80) != 0;
+                result.WriteByte(hasLocal ? (byte)(localPacked | 0x07) : localPacked); // 256 entries
+                i += 9;
+                if (hasLocal)
+                {
+                    var localEnd = i + 3 * (2 << (localPacked & 7));
+                    if (localEnd > gif.Length) return null;
+                    WritePaddedTable(result, gif, i, localEnd);
+                    i = localEnd;
+                }
+                if (i >= gif.Length) return null;
+                result.WriteByte(gif[i++]); // LZW minimum code size
+                if (!CopySubBlocks(result, gif, ref i)) return null;
+            }
+            else return null; // not a GIF stream we can repair
+        }
+        return result.ToArray();
+    }
+
+    private static void WritePaddedTable(MemoryStream result, byte[] gif, int tableStart, int tableEnd)
+    {
+        var entries = (tableEnd - tableStart) / 3;
+        result.Write(gif, tableStart, 3 * entries);
+        result.Write(new byte[3 * (256 - entries)], 0, 3 * (256 - entries)); // missing entries are opaque black
+    }
+
+    private static bool CopySubBlocks(MemoryStream result, byte[] gif, ref int i)
+    {
+        while (true)
+        {
+            if (i >= gif.Length) return false;
+            var length = gif[i++];
+            result.WriteByte((byte)length);
+            if (length == 0) return true;
+            if (i + length > gif.Length) return false;
+            result.Write(gif, i, length);
+            i += length;
+        }
+    }
+
+    private static bool IsGif(byte[] gif) =>
+        gif.Length >= 6 && (gif.AsSpan(0, 6).SequenceEqual("GIF87a"u8) || gif.AsSpan(0, 6).SequenceEqual("GIF89a"u8));
 }
