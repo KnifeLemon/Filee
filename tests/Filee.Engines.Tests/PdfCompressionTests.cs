@@ -3,6 +3,7 @@
 // files refused like the other PDF conversions, and Ghostscript's rewrite when it is installed. The PDFs are built in
 // the tests: photos (noise, so they don't compress to nothing) drawn small at a high resolution, and Helvetica text.
 
+using System.IO.Compression;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Pdf;
@@ -101,6 +102,52 @@ public class PdfCompressionTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.All(Pictures(output), p => Assert.InRange(p.Width, expectedWidth - 2, expectedWidth + 2));
         Assert.All(Pictures(output), p => Assert.Equal(p.Width * 2 / 3, p.Height, 2.0));
         Assert.Null(job.Files.Single().NoticeKey);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the JPEG deflated once more
+    public async Task A_color_jpeg_that_looks_gray_is_made_smaller(bool deflated)
+    {
+        var dir = fx.NewFolder();
+        // A scan: gray to the eye, saved as a colour JPEG.
+        using var scan = new MagickImage(Photo(dir, "color.png", 1600, 1200, MagickFormat.Png)) { Quality = 95 };
+        scan.Grayscale();
+        scan.Settings.ColorType = ColorType.TrueColor;
+        var jpeg = scan.ToByteArray(MagickFormat.Jpeg);
+        var source = Path.Combine(dir, "scan.pdf");
+        using (var pdf = new PdfDocument())
+        {
+            var page = pdf.AddPage();
+            using (var graphics = XGraphics.FromPdfPage(page))
+            using (var picture = XImage.FromStream(new MemoryStream(jpeg)))
+                graphics.DrawImage(picture, 72, 72, 288, 216); // 400 dpi
+            var image = page.Elements.GetDictionary("/Resources")!.Elements.GetDictionary("/XObject")!.Elements.Values
+                .Select(PdfCompressor.Resolve).OfType<PdfDictionary>().Single();
+            Assert.Equal("/DeviceRGB", image.Elements.GetName("/ColorSpace"));
+            using var packed = new MemoryStream();
+            if (deflated)
+            {
+                using (var zlib = new ZLibStream(packed, CompressionLevel.Optimal, leaveOpen: true))
+                    zlib.Write(jpeg);
+                image.Stream.Value = packed.ToArray();
+            }
+            else
+                image.Stream.Value = jpeg;
+            image.Elements["/Filter"] = deflated ? new PdfArray(pdf, new PdfName("/FlateDecode"), new PdfName("/DCTDecode")) : new PdfName("/DCTDecode");
+            pdf.Save(source);
+        }
+
+        var job = await fx.ConvertAsync([source], Compress());
+
+        AssertDone(job);
+        var output = job.Outputs.Single();
+        Assert.True(new FileInfo(output).Length < new FileInfo(source).Length / 4, $"{new FileInfo(output).Length} of {new FileInfo(source).Length}");
+        Assert.InRange(Assert.Single(Pictures(output)).Width, 598, 602);
+        using var smaller = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+        using var result = new MagickImage(Assert.Single(ImagesOf(smaller)).Stream.Value, MagickFormat.Jpeg);
+        scan.Resize(result.Width, result.Height);
+        Assert.True(scan.Compare(result, ErrorMetric.RootMeanSquared) < 0.1, "the picture changed");
     }
 
     [Fact]

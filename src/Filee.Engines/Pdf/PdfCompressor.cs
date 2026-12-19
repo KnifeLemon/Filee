@@ -244,6 +244,12 @@ internal static class PdfCompressor
         var data = image.Stream.Value;
         try
         {
+            // A JPEG deflated once more, as some PDF writers store it.
+            if (filters is ["/FlateDecode", "/DCTDecode"] && !elements.ContainsKey("/DecodeParms"))
+            {
+                data = Inflate(data);
+                filters = ["/DCTDecode"];
+            }
             if (filters is ["/DCTDecode"])
             {
                 // ColorTransform overrides how the JPEG's colours are read: rare, so left alone.
@@ -301,10 +307,10 @@ internal static class PdfCompressor
     {
         pixels.Strip();
         pixels.Quality = (uint)quality;
-        pixels.ColorType = components == 1 ? ColorType.Grayscale : ColorType.TrueColor;
+        // Also as a setting of the write: without it a colour picture that only looks gray (a scan) gets one component.
+        pixels.ColorType = pixels.Settings.ColorType = components == 1 ? ColorType.Grayscale : ColorType.TrueColor;
         var data = pixels.ToByteArray(MagickFormat.Jpeg);
-        // Exactly what the image dictionary says, or the picture would come out wrong: ImageMagick could write a
-        // gray-looking colour picture with one component.
+        // Exactly what the image dictionary says, or the picture would come out wrong.
         return JpegFrame(data) is var (w, h, n) && w == pixels.Width && h == pixels.Height && n == components
             ? (data, "/DCTDecode", null)
             : null;
