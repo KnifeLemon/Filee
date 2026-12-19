@@ -58,6 +58,10 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
 
 ### Fixes
 
+- **AAC files keep their tags** (#2404). Title, artist, album and track number were lost when a song became an `.aac`
+  file; they now stay, also when you cut a clip. Very long ones, such as lyrics, are left out, because Windows can't
+  open an AAC file with a long tag. The same goes for album art: choose M4A to keep it.
+
 - **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
   failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
   opens, started 4 frames early. Such a stream has no index to seek by, so Filee now reads it from its start. Raw

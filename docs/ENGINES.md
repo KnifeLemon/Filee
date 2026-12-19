@@ -2881,7 +2881,8 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   hold one and keep the first. Video to audio takes the first. Tracks FFmpeg can't decode (no decoder, like the spatial
   APAC track of iPhone recordings, or a codec ffprobe can't name) are skipped, unless the file has no other sound; the
   clip window's waveform, *Remove silence* and clip music take the same track. Files without sound still convert to video. Title, artist
-  and other tags and chapters are kept, album art too for MP3, M4A, M4B and FLAC. Portrait phone videos are turned
+  and other tags and chapters are kept, album art too for MP3, M4A, M4B and FLAC. Raw AAC gets a text
+  tag of at most 2,000 bytes (`AacTags`), as Windows can't open a file with a longer one. Portrait phone videos are turned
   upright. Odd sizes are evened out, frame rates that MPEG-2/MXF/MPEG-4 part 2 cannot store are converted, and channels
   WMA or AMR cannot hold are mixed down.
 - Progress comes from `-progress` (position ÷ duration from ffprobe); the GIF palette pass reports per-frame stats of
