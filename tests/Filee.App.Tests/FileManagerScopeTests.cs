@@ -43,7 +43,6 @@ public class LinuxFileManagerScopeTests
     [InlineData("dolphin")]
     [InlineData("xfdesktop")]
     [InlineData("flea")]
-    [InlineData("favnyr")]
     [InlineData("ROX-Filer")]
     [InlineData("rox-filer")]
     [InlineData("rox")]
@@ -55,6 +54,7 @@ public class LinuxFileManagerScopeTests
     [InlineData("firefox")]
     [InlineData("vivaldi-bin")]
     [InlineData("ROX-FilerBackup")]
+    [InlineData("favnyr")] // can't drag files out on Linux, so the donut would never get any
     [InlineData("")]
     [InlineData(null)]
     public void Other_Linux_programs_dont(string? process) =>
