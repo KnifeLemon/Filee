@@ -1,30 +1,17 @@
 // THE place where conversion engines are registered. Adding an engine = one line in CreateAll.
+//
+// Fase 1 (fork pribadi Juan): scope dipotong ke DOCX, PDF, gambar, spreadsheet, dan markdown.
+// Engine lain (video, audio, CAD, ebook, arsip, OCR, dan seterusnya) tidak didaftarkan di sini,
+// jadi tidak muncul di aplikasi. Kode engine-nya dihapus bertahap per kelompok sesudah ini.
 
 using Filee.Core.Conversion;
 using Filee.Core.Platform;
-using Filee.Engines.Archives;
-using Filee.Engines.Cad;
-using Filee.Engines.Data;
-using Filee.Engines.Ebooks;
-using Filee.Engines.Email;
-using Filee.Engines.Fonts;
-using Filee.Engines.Formats;
-using Filee.Engines.Geo;
 using Filee.Engines.Hwp;
-using Filee.Engines.Hwp.Hwpx;
-using Filee.Engines.Icns;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
-using Filee.Engines.Media;
-using Filee.Engines.Metadata;
-using Filee.Engines.Models3D;
-using Filee.Engines.Ocr;
 using Filee.Engines.Office;
 using Filee.Engines.Pdf;
-using Filee.Engines.Signed;
-using Filee.Engines.Subtitles;
 using Filee.Engines.Text;
-using Filee.Engines.Vector;
 using Filee.Engines.Wic;
 using Microsoft.Extensions.Logging;
 
@@ -38,10 +25,7 @@ public static class EngineRegistry
     /// AppSettings.EnginePriority: built-in engines first, the optional downloads last. Software installed on the
     /// system (Microsoft Office, a system-wide LibreOffice) is never used.
     /// </summary>
-    /// <param name="loggers">
-    /// The app's log; FFmpeg writes which hardware encoders work and when one failed, LibreOffice when a file needed
-    /// its container repacked.
-    /// </param>
+    /// <param name="loggers">The app's log.</param>
     /// <remarks>With the administrator policy that turns AI off (<see cref="AiPolicy"/>), the AI engines are left out.</remarks>
     public static IReadOnlyList<IConverter> CreateAll(EngineEnvironment env, ILoggerFactory? loggers = null) =>
         [.. Every(env, loggers).Where(c => !AiPolicy.DisablesAi || !AiPolicy.ConverterIds.Contains(c.Id))];
@@ -49,55 +33,15 @@ public static class EngineRegistry
     private static IConverter[] Every(EngineEnvironment env, ILoggerFactory? loggers) =>
     [
         new MagickImageConverter(loggers?.CreateLogger<MagickImageConverter>()),
-        new FolderIsoConverter(),
         new PdfSharpConverter(),
         new PdfiumConverter(),
         new RhwpConverter(),
-        new UnhwpConverter(),
         new MarkdownConverter(),
         new SpreadsheetConverter(),
         new OoxmlConverter(),
-        new Office.Slides.SlidesMarkdownConverter(),
-        new HwpxConverter(loggers?.CreateLogger<HwpxConverter>()),
-        new Translation.TranslatorConverter(loggers?.CreateLogger<Translation.TranslatorConverter>()),
-        new ArchiveConverter(loggers?.CreateLogger<ArchiveConverter>()),
-        new VectorConverter(),
-        new Palettes.PaletteConverter(),
-        new IcnsConverter(),
-        new FontConverter(),
         new DocxWriterConverter(loggers?.CreateLogger<DocxWriterConverter>()),
         new PdfTextConverter(),
-        new PdfSlidesConverter(),
-        new PdfTablesConverter(),
-        new DocumentTablesConverter(),
-        new EmlConverter(),
-        new P7mConverter(),
-        new WordBackupConverter(),
-        new BackupConverter(),
-        new HlsPlaylistConverter(),
-        new DataConverter(),
-        new FcpXmlConverter(),
-        new SubtitleConverter(),
-        new Music.MidiConverter(),
         new WicImageConverter(),
-        new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),
-        new ExifToolConverter(),
-        new Upscale.UpscalerConverter(loggers?.CreateLogger<Upscale.UpscalerConverter>()),
-        new FfmpegConverter(loggers?.CreateLogger<FfmpegConverter>()),
-        new CadConverter(),
-        new Xps.XpsConverter(loggers?.CreateLogger<Xps.XpsConverter>()),
-        new Gcode.GcodeConverter(loggers?.CreateLogger<Gcode.GcodeConverter>()),
-        new ModelConverter(),
-        new ImageTo3DConverter(),
-        new GeoConverter(),
-        new EbookConverter(),
-        new PandocConverter(),
-        new GhostscriptConverter(),
-        new VisionConverter(), // before Tesseract: a Mac's OCR step (Tesseract reads the languages Vision doesn't)
-        new TesseractConverter(loggers?.CreateLogger<TesseractConverter>()),
-        new CalibreConverter(),
-        new WeasyPrintConverter(),
-        new LibreOfficeConverter(env, loggers?.CreateLogger<LibreOfficeConverter>()),
     ];
 
     /// <summary>Finds the PDF merger among the converters.</summary>
