@@ -290,13 +290,11 @@ public sealed class Preset
 
 
     /// <summary>
-    /// True if converting a <paramref name="sourceFormat"/> file recognizes its text first (<see cref="PdfOptions.Ocr"/>):
-    /// the file is a PDF or a picture and the target one of <see cref="PdfOptions.OcrTargets"/>.
+    /// Always false in Juanvert: the OCR engines are gone, so <see cref="PdfOptions.Ocr"/> no longer recognizes text
+    /// first. The option and the "searchable PDF" preset stay as data; a PDF that already has an OCR text layer is
+    /// still read through it (PdfDocumentReader.ReadWithOcrLayer).
     /// </summary>
-    public bool RecognizesTextOf(string sourceFormat) =>
-        Pdf.Ocr
-        && PdfOptions.OcrTargets.Contains(TargetFormat)
-        && (sourceFormat == "pdf" || Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Image);
+    public bool RecognizesTextOf(string sourceFormat) => false;
 
     /// <summary>
     /// True for "Merge videos", "Merge audio" and "Video from images": every dropped file goes, in order, into one

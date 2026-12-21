@@ -20,7 +20,6 @@ public partial class BackFaceTests
         ["ebooks"] = (["to-pdf", "to-epub", "to-docx", "to-txt", "to-azw3", "to-kepub"], ["translate", "to-md", "zip-all"]),
         ["video"] = (["to-mp4", "mp4-720", "to-mov", "to-gif", "to-mp3", "caption-video"], ["tool-clip", "crop-video", "compress-video", "merge-videos", "remove-metadata", "mp4-av1", "extract-frames-png", "zip-all"]),
         ["audio"] = (["to-mp3", "mp3-128", "to-m4a", "to-wav", "caption-video"], ["compress-audio", "merge-audio", "remove-metadata", "to-alac", "zip-all"]),
-        ["subtitles"] = (["to-srt", "to-vtt"], ["zip-all"]),
         ["vector"] = (["to-png", "to-pdf", "to-svg", "to-jpg", "to-webp"], ["to-tiff", "to-ico", "to-icns", "zip-all"]),
         ["archives"] = (["extract", "zip-all", "to-zip", "to-7z"], []),
         ["folders"] = (["to-iso", "to-zip", "zip-all"], []),

@@ -25,7 +25,7 @@ public class FormatFieldsTests
     // Every specialist and legacy format.
     private static readonly string[] HiddenWithEverythingOff =
     [
-        "3ds", "3g2", "3gp", "3mf", "602", "aab", "ac3", "act", "adoc", "ai", "amr", "ani", "ape", "apks", "arj", "ass", "au", "azw",
+        "3ds", "3g2", "3gp", "3mf", "602", "aab", "ac3", "act", "adoc", "ai", "amr", "ani", "ape", "apks", "arj", "au", "azw",
         "azw4", "bik", "blp", "bsp", "bz2", "cab", "caf", "cal", "cavs", "cdr", "cgm", "chm", "cpio", "cue", "cur", "cwk", "dav", "dbk", "dcm", "dds", "deb",
         "dff", "dna", "dot", "dsf", "dss", "dts", "dv", "eac3", "eot", "eps", "exr", "fasta", "fbx", "fcp7xml", "fcpxml", "fit", "fits",
         "flc", "flv", "fodg", "fodp", "fods", "fodt", "fon", "gb", "gcode", "geojson", "glb", "gltf", "gma", "gpkg", "gpl", "gpx", "gz", "h264", "h265", "har",
@@ -33,9 +33,9 @@ public class FormatFieldsTests
         "lzma", "m3u8", "m4s", "man", "mcaddon", "mcpack", "mctemplate", "mcw", "mcworld", "mdb", "mdl", "mediawiki", "mid", "miff", "mng", "mobi",
         "mod", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "nex", "nov", "nupkg", "obj", "oeb", "omv",
         "org", "osm", "otf", "pal", "pam", "pcd", "pcx", "pdb", "pdn", "pfm", "phy", "plist", "ply", "pml", "ppm", "prc", "ps", "psb", "psd",
-        "psw", "qoi", "ras", "raw", "rb", "rm", "rpm", "rst", "rtz", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
-        "ssa", "stl", "sub", "sup", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
-        "tta", "ttf", "ttml", "txtz", "txz", "typ", "tz", "tzst", "usm", "vob", "voc", "vpk", "vtf", "w64", "wbmp", "wmf", "woff", "woff2",
+        "psw", "qoi", "ras", "raw", "rb", "rm", "rpm", "rst", "rtz", "s3m", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
+        "stl", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
+        "tta", "ttf", "txtz", "txz", "typ", "tz", "tzst", "usm", "vob", "voc", "vpk", "vtf", "w64", "wbmp", "wmf", "woff", "woff2",
         "wpd", "wtv", "wv", "xbm", "xcf", "xlt", "xm", "xpm", "xz", "yaml", "z", "zst", "zxp"
     ];
 
@@ -55,13 +55,13 @@ public class FormatFieldsTests
             ] },
         { "writing", ["adoc", "cgm", "dbk", "htmlz", "mediawiki", "org", "rst", "scel", "tex", "textile", "txtz", "typ"] },
         { "video-pro", [
-                "ac3", "ass", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "mp2", "mxf", "nov", "scc", "ssa", "sup", "ttml"
+                "ac3", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "mp2", "mxf", "nov"
             ] },
         { "audio-pro", ["ape", "dff", "dsf", "dss", "mid", "musicxml", "tak", "tta", "w64", "wv"] },
         { "legacy", [
                 "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cwk", "dot", "flv", "ifo", "lha", "lit", "lrf",
                 "lwp", "mcw", "mng", "mobi", "mod", "oeb", "pcx", "pdb", "pml", "prc", "psw", "ras", "rb", "rm",
-                "sda", "sdc", "sdw", "sgi", "snb", "spx", "sub", "swf", "tcr", "tz", "vob", "voc", "wbmp", "wmf",
+                "sda", "sdc", "sdw", "sgi", "snb", "spx", "swf", "tcr", "tz", "vob", "voc", "wbmp", "wmf",
                 "wpd", "wtv", "xlt", "z"
             ] },
     };
@@ -82,13 +82,13 @@ public class FormatFieldsTests
             ] },
         { "writing", ["adoc", "cgm", "chm", "dbk", "htmlz", "mediawiki", "org", "rst", "scel", "tex", "textile", "txtz", "typ"] },
         { "video-pro", [
-                "ac3", "ass", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "mp2", "mxf", "nov", "scc", "ssa", "sup", "ttml"
+                "ac3", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "mp2", "mxf", "nov"
             ] },
         { "audio-pro", ["ape", "caf", "dff", "dsf", "dss", "it", "mid", "mpc", "musicxml", "s3m", "tak", "tta", "w64", "wv", "xm"] },
         { "legacy", [
                 "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cal", "cwk", "dot", "eot", "flc", "flv", "fon", "ifo", "ilbm", "lha",
                 "lit", "lrf", "lwp", "mcw", "mng", "mobi", "mod", "mpc", "oeb", "pcd", "pcx", "pdb", "pml", "prc",
-                "psw", "ras", "rb", "rm", "s3m", "sda", "sdc", "sdw", "sgi", "snb", "spx", "sub", "swf", "tcr", "tz",
+                "psw", "ras", "rb", "rm", "s3m", "sda", "sdc", "sdw", "sgi", "snb", "spx", "swf", "tcr", "tz",
                 "vob", "voc", "wbmp", "wmf", "wpd", "wtv", "xlt", "z"
             ] },
     };
@@ -144,9 +144,9 @@ public class FormatFieldsTests
             new Dictionary<FormatGrade, int>
             {
                 [FormatGrade.Everyday] = 19,
-                [FormatGrade.General] = 104,
-                [FormatGrade.Specialist] = 155,
-                [FormatGrade.Legacy] = 55,
+                [FormatGrade.General] = 99,
+                [FormatGrade.Specialist] = 150,
+                [FormatGrade.Legacy] = 54,
             },
             counts);
     }
@@ -177,7 +177,6 @@ public class FormatFieldsTests
 
     [Theory]
     [InlineData("tga", new[] { "image", "game" })]
-    [InlineData("srt", new[] { "subtitle", "video", "audio" })]
     [InlineData("png", new[] { "image" })]
     public void Formats_get_their_exact_fields(string id, string[] fields) =>
         Assert.Equal(fields, FormatFields.Of(FormatRegistry.Get(id)).Select(f => f.Id));
@@ -200,7 +199,6 @@ public class FormatFieldsTests
     [InlineData("mp4")]
     [InlineData("mp3")]
     [InlineData("m4a")]
-    [InlineData("srt")]
     [InlineData("zip")]
     [InlineData("svg")]
     [InlineData("json")]

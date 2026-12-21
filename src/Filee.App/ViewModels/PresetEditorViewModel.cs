@@ -3,7 +3,6 @@
 //
 // Works on a clone; Apply() copies the edits back into the original preset (Cancel = just drop the VM).
 
-using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,7 +12,6 @@ using Filee.Core.Localization;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
-using Filee.Engines.Ocr;
 
 namespace Filee.App.ViewModels;
 
@@ -56,27 +54,6 @@ public enum VideoSplitKind
 /// <summary>A value with a localized label for combo boxes.</summary>
 public sealed record Choice<T>(T Value, string Label, string? Detail = null) : IChoice
 {
-    public override string ToString() => Label;
-}
-
-/// <summary>
-/// A language in the preset editor's OCR lists. Whether it needs a download depends on the other languages chosen
-/// (<see cref="ShowDownload"/>), so the lists keep one object per language and only its <see cref="Detail"/> changes.
-/// </summary>
-/// <param name="download">The size of its download, or null when its data is there already.</param>
-public sealed partial class OcrLanguageChoice(string value, string label, bool visionReads, string? download) : ObservableObject, IChoice
-{
-    public string Value => value;
-    public string Label => label;
-
-    /// <summary>Apple Vision reads it on this computer.</summary>
-    public bool VisionReads => visionReads;
-
-    [ObservableProperty] private string? _detail;
-
-    /// <param name="tesseractReads">Tesseract reads the chosen languages, not Apple Vision: it needs the data of each.</param>
-    public void ShowDownload(bool tesseractReads) => Detail = tesseractReads || !visionReads ? download : null;
-
     public override string ToString() => Label;
 }
 
@@ -123,12 +100,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public string? GalleryNote { get; }
 
     public PresetEditorViewModel(Preset preset, ILocalizer loc, IReadOnlySet<string>? turnedOff = null)
-        : this(preset, loc, turnedOff, null)
-    {
-    }
-
-    /// <param name="visionReads">Which languages Apple Vision reads, for tests; by default what this computer's does.</param>
-    internal PresetEditorViewModel(Preset preset, ILocalizer loc, IReadOnlySet<string>? turnedOff, Func<string, bool>? visionReads)
     {
         _original = preset;
         _edit = preset.Clone();
@@ -160,14 +131,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         Flips = Enum.GetValues<ImageFlip>().Select(v => new Choice<ImageFlip>(v, loc[$"presets.flip.{v}"])).ToList();
         PageSizes = Enum.GetValues<PdfPageSize>().Select(v => new Choice<PdfPageSize>(v, loc[$"presets.page_size.{v}"])).ToList();
         CompressionLevels = Enum.GetValues<PdfCompression>().Select(v => new Choice<PdfCompression>(v, loc[$"presets.pdf_compression.{v}"])).ToList();
-        // Each language under its own name; one not downloaded yet shows its size (it downloads with the first file).
-        // On a Mac, Apple Vision reads the common languages without a download (ShowOcrDownloads).
-        var vision = new VisionConverter();
-        OcrHint = loc[vision.GetStatus().IsAvailable ? "presets.ocr_hint_macos" : "presets.ocr_hint"];
-        OcrLanguageChoices = [.. OcrLanguages.All
-            .OrderBy(l => l.Code != OcrLanguages.Default).ThenBy(l => l.NativeName, StringComparer.CurrentCulture)
-            .Select(l => new OcrLanguageChoice(l.Code, l.NativeName, (visionReads ?? vision.Reads)(l.Code),
-                OcrLanguages.IsInstalled(l.Code) ? null : loc.Format("presets.ocr_language_size", $"{l.Size / 1_000_000.0:0.#} MB")))];
         // "Ask every time" (#521) is a bool of its own on the preset (OutputRule.AskEveryTime): its choice has no location.
         Locations = [.. Enum.GetValues<OutputLocation>().Select(v => new Choice<OutputLocation?>(v, loc[$"presets.location.{v}"])),
             new Choice<OutputLocation?>(null, loc["presets.location.Ask"])];
@@ -260,12 +223,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _watermark = _edit.Pdf.Watermark;
         _pageNumbers = _edit.Pdf.PageNumbers;
         _pdfPassword = _edit.Pdf.Password;
-        _ocr = _edit.Pdf.Ocr;
-        var ocrLanguages = OcrLanguages.Parse(_edit.Pdf.OcrLanguage).Select(l => OcrLanguageChoices.First(c => c.Value == l.Code)).ToList();
-        _ocrLanguage = ocrLanguages[0];
-        MoreOcrLanguages = [.. ocrLanguages.Skip(1)];
-        MoreOcrLanguages.CollectionChanged += (_, _) => RefreshOcrLanguagesToAdd();
-        RefreshOcrLanguagesToAdd();
         _location = _edit.Output.AskEveryTime ? Locations[^1] : Locations.First(l => l.Value == _edit.Output.Location);
         _conflict = Conflicts.First(c => c.Value == _edit.Output.Conflict);
         _tiffCompression = TiffCompressions.First(t => t.Value == _edit.Image.TiffCompression);
@@ -460,15 +417,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public IReadOnlyList<Choice<ImageFlip>> Flips { get; }
     public IReadOnlyList<Choice<PdfPageSize>> PageSizes { get; }
 
-    /// <summary>Languages Tesseract reads (PdfOptions.OcrLanguage), English first.</summary>
-    public IReadOnlyList<OcrLanguageChoice> OcrLanguageChoices { get; }
-
-    /// <summary>Languages read next to <see cref="OcrLanguage"/>, for text that mixes them (#1123); PdfOptions.OcrLanguage holds them all.</summary>
-    public ObservableCollection<OcrLanguageChoice> MoreOcrLanguages { get; }
-
-    /// <summary>The languages not chosen yet, for the "add a language" list.</summary>
-    public ObservableCollection<OcrLanguageChoice> OcrLanguagesToAdd { get; } = [];
-
     /// <summary>The spoken languages Whisper recognizes (MediaOptions.SpokenLanguage), Auto first.</summary>
     public IReadOnlyList<Choice<string>> SpokenLanguageChoices { get; }
 
@@ -491,9 +439,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         TestTranslationHasError = true;
         return Task.CompletedTask;
     }
-
-    /// <summary>What "Recognize text" needs: Tesseract, or on a Mac Apple Vision (Tesseract only for other languages).</summary>
-    public string OcrHint { get; }
 
     /// <summary>PDF → PDF: don't compress, or the level (pictures at 72, 150 or 300 dpi).</summary>
     public IReadOnlyList<Choice<PdfCompression>> CompressionLevels { get; }
@@ -562,8 +507,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowGroupSize),
         nameof(ShowPerRangeHint), nameof(PageRangeHint), nameof(ShowPdfCombine),
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
-        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
-        nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowMergedCells),
+        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowMergedCells),
         nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMediaQualityRow), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
@@ -1003,84 +947,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         PdfPassword = fits;
     }
 
-    /// <summary>Recognize the text of scans and pictures (PdfOptions.Ocr), in <see cref="OcrLanguage"/>.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowGroupSize), nameof(ShowPerRangeHint),
-        nameof(PageRangeHint), nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowPageSize), nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrHint))]
-    private bool _ocr;
-
-    /// <summary>
-    /// Text recognition makes the PDF itself (Tesseract): one file with each page the size of its scan or picture, so one
-    /// file per page, compression (and with it removing metadata), page size and margin don't apply and are hidden.
-    /// </summary>
-    private bool Recognizes => ShowOcr && Ocr;
-    [ObservableProperty] private OcrLanguageChoice _ocrLanguage;
-
-    /// <summary>Picked in the "add a language" list, until <see cref="AddOcrLanguageCommand"/> adds it.</summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(AddOcrLanguageCommand))]
-    private OcrLanguageChoice? _ocrLanguageToAdd;
-
-    public bool HasMoreOcrLanguages => MoreOcrLanguages.Count > 0;
-
-    [RelayCommand(CanExecute = nameof(CanAddOcrLanguage))]
-    private void AddOcrLanguage()
-    {
-        if (OcrLanguageToAdd is not { } language)
-            return;
-        OcrLanguageToAdd = null;
-        MoreOcrLanguages.Add(language);
-    }
-
-    private bool CanAddOcrLanguage() => OcrLanguageToAdd is not null;
-
-    [RelayCommand]
-    private void RemoveOcrLanguage(OcrLanguageChoice language) => MoreOcrLanguages.Remove(language);
-
-    partial void OnOcrLanguageChanged(OcrLanguageChoice? oldValue, OcrLanguageChoice newValue)
-    {
-        if (Choices.Restore(oldValue, newValue, v => OcrLanguage = v))
-            return;
-        // An added language made the main one trades places with it: the text still has the old main language.
-        if (oldValue is not null && MoreOcrLanguages.IndexOf(newValue) is >= 0 and var index)
-            MoreOcrLanguages[index] = oldValue;
-        RefreshOcrLanguagesToAdd();
-    }
-
-    partial void OnOcrLanguageToAddChanged(OcrLanguageChoice? value) => ShowOcrDownloads();
-
-    private void RefreshOcrLanguagesToAdd()
-    {
-        // In place, not cleared and filled again: a combo box drops its selection with its items, and a language picked
-        // but not added yet stays picked while it is still in the list.
-        var available = OcrLanguageChoices.Where(l => l != OcrLanguage && !MoreOcrLanguages.Contains(l)).ToList();
-        for (var i = OcrLanguagesToAdd.Count - 1; i >= 0; i--)
-        {
-            if (!available.Contains(OcrLanguagesToAdd[i]))
-                OcrLanguagesToAdd.RemoveAt(i);
-        }
-        for (var i = 0; i < available.Count; i++)
-        {
-            if (i == OcrLanguagesToAdd.Count || OcrLanguagesToAdd[i] != available[i])
-                OcrLanguagesToAdd.Insert(i, available[i]);
-        }
-        if (OcrLanguageToAdd is { } picked && !available.Contains(picked))
-            OcrLanguageToAdd = null;
-        OnPropertyChanged(nameof(HasMoreOcrLanguages));
-        ShowOcrDownloads();
-    }
-
-    /// <summary>
-    /// One language Apple Vision doesn't read sends all the chosen ones to Tesseract, which needs the data of each
-    /// (VisionConverter): then the languages Vision reads show their download too. Off a Mac that is always so.
-    /// </summary>
-    private void ShowOcrDownloads()
-    {
-        var tesseractReads = !OcrLanguage.VisionReads || MoreOcrLanguages.Any(l => !l.VisionReads) || OcrLanguageToAdd is { VisionReads: false };
-        foreach (var language in OcrLanguageChoices)
-            language.ShowDownload(tesseractReads);
-    }
-
     /// <summary>PDF → image: one tall image of all pages.</summary>
     [ObservableProperty] private bool _combinePages;
     [ObservableProperty] private bool _trimPageMargins;
@@ -1365,9 +1231,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>The shared paper and orientation are shown only while fitting is enabled.</summary>
     public bool ShowMergePaperSettings => ShowMergePaper && NormalizeMergePaper;
 
-    /// <summary>Page size and margin of a PDF built from pictures; not with text recognition (<see cref="Recognizes"/>).</summary>
-    public bool ShowPageSize => ShowPdfBuild && !Recognizes;
-    public bool ShowPdfSplit => TargetId == "pdf" && !Recognizes;
+    /// <summary>Page size and margin of a PDF built from pictures.</summary>
+    public bool ShowPageSize => ShowPdfBuild;
+    public bool ShowPdfSplit => TargetId == "pdf";
     public bool ShowPageGroups => ShowPdfSplit && PageOutput.Value == ViewModels.PageOutput.Groups;
 
     /// <summary>A file per range (#1832) has no number; its hint says each range between commas is a file.</summary>
@@ -1401,7 +1267,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowAskCompressionPdf => ShowPdfCompression && !Merge;
 
     /// <summary>Compression is for PDF → PDF; Ghostscript and metadata only matter while it is on.</summary>
-    public bool ShowPdfCompression => TargetId == "pdf" && !Recognizes;
+    public bool ShowPdfCompression => TargetId == "pdf";
 
     /// <summary>Flatten (#2140) is for PDF → PDF too, but not where files become one PDF: PDFs are merged as they are.</summary>
     public bool ShowPdfFlatten => ShowPdfCompression && !Merge;
@@ -1412,27 +1278,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>The spreadsheets a document's tables become (PdfTablesConverter, DocumentTablesConverter): merged cells.</summary>
     public bool ShowMergedCells => TargetId is "xlsx" or "ods" or "csv";
     public bool ShowPdfCompressionOptions => ShowPdfCompression && CompressionLevel.Value != PdfCompression.None;
-
-    /// <summary>Text from scans goes into the formats Filee writes from a PDF's text itself (PdfOptions.OcrTargets).</summary>
-    public bool ShowOcr => !IsTool && PdfOptions.OcrTargets.Contains(TargetId);
-
-    /// <summary>
-    /// Targets that read picture subtitles (.sup) with OCR without needing the document OCR switch: subtitle formats and
-    /// TXT (<see cref="TesseractConverter"/> / <see cref="VisionConverter"/>).
-    /// </summary>
-    public bool ShowSubtitleOcrLanguage => !IsTool && (TargetCategory == FormatCategory.Subtitle || TargetId == "txt");
-
-    /// <summary>Card heading when the "Recognize text" switch itself is hidden (subtitle targets).</summary>
-    public bool ShowSubtitleOcrHeading => ShowSubtitleOcrLanguage && !ShowOcr;
-
-    /// <summary>Subtitle-specific hint for the OCR language picker while document OCR is not switched on.</summary>
-    public bool ShowSubtitleOcrHint => ShowSubtitleOcrLanguage && !Recognizes;
-
-    /// <summary>OCR language rows: shown when PDF/document OCR is switched on, or always for subtitle and TXT targets.</summary>
-    public bool ShowOcrLanguage => (ShowOcr && Ocr) || ShowSubtitleOcrLanguage;
-
-    /// <summary>Shows the OCR card when either the document OCR switch or the subtitle OCR language picker applies.</summary>
-    public bool ShowOcrSection => ShowOcr || ShowSubtitleOcrLanguage;
 
     /// <summary>PDF → a single-image format: the pages can be stacked into one tall image (TIFF, GIF, APNG and MNG keep pages).</summary>
     public bool ShowPdfCombine => TargetCategory == FormatCategory.Image
@@ -1681,19 +1526,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         // PDF/A can't be encrypted, so the box is off while it is ticked.
         pdf.Password = ShowPdfBuild && !PdfA ? PdfPassword : "";
         pdf.PasswordLeftOut = false;
-        // Only where the option is shown, as with SaveEveryFrame below.
-        pdf.Ocr = Recognizes;
-        AddOcrLanguage(); // picked in the list without pressing Add: it looks chosen, so it counts
-        pdf.OcrLanguage = OcrLanguages.Join([OcrLanguage.Value, .. MoreOcrLanguages.Select(l => l.Value)]);
-        if (pdf.Ocr)
-        {
-            // Hidden while text is recognized, so nothing is kept behind it that the PDF wouldn't do (Recognizes).
-            pdf.SplitPages = false;
-            pdf.Compression = PdfCompression.None;
-            pdf.CompressWithGhostscript = false;
-            pdf.PageSize = PdfPageSize.FitImage;
-            pdf.MarginMm = 0;
-        }
+        // OCR is out of scope (Fase 1): no card shows it, and saving a preset turns it off.
+        pdf.Ocr = false;
         _original.Document.PdfA = PdfA;
         // Only where the option is shown, as with SaveEveryFrame below.
         _original.Document.LeaveOutPictures = ShowLeaveOutPictures && LeaveOutPictures;

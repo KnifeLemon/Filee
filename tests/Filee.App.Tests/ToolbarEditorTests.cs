@@ -1389,7 +1389,7 @@ public class ToolbarPaletteModelTests
         {
             ("png", PaletteTab.Image), ("svg", PaletteTab.Image),
             ("pdf", PaletteTab.Document), ("csv", PaletteTab.Document),
-            ("mp4", PaletteTab.Media), ("srt", PaletteTab.Media),
+            ("mp4", PaletteTab.Media), ("mkv", PaletteTab.Media),
             ("geojson", PaletteTab.Map),
             (FormatRegistry.Known.First(f => f.Category == FormatCategory.Model3D).Id, PaletteTab.All),
             (FormatRegistry.Known.First(f => f.Category == FormatCategory.Cad).Id, PaletteTab.All),
@@ -1424,13 +1424,14 @@ public class ToolbarPaletteModelTests
             [FormatCategory.Font] = PaletteTab.Font,
             [FormatCategory.Geo] = PaletteTab.Map,
         };
-        // Juanvert: FormatCategory.Archive, Model3D, dan Cad masih ada di Core (dibersihkan Kelompok 7) tapi tab-nya sudah pergi.
+        // Juanvert: FormatCategory.Archive, Model3D, Cad, dan Subtitle masih ada di Core (dibersihkan Kelompok 7);
+        // tab Archive/Model3D/Cad sudah pergi dan tidak ada lagi format Subtitle yang terdaftar (Kelompok 6b).
         Assert.Equal(Enum.GetValues<FormatCategory>().Length - 3, expected.Count);
         var definitions = ToolbarPageViewModel.TabDefinitions;
         Assert.Equal(Enum.GetValues<PaletteTab>(), definitions.Select(t => t.Id));
         Assert.Equal(expected.OrderBy(x => x.Key), definitions.SelectMany(t => t.Categories.Select(c => new KeyValuePair<FormatCategory, PaletteTab>(c, t.Id)))
             .OrderBy(x => x.Key));
-        foreach (var category in Enum.GetValues<FormatCategory>().Where(c => c is not (FormatCategory.Archive or FormatCategory.Model3D or FormatCategory.Cad)))
+        foreach (var category in Enum.GetValues<FormatCategory>().Where(c => c is not (FormatCategory.Archive or FormatCategory.Model3D or FormatCategory.Cad or FormatCategory.Subtitle)))
             Assert.Equal(expected[category], ToolbarPageViewModel.TabOf(new Preset
             {
                 TargetFormat = FormatRegistry.Known.First(f => f.Category == category).Id,

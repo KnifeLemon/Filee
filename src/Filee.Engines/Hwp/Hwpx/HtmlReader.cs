@@ -195,7 +195,7 @@ internal sealed partial class HtmlReader
         {
             // Korean pages without a charset are saved in CP949; read them as CP949 on any PC, not only on one whose
             // code page is 949. LooksKorean rejects Western text, which still goes to the PC's code page.
-            if (Subtitles.SubtitleEncoding.LooksKorean(bytes))
+            if (SubtitleEncoding.LooksKorean(bytes))
                 return Encoding.GetEncoding(949).GetString(bytes);
             return Encoding.GetEncoding(ansiCodePage).GetString(bytes);
         }

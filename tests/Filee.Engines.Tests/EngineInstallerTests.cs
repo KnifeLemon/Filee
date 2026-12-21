@@ -726,37 +726,6 @@ public sealed class EngineInstallerTests : IDisposable
 
     /// <summary>IProgress that reports synchronously (Progress&lt;T&gt; would post to the thread pool).</summary>
     [Fact]
-    public async Task A_tesseract_language_is_its_file_in_a_folder_of_its_own()
-    {
-        var data = Encoding.UTF8.GetBytes("lstm");
-        var german = Component("deu", "traineddata", data);
-        var installer = Installer(new FakeServer(new() { [german.Url] = data }), german);
-        var package = new EnginePackage("ocr-deu", ["deu"], data.Length, ["tesseract"]);
-
-        await installer.InstallAsync(package, null, TestContext.Current.CancellationToken);
-
-        Assert.Equal("lstm", File.ReadAllText(Path.Combine(_root, "deu", "deu.traineddata")));
-        Assert.True(installer.IsUpToDate(package));
-    }
-
-    [Fact]
-    public void Tesseract_keeps_only_what_ocr_needs()
-    {
-        var root = Path.Combine(_root, "tesseract");
-        foreach (var file in new[] { "tesseract.exe", "libtesseract-5.dll", "text2image.exe", "tesseract.1.html", "tesseract-uninstall.exe",
-                     "doc/LICENSE", "tessdata/eng.traineddata", "$PLUGINSDIR/System.dll" })
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, file))!);
-            File.WriteAllText(Path.Combine(root, file), "x");
-        }
-
-        EngineInstaller.TrimTesseract(root);
-
-        Assert.Equal(["doc/LICENSE", "libtesseract-5.dll", "tesseract.exe"],
-            Directory.GetFiles(root, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
     public async Task Model_components_are_copied_and_marked_installed()
     {
         var modelBytes = "ggml-model-bytes"u8.ToArray();

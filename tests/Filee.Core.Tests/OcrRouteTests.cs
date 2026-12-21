@@ -1,5 +1,6 @@
-// "Recognize text" (issue #288): Tesseract's OCR edges start a route only when the preset asks for them, and the
-// route goes on from the searchable PDF.
+// OCR route mechanism (issue #288), kept as data in Juanvert: OCR edges start a route only when asked for, and the
+// route goes on from the searchable PDF. No preset asks any more (Preset.RecognizesTextOf is always false), so a
+// job with Pdf.Ocr set converts ordinarily.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -52,19 +53,18 @@ public class OcrRouteTests
     }
 
     [Fact]
-    public void Text_is_recognized_in_pdfs_and_pictures_for_document_targets()
+    public void No_preset_recognizes_text_in_juanvert()
     {
+        // The OCR engines are gone; Pdf.Ocr stays as data (the "searchable PDF" preset), but nothing asks for it.
         var preset = new Preset { TargetFormat = "docx", Pdf = { Ocr = true } };
 
-        Assert.True(preset.RecognizesTextOf("pdf"));
-        Assert.True(preset.RecognizesTextOf("jpg"));
-        Assert.False(preset.RecognizesTextOf("docx")); // already text
-        Assert.False(new Preset { TargetFormat = "png", Pdf = { Ocr = true } }.RecognizesTextOf("pdf"));
-        Assert.False(new Preset { TargetFormat = "docx" }.RecognizesTextOf("pdf"));
+        Assert.False(preset.RecognizesTextOf("pdf"));
+        Assert.False(preset.RecognizesTextOf("jpg"));
+        Assert.False(new Preset { TargetFormat = "pdf", Pdf = { Ocr = true } }.RecognizesTextOf("pdf"));
     }
 
     [Fact]
-    public async Task A_job_with_ocr_runs_tesseract_before_the_document_writer()
+    public async Task A_job_with_ocr_set_converts_ordinarily()
     {
         using var dir = new TempDir();
         var scan = dir.File("scan.jpg");
@@ -77,39 +77,41 @@ public class OcrRouteTests
         await queue.RunAsync(job);
 
         Assert.Equal(JobState.Completed, job.State);
-        Assert.Equal([("jpg", "pdf", false)], tesseract.Steps);
+        Assert.Empty(tesseract.Steps);
+        Assert.Equal([("jpg", "pdf", false)], magick.Steps);
         Assert.Equal([("pdf", "docx", false)], writer.Steps);
-        Assert.Empty(magick.Steps);
     }
 
     [Fact]
-    public async Task Pdfs_merged_into_one_are_recognized_first()
+    public async Task Pdfs_merged_into_one_are_not_recognized_first()
     {
         using var dir = new TempDir();
         var a = dir.File("a.pdf");
         var b = dir.File("b.jpg");
         var tesseract = new FakeRecorder("tesseract", OcrEdges);
+        var magick = new FakeRecorder("magick", new ConversionEdge("jpg", "pdf"));
         var merger = new FakeMerger();
-        await using var queue = new JobQueue(new ConverterCatalog([tesseract]), merger);
+        await using var queue = new JobQueue(new ConverterCatalog([tesseract, magick]), merger);
 
         var job = new ConversionJob([a, b], new Preset { TargetFormat = "pdf", Pdf = { Ocr = true, MergeIntoSingle = true } }, "Test");
         await queue.RunAsync(job);
 
         Assert.Equal(JobState.Completed, job.State);
-        Assert.Equal([("jpg", "pdf", false), ("pdf", "pdf", false)], tesseract.Steps.OrderBy(s => s.From));
+        Assert.Empty(tesseract.Steps);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Source_bookmarks_keep_original_names_after_ocr(bool normalizePaper)
+    public async Task Source_bookmarks_keep_original_names(bool normalizePaper)
     {
         using var dir = new TempDir();
         var pdf = dir.File("scan.pdf");
         var image = dir.File("photo.jpg");
         var tesseract = new FakeRecorder("tesseract", OcrEdges);
+        var magick = new FakeRecorder("magick", new ConversionEdge("jpg", "pdf"));
         var merger = new FakeMerger();
-        await using var queue = new JobQueue(new ConverterCatalog([tesseract]), merger);
+        await using var queue = new JobQueue(new ConverterCatalog([tesseract, magick]), merger);
         var job = new ConversionJob([pdf, image], new Preset
         {
             TargetFormat = "pdf",
@@ -124,7 +126,7 @@ public class OcrRouteTests
         await queue.RunAsync(job);
 
         Assert.Equal(JobState.Completed, job.State);
-        Assert.Equal([("jpg", "pdf", false), ("pdf", "pdf", false)], tesseract.Steps.OrderBy(step => step.From));
+        Assert.Empty(tesseract.Steps);
         Assert.True(merger.SourceBookmarks);
         Assert.Equal(normalizePaper ? new PdfMergePaper(PdfSheetPaper.Letter, PdfSheetOrientation.Portrait) : (PdfMergePaper?)null,
             merger.Paper);

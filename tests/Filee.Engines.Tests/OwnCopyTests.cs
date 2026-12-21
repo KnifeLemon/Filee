@@ -124,9 +124,6 @@ public sealed class SystemCopyTests : IDisposable
     [InlineData("pandoc", "pandoc.exe 3.6.4\nFeatures: +server +lua", "3.6")]
     [InlineData("weasyprint", "WeasyPrint version 70.0", "70.0")]
     [InlineData("ghostscript", "10.04.0\r\n", "10.4")]
-    [InlineData("tesseract", "tesseract 5.5.3\n leptonica-1.87.0\n  libgif 5.2.2 : libjpeg 8d", "5.5")]
-    [InlineData("tesseract", "tesseract v5.4.0.20240606\r\n leptonica-1.84.1\r\n", "5.4")]
-    [InlineData("tesseract", " leptonica-1.87.0\n  libpng 1.6.58 : zlib 1.2.12\n", null)]
     [InlineData("exiftool", "13.60\n", "13.60")]
     [InlineData("ghostscript", "99999999999.1\n", null)]
     [InlineData("libreoffice", "[Version]\nAllLanguages=en-US\nMsiProductVersion=25.2.4.3\n", "25.2")]
@@ -312,11 +309,11 @@ public sealed class SystemCopyTests : IDisposable
     public void A_copy_runs_when_it_answers_and_a_start_that_failed_is_tried_again()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The stand-in programs are shell scripts.");
-        var program = Path.Combine(_folder, "tesseract");
-        File.WriteAllText(program, "#!/bin/sh\necho 'tesseract 5.5.3'\n");
+        var program = Path.Combine(_folder, "ffmpeg");
+        File.WriteAllText(program, "#!/bin/sh\necho 'ffmpeg version 7.1.1'\n");
         File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        Assert.True(CopyVersions.Runs("tesseract", _folder));
-        Assert.Equal(new Version(5, 5), CopyVersions.Installed("tesseract", _folder));
+        Assert.True(CopyVersions.Runs("ffmpeg", _folder));
+        Assert.Equal(new Version(7, 1), CopyVersions.Installed("ffmpeg", _folder));
 
         // ExifTool's --version prints its manual; only -ver prints the number.
         var exiftool = Path.Combine(_folder, "exiftool");
@@ -328,7 +325,7 @@ public sealed class SystemCopyTests : IDisposable
         var time = File.GetLastWriteTimeUtc(program);
         File.WriteAllText(program, "#!/bin/sh\nexit 134\n");
         File.SetLastWriteTimeUtc(program, time);
-        Assert.False(CopyVersions.Runs("tesseract", _folder));
+        Assert.False(CopyVersions.Runs("ffmpeg", _folder));
 
         // Not startable at first (no execute permission), then fixed with the same file time: the version is read then.
         var pandoc = Path.Combine(_folder, "pandoc");
@@ -476,7 +473,6 @@ public sealed class SystemCopyTests : IDisposable
                 File.WriteAllBytes(Path.Combine(bin, EngineEnvironment.ProgramName("ffprobe.exe")), [0x4D, 0x5A]);
             }
             File.WriteAllBytes(Path.Combine(ucrtBin, EngineEnvironment.ProgramName("whisper-cli.exe")), [0x4D, 0x5A]);
-            File.WriteAllBytes(Path.Combine(ucrtBin, EngineEnvironment.ProgramName("tesseract.exe")), [0x4D, 0x5A]);
 
             EngineEnvironment.SearchSystem = true;
             EngineEnvironment.PathOverride = "";
@@ -490,17 +486,6 @@ public sealed class SystemCopyTests : IDisposable
             Assert.Equal(ucrtBin, EngineEnvironment.SystemCopyFolder("ffmpeg"));
             Assert.Equal(ucrtBin, EngineEnvironment.SystemCopyFolder("whisper"));
             Assert.DoesNotContain(ucrtBin, EngineEnvironment.SystemFolders("pandoc"));
-
-            // Tesseract's Program Files installer folder must still precede MSYS2.
-            var tesseractFolders = EngineEnvironment.SystemFolders("tesseract").ToList();
-            var msysTesseractIndex = tesseractFolders.IndexOf(ucrtBin);
-            Assert.True(msysTesseractIndex >= 0);
-            var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            if (programFiles.Length > 0)
-            {
-                var installerIndex = tesseractFolders.IndexOf(Path.Combine(programFiles, "Tesseract-OCR"));
-                Assert.True(installerIndex >= 0 && installerIndex < msysTesseractIndex);
-            }
 
             // A valid copy on PATH wins over MSYS2.
             var pathDir = Directory.CreateDirectory(Path.Combine(_folder, "on-path")).FullName;

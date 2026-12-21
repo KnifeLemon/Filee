@@ -87,8 +87,6 @@ internal static class GallerySummaries
             // One file per range (#1832) says so; every other split reads as before.
             if (pdf.SplitPages)
                 yield return pdf.SplitRanges ? $"{loc["pages.groups"]}: {loc["pages.per_range"]}" : loc["presets.split"];
-            if (pdf.Ocr)
-                yield return loc["presets.ocr"];
             if (pdf.Watermark.Length > 0)
                 yield return $"{loc["presets.watermark"]}: “{pdf.Watermark}”";
         }

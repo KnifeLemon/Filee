@@ -5,9 +5,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Filee.Engines.Infrastructure;
 
-namespace Filee.Engines.Subtitles;
+namespace Filee.Engines.Infrastructure;
 
 /// <summary>Decodes subtitle files.</summary>
 internal static partial class SubtitleEncoding

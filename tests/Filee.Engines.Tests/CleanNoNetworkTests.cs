@@ -1,5 +1,5 @@
 // "Clean" and "Shrink" in Filee.Core and Filee.Engines stay on this computer: no method of theirs (detectors, box mapping,
-// size presets, OCR providers, the PDF scrub), nor any Filee.Core or Filee.Engines method they call (an interface or
+// size presets, the PDF scrub), nor any Filee.Core or Filee.Engines method they call (an interface or
 // virtual call followed to every implementation in those two), reaches an HTTP client, a socket, a web request or a name
 // lookup. Checked in the compiled IL, so a call added later fails here. What it doesn't see: the App side (the window,
 // the shortcut, the clipboard), calls through delegates, and anything outside Filee's own two libraries.
@@ -8,7 +8,6 @@ using System.Reflection;
 using System.Reflection.Emit;
 using Filee.Core.Presets;
 using Filee.Core.Redaction;
-using Filee.Engines.Ocr;
 using Filee.Engines.Pdf;
 
 namespace Filee.Engines.Tests;
@@ -29,8 +28,7 @@ public class CleanNoNetworkTests
             .Where(t => t.Namespace is "Filee.Core.Redaction" or "Filee.Core.Shrink");
         Type[] own =
         [
-            typeof(CleanTool), typeof(PdfScrub), typeof(OcrProviders), typeof(WindowsOcr),
-            typeof(TesseractOcrProvider), typeof(OcrLineConversion), typeof(BoxMapper),
+            typeof(CleanTool), typeof(PdfScrub), typeof(BoxMapper),
         ];
         return core.Concat(own).Distinct();
     }

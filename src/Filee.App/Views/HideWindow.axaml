@@ -298,7 +298,7 @@
         </Border>
       </Grid>
 
-      <!-- "Clean": auto or manual, what was found (each a switch), the blur warning and the size to shrink to -->
+      <!-- "Clean": manual only (Fase 1), the blur warning and the size to shrink to -->
       <Border x:Name="CleanPanel" Classes="float" Padding="12" Width="300" HorizontalAlignment="Right" VerticalAlignment="Top"
               Margin="14,62,14,0" CornerRadius="{DynamicResource SoftRadius}">
         <Border.IsVisible>
@@ -308,36 +308,6 @@
           </MultiBinding>
         </Border.IsVisible>
         <StackPanel Spacing="9">
-          <StackPanel Orientation="Horizontal" Spacing="12">
-            <RadioButton GroupName="CleanMode" IsChecked="{Binding IsAutoMode}" Content="{DynamicResource clean.mode_auto}"
-                         ToolTip.Tip="{DynamicResource clean.mode_auto_hint}" />
-            <RadioButton GroupName="CleanMode" IsChecked="{Binding IsManualMode}" Content="{DynamicResource clean.mode_manual}"
-                         ToolTip.Tip="{DynamicResource clean.mode_manual_hint}" />
-          </StackPanel>
-          <Button Classes="tool" Command="{Binding FindCommand}" IsVisible="{Binding CanFind}" HorizontalAlignment="Left"
-                  AutomationProperties.Name="{DynamicResource clean.find}">
-            <StackPanel Orientation="Horizontal" Spacing="7">
-              <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Search}" Foreground="{DynamicResource AccentBrush}" />
-              <TextBlock Classes="major" Text="{DynamicResource clean.find}" FontSize="13" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <TextBlock Text="{Binding FindStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
-                     IsVisible="{Binding FindStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <ScrollViewer MaxHeight="200" IsVisible="{Binding HasFindings}" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding Findings}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:CleanFinding">
-                  <CheckBox IsChecked="{Binding IsOn}" Margin="0,1">
-                    <StackPanel>
-                      <TextBlock Text="{Binding Kind}" FontSize="12" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding Text}" FontSize="11.5" TextTrimming="CharacterEllipsis" MaxWidth="230"
-                                 Foreground="{DynamicResource TextSecondaryBrush}" />
-                    </StackPanel>
-                  </CheckBox>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
           <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding ShowBlurWarning}">
             <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Alert}" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Top" />
             <TextBlock Text="{DynamicResource clean.blur_warning}" FontSize="11.5" TextWrapping="Wrap" MaxWidth="250"

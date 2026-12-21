@@ -1,5 +1,5 @@
 // Transcribes speech in video and audio using OpenAI Whisper (whisper.cpp) into SRT subtitles, or into plain text
-// through the subtitle engine's TXT writer (#1274).
+// (the spoken lines of that SRT, without times, #1274).
 
 using System.Globalization;
 using System.Text;
@@ -7,7 +7,6 @@ using System.Text.RegularExpressions;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Engines.Infrastructure;
-using Filee.Engines.Subtitles;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -302,17 +301,48 @@ public sealed partial class WhisperConverter : IConverter
         return result;
     }
 
-    /// <summary>The spoken text of Whisper's SRT. Silence gives an SRT without cues, and an empty text like it.</summary>
+    /// <summary>
+    /// The spoken text of Whisper's SRT: one line per cue, without its number and times, a line repeated from the
+    /// cue before left out (Whisper repeats a line over several segments on long pauses). Silence gives an SRT
+    /// without cues, and an empty text like it. Read here, not by the subtitle engine Juanvert no longer has
+    /// (Kelompok 6b); whisper-cli writes UTF-8, and its cues carry no markup worth keeping.
+    /// </summary>
     internal static byte[] Transcript(byte[] srt)
     {
-        try
+        var text = new StringBuilder();
+        string? previous = null;
+        var cue = new List<string>();
+        void Flush()
         {
-            return SubtitleWriter.Write(SubtitleReader.Read("srt", srt), "txt");
+            var line = string.Join(" ", cue);
+            cue.Clear();
+            if (line.Length == 0 || line == previous)
+                return;
+            text.Append(line).Append("\r\n");
+            previous = line;
         }
-        catch (InvalidDataException)
+
+        var inCue = false;
+        foreach (var raw in Encoding.UTF8.GetString(srt).TrimStart('\uFEFF').Split('\n'))
         {
-            return [];
+            var line = raw.Trim();
+            if (line.Length == 0)
+            {
+                Flush();
+                inCue = false;
+            }
+            else if (line.Contains(" --> ", StringComparison.Ordinal))
+            {
+                Flush();
+                inCue = true;
+            }
+            else if (inCue)
+                cue.Add(Regex.Replace(line, "<[^>]+>", "").Trim());
+            // Outside a cue only its number stands, and that is not spoken text.
         }
+        Flush();
+        // UTF-8 with BOM, as Filee's other TXT writers do; no cues, no file content at all.
+        return text.Length == 0 ? [] : [.. Encoding.UTF8.GetPreamble(), .. new UTF8Encoding(false).GetBytes(text.ToString())];
     }
 
     private static void ReportWhisperProgress(string line, IProgress<double>? progress)

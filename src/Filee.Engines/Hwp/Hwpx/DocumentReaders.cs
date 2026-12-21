@@ -94,7 +94,7 @@ internal static class DocumentReaders
     }
 
     /// <summary>
-    /// Text in whatever encoding its PC used, the way subtitles are read (<see cref="Subtitles.SubtitleEncoding"/>): by
+    /// Text in whatever encoding its PC used, the way subtitles are read (<see cref="SubtitleEncoding"/>): by
     /// its byte order mark, as UTF-8 when it is valid UTF-8, as CP949 when the bytes look Korean or, on Korean Windows,
     /// are valid CP949; else in the PC's own code page (GBK on Chinese Windows, #491; Shift-JIS on Japanese; Windows-1252
     /// on Western). A <c>charset=</c> in the text is content here, not the file's encoding, so it isn't followed.
@@ -103,5 +103,5 @@ internal static class DocumentReaders
 
     /// <summary><see cref="DecodeText(byte[])"/> with the PC's ANSI code page given (for tests).</summary>
     internal static string DecodeText(byte[] bytes, int ansiCodePage) =>
-        Subtitles.SubtitleEncoding.Decode(bytes, ansiCodePage, declaredCharset: false);
+        SubtitleEncoding.Decode(bytes, ansiCodePage, declaredCharset: false);
 }

@@ -299,10 +299,10 @@ public class FieldSwitchTests
     {
         using var f = new Fixture();
         f.Store.Settings.TurnedOffFields = ["video-pro"];
-        Assert.Equal("ass", FormatRegistry.Detect("/s/a.ass")?.Id);
-        Assert.Equal("subtitles", f.Profile("/s/a.ass").Id);
-        f.Load("/s/a.ass");
-        Assert.Equal(f.Loc.Format("donut.files_same", 1, "ASS"), f.Vm.CenterTitle);
+        Assert.Equal("mxf", FormatRegistry.Detect("/s/a.mxf")?.Id);
+        Assert.Equal("mixed", f.Profile("/s/a.mxf").Id);
+        f.Load("/s/a.mxf");
+        Assert.Equal(f.Loc.Format("donut.files_same", 1, "MXF"), f.Vm.CenterTitle);
         Assert.Equal(f.Vm.CenterTitle, f.Window.DonutControl.CenterTitle);
     }
 

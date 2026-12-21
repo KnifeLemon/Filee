@@ -18,7 +18,6 @@ using Filee.App.Views.Pages;
 using Filee.Core.Localization;
 using Filee.Core.Profiles;
 using Filee.Core.Settings;
-using Filee.Engines.Ocr;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.App.Tests;
@@ -1571,268 +1570,6 @@ public class RenderTests
     [AvaloniaTheory]
     [InlineData("en")]
     [InlineData("ko")]
-    public void Preset_editor_shows_and_saves_text_recognition(string language)
-    {
-        TestServices.EnsureInitialized(language);
-        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
-        var preset = Filee.Core.Presets.BuiltInData.CreatePresets().Single(p => p.Id == "searchable-pdf");
-        var vm = new PresetEditorViewModel(preset, loc);
-        Assert.True(vm.ShowOcr);
-        Assert.True(vm.Ocr);
-        Assert.Equal("eng", vm.OcrLanguage.Value);
-        Assert.Equal("eng", vm.OcrLanguageChoices[0].Value); // English first, the others by their own names
-        // On a Mac Apple Vision reads the common languages, with nothing to download.
-        Assert.Equal(loc[OperatingSystem.IsMacOS() ? "presets.ocr_hint_macos" : "presets.ocr_hint"], vm.OcrHint);
-        if (OperatingSystem.IsMacOS())
-            Assert.Null(vm.OcrLanguageChoices.Single(l => l.Value == "deu").Detail);
-
-        var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
-        window.Show();
-        Pump();
-        Save(window, $"preset-ocr-{language}.png");
-        window.Close();
-
-        // Scanned letters into Word, in German.
-        vm.Target = vm.Targets.Single(t => t.Value == "docx");
-        vm.OcrLanguage = vm.OcrLanguageChoices.Single(l => l.Value == "deu");
-        Assert.Equal("Deutsch", vm.OcrLanguage.Label);
-        Assert.True(vm.Apply());
-        Assert.True(preset.Pdf.Ocr);
-        Assert.Equal("deu", preset.Pdf.OcrLanguage);
-
-        // Not for pictures: the box is hidden there, and not kept on behind it.
-        vm = new PresetEditorViewModel(preset, loc);
-        vm.Target = vm.Targets.Single(t => t.Value == "png");
-        Assert.False(vm.ShowOcr);
-        Assert.False(vm.ShowOcrLanguage);
-        Assert.False(vm.ShowOcrSection);
-        Assert.True(vm.Apply());
-        Assert.False(preset.Pdf.Ocr);
-
-        // Subtitle targets (#1872): show OCR language picker without the PDF OCR switch, and save the language.
-        var subPreset = new Filee.Core.Presets.Preset { Name = "SRT", TargetFormat = "srt" };
-        var subVm = new PresetEditorViewModel(subPreset, loc);
-        Assert.False(subVm.ShowOcr);
-        Assert.True(subVm.ShowSubtitleOcrLanguage);
-        Assert.True(subVm.ShowOcrLanguage);
-        Assert.True(subVm.ShowOcrSection);
-        subVm.OcrLanguage = subVm.OcrLanguageChoices.Single(l => l.Value == "jpn");
-        Assert.True(subVm.Apply());
-        Assert.False(subPreset.Pdf.Ocr);
-        Assert.Equal("jpn", subPreset.Pdf.OcrLanguage);
-
-        subVm = new PresetEditorViewModel(subPreset, loc);
-        subVm.Target = subVm.Targets.Single(t => t.Value == "ass");
-        Assert.False(subVm.ShowOcr);
-        Assert.True(subVm.ShowSubtitleOcrLanguage);
-        Assert.True(subVm.ShowSubtitleOcrHeading);
-        Assert.True(subVm.ShowSubtitleOcrHint);
-        Assert.True(subVm.ShowOcrLanguage);
-        Assert.Equal("jpn", subVm.OcrLanguage.Value);
-
-        // TXT targets also read .sup subtitles: show the OCR language picker even when document OCR is off.
-        var txtPreset = new Filee.Core.Presets.Preset { Name = "TXT", TargetFormat = "txt" };
-        var txtVm = new PresetEditorViewModel(txtPreset, loc);
-        Assert.True(txtVm.ShowOcr);
-        Assert.False(txtVm.Ocr);
-        Assert.True(txtVm.ShowSubtitleOcrLanguage);
-        Assert.False(txtVm.ShowSubtitleOcrHeading);
-        Assert.True(txtVm.ShowSubtitleOcrHint);
-        Assert.True(txtVm.ShowOcrLanguage);
-        Assert.True(txtVm.ShowOcrSection);
-        txtVm.OcrLanguage = txtVm.OcrLanguageChoices.Single(l => l.Value == "kor");
-        Assert.True(txtVm.Apply());
-        Assert.False(txtPreset.Pdf.Ocr);
-        Assert.Equal("kor", txtPreset.Pdf.OcrLanguage);
-    }
-
-    [AvaloniaTheory]
-    [InlineData("en")]
-    [InlineData("zh-CN")]
-    public void Preset_editor_reads_and_saves_several_text_recognition_languages(string language)
-    {
-        TestServices.EnsureInitialized(language);
-        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
-        var preset = Filee.Core.Presets.BuiltInData.CreatePresets().Single(p => p.Id == "searchable-pdf");
-        preset.Pdf.OcrLanguage = "chi_sim+eng";
-        var vm = new PresetEditorViewModel(preset, loc);
-        Assert.Equal("chi_sim", vm.OcrLanguage.Value);
-        Assert.Equal(["eng"], vm.MoreOcrLanguages.Select(l => l.Value));
-        Assert.True(vm.HasMoreOcrLanguages);
-        Assert.DoesNotContain(vm.OcrLanguagesToAdd, l => l.Value is "chi_sim" or "eng");
-        Assert.False(vm.AddOcrLanguageCommand.CanExecute(null));
-
-        var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
-        window.Show();
-        Pump();
-        Save(window, $"preset-ocr-languages-{language}.png");
-        window.Close();
-
-        // Unchanged, it is saved as it was.
-        Assert.True(vm.Apply());
-        Assert.Equal("chi_sim+eng", preset.Pdf.OcrLanguage);
-
-        // Added languages leave the list; one picked without pressing Add counts too.
-        vm.OcrLanguageToAdd = vm.OcrLanguagesToAdd.Single(l => l.Value == "deu");
-        Assert.True(vm.AddOcrLanguageCommand.CanExecute(null));
-        vm.AddOcrLanguageCommand.Execute(null);
-        Assert.Null(vm.OcrLanguageToAdd);
-        Assert.Equal(["eng", "deu"], vm.MoreOcrLanguages.Select(l => l.Value));
-        Assert.DoesNotContain(vm.OcrLanguagesToAdd, l => l.Value == "deu");
-        vm.OcrLanguageToAdd = vm.OcrLanguagesToAdd.Single(l => l.Value == "fra");
-        Assert.True(vm.Apply());
-        Assert.Equal("chi_sim+eng+deu+fra", preset.Pdf.OcrLanguage);
-
-        // An added language made the main one trades places with the old main one, which is not lost.
-        vm.OcrLanguage = vm.OcrLanguageChoices.Single(l => l.Value == "deu");
-        Assert.Equal(["eng", "chi_sim", "fra"], vm.MoreOcrLanguages.Select(l => l.Value));
-        Assert.DoesNotContain(vm.OcrLanguagesToAdd, l => l.Value is "chi_sim" or "deu");
-        Assert.True(vm.Apply());
-        Assert.Equal("deu+eng+chi_sim+fra", preset.Pdf.OcrLanguage);
-
-        // With the others removed, one code is left, as older settings have it.
-        vm.RemoveOcrLanguageCommand.Execute(vm.MoreOcrLanguages[0]);
-        vm.RemoveOcrLanguageCommand.Execute(vm.MoreOcrLanguages[0]);
-        vm.RemoveOcrLanguageCommand.Execute(vm.MoreOcrLanguages[0]);
-        Assert.False(vm.HasMoreOcrLanguages);
-        Assert.Contains(vm.OcrLanguagesToAdd, l => l.Value == "eng");
-        Assert.True(vm.Apply());
-        Assert.Equal("deu", preset.Pdf.OcrLanguage);
-
-        vm = new PresetEditorViewModel(preset, loc);
-        Assert.Equal("deu", vm.OcrLanguage.Value);
-        Assert.Empty(vm.MoreOcrLanguages);
-
-        // A code Filee doesn't list, in a preset from elsewhere, is left out.
-        preset.Pdf.OcrLanguage = "klingon";
-        Assert.Equal("eng", new PresetEditorViewModel(preset, loc).OcrLanguage.Value);
-    }
-
-    [AvaloniaFact]
-    public void Preset_editor_shows_the_download_of_a_language_vision_reads_when_tesseract_would_read_them_all()
-    {
-        TestServices.EnsureInitialized("en");
-        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
-        var preset = Filee.Core.Presets.BuiltInData.CreatePresets().Single(p => p.Id == "searchable-pdf");
-        static bool VisionReads(string code) => code != "hin"; // a Mac, whatever this computer is
-        string? Download(string code) => OcrLanguages.IsInstalled(code) ? null
-            : loc.Format("presets.ocr_language_size", $"{OcrLanguages.Find(code)!.Size / 1_000_000.0:0.#} MB");
-        var afrikaans = Download("afr");
-        Assert.SkipWhen(afrikaans is null, "Afrikaans is downloaded on this computer");
-
-        // Only languages Vision reads: nothing to download for them, and the one it doesn't read shows its own.
-        preset.Pdf.OcrLanguage = "afr+swa";
-        var vm = new PresetEditorViewModel(preset, loc, null, VisionReads);
-        Assert.Null(vm.OcrLanguage.Detail);
-        Assert.Null(vm.MoreOcrLanguages.Single().Detail);
-        Assert.Equal(Download("hin"), vm.OcrLanguagesToAdd.Single(l => l.Value == "hin").Detail);
-
-        var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
-        window.Show();
-        Pump();
-        bool Shows(string? text) => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text == text);
-        Assert.False(Shows(afrikaans));
-
-        // Picked (it counts on saving) or added, it sends them all to Tesseract: the rows say so, while the window is open.
-        vm.OcrLanguageToAdd = vm.OcrLanguagesToAdd.Single(l => l.Value == "hin");
-        Pump();
-        Assert.Equal(afrikaans, vm.OcrLanguage.Detail);
-        Assert.True(Shows(afrikaans));
-        vm.AddOcrLanguageCommand.Execute(null);
-        Pump();
-        Assert.Equal(afrikaans, vm.OcrLanguage.Detail);
-        Assert.Equal(Download("swa"), vm.MoreOcrLanguages.Single(l => l.Value == "swa").Detail);
-
-        // Removed again, Vision reads them.
-        vm.RemoveOcrLanguageCommand.Execute(vm.MoreOcrLanguages.Single(l => l.Value == "hin"));
-        Pump();
-        Assert.Null(vm.OcrLanguage.Detail);
-        Assert.False(Shows(afrikaans));
-        window.Close();
-
-        // A preset saved with the mix shows them from the start, and off a Mac nothing changes.
-        preset.Pdf.OcrLanguage = "afr+hin";
-        Assert.Equal(afrikaans, new PresetEditorViewModel(preset, loc, null, VisionReads).OcrLanguage.Detail);
-        preset.Pdf.OcrLanguage = "afr";
-        Assert.Equal(afrikaans, new PresetEditorViewModel(preset, loc, null, _ => false).OcrLanguage.Detail);
-    }
-
-    [AvaloniaFact]
-    public void A_language_picked_but_not_added_stays_picked_while_the_lists_change()
-    {
-        // In a shown window: the combo box is what drops its selection when its items go.
-        TestServices.EnsureInitialized("en");
-        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
-        var preset = Filee.Core.Presets.BuiltInData.CreatePresets().Single(p => p.Id == "searchable-pdf");
-
-        void Shown(Action<PresetEditorViewModel, ComboBox> act)
-        {
-            preset.Pdf.OcrLanguage = "chi_sim+eng";
-            var vm = new PresetEditorViewModel(preset, loc);
-            var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
-            window.Show();
-            Pump();
-            act(vm, window.GetVisualDescendants().OfType<ComboBox>().Single(c => ReferenceEquals(c.ItemsSource, vm.OcrLanguagesToAdd)));
-            Pump();
-            Assert.True(vm.Apply());
-            window.Close();
-        }
-
-        // Removing a row, the pick is kept and the removed language can be added again.
-        Shown((vm, box) =>
-        {
-            box.SelectedItem = vm.OcrLanguagesToAdd.Single(l => l.Value == "deu");
-            Pump();
-            Assert.Equal("deu", vm.OcrLanguageToAdd?.Value);
-            vm.RemoveOcrLanguageCommand.Execute(vm.MoreOcrLanguages.Single());
-            Pump();
-            Assert.Equal("deu", vm.OcrLanguageToAdd?.Value);
-            Assert.Same(vm.OcrLanguageToAdd, box.SelectedItem);
-            Assert.Contains(vm.OcrLanguagesToAdd, l => l.Value == "eng");
-        });
-        Assert.Equal("chi_sim+deu", preset.Pdf.OcrLanguage);
-
-        // Another main language: the same.
-        Shown((vm, box) =>
-        {
-            box.SelectedItem = vm.OcrLanguagesToAdd.Single(l => l.Value == "deu");
-            Pump();
-            vm.OcrLanguage = vm.OcrLanguageChoices.Single(l => l.Value == "fra");
-            Pump();
-            Assert.Same(vm.OcrLanguageToAdd, box.SelectedItem);
-            Assert.Equal("deu", vm.OcrLanguageToAdd?.Value);
-        });
-        Assert.Equal("fra+eng+deu", preset.Pdf.OcrLanguage);
-
-        // Adding what is picked and then picking on, each one counts once.
-        Shown((vm, box) =>
-        {
-            box.SelectedItem = vm.OcrLanguagesToAdd.Single(l => l.Value == "deu");
-            Pump();
-            vm.AddOcrLanguageCommand.Execute(null);
-            Pump();
-            Assert.Null(box.SelectedItem);
-            box.SelectedItem = vm.OcrLanguagesToAdd.Single(l => l.Value == "ita");
-            Pump();
-        });
-        Assert.Equal("chi_sim+eng+deu+ita", preset.Pdf.OcrLanguage);
-
-        // The pick made the main language: it left the list, so nothing is picked any more.
-        Shown((vm, box) =>
-        {
-            box.SelectedItem = vm.OcrLanguagesToAdd.Single(l => l.Value == "deu");
-            Pump();
-            vm.OcrLanguage = vm.OcrLanguageChoices.Single(l => l.Value == "deu");
-            Pump();
-            Assert.Null(vm.OcrLanguageToAdd);
-            Assert.Null(box.SelectedItem);
-        });
-        Assert.Equal("deu+eng", preset.Pdf.OcrLanguage);
-    }
-
-    [AvaloniaTheory]
-    [InlineData("en")]
-    [InlineData("ko")]
     [InlineData("pt-PT")]
     [InlineData("pt-BR")]
     public void Preset_editor_shows_and_saves_the_fits_options(string language)
@@ -1869,37 +1606,6 @@ public class RenderTests
         // Neither is offered where no picture is written.
         vm.Target = vm.Targets.Single(t => t.Value == "pdf");
         Assert.False(vm.ShowFitsTiff || vm.ShowFitsDebayer);
-    }
-
-    [AvaloniaFact]
-    public void Preset_editor_hides_and_clears_what_text_recognition_does_not_do()
-    {
-        TestServices.EnsureInitialized("en");
-        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
-        var preset = new Filee.Core.Presets.Preset
-        {
-            TargetFormat = "pdf",
-            Name = "Scans",
-            Pdf = { SplitPages = true, Compression = Filee.Core.Presets.PdfCompression.Screen, PageSize = Filee.Core.Presets.PdfPageSize.A4, MarginMm = 10 },
-        };
-        var vm = new PresetEditorViewModel(preset, loc);
-        Assert.True(vm.ShowPdfSplit && vm.ShowPdfCompression && vm.ShowPageSize);
-
-        vm.Ocr = true;
-
-        Assert.False(vm.ShowPdfSplit);
-        Assert.False(vm.ShowPdfCompression);
-        Assert.False(vm.ShowPdfCompressionOptions);
-        Assert.False(vm.ShowPageSize);
-        Assert.True(vm.Apply());
-        var pdf = preset.Pdf;
-        Assert.True(pdf.Ocr);
-        Assert.Equal((false, Filee.Core.Presets.PdfCompression.None, Filee.Core.Presets.PdfPageSize.FitImage, 0.0),
-            (pdf.SplitPages, pdf.Compression, pdf.PageSize, pdf.MarginMm));
-
-        // Without it they are back.
-        vm.Ocr = false;
-        Assert.True(vm.ShowPdfSplit && vm.ShowPdfCompression && vm.ShowPageSize);
     }
 
     [AvaloniaFact]
@@ -2696,14 +2402,14 @@ public class RenderTests
         Assert.True(vm.Apply());
         Assert.Equal((Filee.Core.Presets.VideoCodec.Default, Filee.Core.Presets.AudioCodec.Alac), (preset.Media.VideoCodec, preset.Media.AudioCodec));
 
-        // New lossless targets and W64 (WAV options); subtitles have no media or PDF options.
+        // New lossless targets and W64 (WAV options); a text target has no media or PDF options.
         vm.Target = vm.Targets.Single(t => t.Value == "wv");
         Assert.False(vm.ShowAudioBitrate || vm.ShowAudioCodec);
         vm.Target = vm.Targets.Single(t => t.Value == "w64");
         Assert.True(vm.ShowWav);
-        vm.Target = vm.Targets.Single(t => t.Value == "smi");
+        vm.Target = vm.Targets.Single(t => t.Value == "txt");
         Assert.False(vm.ShowMedia || vm.ShowPdf || vm.ShowImage);
-        Assert.Equal("Subtitle", vm.Target.Detail);
+        Assert.Equal("Text", vm.Target.Detail);
     }
 
     /// <summary>The geospatial donut in the toolbar editor: GeoJSON, Shapefile, KML, CSV and GPX for geo files.</summary>

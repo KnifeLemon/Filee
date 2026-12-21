@@ -126,10 +126,9 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Saving needs a part to hide: without one the copy would only be the picture again. Clean saves without one too
-    /// (the metadata goes, and the shrink), but not while it is still reading the picture: the copy would lack the boxes
-    /// the window said it would find.
+    /// (the metadata goes, and the shrink).
     /// </summary>
-    public bool CanSave => IsEditing && !IsBusy && (HasAreas || IsClean) && !IsFinding;
+    public bool CanSave => IsEditing && !IsBusy && (HasAreas || IsClean);
 
     /// <summary>"Drag over what you want to hide", on a picture without frames.</summary>
     public bool ShowEmptyHint => IsEditing && !IsBusy && !HasAreas && PreviewImage is not null;
@@ -185,10 +184,7 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
     {
         _clean = clean;
         if (clean is not null)
-        {
-            _cleanMode = CleanTool.OptionsOf(tool).Mode;
             _targetSize = CleanTool.OptionsOf(tool).TargetSize;
-        }
         _files = files;
         _tool = tool;
         _loc = loc;
@@ -285,11 +281,9 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
             PreviewImage = bitmap;
             old?.Dispose();
             Queue[index].SetThumbnail(bitmap);
-            // Clean finds its own places on every picture; Pixelate / blur carries the frames on.
+            // Clean starts blank on every picture; Pixelate / blur carries the frames on.
             Areas.Reset(IsClean ? [] : _carried);
             RefreshCover();
-            if (IsClean)
-                OnCleanPictureLoaded();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -408,7 +402,6 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
                 return;
             }
             target = bytes;
-            CancelFinding();
             RememberClean();
         }
         else
@@ -558,7 +551,6 @@ public sealed partial class HideWindowViewModel : ObservableObject, IDisposable
         if (_closed)
             return;
         // A choice made without saving is kept too: the window opens with it next time.
-        CancelFinding();
         if (IsEditing && PreviewImage is not null)
         {
             if (IsClean)

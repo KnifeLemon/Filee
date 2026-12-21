@@ -489,16 +489,16 @@ public sealed class CliTests : IDisposable
     public async Task Converts_to_a_format_of_a_turned_off_field()
     {
         File.WriteAllText(Path.Combine(_settings, "settings.json"), """{"schemaVersion":58,"turnedOffFields":["video-pro"]}""");
-        var srt = Path.Combine(_folder, "a.srt");
-        File.WriteAllText(srt, "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
-        var (code, output, errors) = await Run("convert", srt, "--to", "ass");
+        var md = Path.Combine(_folder, "a.md");
+        File.WriteAllText(md, "# Hello\n");
+        var (code, output, errors) = await Run("convert", md, "--to", "html");
         Assert.True(code == Cli.Success, output + errors);
-        var result = Path.Combine(_folder, "a.ass");
+        var result = Path.Combine(_folder, "a.html");
         Assert.True(File.Exists(result));
         Assert.True(new FileInfo(result).Length > 0);
-        (code, output, errors) = await Run("formats", "srt");
+        (code, output, errors) = await Run("formats", "md");
         Assert.True(code == Cli.Success, errors);
-        Assert.Contains("ass", output);
+        Assert.Contains("html", output);
     }
 
     private static readonly ushort[] FitCrcTable =
@@ -1854,7 +1854,6 @@ public sealed class CliTests : IDisposable
             ("mp4", new() { TargetFormat = "png", Media = { SaveEveryFrame = true } }, new("mp4", "png", FrameSequence: true), "ffmpeg"),
             ("jpg", new() { TargetFormat = "mp4", Media = { ExtractMotionPhoto = true } }, new("jpg", "mp4", MotionPhoto: true), "ffmpeg"),
             ("mp4", new() { TargetFormat = "jpg", Media = { LivePhoto = LivePhotoKind.Android } }, new("mp4", "jpg", LivePhoto: true), "ffmpeg"),
-            ("png", new() { TargetFormat = "pdf", Pdf = { Ocr = true } }, new("png", "pdf", Ocr: true), "tesseract"),
         };
         foreach (var (source, preset, edge, package) in cases)
         {
@@ -1873,7 +1872,7 @@ public sealed class CliTests : IDisposable
 
         // Intermediate PDF, TIFF and slideshow PNG requests discard final-output-only flags.
         var intermediateCases = new (Preset Preset, string Target)[] {
-            (new() { TargetFormat = "pdf", Pdf = { MergeIntoSingle = true, Ocr = true } }, "pdf"),
+            (new() { TargetFormat = "pdf", Pdf = { MergeIntoSingle = true } }, "pdf"),
             (new() { TargetFormat = "tiff", Image = { MultiPageTiff = true }, Media = { SaveEveryFrame = true } }, "tiff"),
             (new() { TargetFormat = "mp4", Media = { Slideshow = true, ExtractMotionPhoto = true } }, "png"),
         };

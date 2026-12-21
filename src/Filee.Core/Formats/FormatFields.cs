@@ -72,8 +72,7 @@ public static class FormatFields
             "odp", "otp", "key", "dps", "md", "html", "mhtml", "opml", "json", "xml", "vcf", "ics", "epub", "kepub",
             "azw3", "fb2", "cbz", "cbr", "cb7", "cbt", "cbc", "m4v", "mkv", "webm", "avi", "wmv", "mpg", "ts",
             "m2ts", "ogv", "m4b", "m4r", "aac", "flac", "ogg", "opus", "wma", "aiff", "weba", "mka", "qta", "7z", "rar",
-            "dmg", "iso", "img", "alz", "egg", "split", "srt", "vtt", "smi", "lrc",
-            "krc"
+            "dmg", "iso", "img", "alz", "egg", "split"
         ]),
         (FormatGrade.Specialist,
         [
@@ -84,7 +83,7 @@ public static class FormatFields
             "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
             "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
             "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab",
-            "cpio", "deb", "rpm", "ttf", "otf", "woff", "woff2", "ass", "ssa", "ttml", "scc", "sup", "glb", "gltf",
+            "cpio", "deb", "rpm", "ttf", "otf", "woff", "woff2", "glb", "gltf",
             "stl", "obj", "3mf", "ply", "fbx", "3ds", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
         ]),
         (FormatGrade.Legacy,
@@ -92,7 +91,7 @@ public static class FormatFields
             "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "cal", "ilbm", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
             "xlt", "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb",
             "flv", "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "flc", "amr", "au", "voc", "mpc", "spx", "tz", "z",
-            "lha", "arj", "eot", "fon", "sub", "s3m"
+            "lha", "arj", "eot", "fon", "s3m"
         ]),
     ]);
 
@@ -125,10 +124,9 @@ public static class FormatFields
         (["cgm", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "textile", "htmlz", "txtz"], ["writing"]),
         // Sogou Pinyin cell dictionaries: word lists for Chinese input, made by people who write in Chinese.
         (["scel"], ["writing"]),
-        // Broadcast and editing masters, editing timelines, broadcast audio and captions, fansub and delivery subtitles,
-        // CCTV and raw streams.
+        // Broadcast and editing masters, editing timelines, broadcast audio, CCTV and raw streams.
         ([
-            "dv", "mxf", "cavs", "dav", "nov", "h265", "h264", "fcpxml", "fcp7xml", "ac3", "mp2", "eac3", "dts", "ass", "ssa", "ttml", "scc", "sup"
+            "dv", "mxf", "cavs", "dav", "nov", "h265", "h264", "fcpxml", "fcp7xml", "ac3", "mp2", "eac3", "dts"
         ], ["video-pro"]),
         // Lossless archiving, recorders and music notation (MIDI, MusicXML).
         (["dss", "wv", "tta", "w64", "ape", "tak", "dsf", "dff", "mid", "musicxml"], ["audio-pro"]),
@@ -148,8 +146,7 @@ public static class FormatFields
         ([
             "mng", "pcx", "wbmp", "sgi", "ras", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw", "xlt",
             "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb", "flv",
-            "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "amr", "au", "voc", "spx", "tz", "z", "lha", "arj",
-            "sub"
+            "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "amr", "au", "voc", "spx", "tz", "z", "lha", "arj"
         ], ["legacy"]),
         // Kodak Photo CD.
         (["pcd"], ["legacy", "design"]),
@@ -167,8 +164,6 @@ public static class FormatFields
         (["eot", "fon"], ["legacy", "font"]),
         // Alpha-channel image sequences in video and motion graphics, as well as game textures.
         (["tga"], ["image", "game"]),
-        // The video and audio donuts make it (subtitle extraction, AI captions).
-        (["srt"], ["subtitle", "video", "audio"]),
     ]);
 
     /// <summary>The fields a format belongs to: its Overlaps row, or else its category's field.</summary>

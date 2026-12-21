@@ -29,7 +29,6 @@ using Filee.App.Views.Pages;
 using Filee.Core.History;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
-using Filee.Core.Redaction;
 using Filee.Core.Settings;
 using Filee.Engines.Media;
 using ImageMagick;
@@ -356,9 +355,8 @@ public class WhatsNewMedia
     }
 
     /// <summary>
-    /// Clean (#2123): a screenshot of a support chat, the e-mail address, phone number and card number on it covered as
-    /// soon as the picture is read; the phone number left in view after all, then covered again, and Save. The text's
-    /// places are known, so no recognizer has to be installed.
+    /// Clean (#2123), manual only in Juanvert: a screenshot of a support chat, the e-mail address, phone number and
+    /// card number on it covered with boxes drawn over them, then Save.
     /// </summary>
     private static Clip CleanPicture()
     {
@@ -368,11 +366,11 @@ public class WhatsNewMedia
         try
         {
             var picture = Path.Combine(folder, "Support chat.png");
-            var ocr = new ChatText(picture);
+            ChatPicture.Paint(picture);
             var tool = BuiltInData.CleanPresets().Single();
-            tool.Clean!.Mode = CleanMode.Auto;
+            tool.Clean!.Mode = CleanMode.Manual;
             var saved = new List<string>();
-            var clean = new CleanContext(ocr, Filee.Core.Shrink.SizePresets.BuiltIn,
+            var clean = new CleanContext(Filee.Core.Shrink.SizePresets.BuiltIn,
                 (_, areas, bytes) => CleanTool.ConversionOf(tool, "png", new Filee.Core.Conversion.RoutePlanner([]), areas, bytes));
             var vm = new HideWindowViewModel([picture], tool, AppHost.Get<ILocalizer>(), AppHost.Get<UserDataStore>(), _ => BuiltInData.SameAsSource,
                 (path, _) => saved.Add(path), clean: clean);
@@ -384,24 +382,20 @@ public class WhatsNewMedia
                 Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(Page)),
             };
             window.Show();
-            WaitFor(() => vm.PreviewImage is not null && vm.IsFinding);
+            WaitFor(() => vm.PreviewImage is not null && !vm.IsBusy);
             Pump();
             var scene = new Scene(window, clip) { FrameLength = 1 / 12.0 };
             scene.Place(new Avalonia.Point(window.Bounds.Width * 0.6, window.Bounds.Height * 0.62));
             scene.Hold(1.1);
-            ocr.Read.SetResult();
-            WaitFor(() => !vm.IsFinding && !vm.IsBusy);
-            Assert.Equal(3, vm.Findings.Count);
+            // Boxes drawn by hand over the e-mail address, the phone number and the card number.
+            vm.Areas.Add(new Avalonia.Rect(0.27, 0.22, 0.21, 0.045));
+            vm.Areas.Add(new Avalonia.Rect(0.225, 0.27, 0.18, 0.045));
+            vm.Areas.Add(new Avalonia.Rect(0.225, 0.55, 0.21, 0.045));
+            Pump();
             scene.Hold(1.5);
-            // Shown with reduced motion: everything found, covered.
+            // Shown with reduced motion: everything covered.
             clip.MarkPoster();
-            CheckBox Found(int index) => window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.DataContext == vm.Findings[index]);
-            Click(scene, window, Found(1), new Avalonia.Point(10, 0.5));
-            Assert.Equal(2, vm.Areas.Count);
             scene.Hold(0.9);
-            Click(scene, window, Found(1), new Avalonia.Point(10, 0.5));
-            Assert.Equal(3, vm.Areas.Count);
-            scene.Hold(0.7);
             scene.MoveTo(Middle(window, Named<Button>(window, "PrimaryButton")) + new Avalonia.Vector(2, 3), 0.8);
             scene.Hold(0.15);
             Press(scene);
@@ -415,13 +409,12 @@ public class WhatsNewMedia
         return clip;
     }
 
-    /// <summary>Paints the chat, and reads back the words it painted once <see cref="Read"/> is done.</summary>
-    private sealed class ChatText : IOcrProvider
+    /// <summary>Paints the support chat the Clean clip covers.</summary>
+    private static class ChatPicture
     {
         private const int Width = 1600, Height = 1000;
-        private readonly List<TextLine> _lines = [];
 
-        public ChatText(string path)
+        public static void Paint(string path)
         {
             using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(Width, Height));
             var canvas = surface.Canvas;
@@ -436,19 +429,7 @@ public class WhatsNewMedia
                 canvas.DrawRoundRect(x, y, width, 40 + lines.Length * 52, 26, 26, paint);
                 paint.Color = new(38, 36, 46);
                 for (var i = 0; i < lines.Length; i++)
-                {
-                    var left = x + 32;
-                    var baseline = y + 62 + i * 52;
-                    var words = new List<TextWord>();
-                    foreach (var word in lines[i].Split(' '))
-                    {
-                        var wide = font.MeasureText(word);
-                        canvas.DrawText(word, left, baseline, font, paint);
-                        words.Add(new TextWord(word, new Filee.Core.Redaction.TextBox(left, baseline - 32, wide, 42)));
-                        left += wide + font.MeasureText(" ");
-                    }
-                    _lines.Add(new TextLine(words));
-                }
+                    canvas.DrawText(lines[i], x + 32, y + 62 + i * 52, font, paint);
             }
             Bubble(70, 60, 800, false, "Hi! Which address is your order under?");
             Bubble(330, 190, 700, true, "It's jane.miller@example.com", "or call +1 202-555-0147");
@@ -458,16 +439,6 @@ public class WhatsNewMedia
             using var image = surface.Snapshot();
             using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
             File.WriteAllBytes(path, data.ToArray());
-        }
-
-        public TaskCompletionSource Read { get; } = new();
-        public string Id => "whatsnew";
-        public bool IsAvailable => true;
-
-        public async Task<RecognizedPage> RecognizeAsync(string imagePath, CancellationToken ct)
-        {
-            await Read.Task.WaitAsync(ct);
-            return new RecognizedPage(Width, Height, _lines);
         }
     }
 

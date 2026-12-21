@@ -273,8 +273,8 @@ public sealed class PresetAvailability
         // "Caption": Whisper transcribes speech in video and audio into SRT subtitles.
         if (formats.Any(f => preset.CaptionsVideo(f.Id)))
         {
-            // A DVD folder's IFO is a video, but no engine transcribes a disc (its route to SRT is its own subtitles, read
-            // with OCR): refused like a disc image, not offered a caption engine to install.
+            // A DVD folder's IFO is a video, but no engine transcribes a disc: refused like a disc image, not offered a
+            // caption engine to install.
             var mediaFiles = formats.Where(f => (f.Category == FormatCategory.Video || f.IsSound) && !DvdVideoIso.IsFormat(f.Id)).ToList();
             if (mediaFiles.Count == 0)
                 return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
@@ -365,13 +365,13 @@ public sealed class PresetAvailability
             if (preset.TargetFormat == "pdf" && preset.Image.CleanScan != CleanScanMode.Off
                 && FormatRegistry.FindById(fromId)?.Category != FormatCategory.Image)
                 return false;
-            if (merge && fromId == "pdf" && !turns && !preset.RecognizesTextOf(fromId))
+            if (merge && fromId == "pdf" && !turns)
                 return true; // merged as it is
             var frames = preset.SavesFramesOf(fromId);
             var motion = preset.ExtractsMotionOf(fromId);
             var live = preset.MakesLivePhotoOf(fromId);
-            // A clean scan of a picture is made without Tesseract too, only without its text (#1512).
-            var ocr = preset.RecognizesTextOf(fromId) && (preset.Image.CleanScan == CleanScanMode.Off || fromId == "pdf");
+            // OCR is out of scope (Fase 1): a route never counts on text recognition, a clean scan is made without its text.
+            var ocr = false;
             var translate = preset.TranslatesDocument(fromId);
             if (!turns)
                 return planner.CanConvert(fromId, target, frames, motionPhoto: motion, livePhoto: live, ocr: ocr, translate: translate);
@@ -397,7 +397,7 @@ public sealed class PresetAvailability
             ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", package.Name))
             // A JSON on "JSON": nothing is missing, there is only nothing to do (#2257). A preset that does more than convert
             // (Clean scan, Half size) has something to do, and no engine for it.
-            : formats.All(f => f.Id == preset.TargetFormat && !preset.RecognizesTextOf(f.Id) && !preset.TranslatesDocument(f.Id))
+            : formats.All(f => f.Id == preset.TargetFormat && !preset.TranslatesDocument(f.Id))
               && !preset.Image.EditsPicture
                 ? new(PresetUse.Unusable, _loc.Format("error.already_format", formats[0].DisplayName))
                 : new(PresetUse.Unusable, _loc["error.no_route"]);

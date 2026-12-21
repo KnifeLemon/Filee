@@ -1,9 +1,9 @@
-// The subtitles of a DVD title (.iso), for "DVD → SRT / TXT" (SubtitleOcr.ConvertDvdAsync). They are pictures, so
-// FFmpeg can't turn them into text: it copies each track chosen, as it lies on the disc, into an MPEG program stream
-// (one read of the title for all of them), and DvdSubtitleReader decodes the pictures for OCR. ffprobe gives each
-// track's language and the title's palette (the "palette:" extradata of the dvdvideo demuxer, already in RGB).
-// The tracks: those ticked in the "Choose the DVD title" window; without the window (the command line, a watch folder)
-// those in the preset's OCR language, or the first one. Each is read in its own language when Tesseract knows it.
+// The subtitles of a DVD title (.iso). They are pictures, so FFmpeg can't turn them into text: it copies each track
+// chosen, as it lies on the disc, into an MPEG program stream (one read of the title for all of them). Juanvert has
+// no OCR engine to read those pictures (Kelompok 6b); probing, choosing and extracting the tracks stay for the DVD
+// window and for keeping them in MKV. ffprobe gives each track's language and the title's palette (the "palette:"
+// extradata of the dvdvideo demuxer, already in RGB). The tracks: those ticked in the "Choose the DVD title" window;
+// without the window (the command line, a watch folder) those in the preset's language, or the first one.
 
 using System.Globalization;
 using System.Text;
@@ -123,7 +123,7 @@ internal static class DvdSubtitles
 
     /// <summary>
     /// Which of the tracks (by their languages, as the disc gives them) are read when nobody chose: those in one of the
-    /// preset's OCR languages (Tesseract codes), else the first. None when there is no track.
+    /// preset's languages (terminology codes, <c>fra</c>), else the first. None when there is no track.
     /// </summary>
     public static IReadOnlyList<int> Preselected(IReadOnlyList<string?> languages, IEnumerable<string> ocrLanguages)
     {
@@ -133,8 +133,10 @@ internal static class DvdSubtitles
     }
 
     /// <summary>
-    /// The Tesseract language (its code, <c>fra</c>) of a DVD track's language (ISO 639-2, the bibliographic <c>fre</c>
-    /// or terminology <c>fra</c> form, or ISO 639-1 <c>fr</c>); null when Tesseract has none for it.
+    /// The terminology code (<c>fra</c>) of a DVD track's language (ISO 639-2, the bibliographic <c>fre</c> or
+    /// terminology <c>fra</c> form, or ISO 639-1 <c>fr</c>); null for none or an unknown two-letter code. No longer
+    /// checked against Tesseract's language list (the OCR engine is gone, Kelompok 6b): callers compare the code
+    /// with the languages they want, so an unlisted code simply matches nothing.
     /// </summary>
     public static string? OcrLanguageOf(string? language)
     {
@@ -148,7 +150,7 @@ internal static class DvdSubtitles
                 return null;
             code = culture.ThreeLetterISOLanguageName;
         }
-        return Ocr.OcrLanguages.Find(code)?.Code;
+        return code;
     }
 
     /// <summary>

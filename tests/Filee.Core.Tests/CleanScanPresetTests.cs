@@ -1,6 +1,5 @@
 // "Clean scan" (#1512): a built-in PDF preset merging photos of pages like "Merge PDF", brought to existing libraries
-// by settings schema 116 on no donut. With "Recognize text" the page is cleaned before Tesseract reads it, and without
-// Tesseract the PDF is still made, with a notice.
+// by settings schema 116 on no donut. The OCR route mechanism below stays as data; no preset asks for it in Juanvert.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -80,51 +79,4 @@ public class CleanScanPresetTests
         Assert.Equal("tesseract:jpg→pdf", Steps(planner.Plan("jpg", "pdf", ocr: true))); // as before without it
     }
 
-    [Theory]
-    [InlineData(CleanScanMode.Grey, "jpg")]
-    [InlineData(CleanScanMode.BlackAndWhite, "png")]
-    public async Task A_job_with_ocr_cleans_the_page_then_recognizes_it(CleanScanMode mode, string picture)
-    {
-        using var dir = new TempDir();
-        var tesseract = new FakeRecorder("tesseract", OcrEdges);
-        var magick = new FakeRecorder("magick", new ConversionEdge("jpg", "jpg"), new ConversionEdge("jpg", "png"), new ConversionEdge("jpg", "pdf"));
-        await using var queue = new JobQueue(new ConverterCatalog([tesseract, magick]));
-
-        var job = new ConversionJob([dir.File("page.jpg")], Scan(ocr: true, mode), "Test");
-        await queue.RunAsync(job);
-
-        Assert.Equal(JobState.Completed, job.State);
-        Assert.Equal([("jpg", picture, false)], magick.Steps);
-        Assert.Equal([(picture, "pdf", false)], tesseract.Steps);
-        Assert.Null(job.Files[0].NoticeKey);
-    }
-
-    [Fact]
-    public async Task Without_tesseract_the_pdf_is_still_made_with_a_notice()
-    {
-        using var dir = new TempDir();
-        var magick = new FakeRecorder("magick", new ConversionEdge("jpg", "jpg"), new ConversionEdge("jpg", "pdf"));
-        await using var queue = new JobQueue(new ConverterCatalog([magick]));
-
-        var job = new ConversionJob([dir.File("page.jpg")], Scan(ocr: true), "Test");
-        await queue.RunAsync(job);
-
-        Assert.Equal(JobState.Completed, job.State);
-        Assert.Equal([("jpg", "pdf", false)], magick.Steps);
-        Assert.Equal("notice.scan_without_text", job.Files[0].NoticeKey);
-    }
-
-    [Fact]
-    public async Task An_ocr_preset_without_clean_scan_still_has_no_route_without_tesseract()
-    {
-        using var dir = new TempDir();
-        var magick = new FakeRecorder("magick", new ConversionEdge("jpg", "pdf"));
-        await using var queue = new JobQueue(new ConverterCatalog([magick]));
-
-        var job = new ConversionJob([dir.File("page.jpg")], Scan(ocr: true, CleanScanMode.Off), "Test");
-        await queue.RunAsync(job);
-
-        Assert.Equal(JobState.Failed, job.State);
-        Assert.Empty(magick.Steps);
-    }
 }

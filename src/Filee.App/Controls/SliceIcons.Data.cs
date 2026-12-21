@@ -176,7 +176,6 @@ internal static partial class SliceIcons
         ["pdf-long-image"] = "view-sequential-outline",
         ["pdf-split"] = "call-split",
         ["compress-pdf"] = "arrow-collapse-all",
-        ["searchable-pdf"] = "text-recognition",
         ["clean-scan"] = "file-document-outline",
         ["flatten-pdf"] = "file-pdf-box",
         ["pdf-slides"] = "presentation",
@@ -198,7 +197,6 @@ internal static partial class SliceIcons
         ["merge-images"] = "image-multiple-outline",
         ["extract"] = "package-variant",
         ["zip-all"] = "zip-box-outline",
-        ["extract-subtitles"] = "subtitles-outline",
         ["caption-video"] = "microphone-outline", // AI Captions: speech to subtitles
         ["trace-svg"] = "vector-curve",
         ["trace-line-art"] = "draw",

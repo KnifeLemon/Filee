@@ -26,15 +26,6 @@
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
   </UserControl.Styles>
-  <UserControl.Resources>
-    <!-- An OCR language: its own name, and the size of its download while it needs one. -->
-    <DataTemplate x:Key="OcrLanguageItem" x:DataType="vm:IChoice">
-      <DockPanel>
-        <TextBlock DockPanel.Dock="Right" Classes="caption" Text="{Binding Detail}" Margin="12,0,0,0" VerticalAlignment="Center" />
-        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-      </DockPanel>
-    </DataTemplate>
-  </UserControl.Resources>
   <StackPanel Spacing="14">
     <!-- A preset installed from the preset gallery says so: it keeps the settings it was shared with (#1530). -->
     <TextBlock x:Name="GalleryNote" Classes="caption" TextWrapping="Wrap" Text="{Binding GalleryNote}"

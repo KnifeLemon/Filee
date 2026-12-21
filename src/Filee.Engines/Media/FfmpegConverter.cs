@@ -18,7 +18,6 @@ using Filee.Engines.Heic;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
 using Filee.Engines.Metadata;
-using Filee.Engines.Ocr;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -94,8 +93,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                select new ConversionEdge(source, target, NotForImageSources: true),
             // "Save every frame": a folder of numbered pictures, only when a preset asks for it (never in another route).
             .. from source in videos from target in MediaOptions.FrameTargets select new ConversionEdge(source, target, FrameSequence: true),
-            // Subtitles out of a video. SRT is the hub to the other subtitle formats (the subtitle engine takes it on),
-            // so ASS and WebVTT cost a little more and are only taken when they are the target.
+            // Subtitles out of a video: its first text track as SRT, ASS or WebVTT. ASS and WebVTT cost a little
+            // more than SRT and are only taken when they are the target.
             .. from source in videos from target in MediaEncoding.SubtitleTargets.Keys
                select new ConversionEdge(source, target, target == "srt" ? 10 : 11, NotForImageSources: true),
             .. videos.Select(source => new ConversionEdge(source, "gif", 15)),
@@ -106,8 +105,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             .. from source in audios from target in MediaEncoding.AudioTargets.Keys select new ConversionEdge(source, target),
             // A DVD-Video disc image (.iso) or folder (.ifo) is read as its chosen or default title (DvdVideoIso); a data
             // disc is refused there and still unpacks as an archive. Its video and its sound only, never as a step of a
-            // longer route: a disc isn't a source of pictures, documents or text subtitles (a DVD's subtitles are pictures,
-            // kept in MKV, or read with OCR straight into SRT / TXT by TesseractConverter and VisionConverter).
+            // longer route: a disc isn't a source of pictures, documents or text subtitles (a DVD's subtitles are
+            // pictures, kept in MKV; Juanvert has no OCR engine to read them as text).
             .. from source in DvdVideoIso.Formats from target in MediaEncoding.VideoTargets.Keys
                select new ConversionEdge(source, target, DirectOnly: true),
             .. from source in DvdVideoIso.Formats from target in MediaEncoding.AudioTargets.Keys
@@ -185,17 +184,15 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             return await CutClipAsync(ffmpeg, ffprobe, step, input, info, progress, cancellationToken);
         if (step.Preset.SplitsVideoOf(step.From) && MediaEncoding.VideoTargets.ContainsKey(step.To))
             return await SplitAsync(ffmpeg, step, input, info, progress, cancellationToken);
-        // Subtitles that are all pictures (a Blu-ray or DVD rip) are read with OCR, more slowly, when Tesseract (or Apple
-        // Vision) is there: FFmpeg can only take out text.
-        if (MediaEncoding.SubtitleTargets.ContainsKey(step.To) && !MediaEncoding.HasTextSubtitles(info)
-            && VideoSubtitleOcr.TrackFor(info, OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage).Select(l => l.Code)) is { } pictures)
-        {
-            var recognizers = VideoSubtitleOcr.RecognizersFor(step.Preset) ?? throw new ConversionRefusedException("error.picture_subtitles_need_ocr");
-            return await VideoSubtitleOcr.ConvertAsync(ffmpeg, ffprobe, step, input, pictures, info.Duration ?? TimeSpan.Zero, recognizers,
-                progress, cancellationToken, _logger);
-        }
+        // Subtitles that are all pictures (a Blu-ray or DVD rip) can't be taken out as text: FFmpeg only takes out
+        // text tracks, and Juanvert has no OCR engine to read the pictures (Kelompok 6b). Refused before an output
+        // name is taken; a video with no subtitle track at all is refused by MediaEncoding the same way.
+        if (MediaEncoding.SubtitleTargets.ContainsKey(step.To) && !MediaEncoding.HasTextSubtitles(info) && info.Subtitles.Count > 0)
+            throw new InvalidOperationException(
+                "The video's subtitles are pictures (Blu-ray PGS, DVD or DVB subtitles), not text. Picture subtitles can't be turned into text without OCR.");
 
-        var output = step.Output.Allocate(FormatRegistry.Get(step.To).PrimaryExtension);
+        // The subtitle targets (srt / ass / vtt) are no longer registered formats, so their own id is the extension.
+        var output = step.Output.Allocate(FormatRegistry.FindById(step.To)?.PrimaryExtension ?? step.To);
         if (output is null)
             return [];
 

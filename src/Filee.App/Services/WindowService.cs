@@ -14,11 +14,9 @@ using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
-using Filee.Core.Redaction;
 using Filee.Core.Settings;
 using Filee.Core.Shrink;
 using Filee.Engines.Media;
-using Filee.Engines.Ocr;
 using Filee.Engines.Pdf.Signing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -284,7 +282,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     {
         _askDvd?.Close();
         using var vm = new AskDvdViewModel(path, titles, (title, token) => DvdVideoIso.TracksAsync(path, title, token), loc,
-            preset.TargetFormat, index, total, [.. OcrLanguages.Parse(preset.Pdf.OcrLanguage).Select(l => l.Code)]);
+            preset.TargetFormat, index, total);
         var dialog = new AskDvdWindow { DataContext = vm };
         dialog.StartDvd.Content = loc.DisplayName(preset);
         PrepareWindow(dialog);
@@ -614,16 +612,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         _hideWindow?.Close();
         var log = services.GetService<ILogger<HideWindowViewModel>>();
         var started = new List<JobViewModel>();
-        IOcrProvider? ocr = null;
-        try
-        {
-            ocr = OcrProviders.Best();
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            log?.LogInformation(ex, "No text recognizer for Clean");
-        }
-        var clean = new CleanContext(ocr, sizes,
+        // Clean is manual only (Fase 1): no text recognizer runs here any more.
+        var clean = new CleanContext(sizes,
             (path, areas, bytes) => CleanTool.ConversionOf(preset, FormatRegistry.Detect(path)?.Id ?? "", planner, areas, bytes));
         var vm = new HideWindowViewModel(pictures, preset, loc, store,
             path => HideTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),

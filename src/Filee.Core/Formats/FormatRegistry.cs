@@ -454,20 +454,6 @@ public static class FormatRegistry
         new("eot", "EOT", FormatCategory.Font, ["eot"]),
         new("fon", "FON", FormatCategory.Font, ["fon"], Writable: false),
 
-        // Subtitles (text)
-        new("srt", "SRT", FormatCategory.Subtitle, ["srt"]),
-        new("ass", "ASS", FormatCategory.Subtitle, ["ass"]),
-        new("ssa", "SSA", FormatCategory.Subtitle, ["ssa"], Writable: false),
-        new("vtt", "WebVTT", FormatCategory.Subtitle, ["vtt"]),
-        new("smi", "SAMI", FormatCategory.Subtitle, ["smi", "sami"]),
-        new("lrc", "LRC", FormatCategory.Subtitle, ["lrc"]),
-        new("krc", "KRC", FormatCategory.Subtitle, ["krc"], Writable: false),
-        new("ttml", "TTML", FormatCategory.Subtitle, ["ttml", "dfxp"]),
-        new("sub", "MicroDVD", FormatCategory.Subtitle, ["sub"]),
-        new("scc", "SCC", FormatCategory.Subtitle, ["scc"], Writable: false),
-        // Blu-ray picture subtitles (PGS, #1872): read by Filee, text recognized with Tesseract or Apple Vision.
-        new("sup", "Blu-ray subtitles (SUP)", FormatCategory.Subtitle, ["sup"], Writable: false),
-
         // 3D models
         new("glb", "GLB", FormatCategory.Model3D, ["glb"]),
         new("gltf", "glTF", FormatCategory.Model3D, ["gltf"]),

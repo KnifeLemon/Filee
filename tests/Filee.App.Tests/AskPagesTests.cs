@@ -674,12 +674,5 @@ public class AskPagesTests
         Assert.Equal((true, 5, 0, false), (split.Pdf.SplitPages, split.Pdf.SplitEvery, split.Pdf.SplitParts, split.Pdf.SplitRanges));
         Assert.Contains(loc["presets.split"], GallerySummaries.Describe(split, [split], loc).Options);
 
-        // A target without the choice shows the ordinary hint, whatever was chosen for PDFs.
-        vm = new PresetEditorViewModel(split, loc);
-        vm.GroupKind = vm.GroupKinds.Single(k => k.Value == PageGroupKind.PerRange);
-        Assert.True(vm.ShowPerRangeHint);
-        vm.Ocr = true;
-        Assert.False(vm.ShowPerRangeHint);
-        Assert.Equal(loc["presets.page_range_hint"], vm.PageRangeHint);
     }
 }
