@@ -571,6 +571,11 @@
           <CheckBox Content="{DynamicResource presets.turn_upright}" IsChecked="{Binding TurnUpright}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.turn_upright_hint}" />
         </StackPanel>
+        <!-- #2320: MP4, MOV, WebM read Blu-ray and DVD subtitles as text with OCR, which takes longer; off leaves them out. -->
+        <StackPanel Spacing="2" IsVisible="{Binding ShowReadPictureSubtitles}">
+          <CheckBox x:Name="ReadPictureSubtitles" Content="{DynamicResource presets.read_picture_subtitles}" IsChecked="{Binding ReadPictureSubtitles}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.read_picture_subtitles_hint}" />
+        </StackPanel>
         <StackPanel Spacing="2" IsVisible="{Binding ShowCaption}">
           <CheckBox Content="{DynamicResource presets.caption_video}" IsChecked="{Binding Caption}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.caption_video_hint}" />
