@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using Filee.Core.Conversion;
+using Filee.Core.Presets;
 using Filee.Engines.Ebooks;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Docx;
@@ -34,6 +35,16 @@ public class NestingLimitTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     private string SaveDocx(DocxBuilder docx, string name) => docx.Save(Path.Combine(fx.NewFolder(), name + ".docx"));
+
+    /// <summary>Converts and expects the file to fail; returns its error key and detail. (Was in GeoBuilders, removed with the Geo engine.)</summary>
+    private async Task<(string Key, string Detail)> ConvertFailsAsync(string input, string target)
+    {
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = target });
+        Assert.Equal(JobState.Failed, job.State);
+        var file = job.Files.Single();
+        Assert.Empty(file.Outputs);
+        return (file.ErrorKey ?? "", file.ErrorDetail ?? "");
+    }
 
     private static List<string> Texts(HDocument document) =>
         [.. document.Sections.SelectMany(s => HDocumentWalker.Inlines(s.Blocks)).OfType<HText>().Select(t => t.Text)];
@@ -106,7 +117,7 @@ public class NestingLimitTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("word/document.xml", error.Detail);
         Assert.Contains("1000 levels", error.Detail);
 
-        var (key, detail) = await fx.ConvertFailsAsync(path, "hwpx");
+        var (key, detail) = await ConvertFailsAsync(path, "hwpx");
         Assert.Equal(TooLarge, key);
         Assert.Contains("levels", detail);
     }

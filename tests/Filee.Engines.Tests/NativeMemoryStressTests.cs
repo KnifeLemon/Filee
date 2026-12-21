@@ -29,7 +29,6 @@ public class NativeMemoryStressTests(EngineFixture fx) : IClassFixture<EngineFix
             (Write(dir, "drawing.svg", GraphicsBuilders.Svg), "pdf"), // Svg.Skia, HarfBuzz outlines, Skia PDF
             (Write(dir, "drawing2.svg", GraphicsBuilders.Svg), "png"),
             (CadBuilder.SaveDxf(CadBuilder.Sample(), dir, "도면.dxf"), "png"), // CAD typefaces (released by the trim)
-            (ModelBuilders.Save(ModelBuilders.Cube(), dir, "cube", "glb"), "png"), // software renderer → SKImage
             (EngineFixture.MakeImage(dir, "photo.png", MagickFormat.Png), "webp"),
         };
         if (OperatingSystem.IsWindows())

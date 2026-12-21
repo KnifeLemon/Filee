@@ -14,7 +14,6 @@ using Filee.Engines.Hwp;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office;
 using Filee.Engines.Office.Sheets;
-using Filee.Engines.Signed;
 
 namespace Filee.Engines.Tests;
 
@@ -324,7 +323,7 @@ public class XlsbTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public void Registry_mime_and_content_sniffing_recognize_xlsb()
+    public void Registry_and_mime_recognize_xlsb()
     {
         var format = FormatRegistry.FindById("xlsb");
         Assert.NotNull(format);
@@ -334,15 +333,6 @@ public class XlsbTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         Assert.Equal("xlsb", WebFormats.ExtensionForMime("application/vnd.ms-excel.sheet.binary.macroEnabled.12"));
 
-        using var ms = new MemoryStream();
-        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            using (var w = new StreamWriter(zip.CreateEntry("[Content_Types].xml").Open()))
-                w.Write("<Types/>");
-            using (var w = zip.CreateEntry("xl/workbook.bin").Open())
-                w.Write([0x83, 0x00, 0x84, 0x00]);
-        }
-        Assert.Equal("xlsb", P7mConverter.Sniff(ms.ToArray()));
     }
 
     /// <summary>Overwrites the uncompressed size field of <paramref name="entryName"/> in the ZIP central directory.</summary>
