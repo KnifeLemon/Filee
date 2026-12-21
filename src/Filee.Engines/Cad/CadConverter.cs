@@ -64,8 +64,11 @@ public sealed class CadConverter(ILogger? logger = null) : IConverter, IImageTra
             {
                 if (step.Output.Allocate(step.To) is not { } path)
                     return [];
-                if (CadFile.Write(document, path, step.To, step.Preset.Cad.Version, message => _logger.LogDebug("{File}: {Message}", path, message)) > 0)
+                var unwritten = new List<NoticeCount>();
+                if (CadFile.Write(document, path, step.To, step.Preset.Cad.Version, message => _logger.LogDebug("{File}: {Message}", path, message), unwritten) > 0)
                     step.Notice?.Invoke("notice.cad_newer_left_out");
+                else if (unwritten.Count > 0)
+                    step.CountedNotice?.Invoke("notice.cad_left_out", unwritten);
                 progress?.Report(1);
                 return [path];
             }

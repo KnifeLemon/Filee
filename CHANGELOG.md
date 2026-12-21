@@ -83,6 +83,9 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
   Filee keep one processor core busy after a Ctrl+drag that brought no files.
 
 - **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
+- **DWG to DXF keeps pictures and says what it left out** (by @cre8ive-marketing, #2387). A picture stays a link to its file, with its
+  path as it was, also where the DWG lacked the parts ACadSharp needs to write it. An OLE object of a DWG can't be
+  written back as it was, so it is left out, and the notice names what was left out and how many ("OLE objects (1)").
 
 ## 2.7.0
 

@@ -5,7 +5,9 @@
 using System.Text;
 using ACadSharp;
 using ACadSharp.Exceptions;
+using ACadSharp.Entities;
 using ACadSharp.IO;
+using Filee.Core.Conversion;
 using Filee.Core.Presets;
 
 namespace Filee.Engines.Cad;
@@ -80,10 +82,11 @@ internal static class CadFile
 
     /// <summary>
     /// Writes the drawing as an ASCII DXF or a DWG, in AutoCAD 2018 or the version the preset chose. Returns how many
-    /// objects that version doesn't have were left out.
+    /// objects that version doesn't have were left out; <paramref name="unwritten"/> gets the objects left out because
+    /// they can't be written as they were, by kind (#2387).
     /// </summary>
     public static int Write(CadDocument document, string path, string format, CadVersion version = CadVersion.AutoCad2018,
-        Action<string>? warning = null)
+        Action<string>? warning = null, List<NoticeCount>? unwritten = null)
     {
         void Notify(object? sender, NotificationEventArgs e)
         {
@@ -97,6 +100,8 @@ internal static class CadFile
             var codePage = document.Header.Version < ACadVersion.AC1021 ? CadCodePages.Prepare(document) : 0;
             var leftOut = DropNewerEntities(document, warning);
             DropStraySequenceEnds(document);
+            KeepPictures(document);
+            unwritten?.AddRange(DropUnwritable(document, format, warning));
             if (format == "dwg")
             {
                 DropUnwritableDimensions(document, warning);
@@ -142,6 +147,51 @@ internal static class CadFile
         if (count > 0)
             warning?.Invoke($"{count} object(s) newer than {version} were left out.");
         return count;
+    }
+
+    /// <summary>
+    /// Pictures are links to their files, kept with the path as it was. ACadSharp skips, without a word, a picture
+    /// without the reactor that ties it to its definition (DWG files of some programs) or without a clip boundary, so
+    /// each gets a new reactor and, when it has none, the boundary of the whole picture (#2387).
+    /// </summary>
+    private static void KeepPictures(CadDocument document)
+    {
+        var pictures = document.BlockRecords.SelectMany(r => r.Entities).OfType<RasterImage>().ToList();
+        if (pictures.Count == 0)
+            return;
+        document.UpdateImageReactors();
+        foreach (var picture in pictures.Where(p => p.ClipBoundaryVertices.Count < 2))
+            picture.ClipBoundaryVertices = [new(-0.5, -0.5), new(picture.Size.X - 0.5, picture.Size.Y - 0.5)];
+    }
+
+    /// <summary>
+    /// Leaves out what ACadSharp would skip without a word, or write in a form AutoCAD may refuse, and counts it by kind:
+    /// objects it finds incomplete, and OLE objects without their source program: those of a DWG, where ACadSharp
+    /// reads neither it nor whether the object is linked or embedded, both of which a DXF states.
+    /// </summary>
+    private static List<NoticeCount> DropUnwritable(CadDocument document, string format, Action<string>? warning)
+    {
+        var fileFormat = format == "dwg" ? CadFileFormat.DWG : CadFileFormat.DXF;
+        var version = document.Header.Version;
+        bool Unwritable(Entity entity) =>
+            !entity.IsValid(fileFormat, version, out _)
+            || entity is Ole2Frame ole && format == "dxf" && string.IsNullOrEmpty(ole.SourceApplication);
+        var counts = new Dictionary<string, int>();
+        foreach (var record in document.BlockRecords)
+            foreach (var entity in record.Entities.Where(Unwritable).ToList())
+            {
+                record.Entities.Remove(entity);
+                var key = entity switch
+                {
+                    TableEntity => "notice.cad_count.tables",
+                    RasterImage => "notice.cad_count.pictures",
+                    Ole2Frame => "notice.cad_count.ole",
+                    _ => "notice.cad_count.other",
+                };
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+                warning?.Invoke($"{entity.ObjectName} {entity.Handle} can't be written as it was and was left out.");
+            }
+        return [.. counts.OrderBy(c => c.Key == "notice.cad_count.other").Select(c => new NoticeCount(c.Key, c.Value))];
     }
 
     /// <summary>
