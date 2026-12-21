@@ -159,6 +159,10 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   Filee keep one processor core busy after a Ctrl+drag that brought no files.
 
 - **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
+- **HWP to TXT keeps the blank lines** (by @cre8ive-marketing, #2384). Empty paragraphs between text were lost in text from an HWP: they
+  come out as blank lines now, as many as there were, as in text from an HWPX. In both, the empty paragraphs at the
+  start and end of a table cell add no blank lines between the rows. Filee reads the HWP through rhwp's HWPX copy
+  for this, and as it is when rhwp can't copy it.
 
 - **Turkish: corrected translations** (by @kaandgnsh). Wrong meanings are fixed, and one word is used for each term.
   (#2410)
