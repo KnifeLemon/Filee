@@ -84,6 +84,8 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
 
 - **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
 
+- **The sidebar update button has more room for the version number** (#2372). Hover over it to see the update level.
+
 ## 2.7.0
 
 <!-- update

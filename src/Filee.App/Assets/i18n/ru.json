@@ -897,8 +897,6 @@
   "update.level_hint.Required": "Исправляет проблемы, которые затрагивают ваши файлы. Пожалуйста, обновитесь.",
   "update.level_hint.Recommended": "Исправляет ошибки.",
   "update.level_hint.Optional": "Новые возможности. Обновляйтесь, когда удобно.",
-  "update.pill.Required": "Обязательное",
-  "update.pill.Optional": "Необязательное",
   "update.more_changes": "… и ещё {0}",
   "general.data_folder": "Папка настроек",
   "general.open_data_folder": "Открыть",

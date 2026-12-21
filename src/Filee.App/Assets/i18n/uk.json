@@ -880,8 +880,6 @@
   "update.level_hint.Required": "Виправляє проблеми, що зачіпають ваші файли. Будь ласка, оновіться.",
   "update.level_hint.Recommended": "Виправляє помилки.",
   "update.level_hint.Optional": "Нові можливості. Оновлюйтеся, коли зручно.",
-  "update.pill.Required": "Обов’язкове",
-  "update.pill.Optional": "Необов’язкове",
   "update.more_changes": "… і ще {0}",
   "general.data_folder": "Папка налаштувань",
   "general.open_data_folder": "Відкрити",

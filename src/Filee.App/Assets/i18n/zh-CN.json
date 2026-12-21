@@ -893,8 +893,6 @@
   "update.level_hint.Required": "修复了影响转换结果的问题，请务必更新。",
   "update.level_hint.Recommended": "修复了一些问题。",
   "update.level_hint.Optional": "新增功能，需要时再更新即可。",
-  "update.pill.Required": "必要",
-  "update.pill.Optional": "可选",
   "update.more_changes": "… 另外 {0} 项",
   "general.data_folder": "设置文件夹",
   "general.open_data_folder": "打开",

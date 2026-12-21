@@ -880,8 +880,6 @@
   "update.level_hint.Required": "আপনার ফাইলগুলোকে প্রভাবিত করে এমন সমস্যাগুলো সমাধান করে। অনুগ্রহ করে আপডেট করুন।",
   "update.level_hint.Recommended": "বাগ সংশোধন করে।",
   "update.level_hint.Optional": "নতুন ফিচার। আপনার ইচ্ছামতো সময়ে আপডেট করুন।",
-  "update.pill.Required": "আবশ্যক",
-  "update.pill.Optional": "ঐচ্ছিক",
   "update.more_changes": "… এবং আরও {0}টি",
   "general.data_folder": "সেটিংস ফোল্ডার",
   "general.open_data_folder": "খুলুন",

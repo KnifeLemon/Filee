@@ -893,8 +893,6 @@
   "update.level_hint.Required": "Fixes problems that affect your files. Please update.",
   "update.level_hint.Recommended": "Fixes bugs.",
   "update.level_hint.Optional": "New features. Update whenever you like.",
-  "update.pill.Required": "Required",
-  "update.pill.Optional": "Optional",
   "update.more_changes": "… and {0} more",
   "general.data_folder": "Settings folder",
   "general.open_data_folder": "Open",

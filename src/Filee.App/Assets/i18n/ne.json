@@ -881,8 +881,6 @@
   "update.level_hint.Required": "तपाईंका फाइलहरूलाई असर गर्ने समस्याहरू समाधान गर्दछ। कृपया अपडेट गर्नुहोस्।",
   "update.level_hint.Recommended": "बगहरू समाधान गर्दछ।",
   "update.level_hint.Optional": "नयाँ सुविधाहरू। आफूलाई मन लागेको बेला अपडेट गर्नुहोस्।",
-  "update.pill.Required": "आवश्यक",
-  "update.pill.Optional": "ऐच्छिक",
   "update.more_changes": "… र अरू {0} परिवर्तनहरू",
   "general.data_folder": "सेटिङ फोल्डर",
   "general.open_data_folder": "खोल्नुहोस्",

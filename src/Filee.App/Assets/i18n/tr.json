@@ -881,8 +881,6 @@
   "update.level_hint.Required": "Dosyalarınızı etkileyen sorunları giderir. Lütfen güncelleyin.",
   "update.level_hint.Recommended": "Hataları giderir.",
   "update.level_hint.Optional": "Yeni özellikler. İstediğiniz zaman güncelleyin.",
-  "update.pill.Required": "Gerekli",
-  "update.pill.Optional": "İsteğe bağlı",
   "update.more_changes": "… ve {0} değişiklik daha",
   "general.data_folder": "Ayarlar klasörü",
   "general.open_data_folder": "Aç",

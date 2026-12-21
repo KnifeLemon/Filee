@@ -897,8 +897,6 @@
   "update.level_hint.Required": "Corrige des problèmes qui touchent vos fichiers. Veuillez mettre à jour.",
   "update.level_hint.Recommended": "Corrige des bogues.",
   "update.level_hint.Optional": "Nouvelles fonctionnalités. Mettez à jour quand vous voulez.",
-  "update.pill.Required": "Obligatoire",
-  "update.pill.Optional": "Facultative",
   "update.more_changes": "… et {0} de plus",
   "general.data_folder": "Dossier des paramètres",
   "general.open_data_folder": "Ouvrir",
