@@ -28,6 +28,7 @@ ko: 블루레이·DVD 그림 자막을 MP4, MOV, WebM으로 변환할 때 빼지
 ko: 글꼴 모음(.ttc)을 글꼴별 파일로 나누고, PDF 서명 창에서 페이지를 확대할 수 있어요
 ko: 아랍어·페르시아어 화면에서 그린 PDF 서명이 좌우로 뒤집혀 저장되던 문제를 고쳤어요
 ko: 병합이나 분할이 오류로 끝나던 일부 PDF(전자 청구서 등)가 이제 잘 처리돼요
+ko: 자수 파일(.dst, .jef, .pes)을 서로 변환할 수 있고, 실의 광택과 스팽글을 살려 그려요
 en: Export and import your app settings too: theme, shortcuts, language, engine priority and more
 en: New formats: SnapGene (.dna) to FASTA or GenBank, Deluxe Paint pictures (.lbm, .ilbm, .iff) and TypeScript React code (.tsx)
 en: Live Photos and clips of raw video streams (.h264, .m2v, .m4v) start on the frame chosen
@@ -36,6 +37,7 @@ en: Blu-ray and DVD picture subtitles go into MP4, MOV and WebM, read as text, i
 en: Font collections (.ttc) become one file per font, and the Sign PDF window can zoom in on the page
 en: A PDF signature drawn with Filee in Arabic or Persian is no longer saved mirrored
 en: Some PDFs, such as e-invoices, no longer fail to merge or split
+en: Embroidery designs (.dst, .jef, .pes) convert to each other and render with shaded threads and sequins
 zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
 zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
 zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
@@ -44,9 +46,16 @@ zh: 转换为 MP4、MOV 和 WebM 时，蓝光和 DVD 的图形字幕会识别为
 zh: 字体集合（.ttc）可拆分为单个字体文件，PDF 签名窗口也能放大页面
 zh: 修复界面为阿拉伯语或波斯语时，手绘的 PDF 签名保存后左右颠倒的问题
 zh: 部分 PDF（如电子发票）合并或拆分时不再出错
+zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线迹和亮片渲染效果
 -->
 
 ### New tools and features
+
+- **Embroidery designs convert between DST, JEF and PES, and render with shaded threads** (by @Fahad090NP, #397). Tajima
+  DST, Janome JEF and Brother PES can now be written as well as read, on their own Embroidery donut. Threads get the
+  nearest colour of Janome's or Brother's chart; DST stores no colours, and the result says so. Pictures, PDF and SVG
+  of designs up to about 5,000 stitches have glossy threads and golden sequins; larger ones stay plain, so they are
+  still fast. DXF gets each thread as a line, as before. (#2364)
 
 - **Export and import your app settings** (by @adnan-bhaldar, #2334). **Export…** and **Import…** on the General page
   now ask what to take: presets and toolbars, app settings, or both. The settings are the theme, donut look, shortcuts,
@@ -81,6 +90,11 @@ zh: 部分 PDF（如电子发票）合并或拆分时不再出错
   transparency and exact pixels. Other IFF files, such as `8SVX` sounds and `ANIM` animations, are refused with a
   message. (#2344)
 
+- **Aseprite sprites (`.aseprite`)** (by @HarryHeYu, #2351). Aseprite and LibreSprite sprites convert to PNG, JPG and
+  the other image formats, with their layers, blend modes and palettes. Animations become GIF, WebP or APNG and keep
+  each frame's own time. Hidden layers and reference layers are left out, and sprites with tilemap layers are refused
+  with a message. (#2357)
+
 - **TypeScript React components (`.tsx`) convert like text** (by @adnan-bhaldar). A `.tsx` file is read as its source
   code, like `.jsx`, and becomes TXT, PDF, DOCX and the other text formats. Nothing in it runs. (#2349)
 
@@ -113,8 +127,8 @@ zh: 部分 PDF（如电子发票）合并或拆分时不再出错
   (#2412)
 
 - **Presets for Discord fit its new limit.** Discord's free plan takes files of up to 20 MB since August 2026, so
-  **Video for Discord** and the Discord size when shrinking files now aim for 20 MB instead of 10. If you added the
-  preset before, it keeps 10 MB until you change it.
+  **Video for Discord** and the Discord size when shrinking files now aim for 20 MB instead of 10. Presets you
+  added before keep 10 MB until you change them.
 
 - **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
   failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window

@@ -333,6 +333,9 @@
   "notice.gpkg_geometries_skipped": "Algumas camadas ou geometrias do GeoPackage foram ignoradas porque o Filee não consegue lê-las",
   "notice.fcpxml_clips_left_out": "Títulos, geradores e clipes multicâmera não podem ser convertidos e foram deixados de fora",
   "notice.drawio_first_page_only": "Este diagrama tem várias páginas: só a primeira foi convertida. Converta para PDF para manter todas as páginas",
+  "notice.dst_no_colors": "Arquivos DST não guardam as cores da linha, então cores padrão foram usadas",
+  "notice.dst_no_colors_or_sequins": "Arquivos DST não guardam as cores da linha (cores padrão foram usadas) e as lantejoulas não foram mantidas",
+  "notice.dst_drops_colors": "Arquivos DST não guardam as cores da linha, então as cores da linha não foram mantidas",
 
   "engine.reason.not_installed": "Não instalado",
   "engine.reason.error": "Erro ao verificar",
@@ -394,6 +397,8 @@
   "engine.slides-md.description": "Slides do PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) em Markdown, uma seção por slide: títulos, listas, tabelas, imagens e anotações do apresentador, pronto para o reveal.js.",
   "engine.palette.name": "Paletas de cores (mecanismo integrado)",
   "engine.palette.description": "Paletas de cores (PAL, GIMP GPL, Adobe ACT) entre si, como lista de códigos HEX (TXT, JSON) ou como imagem das amostras.",
+  "engine.embroidery.name": "Bordado (mecanismo integrado)",
+  "engine.embroidery.description": "Converte Tajima DST, Janome JEF e Brother PES entre si.",
   "engine.midi.name": "MIDI (mecanismo integrado)",
   "engine.midi.description": "Arquivos MIDI padrão (.mid, .midi) para partituras MusicXML.\nDeduz pautas, acordes e ligaduras; a tonalidade e o compasso vêm do arquivo. Nenhum áudio é sintetizado.",
   "engine.model3d.name": "Modelos 3D (mecanismo integrado)",

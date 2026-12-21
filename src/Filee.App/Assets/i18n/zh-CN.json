@@ -333,6 +333,9 @@
   "notice.gpkg_geometries_skipped": "已跳过 GeoPackage 中 Filee 无法读取的部分图层或几何图形",
   "notice.fcpxml_clips_left_out": "标题、生成器和多机位片段无法转换，已略去",
   "notice.drawio_first_page_only": "此图表包含多个页面：只转换了第一页。要保留所有页面，请转换为 PDF",
+  "notice.dst_no_colors": "DST 文件不保存线色，因此使用了默认颜色",
+  "notice.dst_no_colors_or_sequins": "DST 文件不保存线色（已使用默认颜色），且亮片未被保留",
+  "notice.dst_drops_colors": "DST 文件不保存线色，因此未保留线色",
 
   "engine.reason.not_installed": "未安装",
   "engine.reason.error": "检查时出错",
@@ -394,6 +397,8 @@
   "engine.slides-md.description": "PowerPoint 幻灯片（PPTX、PPTM、POTX、POTM、PPSX、PPSM）转为 Markdown，每张幻灯片一节：保留标题、列表、表格、图片和演讲者备注，可直接用于 reveal.js。",
   "engine.palette.name": "调色板 (built-in)",
   "engine.palette.description": "调色板（PAL、GIMP GPL、Adobe ACT）互相转换，或转为 HEX 颜色代码列表（TXT、JSON）或色板图片。",
+  "engine.embroidery.name": "刺绣（内置）",
+  "engine.embroidery.description": "在 Tajima DST、Janome JEF 和 Brother PES 之间相互转换。",
   "engine.midi.name": "MIDI (built-in)",
   "engine.midi.description": "将标准 MIDI 文件（.mid、.midi）转换为 MusicXML 乐谱。\n自动推测谱表、和弦与延音线，调号和拍号取自文件，不合成音频。",
   "engine.model3d.name": "3D models (built-in)",

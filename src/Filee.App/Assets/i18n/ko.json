@@ -333,6 +333,9 @@
   "notice.gpkg_geometries_skipped": "GeoPackage의 일부 레이어나 도형은 Filee가 읽을 수 없어 건너뛰었어요",
   "notice.fcpxml_clips_left_out": "타이틀, 제너레이터, 멀티캠 클립은 변환할 수 없어서 빠졌어요",
   "notice.drawio_first_page_only": "이 다이어그램에는 페이지가 여러 개 있어요. 첫 페이지만 변환했어요. 모든 페이지를 남기려면 PDF로 변환하세요",
+  "notice.dst_no_colors": "DST 파일에는 실 색상이 저장되지 않아 기본 색상을 사용했어요",
+  "notice.dst_no_colors_or_sequins": "DST 파일에는 실 색상이 없고(기본 색상을 사용했어요) 스팽글은 유지되지 않았어요",
+  "notice.dst_drops_colors": "DST 파일에는 실 색상이 저장되지 않아 실 색상은 유지되지 않았어요",
 
   "engine.reason.not_installed": "설치되지 않음",
   "engine.reason.error": "확인 중 오류",
@@ -394,6 +397,8 @@
   "engine.slides-md.description": "PowerPoint 슬라이드(PPTX, PPTM, POTX, POTM, PPSX, PPSM)를 슬라이드마다 한 구역씩 Markdown으로 바꿔요. 제목, 목록, 표, 그림, 발표자 노트가 남아서 reveal.js에서 바로 쓸 수 있어요.",
   "engine.palette.name": "색상 팔레트 (built-in)",
   "engine.palette.description": "색상 팔레트(PAL, GIMP GPL, Adobe ACT)를 서로 바꾸거나 HEX 코드 목록(TXT, JSON), 색 견본 그림으로 만들어요.",
+  "engine.embroidery.name": "자수 (내장)",
+  "engine.embroidery.description": "Tajima DST, Janome JEF, Brother PES 파일을 서로 변환합니다.",
   "engine.midi.name": "MIDI (built-in)",
   "engine.midi.description": "표준 MIDI 파일(.mid, .midi)을 MusicXML 악보로 바꿔요.\n보표, 화음, 붙임줄을 추정하고 조표와 박자표는 파일에서 가져와요. 오디오는 합성하지 않아요.",
   "engine.model3d.name": "3D models (built-in)",

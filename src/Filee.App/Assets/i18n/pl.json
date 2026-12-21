@@ -333,6 +333,9 @@
   "notice.gpkg_geometries_skipped": "Pominięto część warstw lub geometrii w pliku GeoPackage, ponieważ Filee nie może ich odczytać",
   "notice.fcpxml_clips_left_out": "Tytułów, generatorów i klipów multicam nie można przekonwertować, więc je pominięto",
   "notice.drawio_first_page_only": "Ten diagram ma kilka stron: przekonwertowano tylko pierwszą. Przekonwertuj do PDF, aby zachować wszystkie strony",
+  "notice.dst_no_colors": "Pliki DST nie zapisują kolorów nici, więc użyto domyślnych kolorów",
+  "notice.dst_no_colors_or_sequins": "Pliki DST nie zapisują kolorów nici (użyto domyślnych), a cekiny nie zostały zachowane",
+  "notice.dst_drops_colors": "Pliki DST nie zapisują kolorów nici, więc kolory nici nie zostały zachowane",
 
   "engine.reason.not_installed": "Nie zainstalowano",
   "engine.reason.error": "Błąd podczas sprawdzania",
@@ -394,6 +397,8 @@
   "engine.slides-md.description": "Slajdy PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) jako Markdown, jedna sekcja na slajd: tytuły, listy, tabele, obrazy i notatki prelegenta, gotowe dla reveal.js.",
   "engine.palette.name": "Palety kolorów (built-in)",
   "engine.palette.description": "Palety kolorów (PAL, GIMP GPL, Adobe ACT) między sobą, jako lista kodów HEX (TXT, JSON) lub obraz próbek.",
+  "engine.embroidery.name": "Haft (wbudowany)",
+  "engine.embroidery.description": "Konwertuje Tajima DST, Janome JEF i Brother PES między sobą.",
   "engine.midi.name": "MIDI (built-in)",
   "engine.midi.description": "Standardowe pliki MIDI (.mid, .midi) na nuty MusicXML.\nUstala pięciolinie, akordy i łuki; tonacja i metrum pochodzą z pliku. Dźwięk nie jest syntezowany.",
   "engine.model3d.name": "3D models (built-in)",
