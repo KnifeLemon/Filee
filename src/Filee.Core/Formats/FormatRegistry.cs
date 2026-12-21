@@ -107,9 +107,9 @@ public static class FormatRegistry
         // Tajima embroidery designs: read as stitches drawn as lines (issue #397), written from other designs.
         new("dst", "DST", FormatCategory.Vector, ["dst"]),
         // Janome embroidery designs, read and written in their thread colours (issue #1716).
-        new("jef", "JEF (Janome embroidery)", FormatCategory.Vector, ["jef"]),
+        new("jef", "JEF", FormatCategory.Vector, ["jef"]),
         // Brother embroidery designs, read and written in their PEC thread colours (issue #2116).
-        new("pes", "PES (Brother embroidery)", FormatCategory.Vector, ["pes"]),
+        new("pes", "PES", FormatCategory.Vector, ["pes"]),
         new("odg", "ODG", FormatCategory.Vector, ["odg"]),
         // Obsidian's visual boards (JSON Canvas 1.0): cards, groups and the lines between them, read by Filee itself and
         // drawn as SVG (then PDF and pictures), or their text as Markdown. A .canvas that isn't one is refused.
