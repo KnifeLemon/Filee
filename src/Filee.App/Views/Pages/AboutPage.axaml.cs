@@ -7,13 +7,9 @@ namespace Filee.App.Views.Pages;
 
 public partial class AboutPage : UserControl
 {
-    /// <summary>Below this width (DIPs) the information and update cards are stacked instead of side by side.</summary>
-    internal const double StackBelowWidth = 760;
-
     public AboutPage()
     {
         InitializeComponent();
-        InfoUpdateGrid.SizeChanged += (_, e) => InfoUpdateGrid.Classes.Set("stacked", e.NewSize.Width < StackBelowWidth);
         AttachedToVisualTree += (_, _) => ApplyVersionColour();
         ActualThemeVariantChanged += (_, _) => ApplyVersionColour();
     }

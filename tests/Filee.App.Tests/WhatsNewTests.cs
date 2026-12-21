@@ -545,7 +545,7 @@ public class WhatsNewTests
 
             // A version older than every deck has nothing to offer.
             service.CurrentVersion = new Version(1, 12, 0);
-            using var older = new AboutPageViewModel(AppHost.Get<ILocalizer>(), store, AppHost.Get<UpdateService>(), service);
+            using var older = new AboutPageViewModel(AppHost.Get<ILocalizer>(), service);
             Assert.False(older.HasWhatsNew);
         }
         finally

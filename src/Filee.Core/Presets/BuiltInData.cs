@@ -45,8 +45,45 @@ public static class BuiltInData
     /// <summary>The preset that writes an IEC 61174 ECDIS route (.rtz).</summary>
     public const string RtzId = "to-rtz";
 
-    /// <summary>Creates the default preset list.</summary>
-    public static List<Preset> CreatePresets() =>
+    // Juanvert scope: DOCX, PDF, images, spreadsheets and Markdown (with the TXT / HTML text targets the Markdown
+    // converter writes). A preset is in scope when its target is one of these; the ids below target an in-scope
+    // format but only serve an out-of-scope source (a video, a geospatial raster, a folder), so they go too.
+    private static readonly HashSet<string> InScopeTargets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        SameAsSource, Preset.GroupTarget,
+        "png", "jpg", "webp", "tiff", "bmp", "ico", "gif", "avif", "heic", "jxl", "psd", "tga", "icns", "svg",
+        "pdf", "docx", "txt", "md", "html", "xlsx", "csv", "ods",
+    };
+
+    private static readonly HashSet<string> OutOfScopePresetIds = new(StringComparer.Ordinal)
+    {
+        "tool-clip", "crop-video", "crop-video-auto", "crop-video-16-9", "crop-video-9-16", "crop-video-4-3",
+        "crop-video-1-1", "crop-video-21-9", "extract-frames-png", "extract-frames-jpg", "live-photo-iphone",
+        "motion-photo-android", "geo-colours-terrain", "geo-colours-viridis", "geo-split-bands", "geo-stack-bands",
+    };
+
+    /// <summary>Whether a built-in preset belongs to the Juanvert scope (see above).</summary>
+    public static bool IsInScope(Preset preset) =>
+        !OutOfScopePresetIds.Contains(preset.Id) && InScopeTargets.Contains(preset.TargetFormat);
+
+    /// <summary>
+    /// The built-in donuts outside the Juanvert scope: presentations, HWP/HWPX, e-books, video, audio, subtitles,
+    /// vector graphics, archives, folders, CAD, fonts, data, 3D models and geospatial. Their historical layouts
+    /// stay in <see cref="ProfilesSchema58"/> for migrations of old libraries.
+    /// </summary>
+    public static IReadOnlyList<string> OutOfScopeProfileIds { get; } =
+        ["presentations", "hwp", "ebooks", "video", "audio", "subtitles", "vector", "archives", "folders",
+         "cad", "fonts", "data", "models", "geo"];
+
+    /// <summary>Creates the default preset list: the in-scope built-ins only.</summary>
+    public static List<Preset> CreatePresets() => CreateAllPresets().Where(IsInScope).ToList();
+
+    /// <summary>
+    /// Every built-in preset Filee ever shipped, in-scope or not. Only migrations of an old library read this, to
+    /// add the presets of their schema step before the Juanvert prune (settings schema 143) removes the
+    /// out-of-scope ones again; a new library is seeded from <see cref="CreatePresets"/>.
+    /// </summary>
+    public static List<Preset> CreateAllPresets() =>
     [
         new() { Id = "to-png", Name = "PNG", TargetFormat = "png" },
         new() { Id = "to-jpg", Name = "JPG", TargetFormat = "jpg", Image = { Quality = 90 } },
@@ -226,7 +263,9 @@ public static class BuiltInData
     /// of a new install, on no donut, and with no settings migration. Each Add makes a new copy.
     /// Email: 18 MB, since an attachment grows by a third on the way and most providers stop at 25 MB.
     /// </summary>
-    public static List<Preset> PlacePresets() =>
+    public static List<Preset> PlacePresets() => PlacePresetsAll().Where(IsInScope).ToList();
+
+    private static List<Preset> PlacePresetsAll() =>
     [
         new()
         {
@@ -935,57 +974,44 @@ public static class BuiltInData
     /// </summary>
     public static List<ToolbarProfile> CreateProfiles()
     {
-        var profiles = ProfilesSchema58();
+        var profiles = ProfilesSchema58().Where(p => !OutOfScopeProfileIds.Contains(p.Id)).ToList();
         foreach (var profile in profiles)
         {
             (List<string> Front, List<string> Back) layout = profile.Id switch
             {
+                // Juanvert layouts: no slice targets a format outside the scope (no ZIP, HWP/HWPX, PPTX, vCard, ...).
                 "images" => (["to-png", "to-jpg", "to-webp", "to-gif", "to-pdf", "merge-pdf", "trace-svg"],
-                    ["tool-crop", "rotate", "remove-background", "merge-images", "compress-image", "half-size", "tool-image-edit", "zip-all"]),
-                "pdf" => (["to-png", "to-jpg", "to-docx", "to-xlsx", "pdf-slides", "to-txt", "to-hwpx", "to-hwp"],
-                    ["pdf-edit", "pdf-split", "merge-pdf", "compress-pdf", "remove-metadata", "to-tiff", "to-html", "zip-all"]),
-                "office" => (["to-pdf", "to-hwpx", "to-hwp", "to-docx", "to-txt", "to-png", "merge-pdf"],
-                    ["translate", "to-md", "pdf-long-image", "zip-all"]),
-                "spreadsheets" => (["to-pdf", "to-xlsx", "to-csv", "to-hwpx", "to-hwp", "merge-pdf"],
-                    ["tool-sheet-studio", "to-docx", "to-vcf", "to-ics", "zip-all"]),
-                "presentations" => (["to-pdf", "to-png", "to-jpg", "to-pptx", "to-hwpx", "to-hwp", "merge-pdf"],
-                    ["to-odp", "pdf-long-image", "to-docx", "zip-all"]),
-                "hwp" => (["to-pdf", "to-docx", "to-hwpx", "to-hwp", "to-png", "to-txt", "merge-pdf"],
-                    ["to-html", "to-odt", "pdf-long-image", "zip-all"]),
-                "text" => (["to-pdf", "to-hwpx", "to-hwp", "to-docx", "to-html", "to-txt"],
-                    ["translate", "to-md", "to-odt", "merge-pdf", "zip-all"]),
-                "ebooks" => (["to-pdf", "to-epub", "to-docx", "to-txt", "to-azw3", "to-kepub"], ["translate", "to-md", "zip-all"]),
-                // Every frame as pictures stays behind a flip: a missed front slice must not create thousands of files.
-                "video" => (["to-mp4", "mp4-720", "to-mov", "to-gif", "to-mp3", "caption-video"],
-                    ["tool-clip", "crop-video", "compress-video", "merge-videos", "remove-metadata", "mp4-av1", "extract-frames-png", "zip-all"]),
-                "audio" => (["to-mp3", "mp3-128", "to-m4a", "to-wav", "caption-video"],
-                    ["compress-audio", "merge-audio", "remove-metadata", "to-alac", "zip-all"]),
-                "subtitles" => (["to-srt", "to-vtt"], ["zip-all"]),
-                "vector" => (["to-png", "to-pdf", "to-svg", "to-jpg", "to-webp"], ["to-tiff", "to-ico", "to-icns", "to-dxf", "zip-all"]),
-                "archives" => (["extract", "zip-all", "to-zip", "to-7z"], []),
-                "cad" => (["to-pdf", "to-png", "to-svg", "to-dxf", "to-dwg"], ["to-jpg", "merge-pdf", "zip-all"]),
-                "fonts" => (["to-woff2", "to-woff", "to-ttf", "to-otf"], ["zip-all"]),
-                "data" => (["to-json", "to-yaml", "to-xml", "to-csv", "to-xlsx"], ["to-ods", "to-html", "to-md", "zip-all"]),
-                "models" => (["to-glb", "to-stl", "to-obj", "to-3mf", "to-png"], ["zip-all"]),
-                "geo" => (["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx"], ["zip-all"]),
-                "mixed" => (["to-pdf", "merge-pdf", "zip-all", "to-png", "to-txt"], ["to-jpg", "to-docx"]),
+                    ["tool-crop", "rotate", "remove-background", "merge-images", "compress-image", "half-size", "tool-image-edit"]),
+                "pdf" => (["to-png", "to-jpg", "to-docx", "to-xlsx", "to-txt"],
+                    ["pdf-edit", "pdf-split", "merge-pdf", "compress-pdf", "remove-metadata", "to-tiff", "to-html"]),
+                "office" => (["to-pdf", "to-docx", "to-txt", "to-png", "merge-pdf"],
+                    ["translate", "to-md", "pdf-long-image"]),
+                "spreadsheets" => (["to-pdf", "to-xlsx", "to-csv", "merge-pdf"],
+                    ["tool-sheet-studio", "to-docx"]),
+                "text" => (["to-pdf", "to-docx", "to-html", "to-txt"],
+                    ["translate", "to-md", "merge-pdf"]),
+                "mixed" => (["to-pdf", "merge-pdf", "to-png", "to-txt"], ["to-jpg", "to-docx"]),
                 _ => throw new InvalidOperationException(
                     $"The donut \"{profile.Id}\" of ProfilesSchema58() has no new-install layout here. " +
                     "A donut added later goes into CreateProfiles(), not into ProfilesSchema58()."),
             };
             (profile.PresetIds, profile.BackPresetIds) = layout;
         }
-        var folders = new ToolbarProfile
-        {
-            Id = "folders",
-            NameKey = "profile.folders",
-            Extensions = [],
-            PresetIds = ["to-iso", "to-zip", "zip-all"],
-            BackPresetIds = [],
-        };
-        profiles.Insert(profiles.FindIndex(p => p.Id == "archives") + 1, folders);
         return profiles;
     }
+
+    /// <summary>
+    /// The folders donut of settings schema 74, kept only so a migration of an old library can still add it
+    /// before the Juanvert prune removes it again; a new library has no folders donut.
+    /// </summary>
+    public static ToolbarProfile FoldersProfile() => new()
+    {
+        Id = "folders",
+        NameKey = "profile.folders",
+        Extensions = [],
+        PresetIds = ["to-iso", "to-zip", "zip-all"],
+        BackPresetIds = [],
+    };
 
     /// <summary>
     /// The schema 58 layout before the default-slot cleanup. Migrations and old bundles keep these faces, including

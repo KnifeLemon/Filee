@@ -22,16 +22,16 @@ public sealed class EngineEnvironment(string dataDirectory)
 
     /// <summary>
     /// Per-user folder for engines downloaded on demand (see <see cref="EngineInstaller"/>):
-    /// %LOCALAPPDATA%\Filee\engines. It is outside the app folder, so app updates keep it, and inside Filee's
-    /// install root, so uninstalling removes it. With FILEE_DATA_DIR set (<see cref="UserDataStore.DirectoryVariable"/>)
-    /// it is the engines folder in there.
+    /// %LOCALAPPDATA%\Juanvert\engines, separate from Filee's downloaded engines. It is outside the app folder,
+    /// so replacing the app keeps it. With JUANVERT_DATA_DIR set
+    /// (<see cref="UserDataStore.DirectoryVariable"/>) it is the engines folder in there.
     /// </summary>
     public static string DownloadRoot { get; set; } = DefaultDownloadRoot(UserDataStore.OverrideDirectory);
 
     internal static string DefaultDownloadRoot(string? dataDirectoryOverride) =>
         dataDirectoryOverride is not null
             ? Path.Combine(dataDirectoryOverride, "engines")
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Filee", "engines");
+            : AppIdentity.DownloadedEnginesDirectory;
 
     /// <summary>
     /// Finds an engine directory (<c>engines/&lt;name&gt;</c>): next to the executable (bundled with the installer),

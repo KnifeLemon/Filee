@@ -18,6 +18,7 @@ using System.IO.Compression;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using Filee.Core.Conversion;
+using Filee.Core.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using SharpCompress.Compressors.Xz;
@@ -680,7 +681,7 @@ public sealed class EngineInstaller
                     Replace(component.Id, staging);
                     break;
                 case "msi":
-                    await UnpackMsiAsync(component.Id, file, staging, Path.Combine(Path.GetTempPath(), "filee-msiexec.log"), cancellationToken);
+                    await UnpackMsiAsync(component.Id, file, staging, Path.Combine(Path.GetTempPath(), AppIdentity.LowercaseDataFolderName + "-msiexec-" + Guid.NewGuid().ToString("N") + ".log"), cancellationToken);
                     Replace(component.Id, MsiProgramFolder(component.Id, staging));
                     break;
                 case "conda":

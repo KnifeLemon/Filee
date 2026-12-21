@@ -27,21 +27,20 @@ public sealed class UserDataStore
     }
 
     /// <summary>
-    /// Environment variable that moves all of Filee's per-user data (settings, logs, downloaded engines) to another
+    /// Environment variable that moves all of Juanvert's per-user data (settings, logs, downloaded engines) to another
     /// folder and gives that copy its own single instance: a development or test copy then never touches, or talks
     /// to, the Filee the user runs. A copy started with it also leaves the system integration alone.
     /// </summary>
-    public const string DirectoryVariable = "FILEE_DATA_DIR";
+    public const string DirectoryVariable = AppIdentity.DataDirectoryVariable;
 
     /// <summary>The folder <see cref="DirectoryVariable"/> points to (full path), or null when it is not set.</summary>
     public static string? OverrideDirectory => DirectoryFrom(Environment.GetEnvironmentVariable(DirectoryVariable));
 
     /// <summary>
-    /// Default data directory: %APPDATA%\Filee on Windows, ~/Library/Application Support/Filee on macOS, or the
+    /// Default data directory: %APPDATA%\Juanvert on Windows, ~/Library/Application Support/Juanvert on macOS, or the
     /// folder in <see cref="DirectoryVariable"/>.
     /// </summary>
-    public static string DefaultDirectory =>
-        OverrideDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Filee");
+    public static string DefaultDirectory => OverrideDirectory ?? AppIdentity.RoamingDataDirectory;
 
     internal static string? DirectoryFrom(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(value.Trim()));
@@ -75,6 +74,9 @@ public sealed class UserDataStore
         // existing user's, who keeps every field on. Only a new install gets the fields that are off by default.
         var fresh = !File.Exists(SettingsPath);
         Settings = Read(SettingsPath, FileeJsonContext.Default.AppSettings) ?? new AppSettings();
+        // Juanvert has no upstream updater (UpdateService.UpdatesEnabled): a settings file copied from Filee must
+        // not switch update checks back on.
+        Settings.CheckForUpdates = false;
         Settings.TurnedOffFields ??= [];
         if (fresh)
             Settings.TurnedOffFields = FormatFields.All.Where(f => f.CanTurnOff && !f.OnByDefault).Select(f => f.Id).ToList();
@@ -91,7 +93,7 @@ public sealed class UserDataStore
 
         // Persist upgrades right away so they run once, even if the user never changes a setting.
         if (schema < AppSettings.CurrentSchemaVersion && File.Exists(SettingsPath))
-            Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+            WriteSettings();
         if (libraryChanged)
         {
             Write(PresetsPath, Presets, FileeJsonContext.Default.ListPreset);
@@ -99,11 +101,17 @@ public sealed class UserDataStore
         }
     }
 
+    private void WriteSettings()
+    {
+        Settings.CheckForUpdates = false;
+        Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+    }
+
     public void SaveSettings()
     {
         if (PortableMode.IsEnabled)
             PortableMode.DisableIntegration(Settings);
-        Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+        WriteSettings();
         SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -114,7 +122,7 @@ public sealed class UserDataStore
     public void SaveUiScale(double scale)
     {
         Settings.UiScale = scale;
-        Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+        WriteSettings();
     }
 
     /// <summary>
@@ -123,13 +131,13 @@ public sealed class UserDataStore
     /// <see cref="SaveUiScale"/>: the donut reads its look each time it opens, and the theme, triggers and integration
     /// that <see cref="SettingsChanged"/> applies again haven't changed.
     /// </summary>
-    public void SaveDonutLook() => Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+    public void SaveDonutLook() => WriteSettings();
 
     /// <summary>
     /// Keeps a choice that only its own window reads (the export of marked frames: PDF or PNGs), quietly as
     /// <see cref="SaveUiScale"/>: nothing else re-applies the settings for it.
     /// </summary>
-    public void SaveQuietly() => Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+    public void SaveQuietly() => WriteSettings();
 
     /// <summary>The Annotate tool as saved in the library, or the built-in one when it isn't there.</summary>
     public Preset AnnotateTool() => FindPreset(BuiltInData.AnnotateId) is { IsAnnotateTool: true } saved ? saved : BuiltInData.AnnotatePresets().Single();
@@ -147,7 +155,7 @@ public sealed class UserDataStore
     public void SaveMainWindow(WindowBounds bounds)
     {
         Settings.MainWindow = bounds;
-        Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+        WriteSettings();
     }
 
     /// <summary>
@@ -157,7 +165,7 @@ public sealed class UserDataStore
     public void SaveMetadataWindow(WindowBounds bounds)
     {
         Settings.MetadataWindow = bounds;
-        Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+        WriteSettings();
     }
 
     /// <summary>
@@ -167,7 +175,7 @@ public sealed class UserDataStore
     public void SaveNavCollapsed(bool collapsed)
     {
         Settings.NavCollapsed = collapsed;
-        Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+        WriteSettings();
     }
 
     public void SaveLibrary()
@@ -394,6 +402,8 @@ public sealed class UserDataStore
             Profiles.RemoveAll(p => p.Id == profile.Id);
             Profiles.Add(profile);
         }
+        // Juanvert: an old Filee bundle still carries the out-of-scope built-ins; they don't come back.
+        SettingsMigrations.PruneOutOfScope(Presets, Profiles);
         SaveLibrary();
         return bundle.Presets.Count + bundle.Profiles.Count;
     }
@@ -672,7 +682,7 @@ internal static class SettingsMigrations
             {
                 if (presets.Any(p => p.Id == id))
                     continue;
-                presets.Add(BuiltInData.CreatePresets().Single(p => p.Id == id));
+                presets.Add(BuiltInData.CreateAllPresets().Single(p => p.Id == id));
                 changed = true;
             }
             changed |= Offer(presets, profiles, "pdf", "pdf-long-image", "to-jpg");
@@ -682,7 +692,7 @@ internal static class SettingsMigrations
         //      in Settings → Toolbar.
         if (from < 10 && presets.All(p => p.Id != "remove-background"))
         {
-            presets.Add(BuiltInData.CreatePresets().Single(p => p.Id == "remove-background"));
+            presets.Add(BuiltInData.CreateAllPresets().Single(p => p.Id == "remove-background"));
             changed = true;
         }
 
@@ -693,7 +703,7 @@ internal static class SettingsMigrations
         {
             if (presets.All(p => p.Id != "to-kepub"))
             {
-                presets.Add(BuiltInData.CreatePresets().Single(p => p.Id == "to-kepub"));
+                presets.Add(BuiltInData.CreateAllPresets().Single(p => p.Id == "to-kepub"));
                 changed = true;
                 changed |= Offer(presets, profiles, "ebooks", "to-kepub", "to-mobi");
             }
@@ -834,7 +844,7 @@ internal static class SettingsMigrations
         //      the user's own changes (name, file name pattern) stay.
         if (from < 26)
         {
-            if (BuiltInData.CreatePresets().FirstOrDefault(p => p.Id == "tool-crop") is { } crop)
+            if (BuiltInData.CreateAllPresets().FirstOrDefault(p => p.Id == "tool-crop") is { } crop)
             {
                 if (presets.FirstOrDefault(p => p.Id == "tool-crop") is not { } existing)
                 {
@@ -991,7 +1001,7 @@ internal static class SettingsMigrations
             if (presets.All(p => p.Id != id))
             {
                 var at = presets.FindIndex(p => p.Id == "tool-crop");
-                presets.Insert(at < 0 ? presets.Count : at + 1, BuiltInData.CreatePresets().Single(p => p.Id == id));
+                presets.Insert(at < 0 ? presets.Count : at + 1, BuiltInData.CreateAllPresets().Single(p => p.Id == id));
                 changed = true;
             }
             if (profiles.FirstOrDefault(p => p.Id == "spreadsheets") is { BackPresetIds: { } back } spreadsheets
@@ -1020,7 +1030,7 @@ internal static class SettingsMigrations
         if (from < 46)
         {
             var ids = new[] { "tool-pdf-crop", "tool-pdf-pages", "tool-pdf-add", "pdf-rotate-left", "pdf-rotate-right", "pdf-edit" };
-            var defaults = BuiltInData.CreatePresets();
+            var defaults = BuiltInData.CreateAllPresets();
             foreach (var id in ids.Where(id => presets.All(p => p.Id != id)))
             {
                 var item = defaults.Single(p => p.Id == id);
@@ -1177,7 +1187,7 @@ internal static class SettingsMigrations
             if (presets.All(p => p.Id != "to-iso"))
             {
                 var at = presets.FindIndex(p => p.Id == "zip-all");
-                presets.Insert(at >= 0 ? at : presets.Count, BuiltInData.CreatePresets().Single(p => p.Id == "to-iso"));
+                presets.Insert(at >= 0 ? at : presets.Count, BuiltInData.CreateAllPresets().Single(p => p.Id == "to-iso"));
                 changed = true;
             }
             // A library already containing our ISO preset may have deliberately removed its Folders donut.
@@ -1186,7 +1196,7 @@ internal static class SettingsMigrations
                 var at = profiles.FindIndex(p => p.Id == "archives");
                 if (at >= 0) at++;
                 else { at = profiles.FindIndex(p => p.IsFallback); if (at < 0) at = profiles.Count; }
-                profiles.Insert(at, BuiltInData.CreateProfiles().Single(p => p.Id == "folders"));
+                profiles.Insert(at, BuiltInData.FoldersProfile());
                 changed = true;
             }
         }
@@ -1462,6 +1472,42 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-gb");
             changed |= LearnExtensions(profiles, out _, ["dna"]);
         }
+        // v143 (Juanvert): the scope is DOCX, PDF, images, spreadsheets and Markdown. The built-in presets and
+        //       donuts outside it leave the library; presets and donuts the user made or renamed stay.
+        if (from < 143)
+            changed |= PruneOutOfScope(presets, profiles);
+        return changed;
+    }
+
+    /// <summary>
+    /// Removes the built-in presets outside the Juanvert scope (<see cref="BuiltInData.IsInScope"/>) and the
+    /// built-in donuts of <see cref="BuiltInData.OutOfScopeProfileIds"/>, with every slice that pointed at a
+    /// removed preset. A preset or donut the user made has an id of its own and stays, and so does a built-in
+    /// one the user renamed; an edited but unrenamed built-in preset goes with the rest, since its converter
+    /// is gone. Also run on a bundle import, so an old Filee bundle can't bring the removed donuts back.
+    /// </summary>
+    internal static bool PruneOutOfScope(List<Preset> presets, List<ToolbarProfile> profiles)
+    {
+        var shipped = BuiltInData.CreateAllPresets().ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var removed = new HashSet<string>(StringComparer.Ordinal);
+        var changed = presets.RemoveAll(preset =>
+        {
+            if (!shipped.TryGetValue(preset.Id, out var builtIn) || BuiltInData.IsInScope(builtIn)
+                || preset.Name != builtIn.Name || preset.NameKey != builtIn.NameKey)
+                return false;
+            removed.Add(preset.Id);
+            return true;
+        }) > 0;
+        foreach (var profile in profiles)
+        {
+            changed |= profile.PresetIds.RemoveAll(removed.Contains) > 0;
+            if (profile.BackPresetIds is { } back)
+                changed |= back.RemoveAll(removed.Contains) > 0;
+        }
+        foreach (var group in presets.Where(p => p.IsGroup))
+            changed |= group.SubPresetIds.RemoveAll(removed.Contains) > 0;
+        changed |= profiles.RemoveAll(profile =>
+            BuiltInData.OutOfScopeProfileIds.Contains(profile.Id) && string.IsNullOrEmpty(profile.Name)) > 0;
         return changed;
     }
 
@@ -1471,7 +1517,7 @@ internal static class SettingsMigrations
     /// </summary>
     internal static bool KeepPictureSlides(IEnumerable<Preset> presets)
     {
-        var shipped = BuiltInData.CreatePresets().ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var shipped = BuiltInData.CreateAllPresets().ToDictionary(p => p.Id, StringComparer.Ordinal);
         var changed = false;
         foreach (var preset in presets)
         {
@@ -1492,7 +1538,7 @@ internal static class SettingsMigrations
     /// <summary>Adds the built-in preset <paramref name="id"/> after the built-in preset before it in a new library.</summary>
     private static bool AddLikeNewLibrary(List<Preset> presets, string id)
     {
-        var defaults = BuiltInData.CreatePresets();
+        var defaults = BuiltInData.CreateAllPresets();
         var at = defaults.FindIndex(p => p.Id == id);
         var after = defaults.Take(at).Select(p => presets.FindIndex(existing => existing.Id == p.Id)).LastOrDefault(i => i >= 0, -1);
         presets.Insert(after + 1, defaults[at]);
@@ -1599,7 +1645,7 @@ internal static class SettingsMigrations
     private static bool AddCaptionPreset(List<Preset> presets, List<ToolbarProfile> profiles)
     {
         var changed = false;
-        var caption = BuiltInData.CreatePresets().First(p => p.Id == "caption-video");
+        var caption = BuiltInData.CreateAllPresets().First(p => p.Id == "caption-video");
         if (presets.FirstOrDefault(p => p.Id == caption.Id) is { } existing)
         {
             if (!existing.Media.Caption && existing.TargetFormat == caption.TargetFormat)
@@ -1741,14 +1787,14 @@ internal static class SettingsMigrations
         foreach (var profile in profiles.Where(p => p.BackPresetIds is null && frozen.ContainsKey(p.Id)))
         {
             var front = storedFronts?.GetValueOrDefault(profile.Id) ?? profile.PresetIds;
-            var fresh = current[profile.Id];
+            var fresh = current.GetValueOrDefault(profile.Id);
             // Presentations, CAD and mixed have the same front in both layouts, so the front can't tell a new library
             // from an existing one. Text: the Filee 1.0.1 front plus HWP from schema 7 is exactly the new text front.
             // Their schema 58 back faces hold every slot of the new ones.
-            var isNew = front.SequenceEqual(fresh.PresetIds)
+            var isNew = fresh is not null && front.SequenceEqual(fresh.PresetIds)
                         && !fresh.PresetIds.SequenceEqual(frozen[profile.Id].PresetIds)
                         && profile.Id != "text";
-            profile.BackPresetIds = ((isNew ? fresh : frozen[profile.Id]).BackPresetIds ?? []).Where(ids.Contains).ToList();
+            profile.BackPresetIds = ((isNew ? fresh! : frozen[profile.Id]).BackPresetIds ?? []).Where(ids.Contains).ToList();
             changed = true;
         }
         return changed;

@@ -1,12 +1,9 @@
-// Update check against GitHub Releases. When a newer version is out the app says so (sidebar, notice, tray). In an
-// installed copy "Update" downloads the new installer, checks it against the release's SHA256SUMS file and that the
-// publisher who signed this copy signed it too (Authenticode), and runs it;
-// Setup closes Filee, updates it in place (settings are kept) and starts it again. A portable copy, a copy run from
-// source, or a failed download opens a download page instead. The check works in every build.
-// An official build also carries the public half of Filee's update key: the SHA256SUMS file must then be signed with
-// it (UpdateSignature), on every platform, and a Windows installer must come from the publisher the build names.
-// The Windows files are also on Filee's download mirror (dl.filee.sh): a file GitHub doesn't hand out is taken from
-// there and checked the same way (#1593).
+// Juanvert fork policy: the upstream updater is disabled. Juanvert's version numbering (1.0) is not Filee's, so
+// comparing it with Filee releases would offer a "required" Filee update and could replace the fork with upstream.
+// The production constructor therefore refuses checks, periodic checks, downloads, self-update and the download
+// page before any network or installer path runs. The internal test constructor can still exercise the inherited
+// machinery with a fake handler. RepositoryUrl remains for attribution and issue links; it is not an update feed
+// for this fork.
 
 using System.ComponentModel;
 using System.Diagnostics;
@@ -62,6 +59,7 @@ public sealed partial class UpdateService : ObservableObject
 
     private readonly ILogger<UpdateService> _log;
     private readonly HttpClient _http;
+    private readonly bool _updatesEnabled;
     private DispatcherTimer? _timer;
     private ReleaseFile? _installer;
     private ReleaseFile? _checksums;
@@ -78,14 +76,22 @@ public sealed partial class UpdateService : ObservableObject
     /// </summary>
     internal const string MirrorRoot = "https://dl.filee.sh/";
 
-    public UpdateService(ILogger<UpdateService> log) : this(log, new HttpClientHandler())
+    /// <summary>
+    /// Whether this fork may check for or install updates. Always false in production: Juanvert must never offer
+    /// or install a Filee upstream release. Re-enabling requires a Juanvert release feed and version policy first.
+    /// </summary>
+    public static bool UpdatesEnabled => false;
+
+    public UpdateService(ILogger<UpdateService> log) : this(log, new HttpClientHandler(), UpdatesEnabled)
     {
     }
 
     /// <param name="handler">Network access; tests pass a handler that simulates being offline.</param>
-    internal UpdateService(ILogger<UpdateService> log, HttpMessageHandler handler)
+    /// <param name="updatesEnabled">Tests only: exercise the inherited updater machinery without enabling it in the app.</param>
+    internal UpdateService(ILogger<UpdateService> log, HttpMessageHandler handler, bool updatesEnabled = true)
     {
         _log = log;
+        _updatesEnabled = updatesEnabled;
         // Downloads use their own stall timeout (StallTimeout); this one covers the API call, the response headers and
         // the small files (SHA256SUMS and its signature, a few hundred bytes). Waiting longer for those doesn't help: one
         // that hasn't come in 20 s is stuck, and the mirror is tried instead (FetchAsync).
@@ -137,9 +143,9 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>
     /// Whether this installed or marked portable copy supports in-place updates.
     /// </summary>
-    public static bool CanSelfUpdate =>
-        (OperatingSystem.IsWindows() && (IsInstalled || PortableMode.IsEnabled))
-        || (OperatingSystem.IsLinux() && (IsInstalled || PortableMode.IsEnabled));
+    public static bool CanSelfUpdate => UpdatesEnabled &&
+        ((OperatingSystem.IsWindows() && (IsInstalled || PortableMode.IsEnabled))
+        || (OperatingSystem.IsLinux() && (IsInstalled || PortableMode.IsEnabled)));
 
     internal static bool IsInstalledIn(string folder) =>
         File.Exists(Path.Combine(folder, "uninstall.exe")) || File.Exists(Path.Combine(folder, "unins000.exe"));
@@ -299,7 +305,7 @@ public sealed partial class UpdateService : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsUpdateAvailable))]
     private string? _latestVersion;
 
-    public bool IsUpdateAvailable => LatestVersion is not null;
+    public bool IsUpdateAvailable => _updatesEnabled && LatestVersion is not null;
 
     /// <summary>What the versions between this one and <see cref="LatestVersion"/> change, newest first.</summary>
     [ObservableProperty]
@@ -345,6 +351,12 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>Checks the latest release now. Returns the newer version, or null when up to date or offline.</summary>
     public async Task<string?> CheckAsync(CancellationToken cancellationToken = default)
     {
+        if (!_updatesEnabled)
+        {
+            LatestVersion = null;
+            Notes = [];
+            return null;
+        }
         await RefreshAsync(announce: true, cancellationToken);
         return LatestVersion;
     }
@@ -356,6 +368,8 @@ public sealed partial class UpdateService : ObservableObject
     /// </summary>
     internal async Task<bool> RefreshAsync(bool announce, CancellationToken cancellationToken = default)
     {
+        if (!_updatesEnabled)
+            return true;
         try
         {
             var api = RepositoryUrl.TrimEnd('/').Replace("https://github.com/", "https://api.github.com/repos/", StringComparison.OrdinalIgnoreCase)
@@ -447,7 +461,7 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>Checks shortly after start and then every few hours while <paramref name="enabled"/> says so.</summary>
     public void StartPeriodicChecks(Func<bool> enabled, TimeSpan firstDelay)
     {
-        if (_timer is not null)
+        if (!_updatesEnabled || _timer is not null)
             return;
         _timer = new DispatcherTimer { Interval = firstDelay };
         _timer.Tick += async (_, _) =>
@@ -465,7 +479,7 @@ public sealed partial class UpdateService : ObservableObject
     /// </summary>
     public async Task UpdateAsync()
     {
-        if (IsBusy)
+        if (!_updatesEnabled || IsBusy)
             return;
         if (!InstallsItself)
         {
@@ -571,7 +585,7 @@ public sealed partial class UpdateService : ObservableObject
                 return;
             }
 
-            var folder = Path.Combine(Path.GetTempPath(), "Filee-update");
+            var folder = Path.Combine(Path.GetTempPath(), AppIdentity.Name + "-update");
             string installer;
             try
             {
@@ -952,6 +966,8 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>Opens a download page: the website for installed copies, the release page (portable zip) otherwise.</summary>
     public void OpenDownloadPage()
     {
+        if (!_updatesEnabled)
+            return;
         var url = IsInstalled ? WebsiteUrl : LatestReleaseUrl;
         try
         {
@@ -1027,8 +1043,8 @@ public sealed partial class UpdateService : ObservableObject
 
     private void Publish(string? newer, bool announce)
     {
-        LatestVersion = newer;
-        if (announce && newer is not null)
+        LatestVersion = _updatesEnabled ? newer : null;
+        if (_updatesEnabled && announce && newer is not null)
             UpdateFound?.Invoke(this, newer);
     }
 
@@ -1556,7 +1572,7 @@ public sealed partial class UpdateService : ObservableObject
         // a folder that doesn't exist yet would come back as "".
         if (OperatingSystem.IsLinux())
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
-                Environment.SpecialFolderOption.DoNotVerify), "filee");
+                Environment.SpecialFolderOption.DoNotVerify), AppIdentity.LowercaseDataFolderName);
         if (OperatingSystem.IsMacOS())
             return Path.Combine(UserDataStore.DefaultDirectory, "updates");
         return Path.GetTempPath();
@@ -1823,7 +1839,7 @@ public sealed partial class UpdateService : ObservableObject
             return AppContext.BaseDirectory;
         // Where install.sh puts it: XDG_DATA_HOME, or ~/.local/share when it isn't an absolute path (#2125).
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
-            Environment.SpecialFolderOption.DoNotVerify), "filee", "application");
+            Environment.SpecialFolderOption.DoNotVerify), AppIdentity.LowercaseDataFolderName, "application");
     }
 
     /// <summary>Locates the Filee application bundle being updated on macOS.</summary>

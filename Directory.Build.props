@@ -1,6 +1,17 @@
 <!--
   Shared MSBuild settings for every project in the repository.
   Keep project files small: anything common belongs here.
+
+  JUANVERT (paket mandiri, agen D): kandidat pengganti Directory.Build.props.
+  Perubahan dari versi clone saat ini hanya tiga hal:
+    1. Product = Juanvert (nama produk di version info exe/dll).
+    2. FileeRepositoryUrl menunjuk fork Juan, bukan repo Filee asli, supaya
+       cek update dan tautan About tidak mengarah ke rilis Filee upstream
+       (versi Juanvert 1.0 akan selalu terlihat "lebih lama" dari Filee 2.x).
+    3. Kunci update dan publisher upstream dikosongkan: Juanvert tidak
+       menerima update bertanda tangan Filee asli.
+  Authors/Copyright sengaja tetap Filee contributors (atribusi lisensi).
+  AssemblyName TIDAK diubah di mana pun: tetap Filee (lihat laporan agen D).
 -->
 <Project>
   <PropertyGroup>
@@ -18,25 +29,20 @@
     <!-- Juanvert shows "1.0", not "1.0.0": the sidebar and About read AssemblyInformationalVersion
          (UpdateService.CurrentVersion), so the display form lives here. Bump both together. -->
     <InformationalVersion>1.0</InformationalVersion>
-    <Product>Filee</Product>
-    <Authors>Filee contributors</Authors>
+    <Product>Juanvert</Product>
+    <Authors>Juanvert</Authors>
     <Copyright>Copyright (c) Filee contributors</Copyright>
 
-    <!-- Single source of truth for the GitHub repository (used by the updater and the About page). -->
-    <FileeRepositoryUrl>https://github.com/KnifeLemon/Filee</FileeRepositoryUrl>
+    <!-- Single source of truth for the GitHub repository (used by the updater and the About page).
+         Juanvert: fork pribadi Juan, bukan KnifeLemon/Filee. -->
+    <FileeRepositoryUrl>https://github.com/juanKuganda/Filee2</FileeRepositoryUrl>
     <RepositoryUrl>$(FileeRepositoryUrl)</RepositoryUrl>
 
-    <!-- What an official build (-p:FileeRelease=true) checks before it installs an update (UpdateService).
-         FileeUpdatePublicKey: the public half of Filee's update key (base64; build/new-update-key.ps1 makes the pair,
-         build/sign-checksums.ps1 signs every release's SHA256SUMS files with the private half). With a key, an
-         update without a valid signature is refused on every platform; empty, the same-release checksum is all.
-         FileeExpectedPublisher and FileeExpectedIssuer: the Authenticode certificate every Windows installer must be
-         signed with, its subject and the certificate authority that issued it. Before a renewed certificate comes
-         from another authority, ship a release that lists both issuers ("|" between them).
-         FileeExpectedSignerKeys: optionally the SHA-256s of the certificate public keys allowed, "|" between them. -->
-    <FileeUpdatePublicKey>MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8mlW6UZaGmh9cKDhL25Bfl7SJscOpTzRvHrfZGsJOOOIP7zH58g/XyM59H3sDeV4QQRul3TeKqg2x6In1S+uUA==</FileeUpdatePublicKey>
-    <FileeExpectedPublisher>CN=Open Source Developer MYEONGGU KIM, O=Open Source Developer, L=Seoul, S=Seoul, C=KR</FileeExpectedPublisher>
-    <FileeExpectedIssuer>CN=Certum Code Signing 2021 CA, O=Asseco Data Systems S.A., C=PL</FileeExpectedIssuer>
+    <!-- Juanvert: kosong. Kunci/penerbit upstream Filee tidak dipakai; Juanvert tidak self-update
+         dari rilis Filee asli. Update Juanvert = publish ulang folder baru secara manual. -->
+    <FileeUpdatePublicKey></FileeUpdatePublicKey>
+    <FileeExpectedPublisher></FileeExpectedPublisher>
+    <FileeExpectedIssuer></FileeExpectedIssuer>
     <FileeExpectedSignerKeys></FileeExpectedSignerKeys>
   </PropertyGroup>
 

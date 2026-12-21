@@ -17,6 +17,23 @@ namespace Filee.App.Tests;
 
 public class UpdateServiceTests
 {
+    [Fact]
+    public async Task Production_juanvert_updater_is_disabled_before_any_network_or_installer_path()
+    {
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance);
+        updates.LatestVersion = "2.7.0";
+
+        Assert.False(UpdateService.UpdatesEnabled);
+        Assert.False(UpdateService.CanSelfUpdate);
+        Assert.False(updates.IsUpdateAvailable);
+        Assert.Null(await updates.CheckAsync(TestContext.Current.CancellationToken));
+        Assert.Null(updates.LatestVersion);
+        updates.StartPeriodicChecks(() => true, TimeSpan.Zero);
+        await updates.UpdateAsync();
+        updates.OpenDownloadPage();
+        Assert.False(updates.IsUpdateAvailable);
+    }
+
     [Theory]
     [InlineData("v1.0.2", "1.0.1", true)]
     [InlineData("1.1", "1.0.9", true)]

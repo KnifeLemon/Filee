@@ -10,7 +10,7 @@ namespace Filee.App.Views.Pages;
 
 public partial class GeneralPage : UserControl
 {
-    private static readonly FilePickerFileType JsonType = new("Filee presets") { Patterns = ["*.json"] };
+    private static readonly FilePickerFileType JsonType = new("Juanvert presets") { Patterns = ["*.json"] };
 
     /// <summary>Below this width (DIPs) the Network and History cards are stacked instead of side by side.</summary>
     internal const double StackBelowWidth = 760;

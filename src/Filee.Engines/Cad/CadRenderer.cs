@@ -140,8 +140,8 @@ internal static class CadRenderer
         var metadata = new SKDocumentPdfMetadata
         {
             Title = title,
-            Creator = "Filee",
-            Producer = "Filee (SkiaSharp)",
+            Creator = "Juanvert",
+            Producer = "Juanvert (SkiaSharp)",
             RasterDpi = 300,
             Creation = DateTime.Now,
             Modified = DateTime.Now,
@@ -164,8 +164,8 @@ internal static class CadRenderer
         var metadata = new SKDocumentPdfMetadata
         {
             Title = title,
-            Creator = "Filee",
-            Producer = "Filee (SkiaSharp)",
+            Creator = "Juanvert",
+            Producer = "Juanvert (SkiaSharp)",
             RasterDpi = 300,
             Creation = DateTime.Now,
             Modified = DateTime.Now,

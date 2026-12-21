@@ -12,7 +12,7 @@
         xmlns:vm="using:Filee.App.ViewModels"
         x:Class="Filee.App.Views.DonutPreviewWindow"
         x:DataType="vm:RadialViewModel"
-        Title="Filee Donut"
+        Title="Juanvert Donut"
         WindowDecorations="None"
         Background="Transparent"
         TransparencyLevelHint="Transparent"

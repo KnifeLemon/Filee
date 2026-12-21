@@ -5,6 +5,7 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Filee.Core.Platform;
+using Filee.Core.Settings;
 using Filee.Platform.Windows;
 
 namespace Filee.Setup.Platform;
@@ -343,8 +344,8 @@ public class WindowsSetupSystem(SetupLog log, bool seeOtherAccounts = false) : I
 
 /// <summary>
 /// /SANDBOX: no Explorer menu, no PATH broadcast, nothing scheduled for the next restart, and Filee's installer
-/// commands run with FILEE_DATA_DIR in the sandbox, which gives that Filee its own data and single instance: it never
-/// reaches (or quits) the Filee the user runs.
+/// commands run with JUANVERT_DATA_DIR in the sandbox, which gives that Juanvert its own data and single instance:
+/// it never reaches (or quits) the Juanvert the user runs.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class SandboxSetupSystem(SetupLog log, string dataFolder) : WindowsSetupSystem(log)
@@ -371,7 +372,7 @@ public sealed class SandboxSetupSystem(SetupLog log, string dataFolder) : Window
         return true;
     }
 
-    // Keeps FILEE_DATA_DIR, which the signed-in user's own start of a program wouldn't have.
+    // Keeps JUANVERT_DATA_DIR, which the signed-in user's own start of a program wouldn't have.
     public override int RunAsSignedInUser(string executable, string arguments, TimeSpan timeout) => RunAndWait(executable, arguments, timeout);
 
     public override bool RunsOutOfSight(string programName) => false;
@@ -379,7 +380,7 @@ public sealed class SandboxSetupSystem(SetupLog log, string dataFolder) : Window
     protected override ProcessStartInfo CreateStartInfo(string executable, string arguments)
     {
         var info = base.CreateStartInfo(executable, arguments);
-        info.Environment["FILEE_DATA_DIR"] = dataFolder;
+        info.Environment[AppIdentity.DataDirectoryVariable] = dataFolder;
         return info;
     }
 }

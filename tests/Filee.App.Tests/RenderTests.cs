@@ -1009,12 +1009,8 @@ public class RenderTests
         var main = new MainWindow { DataContext = vm, Width = 1080, Height = 820 };
         main.Show();
         Pump();
-        var about = main.GetVisualDescendants().OfType<Filee.App.Views.Pages.AboutPage>().Single();
-        about.Supporters.Show(new SupporterList(
-            [new Supporter("Acme", "https://acme.example", "acme.png"), new Supporter("Globex", "https://globex.example")],
-            [new("Kim"), new("Lee"), new("Park")]), _ => Logo());
+        // Juanvert: About tidak lagi menampilkan kartu supporters upstream.
         Pump();
-        CheckAcknowledgement(main);
         Save(main, $"page-about-supporters-{language}.png");
         main.Close();
 
@@ -1053,7 +1049,7 @@ public class RenderTests
     public void First_run_engine_setup_renders(string language)
     {
         TestServices.EnsureInitialized(language);
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>(), AppHost.Get<UserDataStore>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>());
         var window = new EngineSetupWindow { DataContext = vm };
         window.Show();
         Pump();
@@ -1065,10 +1061,8 @@ public class RenderTests
         vm.Packages.First(p => p.CanInstall && !p.IsInstalled).Selected = true;
         Assert.True(vm.InstallCommand.CanExecute(null));
         vm.Packages.First(p => p.Selected).Selected = false;
-        // Said up front that Filee announces new versions, with the switch of Settings → About.
-        var updates = window.FindControl<ToggleSwitch>("UpdatesSwitch")!;
-        Assert.True(updates.IsVisible);
-        Assert.Equal(AppHost.Get<UserDataStore>().Settings.CheckForUpdates, updates.IsChecked);
+        // Juanvert has no upstream update switch on the first-run engine window.
+        Assert.Null(window.FindControl<ToggleSwitch>("UpdatesSwitch"));
         Save(window, $"engine-setup-{language}.png");
         window.Close();
     }
@@ -1080,7 +1074,7 @@ public class RenderTests
     public void Engine_setup_on_a_short_screen_scrolls_the_list_and_keeps_its_buttons(string language)
     {
         TestServices.EnsureInitialized(language);
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>(), AppHost.Get<UserDataStore>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<Filee.Core.Localization.ILocalizer>());
         var window = new EngineSetupWindow { DataContext = vm };
         var closed = false;
         window.Closed += (_, _) => closed = true;

@@ -35,7 +35,7 @@ public sealed class TrayService(UserDataStore store, ILocalizer loc, IPlatformSe
         _tray = new TrayIcon
         {
             // Set before the icon is attached: on macOS Avalonia passes the tooltip to native code, which can't take null.
-            ToolTipText = platform.SupportsDockVisibility ? "" : "Filee",
+            ToolTipText = platform.SupportsDockVisibility ? "" : "Juanvert",
             Menu = new NativeMenu { Items = { _open, _pause, new NativeMenuItemSeparator(), _quit } },
             IsVisible = store.Settings.ShowMenuBarIcon,
         };

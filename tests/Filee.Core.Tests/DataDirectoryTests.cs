@@ -1,4 +1,4 @@
-// FILEE_DATA_DIR moves the data folder, so a development or test copy never reads or writes the user's own Filee.
+// JUANVERT_DATA_DIR moves the data folder, so a development or test copy never reads or writes the user's own Juanvert.
 
 using Filee.Core.Settings;
 
@@ -19,13 +19,30 @@ public class DataDirectoryTests
 
             Environment.SetEnvironmentVariable(UserDataStore.DirectoryVariable, null);
             Assert.Null(UserDataStore.OverrideDirectory);
-            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Filee"),
+            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Juanvert"),
                 UserDataStore.DefaultDirectory);
         }
         finally
         {
             Environment.SetEnvironmentVariable(UserDataStore.DirectoryVariable, before);
         }
+    }
+
+    [Fact]
+    public void A_fresh_juanvert_folder_starts_with_orange_and_update_checks_off()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+        Assert.Equal("#FF4D00", store.Settings.Theme.Accent);
+        Assert.False(store.Settings.CheckForUpdates);
+
+        // Even a settings file copied from Filee cannot switch upstream update checks back on.
+        store.Settings.CheckForUpdates = true;
+        store.SaveSettings();
+        var reloaded = new UserDataStore(dir.Path);
+        reloaded.Load();
+        Assert.False(reloaded.Settings.CheckForUpdates);
     }
 
     [Theory]

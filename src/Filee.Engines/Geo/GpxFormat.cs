@@ -106,7 +106,7 @@ internal static class GpxFormat
         writer.WriteStartDocument();
         writer.WriteStartElement("gpx", Gpx.NamespaceName);
         writer.WriteAttributeString("version", "1.1");
-        writer.WriteAttributeString("creator", "Filee");
+        writer.WriteAttributeString("creator", "Juanvert");
         var hasRouteLine = dataset.Features.Any(f => f.Role == GeoFeatureRole.RouteLine && f.Geometry is not null);
         var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "gpx_type", "time" };
         foreach (var field in Fields)

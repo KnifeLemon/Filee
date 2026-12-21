@@ -139,8 +139,8 @@ internal static class SvgRenderer
         const float pointsPerPixel = 72f / CssDpi;
         var metadata = SKDocumentPdfMetadata.Default;
         metadata.Title = title;
-        metadata.Creator = "Filee";
-        metadata.Producer = "Filee (Skia PDF)";
+        metadata.Creator = "Juanvert";
+        metadata.Producer = "Juanvert (Skia PDF)";
         metadata.Creation = DateTime.Now;
         metadata.Modified = DateTime.Now;
         metadata.RasterDpi = 300;

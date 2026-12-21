@@ -2,11 +2,14 @@
 
 namespace Filee.Core.Settings;
 
-/// <summary>Portable storage enabled by a filee.portable marker next to the application.</summary>
+/// <summary>Portable storage enabled by a juanvert.portable marker next to the application.</summary>
 public static class PortableMode
 {
-    /// <summary>The marker shipped or created beside Filee.</summary>
-    public const string MarkerName = "filee.portable";
+    /// <summary>The marker shipped or created beside Juanvert.</summary>
+    public const string MarkerName = AppIdentity.PortableMarkerName;
+
+    /// <summary>Filee's marker, accepted for existing portable packages; see <see cref="AppIdentity"/>.</summary>
+    public const string LegacyMarkerName = AppIdentity.LegacyPortableMarkerName;
 
     /// <summary>The selected portable data directory, or null in an ordinary installation.</summary>
     public static string? DataDirectory { get; private set; }
@@ -15,7 +18,7 @@ public static class PortableMode
     public static bool IsEnabled => DataDirectory is not null;
 
     /// <summary>
-    /// Selects and checks portable storage before any profile-dependent service initializes. FILEE_DATA_DIR,
+    /// Selects and checks portable storage before any profile-dependent service initializes. JUANVERT_DATA_DIR,
     /// when explicitly set, retains precedence. Disposing the scope restores the previous data override.
     /// </summary>
     /// <param name="applicationDirectory">Package location, defaulting to the executable directory.</param>
@@ -47,8 +50,11 @@ public static class PortableMode
         if (directory.Name == "MacOS" && directory.Parent?.Name == "Contents"
             && directory.Parent.Parent is { } bundle && bundle.Name.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
             directory = bundle.Parent ?? directory;
-        return File.Exists(Path.Combine(directory.FullName, MarkerName))
-            ? UserDataStore.DirectoryFrom(explicitDirectory) ?? Path.Combine(directory.FullName, "data")
+        var marked = File.Exists(Path.Combine(directory.FullName, MarkerName))
+                     || File.Exists(Path.Combine(directory.FullName, LegacyMarkerName));
+        return marked
+            ? UserDataStore.DirectoryFrom(explicitDirectory)
+              ?? Path.Combine(directory.FullName, AppIdentity.PortableDataFolderName)
             : null;
     }
 
@@ -58,7 +64,7 @@ public static class PortableMode
         try
         {
             System.IO.Directory.CreateDirectory(directory);
-            using var probe = new FileStream(Path.Combine(directory, ".filee-write-" + Guid.NewGuid().ToString("N")),
+            using var probe = new FileStream(Path.Combine(directory, ".juanvert-write-" + Guid.NewGuid().ToString("N")),
                 FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
             probe.WriteByte(0);
             probe.Flush();

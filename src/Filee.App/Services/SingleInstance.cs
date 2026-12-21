@@ -1,4 +1,4 @@
-// Keeps one Filee per Windows session, or per user across Unix launcher/terminal sessions.
+// Keeps one Juanvert per Windows session, or per user across Unix launcher/terminal sessions.
 // Later launches forward arguments through a named pipe.
 
 using System.IO.Pipes;
@@ -35,13 +35,16 @@ public sealed class SingleInstance : IDisposable
     public static SingleInstance Acquire() => Acquire(DefaultName);
 
     /// <summary>
-    /// The mutex and pipe name for a user. A copy started with FILEE_DATA_DIR (<paramref name="dataDirectoryOverride"/>)
-    /// gets a name of its own, so it neither forwards to nor receives from the Filee the user runs.
+    /// The mutex and pipe name for a user. The name carries Juanvert's identity, so Juanvert neither forwards to
+    /// nor receives from a running Filee. A copy started with JUANVERT_DATA_DIR
+    /// (<paramref name="dataDirectoryOverride"/>) gets a further name of its own.
     /// </summary>
     internal static string NameFor(string userName, string? dataDirectoryOverride)
     {
-        var key = dataDirectoryOverride is null ? userName : userName + "|" + dataDirectoryOverride.ToUpperInvariant();
-        return "Filee-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..12];
+        var key = dataDirectoryOverride is null
+            ? userName + "|" + AppIdentity.Name
+            : userName + "|" + AppIdentity.Name + "|" + dataDirectoryOverride.ToUpperInvariant();
+        return AppIdentity.Name + "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..12];
     }
 
     /// <summary>The instance under another name (tests, which must not reach a Filee that is running).</summary>

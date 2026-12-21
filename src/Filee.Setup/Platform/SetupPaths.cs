@@ -1,6 +1,8 @@
 // The folders Setup reads and writes besides the install folder. A /SANDBOX run and the tests put all of them into a
 // scratch folder.
 
+using Filee.Core.Settings;
+
 namespace Filee.Setup.Platform;
 
 /// <param name="ProgramFiles">Default parent of a per-machine install (Inno Setup's {autopf}).</param>
@@ -9,8 +11,8 @@ namespace Filee.Setup.Platform;
 /// <param name="UserStartMenu">This user's Start menu programs folder.</param>
 /// <param name="CommonDesktop">All users' desktop.</param>
 /// <param name="UserDesktop">This user's desktop.</param>
-/// <param name="AppData">%APPDATA%: Filee's settings are in AppData\Filee.</param>
-/// <param name="LocalAppData">%LocalAppData%: downloaded engines (LocalAppData\Filee\engines), Filee 1.1's Velopack copy.</param>
+/// <param name="AppData">%APPDATA%: Juanvert's settings are in AppData\Juanvert.</param>
+/// <param name="LocalAppData">%LocalAppData%: Juanvert's downloaded engines (LocalAppData\Juanvert\engines).</param>
 /// <param name="Temp">Setup's temporary files.</param>
 /// <param name="SystemFolder">System32 (the Microsoft C++ runtime, if installed).</param>
 /// <param name="SystemTemp">
@@ -30,11 +32,11 @@ public sealed record SetupPaths(
     string SystemFolder,
     string SystemTemp)
 {
-    /// <summary>Filee's settings folder (UserDataStore.DefaultDirectory without FILEE_DATA_DIR).</summary>
-    public string SettingsFolder => Path.Combine(AppData, "Filee");
+    /// <summary>Juanvert's settings folder (UserDataStore.DefaultDirectory without JUANVERT_DATA_DIR).</summary>
+    public string SettingsFolder => Path.Combine(AppData, AppIdentity.DataFolderName);
 
-    /// <summary>Downloaded engines (EngineEnvironment.DownloadRoot).</summary>
-    public string EnginesFolder => Path.Combine(LocalAppData, "Filee", "engines");
+    /// <summary>Juanvert's downloaded engines (EngineEnvironment.DownloadRoot).</summary>
+    public string EnginesFolder => Path.Combine(LocalAppData, AppIdentity.DataFolderName, "engines");
 
     public string StartMenu(InstallScope scope) => scope == InstallScope.Machine ? CommonStartMenu : UserStartMenu;
 

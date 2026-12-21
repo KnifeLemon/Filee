@@ -219,7 +219,7 @@ public class EngineSetupReleaseTests
     }
 
     private static EngineSetupViewModel NewModel() =>
-        new(AppHost.Get<EngineDownloadService>(), AppHost.Get<ILocalizer>(), AppHost.Get<Filee.Core.Settings.UserDataStore>());
+        new(AppHost.Get<EngineDownloadService>(), AppHost.Get<ILocalizer>());
 
     private static Delegate[] SetupHandlers(EnginePackageState package) =>
         ((PropertyChangedEventHandler?)PackageChanged.GetValue(package))?.GetInvocationList()

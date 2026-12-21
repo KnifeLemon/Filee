@@ -312,7 +312,7 @@ internal static class Cli
             }
             if (!format.Writable)
             {
-                return Refuse(ErrorKeys.Usage, $"Filee reads {format.DisplayName} but can't write it.");
+                return Refuse(ErrorKeys.Usage, $"Juanvert reads {format.DisplayName} but can't write it.");
             }
             preset = new Preset { TargetFormat = format.Id };
         }

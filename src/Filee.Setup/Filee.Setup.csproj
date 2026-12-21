@@ -54,6 +54,8 @@
 
   <!-- Shared with the app: its look, icon and translations. -->
   <ItemGroup>
+    <!-- The one source of truth for Juanvert's data folder names, shared with the app. -->
+    <Compile Include="..\Filee.Core\Settings\AppIdentity.cs" Link="Shared\AppIdentity.cs" />
     <Compile Include="..\Filee.App\Services\SoftPalette.cs" Link="Shared\SoftPalette.cs" />
     <Compile Include="..\Filee.App\Services\AppLanguages.cs" Link="Shared\AppLanguages.cs" />
     <!-- Windows' fonts with a letter matched only in the family asked for, so Han follows the UI language. -->
