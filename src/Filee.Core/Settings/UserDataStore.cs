@@ -1462,7 +1462,8 @@ internal static class SettingsMigrations
         }
         // v143: embroidery designs get their own donut with DST, JEF and PES. It takes the extensions no other donut
         //      claims, those of the vector donut included; a library from before 2.6.0 never learnt .jef and .pes, so
-        //      what the vector donut lists doesn't say which. A custom donut that took one keeps it.
+        //      what the vector donut lists doesn't say which. A custom donut that took one keeps it, and so does a
+        //      vector donut with a slice of the user's own, which the new donut wouldn't have.
         if (from < 143)
         {
             foreach (var preset in BuiltInData.EmbroideryPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
@@ -1471,6 +1472,8 @@ internal static class SettingsMigrations
             {
                 var vector = profiles.FirstOrDefault(p => p.Id == "vector");
                 var embroidery = BuiltInData.CreateProfiles().Single(p => p.Id == "embroidery");
+                if (vector is not null && HasOwnSlices(vector, embroidery))
+                    vector = null;
                 var claimed = profiles.Where(p => !p.IsFallback && p != vector)
                     .SelectMany(p => p.Extensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 embroidery.Extensions = embroidery.Extensions.Where(e => !claimed.Contains(e)).ToList();
@@ -1495,6 +1498,15 @@ internal static class SettingsMigrations
         if (from < 145)
             changed |= LearnExtensions(profiles, out _, ["ttc", "otc"]);
         return changed;
+    }
+
+    /// <summary>Whether <paramref name="vector"/> has a slice that neither the vector donut Filee ships nor <paramref name="embroidery"/> has.</summary>
+    private static bool HasOwnSlices(ToolbarProfile vector, ToolbarProfile embroidery)
+    {
+        static IEnumerable<string> Slices(ToolbarProfile p) => p.PresetIds.Concat(p.BackPresetIds ?? []);
+        var shipped = BuiltInData.CreateProfiles().Concat(BuiltInData.ProfilesSchema58()).Where(p => p.Id == "vector").Append(embroidery)
+            .SelectMany(Slices).ToHashSet(StringComparer.Ordinal);
+        return Slices(vector).Any(id => id.Length > 0 && !shipped.Contains(id));
     }
 
     /// <summary>

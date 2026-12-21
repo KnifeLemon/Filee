@@ -990,7 +990,7 @@ public static class BuiltInData
         var embroidery = new ToolbarProfile
         {
             Id = "embroidery",
-            Name = "Embroidery",
+            NameKey = "profile.embroidery",
             Extensions = ["dst", "jef", "pes"],
             PresetIds = ["to-dst", "to-jef", "to-pes", "to-png", "to-pdf", "to-svg"],
             BackPresetIds = ["to-jpg", "to-webp", "to-tiff", "to-dxf", "zip-all"],

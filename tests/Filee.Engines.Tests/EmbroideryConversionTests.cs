@@ -222,4 +222,19 @@ public class EmbroideryConversionTests(EngineFixture fx) : IClassFixture<EngineF
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         Assert.Equal("notice.dst_no_colors_or_sequins", job.Files.Single().NoticeKey);
     }
+
+    [Fact]
+    public async Task A_design_without_a_stitch_is_refused_rather_than_written_empty()
+    {
+        var path = Path.Combine(fx.NewFolder(), "sequins.dst");
+        // Sequin mode on, one sequin, mode off, end.
+        byte[] records = [0x00, 0x00, 0x43, 0x01, 0x00, 0x83, 0x00, 0x00, 0x43, 0x00, 0x00, 0xF3];
+        await File.WriteAllBytesAsync(path, [.. "LA:SEQUINS"u8, .. Enumerable.Repeat((byte)' ', 502), .. records], TestContext.Current.CancellationToken);
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "pes" });
+
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Contains("no stitches", job.Files.Single().ErrorDetail);
+        Assert.Empty(job.Outputs);
+    }
 }

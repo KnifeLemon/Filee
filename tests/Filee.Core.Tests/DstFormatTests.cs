@@ -56,6 +56,35 @@ public class DstFormatTests
     }
 
     [Fact]
+    public void Version_143_leaves_a_vector_donut_with_the_users_own_slice_alone()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        profiles.RemoveAll(p => p.Id == "embroidery");
+        var vector = profiles.Single(p => p.Id == "vector");
+        vector.Extensions.AddRange(["dst", "jef", "pes"]);
+        presets.Add(new Preset { Id = "mine", Name = "Preview", TargetFormat = "png" });
+        vector.PresetIds[0] = "mine";
+
+        SettingsMigrations.ApplyToLibrary(142, presets, profiles);
+
+        Assert.DoesNotContain(profiles, p => p.Id == "embroidery");
+        Assert.Equal("vector", ProfileSelector.Select(profiles, ["design.dst"])?.Id);
+        Assert.Contains(presets, p => p.Id == "to-dst"); // in the palette
+    }
+
+    [Fact]
+    public void Version_143_reaches_an_untouched_library_of_an_early_version()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.ProfilesSchema58();
+
+        SettingsMigrations.ApplyToLibrary(58, presets, profiles);
+
+        Assert.Equal("embroidery", ProfileSelector.Select(profiles, ["design.dst"])?.Id);
+    }
+
+    [Fact]
     public void Version_37_libraries_learn_it_without_taking_a_custom_claim()
     {
         var presets = BuiltInData.CreatePresets();

@@ -27,6 +27,9 @@ public sealed class EmbroideryConverter : IConverter
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (source, hasSequins) = Read(step.From, File.ReadAllBytes(step.InputPath));
+            // A machine file without a stitch helps nobody (a DST may hold nothing but sequins, which JEF and PES don't have).
+            if (!source.Threads.Any(t => t.Any(run => run.Count > 1)))
+                throw new InvalidDataException($"The {step.From.ToUpperInvariant()} file has no stitches.");
             source = source with { Name = FormatRegistry.NameWithoutExtension(step.InputPath) };
             var bytes = Write(step.To, source);
             var output = step.Output.Allocate(step.To);
