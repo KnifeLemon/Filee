@@ -11,15 +11,13 @@ namespace Filee.App.ViewModels.Pages;
 
 public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
 {
-    private readonly WhatsNewService? _whatsNew;
-
+    // The whatsNew parameter stays only so existing construction/DI keeps working; Juanvert never shows
+    // upstream "What's new" slides, from About or anywhere else.
     public AboutPageViewModel(ILocalizer loc, WhatsNewService? whatsNew = null)
     {
-        _whatsNew = whatsNew;
+        _ = whatsNew;
         Version = loc.Format("about.version", UpdateService.CurrentVersion);
         VersionBadge = "v" + UpdateService.CurrentVersion;
-        if (whatsNew?.Latest is { } deck)
-            WhatsNewText = loc.Format("whats_new.about_link", deck.DisplayVersion);
     }
 
     public string Version { get; }
@@ -30,13 +28,16 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
     /// <summary>Upstream repository, kept for attribution and issue links, not as a Juanvert update feed.</summary>
     public string RepositoryUrl { get; } = UpdateService.RepositoryUrl;
 
-    /// <summary>"What's new in Juanvert 1.0": the slides of the newest version up to this one; null when there are none.</summary>
-    public string? WhatsNewText { get; }
+    /// <summary>Always null: no "What's new" link on the About page.</summary>
+    public string? WhatsNewText => null;
 
     public bool HasWhatsNew => WhatsNewText is not null;
 
     [RelayCommand]
-    private void ShowWhatsNew() => _whatsNew?.Show();
+    private void ShowWhatsNew()
+    {
+        // No-op: upstream release slides are not shown in Juanvert.
+    }
 
     /// <summary>Nothing to unsubscribe: the page no longer listens to an update service.</summary>
     public void Dispose()

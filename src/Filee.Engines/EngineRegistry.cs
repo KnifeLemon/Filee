@@ -7,11 +7,14 @@
 using Filee.Core.Conversion;
 using Filee.Core.Platform;
 using Filee.Engines.Hwp;
+using Filee.Engines.Hwp.Hwpx;
+using Filee.Engines.Icns;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
 using Filee.Engines.Office;
 using Filee.Engines.Pdf;
 using Filee.Engines.Text;
+using Filee.Engines.Vector;
 using Filee.Engines.Wic;
 using Microsoft.Extensions.Logging;
 
@@ -36,12 +39,23 @@ public static class EngineRegistry
         new PdfSharpConverter(),
         new PdfiumConverter(),
         new RhwpConverter(),
+        // Jembatan DOCX/XLSX/PPTX ke HWPX, tanpa ini rute DOCX ke PDF putus (rhwp hanya membaca HWP/HWPX).
+        new HwpxConverter(loggers?.CreateLogger<HwpxConverter>()),
         new MarkdownConverter(),
         new SpreadsheetConverter(),
         new OoxmlConverter(),
         new DocxWriterConverter(loggers?.CreateLogger<DocxWriterConverter>()),
         new PdfTextConverter(),
         new WicImageConverter(),
+        // Jembatan yang terbukti perlu dari graf rute (audit 21 Des 2026): tanpa Unhwp, DOCX/XLSX/TXT ke MD/HTML
+        // putus dan DOCX ke TXT hanya lewat PDF; tanpa PdfTables, slice XLSX di donut PDF putus; tanpa
+        // DocumentTables, DOCX/HTML ke XLSX/CSV/ODS putus; tanpa Vector, slice trace SVG di donut gambar dan
+        // SVG ke PNG/PDF putus; tanpa Icns, preset ICNS dan sumber .icns di donut gambar putus.
+        new UnhwpConverter(),
+        new PdfTablesConverter(),
+        new DocumentTablesConverter(),
+        new VectorConverter(),
+        new IcnsConverter(),
     ];
 
     /// <summary>Finds the PDF merger among the converters.</summary>

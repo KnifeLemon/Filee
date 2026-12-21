@@ -51,7 +51,7 @@ public static class BuiltInData
     private static readonly HashSet<string> InScopeTargets = new(StringComparer.OrdinalIgnoreCase)
     {
         SameAsSource, Preset.GroupTarget,
-        "png", "jpg", "webp", "tiff", "bmp", "ico", "gif", "avif", "heic", "jxl", "psd", "tga", "icns", "svg",
+        "png", "jpg", "webp", "tiff", "bmp", "ico", "gif", "avif", "jxl", "psd", "tga", "icns", "svg",
         "pdf", "docx", "txt", "md", "html", "xlsx", "csv", "ods",
     };
 
@@ -60,6 +60,10 @@ public static class BuiltInData
         "tool-clip", "crop-video", "crop-video-auto", "crop-video-16-9", "crop-video-9-16", "crop-video-4-3",
         "crop-video-1-1", "crop-video-21-9", "extract-frames-png", "extract-frames-jpg", "live-photo-iphone",
         "motion-photo-android", "geo-colours-terrain", "geo-colours-viridis", "geo-split-bands", "geo-stack-bands",
+        // Targetnya in-scope tetapi engine-nya tidak terdaftar di Juanvert (audit graf rute 21 Des 2026): HEIC
+        // ditulis FFmpeg, searchable PDF butuh OCR Tesseract, translate dan upscale butuh engine AI, metadata
+        // butuh ExifTool. Tanpa baris ini presetnya lolos saringan target lalu gagal "belum ada engine".
+        "to-heic", "searchable-pdf", "translate", "tool-upscale", "tool-metadata",
     };
 
     /// <summary>Whether a built-in preset belongs to the Juanvert scope (see above).</summary>
@@ -985,17 +989,28 @@ public static class BuiltInData
                 "pdf" => (["to-png", "to-jpg", "to-docx", "to-xlsx", "to-txt"],
                     ["pdf-edit", "pdf-split", "merge-pdf", "compress-pdf", "remove-metadata", "to-tiff", "to-html"]),
                 "office" => (["to-pdf", "to-docx", "to-txt", "to-png", "merge-pdf"],
-                    ["translate", "to-md", "pdf-long-image"]),
+                    ["to-md", "to-html", "pdf-long-image"]),
                 "spreadsheets" => (["to-pdf", "to-xlsx", "to-csv", "merge-pdf"],
                     ["tool-sheet-studio", "to-docx"]),
                 "text" => (["to-pdf", "to-docx", "to-html", "to-txt"],
-                    ["translate", "to-md", "merge-pdf"]),
+                    ["to-md", "to-jpg", "merge-pdf"]),
                 "mixed" => (["to-pdf", "merge-pdf", "to-png", "to-txt"], ["to-jpg", "to-docx"]),
                 _ => throw new InvalidOperationException(
                     $"The donut \"{profile.Id}\" of ProfilesSchema58() has no new-install layout here. " +
                     "A donut added later goes into CreateProfiles(), not into ProfilesSchema58()."),
             };
             (profile.PresetIds, profile.BackPresetIds) = layout;
+            // Ekstensi donut dipersempit ke format yang benar-benar terbaca engine terdaftar: kategori Document
+            // juga memuat DOC/ODT/RTF/EML dan sejenisnya (butuh LibreOffice/Pandoc), Spreadsheet memuat
+            // OTS/Numbers, Text memuat RST/LaTeX dan format Pandoc lain. Tanpa ini donutnya muncul untuk file
+            // yang semua slice-nya gagal. Donut gambar tidak diubah: kategori Image terbaca Magick/WIC/ICNS.
+            profile.Extensions = profile.Id switch
+            {
+                "office" => ExtensionsOfIds("docx", "docm", "dotx", "dotm"),
+                "spreadsheets" => ExtensionsOfIds("xlsx", "xlsm", "xltx", "xls", "xlt", "xlsb", "ods", "csv", "tsv", "omv"),
+                "text" => ExtensionsOfIds("txt", "md", "html", "mhtml"),
+                _ => profile.Extensions,
+            };
         }
         return profiles;
     }
@@ -1214,6 +1229,13 @@ public static class BuiltInData
         // A shapefile is several files: one ZIP keeps them together.
         BackPresetIds = ["zip-all"],
     };
+
+    /// <summary>Every file extension of the readable formats whose id is in <paramref name="ids"/>.</summary>
+    private static List<string> ExtensionsOfIds(params string[] ids) =>
+        FormatRegistry.Known.Where(f => ids.Contains(f.Id) && f.Readable)
+            .SelectMany(f => f.Extensions)
+            .Where(e => e.Length > 0)
+            .ToList();
 
     /// <summary>Every file extension of the readable formats in <paramref name="category"/>.</summary>
     public static List<string> ExtensionsOf(FormatCategory category) =>

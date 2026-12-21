@@ -26,13 +26,6 @@
                  (full text in the LICENSE file at the repository root). -->
           <TextBlock Classes="muted" TextWrapping="Wrap"
                      Text="Juanvert is a personal fork of Filee, free software under the MIT license. Copyright (c) 2026 Myeonggu Kim (KnifeLemon) and Filee contributors." />
-          <!-- This version's "What's new" slides again -->
-          <Button x:Name="WhatsNewLink" Classes="ghost" Padding="0" Command="{Binding ShowWhatsNewCommand}" IsVisible="{Binding HasWhatsNew}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Info}" Foreground="{DynamicResource AccentBrush}" />
-              <TextBlock Text="{Binding WhatsNewText}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" />
-            </StackPanel>
-          </Button>
         </StackPanel>
       </Grid>
     </Border>

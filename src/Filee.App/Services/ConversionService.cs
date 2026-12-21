@@ -21,9 +21,6 @@ public sealed class ConversionService
     private static readonly TimeSpan KeepSuccess = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan KeepErrors = TimeSpan.FromSeconds(15);
 
-    /// <summary>After this many fully successful conversions Filee asks once for a star or feedback.</summary>
-    public const int FeedbackAfterConversions = 3;
-
     private readonly JobQueue _queue;
     private readonly UserDataStore _store;
     private readonly ILocalizer _loc;
@@ -31,7 +28,6 @@ public sealed class ConversionService
     private readonly WebDownloader _downloader;
     private readonly ToastLifetime<JobViewModel> _toastLifetime;
     private readonly HashSet<JobViewModel> _visibleToasts = [];
-    private readonly HashSet<JobViewModel> _feedbackAfterDismiss = [];
     private readonly ILogger<ConversionService>? _log;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, JobViewModel> _byId = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<ConversionJob>> _waiting = new();
@@ -64,12 +60,6 @@ public sealed class ConversionService
 
     internal Func<Action, TimeSpan, IDisposable> ScheduleToastDismissal { get; set; } =
         (action, delay) => DispatcherTimer.RunOnce(action, delay);
-
-    /// <summary>
-    /// Raised once (UI thread) when the user has had a few successful conversions and the toast has gone: time to
-    /// ask for a GitHub star or feedback.
-    /// </summary>
-    public event EventHandler? FeedbackDue;
 
     /// <summary>
     /// Asks for the password of an encrypted archive in a job the user started (#1791). Watched folders don't ask: no
@@ -345,8 +335,6 @@ public sealed class ConversionService
             vm.Refresh();
             var keep = vm.HasErrors ? KeepErrors : KeepSuccess;
             _toastLifetime.Finished(vm, keep, _visibleToasts.Contains(vm) || !ToastJobs.Contains(vm));
-            if (!vm.HasErrors && CountSuccess(job))
-                _feedbackAfterDismiss.Add(vm);
         });
     }
 
@@ -373,18 +361,6 @@ public sealed class ConversionService
             _log?.LogInformation("Put {Count} converted file(s) on the clipboard; {Failed} file(s) failed", outputs.Count, failed);
     }
 
-    /// <summary>Counts a fully successful conversion; true when the feedback card is due now (only once).</summary>
-    private bool CountSuccess(ConversionJob job)
-    {
-        var settings = _store.Settings;
-        if (settings.FeedbackPromptShown || job.Files.Count == 0 || job.Files.Any(f => f.State != FileState.Done))
-            return false;
-        settings.SuccessfulConversions++;
-        settings.FeedbackPromptShown = settings.SuccessfulConversions >= FeedbackAfterConversions;
-        _store.SaveSettings();
-        return settings.FeedbackPromptShown;
-    }
-
     private void Remove(JobViewModel vm)
     {
         _toastLifetime.Forget(vm);
@@ -394,7 +370,5 @@ public sealed class ConversionService
         _byId.TryRemove(vm.Job.Id, out _);
         _watchJobs.TryRemove(vm.Job.Id, out _);
         _clipboardJobs.TryRemove(vm.Job.Id, out _);
-        if (_feedbackAfterDismiss.Remove(vm))
-            DispatcherTimer.RunOnce(() => FeedbackDue?.Invoke(this, EventArgs.Empty), TimeSpan.FromSeconds(1));
     }
 }

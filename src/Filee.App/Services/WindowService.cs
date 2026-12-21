@@ -1279,31 +1279,10 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     public event EventHandler? MainActivated;
 
     /// <summary>
-    /// Shows a version's "What's new" slides, centred on the main window when it is open; a second call replaces the
-    /// open window's slides.
+    /// Juanvert shows no "What's new" slides: they are Filee upstream release notes. Kept as a no-op so any
+    /// remaining caller (About, startup flags) can never open them.
     /// </summary>
-    public void ShowWhatsNew(Controls.SlideDeck deck)
-    {
-        _whatsNew?.Close();
-        Motion.Refresh();
-        var window = new WhatsNewWindow(deck, loc);
-        PrepareWindow(window);
-        window.Closed += (_, _) =>
-        {
-            if (_whatsNew == window)
-                _whatsNew = null;
-            trimmer.Request();
-        };
-        _whatsNew = window;
-        if (_main is { IsVisible: true } main && main.WindowState != WindowState.Minimized)
-        {
-            window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            window.Show(main);
-        }
-        else
-            window.Show();
-        window.Activate();
-    }
+    public void ShowWhatsNew(Controls.SlideDeck deck) => _whatsNew?.Close();
 
     internal WhatsNewWindow? WhatsNew => _whatsNew;
 
@@ -1364,46 +1343,10 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     internal PresetGalleryWindow? Gallery => _gallery;
 
     /// <summary>
-    /// Opens the preset gallery (#1530), centred on the main window; a second call brings the open one to the front.
-    /// filee.sh is contacted from now until it closes. <paramref name="installed"/> is told after each install.
+    /// Juanvert has no preset gallery: it fetched shared presets from filee.sh (upstream). Kept as a no-op so the
+    /// Presets page button can never contact filee.sh; removing that button belongs with the Presets page itself.
     /// </summary>
-    public void ShowPresetGallery(Action<Filee.Core.Gallery.GalleryInstallResult>? installed = null)
-    {
-        if (_gallery is not null)
-        {
-            _gallery.Activate();
-            return;
-        }
-        var client = new PresetGalleryClient();
-        PresetGalleryWindow? window = null;
-        var vm = new PresetGalleryViewModel(client, services.GetRequiredService<UserDataStore>(), loc, PresetGalleryViewModel.CurrentVersion,
-            async uri =>
-            {
-                if (window is not null)
-                    await window.Launcher.LaunchUriAsync(uri);
-            },
-            installed);
-        window = new PresetGalleryWindow { DataContext = vm };
-        PrepareWindow(window);
-        window.Closed += (_, _) =>
-        {
-            if (_gallery == window)
-                _gallery = null;
-            vm.Dispose();
-            client.Dispose();
-            trimmer.Request();
-        };
-        _gallery = window;
-        if (_main is { IsVisible: true } main && main.WindowState != WindowState.Minimized)
-            window.Show(main);
-        else
-        {
-            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            window.Show();
-        }
-        window.Activate();
-        _ = vm.LoadAsync();
-    }
+    public void ShowPresetGallery(Action<Filee.Core.Gallery.GalleryInstallResult>? installed = null) => _gallery?.Close();
 
     /// <summary>Opens the optional-engine choice (first run); a second call brings the open window to front.</summary>
     /// <summary>
@@ -1439,29 +1382,10 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     }
 
     /// <summary>
-    /// Shows the "new version available" card in the bottom-right corner (above a visible toast). <paramref name="later"/>
-    /// and <paramref name="skip"/> run when the user presses Later (or the X) and Skip this version.
+    /// Juanvert shows no update card: the fork must never offer a Filee upstream release (see
+    /// UpdateService.UpdatesEnabled). Kept as a no-op so no caller can reopen it.
     /// </summary>
-    public void ShowUpdateNotice(string version, Action? later = null, Action? skip = null)
-    {
-        _updateNotice?.Close();
-        var notice = new UpdateNoticeWindow(services.GetRequiredService<UpdateService>(), loc, loc.Format("update.notice_title", version))
-        {
-            BottomOffset = _toast is { IsVisible: true } toast
-                ? (int)Math.Ceiling(toast.Bounds.Height * (toast.Screens.Primary?.Scaling ?? 1))
-                : 0,
-            LaterChosen = later,
-            SkipChosen = skip,
-        };
-        PrepareWindow(notice);
-        notice.Closed += (_, _) =>
-        {
-            if (_updateNotice == notice)
-                _updateNotice = null;
-        };
-        _updateNotice = notice;
-        notice.Show();
-    }
+    public void ShowUpdateNotice(string version, Action? later = null, Action? skip = null) => _updateNotice?.Close();
 
     /// <summary>
     /// Starts downloading and installing an update, and opens the progress dialog.
@@ -1545,16 +1469,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         notice.Show();
     }
 
-    /// <summary>Shows the one-time "Is Filee helping you?" card in the bottom-right corner.</summary>
-    public void ShowFeedbackNotice()
-    {
-        if (_feedbackNotice is not null)
-            return;
-        _feedbackNotice = new FeedbackNoticeWindow();
-        PrepareWindow(_feedbackNotice);
-        _feedbackNotice.Closed += (_, _) => _feedbackNotice = null;
-        _feedbackNotice.Show();
-    }
+    /// <summary>Juanvert shows no star/feedback card. Kept as a no-op so no caller can reopen it.</summary>
+    public void ShowFeedbackNotice() => _feedbackNotice?.Close();
 
     /// <summary>Shows the "Filee is running as administrator" card in the bottom-right corner (once per run).</summary>
     public void ShowElevationNotice()
@@ -1570,21 +1486,10 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private bool _elevationNoticeShown;
 
     /// <summary>
-    /// Shows the "Filee can't convert .ncm files yet" card with "Request this format", replacing an earlier one.
+    /// Juanvert shows no "Request this format" card: it sent the user to the upstream GitHub form. Kept as a
+    /// no-op so the donut closing on unknown files stays silent.
     /// </summary>
-    public void ShowFormatRequestNotice(IReadOnlyList<string> extensions)
-    {
-        _formatRequestNotice?.Close();
-        var notice = new FormatRequestNoticeWindow(extensions, loc.Format("format_request.notice_title", FormatRequest.Label(extensions)));
-        PrepareWindow(notice);
-        notice.Closed += (_, _) =>
-        {
-            if (_formatRequestNotice == notice)
-                _formatRequestNotice = null;
-        };
-        _formatRequestNotice = notice;
-        notice.Show();
-    }
+    public void ShowFormatRequestNotice(IReadOnlyList<string> extensions) => _formatRequestNotice?.Close();
 
     /// <summary>Opens the preset popup. Returns true when the user saved (the preset object was updated).</summary>
     public async Task<bool> EditPresetAsync(Preset preset, Window? owner, bool folderInput = false)

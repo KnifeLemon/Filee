@@ -220,7 +220,7 @@ public partial class App : Application
 
         AppHost.Get<TrayService>().Create(this);
         AppHost.Get<WindowService>().EnsureToast();
-        AppHost.Get<ConversionService>().FeedbackDue += (_, _) => AppHost.Get<WindowService>().ShowFeedbackNotice();
+        // No feedback/star card: Juanvert never asks for a GitHub star or upstream feedback after conversions.
         AppHost.Get<ConversionService>().AskArchivePassword = AppHost.Get<WindowService>().AskArchivePasswordAsync;
         AppHost.Get<WatchFolderService>().Start();
         // Originals of files from a browser that a crash kept from being deleted ("Save only the converted file").
@@ -250,13 +250,7 @@ public partial class App : Application
             Filee.App.ViewModels.OllamaModelManagerViewModel.StopFileeStartedServer();
         };
 
-        // Before HandleCommandLine marks the first run complete: a fresh install gets no slides (an update by the
-        // installer does, even when its settings are gone). Without the main window (sign-in, the Explorer menu) they
-        // wait until the user opens Filee, unless the installer asked for them.
-        AppHost.Get<WhatsNewService>().CheckAtStartup(
-            background: Program.Options.Background && !Program.Options.ShowSettings && !Program.Options.WhatsNew
-                        || Program.Options.ConvertFiles.Count > 0,
-            updated: Program.Options.WhatsNew, updatedFrom: Program.Options.UpdatedFrom);
+        // No "What's new" slides at startup: they are Filee upstream release notes, not Juanvert's.
         HandleCommandLine(Program.Options, firstLaunch: true);
         if (OperatingSystem.IsMacOS())
             this.TryGetFeature<IActivatableLifetime>()?.Activated += (_, e) =>
