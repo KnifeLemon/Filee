@@ -58,7 +58,7 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
 
 ### Fixes
 
-- **AAC files keep their tags** (#2404). Title, artist, album and track number were lost when a song became an `.aac`
+- **AAC files keep their tags** (by @cre8ive-marketing, #2404). Title, artist, album and track number were lost when a song became an `.aac`
   file; they now stay, also when you cut a clip. Very long ones, such as lyrics, are left out, because Windows can't
   open an AAC file with a long tag. Album art isn't kept in `.aac` either: M4A holds the same AAC sound and keeps it.
 
