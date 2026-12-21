@@ -8,8 +8,9 @@ namespace Filee.Platform.Tests;
 
 public sealed class FavnyrOpenersTests
 {
-    // As Favnyr saves it (toml::to_string_pretty), with a comment the user added by hand.
-    private const string UserFile = """
+    // As Favnyr saves it (toml::to_string_pretty), with a comment the user added by hand. Always with \n, whichever line
+    // endings this source file was checked out with.
+    private static readonly string UserFile = """
         # my commands
         [[openers]]
         id = "op-1797708059-0"
@@ -20,7 +21,7 @@ public sealed class FavnyrOpenersTests
         ctx_menu = 1
         ctx_exts = ["txt"]
 
-        """;
+        """.ReplaceLineEndings("\n");
 
     [Fact]
     public void Adds_one_entry_that_Favnyr_reads_and_keeps_the_users_commands()
@@ -76,7 +77,7 @@ public sealed class FavnyrOpenersTests
             ctx_menu = 1
             ctx_exts = ["*"]
 
-            """;
+            """.ReplaceLineEndings("\n");
 
         Assert.Same(saved, FavnyrOpeners.Update(saved, true, "/opt/Filee/Filee", "Convert"));
         // A new label replaces the entry; the user's command stays first.
