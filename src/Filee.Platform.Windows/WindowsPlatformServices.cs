@@ -119,14 +119,29 @@ public sealed class WindowsPlatformServices : IPlatformServices
     /// </summary>
     public IReadOnlyList<string> GetFileManagerSelection()
     {
+        _lastSelection = "";
         var foreground = NativeMethods.GetForegroundWindow();
         if (foreground == 0)
             return [];
-        return IsDesktop(NativeMethods.ClassNameOf(ForegroundRoot())) ? DesktopSelection() : SelectionOf(foreground);
+        var read = IsDesktop(NativeMethods.ClassNameOf(ForegroundRoot())) ? DesktopSelection() : SelectionOf(foreground);
+        _lastSelection = read.Describe();
+        return read.Paths;
+    }
+
+    private string _lastSelection = "";
+
+    public string DescribeLastSelection() => _lastSelection;
+
+    /// <summary>What a selection read found, for the log (#2432): the files, how many items Explorer reported, and where.</summary>
+    internal sealed record SelectionRead(IReadOnlyList<string> Paths, int Reported, string Where)
+    {
+        public static readonly SelectionRead None = new([], 0, "nothing read");
+
+        public string Describe() => $"{Paths.Count} of {Reported} selected item(s) are files, read from {Where}";
     }
 
     /// <summary>The files selected on the desktop (#450).</summary>
-    internal static IReadOnlyList<string> DesktopSelection()
+    internal static SelectionRead DesktopSelection()
     {
         try
         {
@@ -136,7 +151,8 @@ public sealed class WindowsPlatformServices : IPlatformServices
                 dynamic items = folderView.SelectedItems();
                 try
                 {
-                    return ExistingFiles((object)items);
+                    var (paths, reported) = ExistingFiles((object)items);
+                    return new SelectionRead(paths, reported, "the desktop");
                 }
                 finally
                 {
@@ -148,30 +164,33 @@ public sealed class WindowsPlatformServices : IPlatformServices
                                        or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or MissingMemberException)
         {
             // No Explorer desktop (another shell, Explorer restarting): nothing selected to read.
-            return [];
+            return SelectionRead.None;
         }
     }
 
-    /// <summary>The paths of a shell item collection that are files on disk.</summary>
-    private static List<string> ExistingFiles(object items)
+    /// <summary>The paths of a shell item collection that are files on disk, and how many items it held.</summary>
+    internal static (List<string> Paths, int Reported) ExistingFiles(object items)
     {
         var paths = new List<string>();
+        var reported = 0;
         foreach (dynamic item in (dynamic)items)
         {
+            reported++;
             string path = item.Path;
             if (File.Exists(path))
                 paths.Add(path);
         }
-        return paths;
+        return (paths, reported);
     }
 
     /// <summary>The selected files of an Explorer window; with tabs, of its active tab (see <see cref="ExplorerTabs"/>).</summary>
-    internal static IReadOnlyList<string> SelectionOf(nint foreground)
+    internal static SelectionRead SelectionOf(nint foreground)
     {
         var type = Type.GetTypeFromProgID("Shell.Application");
         if (type is null)
-            return [];
+            return SelectionRead.None;
 
+        var last = SelectionRead.None;
         dynamic? shell = null;
         try
         {
@@ -205,7 +224,11 @@ public sealed class WindowsPlatformServices : IPlatformServices
                 entries.Add(new ShellWindowEntry(topLevel, tab));
             }
 
-            foreach (var i in ExplorerTabs.Candidates(entries, foreground, activeTab))
+            var candidates = ExplorerTabs.Candidates(entries, foreground, activeTab);
+            var where = candidates.Count == 1
+                ? activeTab != 0 && entries[candidates[0]].Tab == activeTab ? "the active tab" : "the window"
+                : $"the first of {candidates.Count} tabs with a selection (active tab not matched)";
+            foreach (var i in candidates)
             {
                 dynamic? window = found[i];
                 if (window is null)
@@ -213,9 +236,10 @@ public sealed class WindowsPlatformServices : IPlatformServices
                 try
                 {
                     dynamic items = window.Document.SelectedItems();
-                    var paths = ExistingFiles((object)items);
+                    var (paths, reported) = ExistingFiles((object)items);
+                    last = new SelectionRead(paths, reported, where);
                     if (paths.Count > 0)
-                        return paths;
+                        return last;
                 }
                 catch (COMException) { }
                 catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { } // e.g. Internet Explorer windows
@@ -231,7 +255,7 @@ public sealed class WindowsPlatformServices : IPlatformServices
             if (shell is not null)
                 Marshal.FinalReleaseComObject(shell);
         }
-        return [];
+        return last;
     }
 
     public string DescribeForegroundWindow()

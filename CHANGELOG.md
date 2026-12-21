@@ -58,6 +58,9 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
 
 ### Fixes
 
+- **The log says what the selection shortcut read** (by @cre8ive-marketing, #2432). After each press it notes how many
+  selected items Explorer gave, how many were files, and whether they came from the active tab, the window or the
+  desktop, without paths. When the shortcut picks up fewer files than were selected, the log now shows why.
 - **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
   failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
   opens, started 4 frames early. Such a stream has no index to seek by, so Filee now reads it from its start. Raw

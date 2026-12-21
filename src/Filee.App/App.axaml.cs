@@ -145,6 +145,9 @@ public partial class App : Application
                 }
                 var files = OperatingSystem.IsMacOS()
                     ? await Task.Run(platform.GetFileManagerSelection) : platform.GetFileManagerSelection();
+                // How many selected items Explorer gave and how many were files, without paths (#2432).
+                if (platform.DescribeLastSelection() is { Length: > 0 } read)
+                    log.LogInformation("The selection shortcut: {Read}", read);
                 if (files.Count > 0 && !store.Settings.Paused && e.Gesture is { OpensClean: true })
                     AppHost.Get<WindowService>().ShowCleanWindow(files, CleanToolOf(store), new PixelPoint(e.X, e.Y));
                 else if (files.Count > 0 && !store.Settings.Paused)
