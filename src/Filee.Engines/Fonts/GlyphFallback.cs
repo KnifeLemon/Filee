@@ -11,7 +11,7 @@ namespace Filee.Engines.Fonts;
 /// </summary>
 internal static class GlyphFallback
 {
-    private static readonly ConcurrentDictionary<(int CodePoint, int Weight, SKFontStyleSlant Slant), SKTypeface?> Found = new();
+    private static readonly ConcurrentDictionary<(int CodePoint, int Weight, SKFontStyleSlant Slant, string Languages), SKTypeface?> Found = new();
     private static readonly ConcurrentDictionary<(int Weight, SKFontStyleSlant Slant), Lazy<SKTypeface[]>> Installed = new();
 
     /// <summary>
@@ -20,7 +20,7 @@ internal static class GlyphFallback
     /// objects: not to be disposed.
     /// </summary>
     internal static SKTypeface? Match(int codePoint, SKFontStyle style, string[]? bcp47 = null) =>
-        Found.GetOrAdd((codePoint, style.Weight, style.Slant), _ =>
+        Found.GetOrAdd((codePoint, style.Weight, style.Slant, bcp47 is null ? "" : string.Join(',', bcp47)), _ =>
         {
             var face = SKFontManager.Default.MatchCharacter(null, style, bcp47, codePoint);
             if (face is not null && face.ContainsGlyph(codePoint))
