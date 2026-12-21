@@ -1027,6 +1027,8 @@ internal static partial class MediaEncoding
         "vob" => ["-muxrate", "10080000", "-packetsize", "2048"],
         // ID3v2.3 is what Windows Explorer and most car stereos read (FFmpeg writes 2.4 by default).
         "mp3" => ["-id3v2_version", "3"],
+        // FFmpeg writes no tags into raw AAC unless asked; AacTags keeps them short enough for Windows.
+        "aac" => ["-write_id3v2", "1"],
         // WAV is limited to 4 GB; long recordings switch to RF64 automatically.
         "wav" => ["-rf64", "auto"],
         _ => [],
@@ -1259,7 +1261,9 @@ internal static partial class MediaEncoding
         // its own file name and type tags. Only when there are any: FFmpeg refuses a specifier that matches nothing.
         if (info.HasAttachments)
             args.AddRange(["-map", "0:t", "-map_metadata:s:t", "0:s:t"]);
-        args.AddRange(ContainerArguments(target));
+        // Not the empty tag an AAC file would get.
+        if (target != "aac")
+            args.AddRange(ContainerArguments(target));
         args.AddRange(["-max_muxing_queue_size", "4096", "-f", spec.Muxer, "-progress", "pipe:1", output]);
         return args;
     }

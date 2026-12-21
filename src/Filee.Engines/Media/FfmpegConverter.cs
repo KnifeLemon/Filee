@@ -363,6 +363,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             }
         }
 
+        if (step.To == "aac" && !still)
+            FitAacTags(output);
+
         // The user learns that the subtitles are gone (#789); Blu-ray and DVD subtitles can't go into MP4, MOV or WebM,
         // and MKV keeps them: read as text when an OCR engine is there.
         if (withoutSubtitles)
@@ -729,8 +732,23 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             TryDelete(output);
             throw;
         }
+        if (step.To == "aac")
+            FitAacTags(output);
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary>Keeps the tags of an AAC file short enough for Windows (#2404); other players read long ones too, so a failure is only logged.</summary>
+    private void FitAacTags(string output)
+    {
+        try
+        {
+            AacTags.Fit(output);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Couldn't shorten the tags of {Output}", output);
+        }
     }
 
     /// <summary>

@@ -130,6 +130,10 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   **Video for Discord** and the Discord size when shrinking files now aim for 20 MB instead of 10. Presets you
   added before keep 10 MB until you change them.
 
+- **AAC files keep their tags** (by @cre8ive-marketing, #2404). Title, artist, album and track number were lost when a song became an `.aac`
+  file; they now stay, also when you cut a clip. Very long ones, such as lyrics, are left out, because Windows can't
+  open an AAC file with a long tag. Album art isn't kept in `.aac` either: M4A holds the same AAC sound and keeps it.
+
 - **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
   failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
   opens, started 4 frames early. Such a stream has no index to seek by, so Filee now reads it from its start. Raw
