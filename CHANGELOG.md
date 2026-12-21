@@ -103,9 +103,9 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
 
 ### Fixes
 
-- **PDF signatures drawn in Arabic or Persian aren't mirrored** (by @diegoorta4). With Filee in one of these
-  languages, a signature drawn in the **Sign PDF** window of 2.7.0 was saved the wrong way round. Please check PDFs you
-  signed that way. (#2403)
+- **PDF signatures drawn in Arabic or Persian aren't mirrored.** With Filee in one of these languages, a signature
+  drawn in the **Sign PDF** window of 2.7.0 was saved the wrong way round. Please check PDFs you signed that way.
+  (#2433)
 
 - **Merging and splitting more PDFs** (by @kaandgnsh, #2406). Some PDFs, such as e-invoices, name notes or form fields
   that aren't in the file, and failed with "The given key '47 0' was not present in the dictionary". They now merge,
