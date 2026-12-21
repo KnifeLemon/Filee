@@ -61,6 +61,18 @@
                       AutomationProperties.Name="{DynamicResource pdf_sign.next}">
                 <PathIcon Width="14" Height="14" Data="{StaticResource Icon.ChevronRight}" />
               </Button>
+              <!-- Zoom (#2339): also Ctrl + wheel or pinching towards the pointer, and Ctrl + plus / minus / 0. -->
+              <Border Width="1" Margin="6,4" Background="{DynamicResource SubtleBorderBrush}" />
+              <Button x:Name="ZoomOutButton" Command="{Binding ZoomOutCommand}" ToolTip.Tip="{DynamicResource pdf_sign.zoom_out}"
+                      AutomationProperties.Name="{DynamicResource pdf_sign.zoom_out}">
+                <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Minus}" />
+              </Button>
+              <TextBlock Text="{Binding ZoomText}" VerticalAlignment="Center" MinWidth="44" TextAlignment="Center" />
+              <Button x:Name="ZoomInButton" Command="{Binding ZoomInCommand}" ToolTip.Tip="{DynamicResource pdf_sign.zoom_in}"
+                      AutomationProperties.Name="{DynamicResource pdf_sign.zoom_in}">
+                <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Plus}" />
+              </Button>
+              <Button x:Name="ZoomFitButton" Command="{Binding ZoomFitCommand}" Content="{DynamicResource pdf_sign.zoom_fit}" />
             </StackPanel>
             <Button DockPanel.Dock="Right" Classes="danger" Command="{Binding RemoveSelectedCommand}">
               <StackPanel Orientation="Horizontal" Spacing="5">
@@ -72,8 +84,12 @@
                        TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
           </DockPanel>
           <Panel Grid.Row="1">
-            <sign:SignaturePageView x:Name="PageView" Page="{Binding PagePreview}" PageAspect="{Binding PageAspect}"
-                                    Placements="{Binding PagePlacements}" Selected="{Binding Selected}" />
+            <!-- The page view is made as large as the zoom asks for; at 1 it is exactly the room there is. -->
+            <ScrollViewer x:Name="PageScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+              <sign:SignaturePageView x:Name="PageView" Page="{Binding PagePreview}" PageAspect="{Binding PageAspect}"
+                                      Placements="{Binding PagePlacements}" Selected="{Binding Selected}"
+                                      HorizontalAlignment="Left" VerticalAlignment="Top" />
+            </ScrollViewer>
             <TextBlock Text="{DynamicResource pdf_sign.loading}" Classes="caption" IsHitTestVisible="False"
                        HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsPageLoading}" />
           </Panel>
