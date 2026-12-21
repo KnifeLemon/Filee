@@ -40,12 +40,12 @@ public class PaletteChipTipViewTests
         .Select(p => p.TargetFormat).ToHashSet();
 
     /// <summary>
-    /// Presets whose formats the "test-tips" converter sets: ODT from geo files in one step and from SVG only in three (a
+    /// Presets whose formats the "test-tips" converter sets: ODT from pictures in one step and from SVG only in three (a
     /// kind the summary leaves out), XLSX from four spreadsheets (a row with names left out), DOCX from two texts (nothing
     /// left out). No target is a source of another, so no route reaches further than these edges say.
     /// </summary>
     private static FakeConverter TipsConverter() => new("test-tips",
-        ("gpx", "odt"), ("kml", "odt"), ("svg", "test-step-a"), ("test-step-a", "test-step-b"), ("test-step-b", "odt"),
+        ("png", "odt"), ("jpg", "odt"), ("svg", "test-step-a"), ("test-step-a", "test-step-b"), ("test-step-b", "odt"),
         ("csv", "xlsx"), ("ods", "xlsx"), ("xlsm", "xlsx"), ("xltx", "xlsx"),
         ("md", "docx"), ("txt", "docx"));
 
@@ -298,7 +298,7 @@ public class PaletteChipTipViewTests
         using var view = new View(vm);
         var preset = f.Preset("test-tip-odt");
         Assert.Equal(3, f.Catalog.CreatePlanner().Plan("svg", "odt")!.Steps.Count);
-        Assert.Single(f.Catalog.CreatePlanner().Plan("gpx", "odt")!.Steps);
+        Assert.Single(f.Catalog.CreatePlanner().Plan("png", "odt")!.Steps);
         var vector = f.Loc.Format("toolbar.chip_tip.kind", FormatLabels.Category(f.Loc, FormatCategory.Vector), 1);
         var kinds = ExpectedKinds(f, preset);
         var (hidden, footer) = ExpectedFooter(f, kinds);
@@ -307,7 +307,7 @@ public class PaletteChipTipViewTests
         var chip = view.Chip(preset.Id);
         var shown = Read(View.Open(chip));
         Assert.DoesNotContain(shown.Rows, r => r.Kind == vector);
-        Assert.Contains(shown.Rows, r => r.Kind.StartsWith(FormatLabels.Category(f.Loc, FormatCategory.Geo), StringComparison.Ordinal));
+        Assert.Contains(shown.Rows, r => r.Kind.StartsWith(FormatLabels.Category(f.Loc, FormatCategory.Image), StringComparison.Ordinal));
         Assert.Equal(f.Loc.Format("toolbar.chip_tip.more_shift", 1), shown.Footer);
         Assert.Equal(footer, shown.Footer);
 
@@ -320,35 +320,9 @@ public class PaletteChipTipViewTests
     }
 
     [AvaloniaFact]
-    public void T3_kinds_with_a_one_step_route_come_first_and_the_summary_shows_six()
+    public void T4_same_format_and_empty_chips_have_their_own_lines()
     {
-        // Eight kinds reach ODT in one step with one format each; Text reaches it only in two steps, with two formats.
-        var kindsConverter = new FakeConverter("test-kinds",
-            ("gpx", "odt"), ("csv", "odt"), ("png", "odt"), ("epub", "odt"), ("zip", "odt"), ("svg", "odt"),
-            ("ttf", "odt"), ("rtf", "odt"), ("txt", "test-mid-a"), ("md", "test-mid-a"), ("test-mid-a", "odt"));
-        using var f = new Fixture(kindsConverter);
-        f.Store.Presets.Add(new() { Id = "test-tip-odt", TargetFormat = "odt" });
-        using var vm = f.PageWithPalette();
-        using var view = new View(vm);
-        var kinds = ExpectedKinds(f, f.Preset("test-tip-odt"));
-        Assert.True(kinds.Count(k => k.Steps < 3) > 6);
-        var text = Assert.Single(kinds, k => k.Category == FormatCategory.Text);
-        Assert.Equal(2, text.Steps);
-        Assert.Contains(SummaryKinds(kinds), k => k.Formats.Count < text.Formats.Count);
-
-        AssertTip(f, view, "test-tip-odt");
-
-        var shown = Read(View.Open(view.Chip("test-tip-odt")));
-        Assert.Equal(6, shown.Rows.Count);
-        Assert.DoesNotContain(shown.Rows, r => r.Kind.StartsWith(FormatLabels.Category(f.Loc, FormatCategory.Text), StringComparison.Ordinal));
-        View.Close(view.Chip("test-tip-odt"));
-    }
-
-    [AvaloniaFact]
-    public void T4_same_format_folder_archive_and_empty_chips_have_their_own_lines()
-    {
-        var extra = new FakeConverter("test-folders", ("zip", FormatRegistry.Folder), ("7z", FormatRegistry.Folder));
-        using var f = new Fixture(extra);
+        using var f = new Fixture();
         using var vm = f.PageWithPalette();
         using var view = new View(vm);
 
@@ -356,25 +330,6 @@ public class PaletteChipTipViewTests
         AssertTip(f, view, "half-size");
         Assert.Equal(f.Loc["toolbar.chip_tip.makes_same"], Read(View.Open(view.Chip("half-size"))).Makes);
         View.Close(view.Chip("half-size"));
-
-        // A folder: its name, no kind.
-        AssertTip(f, view, "extract");
-        var folder = Read(View.Open(view.Chip("extract")));
-        Assert.Equal(f.Loc["toolbar.chip_tip.makes_name"].Replace("{0}",
-            FormatLabels.Name(f.Loc, FormatRegistry.Get(FormatRegistry.Folder)), StringComparison.Ordinal), folder.Makes);
-        View.Close(view.Chip("extract"));
-
-        // Packed into one archive: the two head lines and "Any file", nothing else.
-        var pack = f.Preset("test-pack");
-        var packed = Read(View.Open(view.Chip(pack.Id)));
-        Assert.Equal(f.Loc.DisplayName(pack), packed.Title);
-        Assert.Equal(ExpectedMakes(f, pack), packed.Makes);
-        Assert.Equal(f.Loc["toolbar.chip_tip.any_file"], packed.AnyFile);
-        Assert.Null(packed.WorksWith);
-        Assert.Empty(packed.Rows);
-        Assert.Null(packed.Footer);
-        Assert.Equal([packed.Title!, packed.Makes!, packed.AnyFile!], packed.Lines);
-        View.Close(view.Chip(pack.Id));
 
         // Takes no format at all (an extensionless profile doesn't judge it): the reason, alone.
         var empty = f.Preset("test-kml");

@@ -21,7 +21,7 @@ public static class SharedPresetWarnings
         ("overwrites_existing", Medium, "Overwrites a file that already has the result's name instead of adding a number."),
         ("copies_to_folder", Medium, "Copies files into a folder; you choose the folder after installing."),
         ("edits_metadata", Medium, "Writes metadata fields into the files it converts."),
-        ("fixed_edits", Medium, "Draws the same marks, hidden areas, background or clip into every file it converts."),
+        ("fixed_edits", Medium, "Draws the same marks, hidden areas or background into every file it converts."),
         ("strips_metadata", Info, "Removes metadata (such as camera details, dates or location) from the files it converts."),
         ("uses_translate_model", Info, "Translates with a particular AI model, which you may need to download in Ollama."),
     ];
@@ -61,12 +61,12 @@ public static class SharedPresetWarnings
             yield return "copies_to_folder";
         if (preset.Metadata is { Set.Count: > 0 })
             yield return "edits_metadata";
-        if (preset.Image.HasAnnotations || preset.Image.HidesAreas || preset.Image.AddsBackdrop || preset.Media.Clip is { Parts.Count: > 0 })
+        if (preset.Image.HasAnnotations || preset.Image.HidesAreas || preset.Image.AddsBackdrop)
             yield return "fixed_edits";
-        if (!preset.Image.KeepMetadata || preset.Pdf.RemoveMetadata || preset.Media.RemoveMetadata
+        if (!preset.Image.KeepMetadata || preset.Pdf.RemoveMetadata
             || preset.Metadata is { Remove.Count: > 0 } or { RemoveLocation: true } or { RemoveAll: true })
             yield return "strips_metadata";
-        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && !string.IsNullOrWhiteSpace(preset.Translate.Model))
+        if (preset.Translate.Enabled && !string.IsNullOrWhiteSpace(preset.Translate.Model))
             yield return "uses_translate_model";
     }
 }

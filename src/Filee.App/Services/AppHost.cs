@@ -56,9 +56,7 @@ public static class AppHost
             sp.GetRequiredService<ConverterCatalog>(),
             EngineRegistry.FindPdfMerger(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
             sp.GetRequiredService<ILogger<JobQueue>>(),
-            null, // No file combiner: archive packing is out of Juanvert's scope.
             EngineRegistry.FindTiffMerger(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
-            null, // No media joiner: video and audio are out of Juanvert's scope.
             sp.GetRequiredService<IPlatformServices>().MoveToTrash,
             sp.GetRequiredService<ImageMemoryGate>()));
 

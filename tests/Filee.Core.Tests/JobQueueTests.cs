@@ -48,72 +48,6 @@ public class JobQueueTests
     }
 
     [Fact]
-    public async Task An_archive_packed_from_a_file_from_the_internet_has_its_mark_of_the_web()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "The Mark of the Web is a Windows (NTFS) stream.");
-        using var dir = new TempDir();
-        var plain = dir.File("plain.txt");
-        var marked = dir.File("marked.txt");
-        var mark = MarkOfTheWeb.Internet(new Uri("https://example.com/marked.txt"));
-        Assert.SkipUnless(MarkOfTheWeb.TryWrite(marked, mark), "The temp drive holds no NTFS streams.");
-        var folder = Directory.CreateDirectory(Path.Combine(dir.Path, "folder", "inner")).Parent!.FullName;
-        Assert.True(MarkOfTheWeb.TryWrite(WriteFile(Path.Combine(folder, "inner", "deep.txt")), mark));
-        await using var queue = new JobQueue(new ConverterCatalog([]), combiner: new FakeCombiner());
-        var preset = new Preset { TargetFormat = "zip", Archive = { CombineIntoOne = true } };
-
-        // The marked file comes second, and the archive is named after the first.
-        var mixed = await Run(queue, [plain, marked], preset);
-        Assert.Equal(JobState.Completed, mixed.State);
-        Assert.Equal(mark, MarkOfTheWeb.Read(mixed.Outputs.Single()));
-
-        var fromFolder = await Run(queue, [folder], preset);
-        Assert.Equal(mark, MarkOfTheWeb.Read(fromFolder.Outputs.Single()));
-
-        var unmarked = await Run(queue, [dir.File("other.txt")], preset);
-        Assert.Null(MarkOfTheWeb.Read(unmarked.Outputs.Single()));
-
-        static string WriteFile(string path)
-        {
-            File.WriteAllText(path, "x");
-            return path;
-        }
-    }
-
-    [Fact]
-    public async Task A_link_in_a_folder_being_packed_gives_the_archive_no_mark_of_the_web()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "The Mark of the Web is a Windows (NTFS) stream.");
-        using var dir = new TempDir();
-        using var outside = new TempDir();
-        Assert.SkipUnless(MarkOfTheWeb.TryWrite(outside.File("elsewhere.txt"), MarkOfTheWeb.Internet()), "The temp drive holds no NTFS streams.");
-        var folder = Directory.CreateDirectory(Path.Combine(dir.Path, "folder")).FullName;
-        dir.File(Path.Combine("folder", "here.txt"));
-        var link = Path.Combine(folder, "link");
-        // A junction: unlike a symbolic link, it takes no privilege, and the packer leaves both out alike.
-        using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, outside.Path])
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-        })!;
-        await mklink.WaitForExitAsync(TestContext.Current.CancellationToken);
-        Assert.SkipUnless(mklink.ExitCode == 0, "This drive can't hold a junction.");
-        try
-        {
-            await using var queue = new JobQueue(new ConverterCatalog([]), combiner: new FakeCombiner());
-
-            var job = await Run(queue, [folder], new Preset { TargetFormat = "zip", Archive = { CombineIntoOne = true } });
-
-            Assert.Equal(JobState.Completed, job.State);
-            Assert.Null(MarkOfTheWeb.Read(job.Outputs.Single()));
-        }
-        finally
-        {
-            Directory.Delete(link); // the link only, before the folders are deleted
-        }
-    }
-
-    [Fact]
     public async Task Missing_fonts_from_every_step_are_combined_without_blocking_conversion()
     {
         using var dir = new TempDir();
@@ -326,11 +260,11 @@ public class JobQueueTests
     [Fact]
     public async Task A_step_before_the_turning_one_gets_the_preset_without_rotation()
     {
-        // STL → PNG (an engine that renders with the image options but doesn't say it turns) → AVIF (one that turns):
+        // TIFF → PNG (an engine that renders with the image options but doesn't say it turns) → AVIF (one that turns):
         // only the AVIF step turns, or the picture would be turned twice.
         using var dir = new TempDir();
-        var model = dir.File("part.stl");
-        var renderer = new FakeRecorder("model3d", new ConversionEdge("stl", "png"));
+        var model = dir.File("part.tiff");
+        var renderer = new FakeRecorder("renderer", new ConversionEdge("tiff", "png"));
         var avif = new FakeTurner("magick", new ConversionEdge("png", "avif"));
         await using var queue = new JobQueue(new ConverterCatalog([renderer, avif]));
 
@@ -470,36 +404,6 @@ public class JobQueueTests
 
         Assert.Equal("error.empty_file", job.Files[1].ErrorKey);
         Assert.Equal(["1.pdf"], merger.Inputs.Select(Path.GetFileName));
-    }
-
-    [Fact]
-    public async Task Combine_still_packs_empty_files_and_folders()
-    {
-        // Packing changes nothing: an empty file goes into the archive as it is.
-        using var dir = new TempDir();
-        var empty = dir.File("empty.txt", "");
-        var folder = Directory.CreateDirectory(Path.Combine(dir.Path, "folder")).FullName;
-        var combiner = new FakeCombiner();
-        await using var queue = new JobQueue(new ConverterCatalog([]), combiner: combiner);
-
-        var job = await Run(queue, [empty, folder], new Preset { TargetFormat = "zip", Archive = { CombineIntoOne = true } });
-
-        Assert.Equal(JobState.Completed, job.State);
-        Assert.Equal([empty, folder], combiner.Inputs);
-    }
-
-    [Fact]
-    public async Task A_folder_ending_in_a_separator_is_packed_next_to_itself()
-    {
-        // The command line keeps "Photos\" as typed: the archive is still Photos_files.zip beside the folder.
-        using var dir = new TempDir();
-        var folder = Directory.CreateDirectory(Path.Combine(dir.Path, "Photos")).FullName;
-        await using var queue = new JobQueue(new ConverterCatalog([]), combiner: new FakeCombiner());
-        var preset = new Preset { TargetFormat = "zip", Archive = { CombineIntoOne = true }, Output = { FileNamePattern = "{name}_files" } };
-
-        var job = await Run(queue, [folder + Path.DirectorySeparatorChar], preset);
-
-        Assert.Equal(Path.Combine(dir.Path, "Photos_files.zip"), job.Outputs.Single());
     }
 
     [Fact]
@@ -749,7 +653,6 @@ public class JobQueueTests
     [InlineData("pdf", false, 2)]
     [InlineData("png", true, 2)]
     [InlineData("docx", true, 2)]
-    [InlineData("zip", true, 2)]
     [InlineData("pdf", true, 1)]
     public async Task Source_bookmarks_are_not_applied_without_an_actual_pdf_merge(string target, bool merge, int count)
     {
@@ -1146,58 +1049,6 @@ public class JobQueueTests
         await Run(queue, [photo, fax], new Preset { TargetFormat = "tiff", Image = { MultiPageTiff = true, Rotation = ImageRotation.Right90 } });
         Assert.DoesNotContain(fax, tiffMerger.Inputs);
         Assert.Contains(("tiff", ImageRotation.Right90), turner.Asked);
-    }
-
-    [Fact]
-    public async Task Combine_packs_every_file_as_is_even_one_or_of_unknown_type()
-    {
-        using var dir = new TempDir();
-        var a = dir.File("report.docx");
-        var b = dir.File("data.xyz");
-        var combiner = new FakeCombiner();
-        // No converter at all: combining must not need a route.
-        await using var queue = new JobQueue(new ConverterCatalog([]), combiner: combiner);
-        var preset = new Preset { TargetFormat = "zip", Archive = { CombineIntoOne = true }, Output = { FileNamePattern = "{name}_files" } };
-
-        var job = await Run(queue, [a, b], preset);
-
-        Assert.Equal(JobState.Completed, job.State);
-        Assert.Equal([a, b], combiner.Inputs);
-        Assert.Equal(Path.Combine(dir.Path, "report_files.zip"), job.Outputs.Single());
-        Assert.All(job.Files, f => Assert.Equal(FileState.Done, f.State));
-
-        var single = await Run(queue, [b], preset);
-        Assert.Equal(Path.Combine(dir.Path, "data_files.zip"), single.Outputs.Single());
-    }
-
-    [Fact]
-    public async Task Combine_uses_the_two_part_extension_and_reports_failures_for_every_file()
-    {
-        using var dir = new TempDir();
-        var a = dir.File("a.txt");
-        await using var queue = new JobQueue(new ConverterCatalog([]), combiner: new FakeCombiner());
-
-        var job = await Run(queue, [a], new Preset { TargetFormat = "tgz", Archive = { CombineIntoOne = true } });
-        Assert.Equal(Path.Combine(dir.Path, "a.tar.gz"), job.Outputs.Single());
-
-        await using var failing = new JobQueue(new ConverterCatalog([]), combiner: new FakeCombiner { Throw = true });
-        var failed = await Run(failing, [a, dir.File("b.txt")], new Preset { TargetFormat = "zip", Archive = { CombineIntoOne = true } });
-        Assert.Equal(JobState.Failed, failed.State);
-        Assert.All(failed.Files, f => Assert.Equal("boom", f.ErrorDetail));
-    }
-
-    [Fact]
-    public async Task Without_combine_archive_targets_convert_file_by_file()
-    {
-        using var dir = new TempDir();
-        var combiner = new FakeCombiner();
-        await using var queue = new JobQueue(new ConverterCatalog([new FakeConverter("archive", new ConversionEdge("rar", "zip"))]), combiner: combiner);
-
-        var job = await Run(queue, [dir.File("a.rar"), dir.File("b.rar")], new Preset { TargetFormat = "zip" });
-
-        Assert.Equal(JobState.Completed, job.State);
-        Assert.Equal(2, job.Outputs.Count());
-        Assert.Empty(combiner.Inputs);
     }
 
     [Fact]

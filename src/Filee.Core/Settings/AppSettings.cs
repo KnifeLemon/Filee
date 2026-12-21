@@ -314,8 +314,7 @@ public sealed class AppSettings
     public List<string> EnginePriority { get; set; } =
     [
         "magick", "pdfium", "pdfsharp", "rhwp", "unhwp", "markdown", "spreadsheet", "ooxml", "hwpx-writer", "docx-writer",
-        "pdf-text", "pdf-slides", "email", "data", "vector", "icns", "font", "cad", "model3d", "geo", "archive", "ebook",
-        "subtitle", "wic", "ffmpeg", "pandoc", "ghostscript", "calibre", "libreoffice",
+        "pdf-text", "pdf-tables", "document-tables", "vector", "icns", "wic",
     ];
 
     /// <summary>Set once the first-run welcome has been shown.</summary>
@@ -340,19 +339,10 @@ public sealed class AppSettings
     public BrowserDropSettings BrowserDrops { get; set; } = new();
 
     /// <summary>
-    /// Optional engines the user already has: package id ("ffmpeg", "calibre", …) → the program they picked. Used
+    /// Optional engines the user already has: package id ("rhwp", …) → the program they picked. Used
     /// instead of Filee's download (Settings → Engines).
     /// </summary>
     public Dictionary<string, string> EngineOwnCopies { get; set; } = [];
-
-    /// <summary>Extra arguments for whisper-cli, such as <c>--vad</c> (Settings → Engines → Whisper).</summary>
-    public string WhisperExtraArguments { get; set; } = "";
-
-    /// <summary>
-    /// With LibreOffice installed, presentations (PPTX, PPT, ODP) → PDF go through it instead of the built-in route
-    /// (HWPX writer and rhwp): slide backgrounds and shape positions come out as in PowerPoint.
-    /// </summary>
-    public bool LibreOfficeForSlides { get; set; } = true;
 
     /// <summary>Active local model for offline translation (e.g. "llama3.2", "qwen2.5").</summary>
     public string? PreferredOllamaModel { get; set; }
@@ -388,23 +378,6 @@ public sealed class AppSettings
     [JsonIgnore]
     public string? PreferredTranslateModel => AiServer == AiServerKind.Ollama ? PreferredOllamaModel : null;
 
-    /// <summary>
-    /// With LibreOffice and H2Orestart installed, HWP / HWPX → PDF go through it instead of rhwp: a way around a
-    /// document rhwp lays out wrong (each engine gets different documents right).
-    /// </summary>
-    public bool LibreOfficeForHwp { get; set; }
-
-    /// <summary>
-    /// With LibreOffice installed, Word documents (DOCX, DOC, ODT, RTF) → PDF go through it instead of the built-in
-    /// route: Chinese punctuation and line-start rules, fonts the built-in route lacks.
-    /// </summary>
-    public bool LibreOfficeForDocuments { get; set; }
-
-    /// <summary>
-    /// With LibreOffice installed, spreadsheets (XLSX, XLS, ODS, CSV) → PDF go through it: print areas, page setup and
-    /// page breaks as Excel prints them.
-    /// </summary>
-    public bool LibreOfficeForSheets { get; set; }
 
     /// <summary>Every conversion keeps the created and modified dates of the original, whatever the preset says.</summary>
     public bool KeepFileDates { get; set; }
@@ -414,8 +387,6 @@ public sealed class AppSettings
     /// </summary>
     public bool CollectDroppedFiles { get; set; } = false;
 
-    /// <summary>Every geospatial conversion is saved as a ZIP, whatever the preset says (see <see cref="OutputRule.ZipResult"/>).</summary>
-    public bool ZipGeoResults { get; set; }
 
     /// <summary>
     /// Maximum ImageMagick picture conversions running at once (Settings → General, #2102): 0 means Auto (up to one
@@ -466,11 +437,6 @@ public sealed class AppSettings
     /// </summary>
     public WindowBounds? MainWindow { get; set; }
 
-    /// <summary>
-    /// Where the Metadata tool window was when it last closed, so the next time opens it there (#2139). Null until it
-    /// has closed once. A Filee from before it skips the property, so it needs no schema step.
-    /// </summary>
-    public WindowBounds? MetadataWindow { get; set; }
 
     /// <summary>
     /// Where the Donut toolbar page's donut on screen was dragged to: its centre against the main window's top-left
@@ -494,15 +460,13 @@ public sealed class AppSettings
     /// <summary>
     /// Returns <paramref name="preset"/> itself, or a copy with the app-wide output settings applied: it saves to
     /// <see cref="DefaultOutput"/> when the preset's location is <see cref="OutputLocation.Default"/>, and keeps the
-    /// original dates when <see cref="KeepFileDates"/> is on and is saved as a ZIP when <see cref="ZipGeoResults"/> is on and the
-    /// target is geospatial. Name pattern and conflict handling stay the preset's.
+    /// original dates when <see cref="KeepFileDates"/> is on. Name pattern and conflict handling stay the preset's.
     /// </summary>
     public Preset WithDefaultOutput(Preset preset)
     {
         var location = preset.Output.Location == OutputLocation.Default;
         var dates = KeepFileDates && !preset.Output.KeepDates;
-        var zip = ZipGeoResults && !preset.Output.ZipResult && Formats.FormatRegistry.FindById(preset.TargetFormat)?.Category == Formats.FormatCategory.Geo;
-        if (!location && !dates && !zip)
+        if (!location && !dates)
             return preset;
         var copy = preset.Clone();
         if (location)
@@ -514,8 +478,6 @@ public sealed class AppSettings
         }
         if (dates)
             copy.Output.KeepDates = true;
-        if (zip)
-            copy.Output.ZipResult = true;
         return copy;
     }
 }
@@ -537,7 +499,7 @@ internal sealed class IconPreferenceJsonConverter : JsonConverter<bool>
 }
 
 /// <summary>
-/// A window's place (<see cref="AppSettings.MainWindow"/>, <see cref="AppSettings.MetadataWindow"/>): its top-left
+/// A window's place (<see cref="AppSettings.MainWindow"/>): its top-left
 /// corner in screen pixels and its size in device-independent pixels, as Avalonia gives them; a part not known is null.
 /// Maximized keeps the size it had before.
 /// </summary>

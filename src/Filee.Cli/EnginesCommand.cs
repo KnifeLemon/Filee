@@ -107,7 +107,7 @@ internal static class EnginesCommand
             var version = downloadable && copy.Status != EngineCopyStatus.OwnCopy ? Version(engines, package) : "";
             lines.Add((package.Id, status, version, size));
         }
-        // Columns as wide as their longest value: a version such as Tesseract's 5.4.0.20240606 on Windows fits.
+        // Columns as wide as their longest value, so a long version string fits.
         var (idWidth, statusWidth, versionWidth) = (lines.Max(l => l.Id.Length), lines.Max(l => l.Status.Length), lines.Max(l => l.Version.Length));
         foreach (var line in lines)
             output.WriteLine($"{line.Id.PadRight(idWidth)}  {line.Status.PadRight(statusWidth)}  {line.Version.PadRight(versionWidth)}  {line.Size}");

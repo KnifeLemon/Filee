@@ -13,8 +13,6 @@
 
   <ItemGroup>
     <PackageReference Include="Magick.NET-Q8-AnyCPU" />
-    <PackageReference Include="LTRData.DiscUtils.Iso9660" />
-    <PackageReference Include="LTRData.DiscUtils.Udf" />
     <PackageReference Include="PDFsharp" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="PDFtoImage" />
@@ -28,13 +26,7 @@
     <PackageReference Include="SharpCompress" />
     <PackageReference Include="ExcelDataReader" />
     <PackageReference Include="PdfPig" />
-    <PackageReference Include="MimeKitLite" />
-    <PackageReference Include="ACadSharp" />
     <PackageReference Include="AngleSharp" />
-    <PackageReference Include="YamlDotNet" />
-    <PackageReference Include="Tomlyn" />
-    <PackageReference Include="MsgReader" />
-    <PackageReference Include="SharpGLTF.Core" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
@@ -60,6 +52,5 @@
     <!-- Pinned downloads of optional engines, also read by build/fetch-engines.ps1. -->
     <EmbeddedResource Include="Infrastructure\engines.json" LogicalName="Filee.Engines.engines.json" />
     <!-- Pinned Tesseract language data, downloaded when an OCR preset needs it (Ocr/OcrLanguages.cs). -->
-    <EmbeddedResource Include="Infrastructure\ocr-languages.json" LogicalName="Filee.Engines.ocr-languages.json" />
   </ItemGroup>
 </Project>

@@ -19,18 +19,13 @@ namespace Filee.Core.Conversion;
 /// tracing may follow ICNS → PNG, but must never redraw a PDF, a vector drawing or a video frame that became a PNG.
 /// </param>
 /// <param name="NotForImageSources">
-/// The opposite: never used in routes that start from a raster image. PDF → SVG through LibreOffice keeps a PDF's
+/// The opposite: never used in routes that start from a raster image. PDF → SVG through a vector engine keeps a PDF's
 /// vectors, but a photo that became a PDF would only come back as a picture inside an SVG, so images are traced.
 /// </param>
 /// <param name="DirectOnly">
 /// The edge is a route of its own only: the file being converted is a <paramref name="From"/> file and
 /// <paramref name="To"/> is what the user asked for. PDF → PPTX puts pictures of the pages on slides; a Word document
 /// rendered to PDF must not become pictures on slides, and a picture deck must not be a step towards ODP or PPSX.
-/// </param>
-/// <param name="FrameSequence">
-/// The edge writes every frame of a video as numbered pictures into a folder (<see cref="Presets.MediaOptions.SaveEveryFrame"/>).
-/// It is never part of an ordinary route (a video → JPG stays one still frame), and with
-/// <see cref="RoutePlanner.Plan"/> asking for frames it is the whole route.
 /// </param>
 /// <param name="Unshaped">
 /// The engine draws text one character after the other, left to right, without complex-script shaping (no joined
@@ -40,38 +35,25 @@ namespace Filee.Core.Conversion;
 /// (letters outside ASCII and Latin-1 other than full-width CJK — Polish, Turkish, Vietnamese, Greek, Cyrillic —
 /// rhwp#8143) takes a route without the edge only when one exists.
 /// </param>
-/// <param name="MotionPhoto">
-/// The edge takes the video out of a Live / Motion Photo (<see cref="Presets.MediaOptions.ExtractMotionPhoto"/>). It is
-/// never part of an ordinary route (a photo → MP4 is otherwise a video of the still picture), and with
-/// <see cref="RoutePlanner.Plan"/> asking for it it is the whole route.
-/// </param>
-/// <param name="LivePhoto">
-/// The edge makes a Live / Motion Photo of a short clip of a video (<see cref="Presets.MediaOptions.LivePhoto"/>). It is
-/// never part of an ordinary route (a video → JPG is otherwise one still frame), and with
-/// <see cref="RoutePlanner.Plan"/> asking for it it is the whole route.
-/// </param>
 /// <param name="Ocr">
 /// The edge recognizes the text of a scan or a picture and writes a searchable PDF (<see cref="Presets.PdfOptions.Ocr"/>).
 /// It is never part of an ordinary route, and with <see cref="RoutePlanner.Plan"/>
 /// asking for it the route starts with it.
 /// </param>
-/// <param name="Caption">
-/// The edge transcribes speech to SRT subtitles or plain text using Whisper (<see cref="Presets.MediaOptions.Caption"/>).
-/// </param>
 /// <param name="Metadata">
-/// The edge writes a file's metadata changes into a copy of it in its own format, the picture, sound or document itself
-/// left as it is (<see cref="Presets.Preset.Metadata"/>, ExifTool). It is never part of an ordinary route, and with
+/// The edge writes a file's metadata changes into a copy of it in its own format, the picture or document itself
+/// left as it is (<see cref="Presets.Preset.Metadata"/>). It is never part of an ordinary route, and with
 /// <see cref="RoutePlanner.Plan"/> asking for it it is the whole route.
 /// </param>
 /// <param name="Sources">
 /// The edge is used only in routes that start from one of these formats (ids, lower case); null for every source.
-/// WeasyPrint's HTML → PDF serves pages, Markdown and e-mails, which become HTML first, but must not become a hop for
-/// a Word document or an e-book that the HTML writers could also turn into a page.
+/// An HTML → PDF edge serves pages and Markdown, which become HTML first, but must not become a hop for
+/// a Word document that the HTML writers could also turn into a page.
 /// </param>
 public readonly record struct ConversionEdge(
     string From, string To, int Cost = 10, bool ImageSourcesOnly = false, bool NotForImageSources = false,
-    bool DirectOnly = false, bool FrameSequence = false, bool Unshaped = false, bool MotionPhoto = false, bool LivePhoto = false,
-    bool Ocr = false, bool Caption = false, bool Translate = false, bool Metadata = false,
+    bool DirectOnly = false, bool Unshaped = false,
+    bool Ocr = false, bool Translate = false, bool Metadata = false,
     IReadOnlyList<string>? Sources = null);
 
 /// <summary>
@@ -106,8 +88,7 @@ public interface IOutputAllocator
     /// Returns the path the converter should write the next output file to.
     /// </summary>
     /// <param name="extension">
-    /// Extension of the file being written, without dot. Empty asks for a folder path (archive extraction); the
-    /// converter creates the folder.
+    /// Extension of the file being written, without dot. Empty asks for a folder path; the converter creates the folder.
     /// </param>
     /// <param name="suffix">Optional name suffix such as <c>"_p2"</c> when one input produces several files.</param>
     /// <returns>A path, or <c>null</c> if this output must be skipped (existing file + "skip" policy).</returns>
@@ -121,10 +102,6 @@ public interface IOutputAllocator
 /// <param name="Preset">Options chosen by the user.</param>
 /// <param name="Output">Where to write results.</param>
 /// <param name="WorkDirectory">Private scratch directory for this job; deleted afterwards.</param>
-/// <param name="FrameSequence">
-/// The step takes a <see cref="ConversionEdge.FrameSequence"/> edge: every frame of the video becomes a picture of
-/// format <paramref name="To"/> in one output folder.
-/// </param>
 /// <param name="Notice">
 /// Records a note on a step that worked, as a localization key (e.g. <c>notice.pdf_not_smaller</c>): shown with the
 /// file's result. Null when nobody listens.
@@ -134,15 +111,6 @@ public interface IOutputAllocator
 /// Rendering continues: graphical clients can offer trusted sources without blocking CLI or watched jobs.
 /// </param>
 /// <param name="OriginalSourcePath">The user's original input, before any intermediate conversion steps.</param>
-/// <param name="MotionPhoto">
-/// The step takes a <see cref="ConversionEdge.MotionPhoto"/> edge: the video of the Live / Motion Photo becomes the
-/// output, not its still picture.
-/// </param>
-/// <param name="LivePhoto">
-/// The step takes a <see cref="ConversionEdge.LivePhoto"/> edge: a clip of the video becomes a Live / Motion Photo
-/// (<see cref="Presets.MediaOptions.LivePhoto"/> says which kind).
-/// </param>
-/// <param name="Caption">The step takes a <see cref="ConversionEdge.Caption"/> edge to transcribe speech to SRT subtitles using Whisper.</param>
 public sealed record ConversionStep(
     string InputPath,
     string From,
@@ -150,24 +118,17 @@ public sealed record ConversionStep(
     Preset Preset,
     IOutputAllocator Output,
     string WorkDirectory,
-    bool FrameSequence = false,
     Action<string>? Notice = null,
-    bool MotionPhoto = false,
-    bool LivePhoto = false,
     Action<IReadOnlyList<string>>? MissingFonts = null,
     string? OriginalSourcePath = null,
-    bool Caption = false,
     bool Translate = false)
 {
     /// <summary>The converter that will consume this step's output, if the route continues.</summary>
     public string? NextConverterId { get; init; }
 
-    /// <summary>The password of an encrypted archive, when one was given or asked for (#1791); null otherwise.</summary>
-    public ArchivePassword? ArchivePassword { get; init; }
 
     /// <summary>
-    /// The route's result is a part the job joins with others (a merged PDF's pages, a multi-page TIFF's, a video's
-    /// pictures, merged images), not a file of its own.
+    /// The route's result is a part the job joins with others (a merged PDF's pages, a multi-page TIFF's, merged images), not a file of its own.
     /// </summary>
     public bool ForJoining { get; init; }
 
@@ -176,7 +137,7 @@ public sealed record ConversionStep(
 }
 
 /// <summary>
-/// A conversion engine (ImageMagick, LibreOffice, rhwp, ...).
+/// A conversion engine (ImageMagick, rhwp, ...).
 /// </summary>
 /// <remarks>
 /// Implementations must be thread-safe up to <see cref="MaxParallelism"/> concurrent calls,
@@ -187,7 +148,7 @@ public interface IConverter
     /// <summary>Stable id used in settings (engine priority, custom paths). Lower-case, no spaces.</summary>
     string Id { get; }
 
-    /// <summary>Human readable engine name (not localized, e.g. "LibreOffice").</summary>
+    /// <summary>Human readable engine name (not localized, e.g. "rhwp").</summary>
     string DisplayName { get; }
 
     /// <summary>Direct conversions this engine supports.</summary>
@@ -206,7 +167,7 @@ public interface IConverter
 /// <summary>
 /// An engine that turns and mirrors images (<see cref="ImageOptions.Rotation"/>, <see cref="ImageOptions.Flip"/>) in
 /// some of its conversions. A route through none of those can't rotate or flip: <see cref="JobQueue"/> refuses it
-/// rather than write the file unturned (a PDF or a video copied "as rotated"), and it turns the image in the first
+/// rather than write the file unturned (a PDF or a PDF copied "as rotated"), and it turns the image in the first
 /// step that can, not again in a later one.
 /// </summary>
 public interface IImageTransformer
@@ -278,18 +239,6 @@ public interface IEnvelopeOpener
     string InnerFormat(string path, string format);
 }
 
-/// <summary>
-/// An engine that reads which audio format a video's sound is copied into as it is (<see cref="BuiltInData.SameAsAudio"/>).
-/// <see cref="JobQueue"/> asks before planning, and plans the route to that format.
-/// </summary>
-public interface IAudioCopyTarget
-{
-    /// <summary>
-    /// The audio format id that holds the codec of the sound track <paramref name="path"/> would give. Throws
-    /// <see cref="ConversionRefusedException"/> when the file has no sound.
-    /// </summary>
-    Task<string> AudioCopyTargetAsync(string path, CancellationToken cancellationToken);
-}
 
 /// <summary>A PDF to merge and the name of its original source file.</summary>
 /// <param name="PdfPath">The PDF path, possibly produced by conversion or OCR.</param>
@@ -335,7 +284,7 @@ public interface IPdfArchiver
 {
     /// <summary>
     /// Rewrites <paramref name="path"/> in place as PDF/A, unless it already is one and <paramref name="changed"/> is
-    /// false (LibreOffice and Skia write PDF/A themselves; a watermark added since breaks it).
+    /// false (some engines write PDF/A themselves; a watermark added since breaks it).
     /// </summary>
     /// <returns>What it did; <see cref="PdfArchiveOutcome.NotArchived"/> when it can't (Ghostscript isn't installed):
     /// the PDF is left as it is.</returns>
@@ -364,28 +313,6 @@ public interface ITiffMerger
     Task MergeAsync(IReadOnlyList<string> inputPaths, string outputPath, Presets.ImageOptions options, CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// Joins several videos or audio files into one, one after the other, turns pictures into one slideshow video, or
-/// encodes a numbered image sequence into one video ("Merge videos", "Merge audio", "Video from images", "Frames to
-/// video"). Implemented by the FFmpeg engine; <see cref="JobQueue"/> uses it for <see cref="Preset.JoinsIntoOneMedia"/>
-/// and <see cref="Preset.EncodesFrameSequence"/>.
-/// </summary>
-public interface IMediaJoiner
-{
-    /// <summary>
-    /// Writes every file of <paramref name="inputPaths"/>, in order, into <paramref name="outputPath"/>: video or audio
-    /// clips back to back, pictures shown one after the other (<see cref="MediaOptions.Slideshow"/>), or a numbered
-    /// image sequence (<see cref="MediaOptions.FrameSequence"/>). Into MP4, audio files among the videos are music:
-    /// played in their order under the videos (<see cref="MediaOptions.LoopMusic"/>).
-    /// </summary>
-    /// <param name="inputPaths">Videos, audio files, or pictures (frames directly readable by FFmpeg, or intermediate PNGs).</param>
-    /// <param name="outputPath">File to create; removed again when the join fails.</param>
-    /// <param name="format">Target format id, e.g. <c>"mp4"</c>, <c>"mov"</c>, <c>"mkv"</c>, <c>"webm"</c> or <c>"m4a"</c>.</param>
-    /// <param name="preset">Options, e.g. <see cref="MediaOptions.SlideSeconds"/> or <see cref="MediaOptions.SequenceFrameRate"/>.</param>
-    /// <param name="workDirectory">Scratch directory for intermediate files; deleted after the job.</param>
-    Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Preset preset,
-        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken);
-}
 
 /// <summary>
 /// Puts several pictures into one image, one under another or side by side ("Merge images"). Implemented by the
@@ -429,21 +356,3 @@ public interface IRasterBandStacker
         IProgress<double>? progress, CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// Packs several files, unchanged, into one archive ("Compress into one archive"). Implemented by the archive engine;
-/// <see cref="JobQueue"/> uses it when a preset sets <see cref="ArchiveOptions.CombineIntoOne"/>.
-/// </summary>
-public interface IFileCombiner
-{
-    /// <summary>True if files can be packed into <paramref name="format"/> now (e.g. the tool it needs is installed).</summary>
-    bool CanCombineInto(string format);
-
-    /// <summary>Writes every file of <paramref name="inputPaths"/> into one archive of <paramref name="format"/>.</summary>
-    /// <param name="inputPaths">Files to pack, stored under their own names (renamed "name (2)" on clashes).</param>
-    /// <param name="outputPath">Archive to create; written only when complete.</param>
-    /// <param name="format">Archive format id, e.g. <c>"zip"</c>.</param>
-    /// <param name="preset">Options, e.g. <see cref="ArchiveOptions.Level"/>.</param>
-    /// <param name="workDirectory">Scratch directory for intermediate files; deleted after the job.</param>
-    Task CombineAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Preset preset,
-        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken);
-}

@@ -52,7 +52,7 @@ public sealed partial class ProfileItemViewModel(ToolbarProfile profile, ILocali
 }
 
 /// <summary>A preset chip in the "available presets" palette.</summary>
-public enum PaletteTab { All, Image, Document, Edit, Map, Font }
+public enum PaletteTab { All, Image, Document, Edit, Map }
 
 public sealed record PaletteTabItem(PaletteTab Id, string Label);
 
@@ -72,11 +72,10 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
         (PaletteTab.All, "toolbar.tab.all", []),
         (PaletteTab.Image, "format.category.Image", [FormatCategory.Image, FormatCategory.Vector]),
         (PaletteTab.Document, "format.category.Document", [FormatCategory.Pdf, FormatCategory.Document,
-            FormatCategory.Spreadsheet, FormatCategory.Presentation, FormatCategory.Hwp, FormatCategory.Text,
-            FormatCategory.Ebook, FormatCategory.Data]),
+            FormatCategory.Spreadsheet, FormatCategory.Presentation, FormatCategory.Hwp, FormatCategory.Text]),
         (PaletteTab.Edit, "toolbar.tab.edit", []),
-        (PaletteTab.Map, "format.category.Geo", [FormatCategory.Geo]),
-        (PaletteTab.Font, "format.category.Font", [FormatCategory.Font]),
+        // Raster (GeoTIFF) presets carry FieldId "geo"; there is no Geo category any more.
+        (PaletteTab.Map, "format.category.Geo", []),
     ];
 
     private readonly UserDataStore _store;

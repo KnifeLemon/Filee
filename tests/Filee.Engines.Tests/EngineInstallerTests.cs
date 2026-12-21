@@ -32,18 +32,6 @@ public sealed class EngineInstallerTests : IDisposable
             EngineEnvironment.DefaultDownloadRoot(null));
     }
 
-    [Theory]
-    [InlineData("win-x64")]
-    [InlineData("osx-x64")]
-    [InlineData("osx-arm64")]
-    public void LibreOffice_is_pinned_to_its_permanent_archive(string runtime)
-    {
-        // download.documentfoundation.org/libreoffice/stable/ drops a version when the next comes out, and the pinned
-        // URL then fails in every released Filee (#1474); the archive keeps each build.
-        var libreOffice = EngineDownloads.ComponentsForRuntime(runtime)["libreoffice"];
-        Assert.StartsWith("https://downloadarchive.documentfoundation.org/libreoffice/old/", libreOffice.Url, StringComparison.Ordinal);
-    }
-
     /// <summary>Serves byte arrays by URL; a string value is a redirect target.</summary>
     private sealed class FakeServer(Dictionary<string, object> content) : HttpMessageHandler
     {
@@ -690,21 +678,6 @@ public sealed class EngineInstallerTests : IDisposable
         Assert.True(installer.IsInstalled(package));
     }
 
-    [Fact]
-    public void LibreOffice_is_trimmed_to_what_headless_conversion_needs()
-    {
-        var root = Path.Combine(_root, "lo");
-        foreach (var folder in new[] { "help", "readmes", "program", "share/gallery", "share/extensions/dict-en", "share/extensions/dict-ko", "share/extensions/dict-fr", "share/extensions/H2Orestart" })
-            Directory.CreateDirectory(Path.Combine(root, folder));
-        File.WriteAllText(Path.Combine(root, "LibreOffice.msi"), "");
-
-        EngineInstaller.TrimLibreOffice(root);
-
-        var remaining = Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories)
-            .Select(d => Path.GetRelativePath(root, d).Replace('\\', '/')).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(["program", "share", "share/extensions", "share/extensions/H2Orestart", "share/extensions/dict-en", "share/extensions/dict-ko"], remaining);
-        Assert.Empty(Directory.GetFiles(root));
-    }
 
     [Fact]
     public void Every_package_component_is_pinned_in_the_manifest()

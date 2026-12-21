@@ -359,7 +359,7 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         TestServices.EnsureInitialized("en");
         var catalog = AppHost.Get<ConverterCatalog>();
         var loc = AppHost.Get<ILocalizer>();
-        // GetStatus can rebuild edges (notably LibreOffice). Warm the catalog before taking the snapshot.
+        // GetStatus can rebuild edges. Warm the catalog before taking the snapshot.
         foreach (var converter in catalog.All)
             _ = catalog.StatusOf(converter);
         var availability = Availability(catalog, loc);
@@ -398,16 +398,8 @@ public class DefaultPlacementTests(ITestOutputHelper output)
     private static string EnvironmentSignature(ConverterCatalog catalog)
     {
         string Ci(string key) => Environment.GetEnvironmentVariable(key) ?? "local";
-        var libreOffice = catalog.All.Single(c => c.Id == "libreoffice");
         return $"OS={RuntimeInformation.OSDescription}; RID={RuntimeInformation.RuntimeIdentifier}; "
             + $"GITHUB_WORKFLOW={Ci("GITHUB_WORKFLOW")}; GITHUB_JOB={Ci("GITHUB_JOB")}; "
-            + $"RUNNER_OS={Ci("RUNNER_OS")}; RUNNER_ARCH={Ci("RUNNER_ARCH")}; "
-            + $"Pandoc={catalog.StatusOf(catalog.All.Single(c => c.Id == "pandoc")).IsAvailable}; "
-            + $"LibreOffice={catalog.StatusOf(libreOffice).IsAvailable}; "
-            + $"H2Orestart={libreOffice.Edges.Any(e => e.From == "hwp")}; "
-            + $"LibreOfficeForSlides={EngineEnvironment.LibreOfficeForSlides}; "
-            + $"LibreOfficeForHwp={EngineEnvironment.LibreOfficeForHwp}; "
-            + $"LibreOfficeForDocuments={EngineEnvironment.LibreOfficeForDocuments}; "
-            + $"LibreOfficeForSheets={EngineEnvironment.LibreOfficeForSheets}";
+            + $"RUNNER_OS={Ci("RUNNER_OS")}; RUNNER_ARCH={Ci("RUNNER_ARCH")}";
     }
 }

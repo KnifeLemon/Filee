@@ -1,9 +1,7 @@
 // End-to-end tests of the "filee" command: real engines, a temporary settings folder, files in a temporary folder.
 
-using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
@@ -461,67 +459,6 @@ public sealed class CliTests : IDisposable
         Assert.Contains("html", output);
     }
 
-    private static readonly ushort[] FitCrcTable =
-        [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
-
-    private static ushort FitCrc(IEnumerable<byte> bytes)
-    {
-        ushort crc = 0;
-        foreach (var b in bytes)
-        {
-            crc = (ushort)((crc >> 4) ^ FitCrcTable[crc & 0xF] ^ FitCrcTable[b & 0xF]);
-            crc = (ushort)((crc >> 4) ^ FitCrcTable[crc & 0xF] ^ FitCrcTable[b >> 4]);
-        }
-        return crc;
-    }
-
-    /// <summary>A FIT activity built from the protocol: a 14-byte header, an activity file_id, one record
-    /// definition (timestamp, latitude, longitude) with a message per point, and the header and file CRCs.</summary>
-    private static byte[] FitActivity(params (uint Time, int Lat, int Lon)[] points)
-    {
-        var data = new List<byte> { 0x40, 0, 0, 0, 0, 1, 0, 1, 0, 0x00, 4 };
-        data.AddRange([0x41, 0, 0, 20, 0, 3, 253, 4, 0x86, 0, 4, 0x85, 1, 4, 0x85]);
-        var value = new byte[4];
-        foreach (var (time, lat, lon) in points)
-        {
-            data.Add(0x01);
-            BinaryPrimitives.WriteUInt32LittleEndian(value, time);
-            data.AddRange(value);
-            BinaryPrimitives.WriteInt32LittleEndian(value, lat);
-            data.AddRange(value);
-            BinaryPrimitives.WriteInt32LittleEndian(value, lon);
-            data.AddRange(value);
-        }
-        var file = new List<byte> { 14, 0x10, 0x34, 0x08 };
-        BinaryPrimitives.WriteInt32LittleEndian(value, data.Count);
-        file.AddRange(value);
-        file.AddRange(".FIT"u8.ToArray());
-        var headerCrc = FitCrc(file);
-        file.AddRange([(byte)headerCrc, (byte)(headerCrc >> 8)]);
-        file.AddRange(data);
-        var fileCrc = FitCrc(file);
-        file.AddRange([(byte)fileCrc, (byte)(fileCrc >> 8)]);
-        return [.. file];
-    }
-
-    [Fact]
-    public async Task Fit_activity_converts_to_gpx_with_point_times_using_the_builtin_preset()
-    {
-        var fit = Path.Combine(_folder, "ride.fit");
-        File.WriteAllBytes(fit, FitActivity((0x1000003B, 0x20000000, 0x40000000), (0x1000003C, 0x30000000, 0x30000000),
-            (0x1000003D, 0x40000000, 0x20000000)));
-
-        var (code, output, errors) = await Run("convert", fit, "--preset", "to-gpx");
-
-        Assert.Equal(Cli.Success, code);
-        Assert.Equal("", errors);
-        Assert.Contains("Converted 1 of 1", output);
-        var gpx = XDocument.Load(Path.Combine(_folder, "ride.gpx"));
-        var points = gpx.Descendants().Where(element => element.Name.LocalName == "trkpt").ToArray();
-        Assert.Equal(3, points.Length);
-        Assert.All(points, point => Assert.Single(point.Elements(), element => element.Name.LocalName == "time"));
-    }
-
     [Fact]
     public async Task Converts_files_and_wildcards_into_an_output_folder()
     {
@@ -536,20 +473,6 @@ public sealed class CliTests : IDisposable
         Assert.Contains("Converted 2 of 2", output);
         Assert.True(File.Exists(Path.Combine(outFolder, "a.jpg")));
         Assert.True(File.Exists(Path.Combine(outFolder, "b.jpg")));
-    }
-
-    [Fact]
-    public async Task Zip_saves_the_result_of_each_file_as_one_zip()
-    {
-        var geojson = Path.Combine(_folder, "places.geojson");
-        File.WriteAllText(geojson, """{"type":"Feature","properties":{"n":1},"geometry":{"type":"Point","coordinates":[1,2]}}""");
-
-        var (code, _, _) = await Run("convert", geojson, "--to", "shp", "--zip");
-
-        Assert.Equal(Cli.Success, code);
-        using var zip = System.IO.Compression.ZipFile.OpenRead(Path.Combine(_folder, "places.zip"));
-        Assert.Equal(["places.cpg", "places.dbf", "places.prj", "places.shp", "places.shx"], zip.Entries.Select(e => e.Name).Order().ToArray());
-        Assert.False(File.Exists(Path.Combine(_folder, "places.shp")));
     }
 
     [Fact]
@@ -717,7 +640,7 @@ public sealed class CliTests : IDisposable
         var text = Path.Combine(_folder, "notes.txt");
         File.WriteAllText(text, "hello");
 
-        var (code, output, _) = await Run("convert", text, "--to", "stl");
+        var (code, output, _) = await Run("convert", text, "--to", "xlsx");
 
         Assert.Equal(Cli.SomeFailed, code);
         Assert.Contains("fail", output);
@@ -1031,19 +954,6 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public async Task Archives_list_folder_as_a_target()
-    {
-        var catalog = ArchiveCatalog();
-        var (code, output, _) = await RunWith(catalog, "formats", "zip");
-        Assert.Equal(Cli.Success, code);
-        Assert.Contains("folder", output);
-
-        (code, output, _) = await RunWith(catalog, "formats", "png");
-        Assert.Equal(Cli.Success, code);
-        Assert.DoesNotContain("folder", output);
-    }
-
-    [Fact]
     public async Task Formats_json_lists_every_format()
     {
         var (code, output, _) = await Run("formats", "--json");
@@ -1061,19 +971,18 @@ public sealed class CliTests : IDisposable
     [Fact]
     public async Task Formats_json_of_one_format_matches_the_text()
     {
-        var catalog = ArchiveCatalog();
-        var (code, text, _) = await RunWith(catalog, "formats", "zip");
+        var (code, text, _) = await Run("formats", "png");
         Assert.Equal(Cli.Success, code);
-        (code, var output, _) = await RunWith(catalog, "formats", "zip", "--json");
+        (code, var output, _) = await Run("formats", "png", "--json");
         Assert.Equal(Cli.Success, code);
 
         using var json = JsonDocument.Parse(output);
         var root = json.RootElement;
-        Assert.Equal("zip", root.GetProperty("id").GetString());
-        Assert.Equal("archive", root.GetProperty("category").GetString());
+        Assert.Equal("png", root.GetProperty("id").GetString());
+        Assert.Equal("image", root.GetProperty("category").GetString());
         var targets = root.GetProperty("targets").EnumerateArray().Select(e => e.GetString()!).ToList();
         var withEngines = root.GetProperty("withEngines").EnumerateArray().Select(e => e.GetString()!).ToList();
-        Assert.Contains("folder", targets.Concat(withEngines));
+        Assert.Contains("jpg", targets.Concat(withEngines));
         Assert.Empty(targets.Intersect(withEngines));
         foreach (var id in targets.Concat(withEngines))
             Assert.Contains(id, text);
@@ -1270,8 +1179,6 @@ public sealed class CliTests : IDisposable
         Assert.Contains("is an interactive tool, not a conversion", errors);
     }
 
-    private static ConverterCatalog ArchiveCatalog() =>
-        new([new ControlledConverter("archive", true, [new("zip", "folder")])]);
 
     private CliHost ControlledHost(ConverterCatalog catalog)
     {
@@ -1528,10 +1435,10 @@ public sealed class CliTests : IDisposable
         Assert.Equal(["source", "state", "outputs"], skipped.EnumerateObject().Select(p => p.Name));
         Assert.Equal("skipped", skipped.GetProperty("state").GetString());
         Assert.Empty(Strings(skipped.GetProperty("outputs")));
-        (_, output, _) = await RunWith(new([]), "convert", source, "--to", "stl", "--json");
+        (_, output, _) = await RunWith(new([]), "convert", source, "--to", "xlsx", "--json");
         var failed = FileResultOf(output);
         Assert.Equal(["source", "state", "outputs", "error", "errorKey"], failed.EnumerateObject().Select(p => p.Name));
-        Assert.Equal(new EnglishTexts()["error.no_route"] + " (md → stl)", failed.GetProperty("error").GetString());
+        Assert.Equal(new EnglishTexts()["error.no_route"] + " (md → xlsx)", failed.GetProperty("error").GetString());
         Assert.Empty(Strings(failed.GetProperty("outputs")));
         // Cancellation's exact old fields and values are asserted by the event-driven cancellation test.
         await Cancelled_files_do_not_invent_failure_metadata();
@@ -1549,7 +1456,7 @@ public sealed class CliTests : IDisposable
         Assert.Equal(0, code);
         Assert.Equal(1, Result(output).GetProperty("skipped").GetInt32());
         Assert.Equal("skipped", FileResultOf(output).GetProperty("state").GetString());
-        (code, output, _) = await RunWith(catalog, "convert", source, "--to", "stl", "--json");
+        (code, output, _) = await RunWith(catalog, "convert", source, "--to", "xlsx", "--json");
         Assert.Equal(1, code);
         Assert.Equal("failed", FileResultOf(output).GetProperty("state").GetString());
         Assert.Equal(2, (await RunWith(catalog, "convert", source + ".missing", "--to", "html")).Code);
@@ -1568,7 +1475,7 @@ public sealed class CliTests : IDisposable
         OnlyEvents(errors);
         Assert.Equal("failed", Assert.Single(Events(errors), e => e.GetProperty("event").GetString() == "file").GetProperty("state").GetString());
         Hints(FileResultOf(output), "pandoc");
-        (code, output, _) = await RunWith(catalog, "convert", Input("txt"), "--to", "stl", "--json");
+        (code, output, _) = await RunWith(catalog, "convert", Input("txt"), "--to", "xlsx", "--json");
         Assert.Equal(1, code);
         Hints(FileResultOf(output));
     }
@@ -1922,7 +1829,7 @@ public sealed class CliTests : IDisposable
     {
         var html = Path.Combine(_folder, "table.html");
         File.WriteAllText(html, "<table><tr><th>Item</th><th>Sales</th></tr><tr><td>A</td><td>100</td></tr></table>");
-        foreach (var target in new[] { "pdf", "docx", "zip" })
+        foreach (var target in new[] { "pdf", "docx", "png" })
         {
             var rejected = await Run("convert", html, "--to", target, "--merged-cells", "keep", "--output", _folder);
             Assert.NotEqual(0, rejected.Code);

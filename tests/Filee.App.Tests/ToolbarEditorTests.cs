@@ -1191,12 +1191,9 @@ public class PresetAvailabilityTests
             new FakeConverter("pdfium", ("pdf", "png")),
             new FakeConverter("document-tables", [new ConversionEdge("docx", "xlsx", DirectOnly: true)]),
             new FakeConverter("translator", [new ConversionEdge("docx", "docx", Translate: true)]),
-            new FakeConverter("libreoffice", ("doc", "odt")) { Available = false },
         };
         var catalog = new ConverterCatalog(converters);
-        var packages = EngineDownloads.Packages.Where(p => p.Id == "libreoffice")
-            .Select(p => new EnginePackageState(p, f.Loc) { Status = EnginePackageStatus.NotInstalled }).ToList();
-        var availability = new PresetAvailability(catalog, f.Loc, packages);
+        var availability = new PresetAvailability(catalog, f.Loc, []);
         var wbk = new[] { FormatRegistry.Get("wbk") };
 
         Assert.Null(availability.Check(new Preset { Id = "to-png", TargetFormat = "png" }, wbk));
@@ -1208,7 +1205,7 @@ public class PresetAvailabilityTests
             Translate = { Enabled = true },
         }, wbk));
         Assert.NotNull(availability.Check(new Preset { Id = "to-webp", TargetFormat = "webp" }, wbk));
-        Assert.Contains("LibreOffice", availability.Check(new Preset { Id = "to-odt", TargetFormat = "odt" }, wbk));
+        Assert.NotNull(availability.Check(new Preset { Id = "to-odt", TargetFormat = "odt" }, wbk));
     }
 
     private sealed class FakeBakOpener() : FakeConverter("backup", ("bak", "docx"), ("bak", "doc"), ("bak", "png")), IEnvelopeOpener
@@ -1229,12 +1226,9 @@ public class PresetAvailabilityTests
             new FakeConverter("pdfium", ("pdf", "tiff")),
             new FakeConverter("document-tables", [new ConversionEdge("docx", "xlsx", DirectOnly: true)]),
             new FakeConverter("translator", [new ConversionEdge("docx", "docx", Translate: true)]),
-            new FakeConverter("libreoffice", ("doc", "odt")) { Available = false },
         };
         var catalog = new ConverterCatalog(converters);
-        var packages = EngineDownloads.Packages.Where(p => p.Id == "libreoffice")
-            .Select(p => new EnginePackageState(p, f.Loc) { Status = EnginePackageStatus.NotInstalled }).ToList();
-        var availability = new PresetAvailability(catalog, f.Loc, packages);
+        var availability = new PresetAvailability(catalog, f.Loc, []);
         var bak = new[] { FormatRegistry.Get("bak") };
 
         Assert.Null(availability.Check(new Preset { Id = "to-tiff", TargetFormat = "tiff" }, bak));
@@ -1246,70 +1240,13 @@ public class PresetAvailabilityTests
             Translate = { Enabled = true },
         }, bak));
         Assert.NotNull(availability.Check(new Preset { Id = "to-webp", TargetFormat = "webp" }, bak));
-        Assert.Contains("LibreOffice", availability.Check(new Preset { Id = "to-odt", TargetFormat = "odt" }, bak));
+        Assert.NotNull(availability.Check(new Preset { Id = "to-odt", TargetFormat = "odt" }, bak));
     }
 
 }
 
 public class ToolbarPaletteModelTests
 {
-    [AvaloniaFact]
-    public void The_palette_leaves_out_turned_off_fields_on_every_tab_and_in_search()
-    {
-        using var f = new PresetAvailabilityTests.Fixture();
-        var original = f.Store.Settings.TurnedOffFields.ToList();
-        f.Store.Settings.TurnedOffFields = ["font"];
-        Window? window = null;
-        try
-        {
-            using var vm = f.PageWithPalette();
-            var off = f.Store.Settings.TurnedOffFieldSet();
-            void AssertShown(IEnumerable<PaletteChip> chips) =>
-                Assert.All(chips, c => Assert.True(FormatFields.IsShown(f.Preset(c.PresetId).TargetFormat, off), c.PresetId));
-            AssertShown(vm.Palette);
-            AssertShown(vm.VisiblePalette);
-            Assert.Contains(vm.Palette, c => c.PresetId == "to-eot");
-            foreach (var tab in vm.Tabs.ToList())
-            {
-                vm.SelectedTab = tab;
-                AssertShown(vm.VisiblePalette);
-            }
-            vm.PaletteSearch = "WOFF";
-            AssertShown(vm.Palette);
-            AssertShown(vm.VisiblePalette);
-            vm.PaletteSearch = "";
-            vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.All);
-            Dispatcher.UIThread.RunJobs();
-            AssertShown(vm.VisiblePalette);
-            Assert.Contains(vm.VisiblePalette, c => c.PresetId == "to-eot");
-
-            window = new Window { Width = 1080, Height = 820, Content = new ToolbarPage { DataContext = vm } };
-            window.Show();
-            RenderTests.Pump();
-            IEnumerable<PaletteChip> RenderedChips() => window.GetVisualDescendants().OfType<Border>()
-                .Select(b => b.DataContext).OfType<PaletteChip>();
-            AssertShown(RenderedChips());
-            Assert.Contains(RenderedChips(), c => c.PresetId == "to-eot");
-            RenderTests.Save(window, "toolbar-palette-font-off.png");
-            vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.Font);
-            RenderTests.Pump();
-            RenderTests.Save(window, "toolbar-palette-font-tab-off.png");
-            f.Store.Settings.TurnedOffFields.Clear();
-            vm.PaletteSearch = "WOFF";
-            vm.PaletteSearch = "";
-            vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.All);
-            RenderTests.Pump();
-            Assert.Contains(RenderedChips(), c => c.PresetId == "to-woff2");
-            vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.Font);
-            RenderTests.Pump();
-            RenderTests.Save(window, "toolbar-palette-font-tab-on.png");
-        }
-        finally
-        {
-            window?.Close();
-            f.Store.Settings.TurnedOffFields = original;
-        }
-    }
 
     private static ToolbarProfile Profile(string id, string extension) => new()
     {
@@ -1349,10 +1286,6 @@ public class ToolbarPaletteModelTests
         {
             ("png", PaletteTab.Image), ("svg", PaletteTab.Image),
             ("pdf", PaletteTab.Document), ("csv", PaletteTab.Document),
-            ("geojson", PaletteTab.Map),
-            (FormatRegistry.Known.First(f => f.Category == FormatCategory.Model3D).Id, PaletteTab.All),
-            (FormatRegistry.Known.First(f => f.Category == FormatCategory.Cad).Id, PaletteTab.All),
-            (FormatRegistry.Known.First(f => f.Category == FormatCategory.Font).Id, PaletteTab.Font),
         };
         foreach (var (format, tab) in targets)
             Assert.Equal(tab, ToolbarPageViewModel.TabOf(new Preset { TargetFormat = format }));
@@ -1375,10 +1308,6 @@ public class ToolbarPaletteModelTests
             [FormatCategory.Presentation] = PaletteTab.Document,
             [FormatCategory.Hwp] = PaletteTab.Document,
             [FormatCategory.Text] = PaletteTab.Document,
-            [FormatCategory.Ebook] = PaletteTab.Document,
-            [FormatCategory.Data] = PaletteTab.Document,
-            [FormatCategory.Font] = PaletteTab.Font,
-            [FormatCategory.Geo] = PaletteTab.Map,
         };
         // Juanvert: kategori tanpa tab (Archive, Model3D, Cad, Subtitle, Video, Audio) tidak dipetakan;
         // kategori itu sendiri dibersihkan Kelompok 7 bila masih ada di Core.

@@ -6,8 +6,8 @@
 .DESCRIPTION
   Without -PublishDir the app is published first (Release, self-contained, -p:FileeRelease=true) into
   publish/win-x64, together with the Windows 11 Explorer menu extension (build-explorer-menu.ps1), the bundled
-  small engines rhwp and 7-Zip and the Microsoft C++ runtime DLLs next to rhwp.exe and Filee.exe
-  (fetch-engines.ps1); the large engines are downloaded by the app (engines.json).
+  rhwp engine and the Microsoft C++ runtime DLLs next to rhwp.exe and Filee.exe (fetch-engines.ps1).
+  Juanvert downloads no optional engine in the app (engines.json pins rhwp and vcruntime only).
 
   Setup itself (src/Filee.Setup) is published as one self-contained, trimmed program (no .NET needed on the PC);
   build/tools/make-setup.cs appends the publish folder to it as an LZMA payload with a SHA-256 manifest, and the
@@ -15,11 +15,8 @@
   payload does not include this marker.
 
 .PARAMETER Runtime
-  win-x64 (default) or win-arm64. The ARM64 build (Filee-<version>-win-arm64-Setup.exe and -Portable.zip) has an ARM64
-  Setup, Explorer menu DLL, rhwp, 7-Zip and Unhwp library (fetch-engines.ps1 -Runtime win-arm64, which fails while
-  the ARM64 rhwp and Unhwp builds are not pinned yet). They link the C runtime statically: no Microsoft C++ runtime
-  DLLs are copied. With -PublishDir and -SetupProgram from an ARM64 build it signs and packs on an x64 PC too
-  (build/sign-release.ps1); -CheckOnly runs the ARM64 Setup, so it needs Windows on ARM.
+  win-x64 only. win-arm64 is accepted so old callers fail with a clear message: the ARM64 rhwp and Unhwp
+  builds were hosted on upstream infrastructure and are not part of Juanvert.
 
 .PARAMETER CertificateThumbprint
   Signs the release (build/sign-windows.ps1): the programs in the publish folder that come unsigned, the Setup
@@ -52,6 +49,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Runtime -ne 'win-x64') {
+    throw "Juanvert only builds win-x64; -Runtime $Runtime is not supported (the ARM64 engine builds came from upstream hosting)."
+}
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $cache = Join-Path $PSScriptRoot '.cache'
 
@@ -80,13 +80,7 @@ if ($CheckOnly) {
 elseif (-not $PublishDir) {
     $PublishDir = Join-Path $root "publish\$Runtime"
     Remove-Item $PublishDir -Recurse -Force -ErrorAction SilentlyContinue
-    # Unhwp's package has no win-arm64 library: the pinned ARM64 build goes next to Filee.exe through the build.
     $native = @()
-    if ($Runtime -eq 'win-arm64') {
-        $natives = Join-Path $cache 'win-arm64-native'
-        & (Join-Path $PSScriptRoot 'fetch-engines.ps1') -Runtime $Runtime -Only unhwp -Destination $natives
-        $native = @("-p:UnhwpNativeLibrary=$(Join-Path $natives 'unhwp\unhwp.dll')")
-    }
     Invoke-Checked 'dotnet publish' {
         dotnet publish (Join-Path $root 'src\Filee.App\Filee.App.csproj') -c Release -r $Runtime --self-contained `
             "-p:Version=$Version" -p:PublishReadyToRun=true -p:FileeRelease=true @native -o $PublishDir
@@ -105,19 +99,18 @@ elseif (-not $PublishDir) {
     # Next to Filee.exe: the Explorer menu package's external location is the install folder.
     $architecture = $Runtime.Substring(4)
     & (Join-Path $PSScriptRoot 'build-explorer-menu.ps1') -Destination $PublishDir -Version $Version -Architecture $architecture
-    # Only the small rhwp and 7-Zip are bundled; the app downloads the others when the user picks them. The Microsoft
-    # C++ runtime goes next to rhwp.exe and next to Filee.exe (unhwp.dll imports VCRUNTIME140.dll), so neither needs
-    # the Visual C++ Redistributable (#248). The ARM64 builds need none.
-    $runtimeTo = @{}
-    if ($Runtime -eq 'win-x64') { $runtimeTo = @{ RuntimeTo = $PublishDir } }
-    & (Join-Path $PSScriptRoot 'fetch-engines.ps1') -Runtime $Runtime -Only rhwp, 7zip -Destination (Join-Path $PublishDir 'engines') @runtimeTo
+    # Only rhwp is bundled; the app downloads no optional engine. The Microsoft C++ runtime goes next to
+    # rhwp.exe and next to Filee.exe (unhwp.dll imports VCRUNTIME140.dll), so neither needs the Visual C++
+    # Redistributable (#248).
+    $runtimeTo = @{ RuntimeTo = $PublishDir }
+    & (Join-Path $PSScriptRoot 'fetch-engines.ps1') -Runtime $Runtime -Only rhwp -Destination (Join-Path $PublishDir 'engines') @runtimeTo
 }
 $PublishDir = (Resolve-Path $PublishDir).Path
 if (-not (Test-Path (Join-Path $PublishDir 'Filee.exe'))) { throw "Filee.exe is missing in $PublishDir" }
 if (-not $CheckOnly) {
     # Without them rhwp and unhwp fail on PCs without the Visual C++ Redistributable (#248). They go into the payload
     # and the portable zip; Setup checks again after unpacking (RuntimeCheck) on the user's PC.
-    $required = if ($Runtime -eq 'win-x64') { 'vcruntime140.dll', 'engines\rhwp\msvcp140.dll', 'engines\rhwp\vcruntime140.dll' } else { @('unhwp.dll') }
+    $required = 'vcruntime140.dll', 'engines\rhwp\msvcp140.dll', 'engines\rhwp\vcruntime140.dll'
     foreach ($dll in $required) {
         if (-not (Test-Path (Join-Path $PublishDir $dll))) { throw "$dll is missing in $PublishDir (see fetch-engines.ps1)" }
     }
@@ -146,9 +139,7 @@ if ($sign) {
     & $sign -Path $PublishDir, $SetupProgram -CertificateThumbprint $CertificateThumbprint
 }
 
-# The x64 names are the ones Filee's updater looks for (-win-Setup.exe, -SHA256SUMS.txt). The ARM64 build writes its own
-# sums file; a release adds those lines to the x64 one instead (sign-release.ps1).
-$prefix = if ($Runtime -eq 'win-x64') { "Filee-$Version-win" } else { "Filee-$Version-$Runtime" }
+$prefix = "Filee-$Version-win"
 $setupExe = Join-Path $OutputDir "$prefix-Setup.exe"
 Write-Host "pack installer $Version"
 $fast = @(if ($CheckOnly) { '--fast' })
@@ -207,7 +198,7 @@ if ($Portable) {
 }
 
 # Checksums for people who verify their download.
-$sums = Join-Path $OutputDir $(if ($Runtime -eq 'win-x64') { "Filee-$Version-SHA256SUMS.txt" } else { "$prefix-SHA256SUMS.txt" })
+$sums = Join-Path $OutputDir "Filee-$Version-SHA256SUMS.txt"
 $files | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $_ -Leaf)" } |
     Set-Content $sums -Encoding ascii
 Get-Item ($files + $sums) | Format-Table Name, Length

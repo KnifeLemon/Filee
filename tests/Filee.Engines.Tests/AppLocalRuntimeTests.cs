@@ -103,33 +103,4 @@ public sealed class AppLocalRuntimeTests : IDisposable
         Assert.Equal(4, result.ExitCode);
     }
 
-    [Fact]
-    public void LibreOffice_gets_its_own_runtime_next_to_soffice()
-    {
-        var lo = Path.Combine(_root, "libreoffice");
-        Directory.CreateDirectory(Path.Combine(lo, "program"));
-        Directory.CreateDirectory(Path.Combine(lo, "System64"));
-        Directory.CreateDirectory(Path.Combine(lo, "System"));
-        File.WriteAllText(Path.Combine(lo, "System64", "msvcp140.dll"), "x64 c++");
-        File.WriteAllText(Path.Combine(lo, "System64", "vcruntime140.dll"), "x64 runtime");
-        File.WriteAllText(Path.Combine(lo, "System", "vcruntime140.dll"), "x86 runtime");
-        File.WriteAllText(Path.Combine(lo, "program", "vcruntime140.dll"), "newer runtime");
-
-        Assert.Equal(1, AppLocalRuntime.CopyLibreOfficeRuntime(lo));
-
-        Assert.Equal("x64 c++", File.ReadAllText(Path.Combine(lo, "program", "msvcp140.dll")));
-        Assert.Equal("newer runtime", File.ReadAllText(Path.Combine(lo, "program", "vcruntime140.dll")));
-        Assert.Equal(0, AppLocalRuntime.CopyLibreOfficeRuntime(lo)); // already repaired
-    }
-
-    [Fact]
-    public void Other_LibreOffice_layouts_are_left_alone()
-    {
-        var installed = Path.Combine(_root, "LibreOffice");
-        Directory.CreateDirectory(Path.Combine(installed, "program"));
-
-        Assert.Equal(0, AppLocalRuntime.CopyLibreOfficeRuntime(installed));
-        Assert.Equal(0, AppLocalRuntime.CopyLibreOfficeRuntime(Path.Combine(_root, "missing")));
-        Assert.Empty(Directory.GetFiles(Path.Combine(installed, "program")));
-    }
 }

@@ -12,29 +12,23 @@ public enum CompressionKind
 {
     /// <summary>A picture saved in a lossy format: <see cref="ImageOptions.Quality"/>.</summary>
     Image,
-    /// <summary>A video encoded again: <see cref="MediaOptions.Quality"/>.</summary>
-    Video,
-    /// <summary>Sound encoded again, from an audio or a video file: <see cref="MediaOptions.AudioBitrateKbps"/>.</summary>
-    Audio,
     /// <summary>A PDF that stays a PDF: <see cref="PdfOptions.Compression"/>.</summary>
     Pdf,
 }
 
 /// <summary>The settings the window chose; only the ones of the kinds dropped matter.</summary>
-/// <param name="AudioBitrateKbps">0 for the bitrate the quality picks, as in the preset editor.</param>
-public sealed record CompressionChoice(int ImageQuality, MediaQuality VideoQuality, int AudioBitrateKbps, PdfCompression Pdf)
+public sealed record CompressionChoice(int ImageQuality, PdfCompression Pdf)
 {
     /// <summary>The preset's own settings: what the window starts with.</summary>
     public static CompressionChoice Of(Preset preset) =>
-        new(preset.Image.Quality, preset.Media.Quality, preset.Media.AudioBitrateKbps, preset.Pdf.Compression);
+        new(preset.Image.Quality, preset.Pdf.Compression);
 }
 
 public static class AskedCompression
 {
     /// <summary>
     /// Picture formats with a quality to choose and a size the window can estimate. Not HEIC, though the preset editor
-    /// has a quality for it: Filee writes it through FFmpeg, and ImageMagick can't encode the tile the estimate rests
-    /// on. A HEIC file converts with the preset's own quality, as a PNG does.
+    /// has a quality for it: ImageMagick can't encode the tile the estimate rests on. A HEIC file converts with the preset's own quality, as a PNG does.
     /// </summary>
     public static readonly IReadOnlySet<string> LossyImageTargets = new HashSet<string>(["jpg", "webp", "avif", "jxl"]);
 
@@ -44,7 +38,7 @@ public static class AskedCompression
     /// </summary>
     public static bool Asks(Preset preset) =>
         preset.AskCompression && !preset.IsGroup && !preset.IsTool
-        && !preset.JoinsIntoOneMedia && !preset.EncodesFrameSequence && !preset.JoinsImages && !preset.StacksBands
+        && !preset.JoinsImages && !preset.StacksBands
         && preset.Image.RasterBands == RasterBands.Off
         && !(preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle);
 
@@ -64,10 +58,6 @@ public static class AskedCompression
         {
             (FormatCategory.Pdf, FormatCategory.Pdf) when !preset.RecognizesTextOf("pdf") && !preset.Pdf.MakesSheets => CompressionKind.Pdf,
             (FormatCategory.Image, FormatCategory.Image) when LossyImageTargets.Contains(target) => CompressionKind.Image,
-            // A video written as an animated WebP (FFmpeg's encoder): its quality is the picture quality, as for a GIF → WebP.
-            (FormatCategory.Video, FormatCategory.Image) when target == "webp" => CompressionKind.Image,
-            (FormatCategory.Video, FormatCategory.Video) when !MediaCodecs.IsHap(target, preset.Media.VideoCodec) => CompressionKind.Video,
-            (FormatCategory.Audio or FormatCategory.Video, FormatCategory.Audio) when (source.Category == FormatCategory.Video || source.IsSound) && FormatRegistry.IsSound(targetFormat) => CompressionKind.Audio,
             _ => null,
         };
     }
@@ -84,8 +74,6 @@ public static class AskedCompression
     {
         var copy = preset.Clone();
         copy.Image.Quality = Math.Clamp(choice.ImageQuality, 1, 100);
-        copy.Media.Quality = choice.VideoQuality;
-        copy.Media.AudioBitrateKbps = Math.Max(0, choice.AudioBitrateKbps);
         copy.Pdf.Compression = choice.Pdf;
         copy.AskCompression = false;
         return copy;
@@ -118,12 +106,6 @@ public static class AskedCompression
         return runs;
     }
 
-    /// <summary>
-    /// Bytes of a media file of <paramref name="seconds"/> at <paramref name="kbps"/> (video and sound together), with
-    /// 2 % for the container (MP4's index and headers).
-    /// </summary>
-    public static long MediaBytes(double seconds, double kbps) =>
-        seconds > 0 && kbps > 0 ? (long)Math.Round(seconds * kbps * 1000 / 8 * 1.02) : 0;
 
     /// <summary>
     /// What a file of <paramref name="sourceBytes"/> estimated at <paramref name="encodedBytes"/> ends up as: at most the

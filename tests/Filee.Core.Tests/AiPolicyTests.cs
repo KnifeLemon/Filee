@@ -34,11 +34,10 @@ public class AiPolicyTests
         Assert.False(AiPolicy.DisablesAi);
     }
 
-    public static TheoryData<string> AiPresets => ["caption", "translate"];
+    public static TheoryData<string> AiPresets => ["translate"];
 
     private static Preset Make(string kind) => kind switch
     {
-        "caption" => new() { TargetFormat = "srt", Media = { Caption = true } },
         "translate" => new() { TargetFormat = "docx", Translate = { Enabled = true } },
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
@@ -65,14 +64,6 @@ public class AiPolicyTests
         }
     }
 
-    [Fact]
-    public void The_built_in_translate_preset_counts_as_ai()
-    {
-        var ai = BuiltInData.CreatePresets().Where(p => p.UsesAi).Select(p => p.Id).ToList();
-
-        Assert.Contains("translate", ai);
-        Assert.DoesNotContain("to-png", ai);
-    }
 
     [Fact]
     public void A_shared_preset_that_needs_ai_is_not_installed_from_the_gallery()

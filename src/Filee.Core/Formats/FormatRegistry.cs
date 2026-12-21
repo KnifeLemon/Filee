@@ -7,7 +7,7 @@ namespace Filee.Core.Formats;
 /// <summary>Lookup table of every format Filee knows about.</summary>
 public static class FormatRegistry
 {
-    /// <summary>Pseudo format for archive extraction outputs and folders explicitly classified at input handling.</summary>
+    /// <summary>Pseudo format id folders are classified with at input handling; not a known format and never a target in Juanvert.</summary>
     public const string Folder = "folder";
 
     /// <summary>
@@ -201,7 +201,7 @@ public static class FormatRegistry
         new("mhtml", "MHTML", FormatCategory.Text, ["mhtml", "mht"], Writable: false),
         new("rst", "reStructuredText", FormatCategory.Text, ["rst"]),
         new("tex", "LaTeX", FormatCategory.Text, ["tex", "latex"]),
-        // Read and written by Pandoc. Man pages claim only ".man": the section numbers (.1 … .9) are also the
+        // Man pages claim only ".man": the section numbers (.1 … .9) are also the
         // extensions of rotated logs ("app.log.1"). DocBook claims ".dbk", not every ".xml".
         new("org", "Org", FormatCategory.Text, ["org"]),
         new("adoc", "AsciiDoc", FormatCategory.Text, ["adoc", "asciidoc"]),
@@ -213,180 +213,11 @@ public static class FormatRegistry
         new("man", "Man page", FormatCategory.Text, ["man"]),
         new("opml", "OPML", FormatCategory.Text, ["opml"]),
 
-        // Structured data. CSV stays a spreadsheet (its donut and routes); the data engine adds CSV ↔ JSON / YAML /
-        // TOML / XML edges. ".xml" means a data document here: XML-based formats Filee converts have their own
-        // extensions (.svg, .fb2, .dbk, ...).
-        new("json", "JSON", FormatCategory.Data, ["json"]),
-        new("jsonl", "JSON Lines", FormatCategory.Data, ["jsonl", "ndjson"]),
-        new("yaml", "YAML", FormatCategory.Data, ["yaml", "yml"]),
-        new("toml", "TOML", FormatCategory.Data, ["toml"]),
-        // Colour palettes (#1615), see PaletteConverter: lists of colours, not pictures (a swatch is drawn as SVG). A
-        // .pal is read in its documented layouts (raw 768 bytes, JASC-PAL, RIFF PAL) but never written, since which of
-        // them a program wants is anyone's guess.
-        new("pal", "PAL (color palette)", FormatCategory.Data, ["pal"], Writable: false),
-        new("gpl", "GPL (GIMP palette)", FormatCategory.Data, ["gpl"]),
-        new("act", "ACT (Adobe Color Table)", FormatCategory.Data, ["act"]),
-        new("xml", "XML", FormatCategory.Data, ["xml"]),
-        new("vcf", "vCard", FormatCategory.Data, ["vcf", "vcard"]),
-        // A browser's recorded network requests (HTTP Archive): JSON, read as one table row per request (issue #328).
-        new("har", "HAR", FormatCategory.Data, ["har"], Writable: false),
-        new("ics", "iCalendar", FormatCategory.Data, ["ics", "ical"]),
-        // The settings and data files of macOS and iOS apps, XML or binary, read into the data tree (issue #1256).
-        new("plist", "Property list", FormatCategory.Data, ["plist"], Writable: false),
-        // Microsoft Access Jet 4 databases (Access 2000–2003, issue #1467): user tables read into one JSON file.
-        new("mdb", "Access database (Jet 4)", FormatCategory.Data, ["mdb"], Writable: false),
-        // Sogou Pinyin input-method cell dictionaries, read into a word list (issue #2211).
-        new("scel", "Sogou dictionary", FormatCategory.Data, ["scel"], Writable: false),
-        // Sequence alignments for phylogenetics and bioinformatics (issue #1798).
-        new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
-        new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),
-        new("phy", "PHYLIP", FormatCategory.Data, ["phy", "phylip"]),
-        // SnapGene DNA sequences (.dna, issue #2259): read into FASTA (sequence) or GenBank (.gb, sequence and features).
-        // GenBank is output-only since Filee doesn't read GenBank files.
-        new("dna", "SnapGene DNA", FormatCategory.Data, ["dna"], Writable: false),
-        new("gb", "GenBank", FormatCategory.Data, ["gb", "gbk", "genbank"], Writable: true, Readable: false),
-        // Final Cut Pro X timelines (.fcpxml, #588) converted to Final Cut Pro 7 XML (.xml) for Premiere Pro and DaVinci
-        // Resolve. FCP7 XML is output-only so dropping a plain .xml file still opens as generic XML.
-        new("fcpxml", "Final Cut Pro XML", FormatCategory.Data, ["fcpxml"], Writable: false),
-        new("fcp7xml", "Final Cut Pro 7 XML (Premiere)", FormatCategory.Data, ["xml"], Writable: true, Readable: false),
 
-        // E-books
-        new("epub", "EPUB", FormatCategory.Ebook, ["epub"]),
-        new("kepub", "KEPUB", FormatCategory.Ebook, ["kepub.epub", "kepub"]),
-        new("mobi", "MOBI", FormatCategory.Ebook, ["mobi"]),
-        new("azw3", "AZW3", FormatCategory.Ebook, ["azw3"]),
-        new("azw", "AZW", FormatCategory.Ebook, ["azw"], Writable: false),
-        new("azw4", "AZW4", FormatCategory.Ebook, ["azw4"], Writable: false),
-        new("prc", "PRC", FormatCategory.Ebook, ["prc"], Writable: false),
-        new("fb2", "FB2", FormatCategory.Ebook, ["fb2"]),
-        new("cbz", "CBZ", FormatCategory.Ebook, ["cbz"]),
-        // Filee never writes RAR: a CBR comes only from a RAR of pictures, copied as it is under the comic name (#1482).
-        new("cbr", "CBR", FormatCategory.Ebook, ["cbr"]),
-        new("cb7", "CB7", FormatCategory.Ebook, ["cb7"], Writable: false),
-        new("cbt", "CBT", FormatCategory.Ebook, ["cbt"], Writable: false),
-        new("cbc", "CBC", FormatCategory.Ebook, ["cbc"], Writable: false),
-        new("htmlz", "HTMLZ", FormatCategory.Ebook, ["htmlz"]),
-        new("txtz", "TXTZ", FormatCategory.Ebook, ["txtz"]),
-        new("chm", "CHM", FormatCategory.Ebook, ["chm"], Writable: false),
-        new("lit", "LIT", FormatCategory.Ebook, ["lit"]),
-        new("lrf", "LRF", FormatCategory.Ebook, ["lrf"]),
-        new("pdb", "PDB", FormatCategory.Ebook, ["pdb"]),
-        new("pml", "PML", FormatCategory.Ebook, ["pml"]),
-        new("rb", "RB", FormatCategory.Ebook, ["rb"]),
-        new("snb", "SNB", FormatCategory.Ebook, ["snb"]),
-        new("tcr", "TCR", FormatCategory.Ebook, ["tcr"]),
-        new("oeb", "OEB", FormatCategory.Ebook, ["oeb", "opf"], Writable: false),
+        // Pseudo-format for a folder source; grouped with documents only so pickers have a family for it.
+        new(Folder, "Folder", FormatCategory.Document, [""], Writable: false),
 
 
-        // Archives
-        // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
-        new("zip", "ZIP", FormatCategory.Archive, ["zip", "wbpz", "skill"]),
-        new("7z", "7Z", FormatCategory.Archive, ["7z"]),
-        new("rar", "RAR", FormatCategory.Archive, ["rar"], Writable: false),
-        new("tar", "TAR", FormatCategory.Archive, ["tar"]),
-        new("tgz", "TAR.GZ", FormatCategory.Archive, ["tar.gz", "tgz", "taz"]),
-        new("tbz2", "TAR.BZ2", FormatCategory.Archive, ["tar.bz2", "tbz2", "tar.bz", "tbz"]),
-        new("txz", "TAR.XZ", FormatCategory.Archive, ["tar.xz", "txz"]),
-        new("tar7z", "TAR.7Z", FormatCategory.Archive, ["tar.7z"], Writable: false),
-        new("tlz", "TAR.LZ", FormatCategory.Archive, ["tar.lz", "tlz"], Writable: false),
-        new("tz", "TAR.Z", FormatCategory.Archive, ["tar.z", "tz"], Writable: false),
-        // Zstandard (#1646): Arch Linux packages, release tarballs, backups. Read by the bundled 7-Zip.
-        new("tzst", "TAR.ZST", FormatCategory.Archive, ["tar.zst", "tzst"], Writable: false),
-        new("gz", "GZ", FormatCategory.Archive, ["gz"]),
-        new("bz2", "BZ2", FormatCategory.Archive, ["bz2", "bz"]),
-        new("xz", "XZ", FormatCategory.Archive, ["xz"]),
-        new("lz", "LZ", FormatCategory.Archive, ["lz"], Writable: false),
-        new("lzma", "LZMA", FormatCategory.Archive, ["lzma"], Writable: false),
-        new("z", "Z", FormatCategory.Archive, ["z"], Writable: false),
-        new("zst", "ZST", FormatCategory.Archive, ["zst"], Writable: false),
-        new("jar", "JAR", FormatCategory.Archive, ["jar"], Writable: false),
-        // Adobe extension packages for After Effects, Premiere Pro, Photoshop … (#1382): signed ZIPs. Never a target,
-        // since installing one needs the signature its developer makes with Adobe's ZXPSignCmd.
-        new("zxp", "ZXP (Adobe extension)", FormatCategory.Archive, ["zxp"], Writable: false),
-        // NuGet packages and their symbol packages (#1465), split-APK containers from bundletool, SAI, APKMirror and
-        // APKPure, and Android App Bundles (#1464): all ZIPs. Never a target, since NuGet, Android and the stores need
-        // a package signed (and laid out) by its developer's tools.
-        new("nupkg", "NUPKG (NuGet package)", FormatCategory.Archive, ["nupkg", "snupkg"], Writable: false),
-        new("apks", "APKS (Android split APKs)", FormatCategory.Archive, ["apks", "xapk", "apkm"], Writable: false),
-        new("aab", "AAB (Android App Bundle)", FormatCategory.Archive, ["aab"], Writable: false),
-        // Windows app packages and bundles are ZIP-based; signed installers are never written by Filee (#1521).
-        new("msix", "MSIX / AppX (Windows app package)", FormatCategory.Archive, ["msix", "appx", "msixbundle", "appxbundle"], Writable: false),
-        // Windows Installer packages (#1960): OLE compound file whose database names the files inside its CABs; never run.
-        new("msi", "MSI (Windows Installer)", FormatCategory.Archive, ["msi"], Writable: false),
-        // Minecraft Bedrock packs, add-ons, worlds and world templates, and Modrinth modpacks (#824, #898): ZIP archives
-        // under their own extensions, written with their marker file (manifest.json, level.dat, modrinth.index.json) at
-        // the top.
-        new("mcpack", "Minecraft pack", FormatCategory.Archive, ["mcpack"]),
-        new("mcaddon", "Minecraft add-on", FormatCategory.Archive, ["mcaddon"]),
-        new("mcworld", "Minecraft world", FormatCategory.Archive, ["mcworld"]),
-        new("mctemplate", "Minecraft world template", FormatCategory.Archive, ["mctemplate"]),
-        new("mrpack", "Modrinth modpack", FormatCategory.Archive, ["mrpack"]),
-        // Garry's Mod addons (Steam Workshop), read and written by Filee as gmad does: addon.json gives the title, type,
-        // tags and ignores, and only the files Garry's Mod loads go in.
-        new("gma", "Garry's Mod addon (GMA)", FormatCategory.Archive, ["gma"]),
-        // Valve paks (Source engine games' files, "pak01_dir.vpk" with its "pak01_000.vpk" … parts), read by Filee; a PS
-        // Vita package under the same extension is a ZIP and goes to 7-Zip.
-        new("vpk", "Valve pak (VPK)", FormatCategory.Archive, ["vpk"], Writable: false),
-        // Source engine maps: the files packed into a map (its pakfile lump, a ZIP) unpack like an archive.
-        new("bsp", "Source map (BSP)", FormatCategory.Archive, ["bsp"], Writable: false),
-        new("cab", "CAB", FormatCategory.Archive, ["cab"], Writable: false),
-        new("cpio", "CPIO", FormatCategory.Archive, ["cpio"], Writable: false),
-        new("deb", "DEB", FormatCategory.Archive, ["deb"], Writable: false),
-        new("rpm", "RPM", FormatCategory.Archive, ["rpm"], Writable: false),
-        new("dmg", "DMG", FormatCategory.Archive, ["dmg"], Writable: false),
-        new("iso", "ISO", FormatCategory.Archive, ["iso"]),
-        new("img", "IMG", FormatCategory.Archive, ["img"], Writable: false),
-        new("cue", "CUE (BIN/CUE disc image)", FormatCategory.Archive, ["cue"], Writable: false),
-        new("lha", "LHA", FormatCategory.Archive, ["lha", "lzh"], Writable: false),
-        new("arj", "ARJ", FormatCategory.Archive, ["arj"], Writable: false),
-        new("alz", "ALZ", FormatCategory.Archive, ["alz"], Writable: false),
-        new("egg", "EGG", FormatCategory.Archive, ["egg"], Writable: false),
-        new("split", "Split Archive", FormatCategory.Archive, ["001", "7z.001", "zip.001", "tar.001"], Writable: false),
-        new(Folder, "Folder", FormatCategory.Archive, [""]),
-
-        // CAD
-        // Toolpaths of 3D printers (slicers) and CNC machines, read only and drawn as a picture. ".nc" stays out (also
-        // NetCDF, #562, #244), and so do ".tap" (also cassette images) and ".g" (also ANTLR and GAP; RepRapFirmware's
-        // macros seldom have a toolpath).
-        new("gcode", "G-code", FormatCategory.Cad, ["gcode", "gco", "ngc"], Writable: false),
-
-        // Fonts
-        new("ttf", "TTF", FormatCategory.Font, ["ttf"]),
-        new("otf", "OTF", FormatCategory.Font, ["otf"]),
-        new("woff", "WOFF", FormatCategory.Font, ["woff"]),
-        new("woff2", "WOFF2", FormatCategory.Font, ["woff2"]),
-        new("eot", "EOT", FormatCategory.Font, ["eot"]),
-        new("fon", "FON", FormatCategory.Font, ["fon"], Writable: false),
-
-        // 3D models
-        new("glb", "GLB", FormatCategory.Model3D, ["glb"]),
-        new("gltf", "glTF", FormatCategory.Model3D, ["gltf"]),
-        new("stl", "STL", FormatCategory.Model3D, ["stl"]),
-        new("obj", "OBJ", FormatCategory.Model3D, ["obj"]),
-        new("3mf", "3MF", FormatCategory.Model3D, ["3mf"]),
-        new("ply", "PLY", FormatCategory.Model3D, ["ply"]),
-        new("fbx", "FBX", FormatCategory.Model3D, ["fbx"], Writable: false),
-        new("3ds", "3DS", FormatCategory.Model3D, ["3ds"], Writable: false),
-        // Source engine models (Garry's Mod and other Source games), read with the .vvd and .vtx beside them and their
-        // textures from the "materials" folder above them.
-        new("mdl", "Source model (MDL)", FormatCategory.Model3D, ["mdl"], Writable: false),
-        // Studiomdl data, the text the Source engine's model compiler reads (from an MDL with its bones and weights).
-        new("smd", "Studiomdl data (SMD)", FormatCategory.Model3D, ["smd"]),
-
-        // Geospatial vector data (CSV with coordinates is a Data format and reaches these through the geo engine)
-        new("geojson", "GeoJSON", FormatCategory.Geo, ["geojson"]),
-        new("kml", "KML", FormatCategory.Geo, ["kml"]),
-        new("kmz", "KMZ", FormatCategory.Geo, ["kmz"]),
-        new("gpx", "GPX", FormatCategory.Geo, ["gpx"]),
-        new("shp", "Shapefile", FormatCategory.Geo, ["shp"]),
-        // Activity files read by the geo engine (issue #451); .fits/.fts stay FITS.
-        new("fit", "Garmin FIT", FormatCategory.Geo, ["fit"], Writable: false),
-        // OpenStreetMap XML exports read by the geo engine (issue #713); the binary .osm.pbf is not read.
-        new("osm", "OpenStreetMap", FormatCategory.Geo, ["osm"], Writable: false),
-        // OGC GeoPackage vector tables (.gpkg, issue #1007) read by Filee's own SQLite/WKB reader; raster tiles aren't read.
-        new("gpkg", "GeoPackage", FormatCategory.Geo, ["gpkg"], Writable: false),
-        // ECDIS route exchange XML (IEC 61174, issue #1998).
-        new("rtz", "RTZ", FormatCategory.Geo, ["rtz"]),
     ];
 
     private static readonly Dictionary<string, FileFormat> ById =
@@ -397,7 +228,7 @@ public static class FormatRegistry
              .SelectMany(f => f.Extensions.Where(e => e.Length > 0).Select(e => (e, f)))
              .ToDictionary(x => x.e, x => x.f, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Extensions made of two parts ("tar.gz"), checked before the last part alone.</summary>
+    /// <summary>Extensions made of two parts, checked before the last part alone.</summary>
     private static readonly string[] CompoundExtensions =
         ByExtension.Keys.Where(e => e.Contains('.')).OrderByDescending(e => e.Length).ToArray();
 
@@ -415,14 +246,6 @@ public static class FormatRegistry
     /// <summary>Detects the format of a file from its extension, or <c>null</c> if it is not supported.</summary>
     public static FileFormat? Detect(string path) => FindByExtension(ExtensionOf(path));
 
-    /// <summary>
-    /// True when <paramref name="format"/> is a waveform / audio-stream format (<see cref="FileFormat.IsSound"/>),
-    /// excluding symbolic music notation such as MIDI and MusicXML.
-    /// </summary>
-    public static bool IsSound(FileFormat? format) => format?.IsSound == true;
-
-    /// <inheritdoc cref="IsSound(FileFormat?)"/>
-    public static bool IsSound(string formatId) => FindById(formatId)?.IsSound == true;
 
     /// <summary>
     /// True for a Windows program or library (<see cref="Program"/>). Filee reads its icon when the file is dropped or
@@ -432,7 +255,7 @@ public static class FormatRegistry
 
     /// <summary>
     /// The extension of <paramref name="path"/> without the dot, including known two-part extensions
-    /// ("archive.tar.gz" → "tar.gz", "photo.jpg" → "jpg").
+    /// ("photo.jpg" → "jpg").
     /// </summary>
     public static string ExtensionOf(string path)
     {

@@ -818,42 +818,6 @@ public class RenderTests
         }
     }
 
-    /// <summary>The geospatial donut opens for Shapefiles with its six slices, rounded by the softness like the others.</summary>
-    [AvaloniaFact]
-    public void Geospatial_donut_opens_for_shapefiles_with_rounded_slices()
-    {
-        TestServices.EnsureInitialized("en");
-        var theme = AppHost.Get<ThemeService>();
-        try
-        {
-            theme.Apply(new ThemeSettings { Mode = ThemeMode.Light, CornerRadius = 28 }, "en");
-            var vm = AppHost.Get<RadialViewModel>();
-            vm.Load([@"C:\gis\roads.shp", @"C:\gis\parcels.shp"], clickMode: true);
-            vm.FitToThisDonut();
-            Assert.Equal(["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx"], vm.Presets.Select(p => p.Id));
-            Assert.All(vm.Items, item => Assert.True(item.IsEnabled));
-            var window = new RadialWindow { DataContext = vm };
-            window.Show();
-            var donut = window.DonutControl;
-            donut.SetExternalHighlight(1);
-            Pump();
-            Assert.Equal(14, donut.SliceCornerRadius);
-
-            // A corner the rounding cut away still picks its slice.
-            var n = vm.Items.Count;
-            var center = new Avalonia.Point(donut.Bounds.Width / 2, donut.Bounds.Height / 2);
-            var inner = vm.OuterRadius * vm.HoleRatio;
-            var corner = DonutGeometry.Wedge(center, inner, vm.OuterRadius, DonutGeometry.MidAngle(4, n), DonutGeometry.Span(n), 3).Start;
-            Assert.Equal(new DonutHit(DonutHitKind.Segment, 4), donut.HitTest(center + (corner - center) * 0.995));
-            Save(window, "donut-geospatial-soft.png");
-            window.Close();
-        }
-        finally
-        {
-            theme.Apply(new ThemeSettings(), "en");
-        }
-    }
-
     /// <summary>The middle of slot <paramref name="slot"/> of a donut with <paramref name="slots"/> slices.</summary>
     private static Avalonia.Point DonutPoint(DonutMenu donut, int slot, int slots)
     {
@@ -881,89 +845,6 @@ public class RenderTests
         Assert.Equal(title, vm.CenterTitle);
         Save(window, $"donut-images-{language}.png");
         window.Close();
-    }
-
-    [AvaloniaFact]
-    public void LibreOffice_options_window_renders()
-    {
-        TestServices.EnsureInitialized("ko");
-        using var vm = new Filee.App.ViewModels.Pages.EnginesPageViewModel(AppHost.Get<Filee.Core.Settings.UserDataStore>(),
-            AppHost.Get<Filee.Core.Conversion.ConverterCatalog>(), AppHost.Get<Filee.Core.Localization.ILocalizer>(), AppHost.Get<EngineDownloadService>());
-        var window = new Filee.App.Views.LibreOfficeOptionsWindow { DataContext = vm };
-        window.Show();
-        Pump();
-        Save(window, "window-libreoffice-options-ko.png");
-        window.Close();
-    }
-
-    [AvaloniaTheory]
-    [InlineData("en")]
-    [InlineData("ja")]
-    [InlineData("ko")]
-    [InlineData("ru")]
-    [InlineData("ar")]
-    [InlineData("pt-PT")]
-    [InlineData("pt-BR")]
-    public void Sponsor_window_renders(string language)
-    {
-        TestServices.EnsureInitialized(language);
-        var window = Filee.App.Views.SponsorWindow.Create(AppHost.Get<Filee.Core.Localization.ILocalizer>());
-        window.Show();
-        Pump();
-        Save(window, $"window-sponsor-{language}.png");
-        window.Close();
-    }
-
-    [AvaloniaTheory]
-    [InlineData("en")]
-    [InlineData("pt-PT")]
-    [InlineData("pt-BR")]
-    public void Sponsor_window_with_supporters_renders(string language)
-    {
-        TestServices.EnsureInitialized(language);
-        var window = Filee.App.Views.SponsorWindow.Create(AppHost.Get<Filee.Core.Localization.ILocalizer>());
-        var view = window.Supporters;
-        view.Show(new SupporterList(
-            [new Supporter("Acme", "https://acme.example", "acme.png"), new Supporter("Globex", "https://globex.example")],
-            [new("Kim"), new("Lee"), new("Park")]), _ => Logo());
-        window.Show();
-        Pump();
-        CheckAcknowledgement(window);
-        Save(window, $"window-sponsor-supporters-{language}.png");
-        window.Close();
-
-        using var vm = new MainWindowViewModel(AppHost.Services, AppHost.Get<Filee.Core.Localization.ILocalizer>(), AppHost.Get<UpdateService>(), AppHost.Get<UserDataStore>());
-        vm.Navigate("about");
-        var main = new MainWindow { DataContext = vm, Width = 1080, Height = 820 };
-        main.Show();
-        Pump();
-        // Juanvert: About tidak lagi menampilkan kartu supporters upstream.
-        Pump();
-        Save(main, $"page-about-supporters-{language}.png");
-        main.Close();
-
-        static void CheckAcknowledgement(Window target)
-        {
-            var thanks = AppHost.Get<Filee.Core.Localization.ILocalizer>()["sponsor.thanks"];
-            var labels = target.GetVisualDescendants().OfType<TextBlock>()
-                .Where(t => t.IsEffectivelyVisible && t.Text == thanks).ToArray();
-            Assert.NotEmpty(labels);
-            Assert.All(labels, text => Assert.True(text.TextLayout.Width <= text.Bounds.Width + 1 &&
-                                                    text.TextLayout.Height <= text.Bounds.Height + 1,
-                $"Acknowledgement is clipped: {thanks}"));
-        }
-
-        // A stand-in logo: a wide coloured mark like a company's.
-        static Avalonia.Media.Imaging.Bitmap Logo()
-        {
-            var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(120, 32));
-            using (var context = bitmap.CreateDrawingContext())
-            {
-                context.DrawRectangle(new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#3B6FD8")), null, new Avalonia.Rect(0, 4, 24, 24), 6, 6);
-                context.DrawRectangle(new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#7A8699")), null, new Avalonia.Rect(32, 10, 84, 12), 3, 3);
-            }
-            return bitmap;
-        }
     }
 
     [AvaloniaTheory]
@@ -1758,12 +1639,6 @@ public class RenderTests
             Save(window, $"sidebar-update-downloading-{language}.png");
             updates.Step = UpdateStep.Idle;
             notice.Close();
-
-            var feedback = new FeedbackNoticeWindow();
-            feedback.Show();
-            Pump();
-            Save(feedback, $"feedback-notice-{language}.png");
-            feedback.Close();
         }
         finally
         {
@@ -2057,28 +1932,6 @@ public class RenderTests
     }
 
     [AvaloniaFact]
-    public void Preset_editor_offers_save_as_zip_for_geospatial_targets_only()
-    {
-        TestServices.EnsureInitialized("en");
-        var preset = new Filee.Core.Presets.Preset { TargetFormat = "shp", Name = "Shapefile" };
-        var vm = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
-        Assert.True(vm.ShowZipResult);
-        Assert.Equal("Geospatial", vm.Target.Detail);
-
-        vm.ZipResult = true;
-        Assert.True(vm.Apply());
-        Assert.True(preset.Output.ZipResult);
-
-        vm.Target = vm.Targets.Single(t => t.Value == "kml");
-        Assert.True(vm.ShowZipResult);
-        vm.Target = vm.Targets.Single(t => t.Value == "png");
-        Assert.False(vm.ShowZipResult);
-        // The box ticked for Shapefile, hidden for PNG, doesn't zip the PNG.
-        Assert.True(vm.Apply());
-        Assert.False(preset.Output.ZipResult);
-    }
-
-    [AvaloniaFact]
     public void Preset_editor_saves_replace_the_original_off_by_default()
     {
         TestServices.EnsureInitialized("en");
@@ -2091,22 +1944,6 @@ public class RenderTests
         Assert.True(preset.Output.ReplaceOriginal);
         Assert.True(new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>()).ReplaceOriginal);
         Assert.Contains("Recycle Bin / Trash", AppHost.Get<ILocalizer>()["presets.replace_original_hint"]);
-    }
-
-    /// <summary>The geospatial donut in the toolbar editor: GeoJSON, Shapefile, KML, CSV and GPX for geo files.</summary>
-    [AvaloniaTheory]
-    [InlineData("en")]
-    [InlineData("ko")]
-    public void Toolbar_geospatial_donut_renders(string language)
-    {
-        WithProfiles(language, false, 1240, _ => { }, (window, vm) =>
-        {
-            vm.SelectedProfile = vm.Profiles.Single(p => p.Profile.Id == "geo");
-            Pump();
-            Assert.Equal(["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx"], vm.SelectedProfile.Profile.PresetIds);
-            Assert.Contains("shp", vm.ExtensionTags!.Tags.Select(t => t.Text.TrimStart('.')));
-            Save(window, $"toolbar-geospatial-{language}.png");
-        });
     }
 
     /// <summary>
@@ -2217,12 +2054,10 @@ public class RenderTests
             Assert.True(InWindow(last).Right <= InWindow(column).Right + 0.5);
             var chips = window.GetVisualDescendants().OfType<Border>().Where(b => b.DataContext is PaletteChip && b.Classes.Contains("chip"))
                 .Select(b => ((PaletteChip)b.DataContext!).PresetId).ToList();
-            // The last tab is Font: font presets, no image or archive ones.
-            Assert.Equal(PaletteTab.Font, vm.SelectedTab!.Id);
-            Assert.Contains("to-ttf", chips);
-            Assert.DoesNotContain("to-zip", chips);
+            // The last tab is not Image: its chips are not the image conversions.
+            Assert.NotEqual(PaletteTab.Image, vm.SelectedTab!.Id);
             Assert.DoesNotContain("to-png", chips);
-            Save(window, $"toolbar-tabs-{language}-{suffix}-font.png");
+            Save(window, $"toolbar-tabs-{language}-{suffix}-last.png");
 
             // Up goes back to the row above, to the tab nearest above.
             var above = Nearest(items.Count - 1, below: false);

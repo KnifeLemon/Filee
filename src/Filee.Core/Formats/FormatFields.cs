@@ -29,7 +29,7 @@ public enum FormatGrade
 }
 
 /// <summary>A group of people who make formats. Fields that can be turned off hide the formats only they make.</summary>
-/// <param name="Id">Lower-case id: a category name (<c>image</c>, <c>model3d</c>) or one of the extra fields.</param>
+/// <param name="Id">Lower-case id: a category name (<c>image</c>) or one of the extra fields.</param>
 /// <param name="CanTurnOff">Whether a user can turn the field off.</param>
 /// <param name="OnByDefault">Whether the field is on in a new install.</param>
 public sealed record FormatField(string Id, bool CanTurnOff, bool OnByDefault);
@@ -37,17 +37,18 @@ public sealed record FormatField(string Id, bool CanTurnOff, bool OnByDefault);
 /// <summary>Fields and grades of every format, and whether a format is shown with some fields turned off.</summary>
 public static class FormatFields
 {
-    private static readonly HashSet<string> TurnOffCategories = new(["cad", "model3d", "geo", "font"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> TurnOffCategories = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Every field: one per category (named after it), then the fields that aren't categories.</summary>
     public static IReadOnlyList<FormatField> All { get; } =
     [
         .. Enum.GetValues<FormatCategory>().Select(category => category.ToString().ToLowerInvariant())
             .Select(id => TurnOffCategories.Contains(id) ? new FormatField(id, true, false) : new FormatField(id, false, true)),
+        new("geo", true, false),
         new("game", true, false),
         new("design", true, false),
         new("science", true, false),
-        // On: off would hide TAR, GZ, YAML, ... in new installs (decided in #846's review, docs/FORMAT-RULES.md).
+        // On in new installs (decided in #846's review, docs/FORMAT-RULES.md).
         new("developer", true, true),
         new("writing", true, false),
         new("legacy", true, false),
@@ -59,36 +60,26 @@ public static class FormatFields
     [
         (FormatGrade.Everyday,
         [
-            "png", "jpg", "webp", "gif", "heic", "pdf", "docx", "hwpx", "hwp", "xlsx", "csv", "pptx", "txt",
-            "zip"
+            "png", "jpg", "webp", "gif", "heic", "pdf", "docx", "hwpx", "hwp", "xlsx", "csv", "pptx", "txt"
         ]),
         (FormatGrade.General,
         [
             "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg",
             "docm", "dotx", "dotm", "doc", "wbk", "odt", "ott", "rtf", "wps", "ofd", "xps", "oxps", "abw", "pages", "pub", "eml", "msg", "pst",
             "p7m", "bak", "xlsm", "xltx", "xls", "xlsb", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt",
-            "odp", "otp", "key", "dps", "md", "html", "mhtml", "opml", "json", "xml", "vcf", "ics", "epub", "kepub",
-            "azw3", "fb2", "cbz", "cbr", "cb7", "cbt", "cbc",
-            "7z", "rar",
-            "dmg", "iso", "img", "alz", "egg", "split"
+            "odp", "otp", "key", "dps", "md", "html", "mhtml", "opml"
         ]),
         (FormatGrade.Specialist,
         [
             "jp2", "psd", "psb", "ppm", "icns", "qoi", "dds", "cur", "xpm", "xbm", "pam", "pfm", "miff", "dcm",
-            "exr", "hdr", "fits", "hgt", "xcf", "kra", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "fodg",
+            "exr", "hdr", "fits", "hgt", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr", "cgm", "fodg",
             "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "htmlz", "txtz", "chm",
-            "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
-            "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab",
-            "cpio", "deb", "rpm", "ttf", "otf", "woff", "woff2", "glb", "gltf",
-            "stl", "obj", "3mf", "ply", "fbx", "3ds", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
+            "ani", "vtf", "blp"
         ]),
         (FormatGrade.Legacy,
         [
             "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "cal", "ilbm", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
-            "xlt", "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb",
-            "tz", "z",
-            "lha", "arj", "eot", "fon"
+            "xlt", "sdc", "sda"
         ]),
     ]);
 
@@ -97,55 +88,38 @@ public static class FormatFields
     [
         // Layout, print, photo post-production and signs.
         (["psd", "psb", "exr", "hdr", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr"], ["design"]),
-        // Colour palettes: GIMP's and Photoshop's for design work; .pal also from retro games and their mods.
-        (["gpl", "act"], ["design"]),
-        (["pal"], ["design", "game"]),
         // Game textures and cutscenes, Minecraft packs and modpacks, emulator disc images.
-        (["dds", "vtf", "blp", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd", "cue"], ["game"]),
+        (["dds", "vtf", "blp"], ["game"]),
         // Medical imaging and astronomy.
         (["dcm", "fits"], ["science"]),
         // SRTM elevation tiles: read as images/GeoTIFFs, made for maps and GIS.
         (["hgt"], ["geo"]),
         // Sequence alignments and DNA sequences: phylogenetics and bioinformatics.
-        (["nex", "fasta", "phy", "dna", "gb"], ["science"]),
         // jamovi statistical data sets (statistics).
         (["omv"], ["science"]),
         // Software work: raw image formats of graphics tools, app icons and cursors, config and data files, flat XML
         // ODF for version control, man pages, packages and compressed archives.
         ([
-            "ppm", "icns", "qoi", "cur", "ani", "xpm", "xbm", "pam", "pfm", "miff", "fodg", "fodt", "fods", "fodp", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "mdb", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz",
-            "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks", "aab", "msix", "msi", "cab", "cpio", "deb", "rpm"
+            "ppm", "icns", "qoi", "cur", "ani", "xpm", "xbm", "pam", "pfm", "miff", "fodg", "fodt", "fods", "fodp", "man"
         ], ["developer"]),
-        // Markup sources, papers and outlines, maintenance-doc drawings (CGM), Calibre's ebook formats.
-        (["cgm", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "textile", "htmlz", "txtz"], ["writing"]),
-        // Sogou Pinyin cell dictionaries: word lists for Chinese input, made by people who write in Chinese.
-        (["scel"], ["writing"]),
-        // 3D printing exports from CAD designs (STL, 3MF) and CAD models handed to renderers (OBJ).
-        (["stl", "obj", "3mf"], ["model3d", "cad"]),
-        // G-code: what slicers make for 3D printers and CAM programs for CNC machines.
-        (["gcode"], ["model3d", "cad"]),
+        // Markup sources, papers and outlines, maintenance-doc drawings (CGM).
+        (["cgm", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "textile"], ["writing"]),
         // JPEG 2000: digital cinema, archives and medical imaging.
         (["jp2"], ["design", "science"]),
         // Jupyter notebooks: development and data science.
         (["ipynb"], ["developer", "science"]),
-        // Compiled help files for programs.
-        (["chm"], ["writing", "developer"]),
         // Replaced by a successor and hardly made any more.
         ([
             "mng", "pcx", "wbmp", "sgi", "ras", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw", "xlt",
-            "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb",
-            "tz", "z", "lha", "arj"
+            "sdc", "sda"
         ], ["legacy"]),
         // Kodak Photo CD.
         (["pcd"], ["legacy", "design"]),
-        // CALS raster (MIL-PRF-28002): archival black-and-white scans of engineering and defence drawings.
-        (["cal"], ["legacy", "cad"]),
+        // CALS raster (MIL-PRF-28002): archival black-and-white scans of engineering drawings.
+        (["cal"], ["legacy"]),
         // FLIC: Autodesk Animator's animations, also the cutscenes of DOS games.
         // IFF ILBM / PBM: Deluxe Paint pictures on Amiga and MS-DOS, also retro game art.
         (["ilbm"], ["legacy", "game"]),
-        // EOT gave way to WOFF, FON to TrueType.
-        (["eot", "fon"], ["legacy", "font"]),
         // Alpha-channel image sequences in video and motion graphics, as well as game textures.
         (["tga"], ["image", "game"]),
     ]);
@@ -165,7 +139,6 @@ public static class FormatFields
     /// </summary>
     public static bool IsShown(string formatId, IReadOnlySet<string> turnedOff)
     {
-        // The folder target belongs to the archive field, which can't be turned off today; this keeps "Extract" if it can.
         if (FormatRegistry.FindById(formatId) is not { } format || format.Id == FormatRegistry.Folder)
             return true;
         return Of(format).Any(field => !field.CanTurnOff || !turnedOff.Contains(field.Id, StringComparer.OrdinalIgnoreCase));

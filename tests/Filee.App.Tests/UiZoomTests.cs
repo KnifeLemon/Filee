@@ -253,33 +253,6 @@ public class UiZoomTests
         }
     }
 
-    [AvaloniaFact]
-    public void A_window_that_cannot_be_resized_grows_and_scrolls_instead_of_cutting_off()
-    {
-        TestServices.EnsureInitialized("ko");
-        UiZoom.Configure(1, save: null);
-        using var vm = new EnginesPageViewModel(AppHost.Get<UserDataStore>(), AppHost.Get<Filee.Core.Conversion.ConverterCatalog>(),
-            AppHost.Get<ILocalizer>(), AppHost.Get<EngineDownloadService>());
-        var window = new LibreOfficeOptionsWindow { DataContext = vm };
-        try
-        {
-            window.Show();
-            RenderTests.Pump();
-            var scroller = Assert.IsType<ScrollViewer>(window.Content);
-            Assert.IsType<LayoutTransformControl>(scroller.Content);
-            UiZoom.Set(1.5, remember: false);
-            RenderTests.Pump();
-            Assert.Equal(520 * 1.5, window.Width, 3);
-            RenderTests.Save(window, "window-libreoffice-options-zoom-150-ko.png");
-            UiZoom.Set(1, remember: false);
-            RenderTests.Pump();
-            Assert.Equal(520, window.Width, 3);
-        }
-        finally
-        {
-            Close(window);
-        }
-    }
 
     [AvaloniaTheory]
     [InlineData("en")]

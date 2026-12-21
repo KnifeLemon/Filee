@@ -40,12 +40,12 @@ internal static class Help
           filee version
 
         Examples:
-          filee convert folder --to iso --iso-filesystem udf201
+          filee convert folder --to pdf
           filee convert photo.heic --to jpg
           filee convert *.png --to webp --quality 80 -o converted
           filee convert {ExampleFolder("Scans")} --recursive --preset to-pdf
           filee watch {ExampleFolder("Inbox")} --to pdf --move-originals
-          filee engines install pandoc
+          filee engines install rhwp
 
         Presets and engines are the ones in the Filee app. Exit codes: 0 nothing failed (skipped
         files included), 1 some failed or were cancelled, 2 wrong arguments or a missing input, 3 nothing to
@@ -119,13 +119,6 @@ internal static class Help
         Options:
           -t, --to <format>      Target format, e.g. jpg, png, pdf, docx (see 'filee formats')
           -p, --preset <preset>  A preset from the app, by id or name (see 'filee presets')
-              --iso-filesystem <joliet|udf201>
-                                 ISO filesystem; an explicit choice overrides the preset (default: Joliet).
-              --iso-label <label>
-                                 ISO volume label; overrides the preset. Empty uses the input name.
-              --password <password>
-                                 Password of encrypted archives (ZIP, 7Z, RAR) to unpack; - reads it from the
-                                 input, which keeps it out of the command line
           -o, --output <folder>  Save there instead of next to the sources
           -r, --recursive        Include sub folders
               --sort <order>     The order files merge in: name, name-desc, modified, modified-desc, created or

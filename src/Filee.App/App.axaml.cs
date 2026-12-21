@@ -106,7 +106,7 @@ public partial class App : Application
             }
         });
         // Every engine's availability, checked once off the UI thread: the first donut or drop otherwise starts
-        // every engine's check (FFmpeg -version, folder searches) on the UI thread and freezes it meanwhile.
+        // every engine's check (version probes, folder searches) on the UI thread and freezes it meanwhile.
         var catalog = AppHost.Get<ConverterCatalog>();
         _ = catalog.CheckInBackgroundAsync();
 
@@ -367,15 +367,6 @@ public partial class App : Application
         var ownCopiesChanged = !EngineEnvironment.OwnCopies.OrderBy(p => p.Key).SequenceEqual(settings.EngineOwnCopies.OrderBy(p => p.Key));
         if (ownCopiesChanged)
             EngineEnvironment.OwnCopies = new Dictionary<string, string>(settings.EngineOwnCopies);
-        var routesChanged = EngineEnvironment.LibreOfficeForSlides != settings.LibreOfficeForSlides
-                            || EngineEnvironment.LibreOfficeForHwp != settings.LibreOfficeForHwp
-                            || EngineEnvironment.LibreOfficeForDocuments != settings.LibreOfficeForDocuments
-                            || EngineEnvironment.LibreOfficeForSheets != settings.LibreOfficeForSheets;
-        EngineEnvironment.LibreOfficeForSlides = settings.LibreOfficeForSlides;
-        EngineEnvironment.LibreOfficeForHwp = settings.LibreOfficeForHwp;
-        EngineEnvironment.LibreOfficeForDocuments = settings.LibreOfficeForDocuments;
-        EngineEnvironment.LibreOfficeForSheets = settings.LibreOfficeForSheets;
-
         var loc = AppHost.Get<LocalizationService>();
         if (loc.NeedsUpdate(settings.Language))
             loc.SetLanguage(settings.Language);
@@ -385,7 +376,7 @@ public partial class App : Application
         AppHost.Get<TriggerService>().Apply(settings);
         AppHost.Get<ImageMemoryGate>().ManualLimit = AppSettings.NormalizeImageParallelism(settings.ImageParallelism);
         AppHost.Get<ConverterCatalog>().Priority = settings.EnginePriority;
-        if (ownCopiesChanged || routesChanged)
+        if (ownCopiesChanged)
         {
             AppHost.Get<ConverterCatalog>().Refresh();
             AppHost.Get<EngineDownloadService>().RefreshStatus();

@@ -3,11 +3,8 @@
 //  * Every download is checked against the SHA-256 pinned in engines.json before anything is unpacked.
 //  * Unpacking happens in a staging folder that replaces the engine folder only when complete, so a failed or
 //    cancelled install never leaves a half-installed engine behind.
-//  * MSIs (LibreOffice, calibre) are unpacked with an administrative install (msiexec /a): files only, no registry
-//    entries, no admin rights. Parts headless LibreOffice never uses (help, gallery, most dictionaries) are removed.
-//  * conda-forge packages (Ghostscript, the Microsoft C++ runtime) are zip files holding zstd-compressed tarballs;
-//    only their Windows binaries (Library/bin) are unpacked, with a managed decompressor (no 7-Zip, no installer).
-//  * NSIS installers (Tesseract) are unpacked with Filee's own 7-Zip, never run: files only, no registry entries.
+//  * conda-forge packages (the Microsoft C++ runtime) are zip files holding zstd-compressed tarballs;
+//    only their Windows binaries (Library/bin) are unpacked, with a managed decompressor (no installer).
 //  * A marker file with the component's hash records what is installed, so an engines.json update is detected.
 //  * Without internet the same files can come from a folder instead (#447): saved by Filee on another computer
 //    (SaveFilesAsync) or downloaded there by hand. They are copied and checked against the same SHA-256 first.
@@ -70,8 +67,6 @@ public sealed class EngineBusyException(string packageId)
 public sealed class EngineInstaller
 {
     private const string MarkerName = ".filee-component";
-    private static readonly TimeSpan MsiTimeout = TimeSpan.FromMinutes(15);
-
     /// <summary>Tries before a file held open counts as in use: about 2 seconds, for holds as brief as a virus scan's.</summary>
     private const int LockAttempts = 5;
     private static readonly TimeSpan LockWait = TimeSpan.FromMilliseconds(200);
@@ -145,7 +140,7 @@ public sealed class EngineInstaller
     /// <summary>
     /// True when <paramref name="folder"/>, found on the PC, is a download of Filee's reached by another path (other
     /// letter case, a short name, a link to the folder, to a folder above it or to its programs, as when a user links
-    /// Filee's Pandoc into /usr/local/bin or its LibreOffice.app into /Applications): going up from the folder, or from
+    /// Filee's engine into /usr/local/bin): going up from the folder, or from
     /// a program in it, and following every link on the way, a folder up to three levels above has Filee's installed
     /// marker. It isn't another copy, and using it "instead" would remove it.
     /// </summary>
@@ -353,8 +348,8 @@ public sealed class EngineInstaller
     }
 
     /// <summary>
-    /// Deletes a folder tree, read-only files included: Directory.Delete stops at the first one, and the calibre MSI
-    /// marks every file read-only (#1092). A file held briefly (an antivirus scanning what was just unpacked) is waited out.
+    /// Deletes a folder tree, read-only files included: Directory.Delete stops at the first one, and some packages
+    /// mark every file read-only (#1092). A file held briefly (an antivirus scanning what was just unpacked) is waited out.
     /// Links are never followed: of a link only the link goes, also when <paramref name="folder"/> itself is one, and what
     /// it leads to stays as it is.
     /// </summary>
@@ -495,7 +490,7 @@ public sealed class EngineInstaller
         }
         catch
         {
-            // Cancelled or cut off: the partial download (up to ~420 MB for LibreOffice) isn't kept (#963).
+            // Cancelled or cut off: the partial download isn't kept (#963).
             TryDelete(partial);
             throw;
         }
@@ -574,7 +569,7 @@ public sealed class EngineInstaller
     /// <summary>
     /// Saves every component of the package in <paramref name="folder"/> under its download's name, checked against
     /// its SHA-256, for <see cref="InstallFromFilesAsync"/> on a computer without internet (#447). What is installed
-    /// here was unpacked and trimmed, so the downloads are fetched again; a file in the folder that matches already
+    /// here was unpacked, so the downloads are fetched again; a file in the folder that matches already
     /// is kept. Returns the files.
     /// </summary>
     public async Task<IReadOnlyList<string>> SaveFilesAsync(EnginePackage package, string folder, IProgress<EngineInstallProgress>? progress,
@@ -646,7 +641,7 @@ public sealed class EngineInstaller
     /// </summary>
     internal async Task InStagingAsync(Func<string, Task> unpack)
     {
-        // Short name: LibreOffice's own folder structure is deep, and msiexec fails beyond MAX_PATH (260 chars).
+        // Short name, so deep package paths stay under MAX_PATH on Windows.
         var staging = Path.Combine(_root, "~" + Guid.NewGuid().ToString("N")[..6]);
         try
         {
@@ -665,8 +660,7 @@ public sealed class EngineInstaller
             {
                 case "zip":
                     ZipFile.ExtractToDirectory(file, staging);
-                    var root = component.Id == "weasyprint" ? WeasyPrintFolder(staging) : SingleRoot(staging);
-                    RenameExifTool(component.Id, root);
+                    var root = SingleRoot(staging);
                     EnsureExecutablePrograms(component.Id, root);
                     Replace(component.Id, root);
                     break;
@@ -676,46 +670,8 @@ public sealed class EngineInstaller
                     EnsureExecutablePrograms(component.Id, SingleRoot(staging));
                     Replace(component.Id, SingleRoot(staging));
                     break;
-                case "dmg":
-                    await UnpackDiskImageAsync(component.Id, file, staging, cancellationToken);
-                    Replace(component.Id, staging);
-                    break;
-                case "msi":
-                    await UnpackMsiAsync(component.Id, file, staging, Path.Combine(Path.GetTempPath(), AppIdentity.LowercaseDataFolderName + "-msiexec-" + Guid.NewGuid().ToString("N") + ".log"), cancellationToken);
-                    Replace(component.Id, MsiProgramFolder(component.Id, staging));
-                    break;
                 case "conda":
                     UnpackConda(file, staging, cancellationToken);
-                    Replace(component.Id, staging);
-                    break;
-                case "traineddata":
-                    // One Tesseract language (OcrLanguages): the file as it is, in a folder of its own.
-                    Directory.CreateDirectory(staging);
-                    File.Copy(file, Path.Combine(staging, component.Id + ".traineddata"));
-                    Replace(component.Id, staging);
-                    break;
-                case "model":
-                case "bin":
-                    // Standalone AI model file (e.g. Whisper ggml-base.bin): copied directly into its component folder.
-                    Directory.CreateDirectory(staging);
-                    var modelFileName = Path.GetFileName(new Uri(component.Url).LocalPath);
-                    File.Copy(file, Path.Combine(staging, modelFileName));
-                    Replace(component.Id, staging);
-                    break;
-                case "nsis":
-                    var sevenZip = Archives.SevenZip.Locate()
-                                   ?? throw new InvalidOperationException($"{component.Id} needs Filee's 7-Zip, which is missing.");
-                    Directory.CreateDirectory(staging);
-                    await sevenZip.ExtractAsync(file, staging, [], _root, cancellationToken);
-                    TrimTesseract(staging);
-                    Replace(component.Id, staging);
-                    break;
-                case "oxt":
-                    // LibreOffice registers bundled extensions (plain folders under share/extensions) on start-up.
-                    var extensions = Path.Combine(FolderOf("libreoffice"), "share", "extensions");
-                    if (!Directory.Exists(extensions))
-                        throw new InvalidOperationException($"{component.Id} needs LibreOffice, which is not installed.");
-                    ZipFile.ExtractToDirectory(file, staging);
                     Replace(component.Id, staging);
                     break;
                 default:
@@ -737,16 +693,6 @@ public sealed class EngineInstaller
         await TarFile.ExtractToDirectoryAsync(content, target, overwriteFiles: false, cancellationToken);
     }
 
-    /// <summary>
-    /// ExifTool's Windows build ships as "exiftool(-k).exe", which waits for a key before it exits (for
-    /// double-clicking): renamed "exiftool.exe", it runs and exits as a command line program.
-    /// </summary>
-    internal static void RenameExifTool(string id, string root)
-    {
-        var waiting = Path.Combine(root, "exiftool(-k).exe");
-        if (id == "exiftool" && File.Exists(waiting))
-            File.Move(waiting, Path.Combine(root, "exiftool.exe"), overwrite: true);
-    }
 
     internal static void EnsureExecutablePrograms(string id, string root)
     {
@@ -769,160 +715,6 @@ public sealed class EngineInstaller
             ?? throw new InvalidDataException($"The {id} package is missing required executable programs in its expected folders.");
     }
 
-    private async Task UnpackDiskImageAsync(string id, string file, string target, CancellationToken cancellationToken)
-    {
-        if (!OperatingSystem.IsMacOS())
-            throw new PlatformNotSupportedException("Disk image packages can only be installed on macOS.");
-        var appName = id switch
-        {
-            "libreoffice" => "LibreOffice.app",
-            "calibre" => "calibre.app",
-            _ => throw new NotSupportedException($"No application bundle is specified for {id}."),
-        };
-        // Keep the mount outside staging so failed unmounts cannot be removed by staging cleanup.
-        var mount = Path.Combine(_root, ".mount-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(mount);
-        var attached = false;
-        try
-        {
-            var attach = await ProcessRunner.RunAsync("/usr/bin/hdiutil",
-                ["attach", "-readonly", "-nobrowse", "-mountpoint", mount, file], TimeSpan.FromMinutes(3), cancellationToken);
-            if (attach.ExitCode != 0)
-                throw new InvalidOperationException($"Could not open {id} disk image: {attach.StandardError.Trim()}");
-            attached = true;
-            var app = Path.Combine(mount, appName);
-            if (!Directory.Exists(app) || new DirectoryInfo(app).LinkTarget is not null)
-                throw new InvalidDataException($"{appName} is missing from the disk image.");
-            Directory.CreateDirectory(target);
-            var copy = await ProcessRunner.RunAsync("/usr/bin/ditto", [app, Path.Combine(target, appName)],
-                TimeSpan.FromMinutes(10), cancellationToken);
-            if (copy.ExitCode != 0)
-                throw new InvalidOperationException($"Could not copy {appName}: {copy.StandardError.Trim()}");
-        }
-        finally
-        {
-            var detach = await ProcessRunner.RunAsync("/usr/bin/hdiutil", ["detach", mount],
-                TimeSpan.FromSeconds(30), CancellationToken.None);
-            if (detach.ExitCode != 0 && attached)
-                throw new IOException($"Could not unmount the engine disk image at {mount}: {detach.StandardError.Trim()}");
-            Directory.Delete(mount);
-        }
-    }
-
-    /// <summary>
-    /// The folder to keep from an administratively installed MSI, which lays files out as they would be installed
-    /// (PFiles64\...): LibreOffice's folder with program/ and share/ (trimmed, with its C++ runtime copied into
-    /// program/), calibre's folder with ebook-convert (it keeps its own C++ runtime in app/bin).
-    /// </summary>
-    private static string MsiProgramFolder(string id, string staging)
-    {
-        if (id == "calibre")
-        {
-            var convert = Directory.EnumerateFiles(staging, "ebook-convert.exe", SearchOption.AllDirectories).FirstOrDefault()
-                          ?? throw new InvalidDataException("ebook-convert.exe not found in the calibre package.");
-            return Path.GetDirectoryName(convert)!;
-        }
-        var soffice = Directory.EnumerateFiles(staging, "soffice.exe", SearchOption.AllDirectories).FirstOrDefault()
-                      ?? throw new InvalidDataException("soffice.exe not found in the LibreOffice package.");
-        var libreOffice = Path.GetDirectoryName(Path.GetDirectoryName(soffice)!)!; // folder with program/, share/
-        TrimLibreOffice(libreOffice);
-        AppLocalRuntime.CopyLibreOfficeRuntime(libreOffice);
-        return libreOffice;
-    }
-
-    private async Task UnpackMsiAsync(string id, string msi, string target, string log, CancellationToken cancellationToken)
-    {
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException($"The {id} package is a Windows installer.");
-        Directory.CreateDirectory(target);
-        // The Installer service won't follow a junction a user made (#527); Filee keeps using its own paths.
-        // The log too: through a link it can't be written (1622), as when %TEMP% has moved with AppData\Local.
-        msi = RealPath.Of(msi);
-        target = RealPath.Of(target);
-        log = Path.Combine(RealPath.Of(Path.GetDirectoryName(log)!), Path.GetFileName(log));
-        _logger.LogInformation("Unpacking {Component} with msiexec: {Msi} to {Target}, log {Log}", id, msi, target, log);
-        // msiexec parses its own command line: the property value must be quoted as TARGETDIR="...", so the
-        // argument list escaping of ProcessRunner cannot be used here.
-        using var process = Process.Start(new ProcessStartInfo("msiexec.exe", $"/a \"{msi}\" /qn /l*v \"{log}\" TARGETDIR=\"{target}\"")
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        }) ?? throw new InvalidOperationException("msiexec could not be started.");
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(MsiTimeout);
-        try
-        {
-            await process.WaitForExitAsync(timeout.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-            throw;
-        }
-        if (process.ExitCode != 0)
-            throw MsiFailure(id, process.ExitCode, log);
-        // The verbose log is only worth keeping when unpacking failed (the error names it); else it would stay in %TEMP%.
-        try
-        {
-            File.Delete(log);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
-
-    /// <summary>What the Engines card shows: the reasons a user can act on in their language (error.* keys).</summary>
-    internal static Exception MsiFailure(string id, int exitCode, string log) => exitCode switch
-    {
-        1618 => new ConversionRefusedException("error.msi_busy"),
-        1620 => new ConversionRefusedException("error.msi_link", $"msiexec 1620, log: {log}"),
-        _ => new InvalidOperationException($"Unpacking {id} failed (msiexec exit code {exitCode}, log: {log})."),
-    };
-
-    /// <summary>
-    /// Removes what headless conversion never uses (~500 MB): help, readmes, the MSI copy, the gallery and spelling
-    /// dictionaries except English and Korean (their hyphenation patterns affect page layout in PDF export).
-    /// </summary>
-    internal static void TrimLibreOffice(string root)
-    {
-        foreach (var folder in new[] { "help", "readmes", Path.Combine("share", "gallery") })
-        {
-            var path = Path.Combine(root, folder);
-            if (Directory.Exists(path))
-                Directory.Delete(path, recursive: true);
-        }
-        foreach (var msi in Directory.EnumerateFiles(root, "*.msi"))
-            File.Delete(msi);
-        var extensions = Path.Combine(root, "share", "extensions");
-        if (Directory.Exists(extensions))
-        {
-            foreach (var dictionary in Directory.EnumerateDirectories(extensions, "dict-*"))
-            {
-                if (Path.GetFileName(dictionary) is not ("dict-en" or "dict-ko"))
-                    Directory.Delete(dictionary, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Removes what OCR never uses (~80 MB): the training programs and their manuals, the installer's own files and
-    /// the bundled language data (Filee downloads its own, see OcrLanguages). tesseract.exe, its DLLs and the
-    /// licenses in doc/ stay.
-    /// </summary>
-    internal static void TrimTesseract(string root)
-    {
-        foreach (var folder in new[] { "$PLUGINSDIR", "tessdata" })
-        {
-            var path = Path.Combine(root, folder);
-            if (Directory.Exists(path))
-                Directory.Delete(path, recursive: true);
-        }
-        foreach (var file in Directory.EnumerateFiles(root, "*.exe").Concat(Directory.EnumerateFiles(root, "*.html")).ToList())
-        {
-            if (!string.Equals(Path.GetFileName(file), "tesseract.exe", StringComparison.OrdinalIgnoreCase))
-                File.Delete(file);
-        }
-    }
 
     /// <summary>
     /// Unpacks the Windows binaries of a conda package (.conda = zip with pkg-*.tar.zst): the files under Library/bin
@@ -986,25 +778,6 @@ public sealed class EngineInstaller
         }
     }
 
-    /// <summary>
-    /// WeasyPrint's Windows "onedir" zip holds LICENSE and README.rst at its top and the program in
-    /// onedir/weasyprint (weasyprint.exe with its _internal folder of Python, Pango, HarfBuzz, ...): that folder is
-    /// kept, with the licence moved into it.
-    /// </summary>
-    internal static string WeasyPrintFolder(string staging)
-    {
-        var program = EngineEnvironment.ProgramName("weasyprint.exe");
-        var found = Directory.EnumerateFiles(staging, program, SearchOption.AllDirectories).FirstOrDefault()
-                    ?? throw new InvalidDataException($"{program} not found in the WeasyPrint package.");
-        var folder = Path.GetDirectoryName(found)!;
-        foreach (var name in new[] { "LICENSE", "README.rst" })
-        {
-            var top = Path.Combine(staging, name);
-            if (File.Exists(top) && !File.Exists(Path.Combine(folder, name)))
-                File.Move(top, Path.Combine(folder, name));
-        }
-        return folder;
-    }
 
     /// <summary>An archive with a single top-level folder is unpacked without that extra level.</summary>
     private static string SingleRoot(string folder)
@@ -1020,7 +793,7 @@ public sealed class EngineInstaller
     /// </summary>
     private void Replace(string id, string source)
     {
-        RequiredProgramFolder(id, source, _components[id].Kind is "msi" or "conda" or "nsis" || OperatingSystem.IsWindows());
+        RequiredProgramFolder(id, source, _components[id].Kind is "conda" || OperatingSystem.IsWindows());
         var target = FolderOf(id);
         var previous = Directory.Exists(target) ? AsideFolder(id) : null;
         if (previous is not null)
@@ -1041,16 +814,9 @@ public sealed class EngineInstaller
 
     // ───────────────────────── Layout ─────────────────────────
 
-    /// <summary>Folder of a component; the LibreOffice extension lives inside LibreOffice.</summary>
-    private string FolderOf(string id) => _components.TryGetValue(id, out var component) && component.Kind == "oxt"
-        ? Path.Combine(_root, "libreoffice", "share", "extensions", ExtensionFolder(id))
-        : Path.Combine(_root, id);
+    /// <summary>Folder of a component.</summary>
+    private string FolderOf(string id) => Path.Combine(_root, id);
 
-    private static string ExtensionFolder(string id) => id switch
-    {
-        "h2orestart" => "H2Orestart",
-        _ => id,
-    };
 
     /// <summary>Hash of the installed version, or null when not installed.</summary>
     private string? Marker(string id)

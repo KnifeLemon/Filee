@@ -269,7 +269,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _customFolder = _edit.Output.CustomFolder;
         _pattern = _edit.Output.FileNamePattern;
         _keepDates = _edit.Output.KeepDates;
-        _zipResult = _edit.Output.ZipResult;
         _replaceOriginal = _edit.Output.ReplaceOriginal;
         _trashOriginal = _edit.Output.TrashOriginalAfterConvert;
         _moveInsteadOfCopy = _edit.Output.MoveInsteadOfCopy;
@@ -364,7 +363,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowImage), nameof(ShowTurnForPdf), nameof(ShowQuality), nameof(ShowTiff), nameof(ShowRasterBandsTiff), nameof(ShowMultiPageTiff), nameof(ShowRawAdjustEach), nameof(ShowWebp), nameof(ShowIco),
         nameof(ShowFitsTiff), nameof(ShowFitsDebayer), nameof(ShowCameraRaw), nameof(ShowRasterColours),
-        nameof(ShowZipResult), nameof(ShowPdf), nameof(ShowPdfBuild), nameof(ShowSourceBookmarks), nameof(ShowMergePaper), nameof(ShowMergePaperSettings),
+        nameof(ShowPdf), nameof(ShowPdfBuild), nameof(ShowSourceBookmarks), nameof(ShowMergePaper), nameof(ShowMergePaperSettings),
         nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowGroupSize),
         nameof(ShowPerRangeHint), nameof(PageRangeHint), nameof(ShowPdfCombine),
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionPdf),
@@ -657,8 +656,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private string _customFolder;
     [ObservableProperty] private string _pattern;
     [ObservableProperty] private bool _keepDates;
-    /// <summary>Geospatial targets: the result is saved as one ZIP (OutputRule.ZipResult).</summary>
-    [ObservableProperty] private bool _zipResult;
     /// <summary>The result takes the original's place, which goes to the Recycle Bin / Trash (OutputRule.ReplaceOriginal).</summary>
     [ObservableProperty] private bool _replaceOriginal;
     /// <summary>The original goes to the Recycle Bin / Trash after a conversion to another format (OutputRule.TrashOriginalAfterConvert, #1387).</summary>
@@ -790,11 +787,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Colour-mapped PNG preview for single-band GeoTIFF / .hgt rasters (#155): shown when PNG and Maps is on (or already set).</summary>
     public bool ShowRasterColours => !IsTool && !IsRasterBands && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
     public bool ShowIco => TargetId == "ico";
-    /// <summary>PDF options (also used when a PDF source becomes images) mean nothing for font, data, 3D and geospatial targets.</summary>
-    public bool ShowPdf => !IsTool && !IsRasterBands && TargetCategory is not (FormatCategory.Font
-        or FormatCategory.Data or FormatCategory.Model3D or FormatCategory.Geo);
-    /// <summary>"Save as ZIP" is offered for geospatial targets, whose results are several files (a Shapefile) or travel zipped.</summary>
-    public bool ShowZipResult => TargetCategory == FormatCategory.Geo;
+    public bool ShowPdf => !IsTool && !IsRasterBands;
     public bool ShowPdfBuild => TargetId == "pdf";
     public bool ShowSourceBookmarks => ShowPdfBuild && Merge;
 
@@ -1054,8 +1047,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         output.FileNamePattern = string.IsNullOrWhiteSpace(Pattern) ? "{name}" : Pattern.Trim();
         output.Conflict = Conflict.Value;
         output.KeepDates = KeepDates;
-        // Only for geospatial targets, where it is offered: a box ticked for Shapefile must not zip a later PNG.
-        output.ZipResult = ShowZipResult && ZipResult;
+        // No editor switch for it any more (the geospatial targets are gone); a preset that already zips its
+        // result, or the CLI's --zip, keeps doing so.
         output.ReplaceOriginal = ShowReplaceOriginal && ReplaceOriginal;
         output.TrashOriginalAfterConvert = ShowReplaceOriginal && TrashOriginal;
         output.MoveInsteadOfCopy = IsCopyToFolder && MoveInsteadOfCopy;

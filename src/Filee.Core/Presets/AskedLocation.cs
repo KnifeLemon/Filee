@@ -8,14 +8,12 @@ public static class AskedLocation
 {
     /// <summary>
     /// The batch makes one file, so the dialog asks for its name: one source, or several that become one (a merged
-    /// PDF, a multi-page TIFF, one archive, joined videos, merged pictures). Otherwise it asks for a folder.
+    /// PDF, a multi-page TIFF, merged pictures). Otherwise it asks for a folder.
     /// </summary>
     public static bool MakesOneResult(Preset preset, int sources) =>
         sources == 1
         || preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle
         || preset.Image.MultiPageTiff && preset.TargetFormat == "tiff"
-        || preset.PacksIntoOneArchive
-        || preset.JoinsIntoOneMedia
         || preset.JoinsImages
         || preset.StacksBands;
 
@@ -43,9 +41,7 @@ public static class AskedLocation
         preset.IsCopyToFolder ? Path.GetExtension(source).TrimStart('.')
         : preset.Output.ZipResult ? "zip"
         : preset.TargetFormat == BuiltInData.SameAsSource
-            ? preset.CropsVideo && FormatRegistry.Detect(source) is { } format && VideoCrop.TargetFor(format.Id) != format.Id
-                ? FormatRegistry.Get(VideoCrop.TargetFor(format.Id)).PrimaryExtension
-                : FormatRegistry.ExtensionOf(source)
+            ? FormatRegistry.ExtensionOf(source)
         : FormatRegistry.FindById(preset.TargetFormat)?.Extensions.FirstOrDefault() ?? "";
 
     /// <summary>

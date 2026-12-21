@@ -28,7 +28,7 @@ public class PortugueseLocalizationTests
         {
             var title = window.Title;
             Assert.False(string.IsNullOrWhiteSpace(title));
-            var script = File.ReadAllText(Path.Combine(WhatsNewMedia.RepositoryRoot,
+            var script = File.ReadAllText(Path.Combine(RepositoryRoot,
                 "installer", "linux", "kwin", "filee-donut", "contents", "code", "main.js"));
             Assert.Contains($"w.caption === \"{title}\"", script);
             AppHost.Get<LocalizationService>().SetLanguage(language == "pt-PT" ? "pt-BR" : "pt-PT");
@@ -89,20 +89,13 @@ public class PortugueseLocalizationTests
     [InlineData("nav.about", "Acerca de", "Sobre")]
     [InlineData("nav.home", "Página inicial", "Início")]
     [InlineData("home.title", "Página inicial", "Início")]
-    [InlineData("about.sponsor", "Apoiar", "Patrocinar")]
-    [InlineData("sponsor.title", "Apoiar o Filee", "Patrocinar o Filee")]
-    [InlineData("sponsor.thanks", "Obrigado a quem apoia o Filee", "Obrigado aos nossos patrocinadores")]
     [InlineData("nav.engines", "Motores", "Motores")]
     [InlineData("general.language_auto", "Predefinição do sistema", "Padrão do sistema")]
     [InlineData("triggers.button", "Botão do rato", "Botão do mouse")]
     [InlineData("triggers.scope.FileManager", "Gestores de ficheiros e ambiente de trabalho", "Gerenciadores de arquivos e área de trabalho")]
     [InlineData("triggers.scope.FileManager_linux", "Gestor de ficheiros e ambiente de trabalho", "Gerenciador de arquivos e área de trabalho")]
     [InlineData("presets.percent", "Percentagem", "Porcentagem")]
-    [InlineData("presets.save_every_frame", "Guardar todos os fotogramas de um vídeo", "Salvar cada quadro de um vídeo")]
     [InlineData("watch.status_watching", "A monitorizar", "Monitorando")]
-    [InlineData("engines.package.calibre.description",
-        "Guarda em MOBI e AZW3 para Kindle e converte formatos raros de livros digitais (LIT, LRF, PDB, CHM…).\nEPUB, MOBI, AZW3, FB2 e banda desenhada são lidos sem ele.",
-        "Salva MOBI e AZW3 para Kindle e converte formatos raros de e-book (LIT, LRF, PDB, CHM…).\nEPUB, MOBI, AZW3, FB2 e quadrinhos são lidos sem ele.")]
     public void Editorial_glossary_keeps_variant_specific_terms_separate(string key, string european, string brazilian)
     {
         TestServices.EnsureInitialized("en");
@@ -212,8 +205,6 @@ public class PortugueseLocalizationTests
         {
             vm.Navigate("engines");
             var engines = ((EnginesPageViewModel)vm.CurrentPage).Engines;
-            Assert.Equal(language == "pt-PT" ? "Dados (motor integrado)" : "Dados (mecanismo integrado)",
-                engines.Single(e => e.Converter.Id == "data").Name);
             Assert.Equal("ImageMagick", engines.Single(e => e.Converter.Id == "magick").Name);
             Assert.DoesNotContain(engines, e => e.Name.Contains("built-in", StringComparison.Ordinal));
         }
@@ -266,6 +257,17 @@ public class PortugueseLocalizationTests
         {
             CultureInfo.CurrentCulture = originalCulture;
             TestServices.EnsureInitialized("en");
+        }
+    }
+
+    private static string RepositoryRoot
+    {
+        get
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Filee.slnx")))
+                dir = dir.Parent;
+            return dir!.FullName;
         }
     }
 }

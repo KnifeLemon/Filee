@@ -48,7 +48,6 @@ public class SliceIconsTests
         Assert.Equal("auto-fix", SliceIcons.DefaultFor(Find("remove-background")));
         Assert.Equal("rotate-right", SliceIcons.DefaultFor(Find("rotate")));
         Assert.Null(SliceIcons.DefaultFor(Find("to-png")));
-        Assert.Null(SliceIcons.DefaultFor(Find("mp4-720")));
     }
 
     [Fact]
@@ -68,7 +67,6 @@ public class SliceIconsTests
     [Fact]
     public void A_copy_of_a_tool_shows_its_tools_icon()
     {
-        Assert.Equal("content-cut", SliceIcons.DefaultFor(new Preset { Kind = PresetKind.Tool, Tool = Preset.ClipTool }));
         Assert.Equal("crop", SliceIcons.DefaultFor(new Preset { Kind = PresetKind.Tool }));
         Assert.Null(SliceIcons.DefaultFor(new Preset { Name = "My PNG" }));
     }

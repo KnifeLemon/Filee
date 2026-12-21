@@ -61,7 +61,6 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
         _saveOnlyConverted = store.Settings.BrowserDrops.SaveOnlyConverted;
         _allowLocalNetwork = store.Settings.BrowserDrops.AllowLocalNetwork;
         _proxy = store.Settings.Proxy ?? "";
-        _zipGeoResults = store.Settings.ZipGeoResults;
         var imageParallelism = AppSettings.NormalizeImageParallelism(store.Settings.ImageParallelism);
         ImageParallelismChoices = AppSettings.ImageParallelismChoices(Environment.ProcessorCount, imageParallelism)
             .Select(v => new Choice<int>(v, v == 0 ? loc["general.image_parallelism_auto"] : v.ToString(CultureInfo.InvariantCulture)))
@@ -117,7 +116,6 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _keepFileDates;
 
     [ObservableProperty] private bool _collectDroppedFiles;
-    [ObservableProperty] private bool _zipGeoResults;
 
     /// <summary>Choices for how many ImageMagick picture conversions run at once (0 = Auto).</summary>
     public IReadOnlyList<Choice<int>> ImageParallelismChoices { get; }
@@ -190,8 +188,6 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     partial void OnKeepFileDatesChanged(bool value) => Save(s => s.KeepFileDates = value);
 
     partial void OnCollectDroppedFilesChanged(bool value) => Save(s => s.CollectDroppedFiles = value);
-
-    partial void OnZipGeoResultsChanged(bool value) => Save(s => s.ZipGeoResults = value);
 
     [ObservableProperty] private Choice<string> _language;
     [ObservableProperty] private bool _startWithSystem;

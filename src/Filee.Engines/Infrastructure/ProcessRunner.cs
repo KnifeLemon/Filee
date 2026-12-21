@@ -1,5 +1,5 @@
-// Runs command line engines (LibreOffice, rhwp, ...) with a timeout, cancellation and captured output. Engines that
-// report their progress while they work (calibre) can be stopped when they go silent instead (see StallWatch).
+// Runs command line engines (rhwp, Ghostscript) with a timeout, cancellation and captured output. Engines that
+// report their progress while they work can be stopped when they go silent instead (see StallWatch).
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;

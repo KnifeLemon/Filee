@@ -24,8 +24,8 @@ public class TranslatePresetMigrationTests
     }
 
     /// <summary>
-    /// A library as an older Filee saved it: no Translate preset or slot, and Captions off the video and audio donuts so
-    /// the schema 57 step has a slot to add. With <paramref name="keepTranslate"/> the preset stays in the list, so the
+    /// A library as an older Filee saved it: no Translate preset or slot. With <paramref name="keepTranslate"/> the
+    /// preset stays in the list, so the
     /// new step doesn't run and only the older steps apply.
     /// </summary>
     private static void OldLibrary(TempDir dir, int schema, bool keepTranslate = false)
@@ -41,7 +41,7 @@ public class TranslatePresetMigrationTests
         var profiles = JsonNode.Parse(File.ReadAllText(profilesPath))!.AsArray();
         foreach (var profile in profiles.Select(n => n!.AsObject()))
         {
-            var drop = profile["id"]!.GetValue<string>() is "video" or "audio" ? new[] { Id, "caption-video" } : [Id];
+            var drop = new[] { Id };
             foreach (var face in new[] { "presetIds", "backPresetIds" })
             {
                 if (profile[face] is not JsonArray ids)
@@ -116,8 +116,6 @@ public class TranslatePresetMigrationTests
 
         Assert.Equal(Json(expected.Profiles), Json(store.Profiles));
         Assert.False(HasSlot(store.Profiles, Id));
-        if (schema < 57)
-            Assert.Contains("caption-video", store.Profiles.Single(p => p.Id == "video").PresetIds);
         Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
     }
 
@@ -127,7 +125,7 @@ public class TranslatePresetMigrationTests
         var defaults = BuiltInData.CreatePresets();
         List<Preset> Only(params string[] ids) => ids.Select(id => defaults.Single(p => p.Id == id)).ToList();
         // Later steps add their own presets; what is checked here is where Translate lands.
-        static IEnumerable<string> Ids(List<Preset> presets) => presets.Select(p => p.Id).Where(id => id is not (BuiltInData.PdfAId or "to-iso" or "to-gma" or BuiltInData.VtfId or "to-smd" or BuiltInData.DecompileModelId or "to-fasta" or "to-phy" or "to-nex" or "to-gb" or "to-cbr" or "geo-colours-terrain" or "geo-colours-viridis" or "geo-split-bands" or "geo-stack-bands" or "clean-scan" or "double-size" or BuiltInData.RtzId or "to-fcp7xml" or "to-musicxml" or BuiltInData.FlattenPdfId or BuiltInData.CleanId or BuiltInData.PdfSignId));
+        static IEnumerable<string> Ids(List<Preset> presets) => presets.Select(p => p.Id).Where(id => id is not (BuiltInData.PdfAId or "to-iso" or "to-gma" or "to-vtf" or "to-smd" or "decompile-mdl" or "to-fasta" or "to-phy" or "to-nex" or "to-gb" or "to-cbr" or "geo-colours-terrain" or "geo-colours-viridis" or "geo-split-bands" or "geo-stack-bands" or "clean-scan" or "double-size" or "to-rtz" or "to-fcp7xml" or "to-musicxml" or BuiltInData.FlattenPdfId or BuiltInData.CleanId or BuiltInData.PdfSignId));
         List<ToolbarProfile> Profiles()
         {
             var profiles = BuiltInData.CreateProfiles();

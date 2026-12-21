@@ -4,7 +4,6 @@
 
 using System.Globalization;
 using System.Text;
-using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Archives;
@@ -107,35 +106,6 @@ internal sealed class SevenZip(string executable)
             throw Failure(archive, result);
         return written;
     }
-
-    /// <summary>
-    /// Creates <paramref name="archive"/> (which must not exist) from files and folders; each is stored under its own
-    /// name, folders with their content.
-    /// </summary>
-    /// <param name="type">7-Zip archive type: 7z, zip, tar, gzip, bzip2 or xz.</param>
-    public async Task AddAsync(string archive, string type, ArchiveLevel level, IReadOnlyList<string> items,
-        string workDirectory, CancellationToken cancellationToken)
-    {
-        var list = Path.Combine(workDirectory, $"items-{Guid.NewGuid():N}.txt");
-        await File.WriteAllLinesAsync(list, items.Select(Path.GetFullPath), new UTF8Encoding(false), cancellationToken);
-        // -ssw packs files other programs have open; -sse stops instead of silently leaving out unreadable files.
-        // No "--" here: it would also turn off the @list file.
-        var result = await RunAsync(
-            ["a", "-t" + type, LevelSwitch(level), "-ssw", "-sse", "-y", "-sccUTF-8", "-scsUTF-8", "-bsp0", "-bb0",
-             Path.GetFullPath(archive), "@" + list],
-            cancellationToken);
-        if (result.ExitCode is not (0 or 1) || !File.Exists(archive))
-            throw new InvalidOperationException($"7-Zip could not create the archive (exit {result.ExitCode}). {ErrorText(result)}".Trim());
-    }
-
-    /// <summary>7-Zip's -mx switch for a preset level.</summary>
-    internal static string LevelSwitch(ArchiveLevel level) => level switch
-    {
-        ArchiveLevel.Store => "-mx0",
-        ArchiveLevel.Fast => "-mx1",
-        ArchiveLevel.Maximum => "-mx9",
-        _ => "-mx5",
-    };
 
     /// <summary>Parses the technical listing: blocks of "Key = Value" lines, one per entry, after a "----------" line.</summary>
     internal static List<SevenZipEntry> ParseListing(string output)

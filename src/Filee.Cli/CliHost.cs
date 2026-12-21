@@ -41,14 +41,9 @@ internal sealed class CliHost : IAsyncDisposable
     {
         var store = new UserDataStore(dataDirectory ?? UserDataStore.DefaultDirectory);
         store.Load();
-        // 'filee engines install' and OCR languages download through the app's proxy setting too.
+        // 'filee engines install' downloads through the app's proxy setting too.
         ProxySetting.Use(() => store.Settings.Proxy);
         EngineEnvironment.OwnCopies = new Dictionary<string, string>(store.Settings.EngineOwnCopies);
-        EngineEnvironment.WhisperExtraArguments = store.Settings.WhisperExtraArguments;
-        EngineEnvironment.LibreOfficeForSlides = store.Settings.LibreOfficeForSlides;
-        EngineEnvironment.LibreOfficeForHwp = store.Settings.LibreOfficeForHwp;
-        EngineEnvironment.LibreOfficeForDocuments = store.Settings.LibreOfficeForDocuments;
-        EngineEnvironment.LibreOfficeForSheets = store.Settings.LibreOfficeForSheets;
         var converters = EngineRegistry.CreateAll(new EngineEnvironment(store.Directory));
         var catalog = new ConverterCatalog(converters) { Priority = store.Settings.EnginePriority };
         var platform = PlatformServices();
@@ -56,8 +51,8 @@ internal sealed class CliHost : IAsyncDisposable
         {
             ManualLimit = AppSettings.NormalizeImageParallelism(store.Settings.ImageParallelism),
         };
-        var queue = new JobQueue(catalog, EngineRegistry.FindPdfMerger(converters), combiner: EngineRegistry.FindFileCombiner(converters),
-            tiffMerger: EngineRegistry.FindTiffMerger(converters), mediaJoiner: EngineRegistry.FindMediaJoiner(converters),
+        var queue = new JobQueue(catalog, EngineRegistry.FindPdfMerger(converters),
+            tiffMerger: EngineRegistry.FindTiffMerger(converters),
             moveToTrash: platform is null ? null : platform.MoveToTrash, imageMemoryGate: imageGate);
         return new CliHost(store, catalog, queue, engines);
     }

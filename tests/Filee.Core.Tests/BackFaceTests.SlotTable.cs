@@ -5,41 +5,26 @@ namespace Filee.Core.Tests;
 
 public partial class BackFaceTests
 {
-    // Slot table of #806, with Translate from #836 first on the document, text and e-book backs, and Crop video (#830)
-    // after Cut a clip, XLSX (#1343) after Word on the PDF front, and Merge PDF after PDF on the images front (#1413). This is a new-install/reset contract, not
-    // migration input.
+    // The Juanvert new-install layout: the six in-scope donuts of BuiltInData.CreateProfiles(), conversions on the
+    // front and edits first on the back. This is a new-install/reset contract, not migration input; the historical
+    // schema 58 layout stays below for migrations of old libraries.
     internal static readonly Dictionary<string, (string[] Front, string[] Back)> ExpectedFaces = new()
     {
-        ["images"] = (["to-png", "to-jpg", "to-webp", "to-gif", "to-pdf", "merge-pdf", "trace-svg"], ["tool-crop", "rotate", "remove-background", "merge-images", "compress-image", "half-size", "tool-image-edit", "zip-all"]),
-        ["pdf"] = (["to-png", "to-jpg", "to-docx", "to-xlsx", "pdf-slides", "to-txt", "to-hwpx", "to-hwp"], ["pdf-edit", "pdf-split", "merge-pdf", "compress-pdf", "remove-metadata", "to-tiff", "to-html", "zip-all"]),
-        ["office"] = (["to-pdf", "to-hwpx", "to-hwp", "to-docx", "to-txt", "to-png", "merge-pdf"], ["translate", "to-md", "pdf-long-image", "zip-all"]),
-        ["spreadsheets"] = (["to-pdf", "to-xlsx", "to-csv", "to-hwpx", "to-hwp", "merge-pdf"], ["tool-sheet-studio", "to-docx", "to-vcf", "to-ics", "zip-all"]),
-        ["presentations"] = (["to-pdf", "to-png", "to-jpg", "to-pptx", "to-hwpx", "to-hwp", "merge-pdf"], ["to-odp", "pdf-long-image", "to-docx", "zip-all"]),
-        ["hwp"] = (["to-pdf", "to-docx", "to-hwpx", "to-hwp", "to-png", "to-txt", "merge-pdf"], ["to-html", "to-odt", "pdf-long-image", "zip-all"]),
-        ["text"] = (["to-pdf", "to-hwpx", "to-hwp", "to-docx", "to-html", "to-txt"], ["translate", "to-md", "to-odt", "merge-pdf", "zip-all"]),
-        ["ebooks"] = (["to-pdf", "to-epub", "to-docx", "to-txt", "to-azw3", "to-kepub"], ["translate", "to-md", "zip-all"]),
-        ["video"] = (["to-mp4", "mp4-720", "to-mov", "to-gif", "to-mp3", "caption-video"], ["tool-clip", "crop-video", "compress-video", "merge-videos", "remove-metadata", "mp4-av1", "extract-frames-png", "zip-all"]),
-        ["audio"] = (["to-mp3", "mp3-128", "to-m4a", "to-wav", "caption-video"], ["compress-audio", "merge-audio", "remove-metadata", "to-alac", "zip-all"]),
-        ["vector"] = (["to-png", "to-pdf", "to-svg", "to-jpg", "to-webp"], ["to-tiff", "to-ico", "to-icns", "zip-all"]),
-        ["archives"] = (["extract", "zip-all", "to-zip", "to-7z"], []),
-        ["folders"] = (["to-iso", "to-zip", "zip-all"], []),
-        ["cad"] = (["to-pdf", "to-png", "to-svg"], ["to-jpg", "merge-pdf", "zip-all"]),
-        ["fonts"] = (["to-woff2", "to-woff", "to-ttf", "to-otf"], ["zip-all"]),
-        ["data"] = (["to-json", "to-yaml", "to-xml", "to-csv", "to-xlsx"], ["to-ods", "to-html", "to-md", "zip-all"]),
-        ["models"] = (["to-glb", "to-stl", "to-obj", "to-3mf", "to-png"], ["zip-all"]),
-        ["geo"] = (["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx"], ["zip-all"]),
-        ["mixed"] = (["to-pdf", "merge-pdf", "zip-all", "to-png", "to-txt"], ["to-jpg", "to-docx"]),
+        ["images"] = (["to-png", "to-jpg", "to-webp", "to-gif", "to-pdf", "merge-pdf", "trace-svg"], ["tool-crop", "rotate", "remove-background", "merge-images", "compress-image", "half-size", "tool-image-edit"]),
+        ["pdf"] = (["to-png", "to-jpg", "to-docx", "to-xlsx", "to-txt"], ["pdf-edit", "pdf-split", "merge-pdf", "compress-pdf", "remove-metadata", "to-tiff", "to-html"]),
+        ["office"] = (["to-pdf", "to-docx", "to-txt", "to-png", "merge-pdf"], ["to-md", "to-html", "pdf-long-image"]),
+        ["spreadsheets"] = (["to-pdf", "to-xlsx", "to-csv", "merge-pdf"], ["tool-sheet-studio", "to-docx"]),
+        ["text"] = (["to-pdf", "to-docx", "to-html", "to-txt"], ["to-md", "to-jpg", "merge-pdf"]),
+        ["mixed"] = (["to-pdf", "merge-pdf", "to-png", "to-txt"], ["to-jpg", "to-docx"]),
     };
 
-    // Work semantics from the slot table above, not target extensions: merges and the sheet studio depend on input.
+    // Work semantics from the table above, not target extensions: merges and the sheet studio depend on input.
     private static readonly Dictionary<(string Donut, string Preset), char> Classification = ExpectedFaces
         .SelectMany(p => p.Value.Front.Concat(p.Value.Back).Select(id => (p.Key, Id: id)))
         .ToDictionary(p => (p.Key, p.Id), p => p.Id switch
         {
-            "zip-all" => 'B',
             "tool-crop" or "rotate" or "remove-background" or "merge-images" or "compress-image" or "half-size"
-                or "tool-image-edit" or "pdf-edit" or "pdf-split" or "compress-pdf" or "remove-metadata"
-                or "tool-clip" or "compress-video" or "merge-videos" or "compress-audio" or "merge-audio" or "translate" => 'E',
+                or "tool-image-edit" or "pdf-edit" or "pdf-split" or "compress-pdf" or "remove-metadata" => 'E',
             "merge-pdf" when p.Key == "pdf" => 'E',
             _ => 'V',
         });
@@ -52,8 +37,7 @@ public partial class BackFaceTests
             foreach (var child in presets[id].SubPresetIds)
             {
                 Assert.Contains(child, new[] { "rotate-left", "rotate-right", "rotate-180", "tool-pdf-crop",
-                    "pdf-rotate-left", "pdf-rotate-right", "tool-pdf-pages", "pdf-split", "tool-pdf-add", "crop-video-auto",
-                    "crop-video-16-9", "crop-video-9-16", "crop-video-4-3", "crop-video-1-1", "crop-video-21-9" });
+                    "pdf-rotate-left", "pdf-rotate-right", "tool-pdf-pages", "pdf-split", "tool-pdf-add" });
                 Assert.False(presets[child].IsGroup);
                 yield return 'E';
             }
@@ -69,28 +53,25 @@ public partial class BackFaceTests
         foreach (var profile in BuiltInData.CreateProfiles())
             foreach (var id in profile.PresetIds)
                 foreach (var work in WorkOf(profile.Id, id, presets))
-                    Assert.True(work == 'V' || work == 'B' && profile.Id is "archives" or "folders" or "mixed", $"{profile.Id}/front: {id} is {work}");
+                    Assert.True(work == 'V', $"{profile.Id}/front: {id} is {work}");
     }
 
     [Fact]
-    public void A_new_library_has_the_edits_first_on_its_backs_and_nothing_after_the_zip()
+    public void A_new_library_has_the_edits_first_on_its_backs()
     {
         var presets = BuiltInData.CreatePresets().ToDictionary(p => p.Id);
         foreach (var profile in BuiltInData.CreateProfiles())
         {
             var conversionSeen = false;
-            var bundleSeen = false;
             foreach (var id in profile.BackPresetIds!)
                 foreach (var work in WorkOf(profile.Id, id, presets))
                 {
-                    Assert.False(bundleSeen, $"{profile.Id}/back: {id} follows zip-all");
                     if (work == 'E')
                     {
-                        Assert.Contains(profile.Id, new[] { "images", "pdf", "office", "text", "ebooks", "video", "audio" });
+                        Assert.Contains(profile.Id, new[] { "images", "pdf" });
                         Assert.False(conversionSeen, $"{profile.Id}/back: edit {id} follows a conversion");
                     }
                     conversionSeen |= work == 'V';
-                    bundleSeen |= work == 'B';
                 }
         }
     }

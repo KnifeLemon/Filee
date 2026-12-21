@@ -431,24 +431,5 @@ public class RadialControllerTests
     public void Always_keeps_the_ring_until_the_job_ends_so_no_hand_off_timer_starts() =>
         Assert.Null(RadialController.HandOffDelay(0));
 
-    [Fact]
-    public void Folder_archive_presets_keep_folders_while_image_presets_take_only_files()
-    {
-        var folder = Directory.CreateTempSubdirectory("filee-donut-folder-").FullName;
-        try
-        {
-            var file = Path.Combine(folder, "1.png");
-            var zip = new Preset { TargetFormat = "zip", Archive = { CombineIntoOne = true } };
-
-            // Folder archives keep dragged directories (#1345); image presets still take only files.
-            Assert.Equal([folder, file], RadialController.SourcesFor(zip, [folder, file]));
-            Assert.Equal([file], RadialController.SourcesFor(new Preset { TargetFormat = "jpg" }, [folder, file]));
-            Assert.Equal([folder], RadialController.SourcesFor(new Preset { TargetFormat = "zip" }, [folder]));
-        }
-        finally
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
 
 }

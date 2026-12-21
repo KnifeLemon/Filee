@@ -11,14 +11,6 @@ public static class BuiltInData
     /// <summary>Special target format meaning "same format as the source file" (e.g. resize only).</summary>
     public const string SameAsSource = "*";
 
-    /// <summary>
-    /// Special target format for a video (#1490): its sound track copied out as it is, into the audio format that holds
-    /// its codec (AAC → M4A, Opus → OPUS, AC-3 or DTS → MKA, …), never encoded.
-    /// </summary>
-    public const string SameAsAudio = "*audio";
-
-    /// <summary>The "iPhone ringtone" preset (#1291): an M4R of at most 40 seconds, from where its Start field says.</summary>
-    public const string RingtoneId = "iphone-ringtone";
 
     /// <summary>The "PDF/A" preset (#1367): any PDF Filee writes, PDF → PDF too, made PDF/A-2b for archiving.</summary>
     public const string PdfAId = "pdf-a";
@@ -26,24 +18,14 @@ public static class BuiltInData
     /// <summary>The "Flatten PDF" preset (#2140): annotations and form fields drawn into the pages.</summary>
     public const string FlattenPdfId = "flatten-pdf";
 
-    /// <summary>The "Frames to video" preset (#2033): numbered image sequences into one video per sequence.</summary>
-    public const string FramesToVideoId = "frames-to-video";
 
     /// <summary>The "Sign PDF" tool (#2290): drawn, typed or photographed signatures put on a copy of a PDF.</summary>
     public const string PdfSignId = "tool-pdf-sign";
 
-    /// <summary>Whether a conversion target accepts a folder directly.</summary>
-    public static bool SupportsFolderTarget(string target) => target is "iso" or "zip" or "7z" or "tar" or "tgz" or "tbz2" or "txz";
 
     /// <summary>Whether a preset accepts folders without converting their individual files.</summary>
-    public static bool AcceptsFolders(Preset preset) => !preset.IsGroup
-        && (preset.IsCopyToFolder || SupportsFolderTarget(preset.TargetFormat));
+    public static bool AcceptsFolders(Preset preset) => !preset.IsGroup && preset.IsCopyToFolder;
 
-    /// <summary>The preset that makes Valve textures (.vtf).</summary>
-    public const string VtfId = "to-vtf";
-
-    /// <summary>The preset that writes an IEC 61174 ECDIS route (.rtz).</summary>
-    public const string RtzId = "to-rtz";
 
     // Juanvert scope: DOCX, PDF, images, spreadsheets and Markdown (with the TXT / HTML text targets the Markdown
     // converter writes). A preset is in scope when its target is one of these; the ids below target an in-scope
@@ -61,14 +43,162 @@ public static class BuiltInData
         "crop-video-1-1", "crop-video-21-9", "extract-frames-png", "extract-frames-jpg", "live-photo-iphone",
         "motion-photo-android", "geo-colours-terrain", "geo-colours-viridis", "geo-split-bands", "geo-stack-bands",
         // Targetnya in-scope tetapi engine-nya tidak terdaftar di Juanvert (audit graf rute 21 Des 2026): HEIC
-        // ditulis FFmpeg, searchable PDF butuh OCR Tesseract, translate dan upscale butuh engine AI, metadata
-        // butuh ExifTool. Tanpa baris ini presetnya lolos saringan target lalu gagal "belum ada engine".
+        // ditulis engine media, searchable PDF butuh OCR, translate dan upscale butuh engine AI, metadata
+        // butuh engine metadata. Tanpa baris ini presetnya lolos saringan target lalu gagal "belum ada engine".
         "to-heic", "searchable-pdf", "translate", "tool-upscale", "tool-metadata",
     };
 
     /// <summary>Whether a built-in preset belongs to the Juanvert scope (see above).</summary>
     public static bool IsInScope(Preset preset) =>
         !OutOfScopePresetIds.Contains(preset.Id) && InScopeTargets.Contains(preset.TargetFormat);
+
+    /// <summary>
+    /// The built-in presets Juanvert removed (video, audio, archives, e-books, CAD, fonts, data, 3D models,
+    /// geospatial, subtitles and the tools whose engines are gone), as id and name only. Nothing converts with
+    /// them; the prune of an old library (settings schema 143) matches a saved preset against this list to
+    /// tell a removed built-in from a preset the user made or renamed, which stays.
+    /// </summary>
+    public static IReadOnlyList<Preset> RemovedBuiltInPresets { get; } =
+    [
+        new() { Id = "archives", Name = "", NameKey = "profile.archives" },
+        new() { Id = "audio", Name = "", NameKey = "profile.audio" },
+        new() { Id = "cad", Name = "", NameKey = "profile.cad" },
+        new() { Id = "caption-video", Name = "SRT", NameKey = "preset.caption_video" },
+        new() { Id = "compress-audio", Name = "", NameKey = "preset.compress_audio" },
+        new() { Id = "compress-video", Name = "", NameKey = "preset.compress_video" },
+        new() { Id = "crop-video", Name = "", NameKey = "preset.group_crop_video" },
+        new() { Id = "crop-video-1-1", Name = "", NameKey = "preset.crop_video_1_1" },
+        new() { Id = "crop-video-16-9", Name = "", NameKey = "preset.crop_video_16_9" },
+        new() { Id = "crop-video-21-9", Name = "", NameKey = "preset.crop_video_21_9" },
+        new() { Id = "crop-video-4-3", Name = "", NameKey = "preset.crop_video_4_3" },
+        new() { Id = "crop-video-9-16", Name = "", NameKey = "preset.crop_video_9_16" },
+        new() { Id = "crop-video-auto", Name = "", NameKey = "preset.crop_video_auto" },
+        new() { Id = "data", Name = "", NameKey = "profile.data" },
+        new() { Id = "decompile-mdl", Name = "QC + SMD" },
+        new() { Id = "ebooks", Name = "", NameKey = "profile.ebooks" },
+        new() { Id = "extract", Name = "DXF", NameKey = "preset.extract" },
+        new() { Id = "extract-audio", Name = "", NameKey = "preset.extract_audio" },
+        new() { Id = "extract-frames-jpg", Name = "", NameKey = "preset.extract_frames_jpg" },
+        new() { Id = "extract-frames-png", Name = "", NameKey = "preset.extract_frames_png" },
+        new() { Id = "extract-motion", Name = "", NameKey = "preset.extract_motion" },
+        new() { Id = "extract-subtitles", Name = "SRT", NameKey = "preset.extract_subtitles" },
+        new() { Id = "folders", Name = "", NameKey = "profile.folders" },
+        new() { Id = "fonts", Name = "", NameKey = "profile.fonts" },
+        new() { Id = "frames-to-video", Name = "", NameKey = "preset.frames_to_video" },
+        new() { Id = "geo", Name = "", NameKey = "profile.geo" },
+        new() { Id = "geo-colours-terrain", Name = "", NameKey = "preset.geo_colours_terrain" },
+        new() { Id = "geo-colours-viridis", Name = "", NameKey = "preset.geo_colours_viridis" },
+        new() { Id = "geo-split-bands", Name = "{name}", NameKey = "preset.geo_split_bands" },
+        new() { Id = "geo-stack-bands", Name = "", NameKey = "preset.geo_stack_bands" },
+        new() { Id = "hwp", Name = "", NameKey = "profile.hwp" },
+        new() { Id = "images", Name = "", NameKey = "profile.images" },
+        new() { Id = "iphone-ringtone", Name = "", NameKey = "preset.iphone_ringtone" },
+        new() { Id = "live-photo-iphone", Name = "", NameKey = "preset.live_photo_iphone" },
+        new() { Id = "merge-audio", Name = "", NameKey = "preset.merge_audio" },
+        new() { Id = "merge-videos", Name = "", NameKey = "preset.merge_videos" },
+        new() { Id = "mixed", Name = "", NameKey = "profile.mixed" },
+        new() { Id = "models", Name = "", NameKey = "profile.models" },
+        new() { Id = "motion-photo-android", Name = "", NameKey = "preset.motion_photo_android" },
+        new() { Id = "mp3-128", Name = "MP3 128k" },
+        new() { Id = "mp4-720", Name = "MP4 720p" },
+        new() { Id = "mp4-av1", Name = "MP4 AV1" },
+        new() { Id = "mp4-hevc", Name = "MP4 HEVC" },
+        new() { Id = "office", Name = "", NameKey = "profile.office" },
+        new() { Id = "pdf", Name = "", NameKey = "profile.pdf" },
+        new() { Id = "pdf-slides", Name = "", NameKey = "preset.pdf_slides" },
+        new() { Id = "presentations", Name = "", NameKey = "profile.presentations" },
+        new() { Id = "searchable-pdf", Name = "", NameKey = "preset.searchable_pdf" },
+        new() { Id = "spreadsheets", Name = "", NameKey = "profile.spreadsheets" },
+        new() { Id = "subtitles", Name = "", NameKey = "profile.subtitles" },
+        new() { Id = "text", Name = "", NameKey = "profile.text" },
+        new() { Id = "to-3mf", Name = "3MF" },
+        new() { Id = "to-7z", Name = "7Z", NameKey = "preset.extract" },
+        new() { Id = "to-aac", Name = "AAC", NameKey = "preset.iphone_ringtone" },
+        new() { Id = "to-alac", Name = "ALAC", NameKey = "preset.extract_subtitles" },
+        new() { Id = "to-ass", Name = "ASS" },
+        new() { Id = "to-avi", Name = "AVI" },
+        new() { Id = "to-azw3", Name = "AZW3" },
+        new() { Id = "to-cbr", Name = "CBR" },
+        new() { Id = "to-cbz", Name = "CBZ" },
+        new() { Id = "to-dwg", Name = "DWG" },
+        new() { Id = "to-dxf", Name = "DXF" },
+        new() { Id = "to-eml", Name = "EML" },
+        new() { Id = "to-eot", Name = "EOT" },
+        new() { Id = "to-eps", Name = "EPS" },
+        new() { Id = "to-epub", Name = "EPUB" },
+        new() { Id = "to-fasta", Name = "FASTA" },
+        new() { Id = "to-fb2", Name = "FB2" },
+        new() { Id = "to-fcp7xml", Name = "FCP7 XML" },
+        new() { Id = "to-flac", Name = "FLAC", NameKey = "preset.iphone_ringtone" },
+        new() { Id = "to-gb", Name = "GenBank" },
+        new() { Id = "to-geojson", Name = "GeoJSON" },
+        new() { Id = "to-glb", Name = "GLB" },
+        new() { Id = "to-gltf", Name = "glTF" },
+        new() { Id = "to-gma", Name = "GMA" },
+        new() { Id = "to-gpx", Name = "GPX" },
+        new() { Id = "to-heic", Name = "HEIC" },
+        new() { Id = "to-hwp", Name = "HWP" },
+        new() { Id = "to-hwpx", Name = "HWPX" },
+        new() { Id = "to-ics", Name = "iCalendar" },
+        new() { Id = "to-iso", Name = "ZIP", NameKey = "preset.iso_image" },
+        new() { Id = "to-json", Name = "JSON" },
+        new() { Id = "to-kepub", Name = "KEPUB" },
+        new() { Id = "to-kml", Name = "KML" },
+        new() { Id = "to-kmz", Name = "KMZ" },
+        new() { Id = "to-lrc", Name = "LRC" },
+        new() { Id = "to-m4a", Name = "M4A" },
+        new() { Id = "to-mcaddon", Name = "MCADDON" },
+        new() { Id = "to-mcpack", Name = "MCPACK" },
+        new() { Id = "to-mctemplate", Name = "MCTEMPLATE" },
+        new() { Id = "to-mcworld", Name = "MCWORLD" },
+        new() { Id = "to-mkv", Name = "MKV" },
+        new() { Id = "to-mobi", Name = "MOBI" },
+        new() { Id = "to-mov", Name = "MOV" },
+        new() { Id = "to-mp3", Name = "MP3" },
+        new() { Id = "to-mp4", Name = "MP4" },
+        new() { Id = "to-mrpack", Name = "MRPACK" },
+        new() { Id = "to-musicxml", Name = "MusicXML", NameKey = "preset.iso_image" },
+        new() { Id = "to-nex", Name = "NEXUS" },
+        new() { Id = "to-obj", Name = "OBJ" },
+        new() { Id = "to-odp", Name = "ODP" },
+        new() { Id = "to-odt", Name = "ODT" },
+        new() { Id = "to-ogg", Name = "OGG", NameKey = "preset.iphone_ringtone" },
+        new() { Id = "to-opus", Name = "OPUS", NameKey = "preset.iphone_ringtone" },
+        new() { Id = "to-otf", Name = "OTF" },
+        new() { Id = "to-phy", Name = "PHYLIP" },
+        new() { Id = "to-ply", Name = "PLY" },
+        new() { Id = "to-pptx", Name = "PPTX" },
+        new() { Id = "to-rtf", Name = "RTF" },
+        new() { Id = "to-rtz", Name = "RTZ", NameKey = "preset.save_browser" },
+        new() { Id = "to-shp", Name = "Shapefile" },
+        new() { Id = "to-smd", Name = "SMD" },
+        new() { Id = "to-smi", Name = "SAMI" },
+        new() { Id = "to-srt", Name = "SRT" },
+        new() { Id = "to-stl", Name = "STL" },
+        new() { Id = "to-tar", Name = "TAR", NameKey = "preset.extract" },
+        new() { Id = "to-tgz", Name = "TAR.GZ", NameKey = "preset.extract" },
+        new() { Id = "to-toml", Name = "TOML" },
+        new() { Id = "to-ttf", Name = "TTF" },
+        new() { Id = "to-ttml", Name = "TTML" },
+        new() { Id = "to-vcf", Name = "vCard" },
+        new() { Id = "to-vtf", Name = "VTF", NameKey = "preset.half_size" },
+        new() { Id = "to-vtt", Name = "WebVTT" },
+        new() { Id = "to-wav", Name = "WAV" },
+        new() { Id = "to-webm", Name = "WEBM" },
+        new() { Id = "to-woff", Name = "WOFF" },
+        new() { Id = "to-woff2", Name = "WOFF2" },
+        new() { Id = "to-xml", Name = "XML" },
+        new() { Id = "to-yaml", Name = "YAML" },
+        new() { Id = "to-zip", Name = "ZIP", NameKey = "preset.extract" },
+        new() { Id = "tool-clip", Name = "", NameKey = "preset.clip" },
+        new() { Id = "tool-metadata", Name = "", NameKey = "preset.metadata" },
+        new() { Id = "tool-upscale", Name = "", NameKey = "preset.upscale" },
+        new() { Id = "translate", Name = "", NameKey = "preset.translate" },
+        new() { Id = "vector", Name = "", NameKey = "profile.vector" },
+        new() { Id = "video", Name = "", NameKey = "profile.video" },
+        new() { Id = "video-from-images", Name = "", NameKey = "preset.video_from_images" },
+        new() { Id = "zip-all", Name = "DXF", NameKey = "preset.zip_all" },
+    ];
 
     /// <summary>
     /// The built-in donuts outside the Juanvert scope: presentations, HWP/HWPX, e-books, video, audio, subtitles,
@@ -83,9 +213,9 @@ public static class BuiltInData
     public static List<Preset> CreatePresets() => CreateAllPresets().Where(IsInScope).ToList();
 
     /// <summary>
-    /// Every built-in preset Filee ever shipped, in-scope or not. Only migrations of an old library read this, to
-    /// add the presets of their schema step before the Juanvert prune (settings schema 143) removes the
-    /// out-of-scope ones again; a new library is seeded from <see cref="CreatePresets"/>.
+    /// Every built-in preset Juanvert still ships. The out-of-scope presets older Filee versions shipped are
+    /// gone as definitions; <see cref="RemovedBuiltInPresets"/> keeps their ids and names so the prune
+    /// (settings schema 143) still recognizes them in an old library.
     /// </summary>
     public static List<Preset> CreateAllPresets() =>
     [
@@ -102,10 +232,6 @@ public static class BuiltInData
         new() { Id = "to-ico", Name = "ICO", TargetFormat = "ico" },
         new() { Id = "to-gif", Name = "GIF", TargetFormat = "gif" },
         new() { Id = "to-avif", Name = "AVIF", TargetFormat = "avif", Image = { Quality = 60 } },
-        new() { Id = "to-heic", Name = "HEIC", TargetFormat = "heic", Image = { Quality = 80 } },
-        // Valve textures for Garry's Mod and other Source games (#1478, added to the library in settings schema 98): in
-        // the palette only, in the Games field (off in a new install).
-        new() { Id = VtfId, Name = "VTF", TargetFormat = "vtf" },
         new()
         {
             Id = "half-size", NameKey = "preset.half_size", TargetFormat = SameAsSource,
@@ -130,14 +256,6 @@ public static class BuiltInData
         .. TrimPresets(),
         new()
         {
-            Id = "translate",
-            NameKey = "preset.translate",
-            TargetFormat = SameAsSource,
-            Translate = new TranslateOptions { Enabled = true, TargetLanguage = "en" },
-            Output = { FileNamePattern = "{name}_translated" },
-        },
-        new()
-        {
             Id = "tool-crop", NameKey = "preset.crop", TargetFormat = SameAsSource,
             Kind = PresetKind.Tool, Output = { FileNamePattern = "{name}_cropped" },
         },
@@ -146,7 +264,6 @@ public static class BuiltInData
         .. CleanPresets(),
         .. AnnotatePresets(),
         .. BackgroundPresets(),
-        .. MetadataPresets(),
         new()
         {
             Id = "tool-sheet-studio", NameKey = "preset.sheet_studio", TargetFormat = "pdf",
@@ -214,43 +331,17 @@ public static class BuiltInData
             Pdf = { SplitPages = true, AskPageRange = true }, Output = { Location = OutputLocation.Subfolder, SubfolderName = "{name}" },
         },
         .. PdfCompressionPresets(),
-        .. OcrPresets(),
         .. PdfAPresets(),
         .. CleanScanPresets(),
         .. FlattenPdfPresets(),
-        .. PdfSlidesPresets(),
-        .. FramePresets(),
-        .. MotionPhotoPresets(),
-        .. LivePhotoPresets(),
-        .. ClipPresets(),
-        .. CropVideoPresets(),
         .. MediaToolPresets(),
-        .. FrameSequencePresets(),
         .. MergeImagesPresets(),
         new() { Id = "to-docx", Name = "DOCX", TargetFormat = "docx" },
-        new() { Id = "to-hwpx", Name = "HWPX", TargetFormat = "hwpx" },
-        .. HwpPresets(),
-        new() { Id = "to-odt", Name = "ODT", TargetFormat = "odt" },
-        new() { Id = "to-rtf", Name = "RTF", TargetFormat = "rtf" },
         new() { Id = "to-txt", Name = "TXT", TargetFormat = "txt" },
         new() { Id = "to-md", Name = "Markdown", TargetFormat = "md" },
         new() { Id = "to-html", Name = "HTML", TargetFormat = "html" },
         .. SpreadsheetPresets(),
         .. CatalogPresets(),
-        .. DataPresets(),
-        .. SequenceAlignmentPresets(),
-        // GenBank target from SnapGene .dna (#2259, added in settings schema 142): in the palette only, in the
-        // Science & medical field (off in a new install).
-        new() { Id = "to-gb", Name = "GenBank", TargetFormat = "gb" },
-        .. TimelinePresets(),
-        .. CodecAndSubtitlePresets(),
-        .. ModelPresets(),
-        .. SourceModelPresets(),
-        .. GeoPresets(),
-        .. GeoRasterPresets(),
-        // ECDIS route exchange XML (IEC 61174, #1998, added to the library in settings schema 131): in the palette
-        // only, in the Maps field (off in a new install).
-        new() { Id = RtzId, Name = "RTZ", TargetFormat = "rtz" },
         .. TracePresets(),
         // "Save as it is" (#1617): keeps a file as it is in the browser downloads folder. In the library only, on no donut, and
         // only for new installs: no settings step adds it to an existing library.
@@ -266,25 +357,8 @@ public static class BuiltInData
     /// of a new install, on no donut, and with no settings migration. Each Add makes a new copy.
     /// Email: 18 MB, since an attachment grows by a third on the way and most providers stop at 25 MB.
     /// </summary>
-    public static List<Preset> PlacePresets() => PlacePresetsAll().Where(IsInScope).ToList();
-
-    private static List<Preset> PlacePresetsAll() =>
+    public static List<Preset> PlacePresets() =>
     [
-        new()
-        {
-            Id = "for-email", NameKey = "preset.for_email", TargetFormat = "mp4",
-            Media = { MaxSizeMb = 18 }, Output = { FileNamePattern = "{name}_email" },
-        },
-        new()
-        {
-            Id = "for-discord", NameKey = "preset.for_discord", TargetFormat = "mp4",
-            Media = { MaxSizeMb = 10 }, Output = { FileNamePattern = "{name}_discord" },
-        },
-        new()
-        {
-            Id = "for-whatsapp", NameKey = "preset.for_whatsapp", TargetFormat = "mp4",
-            Media = { MaxHeight = 720, MaxSizeMb = 16 }, Output = { FileNamePattern = "{name}_whatsapp" },
-        },
         new()
         {
             Id = "for-instagram", NameKey = "preset.for_instagram", TargetFormat = "jpg",
@@ -292,71 +366,6 @@ public static class BuiltInData
         },
     ];
 
-    /// <summary>
-    /// The video of a Live / Motion Photo as MP4 (added in settings schema 29), on no donut: the images donut is full,
-    /// so users add it in Settings → Toolbar.
-    /// </summary>
-    public static List<Preset> MotionPhotoPresets() =>
-    [
-        new() { Id = "extract-motion", NameKey = "preset.extract_motion", TargetFormat = "mp4", Media = { ExtractMotionPhoto = true } },
-    ];
-
-    /// <summary>
-    /// A clip of a video as an iPhone Live Photo (a JPG and a MOV) or an Android Motion Photo (added in settings schema
-    /// 31), on the back of the video donut after "Extract frames".
-    /// </summary>
-    public static List<Preset> LivePhotoPresets() =>
-    [
-        new() { Id = "live-photo-iphone", NameKey = "preset.live_photo_iphone", TargetFormat = "jpg", Media = { LivePhoto = LivePhotoKind.Apple } },
-        new() { Id = "motion-photo-android", NameKey = "preset.motion_photo_android", TargetFormat = "jpg", Media = { LivePhoto = LivePhotoKind.Android } },
-    ];
-
-    /// <summary>
-    /// "Cut a clip" (added in settings schema 45): a part of a video, chosen on a timeline, as a file of its own. First on
-    /// the back of the video donut, as "Crop" is on the images donut.
-    /// </summary>
-    public static List<Preset> ClipPresets() =>
-    [
-        new()
-        {
-            Id = "tool-clip", NameKey = "preset.clip", TargetFormat = SameAsSource,
-            Kind = PresetKind.Tool, Tool = Preset.ClipTool, Output = { FileNamePattern = "{name}_clip" },
-        },
-    ];
-
-    /// <summary>
-    /// Minecraft packs and Modrinth modpacks (#824, #898, added to the library in settings schema 62) and Garry's Mod
-    /// addons (#1526, schema 97): in the palette only, after "TAR", in the Games field (off in a new install).
-    /// </summary>
-    public static List<Preset> GamePackPresets() =>
-    [
-        new() { Id = "to-mcpack", Name = "MCPACK", TargetFormat = "mcpack" },
-        new() { Id = "to-mcaddon", Name = "MCADDON", TargetFormat = "mcaddon" },
-        new() { Id = "to-mcworld", Name = "MCWORLD", TargetFormat = "mcworld" },
-        new() { Id = "to-mctemplate", Name = "MCTEMPLATE", TargetFormat = "mctemplate" },
-        new() { Id = "to-mrpack", Name = "MRPACK", TargetFormat = "mrpack" },
-        new() { Id = "to-gma", Name = "GMA", TargetFormat = "gma" },
-    ];
-
-    /// <summary>
-    /// "Crop video" (#830, added to the library in settings schema 59): a group of the frame cut to the picture inside
-    /// its black bars or to a ratio, centred. On the back of the video donut after "Cut a clip" for new installs (in
-    /// place of "Extract audio", which stays in the library; MP3 on the front takes the sound out too).
-    /// </summary>
-    public static List<Preset> CropVideoPresets() =>
-    [
-        CropVideo("crop-video-auto", "preset.crop_video_auto", VideoCrop.Auto),
-        CropVideo("crop-video-16-9", "preset.crop_video_16_9", "16:9"),
-        CropVideo("crop-video-9-16", "preset.crop_video_9_16", "9:16"),
-        CropVideo("crop-video-4-3", "preset.crop_video_4_3", "4:3"),
-        CropVideo("crop-video-1-1", "preset.crop_video_1_1", "1:1"),
-        CropVideo("crop-video-21-9", "preset.crop_video_21_9", "21:9"),
-        new()
-        {
-            Id = "crop-video", NameKey = "preset.group_crop_video", TargetFormat = Preset.GroupTarget, Kind = PresetKind.Group,
-            SubPresetIds = ["crop-video-auto", "crop-video-16-9", "crop-video-9-16", "crop-video-4-3", "crop-video-1-1", "crop-video-21-9"],
-        },
-    ];
 
     /// <summary>
     /// "Pages per sheet" (#737, added in settings schema 63): 2, 4, 6, 8 or 9 PDF pages on each sheet, and their group
@@ -379,14 +388,6 @@ public static class BuiltInData
         },
     ];
 
-    private static Preset CropVideo(string id, string nameKey, string frame) => new()
-    {
-        Id = id,
-        NameKey = nameKey,
-        TargetFormat = SameAsSource,
-        Media = { CropFrame = frame },
-        Output = { FileNamePattern = "{name}_cropped" },
-    };
 
     /// <summary>
     /// "Edit pictures" (#584, added in settings schema 51): size, format, turn and colour chosen in a window each time, on
@@ -463,21 +464,6 @@ public static class BuiltInData
         },
     ];
 
-    /// <summary>Id of the built-in "Metadata" tool (settings schema 72): in the palette, on no donut.</summary>
-    public const string MetadataId = "tool-metadata";
-
-    /// <summary>
-    /// "Metadata" (settings schema 72): every field of a picture, PDF, video or sound file, edited or removed with
-    /// ExifTool, the file's content untouched. In the palette only: the donuts it suits are full.
-    /// </summary>
-    public static List<Preset> MetadataPresets() =>
-    [
-        new()
-        {
-            Id = MetadataId, NameKey = "preset.metadata", TargetFormat = SameAsSource,
-            Kind = PresetKind.Tool, Tool = Preset.MetadataTool, Output = { FileNamePattern = "{name}_metadata" },
-        },
-    ];
 
     /// <summary>
     /// "Trim transparent borders" (issue #332, added in settings schema 33): a copy cropped to the visible pixels, in the
@@ -493,15 +479,13 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// Everyday tools (added in settings schema 37): smaller copies of images, videos and audio, a video of photos,
-    /// a video's sound as M4A, videos or audio files joined into one, and a copy without metadata. On the back faces
-    /// of the images, PDF, video and audio donuts where they have room.
+    /// Everyday tools (added in settings schema 37): a smaller copy of an image and a copy without metadata.
     /// </summary>
     public static List<Preset> MediaToolPresets() =>
     [
         new()
         {
-            // Quality 75 like most photo apps' "smaller"; a JPEG saved below it stays at its own quality. The four
+            // Quality 75 like most photo apps' "smaller"; a JPEG saved below it stays at its own quality. The
             // "Compress" presets ask for the level on each drop (#1353): in a new install only, an existing library
             // keeps them as they are.
             Id = "compress-image", NameKey = "preset.compress_image", TargetFormat = SameAsSource, AskCompression = true,
@@ -510,58 +494,14 @@ public static class BuiltInData
         },
         new()
         {
-            // H.264 at the Small quality, at most 1080p: plays everywhere, a fraction of a phone video's size.
-            Id = "compress-video", NameKey = "preset.compress_video", TargetFormat = "mp4", AskCompression = true,
-            Media = { Quality = MediaQuality.Small, MaxHeight = 1080 }, Output = { FileNamePattern = "{name}_compressed", OnlyIfSmaller = true },
-        },
-        new()
-        {
-            Id = "video-from-images", NameKey = "preset.video_from_images", TargetFormat = "mp4",
-            Media = { Slideshow = true }, Output = { FileNamePattern = "{name}_video" },
-        },
-        new()
-        {
-            Id = "extract-audio", NameKey = "preset.extract_audio", TargetFormat = "m4a",
-            Media = { CopyAudioWhenPossible = true },
-        },
-        new()
-        {
-            Id = "merge-videos", NameKey = "preset.merge_videos", TargetFormat = "mp4",
-            Media = { JoinIntoOne = true }, Output = { FileNamePattern = "{name}_merged" },
-        },
-        new()
-        {
-            // AAC at the Small quality: 128 kbit/s for stereo.
-            Id = "compress-audio", NameKey = "preset.compress_audio", TargetFormat = "m4a", AskCompression = true,
-            Media = { Quality = MediaQuality.Small }, Output = { FileNamePattern = "{name}_compressed", OnlyIfSmaller = true },
-        },
-        new()
-        {
-            Id = "merge-audio", NameKey = "preset.merge_audio", TargetFormat = "m4a",
-            Media = { JoinIntoOne = true }, Output = { FileNamePattern = "{name}_merged" },
-        },
-        new()
-        {
             // Everything goes, the colour profile too; the preset editor can keep it. File dates are new ones.
             Id = "remove-metadata", NameKey = "preset.remove_metadata", TargetFormat = SameAsSource,
             Image = { Quality = 90, KeepMetadata = false, KeepColorProfile = false, KeepSourceQuality = true },
-            Pdf = { RemoveMetadata = true }, Media = { RemoveMetadata = true },
+            Pdf = { RemoveMetadata = true },
             Output = { FileNamePattern = "{name}_clean" },
         },
     ];
 
-    /// <summary>
-    /// "Frames to video" (#2033, added in settings schema 118): numbered image sequences grouped by folder, prefix and
-    /// extension, sorted numerically and encoded at a fixed frame rate (25 fps by default). On no donut, in the palette.
-    /// </summary>
-    public static List<Preset> FrameSequencePresets() =>
-    [
-        new()
-        {
-            Id = FramesToVideoId, NameKey = "preset.frames_to_video", TargetFormat = "mp4",
-            Media = { FrameSequence = true },
-        },
-    ];
 
     /// <summary>
     /// "Merge images" (issue #645, added in settings schema 53): the dropped pictures, in the order set in the merge
@@ -590,18 +530,6 @@ public static class BuiltInData
         },
     ];
 
-    /// <summary>
-    /// "Searchable PDF": scans and pictures with their text recognized by Tesseract (added in settings schema 40). On no
-    /// donut, like "Compress PDF".
-    /// </summary>
-    public static List<Preset> OcrPresets() =>
-    [
-        new()
-        {
-            Id = "searchable-pdf", NameKey = "preset.searchable_pdf", TargetFormat = "pdf",
-            Pdf = { Ocr = true }, Output = { FileNamePattern = "{name}_searchable" },
-        },
-    ];
 
     /// <summary>
     /// "Clean scan" (#1512, added in settings schema 116): photos of paper pages straightened, trimmed and evened out,
@@ -632,8 +560,8 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// "PDF/A": a PDF, or a document converted to PDF, as PDF/A-2b (added in settings schema 80). LibreOffice writes it
-    /// itself; any other PDF is rewritten by Ghostscript. On no donut, like "Compress PDF".
+    /// "PDF/A": a PDF, or a document converted to PDF, as PDF/A-2b (added in settings schema 80), rewritten by
+    /// Ghostscript when it is available. On no donut, like "Compress PDF".
     /// </summary>
     public static List<Preset> PdfAPresets() =>
     [
@@ -644,24 +572,6 @@ public static class BuiltInData
         },
     ];
 
-    /// <summary>
-    /// PDF → PowerPoint with a picture of each page on its own slide (added in settings schema 18). JPEG at 90 like the
-    /// JPG preset; the render DPI is the PDF default (150), which the converter never goes below.
-    /// </summary>
-    public static List<Preset> PdfSlidesPresets() =>
-    [
-        new() { Id = "pdf-slides", NameKey = "preset.pdf_slides", TargetFormat = "pptx", Image = { Quality = 90 } },
-    ];
-
-    /// <summary>
-    /// Every frame of a video as PNG or JPG pictures in a folder (added in settings schema 19), on no donut: a long
-    /// video gives thousands of files, so users add them in Settings → Toolbar.
-    /// </summary>
-    public static List<Preset> FramePresets() =>
-    [
-        new() { Id = "extract-frames-png", NameKey = "preset.extract_frames_png", TargetFormat = "png", Media = { SaveEveryFrame = true } },
-        new() { Id = "extract-frames-jpg", NameKey = "preset.extract_frames_jpg", TargetFormat = "jpg", Media = { SaveEveryFrame = true } },
-    ];
 
     /// <summary>Raster → SVG tracing, in colour and as black line art (added in settings schema 16).</summary>
     public static List<Preset> TracePresets() =>
@@ -674,45 +584,6 @@ public static class BuiltInData
         },
     ];
 
-    /// <summary>
-    /// HEVC / AV1 video, ALAC and the subtitle targets (added in settings schema 11, see SettingsMigrations).
-    /// </summary>
-    public static List<Preset> CodecAndSubtitlePresets() =>
-    [
-        // Video codecs and lossless audio
-        new()
-        {
-            Id = "mp4-hevc", Name = "MP4 HEVC", TargetFormat = "mp4",
-            Media = { VideoCodec = VideoCodec.Hevc }, Output = { FileNamePattern = "{name}_hevc" },
-        },
-        new()
-        {
-            Id = "mp4-av1", Name = "MP4 AV1", TargetFormat = "mp4",
-            Media = { VideoCodec = VideoCodec.Av1 }, Output = { FileNamePattern = "{name}_av1" },
-        },
-        new() { Id = "to-alac", Name = "ALAC", TargetFormat = "m4a", Media = { AudioCodec = AudioCodec.Alac } },
-
-        // Subtitles; on the video donut, SRT takes the first text subtitle track out of the video.
-        new() { Id = "extract-subtitles", NameKey = "preset.extract_subtitles", TargetFormat = "srt" },
-        // AI Captions: transcribes speech in video and audio to SRT subtitles using Whisper AI.
-        new()
-        {
-            Id = "caption-video", NameKey = "preset.caption_video", TargetFormat = "srt",
-            Media = { Caption = true },
-        },
-        new() { Id = "to-srt", Name = "SRT", TargetFormat = "srt" },
-        new() { Id = "to-vtt", Name = "WebVTT", TargetFormat = "vtt" },
-        new() { Id = "to-ass", Name = "ASS", TargetFormat = "ass" },
-        new() { Id = "to-smi", Name = "SAMI", TargetFormat = "smi" },
-        new() { Id = "to-lrc", Name = "LRC", TargetFormat = "lrc" },
-        new() { Id = "to-ttml", Name = "TTML", TargetFormat = "ttml" },
-    ];
-
-    /// <summary>HWP as a target, through HWPX (added in settings schema 7, see SettingsMigrations).</summary>
-    public static List<Preset> HwpPresets() =>
-    [
-        new() { Id = "to-hwp", Name = "HWP", TargetFormat = "hwp" },
-    ];
 
     /// <summary>Spreadsheet targets (added in settings schema 5, see SettingsMigrations).</summary>
     public static List<Preset> SpreadsheetPresets() =>
@@ -721,72 +592,6 @@ public static class BuiltInData
         new() { Id = "to-csv", Name = "CSV", TargetFormat = "csv" },
     ];
 
-    /// <summary>3D model targets (added in settings schema 15, see SettingsMigrations). glTF is on no donut: GLB is the same in one file.</summary>
-    public static List<Preset> ModelPresets() =>
-    [
-        new() { Id = "to-glb", Name = "GLB", TargetFormat = "glb" },
-        new() { Id = "to-stl", Name = "STL", TargetFormat = "stl" },
-        new() { Id = "to-obj", Name = "OBJ", TargetFormat = "obj" },
-        new() { Id = "to-3mf", Name = "3MF", TargetFormat = "3mf" },
-        new() { Id = "to-ply", Name = "PLY", TargetFormat = "ply" },
-        new() { Id = "to-gltf", Name = "glTF", TargetFormat = "gltf" },
-    ];
-
-    /// <summary>
-    /// Studiomdl data for Source engine models (#1526, added to the library in settings schema 100): in the palette only,
-    /// after glTF, in the Games field (off in a new install). "QC + SMD" decompiles a model into the folder studiomdl
-    /// builds it from (settings schema 101); only a .mdl can take it.
-    /// </summary>
-    public static List<Preset> SourceModelPresets() =>
-    [
-        new() { Id = "to-smd", Name = "SMD", TargetFormat = "smd" },
-        new() { Id = DecompileModelId, Name = "QC + SMD", TargetFormat = FormatRegistry.Folder },
-    ];
-
-    /// <summary>The preset that decompiles a Source engine model (.mdl) into its QC and SMDs.</summary>
-    public const string DecompileModelId = "decompile-mdl";
-
-    /// <summary>
-    /// Geospatial vector targets (added in settings schema 25, see SettingsMigrations). CSV, the sixth slice of the
-    /// donut, is the spreadsheet preset. KMZ is a KML in a ZIP and is on no donut.
-    /// </summary>
-    public static List<Preset> GeoPresets() =>
-    [
-        new() { Id = "to-geojson", Name = "GeoJSON", TargetFormat = "geojson" },
-        new() { Id = "to-shp", Name = "Shapefile", TargetFormat = "shp" },
-        new() { Id = "to-kml", Name = "KML", TargetFormat = "kml" },
-        new() { Id = "to-gpx", Name = "GPX", TargetFormat = "gpx" },
-        new() { Id = "to-kmz", Name = "KMZ", TargetFormat = "kmz" },
-    ];
-
-    /// <summary>
-    /// Geospatial raster presets (#155): colour-mapped PNG previews (added in settings schema 107) and GeoTIFF band
-    /// splitting / stacking (added in settings schema 115). In the palette only, after the geospatial vector presets,
-    /// in the Maps field (off in a new install).
-    /// </summary>
-    public static List<Preset> GeoRasterPresets() =>
-    [
-        new()
-        {
-            Id = "geo-colours-terrain", NameKey = "preset.geo_colours_terrain", TargetFormat = "png",
-            Image = { RasterColours = RasterColours.Terrain }, Output = { FileNamePattern = "{name}_colours" },
-        },
-        new()
-        {
-            Id = "geo-colours-viridis", NameKey = "preset.geo_colours_viridis", TargetFormat = "png",
-            Image = { RasterColours = RasterColours.Viridis }, Output = { FileNamePattern = "{name}_colours" },
-        },
-        new()
-        {
-            Id = "geo-split-bands", NameKey = "preset.geo_split_bands", TargetFormat = "tiff",
-            Image = { RasterBands = RasterBands.Split }, Output = { Location = OutputLocation.Subfolder, SubfolderName = "{name}" },
-        },
-        new()
-        {
-            Id = "geo-stack-bands", NameKey = "preset.geo_stack_bands", TargetFormat = "tiff",
-            Image = { RasterBands = RasterBands.Stack }, Output = { FileNamePattern = "{name}_stacked" },
-        },
-    ];
 
     /// <summary>
     /// Targets of the formats added in settings schema 6: images, vector, office, e-books, video, audio, archives,
@@ -800,81 +605,11 @@ public static class BuiltInData
         new() { Id = "to-tga", Name = "TGA", TargetFormat = "tga" },
         new() { Id = "to-icns", Name = "ICNS", TargetFormat = "icns" },
         new() { Id = "to-svg", Name = "SVG", TargetFormat = "svg" },
-        new() { Id = "to-eps", Name = "EPS", TargetFormat = "eps" },
 
         // Office and text
         new() { Id = "to-ods", Name = "ODS", TargetFormat = "ods" },
-        new() { Id = "to-pptx", Name = "PPTX", TargetFormat = "pptx" },
-        new() { Id = "to-odp", Name = "ODP", TargetFormat = "odp" },
 
-        // E-books
-        new() { Id = "to-epub", Name = "EPUB", TargetFormat = "epub" },
-        new() { Id = "to-mobi", Name = "MOBI", TargetFormat = "mobi" },
-        new() { Id = "to-azw3", Name = "AZW3", TargetFormat = "azw3" },
-        new() { Id = "to-kepub", Name = "KEPUB", TargetFormat = "kepub" },
-        new() { Id = "to-fb2", Name = "FB2", TargetFormat = "fb2" },
-        new() { Id = "to-cbz", Name = "CBZ", TargetFormat = "cbz" },
-        // A RAR of pictures copied as a CBR (#1482, added to the library in settings schema 106); in the palette only.
-        new() { Id = "to-cbr", Name = "CBR", TargetFormat = "cbr" },
 
-        // Video
-        new() { Id = "to-mp4", Name = "MP4", TargetFormat = "mp4" },
-        new()
-        {
-            Id = "mp4-720", Name = "MP4 720p", TargetFormat = "mp4",
-            Media = { MaxHeight = 720, Quality = MediaQuality.Small }, Output = { FileNamePattern = "{name}_720p" },
-        },
-        new() { Id = "to-webm", Name = "WEBM", TargetFormat = "webm" },
-        new() { Id = "to-mov", Name = "MOV", TargetFormat = "mov" },
-        new() { Id = "to-mkv", Name = "MKV", TargetFormat = "mkv" },
-        new() { Id = "to-avi", Name = "AVI", TargetFormat = "avi" },
-
-        // Audio
-        new() { Id = "to-mp3", Name = "MP3", TargetFormat = "mp3" },
-        new()
-        {
-            Id = "mp3-128", Name = "MP3 128k", TargetFormat = "mp3",
-            Media = { AudioBitrateKbps = 128 }, Output = { FileNamePattern = "{name}_128k" },
-        },
-        new() { Id = "to-m4a", Name = "M4A", TargetFormat = "m4a" },
-        new() { Id = "to-wav", Name = "WAV", TargetFormat = "wav" },
-        new() { Id = "to-flac", Name = "FLAC", TargetFormat = "flac" },
-        new() { Id = "to-ogg", Name = "OGG", TargetFormat = "ogg" },
-        new() { Id = "to-opus", Name = "OPUS", TargetFormat = "opus" },
-        new() { Id = "to-aac", Name = "AAC", TargetFormat = "aac" },
-        new()
-        {
-            Id = RingtoneId, NameKey = "preset.iphone_ringtone", TargetFormat = "m4r",
-            Media = { RingtoneStart = 0, RingtoneLength = MediaOptions.DefaultRingtoneLength, AskRingtonePart = true },
-        },
-        // Sheet music notation from MIDI (#382, added to the library in settings schema 136): in the palette only, in
-        // the Pro audio field (off in a new install).
-        new() { Id = "to-musicxml", Name = "MusicXML", TargetFormat = "musicxml" },
-
-        // Archives
-        new() { Id = "to-iso", NameKey = "preset.iso_image", TargetFormat = "iso" },
-        new() { Id = "to-zip", Name = "ZIP", TargetFormat = "zip" },
-        new() { Id = "to-7z", Name = "7Z", TargetFormat = "7z" },
-        new() { Id = "to-tgz", Name = "TAR.GZ", TargetFormat = "tgz" },
-        new() { Id = "to-tar", Name = "TAR", TargetFormat = "tar" },
-        .. GamePackPresets(),
-        new() { Id = "extract", NameKey = "preset.extract", TargetFormat = FormatRegistry.Folder },
-        new()
-        {
-            Id = "zip-all", NameKey = "preset.zip_all", TargetFormat = "zip",
-            Archive = { CombineIntoOne = true }, Output = { FileNamePattern = "{name}_files" },
-        },
-
-        // CAD
-        new() { Id = "to-dxf", Name = "DXF", TargetFormat = "dxf" },
-        new() { Id = "to-dwg", Name = "DWG", TargetFormat = "dwg" },
-
-        // Fonts
-        new() { Id = "to-ttf", Name = "TTF", TargetFormat = "ttf" },
-        new() { Id = "to-otf", Name = "OTF", TargetFormat = "otf" },
-        new() { Id = "to-woff", Name = "WOFF", TargetFormat = "woff" },
-        new() { Id = "to-woff2", Name = "WOFF2", TargetFormat = "woff2" },
-        new() { Id = "to-eot", Name = "EOT", TargetFormat = "eot" },
     ];
 
     /// <summary>
@@ -918,40 +653,6 @@ public static class BuiltInData
         return preset;
     }
 
-    /// <summary>
-    /// Structured data and contacts targets (added in settings schema 14, see SettingsMigrations). EML is for Outlook
-    /// MSG files; vCard and iCalendar are on the back of the spreadsheets donut.
-    /// </summary>
-    public static List<Preset> DataPresets() =>
-    [
-        new() { Id = "to-json", Name = "JSON", TargetFormat = "json" },
-        new() { Id = "to-yaml", Name = "YAML", TargetFormat = "yaml" },
-        new() { Id = "to-toml", Name = "TOML", TargetFormat = "toml" },
-        new() { Id = "to-xml", Name = "XML", TargetFormat = "xml" },
-        new() { Id = "to-eml", Name = "EML", TargetFormat = "eml" },
-        new() { Id = "to-vcf", Name = "vCard", TargetFormat = "vcf" },
-        new() { Id = "to-ics", Name = "iCalendar", TargetFormat = "ics" },
-    ];
-
-    /// <summary>
-    /// Sequence alignment targets (#1798): in the palette only, after the data presets, in the Science & medical field
-    /// (off in a new install). No donut slice converts from an alignment, so these are the way from one to another.
-    /// </summary>
-    public static List<Preset> SequenceAlignmentPresets() =>
-    [
-        new() { Id = "to-fasta", Name = "FASTA", TargetFormat = "fasta" },
-        new() { Id = "to-phy", Name = "PHYLIP", TargetFormat = "phy" },
-        new() { Id = "to-nex", Name = "NEXUS", TargetFormat = "nex" },
-    ];
-
-    /// <summary>
-    /// Final Cut Pro 7 XML target (#588, added in settings schema 135): in the palette only, in the Video production &amp;
-    /// broadcast field (off in a new install). Turns FCPXML timelines into the .xml Premiere Pro and DaVinci Resolve import.
-    /// </summary>
-    public static List<Preset> TimelinePresets() =>
-    [
-        new() { Id = "to-fcp7xml", Name = "FCP7 XML", TargetFormat = "fcp7xml" },
-    ];
 
     /// <summary>
     /// Creates the defaults for new libraries and explicit resets: conversions on the front, tools first on the
@@ -984,9 +685,9 @@ public static class BuiltInData
             };
             (profile.PresetIds, profile.BackPresetIds) = layout;
             // Ekstensi donut dipersempit ke format yang benar-benar terbaca engine terdaftar: kategori Document
-            // juga memuat DOC/ODT/RTF/EML dan sejenisnya (butuh LibreOffice/Pandoc), Spreadsheet memuat
-            // OTS/Numbers, Text memuat RST/LaTeX dan format Pandoc lain. Tanpa ini donutnya muncul untuk file
-            // yang semua slice-nya gagal. Donut gambar tidak diubah: kategori Image terbaca Magick/WIC/ICNS.
+            // juga memuat DOC/ODT/RTF/EML dan sejenisnya, Spreadsheet memuat OTS/Numbers, Text memuat RST/LaTeX
+            // dan format lain tanpa engine. Tanpa ini donutnya muncul untuk file yang semua slice-nya gagal.
+            // Donut gambar tidak diubah: kategori Image terbaca Magick/WIC/ICNS.
             profile.Extensions = profile.Id switch
             {
                 "office" => ExtensionsOfIds("docx", "docm", "dotx", "dotm"),
@@ -1111,14 +812,14 @@ public static class BuiltInData
         new()
         {
             Id = "ebooks", NameKey = "profile.ebooks",
-            Extensions = ExtensionsOf(FormatCategory.Ebook),
+            Extensions = [], // historical donut; its formats are gone, the prune removes the profile
             PresetIds = ["to-pdf", "to-epub", "to-docx", "to-txt", "to-azw3", "to-mobi", "to-kepub", "to-hwpx", "to-hwp", "to-html"],
             BackPresetIds = ["translate", "to-fb2", "to-md", "to-rtf", "to-odt", "merge-pdf", "zip-all"],
         },
         new()
         {
             Id = "video", NameKey = "profile.video",
-            Extensions = ExtensionsOf(FormatCategory.Video),
+            Extensions = [], // historical donut; its formats are gone, the prune removes the profile
             PresetIds = ["to-mp4", "mp4-720", "mp4-hevc", "to-webm", "to-mov", "to-gif", "to-mp3", "extract-subtitles", "caption-video", "to-mkv", "to-avi"],
             // Every frame as pictures is on no front (a long video gives thousands of files): behind a flip, a drop that
             // misses its slice doesn't start it. Live / Motion Photos of a clip are there too, and "Cut a clip" first
@@ -1129,7 +830,7 @@ public static class BuiltInData
         new()
         {
             Id = "audio", NameKey = "profile.audio",
-            Extensions = ExtensionsOf(FormatCategory.Audio),
+            Extensions = [], // historical donut; its formats are gone, the prune removes the profile
             PresetIds = ["to-mp3", "mp3-128", "to-m4a", "to-wav", "to-flac", "to-ogg", "to-opus", "to-aac", "caption-video"],
             BackPresetIds = ["to-alac", "compress-audio", "merge-audio", "remove-metadata", "zip-all"],
         },
@@ -1143,7 +844,7 @@ public static class BuiltInData
         new()
         {
             Id = "archives", NameKey = "profile.archives",
-            Extensions = ExtensionsOf(FormatCategory.Archive),
+            Extensions = [], // historical donut; its formats are gone, the prune removes the profile
             // "One ZIP" since settings schema 28.
             PresetIds = ["extract", "zip-all", "to-zip", "to-7z", "to-tgz", "to-tar"],
             // Nothing else converts archives: no back face, Tab does nothing.
@@ -1152,14 +853,14 @@ public static class BuiltInData
         new()
         {
             Id = "cad", NameKey = "profile.cad",
-            Extensions = ExtensionsOf(FormatCategory.Cad),
+            Extensions = [], // historical donut; its formats are gone, the prune removes the profile
             PresetIds = ["to-pdf", "to-png", "to-svg", "to-dxf", "to-dwg"],
             BackPresetIds = ["to-jpg", "to-webp", "to-tiff", "merge-pdf", "zip-all"],
         },
         new()
         {
             Id = "fonts", NameKey = "profile.fonts",
-            Extensions = ExtensionsOf(FormatCategory.Font),
+            Extensions = [], // historical donut; its formats are gone, the prune removes the profile
             PresetIds = ["to-woff2", "to-woff", "to-ttf", "to-otf", "to-eot"],
             BackPresetIds = ["zip-all"],
         },
@@ -1170,7 +871,7 @@ public static class BuiltInData
     {
         Id = "data",
         NameKey = "profile.data",
-        Extensions = ExtensionsOf(FormatCategory.Data),
+        Extensions = [], // historical donut; its formats are gone, the prune removes the profile
         PresetIds = ["to-json", "to-yaml", "to-toml", "to-xml", "to-csv", "to-xlsx"],
         BackPresetIds = ["to-ods", "to-html", "to-md", "zip-all"],
     };
@@ -1180,7 +881,7 @@ public static class BuiltInData
     {
         Id = "subtitles",
         NameKey = "profile.subtitles",
-        Extensions = ExtensionsOf(FormatCategory.Subtitle),
+        Extensions = [], // historical donut; its formats are gone, the prune removes the profile
         PresetIds = ["to-srt", "to-vtt", "to-ass", "to-smi", "to-lrc", "to-ttml"],
         BackPresetIds = ["zip-all"],
     };
@@ -1197,7 +898,7 @@ public static class BuiltInData
     {
         Id = "models",
         NameKey = "profile.models",
-        Extensions = ExtensionsOf(FormatCategory.Model3D),
+        Extensions = [], // historical donut; its formats are gone, the prune removes the profile
         PresetIds = ["to-glb", "to-stl", "to-obj", "to-3mf", "to-ply", "to-png"],
         BackPresetIds = ["to-gltf", "to-jpg", "to-webp", "zip-all"],
     };
@@ -1207,7 +908,7 @@ public static class BuiltInData
     {
         Id = "geo",
         NameKey = "profile.geo",
-        Extensions = ExtensionsOf(FormatCategory.Geo),
+        Extensions = [], // historical donut; its formats are gone, the prune removes the profile
         PresetIds = ["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx", "to-kmz"],
         // A shapefile is several files: one ZIP keeps them together.
         BackPresetIds = ["zip-all"],

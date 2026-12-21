@@ -154,18 +154,11 @@ public sealed class PresetAvailability
         {
             if (preset.Id == "tool-sheet-studio")
             {
-                if (formats.Count > 0 && formats.All(format => format.Id == "xlsx"))
-                {
-                    var libreOffice = _catalog.All.FirstOrDefault(converter => converter.Id == "libreoffice");
-                    if (libreOffice?.GetStatus().IsAvailable == true)
-                        return new(PresetUse.Usable, null);
-                    var libreOfficePackage = _packages.FirstOrDefault(item => !item.IsInstalled
-                        && item.Package.ConverterIds.Contains("libreoffice"));
-                    return libreOfficePackage is not null
-                        ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", libreOfficePackage.Name))
-                        : new(PresetUse.Unusable, _loc["error.no_route"]);
-                }
-                return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
+                // The studio's renderer is gone (SpreadsheetPrintService is a stub for now), so
+                // the preset stays in the library but cannot run yet.
+                return new(PresetUse.Unusable,
+                    _loc[formats.Count > 0 && formats.All(format => format.Id == "xlsx")
+                        ? "error.no_route" : "error.unsupported_source"]);
             }
             if (preset.Id.StartsWith("tool-pdf-", StringComparison.Ordinal))
                 return formats.Count > 0 && formats.All(f => f.Id == "pdf")
@@ -224,7 +217,7 @@ public sealed class PresetAvailability
                 : new(PresetUse.Unusable, _loc["error.no_route"]);
         }
 
-        // "Translate": Ollama / Translator translates documents and e-books.
+        // "Translate": the translator translates documents.
         if (preset.Translate.Enabled)
         {
             var docFiles = formats.Where(f => preset.TranslatesDocument(f.Id)
@@ -247,8 +240,8 @@ public sealed class PresetAvailability
                 : new(PresetUse.Unusable, _loc["error.no_route"]);
         }
 
-        // PDF/A of PDFs is Ghostscript's (the job queue's IPdfArchiver): without it they would only be copied. Other files
-        // may get it from LibreOffice, or are converted with a notice that the PDF isn't PDF/A.
+        // PDF/A of PDFs needs a PDF archiver (Ghostscript, not registered as a converter in Juanvert): without
+        // one they would only be copied. Other files are converted with a notice that the PDF isn't PDF/A.
         static bool Archives(RoutePlanner planner) => planner.Includes("ghostscript");
         if (preset.TargetFormat == "pdf" && preset.Document.PdfA && formats.All(f => f.Id == "pdf") && !Archives(installedPlanner()))
         {

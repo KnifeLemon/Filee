@@ -196,9 +196,6 @@ internal static class SharedPresetVersions
             // An older Filee reads "odd", "even" or "reverse" as every page (#2298)
             if (Conversion.PageRange.UsesWords(preset.Pdf.PageRange))
                 needed = Newest(needed, PageRangeWords);
-            // An older Filee rejects the HAP video codec values (#2331)
-            if (Presets.MediaCodecs.IsHap(preset.Media.VideoCodec))
-                needed = Newest(needed, HapVideoCodec);
         }
         foreach (var extension in bundle.Profiles.SelectMany(p => p.Extensions))
         {

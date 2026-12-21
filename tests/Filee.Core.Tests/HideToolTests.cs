@@ -87,7 +87,7 @@ public class HideToolTests
         var tool = Tool();
         Assert.True(tool.IsTool);
         Assert.True(tool.IsHideTool);
-        Assert.False(tool.IsCropTool || tool.IsClipTool);
+        Assert.False(tool.IsCropTool);
         Assert.Equal(("preset.hide", BuiltInData.SameAsSource, "{name}_hidden"), (tool.NameKey, tool.TargetFormat, tool.Output.FileNamePattern));
         Assert.Equal((HideStyle.Pixelate, HideTool.DefaultStrength), (tool.Image.HideStyle, tool.Image.HideStrength));
         Assert.Null(tool.Image.HiddenAreas);

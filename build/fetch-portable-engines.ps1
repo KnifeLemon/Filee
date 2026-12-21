@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][ValidateSet('linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64')][string]$Runtime,
     [Parameter(Mandatory)][string]$Destination,
-    [ValidateSet('rhwp', '7zip')][string[]]$Only = @('rhwp', '7zip')
+    [ValidateSet('rhwp')][string[]]$Only = @('rhwp') # Juanvert: rhwp is the only external engine (engines.json)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -44,7 +44,7 @@ foreach ($name in $Only) {
             throw "Unsafe archive member: $member"
         }
     }
-    # These two bundles contain only files and directories; reject links before tar can create them.
+    # The rhwp bundle contains only files and directories; reject links before tar can create them.
     $details = @(& tar -tvf $archive)
     if ($LASTEXITCODE -ne 0) { throw "Cannot inspect entry types in $archive" }
     foreach ($entry in $details) {
@@ -58,7 +58,7 @@ foreach ($name in $Only) {
     if ($LASTEXITCODE -ne 0) { throw "Cannot extract $archive" }
     $children = @(Get-ChildItem -LiteralPath $stage -Force)
     $payload = if ($children.Count -eq 1 -and $children[0].PSIsContainer) { $children[0].FullName } else { $stage }
-    $executable = if ($name -eq 'rhwp') { 'rhwp' } else { '7zz' }
+    $executable = 'rhwp'
     if (-not (Test-Path -LiteralPath (Join-Path $payload $executable) -PathType Leaf)) {
         throw "$executable was not found at the expected location in $archive"
     }

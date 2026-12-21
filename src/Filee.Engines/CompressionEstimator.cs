@@ -1,8 +1,6 @@
 // The size the compression window shows (#1353): about how large the files dropped on a "Compress" preset come out
 // at the setting being chosen. It is an estimate, and the window says so; each kind is guessed the most honest cheap way:
 //
-// - Video and audio: not estimated. Filee no longer converts them, so a preset asking for their compression gets
-//   no estimate and the window says so.
 // - Pictures: a tile from the middle of the picture, at full resolution, is really encoded at the quality and the bytes
 //   scaled up to the whole picture. Encoding all of it on every slider step would be too slow for a phone photo, and a
 //   scaled-down copy has more detail per pixel and would guess too high.
@@ -57,7 +55,7 @@ public sealed class CompressionEstimator : IDisposable
 
     /// <summary>
     /// Reads the files of <paramref name="files"/> that <paramref name="preset"/> asks a level for: their sizes, a tile of
-    /// each picture, the length and streams of each video or audio file. On a worker thread.
+    /// each picture. On a worker thread.
     /// </summary>
     public static Task<CompressionEstimator> ReadAsync(IReadOnlyList<string> files, Preset preset, ILogger? logger = null,
         CancellationToken cancellationToken = default) => Task.Run(() =>
@@ -83,9 +81,6 @@ public sealed class CompressionEstimator : IDisposable
                     case CompressionKind.Image:
                         entry.Tile = ReadTile(path, preset.Image, out entry.PixelFactor);
                         break;
-                    case CompressionKind.Video or CompressionKind.Audio:
-                        // Not estimated (see the file header): the entry stays sampled but yields no size.
-                        break;
                 }
             }
             catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
@@ -100,7 +95,7 @@ public sealed class CompressionEstimator : IDisposable
 
     /// <summary>
     /// About how many bytes the files come to with <paramref name="choice"/>, or null when none of them could be
-    /// estimated (video or audio, a picture format ImageMagick doesn't write, a damaged file). On a worker thread; a call
+    /// estimated (a picture format ImageMagick doesn't write, a damaged file). On a worker thread; a call
     /// waits for the one before it.
     /// </summary>
     public async Task<long?> EstimateAsync(CompressionChoice choice, CancellationToken cancellationToken = default)
@@ -123,7 +118,7 @@ public sealed class CompressionEstimator : IDisposable
         var any = false;
         foreach (var group in _entries.GroupBy(e => e.Kind))
         {
-            // Files not read, and read files that can't be estimated (a damaged one, a "video" with no picture), count at
+            // Files not read, and read files that can't be estimated (a damaged one), count at
             // the ratio of the ones that could: left out, they would make the total too small next to the size now.
             long sourceKnown = 0, estimated = 0, rest = 0;
             foreach (var entry in group)
@@ -152,7 +147,6 @@ public sealed class CompressionEstimator : IDisposable
             return entry.Kind switch
             {
                 CompressionKind.Image => ImageBytes(entry, preset),
-                CompressionKind.Video or CompressionKind.Audio => null,
                 _ => PdfBytes(entry, preset.Pdf.Compression, cancellationToken),
             };
         }

@@ -84,8 +84,8 @@ internal static class SharedPresetRules
     /// </summary>
     public static readonly IReadOnlyList<string?> Tools =
     [
-        null, Preset.CropTool, Preset.ClipTool, Preset.ImageEditTool, Preset.HideTool, Preset.AnnotateTool,
-        Preset.BackgroundTool, Preset.MetadataTool, Preset.CleanTool,
+        null, Preset.CropTool, Preset.ImageEditTool, Preset.HideTool, Preset.AnnotateTool,
+        Preset.BackgroundTool, Preset.CleanTool,
     ];
 
     /// <summary>
@@ -279,88 +279,14 @@ internal static class SharedPresetRules
             ("pdfA", Flag),
             ("leaveOutPictures", Flag),
             ("mergedCells", Enum<MergedCells>()))),
-        ("media", Obj(
-            ("quality", Enum<MediaQuality>()),
-            ("maxHeight", new IntRule(0, MediaOptions.MaxHeightLimit)),
-            ("maxSizeMb", new NumberRule(0, 100_000)),
-            ("maxSizePercent", new IntRule(0, 100)),
-            ("audioBitrateKbps", new IntRule(0, 1536)),
-            ("removeAudio", Flag),
-            ("cropFrame", new StringRule(16, SharedText.CropFrame)),
-            ("cropPosition", new StringRule(16, SharedText.CropPosition)),
-            ("audioChannels", new IntRule(0, 8)),
-            ("audioSampleRate", new IntRule(0, 384_000)),
-            ("wavFormat", Enum<WavSampleFormat>()),
-            ("videoCodec", Enum<VideoCodec>()),
-            ("audioCodec", Enum<AudioCodec>()),
-            ("hardwareEncoding", Flag),
-            ("videoBitrateKbps", new IntRule(0, 200_000)),
-            ("constantBitrate", Flag),
-            ("turnUpright", Flag),
-            ("saveEveryFrame", Flag),
-            ("extractMotionPhoto", Flag),
-            ("caption", Flag),
-            ("spokenLanguage", new StringRule(16, SharedText.SpokenLanguage)),
-            ("translateCaptions", Flag),
-            ("keepOriginalCaptions", Flag),
-            ("livePhoto", Enum<LivePhotoKind>()),
-            ("livePhotoStart", new NumberRule(0, 86_400)),
-            ("livePhotoLength", new NumberRule(0, 60)),
-            ("livePhotoCover", new NumberRule(0, 60)),
-            ("frameInterval", new IntRule(1, 86_400)),
-            ("ringtoneStart", new NumberRule(0, 86_400)),
-            ("ringtoneLength", new NumberRule(0, 600)),
-            ("askRingtonePart", Flag),
-            ("exactCut", Flag),
-            ("splitEverySeconds", new IntRule(0, 86_400)),
-            ("splitParts", new IntRule(0, MediaOptions.MaxSplitParts)),
-            ("clip", Obj(
-                ("parts", new ListRule(Obj(
-                    ("start", new NumberRule(0, 1_000_000)),
-                    ("end", new NumberRule(0, 1_000_000)),
-                    ("blank", Flag),
-                    ("volume", new NumberRule(0, ClipPart.MaxVolume)),
-                    ("muted", Flag),
-                    ("speed", new NumberRule(ClipPart.MinSpeed, ClipPart.MaxSpeed))), 1000)),
-                ("fadeIn", new NumberRule(0, ClipEdit.MaxFade)),
-                ("fadeOut", new NumberRule(0, ClipEdit.MaxFade)),
-                ("music", Obj(
-                    ("path", new LeftOutRule("a sound of one's own is a path on one's computer")),
-                    ("offset", new NumberRule(0, 1_000_000)),
-                    ("from", new NumberRule(0, 1_000_000)),
-                    ("length", new NumberRule(0, 1_000_000)),
-                    ("volume", new NumberRule(0, ClipPart.MaxVolume)),
-                    ("fade", Flag),
-                    ("loop", Flag),
-                    ("songs", new ListRule(Obj(
-                        ("path", new LeftOutRule("a sound of one's own is a path on one's computer")),
-                        ("length", new NumberRule(0, 1_000_000))), 200))) with
-                { Nullable = true })) with
-            { Nullable = true }),
-            ("joinIntoOne", Flag),
-            ("loopMusic", Flag),
-            ("slideshow", Flag),
-            ("slideSeconds", new NumberRule(0, 600)),
-            ("crossfade", Flag),
-            ("frameSequence", Flag),
-            ("sequenceFrameRate", new IntRule(MediaOptions.MinSequenceFrameRate, MediaOptions.MaxSequenceFrameRate)),
-            ("copyAudioWhenPossible", Flag),
-            ("removeMetadata", Flag),
-            ("dvd", new LeftOutRule("the title and tracks of one disc, chosen when it was dropped")))),
-        ("archive", Obj(
-            ("isoFileSystem", Enum<IsoFileSystem>()),
-            ("isoVolumeLabel", new StringRule(30)),
-            ("askIsoVolumeLabel", Flag),
-            ("combineIntoOne", Flag),
-            ("level", Enum<ArchiveLevel>()))),
+        ("media", new LeftOutRule("media options were removed in Juanvert")),
+        ("archive", new LeftOutRule("archive options were removed in Juanvert")),
         ("trace", Obj(
             ("mode", Enum<TracingMode>()),
             ("colors", new IntRule(TracingOptions.MinColors, TracingOptions.MaxColors)),
             ("detail", new IntRule(0, 100)),
             ("limitPathCommands", Flag))),
-        ("cad", Obj(
-            ("version", Enum<CadVersion>()),
-            ("colors", Enum<CadColors>()))),
+        ("cad", new LeftOutRule("CAD options were removed in Juanvert")),
         ("gcode", Obj(
             ("view", Enum<GcodeView>()))),
         ("translate", Obj(

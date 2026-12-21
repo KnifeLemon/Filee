@@ -70,7 +70,7 @@ internal static class Cli
 
         var missing = new List<string>();
         var files = ExpandInputs(options.Inputs, options.Recursive, missing,
-            foldersAsInputs: BuiltInData.AcceptsFolders(preset) || preset.PacksIntoOneArchive);
+            foldersAsInputs: BuiltInData.AcceptsFolders(preset));
         if (missing.Count > 0)
         {
             if (options.Json)
@@ -85,21 +85,8 @@ internal static class Cli
         IReadOnlyList<string> ordered = options.Sort is { } sort
             ? FileSorter.Sort(files.Select(FileStamp.Read).ToList(), file => file, sort, foldersTogether: true).Select(file => file.FilePath).ToList()
             : files;
-        // A DVD in the drive (#1606) is named after the disc and, the disc being read-only, saved in the current folder.
-        preset = DvdVideoFolders.ForDiscs(preset, ordered, Directory.GetCurrentDirectory());
-
-        ArchivePassword? password = null;
-        if (options.ArchivePassword is { } typed)
-        {
-            // "-" keeps it out of the command line, where other programs (and the shell's history) could read it.
-            typed = typed == "-" ? Console.In.ReadLine() ?? "" : typed;
-            if (typed.Length == 0)
-                return Fail(options, output, errors, ErrorKeys.Usage, "--password -: no password on the input.");
-            password = new ArchivePassword(typed);
-        }
-
         var events = options.Json && !options.Quiet ? new JobEvents(errors, host.Texts, host.Catalog, progress: true) : null;
-        var job = await RunJobAsync(ordered, preset, host, options.Json || options.Quiet ? null : output, events, cancellationToken, password);
+        var job = await RunJobAsync(ordered, preset, host, options.Json || options.Quiet ? null : output, events, cancellationToken);
         var done = job.Files.Count(f => f.State == FileState.Done);
         var failed = job.Files.Count(f => f.State is FileState.Failed or FileState.Cancelled);
         if (options.Json)
@@ -159,11 +146,10 @@ internal static class Cli
     /// event to <paramref name="events"/> (each when given), with "progress" events while files run.
     /// </summary>
     private static async Task<ConversionJob> RunJobAsync(IReadOnlyList<string> files, Preset preset, CliHost host, TextWriter? output,
-        JobEvents? events, CancellationToken cancellationToken, ArchivePassword? archivePassword = null)
+        JobEvents? events, CancellationToken cancellationToken)
     {
         var job = new ConversionJob(files, preset, host.Texts.DisplayName(preset),
             folderSources: files.Where(Directory.Exists).ToHashSet(FileSystemPaths.Comparer));
-        job.ArchivePassword = archivePassword;
         var printed = new HashSet<FileResult>();
         void Print(object? sender, ConversionJob updated)
         {
@@ -286,12 +272,12 @@ internal static class Cli
             WriteStrings(json, "needsEngines", packages);
     }
 
-    /// <summary>How a saved preset's <see cref="BuiltInData.SameAsAudio"/> target is named in listings. It is no longer
+    /// <summary>How a saved preset's "*audio" target (from an older Filee) is named in listings. It is no longer
     /// accepted by --to: video and audio are outside the Juanvert scope.</summary>
     internal const string SameAudioName = "same-audio";
 
     /// <summary>A preset's target as the CLI names it.</summary>
-    private static string TargetName(string target) => target == BuiltInData.SameAsAudio ? SameAudioName : target;
+    private static string TargetName(string target) => target == "*audio" ? SameAudioName : target;
 
     /// <summary>The preset from --to or --preset, with --quality and --overwrite/--skip applied (a copy).</summary>
     private static Preset? ResolvePreset(CliOptions options, CliHost host, TextWriter output, TextWriter errors)
@@ -343,33 +329,13 @@ internal static class Cli
             preset = found.Clone();
         }
         preset = host.Store.Settings.WithDefaultOutput(preset);
-        if (options.IsoFileSystem is { } filesystem)
-        {
-            if (preset.TargetFormat != "iso")
-            {
-                return Refuse(ErrorKeys.Usage, "--iso-filesystem requires an ISO target.");
-            }
-            preset.Archive.IsoFileSystem = filesystem;
-        }
-        if (options.IsoLabel is { } label)
-        {
-            if (preset.TargetFormat != "iso")
-            {
-                return Refuse(ErrorKeys.Usage, "--iso-label requires an ISO target.");
-            }
-            preset.Archive.IsoVolumeLabel = label;
-        }
-        if (preset.TargetFormat == "iso" && IsoVolumeLabels.ErrorKey(preset.Archive.IsoVolumeLabel, preset.Archive.IsoFileSystem) is { } labelError)
-        {
-            return Refuse(ErrorKeys.Usage, host.Texts[labelError]);
-        }
         // The command line never moves an original to the Trash, whatever the saved preset says (#1387).
         preset.Output.TrashOriginalAfterConvert = false;
-        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && string.IsNullOrWhiteSpace(preset.Translate.Model))
+        if (preset.Translate.Enabled && string.IsNullOrWhiteSpace(preset.Translate.Model))
             preset.Translate.Model = host.Store.Settings.PreferredTranslateModel;
         if (options.Quality is { } quality)
             preset.Image.Quality = quality;
-        // Refused rather than ignored for other targets, as --iso-label is: an option that does nothing is easy to miss
+        // Refused rather than ignored for other targets: an option that does nothing is easy to miss
         // in a script. The targets are the ones the preset editor shows the choice for.
         if (options.MergedCells is { } merged)
         {
@@ -442,8 +408,6 @@ internal static class Cli
             {
                 if (foldersAsInputs)
                     files.Add(Path.TrimEndingDirectorySeparator(input));
-                else if (DvdVideoFolders.TryFindIfo(input, out var ifo))
-                    files.Add(ifo);
                 else
                     files.AddRange(Directory.EnumerateFiles(input, "*", option)
                         .Where(f => FormatRegistry.Detect(f) is not null && !FormatRegistry.IsProgram(f)));
@@ -454,7 +418,7 @@ internal static class Cli
                 missing.Add(input);
         }
         var distinct = files.Select(Path.GetFullPath).Distinct(FileSystemPaths.Comparer).ToList();
-        return foldersAsInputs ? distinct : [.. DvdVideoFolders.Collapse(distinct)];
+        return distinct;
     }
 
     private static int ListFormats(CliOptions options, CliHost host, TextWriter output, TextWriter errors)
@@ -736,8 +700,8 @@ internal static class Cli
                 .SelectMany(s => _packages[s.Converter.Id]).Distinct().ToList();
             return packages.Count > 0 ? packages : null;
 
-            Route? Plan(RoutePlanner planner) => planner.Plan(request.Source, request.Target, frames: request.Frames,
-                shaping: request.Shaping, motionPhoto: request.MotionPhoto, livePhoto: request.LivePhoto, ocr: request.Ocr, metadata: request.Metadata);
+            Route? Plan(RoutePlanner planner) => planner.Plan(request.Source, request.Target,
+                shaping: request.Shaping, ocr: request.Ocr, metadata: request.Metadata);
         }
     }
 }

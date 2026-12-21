@@ -26,7 +26,7 @@ public static class EngineRegistry
     /// <summary>
     /// Instantiates all converters. Order only matters as a tie-breaker when no priority is set, so it mirrors
     /// AppSettings.EnginePriority: built-in engines first, the optional downloads last. Software installed on the
-    /// system (Microsoft Office, a system-wide LibreOffice) is never used.
+    /// system (Microsoft Office) is never used.
     /// </summary>
     /// <param name="loggers">The app's log.</param>
     /// <remarks>With the administrator policy that turns AI off (<see cref="AiPolicy"/>), the AI engines are left out.</remarks>
@@ -65,12 +65,4 @@ public static class EngineRegistry
     /// <summary>Finds the engine that writes several pages into one multi-page TIFF.</summary>
     public static ITiffMerger? FindTiffMerger(IEnumerable<IConverter> converters) =>
         converters.OfType<ITiffMerger>().FirstOrDefault();
-
-    /// <summary>Finds the engine that packs several files into one archive ("Compress into one archive").</summary>
-    public static IFileCombiner? FindFileCombiner(IEnumerable<IConverter> converters) =>
-        converters.OfType<IFileCombiner>().FirstOrDefault();
-
-    /// <summary>The engine that joins videos, audio files and pictures into one (FFmpeg).</summary>
-    public static IMediaJoiner? FindMediaJoiner(IEnumerable<IConverter> converters) =>
-        converters.OfType<IMediaJoiner>().FirstOrDefault();
 }

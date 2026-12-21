@@ -22,11 +22,7 @@ internal sealed record CliOptions
     /// <summary>--merged-cells: which merged cells of a document's tables stay merged in a spreadsheet.</summary>
     public Filee.Core.Presets.MergedCells? MergedCells { get; set; }
     public string? Pages { get; set; }
-    public Filee.Core.Presets.IsoFileSystem? IsoFileSystem { get; set; }
-    public string? IsoLabel { get; set; }
 
-    /// <summary>--password: of the encrypted archives to unpack (#1791); "-" reads it from the input.</summary>
-    public string? ArchivePassword { get; set; }
 
     /// <summary>--split-every: PDF → PDF in files of this many pages (#1259).</summary>
     public int? SplitEvery { get; set; }
@@ -121,29 +117,12 @@ internal sealed record CliOptions
 
             switch (name.ToLowerInvariant())
             {
-                case "--iso-label":
-                    options.IsoLabel = Value();
-                    break;
-                case "--password":
-                    // Taken as it is, also when it starts with a dash ("-" reads it from the input).
-                    if (attached is not null)
-                        attachedUsed = true;
-                    options.ArchivePassword = attached ?? (i + 1 < args.Count ? args[++i] : null);
-                    if (string.IsNullOrEmpty(options.ArchivePassword))
-                        options.Error ??= "--password needs a value.";
-                    break;
                 case "--merged-cells":
                     var merged = Value()?.ToLowerInvariant();
                     if (merged == "smart") options.MergedCells = Filee.Core.Presets.MergedCells.Smart;
                     else if (merged == "keep") options.MergedCells = Filee.Core.Presets.MergedCells.Keep;
                     else if (merged == "fill") options.MergedCells = Filee.Core.Presets.MergedCells.Fill;
                     else options.Error ??= "--merged-cells must be smart, keep or fill.";
-                    break;
-                case "--iso-filesystem":
-                    var filesystem = Value()?.ToLowerInvariant();
-                    if (filesystem == "joliet") options.IsoFileSystem = Filee.Core.Presets.IsoFileSystem.Joliet;
-                    else if (filesystem == "udf201") options.IsoFileSystem = Filee.Core.Presets.IsoFileSystem.Udf201;
-                    else options.Error ??= "--iso-filesystem must be joliet or udf201.";
                     break;
                 case "-t" or "--to":
                     options.To = Value();
@@ -286,12 +265,12 @@ internal sealed record CliOptions
             "presets" when options.Inputs.Count > 2 => "Give one folder at a time.",
             "engines" when options.Inputs.Count > 0 && options.Inputs[0].ToLowerInvariant() is not ("install" or "remove" or "download") =>
                 $"Unknown engines command '{options.Inputs[0]}'. Use 'filee engines', 'filee engines install <id>', 'filee engines download <id> -o <folder>' or 'filee engines remove <id>'.",
-            "engines" when options.Inputs.Count == 1 => $"Give the engine to {options.Inputs[0].ToLowerInvariant()}, e.g. 'filee engines {options.Inputs[0].ToLowerInvariant()} pandoc'.",
+            "engines" when options.Inputs.Count == 1 => $"Give the engine to {options.Inputs[0].ToLowerInvariant()}, e.g. 'filee engines {options.Inputs[0].ToLowerInvariant()} rhwp'.",
             "engines" when options.Inputs.Count > 2 => "Give one engine at a time.",
             "engines" when options.From.Count > 0 && (options.Inputs.Count == 0 || options.Inputs[0].ToLowerInvariant() != "install") =>
                 "--from only works with 'filee engines install'.",
             "engines" when options.Inputs.Count > 0 && options.Inputs[0].ToLowerInvariant() == "download" && options.Output is null =>
-                "Give the folder to save the files in, e.g. 'filee engines download pandoc -o Engines'.",
+                "Give the folder to save the files in, e.g. 'filee engines download rhwp -o Engines'.",
             _ => null,
         };
         return options;

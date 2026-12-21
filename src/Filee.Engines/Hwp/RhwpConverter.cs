@@ -3,8 +3,8 @@
 //
 // rhwp draws text one character after the other, left to right, without OpenType shaping: Arabic letters don't join
 // and run the wrong way, Indic vowel signs and conjuncts come out as separate glyphs with dotted circles (issues #185,
-// #202). Its PDF edges are marked Unshaped, so a document with such text (found by ComplexScripts) goes to LibreOffice,
-// or is refused with that reason when LibreOffice is missing. rhwp's width tables cover only ASCII and Latin-1,
+// #202). Its PDF edges are marked Unshaped, so a document with such text (found by ComplexScripts) takes a route
+// without rhwp when one exists, and is refused with that reason when none does. rhwp's width tables cover only ASCII and Latin-1,
 // general punctuation, math, the CJK forms and Hangul, so a letter of any other script — Polish, Turkish, Vietnamese,
 // Greek, Cyrillic, ... — is laid out at a fixed half-em (rhwp#8143): such a document takes a route without rhwp when
 // one exists, and is never refused for it. When rhwp draws it, RhwpInput spaces those letters to their font's width.

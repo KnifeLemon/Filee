@@ -101,7 +101,7 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
     }
 
     /// <summary>The settings chosen.</summary>
-    public CompressionChoice Result() => new(Quality, MediaQuality.Balanced, 0, PdfLevel.Value);
+    public CompressionChoice Result() => new(Quality, PdfLevel.Value);
 
     /// <summary>The settings chosen, and whether the preset keeps them.</summary>
     public CompressionAnswer Answer() => new(Result(), Remember);

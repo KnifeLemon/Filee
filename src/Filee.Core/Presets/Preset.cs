@@ -114,17 +114,10 @@ public sealed class Preset
     /// <summary>Options used for office / HWP documents.</summary>
     public DocumentOptions Document { get; set; } = new();
 
-    /// <summary>Options used for video and audio.</summary>
-    public MediaOptions Media { get; set; } = new();
-
-    /// <summary>Options used for archives (ZIP, 7Z, TAR ...).</summary>
-    public ArchiveOptions Archive { get; set; } = new();
 
     /// <summary>Options used when a raster image is traced into vector shapes (PNG → SVG, DXF ...).</summary>
     public TracingOptions Trace { get; set; } = new();
 
-    /// <summary>Options used when a DWG or DXF is written or drawn.</summary>
-    public CadOptions Cad { get; set; } = new();
 
     /// <summary>Options used when a G-code toolpath becomes a PDF, SVG or picture.</summary>
     public GcodeOptions Gcode { get; set; } = new();
@@ -141,7 +134,7 @@ public sealed class Preset
     public CleanOptions? Clean { get; set; }
 
     /// <summary>
-    /// "Metadata": the fields its window changes, on the conversion it starts (<see cref="MetadataTool"/>); null for
+    /// "Metadata": the fields its window changes, on the conversion it starts; null for
     /// every other preset. Only an engine that writes metadata and nothing else applies it
     /// (<see cref="Conversion.ConversionEdge.Metadata"/>).
     /// </summary>
@@ -226,12 +219,6 @@ public sealed class Preset
     [JsonIgnore]
     public string? FieldId => Image.RasterColours != RasterColours.Off || Image.RasterBands != RasterBands.Off ? "geo" : null;
 
-    /// <summary>True for "Compress into one archive": files and folders go into one archive as they are.</summary>
-    [JsonIgnore]
-    public bool PacksIntoOneArchive =>
-        Archive.CombineIntoOne
-        && Formats.FormatRegistry.FindById(TargetFormat) is { Category: Formats.FormatCategory.Archive } archive
-        && archive.Id != Formats.FormatRegistry.Folder && archive.Id != "iso";
 
     /// <summary>
     /// Formats the translator could directly read from. Empty since Fase 1 cut translation: a preset that still
@@ -243,43 +230,6 @@ public sealed class Preset
     public bool TranslatesDocument(string sourceFormat) =>
         Translate.Enabled && TranslatorSourceFormats.Contains(sourceFormat.ToLowerInvariant());
 
-    /// <summary>
-    /// True if converting a <paramref name="sourceFormat"/> file saves every frame as a picture
-    /// (<see cref="MediaOptions.SaveEveryFrame"/>): the file is a video and the target one of
-    /// <see cref="MediaOptions.FrameTargets"/>. Other files, and other targets, convert as usual.
-    /// </summary>
-    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
-    public bool SavesFramesOf(string sourceFormat) => false;
-
-    /// <summary>
-    /// True if converting a <paramref name="sourceFormat"/> file takes the video of a Live / Motion Photo instead of a
-    /// video of the still picture: the target is one of <see cref="MediaOptions.MotionPhotoTargets"/> and the source one
-    /// of <see cref="MediaOptions.MotionPhotoSources"/>, with <see cref="MediaOptions.ExtractMotionPhoto"/> on. A LIVP
-    /// (an iPhone photo and its MOV in one ZIP) always gives its video. Other pictures (GIF, PNG, …) convert as usual.
-    /// </summary>
-    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
-    public bool ExtractsMotionOf(string sourceFormat) => false;
-
-    /// <summary>
-    /// True if converting a <paramref name="sourceFormat"/> file makes a Live / Motion Photo of a short clip
-    /// (<see cref="MediaOptions.LivePhoto"/>): the file is a video and the target one the kind is written as
-    /// (<see cref="MediaOptions.LivePhotoTargets"/>). Other files, and other targets, convert as usual.
-    /// </summary>
-    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
-    public bool MakesLivePhotoOf(string sourceFormat) => false;
-
-    /// <summary>
-    /// True if converting a <paramref name="sourceFormat"/> file transcribes speech into captions
-    /// (<see cref="MediaOptions.Caption"/>): the file is a video or audio and the target one of
-    /// <see cref="MediaOptions.CaptionTargets"/>. A disc image counts too, though no engine transcribes one: it is then
-    /// refused, not turned into the DVD's own subtitles read with OCR, which isn't what the preset is for. A DVD folder's
-    /// <c>.ifo</c> is a video, so it is refused the same way.
-    /// </summary>
-    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
-    public bool CaptionsVideo(string sourceFormat) => false;
-
-
-
 
     /// <summary>
     /// Always false in Juanvert: the OCR engines are gone, so <see cref="PdfOptions.Ocr"/> no longer recognizes text
@@ -288,21 +238,6 @@ public sealed class Preset
     /// </summary>
     public bool RecognizesTextOf(string sourceFormat) => false;
 
-    /// <summary>
-    /// True for "Merge videos", "Merge audio" and "Video from images": every dropped file goes, in order, into one
-    /// video or audio file (<see cref="MediaOptions.JoinIntoOne"/>, <see cref="MediaOptions.Slideshow"/>).
-    /// </summary>
-    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
-    [JsonIgnore]
-    public bool JoinsIntoOneMedia => false;
-
-    /// <summary>
-    /// True for "Frames to video" (#2033): dropped numbered image files are grouped into sequences by folder, prefix
-    /// and extension, sorted numerically, and encoded into one video per sequence (<see cref="MediaOptions.FrameSequence"/>).
-    /// </summary>
-    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
-    [JsonIgnore]
-    public bool EncodesFrameSequence => false;
 
     /// <summary>
     /// True for "Merge images": every dropped picture goes, in order, into one image (<see cref="ImageOptions.JoinIntoOne"/>)
@@ -352,8 +287,6 @@ public sealed class Preset
     /// <summary><see cref="Tool"/> of the interactive crop (also a tool saved without one, from before clips).</summary>
     public const string CropTool = "crop";
 
-    /// <summary><see cref="Tool"/> of "Cut a clip": a part of a video, chosen on a timeline.</summary>
-    public const string ClipTool = "clip";
 
     /// <summary>
     /// <see cref="Tool"/> of "Edit pictures": the size, format, turn and colour of pictures, chosen in a small window each
@@ -378,11 +311,6 @@ public sealed class Preset
     /// </summary>
     public const string BackgroundTool = "background";
 
-    /// <summary>
-    /// <see cref="Tool"/> of "Metadata" (settings schema 72): every metadata field of a file shown, edited or removed
-    /// with ExifTool, the picture or document itself untouched.
-    /// </summary>
-    public const string MetadataTool = "metadata";
 
     /// <summary>
     /// <see cref="Tool"/> of "Clean": personal and secret information covered (found by text recognition, or drawn),
@@ -392,8 +320,8 @@ public sealed class Preset
 
     /// <summary>
     /// <see cref="PresetKind.Tool"/>: which window it opens, <see cref="CropTool"/> (or null, as saved before there
-    /// were other tools), <see cref="ClipTool"/>, <see cref="ImageEditTool"/>, <see cref="HideTool"/>,
-    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/>.
+    /// were other tools), <see cref="ImageEditTool"/>, <see cref="HideTool"/>,
+    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, .
     /// A tool this version doesn't know (from a newer Filee) opens nothing. Ignored for other kinds.
     /// </summary>
     public string? Tool { get; set; }
@@ -402,9 +330,6 @@ public sealed class Preset
     [JsonIgnore]
     public bool IsCropTool => Kind == PresetKind.Tool && Tool is null or CropTool;
 
-    /// <summary>True for "Cut a clip".</summary>
-    [JsonIgnore]
-    public bool IsClipTool => IsTool && Tool == ClipTool;
 
     /// <summary>True for "Edit pictures".</summary>
     [JsonIgnore]
@@ -421,40 +346,18 @@ public sealed class Preset
     [JsonIgnore]
     public bool IsBackgroundTool => IsTool && Tool == BackgroundTool;
 
-    /// <summary>True for "Metadata".</summary>
-    [JsonIgnore]
-    public bool IsMetadataTool => IsTool && Tool == MetadataTool;
 
     /// <summary>True for "Clean".</summary>
     [JsonIgnore]
     public bool IsCleanTool => IsTool && Tool == CleanTool;
 
     /// <summary>
-    /// True when the preset needs an AI engine: Whisper captions or translation. Hidden while the
+    /// True when the preset needs an AI engine: translation. Hidden while the
     /// administrator policy turns AI off (<see cref="Platform.AiPolicy"/>).
     /// </summary>
     [JsonIgnore]
-    public bool UsesAi => Media.Caption || Translate.Enabled;
+    public bool UsesAi => Translate.Enabled;
 
-    /// <summary>
-    /// True if converting a <paramref name="sourceFormat"/> file cuts a clip of it (<see cref="MediaOptions.Clip"/>,
-    /// set by the clip window on the conversion it starts): the file is a video or a sound. Other files convert as usual.
-    /// </summary>
-    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
-    public bool CutsClipOf(string sourceFormat) => false;
-
-    /// <summary>
-    /// True if converting a <paramref name="sourceFormat"/> file splits it into parts by stream copy
-    /// (<see cref="MediaOptions.SplitEverySeconds"/>, <see cref="MediaOptions.SplitParts"/>): the file is a video and the
-    /// target a video format. A clip, a crop, a join or a photo of a video does what it does instead.
-    /// </summary>
-    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
-    public bool SplitsVideoOf(string sourceFormat) => false;
-
-    /// <summary>True for "Crop video" (<see cref="MediaOptions.CropFrame"/>): it works on videos only.</summary>
-    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
-    [JsonIgnore]
-    public bool CropsVideo => false;
 
     /// <summary>Creates a new random preset id.</summary>
     public static string NewId() => Guid.NewGuid().ToString("N")[..12];
@@ -504,10 +407,7 @@ public sealed class Preset
         Image = Image.Clone(),
         Pdf = Pdf.Clone(),
         Document = Document.Clone(),
-        Media = Media.Clone(),
-        Archive = Archive.Clone(),
         Trace = Trace.Clone(),
-        Cad = Cad.Clone(),
         Gcode = Gcode.Clone(),
         Translate = Translate.Clone(),
         Clean = Clean?.Clone(),
@@ -1611,15 +1511,15 @@ public sealed class PdfOptions
     public static readonly IReadOnlyList<string> OcrTargets = ["pdf", "docx", "txt", "md", "hwpx"];
 
     /// <summary>
-    /// Recognize the text of scanned pages and pictures with Tesseract (<see cref="Preset.RecognizesTextOf"/>): a PDF
+    /// Recognize the text of scanned pages and pictures (OCR) (<see cref="Preset.RecognizesTextOf"/>): a PDF
     /// gets a searchable text layer, a DOCX, TXT, Markdown or HWPX gets the text. Pages that already have text stay as
     /// they are.
     /// </summary>
     public bool Ocr { get; set; }
 
     /// <summary>
-    /// With <see cref="Ocr"/>: the language of the text as a Tesseract code (<c>eng</c>, <c>deu</c>, <c>chi_sim</c>); text
-    /// that mixes languages has several, the main one first, joined with <c>+</c> as Tesseract takes them (<c>chi_sim+eng</c>).
+    /// With <see cref="Ocr"/>: the language of the text as an OCR code (<c>eng</c>, <c>deu</c>, <c>chi_sim</c>); text
+    /// that mixes languages has several, the main one first, joined with <c>+</c> (<c>chi_sim+eng</c>).
     /// </summary>
     public string OcrLanguage { get; set; } = "eng";
 
@@ -1688,515 +1588,6 @@ public enum MergedCells
     Fill,
 }
 
-/// <summary>Trade-off between quality and file size for video and lossy audio.</summary>
-public enum MediaQuality
-{
-    /// <summary>Visually lossless, large files.</summary>
-    High,
-    /// <summary>Good quality at a reasonable size (default).</summary>
-    Balanced,
-    /// <summary>Small files for sharing, visible compression.</summary>
-    Small,
-}
-
-/// <summary>Video and audio options.</summary>
-public sealed class MediaOptions
-{
-    public MediaQuality Quality { get; set; } = MediaQuality.Balanced;
-
-    /// <summary>Smallest and largest custom <see cref="MaxHeight"/> in pixels (16 to 8640, i.e. 16K).</summary>
-    public const int MinHeightLimit = 16, MaxHeightLimit = 8640;
-
-    /// <summary>Largest output height in pixels (e.g. 720); 0 keeps the source size. Never upscales.</summary>
-    public int MaxHeight { get; set; }
-
-    /// <summary>
-    /// Keep each video under this many MB of 1,000,000 bytes (WhatsApp 16, Discord 10, email 18 …); 0 = no limit. Its
-    /// bitrate is capped at what its length allows, and it is encoded once more if it still misses (#553).
-    /// </summary>
-    public double MaxSizeMb { get; set; }
-
-    /// <summary>
-    /// Keep each video under this percentage (1–99) of the original file's size (#680); 0 = off. One of
-    /// <see cref="MaxSizeMb"/> and this is in use at a time.
-    /// </summary>
-    public int MaxSizePercent { get; set; }
-
-    /// <summary>Audio bitrate in kbit/s for lossy audio; 0 uses a good default for the format.</summary>
-    public int AudioBitrateKbps { get; set; }
-
-    /// <summary>Drop the audio track of a video.</summary>
-    public bool RemoveAudio { get; set; }
-
-    /// <summary>
-    /// "Crop video" (#830): the frame cut to a "width:height" ratio, centred, or to <see cref="VideoCrop.Auto"/> (the
-    /// picture inside black bars); empty keeps the whole frame. The video is encoded again, the sound copied.
-    /// </summary>
-    public string CropFrame { get; set; } = "";
-
-    /// <summary>
-    /// Where a ratio <see cref="CropFrame"/> keeps its box, the same for every video of a batch (#1602): one of
-    /// <see cref="VideoCrop.Positions"/>, empty for the centre. Only the axis with room to spare moves; an unknown value
-    /// is the centre. It does nothing for "auto".
-    /// </summary>
-    public string CropPosition { get; set; } = "";
-
-    /// <summary>Audio channels of an audio file: 0 keeps the source's, 1 mono, 2 stereo.</summary>
-    public int AudioChannels { get; set; }
-
-    /// <summary>Sample rate in Hz of a WAV file (8000 … 48000); 0 keeps the source's.</summary>
-    public int AudioSampleRate { get; set; }
-
-    /// <summary>How a WAV (or W64) file stores its samples.</summary>
-    public WavSampleFormat WavFormat { get; set; } = WavSampleFormat.Pcm16;
-
-    /// <summary>
-    /// Video codec for targets that can hold several (<see cref="MediaCodecs.VideoCodecsFor"/>); targets that can't
-    /// hold the chosen one use their usual codec.
-    /// </summary>
-    public VideoCodec VideoCodec { get; set; } = VideoCodec.Default;
-
-    /// <summary>Audio codec for targets that can hold several (<see cref="MediaCodecs.AudioCodecsFor"/>).</summary>
-    public AudioCodec AudioCodec { get; set; } = AudioCodec.Default;
-
-    /// <summary>
-    /// Encode H.264, HEVC and AV1 video with the graphics chip's encoder (NVENC, Quick Sync, AMF, VideoToolbox or VA-API;
-    /// AV1 only on recent chips and not on a Mac) when one works on this computer, else with x264 / x265 / SVT-AV1 as
-    /// usual. Much faster and lighter on power, a little larger at the same quality. Off by default (and for presets
-    /// saved before it existed), so results never change without the user asking for it.
-    /// </summary>
-    public bool HardwareEncoding { get; set; }
-
-    /// <summary>
-    /// Encode the video at this many kbit/s instead of at <see cref="Quality"/> (#1616); 0 = off. The video is always
-    /// encoded then (never copied as it is), in software. A size limit that needs less wins.
-    /// </summary>
-    public int VideoBitrateKbps { get; set; }
-
-    /// <summary>
-    /// With <see cref="VideoBitrateKbps"/>: a constant bitrate (CBR) instead of an average one, for H.264 and HEVC.
-    /// Other codecs keep the average.
-    /// </summary>
-    public bool ConstantBitrate { get; set; }
-
-    /// <summary>
-    /// Encode a video saved with a rotation note (phones record portrait video this way) again so its picture itself
-    /// stands upright and plays upright on TVs and players that ignore the note (#1586), at High quality and, with the
-    /// default codec, in HEVC for an HEVC video (MediaEncoding.UprightOptions). Videos without a rotation note are
-    /// still copied as usual. Off by default (and for presets saved before it existed), so
-    /// results never change without the user asking for it.
-    /// </summary>
-    public bool TurnUpright { get; set; }
-
-    /// <summary>Picture formats a video's frames can be saved as (<see cref="SaveEveryFrame"/>).</summary>
-    public static readonly IReadOnlyList<string> FrameTargets = [];
-
-    /// <summary>
-    /// Video → PNG or JPG: save every frame as a picture, in a folder, instead of one still frame. Only for video
-    /// sources and a target in <see cref="FrameTargets"/> (<see cref="Preset.SavesFramesOf"/>).
-    /// </summary>
-    public bool SaveEveryFrame { get; set; }
-
-    /// <summary>Formats a Live / Motion Photo video can be taken into (<see cref="ExtractMotionPhoto"/>).</summary>
-    public static readonly IReadOnlyList<string> MotionPhotoTargets = [];
-
-    /// <summary>
-    /// Photos that can hold a video (<see cref="ExtractMotionPhoto"/>): Android Motion Photos (JPEG with the video
-    /// appended, HEIC / AVIF with an <c>mpvd</c> box), iPhone Live Photos (a JPEG or HEIC with its MOV next to it) and
-    /// LIVP packages.
-    /// </summary>
-    public static readonly IReadOnlyList<string> MotionPhotoSources = [];
-
-    /// <summary>
-    /// MP4 / MOV: a Live / Motion Photo becomes its video (with sound) instead of a video of the still picture. Only
-    /// for sources in <see cref="MotionPhotoSources"/> (<see cref="Preset.ExtractsMotionOf"/>); a photo without a video
-    /// fails with <c>error.no_motion_photo</c>.
-    /// </summary>
-    public bool ExtractMotionPhoto { get; set; }
-
-    /// <summary>Formats speech can be transcribed into (<see cref="Caption"/>): SRT subtitles, or the text alone (#1274).</summary>
-    public static readonly IReadOnlyList<string> CaptionTargets = [];
-
-    /// <summary>
-    /// Transcribes speech using Whisper AI to an SRT subtitle file, or to plain text without times for TXT. Only for a
-    /// target in <see cref="CaptionTargets"/> (<see cref="Preset.CaptionsVideo"/>).
-    /// </summary>
-    public bool Caption { get; set; }
-
-    /// <summary>
-    /// Spoken language code for transcription (e.g. "auto", "en", "hi", "es", "fr", "de", "ja", "zh").
-    /// Passed to whisper.cpp (-l). Defaults to "auto".
-    /// </summary>
-    public string SpokenLanguage { get; set; } = "auto";
-
-    /// <summary>
-    /// With <see cref="Caption"/>: the subtitles (or text) are then translated into <see cref="Preset.Translate"/>'s
-    /// target language by the local AI, cue text only, so the times stay (#1743). A field of its own, not
-    /// <see cref="TranslateOptions.Enabled"/>: a Filee without this option makes the plain subtitles instead of failing.
-    /// </summary>
-    public bool TranslateCaptions { get; set; }
-
-    /// <summary>With <see cref="TranslateCaptions"/>: the subtitles in the spoken language are saved too.</summary>
-    public bool KeepOriginalCaptions { get; set; }
-
-    /// <summary>
-    /// Video → JPG (or HEIC for an iPhone): a Live / Motion Photo of a short clip instead of one still frame. Only for
-    /// video sources and a target in <see cref="LivePhotoTargets"/> (<see cref="Preset.MakesLivePhotoOf"/>).
-    /// </summary>
-    [JsonConverter(typeof(LenientEnumJsonConverter<LivePhotoKind>))]
-    public LivePhotoKind LivePhoto { get; set; }
-
-    /// <summary>The photo formats a <paramref name="kind"/> of Live / Motion Photo is written as.</summary>
-    public static IReadOnlyList<string> LivePhotoTargets(LivePhotoKind kind) => [];
-
-    /// <summary>Shortest and longest clip of a Live / Motion Photo, in seconds (phones record about 3).</summary>
-    public const double MinLivePhotoLength = 0.5, MaxLivePhotoLength = 5;
-
-    /// <summary>With <see cref="LivePhoto"/>: where the clip starts in the video, in seconds.</summary>
-    public double LivePhotoStart { get; set; }
-
-    /// <summary>
-    /// With <see cref="LivePhoto"/>: how long the clip is, in seconds (<see cref="MinLivePhotoLength"/> to
-    /// <see cref="MaxLivePhotoLength"/>); shorter when the video ends sooner.
-    /// </summary>
-    public double LivePhotoLength { get; set; } = 3;
-
-    /// <summary>
-    /// With <see cref="LivePhoto"/>: the frame that becomes the photo, in seconds from the start of the clip (the
-    /// middle, as a phone takes it, by default); the clip's last frame when the clip is shorter.
-    /// </summary>
-    public double LivePhotoCover { get; set; } = 1.5;
-
-    /// <summary>With <see cref="SaveEveryFrame"/>: extract every Nth frame (1 = every frame).</summary>
-    public int FrameInterval { get; set; } = 1;
-
-    /// <summary>Shortest, usual and longest iPhone ringtone, in seconds: iOS only takes a ringtone of at most 40 s (#1291).</summary>
-    public const double MinRingtoneLength = 1, DefaultRingtoneLength = 30, MaxRingtoneLength = 40;
-
-    /// <summary>M4R (iPhone ringtone): where the ringtone starts in the sound, in seconds.</summary>
-    public double RingtoneStart { get; set; }
-
-    /// <summary>
-    /// M4R (iPhone ringtone): how long the ringtone is, in seconds (<see cref="MinRingtoneLength"/> to
-    /// <see cref="MaxRingtoneLength"/>), shorter when the sound ends sooner.
-    /// </summary>
-    public double RingtoneLength { get; set; } = DefaultRingtoneLength;
-
-    /// <summary>
-    /// M4R (iPhone ringtone): ask for the part of each sound every time, in the "Cut a clip" window (#1291), instead
-    /// of using <see cref="RingtoneStart"/> and <see cref="RingtoneLength"/>.
-    /// </summary>
-    public bool AskRingtonePart { get; set; }
-
-    /// <summary>
-    /// The part of a sound of <paramref name="sourceSeconds"/> (null when unknown) that becomes the ringtone: where it
-    /// starts and how long it is. A hand-edited preset file may hold anything, so both are brought within their limits:
-    /// the length to 1–40 s and, when the sound's length is known, the window to the sound: a start past its end moves
-    /// back so that the ringtone keeps the length asked for and ends where the sound ends, and a length that goes past
-    /// the end is cut there.
-    /// </summary>
-    public (double Start, double Length) RingtoneWindow(double? sourceSeconds)
-    {
-        var length = double.IsFinite(RingtoneLength) ? Math.Clamp(RingtoneLength, MinRingtoneLength, MaxRingtoneLength) : DefaultRingtoneLength;
-        var start = double.IsFinite(RingtoneStart) ? Math.Max(0, RingtoneStart) : 0;
-        if (sourceSeconds is { } total && total > 0)
-        {
-            if (start >= total)
-                start = Math.Max(0, total - length);
-            length = Math.Min(length, total - start);
-        }
-        return (start, length);
-    }
-
-    /// <summary>
-    /// "Cut a clip": cut exactly at the chosen frames by encoding the clip again (with <see cref="Quality"/>,
-    /// <see cref="MaxHeight"/>, <see cref="VideoCodec"/>, …). Off by default: the streams are copied as they are, which
-    /// takes a moment and loses nothing, but the clip starts at the key frame before the chosen start.
-    /// </summary>
-    public bool ExactCut { get; set; }
-
-    /// <summary>
-    /// Video → video: a part for every this many seconds of the video (#1259), copied as it is (<see cref="Preset.SplitsVideoOf"/>).
-    /// A copy can only break at a key frame, so each part ends at the first one from there on. 0 is off, so presets
-    /// saved before it read unchanged.
-    /// </summary>
-    public int SplitEverySeconds { get; set; }
-
-    /// <summary>
-    /// Video → video: the video in this many parts of about the same length (halves, thirds, #1259), copied as it is.
-    /// Over <see cref="SplitEverySeconds"/>; 0 or 1 is off.
-    /// </summary>
-    public int SplitParts { get; set; }
-
-    /// <summary>
-    /// Most parts one video is split into (<see cref="SplitEverySeconds"/>, <see cref="SplitParts"/>): a two-hour film
-    /// every 10 seconds, already more files than anyone wants in a folder.
-    /// </summary>
-    public const int MaxSplitParts = 1000;
-
-    /// <summary>True when <see cref="SplitEverySeconds"/> or <see cref="SplitParts"/> asks for parts.</summary>
-    [JsonIgnore]
-    public bool Splits => SplitParts > 1 || SplitEverySeconds > 0;
-
-    /// <summary>
-    /// A clip of a video (<see cref="Preset.CutsClipOf"/>): its parts, their volume and speed, and its fades. Set by the
-    /// clip window on the conversion it starts, never on a saved preset.
-    /// </summary>
-    public ClipEdit? Clip { get; set; }
-
-    /// <summary>
-    /// Most pictures one video may become (<see cref="SaveEveryFrame"/>): about an hour at 30 fps, already more than
-    /// anyone looks through. A longer video needs a larger <see cref="FrameInterval"/>.
-    /// </summary>
-    public const long MaxFrames = 100_000;
-
-    /// <summary>Targets the dropped files can be joined into (<see cref="JoinIntoOne"/>, <see cref="Slideshow"/>).</summary>
-    public static readonly IReadOnlyList<string> JoinTargets = [];
-
-    /// <summary>Video targets a numbered image sequence can be encoded into (<see cref="FrameSequence"/>).</summary>
-    public static readonly IReadOnlyList<string> FrameSequenceTargets = [];
-
-    /// <summary>
-    /// Video target (<see cref="FrameSequenceTargets"/>): dropped numbered images are grouped into sequences by folder,
-    /// prefix and extension, sorted numerically, and encoded into one video per sequence at
-    /// <see cref="SequenceFrameRate"/> frames per second (#2033).
-    /// </summary>
-    public bool FrameSequence { get; set; }
-
-    /// <summary>Most frames one <see cref="FrameSequence"/> accepts.</summary>
-    public const int MaxSequenceFrames = 100_000;
-
-    /// <summary>Default, lowest and highest frame rates of a <see cref="FrameSequence"/>, in frames per second.</summary>
-    public const int DefaultSequenceFrameRate = 25, MinSequenceFrameRate = 1, MaxSequenceFrameRate = 120;
-
-    /// <summary>With <see cref="FrameSequence"/>: output video frame rate in frames per second (1..120, default 25).</summary>
-    public int SequenceFrameRate { get; set; } = DefaultSequenceFrameRate;
-
-    /// <summary><see cref="SequenceFrameRate"/> within its limits (a hand-edited preset file may hold anything).</summary>
-    [JsonIgnore]
-    public int EffectiveSequenceFrameRate => SequenceFrameRate > 0
-        ? Math.Clamp(SequenceFrameRate, MinSequenceFrameRate, MaxSequenceFrameRate)
-        : DefaultSequenceFrameRate;
-
-    /// <summary>
-    /// MP4 or M4A: every dropped video (or audio file) goes, in order and without gaps, into one file named after the
-    /// first. Clips that share codecs and picture size are copied; others are encoded to match the first. Audio files
-    /// dropped with videos into MP4 become music under them (<see cref="LoopMusic"/>).
-    /// </summary>
-    public bool JoinIntoOne { get; set; }
-
-    /// <summary>
-    /// With <see cref="JoinIntoOne"/> into MP4 (#1402): the audio files among the videos are music, played one after
-    /// another under them; this repeats that music from the start until the videos end, where it fades out. Off: the
-    /// music stops when the last song ends. The music never plays past the videos either way.
-    /// </summary>
-    public bool LoopMusic { get; set; }
-
-    /// <summary>
-    /// MP4: the dropped pictures become one 1080p video, each shown for <see cref="SlideSeconds"/>, fitted in with
-    /// black bars.
-    /// </summary>
-    public bool Slideshow { get; set; }
-
-    /// <summary>
-    /// Most pictures one <see cref="Slideshow"/> takes: every picture is an FFmpeg input, held while the video is encoded.
-    /// </summary>
-    public const int MaxSlides = 300;
-
-    /// <summary>Shortest and longest time one picture of a <see cref="Slideshow"/> is shown, in seconds.</summary>
-    public const double MinSlideSeconds = 0.5, MaxSlideSeconds = 60;
-
-    /// <summary>With <see cref="Slideshow"/>: how long each picture is shown, in seconds.</summary>
-    public double SlideSeconds { get; set; } = 3;
-
-    /// <summary>With <see cref="Slideshow"/>: fade from one picture into the next instead of cutting.</summary>
-    public bool Crossfade { get; set; } = true;
-
-    /// <summary>With <see cref="Crossfade"/>: how long a fade takes, in seconds (at most half a picture's time).</summary>
-    public const double CrossfadeSeconds = 1;
-
-    /// <summary>
-    /// Audio target: copy the sound as it is when the target takes its codec (AAC from a phone video into M4A), with
-    /// no bitrate, channel or Small quality asking for an encode. Off: always encoded, as before the option existed.
-    /// </summary>
-    public bool CopyAudioWhenPossible { get; set; }
-
-    /// <summary>
-    /// Video and audio: drop the tags (title, artist, dates, location, camera, encoder) and chapters, copying the
-    /// streams as they are. Only when the file keeps its format.
-    /// </summary>
-    public bool RemoveMetadata { get; set; }
-
-    /// <summary>
-    /// A DVD-Video disc image's title and tracks, chosen in the "Choose the DVD title" window for one drop; null converts
-    /// the longest title with every audio and subtitle track. Set on a copy for that drop only, never on a saved preset; a
-    /// retry from history converts the same title and tracks.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public DvdChoice? Dvd { get; set; }
-
-    /// <summary><see cref="SlideSeconds"/> within its limits (a hand-edited preset file may hold anything).</summary>
-    [JsonIgnore]
-    public double SlideDuration => double.IsFinite(SlideSeconds) ? Math.Clamp(SlideSeconds, MinSlideSeconds, MaxSlideSeconds) : 3;
-
-    /// <summary>The fade between two pictures in seconds: 0 without <see cref="Crossfade"/>, never over half a picture's time.</summary>
-    [JsonIgnore]
-    public double FadeDuration => Crossfade ? Math.Min(CrossfadeSeconds, SlideDuration / 2) : 0;
-
-    /// <summary>
-    /// True when any video or audio option asks FFmpeg to re-encode, scale, crop, split, mute, or strip metadata from
-    /// a video already in <paramref name="target"/> format (such as a fragmented MP4 HLS playlist converted to MP4 with
-    /// "Compress video"). When false, opening an envelope whose inner format is already <paramref name="target"/> is
-    /// enough without running FFmpeg.
-    /// </summary>
-    public bool ReprocessesVideo(string target) =>
-        Quality == MediaQuality.Small
-        || MaxHeight > 0
-        || MaxSizeMb > 0
-        || MaxSizePercent > 0
-        || VideoBitrateKbps > 0
-        || AudioBitrateKbps > 0
-        || AudioChannels is 1 or 2
-        || RemoveAudio
-        || VideoCrop.Crops(CropFrame)
-        || MediaCodecs.Effective(target.ToLowerInvariant(), VideoCodec) != VideoCodec.Default
-        || TurnUpright
-        || RemoveMetadata
-        || Splits
-        || Clip is { Parts.Count: > 0 };
-
-    public MediaOptions Clone()
-    {
-        var copy = (MediaOptions)MemberwiseClone();
-        copy.Clip = Clip?.Clone();
-        return copy;
-    }
-}
-
-/// <summary>The title of a DVD-Video disc image to convert and the tracks it keeps (<see cref="MediaOptions.Dvd"/>).</summary>
-/// <param name="Title">The title, numbered from 1 as the disc's title table (and FFmpeg's <c>-title</c>) counts them.</param>
-/// <param name="AudioTracks">The audio tracks kept, by their number among the title's audio tracks (from 0).</param>
-/// <param name="SubtitleTracks">The subtitle tracks kept, by their stream index in the title.</param>
-public sealed record DvdChoice(int Title, IReadOnlyList<int> AudioTracks, IReadOnlyList<int> SubtitleTracks);
-
-/// <summary>The kind of moving photo a video becomes (<see cref="MediaOptions.LivePhoto"/>).</summary>
-public enum LivePhotoKind
-{
-    /// <summary>One still frame, as usual.</summary>
-    None,
-    /// <summary>An iPhone Live Photo: a JPG or HEIC and a MOV with the same name and content identifier.</summary>
-    Apple,
-    /// <summary>An Android Motion Photo: one JPG with the clip (MP4) appended, described in its XMP.</summary>
-    Android,
-}
-
-/// <summary>Video codec of a video target. <see cref="Default"/> is the target's usual codec (H.264, VP9 for WebM, ...).</summary>
-public enum VideoCodec
-{
-    Default,
-    /// <summary>H.265 / HEVC (x265): about half the size of H.264 at the same quality.</summary>
-    Hevc,
-    /// <summary>AV1 (SVT-AV1, or libaom): smaller still, slower to encode.</summary>
-    Av1,
-    /// <summary>HAP (DXT1, MOV): GPU-decoded live-visuals codec, smallest HAP flavour, opaque.</summary>
-    Hap,
-    /// <summary>HAP Alpha (DXT5, MOV): HAP with an alpha channel for transparency.</summary>
-    HapAlpha,
-    /// <summary>HAP Q (DXT5-YCoCg, MOV): higher picture quality than HAP, larger files.</summary>
-    HapQ,
-}
-
-/// <summary>Audio codec of an audio target. <see cref="Default"/> is the target's usual codec (AAC for M4A, ...).</summary>
-public enum AudioCodec
-{
-    Default,
-    /// <summary>Apple Lossless in M4A / M4B.</summary>
-    Alac,
-}
-
-/// <summary>Which targets take which codecs besides their default one.</summary>
-public static class MediaCodecs
-{
-    /// <summary>The video codecs <paramref name="target"/> can be written with; only Default for most targets.</summary>
-    public static IReadOnlyList<VideoCodec> VideoCodecsFor(string target) => [VideoCodec.Default];
-
-    /// <summary>The audio codecs <paramref name="target"/> can be written with; only Default for most targets.</summary>
-    public static IReadOnlyList<AudioCodec> AudioCodecsFor(string target) => [AudioCodec.Default];
-
-    /// <summary>The codec <paramref name="target"/> is written with: the chosen one if the target takes it, else Default.</summary>
-    public static VideoCodec Effective(string target, VideoCodec codec) =>
-        VideoCodecsFor(target).Contains(codec) ? codec : VideoCodec.Default;
-
-    /// <summary>True when <paramref name="codec"/> is one of the three HAP flavours.</summary>
-    public static bool IsHap(VideoCodec codec) => codec is VideoCodec.Hap or VideoCodec.HapAlpha or VideoCodec.HapQ;
-
-    /// <summary>True when <paramref name="target"/> with <paramref name="codec"/> is written as one of the HAP flavours.</summary>
-    public static bool IsHap(string target, VideoCodec codec) => IsHap(Effective(target, codec));
-
-    /// <summary>Video targets whose usual codec is H.264 (the others have their container's own: VP9, MPEG-2, …).</summary>
-    public static IReadOnlySet<string> H264Targets { get; } = new HashSet<string>();
-
-    /// <summary>
-    /// True when <paramref name="target"/> with <paramref name="codec"/> is written as H.264, HEVC or AV1, the codecs
-    /// <see cref="MediaOptions.HardwareEncoding"/> applies to.
-    /// </summary>
-    public static bool TakesHardwareEncoding(string target, VideoCodec codec) => Effective(target, codec) switch
-    {
-        VideoCodec.Hevc or VideoCodec.Av1 => true,
-        VideoCodec.Default => H264Targets.Contains(target),
-        _ => false,
-    };
-
-    /// <summary>The codec <paramref name="target"/> is written with: the chosen one if the target takes it, else Default.</summary>
-    public static AudioCodec Effective(string target, AudioCodec codec) =>
-        AudioCodecsFor(target).Contains(codec) ? codec : AudioCodec.Default;
-}
-
-/// <summary>Sample format of a WAV file. 16-bit PCM is what every player reads (and was the only one before 1.6).</summary>
-public enum WavSampleFormat
-{
-    Pcm16,
-    Pcm8,
-    Pcm24,
-    Pcm32,
-    Float32,
-}
-
-/// <summary>How hard archives are compressed.</summary>
-public enum ArchiveLevel
-{
-    /// <summary>No compression (fast, for already compressed files).</summary>
-    Store,
-    Fast,
-    Normal,
-    Maximum,
-}
-
-/// <summary>Archive options.</summary>
-public sealed class ArchiveOptions
-{
-    /// <summary>Filesystem used for ISO creation; absent values retain Joliet.</summary>
-    public IsoFileSystem IsoFileSystem { get; set; }
-    /// <summary>Custom ISO volume label; empty uses the input name.</summary>
-    public string IsoVolumeLabel { get; set; } = "";
-    public bool AskIsoVolumeLabel { get; set; }
-    /// <summary>Put all dropped files into one archive instead of one archive per file.</summary>
-    public bool CombineIntoOne { get; set; }
-
-    public ArchiveLevel Level { get; set; } = ArchiveLevel.Normal;
-
-    public ArchiveOptions Clone() => (ArchiveOptions)MemberwiseClone();
-}
-
-/// <summary>Filesystems available when creating a disc image.</summary>
-public enum IsoFileSystem
-{
-    /// <summary>ISO 9660 with Joliet, the existing default.</summary>
-    Joliet,
-    /// <summary>Universal Disk Format revision 2.01.</summary>
-    Udf201,
-}
-
 /// <summary>How a raster image is traced.</summary>
 public enum TracingMode
 {
@@ -2230,52 +1621,6 @@ public sealed class TracingOptions
     public bool LimitPathCommands { get; set; }
 
     public TracingOptions Clone() => (TracingOptions)MemberwiseClone();
-}
-
-/// <summary>The AutoCAD version a DWG or DXF is written in (#489).</summary>
-public enum CadVersion
-{
-    /// <summary>AutoCAD 2018 (AC1032): still current in AutoCAD 2026.</summary>
-    AutoCad2018,
-    AutoCad2013,
-    AutoCad2010,
-    /// <summary>A DWG is written as 2004, which AutoCAD 2007 opens: ACadSharp can't write a 2007 DWG.</summary>
-    AutoCad2007,
-    AutoCad2004,
-    AutoCad2000,
-    /// <summary>The version of the drawing converted, within what can be written (2000–2018).</summary>
-    SameAsSource,
-}
-
-/// <summary>How a DWG or DXF drawn to PDF, SVG or a picture is coloured (#411), like a plot style in AutoCAD.</summary>
-public enum CadColors
-{
-    /// <summary>The drawing's own colours; only white lines turn black on the white page.</summary>
-    AsDrawn,
-    /// <summary>
-    /// Lines, text and arrowheads in black like monochrome.ctb; filled hatches in the gray of their brightness, so a
-    /// light fill doesn't become a black block.
-    /// </summary>
-    BlackAndWhite,
-    /// <summary>Every colour as the gray of its brightness, lines and text kept dark enough to read.</summary>
-    Grayscale,
-}
-
-/// <summary>Options for DWG and DXF: the version they are written in and the colours they are drawn in.</summary>
-public sealed class CadOptions
-{
-    /// <summary>A version from a newer Filee reads as <see cref="CadVersion.AutoCad2018"/>.</summary>
-    [JsonConverter(typeof(LenientEnumJsonConverter<CadVersion>))]
-    public CadVersion Version { get; set; }
-
-    /// <summary>
-    /// Colours of a drawing rendered to PDF, SVG or a picture. Filee 2.1.0 skips the property it doesn't know, and
-    /// a choice from a newer Filee reads as <see cref="CadColors.AsDrawn"/>.
-    /// </summary>
-    [JsonConverter(typeof(LenientEnumJsonConverter<CadColors>))]
-    public CadColors Colors { get; set; }
-
-    public CadOptions Clone() => (CadOptions)MemberwiseClone();
 }
 
 /// <summary>What a G-code file (3D printer or CNC) shows when it becomes a picture, an SVG or a PDF.</summary>

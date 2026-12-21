@@ -1,4 +1,4 @@
-// Engines page: optional downloads (install, use your own copy, LibreOffice settings) and the priority order, changed
+// Engines page: optional downloads (install, use your own copy) and the priority order, changed
 // by dragging a card or with its arrows.
 //
 // Dragging: the list captures the pointer (cards are re-created as they move), the card moves as soon as the pointer
@@ -391,17 +391,8 @@ public partial class EnginesPage : UserControl
         }
     }
 
-    /// <summary>The LibreOffice switches, in their own window.</summary>
-    private async void OnPackageSettings(object? sender, RoutedEventArgs e)
-    {
-        if (TopLevel.GetTopLevel(this) is not Window window)
-            return;
 
-        if (DataContext is EnginesPageViewModel vm)
-            await new LibreOfficeOptionsWindow { DataContext = vm }.ShowDialog(window);
-    }
-
-    /// <summary>Picks the program of a copy the user already has (ffmpeg.exe, ebook-convert.exe, …) and uses it.</summary>
+    /// <summary>Picks the program of a copy the user already has and uses it.</summary>
     private async void OnUseOwnCopy(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: EnginePackageState package } || DataContext is not EnginesPageViewModel vm ||
@@ -409,26 +400,13 @@ public partial class EnginesPage : UserControl
             return;
         var loc = AppHost.Get<ILocalizer>();
         var programs = Filee.Engines.Infrastructure.EngineEnvironment.OwnCopyPrograms[package.Package.Id];
-        string? path;
-        if (OperatingSystem.IsMacOS() && package.Package.Id is "libreoffice" or "calibre")
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            var folders = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-            {
-                Title = loc.Format("engines.use_own_app_folder", package.Name),
-                AllowMultiple = false,
-            });
-            path = folders.FirstOrDefault()?.TryGetLocalPath();
-        }
-        else
-        {
-            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = loc.Format("engines.use_own_title", package.Name),
-                AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType(programs[0]) { Patterns = [programs[0]] }, FilePickerFileTypes.All],
-            });
-            path = files.FirstOrDefault()?.TryGetLocalPath();
-        }
+            Title = loc.Format("engines.use_own_title", package.Name),
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(programs[0]) { Patterns = [programs[0]] }, FilePickerFileTypes.All],
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
         if (path is null)
             return;
         if (!vm.UseOwnCopy(package, path))

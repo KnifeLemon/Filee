@@ -8,10 +8,6 @@
     <AvaloniaVersion>12.1.6</AvaloniaVersion>
   </PropertyGroup>
 
-  <ItemGroup Label="ISO creation">
-    <PackageVersion Include="LTRData.DiscUtils.Iso9660" Version="1.0.93" />
-    <PackageVersion Include="LTRData.DiscUtils.Udf" Version="1.0.93" />
-  </ItemGroup>
   <ItemGroup Label="UI">
     <PackageVersion Include="Avalonia" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
@@ -57,15 +53,7 @@
     <PackageVersion Include="SharpCompress" Version="1.0.0" />
     <PackageVersion Include="ExcelDataReader" Version="3.9.0" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
-    <PackageVersion Include="MimeKitLite" Version="4.18.1" />
-    <PackageVersion Include="ACadSharp" Version="3.8.67" />
     <PackageVersion Include="AngleSharp" Version="1.11.1" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
-    <PackageVersion Include="Tomlyn" Version="2.11.2" />
-    <!-- 6.2 no longer reads files an attachment only links to (ATTACH_BY_REFERENCE) and caps nested messages and
-         stream sizes of untrusted .msg files; brings OpenMcdf (MPL-2.0), RtfPipe and UTF.Unknown (MPL-1.1). -->
-    <PackageVersion Include="MsgReader" Version="6.2.1" />
-    <PackageVersion Include="SharpGLTF.Core" Version="1.0.7" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">

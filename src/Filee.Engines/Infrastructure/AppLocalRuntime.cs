@@ -3,7 +3,7 @@
 // Windows has no copy of its own: a PC gets one from the Visual C++ Redistributable, which many programs install but a
 // fresh Windows lacks. Filee therefore puts the runtime next to the programs that need it (app-local deployment,
 // Windows looks in a program's folder first): the "vcruntime" download (conda-forge) next to rhwp.exe, Filee.exe
-// (for unhwp.dll) and gswin64c.exe, LibreOffice's own copy next to soffice.exe (see CopyLibreOfficeRuntime).
+// (for unhwp.dll) and gswin64c.exe.
 // When a DLL is still missing, Windows does not start the program at all and reports STATUS_DLL_NOT_FOUND as its
 // exit code; ThrowIfMissing turns that into a message the user can act on. The same goes for a program Windows
 // blocked because it can't verify one of its files (Smart App Control, #1847): the message says so.
@@ -104,26 +104,4 @@ public static class AppLocalRuntime
             throw Blocked(executable, $"0x{exitCode:X8}");
     }
 
-    /// <summary>
-    /// LibreOffice's MSI installs the C++ runtime into the system folder; unpacked with an administrative install
-    /// (msiexec /a) it lands in System64 next to program/ instead, where soffice.exe never looks. Copies those DLLs
-    /// into program/ (never replacing one that is there). Returns the number of files copied; 0 for any other layout.
-    /// </summary>
-    public static int CopyLibreOfficeRuntime(string root)
-    {
-        var system64 = Path.Combine(root, "System64");
-        var program = Path.Combine(root, "program");
-        if (!Directory.Exists(system64) || !Directory.Exists(program))
-            return 0;
-        var copied = 0;
-        foreach (var dll in Directory.EnumerateFiles(system64, "*.dll"))
-        {
-            var target = Path.Combine(program, Path.GetFileName(dll));
-            if (File.Exists(target))
-                continue;
-            File.Copy(dll, target);
-            copied++;
-        }
-        return copied;
-    }
 }

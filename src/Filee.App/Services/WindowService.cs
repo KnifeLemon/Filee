@@ -31,9 +31,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private UpdateProgressWindow? _updateProgress;
     internal UpdateProgressWindow? UpdateProgress => _updateProgress;
     private EngineUpdateNoticeWindow? _engineNotice;
-    private FeedbackNoticeWindow? _feedbackNotice;
     private FormatRequestNoticeWindow? _formatRequestNotice;
-    private WhatsNewWindow? _whatsNew;
     private FileeConnectQrWindow? _connectQrWindow;
     private FileeConnectWindow? _connectWindow;
 
@@ -901,11 +899,11 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>
     /// Juanvert shows no "What's new" slides: they are Filee upstream release notes. Kept as a no-op so any
-    /// remaining caller (About, startup flags) can never open them.
+    /// remaining caller (WhatsNewService) can never open them.
     /// </summary>
-    public void ShowWhatsNew(Controls.SlideDeck deck) => _whatsNew?.Close();
-
-    internal WhatsNewWindow? WhatsNew => _whatsNew;
+    public void ShowWhatsNew(Controls.SlideDeck deck)
+    {
+    }
 
     private PresetGalleryWindow? _gallery;
     private GalleryExportWindow? _galleryExport;
@@ -1091,7 +1089,9 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     }
 
     /// <summary>Juanvert shows no star/feedback card. Kept as a no-op so no caller can reopen it.</summary>
-    public void ShowFeedbackNotice() => _feedbackNotice?.Close();
+    public void ShowFeedbackNotice()
+    {
+    }
 
     /// <summary>Shows the "Filee is running as administrator" card in the bottom-right corner (once per run).</summary>
     public void ShowElevationNotice()

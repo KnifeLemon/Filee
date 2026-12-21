@@ -52,8 +52,8 @@ public partial class BackFaceTests
             // Nothing moved off the front, nothing shown twice.
             Assert.Empty(back.Intersect(profile.PresetIds));
         }
-        // Archives and the small folder-to-ISO donut have no second face.
-        Assert.Equal(["archives", "folders"], BuiltInData.CreateProfiles().Where(p => p.BackPresetIds!.Count == 0).Select(p => p.Id));
+        // Every Juanvert donut has a second face (the archives and folders donuts are out of scope).
+        Assert.All(BuiltInData.CreateProfiles(), p => Assert.NotEmpty(p.BackPresetIds!));
     }
 
     [Fact]
