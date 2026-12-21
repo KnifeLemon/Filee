@@ -161,8 +161,18 @@ internal static class VideoSubtitleOcr
     /// </summary>
     private static readonly Dictionary<string, string> MovLanguages = new()
     {
-        ["fre"] = "fra", ["deu"] = "ger", ["swe"] = "sve", ["rum"] = "ron", ["cze"] = "ces", ["slo"] = "slk", ["nld"] = "dut",
-        ["ell"] = "gre", ["zho"] = "chi", ["isl"] = "ice", ["sqi"] = "alb", ["fas"] = "per",
+        ["fre"] = "fra",
+        ["deu"] = "ger",
+        ["swe"] = "sve",
+        ["rum"] = "ron",
+        ["cze"] = "ces",
+        ["slo"] = "slk",
+        ["nld"] = "dut",
+        ["ell"] = "gre",
+        ["zho"] = "chi",
+        ["isl"] = "ice",
+        ["sqi"] = "alb",
+        ["fas"] = "per",
     };
 
     /// <summary>
