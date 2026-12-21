@@ -14,7 +14,10 @@
          parameters of a member is fine (CS1573). -->
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
 
-    <Version>2.7.0</Version>
+    <Version>1.0.0</Version>
+    <!-- Juanvert shows "1.0", not "1.0.0": the sidebar and About read AssemblyInformationalVersion
+         (UpdateService.CurrentVersion), so the display form lives here. Bump both together. -->
+    <InformationalVersion>1.0</InformationalVersion>
     <Product>Filee</Product>
     <Authors>Filee contributors</Authors>
     <Copyright>Copyright (c) Filee contributors</Copyright>
