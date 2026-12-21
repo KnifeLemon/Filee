@@ -1506,6 +1506,9 @@ internal static class SettingsMigrations
                 }
             }
         }
+        // v144: Aseprite sprites (.aseprite, #2351) learn the images donut; custom claims stay put.
+        if (from < 144)
+            changed |= LearnExtensions(profiles, out _, ["aseprite"]);
         return changed;
     }
 
