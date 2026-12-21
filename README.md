@@ -2,7 +2,7 @@
 
 Converter file untuk Windows yang berjalan lokal dan offline. Seret file ke jendela Verto, jatuhkan ke format tujuan di menu donut, selesai. File tidak diunggah ke server mana pun.
 
-**Developer Verto: Juan Pablo Putra Kuganda.** Verto adalah fork pribadi yang ia kembangkan dari [Filee](https://github.com/KnifeLemon/Filee) karya Myeonggu Kim (KnifeLemon) dan para kontributor Filee. Fondasi dan karya upstream tetap milik para pembuatnya, bukan karya Juan, dan Verto tidak berafiliasi dengan atau didukung oleh Filee maupun KnifeLemon.
+Verto adalah modifikasi pribadi oleh Juan Pablo Putra Kuganda dari [Filee](https://github.com/KnifeLemon/Filee), aplikasi yang sudah jadi karya Myeonggu Kim (KnifeLemon) dan para kontributor Filee. Juan hanya menyesuaikan dan menambahkan beberapa hal untuk kebutuhannya sendiri. Fondasi dan karya upstream tetap milik para pembuatnya, bukan karya Juan, dan Verto tidak berafiliasi dengan atau didukung oleh Filee maupun KnifeLemon.
 
 ## Nama dan logo
 
@@ -130,7 +130,7 @@ Pengecualian penting: model **RMBG-1.4 bukan bagian dari repo ini**, tidak dibun
 
 ## Kredit
 
-- **Verto (fork ini)** dikembangkan oleh **Juan Pablo Putra Kuganda**: pemangkasan scope dan kode, mode Akurasi Word, hapus background AI RMBG-1.4 offline, installer per-user, serta penyesuaian lain yang dijelaskan di README ini.
+- **Modifikasi fork ini** oleh Juan Pablo Putra Kuganda sebatas pemangkasan scope dan kode, mode Akurasi Word, hapus background AI RMBG-1.4 offline, installer per-user, serta penyesuaian lain yang dijelaskan di README ini. Aplikasi aslinya sudah jadi sebelum dimodifikasi.
 - [Filee](https://github.com/KnifeLemon/Filee) oleh **Myeonggu Kim (KnifeLemon)** dan para kontributor Filee: fondasi seluruh aplikasi ini, dan karya upstream itu tetap milik para pembuatnya. Copyright (c) 2026 Myeonggu Kim (KnifeLemon) and Filee contributors. Verto berlisensi MIT seperti upstream-nya, dan tidak berafiliasi dengan atau didukung oleh Filee maupun KnifeLemon.
 - Komponen pihak ketiga lain (Avalonia, Magick.NET/ImageMagick, PDFsharp, rhwp, ONNX Runtime, dan seterusnya) tercantum beserta lisensinya di [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - Model hapus background: [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4), diunduh terpisah atas persetujuan pengguna.
