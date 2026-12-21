@@ -57,24 +57,10 @@ public static class EngineDownloads
     /// is packed on an x64 PC too (build/sign-release.ps1), and must offer what the ARM64 app can download.
     /// </summary>
     public static IReadOnlyList<EnginePackage> PackagesFor(Architecture architecture) =>
-    [
-        new("libreoffice", OperatingSystem.IsWindows() ? ["libreoffice", "h2orestart", "jre"] : ["libreoffice"], 1_265_000_000, ["libreoffice"]),
-        new("pandoc", ["pandoc"], 236_000_000, ["pandoc"]),
-        // Ghostscript from conda-forge plus the Microsoft C++ runtime it was built against (copied next to it).
-        new("ghostscript", OperatingSystem.IsWindows() ? ["ghostscript", "vcruntime"] : ["ghostscript"], 31_000_000, ["ghostscript"]),
-        new("ffmpeg", ["ffmpeg"], 272_000_000, ["ffmpeg"]),
-        new("calibre", ["calibre"], 663_000_000, ["calibre"]),
-        // WeasyPrint's own Windows build (Python, Pango and HarfBuzz in one folder). Linux and macOS follow once
-        // WeasyPrint publishes a self-contained build for them (#1403); until then they keep their routes.
-        .. (OperatingSystem.IsWindows() ? [new EnginePackage("weasyprint", ["weasyprint"], 65_000_000, ["weasyprint"])] : Array.Empty<EnginePackage>()),
-        new("tesseract", ["tesseract"], 168_000_000, ["tesseract"]),
-        new("upscayl-bin", OperatingSystem.IsWindows() && architecture != Architecture.Arm64 ? ["upscayl-bin", "vcruntime", "vcomp14"] : OperatingSystem.IsWindows() ? [] : ["upscayl-bin"], 8_600_000, ["upscaler"]),
-        // Linux and macOS have no download yet (#1629): the user's own copy is used, a folder picked with
-        // "Use my copy…" that holds whisper-cli and a ggml-*.bin model (see UnavailableReason).
-        new("whisper", ["whisper", "whisper-model"], 156_880_105, ["whisper"]),
-        // The Metadata tool reads with it and its conversions write with it (Filee.Engines.Metadata).
-        new("exiftool", ["exiftool"], 30_000_000, ["exiftool"]),
-    ];
+        // Fase 1 (fork pribadi Juan): tidak ada optional engine yang ditawarkan untuk diunduh.
+        // Semua paket upstream (LibreOffice, Pandoc, Ghostscript, FFmpeg, Calibre, WeasyPrint,
+        // Tesseract, Upscayl, Whisper, ExifTool) melayani converter yang sudah dicabut dari registry.
+        [];
 
     /// <summary>Total download size of a package in bytes.</summary>
     public static long DownloadSize(EnginePackage package) => package.Components.Sum(c => Components.GetValueOrDefault(c)?.Size ?? 0);
