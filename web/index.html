@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Filee Web — Private image converter</title><link rel="stylesheet" href="./style.css"></head>
+<body><main><header><span class="brand">Filee<span class="accent">.</span></span><span class="tag">WEB EDITION</span></header>
+<h1>Drag. Drop. Converted.</h1><p>Convert images directly in your browser. Your files never leave your device.</p>
+<section class="panel" aria-label="Image converter">
+<label id="drop" for="files"><strong>Drop images here</strong><span>or choose files from your device</span><input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp,image/bmp,image/gif,image/avif,.png,.jpg,.jpeg,.webp,.bmp,.gif,.avif"></label>
+<div class="controls"><label>Convert to <select id="format"><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select></label><label>Quality <input id="quality" type="range" min="10" max="100" value="90"><output id="qualityValue">90%</output></label><button id="convert" disabled>Convert files</button><button id="clear" disabled>Clear</button></div>
+<p id="status" role="status" aria-live="polite"></p><ul id="results"></ul>
+<p class="note">Browser-supported raster images only. Animated inputs become still images; JPEG transparency becomes white. Limits: 25 MB per file, 40 megapixels, 20 files per batch. Documents, audio and video are not supported in this edition.</p></section>
+<footer>Based on the <a href="https://github.com/KnifeLemon/Filee">Filee open-source project</a> · <a href="./LICENSE.txt">MIT license</a></footer></main><script type="module" src="./app.mjs"></script></body></html>
