@@ -87,6 +87,11 @@
       <Setter Property="Width" Value="34" />
       <Setter Property="Height" Value="34" />
     </Style>
+    <!-- Perspective and Circle sit together as one pair, a little narrower, so the toolbar fits the smallest window. -->
+    <Style Selector="ToggleButton.pair">
+      <Setter Property="Padding" Value="5,9" />
+      <Setter Property="Width" Value="26" />
+    </Style>
     <Style Selector="Button.primary">
       <Setter Property="CornerRadius" Value="999" />
       <Setter Property="Padding" Value="16,8" />
@@ -346,12 +351,12 @@
               </StackPanel>
             </Button>
             <!-- Icon only, to keep the toolbar narrow; the name is in the tooltip and for screen readers. -->
-            <ToggleButton x:Name="PerspectiveButton" Classes="tool round" IsChecked="{Binding IsPerspective}"
+            <ToggleButton x:Name="PerspectiveButton" Classes="tool round pair" CornerRadius="999,0,0,999" IsChecked="{Binding IsPerspective}"
                           IsEnabled="{Binding CanUsePerspective}" ToolTip.Tip="{Binding PerspectiveToolTip}" ToolTip.ShowOnDisabled="True"
                           AutomationProperties.Name="{DynamicResource crop.perspective}">
               <PathIcon Width="16" Height="16" Data="{StaticResource Crop.Perspective}" Foreground="{DynamicResource AccentBrush}" />
             </ToggleButton>
-            <ToggleButton x:Name="CircleButton" Classes="tool round" IsChecked="{Binding IsCircleOn, Mode=TwoWay}"
+            <ToggleButton x:Name="CircleButton" Classes="tool round pair" CornerRadius="0,999,999,0" Margin="-3,0,0,0" IsChecked="{Binding IsCircleOn, Mode=TwoWay}"
                           IsEnabled="{Binding CanUsePerspective}" ToolTip.Tip="{DynamicResource crop.circle}"
                           AutomationProperties.Name="{DynamicResource crop.circle}">
               <PathIcon Width="16" Height="16" Data="{StaticResource Crop.Circle}" Foreground="{DynamicResource AccentBrush}" />
@@ -360,12 +365,12 @@
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsCustomAspect}">
               <NumericUpDown x:Name="CustomWidthBox" Value="{Binding CustomWidth}" Minimum="1" Maximum="99999" Increment="1"
                              IsEnabled="{Binding CanUseAspect}"
-                             FormatString="0" Width="56" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource crop.custom_width}"
+                             FormatString="0" Width="64" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource crop.custom_width}"
                              ToolTip.Tip="{DynamicResource crop.custom_width}" />
               <TextBlock Text="×" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
               <NumericUpDown x:Name="CustomHeightBox" Value="{Binding CustomHeight}" Minimum="1" Maximum="99999" Increment="1"
                              IsEnabled="{Binding CanUseAspect}"
-                             FormatString="0" Width="56" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource crop.custom_height}"
+                             FormatString="0" Width="64" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource crop.custom_height}"
                              ToolTip.Tip="{DynamicResource crop.custom_height}" />
             </StackPanel>
 
