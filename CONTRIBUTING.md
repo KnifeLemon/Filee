@@ -1,4 +1,7 @@
-# Contributing to Filee
+# Contributing
+
+> **Verto note:** Verto is a personal fork of Filee by Myeonggu Kim (KnifeLemon), maintained for its author's own use; feature requests are not accepted (see the main [README](README.md)). The guidance below comes from upstream Filee and still describes the shared codebase, but parts about formats, platforms, and engines outside Verto's scope (documents, PDFs, images, spreadsheets, and Markdown on Windows) do not apply to Verto. Internal names such as `Filee.*` are kept on purpose.
+
 
 Thanks for helping! Filee is built to be easy to extend: most contributions touch one file plus a test.
 
@@ -15,7 +18,7 @@ Thanks for helping! Filee is built to be easy to extend: most contributions touc
    Engines lets you choose a specific copy. Microsoft Office is not used.
 4. `dotnet run --project src/Filee.App`, `dotnet test`.
 
-To try a build next to the Filee you use every day (testing, measuring memory), set `FILEE_DATA_DIR` to an empty
+To try a build next to the Filee you use every day (testing, measuring memory), set `VERTO_DATA_DIR` to an empty
 folder first. Settings, logs and downloaded engines then live there, the copy is its own single instance (later
 launches with the same variable, `--quit` included, reach it and never your installed Filee), and it registers no
 startup entry, context menu or Explorer menu.

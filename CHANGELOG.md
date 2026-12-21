@@ -1,3 +1,5 @@
+> **Verto note:** the history below is upstream Filee's changelog, kept for attribution and reference. Verto is a personal fork of Filee by Myeonggu Kim (KnifeLemon) with its own version numbering and a smaller scope, so these entries do not describe Verto releases. See the main [README](README.md).
+
 # Changelog
 
 What changed in each version of Filee, for the people using it. The release workflow puts the section of the

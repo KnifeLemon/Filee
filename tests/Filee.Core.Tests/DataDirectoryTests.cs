@@ -1,4 +1,4 @@
-// JUANVERT_DATA_DIR moves the data folder, so a development or test copy never reads or writes the user's own Juanvert.
+// VERTO_DATA_DIR moves the data folder, so a development or test copy never reads or writes the user's own Verto.
 
 using Filee.Core.Settings;
 
@@ -19,7 +19,7 @@ public class DataDirectoryTests
 
             Environment.SetEnvironmentVariable(UserDataStore.DirectoryVariable, null);
             Assert.Null(UserDataStore.OverrideDirectory);
-            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Juanvert"),
+            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Verto"),
                 UserDataStore.DefaultDirectory);
         }
         finally
@@ -29,7 +29,7 @@ public class DataDirectoryTests
     }
 
     [Fact]
-    public void A_fresh_juanvert_folder_starts_with_orange_and_update_checks_off()
+    public void A_fresh_verto_folder_starts_with_orange_and_update_checks_off()
     {
         using var dir = new TempDir();
         var store = new UserDataStore(dir.Path);

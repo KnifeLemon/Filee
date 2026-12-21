@@ -9,23 +9,46 @@ namespace Filee.Platform.Windows;
 public static class PortableIntegration
 {
     internal const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    internal const string VerbKey = @"Software\Classes\*\shell\Filee";
+    internal const string VerbKey = @"Software\Classes\*\shell\Verto";
 
-    /// <summary>"Clean with Filee", next to <see cref="VerbKey"/> (<see cref="WindowsPlatformServices.SetCleanContextMenu"/>).</summary>
-    internal const string CleanVerbKey = @"Software\Classes\*\shell\FileeClean";
+    /// <summary>"Clean with Verto", next to <see cref="VerbKey"/> (<see cref="WindowsPlatformServices.SetCleanContextMenu"/>).</summary>
+    internal const string CleanVerbKey = @"Software\Classes\*\shell\VertoClean";
 
-    /// <summary>The verbs a copy of Filee registers for every file.</summary>
+    /// <summary>The verbs a copy of Verto registers for every file.</summary>
     private static readonly string[] VerbKeys = [VerbKey, CleanVerbKey];
-    private static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "Filee.lnk");
+
+    /// <summary>Verb keys from before the Verto rename (Juanvert, and the upstream Filee name this fork once
+    /// registered under). They are only touched when their command targets this executable, so an upstream
+    /// Filee installation's entries are never removed.</summary>
+    internal static readonly string[] LegacyVerbKeys =
+    [
+        @"Software\Classes\*\shell\Juanvert", @"Software\Classes\*\shell\JuanvertClean",
+        @"Software\Classes\*\shell\Filee", @"Software\Classes\*\shell\FileeClean",
+    ];
+
+    /// <summary>Run-key value names, current first, then the pre-rename names.</summary>
+    internal static readonly string[] RunValueNames = ["Verto", "Juanvert", "Filee"];
+
+    private static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "Verto.lnk");
+
+    private static string[] LegacyShortcuts =>
+    [
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "Juanvert.lnk"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "Filee.lnk"),
+    ];
 
     public static bool HasOwnedEntries(string executable) =>
         HasRegistryEntries(Registry.CurrentUser, executable)
-        || SameExecutable(ShellLinks.TargetOf(Shortcut), executable) || OwnsModernPackage(executable);
+        || SameExecutable(ShellLinks.TargetOf(Shortcut), executable)
+        || LegacyShortcuts.Any(s => SameExecutable(ShellLinks.TargetOf(s), executable))
+        || OwnsModernPackage(executable);
 
     public static async Task RemoveOwnedEntriesAsync(string executable)
     {
         RemoveRegistryEntries(Registry.CurrentUser, executable);
         if (SameExecutable(ShellLinks.TargetOf(Shortcut), executable)) File.Delete(Shortcut);
+        foreach (var legacy in LegacyShortcuts)
+            if (SameExecutable(ShellLinks.TargetOf(legacy), executable)) File.Delete(legacy);
         if (OwnsModernPackage(executable))
         {
             var result = await ExplorerMenuRegistration.RemoveOwnedAsync(Path.GetDirectoryName(executable)!);
@@ -35,19 +58,23 @@ public static class PortableIntegration
 
     private static bool OwnsModernPackage(string executable) => ExplorerMenuRegistration.IsSupportedOs
         && ExplorerMenuRegistration.Find()?.ExternalLocation is { } folder
-        && SameExecutable(Path.Combine(folder, "Filee.exe"), executable);
+        && (SameExecutable(Path.Combine(folder, "Verto.exe"), executable)
+            || SameExecutable(Path.Combine(folder, "Juanvert.exe"), executable)
+            || SameExecutable(Path.Combine(folder, "Filee.exe"), executable));
 
     internal static bool HasRegistryEntries(RegistryKey root, string executable)
     {
         using var run = root.OpenSubKey(RunKey);
-        return CommandTargets(run?.GetValue("Filee") as string, executable) || VerbKeys.Any(key => OwnsVerb(root, key, executable));
+        return RunValueNames.Any(name => CommandTargets(run?.GetValue(name) as string, executable))
+            || VerbKeys.Concat(LegacyVerbKeys).Any(key => OwnsVerb(root, key, executable));
     }
 
     internal static void RemoveRegistryEntries(RegistryKey root, string executable)
     {
         using var run = root.OpenSubKey(RunKey, writable: true);
-        if (CommandTargets(run?.GetValue("Filee") as string, executable)) run!.DeleteValue("Filee", false);
-        foreach (var key in VerbKeys)
+        foreach (var name in RunValueNames)
+            if (CommandTargets(run?.GetValue(name) as string, executable)) run!.DeleteValue(name, false);
+        foreach (var key in VerbKeys.Concat(LegacyVerbKeys))
         {
             if (OwnsVerb(root, key, executable))
                 root.DeleteSubKeyTree(key, false);

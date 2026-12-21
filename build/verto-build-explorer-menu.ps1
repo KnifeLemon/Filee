@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Juanvert: bangun JuanvertExplorerMenu.dll + JuanvertExplorerMenu.msix untuk
-  menu klik kanan tingkat atas Windows 11, dengan identitas Juanvert baru.
+  Verto: bangun VertoExplorerMenu.dll + VertoExplorerMenu.msix untuk
+  menu klik kanan tingkat atas Windows 11, dengan identitas Verto baru.
 
 .DESCRIPTION
   DLL menu Filee asli (src/Filee.ExplorerMenu/FileeExplorerMenu.c) TIDAK bisa
-  dipakai apa adanya untuk Juanvert: CLSID-nya milik Filee, ia menjalankan
+  dipakai apa adanya untuk Verto: CLSID-nya milik Filee, ia menjalankan
   Filee.exe di samping DLL, dan membaca judul menu dari
   %APPDATA%\Filee\explorer-menu.txt. Skrip ini TIDAK mem-fork file C itu.
   Ia menyalin sumbernya ke build/.cache, menerapkan penggantian identitas
@@ -14,25 +14,30 @@
   lalu mengompilasi dengan resep yang sama seperti build-explorer-menu.ps1
   upstream (Zig, -nostdlib, tanpa C runtime di dalam explorer.exe) dan
   mengepak paket sparse unsigned lewat build/tools/
-  make-juanvert-explorer-package.cs(.new) + manifest
-  build/juanvert-explorer-menu-AppxManifest.xml(.new).
+  make-verto-explorer-package.cs(.new) + manifest
+  build/verto-explorer-menu-AppxManifest.xml(.new).
 
-  Identitas baru (jangan diubah sesudah pernah terdaftar di PC mana pun,
-  mengubahnya berarti paket/CLSID lain dan registrasi lama jadi yatim):
-    Paket  : Juanvert.ExplorerMenu
-    CLSID  : 32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5
-    Exe    : Juanvert.exe (di samping DLL, external location paket)
-    Judul  : %APPDATA%\Juanvert\explorer-menu.txt, baris pertama = judul menu;
+  Identitas Verto (jangan diubah sesudah pernah terdaftar di PC mana pun,
+  mengubahnya berarti paket/CLSID lain dan registrasi lama jadi yatim).
+  CLSID Verto SENGAJA baru, bukan warisan Juanvert
+  (Juanvert.ExplorerMenu / 32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5), supaya
+  paket lama dan baru tidak berebut CLSID yang sama selama migrasi;
+  installer melepas paket Juanvert lama saat memasang Verto:
+    Paket  : Verto.ExplorerMenu
+    CLSID  : 14F8E9BC-682E-4487-8398-258DA3B7BFAF
+    Exe    : Verto.exe (di samping DLL, external location paket)
+    Judul  : %APPDATA%\Verto\explorer-menu.txt, baris pertama = judul menu;
              file tidak ada = entri menu disembunyikan DLL.
-    Prefix file daftar seleksi besar: Juanvert-convert- (di %TEMP%).
-             CATATAN: app saat ini hanya menghapus file daftar berprefix
-             Filee-convert- (CommandLine.ListFilePrefix). Membaca daftar
-             tetap jalan; tanpa patch satu baris di app (terima kedua
-             prefix), file daftar seleksi sangat besar tertinggal di %TEMP%.
-             Lihat docs/JUANVERT-INSTALLER.md.new.
+    Prefix file daftar seleksi besar: Verto-convert- (di %TEMP%).
+             CATATAN: app harus menghapus file daftar berprefix
+             Verto-convert- (CommandLine.ListFilePrefix), dan idealnya juga
+             membersihkan sisa Juanvert-convert-/Filee-convert- lama.
+             Membaca daftar tetap jalan; tanpa itu, file daftar seleksi
+             sangat besar tertinggal di %TEMP%. Lihat
+             docs/VERTO-INSTALLER.md.
 
   Skrip ini hanya MEMBANGUN file ke folder tujuan. Ia tidak mendaftarkan
-  paket, tidak menulis registry, dan tidak menyentuh instalasi Juanvert
+  paket, tidak menulis registry, dan tidak menyentuh instalasi Verto
   yang sedang jalan. Registrasi dilakukan installer dengan -Win11Menu
   (satu prompt UAC, paket unsigned berisi executable dipasang untuk semua
   user oleh Windows).
@@ -43,8 +48,8 @@
   (hasil Filee-nya boleh diabaikan/dihapus) atau arahkan -ZigPath ke zig.exe.
 
 .EXAMPLE
-  pwsh -ExecutionPolicy Bypass -File build/juanvert-build-explorer-menu.ps1.new
-  pwsh -ExecutionPolicy Bypass -File build/juanvert-build-explorer-menu.ps1.new -Force
+  pwsh -ExecutionPolicy Bypass -File build/verto-build-explorer-menu.ps1.new
+  pwsh -ExecutionPolicy Bypass -File build/verto-build-explorer-menu.ps1.new -Force
 #>
 [CmdletBinding()]
 param(
@@ -57,8 +62,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $cache = Join-Path $PSScriptRoot '.cache'
-if (-not $Destination) { $Destination = Join-Path $cache 'juanvert-explorer-menu' }
-$work = Join-Path $cache 'juanvert-explorer-menu-obj'
+if (-not $Destination) { $Destination = Join-Path $cache 'verto-explorer-menu' }
+$work = Join-Path $cache 'verto-explorer-menu-obj'
 
 function Resolve-SourceFile([string]$plain, [string]$newName) {
     # File .new adalah kandidat yang belum diaktifkan Juan; nama polos menang
@@ -70,8 +75,8 @@ function Resolve-SourceFile([string]$plain, [string]$newName) {
     throw "Tidak ketemu: $plainPath maupun $newPath"
 }
 
-$manifestSource = Resolve-SourceFile 'juanvert-explorer-menu-AppxManifest.xml' 'juanvert-explorer-menu-AppxManifest.xml.new'
-$toolSource = Resolve-SourceFile 'tools\make-juanvert-explorer-package.cs' 'tools\make-juanvert-explorer-package.cs.new'
+$manifestSource = Resolve-SourceFile 'verto-explorer-menu-AppxManifest.xml' 'verto-explorer-menu-AppxManifest.xml.new'
+$toolSource = Resolve-SourceFile 'tools\make-verto-explorer-package.cs' 'tools\make-verto-explorer-package.cs.new'
 $logo = Join-Path $root 'src\Filee.App\Assets\Icons\filee.png'
 if (-not (Test-Path -LiteralPath $logo)) { throw "Logo paket tidak ada: $logo" }
 $sourceC = Join-Path $root 'src\Filee.ExplorerMenu\FileeExplorerMenu.c'
@@ -82,8 +87,8 @@ if (-not (Test-Path -LiteralPath $ZigPath)) {
     throw "zig.exe tidak ada di $ZigPath. Jalankan sekali build/build-explorer-menu.ps1 untuk mengunduh Zig terpin (hasil Filee-nya abaikan), atau pakai -ZigPath <path zig.exe>. Skrip ini tidak mengunduh apa pun."
 }
 
-$dllOut = Join-Path $Destination 'JuanvertExplorerMenu.dll'
-$msixOut = Join-Path $Destination 'JuanvertExplorerMenu.msix'
+$dllOut = Join-Path $Destination 'VertoExplorerMenu.dll'
+$msixOut = Join-Path $Destination 'VertoExplorerMenu.msix'
 if ((Test-Path -LiteralPath $dllOut) -or (Test-Path -LiteralPath $msixOut)) {
     if (-not $Force) { throw "Hasil sudah ada di $Destination. Pakai -Force untuk menimpa folder cache ini (instalasi yang jalan tidak disentuh)." }
 }
@@ -92,15 +97,15 @@ New-Item -ItemType Directory -Force -Path $Destination, $work | Out-Null
 # --- Transformasi identitas: eksplisit, terhitung, gagal keras bila meleset ---
 $text = Get-Content -LiteralPath $sourceC -Raw
 $replacements = @(
-    @('{6DB0E670-807F-4D22-BE3F-20492D0F4AB1}', '{32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5}'),
+    @('{6DB0E670-807F-4D22-BE3F-20492D0F4AB1}', '{14F8E9BC-682E-4487-8398-258DA3B7BFAF}'),
     @('{0x6db0e670, 0x807f, 0x4d22, {0xbe, 0x3f, 0x20, 0x49, 0x2d, 0x0f, 0x4a, 0xb1}}',
-      '{0x32e9c8f6, 0x8fd7, 0x4bfb, {0xa0, 0x6b, 0x3d, 0x0f, 0x7e, 0x92, 0x93, 0xb5}}'),
-    @('Convert with Filee', 'Konversi dengan Juanvert'),
-    @('Filee\\explorer-menu.txt', 'Juanvert\\explorer-menu.txt'),
-    @('Filee-convert-', 'Juanvert-convert-'),
-    @('Filee.exe', 'Juanvert.exe'),
-    @('StartFilee', 'StartJuanvert'),
-    @('%APPDATA%\\Filee', '%APPDATA%\\Juanvert')
+      '{0x14f8e9bc, 0x682e, 0x4487, {0x83, 0x98, 0x25, 0x8d, 0xa3, 0xb7, 0xbf, 0xaf}}'),
+    @('Convert with Filee', 'Konversi dengan Verto'),
+    @('Filee\\explorer-menu.txt', 'Verto\\explorer-menu.txt'),
+    @('Filee-convert-', 'Verto-convert-'),
+    @('Filee.exe', 'Verto.exe'),
+    @('StartFilee', 'StartVerto'),
+    @('%APPDATA%\\Filee', '%APPDATA%\\Verto')
 )
 foreach ($pair in $replacements) {
     $count = ([regex]::Matches($text, [regex]::Escape($pair[0]))).Count
@@ -109,19 +114,19 @@ foreach ($pair in $replacements) {
     Write-Host ("identitas: {0} -> {1}  ({2}x)" -f $pair[0], $pair[1], $count)
 }
 foreach ($forbidden in @('6DB0E670', '0x6db0e670', 'Filee.exe', 'Filee\\explorer-menu', 'Filee-convert-', 'Convert with Filee')) {
-    if ($text.Contains($forbidden)) { throw "Sisa identitas Filee masih ada di DLL Juanvert: $forbidden. Berhenti." }
+    if ($text.Contains($forbidden)) { throw "Sisa identitas Filee masih ada di DLL Verto: $forbidden. Berhenti." }
 }
-foreach ($required in @('32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5', 'Juanvert.exe', 'Juanvert\\explorer-menu.txt', 'Konversi dengan Juanvert')) {
-    if (-not $text.Contains($required)) { throw "Identitas Juanvert hilang dari DLL: $required. Berhenti." }
+foreach ($required in @('14F8E9BC-682E-4487-8398-258DA3B7BFAF', 'Verto.exe', 'Verto\\explorer-menu.txt', 'Konversi dengan Verto')) {
+    if (-not $text.Contains($required)) { throw "Identitas Verto hilang dari DLL: $required. Berhenti." }
 }
-$banner = "// DIBANGKITKAN oleh build/juanvert-build-explorer-menu.ps1 dari src/Filee.ExplorerMenu/FileeExplorerMenu.c`r`n// dengan penggantian identitas Juanvert terverifikasi. Jangan edit file hasil ini; edit sumbernya.`r`n"
-$genC = Join-Path $work 'JuanvertExplorerMenu.c'
+$banner = "// DIBANGKITKAN oleh build/verto-build-explorer-menu.ps1 dari src/Filee.ExplorerMenu/FileeExplorerMenu.c`r`n// dengan penggantian identitas Verto terverifikasi. Jangan edit file hasil ini; edit sumbernya.`r`n"
+$genC = Join-Path $work 'VertoExplorerMenu.c'
 Set-Content -LiteralPath $genC -Value ($banner + $text) -Encoding utf8NoBOM -NoNewline
 
-$genDef = Join-Path $work 'JuanvertExplorerMenu.def'
+$genDef = Join-Path $work 'VertoExplorerMenu.def'
 Set-Content -LiteralPath $genDef -Encoding ascii -Value @'
-; Exports of the Juanvert Explorer context-menu COM server.
-LIBRARY JuanvertExplorerMenu
+; Exports of the Verto Explorer context-menu COM server.
+LIBRARY VertoExplorerMenu
 EXPORTS
     DllGetClassObject PRIVATE
     DllCanUnloadNow PRIVATE
@@ -129,7 +134,7 @@ EXPORTS
 
 $parts = ($Version -split '[-+]')[0].Split('.') + @('0', '0', '0')
 $major, $minor, $patch = [int]$parts[0], [int]$parts[1], [int]$parts[2]
-$genRc = Join-Path $work 'JuanvertExplorerMenu.rc'
+$genRc = Join-Path $work 'VertoExplorerMenu.rc'
 Set-Content -LiteralPath $genRc -Encoding utf8NoBOM -Value @"
 #include <winver.h>
 VS_VERSION_INFO VERSIONINFO
@@ -145,13 +150,13 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName", "Juanvert"
-            VALUE "FileDescription", "Juanvert File Explorer context menu"
+            VALUE "CompanyName", "Verto"
+            VALUE "FileDescription", "Verto File Explorer context menu"
             VALUE "FileVersion", "$Version"
-            VALUE "InternalName", "JuanvertExplorerMenu"
+            VALUE "InternalName", "VertoExplorerMenu"
             VALUE "LegalCopyright", "Copyright (c) Filee contributors. MIT License."
-            VALUE "OriginalFilename", "JuanvertExplorerMenu.dll"
-            VALUE "ProductName", "Juanvert"
+            VALUE "OriginalFilename", "VertoExplorerMenu.dll"
+            VALUE "ProductName", "Verto"
             VALUE "ProductVersion", "$Version"
         END
     END
@@ -162,12 +167,12 @@ BEGIN
 END
 "@
 
-# --- Kompilasi: resep sama dengan upstream (x64 saja, Juanvert win-x64) ---
+# --- Kompilasi: resep sama dengan upstream (x64 saja, Verto win-x64) ---
 $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $cache 'zig-cache'
 $env:ZIG_LOCAL_CACHE_DIR = Join-Path $cache 'zig-cache'
 $zigDir = Split-Path $ZigPath
-$dllTmp = Join-Path $work 'JuanvertExplorerMenu.dll'
-Write-Host "build JuanvertExplorerMenu.dll $Version (x64)"
+$dllTmp = Join-Path $work 'VertoExplorerMenu.dll'
+Write-Host "build VertoExplorerMenu.dll $Version (x64)"
 & $ZigPath cc -target x86_64-windows-gnu -shared -O2 -s -nostdlib -Wall -Wextra -Werror `
     -isystem (Join-Path $zigDir 'lib\libc\include\any-windows-any') `
     $genC $genDef $genRc `
@@ -178,12 +183,12 @@ Copy-Item -LiteralPath $dllTmp -Destination $dllOut -Force
 # --- Paket sparse unsigned: manifest + logo saja, DLL/exe di external location ---
 $manifestTmp = Join-Path $work 'AppxManifest.xml'
 Copy-Item -LiteralPath $manifestSource -Destination $manifestTmp -Force
-$toolTmp = Join-Path $work 'make-juanvert-explorer-package.cs'
+$toolTmp = Join-Path $work 'make-verto-explorer-package.cs'
 Copy-Item -LiteralPath $toolSource -Destination $toolTmp -Force
-Write-Host 'pack JuanvertExplorerMenu.msix (unsigned)'
+Write-Host 'pack VertoExplorerMenu.msix (unsigned)'
 & dotnet run $toolTmp -- $Destination $manifestTmp $logo
-if ($LASTEXITCODE -ne 0) { throw "make-juanvert-explorer-package gagal, exit code $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "make-verto-explorer-package gagal, exit code $LASTEXITCODE" }
 if (-not (Test-Path -LiteralPath $msixOut)) { throw "Paket tidak tertulis: $msixOut" }
 
-Write-Host "`nMenu Windows 11 Juanvert siap di $Destination"
-Write-Host 'Belum terdaftar dan belum terpasang. Berikutnya: build/juanvert-build-installer.ps1(.new), lalu installer -Win11Menu (satu UAC).'
+Write-Host "`nMenu Windows 11 Verto siap di $Destination"
+Write-Host 'Belum terdaftar dan belum terpasang. Berikutnya: build/verto-build-installer.ps1(.new), lalu installer -Win11Menu (satu UAC).'

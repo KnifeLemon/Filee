@@ -20,7 +20,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Product>Filee Setup</Product>
+    <Product>Verto Setup</Product>
   </PropertyGroup>
 
   <!-- build/build-installer.ps1: dotnet publish -c Release -r win-x64 -p:FileeSetupPublish=true -->
@@ -54,7 +54,7 @@
 
   <!-- Shared with the app: its look, icon and translations. -->
   <ItemGroup>
-    <!-- The one source of truth for Juanvert's data folder names, shared with the app. -->
+    <!-- The one source of truth for Verto's data folder names, shared with the app. -->
     <Compile Include="..\Filee.Core\Settings\AppIdentity.cs" Link="Shared\AppIdentity.cs" />
     <Compile Include="..\Filee.App\Services\SoftPalette.cs" Link="Shared\SoftPalette.cs" />
     <Compile Include="..\Filee.App\Services\AppLanguages.cs" Link="Shared\AppLanguages.cs" />

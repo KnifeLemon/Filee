@@ -1,3 +1,5 @@
+> **Verto note:** this document comes from upstream Filee. Verto is a personal fork of Filee by Myeonggu Kim (KnifeLemon) with a smaller scope (documents, PDFs, images, spreadsheets, and Markdown on Windows), so parts below that describe other formats, platforms, engines, or update channels do not apply to Verto. Internal names such as `Filee.*` are kept on purpose. For Verto itself, see the main [README](../README.md) and [VERTO-INSTALLER.md](VERTO-INSTALLER.md).
+
 # What Filee shows by default
 
 Filee recognizes about 270 formats and ships many tools. These rules decide which of them a user sees by default,

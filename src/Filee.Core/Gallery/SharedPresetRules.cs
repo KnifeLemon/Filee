@@ -280,14 +280,14 @@ internal static class SharedPresetRules
             ("pdfA", Flag),
             ("leaveOutPictures", Flag),
             ("mergedCells", Enum<MergedCells>()))),
-        ("media", new LeftOutRule("media options were removed in Juanvert")),
-        ("archive", new LeftOutRule("archive options were removed in Juanvert")),
+        ("media", new LeftOutRule("media options were removed in Verto")),
+        ("archive", new LeftOutRule("archive options were removed in Verto")),
         ("trace", Obj(
             ("mode", Enum<TracingMode>()),
             ("colors", new IntRule(TracingOptions.MinColors, TracingOptions.MaxColors)),
             ("detail", new IntRule(0, 100)),
             ("limitPathCommands", Flag))),
-        ("cad", new LeftOutRule("CAD options were removed in Juanvert")),
+        ("cad", new LeftOutRule("CAD options were removed in Verto")),
         ("gcode", Obj(
             ("view", Enum<GcodeView>()))),
         ("translate", Obj(
@@ -346,7 +346,7 @@ internal static class SharedPresetRules
     public static readonly ObjectRule BundleFields = Obj(
         ("schemaVersion", new IntRule(1, 1)),
         ("settingsSchema", new IntRule(1, Settings.AppSettings.CurrentSchemaVersion) { Nullable = true }),
-        ("language", new StringRule(16, code => SharedPresetFolderCheck.Languages.Contains(code) ? null : "is not a language of Filee's") { Nullable = true }),
+        ("language", new StringRule(16, code => SharedPresetFolderCheck.Languages.Contains(code) ? null : "is not a language of Verto's") { Nullable = true }),
         ("presets", new ListRule(PresetFields, MaxPresets)),
         ("profiles", new ListRule(ProfileFields, MaxProfiles)));
 

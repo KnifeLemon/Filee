@@ -1,4 +1,4 @@
-// "filee presets check <folder>" (#1530): what the preset gallery's CI runs on a submission. Pictures are made with
+// "verto presets check <folder>" (#1530): what the preset gallery's CI runs on a submission. Pictures are made with
 // SkiaSharp in the test and decoded by the command in full, so a picture broken past its header fails too.
 
 using System.Text.Json;
@@ -171,7 +171,7 @@ public sealed class PresetsCheckTests : IDisposable
     [Fact]
     public void Help_explains_the_check()
     {
-        Assert.Contains("filee presets check <folder>", Help.Text(null), StringComparison.Ordinal);
+        Assert.Contains("verto presets check <folder>", Help.Text(null), StringComparison.Ordinal);
         Assert.Contains("\"sha256\"", Help.Text("presets"), StringComparison.Ordinal);
     }
 }

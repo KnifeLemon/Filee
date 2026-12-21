@@ -49,7 +49,7 @@ internal static class Program
     public static int Main(string[] args)
     {
         // Before anything is started: a leftover AI server key is taken out of the environment programs
-        // Juanvert starts would inherit. Translation is gone (Fase 1), so the key is dropped, not kept.
+        // Verto starts would inherit. Translation is gone (Fase 1), so the key is dropped, not kept.
         Environment.SetEnvironmentVariable("FILEE_AI_API_KEY", null);
         if (args.Length > 0 && args[0] == "--update-swap")
         {
@@ -72,6 +72,22 @@ internal static class Program
             return PortableStartupFailure.Show(message, ex);
         }
         using var portableScope = portable;
+        if (portable is null && UserDataStore.OverrideDirectory is null)
+        {
+            // First start under the new name: copy settings, presets and the RMBG model from the Juanvert
+            // folders before the log, settings or model lookup touches the Verto folders. Copy-only, so a
+            // failure here must stop the start rather than let Verto begin with empty settings.
+            try { AppIdentity.MigrateLegacyData(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                var message = "Verto could not copy its data from the Juanvert folders (" + ex.Message +
+                              "). Nothing was changed; free some disk space or fix the folder permissions, then start Verto again.";
+                Console.Error.WriteLine(message);
+                if (OperatingSystem.IsWindows())
+                    Filee.Platform.Windows.Elevation.ShowWarning(message);
+                return 1;
+            }
+        }
         // ImageMagick reads its policy once, at its first use; the app also calls it directly (crop, previews).
         Filee.Engines.Magick.MagickSecurity.Initialize();
         Options = CommandLine.Parse(args);
@@ -137,7 +153,7 @@ internal static class Program
         {
             // The window system has no display link for this screen: a Mac in a virtual machine without graphics
             // acceleration (VMware). Avalonia can't draw there; say so instead of quitting without a word.
-            StartupFailure.Report(ex, "Juanvert can't open its window on this Mac: macOS reports no display it can draw on. " +
+            StartupFailure.Report(ex, "Verto can't open its window on this Mac: macOS reports no display it can draw on. " +
                                       "This happens in virtual machines without graphics acceleration (such as VMware). " +
                                       "The filee command still works in Terminal.");
             return 1;

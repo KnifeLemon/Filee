@@ -5,7 +5,7 @@
         xmlns:views="using:Filee.App.Views"
         x:Class="Filee.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="Juanvert"
+        Title="Verto"
         Icon="avares://Filee/Assets/Icons/filee.ico"
         Width="1080" Height="760" MinWidth="820" MinHeight="560"
         WindowStartupLocation="CenterScreen">
@@ -17,11 +17,11 @@
         <StackPanel DockPanel.Dock="Top" Classes="navheader" Orientation="Horizontal" Spacing="10">
           <Image Source="avares://Filee/Assets/Icons/filee.png" Width="30" Height="30" />
           <StackPanel VerticalAlignment="Center" IsVisible="{Binding !IsNavCollapsed}">
-            <TextBlock Text="Juanvert" FontSize="18" FontWeight="Bold" />
+            <TextBlock Text="Verto" FontSize="18" FontWeight="Bold" />
             <TextBlock Classes="caption" Text="{DynamicResource app.tagline}" />
           </StackPanel>
         </StackPanel>
-        <!-- Bottom: the running version only. No update button: Juanvert never offers Filee upstream releases. -->
+        <!-- Bottom: the running version only. No update button: Verto never offers Filee upstream releases. -->
         <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="4,12,4,0">
           <StackPanel Spacing="8" IsVisible="{Binding !IsNavCollapsed}">
             <TextBlock x:Name="VersionLabel" Classes="caption" Margin="8,0,0,0" Text="{Binding VersionText}" />

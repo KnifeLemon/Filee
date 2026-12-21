@@ -1,4 +1,4 @@
-// About: version, license, third-party notices. Juanvert has no Updates card: the fork does not check for or
+// About: version, license, third-party notices. Verto has no Updates card: the fork does not check for or
 // install Filee upstream releases (see UpdateService.UpdatesEnabled).
 
 using Avalonia.Platform;
@@ -21,7 +21,7 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
     /// <summary>The version as shown in the pill next to the name ("v1.0"); the "v" is not translated.</summary>
     public string VersionBadge { get; }
 
-    /// <summary>Upstream repository, kept for attribution and issue links, not as a Juanvert update feed.</summary>
+    /// <summary>Fork repository shown on About (Directory.Build.props points it at github.com/juanKuganda/Filee2), not an update feed.</summary>
     public string RepositoryUrl { get; } = UpdateService.RepositoryUrl;
 
     /// <summary>Nothing to unsubscribe: the page no longer listens to an update service.</summary>

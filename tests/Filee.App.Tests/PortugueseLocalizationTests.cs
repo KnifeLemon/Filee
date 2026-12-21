@@ -82,7 +82,7 @@ public class PortugueseLocalizationTests
     // Contextual glossary: "arquivo" remains valid pt-PT in PDF/A's archival description, for example.
     [AvaloniaTheory]
     [InlineData("common.save", "Guardar", "Salvar")]
-    [InlineData("general.show_in_dock", "Mostrar o Filee na Dock", "Mostrar o Filee no Dock")]
+    [InlineData("general.show_in_dock", "Mostrar o Verto na Dock", "Mostrar o Verto no Dock")]
     [InlineData("crop.reset", "Repor", "Redefinir")]
     [InlineData("crop.restore", "Restaurar", "Restaurar")]
     [InlineData("common.delete", "Eliminar", "Excluir")]
@@ -189,7 +189,7 @@ public class PortugueseLocalizationTests
         Assert.Matches(@"\boriginals\b", translated["watch.originals_move"]);
         Assert.Matches(@"\bconverted\b", translated["watch.output_placeholder"]);
         // Argument descriptions may be translated; the command and option are literal.
-        Assert.Matches(@"filee watch <[^>]+> --to <[^>]+>", translated["watch.cli_hint"]);
+        Assert.Matches(@"verto watch <[^>]+> --to <[^>]+>", translated["watch.cli_hint"]);
         Assert.Contains(@"IMG_(\d+)", translated["watch.rename_find"]);
         Assert.Contains("$1", translated["watch.rename_replace"]);
     }

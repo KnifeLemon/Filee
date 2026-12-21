@@ -1,4 +1,4 @@
-// End-to-end tests of the "filee" command: real engines, a temporary settings folder, files in a temporary folder.
+// End-to-end tests of the "verto" command: real engines, a temporary settings folder, files in a temporary folder.
 
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -729,7 +729,7 @@ public sealed class CliTests : IDisposable
         Assert.Empty(textOutput);
         var result = Result(output);
         Assert.Equal(key, result.GetProperty("errorKey").GetString());
-        Assert.Equal($"filee: {result.GetProperty("error").GetString()}", textErrors.Split('\n')[0].TrimEnd('\r'));
+        Assert.Equal($"verto: {result.GetProperty("error").GetString()}", textErrors.Split('\n')[0].TrimEnd('\r'));
         Assert.False(result.TryGetProperty("paths", out _));
     }
 
@@ -751,8 +751,8 @@ public sealed class CliTests : IDisposable
         (code, output, errors) = await Run("convert", first, second, "--to", "jpg");
         Assert.Equal(Cli.UsageError, code);
         Assert.Empty(output);
-        Assert.Contains($"filee: not found: {first}", errors);
-        Assert.Contains($"filee: not found: {second}", errors);
+        Assert.Contains($"verto: not found: {first}", errors);
+        Assert.Contains($"verto: not found: {second}", errors);
     }
 
     [Fact]
@@ -769,7 +769,7 @@ public sealed class CliTests : IDisposable
         (code, output, errors) = await Run("convert", empty, "--to", "jpg");
         Assert.Equal(Cli.NothingToDo, code);
         Assert.Empty(output);
-        Assert.Contains("filee: no files to convert.", errors);
+        Assert.Contains("verto: no files to convert.", errors);
     }
 
     [Fact]
@@ -805,8 +805,8 @@ public sealed class CliTests : IDisposable
 
         Assert.Equal(Cli.UsageError, code);
         Assert.Empty(output);
-        Assert.Contains("filee: --settle must be a number of seconds.", errors);
-        Assert.Contains("Run 'filee help' for usage.", errors);
+        Assert.Contains("verto: --settle must be a number of seconds.", errors);
+        Assert.Contains("Run 'verto help' for usage.", errors);
     }
 
     /// <summary>With --json the same error is one JSON event line, as every other watch error is.</summary>
@@ -840,7 +840,7 @@ public sealed class CliTests : IDisposable
 
         Assert.Equal(Cli.UsageError, code);
         Assert.False(opened);
-        Assert.Contains("filee: --settle must be a number of seconds.", errors.ToString());
+        Assert.Contains("verto: --settle must be a number of seconds.", errors.ToString());
     }
 
     [Fact]
@@ -851,12 +851,12 @@ public sealed class CliTests : IDisposable
         var (code, output, errors) = await Run("convert", png, "--to", "jpg", "--json=x");
         Assert.Equal(Cli.UsageError, code);
         Assert.Empty(output);
-        Assert.Contains("filee: Unknown option '--json=x'.", errors);
+        Assert.Contains("verto: Unknown option '--json=x'.", errors);
 
         (code, output, errors) = await Run("frobnicate", "--", "--json");
         Assert.Equal(Cli.UsageError, code);
         Assert.Empty(output);
-        Assert.Contains("filee: Unknown command 'frobnicate'.", errors);
+        Assert.Contains("verto: Unknown command 'frobnicate'.", errors);
     }
 
     [Fact]
@@ -1120,7 +1120,7 @@ public sealed class CliTests : IDisposable
 
         (code, output, _) = await Run("--version");
         Assert.Equal(Cli.Success, code);
-        Assert.StartsWith("filee ", output);
+        Assert.StartsWith("verto ", output);
     }
 
     [Fact]

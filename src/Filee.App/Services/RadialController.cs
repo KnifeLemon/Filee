@@ -200,10 +200,10 @@ public sealed class RadialController(
         if (!_visible || viewModel.IsClickMode)
             return;
         // No drag ever entered the donut's window: nothing was dragged (a rubber-band selection), or Windows kept
-        // Explorer's drag out (Filee runs as administrator). Tells "the donut didn't react" reports apart.
+        // Explorer's drag out (Verto runs as administrator). Tells "the donut didn't react" reports apart.
         if (!_dragReachedDonut && Throttle.TryEnter("no-drag-enter", out var held))
             log.LogInformation("Drag gesture ended without a drag entering the donut{Elevation}{Held}",
-                Program.Elevation.ShellCannotReachFilee ? " (Filee runs as administrator: Windows blocks drops from Explorer)" : "",
+                Program.Elevation.ShellCannotReachFilee ? " (Verto runs as administrator: Windows blocks drops from Explorer)" : "",
                 LogThrottle.HeldText(held));
         // Nothing was brought to the donut: the window is invisible but catches clicks, so go right away.
         if (!viewModel.HasFiles && !_window!.DonutControl.IsInProgressMode)

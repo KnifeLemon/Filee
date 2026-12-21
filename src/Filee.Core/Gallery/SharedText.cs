@@ -10,7 +10,7 @@ namespace Filee.Core.Gallery;
 internal static partial class SharedText
 {
     /// <summary>The only addresses a shared text may contain: Filee's own.</summary>
-    public static readonly IReadOnlyList<string> AllowedUrls = ["https://filee.sh/", "https://github.com/KnifeLemon/"];
+    public static readonly IReadOnlyList<string> AllowedUrls = ["https://github.com/juanKuganda/Filee2", "https://filee.sh/", "https://github.com/KnifeLemon/"];
 
     /// <summary>The checks every shared text gets, whatever the field: the problem's code and why, or null.</summary>
     public static (string Code, string Message)? Common(string text)
@@ -33,7 +33,7 @@ internal static partial class SharedText
         {
             var rest = text[match.Index..];
             if (!AllowedUrls.Any(allowed => rest.StartsWith(allowed, StringComparison.OrdinalIgnoreCase)))
-                return ("text.url", "has a link (only links to filee.sh are allowed)");
+                return ("text.url", "has a link (only links to the Verto repository or filee.sh are allowed)");
         }
         if (PersonalPath().IsMatch(text))
             return ("text.personal_path", "has a path of a computer's folders (C:\\Users\\…, /home/…)");
@@ -60,7 +60,7 @@ internal static partial class SharedText
 
     /// <summary>A built-in name's translation key (<c>preset.merge_pdf</c>, <c>profile.images</c>).</summary>
     public static string? NameKey(string text) =>
-        NameKeyPattern().IsMatch(text) ? null : "is not a name key of Filee's";
+        NameKeyPattern().IsMatch(text) ? null : "is not a name key of Verto's";
 
     [GeneratedRegex(@"^(preset|profile|group|tool)\.[a-z0-9_.]+$", RegexOptions.CultureInvariant)]
     private static partial Regex NameKeyPattern();
@@ -124,13 +124,13 @@ internal static partial class SharedText
     [GeneratedRegex(@"(?i)(author|artist|creator|copyright|rights|by-?line|owner|credit|contact|e-?mail|phone|address|gps|latitude|longitude|altitude|location|city|country|province)", RegexOptions.CultureInvariant)]
     private static partial Regex PersonalField();
 
-    /// <summary>Video cropping is out of scope in Juanvert: only empty is accepted, a shared preset that crops is refused.</summary>
+    /// <summary>Video cropping is out of scope in Verto: only empty is accepted, a shared preset that crops is refused.</summary>
     public static string? CropFrame(string text) =>
-        text.Length == 0 ? null : "crops video, which Juanvert does not do";
+        text.Length == 0 ? null : "crops video, which Verto does not do";
 
-    /// <summary>Video cropping is out of scope in Juanvert: only empty is accepted.</summary>
+    /// <summary>Video cropping is out of scope in Verto: only empty is accepted.</summary>
     public static string? CropPosition(string text) =>
-        text.Length == 0 ? null : "crops video, which Juanvert does not do";
+        text.Length == 0 ? null : "crops video, which Verto does not do";
 
     private static readonly char[] Unsafe = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 

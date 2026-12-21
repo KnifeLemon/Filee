@@ -1,4 +1,4 @@
-// Juanvert fork policy: the upstream updater is disabled. Juanvert's version numbering (1.0) is not Filee's, so
+// Verto fork policy: the upstream updater is disabled. Verto's version numbering (1.0) is not Filee's, so
 // comparing it with Filee releases would offer a "required" Filee update and could replace the fork with upstream.
 // The production constructor therefore refuses checks, periodic checks, downloads, self-update and the download
 // page before any network or installer path runs. The internal test constructor can still exercise the inherited
@@ -77,8 +77,8 @@ public sealed partial class UpdateService : ObservableObject
     internal const string MirrorRoot = "https://dl.filee.sh/";
 
     /// <summary>
-    /// Whether this fork may check for or install updates. Always false in production: Juanvert must never offer
-    /// or install a Filee upstream release. Re-enabling requires a Juanvert release feed and version policy first.
+    /// Whether this fork may check for or install updates. Always false in production: Verto must never offer
+    /// or install a Filee upstream release. Re-enabling requires a Verto release feed and version policy first.
     /// </summary>
     public static bool UpdatesEnabled => false;
 
@@ -96,14 +96,14 @@ public sealed partial class UpdateService : ObservableObject
         // the small files (SHA256SUMS and its signature, a few hundred bytes). Waiting longer for those doesn't help: one
         // that hasn't come in 20 s is stuck, and the mirror is tried instead (FetchAsync).
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
-        _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Filee", CurrentVersion));
+        _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Verto", CurrentVersion));
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
     }
 
     /// <summary>GitHub repository from Directory.Build.props (FileeRepositoryUrl).</summary>
     public static string RepositoryUrl =>
         typeof(UpdateService).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(a => a.Key == "RepositoryUrl")?.Value ?? "https://github.com/KnifeLemon/Filee";
+            .FirstOrDefault(a => a.Key == "RepositoryUrl")?.Value ?? "https://github.com/juanKuganda/Filee2";
 
     public static string CurrentVersion =>
         typeof(UpdateService).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
@@ -122,7 +122,7 @@ public sealed partial class UpdateService : ObservableObject
     public static string LatestReleaseUrl => RepositoryUrl.TrimEnd('/') + "/releases/latest";
 
     /// <summary>The website: one big download button, friendlier than the GitHub release page.</summary>
-    public const string WebsiteUrl = "https://filee.sh/";
+    public const string WebsiteUrl = "https://github.com/juanKuganda/Filee2";
 
     /// <summary>
     /// True when this copy was installed by Setup on Windows (uninstall.exe; the Inno Setup installer of 1.x put unins000.exe there),
@@ -549,7 +549,7 @@ public sealed partial class UpdateService : ObservableObject
                 var currentPid = Environment.ProcessId;
                 var logDir = Path.Combine(UserDataStore.DefaultDirectory, "logs");
                 Directory.CreateDirectory(logDir);
-                var logFile = Path.Combine(logDir, $"filee-{DateTime.Now:yyyyMMdd}.log");
+                var logFile = Path.Combine(logDir, "verto-{DateTime.Now:yyyyMMdd}.log");
                 var markerFile = FailureMarkerPathOverride ?? Path.Combine(UserDataStore.DefaultDirectory, ".update-failed");
 
                 Process? helper;
@@ -673,7 +673,7 @@ public sealed partial class UpdateService : ObservableObject
             var currentPid = Environment.ProcessId;
             var logDir = Path.Combine(UserDataStore.DefaultDirectory, "logs");
             Directory.CreateDirectory(logDir);
-            var logFile = Path.Combine(logDir, $"filee-{DateTime.Now:yyyyMMdd}.log");
+            var logFile = Path.Combine(logDir, "verto-{DateTime.Now:yyyyMMdd}.log");
             var markerFile = FailureMarkerPathOverride ?? Path.Combine(UserDataStore.DefaultDirectory, ".update-failed");
 
             Process? helper;

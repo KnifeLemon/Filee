@@ -1,4 +1,4 @@
-// The "filee" commands: convert, watch, formats, presets ('presets check' for the preset gallery), engines. Writes
+// The "verto" commands: convert, watch, formats, presets ('presets check' for the preset gallery), engines. Writes
 // results for people (one line per file) or, with --json, one JSON document for other programs; while it runs,
 // convert --json writes events to stderr and watch --json to stdout, one JSON object per line. Exit codes: 0 nothing
 // failed (skipped files included), 1 some failed or were cancelled, 2 wrong arguments or a missing input, 3 nothing to
@@ -33,8 +33,8 @@ internal static class Cli
                 options.Json = args.Skip(1).TakeWhile(a => a != "--").Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
             if (options.Json)
                 return Fail(options, output, errors, ErrorKeys.Usage, options.Error);
-            errors.WriteLine($"filee: {options.Error}");
-            errors.WriteLine("Run 'filee help' for usage.");
+            errors.WriteLine($"verto: {options.Error}");
+            errors.WriteLine("Run 'verto help' for usage.");
             return UsageError;
         }
         switch (options.Command)
@@ -43,7 +43,7 @@ internal static class Cli
                 output.Write(Help.Text(options.Inputs.FirstOrDefault()));
                 return Success;
             case "version":
-                output.WriteLine($"filee {Help.Version}");
+                output.WriteLine($"verto {Help.Version}");
                 return Success;
             // Checks files only: no settings, no engines.
             case "presets" when options.Inputs.Count > 0:
@@ -76,7 +76,7 @@ internal static class Cli
             if (options.Json)
                 return Fail(options, output, errors, ErrorKeys.NotFound, $"not found: {missing[0]}", paths: missing);
             foreach (var path in missing)
-                errors.WriteLine($"filee: not found: {path}");
+                errors.WriteLine($"verto: not found: {path}");
             return UsageError;
         }
         if (files.Count == 0)
@@ -272,7 +272,7 @@ internal static class Cli
             WriteStrings(json, "needsEngines", packages);
     }
 
-    /// <summary>How a saved preset's "*audio" target (from an older Filee) is named in listings. It is no longer
+    /// <summary>How a saved preset's "*audio" target (from an older Verto) is named in listings. It is no longer
     /// accepted by --to: video and audio are outside the Juanvert scope.</summary>
     internal const string SameAudioName = "same-audio";
 
@@ -293,11 +293,11 @@ internal static class Cli
         {
             if (FindFormat(options.To) is not { } format)
             {
-                return Refuse(ErrorKeys.UnknownFormat, $"unknown format '{options.To}'. Run 'filee formats' for the list.");
+                return Refuse(ErrorKeys.UnknownFormat, $"unknown format '{options.To}'. Run 'verto formats' for the list.");
             }
             if (!format.Writable)
             {
-                return Refuse(ErrorKeys.Usage, $"Juanvert reads {format.DisplayName} but can't write it.");
+                return Refuse(ErrorKeys.Usage, $"Verto reads {format.DisplayName} but can't write it.");
             }
             preset = new Preset { TargetFormat = format.Id };
         }
@@ -312,7 +312,7 @@ internal static class Cli
             var found = Find(host.Store.Presets.Where(p => !p.IsGroup && !p.IsTool)) ?? Find(host.Store.Presets);
             if (found is null)
             {
-                return Refuse(ErrorKeys.UnknownPreset, $"no preset '{wanted}'. Run 'filee presets' for the list.");
+                return Refuse(ErrorKeys.UnknownPreset, $"no preset '{wanted}'. Run 'verto presets' for the list.");
             }
             if (found.IsGroup)
             {
@@ -320,7 +320,7 @@ internal static class Cli
                 var members = found.SubPresetIds.Select(host.Store.FindConversion).OfType<Preset>().Select(p => p.Id).ToList();
                 return Refuse(ErrorKeys.UnknownPreset, members.Count > 0
                     ? $"'{wanted}' is a group on the donut, not a conversion. Use one of: {string.Join(", ", members)}"
-                    : $"'{wanted}' is a group on the donut, not a conversion, and has no presets left. Run 'filee presets' for the list.");
+                    : $"'{wanted}' is a group on the donut, not a conversion, and has no presets left. Run 'verto presets' for the list.");
             }
             if (found.IsTool)
             {
@@ -341,7 +341,7 @@ internal static class Cli
         {
             if (preset.TargetFormat is not ("xlsx" or "ods" or "csv"))
             {
-                errors.WriteLine("filee: --merged-cells requires an XLSX, ODS or CSV target.");
+                errors.WriteLine("verto: --merged-cells requires an XLSX, ODS or CSV target.");
                 return null;
             }
             preset.Document.MergedCells = merged;
@@ -385,7 +385,7 @@ internal static class Cli
 
     /// <summary>
     /// Files from the arguments: files as given, wildcards ("*.heic", which cmd.exe and PowerShell pass on unexpanded)
-    /// and folders (their files in formats Filee knows, programs left out as in watch folders: the installers in a folder
+    /// and folders (their files in formats Verto knows, programs left out as in watch folders: the installers in a folder
     /// aren't pictures to convert; with --recursive also in sub folders).
     /// </summary>
     internal static List<string> ExpandInputs(IEnumerable<string> inputs, bool recursive, List<string> missing, bool foldersAsInputs = false)
@@ -483,7 +483,7 @@ internal static class Cli
                 output.WriteLine($"  {format.Id,-10} {format.DisplayName}{(format.Writable ? "" : " (read only)")}  .{string.Join(" .", format.Extensions)}");
         }
         output.WriteLine();
-        output.WriteLine("Run 'filee formats <format>' to see what a format converts to.");
+        output.WriteLine("Run 'verto formats <format>' to see what a format converts to.");
         return Success;
     }
 
@@ -506,7 +506,7 @@ internal static class Cli
     }
 
     /// <summary>
-    /// A command line error: "filee: message" on stderr, or with --json an "error" and its "errorKey" on stdout (#1711):
+    /// A command line error: "verto: message" on stderr, or with --json an "error" and its "errorKey" on stdout (#1711):
     /// one JSON document, or for 'watch --json' an "error" event line like its other events. Returns <paramref name="code"/>.
     /// </summary>
     internal static int Fail(CliOptions options, TextWriter output, TextWriter errors, string key, string message,
@@ -514,7 +514,7 @@ internal static class Cli
     {
         if (!options.Json)
         {
-            errors.WriteLine($"filee: {message}");
+            errors.WriteLine($"verto: {message}");
             return code;
         }
         void Fields(Utf8JsonWriter json)
@@ -593,7 +593,7 @@ internal static class Cli
         foreach (var preset in presets)
             output.WriteLine($"{preset.Id,-24} {host.Texts.DisplayName(preset),-28} {TargetName(preset.TargetFormat)}");
         output.WriteLine();
-        output.WriteLine("Use one with: filee convert <files> --preset <id or name>");
+        output.WriteLine("Use one with: verto convert <files> --preset <id or name>");
         return Success;
     }
 

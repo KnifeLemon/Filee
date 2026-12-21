@@ -1,12 +1,12 @@
-// Fase 3 (Juanvert): the optional BRIA RMBG-1.4 model behind "Hapus Background AI".
+// Fase 3 (Verto): the optional BRIA RMBG-1.4 model behind "Hapus Background AI".
 //
-// The weights are NOT bundled with Juanvert and are never downloaded silently: the UI asks first, naming the
+// The weights are NOT bundled with Verto and are never downloaded silently: the UI asks first, naming the
 // size and the licence, and only then calls DownloadAsync. That one download is the only network access this
 // feature ever makes; afterwards the converter runs fully offline. The file is pinned by size and SHA-256 and
 // is moved into place only after both match, so a truncated or substituted download can never be loaded.
 //
 // Licence: bria-rmbg-1.4, a Creative Commons licence for non-commercial use; commercial use needs a commercial
-// agreement with BRIA (see THIRD-PARTY-NOTICES.md). Juanvert does not redistribute the weights: each user
+// agreement with BRIA (see THIRD-PARTY-NOTICES.md). Verto does not redistribute the weights: each user
 // fetches them from BRIA's own Hugging Face repository, for their own non-commercial use.
 
 using System.Net.Http.Headers;
@@ -16,7 +16,7 @@ using Filee.Core.Settings;
 namespace Filee.Core.Ai;
 
 /// <summary>
-/// The pinned RMBG-1.4 ONNX model: where it lives in Juanvert's data folder, whether it is there, and the one
+/// The pinned RMBG-1.4 ONNX model: where it lives in Verto's data folder, whether it is there, and the one
 /// consented download that puts it there.
 /// </summary>
 public static class RmbgModel
@@ -47,8 +47,8 @@ public static class RmbgModel
     private const string ModelFileName = "model.onnx";
 
     /// <summary>
-    /// Folder holding the model: <c>models\rmbg-1.4</c> under Juanvert's local data folder
-    /// (%LOCALAPPDATA%\Juanvert on Windows), or under the portable / JUANVERT_DATA_DIR data folder when one is
+    /// Folder holding the model: <c>models\rmbg-1.4</c> under Verto's local data folder
+    /// (%LOCALAPPDATA%\Verto on Windows), or under the portable / VERTO_DATA_DIR data folder when one is
     /// selected, so a portable copy carries its model with it and never touches the installed copy's.
     /// </summary>
     public static string ModelDirectory => Path.Combine(

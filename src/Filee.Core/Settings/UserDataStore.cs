@@ -27,17 +27,23 @@ public sealed class UserDataStore
     }
 
     /// <summary>
-    /// Environment variable that moves all of Juanvert's per-user data (settings, logs, downloaded engines) to another
+    /// Environment variable (VERTO_DATA_DIR, or the legacy JUANVERT_DATA_DIR) that moves all of Verto's per-user data (settings, logs, downloaded engines) to another
     /// folder and gives that copy its own single instance: a development or test copy then never touches, or talks
     /// to, the Filee the user runs. A copy started with it also leaves the system integration alone.
     /// </summary>
     public const string DirectoryVariable = AppIdentity.DataDirectoryVariable;
 
-    /// <summary>The folder <see cref="DirectoryVariable"/> points to (full path), or null when it is not set.</summary>
-    public static string? OverrideDirectory => DirectoryFrom(Environment.GetEnvironmentVariable(DirectoryVariable));
+    /// <summary>The previous name's variable, honoured when <see cref="DirectoryVariable"/> is unset.</summary>
+    public const string LegacyDirectoryVariable = AppIdentity.LegacyDataDirectoryVariable;
+
+    /// <summary>The folder <see cref="DirectoryVariable"/> points to (full path), or the one
+    /// <see cref="LegacyDirectoryVariable"/> points to when only that is set, or null when neither is set.</summary>
+    public static string? OverrideDirectory =>
+        DirectoryFrom(Environment.GetEnvironmentVariable(DirectoryVariable))
+        ?? DirectoryFrom(Environment.GetEnvironmentVariable(LegacyDirectoryVariable));
 
     /// <summary>
-    /// Default data directory: %APPDATA%\Juanvert on Windows, ~/Library/Application Support/Juanvert on macOS, or the
+    /// Default data directory: %APPDATA%\Verto on Windows, ~/Library/Application Support/Verto on macOS, or the
     /// folder in <see cref="DirectoryVariable"/>.
     /// </summary>
     public static string DefaultDirectory => OverrideDirectory ?? AppIdentity.RoamingDataDirectory;
@@ -74,7 +80,7 @@ public sealed class UserDataStore
         // existing user's, who keeps every field on. Only a new install gets the fields that are off by default.
         var fresh = !File.Exists(SettingsPath);
         Settings = Read(SettingsPath, FileeJsonContext.Default.AppSettings) ?? new AppSettings();
-        // Juanvert has no upstream updater (UpdateService.UpdatesEnabled): a settings file copied from Filee must
+        // Verto has no upstream updater (UpdateService.UpdatesEnabled): a settings file copied from Filee must
         // not switch update checks back on.
         Settings.CheckForUpdates = false;
         Settings.TurnedOffFields ??= [];
@@ -394,7 +400,7 @@ public sealed class UserDataStore
             Profiles.RemoveAll(p => p.Id == profile.Id);
             Profiles.Add(profile);
         }
-        // Juanvert: an old Filee bundle still carries the out-of-scope built-ins; they don't come back.
+        // Verto: an old Filee bundle still carries the out-of-scope built-ins; they don't come back.
         SettingsMigrations.PruneOutOfScope(Presets, Profiles);
         SaveLibrary();
         return bundle.Presets.Count + bundle.Profiles.Count;
@@ -493,7 +499,7 @@ internal static class SettingsMigrations
 
     public static void Apply(AppSettings settings)
     {
-        // The engine priority steps of schemas 2 to 25 added engines as they arrived; the ones Juanvert removed
+        // The engine priority steps of schemas 2 to 25 added engines as they arrived; the ones Verto removed
         // (and the downloads it no longer offers) are cleaned out below instead, so the numbering of the library
         // steps in ApplyToLibrary does not shift. What stays: renames and removals of engines that are gone, and
         // the built-in engines that are still registered.
@@ -524,7 +530,7 @@ internal static class SettingsMigrations
         if (settings.SchemaVersion < 21 && !settings.EnginePriority.Contains("wic"))
             settings.EnginePriority.Add("wic");
 
-        // Juanvert: only the registered converters keep a place in the priority; a saved order for them stays,
+        // Verto: only the registered converters keep a place in the priority; a saved order for them stays,
         // and any that are missing (an old library, a hand-edited file) join at the place a new library has them,
         // relative to the engines already there. Joining at the end would demote pdfium, pdfsharp and rhwp behind
         // every engine an old library already had.
@@ -597,7 +603,7 @@ internal static class SettingsMigrations
                 changed |= pdf.PresetIds.RemoveAll(id => id is "to-docx" or "to-hwpx" or "to-txt") > 0;
         }
 
-        // v6: the rest of the format catalog Juanvert still ships (more image, vector and office formats).
+        // v6: the rest of the format catalog Verto still ships (more image, vector and office formats).
         //     Built-in donuts learn their new extensions unless another donut already has them, and PDF → DOCX is
         //     back on the PDF donut (built in now).
         if (from < 6)
@@ -648,16 +654,16 @@ internal static class SettingsMigrations
         if (from < 11)
             changed |= LearnExtensions(profiles, out _);
 
-        // v12: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v12: removed in Verto; the step is empty so the schema numbering does not shift.
 
         // v13: more image formats (APNG, MNG, QOI, DDS, DICOM, OpenEXR, …, Fujifilm's .hif): the images donut learns
         //      their extensions unless another donut already has them.
         if (from < 13)
             changed |= LearnExtensions(profiles, out _);
 
-        // v14: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v14: removed in Verto; the step is empty so the schema numbering does not shift.
 
-        // v15: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v15: removed in Verto; the step is empty so the schema numbering does not shift.
 
         // v16: raster → SVG tracing ("Trace to SVG" in colour, "Line art to SVG" in black), on the images donut after
         //      PDF.
@@ -704,8 +710,8 @@ internal static class SettingsMigrations
             }
         }
 
-        // v18: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v19: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v18: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v19: removed in Verto; the step is empty so the schema numbering does not shift.
         // v20: "Compress PDF" (PDF → a smaller PDF), after "Split PDF" as in a new library, on no donut: the PDF donut
         //      is full. Present already but saved since by a Filee before 20 (back and forth between versions): that
         //      one dropped the compression level and left a preset that copies the pages, so the level is put back.
@@ -731,7 +737,7 @@ internal static class SettingsMigrations
         //      another donut already has them.
         if (from < 21)
             changed |= LearnExtensions(profiles, out _, ["jxr", "wdp", "hdp"]);
-        // v22: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v22: removed in Verto; the step is empty so the schema numbering does not shift.
         // v23: MHTML web archives (.mhtml, .mht; read only) open from the text donut next to HTML, unless a donut of
         //      the user already takes them.
         if (from < 23)
@@ -740,7 +746,7 @@ internal static class SettingsMigrations
         //      of the user already takes them.
         if (from < 24)
             changed |= LearnExtensions(profiles, out _, ["potm"]);
-        // v25: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v25: removed in Verto; the step is empty so the schema numbering does not shift.
         // v26: interactive "Crop" tool, after "Remove background" as in a new library, on no donut: users add it in
         //      Settings → Toolbar. Present already but saved since by a Filee before 26: that one read the unknown
         //      kind as a Group, dropped the target format and left an empty group. Kind and target format are put back,
@@ -768,7 +774,7 @@ internal static class SettingsMigrations
         //      donut of the user already takes them.
         if (from < 27)
             changed |= LearnExtensions(profiles, out _, ["ofd"]);
-        // v28: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v28: removed in Verto; the step is empty so the schema numbering does not shift.
         // v29: the images donut learns ".livp" (iPhone Live Photos downloaded from iCloud) unless a donut of the
         //      user already takes it.
         if (from < 29)
@@ -783,7 +789,7 @@ internal static class SettingsMigrations
         //      saved empty and stays so.
         if (from < 30 || profiles.Any(p => p.BackPresetIds is null))
             changed |= AddBackFaces(presets, profiles, storedFronts);
-        // v31: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v31: removed in Verto; the step is empty so the schema numbering does not shift.
         // v32: logs and script source learn their donuts; custom claims stay put.
         if (from < 32)
             changed |= LearnExtensions(profiles, out _, ["log", "py", "pac", "bat", "command"]);
@@ -810,17 +816,17 @@ internal static class SettingsMigrations
         // v34: Lua scripts and CSS style sheets learn the text donut; custom claims stay put.
         if (from < 34)
             changed |= LearnExtensions(profiles, out _, ["lua", "css"]);
-        // v35: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v36: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v35: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v36: removed in Verto; the step is empty so the schema numbering does not shift.
         // v37: everyday tools (compress image, remove metadata), and on the back faces of the built-in donuts
         //      before "One ZIP" where they have room and the user hasn't put them there already.
         if (from < 37)
             changed |= AddMediaTools(presets, profiles);
-        // v38: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v38: removed in Verto; the step is empty so the schema numbering does not shift.
         // v39: PowerShell scripts (.ps1) learn the text donut; custom claims stay put.
         if (from < 39)
             changed |= LearnExtensions(profiles, out _, ["ps1"]);
-        // v40: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v40: removed in Verto; the step is empty so the schema numbering does not shift.
         // v41: PNG/JPEG download aliases learn the images donut; custom claims stay put.
         if (from < 41)
             changed |= LearnExtensions(profiles, out _, ["png_large", "jpg_large"]);
@@ -846,8 +852,8 @@ internal static class SettingsMigrations
         //      renumbered if another change takes it first.)
         if (from < 43)
             changed |= LearnExtensions(profiles, out _, ["fits", "fts"]);
-        // v44: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v45: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v44: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v45: removed in Verto; the step is empty so the schema numbering does not shift.
         // v46: one "Edit" slice on the back of the PDF donut fans out the common lossless page tools. Existing
         //      customised backs keep their layout; the group is offered at the start when there is room.
         if (from < 46)
@@ -870,13 +876,13 @@ internal static class SettingsMigrations
                 changed = true;
             }
         }
-        // v47: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v48: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v47: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v48: removed in Verto; the step is empty so the schema numbering does not shift.
         // v49: SQL (#607, which came without a migration), AutoHotkey, INI, RouterOS exports and .cmd batch scripts learn
         //      the text donut; custom claims stay put.
         if (from < 49)
             changed |= LearnExtensions(profiles, out _, ["sql", "ahk", "ini", "rsc", "cmd"]);
-        // v50: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v50: removed in Verto; the step is empty so the schema numbering does not shift.
         // v51: "Edit pictures" (size, format, turn and colour chosen each time, #584), after "Crop" as in a new library,
         //      and on the front of the images donut after "Half size" when that is there, the user hasn't put the tool
         //      elsewhere on the donut and the face has room.
@@ -898,15 +904,15 @@ internal static class SettingsMigrations
         //      plain "same format" preset, so it is put back.
         if (from < 53)
             changed |= AddMergeImages(presets, profiles);
-        // v54: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v55: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v56: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v57: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v54: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v55: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v56: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v57: removed in Verto; the step is empty so the schema numbering does not shift.
         // v58: C, C++ and C# source files (#864, #828) learn the text donut; custom claims stay put. (Schema 58 may be
         //      renumbered if another change takes it first.)
         if (from < 58)
             changed |= LearnExtensions(profiles, out _, ["c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cs"]);
-        // v59: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v59: removed in Verto; the step is empty so the schema numbering does not shift.
         // v60: the "Annotate" tool, in the palette only, after "Pixelate / blur" as in a new library (at the end
         //      without it).
         if (from < 60 && presets.All(p => p.Id != BuiltInData.AnnotateId))
@@ -919,7 +925,7 @@ internal static class SettingsMigrations
         //      claims stay put.
         if (from < 61)
             changed |= LearnExtensions(profiles, out _, ["dart", "hql", "kra"]);
-        // v62: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v62: removed in Verto; the step is empty so the schema numbering does not shift.
         // v63: "Pages per sheet" (#737): its group and presets join the library after the PDF "Edit" group (no donut gets
         //      a slot, #806). (Schema 63 may be renumbered if another change takes it first.)
         if (from < 63)
@@ -940,40 +946,40 @@ internal static class SettingsMigrations
         //      if another change takes it first.)
         if (from < 66)
             changed |= LearnExtensions(profiles, out _, ["kra~"]);
-        // v67: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v67: removed in Verto; the step is empty so the schema numbering does not shift.
         // v68: signed files (.p7m, #1010) learn the documents donut; custom claims stay put. (Schema 68 may be
         //      renumbered if another change takes it first.)
         if (from < 68)
             changed |= LearnExtensions(profiles, out _, ["p7m"]);
-        // v69: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v69: removed in Verto; the step is empty so the schema numbering does not shift.
         // v70: JPEG .jif files (#1184) learn the images donut without taking custom claims.
         if (from < 70)
             changed |= LearnExtensions(profiles, out _, ["jif"]);
         // v71: Java source files (#1176) learn the text donut; custom claims stay put.
         if (from < 71)
             changed |= LearnExtensions(profiles, out _, ["java"]);
-        // v72: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v73: the "Upscale" tool joined the palette here; removed in Juanvert, so the step is empty and the
+        // v72: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v73: the "Upscale" tool joined the palette here; removed in Verto, so the step is empty and the
         //      schema numbering after it does not shift.
-        // v74: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v75: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v74: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v75: removed in Verto; the step is empty so the schema numbering does not shift.
         // v76: Insta360 .insp photos (#711) learn the images donut; custom claims stay put.
         if (from < 76)
             changed |= LearnExtensions(profiles, out _, ["insp"]);
-        // v77: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v77: removed in Verto; the step is empty so the schema numbering does not shift.
         // v78: Windows programs and libraries (.exe, .dll, #1188), read as their icon, learn the images donut; custom
         //      claims stay put.
         if (from < 78)
             changed |= LearnExtensions(profiles, out _, ["exe", "dll"]);
-        // v79: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v79: removed in Verto; the step is empty so the schema numbering does not shift.
         // v80: the "PDF/A" preset (#1367) comes to libraries saved before it existed, after the built-in preset before it
         //      as in a new library; no donut gets a slot. (Schema 80 may be renumbered if another change takes it first.)
         if (from < 80 && presets.All(p => p.Id != BuiltInData.PdfAId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.PdfAId);
-        // v81: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v82: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v83: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v84: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v81: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v82: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v83: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v84: removed in Verto; the step is empty so the schema numbering does not shift.
         // v85: Windows animated cursors (.ani, #1365) learn the images donut; custom claims stay put.
         if (from < 85)
             changed |= LearnExtensions(profiles, out _, ["ani"]);
@@ -984,24 +990,24 @@ internal static class SettingsMigrations
         //      be renumbered if another change takes it first.)
         if (from < 87)
             changed |= LearnExtensions(profiles, out _, ["ino", "pde"]);
-        // v88: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v89: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v90: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v91: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v92: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v93: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v88: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v89: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v90: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v91: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v92: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v93: removed in Verto; the step is empty so the schema numbering does not shift.
         // v94: Valve textures (.vtf) learn the images donut; custom claims stay put.
         if (from < 94)
             changed |= LearnExtensions(profiles, out _, ["vtf"]);
-        // v95: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v96: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v97: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v98: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v95: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v96: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v97: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v98: removed in Verto; the step is empty so the schema numbering does not shift.
         // v99: CrossOver logs (.cxlog, #1383) learn the text donut; custom claims stay put.
         if (from < 99)
             changed |= LearnExtensions(profiles, out _, ["cxlog"]);
-        // v100: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v101: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v100: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v101: removed in Verto; the step is empty so the schema numbering does not shift.
         // v102: SRTM elevation tiles (.hgt, #1793) learn the images donut; custom claims stay put.
         if (from < 102)
             changed |= LearnExtensions(profiles, out _, ["hgt"]);
@@ -1009,16 +1015,16 @@ internal static class SettingsMigrations
         //       another change takes it first.)
         if (from < 103)
             changed |= LearnExtensions(profiles, out _, ["jsp"]);
-        // v104: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v104: removed in Verto; the step is empty so the schema numbering does not shift.
         // v105: Blizzard textures (.blp, #644) learn the images donut; custom claims stay put.
         if (from < 105)
             changed |= LearnExtensions(profiles, out _, ["blp"]);
-        // v106: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v107: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v106: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v107: removed in Verto; the step is empty so the schema numbering does not shift.
         // v108: Word backup copies (.wbk, #1840) learn the documents donut; custom claims stay put.
         if (from < 108)
             changed |= LearnExtensions(profiles, out _, ["wbk"]);
-        // v109: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v109: removed in Verto; the step is empty so the schema numbering does not shift.
         // v110: Adobe Illustrator templates (.ait, #1726) learn the vector donut; custom claims stay put.
         if (from < 110)
             changed |= LearnExtensions(profiles, out _, ["ait"]);
@@ -1028,22 +1034,22 @@ internal static class SettingsMigrations
         // v112: jamovi data files (.omv, #1818) learn the spreadsheets donut; custom claims stay put.
         if (from < 112)
             changed |= LearnExtensions(profiles, out _, ["omv"]);
-        // v113: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v114: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v115: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v113: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v114: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v115: removed in Verto; the step is empty so the schema numbering does not shift.
         // v116: "Clean scan" (#1512), after "PDF/A" as in a new library, on no donut.
         if (from < 116 && presets.All(p => p.Id != "clean-scan"))
             changed |= AddLikeNewLibrary(presets, "clean-scan");
-        // v117: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v118: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v117: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v118: removed in Verto; the step is empty so the schema numbering does not shift.
         // v119: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
         if (from < 119)
             changed |= LearnExtensions(profiles, out _, ["xlsb"]);
         // v120: Outlook mailbox files (.pst, #1056) learn the documents donut; custom claims stay put.
         if (from < 120)
             changed |= LearnExtensions(profiles, out _, ["pst"]);
-        // v121: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v122: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v121: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v122: removed in Verto; the step is empty so the schema numbering does not shift.
         // v123: "Double size" (#2143), after "Half size" as in a new library, on no donut.
         if (from < 123 && presets.All(p => p.Id != "double-size"))
             changed |= AddLikeNewLibrary(presets, "double-size");
@@ -1053,22 +1059,22 @@ internal static class SettingsMigrations
         // v125: CALS raster drawings (.cal, .cals, #2175) learn the images donut; custom claims stay put.
         if (from < 125)
             changed |= LearnExtensions(profiles, out _, ["cal", "cals"]);
-        // v126: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v126: removed in Verto; the step is empty so the schema numbering does not shift.
         // v127: generic backup copies (.bak, #1085) learn the documents donut; custom claims stay put.
         if (from < 127)
             changed |= LearnExtensions(profiles, out _, ["bak"]);
-        // v128: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v129: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v130: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v131: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v132: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v128: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v129: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v130: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v131: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v132: removed in Verto; the step is empty so the schema numbering does not shift.
         // v133: XPS and OpenXPS documents (.xps, .oxps, #613) learn the office donut; custom claims stay put.
         if (from < 133)
             changed |= LearnExtensions(profiles, out _, ["xps", "oxps"]);
-        // v134: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v135: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v136: removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v137: removed in Juanvert; the step is empty so the schema numbering does not shift.
+        // v134: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v135: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v136: removed in Verto; the step is empty so the schema numbering does not shift.
+        // v137: removed in Verto; the step is empty so the schema numbering does not shift.
         // v138: "Flatten PDF" (#2140), after "Clean scan" as in a new library, on no donut.
         if (from < 138 && presets.All(p => p.Id != BuiltInData.FlattenPdfId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.FlattenPdfId);
@@ -1087,12 +1093,12 @@ internal static class SettingsMigrations
         //       pictures (.lbm, .ilbm, .iff, #2264) the images donut; custom claims stay put.
         if (from < 142)
             changed |= LearnExtensions(profiles, out _, ["tsx", "lbm", "ilbm", "iff"]);
-        // v142 (SnapGene part): removed in Juanvert; the step is empty so the schema numbering does not shift.
-        // v143 (Juanvert): the scope is DOCX, PDF, images, spreadsheets and Markdown. The built-in presets and
+        // v142 (SnapGene part): removed in Verto; the step is empty so the schema numbering does not shift.
+        // v143 (Verto): the scope is DOCX, PDF, images, spreadsheets and Markdown. The built-in presets and
         //       donuts outside it leave the library; presets and donuts the user made or renamed stay.
         if (from < 143)
             changed |= PruneOutOfScope(presets, profiles);
-        // v144 (Juanvert Fase 3): "Remove background with AI" (RMBG-1.4, model downloaded once only after the
+        // v144 (Verto Fase 3): "Remove background with AI" (RMBG-1.4, model downloaded once only after the
         // user agrees), after the plain-background "Cut out" as in a new library, and on the back of the
         // images donut after "Cut out" when that face still holds "Cut out", the user hasn't put the AI
         // preset on the front, and the face has room; a full face, or one without "Cut out", keeps the
@@ -1114,7 +1120,7 @@ internal static class SettingsMigrations
     }
 
     /// <summary>
-    /// Removes the built-in presets Juanvert removed (<see cref="BuiltInData.RemovedBuiltInPresets"/>) and the
+    /// Removes the built-in presets Verto removed (<see cref="BuiltInData.RemovedBuiltInPresets"/>) and the
     /// built-in donuts of <see cref="BuiltInData.OutOfScopeProfileIds"/>, with every slice that pointed at a
     /// removed preset. A preset or donut the user made has an id of its own and stays, and so does a built-in
     /// one the user renamed; an edited but unrenamed built-in preset goes with the rest, since its converter
@@ -1177,7 +1183,7 @@ internal static class SettingsMigrations
         var defaults = BuiltInData.CreateAllPresets();
         var at = defaults.FindIndex(p => p.Id == id);
         if (at < 0)
-            return false; // a preset Juanvert removed; its migration step is empty and never asks
+            return false; // a preset Verto removed; its migration step is empty and never asks
         var after = defaults.Take(at).Select(p => presets.FindIndex(existing => existing.Id == p.Id)).LastOrDefault(i => i >= 0, -1);
         presets.Insert(after + 1, defaults[at]);
         return true;

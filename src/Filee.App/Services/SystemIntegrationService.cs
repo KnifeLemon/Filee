@@ -20,7 +20,7 @@ public sealed class SystemIntegrationService(IPlatformServices platform, ILocali
     internal string? ExecutablePath { get; init; } = Environment.ProcessPath;
 
     /// <summary>
-    /// A copy started with FILEE_DATA_DIR (<see cref="UserDataStore.DirectoryVariable"/>): its startup entry, context
+    /// A copy started with VERTO_DATA_DIR (<see cref="UserDataStore.DirectoryVariable"/>): its startup entry, context
     /// menu and Explorer menu would replace those of the Filee the user installed, so it registers nothing.
     /// </summary>
     internal bool SeparateDataDirectory { get; init; } = UserDataStore.OverrideDirectory is not null;

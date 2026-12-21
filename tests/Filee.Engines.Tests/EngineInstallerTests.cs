@@ -28,7 +28,7 @@ public sealed class EngineInstallerTests : IDisposable
     public void A_separate_data_folder_keeps_its_own_engines()
     {
         Assert.Equal(Path.Combine(_root, "engines"), EngineEnvironment.DefaultDownloadRoot(_root));
-        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Juanvert", "engines"),
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Verto", "engines"),
             EngineEnvironment.DefaultDownloadRoot(null));
     }
 
@@ -212,7 +212,7 @@ public sealed class EngineInstallerTests : IDisposable
         {
             var busy = await Assert.ThrowsAsync<EngineBusyException>(() => updating.InstallAsync(package, null, TestContext.Current.CancellationToken));
             Assert.Equal("tool", busy.PackageId);
-            Assert.Contains("another Filee", busy.Message);
+            Assert.Contains("another Verto", busy.Message);
             Assert.Throws<EngineBusyException>(() => installer.Uninstall(package));
         }
 

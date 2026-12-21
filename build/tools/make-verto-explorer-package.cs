@@ -1,12 +1,15 @@
-// Juanvert: packs JuanvertExplorerMenu.msix, the UNSIGNED sparse package behind the
-// Windows 11 top-level "Konversi dengan Juanvert" Explorer menu entry.
-// Identity is new and separate from Filee: package Juanvert.ExplorerMenu,
-// CLSID 32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5 (see
-// build/juanvert-explorer-menu-AppxManifest.xml.new).
+// Verto: packs VertoExplorerMenu.msix, the UNSIGNED sparse package behind the
+// Windows 11 top-level "Konversi dengan Verto" Explorer menu entry.
+// Identity is separate from Filee and from the former Juanvert identity:
+// package Verto.ExplorerMenu, CLSID 14F8E9BC-682E-4487-8398-258DA3B7BFAF
+// (Juanvert used Juanvert.ExplorerMenu / 32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5;
+// the Verto CLSID is deliberately new so old and new packages never fight
+// over one CLSID during migration). See
+// build/verto-explorer-menu-AppxManifest.xml.
 //
-// Run by build/juanvert-build-explorer-menu.ps1 (which copies this file to a
+// Run by build/verto-build-explorer-menu.ps1 (which copies this file to a
 // .cs name in build/.cache first, because `dotnet run` needs a .cs extension):
-//   dotnet run make-juanvert-explorer-package.cs -- <output folder> <manifest path> <logo png path>
+//   dotnet run make-verto-explorer-package.cs -- <output folder> <manifest path> <logo png path>
 //
 // Uses the Windows packaging API (AppxPackaging.dll, part of Windows 10/11): it
 // validates the manifest and writes the block map and content types exactly like
@@ -14,7 +17,7 @@
 // build/tools/make-explorer-package.cs (Filee, MIT License, see LICENSE).
 // The package is intentionally left unsigned: Windows 11 registers it with
 // Add-AppxPackage -AllowUnsigned from an elevated PowerShell (see
-// docs/JUANVERT-INSTALLER.md.new). No code-signing certificate is involved.
+// docs/VERTO-INSTALLER.md). No code-signing certificate is involved.
 #:property AllowUnsafeBlocks=true
 #:property PublishAot=false
 
@@ -23,7 +26,7 @@ using System.Text;
 
 if (args.Length != 3)
 {
-    Console.Error.WriteLine("usage: dotnet run make-juanvert-explorer-package.cs -- <output folder> <manifest path> <logo png path>");
+    Console.Error.WriteLine("usage: dotnet run make-verto-explorer-package.cs -- <output folder> <manifest path> <logo png path>");
     return 2;
 }
 var output = Path.GetFullPath(args[0]);
@@ -32,28 +35,29 @@ var logoPath = Path.GetFullPath(args[2]);
 if (!File.Exists(manifestPath)) { Console.Error.WriteLine($"Manifest tidak ada: {manifestPath}"); return 2; }
 if (!File.Exists(logoPath)) { Console.Error.WriteLine($"Logo tidak ada: {logoPath}"); return 2; }
 
-// Guard rail: refuse to pack a manifest that still carries the Filee identity,
-// so this tool can never silently produce a package that collides with Filee.
+// Guard rail: refuse to pack a manifest that still carries the Filee or the
+// former Juanvert identity, so this tool can never silently produce a package
+// that collides with either of them.
 var manifest = File.ReadAllText(manifestPath);
-foreach (var forbidden in new[] { "Filee.ExplorerMenu", "6DB0E670-807F-4D22-BE3F-20492D0F4AB1", "Filee.exe", "FileeExplorerMenu.dll" })
+foreach (var forbidden in new[] { "Filee.ExplorerMenu", "6DB0E670-807F-4D22-BE3F-20492D0F4AB1", "Filee.exe", "FileeExplorerMenu.dll", "Juanvert.ExplorerMenu", "32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5", "Juanvert.exe", "JuanvertExplorerMenu.dll", "CN=Juanvert" })
 {
     if (manifest.Contains(forbidden, StringComparison.OrdinalIgnoreCase))
     {
-        Console.Error.WriteLine($"Manifest masih mengandung identitas Filee: {forbidden}. Berhenti.");
+        Console.Error.WriteLine($"Manifest masih mengandung identitas lama (Filee/Juanvert): {forbidden}. Berhenti.");
         return 2;
     }
 }
-foreach (var required in new[] { "Juanvert.ExplorerMenu", "32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5", "Juanvert.exe", "JuanvertExplorerMenu.dll", "OID.2.25.311729368913984317654407730594956997722=1" })
+foreach (var required in new[] { "Verto.ExplorerMenu", "14F8E9BC-682E-4487-8398-258DA3B7BFAF", "Verto.exe", "VertoExplorerMenu.dll", "OID.2.25.311729368913984317654407730594956997722=1" })
 {
     if (!manifest.Contains(required, StringComparison.Ordinal))
     {
-        Console.Error.WriteLine($"Manifest kehilangan identitas Juanvert: {required}. Berhenti.");
+        Console.Error.WriteLine($"Manifest kehilangan identitas Verto: {required}. Berhenti.");
         return 2;
     }
 }
 
 Directory.CreateDirectory(output);
-var packagePath = Path.Combine(output, "JuanvertExplorerMenu.msix");
+var packagePath = Path.Combine(output, "VertoExplorerMenu.msix");
 Appx.Pack(packagePath, manifestPath, [(@"Assets\Logo.png", logoPath, "image/png")]);
 Console.WriteLine($"Wrote {packagePath} ({new FileInfo(packagePath).Length:N0} bytes, unsigned sparse package)");
 return 0;

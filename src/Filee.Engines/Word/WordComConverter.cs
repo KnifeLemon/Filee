@@ -169,7 +169,7 @@ public sealed class WordComConverter : IConverter
             })
             {
                 IsBackground = true,
-                Name = "Juanvert Word COM",
+                Name = "Verto Word COM",
             };
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();

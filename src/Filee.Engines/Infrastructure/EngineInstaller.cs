@@ -58,7 +58,7 @@ public sealed record EngineCopy(EngineCopyStatus Status, string? Folder, bool Fr
 
 /// <summary>Another Filee (the app, the CLI or a second copy) is installing or removing the same package.</summary>
 public sealed class EngineBusyException(string packageId)
-    : IOException($"{packageId} is being installed by another Filee. Try again when it has finished.")
+    : IOException($"{packageId} is being installed by another Verto. Try again when it has finished.")
 {
     public string PackageId { get; } = packageId;
 }
@@ -108,7 +108,7 @@ public sealed class EngineInstaller
     public static HttpClient CreateHttpClient(TimeSpan timeout)
     {
         var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = timeout };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd($"Filee/{typeof(EngineInstaller).Assembly.GetName().Version}");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"Verto/{typeof(EngineInstaller).Assembly.GetName().Version}");
         return http;
     }
 

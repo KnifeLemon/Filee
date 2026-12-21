@@ -1,4 +1,4 @@
-// "filee engines": the optional engines of Settings → Engines, listed, installed and removed with the app's own
+// "verto engines": the optional engines of Settings → Engines, listed, installed and removed with the app's own
 // installer (EngineInstaller), so the CLI downloads, verifies and unpacks exactly as the app does. 'download' saves an
 // engine's files for a computer without internet, where 'install --from' installs them (#447). Results go to
 // stdout (one JSON document with --json, errors included); progress goes to stderr (one JSON object per line with
@@ -19,7 +19,7 @@ internal static class EnginesCommand
             return List(options, host.Engines, output);
         var id = options.Inputs[1];
         if (EngineDownloads.Packages.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)) is not { } package)
-            return Cli.Fail(options, output, errors, Cli.ErrorKeys.UnknownEngine, $"unknown engine '{id}'. Run 'filee engines' for the list.");
+            return Cli.Fail(options, output, errors, Cli.ErrorKeys.UnknownEngine, $"unknown engine '{id}'. Run 'verto engines' for the list.");
         var result = options.Inputs[0].ToLowerInvariant() switch
         {
             "install" => await InstallAsync(package, options, host, errors, cancellationToken),
@@ -32,7 +32,7 @@ internal static class EnginesCommand
 
     /// <summary>What install, download or remove did: <paramref name="State"/> is installed, saved, removed, skipped, failed or cancelled.</summary>
     /// <param name="Message">The line for people: what was done, why nothing was, or the error.</param>
-    /// <param name="Version">The version of Filee's download, once it is installed or saved.</param>
+    /// <param name="Version">The version of Verto's download, once it is installed or saved.</param>
     /// <param name="Files">The files 'download' saved.</param>
     private sealed record Result(string Id, string State, string Message, string? Version = null, string? ErrorKey = null,
         IReadOnlyList<string>? Files = null);
@@ -61,7 +61,7 @@ internal static class EnginesCommand
             });
         }
         else if (failed)
-            errors.WriteLine($"filee: {result.Message}");
+            errors.WriteLine($"verto: {result.Message}");
         else if (!options.Quiet)
             output.WriteLine(result.Message);
     }
@@ -103,7 +103,7 @@ internal static class EnginesCommand
                 _ when downloadable => $"{Bytes(DownloadSize(engines, package))} download, {Bytes(package.InstalledSize)} on disk",
                 _ => UnavailableReason(package),
             };
-            // The version Filee downloads; next to a copy Filee didn't download it would read as that copy's version.
+            // The version Verto downloads; next to a copy Verto didn't download it would read as that copy's version.
             var version = downloadable && copy.Status != EngineCopyStatus.OwnCopy ? Version(engines, package) : "";
             lines.Add((package.Id, status, version, size));
         }
@@ -112,14 +112,14 @@ internal static class EnginesCommand
         foreach (var line in lines)
             output.WriteLine($"{line.Id.PadRight(idWidth)}  {line.Status.PadRight(statusWidth)}  {line.Version.PadRight(versionWidth)}  {line.Size}");
         output.WriteLine();
-        output.WriteLine("Install one with: filee engines install <id>");
-        output.WriteLine("Without internet: 'filee engines download <id> -o <folder>' on another computer, then 'filee engines install <id> --from <folder>' here.");
+        output.WriteLine("Install one with: verto engines install <id>");
+        output.WriteLine("Without internet: 'verto engines download <id> -o <folder>' on another computer, then 'verto engines install <id> --from <folder>' here.");
         return Cli.Success;
     }
 
     /// <summary>
     /// One package in the JSON of 'engines'; fields that don't apply are left out, as in 'convert --json'. "version" is
-    /// the version Filee downloads, also next to "owncopy" (what 'install' would put in place of a copy on the PC).
+    /// the version Verto downloads, also next to "owncopy" (what 'install' would put in place of a copy on the PC).
     /// </summary>
     private static void WriteEngine(Utf8JsonWriter json, EngineInstaller engines, EnginePackage package, EngineCopy copy)
     {
@@ -153,7 +153,7 @@ internal static class EnginesCommand
     // ───────────────────────── Install and remove ─────────────────────────
 
     /// <summary>
-    /// A package not installed, Filee's download of an outdated one, and Filee's download over a copy found on the PC
+    /// A package not installed, Verto's download of an outdated one, and Verto's download over a copy found on the PC
     /// (it is the tested version), as the first-run setup installs it; the Engines page offers that last one only over
     /// a copy that is older or whose version can't be read. The user's own copy is left in use.
     /// </summary>
@@ -232,17 +232,17 @@ internal static class EnginesCommand
         }
         return new Result(package.Id, "saved",
             $"Saved {package.Id} {version} to {folder}: {string.Join(", ", files.Select(Path.GetFileName))}. "
-            + $"Install it there with: filee engines install {package.Id} --from <folder>", version, Files: files);
+            + $"Install it there with: verto engines install {package.Id} --from <folder>", version, Files: files);
     }
 
-    /// <summary>Removes Filee's download, as the Engines page allows it; a copy Filee didn't download is never touched.</summary>
+    /// <summary>Removes Verto's download, as the Engines page allows it; a copy Verto didn't download is never touched.</summary>
     private static Result Remove(EnginePackage package, EngineInstaller engines)
     {
         var copy = engines.StatusOf(package);
         if (copy.Status == EngineCopyStatus.OwnCopy)
             return new Result(package.Id, "skipped", copy.FromSystem
-                ? $"{package.Id} uses the copy found at {copy.Folder}; Filee didn't download it."
-                : $"{package.Id} uses your own copy at {copy.Folder}; Filee didn't download it.");
+                ? $"{package.Id} uses the copy found at {copy.Folder}; Verto didn't download it."
+                : $"{package.Id} uses your own copy at {copy.Folder}; Verto didn't download it.");
         if (copy.Status == EngineCopyStatus.NotInstalled)
             return new Result(package.Id, "skipped", $"{package.Id} is not installed.");
         try
@@ -256,7 +256,7 @@ internal static class EnginesCommand
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new Result(package.Id, "failed", $"{package.Id} is in use; close Filee or wait for the conversion to finish.");
+            return new Result(package.Id, "failed", $"{package.Id} is in use; close Verto or wait for the conversion to finish.");
         }
     }
 
@@ -272,14 +272,14 @@ internal static class EnginesCommand
     private static bool CanDownload(EngineInstaller engines, EnginePackage package) =>
         package.Components.Count > 0 && package.Components.All(engines.Components.ContainsKey);
 
-    /// <summary>The version Filee downloads: its main component's (the first).</summary>
+    /// <summary>The version Verto downloads: its main component's (the first).</summary>
     private static string Version(EngineInstaller engines, EnginePackage package) => engines.Components[package.Components[0]].Version;
 
     private static long DownloadSize(EngineInstaller engines, EnginePackage package) =>
         package.Components.Sum(c => engines.Components[c].Size);
 
     private static string UnavailableReason(EnginePackage package) =>
-        EngineDownloads.UnavailableReason(package) ?? $"No Filee download of {package.Id} is available for {EngineDownloads.RuntimeIdentifier}.";
+        EngineDownloads.UnavailableReason(package) ?? $"No Verto download of {package.Id} is available for {EngineDownloads.RuntimeIdentifier}.";
 
     /// <summary>"297 MB", "1.3 GB", as Settings → Engines shows sizes.</summary>
     private static string Bytes(long bytes) => bytes >= 1_000_000_000

@@ -56,7 +56,7 @@ internal static class RasterTracing
         var notes = new List<string>();
         if (tracedWidth != width || tracedHeight != height)
             notes.Add(string.Create(CultureInfo.InvariantCulture,
-                $"Traced by Filee from a {width} x {height} px image reduced to {tracedWidth} x {tracedHeight} px."));
+                $"Traced by Verto from a {width} x {height} px image reduced to {tracedWidth} x {tracedHeight} px."));
         if (result.Retries > 0)
             notes.Add(LimitNote(result.CommandCount, settings.MaxCommands));
         var comment = notes.Count == 0 ? null : string.Join(" ", notes);

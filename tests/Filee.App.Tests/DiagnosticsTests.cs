@@ -170,7 +170,7 @@ public class StartupDiagnosticsTests
     {
         var line = StartupDiagnostics.Describe("1.11.0", "/opt/filee/Filee", "portable",
             new ElevationState(IntegrityLevel.High, IntegrityLevel.Medium, true), "Microsoft Windows 10.0.26200 X64", 3);
-        Assert.Equal("Filee 1.11.0 starting: /opt/filee/Filee (portable), integrity High (elevated), Explorer Medium, " +
+        Assert.Equal("Verto 1.11.0 starting: /opt/filee/Filee (portable), integrity High (elevated), Explorer Medium, " +
                      "Microsoft Windows 10.0.26200 X64, 3 argument(s)", line);
     }
 
@@ -178,7 +178,7 @@ public class StartupDiagnosticsTests
     public void An_unknown_path_and_state_still_give_a_line()
     {
         var line = StartupDiagnostics.Describe("1.0.0", null, "development build", ElevationState.Unknown, "Linux", 0);
-        Assert.Equal("Filee 1.0.0 starting: (unknown path) (development build), integrity unknown, Linux, 0 argument(s)", line);
+        Assert.Equal("Verto 1.0.0 starting: (unknown path) (development build), integrity unknown, Linux, 0 argument(s)", line);
     }
 
     [Theory]
@@ -201,7 +201,7 @@ public class StartupDiagnosticsTests
         {
             var log = StartupDiagnostics.CreateEarlyLogger(folder);
             log.LogInformation("{Startup}", "Filee test starting");
-            var file = Assert.Single(Directory.GetFiles(folder, "filee-*.log"));
+            var file = Assert.Single(Directory.GetFiles(folder, "verto-*.log"));
             Assert.Contains("Program: Filee test starting", File.ReadAllText(file));
         }
         finally
@@ -216,17 +216,21 @@ public class StartupDiagnosticsTests
         var folder = Directory.CreateTempSubdirectory("filee-log-retention-").FullName;
         try
         {
-            var tenDays = Path.Combine(folder, "filee-20000110.log");
-            var fifteenDays = Path.Combine(folder, "filee-20000105.log");
+            var tenDays = Path.Combine(folder, "verto-20000110.log");
+            var fifteenDays = Path.Combine(folder, "verto-20000105.log");
+            var legacyFifteenDays = Path.Combine(folder, "filee-20000105.log");
             File.WriteAllText(tenDays, "");
             File.WriteAllText(fifteenDays, "");
+            File.WriteAllText(legacyFifteenDays, "");
             File.SetLastWriteTime(tenDays, DateTime.Now.AddDays(-10));
             File.SetLastWriteTime(fifteenDays, DateTime.Now.AddDays(-15));
+            File.SetLastWriteTime(legacyFifteenDays, DateTime.Now.AddDays(-15));
 
             using var _ = new FileLoggerProvider(folder);
 
             Assert.True(File.Exists(tenDays));
             Assert.False(File.Exists(fifteenDays));
+            Assert.False(File.Exists(legacyFifteenDays));
         }
         finally
         {
@@ -246,7 +250,7 @@ public class StartupDiagnosticsTests
 
             store.Load();
 
-            var file = Assert.Single(Directory.GetFiles(Path.Combine(folder, "logs"), "filee-*.log"));
+            var file = Assert.Single(Directory.GetFiles(Path.Combine(folder, "logs"), "verto-*.log"));
             Assert.Contains("WARN UserDataStore: Could not read", File.ReadAllText(file));
             Assert.True(File.Exists(Path.Combine(folder, "settings.json.broken")));
             Assert.True(store.Settings.ShowInDock);

@@ -17,7 +17,7 @@ public sealed class PortableIntegrationTests
     public void Ownership_requires_the_exact_executable_as_the_command_target(string command, bool expected)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows paths.");
-        Assert.Equal(expected, PortableIntegration.CommandTargets(command, @"C:\Portable Filee\Filee.exe"));
+        Assert.Equal(expected, PortableIntegration.CommandTargets(command, @"C:\Portable Verto\Verto.exe"));
     }
 
     [Theory]
@@ -34,16 +34,20 @@ public sealed class PortableIntegrationTests
             using var root = Registry.CurrentUser.CreateSubKey(path);
             using var run = root.CreateSubKey(PortableIntegration.RunKey);
             using var command = root.CreateSubKey(PortableIntegration.VerbKey + @"\command");
-            var executable = @"C:\Portable Filee\Filee.exe";
-            var target = ownedRun ? executable : @"C:\Installed\Filee.exe";
-            var verbTarget = ownedVerb ? executable : @"C:\Installed\Filee.exe";
-            run.SetValue("Filee", $"\"{target}\" --background");
+            var executable = @"C:\Portable Verto\Verto.exe";
+            var target = ownedRun ? executable : @"C:\Installed\Verto.exe";
+            var verbTarget = ownedVerb ? executable : @"C:\Installed\Verto.exe";
+            run.SetValue("Verto", $"\"{target}\" --background");
+            run.SetValue("Juanvert", $"\"{executable}\" --background");
+            run.SetValue("Filee", "\"C:\\Upstream\\Filee.exe\" --background");
             run.SetValue("OtherApp", "keep");
             command.SetValue(null, $"\"{verbTarget}\" --convert \"%1\"");
             command.Close();
-            Assert.Equal(ownedRun || ownedVerb, PortableIntegration.HasRegistryEntries(root, executable));
+            Assert.True(PortableIntegration.HasRegistryEntries(root, executable)); // the owned legacy Juanvert entry counts
             PortableIntegration.RemoveRegistryEntries(root, executable);
-            Assert.Equal(ownedRun ? null : $"\"{target}\" --background", run.GetValue("Filee"));
+            Assert.Equal(ownedRun ? null : $"\"{target}\" --background", run.GetValue("Verto"));
+            Assert.Null(run.GetValue("Juanvert"));
+            Assert.Equal("\"C:\\Upstream\\Filee.exe\" --background", run.GetValue("Filee"));
             Assert.Equal("keep", run.GetValue("OtherApp"));
             using var remaining = root.OpenSubKey(PortableIntegration.VerbKey);
             Assert.Equal(!ownedVerb, remaining is not null);
@@ -61,9 +65,9 @@ public sealed class PortableIntegrationTests
         try
         {
             using var root = Registry.CurrentUser.CreateSubKey(path);
-            var executable = @"C:\Portable Filee\Filee.exe";
+            var executable = @"C:\Portable Verto\Verto.exe";
             using (var command = root.CreateSubKey(PortableIntegration.CleanVerbKey + @"\command"))
-                command.SetValue(null, $"\"{(owned ? executable : @"C:\Installed\Filee.exe")}\" --clean \"%1\"");
+                command.SetValue(null, $"\"{(owned ? executable : @"C:\Installed\Verto.exe")}\" --clean \"%1\"");
             Assert.Equal(owned, PortableIntegration.HasRegistryEntries(root, executable));
             PortableIntegration.RemoveRegistryEntries(root, executable);
             using var remaining = root.OpenSubKey(PortableIntegration.CleanVerbKey);
@@ -73,7 +77,7 @@ public sealed class PortableIntegrationTests
     }
 
     [Fact]
-    public void Clean_with_filee_is_offered_for_every_picture_kind_and_pdf()
+    public void Clean_with_verto_is_offered_for_every_picture_kind_and_pdf()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "The Explorer verb is Windows only.");
         var appliesTo = WindowsPlatformServices.CleanAppliesTo();

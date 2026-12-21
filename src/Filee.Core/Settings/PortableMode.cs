@@ -2,14 +2,18 @@
 
 namespace Filee.Core.Settings;
 
-/// <summary>Portable storage enabled by a juanvert.portable marker next to the application.</summary>
+/// <summary>Portable storage enabled by a verto.portable marker next to the application.</summary>
 public static class PortableMode
 {
-    /// <summary>The marker shipped or created beside Juanvert.</summary>
+    /// <summary>The marker shipped or created beside Verto.</summary>
     public const string MarkerName = AppIdentity.PortableMarkerName;
 
-    /// <summary>Filee's marker, accepted for existing portable packages; see <see cref="AppIdentity"/>.</summary>
+    /// <summary>The previous name's marker (juanvert.portable), accepted for existing portable packages;
+    /// see <see cref="AppIdentity"/>.</summary>
     public const string LegacyMarkerName = AppIdentity.LegacyPortableMarkerName;
+
+    /// <summary>Filee's marker, also accepted for existing portable packages; see <see cref="AppIdentity"/>.</summary>
+    public const string UpstreamMarkerName = AppIdentity.UpstreamPortableMarkerName;
 
     /// <summary>The selected portable data directory, or null in an ordinary installation.</summary>
     public static string? DataDirectory { get; private set; }
@@ -18,14 +22,25 @@ public static class PortableMode
     public static bool IsEnabled => DataDirectory is not null;
 
     /// <summary>
-    /// Selects and checks portable storage before any profile-dependent service initializes. JUANVERT_DATA_DIR,
+    /// Selects and checks portable storage before any profile-dependent service initializes. VERTO_DATA_DIR
+    /// (or the legacy JUANVERT_DATA_DIR),
     /// when explicitly set, retains precedence. Disposing the scope restores the previous data override.
     /// </summary>
     /// <param name="applicationDirectory">Package location, defaulting to the executable directory.</param>
     public static IDisposable? Initialize(string? applicationDirectory = null)
     {
-        var data = Resolve(applicationDirectory ?? AppContext.BaseDirectory, UserDataStore.OverrideDirectory);
+        var explicitDirectory = UserDataStore.OverrideDirectory;
+        var data = Resolve(applicationDirectory ?? AppContext.BaseDirectory, explicitDirectory);
         if (data is null) return null;
+        if (explicitDirectory is null)
+        {
+            // A package renamed from Juanvert keeps its settings and model: copy JuanvertData over once.
+            try { AppIdentity.MigrateLegacyPortableData(data); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new PortableStorageException(data, ex);
+            }
+        }
         var previousData = Environment.GetEnvironmentVariable(UserDataStore.DirectoryVariable);
         // Set this before probing: even the failure path must never open the installed copy's log or data.
         DataDirectory = data;
@@ -51,7 +66,8 @@ public static class PortableMode
             && directory.Parent.Parent is { } bundle && bundle.Name.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
             directory = bundle.Parent ?? directory;
         var marked = File.Exists(Path.Combine(directory.FullName, MarkerName))
-                     || File.Exists(Path.Combine(directory.FullName, LegacyMarkerName));
+                     || File.Exists(Path.Combine(directory.FullName, LegacyMarkerName))
+                     || File.Exists(Path.Combine(directory.FullName, UpstreamMarkerName));
         return marked
             ? UserDataStore.DirectoryFrom(explicitDirectory)
               ?? Path.Combine(directory.FullName, AppIdentity.PortableDataFolderName)
@@ -64,7 +80,7 @@ public static class PortableMode
         try
         {
             System.IO.Directory.CreateDirectory(directory);
-            using var probe = new FileStream(Path.Combine(directory, ".juanvert-write-" + Guid.NewGuid().ToString("N")),
+            using var probe = new FileStream(Path.Combine(directory, ".verto-write-" + Guid.NewGuid().ToString("N")),
                 FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
             probe.WriteByte(0);
             probe.Flush();

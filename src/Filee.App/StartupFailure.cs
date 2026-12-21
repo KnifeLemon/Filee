@@ -1,5 +1,5 @@
 // A start that fails before any window exists (Avalonia could not initialise): written to the log and shown in a
-// system alert, since Filee has no window of its own to show it in.
+// system alert, since Verto has no window of its own to show it in.
 
 using System.Diagnostics;
 using Filee.Core.Settings;
@@ -14,7 +14,7 @@ internal static class StartupFailure
         {
             var logs = Path.Combine(UserDataStore.DefaultDirectory, "logs");
             Directory.CreateDirectory(logs);
-            File.AppendAllText(Path.Combine(logs, $"filee-{DateTime.Now:yyyyMMdd}.log"),
+            File.AppendAllText(Path.Combine(logs, "verto-{DateTime.Now:yyyyMMdd}.log"),
                 $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [Error] Startup: {message}{Environment.NewLine}{exception}{Environment.NewLine}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -31,7 +31,7 @@ internal static class StartupFailure
                 ArgumentList =
                 {
                     "-e", "on run argv",
-                    "-e", "display alert \"Filee\" message (item 1 of argv) as critical buttons {\"OK\"}",
+                    "-e", "display alert \"Verto\" message (item 1 of argv) as critical buttons {\"OK\"}",
                     "-e", "end run",
                     message,
                 },

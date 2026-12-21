@@ -7,7 +7,7 @@
   Without -PublishDir the app is published first (Release, self-contained, -p:FileeRelease=true) into
   publish/win-x64, together with the Windows 11 Explorer menu extension (build-explorer-menu.ps1), the bundled
   rhwp engine and the Microsoft C++ runtime DLLs next to rhwp.exe and Filee.exe (fetch-engines.ps1).
-  Juanvert downloads no optional engine in the app (engines.json pins rhwp and vcruntime only).
+  Verto downloads no optional engine in the app (engines.json pins rhwp and vcruntime only).
 
   Setup itself (src/Filee.Setup) is published as one self-contained, trimmed program (no .NET needed on the PC);
   build/tools/make-setup.cs appends the publish folder to it as an LZMA payload with a SHA-256 manifest, and the
@@ -16,7 +16,7 @@
 
 .PARAMETER Runtime
   win-x64 only. win-arm64 is accepted so old callers fail with a clear message: the ARM64 rhwp and Unhwp
-  builds were hosted on upstream infrastructure and are not part of Juanvert.
+  builds were hosted on upstream infrastructure and are not part of Verto.
 
 .PARAMETER CertificateThumbprint
   Signs the release (build/sign-windows.ps1): the programs in the publish folder that come unsigned, the Setup
@@ -50,7 +50,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($Runtime -ne 'win-x64') {
-    throw "Juanvert only builds win-x64; -Runtime $Runtime is not supported (the ARM64 engine builds came from upstream hosting)."
+    throw "Verto only builds win-x64; -Runtime $Runtime is not supported (the ARM64 engine builds came from upstream hosting)."
 }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $cache = Join-Path $PSScriptRoot '.cache'

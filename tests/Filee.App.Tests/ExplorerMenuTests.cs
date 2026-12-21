@@ -1,5 +1,5 @@
 // Tests for the Windows 11 File Explorer menu: package manifest, registration scripts, the --convert-list hand-over
-// and (when build/build-explorer-menu.ps1 has run) the native FileeExplorerMenu.dll loaded in-process.
+// and (when build/build-explorer-menu.ps1 has run) the native VertoExplorerMenu.dll loaded in-process.
 
 using System.Globalization;
 using System.IO.Compression;
@@ -35,7 +35,7 @@ public class ExplorerMenuTests
         }
     }
 
-    private static string BuiltFolder => Path.Combine(RepoRoot, "build", ".cache", "explorer-menu");
+    private static string BuiltFolder => Path.Combine(RepoRoot, "build", ".cache", "verto-explorer-menu");
 
     [Fact]
     public void Manifest_declares_an_unsigned_sparse_package_with_the_explorer_command()
@@ -55,7 +55,7 @@ public class ExplorerMenuTests
         Assert.Equal("10.0.22000.0", (string?)manifest.Descendants(F + "TargetDeviceFamily").Single().Attribute("MinVersion"));
 
         var app = manifest.Descendants(F + "Application").Single();
-        Assert.Equal("Filee.exe", (string?)app.Attribute("Executable"));
+        Assert.Equal("Verto.exe", (string?)app.Attribute("Executable"));
         Assert.Equal("mediumIL", (string?)app.Attribute(Uap10 + "TrustLevel"));
         Assert.Equal("win32App", (string?)app.Attribute(Uap10 + "RuntimeBehavior"));
         Assert.Equal("none", (string?)app.Element(Uap + "VisualElements")!.Attribute("AppListEntry"));
@@ -71,20 +71,22 @@ public class ExplorerMenuTests
     }
 
     [Fact]
-    public void Native_source_uses_the_same_class_id_list_prefix_and_title_file()
+    public void Native_source_is_transformed_to_the_verto_identity_at_build()
     {
+        // The C source stays upstream Filee; build/verto-build-explorer-menu.ps1 rewrites its identity to
+        // Verto's when it builds VertoExplorerMenu.dll, and fails the build if any functional Filee identity
+        // survives. This test pins both sides: the upstream values the transform looks for, and the Verto
+        // values the app and the generated DLL must agree on.
         var source = File.ReadAllText(Path.Combine(RepoRoot, "src", "Filee.ExplorerMenu", "FileeExplorerMenu.c"));
-        var match = Regex.Match(source, @"kClsidCommand = \{(?<parts>[^;]+)\};");
-        Assert.True(match.Success);
-        var n = Regex.Matches(match.Groups["parts"].Value, "0x([0-9a-fA-F]+)")
-            .Select(m => ulong.Parse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToArray();
-        Assert.Equal(11, n.Length);
-        var fromSource = new Guid((uint)n[0], (ushort)n[1], (ushort)n[2],
-            (byte)n[3], (byte)n[4], (byte)n[5], (byte)n[6], (byte)n[7], (byte)n[8], (byte)n[9], (byte)n[10]);
-        Assert.Equal(ExplorerMenuPackage.ClassId, fromSource);
+        Assert.Contains("0x6db0e670, 0x807f, 0x4d22", source);
+        Assert.Contains("#define LIST_PREFIX L\"Filee-convert-\"", source);
+        Assert.Contains("#define TITLE_FILE L\"Filee\\\\explorer-menu.txt\"", source);
 
-        Assert.Contains($"#define LIST_PREFIX L\"{CommandLine.ListFilePrefix}\"", source);
-        Assert.Contains($"#define TITLE_FILE L\"Filee\\\\{ExplorerMenuPackage.TitleFileName}\"", source);
+        Assert.Equal(new Guid("14F8E9BC-682E-4487-8398-258DA3B7BFAF"), ExplorerMenuPackage.ClassId);
+        Assert.Equal("Verto-convert-", CommandLine.ListFilePrefix);
+        Assert.Equal("explorer-menu.txt", ExplorerMenuPackage.TitleFileName);
+        Assert.Equal("Verto.ExplorerMenu", ExplorerMenuPackage.PackageName);
+        Assert.Equal("Verto.ExplorerMenu_b1mwk3aw2r360", ExplorerMenuPackage.FamilyName);
     }
 
     [Fact]
@@ -129,53 +131,53 @@ public class ExplorerMenuTests
     public void A_package_of_the_other_architecture_is_outdated_and_replaced()
     {
         // Setup switches an install between x64 and ARM64 in place: same folder, same package version.
-        const string folder = @"C:\Program Files\Filee";
+        const string folder = @"C:\Program Files\Verto";
         var version = ExplorerMenuPackage.ManifestVersion;
-        var x64 = new ExplorerMenuRegistration.RegisteredPackage($"Filee.ExplorerMenu_{version}_x64__c73vxh346rtay", version, folder, "x64");
-        var arm64 = x64 with { FullName = $"Filee.ExplorerMenu_{version}_arm64__c73vxh346rtay", Architecture = "arm64" };
+        var x64 = new ExplorerMenuRegistration.RegisteredPackage($"Verto.ExplorerMenu_{version}_x64__b1mwk3aw2r360", version, folder, "x64");
+        var arm64 = x64 with { FullName = $"Verto.ExplorerMenu_{version}_arm64__b1mwk3aw2r360", Architecture = "arm64" };
 
         Assert.Equal(ModernContextMenuState.On, ExplorerMenuRegistration.StateOf(x64, folder, "x64"));
         Assert.Equal(ModernContextMenuState.On, ExplorerMenuRegistration.StateOf(arm64, folder, "arm64"));
         Assert.Equal(ModernContextMenuState.Outdated, ExplorerMenuRegistration.StateOf(x64, folder, "arm64"));
         Assert.Equal(ModernContextMenuState.Outdated, ExplorerMenuRegistration.StateOf(arm64, folder, "x64"));
-        Assert.Equal(ModernContextMenuState.Outdated, ExplorerMenuRegistration.StateOf(x64, @"D:\Other\Filee", "x64"));
+        Assert.Equal(ModernContextMenuState.Outdated, ExplorerMenuRegistration.StateOf(x64, @"D:\Other\Verto", "x64"));
         Assert.Equal(ModernContextMenuState.Off, ExplorerMenuRegistration.StateOf(null, folder, "x64"));
         Assert.True(ExplorerMenuRegistration.IsOtherArchitecture(x64, "arm64"));
         Assert.False(ExplorerMenuRegistration.IsOtherArchitecture(arm64, "ARM64"));
         Assert.Equal(RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64", ExplorerMenuRegistration.BuildArchitecture);
 
-        var replace = ExplorerMenuRegistration.BuildAddScript(@"C:\Program Files\Filee\FileeExplorerMenu.msix", folder, @"C:\Temp\err.txt", removeFirst: true);
-        Assert.Matches(@"Get-AppxPackage -Name 'Filee\.ExplorerMenu' \| Remove-AppxPackage; Add-AppxPackage ", replace);
+        var replace = ExplorerMenuRegistration.BuildAddScript(@"C:\Program Files\Verto\VertoExplorerMenu.msix", folder, @"C:\Temp\err.txt", removeFirst: true);
+        Assert.Matches(@"Get-AppxPackage -Name 'Verto\.ExplorerMenu' \| Remove-AppxPackage; Add-AppxPackage ", replace);
         Assert.DoesNotContain("Remove-AppxPackage", ExplorerMenuRegistration.BuildAddScript(@"C:\a.msix", folder, @"C:\Temp\err.txt"));
     }
 
     [Fact]
     public void PowerShell_literals_escape_straight_and_typographic_single_quotes()
     {
-        Assert.Equal(@"'C:\Users\Kim''s PC\Filee'", ExplorerMenuRegistration.Quote(@"C:\Users\Kim's PC\Filee"));
+        Assert.Equal(@"'C:\Users\Kim''s PC\Verto'", ExplorerMenuRegistration.Quote(@"C:\Users\Kim's PC\Verto"));
         Assert.Equal("'Kim\u2019\u2019s'", ExplorerMenuRegistration.Quote("Kim\u2019s"));
     }
 
     [Fact]
     public void Add_script_registers_the_package_unsigned_with_the_install_folder_as_external_location()
     {
-        var script = ExplorerMenuRegistration.BuildAddScript(@"C:\Apps\Filee\current\FileeExplorerMenu.msix",
-            @"C:\Apps\Filee\current", @"C:\Temp\err.txt");
-        Assert.Contains(@"Add-AppxPackage -Path 'C:\Apps\Filee\current\FileeExplorerMenu.msix' -ExternalLocation 'C:\Apps\Filee\current' -AllowUnsigned", script);
+        var script = ExplorerMenuRegistration.BuildAddScript(@"C:\Apps\Verto\current\VertoExplorerMenu.msix",
+            @"C:\Apps\Verto\current", @"C:\Temp\err.txt");
+        Assert.Contains(@"Add-AppxPackage -Path 'C:\Apps\Verto\current\VertoExplorerMenu.msix' -ExternalLocation 'C:\Apps\Verto\current' -AllowUnsigned", script);
         Assert.Contains(@"[IO.File]::WriteAllText('C:\Temp\err.txt', $_.Exception.Message); exit 1", script);
         Assert.DoesNotContain("\"", script);
 
         var remove = ExplorerMenuRegistration.BuildRemoveScript(@"C:\Temp\err.txt");
-        Assert.Contains("Get-AppxPackage -Name 'Filee.ExplorerMenu' | Remove-AppxPackage", remove);
+        Assert.Contains("Get-AppxPackage -Name 'Verto.ExplorerMenu' | Remove-AppxPackage", remove);
     }
 
     [Fact]
     public void Deployment_errors_lose_the_activity_id_note_and_line_breaks()
     {
         const string message = "Deployment failed with HRESULT: 0x80073D2B, The package could not be installed.\r\n\r\n" +
-                               "Windows cannot install package Filee.ExplorerMenu.\r\n\r\n" +
+                               "Windows cannot install package Verto.ExplorerMenu.\r\n\r\n" +
                                "NOTE: For additional information, look for [ActivityId] 3a41 in the Event Log";
-        Assert.Equal("Deployment failed with HRESULT: 0x80073D2B, The package could not be installed. Windows cannot install package Filee.ExplorerMenu.",
+        Assert.Equal("Deployment failed with HRESULT: 0x80073D2B, The package could not be installed. Windows cannot install package Verto.ExplorerMenu.",
             ExplorerMenuRegistration.ShortenDeploymentError(message));
     }
 
@@ -234,7 +236,7 @@ public class ExplorerMenuTests
     public void Built_package_contains_the_current_manifest()
     {
         var package = Path.Combine(BuiltFolder, ExplorerMenuPackage.PackageFileName);
-        Assert.SkipUnless(File.Exists(package), "Run build/build-explorer-menu.ps1 first.");
+        Assert.SkipUnless(File.Exists(package), "Run build/verto-build-explorer-menu.ps1 first.");
         using var zip = ZipFile.OpenRead(package);
         Assert.NotNull(zip.GetEntry("AppxBlockMap.xml"));
         Assert.NotNull(zip.GetEntry("[Content_Types].xml"));
@@ -244,7 +246,7 @@ public class ExplorerMenuTests
         // Built for x64 or, with -Architecture arm64, for ARM64 (CreateManifest rejects any other).
         var architecture = (string)built.Element(F + "Identity")!.Attribute("ProcessorArchitecture")!;
         Assert.True(XNode.DeepEquals(XDocument.Parse(ExplorerMenuPackage.CreateManifest(architecture)).Root, built),
-            "The package is stale: run build/build-explorer-menu.ps1 again.");
+            "The package is stale: run build/verto-build-explorer-menu.ps1 again.");
     }
 
     [Fact]
@@ -252,13 +254,13 @@ public class ExplorerMenuTests
     {
         var dll = Path.Combine(BuiltFolder, ExplorerMenuPackage.DllFileName);
         Assert.SkipUnless(OperatingSystem.IsWindows() && File.Exists(dll) && DllArchitecture(dll) == RuntimeInformation.ProcessArchitecture,
-            "Run build/build-explorer-menu.ps1 first (-Architecture arm64 on Windows on ARM).");
+            "Run build/verto-build-explorer-menu.ps1 first (-Architecture arm64 on Windows on ARM).");
 
         using var command = NativeCommand.Create(dll);
         // The title comes from the file the app writes into its data folder; without it the English default is used.
         var expectedTitle = ExplorerMenuRegistration.ReadTitle();
-        Assert.Equal(expectedTitle ?? "Convert with Filee", command.GetTitle());
-        Assert.Equal(Path.Combine(BuiltFolder, "Filee.exe") + ",0", command.GetIcon(), ignoreCase: true);
+        Assert.Equal(expectedTitle ?? "Convert with Verto", command.GetTitle());
+        Assert.Equal(Path.Combine(BuiltFolder, "Verto.exe") + ",0", command.GetIcon(), ignoreCase: true);
         Assert.Equal(ExplorerMenuPackage.ClassId, command.GetCanonicalName());
 
         const int enabled = 0, hidden = 2;
@@ -290,7 +292,7 @@ public class ExplorerMenuTests
         };
     }
 
-    /// <summary>Calls FileeExplorerMenu.dll through its exports and the raw IExplorerCommand vtable.</summary>
+    /// <summary>Calls VertoExplorerMenu.dll through its exports and the raw IExplorerCommand vtable.</summary>
     private sealed class NativeCommand : IDisposable
     {
         private static readonly Guid IidClassFactory = new("00000001-0000-0000-C000-000000000046");

@@ -1,4 +1,4 @@
-// Usage text of the "filee" command.
+// Usage text of the "verto" command.
 
 using System.Reflection;
 using Filee.Core.Watching;
@@ -14,40 +14,40 @@ internal static class Help
     {
         "convert" => Convert,
         "watch" => Watch,
-        "formats" => "Usage: filee formats [<format>] [--json]\n\nLists every format, or what one format converts to.\n" +
+        "formats" => "Usage: verto formats [<format>] [--json]\n\nLists every format, or what one format converts to.\n" +
                      "With --json, prints the same as JSON (for scripts and other programs). For one format, \"targets\" are\n" +
                      "what it converts to now, \"withEngines\" what it converts to once an optional engine is installed, and\n" +
-                     "\"needsEngines\" the engines each of those needs, keyed by target (install them with 'filee engines').\n",
+                     "\"needsEngines\" the engines each of those needs, keyed by target (install them with 'verto engines').\n",
         "presets" => Presets,
         "engines" => Engines,
         _ => General,
     };
 
     private static string General => $"""
-        Filee: convert files offline from the command line.
+        Verto: convert files offline from the command line.
 
         Usage:
-          filee convert <files or folders...> --to <format> [options]
-          filee convert <files or folders...> --preset <preset> [options]
-          filee watch <folder> --to <format> [options]
-          filee formats [<format>] [--json]
-          filee presets [--json]
-          filee presets check <folder> [--json]
-          filee engines [--json]
-          filee engines (install | remove) <engine> [--json]
-          filee engines download <engine> -o <folder> [--json]
-          filee help [<command>]
-          filee version
+          verto convert <files or folders...> --to <format> [options]
+          verto convert <files or folders...> --preset <preset> [options]
+          verto watch <folder> --to <format> [options]
+          verto formats [<format>] [--json]
+          verto presets [--json]
+          verto presets check <folder> [--json]
+          verto engines [--json]
+          verto engines (install | remove) <engine> [--json]
+          verto engines download <engine> -o <folder> [--json]
+          verto help [<command>]
+          verto version
 
         Examples:
-          filee convert folder --to pdf
-          filee convert photo.heic --to jpg
-          filee convert *.png --to webp --quality 80 -o converted
-          filee convert {ExampleFolder("Scans")} --recursive --preset to-pdf
-          filee watch {ExampleFolder("Inbox")} --to pdf --move-originals
-          filee engines install rhwp
+          verto convert folder --to pdf
+          verto convert photo.heic --to jpg
+          verto convert *.png --to webp --quality 80 -o converted
+          verto convert {ExampleFolder("Scans")} --recursive --preset to-pdf
+          verto watch {ExampleFolder("Inbox")} --to pdf --move-originals
+          verto engines install rhwp
 
-        Presets and engines are the ones in the Filee app. Exit codes: 0 nothing failed (skipped
+        Presets and engines are the ones in the Verto app. Exit codes: 0 nothing failed (skipped
         files included), 1 some failed or were cancelled, 2 wrong arguments or a missing input, 3 nothing to
         convert.
 
@@ -60,10 +60,10 @@ internal static class Help
     private static string ExampleFolder(string name) => OperatingSystem.IsWindows() ? $@"D:\{name}" : $"~/{name}";
 
     private const string Presets = """
-        Usage: filee presets [--json]
-               filee presets check <folder> [--json] [--quiet]
+        Usage: verto presets [--json]
+               verto presets check <folder> [--json] [--quiet]
 
-        Lists the presets saved in Filee (built-in and your own). With --json, prints the same as JSON (for scripts
+        Lists the presets saved in Verto (built-in and your own). With --json, prints the same as JSON (for scripts
         and other programs).
 
         'check' checks a shared preset for the preset gallery: a folder with preset.json (what Settings → General →
@@ -86,20 +86,20 @@ internal static class Help
         """;
 
     private const string Engines = """
-        Usage: filee engines [--json]
-               filee engines install <engine> [--from <file or folder>...] [--json] [--quiet]
-               filee engines download <engine> -o <folder> [--json] [--quiet]
-               filee engines remove <engine> [--json] [--quiet]
+        Usage: verto engines [--json]
+               verto engines install <engine> [--from <file or folder>...] [--json] [--quiet]
+               verto engines download <engine> -o <folder> [--json] [--quiet]
+               verto engines remove <engine> [--json] [--quiet]
 
         Lists the optional engines of Settings → Engines, or installs or removes
-        one with the same download and checks as the app. 'remove' only removes what Filee downloaded; your own copy
+        one with the same download and checks as the app. 'remove' only removes what Verto downloaded; your own copy
         and one found on this computer are left alone.
 
         Without internet: 'download' saves an engine's files in a folder on a computer with internet, and
         'install --from' installs them from that folder (or from the files downloaded by hand). The files have to be
-        the ones this version of Filee downloads: each is checked against its SHA-256 before anything is installed.
+        the ones this version of Verto downloads: each is checked against its SHA-256 before anything is installed.
 
-        In the JSON of the list, "version" is the version Filee downloads, also for an engine whose status is
+        In the JSON of the list, "version" is the version Verto downloads, also for an engine whose status is
         "owncopy" (your own copy or one found on this computer).
 
         Options:
@@ -112,13 +112,13 @@ internal static class Help
         """;
 
     private const string Convert = """
-        Usage: filee convert <files or folders...> (--to <format> | --preset <preset>) [options]
+        Usage: verto convert <files or folders...> (--to <format> | --preset <preset>) [options]
 
-        Files can be wildcards (*.heic). Folders convert the files in them that Filee knows.
+        Files can be wildcards (*.heic). Folders convert the files in them that Verto knows.
 
         Options:
-          -t, --to <format>      Target format, e.g. jpg, png, pdf, docx (see 'filee formats')
-          -p, --preset <preset>  A preset from the app, by id or name (see 'filee presets')
+          -t, --to <format>      Target format, e.g. jpg, png, pdf, docx (see 'verto formats')
+          -p, --preset <preset>  A preset from the app, by id or name (see 'verto presets')
           -o, --output <folder>  Save there instead of next to the sources
           -r, --recursive        Include sub folders
               --sort <order>     The order files merge in: name, name-desc, modified, modified-desc, created or
@@ -148,7 +148,7 @@ internal static class Help
         """;
 
     private static string Watch => FormattableString.Invariant($$"""
-        Usage: filee watch <folder> (--to <format> | --preset <preset>) [options]
+        Usage: verto watch <folder> (--to <format> | --preset <preset>) [options]
 
         Converts files that land in the folder until Ctrl+C. Files are converted once they are complete (no
         longer growing or open in another program). Output goes to a "converted" folder inside it unless -o is given.
@@ -167,8 +167,8 @@ internal static class Help
               --quiet            Print nothing but errors
 
         With --json, stdout gets nothing but events: {"event":"started",…} with the folder, preset, target and output
-        folder, {"event":"file",…} as each file is done (the fields of 'filee convert --json'), and
-        {"event":"stopped"} on Ctrl+C. An error is {"event":"error","error":…,"errorKey":…} instead, as in 'filee help'.
+        folder, {"event":"file",…} as each file is done (the fields of 'verto convert --json'), and
+        {"event":"stopped"} on Ctrl+C. An error is {"event":"error","error":…,"errorKey":…} instead, as in 'verto help'.
 
         """);
 }

@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][ValidateSet('linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64')][string]$Runtime,
     [Parameter(Mandatory)][string]$Destination,
-    [ValidateSet('rhwp')][string[]]$Only = @('rhwp') # Juanvert: rhwp is the only external engine (engines.json)
+    [ValidateSet('rhwp')][string[]]$Only = @('rhwp') # Verto: rhwp is the only external engine (engines.json)
 )
 
 $ErrorActionPreference = 'Stop'

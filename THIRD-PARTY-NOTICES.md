@@ -1,8 +1,8 @@
 # Third-party notices
 
-Juanvert is a personal fork of Filee and is MIT-licensed, like Filee upstream.
+Verto is a personal fork of Filee and is MIT-licensed, like Filee upstream.
 Copyright (c) 2026 Myeonggu Kim (KnifeLemon) and Filee contributors; see `LICENSE`
-for the full MIT text. Juanvert uses and redistributes the following third-party
+for the full MIT text. Verto uses and redistributes the following third-party
 software. Each component remains under its own license.
 
 ## Libraries (NuGet)
@@ -34,10 +34,10 @@ software. Each component remains under its own license.
 | System.Formats.Nrbf (reads Paint.NET .pdn files) | MIT | https://github.com/dotnet/runtime |
 
 libuiohook (the native input hook inside SharpHook) is the fork https://github.com/TolikPylypchuk/libuiohook, licensed
-under the GNU LGPL-3.0 (`COPYING.LESSER.md` in its repository). Juanvert loads SharpHook's unmodified build of it
+under the GNU LGPL-3.0 (`COPYING.LESSER.md` in its repository). Verto loads SharpHook's unmodified build of it
 dynamically; you may replace those libraries with your own build of libuiohook.
 
-Used by the tests only (not redistributed): DocumentFormat.OpenXml (Open XML SDK, MIT, https://github.com/dotnet/Open-XML-SDK) validates the DOCX files Juanvert writes.
+Used by the tests only (not redistributed): DocumentFormat.OpenXml (Open XML SDK, MIT, https://github.com/dotnet/Open-XML-SDK) validates the DOCX files Verto writes.
 
 ## Engines
 
@@ -60,7 +60,7 @@ Filee's CI from the unmodified source the package was built from (commit `405b17
 |---|---|---|
 | BRIA RMBG-1.4 (`onnx/model.onnx`, background removal; fetched by the user from BRIA's Hugging Face repository after an explicit consent prompt, pinned by SHA-256, then used offline) | bria-rmbg-1.4: a Creative Commons licence for **non-commercial use only**; commercial use is subject to a commercial agreement with BRIA | https://huggingface.co/briaai/RMBG-1.4 |
 
-Juanvert ships no copy of these weights and grants no rights in them. Downloading the model is the user's
+Verto ships no copy of these weights and grants no rights in them. Downloading the model is the user's
 own act under BRIA's licence: personal, non-commercial use is covered; using the output or the model in a
 commercial product or paid work needs BRIA's commercial agreement first. The plain "Remove background"
 preset does not use this model and stays unrestricted.

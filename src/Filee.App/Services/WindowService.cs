@@ -182,7 +182,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     internal RmbgDownloadWindow? RmbgDownload => _rmbgDownload;
 
     /// <summary>
-    /// Makes sure the RMBG-1.4 model behind "Remove background with AI" is on this computer (Juanvert
+    /// Makes sure the RMBG-1.4 model behind "Remove background with AI" is on this computer (Verto
     /// Fase 3): true at once when it already is, else the download window explains the one-time 168 MB
     /// download and only the user's press on its button starts it. False when the user cancels, closes
     /// the window or the download fails; the caller then starts nothing.
@@ -242,7 +242,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             ShowActivated = !OperatingSystem.IsMacOS(),
             WindowDecorations = WindowDecorations.None,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
-            Title = "Juanvert",
+            Title = "Verto",
         };
         var platform = services.GetRequiredService<Filee.Core.Platform.IPlatformServices>();
         // Move to active Space before Show() so collection behavior is set before Avalonia maps the NSWindow onto WindowServer (#596).
@@ -807,7 +807,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     public event EventHandler? MainActivated;
 
     /// <summary>
-    /// Juanvert shows no "What's new" slides: they are Filee upstream release notes. Kept as a no-op so any
+    /// Verto shows no "What's new" slides: they are Filee upstream release notes. Kept as a no-op so any
     /// remaining caller (WhatsNewService) can never open them.
     /// </summary>
     public void ShowWhatsNew(Controls.SlideDeck deck)
@@ -896,7 +896,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     }
 
     /// <summary>
-    /// Juanvert shows no update card: the fork must never offer a Filee upstream release (see
+    /// Verto shows no update card: the fork must never offer a Filee upstream release (see
     /// UpdateService.UpdatesEnabled). Kept as a no-op so no caller can reopen it.
     /// </summary>
     public void ShowUpdateNotice(string version, Action? later = null, Action? skip = null) => _updateNotice?.Close();
@@ -983,7 +983,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         notice.Show();
     }
 
-    /// <summary>Juanvert shows no star/feedback card. Kept as a no-op so no caller can reopen it.</summary>
+    /// <summary>Verto shows no star/feedback card. Kept as a no-op so no caller can reopen it.</summary>
     public void ShowFeedbackNotice()
     {
     }
@@ -1002,7 +1002,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private bool _elevationNoticeShown;
 
     /// <summary>
-    /// Juanvert shows no "Request this format" card: it sent the user to the upstream GitHub form. Kept as a
+    /// Verto shows no "Request this format" card: it sent the user to the upstream GitHub form. Kept as a
     /// no-op so the donut closing on unknown files stays silent.
     /// </summary>
     public void ShowFormatRequestNotice(IReadOnlyList<string> extensions) => _formatRequestNotice?.Close();

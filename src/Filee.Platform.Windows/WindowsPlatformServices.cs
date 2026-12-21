@@ -13,9 +13,9 @@ namespace Filee.Platform.Windows;
 public sealed class WindowsPlatformServices : IPlatformServices
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ContextMenuKey = @"Software\Classes\*\shell\Filee";
+    private const string ContextMenuKey = PortableIntegration.VerbKey;
     private const string CleanMenuKey = PortableIntegration.CleanVerbKey;
-    private const string AppName = "Filee";
+    private const string AppName = "Verto";
 
     /// <summary>Window classes that belong to Explorer windows and the desktop.</summary>
     private static readonly HashSet<string> FileManagerClasses = new(StringComparer.Ordinal)
@@ -273,6 +273,11 @@ public sealed class WindowsPlatformServices : IPlatformServices
     public void SetStartWithSystem(bool enabled, string executablePath)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+        // Pre-rename entries (Juanvert, Filee) that point at this executable are this copy's own: they go, so
+        // startup never runs it twice and never overwrites an upstream Filee entry that points elsewhere.
+        foreach (var legacy in PortableIntegration.RunValueNames.Skip(1))
+            if (PortableIntegration.CommandTargets(key.GetValue(legacy) as string, executablePath))
+                key.DeleteValue(legacy, throwOnMissingValue: false);
         if (!enabled)
         {
             key.DeleteValue(AppName, throwOnMissingValue: false);
@@ -281,7 +286,7 @@ public sealed class WindowsPlatformServices : IPlatformServices
         var command = $"\"{executablePath}\" --background";
         key.SetValue(AppName, command);
         // Security software can take the entry away as soon as it is written (#450): read it back, so the switch
-        // says so instead of looking on while Filee doesn't start.
+        // says so instead of looking on while Verto doesn't start.
         CheckStartupEntry(command, key.GetValue(AppName));
     }
 
@@ -296,7 +301,7 @@ public sealed class WindowsPlatformServices : IPlatformServices
     }
 
     /// <summary>
-    /// Registers a per-user "Convert with Filee" verb for all files (no admin rights needed) and a Send To shortcut.
+    /// Registers a per-user "Convert with Verto" verb for all files (no admin rights needed) and a Send To shortcut.
     /// On Windows 11 the classic verb appears under "Show more options"; the top-level entry is the packaged
     /// IExplorerCommand (<see cref="ExplorerMenuRegistration"/>), which this switches on and off through its title file.
     /// When that package is registered the classic verb is removed, because Windows also lists the packaged command
@@ -310,7 +315,9 @@ public sealed class WindowsPlatformServices : IPlatformServices
         if (!enabled)
         {
             RemoveClassicVerb();
+            RemoveLegacyClassicVerbs(executablePath);
             TryDelete(SendToShortcutPath);
+            RemoveLegacySendToShortcuts(executablePath);
             return;
         }
 
@@ -320,6 +327,8 @@ public sealed class WindowsPlatformServices : IPlatformServices
             WriteClassicVerb(executablePath, label);
 
         CreateShortcut(SendToShortcutPath, executablePath, "--convert", label);
+        RemoveLegacyClassicVerbs(executablePath);
+        RemoveLegacySendToShortcuts(executablePath);
     }
 
     public ModernContextMenuState GetModernContextMenuState(string executablePath)
@@ -380,29 +389,31 @@ public sealed class WindowsPlatformServices : IPlatformServices
     }
 
     /// <summary>
-    /// "Clean with Filee": a classic per-user verb for every file (no admin rights), next to "Convert with Filee"; on
-    /// Windows 11 it is under "Show more options". Filee opens Clean for the pictures and PDFs among the files.
+    /// "Clean with Verto": a classic per-user verb for every file (no admin rights), next to "Convert with Verto"; on
+    /// Windows 11 it is under "Show more options". Verto opens Clean for the pictures and PDFs among the files.
     /// </summary>
     public void SetCleanContextMenu(bool enabled, string executablePath, string label)
     {
         if (!enabled)
         {
             Registry.CurrentUser.DeleteSubKeyTree(CleanMenuKey, throwOnMissingSubKey: false);
+            RemoveLegacyClassicVerbs(executablePath);
             return;
         }
         using var verb = Registry.CurrentUser.CreateSubKey(CleanMenuKey);
         verb.SetValue("MUIVerb", label);
         verb.SetValue("Icon", $"\"{executablePath}\",0");
         verb.SetValue("MultiSelectModel", "Player");
-        // Only for the kinds of files Clean opens: every picture format Filee knows (also those Windows has no codec for:
+        // Only for the kinds of files Clean opens: every picture format Verto knows (also those Windows has no codec for:
         // HEIC, AVIF, PSD, camera RAW), and PDFs.
         verb.SetValue("AppliesTo", CleanAppliesTo());
         using var command = verb.CreateSubKey("command");
         command.SetValue(null, $"\"{executablePath}\" --clean \"%1\"");
+        RemoveLegacyClassicVerbs(executablePath);
     }
 
     /// <summary>
-    /// The Advanced Query Syntax for the files "Clean with Filee" is offered on: each extension of every picture format
+    /// The Advanced Query Syntax for the files "Clean with Verto" is offered on: each extension of every picture format
     /// in the format registry, and .pdf.
     /// </summary>
     internal static string CleanAppliesTo() => string.Join(" OR ",
@@ -417,6 +428,30 @@ public sealed class WindowsPlatformServices : IPlatformServices
 
     private static void RemoveClassicVerb() =>
         Registry.CurrentUser.DeleteSubKeyTree(ContextMenuKey, throwOnMissingSubKey: false);
+
+    /// <summary>Removes pre-rename verb keys (Juanvert/Filee) whose command targets this executable; an upstream
+    /// Filee verb pointing at its own executable is left alone.</summary>
+    private static void RemoveLegacyClassicVerbs(string executablePath)
+    {
+        foreach (var key in PortableIntegration.LegacyVerbKeys)
+        {
+            using var command = Registry.CurrentUser.OpenSubKey(key + @"\command");
+            if (PortableIntegration.CommandTargets(command?.GetValue(null) as string, executablePath))
+                Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
+        }
+    }
+
+    private static void RemoveLegacySendToShortcuts(string executablePath)
+    {
+        foreach (var name in new[] { "Juanvert.lnk", "Filee.lnk" })
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), name);
+            var target = ShellLinks.TargetOf(path);
+            if (target is not null && string.Equals(Path.GetFullPath(target), Path.GetFullPath(executablePath),
+                    StringComparison.OrdinalIgnoreCase))
+                TryDelete(path);
+        }
+    }
 
     public void RevealInFileManager(string path)
     {
@@ -460,7 +495,7 @@ public sealed class WindowsPlatformServices : IPlatformServices
     }
 
     private static string SendToShortcutPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "Filee.lnk");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "Verto.lnk");
 
     private static nint RootWindowAt(int x, int y)
     {

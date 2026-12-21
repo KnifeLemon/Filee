@@ -33,16 +33,16 @@ public sealed class HelpTests
 
         if (OperatingSystem.IsWindows())
         {
-            Assert.Contains(@"filee convert D:\Scans", general);
-            Assert.Contains(@"filee watch D:\Inbox", general);
+            Assert.Contains(@"verto convert D:\Scans", general);
+            Assert.Contains(@"verto watch D:\Inbox", general);
             Assert.Contains(@"<folder>\converted", watch);
             Assert.Contains(@"<folder>\originals", watch);
             Assert.DoesNotContain("~/", general);
         }
         else
         {
-            Assert.Contains("filee convert ~/Scans", general);
-            Assert.Contains("filee watch ~/Inbox", general);
+            Assert.Contains("verto convert ~/Scans", general);
+            Assert.Contains("verto watch ~/Inbox", general);
             Assert.Contains("<folder>/converted", watch);
             Assert.Contains("<folder>/originals", watch);
             Assert.DoesNotContain(@"D:\", general);

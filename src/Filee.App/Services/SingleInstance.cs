@@ -1,4 +1,4 @@
-// Keeps one Juanvert per Windows session, or per user across Unix launcher/terminal sessions.
+// Keeps one Verto per Windows session, or per user across Unix launcher/terminal sessions.
 // Later launches forward arguments through a named pipe.
 
 using System.IO.Pipes;
@@ -35,8 +35,8 @@ public sealed class SingleInstance : IDisposable
     public static SingleInstance Acquire() => Acquire(DefaultName);
 
     /// <summary>
-    /// The mutex and pipe name for a user. The name carries Juanvert's identity, so Juanvert neither forwards to
-    /// nor receives from a running Filee. A copy started with JUANVERT_DATA_DIR
+    /// The mutex and pipe name for a user. The name carries Verto's identity, so Verto neither forwards to
+    /// nor receives from a running Filee. A copy started with VERTO_DATA_DIR (or the legacy JUANVERT_DATA_DIR)
     /// (<paramref name="dataDirectoryOverride"/>) gets a further name of its own.
     /// </summary>
     internal static string NameFor(string userName, string? dataDirectoryOverride)

@@ -1,4 +1,4 @@
-// Entry point of filee-cli.exe (run as "filee" through cli\filee.cmd). Ctrl+C cancels the running conversion or
+// Entry point of verto-cli.exe (run as "verto" through cli\verto.cmd). Ctrl+C cancels the running conversion or
 // stops watching; a second Ctrl+C ends the process at once.
 
 using System.Text;
@@ -15,6 +15,18 @@ catch (PortableStorageException ex)
     return 1;
 }
 using var portableScope = portable;
+if (portable is null && UserDataStore.OverrideDirectory is null)
+{
+    // Same one-time copy as the app: settings, presets and the RMBG model come over from the Juanvert
+    // folders, so the command line never starts from empty settings or re-downloads the model.
+    try { AppIdentity.MigrateLegacyData(); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        Console.Error.WriteLine("Verto could not copy its data from the Juanvert folders (" + ex.Message +
+                                "). Nothing was changed; free some disk space or fix the folder permissions, then try again.");
+        return 1;
+    }
+}
 using var cancel = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
 {

@@ -1,12 +1,12 @@
-# Uji rute inti Juanvert lewat juanvert-cli.exe dari instalasi portable.
+# Uji rute inti Verto lewat verto-cli.exe dari instalasi portable.
 # Membuat file contoh kecil di folder temp, convert tiap rute, cetak LULUS/GAGAL.
 $ErrorActionPreference = 'Continue'
-$cli = Join-Path $env:LOCALAPPDATA 'Programs\Juanvert\juanvert-cli.exe'
+$cli = Join-Path $env:LOCALAPPDATA 'Programs\Verto\verto-cli.exe'
 if (-not (Test-Path $cli)) { Write-Host "GAGAL: $cli tidak ditemukan"; exit 1 }
-$work = Join-Path $env:TEMP 'JuanvertTestRoutes'
+$work = Join-Path $env:TEMP 'VertoTestRoutes'
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory -Path $work | Out-Null
-Set-Content (Join-Path $work 'contoh.md') "# Judul Uji`n`nHalo Juanvert, ini dokumen contoh.`n`n- satu`n- dua"
+Set-Content (Join-Path $work 'contoh.md') "# Judul Uji`n`nHalo Verto, ini dokumen contoh.`n`n- satu`n- dua"
 Set-Content (Join-Path $work 'data.csv') "nama,nilai`nJuan,90`nPablo,95"
 # PNG 64x64 latar putih dengan kotak oranye, dibuat tanpa aplikasi luar
 Add-Type -AssemblyName System.Drawing

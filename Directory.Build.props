@@ -2,15 +2,15 @@
   Shared MSBuild settings for every project in the repository.
   Keep project files small: anything common belongs here.
 
-  JUANVERT (paket mandiri, agen D): kandidat pengganti Directory.Build.props.
+  VERTO (paket mandiri): kandidat pengganti Directory.Build.props.
   Perubahan dari versi clone saat ini hanya tiga hal:
-    1. Product = Juanvert (nama produk di version info exe/dll).
+    1. Product = Verto (nama produk di version info exe/dll).
     2. FileeRepositoryUrl menunjuk fork Juan, bukan repo Filee asli, supaya
        cek update dan tautan About tidak mengarah ke rilis Filee upstream
-       (versi Juanvert 1.0 akan selalu terlihat "lebih lama" dari Filee 2.x).
-    3. Kunci update dan publisher upstream dikosongkan: Juanvert tidak
+       (versi Verto 1.0 akan selalu terlihat "lebih lama" dari Filee 2.x).
+    3. Kunci update dan publisher upstream dikosongkan: Verto tidak
        menerima update bertanda tangan Filee asli.
-  Authors/Copyright sengaja tetap Filee contributors (atribusi lisensi).
+  Copyright sengaja tetap Filee contributors (atribusi lisensi MIT upstream).
   AssemblyName TIDAK diubah di mana pun: tetap Filee (lihat laporan agen D).
 -->
 <Project>
@@ -26,20 +26,20 @@
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
 
     <Version>1.0.0</Version>
-    <!-- Juanvert shows "1.0", not "1.0.0": the sidebar and About read AssemblyInformationalVersion
+    <!-- Verto shows "1.0", not "1.0.0": the sidebar and About read AssemblyInformationalVersion
          (UpdateService.CurrentVersion), so the display form lives here. Bump both together. -->
     <InformationalVersion>1.0</InformationalVersion>
-    <Product>Juanvert</Product>
-    <Authors>Juanvert</Authors>
+    <Product>Verto</Product>
+    <Authors>Verto</Authors>
     <Copyright>Copyright (c) Filee contributors</Copyright>
 
     <!-- Single source of truth for the GitHub repository (used by the updater and the About page).
-         Juanvert: fork pribadi Juan, bukan KnifeLemon/Filee. -->
+         Verto: fork pribadi Juan, bukan KnifeLemon/Filee. -->
     <FileeRepositoryUrl>https://github.com/juanKuganda/Filee2</FileeRepositoryUrl>
     <RepositoryUrl>$(FileeRepositoryUrl)</RepositoryUrl>
 
-    <!-- Juanvert: kosong. Kunci/penerbit upstream Filee tidak dipakai; Juanvert tidak self-update
-         dari rilis Filee asli. Update Juanvert = publish ulang folder baru secara manual. -->
+    <!-- Verto: kosong. Kunci/penerbit upstream Filee tidak dipakai; Verto tidak self-update
+         dari rilis Filee asli. Update Verto = publish ulang folder baru secara manual. -->
     <FileeUpdatePublicKey></FileeUpdatePublicKey>
     <FileeExpectedPublisher></FileeExpectedPublisher>
     <FileeExpectedIssuer></FileeExpectedIssuer>

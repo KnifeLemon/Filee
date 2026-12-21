@@ -1,4 +1,4 @@
-// System tray icon: open settings, pause gestures, quit. No update item: Juanvert never offers upstream releases.
+// System tray icon: open settings, pause gestures, quit. No update item: Verto never offers upstream releases.
 
 using Avalonia;
 using Avalonia.Controls;
@@ -33,7 +33,7 @@ public sealed class TrayService(UserDataStore store, ILocalizer loc, IPlatformSe
         _tray = new TrayIcon
         {
             // Set before the icon is attached: on macOS Avalonia passes the tooltip to native code, which can't take null.
-            ToolTipText = platform.SupportsDockVisibility ? "" : "Juanvert",
+            ToolTipText = platform.SupportsDockVisibility ? "" : "Verto",
             Menu = new NativeMenu { Items = { _open, _pause, new NativeMenuItemSeparator(), _quit } },
             IsVisible = store.Settings.ShowMenuBarIcon,
         };

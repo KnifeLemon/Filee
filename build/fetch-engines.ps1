@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-  Juanvert (fork pribadi Juan): downloads and prepares rhwp, the only external conversion engine.
+  Verto (fork pribadi Juan): downloads and prepares rhwp, the only external conversion engine.
 
 .DESCRIPTION
-  Produces this layout (next to Juanvert.exe in a published build, or in the repo root for development):
+  Produces this layout (next to Verto.exe in a published build, or in the repo root for development):
 
     engines/
       rhwp/          rhwp command line (MIT), HWP/HWPX -> PDF, with the Microsoft C++ runtime DLLs next to rhwp.exe
@@ -32,10 +32,10 @@
 
 .PARAMETER Runtime
   win-x64 only. win-arm64 is accepted so old callers fail with a clear message instead of a parameter
-  error: the ARM64 rhwp/unhwp builds were hosted on upstream infrastructure and are not part of Juanvert.
+  error: the ARM64 rhwp/unhwp builds were hosted on upstream infrastructure and are not part of Verto.
 
 .PARAMETER MissingPins
-  Kept for old callers; Juanvert pins everything it fetches, so it lists nothing and downloads nothing.
+  Kept for old callers; Verto pins everything it fetches, so it lists nothing and downloads nothing.
 
 .EXAMPLE
   pwsh build/fetch-engines.ps1
@@ -59,7 +59,7 @@ if ($MissingPins) {
     return
 }
 if ($Runtime -ne 'win-x64') {
-    throw "Juanvert only fetches win-x64 engines; -Runtime $Runtime is not supported (the ARM64 builds came from upstream hosting)."
+    throw "Verto only fetches win-x64 engines; -Runtime $Runtime is not supported (the ARM64 builds came from upstream hosting)."
 }
 
 # Versions, URLs and hashes come from the same list the app embeds.
@@ -70,7 +70,7 @@ foreach ($component in $manifest.components.PSObject.Properties) {
 }
 foreach ($name in $engines.Keys) {
     if ($name -notin @('rhwp', 'vcruntime')) {
-        throw "engines.json pins '$name', which Juanvert does not fetch. Only rhwp and vcruntime belong there."
+        throw "engines.json pins '$name', which Verto does not fetch. Only rhwp and vcruntime belong there."
     }
 }
 
@@ -88,7 +88,7 @@ function Get-Engine([string]$name) {
     }
     Write-Host "get  $name  $($info.Url)"
     # GitHub's release downloads answer 504 for minutes at a time, which stopped whole CI runs: try again a few times.
-    Invoke-WebRequest -Uri $info.Url -OutFile $file -UseBasicParsing -UserAgent 'Juanvert-build' -MaximumRetryCount 5 -RetryIntervalSec 20
+    Invoke-WebRequest -Uri $info.Url -OutFile $file -UseBasicParsing -UserAgent 'Verto-build' -MaximumRetryCount 5 -RetryIntervalSec 20
     $hash = (Get-FileHash $file -Algorithm SHA256).Hash
     if ($hash -ne $info.Sha256) {
         Remove-Item $file

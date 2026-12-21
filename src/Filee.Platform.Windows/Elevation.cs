@@ -62,7 +62,7 @@ public static class Elevation
                 failure = $"{ex.GetType().Name}: {ex.Message}";
             }
         })
-        { IsBackground = true, Name = "Filee shell relaunch" };
+        { IsBackground = true, Name = "Verto shell relaunch" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         if (!thread.Join(TimeSpan.FromSeconds(15)))
@@ -92,11 +92,11 @@ public static class Elevation
             return true;
         });
 
-    /// <summary>Shows a plain Windows message box (for problems before Filee's own windows can open). No-op off Windows.</summary>
+    /// <summary>Shows a plain Windows message box (for problems before Verto's own windows can open). No-op off Windows.</summary>
     public static void ShowWarning(string text)
     {
         if (OperatingSystem.IsWindows())
-            NativeMethods.MessageBox(0, text, "Juanvert",
+            NativeMethods.MessageBox(0, text, "Verto",
                 NativeMethods.MB_OK | NativeMethods.MB_ICONWARNING | NativeMethods.MB_SETFOREGROUND | NativeMethods.MB_TOPMOST);
     }
 

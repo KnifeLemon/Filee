@@ -162,7 +162,7 @@ public partial class App : Application
             }
         };
         triggers.Start();
-        log.LogInformation("Juanvert {Version} started", UpdateService.CurrentVersion);
+        log.LogInformation("Verto {Version} started", UpdateService.CurrentVersion);
         // Which way the transparent windows (donut, toast) are drawn, for reports of one that isn't see-through (#269).
         if (OperatingSystem.IsWindows())
         {
@@ -190,13 +190,13 @@ public partial class App : Application
 
         AppHost.Get<TrayService>().Create(this);
         AppHost.Get<WindowService>().EnsureToast();
-        // No feedback/star card: Juanvert never asks for a GitHub star or upstream feedback after conversions.
+        // No feedback/star card: Verto never asks for a GitHub star or upstream feedback after conversions.
         AppHost.Get<WatchFolderService>().Start();
         // Originals of files from a browser that a crash kept from being deleted ("Save only the converted file").
         _ = Task.Run(() => Filee.Core.Web.WebDrop.DeleteStale(Filee.Core.Web.WebDrop.DefaultWorkRoot, TimeSpan.FromDays(1)));
         // Likewise the work folders of conversions that never got to clean up after themselves.
         _ = Task.Run(() => JobQueue.DeleteStaleWorkFolders(JobQueue.DefaultWorkRoot, TimeSpan.FromDays(1)));
-        // Juanvert's updater is disabled for the fork, so startup also leaves update workspaces and portable
+        // Verto's updater is disabled for the fork, so startup also leaves update workspaces and portable
         // backups alone instead of sweeping folders that may belong to Filee.
 
         // Later launches (context menu, Send To, double-clicking the exe) forward their arguments here.
@@ -215,7 +215,7 @@ public partial class App : Application
             AppHost.Get<WatchFolderService>().DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
         };
 
-        // No "What's new" slides at startup: they are Filee upstream release notes, not Juanvert's.
+        // No "What's new" slides at startup: they are Filee upstream release notes, not Verto's.
         HandleCommandLine(Program.Options, firstLaunch: true);
         if (OperatingSystem.IsMacOS())
             this.TryGetFeature<IActivatableLifetime>()?.Activated += (_, e) =>
@@ -230,7 +230,7 @@ public partial class App : Application
                             log.LogWarning("Could not restore the macOS Dock visibility policy after reopening Filee");
                     });
             };
-        // No update watcher: Juanvert 1.0 must not be offered Filee upstream releases (see UpdateService).
+        // No update watcher: Verto 1.0 must not be offered Filee upstream releases (see UpdateService).
         // Started to the tray (at sign-in): no job or window would ask for a trim, however long Filee waits there (#957).
         if (AppHost.Get<WindowService>().Main is null)
             AppHost.Get<MemoryTrimmer>().Request();

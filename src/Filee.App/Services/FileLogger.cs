@@ -1,4 +1,4 @@
-// Minimal file logger: %APPDATA%\Filee\logs\filee-yyyyMMdd.log, keeps the last 14 days. Reporters often answer a
+// Minimal file logger: %APPDATA%\Verto\logs\verto-yyyyMMdd.log, keeps the last 14 days. Reporters often answer a
 // request for the log more than a week later (issue #767), so a week was too short.
 
 using Microsoft.Extensions.Logging;
@@ -15,7 +15,9 @@ public sealed class FileLoggerProvider : ILoggerProvider
     {
         _directory = directory;
         Directory.CreateDirectory(directory);
-        foreach (var old in Directory.EnumerateFiles(directory, "filee-*.log")
+        // verto-*.log now; filee-*.log from before the rename is cleaned up on the same schedule.
+        foreach (var old in Directory.EnumerateFiles(directory, "verto-*.log")
+                     .Concat(Directory.EnumerateFiles(directory, "filee-*.log"))
                      .Where(f => File.GetLastWriteTime(f) < DateTime.Now.AddDays(-14)))
         {
             try { File.Delete(old); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -32,7 +34,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
         {
             try
             {
-                File.AppendAllText(Path.Combine(_directory, $"filee-{DateTime.Now:yyyyMMdd}.log"), line + Environment.NewLine);
+                File.AppendAllText(Path.Combine(_directory, "verto-{DateTime.Now:yyyyMMdd}.log"), line + Environment.NewLine);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }

@@ -10,7 +10,7 @@ namespace Filee.App.Views.Pages;
 
 public partial class GeneralPage : UserControl
 {
-    private static readonly FilePickerFileType JsonType = new("Juanvert presets") { Patterns = ["*.json"] };
+    private static readonly FilePickerFileType JsonType = new("Verto presets") { Patterns = ["*.json"] };
 
     /// <summary>Below this width (DIPs) the Network and History cards are stacked instead of side by side.</summary>
     internal const double StackBelowWidth = 760;
@@ -49,9 +49,9 @@ public partial class GeneralPage : UserControl
         {
             SuggestedFileName = parts switch
             {
-                BundleParts.Settings => "filee-settings.json",
-                BundleParts.Library => "filee-presets.json",
-                _ => "filee-export.json",
+                BundleParts.Settings => "verto-settings.json",
+                BundleParts.Library => "verto-presets.json",
+                _ => "verto-export.json",
             },
             DefaultExtension = "json",
             FileTypeChoices = [JsonType],

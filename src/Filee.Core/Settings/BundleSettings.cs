@@ -252,7 +252,7 @@ public sealed partial class BundleSettings
 }
 
 /// <summary>The settings of a file come from a newer Filee than this one: they are not read, so none is half applied.</summary>
-public sealed class SettingsFromNewerFileeException() : Exception("The settings in this file are from a newer Filee.");
+public sealed class SettingsFromNewerFileeException() : Exception("The settings in this file are from a newer Verto.");
 
 /// <summary>What <see cref="UserDataStore.Import(string, BundleParts)"/> did.</summary>
 /// <param name="Items">The presets and toolbars imported.</param>

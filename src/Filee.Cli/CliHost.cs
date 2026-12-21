@@ -30,18 +30,18 @@ internal sealed class CliHost : IAsyncDisposable
     public ILocalizer Texts { get; } = new EnglishTexts();
 
     /// <summary>
-    /// The installer Settings → Engines uses, on EngineEnvironment.DownloadRoot (the engines folder in FILEE_DATA_DIR
-    /// when that is set). Created when 'filee engines' first needs it.
+    /// The installer Settings → Engines uses, on EngineEnvironment.DownloadRoot (the engines folder in VERTO_DATA_DIR
+    /// when that is set). Created when 'verto engines' first needs it.
     /// </summary>
     public EngineInstaller Engines => _engines ??= new EngineInstaller(EngineInstaller.CreateHttpClient(Timeout.InfiniteTimeSpan));
 
-    /// <param name="dataDirectory">Settings folder; the app's (%APPDATA%\Filee) when null.</param>
+    /// <param name="dataDirectory">Settings folder; the app's (%APPDATA%\Verto) when null.</param>
     /// <param name="engines">Installer of the optional engines (tests pass one with their own folder and downloads).</param>
     public static CliHost Create(string? dataDirectory = null, EngineInstaller? engines = null)
     {
         var store = new UserDataStore(dataDirectory ?? UserDataStore.DefaultDirectory);
         store.Load();
-        // 'filee engines install' downloads through the app's proxy setting too.
+        // 'verto engines install' downloads through the app's proxy setting too.
         ProxySetting.Use(() => store.Settings.Proxy);
         EngineEnvironment.OwnCopies = new Dictionary<string, string>(store.Settings.EngineOwnCopies);
         var converters = EngineRegistry.CreateAll(new EngineEnvironment(store.Directory));

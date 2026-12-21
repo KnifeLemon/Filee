@@ -1,5 +1,5 @@
 {
-  "_comment": "Juanvert (fork pribadi Juan): satu-satunya engine eksternal adalah rhwp, dibundel saat build (build/fetch-engines.ps1 -Only rhwp), bukan ditawarkan sebagai unduhan opsional di aplikasi. vcruntime adalah DLL Microsoft C++ runtime yang wajib ada di samping rhwp.exe win-x64 (rhwp.exe mengimpor MSVCP140.dll dan VCRUNTIME140.dll). Entri rhwp platform lain dipertahankan persis dari upstream. Pinned URL + SHA-256: menaikkan versi = ubah url, sha256, dan size bersamaan.",
+  "_comment": "Verto (fork pribadi Juan): satu-satunya engine eksternal adalah rhwp, dibundel saat build (build/fetch-engines.ps1 -Only rhwp), bukan ditawarkan sebagai unduhan opsional di aplikasi. vcruntime adalah DLL Microsoft C++ runtime yang wajib ada di samping rhwp.exe win-x64 (rhwp.exe mengimpor MSVCP140.dll dan VCRUNTIME140.dll). Entri rhwp platform lain dipertahankan persis dari upstream. Pinned URL + SHA-256: menaikkan versi = ubah url, sha256, dan size bersamaan.",
   "components": {
     "rhwp": {
       "version": "0.8.7",

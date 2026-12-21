@@ -1,5 +1,5 @@
-// "filee presets check <folder>": checks one shared preset's folder for the preset gallery (#1530) with the rules the
-// app installs by (SharedPresetFolderCheck), and decodes every picture with SkiaSharp, the library Filee draws and
+// "verto presets check <folder>": checks one shared preset's folder for the preset gallery (#1530) with the rules the
+// app installs by (SharedPresetFolderCheck), and decodes every picture with SkiaSharp, the library Verto draws and
 // converts pictures with. The gallery's CI runs it on each submission and comments what it prints; with --json it
 // gets the problems (code, file, path, message) and what the preset is, for meta.json. It reads no settings and
 // writes nothing.

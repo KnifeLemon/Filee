@@ -12,13 +12,19 @@ public sealed class PortableModeTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("filee-portable-tests-").FullName;
     private readonly string? _data = Environment.GetEnvironmentVariable(UserDataStore.DirectoryVariable);
+    private readonly string? _legacyData = Environment.GetEnvironmentVariable(UserDataStore.LegacyDirectoryVariable);
     private readonly string? _cache = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
 
-    public PortableModeTests() => Environment.SetEnvironmentVariable(UserDataStore.DirectoryVariable, null);
+    public PortableModeTests()
+    {
+        Environment.SetEnvironmentVariable(UserDataStore.DirectoryVariable, null);
+        Environment.SetEnvironmentVariable(UserDataStore.LegacyDirectoryVariable, null);
+    }
 
     public void Dispose()
     {
         Environment.SetEnvironmentVariable(UserDataStore.DirectoryVariable, _data);
+        Environment.SetEnvironmentVariable(UserDataStore.LegacyDirectoryVariable, _legacyData);
         Environment.SetEnvironmentVariable("XDG_CACHE_HOME", _cache);
         Directory.Delete(_root, true);
     }
@@ -42,7 +48,7 @@ public sealed class PortableModeTests : IDisposable
     }
 
     [Fact]
-    public void A_marker_selects_juanvert_data_beside_the_application_and_cleans_its_probe()
+    public void A_marker_selects_verto_data_beside_the_application_and_cleans_its_probe()
     {
         Mark();
         using var portable = PortableMode.Initialize(_root);
@@ -52,10 +58,10 @@ public sealed class PortableModeTests : IDisposable
     }
 
     [Fact]
-    public void A_legacy_filee_marker_still_uses_juanvert_data_not_filee_data()
+    public void A_legacy_filee_marker_still_uses_verto_data_not_filee_data()
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, PortableMode.LegacyMarkerName), "");
+        File.WriteAllText(Path.Combine(_root, PortableMode.UpstreamMarkerName), "");
         using var portable = PortableMode.Initialize(_root);
         Assert.True(PortableMode.IsEnabled);
         Assert.Equal(Path.Combine(_root, AppIdentity.PortableDataFolderName), UserDataStore.DefaultDirectory);
@@ -180,5 +186,41 @@ public sealed class PortableModeTests : IDisposable
         Assert.False(PortableMode.IsEnabled);
         Assert.Equal(_cache, Environment.GetEnvironmentVariable("XDG_CACHE_HOME"));
         Assert.False(Directory.Exists(Path.Combine(_root, AppIdentity.PortableDataFolderName, "temp")));
+    }
+
+    [Fact]
+    public void A_legacy_juanvert_marker_copies_juanvert_data_into_verto_data_once()
+    {
+        var legacy = Directory.CreateDirectory(Path.Combine(_root, AppIdentity.LegacyPortableDataFolderName)).FullName;
+        File.WriteAllText(Path.Combine(legacy, "settings.json"), "{\"language\":\"id\"}");
+        var model = Directory.CreateDirectory(Path.Combine(legacy, "models", "rmbg-1.4")).FullName;
+        File.WriteAllText(Path.Combine(model, "model.onnx"), "weights");
+        File.WriteAllText(Path.Combine(_root, PortableMode.LegacyMarkerName), "");
+        using (PortableMode.Initialize(_root))
+        {
+            Assert.True(PortableMode.IsEnabled);
+            Assert.Equal(Path.Combine(_root, AppIdentity.PortableDataFolderName), UserDataStore.DefaultDirectory);
+            Assert.Equal("{\"language\":\"id\"}",
+                File.ReadAllText(Path.Combine(UserDataStore.DefaultDirectory, "settings.json")));
+            Assert.Equal("weights",
+                File.ReadAllText(Path.Combine(UserDataStore.DefaultDirectory, "models", "rmbg-1.4", "model.onnx")));
+        }
+        // The legacy folder is left in place, and a second start does not copy over newer Verto data.
+        Assert.True(File.Exists(Path.Combine(legacy, "settings.json")));
+        File.WriteAllText(Path.Combine(_root, AppIdentity.PortableDataFolderName, "settings.json"), "newer");
+        using (PortableMode.Initialize(_root))
+            Assert.Equal("newer",
+                File.ReadAllText(Path.Combine(UserDataStore.DefaultDirectory, "settings.json")));
+    }
+
+    [Fact]
+    public void The_legacy_data_variable_still_wins_when_the_new_one_is_unset()
+    {
+        var chosen = Path.Combine(_root, "chosen");
+        Environment.SetEnvironmentVariable(UserDataStore.LegacyDirectoryVariable, chosen);
+        Assert.Equal(chosen, UserDataStore.OverrideDirectory);
+        var newer = Path.Combine(_root, "newer");
+        Environment.SetEnvironmentVariable(UserDataStore.DirectoryVariable, newer);
+        Assert.Equal(newer, UserDataStore.OverrideDirectory);
     }
 }

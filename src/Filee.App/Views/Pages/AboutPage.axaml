@@ -6,14 +6,14 @@
              x:DataType="vm:AboutPageViewModel">
   <StackPanel Spacing="18">
     <TextBlock Classes="h1" Text="{DynamicResource about.title}" />
-    <!-- No Updates card: Juanvert does not check for or install Filee upstream releases. -->
+    <!-- No Updates card: Verto does not check for or install Filee upstream releases. -->
     <Border Classes="card">
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
         <!-- Centered next to the text. -->
         <Image Source="avares://Filee/Assets/Icons/filee.png" Width="72" Height="72" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
           <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock Text="Juanvert" FontSize="24" FontWeight="Bold" VerticalAlignment="Center" />
+            <TextBlock Text="Verto" FontSize="24" FontWeight="Bold" VerticalAlignment="Center" />
             <!-- The version as a small pill, tinted with the accent (it follows the accent the user picked). The text colour
                  is set in the code-behind: the accent itself on dark, the deeper accent on light. -->
             <Border Classes="badge" Padding="10,3" Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Center"
@@ -22,10 +22,16 @@
                          Foreground="{DynamicResource AccentBrush}" />
             </Border>
           </StackPanel>
-          <!-- Attribution stays: Juanvert is a fork, and the MIT notice names the original authors
-                 (full text in the LICENSE file at the repository root). -->
+          <!-- Honest scope, offline, fork attribution, and no affiliation: the text lives in
+                 i18n (about.license, en/id; other languages keep their short MIT fork line).
+                 The repository line below binds RepositoryUrl, which Directory.Build.props
+                 points at the fork (github.com/juanKuganda/Filee2), not upstream Filee. -->
           <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Juanvert is a personal fork of Filee, free software under the MIT license. Copyright (c) 2026 Myeonggu Kim (KnifeLemon) and Filee contributors." />
+                     Text="{DynamicResource about.license}" />
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+            <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Link}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding RepositoryUrl}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </StackPanel>
         </StackPanel>
       </Grid>
     </Border>
