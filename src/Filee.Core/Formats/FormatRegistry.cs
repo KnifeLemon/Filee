@@ -100,26 +100,8 @@ public static class FormatRegistry
         new("wmf", "WMF", FormatCategory.Vector, ["wmf"]),
         new("cdr", "CDR", FormatCategory.Vector, ["cdr"], Writable: false),
         new("cgm", "CGM", FormatCategory.Vector, ["cgm"], Writable: false),
-        new("plt", "PLT", FormatCategory.Vector, ["plt", "hpgl", "hpg", "hgl"], Writable: false),
         new("vsd", "VSD", FormatCategory.Vector, ["vsd", "vsdx"], Writable: false),
-        // Tajima embroidery designs: the stitches drawn as lines (issue #397).
-        new("dst", "DST", FormatCategory.Vector, ["dst"], Writable: false),
-        // Janome embroidery designs, drawn the same way in their thread colours (issue #1716).
-        new("jef", "JEF (Janome embroidery)", FormatCategory.Vector, ["jef"], Writable: false),
-        // Brother embroidery designs, drawn the same way in their PEC thread colours (issue #2116).
-        new("pes", "PES (Brother embroidery)", FormatCategory.Vector, ["pes"], Writable: false),
         new("odg", "ODG", FormatCategory.Vector, ["odg"]),
-        // Obsidian's visual boards (JSON Canvas 1.0): cards, groups and the lines between them, read by Filee itself and
-        // drawn as SVG (then PDF and pictures), or their text as Markdown. A .canvas that isn't one is refused.
-        new("canvas", "Obsidian Canvas", FormatCategory.Vector, ["canvas"], Writable: false),
-        // MDL MOL V2000 chemical structures (#954): 2D connection tables read by Filee itself and drawn as PNG / SVG.
-        new("mol", "MOL", FormatCategory.Vector, ["mol"], Writable: false),
-        // XMind mind maps (.xmind, #1004), both XMind Zen/2020+ (content.json) and XMind 8 (content.xml): read and
-        // laid out by Filee itself as SVG (then PDF, PNG and other images from there).
-        new("xmind", "XMind", FormatCategory.Vector, ["xmind"], Writable: false),
-        // draw.io (diagrams.net) XML diagrams (#1220), plain or deflate-compressed: read by Filee itself and drawn as
-        // SVG (then PNG, PDF and other images from there).
-        new("drawio", "draw.io diagram", FormatCategory.Vector, ["drawio", "dio"], Writable: false),
         new("fodg", "FODG", FormatCategory.Vector, ["fodg"], Writable: false),
 
         // PDF
@@ -459,12 +441,6 @@ public static class FormatRegistry
         new(Folder, "Folder", FormatCategory.Archive, [""]),
 
         // CAD
-        new("dwg", "DWG", FormatCategory.Cad, ["dwg"]),
-        new("dxf", "DXF", FormatCategory.Cad, ["dxf"]),
-        // PCB layers (RS-274X / Gerber X2): generic, Protel-style per-layer and board-outline extensions. GIMP brushes
-        // also use .gbr; the reader tells them apart and says so.
-        new("gerber", "Gerber", FormatCategory.Cad,
-            ["gbr", "ger", "gtl", "gbl", "gto", "gbo", "gts", "gbs", "gtp", "gbp", "gko", "gm1"], Writable: false),
         // Toolpaths of 3D printers (slicers) and CNC machines, read only and drawn as a picture. ".nc" stays out (also
         // NetCDF, #562, #244), and so do ".tap" (also cassette images) and ".g" (also ANTLR and GAP; RepRapFirmware's
         // macros seldom have a toolpath).

@@ -1391,8 +1391,8 @@ public class ToolbarPaletteModelTests
             ("pdf", PaletteTab.Document), ("csv", PaletteTab.Document),
             ("mp4", PaletteTab.Media), ("srt", PaletteTab.Media),
             ("geojson", PaletteTab.Map),
-            (FormatRegistry.Known.First(f => f.Category == FormatCategory.Model3D).Id, PaletteTab.Model3DCad),
-            (FormatRegistry.Known.First(f => f.Category == FormatCategory.Cad).Id, PaletteTab.Model3DCad),
+            (FormatRegistry.Known.First(f => f.Category == FormatCategory.Model3D).Id, PaletteTab.All),
+            (FormatRegistry.Known.First(f => f.Category == FormatCategory.Cad).Id, PaletteTab.All),
             (FormatRegistry.Known.First(f => f.Category == FormatCategory.Font).Id, PaletteTab.Font),
         };
         foreach (var (format, tab) in targets)
@@ -1422,17 +1422,15 @@ public class ToolbarPaletteModelTests
             [FormatCategory.Audio] = PaletteTab.Media,
             [FormatCategory.Subtitle] = PaletteTab.Media,
             [FormatCategory.Font] = PaletteTab.Font,
-            [FormatCategory.Model3D] = PaletteTab.Model3DCad,
-            [FormatCategory.Cad] = PaletteTab.Model3DCad,
             [FormatCategory.Geo] = PaletteTab.Map,
         };
-        // Juanvert: FormatCategory.Archive masih ada di Core (dibersihkan Kelompok 7) tapi tab-nya sudah pergi.
-        Assert.Equal(Enum.GetValues<FormatCategory>().Length - 1, expected.Count);
+        // Juanvert: FormatCategory.Archive, Model3D, dan Cad masih ada di Core (dibersihkan Kelompok 7) tapi tab-nya sudah pergi.
+        Assert.Equal(Enum.GetValues<FormatCategory>().Length - 3, expected.Count);
         var definitions = ToolbarPageViewModel.TabDefinitions;
         Assert.Equal(Enum.GetValues<PaletteTab>(), definitions.Select(t => t.Id));
         Assert.Equal(expected.OrderBy(x => x.Key), definitions.SelectMany(t => t.Categories.Select(c => new KeyValuePair<FormatCategory, PaletteTab>(c, t.Id)))
             .OrderBy(x => x.Key));
-        foreach (var category in Enum.GetValues<FormatCategory>().Where(c => c != FormatCategory.Archive))
+        foreach (var category in Enum.GetValues<FormatCategory>().Where(c => c is not (FormatCategory.Archive or FormatCategory.Model3D or FormatCategory.Cad)))
             Assert.Equal(expected[category], ToolbarPageViewModel.TabOf(new Preset
             {
                 TargetFormat = FormatRegistry.Known.First(f => f.Category == category).Id,
@@ -1470,7 +1468,7 @@ public class ToolbarPaletteModelTests
         var expectedKeys = new[]
         {
             "toolbar.tab.all", "format.category.Image", "format.category.Document",
-            "toolbar.tab.media", "toolbar.tab.edit", "toolbar.tab.model3d_cad",
+            "toolbar.tab.media", "toolbar.tab.edit",
             "format.category.Geo", "format.category.Font",
         };
         Assert.Equal(Enum.GetValues<PaletteTab>(), vm.Tabs.Select(t => t.Id));

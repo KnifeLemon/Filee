@@ -478,12 +478,9 @@ public class WhatsNewMedia
     private static Clip NewFormats() => Donuts(
     [
         // A donut with all its slots first, for reduced motion.
-        ([@"C:\Work\Product ideas.xmind"], null),
-        ([@"C:\Work\Network.drawio"], null),
         ([@"C:\Work\Invoice.xps"], null),
         ([@"C:\Maps\Hiking trails.gpkg"], null),
         ([@"C:\Office\Inventory.mdb"], null),
-        ([@"C:\Sewing\Flower.pes"], null),
     ]);
 
     /// <summary>The donut opening for each set of files, on its first slice or the one that makes <c>Target</c>.</summary>

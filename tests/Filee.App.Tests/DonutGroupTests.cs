@@ -457,7 +457,7 @@ public class DonutGroupTests
         {
             Assert.Null(availability.Check(preset, [png]));
             Assert.Null(availability.Check(preset, [gif]));
-            foreach (var id in new[] { "mp3", "mp4", "zip", "pdf", "srt", "dxf", "geojson", "txt", "svg" })
+            foreach (var id in new[] { "mp3", "mp4", "zip", "pdf", "srt", "geojson", "txt", "svg" })
                 Assert.Equal("Works on images only", availability.Check(preset, [Filee.Core.Formats.FormatRegistry.Get(id)]));
         }
 

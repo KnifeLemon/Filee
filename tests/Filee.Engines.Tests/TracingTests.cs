@@ -1,13 +1,9 @@
-// Raster → SVG tracing and SVG → DXF / DWG. Pictures are drawn with SkiaSharp in the tests; the traced SVG is rendered
-// back with Svg.Skia and compared with the input pixel by pixel, and DXF output is read back with ACadSharp.
+// Raster → SVG tracing. Pictures are drawn with SkiaSharp in the tests; the traced SVG is rendered
+// back with Svg.Skia and compared with the input pixel by pixel.
 
 using System.Diagnostics;
 using System.Globalization;
 using System.Xml.Linq;
-using ACadSharp;
-using ACadSharp.Entities;
-using ACadSharp.IO;
-using ACadSharp.Types.Units;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -462,13 +458,11 @@ public class TracingTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("webp")]
     [InlineData("tiff")]
     [InlineData("heic")]
-    public void Raster_images_reach_svg_by_tracing_and_cad_through_svg(string from)
+    public void Raster_images_reach_svg_by_tracing(string from)
     {
         var planner = fx.Catalog.CreatePlanner();
 
         Assert.Equal("vector", Assert.Single(planner.Plan(from, "svg")!.Steps).Converter.Id);
-        Assert.Equal(["svg", "dxf"], planner.Plan(from, "dxf")!.Steps.Select(s => s.To));
-        Assert.Equal(["svg", "dxf", "dwg"], planner.Plan(from, "dwg")!.Steps.Select(s => s.To));
         // Everything else keeps the image engines' routes.
         Assert.Equal("pdfsharp", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);
         Assert.DoesNotContain(planner.Plan(from, "eps")?.Steps ?? [], s => s.To == "svg");
@@ -501,7 +495,7 @@ public class TracingTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var builtIn = new RoutePlanner(fx.Converters.Where(c => c.Id is not ("libreoffice" or "ghostscript" or "pandoc" or "calibre" or "ffmpeg")));
         foreach (var planner in new[] { everyEngine, builtIn })
         {
-            foreach (var to in new[] { "svg", "svgz", "dxf", "dwg" })
+            foreach (var to in new[] { "svg", "svgz" })
                 Assert.DoesNotContain(planner.Plan(from, to)?.Steps ?? [], IsTracing);
         }
         Assert.Null(builtIn.Plan(from, "svg"));
@@ -540,11 +534,9 @@ public class TracingTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(checkedRoutes > 1000);
     }
 
-    // SVGZ is unpacked, a plot file's pen moves (HpglPlot) and an embroidery design's stitches (DstEmbroidery,
-    // JefEmbroidery) are drawn as lines, an Obsidian board (JSON Canvas) as its cards, a MOL structure as its atoms
-    // and bonds, an XMind map as its topics and connectors, and a draw.io diagram as its shapes and edges: none of them is tracing.
+    // SVGZ is unpacked, not traced: a vector step into SVG from anything else is tracing.
     private static bool IsTracing(RouteStep step) =>
-        step.Converter is VectorConverter && step.To == "svg" && step.From is not ("svgz" or "plt" or "dst" or "jef" or "pes" or "gerber" or "canvas" or "mol" or "xmind" or "drawio");
+        step.Converter is VectorConverter && step.To == "svg" && step.From is not "svgz";
 
     /// <summary>The vector engine without its tracing edges.</summary>
     private sealed class WithoutTracing(IConverter inner) : IConverter
@@ -558,135 +550,6 @@ public class TracingTests(EngineFixture fx) : IClassFixture<EngineFixture>
             inner.ConvertAsync(step, progress, cancellationToken);
     }
 
-    // ───────────────────────── SVG → DXF / DWG ─────────────────────────
-
-    private const string Drawing = """
-        <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="96" height="96" viewBox="0 0 96 96">
-          <defs><rect id="tile" width="10" height="10"/></defs>
-          <rect x="10" y="10" width="30" height="20" fill="#ff0000"/>
-          <circle cx="60" cy="20" r="9.6" fill="none" stroke="#0000ff"/>
-          <ellipse cx="20" cy="60" rx="12" ry="6" transform="rotate(30 20 60)" fill="#00ff00"/>
-          <line x1="50" y1="50" x2="90" y2="50" stroke="black"/>
-          <polyline points="50,60 60,70 70,60 80,70" fill="none" stroke="black"/>
-          <polygon points="50,80 60,90 40,90"/>
-          <path d="M 10 80 C 10 70, 30 70, 30 80 A 5 5 0 0 1 20 85 Z" fill="none" stroke="black"/>
-          <g transform="translate(70 75) scale(2)"><use xlink:href="#tile"/></g>
-        </svg>
-        """;
-
-    [Fact]
-    public async Task Svg_becomes_dxf_in_millimetres_with_y_up()
-    {
-        var dir = fx.NewFolder();
-        var svg = Path.Combine(dir, "parts.svg");
-        await File.WriteAllTextAsync(svg, Drawing, TestContext.Current.CancellationToken);
-
-        var dxf = await ConvertAsync(svg, new Preset { TargetFormat = "dxf" });
-
-        var document = DxfReader.Read(dxf);
-        Assert.Equal(UnitsType.Millimeters, document.Header.InsUnits);
-        const double mm = 25.4 / 96; // 96 px = 1 inch, so the drawing is 25.4 mm square
-        var entities = document.Entities.ToList();
-
-        // The rectangle: closed, its top-left corner (10, 10) at y = 96 - 10 from the bottom.
-        var rectangle = entities.OfType<LwPolyline>().Single(p => p.Color.R == 255 && p.Color.G == 0);
-        Assert.True(rectangle.IsClosed);
-        Assert.Equal(4, rectangle.Vertices.Count);
-        Assert.Contains(rectangle.Vertices, v => Near(v.Location.X, 10 * mm) && Near(v.Location.Y, 86 * mm));
-        Assert.Contains(rectangle.Vertices, v => Near(v.Location.X, 40 * mm) && Near(v.Location.Y, 66 * mm));
-
-        var circle = Assert.Single(entities.OfType<Circle>());
-        Assert.True(Near(circle.Center.X, 60 * mm) && Near(circle.Center.Y, 76 * mm) && Near(circle.Radius, 9.6 * mm), $"{circle.Center} r {circle.Radius}");
-        Assert.Equal((0, 0, 255), (circle.Color.R, circle.Color.G, circle.Color.B));
-
-        var ellipse = Assert.Single(entities.OfType<Ellipse>());
-        Assert.True(Near(ellipse.Center.X, 20 * mm) && Near(ellipse.Center.Y, 36 * mm));
-        Assert.True(Near(ellipse.RadiusRatio, 0.5));
-        Assert.True(Near(ellipse.MajorAxisEndPoint.X, 12 * mm * Math.Cos(Math.PI / 6)) && Near(ellipse.MajorAxisEndPoint.Y, -12 * mm * Math.Sin(Math.PI / 6)),
-            ellipse.MajorAxisEndPoint.ToString());
-
-        var line = Assert.Single(entities.OfType<Line>());
-        Assert.True(Near(line.StartPoint.X, 50 * mm) && Near(line.StartPoint.Y, 46 * mm) && Near(line.EndPoint.X, 90 * mm));
-
-        Assert.Contains(entities.OfType<LwPolyline>(), p => !p.IsClosed && p.Vertices.Count == 4); // the polyline
-        Assert.Contains(entities.OfType<LwPolyline>(), p => p.IsClosed && p.Vertices.Count == 3); // the polygon
-        // The path's curve and arc are divided into short straight pieces.
-        var curved = entities.OfType<LwPolyline>().Single(p => p.IsClosed && p.Vertices.Count > 20);
-        // The arc is too short for its radius, so SVG enlarges it (to 5.59) and it bulges a little past x = 30.
-        Assert.All(curved.Vertices, v => Assert.InRange(v.Location.X, 9.99 * mm, 30.7 * mm));
-        Assert.Contains(curved.Vertices, v => v.Location.X > 30.5 * mm);
-        Assert.Contains(curved.Vertices, v => Near(v.Location.Y, (96 - 85) * mm, 0.05));
-
-        // <use> inside a translated and scaled group: (70, 75) to (90, 95).
-        var tile = entities.OfType<LwPolyline>().Single(p => p.IsClosed && p.Vertices.Count == 4 && p.Color.R == 0);
-        Assert.Contains(tile.Vertices, v => Near(v.Location.X, 70 * mm) && Near(v.Location.Y, 21 * mm));
-        Assert.Contains(tile.Vertices, v => Near(v.Location.X, 90 * mm) && Near(v.Location.Y, 1 * mm));
-    }
-
-    private static bool Near(double a, double b, double tolerance = 1e-3) => Math.Abs(a - b) < tolerance;
-
-    [Fact]
-    public async Task Svg_text_becomes_outlines_in_dxf()
-    {
-        // Text needs a font with outlines; a CI machine without fonts has none to draw with.
-        using (var font = new SKFont(SKFontManager.Default.MatchFamily("sans-serif") ?? SKTypeface.Default, 40))
-        using (var glyph = font.GetGlyphPath(font.GetGlyphs("H")[0]))
-            Assert.SkipWhen(glyph is null || glyph.IsEmpty, "no font with outlines on this machine");
-        var dir = fx.NewFolder();
-        var svg = Path.Combine(dir, "label.svg");
-        await File.WriteAllTextAsync(svg, """
-            <svg xmlns="http://www.w3.org/2000/svg" width="200" height="60"><text x="10" y="45" font-size="40" font-family="sans-serif">Hi</text></svg>
-            """, TestContext.Current.CancellationToken);
-
-        var document = DxfReader.Read(await ConvertAsync(svg, new Preset { TargetFormat = "dxf" }));
-
-        var outlines = document.Entities.OfType<LwPolyline>().ToList();
-        Assert.True(outlines.Count >= 3, $"{outlines.Count} outlines"); // H, the stem and dot of i
-        Assert.All(outlines, o => Assert.True(o.IsClosed));
-    }
-
-    [Fact]
-    public async Task Svg_reaches_dwg_through_dxf()
-    {
-        var dir = fx.NewFolder();
-        var svg = Path.Combine(dir, "parts.svg");
-        await File.WriteAllTextAsync(svg, Drawing, TestContext.Current.CancellationToken);
-
-        Assert.Equal("vector,cad", string.Join(',', fx.Catalog.CreatePlanner().Plan("svg", "dwg")!.Steps.Select(s => s.Converter.Id)));
-        var dwg = await ConvertAsync(svg, new Preset { TargetFormat = "dwg" });
-
-        var document = DwgReader.Read(dwg);
-        Assert.Single(document.Entities.OfType<Circle>());
-        Assert.Single(document.Entities.OfType<Ellipse>());
-        Assert.Equal(8, document.Entities.Count()); // every shape of the drawing
-    }
-
-    [Fact]
-    public async Task Traced_line_art_becomes_closed_dxf_outlines()
-    {
-        var dir = fx.NewFolder();
-        var png = Draw(dir, "logo.png", 400, 300, SKColors.White, DrawLineArt);
-
-        var dxf = await ConvertAsync(png, LineArt().Also(p => p.TargetFormat = "dxf"));
-
-        var outlines = DxfReader.Read(dxf).Entities.OfType<LwPolyline>().ToList();
-        Assert.Equal(6, outlines.Count);
-        Assert.All(outlines, o => Assert.True(o.IsClosed));
-        // 400 px wide at 96 px per inch.
-        Assert.True(outlines.Max(o => o.Vertices.Max(v => v.Location.X)) < 400 * 25.4 / 96);
-    }
-
-    [Fact]
-    public async Task Svg_with_nothing_to_outline_fails_with_a_message()
-    {
-        var dir = fx.NewFolder();
-        var svg = Path.Combine(dir, "empty.svg");
-        await File.WriteAllTextAsync(svg, """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><g/></svg>""", TestContext.Current.CancellationToken);
-
-        var job = await fx.ConvertAsync([svg], new Preset { TargetFormat = "dxf" });
-
-        Assert.Equal(JobState.Failed, job.State);
-    }
 }
 
 internal static class PresetTestExtensions

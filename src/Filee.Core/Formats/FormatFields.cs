@@ -66,25 +66,25 @@ public static class FormatFields
         ]),
         (FormatGrade.General,
         [
-            "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg", "canvas", "xmind", "drawio",
+            "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg",
             "docm", "dotx", "dotm", "doc", "wbk", "odt", "ott", "rtf", "wps", "ofd", "xps", "oxps", "abw", "pages", "pub", "eml", "msg", "pst",
             "p7m", "bak", "xlsm", "xltx", "xls", "xlsb", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt",
             "odp", "otp", "key", "dps", "md", "html", "mhtml", "opml", "json", "xml", "vcf", "ics", "epub", "kepub",
             "azw3", "fb2", "cbz", "cbr", "cb7", "cbt", "cbc", "m4v", "mkv", "webm", "avi", "wmv", "mpg", "ts",
             "m2ts", "ogv", "m4b", "m4r", "aac", "flac", "ogg", "opus", "wma", "aiff", "weba", "mka", "qta", "7z", "rar",
-            "dmg", "iso", "img", "alz", "egg", "split", "dxf", "srt", "vtt", "smi", "lrc",
+            "dmg", "iso", "img", "alz", "egg", "split", "srt", "vtt", "smi", "lrc",
             "krc"
         ]),
         (FormatGrade.Specialist,
         [
             "jp2", "psd", "psb", "ppm", "icns", "qoi", "dds", "cur", "xpm", "xbm", "pam", "pfm", "miff", "dcm",
-            "exr", "hdr", "fits", "hgt", "xcf", "kra", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "jef", "pes", "fodg",
+            "exr", "hdr", "fits", "hgt", "xcf", "kra", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "fodg",
             "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
+            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "htmlz", "txtz", "chm", "dv", "mxf", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
             "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
             "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
-            "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
-            "cpio", "deb", "rpm", "dwg", "ttf", "otf", "woff", "woff2", "ass", "ssa", "ttml", "scc", "sup", "glb", "gltf",
+            "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab",
+            "cpio", "deb", "rpm", "ttf", "otf", "woff", "woff2", "ass", "ssa", "ttml", "scc", "sup", "glb", "gltf",
             "stl", "obj", "3mf", "ply", "fbx", "3ds", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
         ]),
         (FormatGrade.Legacy,
@@ -99,8 +99,8 @@ public static class FormatFields
     // Formats whose fields differ from their category's. A row replaces the category's field, it doesn't add to it.
     private static readonly Dictionary<string, FormatField[]> Overlaps = BuildOverlaps(
     [
-        // Layout, print, photo post-production, signs and embroidery.
-        (["psd", "psb", "exr", "hdr", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr", "plt", "dst", "jef", "pes"], ["design"]),
+        // Layout, print, photo post-production and signs.
+        (["psd", "psb", "exr", "hdr", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr"], ["design"]),
         // Colour palettes: GIMP's and Photoshop's for design work; .pal also from retro games and their mods.
         (["gpl", "act"], ["design"]),
         (["pal"], ["design", "game"]),
@@ -114,8 +114,6 @@ public static class FormatFields
         (["nex", "fasta", "phy", "dna", "gb"], ["science"]),
         // jamovi statistical data sets (statistics).
         (["omv"], ["science"]),
-        // Chemical structure files (MDL MOL V2000).
-        (["mol"], ["science"]),
         // Software work: raw image formats of graphics tools, app icons and cursors, config and data files, flat XML
         // ODF for version control, man pages, streaming playlists and segments, packages and compressed archives.
         ([
@@ -169,8 +167,6 @@ public static class FormatFields
         (["eot", "fon"], ["legacy", "font"]),
         // Alpha-channel image sequences in video and motion graphics, as well as game textures.
         (["tga"], ["image", "game"]),
-        // Vector tools make it for laser cutting, plotters and CNC, not only CAD.
-        (["dxf"], ["cad", "vector"]),
         // The video and audio donuts make it (subtitle extraction, AI captions).
         (["srt"], ["subtitle", "video", "audio"]),
     ]);

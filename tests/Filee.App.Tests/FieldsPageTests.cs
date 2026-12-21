@@ -82,10 +82,9 @@ public class FieldsPageTests
                 Assert.DoesNotContain(format.DisplayName, listed);
             }
         }
-        // TGA (Image + Games) and DXF (Vector + CAD) were listed before: the case exists.
+        // TGA (Image + Games) was listed before: the case exists.
         Assert.True(overlapping > 0);
         Assert.DoesNotContain("TGA", vm.Fields.Single(r => r.Id == "game").Formats);
-        Assert.DoesNotContain("DXF", vm.Fields.Single(r => r.Id == "cad").Formats);
     }
 
     [AvaloniaFact]

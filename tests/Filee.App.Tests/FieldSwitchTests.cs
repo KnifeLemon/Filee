@@ -162,10 +162,11 @@ public class FieldSwitchTests
     public void A_format_that_also_belongs_to_a_field_that_is_on_stays()
     {
         using var f = new Fixture();
-        f.Profile("/p/a.png").PresetIds = ["to-dxf", "to-dwg"];
-        f.Store.Settings.TurnedOffFields = ["cad"];
+        // TGA belongs to Image (always on) and Games; WOFF2 to Fonts only.
+        f.Profile("/p/a.png").PresetIds = ["to-tga", "to-woff2"];
+        f.Store.Settings.TurnedOffFields = ["game", "font"];
         f.Load("/p/a.png");
-        f.Face(["to-dxf"]);
+        f.Face(["to-tga"]);
     }
 
     [AvaloniaFact]

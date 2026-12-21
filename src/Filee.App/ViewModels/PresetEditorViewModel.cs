@@ -223,10 +223,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             r => r == 0 ? loc["presets.sample_rate.source"] : $"{r / 1000.0:0.##} kHz");
         WavFormats = Enum.GetValues<WavSampleFormat>().Select(v => new Choice<WavSampleFormat>(v, loc[$"presets.wav_format.{v}"])).ToList();
         TraceModes = Enum.GetValues<TracingMode>().Select(v => new Choice<TracingMode>(v, loc[$"presets.trace_mode.{v}"])).ToList();
-        // Version names stay as AutoCAD calls them, in every language.
-        CadVersions = Enum.GetValues<CadVersion>().Select(v => new Choice<CadVersion>(v,
-            v == Core.Presets.CadVersion.SameAsSource ? loc["presets.cad_version.same"] : "AutoCAD " + v.ToString()["AutoCad".Length..])).ToList();
-        CadColorChoices = Enum.GetValues<CadColors>().Select(v => new Choice<CadColors>(v, loc[$"presets.cad_colors.{v}"])).ToList();
         GcodeViews = Enum.GetValues<GcodeView>().Select(v => new Choice<GcodeView>(v, loc[$"presets.gcode_view.{v}"])).ToList();
         // G-code belongs to the 3D and CAD fields only: with both off, its card is left out like its files' slots.
         _gcodeShown = turnedOff is null || FormatFields.IsShown("gcode", turnedOff);
@@ -383,8 +379,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _isFrameSequence = _edit.Media.FrameSequence;
         _sequenceFrameRate = _edit.Media.EffectiveSequenceFrameRate;
         _traceMode = TraceModes.First(m => m.Value == _edit.Trace.Mode);
-        _cadVersion = CadVersions.First(v => v.Value == _edit.Cad.Version);
-        _cadColors = CadColorChoices.FirstOrDefault(c => c.Value == _edit.Cad.Colors) ?? CadColorChoices[0];
         _gcodeView = GcodeViews.FirstOrDefault(v => v.Value == _edit.Gcode.View) ?? GcodeViews[0];
         _animationSpeed = AnimationSpeeds.First(s => s.Value == _edit.Image.PlaybackSpeed);
         _traceColors = Math.Clamp(_edit.Trace.Colors, TracingOptions.MinColors, TracingOptions.MaxColors);
@@ -568,12 +562,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public IReadOnlyList<Choice<WavSampleFormat>> WavFormats { get; }
     public IReadOnlyList<Choice<TracingMode>> TraceModes { get; }
 
-    /// <summary>The AutoCAD version a DWG or DXF is written in (CadOptions.Version, #489).</summary>
-    public IReadOnlyList<Choice<CadVersion>> CadVersions { get; }
-
-    /// <summary>The colours a drawing is drawn in: as drawn, black and white, grayscale (CadOptions.Colors, #411).</summary>
-    public IReadOnlyList<Choice<CadColors>> CadColorChoices { get; }
-
     /// <summary>What a G-code file shows: from above, isometric, the slicer's preview (GcodeOptions.View).</summary>
     public IReadOnlyList<Choice<GcodeView>> GcodeViews { get; }
 
@@ -604,7 +592,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
-        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
+        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
         nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
     private Choice<string> _target;
@@ -1253,8 +1241,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private Choice<TracingMode> _traceMode;
 
     [ObservableProperty] private int _traceColors;
-    [ObservableProperty] private Choice<CadVersion> _cadVersion;
-    [ObservableProperty] private Choice<CadColors> _cadColors;
     [ObservableProperty] private Choice<GcodeView> _gcodeView;
     [ObservableProperty] private int _traceDetail;
     [ObservableProperty] private bool _limitPathCommands;
@@ -1340,8 +1326,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnSampleRateChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => SampleRate = v);
     partial void OnWavFormatChanged(Choice<WavSampleFormat>? oldValue, Choice<WavSampleFormat> newValue) => Choices.Restore(oldValue, newValue, v => WavFormat = v);
     partial void OnTraceModeChanged(Choice<TracingMode>? oldValue, Choice<TracingMode> newValue) => Choices.Restore(oldValue, newValue, v => TraceMode = v);
-    partial void OnCadVersionChanged(Choice<CadVersion>? oldValue, Choice<CadVersion> newValue) => Choices.Restore(oldValue, newValue, v => CadVersion = v);
-    partial void OnCadColorsChanged(Choice<CadColors>? oldValue, Choice<CadColors> newValue) => Choices.Restore(oldValue, newValue, v => CadColors = v);
     partial void OnGcodeViewChanged(Choice<GcodeView>? oldValue, Choice<GcodeView> newValue) => Choices.Restore(oldValue, newValue, v => GcodeView = v);
     partial void OnCompressionLevelChanged(Choice<PdfCompression>? oldValue, Choice<PdfCompression> newValue) =>
         Choices.Restore(oldValue, newValue, v => CompressionLevel = v);
@@ -1552,19 +1536,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// </summary>
     public bool ShowAnimationSpeed => TargetId is "gif" or "webp" or "apng" or "mng" or "jxl" or "avif" or BuiltInData.SameAsSource;
     /// <summary>
-    /// Tracing options: raster images reach SVG (and DXF / DWG through it) only by tracing. For other sources (a
-    /// drawing, a CAD file) the options are ignored.
+    /// Tracing options: raster images reach SVG only by tracing. For other sources (a drawing) the options
+    /// are ignored.
     /// </summary>
-    public bool ShowTrace => TargetId is "svg" or "svgz" or "dxf" or "dwg";
-
-    /// <summary>The AutoCAD version, for presets that write DWG or DXF.</summary>
-    public bool ShowCad => !IsTool && TargetId is "dxf" or "dwg";
-
-    /// <summary>The colours, for the targets a DWG or DXF is drawn into: PDF, SVG and pictures.</summary>
-    public bool ShowCadColors => !IsTool && !IsRasterBands && (TargetId is "pdf" or "svg" || TargetCategory == FormatCategory.Image);
+    public bool ShowTrace => TargetId is "svg" or "svgz";
 
     /// <summary>The G-code view, for the targets a toolpath is drawn into, while the 3D or CAD field is on.</summary>
-    public bool ShowGcode => _gcodeShown && ShowCadColors;
+    public bool ShowGcode => _gcodeShown && !IsTool && !IsRasterBands && (TargetId is "pdf" or "svg" || TargetCategory == FormatCategory.Image);
     public bool ShowTraceColors => TraceMode.Value == TracingMode.Color;
     public bool ShowPercent => Resize.Value == ResizeMode.Percent;
     public bool ShowLongEdge => Resize.Value == ResizeMode.LongEdge;
@@ -1823,12 +1801,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _original.Trace.Colors = Math.Clamp(TraceColors, TracingOptions.MinColors, TracingOptions.MaxColors);
         _original.Trace.Detail = Math.Clamp(TraceDetail, 0, 100);
         _original.Trace.LimitPathCommands = LimitPathCommands;
-        // Only where they are shown: a version chosen for DWG and left behind by a PNG target is not kept, nor
-        // black and white chosen for PDF and left behind by a DWG target.
-        _original.Cad.Version = ShowCad ? CadVersion.Value : default;
-        _original.Cad.Colors = ShowCadColors ? CadColors.Value : default;
         // A view kept while the card is hidden by the field switches: turning them on again shows it unchanged.
-        _original.Gcode.View = ShowCadColors ? GcodeView.Value : default;
+        _original.Gcode.View = !IsTool && !IsRasterBands && (TargetId is "pdf" or "svg" || TargetCategory == FormatCategory.Image) ? GcodeView.Value : default;
         _original.Translate.TargetLanguage = TargetLanguage.Value;
         _original.Translate.Enabled = ShowTranslate;
         if (ShowUpscale)

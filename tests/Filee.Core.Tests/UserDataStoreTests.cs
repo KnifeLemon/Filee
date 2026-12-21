@@ -137,7 +137,6 @@ public partial class UserDataStoreTests
         string[] expected = ["cad", "no-such-field", "IMAGE"];
         Assert.Equal(expected, store.Settings.TurnedOffFields);
         var off = store.Settings.TurnedOffFieldSet();
-        Assert.False(FormatFields.IsShown("dwg", off));
         Assert.True(FormatFields.IsShown("png", off));
         Assert.True(FormatFields.IsShown("glb", off));
         store.SaveSettings();
