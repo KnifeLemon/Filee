@@ -1205,9 +1205,6 @@ public sealed partial class JobQueue : IAsyncDisposable
         var translate = finalOutput && runWith.Translate.Enabled;
         if (translate && !runWith.TranslatesDocument(from.Id))
             return Fail(file, "error.no_route", $"{from.Id} → {target}", new RouteRequest(from.Id, target, Translate: true));
-        var upscale = finalOutput && runWith.Upscale.Enabled;
-        if (upscale && !UpscaleTool.CanUpscale(from.Id))
-            return Fail(file, "error.no_route", $"{from.Id} → {target}", new RouteRequest(from.Id, target, Upscale: true));
         // "Recognize text": Tesseract writes a searchable PDF first, read on into DOCX, TXT, … from there. Also for the
         // PDFs that are merged into one.
         var ocr = (finalOutput || target == "pdf") && runWith.RecognizesTextOf(from.Id);
@@ -1225,18 +1222,18 @@ public sealed partial class JobQueue : IAsyncDisposable
             && from.Category == FormatCategory.Video && runWith.Media.ReprocessesVideo(target);
         var route = opener is null || metadata
             ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
-                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough)
+                metadata: metadata, ocrThrough: ocrThrough)
             : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
-                upscale: upscale, reprocess: reprocess);
+                reprocess: reprocess);
         // No translator in the planner (Ollama not running): the captions are still written, untranslated, with a note.
         var captionsUntranslated = false;
         if (route is null && captionTranslate && !translate)
         {
             route = opener is null || metadata
                 ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
-                    metadata: metadata, upscale: upscale)
+                    metadata: metadata)
                 : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
-                    upscale: upscale, reprocess: reprocess);
+                    reprocess: reprocess);
             captionsUntranslated = route is not null;
         }
         // A clean scan without Tesseract is still made, without its text (#1512).
@@ -1245,13 +1242,13 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             ocr = false;
             route = planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, caption: caption, translate: translate || captionTranslate,
-                metadata: metadata, upscale: upscale);
+                metadata: metadata);
             scanWithoutText = route is not null;
         }
         if (route is null)
             return Fail(file, "error.no_route", $"{from.Id} → {target}",
                 new RouteRequest(from.Id, target, Frames: frames, MotionPhoto: motionPhoto, LivePhoto: livePhoto, Ocr: ocr,
-                    Translate: translate || captionTranslate, Metadata: metadata, Upscale: upscale));
+                    Translate: translate || captionTranslate, Metadata: metadata));
 
         // A step that draws text without shaping (rhwp) would break Arabic, Hebrew, Indic or Thai text: such a file
         // takes a route without it (LibreOffice), or is refused with the reason rather than written broken. One

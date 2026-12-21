@@ -1120,7 +1120,7 @@ public class ToolbarPaletteViewTests
     /// </summary>
     // "Save as it is" (#1617), a copy to folder, is usable for every file and would sit in every palette these tests list.
     private static void WithoutPictureEditTools(PresetAvailabilityTests.Fixture f) =>
-        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool || p.IsCleanTool || p.IsCopyToFolder);
+        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsCleanTool || p.IsCopyToFolder);
 
     private static ToolbarProfile Profile(string id, params string[] extensions) => new()
     {

@@ -1169,16 +1169,8 @@ internal static class SettingsMigrations
             presets.InsertRange(background < 0 ? presets.Count : background + 1, BuiltInData.MetadataPresets());
             changed = true;
         }
-        // v73: the "Upscale" tool, in the palette only, after "Metadata" (or "Add background") as in a new library (at
-        //      the end without either, #806).
-        if (from < 73 && presets.All(p => p.Id != BuiltInData.UpscaleId))
-        {
-            var after = presets.FindIndex(p => p.Id == BuiltInData.MetadataId);
-            if (after < 0)
-                after = presets.FindIndex(p => p.Id == BuiltInData.BackgroundId);
-            presets.InsertRange(after < 0 ? presets.Count : after + 1, BuiltInData.UpscalePresets());
-            changed = true;
-        }
+        // v73: the "Upscale" tool joined the palette here; removed in Juanvert, so the step is empty and the
+        //      schema numbering after it does not shift.
         // v74: folder inputs have their own small ISO donut; existing archive donuts remain untouched. (Schema 74 may
         //      be renumbered if another change takes it first.)
         if (from < 74)

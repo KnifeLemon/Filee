@@ -36,7 +36,7 @@ public sealed class EngineStatusTests : IDisposable
     private volatile Version? _systemVersion;
 
     /// <summary>
-    /// The copy on the PATH starts even when it tells no version (as an FFmpeg nightly or Upscayl does).
+    /// The copy on the PATH starts even when it tells no version (as an FFmpeg nightly does).
     /// </summary>
     private volatile bool _systemRuns;
 
@@ -294,7 +294,7 @@ public sealed class EngineStatusTests : IDisposable
         Assert.True(state.HasOtherCopy);
         Assert.Equal("/Applications/calibre.app · version 9.15 (Filee's download would be removed)", state.OtherCopyText);
 
-        // One that starts without telling its version (an FFmpeg nightly, Upscayl) is offered too.
+        // One that starts without telling its version (an FFmpeg nightly) is offered too.
         state.OtherCopyVersion = null;
         Assert.True(state.HasOtherCopy);
         Assert.Equal("/Applications/calibre.app (Filee's download would be removed)", state.OtherCopyText);
@@ -355,7 +355,7 @@ public sealed class EngineStatusTests : IDisposable
         WaitFor(() => pandoc.HasOtherCopy);
         Assert.Equal(Tested.ToString(2), pandoc.OtherCopyVersion);
 
-        // A copy that starts but tells no version Filee can read (an FFmpeg nightly, Upscayl) is offered.
+        // A copy that starts but tells no version Filee can read (an FFmpeg nightly) is offered.
         _systemVersion = null;
         _systemRuns = true;
         downloads.RefreshStatus();

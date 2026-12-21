@@ -171,7 +171,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private MetadataWindow? _metadataWindow;
     private WindowPlacement? _metadataPlacement;
     private ImageEditWindow? _imageEdit;
-    private UpscaleWindow? _upscaleWindow;
 
     internal ClipWindow? ClipWindow => _clipWindow;
     internal HideWindow? HideWindow => _hideWindow;
@@ -182,7 +181,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     internal RawDevelopWindow? RawDevelopWindow => _rawDevelopWindow;
     internal MetadataWindow? MetadataWindow => _metadataWindow;
     internal ImageEditWindow? ImageEdit => _imageEdit;
-    internal UpscaleWindow? UpscaleWindow => _upscaleWindow;
     private readonly HashSet<SpreadsheetPrintStudioWindow> _spreadsheetStudios = [];
 
     internal IReadOnlyCollection<SpreadsheetPrintStudioWindow> SpreadsheetStudios => _spreadsheetStudios;
@@ -452,11 +450,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             ShowMetadataWindow(files, preset);
         else if (preset.IsImageEditTool)
             ShowImageEditWindow(files, preset);
-        else if (preset.IsUpscaleTool)
-        {
-            if (!AiPolicy.DisablesAi) // a trigger may still name it (#1592)
-                ShowUpscaleWindow(files, preset, near);
-        }
         // Before the crop: the print studio and the PDF page tools have no Tool of their own, which reads as a crop
         // ("Crop PDF" is one and opens the crop overlay).
         else if (preset.Id == "tool-sheet-studio")
@@ -548,38 +541,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             trimmer.Request();
         };
         _imageEdit = win;
-        win.Show();
-        win.Activate();
-    }
-
-    /// <summary>
-    /// Opens the "Upscale Quality" window on the pictures among the files.
-    /// </summary>
-    public void ShowUpscaleWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null)
-    {
-        var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && UpscaleTool.CanUpscale(format.Id)).ToList();
-        if (pictures.Count == 0)
-            return;
-        if (_upscaleWindow is { DataContext: IDisposable oldVm })
-        {
-            oldVm.Dispose();
-        }
-        _upscaleWindow?.Close();
-        var store = services.GetRequiredService<UserDataStore>();
-        var conversions = services.GetRequiredService<ConversionService>();
-        var log = services.GetService<ILogger<UpscaleViewModel>>();
-        var vm = new UpscaleViewModel(pictures, preset, loc, store, PictureSize,
-            (files, conversion) => conversions.Start(files, conversion), log);
-        var win = new UpscaleWindow { DataContext = vm };
-        PrepareWindow(win);
-        win.Closed += (_, _) =>
-        {
-            if (_upscaleWindow == win)
-                _upscaleWindow = null;
-            vm.Dispose();
-            trimmer.Request();
-        };
-        _upscaleWindow = win;
         win.Show();
         win.Activate();
     }
@@ -1484,75 +1445,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             return dialog.Changed;
         }
         return await dialog.ShowDialog<bool>(visibleOwner);
-    }
-
-    /// <summary>
-    /// "Add model…" of the Upscale window and the preset editor (#1869): picks a .param file (its .bin beside it), asks
-    /// once how many times the model upscales, and adds it. Null when cancelled or refused, after saying why.
-    /// </summary>
-    public async Task<Filee.Engines.Upscale.UpscaleModel?> AddUpscaleModelAsync(Window owner)
-    {
-        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = loc["upscale.add_model_title"],
-            AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("NCNN (.param)") { Patterns = ["*.param"] }],
-        });
-        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path)
-            return null;
-        if (await AskModelScaleAsync(owner, Path.GetFileNameWithoutExtension(path)) is not { } scale)
-            return null;
-        try
-        {
-            return await Task.Run(() => Filee.Engines.Upscale.UpscaleModels.AddCustom(path, scale));
-        }
-        catch (ConversionRefusedException e)
-        {
-            await MessageAsync(owner, loc.Format(e.ErrorKey, e.Detail ?? ""));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            await MessageAsync(owner, e.Message);
-        }
-        return null;
-    }
-
-    /// <summary>Asks how many times a custom model upscales: 2, 3 or 4, or null when cancelled.</summary>
-    private async Task<int?> AskModelScaleAsync(Window owner, string name)
-    {
-        var dialog = new Window
-        {
-            Title = loc["app.name"],
-            Width = 400,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-        };
-        PrepareWindow(dialog);
-        Motion.Track(dialog);
-        int? answer = null;
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
-        var cancel = new Button { Content = loc["common.cancel"], IsCancel = true };
-        cancel.Click += (_, _) => dialog.Close();
-        buttons.Children.Add(cancel);
-        foreach (var scale in new[] { 2, 3, 4 })
-        {
-            var button = new Button { Content = $"{scale}×", IsDefault = scale == 4 };
-            if (scale == 4)
-                button.Classes.Add("accent");
-            button.Click += (_, _) => { answer = scale; dialog.Close(); };
-            buttons.Children.Add(button);
-        }
-        dialog.Content = new StackPanel
-        {
-            Margin = new Thickness(22),
-            Spacing = 18,
-            Children = { new TextBlock { Text = loc.Format("upscale.add_model_scale", name), TextWrapping = TextWrapping.Wrap }, buttons },
-        };
-        UiZoom.Track(dialog);
-        await dialog.ShowDialog(owner);
-        return answer;
     }
 
     /// <summary>Simple yes/no confirmation.</summary>

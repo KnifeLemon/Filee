@@ -33,8 +33,7 @@ public sealed partial class PresetListItem(Preset preset, ILocalizer loc) : Obse
     }
 
     private static string TargetLabel(Preset p, ILocalizer l) =>
-        p.IsUpscaleTool ? l["preset.upscale"]
-        : p.TargetFormat == BuiltInData.SameAsSource ? l["presets.same_as_source"]
+        p.TargetFormat == BuiltInData.SameAsSource ? l["presets.same_as_source"]
         : "→ " + (FormatLabels.NameOf(l, p.TargetFormat) ?? p.TargetFormat);
 }
 
@@ -56,7 +55,7 @@ public sealed partial class PresetsPageViewModel : ObservableObject, IFitsWindow
         VisiblePresets = new FilteredList<PresetListItem>(Presets, p => [p.Name, p.Target, p.Preset.TargetFormat]);
         var off = store.Settings.TurnedOffFieldSet();
         // Groups and tools convert nothing: they live on the donut only (Settings → Toolbar).
-        foreach (var preset in store.Presets.Where(p => !p.IsGroup && (!p.IsTool || p.IsUpscaleTool) && FormatFields.IsShown(p, off)))
+        foreach (var preset in store.Presets.Where(p => !p.IsGroup && !p.IsTool && FormatFields.IsShown(p, off)))
             Presets.Add(new PresetListItem(preset, loc));
         SelectedPreset = Presets.FirstOrDefault();
         PlacePresets = [.. BuiltInData.PlacePresets().Where(p => FormatFields.IsShown(p, off))
@@ -182,7 +181,7 @@ public sealed partial class PresetsPageViewModel : ObservableObject, IFitsWindow
     [RelayCommand]
     private void OpenGallery() => _windows.ShowPresetGallery(result =>
     {
-        foreach (var preset in result.Presets.Where(p => !p.IsGroup && (!p.IsTool || p.IsUpscaleTool)))
+        foreach (var preset in result.Presets.Where(p => !p.IsGroup && !p.IsTool))
             Presets.Add(new PresetListItem(preset, _loc));
     });
 

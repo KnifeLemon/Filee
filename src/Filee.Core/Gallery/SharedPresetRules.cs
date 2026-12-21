@@ -85,7 +85,7 @@ internal static class SharedPresetRules
     public static readonly IReadOnlyList<string?> Tools =
     [
         null, Preset.CropTool, Preset.ClipTool, Preset.ImageEditTool, Preset.HideTool, Preset.AnnotateTool,
-        Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool, Preset.CleanTool,
+        Preset.BackgroundTool, Preset.MetadataTool, Preset.CleanTool,
     ];
 
     /// <summary>
@@ -368,11 +368,6 @@ internal static class SharedPresetRules
             ("targetLanguage", new StringRule(16, SharedText.LanguageCode)),
             ("sourceLanguage", new StringRule(16, SharedText.LanguageCode)),
             ("model", new StringRule(100, SharedText.OllamaModel) { Nullable = true }))),
-        ("upscale", Obj(
-            ("enabled", Flag),
-            ("model", new StringRule(80, SharedText.ModelId) { Nullable = true }),
-            ("scale", new IntRule(1, 8)),
-            ("tileSize", new IntRule(0, 512, [.. UpscaleOptions.TileSizes.Select(n => (long)n)])))),
         ("clean", Obj(
             ("mode", Enum<CleanMode>()),
             ("style", Enum<HideStyle>()),

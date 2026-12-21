@@ -34,13 +34,11 @@ public class AiPolicyTests
         Assert.False(AiPolicy.DisablesAi);
     }
 
-    public static TheoryData<string> AiPresets => ["caption", "upscale", "upscale-tool", "translate"];
+    public static TheoryData<string> AiPresets => ["caption", "translate"];
 
     private static Preset Make(string kind) => kind switch
     {
         "caption" => new() { TargetFormat = "srt", Media = { Caption = true } },
-        "upscale" => new() { TargetFormat = "png", Upscale = { Enabled = true } },
-        "upscale-tool" => new() { TargetFormat = BuiltInData.SameAsSource, Kind = PresetKind.Tool, Tool = Preset.UpscaleTool },
         "translate" => new() { TargetFormat = "docx", Translate = { Enabled = true } },
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
@@ -68,11 +66,10 @@ public class AiPolicyTests
     }
 
     [Fact]
-    public void The_built_in_upscale_and_translate_presets_count_as_ai()
+    public void The_built_in_translate_preset_counts_as_ai()
     {
         var ai = BuiltInData.CreatePresets().Where(p => p.UsesAi).Select(p => p.Id).ToList();
 
-        Assert.Contains(BuiltInData.UpscaleId, ai);
         Assert.Contains("translate", ai);
         Assert.DoesNotContain("to-png", ai);
     }
@@ -83,9 +80,14 @@ public class AiPolicyTests
         using var dir = new TempDir();
         var store = new UserDataStore(dir.Path);
         store.Load();
-        var upscale = GalleryFiles.Photo();
-        upscale.Upscale.Enabled = true;
-        var json = GalleryFiles.Bundle(upscale);
+        var translate = new Preset
+        {
+            Id = "tr",
+            Name = "To English",
+            TargetFormat = "docx",
+            Translate = { Enabled = true, Model = "llama3.1:8b" },
+        };
+        var json = GalleryFiles.Bundle(translate);
         var sha = Convert.ToHexStringLower(SHA256.HashData(json));
         GalleryInstallResult Install() => GalleryInstaller.Install(store, json, sha, p => p.Name, p => p.Name);
         var before = AiPolicy.DisablesAi;

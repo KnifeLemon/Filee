@@ -8,7 +8,6 @@ using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Magick;
 using Filee.Engines.Metadata;
-using Filee.Engines.Upscale;
 using ImageMagick;
 using Microsoft.Extensions.Logging;
 using static Filee.Engines.Tests.MetadataTests;
@@ -765,33 +764,5 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
         Assert.Equal("Filee", ValueOf(fields, "IFD0:Make"));
         Assert.Equal("60", ValueOf(fields, "ExifIFD:ExifImageWidth"));
         Assert.Equal("40", ValueOf(fields, "ExifIFD:ExifImageHeight"));
-    }
-
-    /// <summary>
-    /// The Upscale tool reads the picture, takes its EXIF aside while upscayl works on a PNG, and puts it back: a RAW's
-    /// goes through as a JPEG's does. upscayl itself isn't needed: the picture, read by UpscalerEngine's own read step,
-    /// stands in for its result.
-    /// </summary>
-    [Fact]
-    public async Task Raw_exif_reaches_an_upscaled_picture()
-    {
-        var exifTool = ExifToolOrSkip();
-        var raw = CameraRaw(orientation: 6);
-        var preset = BuiltInData.UpscalePresets().Single();
-        var folder = fx.NewFolder();
-        var png = Path.Combine(folder, "upscayl-in.png");
-        var output = Path.Combine(folder, "upscaled.jpg");
-
-        using (var images = await new UpscalerEngine { LocateExifTool = () => exifTool }.ReadAsync(raw, "raw", "jpg", preset, null, Token))
-        {
-            var (frameExif, icc) = UpscalerEngine.PrepareFrame(images[0], png);
-            using var upscaled = new MagickImage(png);
-            UpscalerEngine.FinishImage(upscaled, preset, "jpg", frameExif, icc);
-            ImageEncoder.WriteImage(upscaled, output, "jpg");
-        }
-
-        var fields = await FieldsAsync(exifTool, output);
-        AssertCameraExif(fields);
-        Assert.Equal("Horizontal (normal)", ValueOf(fields, "IFD0:Orientation"));
     }
 }

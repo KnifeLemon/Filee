@@ -315,7 +315,6 @@ public sealed class PresetGalleryCheckTests
     [InlineData("image.icoSizes", "[16, 17]", "field.range")]
     [InlineData("image.background", "\"red\"", "field.value")]
     [InlineData("pdf.pagesPerSheet", "5", "field.range")]
-    [InlineData("upscale.tileSize", "100", "field.range")]
     [InlineData("image.raw.exposure", "3.5", "field.range")]
     [InlineData("image.raw.contrast", "101", "field.range")]
     [InlineData("image.raw.sharpening", "-1", "field.range")]

@@ -265,7 +265,7 @@ public class EnginesPageTests
         var downloads = new EngineDownloadService(AppHost.Get<ConverterCatalog>(), AppHost.Get<ILocalizer>(), NullLogger<EngineDownloadService>.Instance,
             new EngineInstaller(new HttpClient(), root));
         var state = downloads.Packages.First(p => p.HasOfflineMenu && p.CanInstallFromFiles && !p.Package.ConverterIds.Contains("libreoffice")
-            && p.Package.Components.All(c => EngineDownloads.Components[c].Kind is not ("oxt" or "ncnn-param" or "ncnn-bin")));
+            && p.Package.Components.All(c => EngineDownloads.Components[c].Kind is not "oxt"));
         var before = state.Status;
         var seen = new List<EnginePackageStatus>();
         state.PropertyChanged += (_, e) =>

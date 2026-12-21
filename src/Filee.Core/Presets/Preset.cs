@@ -132,9 +132,6 @@ public sealed class Preset
     /// <summary>Options used for offline AI translation.</summary>
     public TranslateOptions Translate { get; set; } = new();
 
-    /// <summary>Options used for local AI image upscaling.</summary>
-    public UpscaleOptions Upscale { get; set; } = new();
-
     /// <summary>
     /// "Clean" (<see cref="CleanTool"/>): how the window opens (auto or manual), how hits are covered, the detectors
     /// turned off and the size to shrink to. Kept in the tool, so the window opens with the last choice; null on every
@@ -398,11 +395,6 @@ public sealed class Preset
     public const string MetadataTool = "metadata";
 
     /// <summary>
-    /// <see cref="Tool"/> of "Upscale" (settings schema 73): enhance image quality and resolution using local AI models.
-    /// </summary>
-    public const string UpscaleTool = "upscale";
-
-    /// <summary>
     /// <see cref="Tool"/> of "Clean": personal and secret information covered (found by text recognition, or drawn),
     /// metadata removed and, optionally, the file shrunk to a size, before it is shared (<see cref="Clean"/>).
     /// </summary>
@@ -411,7 +403,7 @@ public sealed class Preset
     /// <summary>
     /// <see cref="PresetKind.Tool"/>: which window it opens, <see cref="CropTool"/> (or null, as saved before there
     /// were other tools), <see cref="ClipTool"/>, <see cref="ImageEditTool"/>, <see cref="HideTool"/>,
-    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/> or <see cref="UpscaleTool"/>.
+    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/>.
     /// A tool this version doesn't know (from a newer Filee) opens nothing. Ignored for other kinds.
     /// </summary>
     public string? Tool { get; set; }
@@ -443,20 +435,16 @@ public sealed class Preset
     [JsonIgnore]
     public bool IsMetadataTool => IsTool && Tool == MetadataTool;
 
-    /// <summary>True for "Upscale".</summary>
-    [JsonIgnore]
-    public bool IsUpscaleTool => IsTool && Tool == UpscaleTool;
-
     /// <summary>True for "Clean".</summary>
     [JsonIgnore]
     public bool IsCleanTool => IsTool && Tool == CleanTool;
 
     /// <summary>
-    /// True when the preset needs an AI engine: Whisper captions, upscaling or translation. Hidden while the
+    /// True when the preset needs an AI engine: Whisper captions or translation. Hidden while the
     /// administrator policy turns AI off (<see cref="Platform.AiPolicy"/>).
     /// </summary>
     [JsonIgnore]
-    public bool UsesAi => Media.Caption || Upscale.Enabled || IsUpscaleTool || Translate.Enabled;
+    public bool UsesAi => Media.Caption || Translate.Enabled;
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file cuts a clip of it (<see cref="MediaOptions.Clip"/>,
@@ -534,7 +522,6 @@ public sealed class Preset
         Cad = Cad.Clone(),
         Gcode = Gcode.Clone(),
         Translate = Translate.Clone(),
-        Upscale = Upscale.Clone(),
         Clean = Clean?.Clone(),
         Metadata = Metadata?.Clone(),
         Output = Output.Clone(),
@@ -2353,31 +2340,4 @@ public sealed class TranslateOptions
     public string? Model { get; set; }
 
     public TranslateOptions Clone() => (TranslateOptions)MemberwiseClone();
-}
-
-/// <summary>Options for local AI image upscaling (Real-ESRGAN / NCNN).</summary>
-public sealed class UpscaleOptions
-{
-    /// <summary>Tile sizes offered in the UI, in pixels (0 = automatic, let the upscaler pick).</summary>
-    public static readonly IReadOnlyList<int> TileSizes = [0, 512, 256, 128, 64, 32];
-
-    /// <summary>True for a name a model id can have, the shared-preset rule; a custom model's name is checked with it (#1869).</summary>
-    public static bool IsModelId(string id) => Gallery.SharedText.ModelId(id) is null;
-
-    public bool Enabled { get; set; }
-    public string? Model { get; set; }
-    public int Scale { get; set; } = 4;
-
-    /// <summary>
-    /// Tile size in pixels passed to <c>upscayl-bin</c> via <c>-t</c>. <c>0</c> (the default) lets the upscaler pick
-    /// automatically; smaller tiles use less GPU memory at the cost of speed.
-    /// </summary>
-    public int TileSize { get; set; }
-
-    /// <summary>
-    /// Returns <paramref name="tileSize"/> when it is one of <see cref="TileSizes"/>, otherwise <c>0</c> (automatic).
-    /// </summary>
-    public static int EffectiveTileSize(int tileSize) => TileSizes.Contains(tileSize) ? tileSize : 0;
-
-    public UpscaleOptions Clone() => (UpscaleOptions)MemberwiseClone();
 }

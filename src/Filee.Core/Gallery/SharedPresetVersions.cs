@@ -50,7 +50,6 @@ internal static class SharedPresetVersions
         ["presets[].media.dvd"] = "2.6.0",
         ["presets[].archive.isoVolumeLabel"] = "2.6.0",
         ["presets[].archive.askIsoVolumeLabel"] = "2.6.0",
-        ["presets[].upscale.tileSize"] = "2.6.0",
         ["presets[].document.mergedCells"] = "2.6.0",
         // "Clean": the release after 2.6.0 (2.6.0 is frozen).
         ["presets[].image.targetSizeBytes"] = "2.7.0",

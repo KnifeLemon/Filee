@@ -73,19 +73,6 @@ public sealed class PortableEngineTests : IDisposable
     {
         static IEnumerable<string> Names(IEnumerable<EnginePackage> packages) => packages.Select(p => p.Id + ":" + string.Join(',', p.Components));
         Assert.Equal(Names(EngineDownloads.Packages), Names(EngineDownloads.PackagesFor(RuntimeInformation.ProcessArchitecture)));
-        var arm64 = EngineDownloads.PackagesFor(Architecture.Arm64).Single(p => p.Id == "upscayl-bin");
-        var x64 = EngineDownloads.PackagesFor(Architecture.X64).Single(p => p.Id == "upscayl-bin");
-        if (OperatingSystem.IsWindows())
-        {
-            // The ARM64 app offers no upscaler download on Windows, so its Setup must not either.
-            Assert.Empty(arm64.Components);
-            Assert.False(EngineDownloads.CanDownload(arm64));
-            Assert.Contains("vcomp14", x64.Components);
-        }
-        else
-        {
-            Assert.Equal(x64.Components, arm64.Components);
-        }
     }
 
     [Theory]
