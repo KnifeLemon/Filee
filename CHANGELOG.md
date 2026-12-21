@@ -62,6 +62,11 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   transparency and exact pixels. Other IFF files, such as `8SVX` sounds and `ANIM` animations, are refused with a
   message. (#2344)
 
+- **Aseprite sprites (`.aseprite`)** (by @HarryHeYu, #2351). Aseprite and LibreSprite sprites convert to PNG, JPG and
+  the other image formats, with their layers, blend modes and palettes. Animations become GIF, WebP or APNG and keep
+  each frame's own time. Hidden layers and reference layers are left out, and sprites with tilemap layers are refused
+  with a message. (#2357)
+
 - **TypeScript React components (`.tsx`) convert like text** (by @adnan-bhaldar). A `.tsx` file is read as its source
   code, like `.jsx`, and becomes TXT, PDF, DOCX and the other text formats. Nothing in it runs. (#2349)
 

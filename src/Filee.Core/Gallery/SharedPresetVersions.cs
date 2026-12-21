@@ -136,6 +136,7 @@ internal static class SharedPresetVersions
         ["ilbm"] = "2.8.0",
         ["dna"] = "2.8.0",
         ["gb"] = "2.8.0",
+        ["aseprite"] = "2.8.0",
     };
 
     /// <summary>

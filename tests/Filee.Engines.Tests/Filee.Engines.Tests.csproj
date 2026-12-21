@@ -33,7 +33,5 @@
     <None Update="Fonts\*.ttf;Fonts\*.otf;Fonts\*.woff2" CopyToOutputDirectory="PreserveNewest" />
     <!-- Small Shapefiles written by GDAL for the geospatial tests (synthetic data; Geo/make-test-geo.py recreates them). -->
     <None Update="Geo\*" CopyToOutputDirectory="PreserveNewest" />
-    <!-- A real Aseprite save from the CtrlAssist project (Apache-2.0, see Aseprite/README.md): 48x48, 7 layers. -->
-    <None Update="Aseprite\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

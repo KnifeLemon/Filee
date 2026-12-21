@@ -2,6 +2,7 @@
 // libraries learn without taking a donut of the user's own, and belong to the Games and Design fields.
 
 using Filee.Core.Formats;
+using Filee.Core.Gallery;
 using Filee.Core.Presets;
 using Filee.Core.Profiles;
 using Filee.Core.Settings;
@@ -30,6 +31,10 @@ public class AsepriteFormatTests
         Assert.False(FormatFields.IsShown("aseprite", new HashSet<string> { "game", "design" }));
         Assert.True(FormatFields.IsShown("aseprite", new HashSet<string> { "game" })); // design still on
     }
+
+    [Fact]
+    public void A_shared_donut_for_aseprite_needs_the_next_release() =>
+        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["aseprite"]);
 
     [Fact]
     public void Version_143_libraries_learn_aseprite_without_taking_custom_claims()

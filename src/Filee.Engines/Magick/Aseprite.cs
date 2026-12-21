@@ -3,7 +3,9 @@
 // modes; frames with their own durations. Read by Filee itself: ImageMagick's Aseprite coder refuses valid files with
 // cels larger than the canvas, draws every blend mode as Normal and drops the frame durations.
 //
-// Cels are clipped to the canvas at their own position, as Aseprite draws them. Tilemap layers and cels are refused
+// Cels are clipped to the canvas at their own position and stacked by layer and z-index. A group's layers are drawn
+// straight onto the sprite, unless its header says groups are composited on their own. Reference layers are left out.
+// Tilemap layers and cels are refused
 // with a message (Filee doesn't decode tilesets yet), never skipped. Every length, count and size is checked before
 // anything is allocated, and the decoded pixels of the sprite are bounded as for the other Filee readers.
 using System.Buffers.Binary;
@@ -26,6 +28,12 @@ internal static class Aseprite
     /// <summary>The most pixels all cels of one sprite may decode to together (a sprite may hold many large cels).</summary>
     private const long MaxCelsPixels = MaxPixels;
 
+    /// <summary>
+    /// The most drawing Filee does for one sprite, in pixels gone over: four times the pixel budget. Without it a small
+    /// file could draw one large cel thousands of times, through links to it.
+    /// </summary>
+    internal const long MaxDrawWork = 4 * MaxPixels;
+
     private const int MaxFrames = 4_096;
     private const int MaxLayers = 4_096;
     private const int MaxGroupDepth = 32;
@@ -35,12 +43,13 @@ internal static class Aseprite
     private const int HeaderSize = 128, FrameHeaderSize = 16, ChunkHeaderSize = 6;
     private const long MaxFileBytes = 1L << 30;
 
-    private const byte FlagLayerVisible = 0x01, FlagLayerBackground = 0x08;
+    private const byte FlagLayerVisible = 0x01, FlagLayerBackground = 0x08, FlagLayerReference = 0x40;
+    private const uint FlagLayerOpacity = 1, FlagCompositeGroups = 2; // in the file's header
     private const byte LayerTypeNormal = 0, LayerTypeGroup = 1, LayerTypeTilemap = 2;
     private const byte CelTypeRaw = 0, CelTypeLinked = 1, CelTypeCompressed = 2, CelTypeTilemap = 3;
     private const int MaxBlend = 18;
 
-    /// <summary>A decoded frame: its straight RGBA pixels and its delay in hundredths of a second (GIF ticks).</summary>
+    /// <summary>A decoded frame: its straight RGBA pixels and its duration in milliseconds, as the file stores it.</summary>
     internal readonly record struct Frame(byte[] Rgba, uint DelayMs);
 
     /// <summary>Reads the Aseprite sprite at <paramref name="path"/> into one image per frame.</summary>
@@ -85,8 +94,8 @@ internal static class Aseprite
     }
 
     /// <summary>
-    /// Decodes an Aseprite file into the straight RGBA pixels of each frame (top row first). The frame's duration is
-    /// returned in hundredths of a second, rounded from the milliseconds the file stores.
+    /// Decodes an Aseprite file into the straight RGBA pixels of each frame (top row first), with its duration in
+    /// milliseconds.
     /// </summary>
     internal static (int Width, int Height, List<Frame> Frames) Decode(ReadOnlySpan<byte> data,
         CancellationToken cancellationToken = default)
@@ -225,10 +234,13 @@ internal static class Aseprite
         // sees the palette as it stood at that frame, as a sprite may animate its palette.
         var palette = DefaultPalette();
         var frames = new List<Frame>(frameCount);
-        var depthOfGroups = Depth(tree, 0);
+        // Groups composited on their own need a canvas per level; otherwise all is drawn on the frame's.
+        var depthOfGroups = (flags & FlagCompositeGroups) != 0 ? Depth(tree, 0) : 0;
         if (depthOfGroups > MaxGroupDepth || (long)(depthOfGroups + 1) * width * height > 4 * MaxPixels)
             throw Refuse("The sprite's layer groups are too deep for its size.");
         var renderer = new Renderer(width, height, depth, palette, transparentIndex, flags, frameCels, cancellationToken);
+        if (renderer.Work(tree) > MaxDrawWork)
+            throw Refuse("The sprite has too many large layers to draw.");
         for (var frameIndex = 0; frameIndex < frameCount; frameIndex++)
         {
             if (depth == 8)
@@ -240,7 +252,7 @@ internal static class Aseprite
                     change.Apply(palette);
                 }
             }
-            var rgba = renderer.Render(tree, frameCels[frameIndex], frameIndex);
+            var rgba = renderer.Render(tree, frameIndex);
             frames.Add(new Frame(rgba, (uint)durations[frameIndex]));
         }
         return (width, height, frames);
@@ -254,6 +266,7 @@ internal static class Aseprite
     {
         public bool Visible => (Flags & FlagLayerVisible) != 0;
         public bool Background => (Flags & FlagLayerBackground) != 0;
+        public bool Reference => (Flags & FlagLayerReference) != 0;
     }
 
     private sealed class Cel
@@ -519,75 +532,132 @@ internal static class Aseprite
     {
         private readonly int _bytesPerPixel = depth / 8;
 
-        public byte[] Render(List<Node> roots, List<Cel> cels, int frameIndex)
+        /// <summary>
+        /// One thing drawn onto a canvas, in its place: a cel, or (when the sprite says groups are composited on their
+        /// own) a group with what is drawn into it first.
+        /// </summary>
+        private sealed record Step(int LayerIndex, int Z, Layer Layer, Cel? Cel, List<Step>? Group);
+
+        /// <summary>Whether a group is drawn on a canvas of its own, then onto the sprite with its opacity and blend mode.</summary>
+        private bool GroupsApart => (flags & FlagCompositeGroups) != 0;
+
+        /// <summary>The pixels drawing every frame goes over: the visible part of each cel, and the canvas for each group drawn apart.</summary>
+        public long Work(List<Node> roots)
+        {
+            long work = 0;
+            for (var frame = 0; frame < frameCels.Length; frame++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Count(Plan(roots, frame));
+            }
+            return work;
+
+            void Count(List<Step> steps)
+            {
+                foreach (var step in steps)
+                {
+                    if (step.Group is { } group)
+                    {
+                        work += (long)width * height;
+                        Count(group);
+                    }
+                    else
+                    {
+                        var (left, top, right, bottom) = OnCanvas(step.Cel!);
+                        work += (long)(right - left) * (bottom - top);
+                    }
+                }
+            }
+        }
+
+        public byte[] Render(List<Node> roots, int frameIndex)
         {
             var canvas = new byte[width * height * 4];
+            Draw(Plan(roots, frameIndex), canvas);
+            return canvas;
+        }
+
+        /// <summary>What a frame draws, back to front.</summary>
+        private List<Step> Plan(List<Node> roots, int frameIndex)
+        {
             var byLayer = new Dictionary<int, List<Cel>>();
-            foreach (var cel in cels)
+            foreach (var cel in frameCels[frameIndex])
             {
                 if (!byLayer.TryGetValue(cel.Layer, out var list))
                     byLayer[cel.Layer] = list = [];
                 list.Add(cel);
             }
-            RenderNodes(roots, byLayer, frameIndex, canvas);
-            return canvas;
+            return Plan(roots, byLayer, frameIndex);
         }
 
-        private void RenderNodes(List<Node> nodes, Dictionary<int, List<Cel>> byLayer, int frameIndex, byte[] target)
+        private List<Step> Plan(List<Node> nodes, Dictionary<int, List<Cel>> byLayer, int frameIndex)
         {
-            var items = new List<(int Order, int Kind, Node? Group, Cel? Cel, Layer? Layer)>();
-            for (var i = 0; i < nodes.Count; i++)
+            var steps = new List<Step>();
+            Add(nodes);
+            // A cel is drawn at its layer's place in the whole sprite plus its z-index; where two meet, the one with the
+            // higher z-index goes on top.
+            return [.. steps.OrderBy(step => step.LayerIndex + step.Z).ThenBy(step => step.Z)];
+
+            void Add(List<Node> children)
             {
-                var node = nodes[i];
-                if (!node.Layer.Visible)
-                    continue;
-                if (node.Layer.Type == LayerTypeGroup)
+                foreach (var node in children)
                 {
-                    items.Add((i, 0, node, null, null));
-                    continue;
+                    // A hidden group hides what it holds. Reference layers are guides to draw over, not part of the picture.
+                    if (!node.Layer.Visible || node.Layer.Reference)
+                        continue;
+                    if (node.Layer.Type == LayerTypeGroup)
+                    {
+                        if (!GroupsApart)
+                            Add(node.Children);
+                        else if (Plan(node.Children, byLayer, frameIndex) is { Count: > 0 } group)
+                            steps.Add(new Step(node.Index, 0, node.Layer, null, group));
+                        continue;
+                    }
+                    foreach (var cel in byLayer.GetValueOrDefault(node.Index, []))
+                    {
+                        var image = Resolve(cel, frameIndex);
+                        var (left, top, right, bottom) = OnCanvas(image);
+                        if (image.Pixels is not null && left < right && top < bottom)
+                            steps.Add(new Step(node.Index, cel.Z, node.Layer, image, null));
+                    }
                 }
-                if (!byLayer.TryGetValue(node.Index, out var list))
-                    continue;
-                foreach (var cel in list)
-                    items.Add((i + cel.Z, 1, null, cel, node.Layer));
             }
-            foreach (var item in items.OrderBy(item => item.Order).ThenBy(item => item.Kind))
+        }
+
+        private void Draw(List<Step> steps, byte[] target)
+        {
+            foreach (var step in steps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (item.Group is { } group)
+                if (step.Group is { } group)
                 {
-                    var buffer = new byte[target.Length];
-                    RenderNodes(group.Children, byLayer, frameIndex, buffer);
-                    var opacity = (flags & 2) != 0 ? group.Layer.Opacity : 255;
-                    var blend = (flags & 2) != 0 ? group.Layer.Blend : 0;
-                    Composite(target, buffer, opacity, blend);
+                    var canvas = new byte[target.Length];
+                    Draw(group, canvas);
+                    Composite(target, canvas, step.Layer.Opacity, step.Layer.Blend);
                 }
-                else if (item.Cel is { } cel)
+                else
                 {
-                    var layerOpacity = (flags & 1) != 0 ? item.Layer!.Opacity : 255;
-                    DrawCel(target, cel, item.Layer!, byLayer, frameIndex, layerOpacity);
+                    DrawCel(target, step.Cel!, step.Layer);
                 }
             }
         }
 
-        private void DrawCel(byte[] target, Cel cel, Layer layer, Dictionary<int, List<Cel>> byLayer, int frameIndex, int layerOpacity)
+        /// <summary>The part of the canvas a cel covers.</summary>
+        private (int Left, int Top, int Right, int Bottom) OnCanvas(Cel cel) =>
+            (Math.Clamp(cel.X, 0, width), Math.Clamp(cel.Y, 0, height),
+                Math.Clamp(cel.X + cel.Width, 0, width), Math.Clamp(cel.Y + cel.Height, 0, height));
+
+        private void DrawCel(byte[] target, Cel image, Layer layer)
         {
-            var image = Resolve(cel, byLayer, frameIndex);
-            if (image.Pixels is null || image.Width <= 0 || image.Height <= 0)
-                return;
+            var layerOpacity = (flags & FlagLayerOpacity) != 0 ? layer.Opacity : 255;
             var alphaScale = image.Opacity * layerOpacity / (255.0 * 255.0);
-            var left = Math.Max(0, image.X);
-            var right = Math.Min(width, image.X + image.Width);
-            var top = Math.Max(0, -image.Y); // first cel row that lands on the canvas
-            var bottom = Math.Min(image.Height, height - image.Y);
-            if (left >= right || top >= bottom)
-                return;
-            var pixels = image.Pixels;
-            for (var cy = top; cy < bottom; cy++)
+            var (left, top, right, bottom) = OnCanvas(image);
+            var pixels = image.Pixels!;
+            for (var y = top; y < bottom; y++)
             {
-                if ((cy & 0x3F) == 0)
+                if ((y & 0x3F) == 0)
                     cancellationToken.ThrowIfCancellationRequested();
-                var y = image.Y + cy;
+                var cy = y - image.Y;
                 for (var cx = left - image.X; cx < right - image.X; cx++)
                 {
                     var source = ((long)cy * image.Width + cx) * _bytesPerPixel;
@@ -633,7 +703,7 @@ internal static class Aseprite
         }
 
         /// <summary>The image a cel shows: its own, or the one it links to, following links to the frame that holds it.</summary>
-        private Cel Resolve(Cel cel, Dictionary<int, List<Cel>> byLayer, int frameIndex)
+        private Cel Resolve(Cel cel, int frameIndex)
         {
             if (cel.Type != CelTypeLinked)
                 return cel;

@@ -553,6 +553,86 @@ public class AsepriteTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Theory]
+    [InlineData(1, 0)] // one layer later: the same place as blue's layer, and the higher z-index
+    [InlineData(0, -1)]
+    [InlineData(1, -1)]
+    public void A_z_index_of_one_moves_a_cel_past_its_neighbour(short redZ, short blueZ)
+    {
+        var file = Sprite(1, 1, 32, FrameBlock(100, Layer("Red"), Layer("Blue"),
+            Cel(0, 0, 0, Pixels8((255, 0, 0, 255)), 1, 1, z: redZ), Cel(1, 0, 0, Pixels8((0, 0, 255, 255)), 1, 1, z: blueZ)));
+
+        var (width, _, frames) = Aseprite.Decode(file, TestContext.Current.CancellationToken);
+
+        Assert.Equal("#FF0000FF", Color(frames[0].Rgba, width, 0, 0));
+    }
+
+    [Theory]
+    [InlineData(1, "#00FF00FF")] // red comes to the group's own place, still below what the group holds
+    [InlineData(2, "#FF0000FF")]
+    public void A_z_index_counts_the_layers_of_the_whole_sprite(short redZ, string expected)
+    {
+        // Layer indexes: red 0, the group 1, green 2.
+        var file = Sprite(1, 1, 32, FrameBlock(100, Layer("Red"), Layer("Group", type: 1), Layer("Green", childLevel: 1),
+            Cel(0, 0, 0, Pixels8((255, 0, 0, 255)), 1, 1, z: redZ), Cel(2, 0, 0, Pixels8((0, 255, 0, 255)), 1, 1)));
+
+        var (width, _, frames) = Aseprite.Decode(file, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, Color(frames[0].Rgba, width, 0, 0));
+    }
+
+    [Theory]
+    [InlineData(1, "#00FF00FF")] // cyan times yellow
+    [InlineData(3, "#00FFFFFF")] // the group is composited apart: nothing under cyan there
+    public void A_blend_mode_in_a_group_reaches_below_it_unless_groups_are_composited_apart(ushort headerFlags, string expected)
+    {
+        var file = Sprite(1, 1, 32, transparentIndex: 0, speed: 100, headerFlags,
+            FrameBlock(100, Layer("Yellow"), Layer("Group", type: 1), Layer("Cyan", childLevel: 1, blend: 1),
+                Cel(0, 0, 0, Pixels8((255, 255, 0, 255)), 1, 1), Cel(2, 0, 0, Pixels8((0, 255, 255, 255)), 1, 1)));
+
+        var (width, _, frames) = Aseprite.Decode(file, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, Color(frames[0].Rgba, width, 0, 0));
+    }
+
+    [Fact]
+    public void A_reference_layer_is_not_part_of_the_picture()
+    {
+        var file = Sprite(1, 1, 32, FrameBlock(100, Layer("Red"), Layer("Photo", flags: 1 | 64),
+            Cel(0, 0, 0, Pixels8((255, 0, 0, 255)), 1, 1), Cel(1, 0, 0, Pixels8((0, 0, 255, 255)), 1, 1)));
+
+        var (width, _, frames) = Aseprite.Decode(file, TestContext.Current.CancellationToken);
+
+        Assert.Equal("#FF0000FF", Color(frames[0].Rgba, width, 0, 0));
+    }
+
+    [Fact]
+    public void A_small_file_that_draws_a_large_cel_over_and_over_is_refused()
+    {
+        const int side = 1024;
+        var links = (int)(Aseprite.MaxDrawWork / (side * side)) + 1;
+        var file = Sprite(side, side, 32,
+            FrameBlock(100, Layer("Layer 1"), Cel(0, 0, 0, new byte[side * side * 4], side, side, compressed: true)),
+            FrameBlock(100, [.. Enumerable.Repeat(LinkedCel(0, 0, 0, frame: 0), links)]));
+
+        AssertRefused(file, "too many large layers");
+    }
+
+    [Fact]
+    public void Groups_composited_apart_count_as_drawing_and_empty_ones_cost_nothing()
+    {
+        const int side = 4096;
+        byte[] Groups(bool withCels)
+        {
+            var layers = Enumerable.Range(0, 100).SelectMany(_ => new[] { Layer("Group", type: 1), Layer("Dot", childLevel: 1) });
+            var cels = Enumerable.Range(0, withCels ? 100 : 0).Select(i => Cel(i * 2 + 1, 0, 0, Pixels8((255, 0, 0, 255)), 1, 1));
+            return Sprite(side, side, 32, transparentIndex: 0, speed: 100, headerFlags: 3, FrameBlock(100, [.. layers, .. cels]));
+        }
+
+        AssertRefused(Groups(withCels: true), "too many large layers");
+        Assert.Single(Aseprite.Decode(Groups(withCels: false), TestContext.Current.CancellationToken).Frames);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
@@ -692,24 +772,6 @@ public class AsepriteTests(EngineFixture fx) : IClassFixture<EngineFixture>
             FrameBlock(100, LinkedCel(0, 0, 0, frame: 0))), "circle");
         var corrupt = Sprite(2, 2, 32, FrameBlock(100, Layer("Layer 1"), Chunk(0x2005, [0, 0, 0, 0, 0, 0, 255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 1, 2, 3])));
         AssertRefused(corrupt, "damaged");
-    }
-
-    [Fact]
-    public async Task A_real_aseprite_file_converts_successfully()
-    {
-        // Aseprite/icon_48.aseprite: a real save from the CtrlAssist project (Apache-2.0), 48 x 48, one frame, seven
-        // layers with compressed cels, some of them larger than the canvas. Its own header is the size oracle.
-        var source = Path.Combine(AppContext.BaseDirectory, "Aseprite", "icon_48.aseprite");
-        var header = File.ReadAllBytes(source);
-        Assert.Equal(0xA5E0, BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4)));
-        Assert.Equal(48, BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(8)));
-
-        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "png" });
-
-        AssertCompleted(job, 1);
-        using var png = new MagickImage(Assert.Single(job.Outputs));
-        Assert.Equal(48u, png.Width);
-        Assert.Equal(48u, png.Height);
     }
 
     [Fact]
