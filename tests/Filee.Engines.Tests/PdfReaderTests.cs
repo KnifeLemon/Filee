@@ -412,6 +412,77 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal((59500, 84200), (scan.Width, scan.Height));
     }
 
+    /// <summary>
+    /// A designed résumé: white text on a dark band drawn as vectors. A text page never keeps its vector background,
+    /// so the white text would come out invisible on the white paper: it is written in the automatic colour instead,
+    /// as text that can be read and edited (plain text reads it as before).
+    /// </summary>
+    [Fact]
+    public async Task Light_text_that_needs_its_background_is_written_in_the_automatic_colour()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Bar(0, 0, 595, 120, (52, 58, 75));
+        pdf.Line("Jane Doe", 20, pdf.Font(bold: true), 50, 60, (255, 255, 255));
+        pdf.Line("jane@example.com | 555-1234", 11, pdf.Font(), 50, 90, (255, 255, 255));
+        pdf.Line("Experience", 14, pdf.Font(bold: true), 50, 160);
+        var path = pdf.Save(Path.Combine(dir, "resume.pdf"));
+
+        var docx = await ConvertAsync(path, "docx");
+
+        ValidPackage(docx);
+        var section = Assert.Single(ReadBack(docx).Sections);
+        Assert.DoesNotContain(section.Blocks, b => b is HParagraph p && p.Inlines.OfType<HImage>().Any());
+        var paragraphs = Paragraphs(section.Blocks).ToList();
+        Assert.Equal(["Jane Doe", "jane@example.com | 555-1234", "Experience"], paragraphs.Select(p => TextOf(p).Trim()));
+        // White words are no longer white (Word's automatic colour, read back as black); dark words keep theirs.
+        Assert.All(paragraphs.Take(2).SelectMany(p => p.Inlines.OfType<HText>()), t => Assert.True(t.Format.Color is null or "#000000", t.Format.Color));
+        Assert.Equal("#000000", paragraphs[2].Inlines.OfType<HText>().First().Format.Color);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken);
+        Assert.Contains("Jane Doe", text);
+    }
+
+    /// <summary>
+    /// The white words of a shaded table header sit on a fill the table keeps, so they are left alone: the table
+    /// stays a table (not a page picture) and its header keeps its fill.
+    /// </summary>
+    [Fact]
+    public async Task White_header_text_of_a_ruled_table_keeps_its_colour_and_fill()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        double[] xs = [50, 200, 350, 545];
+        double[] ys = [110, 130, 150, 170];
+        pdf.Bar(xs[0], ys[0], xs[^1] - xs[0], ys[1] - ys[0], (31, 78, 121));
+        foreach (var y in ys)
+            pdf.Rule(xs[0], y, xs[^1], y);
+        foreach (var x in xs)
+            pdf.Rule(x, ys[0], x, ys[^1]);
+        string[][] cells = [["Name", "Format", "Size"], ["Report", "PDF", "120 KB"], ["Photo", "JPEG", "2.4 MB"]];
+        for (var r = 0; r < 3; r++)
+        {
+            for (var c = 0; c < 3; c++)
+                pdf.Line(cells[r][c], 10, pdf.Font(bold: r == 0), xs[c] + 4, ys[r] + 14, r == 0 ? (255, 255, 255) : null);
+        }
+        pdf.Line("Everything was converted on this computer; nothing was uploaded anywhere.", 11, body, 50, 200);
+        var path = pdf.Save(Path.Combine(dir, "table.pdf"));
+
+        var docx = await ConvertAsync(path, "docx");
+
+        ValidPackage(docx);
+        var blocks = ReadBack(docx).Sections.SelectMany(s => s.Blocks).Where(b => b is HTable || (b is HParagraph p && TextOf(p).Trim().Length > 0)).ToList();
+        Assert.Equal(2, blocks.Count);
+        var table = Assert.IsType<HTable>(blocks[0]);
+        Assert.StartsWith("Everything was converted", TextOf(Assert.IsType<HParagraph>(blocks[1])).Trim());
+        Assert.Equal(cells, table.Rows.Select(r => r.Cells.Select(c => string.Concat(Paragraphs(c.Blocks).Select(TextOf)).Trim()).ToArray()));
+        var header = Paragraphs(table.Rows[0].Cells[0].Blocks).Single().Inlines.OfType<HText>().First();
+        Assert.Equal((true, "#FFFFFF"), (header.Format.Bold, header.Format.Color));
+        Assert.All(table.Rows[0].Cells, c => Assert.Equal("#1F4E79", c.Fill));
+        Assert.All(table.Rows.Skip(1).SelectMany(r => r.Cells), c => Assert.Null(c.Fill));
+    }
+
     [Fact]
     public async Task Pdf_to_hwpx_goes_through_the_document_model()
     {
