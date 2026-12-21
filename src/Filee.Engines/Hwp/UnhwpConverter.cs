@@ -132,8 +132,16 @@ public sealed class UnhwpConverter : IConverter
             own = document.ToText();
         if (await RhwpConverter.TryExportHwpxAsync(step.InputPath, step.WorkDirectory, cancellationToken) is not { } hwpx)
             return own;
-        var copy = HwpxText(hwpx, step.WorkDirectory);
-        return SameText(own, copy) ? copy : own;
+        try
+        {
+            var copy = HwpxText(hwpx, step.WorkDirectory);
+            return SameText(own, copy) ? copy : own;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Unhwp can't read rhwp's copy: the text of the HWP itself is there.
+            return own;
+        }
     }
 
     /// <summary>Whether two texts have the same characters, spaces and line ends left out.</summary>
