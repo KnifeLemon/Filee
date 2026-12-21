@@ -79,6 +79,9 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
 - **Linux: "Convert with Filee" in Favnyr** (by @IbrahimMohamedAbouHalima). The file manager's right-click menu gets
   the entry, next to your own commands, which stay as they are. (#2413)
 
+- **Translate subtitles and documents into Estonian** (by @YusufMntm, #2435). **Eesti** is the last entry of the
+  target languages in a Translate preset. (#2439)
+
 ### New formats
 
 - **SnapGene `.dna` to FASTA and GenBank** (by @YusufMntm, #2259). FASTA holds the sequence. GenBank (`.gb`) also holds
@@ -103,7 +106,7 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
 
 - **DWFx drawings to PDF** (by @cre8ive-marketing, #999). A `.dwfx` from AutoCAD or Design Review is an XPS package,
   so the built-in XPS reader draws each 2D sheet as a PDF page, and PNG, JPG and the other pictures come from that PDF.
-  It opens from the office donut. 3D models in a DWFx, and old binary `.dwf` files, aren't read.
+  It opens from the office donut. 3D models in a DWFx, and old binary `.dwf` files, aren't read. (#2440)
 
 ### Fixes
 
@@ -134,9 +137,10 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   **Video for Discord** and the Discord size when shrinking files now aim for 20 MB instead of 10. Presets you
   added before keep 10 MB until you change them.
 
-- **AAC files keep their tags** (by @cre8ive-marketing, #2404). Title, artist, album and track number were lost when a song became an `.aac`
-  file; they now stay, also when you cut a clip. Very long ones, such as lyrics, are left out, because Windows can't
-  open an AAC file with a long tag. Album art isn't kept in `.aac` either: M4A holds the same AAC sound and keeps it.
+- **AAC files keep their tags** (by @cre8ive-marketing, #2404). Title, artist, album and track number were lost when a
+  song became an `.aac` file; they now stay, also when you cut a clip. Very long ones, such as lyrics, are left out,
+  because Windows can't open an AAC file with a long tag. Album art isn't kept in `.aac` either: M4A holds the same AAC
+  sound and keeps it. (#2431)
 
 - **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
   failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
@@ -163,10 +167,10 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   Filee keep one processor core busy after a Ctrl+drag that brought no files.
 
 - **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
-- **HWP to TXT keeps the blank lines** (by @cre8ive-marketing, #2384). Empty paragraphs between text were lost in text from an HWP: they
-  come out as blank lines now, as many as there were, as in text from an HWPX. In both, the empty paragraphs at the
-  start and end of a table cell add no blank lines between the rows. Filee reads the HWP through rhwp's HWPX copy
-  for this, and as it is when rhwp can't copy it.
+
+- **HWP to TXT keeps the blank lines** (by @cre8ive-marketing, #2384). Empty paragraphs between text were lost in text
+  from an HWP: they come out as blank lines now, as many as there were, as in text from an HWPX. In both, the empty
+  paragraphs at the start and end of a table cell add no blank lines between the rows. (#2437)
 
 - **Turkish: corrected translations** (by @kaandgnsh). Wrong meanings are fixed, and one word is used for each term.
   (#2410)
