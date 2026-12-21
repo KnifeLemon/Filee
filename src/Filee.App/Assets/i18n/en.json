@@ -755,7 +755,7 @@
   "preset.compress_video": "Compress video",
   "preset.compress_video.donut": "Compress video",
   "preset.for_email": "Video for email (under 18 MB)",
-  "preset.for_discord": "Video for Discord (under 10 MB)",
+  "preset.for_discord": "Video for Discord (under 20 MB)",
   "preset.for_whatsapp": "Video for WhatsApp (720p, under 16 MB)",
   "preset.for_instagram": "Photo for Instagram (JPG, 1080 px wide)",
   "preset.video_from_images": "Video from images",
@@ -2382,7 +2382,7 @@
   "triggers.opens_clean_note": "Redact personal info, remove metadata and shrink. With the clipboard switch, cleans the copied screenshot and puts the result back.",
   "general.clean_menu_label": "Clean with Filee",
   "clean.found_unboxed": "Found {0} – {1} more couldn't be boxed (too many frames); draw over them or clean in parts",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "Gmail attachment (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

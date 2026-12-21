@@ -745,7 +745,7 @@
   "preset.compress_video": "Videoyu sıkıştır",
   "preset.compress_video.donut": "Videoyu sıkıştır",
   "preset.for_email": "E-posta için video (18 MB altı)",
-  "preset.for_discord": "Discord için video (10 MB altı)",
+  "preset.for_discord": "Discord için video (20 MB altı)",
   "preset.for_whatsapp": "WhatsApp için video (720p, 16 MB altı)",
   "preset.for_instagram": "Instagram için fotoğraf (JPG, 1080 px genişlik)",
   "preset.video_from_images": "Görsellerden video",
@@ -2360,7 +2360,7 @@
   "triggers.opens_clean_note": "Kişisel bilgileri kapatır, üst verileri kaldırır ve küçültür. Pano anahtarıyla birlikte kopyalanan ekran görüntüsünü temizleyip panoya geri koyar.",
   "general.clean_menu_label": "Filee ile temizle",
   "clean.found_unboxed": "{0} bulundu – {1} tanesi kutulanamadı (çok fazla kare); kendiniz çizin veya parça parça temizleyin",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "Gmail eki (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

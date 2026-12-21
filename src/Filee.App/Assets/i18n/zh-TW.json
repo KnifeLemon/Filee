@@ -755,7 +755,7 @@
   "preset.compress_video": "壓縮影片",
   "preset.compress_video.donut": "壓縮影片",
   "preset.for_email": "用於郵件的影片（18 MB 以下）",
-  "preset.for_discord": "用於 Discord 的影片（10 MB 以下）",
+  "preset.for_discord": "用於 Discord 的影片（20 MB 以下）",
   "preset.for_whatsapp": "用於 WhatsApp 的影片（720p，16 MB 以下）",
   "preset.for_instagram": "用於 Instagram 的相片（JPG，寬 1080 像素）",
   "preset.video_from_images": "圖片製成影片",
@@ -2382,7 +2382,7 @@
   "triggers.opens_clean_note": "遮蓋個人資訊、移除中繼資料並壓縮。搭配剪貼簿開關時，會清理複製的截圖並放回剪貼簿。",
   "general.clean_menu_label": "用 Filee 清理",
   "clean.found_unboxed": "找到 {0} 項 – 另有 {1} 項因框太多無法框出，請手動畫框或分批清理",
-  "clean.size.discord": "Discord（10 MB）",
+  "clean.size.discord": "Discord（20 MB）",
   "clean.size.gmail": "Gmail 附件（25 MB）",
   "clean.size.whatsapp": "WhatsApp（16 MB）"
 }

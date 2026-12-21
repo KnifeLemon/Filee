@@ -755,7 +755,7 @@
   "preset.compress_video": "동영상 압축",
   "preset.compress_video.donut": "동영상 압축",
   "preset.for_email": "이메일용 동영상 (18MB 미만)",
-  "preset.for_discord": "Discord용 동영상 (10MB 미만)",
+  "preset.for_discord": "Discord용 동영상 (20MB 미만)",
   "preset.for_whatsapp": "WhatsApp용 동영상 (720p, 16MB 미만)",
   "preset.for_instagram": "Instagram용 사진 (JPG, 너비 1080px)",
   "preset.video_from_images": "사진으로 동영상",
@@ -2382,7 +2382,7 @@
   "triggers.opens_clean_note": "개인정보를 가리고 메타데이터를 지우고 크기를 줄여요. 클립보드 스위치와 함께 쓰면 복사한 스크린샷을 정리해 다시 넣어요.",
   "general.clean_menu_label": "Filee로 개인정보 가리기",
   "clean.found_unboxed": "{0}개 찾음 – {1}개는 상자를 더 만들 수 없어 가리지 못했어요. 직접 그리거나 나눠서 정리하세요",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "Gmail 첨부 파일 (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

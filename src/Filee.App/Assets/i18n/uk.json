@@ -744,7 +744,7 @@
   "preset.compress_video": "Стиснути відео",
   "preset.compress_video.donut": "Стиснути відео",
   "preset.for_email": "Відео для пошти (до 18 МБ)",
-  "preset.for_discord": "Відео для Discord (до 10 МБ)",
+  "preset.for_discord": "Відео для Discord (до 20 МБ)",
   "preset.for_whatsapp": "Відео для WhatsApp (720p, до 16 МБ)",
   "preset.for_instagram": "Фото для Instagram (JPG, ширина 1080 пікс.)",
   "preset.video_from_images": "Відео із зображень",
@@ -2357,7 +2357,7 @@
   "triggers.opens_clean_note": "Приховує особисті дані, видаляє метадані та зменшує. Разом з перемикачем буфера обміну очищає скопійований знімок екрана й повертає його.",
   "general.clean_menu_label": "Очистити з Filee",
   "clean.found_unboxed": "Знайдено: {0} – ще {1} не вдалося обвести (забагато рамок); намалюйте їх самі або очищайте частинами",
-  "clean.size.discord": "Discord (10 МБ)",
+  "clean.size.discord": "Discord (20 МБ)",
   "clean.size.gmail": "Вкладення Gmail (25 МБ)",
   "clean.size.whatsapp": "WhatsApp (16 МБ)"
 }

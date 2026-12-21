@@ -745,7 +745,7 @@
   "preset.compress_video": "บีบอัดวิดีโอ",
   "preset.compress_video.donut": "บีบอัดวิดีโอ",
   "preset.for_email": "วิดีโอสำหรับอีเมล (ไม่เกิน 18 MB)",
-  "preset.for_discord": "วิดีโอสำหรับ Discord (ไม่เกิน 10 MB)",
+  "preset.for_discord": "วิดีโอสำหรับ Discord (ไม่เกิน 20 MB)",
   "preset.for_whatsapp": "วิดีโอสำหรับ WhatsApp (720p ไม่เกิน 16 MB)",
   "preset.for_instagram": "รูปสำหรับ Instagram (JPG กว้าง 1080 px)",
   "preset.video_from_images": "วิดีโอจากรูปภาพ",
@@ -2362,7 +2362,7 @@
   "triggers.opens_clean_note": "ปิดบังข้อมูลส่วนตัว ลบเมทาดาทา และย่อขนาด เมื่อใช้กับสวิตช์คลิปบอร์ด จะล้างภาพหน้าจอที่คัดลอกแล้วใส่กลับคืน",
   "general.clean_menu_label": "ล้างข้อมูลด้วย Filee",
   "clean.found_unboxed": "พบ {0} รายการ – อีก {1} รายการตีกรอบไม่ได้ (กรอบมากเกินไป) วาดเองหรือล้างข้อมูลทีละส่วน",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "ไฟล์แนบ Gmail (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

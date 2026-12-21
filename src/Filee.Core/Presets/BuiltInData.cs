@@ -236,7 +236,7 @@ public static class BuiltInData
         new()
         {
             Id = "for-discord", NameKey = "preset.for_discord", TargetFormat = "mp4",
-            Media = { MaxSizeMb = 10 }, Output = { FileNamePattern = "{name}_discord" },
+            Media = { MaxSizeMb = 20 }, Output = { FileNamePattern = "{name}_discord" },
         },
         new()
         {

@@ -748,7 +748,7 @@
 "preset.compress_video": "Comprimi video",
   "preset.compress_video.donut": "Comprimi video",
 "preset.for_email": "Video per e-mail (sotto i 18 MB)",
-"preset.for_discord": "Video per Discord (sotto i 10 MB)",
+"preset.for_discord": "Video per Discord (sotto i 20 MB)",
 "preset.for_whatsapp": "Video per WhatsApp (720p, sotto i 16 MB)",
 "preset.for_instagram": "Foto per Instagram (JPG, larghezza 1080 px)",
 "preset.video_from_images": "Video da immagini",
@@ -2359,7 +2359,7 @@
   "triggers.opens_clean_note": "Copre i dati personali, rimuove i metadati e riduce. Con l'interruttore degli appunti pulisce lo screenshot copiato e lo rimette negli appunti.",
   "general.clean_menu_label": "Pulisci con Filee",
   "clean.found_unboxed": "{0} trovati – altri {1} non sono stati riquadrati (troppi riquadri); disegnali tu o pulisci a parti",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "Allegato Gmail (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

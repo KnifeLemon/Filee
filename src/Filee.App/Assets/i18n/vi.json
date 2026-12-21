@@ -755,7 +755,7 @@
   "preset.compress_video": "Nén video",
   "preset.compress_video.donut": "Nén video",
   "preset.for_email": "Video cho email (dưới 18 MB)",
-  "preset.for_discord": "Video cho Discord (dưới 10 MB)",
+  "preset.for_discord": "Video cho Discord (dưới 20 MB)",
   "preset.for_whatsapp": "Video cho WhatsApp (720p, dưới 16 MB)",
   "preset.for_instagram": "Ảnh cho Instagram (JPG, rộng 1080 px)",
   "preset.video_from_images": "Video từ ảnh",
@@ -2382,7 +2382,7 @@
   "triggers.opens_clean_note": "Che thông tin cá nhân, xóa siêu dữ liệu và thu nhỏ. Kèm công tắc bộ nhớ tạm, sẽ làm sạch ảnh chụp màn hình đã sao chép và đặt lại vào bộ nhớ tạm.",
   "general.clean_menu_label": "Làm sạch bằng Filee",
   "clean.found_unboxed": "Tìm thấy {0} – còn {1} mục không thể đóng khung (quá nhiều khung); hãy tự vẽ hoặc làm sạch từng phần",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "Tệp đính kèm Gmail (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

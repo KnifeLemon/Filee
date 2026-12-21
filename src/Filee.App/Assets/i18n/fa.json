@@ -759,7 +759,7 @@
   "preset.compress_video": "فشرده‌سازی ویدیو",
   "preset.compress_video.donut": "فشرده‌سازی ویدیو",
   "preset.for_email": "ویدیو برای ایمیل (زیر ۱۸ مگابایت)",
-  "preset.for_discord": "ویدیو برای دیسکورد (زیر ۱۰ مگابایت)",
+  "preset.for_discord": "ویدیو برای دیسکورد (زیر ۲۰ مگابایت)",
   "preset.for_whatsapp": "ویدیو برای واتس‌اپ (720p، زیر ۱۶ مگابایت)",
   "preset.for_instagram": "عکس برای اینستاگرام (JPG، عرض ۱۰۸۰ پیکسل)",
   "preset.video_from_images": "ویدیو از تصاویر",
@@ -2358,7 +2358,7 @@
   "triggers.opens_clean_note": "اطلاعات شخصی را می‌پوشاند، فراداده را حذف و فایل را کوچک می‌کند. همراه کلید کلیپ‌بورد، اسکرین‌شات کپی‌شده را پاک‌سازی و به کلیپ‌بورد برمی‌گرداند.",
   "general.clean_menu_label": "پاک‌سازی با Filee",
   "clean.found_unboxed": "{0} مورد پیدا شد – {1} مورد دیگر کادر نگرفت (کادرها زیادند)؛ خودتان بکشید یا بخش‌به‌بخش پاک‌سازی کنید",
-  "clean.size.discord": "Discord (10 مگابایت)",
+  "clean.size.discord": "Discord (20 مگابایت)",
   "clean.size.gmail": "پیوست Gmail (25 مگابایت)",
   "clean.size.whatsapp": "WhatsApp (16 مگابایت)"
 }

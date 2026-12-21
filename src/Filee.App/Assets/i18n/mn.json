@@ -744,7 +744,7 @@
   "preset.compress_video": "Видео шахах",
   "preset.compress_video.donut": "Видео шахах",
   "preset.for_email": "Имэйлд зориулсан видео (18 МБ-аас бага)",
-  "preset.for_discord": "Discord-д зориулсан видео (10 МБ-аас бага)",
+  "preset.for_discord": "Discord-д зориулсан видео (20 МБ-аас бага)",
   "preset.for_whatsapp": "WhatsApp-д зориулсан видео (720p, 16 МБ-аас бага)",
   "preset.for_instagram": "Instagram-д зориулсан зураг (JPG, 1080 пиксел өргөн)",
   "preset.video_from_images": "Зургуудаас видео хийх",
@@ -2358,7 +2358,7 @@
   "triggers.opens_clean_note": "Хувийн мэдээллийг далдалж, мета өгөгдлийг устгаж, багасгана. Санах ойн сэлгүүртэй хамт хуулсан дэлгэцийн зургийг цэвэрлээд буцааж хийнэ.",
   "general.clean_menu_label": "Filee-ээр цэвэрлэх",
   "clean.found_unboxed": "{0} олдлоо – өөр {1}-г хүрээлж чадсангүй (хүрээ хэт олон); өөрөө зурах эсвэл хэсэгчлэн цэвэрлэ",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "Gmail хавсралт (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

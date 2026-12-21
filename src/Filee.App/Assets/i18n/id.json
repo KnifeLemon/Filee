@@ -749,7 +749,7 @@
   "preset.compress_video": "Kompres video",
   "preset.compress_video.donut": "Kompres video",
   "preset.for_email": "Video untuk email (di bawah 18 MB)",
-  "preset.for_discord": "Video untuk Discord (di bawah 10 MB)",
+  "preset.for_discord": "Video untuk Discord (di bawah 20 MB)",
   "preset.for_whatsapp": "Video untuk WhatsApp (720p, di bawah 16 MB)",
   "preset.for_instagram": "Foto untuk Instagram (JPG, lebar 1080 px)",
   "preset.video_from_images": "Video dari gambar",
@@ -2360,7 +2360,7 @@
   "triggers.opens_clean_note": "Menutup info pribadi, menghapus metadata, dan memperkecil. Dengan sakelar papan klip, membersihkan tangkapan layar yang disalin dan mengembalikannya.",
   "general.clean_menu_label": "Bersihkan dengan Filee",
   "clean.found_unboxed": "Ditemukan {0} – {1} lagi tidak bisa diberi kotak (terlalu banyak kotak); gambar sendiri atau bersihkan bertahap",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "Lampiran Gmail (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

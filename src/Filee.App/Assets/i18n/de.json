@@ -745,7 +745,7 @@
   "preset.compress_video": "Video komprimieren",
   "preset.compress_video.donut": "Kleiner machen",
   "preset.for_email": "Video für E-Mail (unter 18 MB)",
-  "preset.for_discord": "Video für Discord (unter 10 MB)",
+  "preset.for_discord": "Video für Discord (unter 20 MB)",
   "preset.for_whatsapp": "Video für WhatsApp (720p, unter 16 MB)",
   "preset.for_instagram": "Foto für Instagram (JPG, 1080 px breit)",
   "preset.video_from_images": "Video aus Bildern",
@@ -2360,7 +2360,7 @@
   "triggers.opens_clean_note": "Persönliches schwärzen, Metadaten entfernen und verkleinern. Mit dem Zwischenablage-Schalter wird der kopierte Screenshot bereinigt und zurückgelegt.",
   "general.clean_menu_label": "Mit Filee bereinigen",
   "clean.found_unboxed": "{0} gefunden – {1} weitere konnten nicht eingerahmt werden (zu viele Kästen); zeichne sie selbst oder bereinige in Teilen",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "Gmail-Anhang (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

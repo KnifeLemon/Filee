@@ -759,7 +759,7 @@
   "preset.compress_video": "Compresser la vidéo",
   "preset.compress_video.donut": "Compresser la vidéo",
   "preset.for_email": "Vidéo pour e-mail (moins de 18 Mo)",
-  "preset.for_discord": "Vidéo pour Discord (moins de 10 Mo)",
+  "preset.for_discord": "Vidéo pour Discord (moins de 20 Mo)",
   "preset.for_whatsapp": "Vidéo pour WhatsApp (720p, moins de 16 Mo)",
   "preset.for_instagram": "Photo pour Instagram (JPG, 1080 px de large)",
   "preset.video_from_images": "Vidéo à partir d'images",
@@ -2382,7 +2382,7 @@
   "triggers.opens_clean_note": "Masque les infos personnelles, supprime les métadonnées et réduit. Avec l'option presse-papiers, nettoie la capture copiée et la remet dans le presse-papiers.",
   "general.clean_menu_label": "Nettoyer avec Filee",
   "clean.found_unboxed": "{0} trouvé(s) – {1} autre(s) n'ont pas pu être encadré(s) (trop de cadres) ; dessinez-les ou nettoyez en plusieurs fois",
-  "clean.size.discord": "Discord (10 Mo)",
+  "clean.size.discord": "Discord (20 Mo)",
   "clean.size.gmail": "Pièce jointe Gmail (25 Mo)",
   "clean.size.whatsapp": "WhatsApp (16 Mo)"
 }

@@ -749,7 +749,7 @@
   "preset.compress_video": "動画を圧縮",
   "preset.compress_video.donut": "動画を圧縮",
   "preset.for_email": "メール用の動画 (18 MB 未満)",
-  "preset.for_discord": "Discord 用の動画 (10 MB 未満)",
+  "preset.for_discord": "Discord 用の動画 (20 MB 未満)",
   "preset.for_whatsapp": "WhatsApp 用の動画 (720p、16 MB 未満)",
   "preset.for_instagram": "Instagram 用の写真 (JPG、幅 1080 px)",
   "preset.video_from_images": "写真から動画",
@@ -2362,7 +2362,7 @@
   "triggers.opens_clean_note": "個人情報を隠し、メタデータを削除し、縮小します。クリップボードのスイッチと併用すると、コピーしたスクリーンショットを整えてクリップボードに戻します。",
   "general.clean_menu_label": "Filee でクリーン",
   "clean.found_unboxed": "{0} 件見つかりました – 枠が多すぎるため {1} 件は囲めませんでした。手で描くか、分けてクリーンしてください",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "Gmail の添付ファイル (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

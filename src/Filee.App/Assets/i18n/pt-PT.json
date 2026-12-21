@@ -759,7 +759,7 @@
   "preset.compress_video": "Comprimir vídeo",
   "preset.compress_video.donut": "Comprimir vídeo",
   "preset.for_email": "Vídeo para e-mail (menos de 18 MB)",
-  "preset.for_discord": "Vídeo para o Discord (menos de 10 MB)",
+  "preset.for_discord": "Vídeo para o Discord (menos de 20 MB)",
   "preset.for_whatsapp": "Vídeo para o WhatsApp (720p, menos de 16 MB)",
   "preset.for_instagram": "Fotografia para o Instagram (JPG, 1080 px de largura)",
   "preset.video_from_images": "Vídeo a partir de imagens",
@@ -2382,7 +2382,7 @@
   "triggers.opens_clean_note": "Tapa dados pessoais, remove metadados e reduz. Com o interruptor da área de transferência, limpa a captura copiada e devolve-a.",
   "general.clean_menu_label": "Limpar com o Filee",
   "clean.found_unboxed": "{0} encontrado(s) – outros {1} não puderam ser marcados (caixas a mais); desenhe-os ou limpe por partes",
-  "clean.size.discord": "Discord (10 MB)",
+  "clean.size.discord": "Discord (20 MB)",
   "clean.size.gmail": "Anexo do Gmail (25 MB)",
   "clean.size.whatsapp": "WhatsApp (16 MB)"
 }

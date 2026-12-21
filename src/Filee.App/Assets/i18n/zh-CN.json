@@ -755,7 +755,7 @@
   "preset.compress_video": "压缩视频",
   "preset.compress_video.donut": "压缩视频",
   "preset.for_email": "用于邮件的视频（18 MB 以下）",
-  "preset.for_discord": "用于 Discord 的视频（10 MB 以下）",
+  "preset.for_discord": "用于 Discord 的视频（20 MB 以下）",
   "preset.for_whatsapp": "用于 WhatsApp 的视频（720p，16 MB 以下）",
   "preset.for_instagram": "用于 Instagram 的照片（JPG，宽 1080 像素）",
   "preset.video_from_images": "图片生成视频",
@@ -2382,7 +2382,7 @@
   "triggers.opens_clean_note": "遮盖个人信息、删除元数据并压缩。与剪贴板开关一起使用时，会清理复制的截图并放回剪贴板。",
   "general.clean_menu_label": "用 Filee 清理",
   "clean.found_unboxed": "找到 {0} 项 – 另有 {1} 项因框太多无法框出，请手动画框或分批清理",
-  "clean.size.discord": "Discord（10 MB）",
+  "clean.size.discord": "Discord（20 MB）",
   "clean.size.gmail": "Gmail 附件（25 MB）",
   "clean.size.whatsapp": "WhatsApp（16 MB）"
 }
