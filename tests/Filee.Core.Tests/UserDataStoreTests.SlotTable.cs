@@ -40,8 +40,9 @@ public partial class UserDataStoreTests
     [Fact]
     public void Version_29_libraries_with_the_schema_58_fronts_get_the_schema_58_back_faces() => AssertKeptAsBefore("Schema29", import: false);
 
-    // The expected library is built from ProfilesSchema58() and CreatePresets() plus the change of the case and the
-    // Juanvert prune (see Pruned), never by Load, Import or the migrations.
+    // The expected library is built from ProfilesSchema58() and CreatePresets() plus the change of the case, the
+    // Juanvert prune and, on loading only, the schema 144 AI cut-out slice (see Pruned), never by Load, Import or
+    // the migrations. An import runs no migration, so a bundle keeps its faces as written, pruned only.
     private static void AssertKeptAsBefore(string scenario, bool import)
     {
         using var dir = new TempDir();
@@ -71,10 +72,10 @@ public partial class UserDataStoreTests
         }
         var expected = scenario switch
         {
-            "PdfBefore18" => PdfBefore18Kept(),
-            "Edited" => Pruned(Schema58LibraryFor("Edited")),
-            "UserWithoutBack" => Pruned(UserWithoutBackKept()),
-            _ => Pruned(Schema58Library()),
+            "PdfBefore18" => PdfBefore18Kept(import),
+            "Edited" => Pruned(Schema58LibraryFor("Edited"), migrated: !import),
+            "UserWithoutBack" => Pruned(UserWithoutBackKept(), migrated: !import),
+            _ => Pruned(Schema58Library(), migrated: !import),
         };
         Assert.Equal(JsonSerializer.Serialize(expected.Profiles, FileeJsonContext.Default.ListToolbarProfile),
             JsonSerializer.Serialize(store.Profiles, FileeJsonContext.Default.ListToolbarProfile));
@@ -129,19 +130,22 @@ public partial class UserDataStoreTests
 
     // The PDF front before schema 18 stays as it was, minus the slices Juanvert removed (EPUB, HWPX, HWP); the
     // PPTX slides preset and the geospatial donut do not come back, on loading or on import.
-    private static PresetBundle PdfBefore18Kept()
+    private static PresetBundle PdfBefore18Kept(bool import)
     {
         var library = Schema58Library();
         library.Profiles.Single(p => p.Id == "pdf").PresetIds = [.. BuiltInData.PdfDonutBefore18];
-        return Pruned(library);
+        return Pruned(library, migrated: !import);
     }
 
     /// <summary>
     /// A schema 58 library as Juanvert keeps it: the built-in donuts outside the scope are pruned, and so is every
     /// slice that pointed at a removed built-in preset or at a preset the library no longer has. Donuts and presets
     /// the user made stay, and a back face that was missing comes back as the schema 58 one, pruned the same way.
+    /// Loading an old library (<paramref name="migrated"/>) also runs schema 144: the AI cut-out slice goes on the
+    /// images back face after "Cut out" when that face holds it, the front doesn't, and there is room. The fixture
+    /// presets already hold the AI preset, so only the slice is new here; an import adds neither.
     /// </summary>
-    private static PresetBundle Pruned(PresetBundle library)
+    private static PresetBundle Pruned(PresetBundle library, bool migrated)
     {
         var presetIds = library.Presets.Select(p => p.Id).ToHashSet();
         var removed = BuiltInData.RemovedBuiltInPresets.Select(p => p.Id).ToHashSet();
@@ -157,6 +161,10 @@ public partial class UserDataStoreTests
         }
         foreach (var group in library.Presets.Where(p => p.IsGroup))
             group.SubPresetIds = group.SubPresetIds.Where(Kept).Distinct().Take(Preset.MaxSubPresets).ToList();
+        if (migrated && library.Profiles.FirstOrDefault(p => p.Id == "images") is { BackPresetIds: { } imagesBack } images
+            && imagesBack.Contains("remove-background") && !imagesBack.Contains("remove-background-ai")
+            && !images.PresetIds.Contains("remove-background-ai") && imagesBack.Count < ToolbarProfile.MaxSlices)
+            imagesBack.Insert(imagesBack.IndexOf("remove-background") + 1, "remove-background-ai");
         return library;
     }
 

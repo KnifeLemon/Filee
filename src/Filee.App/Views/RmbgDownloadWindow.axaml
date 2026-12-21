@@ -1,0 +1,52 @@
+<!-- "Download the AI model" (Juanvert Fase 3): shown before the first "Remove background with AI"
+     conversion, and from Settings -> Engines. It explains the one-time 168 MB download from Hugging Face
+     (briaai/RMBG-1.4), that the model is verified and then runs locally and offline, and that processing
+     a photo is slow on CPU. Nothing downloads until the button is pressed; the download shows progress
+     and can be cancelled. Closing the window cancels a running download and starts nothing. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Filee.App.ViewModels"
+        x:Class="Filee.App.Views.RmbgDownloadWindow"
+        x:DataType="vm:RmbgDownloadViewModel"
+        Title="{DynamicResource rmbg.title}"
+        Icon="avares://Filee/Assets/Icons/filee.ico"
+        Width="540" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterScreen">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Padding="20,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SubtleBorderBrush}"
+            Background="{DynamicResource SurfaceBrush}">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button x:Name="CancelDownload" Content="{DynamicResource common.cancel}" Click="OnCancel" IsCancel="True" />
+        <Button x:Name="StartDownload" Classes="accent" Content="{DynamicResource rmbg.download}"
+                Command="{Binding DownloadCommand}" IsVisible="{Binding ShowConfirm}" IsDefault="True" />
+      </StackPanel>
+    </Border>
+    <StackPanel Margin="20,18,20,16" Spacing="14">
+      <TextBlock Classes="h2" Text="{DynamicResource rmbg.title}" TextWrapping="Wrap" />
+      <TextBlock Text="{DynamicResource rmbg.body}" TextWrapping="Wrap" />
+      <Border Padding="14,10" CornerRadius="10" Background="{DynamicResource SurfaceAltBrush}">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{DynamicResource rmbg.fact_size}" TextWrapping="Wrap" />
+          <TextBlock Text="{DynamicResource rmbg.fact_source}" TextWrapping="Wrap" />
+          <TextBlock Text="{DynamicResource rmbg.fact_offline}" TextWrapping="Wrap" />
+          <TextBlock Text="{DynamicResource rmbg.fact_slow}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <!-- A failed or cancelled download says so here, with the reason; the button above tries again. -->
+      <TextBlock Classes="caption" Text="{Binding ErrorText}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+      <StackPanel Spacing="6" IsVisible="{Binding ShowProgress}">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding PercentText}" FontWeight="SemiBold" />
+          <TextBlock Classes="label" Text="{DynamicResource rmbg.downloading}" />
+        </DockPanel>
+        <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}"
+                     AutomationProperties.Name="{DynamicResource rmbg.downloading}" />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="{DynamicResource rmbg.cancel_download}"
+                  Command="{Binding CancelDownloadCommand}" />
+          <TextBlock Classes="caption" Text="{Binding SizeText}" VerticalAlignment="Center" />
+        </DockPanel>
+      </StackPanel>
+    </StackPanel>
+  </DockPanel>
+</Window>

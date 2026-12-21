@@ -192,11 +192,15 @@
           <CheckBox Content="{DynamicResource presets.webp_lossless}" IsChecked="{Binding WebpLossless}" IsVisible="{Binding ShowWebp}" Margin="0,0,18,6" />
           <CheckBox Content="{DynamicResource presets.remove_background}" IsChecked="{Binding RemoveBackground}"
                     ToolTip.Tip="{DynamicResource presets.remove_background_hint}" Margin="0,0,18,6" />
+          <CheckBox Content="{DynamicResource presets.remove_background_ai}" IsChecked="{Binding RemoveBackgroundAi}"
+                    ToolTip.Tip="{DynamicResource presets.remove_background_ai_hint}" Margin="0,0,18,6" />
           <CheckBox Content="{DynamicResource presets.multipage_tiff}" IsChecked="{Binding MultiPageTiff}" IsVisible="{Binding ShowMultiPageTiff}"
                     ToolTip.Tip="{DynamicResource presets.multipage_tiff_hint}" Margin="0,0,18,6" />
           <CheckBox Content="{DynamicResource presets.fits_debayer}" IsChecked="{Binding FitsDebayer}" IsVisible="{Binding ShowFitsDebayer}"
                     ToolTip.Tip="{DynamicResource presets.fits_debayer_hint}" Margin="0,0,18,6" />
         </WrapPanel>
+        <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding RemoveBackgroundAi}"
+                   Text="{DynamicResource presets.remove_background_ai_hint}" />
         <StackPanel Spacing="6" IsVisible="{Binding RemoveBackground}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Right" Text="{Binding BackgroundTolerance}" FontWeight="SemiBold" />

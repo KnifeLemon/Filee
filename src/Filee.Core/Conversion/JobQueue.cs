@@ -784,10 +784,14 @@ public sealed partial class JobQueue : IAsyncDisposable
         // "Metadata": only an engine that writes the metadata and nothing else, never a route that re-encodes the file.
         // An envelope has no such edge: opening it for the file inside would drop the changes without a word.
         var metadata = finalOutput && runWith.EditsMetadata;
+        // Fase 3: "Hapus Background AI" routes only through the RMBG engine; without the downloaded model
+        // there is no route and the failure names the download, never the plain backdrop mode.
+        var removeBackgroundAi = finalOutput && runWith.Image.RemoveBackgroundAi;
         var route = opener is null || metadata
             ? planner.Plan(source.Id, target, ocr: ocr, translate: translate,
-                metadata: metadata, ocrThrough: ocrThrough)
-            : planner.PlanThrough(source.Id, from.Id, target, ocr: ocr, translate: translate);
+                metadata: metadata, ocrThrough: ocrThrough, removeBackgroundAi: removeBackgroundAi)
+            : planner.PlanThrough(source.Id, from.Id, target, ocr: ocr, translate: translate,
+                removeBackgroundAi: removeBackgroundAi);
         // A clean scan without OCR is still made, without its text (#1512).
         var scanWithoutText = false;
         if (route is null && ocrThrough is not null && opener is null)
@@ -800,7 +804,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         if (route is null)
             return Fail(file, "error.no_route", $"{from.Id} → {target}",
                 new RouteRequest(from.Id, target, Ocr: ocr,
-                    Translate: translate, Metadata: metadata));
+                    Translate: translate, Metadata: metadata, RemoveBackgroundAi: removeBackgroundAi));
 
         // A step that draws text without shaping (rhwp) would break Arabic, Hebrew, Indic or Thai text: such a file
         // takes a route without it, or is refused with the reason rather than written broken. One

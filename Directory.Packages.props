@@ -54,6 +54,9 @@
     <PackageVersion Include="ExcelDataReader" Version="3.9.0" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="AngleSharp" Version="1.11.1" />
+    <!-- Fase 3: ONNX Runtime CPU for the optional RMBG-1.4 background removal. The full package (not
+         .Managed alone) carries the native library; the model itself is downloaded on consent, never bundled. -->
+    <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">

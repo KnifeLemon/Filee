@@ -10,7 +10,7 @@ public partial class BackFaceTests
     // schema 58 layout stays below for migrations of old libraries.
     internal static readonly Dictionary<string, (string[] Front, string[] Back)> ExpectedFaces = new()
     {
-        ["images"] = (["to-png", "to-jpg", "to-webp", "to-gif", "to-pdf", "merge-pdf", "trace-svg"], ["tool-crop", "rotate", "remove-background", "merge-images", "compress-image", "half-size", "tool-image-edit"]),
+        ["images"] = (["to-png", "to-jpg", "to-webp", "to-gif", "to-pdf", "merge-pdf", "trace-svg"], ["tool-crop", "rotate", "remove-background", "remove-background-ai", "merge-images", "compress-image", "half-size", "tool-image-edit"]),
         ["pdf"] = (["to-png", "to-jpg", "to-docx", "to-xlsx", "to-txt"], ["pdf-edit", "pdf-split", "merge-pdf", "compress-pdf", "remove-metadata", "to-tiff", "to-html"]),
         ["office"] = (["to-pdf", "to-docx", "to-txt", "to-png", "merge-pdf"], ["to-md", "to-html", "pdf-long-image"]),
         ["spreadsheets"] = (["to-pdf", "to-xlsx", "to-csv", "merge-pdf"], ["tool-sheet-studio", "to-docx"]),
@@ -23,7 +23,7 @@ public partial class BackFaceTests
         .SelectMany(p => p.Value.Front.Concat(p.Value.Back).Select(id => (p.Key, Id: id)))
         .ToDictionary(p => (p.Key, p.Id), p => p.Id switch
         {
-            "tool-crop" or "rotate" or "remove-background" or "merge-images" or "compress-image" or "half-size"
+            "tool-crop" or "rotate" or "remove-background" or "remove-background-ai" or "merge-images" or "compress-image" or "half-size"
                 or "tool-image-edit" or "pdf-edit" or "pdf-split" or "compress-pdf" or "remove-metadata" => 'E',
             "merge-pdf" when p.Key == "pdf" => 'E',
             _ => 'V',

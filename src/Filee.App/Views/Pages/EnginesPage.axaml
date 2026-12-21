@@ -147,6 +147,20 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <!-- The AI model for "Remove background with AI": one optional 168 MB download, then offline.
+             The button opens the same explanation-and-consent window as the first AI conversion. -->
+        <Border Classes="card" Padding="16,12">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="accent" Content="{DynamicResource engines.rmbg_download}"
+                    Click="OnDownloadRmbgModel" IsVisible="{Binding !RmbgModelReady}"
+                    VerticalAlignment="Center" Margin="12,0,0,0" />
+            <StackPanel Spacing="2">
+              <TextBlock Text="{DynamicResource engines.rmbg_name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Classes="muted" Text="{DynamicResource engines.rmbg_description}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption" Text="{Binding RmbgModelStatus}" TextWrapping="Wrap" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
         <StackPanel Spacing="2" Margin="0,8,0,0">
           <TextBlock Classes="h2" Text="{DynamicResource engines.all_title}" />
           <TextBlock Classes="muted" TextWrapping="Wrap" Text="{DynamicResource engines.all_description}" />

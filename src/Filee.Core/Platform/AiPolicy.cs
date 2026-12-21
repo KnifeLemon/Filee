@@ -14,8 +14,12 @@ public static class AiPolicy
     public const string KeyPath = @"SOFTWARE\Policies\Filee";
     public const string ValueName = "DisableAiFeatures";
 
-    /// <summary>The converters that are AI: speech to captions. (Translation was cut in Fase 1.)</summary>
-    public static readonly IReadOnlySet<string> ConverterIds = new HashSet<string>(["whisper"]);
+    /// <summary>
+    /// The converters that are AI: speech to captions, and Fase 3's RMBG background removal. With the policy
+    /// on, neither is registered, so the RMBG model download is never offered either. (Translation was cut
+    /// in Fase 1.)
+    /// </summary>
+    public static readonly IReadOnlySet<string> ConverterIds = new HashSet<string>(["whisper", "rmbg-ai"]);
 
     /// <summary>The engine downloads only those converters use.</summary>
     public static readonly IReadOnlySet<string> PackageIds = new HashSet<string>(["whisper"]);

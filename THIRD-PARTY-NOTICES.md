@@ -40,6 +40,7 @@ Each component remains under its own license.
 | ACadSharp (DWG/DXF reading and writing; includes CSMath and CSUtilities) | MIT, Copyright (c) Albert Domenech | https://github.com/DomCR/ACadSharp |
 | SharpGLTF.Core (glTF / GLB reading and writing) | MIT, Copyright (c) Vicente Penades | https://github.com/vpenades/SharpGLTF |
 | AngleSharp | MIT | https://github.com/AngleSharp/AngleSharp |
+| Microsoft.ML.OnnxRuntime (ONNX Runtime, CPU; runs the optional RMBG-1.4 model) | MIT | https://github.com/microsoft/onnxruntime |
 | pypandoc-hwpx (Pandoc AST mapping and package layout in `Filee.Engines/Hwp/Hwpx`, incl. the `blank.hwpx` reference document) | MIT, Copyright (c) 2024 pypandoc-hwpx Contributors | https://github.com/msjang/pypandoc-hwpx |
 | Microsoft.Extensions.* | MIT | https://github.com/dotnet/runtime |
 | System.Formats.Nrbf (reads Paint.NET .pdn files) | MIT | https://github.com/dotnet/runtime |
@@ -107,6 +108,17 @@ Downloaded from their official release pages when the user chooses to install th
 | 4xHFA2k (`4xHFA2k`, Philip Hofmann / Phhofm) | CC-BY-4.0 | https://github.com/upscayl/custom-models, https://openmodeldb.info/models/4x-HFA2k |
 
 These programs run as separate processes. Their source code is available from the linked projects.
+
+### Optional model, downloaded on consent (not bundled, not redistributed)
+
+| Component | License | Project |
+|---|---|---|
+| BRIA RMBG-1.4 (`onnx/model.onnx`, background removal; fetched by the user from BRIA's Hugging Face repository after an explicit consent prompt, pinned by SHA-256, then used offline) | bria-rmbg-1.4: a Creative Commons licence for **non-commercial use only**; commercial use is subject to a commercial agreement with BRIA | https://huggingface.co/briaai/RMBG-1.4 |
+
+Juanvert ships no copy of these weights and grants no rights in them. Downloading the model is the user's
+own act under BRIA's licence: personal, non-commercial use is covered; using the output or the model in a
+commercial product or paid work needs BRIA's commercial agreement first. The plain "Remove background"
+preset does not use this model and stays unrestricted.
 
 ## Windows 11 Explorer menu (FileeExplorerMenu.dll)
 

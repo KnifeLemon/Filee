@@ -366,8 +366,11 @@ public class HideToolTests
         var back = images.BackPresetIds!.ToList();
         Assert.True(SettingsMigrations.ApplyToLibrary(51, presets, profiles));
         Assert.Equal(front, images.PresetIds);
-        // The back face is left as the user had it, minus the archive slice the Juanvert prune removes.
-        Assert.Equal(back.Where(id => id != "zip-all"), images.BackPresetIds);
+        // The back face is left as the user had it, minus the archive slice the Juanvert prune removes, plus
+        // the AI cut-out schema 144 puts after "Cut out" in the slot the prune freed.
+        var expectedBack = back.Where(id => id != "zip-all").ToList();
+        expectedBack.Insert(expectedBack.IndexOf("remove-background") + 1, "remove-background-ai");
+        Assert.Equal(expectedBack, images.BackPresetIds);
         Assert.Contains(presets, p => p.Id == "tool-hide");
 
         // Already on the donut where the user put it (a build of this branch): stays there.

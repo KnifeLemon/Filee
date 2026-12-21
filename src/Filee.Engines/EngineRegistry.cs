@@ -6,6 +6,7 @@
 
 using Filee.Core.Conversion;
 using Filee.Core.Platform;
+using Filee.Engines.Ai;
 using Filee.Engines.Hwp;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Icns;
@@ -61,6 +62,13 @@ public static class EngineRegistry
             new VectorConverter(),
             new IcnsConverter(),
         ];
+        // Fase 3 (Hapus Background AI): always registered, unlike Word below. The model is downloadable from
+        // inside the app, so the engine (and its preset) must be discoverable before the download: GetStatus
+        // reports it unavailable with the reason until RmbgModel.IsDownloaded, the planner then leaves it out,
+        // and the UI offers the consented download instead. It can never become the default image route: its
+        // edges are flagged RemoveBackgroundAi and ordinary planning skips them (RoutePlanner). With the
+        // administrator AI policy on, CreateAll filters it out like Whisper.
+        converters.Add(new RmbgConverter(loggers?.CreateLogger<RmbgConverter>()));
         // Fase 2 (Akurasi Word): registered only where Word is detected, so a machine without Word never sees the
         // engine at all. Registration alone must not make Word the default renderer; ConverterCatalog keeps it out
         // of every planner until the user turns the setting on.

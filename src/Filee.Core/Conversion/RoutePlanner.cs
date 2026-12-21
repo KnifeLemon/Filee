@@ -56,7 +56,7 @@ public sealed class RoutePlanner
     /// <summary>Returns the cheapest route, or <c>null</c> if the conversion is impossible.</summary>
         public Route? Plan(string from, string to, bool shaping = false,
         bool ocr = false, bool translate = false, bool metadata = false,
-        string? ocrThrough = null)
+        string? ocrThrough = null, bool removeBackgroundAi = false)
     {
         from = from.ToLowerInvariant();
         to = to.ToLowerInvariant();
@@ -67,6 +67,9 @@ public sealed class RoutePlanner
             var writer = from == to ? EdgesFrom(from).Where(e => e.Edge.To == to && e.Edge.Metadata).OrderBy(e => e.Cost).FirstOrDefault() : default;
             return writer.Converter is null ? null : new Route([new RouteStep(writer.Converter, from, to, Metadata: true)], writer.Cost);
         }
+
+        if (removeBackgroundAi)
+            return PlanWithRemoveBackgroundAi(from, to, shaping);
 
         if (ocr)
             return PlanWithOcr(from, to, shaping, ocrThrough);
@@ -79,7 +82,7 @@ public sealed class RoutePlanner
         {
             var best = EdgesFrom(from)
                 .Where(e => e.Edge.To == to && !e.Edge.Ocr && !e.Edge.Translate
-                    && !e.Edge.Metadata)
+                    && !e.Edge.Metadata && !e.Edge.RemoveBackgroundAi)
                 .OrderBy(e => e.Cost)
                 .FirstOrDefault();
             return best.Converter is null
@@ -124,7 +127,7 @@ public sealed class RoutePlanner
             {
                 if (last && edge.To != to)
                     continue; // no step left after this one
-                if (edge.To == edge.From || edge.Ocr || edge.Translate
+                if (edge.To == edge.From || edge.Ocr || edge.Translate || edge.RemoveBackgroundAi
                     || (edge.ImageSourcesOnly && !imageSource) || (edge.NotForImageSources && imageSource)
                     || (edge.Unshaped && shaping)
                     || (edge.Sources is { } sources && !sources.Contains(from))
@@ -180,7 +183,7 @@ public sealed class RoutePlanner
     /// </param>
     public Route? PlanThrough(string from, string through, string to, bool shaping = false,
         bool ocr = false, bool translate = false,
-        bool reprocess = false)
+        bool reprocess = false, bool removeBackgroundAi = false)
     {
         from = from.ToLowerInvariant();
         through = through.ToLowerInvariant();
@@ -192,9 +195,9 @@ public sealed class RoutePlanner
         if (open.Converter is null)
             return null;
         var step = new RouteStep(open.Converter, from, through);
-        if (through == to && !(ocr || translate || reprocess))
+        if (through == to && !(ocr || translate || reprocess || removeBackgroundAi))
             return new Route([step], open.Cost);
-        return Plan(through, to, shaping, ocr, translate) is { } rest
+        return Plan(through, to, shaping, ocr, translate, removeBackgroundAi: removeBackgroundAi) is { } rest
             ? new Route([step, .. rest.Steps], open.Cost + rest.Cost)
             : null;
     }
@@ -221,6 +224,34 @@ public sealed class RoutePlanner
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Fase 3: a route that ends in the RMBG cut-out. A direct AI edge from the source format wins; otherwise
+    /// the picture first becomes a PNG by an ordinary route and the AI edge runs from there. Null when the
+    /// model is not downloaded (the engine is unavailable, so no AI edge exists) or the source is not a
+    /// picture the ordinary planner can turn into a PNG: the caller reports that, never a plain fallback.
+    /// </summary>
+    private Route? PlanWithRemoveBackgroundAi(string from, string to, bool shaping)
+    {
+        if (to != "png")
+            return null;
+        var direct = EdgesFrom(from)
+            .Where(e => e.Edge.To == "png" && e.Edge.RemoveBackgroundAi)
+            .OrderBy(e => e.Cost).FirstOrDefault();
+        if (direct.Converter is not null)
+            return new Route([new RouteStep(direct.Converter, from, "png")], direct.Cost);
+        if (from == "png")
+            return null;
+        var ai = EdgesFrom("png")
+            .Where(e => e.Edge.To == "png" && e.Edge.RemoveBackgroundAi)
+            .OrderBy(e => e.Cost).FirstOrDefault();
+        if (ai.Converter is null)
+            return null;
+        var first = Plan(from, "png", shaping);
+        return first is null
+            ? null
+            : new Route([.. first.Steps, new RouteStep(ai.Converter, "png", "png")], first.Cost + ai.Cost);
     }
 
     private Route? PlanWithOcr(string from, string to, bool shaping, string? through)

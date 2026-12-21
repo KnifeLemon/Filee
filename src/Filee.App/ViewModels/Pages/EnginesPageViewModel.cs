@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Filee.App.Services;
+using Filee.Core.Ai;
 using Filee.Core.Conversion;
 using Filee.Core.Localization;
 using Filee.Core.Settings;
@@ -90,6 +91,19 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
 
     /// <summary>Optional engines that are downloaded on demand.</summary>
     public IReadOnlyList<EnginePackageState> Packages => _downloads.Packages;
+
+    /// <summary>
+    /// The RMBG-1.4 model behind "Remove background with AI" (Juanvert Fase 3): downloaded once, only
+    /// after the user agrees in its window, then used locally and offline.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RmbgModelStatus))]
+    private bool _rmbgModelReady = RmbgModel.IsDownloaded;
+
+    public string RmbgModelStatus => _loc[RmbgModelReady ? "engines.rmbg_ready" : "engines.rmbg_missing"];
+
+    /// <summary>Re-reads whether the AI model is here, after its download window closed.</summary>
+    public void RefreshRmbgModelStatus() => RmbgModelReady = RmbgModel.IsDownloaded;
 
     public ObservableCollection<EngineItemViewModel> Engines { get; } = [];
 

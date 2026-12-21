@@ -192,6 +192,7 @@ internal static class SharedPresetRules
             ("cleanScan", Enum<CleanScanMode>()),
             ("trimTransparent", Flag),
             ("removeBackground", Flag),
+            ("removeBackgroundAi", Flag),
             ("backgroundTolerance", new IntRule(0, 100)),
             ("keepEnclosedBackground", Flag),
             ("background", Colour),

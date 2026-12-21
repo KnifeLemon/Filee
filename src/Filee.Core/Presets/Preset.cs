@@ -352,11 +352,12 @@ public sealed class Preset
     public bool IsCleanTool => IsTool && Tool == CleanTool;
 
     /// <summary>
-    /// True when the preset needs an AI engine: translation. Hidden while the
-    /// administrator policy turns AI off (<see cref="Platform.AiPolicy"/>).
+    /// True when the preset needs an AI engine: translation, or the RMBG-1.4 background removal.
+    /// Hidden while the administrator policy turns AI off (<see cref="Platform.AiPolicy"/>), and a
+    /// shared one is not installed from the gallery then either.
     /// </summary>
     [JsonIgnore]
-    public bool UsesAi => Translate.Enabled;
+    public bool UsesAi => Translate.Enabled || Image.RemoveBackgroundAi;
 
 
     /// <summary>Creates a new random preset id.</summary>
@@ -907,7 +908,7 @@ public sealed class ImageOptions
 
     /// <summary>Whether the preset edits picture content, size, or playback speed.</summary>
     [JsonIgnore]
-    public bool EditsPicture => Resize != ResizeMode.None || Grayscale || CleanScan != CleanScanMode.Off || TrimTransparent || RemoveBackground || MaxCompression || ChangesSpeed || CustomSize is not null || MinShortEdge is not null;
+    public bool EditsPicture => Resize != ResizeMode.None || Grayscale || CleanScan != CleanScanMode.Off || TrimTransparent || RemoveBackground || RemoveBackgroundAi || MaxCompression || ChangesSpeed || CustomSize is not null || MinShortEdge is not null;
 
     /// <summary>Scale in percent when <see cref="Resize"/> is <see cref="ResizeMode.Percent"/>.</summary>
     public int ResizePercent { get; set; } = 50;
@@ -994,6 +995,15 @@ public sealed class ImageOptions
     /// an alpha channel get <see cref="Background"/> instead, so this also replaces the backdrop colour.
     /// </summary>
     public bool RemoveBackground { get; set; }
+
+    /// <summary>
+    /// Fase 3 ("Hapus Background AI"): cut the subject out of a photo with the optional RMBG-1.4 model
+    /// (<see cref="Ai.RmbgModel"/>), writing a transparent PNG. Unlike <see cref="RemoveBackground"/> (a plain
+    /// backdrop made transparent by colour), this needs the downloaded model: the route planner only routes
+    /// it through the rmbg-ai engine, and without the model the preset fails with the download offer instead
+    /// of silently falling back to the plain mode.
+    /// </summary>
+    public bool RemoveBackgroundAi { get; set; }
 
     /// <summary>0-100: how different from the backdrop a pixel may be and still be removed (<see cref="RemoveBackground"/>).</summary>
     public int BackgroundTolerance { get; set; } = 25;

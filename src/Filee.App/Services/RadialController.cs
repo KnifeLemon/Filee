@@ -24,6 +24,7 @@ using Filee.App.Controls;
 using Filee.App.Services.Triggers;
 using Filee.App.ViewModels;
 using Filee.App.Views;
+using Filee.Core.Ai;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Platform;
@@ -475,6 +476,18 @@ public sealed class RadialController(
             return;
         }
 
+        // "Remove background with AI" (Juanvert Fase 3) needs its RMBG-1.4 model: the first time, the
+        // download window asks before anything is downloaded (168 MB, once, offline afterwards); the
+        // donut has closed for the window and the toast shows the conversion. With the model already
+        // here this branch is skipped and the donut's progress ring shows the job as usual.
+        if (preset.Image.RemoveBackgroundAi && !RmbgModel.IsDownloaded)
+        {
+            KeepKeyboard(); // for the download window
+            Close(animate: false);
+            _ = DownloadModelThenConvertAsync(sources, preset, web, _toClipboard, _onJob);
+            return;
+        }
+
         // "Ask every time" for the compression (#1353): a small window for the files with a level to choose first, then
         // the save dialog when that asks too; the toast shows the job, the donut has closed for the window.
         if (AskedCompression.Asks(preset) && sources.Any(s => AskedCompression.KindOf(preset, s) is not null))
@@ -759,6 +772,39 @@ public sealed class RadialController(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             log.LogWarning(ex, "Could not remember the compression chosen");
+        }
+    }
+
+    /// <summary>
+    /// The first "Remove background with AI" conversion: the model download window first (nothing is
+    /// downloaded without the user's press there), then the save dialog when that asks too, then the
+    /// conversion in the toast. Cancelling or a failed download starts nothing.
+    /// </summary>
+    private async Task DownloadModelThenConvertAsync(IReadOnlyList<string> sources, Preset preset, WebDrop? web,
+        bool toClipboard, Action<ConversionJob>? onJob)
+    {
+        try
+        {
+            if (!await windows.EnsureRmbgModelAsync())
+            {
+                log.LogInformation("The AI model download was not finished; {Preset} converts nothing", preset.Id);
+                web?.Dispose();
+                return;
+            }
+            if (preset.Output.AskEveryTime && (web is null || preset.IsCopyToFolder))
+            {
+                await AskThenConvertAsync(sources, preset, toClipboard, web, onJob);
+                return;
+            }
+            var job = conversions.Start(sources, preset, web: web, toClipboard: toClipboard);
+            if (job is not null)
+                onJob?.Invoke(job.Job);
+            web = null; // the conversion owns the browser drop now
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log.LogError(ex, "Could not download the AI model or start {Preset}", preset.Id);
+            web?.Dispose();
         }
     }
 

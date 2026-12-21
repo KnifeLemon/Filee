@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Filee.App.ViewModels;
 using Filee.App.Views;
+using Filee.Core.Ai;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
@@ -296,6 +297,36 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
                 logger?.LogInformation(ex, "Reading the files for the compression estimate failed");
         }
         return dialog.Result;
+    }
+
+    private RmbgDownloadWindow? _rmbgDownload;
+
+    internal RmbgDownloadWindow? RmbgDownload => _rmbgDownload;
+
+    /// <summary>
+    /// Makes sure the RMBG-1.4 model behind "Remove background with AI" is on this computer (Juanvert
+    /// Fase 3): true at once when it already is, else the download window explains the one-time 168 MB
+    /// download and only the user's press on its button starts it. False when the user cancels, closes
+    /// the window or the download fails; the caller then starts nothing.
+    /// </summary>
+    public async Task<bool> EnsureRmbgModelAsync()
+    {
+        if (RmbgModel.IsDownloaded)
+            return true;
+        _rmbgDownload?.Close();
+        var dialog = new RmbgDownloadWindow { DataContext = new RmbgDownloadViewModel(loc) };
+        PrepareWindow(dialog);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) =>
+        {
+            if (_rmbgDownload == dialog) _rmbgDownload = null;
+            closed.TrySetResult();
+        };
+        _rmbgDownload = dialog;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return dialog.Result && RmbgModel.IsDownloaded;
     }
 
     /// <summary>The pages of a PDF, or null when it can't be read (damaged, locked with a password, gone).</summary>

@@ -253,6 +253,14 @@ public static class BuiltInData
             Id = "remove-background", NameKey = "preset.remove_background", TargetFormat = "png",
             Image = { RemoveBackground = true }, Output = { FileNamePattern = "{name}_transparent" },
         },
+        // Juanvert Fase 3: AI cut-out for photos of people and busy backgrounds, next to the plain-background
+        // "Cut out" above and never instead of it. The RMBG-1.4 model (about 168 MB) is downloaded once, only
+        // after the user agrees in the download window; after that it runs locally and offline, slowly on CPU.
+        new()
+        {
+            Id = "remove-background-ai", NameKey = "preset.remove_background_ai", TargetFormat = "png",
+            Image = { RemoveBackgroundAi = true }, Output = { FileNamePattern = "{name}_transparent" },
+        },
         .. TrimPresets(),
         new()
         {
@@ -669,7 +677,7 @@ public static class BuiltInData
             {
                 // Juanvert layouts: no slice targets a format outside the scope (no ZIP, HWP/HWPX, PPTX, vCard, ...).
                 "images" => (["to-png", "to-jpg", "to-webp", "to-gif", "to-pdf", "merge-pdf", "trace-svg"],
-                    ["tool-crop", "rotate", "remove-background", "merge-images", "compress-image", "half-size", "tool-image-edit"]),
+                    ["tool-crop", "rotate", "remove-background", "remove-background-ai", "merge-images", "compress-image", "half-size", "tool-image-edit"]),
                 "pdf" => (["to-png", "to-jpg", "to-docx", "to-xlsx", "to-txt"],
                     ["pdf-edit", "pdf-split", "merge-pdf", "compress-pdf", "remove-metadata", "to-tiff", "to-html"]),
                 "office" => (["to-pdf", "to-docx", "to-txt", "to-png", "merge-pdf"],

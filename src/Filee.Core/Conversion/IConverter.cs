@@ -45,6 +45,12 @@ namespace Filee.Core.Conversion;
 /// left as it is (<see cref="Presets.Preset.Metadata"/>). It is never part of an ordinary route, and with
 /// <see cref="RoutePlanner.Plan"/> asking for it it is the whole route.
 /// </param>
+/// <param name="RemoveBackgroundAi">
+/// Fase 3: the edge cuts a photo's subject out with the RMBG-1.4 model
+/// (<see cref="Presets.ImageOptions.RemoveBackgroundAi"/>). It is never part of an ordinary route (a plain
+/// PNG conversion must not silently become an AI cut-out), and with <see cref="RoutePlanner.Plan"/> asking
+/// for it the route ends with it.
+/// </param>
 /// <param name="Sources">
 /// The edge is used only in routes that start from one of these formats (ids, lower case); null for every source.
 /// An HTML → PDF edge serves pages and Markdown, which become HTML first, but must not become a hop for
@@ -53,7 +59,7 @@ namespace Filee.Core.Conversion;
 public readonly record struct ConversionEdge(
     string From, string To, int Cost = 10, bool ImageSourcesOnly = false, bool NotForImageSources = false,
     bool DirectOnly = false, bool Unshaped = false,
-    bool Ocr = false, bool Translate = false, bool Metadata = false,
+    bool Ocr = false, bool Translate = false, bool Metadata = false, bool RemoveBackgroundAi = false,
     IReadOnlyList<string>? Sources = null);
 
 /// <summary>

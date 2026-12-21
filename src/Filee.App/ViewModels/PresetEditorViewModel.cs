@@ -239,6 +239,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _keepColorProfile = _edit.Image.KeepColorProfile;
         _grayscale = _edit.Image.Grayscale;
         _removeBackground = _edit.Image.RemoveBackground;
+        _removeBackgroundAi = _edit.Image.RemoveBackgroundAi;
         _backgroundTolerance = _edit.Image.BackgroundTolerance;
         _keepEnclosedBackground = _edit.Image.KeepEnclosedBackground;
         _background = _edit.Image.Background;
@@ -569,6 +570,20 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     }
     [ObservableProperty] private bool _grayscale;
     [ObservableProperty] private bool _removeBackground;
+    [ObservableProperty] private bool _removeBackgroundAi;
+
+    // The plain-background cut-out and the AI cut-out are two different tools; a preset uses at most one.
+    partial void OnRemoveBackgroundChanged(bool value)
+    {
+        if (value)
+            RemoveBackgroundAi = false;
+    }
+
+    partial void OnRemoveBackgroundAiChanged(bool value)
+    {
+        if (value)
+            RemoveBackground = false;
+    }
     [ObservableProperty] private int _backgroundTolerance;
     [ObservableProperty] private bool _keepEnclosedBackground;
     [ObservableProperty] private string _background;
@@ -951,6 +966,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.Grayscale = Grayscale;
         image.CleanScan = CleanScan.Value;
         image.RemoveBackground = RemoveBackground;
+        image.RemoveBackgroundAi = RemoveBackgroundAi;
         image.BackgroundTolerance = Math.Clamp(BackgroundTolerance, 0, 100);
         image.KeepEnclosedBackground = KeepEnclosedBackground;
         image.Background = string.IsNullOrWhiteSpace(Background) ? "#FFFFFF" : Background.Trim();

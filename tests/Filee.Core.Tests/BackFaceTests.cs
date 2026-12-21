@@ -21,6 +21,17 @@ public partial class BackFaceTests
         return Schema58(id).BackPresetIds!.Where(ids.Contains).ToArray();
     }
 
+    /// <summary>The schema 58 back face above after the migrations to the current schema: schema 144 puts the AI
+    /// cut-out after the plain-background "Cut out" on the images back face when it has room.</summary>
+    private static string[] MigratedSchema58Back(string id, IEnumerable<Preset>? presets = null)
+    {
+        var back = Schema58Back(id, presets).ToList();
+        if (id == "images" && back.Contains("remove-background") && !back.Contains("remove-background-ai")
+            && back.Count < ToolbarProfile.MaxSlices)
+            back.Insert(back.IndexOf("remove-background") + 1, "remove-background-ai");
+        return [.. back];
+    }
+
     private static UserDataStore NewStore(TempDir dir)
     {
         var store = new UserDataStore(dir.Path);
@@ -149,7 +160,7 @@ public partial class BackFaceTests
 
         foreach (var profile in profiles.Where(p => p != mine && p.Id != "folders"))
         {
-            var expected = Schema58Back(profile.Id, presets); // to-gif deleted, the removed built-ins pruned
+            var expected = MigratedSchema58Back(profile.Id, presets); // to-gif deleted, the removed built-ins pruned, the AI cut-out added
             Assert.Equal(expected, profile.BackPresetIds);
         }
         Assert.Null(mine.BackPresetIds); // the store gives it an empty one (below)
@@ -177,15 +188,67 @@ public partial class BackFaceTests
 
         Assert.Equal(AppSettings.CurrentSchemaVersion, upgraded.Settings.SchemaVersion);
         Assert.Equal(["to-webp", "to-png"], Profile(upgraded, "images").PresetIds);
-        Assert.Equal(Schema58Back("images"), Profile(upgraded, "images").BackPresetIds);
+        // The schema 58 back face, pruned, with the AI cut-out schema 144 adds after "Cut out".
+        Assert.Equal(MigratedSchema58Back("images"), Profile(upgraded, "images").BackPresetIds);
         // The mixed front is the new one (no "One ZIP" slice), so its back face is the new one too.
         Assert.Equal(BuiltIn("mixed").BackPresetIds, Profile(upgraded, "mixed").BackPresetIds);
         Assert.Equal([], Profile(upgraded, "mine").BackPresetIds);
         // Written at once, so it runs once.
         Assert.Contains("\"backPresetIds\"", File.ReadAllText(Path.Combine(dir.Path, "profiles.json")));
         var again = NewStore(dir);
-        Assert.Equal(Schema58Back("images"), Profile(again, "images").BackPresetIds);
+        Assert.Equal(MigratedSchema58Back("images"), Profile(again, "images").BackPresetIds);
         Assert.Equal([], Profile(again, "mine").BackPresetIds);
+    }
+
+    [Fact]
+    public void Version_143_libraries_get_the_ai_cut_out_after_cut_out_once()
+    {
+        // A Juanvert library from before Fase 3: no AI preset, the seven-slice images back face.
+        var presets = BuiltInData.CreatePresets();
+        presets.RemoveAll(p => p.Id == "remove-background-ai");
+        var profiles = BuiltInData.CreateProfiles();
+        var images = profiles.Single(p => p.Id == "images");
+        images.BackPresetIds!.Remove("remove-background-ai");
+        Assert.Equal(7, images.BackPresetIds.Count);
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(143, presets, profiles));
+
+        // The new-install back face exactly: eight slices, the AI cut-out right after the plain one, and the
+        // preset in the library right after it too.
+        Assert.Equal(BuiltIn("images").BackPresetIds, images.BackPresetIds);
+        Assert.Equal(presets.FindIndex(p => p.Id == "remove-background") + 1,
+            presets.FindIndex(p => p.Id == "remove-background-ai"));
+        Assert.False(SettingsMigrations.ApplyToLibrary(143, presets, profiles)); // once only
+
+        // A full back face keeps the preset in the library only; nothing of the user's goes.
+        presets = BuiltInData.CreatePresets();
+        presets.RemoveAll(p => p.Id == "remove-background-ai");
+        profiles = BuiltInData.CreateProfiles();
+        images = profiles.Single(p => p.Id == "images");
+        images.BackPresetIds = ["remove-background", .. presets.Select(p => p.Id)
+            .Where(id => id != "remove-background").Take(ToolbarProfile.MaxSlices - 1)];
+        var full = images.BackPresetIds.ToList();
+        Assert.True(SettingsMigrations.ApplyToLibrary(143, presets, profiles));
+        Assert.Equal(full, images.BackPresetIds);
+        Assert.Single(presets, p => p.Id == "remove-background-ai");
+
+        // Already on the front where the user put it: not duplicated on the back.
+        profiles = BuiltInData.CreateProfiles();
+        images = profiles.Single(p => p.Id == "images");
+        images.BackPresetIds!.Remove("remove-background-ai");
+        images.PresetIds.Insert(0, "remove-background-ai");
+        var back = images.BackPresetIds.ToList();
+        Assert.False(SettingsMigrations.ApplyToLibrary(143, presets, profiles));
+        Assert.Equal(back, images.BackPresetIds);
+
+        // No "Cut out" on the back face: the preset joins the library, the face stays as laid out.
+        presets.RemoveAll(p => p.Id == "remove-background-ai");
+        images.PresetIds.Remove("remove-background-ai");
+        images.BackPresetIds.Remove("remove-background");
+        back = images.BackPresetIds.ToList();
+        Assert.True(SettingsMigrations.ApplyToLibrary(143, presets, profiles));
+        Assert.Equal(back, images.BackPresetIds);
+        Assert.Single(presets, p => p.Id == "remove-background-ai");
     }
 
     [Theory]
@@ -219,10 +282,11 @@ public partial class BackFaceTests
             var profile = Profile(back, expected.Id);
             Assert.Equal(expected.PresetIds, profile.PresetIds);
             var backFace = schema58Backs.Contains(expected.Id) ? Schema58Back(expected.Id) : expected.BackPresetIds!.ToArray();
-            // Saved with schema 29, v33 and v37 run again and add their slots to the images back.
+            // Saved with schema 29, v33 and v37 run again and add their slots to the images back; v33 puts trim
+            // right after "Cut out", ahead of the AI cut-out the restored new back face already holds.
             if (schema == 29 && expected.Id == "images")
-                backFace = ["tool-crop", "rotate", "remove-background", "trim-transparent", "merge-images", "compress-image", "half-size",
-                    "tool-image-edit", "remove-metadata"];
+                backFace = ["tool-crop", "rotate", "remove-background", "trim-transparent", "remove-background-ai", "merge-images",
+                    "compress-image", "half-size", "tool-image-edit", "remove-metadata"];
             Assert.Equal(backFace, profile.BackPresetIds);
         }
         Assert.Equal(AppSettings.CurrentSchemaVersion, back.Settings.SchemaVersion);
@@ -253,8 +317,8 @@ public partial class BackFaceTests
         Assert.Equal(BuiltIn("pdf").BackPresetIds, Profile(back, "pdf").BackPresetIds);
         Assert.Equal(["to-png", "to-jpg", "to-webp", "to-gif", "to-pdf", "merge-pdf", "trace-svg", "trace-line-art"],
             Profile(back, "images").PresetIds);
-        Assert.Equal(["tool-crop", "rotate", "remove-background", "trim-transparent", "merge-images", "compress-image", "half-size",
-            "tool-image-edit", "remove-metadata"], Profile(back, "images").BackPresetIds);
+        Assert.Equal(["tool-crop", "rotate", "remove-background", "trim-transparent", "remove-background-ai", "merge-images",
+            "compress-image", "half-size", "tool-image-edit", "remove-metadata"], Profile(back, "images").BackPresetIds);
         Assert.Equal(BuiltInData.CreateProfiles().Select(p => p.Id), back.Profiles.Select(p => p.Id));
     }
 

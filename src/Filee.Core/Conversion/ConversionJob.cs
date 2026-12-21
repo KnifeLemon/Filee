@@ -90,7 +90,7 @@ public sealed class FileResult
 
 /// <summary>The source, target and constraints of a route planning request.</summary>
 public sealed record RouteRequest(string Source, string Target, bool Shaping = false,
-    bool Ocr = false, bool Translate = false, bool Metadata = false);
+    bool Ocr = false, bool Translate = false, bool Metadata = false, bool RemoveBackgroundAi = false);
 
 /// <summary>A batch of files converted with one preset.</summary>
 public sealed class ConversionJob

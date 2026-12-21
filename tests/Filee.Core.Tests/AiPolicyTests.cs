@@ -34,11 +34,12 @@ public class AiPolicyTests
         Assert.False(AiPolicy.DisablesAi);
     }
 
-    public static TheoryData<string> AiPresets => ["translate"];
+    public static TheoryData<string> AiPresets => ["translate", "remove-background-ai"];
 
     private static Preset Make(string kind) => kind switch
     {
         "translate" => new() { TargetFormat = "docx", Translate = { Enabled = true } },
+        "remove-background-ai" => new() { TargetFormat = "png", Image = { RemoveBackgroundAi = true } },
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

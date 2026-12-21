@@ -71,6 +71,10 @@ internal static class SharedPresetVersions
         ["presets[].image.adjustEachRaw"] = "2.7.0",
         ["presets[].trace.limitPathCommands"] = "2.7.0",
         ["presets[].pdf.editableSlides"] = "2.7.0",
+        // Juanvert Fase 3 ("Hapus Background AI", RMBG-1.4): ships with Next, so a preset.json that
+        // carries the field at all (an export always writes it) needs that version, not 2.5.0-2.7.0,
+        // which would refuse it as field.unknown.
+        ["presets[].image.removeBackgroundAi"] = "2.8.0",
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>

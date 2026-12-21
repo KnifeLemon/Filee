@@ -30,8 +30,8 @@ public class MergeImagesTests
             (merge.Image.JoinDirection, merge.Image.JoinFit, merge.Image.JoinGap, merge.Image.JoinBackground));
 
         var back = BuiltInData.CreateProfiles().Single(p => p.Id == "images").BackPresetIds!;
-        Assert.Equal(7, back.Count); // Juanvert back face: no "zip-all" slice (archives are out of scope)
-        Assert.Equal(["remove-background", "merge-images", "compress-image"], back[2..5]);
+        Assert.Equal(8, back.Count); // Juanvert back face, full at eight: no "zip-all" slice (archives are out of scope)
+        Assert.Equal(["remove-background", "remove-background-ai", "merge-images", "compress-image"], back[2..6]);
         // GIF is a front-face conversion; merging stays among the back-face edits.
         Assert.DoesNotContain("to-gif", back);
         Assert.Single(BuiltInData.CreatePresets(), p => p.Id == "to-gif");
@@ -75,7 +75,10 @@ public class MergeImagesTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(50, presets, profiles));
 
-        Assert.Equal(BuiltInData.ProfilesSchema58().Single(p => p.Id == "images").BackPresetIds!.Where(id => id != "zip-all"), images.BackPresetIds); // the schema 143 prune drops "zip-all"
+        // The schema 143 prune drops "zip-all"; schema 144 then puts the AI cut-out after "Cut out".
+        var expected = BuiltInData.ProfilesSchema58().Single(p => p.Id == "images").BackPresetIds!.Where(id => id != "zip-all").ToList();
+        expected.Insert(expected.IndexOf("remove-background") + 1, "remove-background-ai");
+        Assert.Equal(expected, images.BackPresetIds);
         // In the library after the media tools, as in a new one.
         Assert.Equal(presets.FindIndex(p => p.Id == "remove-metadata") + 1, presets.FindIndex(p => p.Id == "merge-images"));
         Assert.Single(presets, p => p.Id == "to-gif");
@@ -104,16 +107,21 @@ public class MergeImagesTests
         images.PresetIds = ["merge-images", "to-png"];
         images.BackPresetIds = [.. BackBefore53];
 
-        // Only the schema 143 prune changes anything ("zip-all" leaves); merge-images is not added to the back.
+        // Only the schema 143 prune ("zip-all" leaves) and schema 144 (the AI cut-out after "Cut out") change
+        // anything; merge-images is not added to the back.
         Assert.True(SettingsMigrations.ApplyToLibrary(50, presets, profiles));
-        Assert.Equal(BackBefore53.Where(id => id != "zip-all"), images.BackPresetIds);
+        var expected = BackBefore53.Where(id => id != "zip-all").ToList();
+        expected.Insert(expected.IndexOf("remove-background") + 1, "remove-background-ai");
+        Assert.Equal(expected, images.BackPresetIds);
         Assert.DoesNotContain("merge-images", images.BackPresetIds);
 
         // A full face the user laid out without GIF: nothing of theirs goes, bar the pruned "zip-all".
         images.PresetIds = ["to-png"];
         images.BackPresetIds = [.. BackBefore53.Select(id => id == "to-gif" ? "to-bmp" : id)];
         Assert.True(SettingsMigrations.ApplyToLibrary(50, presets, profiles));
-        Assert.Equal(BackBefore53.Select(id => id == "to-gif" ? "to-bmp" : id).Where(id => id != "zip-all"), images.BackPresetIds);
+        var expectedFull = BackBefore53.Select(id => id == "to-gif" ? "to-bmp" : id).Where(id => id != "zip-all").ToList();
+        expectedFull.Insert(expectedFull.IndexOf("remove-background") + 1, "remove-background-ai");
+        Assert.Equal(expectedFull, images.BackPresetIds);
         Assert.DoesNotContain("merge-images", images.BackPresetIds);
     }
 

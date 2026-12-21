@@ -393,6 +393,17 @@ public partial class EnginesPage : UserControl
 
 
     /// <summary>Picks the program of a copy the user already has and uses it.</summary>
+    /// <summary>
+    /// "Download model" on the AI card: the explanation-and-consent window (nothing downloads without
+    /// the press inside it); the card's status is re-read when it closes.
+    /// </summary>
+    private async void OnDownloadRmbgModel(object? sender, RoutedEventArgs e)
+    {
+        await AppHost.Get<WindowService>().EnsureRmbgModelAsync();
+        if (DataContext is EnginesPageViewModel vm)
+            vm.RefreshRmbgModelStatus();
+    }
+
     private async void OnUseOwnCopy(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: EnginePackageState package } || DataContext is not EnginesPageViewModel vm ||

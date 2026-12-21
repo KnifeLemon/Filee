@@ -27,6 +27,7 @@
     <PackageReference Include="ExcelDataReader" />
     <PackageReference Include="PdfPig" />
     <PackageReference Include="AngleSharp" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 

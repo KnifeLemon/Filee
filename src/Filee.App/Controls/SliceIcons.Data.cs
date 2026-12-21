@@ -151,6 +151,7 @@ internal static partial class SliceIcons
         ["double-size"] = "resize",
         ["grayscale"] = "image-filter-black-white",
         ["remove-background"] = "auto-fix",
+        ["remove-background-ai"] = "auto-fix",
         ["trim-transparent"] = "crop-free",
         ["tool-crop"] = "crop",
         ["tool-image-edit"] = "image-edit-outline",

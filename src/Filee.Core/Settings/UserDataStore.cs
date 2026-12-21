@@ -1078,6 +1078,24 @@ internal static class SettingsMigrations
         //       donuts outside it leave the library; presets and donuts the user made or renamed stay.
         if (from < 143)
             changed |= PruneOutOfScope(presets, profiles);
+        // v144 (Juanvert Fase 3): "Remove background with AI" (RMBG-1.4, model downloaded once only after the
+        // user agrees), after the plain-background "Cut out" as in a new library, and on the back of the
+        // images donut after "Cut out" when that face still holds "Cut out", the user hasn't put the AI
+        // preset on the front, and the face has room; a full face, or one without "Cut out", keeps the
+        // preset in the library only, for Settings -> Toolbar.
+        if (from < 144)
+        {
+            if (presets.All(p => p.Id != "remove-background-ai"))
+                changed |= AddLikeNewLibrary(presets, "remove-background-ai");
+            if (profiles.FirstOrDefault(p => p.Id == "images") is { BackPresetIds: { } back } images
+                && back.Contains("remove-background") && !back.Contains("remove-background-ai")
+                && !images.PresetIds.Contains("remove-background-ai")
+                && back.Count < ToolbarProfile.MaxSlices)
+            {
+                InsertAfter(back, "remove-background-ai", "remove-background");
+                changed = true;
+            }
+        }
         return changed;
     }
 

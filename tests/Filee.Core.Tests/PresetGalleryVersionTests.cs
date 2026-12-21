@@ -104,6 +104,16 @@ public sealed class PresetGalleryVersionTests
     }
 
     [Theory]
+    [InlineData("true")]
+    [InlineData("false")] // the field itself, as with the 2.6.0 and 2.7.0 ones
+    public void A_preset_with_remove_background_ai_needs_2_8_0(string value)
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "image.removeBackgroundAi", JsonNode.Parse(value));
+        Assert.Equal("2.8.0", MinVersion(root));
+    }
+
+    [Theory]
     [InlineData("gpl")] // a palette, added in 2.6.0 and removed in Juanvert
     [InlineData("smd")] // a game model
     [InlineData("nex")] // a data format

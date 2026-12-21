@@ -68,6 +68,8 @@ internal static class GallerySummaries
                 yield return loc["presets.grayscale"];
             if (image.RemoveBackground)
                 yield return loc["presets.remove_background"];
+            if (image.RemoveBackgroundAi)
+                yield return loc["presets.remove_background_ai"];
             if (image.MaxSizeMb > 0)
                 yield return loc.Format("gallery.option.max_size", image.MaxSizeMb.ToString("0.##", CultureInfo.CurrentCulture));
             if (!image.KeepMetadata)
