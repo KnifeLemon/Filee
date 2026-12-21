@@ -4,6 +4,7 @@
 // Runs after whichever engine made the PDF (JobQueue), once for a merged PDF.
 
 using Filee.Core.Presets;
+using Filee.Engines.Fonts;
 using Filee.Engines.Vector;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
@@ -146,7 +147,8 @@ internal static class PdfFinishing
     {
         var style = bold ? SKFontStyle.Bold : SKFontStyle.Normal;
         var other = text.EnumerateRunes().FirstOrDefault(r => r.Value > 0x24F);
-        using var typeface = (other.Value > 0 ? SKFontManager.Default.MatchCharacter(null, style, null, other.Value) : null)
+        // Not disposed: Skia shares one object per face, and the fallback caches hold it.
+        var typeface = (other.Value > 0 ? GlyphFallback.Match(other.Value, style) : null)
                              ?? SKFontManager.Default.MatchFamily("Arial", style)
                              ?? SKTypeface.CreateDefault();
         using var font = new SKFont(typeface, size);
