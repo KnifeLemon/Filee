@@ -23,6 +23,10 @@ TestResults/
 *.trx
 coverage*/
 
+# Secrets
+.env*
+!.env.example
+
 # OS
 Thumbs.db
 .DS_Store
