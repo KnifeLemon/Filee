@@ -64,6 +64,11 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
   streams converted to MP4, MOV, MKV or WebM also keep each frame's own timing, so 3:2 film from a DVD and 120 fps
   H.264 keep every frame. (#2360)
 
+- **A clip starts at once when the video's sound ends early** (by @lightscape-jm, #2096). Cutting a clip from after the
+  end of a long video's sound decoded the whole rest of the video first, which took seconds and gigabytes of memory, or
+  failed for lack of memory. It now decodes only the part you cut. An MKV or MPEG-TS video is still read to its end to
+  find where the sound stops, so a long one on a slow drive can take a while to start.
+
 - **Searchable PDFs keep their bookmarks** (by @itzsaad09). Recognizing a scanned PDF dropped its bookmarks; they now
   come along, with their levels, and open the right page. With a page range, bookmarks to pages that aren't in the new
   PDF are left out. Form fields still don't come along. (#2354)

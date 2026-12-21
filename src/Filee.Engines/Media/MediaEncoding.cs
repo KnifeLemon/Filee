@@ -322,9 +322,16 @@ internal static partial class MediaEncoding
         // ends by trims, sound and picture alike, so its first and last frames are exact.
         var seek = clip is { } range ? clipSeek ?? SeekPoint.Plain(range.Start) : (SeekPoint?)null;
         var cut = clip is { } part && seek is { } at ? at.CutTrim(part.Start, part.End) + "," : "";
-        List<string> args = [.. Common, .. seek?.EncodeInput ?? info.ReadInput, "-i", input, .. seek?.CutOutput ?? [], "-map", "0:V:0"];
+        List<string> args = [.. Common, .. seek?.EncodeInput ?? info.ReadInput, "-i", input];
+        // A clip's sound is read on its own, as a clip's graph reads it (#2096, ClipGraphOf): from one reading, FFmpeg
+        // 6.1 decoded every picture to the end of the file where the sound ended before the clip did.
+        var soundInput = clip is not null && seek is { Origin: not null } && tracks.Count > 0 ? 1 : 0;
+        if (soundInput == 1)
+            args.AddRange([.. seek!.Value.EncodeInput, "-vn", "-i", input]);
+        // After every input: an -ss before the sound's -i would seek it instead of cutting the output.
+        args.AddRange([.. seek?.CutOutput ?? [], "-map", "0:V:0"]);
         for (var i = 0; i < tracks.Count; i++)
-            args.AddRange(["-map", $"0:a:{tracks[i].Ordinal}"]);
+            args.AddRange(["-map", $"{soundInput}:a:{tracks[i].Ordinal}"]);
         // Subtitle tracks stay switchable (#789), with their language tags (FFmpeg copies stream tags with each stream). A
         // clip keeps none: its input is seeked, and subtitle timing after the seek isn't proven.
         var subtitles = clip is null && keepSubtitles ? SubtitleTracks(target, info) : [];
