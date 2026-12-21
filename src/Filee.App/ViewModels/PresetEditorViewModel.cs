@@ -359,7 +359,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             new Choice<string>("th", "ไทย"),
             new Choice<string>("id", "Bahasa Indonesia"),
             new Choice<string>("vi", "Tiếng Việt"),
-            new Choice<string>("bn", "বাংলা")
+            new Choice<string>("bn", "বাংলা"),
+            new Choice<string>("et", "Eesti")
         ];
         _targetLanguage = TranslationLanguageChoices.FirstOrDefault(l => string.Equals(l.Value, _edit.Translate.TargetLanguage, StringComparison.OrdinalIgnoreCase))
             ?? TranslationLanguageChoices[0];
