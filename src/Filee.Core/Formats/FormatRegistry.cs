@@ -28,7 +28,8 @@ public static class FormatRegistry
         new("gif", "GIF", FormatCategory.Image, ["gif"]),
         new("ico", "ICO", FormatCategory.Image, ["ico"]),
         new("avif", "AVIF", FormatCategory.Image, ["avif"]),
-        new("heic", "HEIC", FormatCategory.Image, ["heic", "heif", "hif"]),
+        // Input only in Juanvert: HEIC is read (Magick/WIC) but never written, so it is not offered as a target.
+        new("heic", "HEIC", FormatCategory.Image, ["heic", "heif", "hif"], Writable: false),
         new("jxl", "JPEG XL", FormatCategory.Image, ["jxl"]),
         new("jp2", "JPEG 2000", FormatCategory.Image, ["jp2", "j2k", "jpf", "jpx"]),
         new("psd", "PSD", FormatCategory.Image, ["psd"]),
@@ -81,7 +82,7 @@ public static class FormatRegistry
         new("blp", "Blizzard Texture (BLP)", FormatCategory.Image, ["blp"], Writable: false),
         // Deluxe Paint pictures (Amiga IFF-ILBM and MS-DOS PBM, #2264), read by Filee itself.
         new("ilbm", "IFF ILBM (Deluxe Paint)", FormatCategory.Image, ["lbm", "ilbm", "iff"], Writable: false),
-        // iPhone Live Photo as one ZIP (iCloud downloads): the photo, or its video with FFmpeg.
+        // iPhone Live Photo as one ZIP (iCloud downloads): the photo is read; its video is out of scope.
         new("livp", "Live Photo (LIVP)", FormatCategory.Image, ["livp"], Writable: false),
         // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file.
         new(Program, "Windows program icon (EXE, DLL)", FormatCategory.Image, ["exe", "dll"], Writable: false),
@@ -276,103 +277,6 @@ public static class FormatRegistry
         new("tcr", "TCR", FormatCategory.Ebook, ["tcr"]),
         new("oeb", "OEB", FormatCategory.Ebook, ["oeb", "opf"], Writable: false),
 
-        // Video
-        // Some Instagram downloads are saved as ".mpg4" (#1397); MP4 stays the extension Filee writes.
-        new("mp4", "MP4", FormatCategory.Video, ["mp4", "mpg4"]),
-        new("m4v", "M4V", FormatCategory.Video, ["m4v"]),
-        // Some downloaders name video/quicktime files ".quicktime" (#1283); MOV stays the extension Filee writes.
-        new("mov", "MOV", FormatCategory.Video, ["mov", "qt", "quicktime"]),
-        new("mkv", "MKV", FormatCategory.Video, ["mkv"]),
-        new("webm", "WEBM", FormatCategory.Video, ["webm"]),
-        new("avi", "AVI", FormatCategory.Video, ["avi", "divx"]),
-        new("wmv", "WMV", FormatCategory.Video, ["wmv", "asf"]),
-        new("flv", "FLV", FormatCategory.Video, ["flv", "f4v"]),
-        // Video CD streams use .dat (issue #292). FFmpeg probes the contents; unrelated DAT data is rejected.
-        new("mpg", "MPEG", FormatCategory.Video, ["mpg", "mpeg", "mpe", "m1v", "m2v", "dat"]),
-        // Satellite receivers record MPEG transport streams as .trp (#1649); FFmpeg reads them like .ts.
-        new("ts", "TS", FormatCategory.Video, ["ts", "trp"]),
-        new("m2ts", "M2TS", FormatCategory.Video, ["m2ts", "mts", "m2t"]),
-        new("3gp", "3GP", FormatCategory.Video, ["3gp", "3gpp"]),
-        new("3g2", "3G2", FormatCategory.Video, ["3g2"]),
-        new("ogv", "OGV", FormatCategory.Video, ["ogv"]),
-        new("vob", "VOB", FormatCategory.Video, ["vob"]),
-        // DVD-Video folder index (VIDEO_TS.IFO, VTS_nn_0.IFO; #2173): opens the disc's VIDEO_TS folder like an ISO.
-        new("ifo", "DVD-Video folder (IFO)", FormatCategory.Video, ["ifo"], Writable: false),
-        new("mod", "MOD", FormatCategory.Video, ["mod", "tod"], Writable: false),
-        new("dv", "DV", FormatCategory.Video, ["dv", "dif"]),
-        new("mxf", "MXF", FormatCategory.Video, ["mxf"]),
-        new("rm", "RM", FormatCategory.Video, ["rm", "rmvb"], Writable: false),
-        new("swf", "SWF", FormatCategory.Video, ["swf"], Writable: false),
-        new("wtv", "WTV", FormatCategory.Video, ["wtv", "dvr-ms", "dvr"], Writable: false),
-        new("cavs", "CAVS", FormatCategory.Video, ["cavs"], Writable: false),
-        // CRI Middleware's video for game cutscenes (#485): FFmpeg's usm demuxer reads unencrypted ones.
-        new("usm", "USM", FormatCategory.Video, ["usm"], Writable: false),
-        // Fragmented MP4 (#354): an .m4s with its own moov (ftyp + moov, then styp / sidx / moof / mdat) is read by FFmpeg;
-        // a DASH media segment that needs a separate init segment is refused (DashSegment).
-        new("m4s", "M4S", FormatCategory.Video, ["m4s"], Writable: false),
-        // Local HLS playlists (.m3u8, #689): joined from unencrypted MPEG-TS or fragmented MP4 segments in the same
-        // folder (IEnvelopeOpener) and converted on as TS or MP4. Online URLs and encrypted playlists are refused.
-        new("m3u8", "M3U8", FormatCategory.Video, ["m3u8"], Writable: false),
-        // Dahua and similar DVR / NVR recordings (#594): FFmpeg's dhav demuxer reads them (H.264 / H.265 video, often
-        // with G.711 or AAC sound).
-        new("dav", "DAV", FormatCategory.Video, ["dav"], Writable: false),
-        // Wisenet WAVE / Nx Witness exports: a layout file whose camera recordings are Matroska streams, read by FFmpeg
-        // from inside the file (NovExport). Password-protected exports are encrypted and refused.
-        new("nov", "NOV", FormatCategory.Video, ["nov"], Writable: false),
-        // Bink Video, the game cutscene format of RAD Game Tools (#751): FFmpeg's bink demuxer reads it. Never a target.
-        new("bik", "BIK", FormatCategory.Video, ["bik"], Writable: false),
-        // FLIC, the animations of Autodesk Animator (.fli) and Animator Pro (.flc), also in DOS games and pixel-art tools
-        // (#940): FFmpeg's flic demuxer reads them. FFmpeg has no FLIC encoder, so never a target.
-        new("flc", "FLIC", FormatCategory.Video, ["flc", "fli"], Writable: false),
-        // Raw H.265 / H.264 streams with no container, as security cameras and VMS software export them (issue #301).
-        new("h265", "H.265", FormatCategory.Video, ["h265", "265", "hevc"], Writable: false),
-        new("h264", "H.264", FormatCategory.Video, ["h264", "264"], Writable: false),
-
-        // Audio
-        new("mp3", "MP3", FormatCategory.Audio, ["mp3"]),
-        new("m4a", "M4A", FormatCategory.Audio, ["m4a"]),
-        new("m4b", "M4B", FormatCategory.Audio, ["m4b"]),
-        // iPhone ringtones (#1291): AAC in the same container as M4A, which iOS takes as a ringtone by its .m4r extension.
-        new("m4r", "M4R", FormatCategory.Audio, ["m4r"]),
-        new("aac", "AAC", FormatCategory.Audio, ["aac"]),
-        new("wav", "WAV", FormatCategory.Audio, ["wav", "wave"]),
-        new("flac", "FLAC", FormatCategory.Audio, ["flac"]),
-        new("ogg", "OGG", FormatCategory.Audio, ["ogg", "oga"]),
-        new("opus", "OPUS", FormatCategory.Audio, ["opus"]),
-        new("wma", "WMA", FormatCategory.Audio, ["wma"]),
-        new("aiff", "AIFF", FormatCategory.Audio, ["aiff", "aif", "aifc"]),
-        new("ac3", "AC3", FormatCategory.Audio, ["ac3"]),
-        new("amr", "AMR", FormatCategory.Audio, ["amr"]),
-        new("au", "AU", FormatCategory.Audio, ["au", "snd"]),
-        new("caf", "CAF", FormatCategory.Audio, ["caf"]),
-        new("weba", "WEBA", FormatCategory.Audio, ["weba"]),
-        new("mka", "MKA", FormatCategory.Audio, ["mka"]),
-        new("mp2", "MP2", FormatCategory.Audio, ["mp2", "mpa"]),
-        new("dss", "DSS", FormatCategory.Audio, ["dss"], Writable: false),
-        new("voc", "VOC", FormatCategory.Audio, ["voc"]),
-        new("wv", "WavPack", FormatCategory.Audio, ["wv"]),
-        new("tta", "TTA", FormatCategory.Audio, ["tta"]),
-        new("w64", "W64", FormatCategory.Audio, ["w64"]),
-        new("eac3", "E-AC3", FormatCategory.Audio, ["eac3", "ec3"]),
-        new("ape", "APE", FormatCategory.Audio, ["ape"], Writable: false),
-        new("mpc", "Musepack", FormatCategory.Audio, ["mpc", "mpp", "mp+"], Writable: false),
-        new("tak", "TAK", FormatCategory.Audio, ["tak"], Writable: false),
-        new("dsf", "DSF", FormatCategory.Audio, ["dsf"], Writable: false),
-        new("dff", "DFF", FormatCategory.Audio, ["dff"], Writable: false),
-        new("dts", "DTS", FormatCategory.Audio, ["dts"], Writable: false),
-        new("spx", "Speex", FormatCategory.Audio, ["spx"], Writable: false),
-        // Apple Voice Memos recordings (#646): QuickTime audio, read by FFmpeg's mov demuxer.
-        new("qta", "QTA", FormatCategory.Audio, ["qta"], Writable: false),
-        // Tracker modules (#1376): FastTracker 2, Impulse Tracker and Scream Tracker 3 songs, stored as note patterns and
-        // samples. FFmpeg reads them only when built with libopenmpt or libmodplug (FfmpegConverter checks).
-        // Amiga .mod is left out: that extension is the camcorder video above.
-        new("xm", "XM (FastTracker 2 module)", FormatCategory.Audio, ["xm"], Writable: false),
-        new("it", "IT (Impulse Tracker module)", FormatCategory.Audio, ["it"], Writable: false),
-        new("s3m", "S3M (Scream Tracker 3 module)", FormatCategory.Audio, ["s3m"], Writable: false),
-        // Standard MIDI files (#382): note events read by Filee itself and written as MusicXML notation (no audio synthesis).
-        new("mid", "MIDI", FormatCategory.Audio, ["mid", "midi"], Writable: false, Sound: false),
-        // MusicXML 4.0 partwise sheet music (#382), written from MIDI by Filee itself.
-        new("musicxml", "MusicXML", FormatCategory.Audio, ["musicxml"], Sound: false),
 
         // Archives
         // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.

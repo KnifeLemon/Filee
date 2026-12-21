@@ -406,8 +406,8 @@ public class ToolbarPageTests
 
             Assert.Equal("", vm.PaletteSearch);
             Assert.Equal(PaletteTab.Image, vm.SelectedTab!.Id);
-            // The unplaced built-in groups ("Crop video" is on the video donut only) stay available ahead of the new one.
-            Assert.Equal(["pdf-edit", "pdf-nup", "flip", "crop-video", "test-new-group"], vm.VisiblePalette.Take(5).Select(c => c.PresetId));
+            // The unplaced built-in groups stay available ahead of the new one.
+            Assert.Equal(["pdf-edit", "pdf-nup", "flip", "test-new-group"], vm.VisiblePalette.Take(4).Select(c => c.PresetId));
             // Up with the groups at the top, above every conversion: not below ~80 presets.
             var chips = vm.VisiblePalette.Select(c => store.FindPreset(c.PresetId)!).ToList();
             var at = chips.FindIndex(p => p.Id == "test-new-group");
@@ -683,9 +683,8 @@ public class PresetAvailabilityTests
         private readonly List<Preset> _presets;
         private readonly List<ToolbarProfile> _profiles;
         public readonly FakeConverter Built = new("test-built", new ConversionEdge[] { new("png", "jpg"), new("png", "png", Cost: 10) });
-        public readonly FakeConverter Gated = new("ffmpeg", ("png", "mp4")) { Available = false };
-        public readonly FakeConverter Motion = new("test-motion", new ConversionEdge[] { new("jpg", "mp4", MotionPhoto: true) });
-        public readonly FakeTransformer Turner = new("pandoc", [new("png", "png", Cost: 1)]) { Available = false };
+        public readonly FakeConverter Gated = new("test-gated", ("png", "webp")) { Available = false };
+        public readonly FakeTransformer Turner = new("test-turner", [new("png", "png", Cost: 1)]) { Available = false };
         public readonly ConverterCatalog Catalog;
         public readonly PresetAvailability Availability;
         public readonly ILocalizer Loc;
@@ -698,21 +697,24 @@ public class PresetAvailabilityTests
             _presets = _store.Presets.ToList();
             _profiles = _store.Profiles.Select(p => p.Clone()).ToList();
             Loc = AppHost.Get<ILocalizer>();
-            var converters = new List<IConverter> { Built, Gated, Motion, Turner };
+            var converters = new List<IConverter> { Built, Gated, Turner };
             if (extra is not null)
                 converters.Add(extra);
             Catalog = new ConverterCatalog(converters);
-            Packages = EngineDownloads.Packages.Where(p => p.Id is "pandoc" or "ffmpeg")
-                .Select(p => new EnginePackageState(p, Loc) { Status = EnginePackageStatus.NotInstalled }).ToList();
+            Packages =
+            [
+                new(new EnginePackage("test-gated", [], 0, ["test-gated"]), Loc) { Status = EnginePackageStatus.NotInstalled },
+                new(new EnginePackage("test-turner", [], 0, ["test-turner"]), Loc) { Status = EnginePackageStatus.NotInstalled },
+            ];
             Availability = new PresetAvailability(Catalog, Loc, Packages);
             _store.Presets.AddRange(
             [
                 new() { Id = "test-jpg", TargetFormat = "jpg" },
-                new() { Id = "test-mp4", TargetFormat = "mp4" },
-                new() { Id = "test-wav", TargetFormat = "wav" },
+                new() { Id = "test-webp", TargetFormat = "webp" },
+                new() { Id = "test-kml", TargetFormat = "kml" },
                 new() { Id = "test-rotate-png", TargetFormat = "png", Image = new() { Rotation = ImageRotation.Right90 } },
-                new() { Id = "test-motion", TargetFormat = "mp4", Media = new() { ExtractMotionPhoto = true } },
-                new() { Id = "test-group", Kind = PresetKind.Group, SubPresetIds = ["test-wav"] },
+                new() { Id = "test-back", TargetFormat = "pdf" },
+                new() { Id = "test-group", Kind = PresetKind.Group, SubPresetIds = ["test-kml"] },
                 new() { Id = "test-pack", TargetFormat = "png", Image = new() { JoinIntoOne = true } },
                 new() { Id = "test-merge", TargetFormat = "pdf", Pdf = new() { MergeIntoSingle = true } },
             ]);
@@ -752,23 +754,21 @@ public class PresetAvailabilityTests
     {
         using var f = new Fixture();
         var png = Fixture.Format("png");
-        var mp4 = Fixture.Format("mp4");
-        var msrc = Fixture.Format(MediaOptions.MotionPhotoSources[0]);
+        var pdf = Fixture.Format("pdf");
         Preset P(string id) => f.Preset(id);
         string? Check(string id, params FileFormat[] formats) => f.Availability.Check(P(id), formats);
 
         Assert.Null(Check("tool-crop", png));
-        Assert.Equal(f.Loc["error.unsupported_source"], Check("tool-crop", png, mp4));
+        Assert.Equal(f.Loc["error.unsupported_source"], Check("tool-crop", png, pdf));
         Assert.Equal(f.Loc["error.unsupported_source"], Check("test-jpg"));
         Assert.Equal(f.Loc["error.no_route"], Check("test-pack", png));
         Assert.Null(Check("test-jpg", png));
-        Assert.Equal(f.Loc.Format("engine.reason.needs_package", f.Packages.Single(p => p.Package.Id == "ffmpeg").Name),
-            Check("test-mp4", png));
-        Assert.Equal(f.Loc["error.no_route"], Check("test-wav", png));
+        Assert.Equal(f.Loc.Format("engine.reason.needs_package", f.Packages.Single(p => p.Package.Id == "test-gated").Name),
+            Check("test-webp", png));
+        Assert.Equal(f.Loc["error.no_route"], Check("test-kml", png));
         Assert.Equal(f.Loc["error.cannot_turn"], Check("test-rotate-png", png));
-        Assert.Null(Check("test-jpg", mp4, png));
-        Assert.Null(Check("test-motion", msrc));
-        Assert.Equal(f.Loc["error.no_route"], Check("test-mp4", msrc));
+        Assert.Null(Check("test-jpg", pdf, png));
+        Assert.Equal(f.Loc["error.no_route"], Check("test-webp", pdf));
         Assert.Null(Check("test-merge", Fixture.Format("pdf")));
     }
 
@@ -798,17 +798,17 @@ public class PresetAvailabilityTests
         Assert.Equal(new PresetJudgement(PresetUse.Usable, null), session.Judge(f.Preset("test-jpg")));
         foreach (var (id, use) in new[]
         {
-            ("test-mp4", PresetUse.NeedsPackage),
-            ("test-wav", PresetUse.Unusable),
+            ("test-webp", PresetUse.NeedsPackage),
+            ("test-kml", PresetUse.Unusable),
             ("test-rotate-png", PresetUse.Unusable),
             ("test-pack", PresetUse.Unusable),
         })
             Assert.Equal(new PresetJudgement(use, f.Availability.Check(f.Preset(id), [png])), session.Judge(f.Preset(id)));
 
         Assert.Equal(new PresetJudgement(PresetUse.Usable, null),
-            f.Availability.ForPalette([png, Fixture.Format("mp4")]).Judge(f.Preset("tool-crop")));
+            f.Availability.ForPalette([png, Fixture.Format("pdf")]).Judge(f.Preset("tool-crop")));
         Assert.Equal(new PresetJudgement(PresetUse.Unusable, f.Loc["error.unsupported_source"]),
-            f.Availability.ForPalette([Fixture.Format("mp4")]).Judge(f.Preset("tool-crop")));
+            f.Availability.ForPalette([Fixture.Format("pdf")]).Judge(f.Preset("tool-crop")));
     }
 
     [AvaloniaFact]
@@ -816,12 +816,12 @@ public class PresetAvailabilityTests
     {
         using var f = new Fixture(new ThrowingJoiner());
         f.Store.Presets.Add(new() { Id = "test-jpg-after", TargetFormat = "jpg" });
-        f.Store.Presets.Add(new() { Id = "test-mp4-after", TargetFormat = "mp4" });
+        f.Store.Presets.Add(new() { Id = "test-webp-after", TargetFormat = "webp" });
         var log = new PaletteLogger();
         using var vm = f.Page(new ToolbarProfile
         {
             Id = "test-palette",
-            Extensions = ["png", "mp4"],
+            Extensions = ["png", "pdf"],
             PresetIds = ["merge-images"],
             BackPresetIds = [],
         }, log);
@@ -830,14 +830,14 @@ public class PresetAvailabilityTests
 
         Assert.Null(vm.Palette.Single(c => c.PresetId == "test-pack").Reason);
         Assert.Null(vm.Palette.Single(c => c.PresetId == "test-jpg-after").Reason);
-        // Judged after the failure, not just shown: it still needs FFmpeg.
-        var after = f.Availability.Check(f.Preset("test-mp4-after"), [Fixture.Format("png")]);
+        // Judged after the failure, not just shown: it still needs the gated engine.
+        var after = f.Availability.Check(f.Preset("test-webp-after"), [Fixture.Format("png")]);
         Assert.NotNull(after);
-        Assert.Equal(after, vm.Palette.Single(c => c.PresetId == "test-mp4-after").Reason);
+        Assert.Equal(after, vm.Palette.Single(c => c.PresetId == "test-webp-after").Reason);
         Assert.Null(vm.Palette.Single(c => c.PresetId == "test-jpg").Reason);
-        Assert.Equal(f.Availability.Check(f.Preset("test-mp4"), [Fixture.Format("png")]),
-            vm.Palette.Single(c => c.PresetId == "test-mp4").Reason);
-        Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-wav");
+        Assert.Equal(f.Availability.Check(f.Preset("test-webp"), [Fixture.Format("png")]),
+            vm.Palette.Single(c => c.PresetId == "test-webp").Reason);
+        Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-kml");
         var warning = Assert.Single(log.Warnings);
         Assert.Contains("test-pack", warning.Message);
         Assert.Equal(LogLevel.Warning, warning.Level);
@@ -871,14 +871,14 @@ public class PresetAvailabilityTests
     public void The_palette_lists_what_the_donut_can_run_and_dims_what_needs_an_engine()
     {
         using var f = new Fixture();
-        using var vm = f.PageWithPalette("png", "mp4");
+        using var vm = f.PageWithPalette("png", "pdf");
         Dispatcher.UIThread.RunJobs();
         Assert.Null(vm.Palette.Single(c => c.PresetId == "test-jpg").Reason);
-        Assert.Equal(f.Availability.Check(f.Preset("test-mp4"), [Fixture.Format("png")]),
-            vm.Palette.Single(c => c.PresetId == "test-mp4").Reason);
+        Assert.Equal(f.Availability.Check(f.Preset("test-webp"), [Fixture.Format("png")]),
+            vm.Palette.Single(c => c.PresetId == "test-webp").Reason);
         Assert.Null(vm.Palette.Single(c => c.PresetId == "tool-crop").Reason);
         Assert.Contains(vm.Palette, c => c.PresetId == "test-group");
-        foreach (var id in new[] { "test-wav", "test-rotate-png", "test-pack" })
+        foreach (var id in new[] { "test-kml", "test-rotate-png", "test-pack" })
             Assert.DoesNotContain(vm.Palette, c => c.PresetId == id);
         var firstNormal = vm.Palette.ToList().FindIndex(c => !f.Preset(c.PresetId).IsGroup);
         Assert.True(vm.Palette.Take(firstNormal).All(c => f.Preset(c.PresetId).IsGroup));
@@ -893,12 +893,12 @@ public class PresetAvailabilityTests
             Id = "test-palette",
             Extensions = ["png"],
             PresetIds = ["test-jpg"],
-            BackPresetIds = ["test-mp4"],
+            BackPresetIds = ["test-webp"],
         });
         Dispatcher.UIThread.RunJobs();
         void Check()
         {
-            Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-jpg" || c.PresetId == "test-mp4");
+            Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-jpg" || c.PresetId == "test-webp");
         }
         Check();
         vm.EditingBack = true;
@@ -917,7 +917,7 @@ public class PresetAvailabilityTests
         Assert.Equal(f.Store.Presets.Select(p => p.Id).Except(placed).Order(),
             vm.Palette.Select(c => c.PresetId).Order());
         Assert.All(vm.Palette, c => Assert.Null(c.Reason));
-        Assert.Contains(vm.Palette, c => c.PresetId == "test-wav");
+        Assert.Contains(vm.Palette, c => c.PresetId == "test-kml");
         Assert.Contains(vm.Palette, c => c.PresetId == "test-pack");
     }
 
@@ -925,7 +925,7 @@ public class PresetAvailabilityTests
     public void Editing_the_extensions_judges_the_palette_again()
     {
         using var f = new Fixture();
-        using var vm = f.PageWithPalette("mp4");
+        using var vm = f.PageWithPalette("pdf");
         Dispatcher.UIThread.RunJobs();
         Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-jpg");
         vm.ExtensionTags!.AddCommand.Execute("png");
@@ -951,7 +951,7 @@ public class PresetAvailabilityTests
         using var f = new Fixture();
         var vm = f.PageWithPalette("png");
         Dispatcher.UIThread.RunJobs();
-        Assert.True(vm.Palette.Single(c => c.PresetId == "test-mp4").IsDimmed);
+        Assert.True(vm.Palette.Single(c => c.PresetId == "test-webp").IsDimmed);
         var changed = typeof(ConverterCatalog).GetField("Changed", BindingFlags.Instance | BindingFlags.NonPublic)!;
         Assert.NotNull(changed);
         EventHandler? Subscribers() => changed.GetValue(f.Catalog) as EventHandler;
@@ -959,13 +959,13 @@ public class PresetAvailabilityTests
         f.Gated.Available = true;
         f.Catalog.Refresh();
         Dispatcher.UIThread.RunJobs();
-        Assert.Null(vm.Palette.Single(c => c.PresetId == "test-mp4").Reason);
+        Assert.Null(vm.Palette.Single(c => c.PresetId == "test-webp").Reason);
         vm.Dispose();
         Assert.DoesNotContain(Subscribers()?.GetInvocationList() ?? [], d => ReferenceEquals(d.Target, vm));
         f.Gated.Available = false;
         f.Catalog.Refresh();
         Dispatcher.UIThread.RunJobs();
-        Assert.Null(vm.Palette.Single(c => c.PresetId == "test-mp4").Reason);
+        Assert.Null(vm.Palette.Single(c => c.PresetId == "test-webp").Reason);
     }
 
     [AvaloniaFact]
@@ -983,14 +983,14 @@ public class PresetAvailabilityTests
     public void A_dimmed_chip_stays_dimmed_with_its_reason_and_can_still_be_added()
     {
         using var f = new Fixture();
-        using var vm = f.PageWithPalette("png", "mp4");
+        using var vm = f.PageWithPalette("png", "pdf");
         Dispatcher.UIThread.RunJobs();
         var window = new Window { Width = 1080, Height = 820, Content = new ToolbarPage { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         var chips = window.GetVisualDescendants().OfType<Border>()
             .Where(b => b.DataContext is PaletteChip).ToList();
-        var dimmed = chips.Single(b => (b.DataContext as PaletteChip)!.PresetId == "test-mp4");
+        var dimmed = chips.Single(b => (b.DataContext as PaletteChip)!.PresetId == "test-webp");
         var regular = chips.Single(b => (b.DataContext as PaletteChip)!.PresetId == "test-jpg");
         Assert.Contains("dimmed", dimmed.Classes);
         Assert.Equal(0.55, dimmed.Opacity);
@@ -999,8 +999,8 @@ public class PresetAvailabilityTests
         Assert.DoesNotContain("dimmed", regular.Classes);
         Assert.Equal(1, regular.Opacity);
         dimmed.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
-        Assert.Contains("test-mp4", vm.SelectedProfile!.Profile.PresetIds);
-        Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-mp4");
+        Assert.Contains("test-webp", vm.SelectedProfile!.Profile.PresetIds);
+        Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-webp");
         window.Close();
     }
 
@@ -1008,7 +1008,7 @@ public class PresetAvailabilityTests
     public void The_keyboard_adds_a_focused_chip_with_enter_and_edits_it_with_shift_f10()
     {
         using var f = new Fixture();
-        using var vm = f.PageWithPalette("png", "mp4");
+        using var vm = f.PageWithPalette("png", "pdf");
         Dispatcher.UIThread.RunJobs();
         var window = new Window { Width = 1080, Height = 820, Content = new ToolbarPage { DataContext = vm } };
         window.Show();
@@ -1027,11 +1027,11 @@ public class PresetAvailabilityTests
         {
             // Opening the main window made it the active one; the keys go to the page's window again.
             window.Activate();
-            Assert.True(Chip("test-mp4").Focus(NavigationMethod.Tab));
+            Assert.True(Chip("test-webp").Focus(NavigationMethod.Tab));
             window.KeyPress(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
             SaveInEditor(windows, "jpg");
             Dispatcher.UIThread.RunJobs();
-            Assert.Null(vm.Palette.Single(c => c.PresetId == "test-mp4").Reason);
+            Assert.Null(vm.Palette.Single(c => c.PresetId == "test-webp").Reason);
         }
         finally
         {
@@ -1044,15 +1044,15 @@ public class PresetAvailabilityTests
     public void Editing_a_preset_judges_it_again()
     {
         using var f = new Fixture();
-        using var vm = f.PageWithPalette("png", "mp4");
+        using var vm = f.PageWithPalette("png", "pdf");
         Dispatcher.UIThread.RunJobs();
-        var preset = f.Preset("test-wav");
+        var preset = f.Preset("test-kml");
         Assert.DoesNotContain(vm.Palette, c => c.PresetId == preset.Id);
         preset.TargetFormat = "jpg";
         vm.PresetEdited(preset);
         Dispatcher.UIThread.RunJobs();
         Assert.Null(vm.Palette.Single(c => c.PresetId == preset.Id).Reason);
-        preset.TargetFormat = "mp4";
+        preset.TargetFormat = "webp";
         vm.PresetEdited(preset);
         Dispatcher.UIThread.RunJobs();
         Assert.True(vm.Palette.Single(c => c.PresetId == preset.Id).IsDimmed);
@@ -1062,17 +1062,17 @@ public class PresetAvailabilityTests
     public async Task Saving_a_chip_in_the_editor_judges_it_again()
     {
         using var f = new Fixture();
-        using var vm = f.PageWithPalette("png", "mp4");
+        using var vm = f.PageWithPalette("png", "pdf");
         Dispatcher.UIThread.RunJobs();
-        Assert.True(vm.Palette.Single(c => c.PresetId == "test-mp4").IsDimmed);
+        Assert.True(vm.Palette.Single(c => c.PresetId == "test-webp").IsDimmed);
         var windows = OpenMain();
         try
         {
-            var editing = vm.EditChipAsync("test-mp4");
+            var editing = vm.EditChipAsync("test-webp");
             SaveInEditor(windows, "jpg");
             await editing.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Dispatcher.UIThread.RunJobs();
-            Assert.Null(vm.Palette.Single(c => c.PresetId == "test-mp4").Reason);
+            Assert.Null(vm.Palette.Single(c => c.PresetId == "test-webp").Reason);
         }
         finally { CloseMain(windows); }
     }
@@ -1081,18 +1081,18 @@ public class PresetAvailabilityTests
     public async Task Saving_a_slice_in_the_editor_judges_it_again()
     {
         using var f = new Fixture();
-        using var vm = f.PageWithPalette("png", "mp4");
+        using var vm = f.PageWithPalette("png", "pdf");
         Dispatcher.UIThread.RunJobs();
-        Assert.True(vm.Insert("test-mp4", 0));
+        Assert.True(vm.Insert("test-webp", 0));
         var windows = OpenMain();
         try
         {
             var editing = vm.EditAsync(0);
-            SaveInEditor(windows, "wav");
+            SaveInEditor(windows, "tiff");
             await editing.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             vm.RemoveAt(0);
             Dispatcher.UIThread.RunJobs();
-            Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-mp4");
+            Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-webp");
         }
         finally { CloseMain(windows); }
     }
@@ -1129,9 +1129,9 @@ public class PresetAvailabilityTests
     public void Resetting_a_built_in_donut_judges_the_palette_again()
     {
         using var f = new Fixture();
-        using var vm = f.PageWithPalette("wav");
+        using var vm = f.PageWithPalette("kml");
         var images = vm.Profiles.Single(p => p.Profile.Id == "images");
-        images.Profile.Extensions = ["wav"];
+        images.Profile.Extensions = ["kml"];
         vm.SelectedProfile = images;
         Dispatcher.UIThread.RunJobs();
         Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-jpg");
@@ -1166,11 +1166,11 @@ public class PresetAvailabilityTests
         using var vm = f.PageWithPalette("png");
         Assert.Equal(0, f.Built.StatusCalls);
         Assert.Contains(vm.Palette, c => c.PresetId == "test-group");
-        Assert.DoesNotContain(vm.Palette, c => c.PresetId is "test-jpg" or "test-mp4");
+        Assert.DoesNotContain(vm.Palette, c => c.PresetId is "test-jpg" or "test-webp");
         Dispatcher.UIThread.RunJobs();
         Assert.True(f.Built.StatusCalls >= 1);
         Assert.Null(vm.Palette.Single(c => c.PresetId == "test-jpg").Reason);
-        Assert.True(vm.Palette.Single(c => c.PresetId == "test-mp4").IsDimmed);
+        Assert.True(vm.Palette.Single(c => c.PresetId == "test-webp").IsDimmed);
     }
 
     private sealed class FakeWbkOpener() : FakeConverter("word-backup", ("wbk", "docx"), ("wbk", "doc")), IEnvelopeOpener
@@ -1207,7 +1207,7 @@ public class PresetAvailabilityTests
             TargetFormat = BuiltInData.SameAsSource,
             Translate = { Enabled = true },
         }, wbk));
-        Assert.NotNull(availability.Check(new Preset { Id = "to-mp4", TargetFormat = "mp4" }, wbk));
+        Assert.NotNull(availability.Check(new Preset { Id = "to-webp", TargetFormat = "webp" }, wbk));
         Assert.Contains("LibreOffice", availability.Check(new Preset { Id = "to-odt", TargetFormat = "odt" }, wbk));
     }
 
@@ -1245,50 +1245,10 @@ public class PresetAvailabilityTests
             TargetFormat = BuiltInData.SameAsSource,
             Translate = { Enabled = true },
         }, bak));
-        Assert.NotNull(availability.Check(new Preset { Id = "to-mp4", TargetFormat = "mp4" }, bak));
+        Assert.NotNull(availability.Check(new Preset { Id = "to-webp", TargetFormat = "webp" }, bak));
         Assert.Contains("LibreOffice", availability.Check(new Preset { Id = "to-odt", TargetFormat = "odt" }, bak));
     }
 
-    private sealed class FakeM3u8Opener() : FakeConverter("hls", ("m3u8", "ts"), ("m3u8", "mp4")), IEnvelopeOpener
-    {
-        public bool Opens(string format) => format == "m3u8";
-        public string InnerFormat(string path, string format) => throw new NotSupportedException("No content preflight.");
-    }
-
-    [AvaloniaFact]
-    public void Hls_playlist_envelope_makes_video_targets_available_through_ts_and_mp4()
-    {
-        using var f = new Fixture();
-        var m3u8 = new[] { FormatRegistry.Get("m3u8") };
-        var presets = BuiltInData.CreatePresets().ToDictionary(p => p.Id);
-
-        // With FFmpeg and Whisper installed, video donut targets are usable; Clip tool and Merge videos stay unusable.
-        var installed = new ConverterCatalog([
-            new FakeM3u8Opener(),
-            new FakeConverter("ffmpeg", ("ts", "mp4"), ("ts", "mkv"), ("ts", "mp3"), ("mp4", "mkv"), ("mp4", "mp3")),
-            new FakeConverter("whisper", [new ConversionEdge("ts", "srt", Caption: true), new ConversionEdge("mp4", "srt", Caption: true)]),
-        ]);
-        var availInstalled = new PresetAvailability(installed, f.Loc, []);
-        Assert.Null(availInstalled.Check(presets["to-mp4"], m3u8));
-        Assert.Null(availInstalled.Check(presets["to-mkv"], m3u8));
-        Assert.Null(availInstalled.Check(presets["to-mp3"], m3u8));
-        Assert.Null(availInstalled.Check(presets["caption-video"], m3u8));
-        Assert.NotNull(availInstalled.Check(presets["tool-clip"], m3u8));
-        Assert.NotNull(availInstalled.Check(presets["merge-videos"], m3u8));
-
-        // Without FFmpeg installed, MKV and MP3 ask for FFmpeg, while MP4 stays usable (fMP4 joins without FFmpeg).
-        var noFfmpeg = new ConverterCatalog([
-            new FakeM3u8Opener(),
-            new FakeConverter("ffmpeg", ("ts", "mp4"), ("ts", "mkv"), ("ts", "mp3"), ("mp4", "mkv"), ("mp4", "mp3")) { Available = false },
-        ]);
-        var packages = EngineDownloads.Packages.Where(p => p.Id == "ffmpeg")
-            .Select(p => new EnginePackageState(p, f.Loc) { Status = EnginePackageStatus.NotInstalled }).ToList();
-        var availNoFfmpeg = new PresetAvailability(noFfmpeg, f.Loc, packages);
-        Assert.Null(availNoFfmpeg.Check(presets["to-mp4"], m3u8));
-        Assert.Contains("FFmpeg", availNoFfmpeg.Check(presets["to-mkv"], m3u8));
-        Assert.Contains("FFmpeg", availNoFfmpeg.Check(presets["to-mp3"], m3u8));
-        Assert.NotNull(availNoFfmpeg.Check(presets["merge-videos"], m3u8));
-    }
 }
 
 public class ToolbarPaletteModelTests
@@ -1383,13 +1343,12 @@ public class ToolbarPaletteModelTests
     }
 
     [AvaloniaFact]
-    public void Groups_categories_into_seven_tabs()
+    public void Groups_categories_into_six_tabs()
     {
         var targets = new (string Format, PaletteTab Tab)[]
         {
             ("png", PaletteTab.Image), ("svg", PaletteTab.Image),
             ("pdf", PaletteTab.Document), ("csv", PaletteTab.Document),
-            ("mp4", PaletteTab.Media), ("mkv", PaletteTab.Media),
             ("geojson", PaletteTab.Map),
             (FormatRegistry.Known.First(f => f.Category == FormatCategory.Model3D).Id, PaletteTab.All),
             (FormatRegistry.Known.First(f => f.Category == FormatCategory.Cad).Id, PaletteTab.All),
@@ -1397,7 +1356,7 @@ public class ToolbarPaletteModelTests
         };
         foreach (var (format, tab) in targets)
             Assert.Equal(tab, ToolbarPageViewModel.TabOf(new Preset { TargetFormat = format }));
-        Assert.Equal(PaletteTab.Edit, ToolbarPageViewModel.TabOf(new Preset { Kind = PresetKind.Tool, TargetFormat = "mp4" }));
+        Assert.Equal(PaletteTab.Edit, ToolbarPageViewModel.TabOf(new Preset { Kind = PresetKind.Tool, TargetFormat = "png" }));
         Assert.Equal(PaletteTab.Edit, ToolbarPageViewModel.TabOf(new Preset { TargetFormat = BuiltInData.SameAsSource }));
         Assert.Equal(PaletteTab.Image, ToolbarPageViewModel.TabOf(new Preset { TargetFormat = "png" }));
         Assert.Equal(PaletteTab.All, ToolbarPageViewModel.TabOf(new Preset { TargetFormat = "not-registered" }));
@@ -1418,20 +1377,16 @@ public class ToolbarPaletteModelTests
             [FormatCategory.Text] = PaletteTab.Document,
             [FormatCategory.Ebook] = PaletteTab.Document,
             [FormatCategory.Data] = PaletteTab.Document,
-            [FormatCategory.Video] = PaletteTab.Media,
-            [FormatCategory.Audio] = PaletteTab.Media,
-            [FormatCategory.Subtitle] = PaletteTab.Media,
             [FormatCategory.Font] = PaletteTab.Font,
             [FormatCategory.Geo] = PaletteTab.Map,
         };
-        // Juanvert: FormatCategory.Archive, Model3D, Cad, dan Subtitle masih ada di Core (dibersihkan Kelompok 7);
-        // tab Archive/Model3D/Cad sudah pergi dan tidak ada lagi format Subtitle yang terdaftar (Kelompok 6b).
-        Assert.Equal(Enum.GetValues<FormatCategory>().Length - 3, expected.Count);
+        // Juanvert: kategori tanpa tab (Archive, Model3D, Cad, Subtitle, Video, Audio) tidak dipetakan;
+        // kategori itu sendiri dibersihkan Kelompok 7 bila masih ada di Core.
         var definitions = ToolbarPageViewModel.TabDefinitions;
         Assert.Equal(Enum.GetValues<PaletteTab>(), definitions.Select(t => t.Id));
         Assert.Equal(expected.OrderBy(x => x.Key), definitions.SelectMany(t => t.Categories.Select(c => new KeyValuePair<FormatCategory, PaletteTab>(c, t.Id)))
             .OrderBy(x => x.Key));
-        foreach (var category in Enum.GetValues<FormatCategory>().Where(c => c is not (FormatCategory.Archive or FormatCategory.Model3D or FormatCategory.Cad or FormatCategory.Subtitle)))
+        foreach (var category in Enum.GetValues<FormatCategory>().Where(expected.ContainsKey))
             Assert.Equal(expected[category], ToolbarPageViewModel.TabOf(new Preset
             {
                 TargetFormat = FormatRegistry.Known.First(f => f.Category == category).Id,
@@ -1469,7 +1424,7 @@ public class ToolbarPaletteModelTests
         var expectedKeys = new[]
         {
             "toolbar.tab.all", "format.category.Image", "format.category.Document",
-            "toolbar.tab.media", "toolbar.tab.edit",
+            "toolbar.tab.edit",
             "format.category.Geo", "format.category.Font",
         };
         Assert.Equal(Enum.GetValues<PaletteTab>(), vm.Tabs.Select(t => t.Id));
@@ -1480,24 +1435,24 @@ public class ToolbarPaletteModelTests
     public void Search_finds_hidden_presets_across_tabs()
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        f.Preset("test-wav").Name = "Hidden WAV sample";
+        f.Preset("test-kml").Name = "Hidden KML sample";
         using var vm = f.PageWithPalette("png");
-        Assert.DoesNotContain(vm.VisiblePalette, c => c.PresetId == "test-wav");
+        Assert.DoesNotContain(vm.VisiblePalette, c => c.PresetId == "test-kml");
         Dispatcher.UIThread.RunJobs();
-        Assert.True(vm.HasJudgement("test-palette", "test-wav"));
-        Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-wav");
+        Assert.True(vm.HasJudgement("test-palette", "test-kml"));
+        Assert.DoesNotContain(vm.Palette, c => c.PresetId == "test-kml");
         vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.Image);
-        vm.PaletteSearch = " hidden WAV ";
+        vm.PaletteSearch = " hidden KML ";
         Assert.Equal(PaletteTab.All, vm.SelectedTab!.Id);
-        Assert.Contains(vm.Tabs, t => t.Id == PaletteTab.Media);
-        vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.Media);
-        var chip = Assert.Single(vm.VisiblePalette, c => c.PresetId == "test-wav");
+        Assert.Contains(vm.Tabs, t => t.Id == PaletteTab.Map);
+        vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.Map);
+        var chip = Assert.Single(vm.VisiblePalette, c => c.PresetId == "test-kml");
         Assert.Equal(PresetUse.Unusable, chip.Use);
         Assert.False(chip.CanAdd);
         Assert.True(chip.IsDimmed);
         Assert.Equal(f.Loc["error.no_route"], chip.Reason);
         vm.PaletteSearch = "";
-        Assert.DoesNotContain(vm.VisiblePalette, c => c.PresetId == "test-wav");
+        Assert.DoesNotContain(vm.VisiblePalette, c => c.PresetId == "test-kml");
         Assert.Contains(vm.VisiblePalette, c => c.PresetId == "test-group");
     }
 
@@ -1507,7 +1462,7 @@ public class ToolbarPaletteModelTests
         using var f = new PresetAvailabilityTests.Fixture();
         var a = Profile("cache-a", "png");
         using var vm = f.Page(a);
-        var b = Profile("cache-b", "mp4");
+        var b = Profile("cache-b", "pdf");
         f.Store.Profiles.Add(b);
         vm.Profiles.Add(new ProfileItemViewModel(b, f.Loc));
         var judged = new List<(string Profile, string Preset)>();
@@ -1516,7 +1471,7 @@ public class ToolbarPaletteModelTests
         Assert.True(vm.HasJudgement(a.Id, "test-jpg"));
         Select(vm, b.Id);
         Dispatcher.UIThread.RunJobs();
-        Assert.True(vm.HasJudgement(b.Id, "test-wav"));
+        Assert.True(vm.HasJudgement(b.Id, "test-kml"));
         var count = judged.Count;
         Select(vm, a.Id);
         Assert.Contains(vm.VisiblePalette, c => c.PresetId == "test-jpg");
@@ -1531,7 +1486,7 @@ public class ToolbarPaletteModelTests
         using var f = new PresetAvailabilityTests.Fixture();
         var a = Profile("add-a", "png");
         using var vm = f.Page(a);
-        var b = Profile("add-b", "mp4");
+        var b = Profile("add-b", "pdf");
         f.Store.Profiles.Add(b);
         vm.Profiles.Add(new ProfileItemViewModel(b, f.Loc));
         Dispatcher.UIThread.RunJobs();
@@ -1555,16 +1510,16 @@ public class ToolbarPaletteModelTests
     public async Task External_library_save_rejudges_cached_profiles()
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        f.Preset("test-wav").Name = "Hidden WAV sample";
+        f.Preset("test-kml").Name = "Hidden KML sample";
         var a = Profile("external-a", "png");
         using var vm = f.Page(a);
-        var b = Profile("external-b", "mp4");
+        var b = Profile("external-b", "pdf");
         f.Store.Profiles.Add(b);
         vm.Profiles.Add(new ProfileItemViewModel(b, f.Loc));
         Dispatcher.UIThread.RunJobs();
         Select(vm, b.Id);
         Dispatcher.UIThread.RunJobs();
-        AssertJudgedAfresh(f, vm, "test-wav", PresetUse.Unusable);
+        AssertJudgedAfresh(f, vm, "test-kml", PresetUse.Unusable);
         Select(vm, a.Id);
         vm.SelectedTab = vm.Tabs.Single(t => t.Id == PaletteTab.Image);
         var observed = new List<(string, string)>();
@@ -1576,22 +1531,22 @@ public class ToolbarPaletteModelTests
             if (id == a.Id && preset == lastCandidate)
                 completed.TrySetResult();
         };
-        f.Preset("test-wav").TargetFormat = "jpg";
+        f.Preset("test-kml").TargetFormat = "jpg";
         f.Store.SaveLibrary();
-        Assert.False(vm.HasJudgement(a.Id, "test-wav"));
-        Assert.False(vm.HasJudgement(b.Id, "test-wav"));
+        Assert.False(vm.HasJudgement(a.Id, "test-kml"));
+        Assert.False(vm.HasJudgement(b.Id, "test-kml"));
         Assert.DoesNotContain(vm.Tabs, t => t.Id == PaletteTab.Image);
         Assert.Equal(PaletteTab.All, vm.SelectedTab!.Id);
         Dispatcher.UIThread.RunJobs();
         await completed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(PaletteTab.Image, vm.SelectedTab!.Id);
-        Assert.Contains(vm.VisiblePalette, c => c.PresetId == "test-wav" && c.Use == PresetUse.Usable);
+        Assert.Contains(vm.VisiblePalette, c => c.PresetId == "test-kml" && c.Use == PresetUse.Usable);
         Select(vm, b.Id);
         Dispatcher.UIThread.RunJobs();
-        AssertJudgedAfresh(f, vm, "test-wav", PresetUse.Unusable);
-        Assert.Equal(1, observed.Count(x => x == (a.Id, "test-wav")));
-        Assert.Equal(1, observed.Count(x => x == (b.Id, "test-wav")));
+        AssertJudgedAfresh(f, vm, "test-kml", PresetUse.Unusable);
+        Assert.Equal(1, observed.Count(x => x == (a.Id, "test-kml")));
+        Assert.Equal(1, observed.Count(x => x == (b.Id, "test-kml")));
     }
 
     [AvaloniaFact]
@@ -1600,7 +1555,7 @@ public class ToolbarPaletteModelTests
         using var f = new PresetAvailabilityTests.Fixture();
         var a = Profile("thread-a", "png");
         using var vm = f.Page(a);
-        var b = Profile("thread-b", "mp4");
+        var b = Profile("thread-b", "pdf");
         var c = Profile("thread-c", "png");
         foreach (var profile in new[] { b, c })
         {
@@ -1612,11 +1567,11 @@ public class ToolbarPaletteModelTests
         Dispatcher.UIThread.RunJobs();
         Select(vm, c.Id);
         Dispatcher.UIThread.RunJobs();
-        Assert.True(vm.HasJudgement(a.Id, "test-wav"));
-        Assert.True(vm.HasJudgement(b.Id, "test-wav"));
+        Assert.True(vm.HasJudgement(a.Id, "test-kml"));
+        Assert.True(vm.HasJudgement(b.Id, "test-kml"));
         var postedOffThread = false;
         var ownThread = Environment.CurrentManagedThreadId;
-        f.Preset("test-wav").TargetFormat = "jpg";
+        f.Preset("test-kml").TargetFormat = "jpg";
         vm.DuringOwnSave = () =>
         {
             var worker = new Thread(() =>
@@ -1631,18 +1586,18 @@ public class ToolbarPaletteModelTests
         vm.DuringOwnSave = null;
         Assert.True(postedOffThread);
         Dispatcher.UIThread.RunJobs();
-        Assert.False(vm.HasJudgement(a.Id, "test-wav"));
-        Assert.False(vm.HasJudgement(b.Id, "test-wav"));
+        Assert.False(vm.HasJudgement(a.Id, "test-kml"));
+        Assert.False(vm.HasJudgement(b.Id, "test-kml"));
         var observed = new List<(string Profile, string Preset)>();
         vm.JudgementObserved = (profile, preset) => observed.Add((profile, preset));
         Select(vm, a.Id);
         Dispatcher.UIThread.RunJobs();
-        AssertJudgedAfresh(f, vm, "test-wav", PresetUse.Usable);
+        AssertJudgedAfresh(f, vm, "test-kml", PresetUse.Usable);
         Select(vm, b.Id);
         Dispatcher.UIThread.RunJobs();
-        AssertJudgedAfresh(f, vm, "test-wav", PresetUse.Unusable);
-        Assert.Equal(1, observed.Count(x => x == (a.Id, "test-wav")));
-        Assert.Equal(1, observed.Count(x => x == (b.Id, "test-wav")));
+        AssertJudgedAfresh(f, vm, "test-kml", PresetUse.Unusable);
+        Assert.Equal(1, observed.Count(x => x == (a.Id, "test-kml")));
+        Assert.Equal(1, observed.Count(x => x == (b.Id, "test-kml")));
     }
 
     [AvaloniaFact]
@@ -1669,14 +1624,14 @@ public class ToolbarPaletteModelTests
     public void Deleted_preset_never_resurrects_from_cache()
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        f.Preset("test-wav").Name = "Hidden WAV sample";
+        f.Preset("test-kml").Name = "Hidden KML sample";
         f.Preset("test-jpg").Name = "Hidden JPG sample";
         var a = Profile("delete-a", "png");
         using var vm = f.Page(a);
-        var b = Profile("delete-b", "mp4");
+        var b = Profile("delete-b", "pdf");
         // C has the preset on its front face.
         var c = Profile("delete-c", "png");
-        c.PresetIds.Add("test-wav");
+        c.PresetIds.Add("test-kml");
         foreach (var other in new[] { b, c })
         {
             f.Store.Profiles.Add(other);
@@ -1692,25 +1647,25 @@ public class ToolbarPaletteModelTests
             RenderTests.Pump();
             vm.PaletteSearch = "Hidden";
             RenderTests.Pump();
-            Assert.Contains("test-wav", Shown());
+            Assert.Contains("test-kml", Shown());
             Select(vm, b.Id);
             RenderTests.Pump();
             // Another donut starts with an empty search (#427), so type it again.
             Assert.Equal("", vm.PaletteSearch);
             vm.PaletteSearch = "Hidden";
             RenderTests.Pump();
-            Assert.Contains("test-wav", Shown());
-            Assert.True(vm.HasJudgement(a.Id, "test-wav"));
-            Assert.True(vm.HasJudgement(b.Id, "test-wav"));
-            Assert.Equal(["test-wav"], c.PresetIds);
+            Assert.Contains("test-kml", Shown());
+            Assert.True(vm.HasJudgement(a.Id, "test-kml"));
+            Assert.True(vm.HasJudgement(b.Id, "test-kml"));
+            Assert.Equal(["test-kml"], c.PresetIds);
 
             // As the presets page deletes: removed, then saved. Checked before any posted judging runs.
-            f.Store.Presets.Remove(f.Preset("test-wav"));
+            f.Store.Presets.Remove(f.Preset("test-kml"));
             f.Store.SaveLibrary();
-            Assert.False(vm.HasJudgement(a.Id, "test-wav"));
-            Assert.False(vm.HasJudgement(b.Id, "test-wav"));
-            Assert.Null(f.Store.FindPreset("test-wav"));
-            Assert.DoesNotContain("test-wav", c.PresetIds);
+            Assert.False(vm.HasJudgement(a.Id, "test-kml"));
+            Assert.False(vm.HasJudgement(b.Id, "test-kml"));
+            Assert.Null(f.Store.FindPreset("test-kml"));
+            Assert.DoesNotContain("test-kml", c.PresetIds);
 
             Dispatcher.UIThread.RunJobs();
             foreach (var id in new[] { a.Id, b.Id })
@@ -1720,7 +1675,7 @@ public class ToolbarPaletteModelTests
                 vm.PaletteSearch = "Hidden";
                 RenderTests.Pump();
                 var shown = Shown();
-                Assert.DoesNotContain("test-wav", shown);
+                Assert.DoesNotContain("test-kml", shown);
                 Assert.Contains("test-jpg", shown);
             }
         }
@@ -1737,24 +1692,24 @@ public class ToolbarPaletteModelTests
         using var vm = f.Page(Profile("moving-a", "png"));
         Dispatcher.UIThread.RunJobs();
         var profile = vm.SelectedProfile!.Profile;
-        string[] moved = ["test-jpg", "test-mp4", "test-rotate-png", "test-motion"];
+        string[] moved = ["test-jpg", "test-webp", "test-rotate-png", "test-back"];
         Assert.All(moved, id => Assert.True(vm.HasJudgement("moving-a", id)));
         var observed = new List<string>();
         vm.JudgementObserved = (_, preset) => observed.Add(preset);
 
         // Front: two slices, then the first moved onto the second.
         Assert.True(vm.Insert("test-jpg", 0));
-        Assert.True(vm.Insert("test-mp4", 1));
+        Assert.True(vm.Insert("test-webp", 1));
         vm.Move(0, 1);
-        Assert.Equal(["test-mp4", "test-jpg"], profile.PresetIds);
+        Assert.Equal(["test-webp", "test-jpg"], profile.PresetIds);
 
         // Back: the same, the other way round.
         vm.EditingBack = true;
         Assert.True(vm.Insert("test-rotate-png", 0));
-        Assert.True(vm.Insert("test-motion", 1));
+        Assert.True(vm.Insert("test-back", 1));
         vm.Move(1, 0);
-        Assert.Equal(["test-motion", "test-rotate-png"], profile.BackPresetIds);
-        Assert.Equal(["test-mp4", "test-jpg"], profile.PresetIds);
+        Assert.Equal(["test-back", "test-rotate-png"], profile.BackPresetIds);
+        Assert.Equal(["test-webp", "test-jpg"], profile.PresetIds);
         Assert.DoesNotContain(vm.Palette, c => moved.Contains(c.PresetId));
 
         // Flipped back to the front: both faces stay off the palette until a slice comes off.
@@ -1762,8 +1717,8 @@ public class ToolbarPaletteModelTests
         Assert.DoesNotContain(vm.Palette, c => moved.Contains(c.PresetId));
         vm.RemoveAt(0);
         Assert.Equal(["test-jpg"], profile.PresetIds);
-        Assert.Equal(["test-motion", "test-rotate-png"], profile.BackPresetIds);
-        Assert.Contains(vm.Palette, c => c.PresetId == "test-mp4");
+        Assert.Equal(["test-back", "test-rotate-png"], profile.BackPresetIds);
+        Assert.Contains(vm.Palette, c => c.PresetId == "test-webp");
         Assert.All(moved, id => Assert.True(vm.HasJudgement("moving-a", id)));
         Dispatcher.UIThread.RunJobs();
         Assert.Empty(observed);
@@ -1784,7 +1739,7 @@ public class ToolbarPaletteModelTests
         Select(vm, a.Id);
         var observed = new List<(string, string)>();
         vm.JudgementObserved = (id, preset) => observed.Add((id, preset));
-        var preset = f.Preset("test-wav");
+        var preset = f.Preset("test-kml");
         preset.TargetFormat = "jpg";
         vm.PresetEdited(preset);
         Dispatcher.UIThread.RunJobs();
@@ -1799,7 +1754,7 @@ public class ToolbarPaletteModelTests
     public void Extension_save_invalidates_only_its_profile()
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        var a = Profile("extensions-a", "mp4");
+        var a = Profile("extensions-a", "pdf");
         using var vm = f.Page(a);
         var b = Profile("extensions-b", "png");
         f.Store.Profiles.Add(b);
@@ -1866,17 +1821,17 @@ public class ToolbarPaletteModelTests
         Select(vm, b.Id);
         Dispatcher.UIThread.RunJobs();
         Select(vm, a.Id);
-        Assert.Equal(PresetUse.NeedsPackage, vm.Palette.Single(c => c.PresetId == "test-mp4").Use);
+        Assert.Equal(PresetUse.NeedsPackage, vm.Palette.Single(c => c.PresetId == "test-webp").Use);
         var observed = new List<(string, string)>();
         vm.JudgementObserved = (id, preset) => observed.Add((id, preset));
         f.Gated.Available = true;
         f.Catalog.Refresh();
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(PresetUse.Usable, vm.Palette.Single(c => c.PresetId == "test-mp4").Use);
+        Assert.Equal(PresetUse.Usable, vm.Palette.Single(c => c.PresetId == "test-webp").Use);
         Select(vm, b.Id);
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(1, observed.Count(x => x == (a.Id, "test-mp4")));
-        Assert.Equal(1, observed.Count(x => x == (b.Id, "test-mp4")));
+        Assert.Equal(1, observed.Count(x => x == (a.Id, "test-webp")));
+        Assert.Equal(1, observed.Count(x => x == (b.Id, "test-webp")));
     }
 
     [AvaloniaFact]
@@ -1884,7 +1839,7 @@ public class ToolbarPaletteModelTests
     {
         using var f = new PresetAvailabilityTests.Fixture();
         var images = f.Store.Profiles.Single(p => p.Id == "images");
-        images.Extensions = ["wav"];
+        images.Extensions = ["kml"];
         var b = Profile("reset-b", "png");
         b.IsFallback = true;
         using var vm = f.Page(b);
@@ -1913,14 +1868,14 @@ public class ToolbarPaletteModelTests
         using var f = new PresetAvailabilityTests.Fixture();
         var a = Profile("closing-a", "png");
         var vm = f.Page(a);
-        var b = Profile("closing-b", "mp4");
+        var b = Profile("closing-b", "pdf");
         f.Store.Profiles.Add(b);
         vm.Profiles.Add(new ProfileItemViewModel(b, f.Loc));
         Dispatcher.UIThread.RunJobs();
         Select(vm, b.Id);
         Dispatcher.UIThread.RunJobs();
-        Assert.True(vm.HasJudgement(a.Id, "test-wav"));
-        Assert.True(vm.HasJudgement(b.Id, "test-wav"));
+        Assert.True(vm.HasJudgement(a.Id, "test-kml"));
+        Assert.True(vm.HasJudgement(b.Id, "test-kml"));
         var library = typeof(UserDataStore).GetField("LibraryChanged", BindingFlags.Instance | BindingFlags.NonPublic);
         var catalog = typeof(ConverterCatalog).GetField("Changed", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(library);
@@ -1940,14 +1895,14 @@ public class ToolbarPaletteModelTests
         vm.PaletteSearch = "test-late";
         Assert.False(vm.HasJudgement(b.Id, "test-late"));
         vm.Dispose();
-        Assert.False(vm.HasJudgement(a.Id, "test-wav"));
-        Assert.False(vm.HasJudgement(b.Id, "test-wav"));
+        Assert.False(vm.HasJudgement(a.Id, "test-kml"));
+        Assert.False(vm.HasJudgement(b.Id, "test-kml"));
         Assert.False(Subscribed(f.Store, library));
         Assert.False(Subscribed(f.Catalog, catalog));
         f.Store.SaveLibrary();
         f.Catalog.Refresh();
         Dispatcher.UIThread.RunJobs();
-        Assert.False(vm.HasJudgement(a.Id, "test-wav"));
+        Assert.False(vm.HasJudgement(a.Id, "test-kml"));
         Assert.Empty(closed);
         Assert.False(vm.HasJudgement(b.Id, "test-late"));
 
@@ -1962,11 +1917,11 @@ public class ToolbarPaletteModelTests
         Dispatcher.UIThread.RunJobs();
         Select(reopened, a.Id);
         Dispatcher.UIThread.RunJobs();
-        Assert.True(reopened.HasJudgement(a.Id, "test-wav"));
-        Assert.True(reopened.HasJudgement(b.Id, "test-wav"));
+        Assert.True(reopened.HasJudgement(a.Id, "test-kml"));
+        Assert.True(reopened.HasJudgement(b.Id, "test-kml"));
         Assert.True(reopened.HasJudgement(b.Id, "test-late"));
-        Assert.Equal(1, observed.Count(x => x == (a.Id, "test-wav")));
-        Assert.Equal(1, observed.Count(x => x == (b.Id, "test-wav")));
+        Assert.Equal(1, observed.Count(x => x == (a.Id, "test-kml")));
+        Assert.Equal(1, observed.Count(x => x == (b.Id, "test-kml")));
         Assert.Empty(closed);
     }
 
@@ -1991,7 +1946,7 @@ public class ToolbarPaletteModelTests
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await delete.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.False(vm.HasJudgement(original.Id, "test-jpg"));
-            var replacement = Profile(original.Id, "mp4");
+            var replacement = Profile(original.Id, "pdf");
             f.Store.Profiles.Add(replacement);
             vm.Profiles.Add(new ProfileItemViewModel(replacement, f.Loc));
             var observed = new List<(string, string)>();

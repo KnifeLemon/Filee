@@ -121,7 +121,6 @@ public class AskCompressionTests
             Assert.Equal($"Size now: {AskedCompression.SizeText(new FileInfo(photo).Length)}", dialog.FindControl<TextBlock>("SizeNow")!.Text);
             Assert.Equal("Compress image", dialog.StartCompression.Content);
             Assert.True(dialog.FindControl<Control>("ImageQuality")!.IsEffectivelyVisible);
-            Assert.False(dialog.FindControl<Control>("VideoQuality")!.IsEffectivelyVisible);
             Assert.Equal(75, vm.Quality);
 
             await WaitForEstimate(vm);
@@ -191,25 +190,25 @@ public class AskCompressionTests
     public async Task The_estimate_reads_as_about_so_much_and_how_much_smaller()
     {
         TestServices.EnsureInitialized();
-        var video = BuiltInData.CreatePresets().Single(p => p.Id == "compress-video");
+        var image = BuiltInData.CreatePresets().Single(p => p.Id == "compress-image");
         long? next = 30_000_000;
-        using var vm = Model(video, ["holiday.mp4"], 100_000_000, _ => next);
+        using var vm = Model(image, ["holiday.jpg"], 100_000_000, _ => next);
         await WaitForEstimate(vm);
 
         Assert.Equal("About 30.0 MB (70% smaller)", vm.EstimateText);
         Assert.Equal("Size now: 100 MB", vm.SizeNowText);
-        Assert.True(vm.ShowVideo);
-        Assert.Contains("video", vm.HintText);
+        Assert.True(vm.ShowImage);
+        Assert.Contains("estimate", vm.HintText);
 
         next = 100_000_000;
-        vm.VideoQuality = vm.VideoQualities.Single(q => q.Value == MediaQuality.High);
+        vm.Quality = 90;
         await Task.Delay(20, Ct);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("Probably no smaller: the original is kept as it is.", vm.EstimateText);
-        Assert.Equal(MediaQuality.High, vm.Result().VideoQuality);
+        Assert.Equal(90, vm.Result().ImageQuality);
 
         next = null;
-        vm.VideoQuality = vm.VideoQualities.Single(q => q.Value == MediaQuality.Balanced);
+        vm.Quality = 50;
         await Task.Delay(20, Ct);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("Filee can't estimate the size of these files.", vm.EstimateText);
@@ -243,8 +242,8 @@ public class AskCompressionTests
     };
 
     /// <summary>
-    /// The window in light and dark, long languages and right to left: in light a photo's quality, in dark a video,
-    /// sound and PDFs together; the file, the settings, the estimate and the buttons all inside it.
+    /// The window in light and dark, long languages and right to left: in light a photo's quality, in dark
+    /// PDFs together; the file, the settings, the estimate and the buttons all inside it.
     /// </summary>
     [AvaloniaTheory]
     [MemberData(nameof(Looks))]
@@ -254,11 +253,9 @@ public class AskCompressionTests
         var theme = AppHost.Get<ThemeService>();
         theme.Apply(new ThemeSettings { Mode = dark ? ThemeMode.Dark : ThemeMode.Light }, language);
         var loc = AppHost.Get<ILocalizer>();
-        var preset = BuiltInData.CreatePresets().Single(p => p.Id == (dark ? "compress-video" : "compress-image"));
-        if (dark)
-            preset.TargetFormat = "mp4";
+        var preset = BuiltInData.CreatePresets().Single(p => p.Id == (dark ? "compress-pdf" : "compress-image"));
         IReadOnlyList<string> files = dark
-            ? [@"C:\Users\me\Videos\Family holiday in the mountains, summer 2026 (full length).mp4", "interview.mov"]
+            ? [@"C:\Users\me\Documents\Family holiday in the mountains, summer 2026 (full length).pdf", "interview.pdf"]
             : [@"C:\Users\me\Pictures\Family holiday in the mountains, summer 2026 (the best one).jpg"];
         using var vm = Model(preset, files, 100_000_000, _ => 30_000_000);
         var window = new AskCompressionWindow { DataContext = vm };
@@ -274,22 +271,21 @@ public class AskCompressionTests
             }
             var bounds = new Rect(window.Bounds.Size);
             string[] names = ["FilesText", "SizeNow", "EstimateText", "EstimateHint", "RememberChoice", "StartCompression", "CancelCompression",
-                dark ? "VideoQuality" : "QualitySlider"];
+                dark ? "PdfLevel" : "QualitySlider"];
             foreach (var name in names)
             {
                 var box = Box(name);
                 Assert.True(box.Width > 0 && bounds.Contains(box), $"{name} {box} outside {bounds}");
             }
             Assert.Equal(!dark, window.FindControl<Control>("ImageQuality")!.IsEffectivelyVisible);
-            Assert.Equal(dark, window.FindControl<Control>("VideoQuality")!.IsEffectivelyVisible);
-            Assert.False(window.FindControl<Control>("PdfLevel")!.IsEffectivelyVisible);
+            Assert.Equal(dark, window.FindControl<Control>("PdfLevel")!.IsEffectivelyVisible);
             Assert.False(Box("StartCompression").Deflate(1).Intersects(Box("CancelCompression").Deflate(1)));
             if (language is "ar")
                 Assert.True(Box("StartCompression").Left < Box("CancelCompression").Left);
             else
                 Assert.True(Box("StartCompression").Left >= Box("CancelCompression").Right);
             Assert.Equal(dark ? loc.Format("compression.files", 2) : Path.GetFileName(files[0]), window.FindControl<TextBlock>("FilesText")!.Text);
-            RenderTests.Save(window, $"ask-compression-{language}-{(dark ? "dark-video" : "light-image")}.png");
+            RenderTests.Save(window, $"ask-compression-{language}-{(dark ? "dark-pdf" : "light-image")}.png");
         }
         finally
         {
@@ -328,12 +324,12 @@ public class AskCompressionTests
     }
 
     /// <summary>
-    /// The preset editor: "Ask every time" under the setting it asks for (picture quality, video quality, PDF level),
+    /// The preset editor: "Ask every time" under the setting it asks for (picture quality, PDF level),
     /// its hint when on, gone for a merge; saved into the preset.
     /// </summary>
     [AvaloniaTheory]
     [InlineData("en", "compress-image", "AskCompressionImage", false)]
-    [InlineData("fr", "compress-video", "AskCompressionMedia", true)]
+    [InlineData("fr", "compress-image", "AskCompressionImage", true)]
     [InlineData("en", "compress-pdf", "AskCompressionPdf", false)]
     public void The_editor_turns_asking_on_under_the_setting(string language, string id, string checkbox, bool dark)
     {
@@ -369,28 +365,6 @@ public class AskCompressionTests
         vm.AskCompression = true;
         Assert.True(vm.Apply());
         Assert.True(preset.AskCompression);
-    }
-
-    /// <summary>
-    /// A HEIC target keeps its quality slider but has no "Ask every time": the window can't estimate HEIC and would
-    /// never open (AskedCompression.LossyImageTargets). JPG and "same as source" have it.
-    /// </summary>
-    [AvaloniaFact]
-    public void A_heic_target_has_the_quality_but_no_asking()
-    {
-        TestServices.EnsureInitialized();
-        var loc = AppHost.Get<ILocalizer>();
-        var heic = new Preset { Id = "test-heic", Name = "HEIC", TargetFormat = "heic", AskCompression = true };
-        var vm = new PresetEditorViewModel(heic, loc);
-
-        Assert.True(vm.ShowQuality);
-        Assert.False(vm.ShowAskCompressionImage);
-        Assert.True(vm.Apply());
-        Assert.False(heic.AskCompression);
-
-        Assert.True(new PresetEditorViewModel(new Preset { TargetFormat = "jpg" }, loc).ShowAskCompressionImage);
-        Assert.True(new PresetEditorViewModel(new Preset { TargetFormat = "jxl" }, loc).ShowAskCompressionImage);
-        Assert.True(new PresetEditorViewModel(BuiltInData.CreatePresets().Single(p => p.Id == "compress-image"), loc).ShowAskCompressionImage);
     }
 
     [AvaloniaFact]

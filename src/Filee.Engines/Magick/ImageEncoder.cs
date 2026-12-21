@@ -37,7 +37,7 @@ internal static class ImageEncoder
 
     /// <summary>
     /// Image formats ImageMagick can write. HEIC is missing: the bundled build has no HEVC encoder (patent
-    /// licensing), so HEIC is written with the optional FFmpeg download instead (Heic/HeicWriter).
+    /// licensing), and Filee does not write HEIC at all; HEIC is read only (<see cref="Readable"/>).
     /// </summary>
     public static readonly string[] Writable =
     [
@@ -77,8 +77,8 @@ internal static class ImageEncoder
         Animated.Contains(sourceFormat) && (targetFormat == "avif" || Animated.Contains(targetFormat));
 
     /// <summary>
-    /// Formats written without an alpha channel: transparent pixels are flattened onto the background colour. HEIC
-    /// could carry alpha as an auxiliary picture; Filee's writer (Heic/HeicWriter) does not. XBM and WBMP are 1-bit, PFM
+    /// Formats written without an alpha channel: transparent pixels are flattened onto the background colour. XBM
+    /// and WBMP are 1-bit, PFM
     /// has no alpha, and the alpha planes of PCX and Sun Raster are an ImageMagick extension other programs ignore (its
     /// palette writers drop them altogether).
     /// </summary>
@@ -342,7 +342,7 @@ internal static class ImageEncoder
         // After AutoOrient, so a phone photo turns the way it looks, not the way its pixels are stored.
         Turn(image, options);
         // The small preview kept in the EXIF data still shows the picture as it was: Explorer and photo apps that
-        // use it would show it unturned. As HeicWriter does, drop it once the pixels turned.
+        // use it would show it unturned. Drop it once the pixels turned.
         if (turned && image.GetExifProfile() is { } exif && exif.ThumbnailLength > 0)
         {
             exif.RemoveThumbnail();

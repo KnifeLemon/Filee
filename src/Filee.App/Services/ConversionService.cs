@@ -84,7 +84,7 @@ public sealed class ConversionService
         }
         // A preset on "Default" saves where Settings > General says (read now, so a changed default applies at once).
         preset = WithBrowserSaveFolder(_store.Settings.WithDefaultOutput(preset));
-        if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredTranslateModel))
+        if (preset.Translate.Enabled && string.IsNullOrWhiteSpace(preset.Translate.Model) && !string.IsNullOrWhiteSpace(_store.Settings.PreferredTranslateModel))
         {
             preset = preset.Clone();
             preset.Translate.Model = _store.Settings.PreferredTranslateModel;
@@ -105,8 +105,6 @@ public sealed class ConversionService
         {
             // A file that came in through a shortcut is saved next to the shortcut, not next to its target (#1706).
             preset = Filee.Core.Platform.ShortcutFolders.Shared.Apply(preset, files);
-            // A DVD in the drive (#1606) is named after the disc and saved in Downloads: the disc can't be written.
-            preset = Filee.Core.Formats.DvdVideoFolders.ForDiscs(preset, files, _platform.DownloadsFolder);
         }
         var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
         var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders);

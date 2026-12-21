@@ -80,19 +80,18 @@ public class BundleSettingsTests
         var store = Configured(dir);
         store.Settings.Proxy = "http://proxy.local:8080";
         store.Settings.OpenAiServerUrl = "http://192.168.1.5:1234";
-        store.Settings.WhisperExtraArguments = "--evil";
         store.Settings.UiScale = 1.5;
         store.Settings.StartWithSystem = false;
         store.Settings.DefaultOutput.CustomFolder = @"C:\Users\me\Out";
         store.Settings.BrowserDrops.AllowLocalNetwork = true;
-        store.Settings.EngineOwnCopies = new Dictionary<string, string> { ["ffmpeg"] = @"C:\tools\ffmpeg.exe" };
+        store.Settings.EngineOwnCopies = new Dictionary<string, string> { ["ghostscript"] = @"C:\tools\gs.exe" };
         var path = Path.Combine(dir.Path, "bundle.json");
         store.Export(path, BundleParts.Settings);
 
         Assert.Equal(["donut", "enginePriority", "excludedProcesses", "language", "theme", "triggers", "turnedOffFields"],
             SettingsOf(path).Select(p => p.Key).Order().ToArray());
         var text = File.ReadAllText(path);
-        foreach (var secret in new[] { "proxy.local", "192.168.1.5", "--evil", @"C:\\Users\\me\\Out", "ffmpeg.exe", "uiScale" })
+        foreach (var secret in new[] { "proxy.local", "192.168.1.5", "--evil", @"C:\\Users\\me\\Out", "gs.exe", "uiScale" })
             Assert.DoesNotContain(secret, text);
     }
 

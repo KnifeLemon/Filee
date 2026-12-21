@@ -9,6 +9,7 @@
 // way), the frames of a Valve texture (VTF), a Blizzard texture (BLP), Deluxe Paint IFF ILBM / PBM pictures and the
 // icon of a Windows program. Used by every engine that takes a raster image as input.
 
+using System.IO.Compression;
 using Filee.Core.Formats;
 using Filee.Core.Presets;
 using Filee.Engines.Wic;
@@ -136,17 +137,13 @@ internal static class ImageReader
     /// LibRaw's BT.709 curve turned into sRGB, which Filee would otherwise take it for (#1545), then the other
     /// settings, which stop at <paramref name="cancellationToken"/> before their longest steps.
     /// </summary>
-    /// <param name="locateExifTool">
-    /// Finds the ExifTool that reads whether the camera's JPEG is Adobe RGB (<see cref="CameraJpeg"/>); Filee's by
-    /// default.
-    /// </param>
     internal static MagickImageCollection ReadRaw(string path, RawDevelopOptions raw,
-        CancellationToken cancellationToken = default, Func<string?>? locateExifTool = null)
+        CancellationToken cancellationToken = default)
     {
         var settings = new MagickReadSettings();
         SetRawDefines(settings, raw);
         if (raw.Picture == RawPicture.CameraJpeg
-            && CameraJpeg.TryRead(path, settings, locateExifTool ?? Metadata.RawExif.Locate, cancellationToken) is { } camera)
+            && CameraJpeg.TryRead(path, settings) is { } camera)
             return camera;
         var images = new MagickImageCollection();
         try
@@ -170,11 +167,50 @@ internal static class ImageReader
         || message.Contains("TIFFReadEncodedStrip", StringComparison.OrdinalIgnoreCase)
         || message.Contains("Read error on strip", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Tells <paramref name="notice"/> when the preset asks for the camera's JPEG and the RAW, read into
+    /// <paramref name="images"/>, had none at full size, so its RAW data was developed instead (<see cref="CameraJpeg"/>).
+    /// </summary>
+    internal static void NoteMissingCameraJpeg(string format, Preset preset, MagickImageCollection images,
+        Action<string>? notice)
+    {
+        if (format == "raw" && preset.RawDevelopment.Picture == RawPicture.CameraJpeg && images.Count > 0
+            && images[0].Format is not (MagickFormat.Jpeg or MagickFormat.Jpg))
+            notice?.Invoke("notice.raw_camera_jpeg_missing");
+    }
+
     /// <summary>The photo (JPEG or HEIC) of a LIVP, read from the package without unpacking it.</summary>
     private static MagickImageCollection ReadLivePhoto(string path, Preset preset)
     {
-        var (data, format) = Media.LivePhotoSource.ReadStill(path);
+        var (data, format) = ReadLivePhotoStill(path);
         return ReadPackaged(data, format, preset);
+    }
+
+    /// <summary>
+    /// The photo of a LIVP: its bytes and format (<c>jpg</c> or <c>heic</c>). Archive entry names are never used
+    /// as paths, and a package holding more than a photo and its video is not a LIVP.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The package has no single photo, or it is too large.</exception>
+    private static (byte[] Data, string Format) ReadLivePhotoStill(string livp)
+    {
+        using var zip = ZipFile.OpenRead(livp);
+        if (zip.Entries.Count > 16)
+            throw new InvalidDataException("A LIVP holds a photo and its video, not this many files.");
+        var stills = zip.Entries
+            .Where(e => e.Name.Length > 0 && !e.Name.StartsWith("._", StringComparison.Ordinal)
+                        && !e.FullName.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase)
+                        && Path.GetExtension(e.Name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".heic" or ".heif")
+            .ToList();
+        if (stills.Count != 1)
+            throw new InvalidDataException("A LIVP must contain exactly one photo.");
+        var entry = stills[0];
+        if (entry.Length <= 0 || entry.Length > 64L * 1024 * 1024)
+            throw new InvalidDataException("The Live Photo's picture is empty or too large.");
+        var data = new byte[entry.Length];
+        using (var stream = entry.Open())
+            stream.ReadExactly(data);
+        var format = Path.GetExtension(entry.Name).ToLowerInvariant() is ".heic" or ".heif" ? "heic" : "jpg";
+        return (data, format);
     }
 
     /// <summary>A picture taken out of a package in memory, in <paramref name="format"/>.</summary>

@@ -1,13 +1,10 @@
-// Raster image ↔ raster image conversion with ImageMagick (Magick.NET, Apache-2.0). Animations → AVIF are encoded by
-// FFmpeg when it is installed (Media/AvifSequenceWriter), much faster than ImageMagick's own AVIF sequence writer.
+// Raster image ↔ raster image conversion with ImageMagick (Magick.NET, Apache-2.0). Animated AVIF is written by
+// ImageMagick's own AVIF sequence writer.
 
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Engines.Infrastructure;
-using Filee.Engines.Media;
-using Filee.Engines.Metadata;
 using ImageMagick;
-using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Magick;
 
@@ -18,7 +15,7 @@ namespace Filee.Engines.Magick;
 /// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), CALS raster drawings (CAL), Deluxe Paint
 /// pictures (ILBM / PBM), animated cursors (ANI) and (on Windows) EMF/WMF.
 /// </summary>
-public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner, IRasterBandStacker, IMemoryEstimator
+public sealed class MagickImageConverter : IConverter, ITiffMerger, IImageTransformer, IImageJoiner, IRasterBandStacker, IMemoryEstimator
 {
     /// <summary>
     /// Formats whose headers are read by Filee's own readers or slow decoders (LibRaw, GDI+) rather than a cheap
@@ -66,17 +63,6 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
         var bytes = (double)width * height * channels * bytesPerSample * workingCopies;
         return bytes >= long.MaxValue ? long.MaxValue : (long)bytes;
     }
-
-    /// <summary>
-    /// Finds the FFmpeg that writes animated AVIF (<see cref="AvifSequenceWriter"/>); null leaves it to ImageMagick.
-    /// Tests return null to check that route.
-    /// </summary>
-    internal Func<(string Ffmpeg, string Ffprobe)?> LocateFfmpeg { get; init; } = FfmpegConverter.Locate;
-
-    /// <summary>
-    /// Finds the ExifTool that copies a camera RAW file's EXIF (<see cref="Metadata.RawExif"/>); null: none.
-    /// </summary>
-    internal Func<string?> LocateExifTool { get; init; } = RawExif.Locate;
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
     [
@@ -193,8 +179,9 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
             // Animated PNGs are often saved as .png: read them as APNG, so they stay animated as GIF or WebP. An AVIF is an
             // animation only when it is an image sequence.
             var from = step.From == "png" && Apng.IsAnimated(step.InputPath) ? "apng" : AvifSequence.SourceFormat(step.From, step.InputPath);
-            using var images = await RawExif.ReadImagesAsync(step.InputPath, from, step.WritesOutput ? step.To : null, step.Preset, LocateExifTool, logger, step.Notice, cancellationToken);
-            var written = await WriteAsync(images, from, step, progress, cancellationToken, LocateFfmpeg);
+            using var images = ImageReader.Read(step.InputPath, from, step.Preset, cancellationToken);
+            ImageReader.NoteMissingCameraJpeg(from, step.Preset, images, step.Notice);
+            var written = await WriteAsync(images, from, step, progress, cancellationToken);
             // From a cursor, the hotspot follows the picture into the new one (every CUR is already a cursor, its
             // hotspot at the top left).
             if (step.To == "cur" && from is "cur" or "ani" && CursorFile.HotspotFollows(step.Preset.Image)
@@ -211,9 +198,8 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
     /// Wic/WicImageConverter): the frames kept for the target, the preset's options, the files.
     /// </summary>
     /// <param name="from">Format the frames were read from (animations and icons keep different frames).</param>
-    /// <param name="locateFfmpeg">The FFmpeg for animated AVIF (<see cref="AvifSequenceWriter"/>); null for ImageMagick's writer.</param>
-    internal static async Task<IReadOnlyList<string>> WriteAsync(MagickImageCollection images, string from, ConversionStep step,
-        IProgress<double>? progress, CancellationToken cancellationToken, Func<(string Ffmpeg, string Ffprobe)?>? locateFfmpeg = null)
+    internal static Task<IReadOnlyList<string>> WriteAsync(MagickImageCollection images, string from, ConversionStep step,
+        IProgress<double>? progress, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(0.3);
@@ -237,37 +223,8 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
         }
         progress?.Report(0.7);
 
-        if (animation && step.To == "avif" && frames.Count > 1 && locateFfmpeg is not null
-            && await AvifSequenceWriter.FindAsync(locateFfmpeg) is { } ffmpeg)
-        {
-            var path = step.Output.Allocate(ImageEncoder.OutputFormat(step.To, step.Preset.Image, step.InputPath).Extension);
-            if (path is null)
-                return [];
-            try
-            {
-                await AvifSequenceWriter.WriteAsync(ffmpeg, frames, path, step.Preset.Image.Quality, step.WorkDirectory,
-                    progress, 0.7, cancellationToken);
-                progress?.Report(1);
-                return [path];
-            }
-            catch (InvalidOperationException)
-            {
-                // A copy of FFmpeg that can't write it (an older one whose avif muxer has no loop option, say): ImageMagick
-                // still can, only slower, into the same file.
-                var fallback = ImageEncoder.Write(frames, step.To, new AllocatedPath(path), step.Preset.Image, step.InputPath, animation, step.Notice);
-                progress?.Report(1);
-                return fallback;
-            }
-        }
-
         var written = ImageEncoder.Write(frames, step.To, step.Output, step.Preset.Image, step.InputPath, animation, step.Notice);
         progress?.Report(1);
-        return written;
-    }
-
-    /// <summary>Hands out the one path already allocated for the output.</summary>
-    private sealed class AllocatedPath(string path) : IOutputAllocator
-    {
-        public string? Allocate(string extension, string? suffix = null) => path;
+        return Task.FromResult<IReadOnlyList<string>>(written);
     }
 }

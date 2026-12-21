@@ -224,7 +224,7 @@ public sealed class PresetGalleryTests : IDisposable
         var vm = new PresetGalleryViewModel(client, store, AppHost.Get<ILocalizer>(), new Version(2, 5, 0),
             uri => { opened.Add(uri); return Task.CompletedTask; }, installed.Add);
         _ = vm.LoadAsync();
-        ClipWindowTests.WaitFor(() => vm.State != GalleryState.Loading);
+        RenderTests.WaitFor(() => vm.State != GalleryState.Loading);
         return (vm, client, opened, installed);
     }
 
@@ -279,7 +279,7 @@ public sealed class PresetGalleryTests : IDisposable
         using var _client = client;
         using var _vm = vm;
 
-        ClipWindowTests.WaitFor(() => vm.Cards.All(c => c.Thumb is not null));
+        RenderTests.WaitFor(() => vm.Cards.All(c => c.Thumb is not null));
         Assert.Equal(480, vm.Cards[0].Thumb!.PixelSize.Width);
         Assert.Equal(1, gallery.Count("/presets/files/presets/instagram-jpg/images/1-thumb.webp"));
         Assert.Equal(0, gallery.Count("/presets/files/presets/from-the-future/images/1-thumb.webp"));
@@ -300,7 +300,7 @@ public sealed class PresetGalleryTests : IDisposable
 
         vm.Selected = vm.Cards.Single(c => c.Entry.Id == "photo-desk");
         var detail = vm.Detail!;
-        ClipWindowTests.WaitFor(() => detail.Installable && detail.Images.All(i => i.Bitmap is not null));
+        RenderTests.WaitFor(() => detail.Installable && detail.Images.All(i => i.Bitmap is not null));
         Assert.Equal(["Turn", "Turn left", "Turn right"], detail.Presets.Select(p => p.Name));
         Assert.Contains("Turn left", detail.Presets[0].What);
         Assert.Contains("Photo desk", detail.Donut);
@@ -308,7 +308,7 @@ public sealed class PresetGalleryTests : IDisposable
         Assert.Equal(0, gallery.Count("/presets/download/photo-desk")); // looking isn't downloading
 
         detail.InstallCommand.Execute(null);
-        ClipWindowTests.WaitFor(() => detail.InstallState != GalleryInstallState.Installing);
+        RenderTests.WaitFor(() => detail.InstallState != GalleryInstallState.Installing);
 
         Assert.Equal(GalleryInstallState.Installed, detail.InstallState);
         Assert.Equal(1, gallery.Count("/presets/download/photo-desk"));
@@ -331,7 +331,7 @@ public sealed class PresetGalleryTests : IDisposable
         using var _vm = vm;
 
         vm.Selected = vm.Cards.Single(c => c.Entry.Id == "instagram-jpg");
-        ClipWindowTests.WaitFor(() => vm.Detail!.Installable);
+        RenderTests.WaitFor(() => vm.Detail!.Installable);
         var summary = Assert.Single(vm.Detail!.Presets);
         Assert.Equal("Instagram JPG", summary.Name);
         Assert.Contains("JPG", summary.What);
@@ -357,9 +357,9 @@ public sealed class PresetGalleryTests : IDisposable
         using var _vm = vm;
 
         vm.Selected = vm.Cards.Single(c => c.Entry.Id == "instagram-jpg");
-        ClipWindowTests.WaitFor(() => vm.Detail!.Installable);
+        RenderTests.WaitFor(() => vm.Detail!.Installable);
         vm.Detail!.InstallCommand.Execute(null);
-        ClipWindowTests.WaitFor(() => vm.Detail.InstallState != GalleryInstallState.Installing);
+        RenderTests.WaitFor(() => vm.Detail.InstallState != GalleryInstallState.Installing);
 
         Assert.Equal(GalleryInstallState.Failed, vm.Detail.InstallState);
         Assert.Equal(AppHost.Get<ILocalizer>()["gallery.mismatch"], vm.Detail.InstallMessage);
@@ -381,7 +381,7 @@ public sealed class PresetGalleryTests : IDisposable
         using var _vm = vm;
 
         vm.Selected = vm.Cards.Single();
-        ClipWindowTests.WaitFor(() => vm.Detail!.SummaryNote != AppHost.Get<ILocalizer>()["gallery.loading_details"]);
+        RenderTests.WaitFor(() => vm.Detail!.SummaryNote != AppHost.Get<ILocalizer>()["gallery.loading_details"]);
         Assert.False(vm.Detail!.Installable);
         Assert.False(vm.Detail.InstallCommand.CanExecute(null));
         Assert.Contains("presets[0].output.", vm.Detail.SummaryNote);
@@ -400,11 +400,11 @@ public sealed class PresetGalleryTests : IDisposable
 
         Assert.Equal(GalleryState.Ready, vm.State);
         Assert.True(client.FromRepository);
-        ClipWindowTests.WaitFor(() => vm.Cards.All(c => c.Thumb is not null));
+        RenderTests.WaitFor(() => vm.Cards.All(c => c.Thumb is not null));
         vm.Selected = vm.Cards.Single(c => c.Entry.Id == "instagram-jpg");
-        ClipWindowTests.WaitFor(() => vm.Detail!.Installable);
+        RenderTests.WaitFor(() => vm.Detail!.Installable);
         vm.Detail!.InstallCommand.Execute(null);
-        ClipWindowTests.WaitFor(() => vm.Detail.InstallState == GalleryInstallState.Installed);
+        RenderTests.WaitFor(() => vm.Detail.InstallState == GalleryInstallState.Installed);
         // Every file came from the repository, its preset.json in place of the counted link.
         Assert.Equal(2, gallery.Requests.Count(r => r.AbsolutePath == "/KnifeLemon/Filee-Presets/main/presets/instagram-jpg/preset.json"));
         Assert.DoesNotContain(gallery.Requests, r => r.Host == "filee.sh" && r.AbsolutePath != "/presets/index.json");
@@ -418,7 +418,7 @@ public sealed class PresetGalleryTests : IDisposable
         gallery.Offline = false;
         gallery.SiteDown = false;
         offline.LoadCommand.Execute(null);
-        ClipWindowTests.WaitFor(() => offline.State == GalleryState.Ready);
+        RenderTests.WaitFor(() => offline.State == GalleryState.Ready);
         Assert.Equal(3, offline.Cards.Count);
     }
 
@@ -431,7 +431,7 @@ public sealed class PresetGalleryTests : IDisposable
         var (vm, client, _, _) = Open(gallery, Store());
         using var _client = client;
         using var _vm = vm;
-        ClipWindowTests.WaitFor(() => vm.Cards.Where(c => c.Entry.Id != "instagram-jpg").All(c => c.Thumb is not null));
+        RenderTests.WaitFor(() => vm.Cards.Where(c => c.Entry.Id != "instagram-jpg").All(c => c.Thumb is not null));
         Assert.Null(vm.Cards.Single(c => c.Entry.Id == "instagram-jpg").Thumb);
 
         gallery.Files["/presets/index.json"] = new byte[GalleryIndex.MaxBytes + 1];
@@ -450,7 +450,7 @@ public sealed class PresetGalleryTests : IDisposable
         var cache = Path.Combine(_root, "cache");
         var path = "/presets/files/presets/scan-merge/images/1-thumb.webp";
         var (first, firstClient, _, _) = Open(gallery, Store(), cache);
-        ClipWindowTests.WaitFor(() => first.Cards.All(c => c.Thumb is not null));
+        RenderTests.WaitFor(() => first.Cards.All(c => c.Thumb is not null));
         first.Dispose();
         firstClient.Dispose();
         Assert.Equal(1, gallery.Count(path));
@@ -459,7 +459,7 @@ public sealed class PresetGalleryTests : IDisposable
         var (second, secondClient, _, _) = Open(gallery, Store(), cache);
         using var _secondClient = secondClient;
         using var _second = second;
-        ClipWindowTests.WaitFor(() => second.Cards.All(c => c.Thumb is not null));
+        RenderTests.WaitFor(() => second.Cards.All(c => c.Thumb is not null));
         Assert.Equal(1, gallery.Count(path));
     }
 
@@ -484,7 +484,7 @@ public sealed class PresetGalleryTests : IDisposable
 
         vm.Selected = vm.Cards.Single();
         var detail = vm.Detail!;
-        ClipWindowTests.WaitFor(() => detail.Installable);
+        RenderTests.WaitFor(() => detail.Installable);
         var loc = AppHost.Get<ILocalizer>();
         Assert.Equal([loc["gallery.warning.replaces_original"], loc["gallery.warning.strips_metadata"]], detail.Warnings.Select(w => w.Text));
         Assert.True(detail.HasHighWarnings);
@@ -493,7 +493,7 @@ public sealed class PresetGalleryTests : IDisposable
         detail.WarningsAccepted = true;
         Assert.True(detail.InstallCommand.CanExecute(null));
         detail.InstallCommand.Execute(null);
-        ClipWindowTests.WaitFor(() => detail.InstallState == GalleryInstallState.Installed);
+        RenderTests.WaitFor(() => detail.InstallState == GalleryInstallState.Installed);
 
         // Kept as shared, and marked as from the gallery.
         var preset = Assert.Single(Assert.Single(installed).Presets);
@@ -513,7 +513,7 @@ public sealed class PresetGalleryTests : IDisposable
         using var _vm = vm;
 
         vm.Selected = vm.Cards.Single(c => c.Entry.Id == "instagram-jpg");
-        ClipWindowTests.WaitFor(() => vm.Detail!.Installable);
+        RenderTests.WaitFor(() => vm.Detail!.Installable);
         Assert.True(vm.Detail!.HasWarnings); // it removes metadata
         Assert.False(vm.Detail.HasHighWarnings);
         Assert.True(vm.Detail.InstallCommand.CanExecute(null));
@@ -538,14 +538,14 @@ public sealed class PresetGalleryTests : IDisposable
         try
         {
             var card = vm.Cards.Single();
-            ClipWindowTests.WaitFor(() => card.Thumb is not null);
+            RenderTests.WaitFor(() => card.Thumb is not null);
             Assert.Equal(0, gallery.Count("/presets/files/presets/korean-shots/images/ko/1-thumb.webp"));
             vm.Selected = card;
-            ClipWindowTests.WaitFor(() => vm.Detail!.Images.All(i => i.Bitmap is not null));
+            RenderTests.WaitFor(() => vm.Detail!.Images.All(i => i.Bitmap is not null));
             var english = card.Thumb;
 
             localization.SetLanguage("ko");
-            ClipWindowTests.WaitFor(() => card.Thumb != english && vm.Detail!.Images.All(i => i.Bitmap is not null));
+            RenderTests.WaitFor(() => card.Thumb != english && vm.Detail!.Images.All(i => i.Bitmap is not null));
             Assert.Equal(1, gallery.Count("/presets/files/presets/korean-shots/images/ko/1-thumb.webp"));
             Assert.Equal(1, gallery.Count("/presets/files/presets/korean-shots/images/ko/1.webp"));
             Assert.Equal(2, vm.Detail!.Images.Count);
@@ -629,7 +629,7 @@ public sealed class PresetGalleryTests : IDisposable
         Assert.True(vm.CanSave);
         Assert.Single(vm.Presets, p => p.IsChosen);
         vm.SaveCommand.Execute(null);
-        ClipWindowTests.WaitFor(() => vm.Status == AppHost.Get<ILocalizer>()["gallery.export_saved"]);
+        RenderTests.WaitFor(() => vm.Status == AppHost.Get<ILocalizer>()["gallery.export_saved"]);
         Assert.True(SharedBundleCheck.Check(File.ReadAllBytes(path)).Ok);
         // The names are in the app's language: the gallery takes it as the preset's main language.
         Assert.Equal("en", System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path)).RootElement.GetProperty("language").GetString());
@@ -674,7 +674,7 @@ public sealed class PresetGalleryTests : IDisposable
             using var _client = client;
             using var _vm = vm;
             vm.Selected = vm.Cards.Single();
-            ClipWindowTests.WaitFor(() => vm.Detail!.Installable && vm.Detail.Images.All(i => i.Bitmap is not null));
+            RenderTests.WaitFor(() => vm.Detail!.Installable && vm.Detail.Images.All(i => i.Bitmap is not null));
             var window = new PresetGalleryWindow { DataContext = vm };
             window.Show();
             RenderTests.Pump();
@@ -737,9 +737,9 @@ public sealed class PresetGalleryTests : IDisposable
             var (vm, client, _, _) = Open(Gallery(), Store());
             using var _client = client;
             using var _vm = vm;
-            ClipWindowTests.WaitFor(() => vm.Cards.All(c => c.Thumb is not null));
+            RenderTests.WaitFor(() => vm.Cards.All(c => c.Thumb is not null));
             vm.Selected = vm.Cards.Single(c => c.Entry.Id == "photo-desk");
-            ClipWindowTests.WaitFor(() => vm.Detail!.Installable && vm.Detail.Images.All(i => i.Bitmap is not null));
+            RenderTests.WaitFor(() => vm.Detail!.Installable && vm.Detail.Images.All(i => i.Bitmap is not null));
 
             var window = new PresetGalleryWindow { DataContext = vm };
             window.Show();

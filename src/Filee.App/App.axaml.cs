@@ -237,7 +237,6 @@ public partial class App : Application
             AppHost.Get<TriggerService>().Dispose();
             AppHost.Get<TrayService>().Dispose();
             AppHost.Get<WatchFolderService>().DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
-            AppHost.Get<MarkedFrames>().Dispose();
         };
 
         // No "What's new" slides at startup: they are Filee upstream release notes, not Juanvert's.
@@ -368,7 +367,6 @@ public partial class App : Application
         var ownCopiesChanged = !EngineEnvironment.OwnCopies.OrderBy(p => p.Key).SequenceEqual(settings.EngineOwnCopies.OrderBy(p => p.Key));
         if (ownCopiesChanged)
             EngineEnvironment.OwnCopies = new Dictionary<string, string>(settings.EngineOwnCopies);
-        EngineEnvironment.WhisperExtraArguments = settings.WhisperExtraArguments;
         var routesChanged = EngineEnvironment.LibreOfficeForSlides != settings.LibreOfficeForSlides
                             || EngineEnvironment.LibreOfficeForHwp != settings.LibreOfficeForHwp
                             || EngineEnvironment.LibreOfficeForDocuments != settings.LibreOfficeForDocuments

@@ -1,6 +1,6 @@
 <!-- "Choose the compression" (#1353): opens when files are dropped on a preset that asks for its compression
      (RadialController, Preset.AskCompression). It shows the preset editor's own setting for each kind of file dropped
-     (picture quality, video quality, audio bitrate, PDF level) and the size they will roughly come to. Enter starts
+     (picture quality, PDF level) and the size they will roughly come to. Enter starts
      it, Esc or closing the window starts nothing. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -42,20 +42,6 @@
         <Slider x:Name="QualitySlider" Minimum="1" Maximum="100" Value="{Binding Quality}" TickFrequency="1" IsSnapToTickEnabled="True"
                 AutomationProperties.Name="{DynamicResource presets.quality}" />
       </StackPanel>
-      <Grid IsVisible="{Binding ShowVideo}">
-        <StackPanel>
-          <TextBlock Classes="label" Text="{DynamicResource presets.media_quality}" />
-          <ComboBox x:Name="VideoQuality" ItemsSource="{Binding VideoQualities}" SelectedItem="{Binding VideoQuality}" HorizontalAlignment="Stretch"
-                    ToolTip.Tip="{DynamicResource presets.media_quality_hint}" AutomationProperties.Name="{DynamicResource presets.media_quality}" />
-        </StackPanel>
-      </Grid>
-      <Grid IsVisible="{Binding ShowAudio}">
-        <StackPanel>
-          <TextBlock Classes="label" Text="{DynamicResource presets.audio_bitrate}" />
-          <ComboBox x:Name="AudioBitrate" ItemsSource="{Binding AudioBitrates}" SelectedItem="{Binding AudioBitrate}" HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="{DynamicResource presets.audio_bitrate}" />
-        </StackPanel>
-      </Grid>
       <StackPanel Spacing="2" IsVisible="{Binding ShowPdf}">
         <Grid>
           <StackPanel>

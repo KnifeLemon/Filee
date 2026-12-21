@@ -33,24 +33,6 @@ public enum FileSizeUnit
     MB,
 }
 
-/// <summary>The unit of a video's size limit in the preset editor (#680); the preset itself keeps megabytes or a percentage.</summary>
-public enum VideoSizeUnit
-{
-    MB,
-    Percent,
-}
-
-/// <summary>
-/// The number of a video split into parts in the preset editor (#1259): seconds or minutes per part, or the equal parts.
-/// The preset itself keeps seconds (MediaOptions.SplitEverySeconds) or the parts (MediaOptions.SplitParts).
-/// </summary>
-public enum VideoSplitKind
-{
-    Seconds,
-    Minutes,
-    EqualParts,
-}
-
 /// <summary>A value with a localized label for combo boxes.</summary>
 public sealed record Choice<T>(T Value, string Label, string? Detail = null) : IChoice
 {
@@ -76,21 +58,7 @@ public static class Choices
 
 public sealed partial class PresetEditorViewModel : ObservableObject
 {
-    private static readonly HashSet<string> LossyTargets = ["jpg", "webp", "avif", "heic", "jxl"];
-
-    /// <summary>Audio targets without a bitrate or quality to choose.</summary>
-    private static readonly HashSet<string> LosslessAudioTargets = ["wav", "flac", "aiff", "wv", "tta", "w64"];
-
-    /// <summary>Sentinel <see cref="Choice{T}.Value"/> for the custom maximum height item in <see cref="MaxHeights"/>.</summary>
-    public const int CustomMaxHeightValue = -1;
-
-    private static readonly int[] MaxHeightSteps = [0, 2160, 1440, 1080, 720, 480];
-    /// <summary>
-    /// The audio bitrates offered, 0 for the one the quality picks (also in the compression window, #1353). 32-64 kbit/s:
-    /// speech (Opus is still clear at 32 kbit/s mono), small files.
-    /// </summary>
-    internal static readonly int[] BitrateSteps = [0, 32, 48, 64, 96, 128, 192, 256, 320];
-    private static readonly int[] SampleRateSteps = [0, 8000, 16000, 22050, 44100, 48000];
+    private static readonly HashSet<string> LossyTargets = ["jpg", "webp", "avif", "jxl"];
 
     private readonly Preset _original;
     private readonly Preset _edit;
@@ -112,8 +80,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         Targets =
         [
             new Choice<string>(BuiltInData.SameAsSource, loc["presets.same_as_source"]),
-            // #1490: a video's sound as it is; on other files the preset is greyed (PresetAvailability).
-            new Choice<string>(BuiltInData.SameAsAudio, loc["presets.same_as_audio"], FormatLabels.Category(loc, FormatCategory.Video)),
             .. FormatRegistry.Known
                 // No archive targets: the folder (extract) target is always "shown" by FormatFields, so it is
                 // excluded here by hand; the archive formats proper follow their field switch.
@@ -147,13 +113,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         RawPictures = [new(Core.Presets.RawPicture.Develop, loc["raw.develop"]), new(Core.Presets.RawPicture.CameraJpeg, loc["raw.camera_jpeg"])];
         RasterColourModes = Enum.GetValues<RasterColours>().Select(v => new Choice<RasterColours>(v, loc[$"presets.raster_colours.{v}"])).ToList();
         CleanScanModes = Enum.GetValues<CleanScanMode>().Select(v => new Choice<CleanScanMode>(v, loc[$"presets.clean_scan.{v}"])).ToList();
-        MediaQualities = Enum.GetValues<MediaQuality>().Select(v => new Choice<MediaQuality>(v, loc[$"presets.media_quality.{v}"])).ToList();
         MergedCellsChoices = Enum.GetValues<MergedCells>().Select(v => new Choice<MergedCells>(v, loc[$"presets.merged_cells.{v}"])).ToList();
-        MaxHeights =
-        [
-            .. MaxHeightSteps.Select(h => new Choice<int>(h, h == 0 ? loc["presets.max_height.original"] : $"{h}p")),
-            new Choice<int>(CustomMaxHeightValue, loc["presets.max_height.custom"]),
-        ];
         // A ratio set outside the editor (a hand-edited preset file) is offered too, instead of being lost.
         // "Pages per sheet" (#737): a number set outside the editor (a hand-edited preset file) is offered too.
         SheetLayouts = [.. PdfOptions.SheetLayouts.Append(_edit.Pdf.PagesPerSheet).Where(n => n is > 1 and <= 16).Distinct().Order()
@@ -165,25 +125,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             new(ViewModels.PageOutput.Groups, loc["pages.groups"]),
         ];
         GroupKinds = PageOutputs.Kinds(loc);
-        VideoOutputChoices = [new(false, loc["presets.video_one"]), new(true, loc["presets.video_parts"])];
-        VideoSplitKinds =
-        [
-            new(ViewModels.VideoSplitKind.Seconds, loc["presets.split_seconds"]),
-            new(ViewModels.VideoSplitKind.Minutes, loc["presets.split_minutes"]),
-            new(ViewModels.VideoSplitKind.EqualParts, loc["pages.equal_parts"]),
-        ];
         SheetPapers = Enum.GetValues<PdfSheetPaper>().Select(v => new Choice<PdfSheetPaper>(v, loc[$"presets.sheet_paper.{v}"])).ToList();
         SheetOrientations = Enum.GetValues<PdfSheetOrientation>().Select(v => new Choice<PdfSheetOrientation>(v, loc[$"presets.sheet_orientation.{v}"])).ToList();
         SheetOrders = Enum.GetValues<PdfSheetOrder>().Select(v => new Choice<PdfSheetOrder>(v, loc[$"presets.sheet_order.{v}"])).ToList();
-        CropFrames = [new(VideoCrop.Auto, loc["presets.crop_frame.auto"]),
-            .. VideoCrop.Ratios.Append(_edit.Media.CropFrame).Where(r => VideoCrop.TryParseRatio(r, out _, out _)).Distinct()
-                .Select(r => new Choice<string>(r, r))];
-        CropPositions = VideoCrop.Positions.Select(p => new Choice<string>(p, loc[p.Length == 0 ? "presets.crop_position.center" : $"presets.crop_position.{p}"])).ToList();
-        AudioBitrates = Steps(BitrateSteps, _edit.Media.AudioBitrateKbps, k => k == 0 ? loc["presets.audio_bitrate.auto"] : $"{k} kbps");
-        AudioChannelChoices = new[] { 0, 1, 2 }.Select(c => new Choice<int>(c, loc[$"presets.audio_channels.{c}"])).ToList();
-        SampleRates = Steps(SampleRateSteps, _edit.Media.AudioSampleRate,
-            r => r == 0 ? loc["presets.sample_rate.source"] : $"{r / 1000.0:0.##} kHz");
-        WavFormats = Enum.GetValues<WavSampleFormat>().Select(v => new Choice<WavSampleFormat>(v, loc[$"presets.wav_format.{v}"])).ToList();
         TraceModes = Enum.GetValues<TracingMode>().Select(v => new Choice<TracingMode>(v, loc[$"presets.trace_mode.{v}"])).ToList();
         GcodeViews = Enum.GetValues<GcodeView>().Select(v => new Choice<GcodeView>(v, loc[$"presets.gcode_view.{v}"])).ToList();
         // G-code belongs to the 3D and CAD fields only: with both off, its card is left out like its files' slots.
@@ -193,14 +137,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         // A speed set outside the editor (a hand-edited preset file) is offered too, instead of being lost.
         AnimationSpeeds = [.. ImageOptions.AnimationSpeeds.Append(_edit.Image.PlaybackSpeed).Distinct().Order()
             .Select(s => new Choice<double>(s, s == 1 ? loc["presets.animation_speed.original"] : SpeedLabel(s)))];
-        SpokenLanguageChoices =
-        [
-            new Choice<string>(WhisperLanguages.Auto, loc["presets.spoken_language.auto"]),
-            .. WhisperLanguages.All
-                .OrderBy(l => l.DisplayName, StringComparer.CurrentCulture)
-                .Select(l => new Choice<string>(l.Code, l.DisplayName))
-        ];
-
         _name = string.IsNullOrWhiteSpace(_edit.Name) ? loc.DisplayName(_edit) : _edit.Name;
         if (FormatRegistry.FindById(_edit.TargetFormat) is { Writable: true } hidden
             && turnedOff is not null && !FormatFields.IsShown(hidden.Id, turnedOff))
@@ -235,21 +171,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _rawAdjustEach = _edit.Image.AdjustEachRaw;
         _rasterColours = RasterColourModes.FirstOrDefault(m => m.Value == _edit.Image.RasterColours) ?? RasterColourModes[0];
         _cleanScan = CleanScanModes.FirstOrDefault(m => m.Value == _edit.Image.CleanScan) ?? CleanScanModes[0];
-        _mediaQuality = MediaQualities.First(q => q.Value == _edit.Media.Quality);
         _mergedCells = MergedCellsChoices.FirstOrDefault(m => m.Value == _edit.Document.MergedCells) ?? MergedCellsChoices[0];
-        var storedMaxHeight = _edit.Media.MaxHeight;
-        if (MaxHeightSteps.Contains(storedMaxHeight))
-        {
-            _maxHeight = MaxHeights.First(h => h.Value == storedMaxHeight);
-            _customMaxHeight = storedMaxHeight > 0 ? storedMaxHeight : 1080;
-        }
-        else
-        {
-            _maxHeight = MaxHeights.First(h => h.Value == CustomMaxHeightValue);
-            _customMaxHeight = storedMaxHeight;
-        }
-        _cropFrame = CropFrames.FirstOrDefault(c => c.Value == _edit.Media.CropFrame) ?? CropFrames[0];
-        _cropPosition = CropPositions.FirstOrDefault(c => c.Value == _edit.Media.CropPosition) ?? CropPositions[0];
         _pagesPerSheet = SheetLayouts.FirstOrDefault(c => c.Value == _edit.Pdf.PagesPerSheet) ?? SheetLayouts.First(c => c.Value == 4);
         _sheetPaper = SheetPapers.FirstOrDefault(c => c.Value == _edit.Pdf.SheetPaper) ?? SheetPapers[0];
         _sheetOrientation = SheetOrientations.FirstOrDefault(c => c.Value == _edit.Pdf.SheetOrientation) ?? SheetOrientations[0];
@@ -257,33 +179,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _sheetMarginMm = _edit.Pdf.SheetMarginMm;
         _sheetGapMm = _edit.Pdf.SheetGapMm;
         _sheetBorders = _edit.Pdf.SheetBorders;
-        _audioBitrate = AudioBitrates.First(b => b.Value == _edit.Media.AudioBitrateKbps);
-        _removeAudio = _edit.Media.RemoveAudio;
-        _videoOutput = VideoOutputChoices[_edit.Media.Splits ? 1 : 0];
-        // Whole minutes show as minutes; 90 seconds stays 90 seconds.
-        var (splitKind, splitSize) = _edit.Media switch
-        {
-            { SplitParts: > 1 } m => (ViewModels.VideoSplitKind.EqualParts, m.SplitParts),
-            { SplitEverySeconds: > 0 } m when m.SplitEverySeconds % 60 == 0 => (ViewModels.VideoSplitKind.Minutes, m.SplitEverySeconds / 60),
-            { SplitEverySeconds: > 0 } m => (ViewModels.VideoSplitKind.Seconds, m.SplitEverySeconds),
-            _ => (ViewModels.VideoSplitKind.Minutes, 10),
-        };
-        _videoSplitKind = VideoSplitKinds.First(k => k.Value == splitKind);
-        _videoSplitSize = splitSize;
-        _audioChannels = AudioChannelChoices.FirstOrDefault(c => c.Value == _edit.Media.AudioChannels) ?? AudioChannelChoices[0];
-        _sampleRate = SampleRates.First(r => r.Value == _edit.Media.AudioSampleRate);
-        _wavFormat = WavFormats.First(f => f.Value == _edit.Media.WavFormat);
-        _videoCodecValue = _edit.Media.VideoCodec;
-        _audioCodecValue = _edit.Media.AudioCodec;
-        _hardwareEncoding = _edit.Media.HardwareEncoding;
-        _videoBitrateMbps = _edit.Media.VideoBitrateKbps / 1000m;
-        _constantBitrate = _edit.Media.ConstantBitrate;
-        _turnUpright = _edit.Media.TurnUpright;
-        _caption = _edit.Media.Caption;
-        _translateCaptions = _edit.Media.TranslateCaptions;
-        _keepOriginalCaptions = _edit.Media.KeepOriginalCaptions;
-        _spokenLanguage = SpokenLanguageChoices.FirstOrDefault(l => string.Equals(l.Value, _edit.Media.SpokenLanguage, StringComparison.OrdinalIgnoreCase))
-            ?? SpokenLanguageChoices[0];
         TranslationLanguageChoices =
         [
             new Choice<string>("en", "English"),
@@ -311,21 +206,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         ];
         _targetLanguage = TranslationLanguageChoices.FirstOrDefault(l => string.Equals(l.Value, _edit.Translate.TargetLanguage, StringComparison.OrdinalIgnoreCase))
             ?? TranslationLanguageChoices[0];
-        _saveEveryFrame = _edit.Media.SaveEveryFrame;
-        _extractMotionPhoto = _edit.Media.ExtractMotionPhoto;
-        _livePhotoValue = _edit.Media.LivePhoto;
-        _livePhotoStart = _edit.Media.LivePhotoStart;
-        _livePhotoLength = _edit.Media.LivePhotoLength;
-        _livePhotoCover = _edit.Media.LivePhotoCover;
-        _ringtoneStart = _edit.Media.RingtoneStart;
-        _ringtoneLength = _edit.Media.RingtoneLength;
-        _askRingtonePart = _edit.Media.AskRingtonePart;
-        _frameInterval = _edit.Media.FrameInterval > 0 ? _edit.Media.FrameInterval : 1;
-        _isSlideshow = _edit.Media.Slideshow;
-        _slideSeconds = _edit.Media.SlideDuration;
-        _crossfade = _edit.Media.Crossfade;
-        _isFrameSequence = _edit.Media.FrameSequence;
-        _sequenceFrameRate = _edit.Media.EffectiveSequenceFrameRate;
         _traceMode = TraceModes.First(m => m.Value == _edit.Trace.Mode);
         _gcodeView = GcodeViews.FirstOrDefault(v => v.Value == _edit.Gcode.View) ?? GcodeViews[0];
         _animationSpeed = AnimationSpeeds.First(s => s.Value == _edit.Image.PlaybackSpeed);
@@ -339,9 +219,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         var perMegabyte = _imageSizeUnit.Value == FileSizeUnit.KB ? 1000m : 1m;
         _imageMaxSize = (decimal)_edit.Image.MaxSizeMb * perMegabyte;
         _imageMinSize = (decimal)_edit.Image.MinSizeMb * perMegabyte;
-        _videoSizeUnitChoice = _edit.Media.MaxSizePercent > 0 ? VideoSizeUnits[1] : VideoSizeUnits[0];
-        _videoMaxSizeMb = _edit.Media.MaxSizeMb > 0 ? (decimal)_edit.Media.MaxSizeMb : null;
-        _videoMaxSizePercent = _edit.Media.MaxSizePercent > 0 ? _edit.Media.MaxSizePercent : null;
         _resizePercent = _edit.Image.ResizePercent;
         _longEdge = _edit.Image.LongEdge;
         _width = _edit.Image.Width;
@@ -417,9 +294,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public IReadOnlyList<Choice<ImageFlip>> Flips { get; }
     public IReadOnlyList<Choice<PdfPageSize>> PageSizes { get; }
 
-    /// <summary>The spoken languages Whisper recognizes (MediaOptions.SpokenLanguage), Auto first.</summary>
-    public IReadOnlyList<Choice<string>> SpokenLanguageChoices { get; }
-
     public IReadOnlyList<Choice<string>> TranslationLanguageChoices { get; }
 
     [ObservableProperty] private Choice<string> _targetLanguage;
@@ -456,31 +330,18 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Pictures: "Clean up as a scan" off, colour, grey or black and white (ImageOptions.CleanScan, #1512).</summary>
     public IReadOnlyList<Choice<CleanScanMode>> CleanScanModes { get; }
-    public IReadOnlyList<Choice<MediaQuality>> MediaQualities { get; }
 
     /// <summary>Tables → spreadsheet: which merged cells stay merged (DocumentOptions.MergedCells).</summary>
     public IReadOnlyList<Choice<MergedCells>> MergedCellsChoices { get; }
-    public IReadOnlyList<Choice<int>> MaxHeights { get; }
-    /// <summary>"Crop video": the picture inside the black bars, or a ratio.</summary>
-    public IReadOnlyList<Choice<string>> CropFrames { get; }
-    /// <summary>"Crop video" to a ratio: where the box sits in the frame, the centre or a side or corner.</summary>
-    public IReadOnlyList<Choice<string>> CropPositions { get; }
     public IReadOnlyList<Choice<int>> SheetLayouts { get; }
 
     /// <summary>PDF → PDF: one PDF, one file per page, or several pages per file (#1259).</summary>
     public IReadOnlyList<Choice<PageOutput>> PageOutputChoices { get; }
     public IReadOnlyList<Choice<PageGroupKind>> GroupKinds { get; }
 
-    /// <summary>Video → video: one video, or several parts copied as they are (#1259).</summary>
-    public IReadOnlyList<Choice<bool>> VideoOutputChoices { get; }
-    public IReadOnlyList<Choice<VideoSplitKind>> VideoSplitKinds { get; }
     public IReadOnlyList<Choice<PdfSheetPaper>> SheetPapers { get; }
     public IReadOnlyList<Choice<PdfSheetOrientation>> SheetOrientations { get; }
     public IReadOnlyList<Choice<PdfSheetOrder>> SheetOrders { get; }
-    public IReadOnlyList<Choice<int>> AudioBitrates { get; }
-    public IReadOnlyList<Choice<int>> AudioChannelChoices { get; }
-    public IReadOnlyList<Choice<int>> SampleRates { get; }
-    public IReadOnlyList<Choice<WavSampleFormat>> WavFormats { get; }
     public IReadOnlyList<Choice<TracingMode>> TraceModes { get; }
 
     /// <summary>What a G-code file shows: from above, isometric, the slicer's preview (GcodeOptions.View).</summary>
@@ -506,15 +367,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowZipResult), nameof(ShowPdf), nameof(ShowPdfBuild), nameof(ShowSourceBookmarks), nameof(ShowMergePaper), nameof(ShowMergePaperSettings),
         nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowGroupSize),
         nameof(ShowPerRangeHint), nameof(PageRangeHint), nameof(ShowPdfCombine),
-        nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
+        nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionPdf),
         nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowMergedCells),
-        nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMediaQualityRow), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
-        nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
-        nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
-        nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
-        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
-        nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
-        nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
+        nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowGcode),
+        nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(IsValid))]
     private Choice<string> _target;
 
     // A target whose fields are all turned off isn't added to Targets (the list follows the switches), but it stays the
@@ -537,138 +393,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             HiddenTarget = null;
             HiddenTargetNote = null;
             Target = value;
-        }
-    }
-
-    private LivePhotoKind _livePhotoValue;
-
-    /// <summary>What a video becomes for a JPG or HEIC target: one still frame, or a Live / Motion Photo it can be written as.</summary>
-    public IReadOnlyList<Choice<LivePhotoKind>> LivePhotoKinds =>
-        [.. Enum.GetValues<LivePhotoKind>()
-            .Where(k => k == LivePhotoKind.None || MediaOptions.LivePhotoTargets(k).Contains(TargetId))
-            .Select(k => new Choice<LivePhotoKind>(k, _loc[$"presets.live_photo.{k}"]))];
-
-    /// <summary>The chosen kind; one the target can't be written as shows (and is saved) as None.</summary>
-    public Choice<LivePhotoKind> LivePhotoChoice
-    {
-        get => LivePhotoKinds.FirstOrDefault(c => c.Value == _livePhotoValue) ?? LivePhotoKinds[0];
-        set
-        {
-            // The combo box clears its selection while its list is replaced: announcing the value shows it again.
-            if (value is null)
-            {
-                OnPropertyChanged();
-                return;
-            }
-            if (value.Value == _livePhotoValue)
-                return;
-            _livePhotoValue = value.Value;
-            OnPropertyChanged();
-            foreach (var name in (string[])[nameof(IsLivePhoto), nameof(LivePhotoHint), nameof(ShowImage), nameof(ShowPdf), nameof(ShowSaveEveryFrame), nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid)])
-                OnPropertyChanged(name);
-        }
-    }
-
-    [ObservableProperty] private double _livePhotoStart;
-    [ObservableProperty] private double _livePhotoLength;
-    [ObservableProperty] private double _livePhotoCover;
-
-    /// <summary>M4R (iPhone ringtone): where the ringtone starts in the sound, and how long it is (at most 40 s).</summary>
-    [ObservableProperty] private double _ringtoneStart;
-    [ObservableProperty] private double _ringtoneLength;
-
-    /// <summary>"Ask every time" for the ringtone's part, in the Cut a clip window (MediaOptions.AskRingtonePart, #1291).</summary>
-    [ObservableProperty] private bool _askRingtonePart;
-
-    /// <summary>The clip's video codec: H.264, or HEVC for smaller files (MediaOptions.VideoCodec).</summary>
-    public IReadOnlyList<Choice<VideoCodec>> LivePhotoCodecs =>
-    [
-        new(VideoCodec.Default, _loc["presets.video_codec.h264"]),
-        new(VideoCodec.Hevc, _loc["presets.video_codec.hevc"]),
-    ];
-
-    public Choice<VideoCodec> LivePhotoCodecChoice
-    {
-        get => LivePhotoCodecs.FirstOrDefault(c => c.Value == _videoCodecValue) ?? LivePhotoCodecs[0];
-        set
-        {
-            if (value is null)
-            {
-                OnPropertyChanged();
-                return;
-            }
-            if (value.Value == _videoCodecValue)
-                return;
-            _videoCodecValue = value.Value;
-            OnPropertyChanged();
-        }
-    }
-
-    private VideoCodec _videoCodecValue;
-    private AudioCodec _audioCodecValue;
-
-    /// <summary>The video codecs the target can hold (H.264 / VP9, HEVC, AV1, HAP); one entry for most targets.</summary>
-    public IReadOnlyList<Choice<VideoCodec>> VideoCodecs =>
-        [.. MediaCodecs.VideoCodecsFor(TargetId).Select(c => new Choice<VideoCodec>(c, _loc[c switch
-        {
-            VideoCodec.Hevc => "presets.video_codec.hevc",
-            VideoCodec.Av1 => "presets.video_codec.av1",
-            VideoCodec.Hap => "presets.video_codec.hap",
-            VideoCodec.HapAlpha => "presets.video_codec.hap_alpha",
-            VideoCodec.HapQ => "presets.video_codec.hap_q",
-            _ => TargetId == "webm" ? "presets.video_codec.vp9" : "presets.video_codec.h264",
-        }]))];
-
-    /// <summary>The chosen video codec; a codec the target can't hold shows (and is saved) as its usual one.</summary>
-    public Choice<VideoCodec> VideoCodecChoice
-    {
-        get => VideoCodecs.FirstOrDefault(c => c.Value == _videoCodecValue) ?? VideoCodecs[0];
-        set
-        {
-            // The combo box clears its selection while its list is replaced (or the selected item is toggled off):
-            // announcing the value shows it again.
-            if (value is null)
-            {
-                OnPropertyChanged();
-                return;
-            }
-            if (value.Value == _videoCodecValue)
-                return;
-            _videoCodecValue = value.Value;
-            OnPropertyChanged();
-            foreach (var name in (string[])[
-                nameof(ShowHapHint), nameof(ShowMediaQuality), nameof(ShowMediaQualityRow),
-                nameof(ShowVideoMaxSize), nameof(ShowVideoBitrate), nameof(CanConstantBitrate),
-                nameof(ShowAudioBitrate), nameof(ShowAskCompressionMedia), nameof(ShowHardwareEncoding),
-                nameof(ShowMedia)])
-                OnPropertyChanged(name);
-        }
-    }
-
-    /// <summary>The audio codecs the target can hold (AAC or ALAC for M4A); one entry for most targets.</summary>
-    public IReadOnlyList<Choice<AudioCodec>> AudioCodecs =>
-        [.. MediaCodecs.AudioCodecsFor(TargetId).Select(c => new Choice<AudioCodec>(c, _loc[c == AudioCodec.Alac ? "presets.audio_codec.alac" : "presets.audio_codec.aac"]))];
-
-    /// <summary>The chosen audio codec; ALAC is lossless, so it has no quality or bitrate.</summary>
-    public Choice<AudioCodec> AudioCodecChoice
-    {
-        get => AudioCodecs.FirstOrDefault(c => c.Value == _audioCodecValue) ?? AudioCodecs[0];
-        set
-        {
-            if (value is null)
-            {
-                OnPropertyChanged();
-                return;
-            }
-            if (value.Value == _audioCodecValue)
-                return;
-            _audioCodecValue = value.Value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(ShowMediaQuality));
-            OnPropertyChanged(nameof(ShowMediaQualityRow));
-            OnPropertyChanged(nameof(ShowAudioBitrate));
-            OnPropertyChanged(nameof(ShowAskCompressionMedia));
-            OnPropertyChanged(nameof(ShowMedia));
         }
     }
 
@@ -799,45 +523,15 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public string SizeFormat => ImageSizeUnit.Value == FileSizeUnit.KB ? "0.####" : "0.#######";
     public decimal SizeIncrement => ImageSizeUnit.Value == FileSizeUnit.KB ? 10 : 0.5m;
 
-    /// <summary>4096 MB in either unit, as the video's box: what the boxes show is what is saved.</summary>
+    /// <summary>4096 MB in either unit: what the boxes show is what is saved.</summary>
     public decimal SizeMaximum => ImageSizeUnit.Value == FileSizeUnit.KB ? 4_096_000 : 4096;
 
-    /// <summary>The size range's boxes are shown (not for a Live / Motion Photo, nor a format without a quality).</summary>
+    /// <summary>The size range's boxes are shown (not for a format without a quality).</summary>
     public bool ShowImageSize => ShowImage && ShowQuality;
 
     /// <summary>A minimum over the maximum, while the boxes are shown; a maximum of 0 is no maximum.</summary>
     public string? SizeRangeError => ShowImageSize && ImageMaxSize > 0 && ImageMinSize > ImageMaxSize ? _loc["presets.size_range_invalid"] : null;
 
-    /// <summary>The unit of the video size limit: MB or % of original (#680).</summary>
-    public IReadOnlyList<Choice<VideoSizeUnit>> VideoSizeUnits { get; } =
-        [new(VideoSizeUnit.MB, "MB"), new(VideoSizeUnit.Percent, "%")];
-
-    [ObservableProperty] private Choice<VideoSizeUnit> _videoSizeUnitChoice;
-
-    /// <summary>Video size limit in MB (0 or empty = none, #553).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(VideoMaxSize))] private decimal? _videoMaxSizeMb;
-
-    /// <summary>Video size limit as percentage of original (1–99, 0 or empty = none, #680).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(VideoMaxSize))] private decimal? _videoMaxSizePercent;
-
-    /// <summary>The value bound to the video size NumericUpDown.</summary>
-    public decimal? VideoMaxSize
-    {
-        get => VideoSizeUnitChoice.Value == VideoSizeUnit.Percent ? VideoMaxSizePercent : VideoMaxSizeMb;
-        set
-        {
-            if (VideoSizeUnitChoice.Value == VideoSizeUnit.Percent)
-                VideoMaxSizePercent = value;
-            else
-                VideoMaxSizeMb = value;
-            OnPropertyChanged();
-        }
-    }
-
-    /// <summary>Maximum value for the video size NumericUpDown: 99 for %, 4096 for MB.</summary>
-    public decimal VideoSizeMaximum => VideoSizeUnitChoice.Value == VideoSizeUnit.Percent ? 99 : 4096;
-    public decimal VideoSizeIncrement => 1;
-    public string VideoSizeFormat => VideoSizeUnitChoice.Value == VideoSizeUnit.Percent ? "0" : "0.#";
     [ObservableProperty] private int _resizePercent;
     [ObservableProperty] private int _longEdge;
     [ObservableProperty] private int _width;
@@ -992,29 +686,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>What Copy to folder does with the originals, as the box below it is set.</summary>
     public string CopyHint => _loc[MoveInsteadOfCopy ? "presets.move_hint" : "presets.copy_hint"];
-    [ObservableProperty] private Choice<MediaQuality> _mediaQuality;
     [ObservableProperty] private Choice<MergedCells> _mergedCells;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowCustomMaxHeight), nameof(CustomMaxHeightError), nameof(IsValid))]
-    private Choice<int> _maxHeight;
-
-    /// <summary>Custom maximum video height in pixels when <see cref="ShowCustomMaxHeight"/> is true (#2103).</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CustomMaxHeightError), nameof(IsValid))]
-    private int? _customMaxHeight;
-
-    /// <summary>Smallest custom maximum height allowed in the editor, in pixels.</summary>
-    public decimal MinMaxHeight => MediaOptions.MinHeightLimit;
-
-    /// <summary>Largest custom maximum height allowed in the editor, in pixels.</summary>
-    public decimal MaxMaxHeight => MediaOptions.MaxHeightLimit;
-
-    /// <summary>True when "Custom" is selected in <see cref="MaxHeights"/> (#2103).</summary>
-    public bool ShowCustomMaxHeight => MaxHeight?.Value == CustomMaxHeightValue;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowCropPosition))]
-    private Choice<string> _cropFrame;
-    [ObservableProperty] private Choice<string> _cropPosition;
-
     /// <summary>"Pages per sheet" (#737), for the presets that make sheets (<see cref="ShowSheets"/>).</summary>
     [ObservableProperty] private Choice<int> _pagesPerSheet;
     [ObservableProperty] private Choice<PdfSheetPaper> _sheetPaper;
@@ -1023,62 +695,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private double _sheetMarginMm;
     [ObservableProperty] private double _sheetGapMm;
     [ObservableProperty] private bool _sheetBorders;
-    [ObservableProperty] private Choice<int> _audioBitrate;
-    [ObservableProperty] private Choice<int> _audioChannels;
-    [ObservableProperty] private Choice<int> _sampleRate;
-    [ObservableProperty] private Choice<WavSampleFormat> _wavFormat;
-    [ObservableProperty] private bool _removeAudio;
-
-    /// <summary>One video or several parts (MediaOptions.SplitEverySeconds, SplitParts).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowVideoParts), nameof(VideoBitrateBlockedBySplit))]
-    private Choice<bool> _videoOutput;
-
-    partial void OnVideoOutputChanged(Choice<bool>? oldValue, Choice<bool> newValue) =>
-        Choices.Restore(oldValue, newValue, v => VideoOutput = v);
-
-    /// <summary>With several parts: the number is seconds or minutes per part, or the equal parts.</summary>
-    [ObservableProperty] private Choice<VideoSplitKind> _videoSplitKind;
-
-    partial void OnVideoSplitKindChanged(Choice<VideoSplitKind>? oldValue, Choice<VideoSplitKind> newValue) =>
-        Choices.Restore(oldValue, newValue, v => VideoSplitKind = v);
-
-    [ObservableProperty] private int _videoSplitSize;
-
-    /// <summary>Encode H.264 / HEVC / AV1 on the graphics chip when one works (MediaOptions.HardwareEncoding).</summary>
-    [ObservableProperty] private bool _hardwareEncoding;
-    /// <summary>The video's bitrate in Mbit/s, 0 = off (MediaOptions.VideoBitrateKbps, #1616).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasVideoBitrate), nameof(CanConstantBitrate))] private decimal _videoBitrateMbps;
-    /// <summary>Constant instead of average bitrate (MediaOptions.ConstantBitrate).</summary>
-    [ObservableProperty] private bool _constantBitrate;
-    /// <summary>Encode videos saved with a rotation note so they stand upright everywhere (MediaOptions.TurnUpright).</summary>
-    [ObservableProperty] private bool _turnUpright;
-    /// <summary>Burn subtitles from speech recognized by Whisper AI (MediaOptions.Caption).</summary>
-    [ObservableProperty] private bool _caption;
-    /// <summary>Then translate the captions into <see cref="TargetLanguage"/> (MediaOptions.TranslateCaptions, #1743).</summary>
-    [ObservableProperty] private bool _translateCaptions;
-    /// <summary>Save the untranslated captions too (MediaOptions.KeepOriginalCaptions).</summary>
-    [ObservableProperty] private bool _keepOriginalCaptions;
-    /// <summary>Language spoken in the audio for Whisper transcription (MediaOptions.SpokenLanguage).</summary>
-    [ObservableProperty] private Choice<string> _spokenLanguage;
-    [ObservableProperty] private bool _saveEveryFrame;
-    [ObservableProperty] private bool _extractMotionPhoto;
-
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(FrameEstimate))]
-    private int _frameInterval = 1;
-
-    /// <summary>"Video from images" (MediaOptions.Slideshow): how long each picture shows, and fades between them.</summary>
-    private readonly bool _isSlideshow;
-    [ObservableProperty] private double _slideSeconds;
-    [ObservableProperty] private bool _crossfade;
-
-    /// <summary>"Frames to video" (MediaOptions.FrameSequence): output video frame rate in fps.</summary>
-    private readonly bool _isFrameSequence;
-    [ObservableProperty] private int _sequenceFrameRate;
-
-    /// <summary>How many pictures a minute of 30 fps video gives at the chosen interval, and the limit per video.</summary>
-    public string FrameEstimate => _loc.Format("presets.frame_estimate",
-        (int)Math.Ceiling(1800.0 / Math.Clamp(FrameInterval, 1, 1000)), MediaOptions.MaxFrames.ToString("N0", System.Globalization.CultureInfo.CurrentCulture));
-
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowTraceColors))]
     private Choice<TracingMode> _traceMode;
 
@@ -1093,20 +709,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     {
         Choices.Restore(oldValue, newValue, v => Target = v);
         OnPropertyChanged(nameof(TargetSelection));
-    }
-
-    partial void OnVideoSizeUnitChoiceChanged(Choice<VideoSizeUnit>? oldValue, Choice<VideoSizeUnit> newValue)
-    {
-        if (Choices.Restore(oldValue, newValue, v => VideoSizeUnitChoice = v) || oldValue is null || oldValue.Value == newValue.Value)
-            return;
-        var toPercent = newValue.Value == VideoSizeUnit.Percent;
-        if (!toPercent)
-            OnPropertyChanged(nameof(VideoSizeMaximum));
-        OnPropertyChanged(nameof(VideoSizeIncrement));
-        OnPropertyChanged(nameof(VideoSizeFormat));
-        OnPropertyChanged(nameof(VideoMaxSize));
-        if (toPercent)
-            OnPropertyChanged(nameof(VideoSizeMaximum));
     }
 
     /// <summary>
@@ -1144,16 +746,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnRasterColoursChanged(Choice<RasterColours>? oldValue, Choice<RasterColours> newValue) =>
         Choices.Restore(oldValue, newValue, v => RasterColours = v);
     partial void OnMergedCellsChanged(Choice<MergedCells>? oldValue, Choice<MergedCells> newValue) => Choices.Restore(oldValue, newValue, v => MergedCells = v);
-    partial void OnMediaQualityChanged(Choice<MediaQuality>? oldValue, Choice<MediaQuality> newValue) => Choices.Restore(oldValue, newValue, v => MediaQuality = v);
-    partial void OnMaxHeightChanged(Choice<int>? oldValue, Choice<int> newValue)
-    {
-        if (Choices.Restore(oldValue, newValue, v => MaxHeight = v))
-            return;
-        if (newValue.Value == CustomMaxHeightValue && oldValue is not null && oldValue.Value != CustomMaxHeightValue)
-            CustomMaxHeight = oldValue.Value > 0 ? oldValue.Value : 1080;
-    }
-    partial void OnCropFrameChanged(Choice<string>? oldValue, Choice<string> newValue) => Choices.Restore(oldValue, newValue, v => CropFrame = v);
-    partial void OnCropPositionChanged(Choice<string>? oldValue, Choice<string> newValue) => Choices.Restore(oldValue, newValue, v => CropPosition = v);
     partial void OnPagesPerSheetChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => PagesPerSheet = v);
     partial void OnSheetPaperChanged(Choice<PdfSheetPaper>? oldValue, Choice<PdfSheetPaper> newValue) => Choices.Restore(oldValue, newValue, v => SheetPaper = v);
     partial void OnSheetOrientationChanged(Choice<PdfSheetOrientation>? oldValue, Choice<PdfSheetOrientation> newValue) =>
@@ -1163,10 +755,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnMergeOrientationChanged(Choice<PdfSheetOrientation>? oldValue, Choice<PdfSheetOrientation> newValue) =>
         Choices.Restore(oldValue, newValue, v => MergeOrientation = v);
     partial void OnSheetOrderChanged(Choice<PdfSheetOrder>? oldValue, Choice<PdfSheetOrder> newValue) => Choices.Restore(oldValue, newValue, v => SheetOrder = v);
-    partial void OnAudioBitrateChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => AudioBitrate = v);
-    partial void OnAudioChannelsChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => AudioChannels = v);
-    partial void OnSampleRateChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => SampleRate = v);
-    partial void OnWavFormatChanged(Choice<WavSampleFormat>? oldValue, Choice<WavSampleFormat> newValue) => Choices.Restore(oldValue, newValue, v => WavFormat = v);
     partial void OnTraceModeChanged(Choice<TracingMode>? oldValue, Choice<TracingMode> newValue) => Choices.Restore(oldValue, newValue, v => TraceMode = v);
     partial void OnGcodeViewChanged(Choice<GcodeView>? oldValue, Choice<GcodeView> newValue) => Choices.Restore(oldValue, newValue, v => GcodeView = v);
     partial void OnCompressionLevelChanged(Choice<PdfCompression>? oldValue, Choice<PdfCompression> newValue) =>
@@ -1177,26 +765,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private string TargetId => Target.Value;
     private FormatCategory? TargetCategory => FormatRegistry.FindById(TargetId)?.Category;
     private bool TargetIsImage => TargetId == BuiltInData.SameAsSource || TargetCategory == FormatCategory.Image;
-    /// <summary>A video target, or "Cut a clip", whose exact cuts are encoded with the video options.</summary>
-    private bool TargetIsVideo => TargetCategory == FormatCategory.Video || _original.IsClipTool;
-    private bool TargetIsAudio => FormatRegistry.IsSound(TargetId);
-    /// <summary>A MOV target with one of the three HAP codecs chosen: no quality, size limit, bitrate or audio bitrate applies.</summary>
-    private bool IsHapVideo => TargetIsVideo && MediaCodecs.IsHap(TargetId, _videoCodecValue);
-    private bool TargetIsLossyMedia => (TargetIsVideo && !IsHapVideo)
-        || (TargetIsAudio && !LosslessAudioTargets.Contains(TargetId) && MediaCodecs.Effective(TargetId, _audioCodecValue) != AudioCodec.Alac);
-
     /// <summary>GeoTIFF band split / stack presets are preset-driven while targeting TIFF; retargeting drops the band mode on save.</summary>
     private bool IsRasterBands => !IsTool && _edit.Image.RasterBands != Core.Presets.RasterBands.Off && TargetId == "tiff";
 
     /// <summary>A tool (Crop) keeps the source as it is: none of the image options apply.</summary>
-    public bool ShowImage => !IsTool && !IsRasterBands && TargetIsImage && !IsLivePhoto;
-    /// <summary>JPG and HEIC: a video can become a Live / Motion Photo instead of one still frame.</summary>
-    public bool ShowLivePhotoChoice => !IsTool && LivePhotoKinds.Count > 1;
-    /// <summary>A Live / Motion Photo is chosen and the target can be written as it: its clip options are shown.</summary>
-    public bool IsLivePhoto => ShowLivePhotoChoice && _livePhotoValue != LivePhotoKind.None
-        && MediaOptions.LivePhotoTargets(_livePhotoValue).Contains(TargetId);
-    /// <summary>What the chosen kind writes and where it is expected to work.</summary>
-    public string LivePhotoHint => _loc[_livePhotoValue == LivePhotoKind.Android ? "presets.live_photo_hint.android" : "presets.live_photo_hint.apple"];
+    public bool ShowImage => !IsTool && !IsRasterBands && TargetIsImage;
     /// <summary>Images and PDFs (pictures placed on pages) can be turned and flipped.</summary>
     private bool CanTurn => TargetIsImage || TargetId == "pdf";
     /// <summary>Rotate and flip for a PDF target, which has no image card to show them in.</summary>
@@ -1217,9 +790,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Colour-mapped PNG preview for single-band GeoTIFF / .hgt rasters (#155): shown when PNG and Maps is on (or already set).</summary>
     public bool ShowRasterColours => !IsTool && !IsRasterBands && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
     public bool ShowIco => TargetId == "ico";
-    /// <summary>PDF options (also used when a PDF source becomes images) mean nothing for media, font, subtitle, data, 3D and geospatial targets.</summary>
-    public bool ShowPdf => !IsTool && !IsLivePhoto && !IsRasterBands && TargetCategory is not (FormatCategory.Video or FormatCategory.Audio or FormatCategory.Font
-        or FormatCategory.Subtitle or FormatCategory.Data or FormatCategory.Model3D or FormatCategory.Geo);
+    /// <summary>PDF options (also used when a PDF source becomes images) mean nothing for font, data, 3D and geospatial targets.</summary>
+    public bool ShowPdf => !IsTool && !IsRasterBands && TargetCategory is not (FormatCategory.Font
+        or FormatCategory.Data or FormatCategory.Model3D or FormatCategory.Geo);
     /// <summary>"Save as ZIP" is offered for geospatial targets, whose results are several files (a Shapefile) or travel zipped.</summary>
     public bool ShowZipResult => TargetCategory == FormatCategory.Geo;
     public bool ShowPdfBuild => TargetId == "pdf";
@@ -1252,18 +825,16 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>
     /// "Ask every time" for the compression (Preset.AskCompression, #1353), under the setting it asks for: the picture
-    /// quality, the video quality and audio bitrate, or the PDF level. Not for a merge (AskedCompression.Asks).
+    /// quality or the PDF level. Not for a merge (AskedCompression.Asks).
     /// </summary>
     [ObservableProperty]
     private bool _askCompression;
 
     /// <summary>
-    /// Only for the targets the window can estimate (AskedCompression.LossyImageTargets) or the source's own format:
-    /// a HEIC target keeps its quality slider, but would never open the window.
+    /// Only for the targets the window can estimate (AskedCompression.LossyImageTargets) or the source's own format.
     /// </summary>
     public bool ShowAskCompressionImage => ShowImage && ShowQuality && !_original.JoinsImages && !IsRasterBands
         && (TargetId == BuiltInData.SameAsSource || AskedCompression.LossyImageTargets.Contains(TargetId));
-    public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia && !_original.EncodesFrameSequence;
     public bool ShowAskCompressionPdf => ShowPdfCompression && !Merge;
 
     /// <summary>Compression is for PDF → PDF; Ghostscript and metadata only matter while it is on.</summary>
@@ -1271,6 +842,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Flatten (#2140) is for PDF → PDF too, but not where files become one PDF: PDFs are merged as they are.</summary>
     public bool ShowPdfFlatten => ShowPdfCompression && !Merge;
+    public bool ShowSheets => ShowPdfBuild && _original.Pdf.MakesSheets;
 
     /// <summary>XLSX: what a PDF, a Word document or a web page becomes (its tables, PdfTablesConverter and DocumentTablesConverter).</summary>
     public bool ShowPdfTablesNote => TargetId == "xlsx";
@@ -1285,73 +857,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowDocument => TargetId == "pdf";
     /// <summary>Markdown can't hold pictures: they go into a folder next to it, or are left out.</summary>
     public bool ShowLeaveOutPictures => TargetId == "md";
-    public bool ShowMedia => ShowCropFrame || ShowMediaQuality || ShowMaxHeight || ShowRemoveAudio || ShowTurnUpright || ShowAudioChannels || ShowVideoCodec || ShowAudioCodec || ShowCaption
-        || ShowRingtone;
-    /// <summary>An iPhone ringtone (M4R) is a part of the sound of at most 40 s: where it starts and how long it is.</summary>
-    public bool ShowRingtone => !IsTool && TargetId == "m4r";
-    /// <summary>Mono / stereo for every audio target but AMR, which is mono by definition.</summary>
-    public bool ShowAudioChannels => TargetIsAudio && TargetId != "amr";
-    /// <summary>Sample rate and sample format: the PCM of WAV and W64 takes any.</summary>
-    public bool ShowWav => TargetId is "wav" or "w64";
-    /// <summary>MP4, MKV, MOV and WebM can be written with HEVC, AV1 or HAP besides their usual codec.</summary>
-    public bool ShowVideoCodec => TargetIsVideo && VideoCodecs.Count > 1;
-    /// <summary>Short note under Video codec while a HAP flavour is chosen, warning that the files are large.</summary>
-    public bool ShowHapHint => ShowVideoCodec && IsHapVideo;
-    /// <summary>Hardware encoding applies to H.264, HEVC and AV1 only (not VP9, MPEG-2, HAP, …).</summary>
-    public bool ShowHardwareEncoding => TargetIsVideo && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue);
-    /// <summary>Turn phone videos upright: any video target (MediaOptions.TurnUpright, #1586).</summary>
-    public bool ShowTurnUpright => TargetIsVideo;
     /// <summary>
-    /// Generate Whisper AI subtitles for speech, or its text alone for TXT. Not while the administrator policy turns AI
-    /// off: the preset would count as an AI one and go from every list, where it couldn't be unticked again (#1592).
-    /// </summary>
-    public bool ShowCaption => !AiPolicy.DisablesAi && MediaOptions.CaptionTargets.Contains(TargetId);
-    /// <summary>M4A / M4B can hold Apple Lossless besides AAC.</summary>
-    public bool ShowAudioCodec => AudioCodecs.Count > 1;
-    public bool ShowMediaQuality => TargetIsLossyMedia;
-    /// <summary>Shows the row containing Media quality and Max height while at least one applies (HAP hides quality but keeps Max height).</summary>
-    public bool ShowMediaQualityRow => ShowMediaQuality || ShowMaxHeight;
-    public bool ShowMaxHeight => TargetIsVideo;
-    /// <summary>"Crop video" presets (#830), which keep the video's own format.</summary>
-    public bool ShowCropFrame => _original.CropsVideo;
-    /// <summary>Where a ratio crop keeps its box (#1602); "remove black bars" has nothing to place.</summary>
-    public bool ShowCropPosition => ShowCropFrame && VideoCrop.TryParseRatio(CropFrame.Value, out _, out _);
-
-    /// <summary>"Pages per sheet": shown for the presets that put several PDF pages on a sheet, while they write a PDF.</summary>
-    public bool ShowSheets => ShowPdfBuild && _original.Pdf.MakesSheets;
-    /// <summary>A size limit for a converted video; a clip is cut, not fitted.</summary>
-    public bool ShowVideoMaxSize => TargetCategory == FormatCategory.Video && !_original.IsClipTool
-        // Not where nothing fits it: a join, slideshow or frame sequence, or VOB, DV and HAP, which have no bitrate control.
-        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && TargetId is not ("vob" or "dv") && !IsHapVideo;
-    public bool ShowAudioBitrate => TargetIsLossyMedia;
-    /// <summary>A set video bitrate (#1616): where a size limit can be set too (not VOB or DV, whose rates are fixed).</summary>
-    public bool ShowVideoBitrate => ShowVideoMaxSize;
-    public bool HasVideoBitrate => VideoBitrateMbps > 0;
-    /// <summary>Parts are copied as they are, never encoded, so there's no bitrate to set.</summary>
-    public bool VideoBitrateBlockedBySplit => ShowVideoParts;
-    /// <summary>CBR is written for H.264 and HEVC (x264 / x265; the targets that take hardware encoding, but AV1).</summary>
-    public bool CanConstantBitrate => HasVideoBitrate && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue)
-        && MediaCodecs.Effective(TargetId, _videoCodecValue) != VideoCodec.Av1;
-    public bool ShowRemoveAudio => TargetIsVideo;
-
-    /// <summary>
-    /// Split into parts (#1259): a video converted to a video. Not for a tool (a clip is cut, not split), a join, a
-    /// slideshow or "Crop video", which make one file of their own.
-    /// </summary>
-    public bool ShowVideoSplit => TargetCategory == FormatCategory.Video && !IsTool && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence
-        && !ShowCropFrame;
-    public bool ShowVideoParts => ShowVideoSplit && VideoOutput.Value;
-    /// <summary>"Save every frame" of a video: PNG and JPG (format ids, <see cref="MediaOptions.FrameTargets"/>).</summary>
-    public bool ShowSaveEveryFrame => !IsTool && !IsLivePhoto && MediaOptions.FrameTargets.Contains(TargetId);
-    /// <summary>The slideshow options, for a preset that makes a video of pictures (MP4).</summary>
-    public bool ShowSlideshow => _isSlideshow && MediaOptions.JoinTargets.Contains(TargetId) && TargetIsVideo;
-    /// <summary>The frame-rate option for "Frames to video" on its supported video targets.</summary>
-    public bool ShowFrameSequence => _isFrameSequence && MediaOptions.FrameSequenceTargets.Contains(TargetId);
-    /// <summary>The video of a Live / Motion Photo: MP4 and MOV (<see cref="MediaOptions.MotionPhotoTargets"/>).</summary>
-    public bool ShowExtractMotionPhoto => !IsTool && MediaOptions.MotionPhotoTargets.Contains(TargetId);
-    /// <summary>
-    /// Playback speed: for the formats an animation stays animated in (an animated GIF, WebP, APNG, MNG or AVIF, or a
-    /// video made into a GIF or APNG). Other targets get one frame.
+    /// Playback speed: for the formats an animation stays animated in (an animated GIF, WebP, APNG, MNG or AVIF).
+    /// Other targets get one frame.
     /// </summary>
     public bool ShowAnimationSpeed => TargetId is "gif" or "webp" or "apng" or "mng" or "jxl" or "avif" or BuiltInData.SameAsSource;
     /// <summary>
@@ -1379,15 +887,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private static double SizeLimit(decimal? megabytes) => (double)Math.Clamp(megabytes ?? 0, 0, 4096);
 
     public string? NameError => string.IsNullOrWhiteSpace(Name) ? _loc["presets.name_required"] : null;
-    public bool IsValid => NameError is null && SizeRangeError is null && DestinationError is null && CustomSizeError is null && CustomMaxHeightError is null;
-
-    /// <summary>
-    /// The custom maximum height box, while shown: must be in <see cref="MediaOptions.MinHeightLimit"/>–<see cref="MediaOptions.MaxHeightLimit"/> (#2103).
-    /// </summary>
-    public string? CustomMaxHeightError => (ShowMaxHeight || IsLivePhoto) && ShowCustomMaxHeight
-        && CustomMaxHeight is not (>= MediaOptions.MinHeightLimit and <= MediaOptions.MaxHeightLimit)
-        ? _loc.Format("presets.max_height_invalid", MediaOptions.MinHeightLimit, MediaOptions.MaxHeightLimit)
-        : null;
+    public bool IsValid => NameError is null && SizeRangeError is null && DestinationError is null && CustomSizeError is null;
 
     /// <summary>
     /// The width × height boxes, while shown: a stretch needs both sides, a box that keeps the aspect at least one.
@@ -1413,7 +913,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _original.TargetFormat = TargetId;
         var image = _original.Image;
         image.Quality = Math.Clamp(Quality, 1, 100);
-        // Only where the field is shown, as with SaveEveryFrame below: a limit left behind by a JPG target fits nothing.
+        // Only where the field is shown, a limit left behind by a JPG target fits nothing.
         image.MaxSizeMb = ShowQuality ? SizeLimit(Megabytes(ImageMaxSize)) : 0;
         image.MinSizeMb = ShowImageSize ? SizeLimit(Megabytes(ImageMinSize)) : 0;
         image.MaxSizeKeepsPixels = image.MaxSizeMb > 0 && MaxSizeKeepsPixels;
@@ -1497,7 +997,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         pdf.RenderDpi = Math.Clamp(RenderDpi, 36, 1200);
         pdf.PageRange = PageRange.Trim();
         pdf.AskPageRange = ShowAskPages && AskPageRange;
-        _original.AskCompression = AskCompression && (ShowAskCompressionImage || ShowAskCompressionMedia || ShowAskCompressionPdf);
+        _original.AskCompression = AskCompression && (ShowAskCompressionImage || ShowAskCompressionPdf);
         var (split, every, parts, ranges) = PageOutputs.Settings(PageOutput.Value, GroupKind.Value, GroupSize);
         pdf.SplitPages = split;
         // One PDF keeps the numbers of a split, as the pages window does, for when it is chosen again.
@@ -1529,82 +1029,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         // OCR is out of scope (Fase 1): no card shows it, and saving a preset turns it off.
         pdf.Ocr = false;
         _original.Document.PdfA = PdfA;
-        // Only where the option is shown, as with SaveEveryFrame below.
+        // Only where the option is shown.
         _original.Document.LeaveOutPictures = ShowLeaveOutPictures && LeaveOutPictures;
         _original.Document.MergedCells = MergedCells.Value;
 
-        var media = _original.Media;
-        media.Quality = ShowMediaQuality ? MediaQuality.Value : Core.Presets.MediaQuality.Balanced;
-        media.MaxHeight = ShowCustomMaxHeight ? Math.Clamp(CustomMaxHeight ?? 1080, MediaOptions.MinHeightLimit, MediaOptions.MaxHeightLimit) : MaxHeight.Value;
-        if (ShowCropFrame)
-            media.CropFrame = CropFrame.Value;
-        media.CropPosition = ShowCropPosition ? CropPosition.Value : "";
-        if (ShowVideoMaxSize)
-        {
-            if (VideoSizeUnitChoice.Value == VideoSizeUnit.Percent)
-            {
-                media.MaxSizeMb = 0;
-                media.MaxSizePercent = VideoMaxSizePercent is > 0 and < 100 ? (int)Math.Clamp(VideoMaxSizePercent.Value, 1, 99) : 0;
-            }
-            else
-            {
-                media.MaxSizePercent = 0;
-                media.MaxSizeMb = SizeLimit(VideoMaxSizeMb);
-            }
-        }
-        else
-        {
-            media.MaxSizeMb = 0;
-            media.MaxSizePercent = 0;
-        }
-        media.AudioBitrateKbps = ShowAudioBitrate ? AudioBitrate.Value : 0;
-        media.RemoveAudio = RemoveAudio;
-        // Only where the option is shown, as with SaveEveryFrame below.
-        (media.SplitEverySeconds, media.SplitParts) = !ShowVideoParts ? (0, 0) : VideoSplitKind.Value switch
-        {
-            ViewModels.VideoSplitKind.EqualParts => (0, Math.Clamp(VideoSplitSize, 2, MediaOptions.MaxSplitParts)),
-            ViewModels.VideoSplitKind.Minutes => (Math.Clamp(VideoSplitSize, 1, 24 * 60) * 60, 0),
-            _ => (Math.Clamp(VideoSplitSize, 1, 24 * 3600), 0),
-        };
-        media.AudioChannels = AudioChannels.Value;
-        media.AudioSampleRate = SampleRate.Value;
-        media.WavFormat = WavFormat.Value;
-        // A Live Photo's clip is a MOV (or an MP4 in a Motion Photo): H.264 or HEVC, whatever the photo's format.
-        media.VideoCodec = IsLivePhoto
-            ? (_videoCodecValue == VideoCodec.Hevc ? VideoCodec.Hevc : VideoCodec.Default)
-            : MediaCodecs.Effective(TargetId, _videoCodecValue);
-        media.AudioCodec = MediaCodecs.Effective(TargetId, _audioCodecValue);
-        media.HardwareEncoding = ShowHardwareEncoding && HardwareEncoding;
-        media.VideoBitrateKbps = ShowVideoBitrate && !VideoBitrateBlockedBySplit ? (int)Math.Clamp(Math.Round(VideoBitrateMbps * 1000), 0, 200_000) : 0;
-        media.ConstantBitrate = media.VideoBitrateKbps > 0 && CanConstantBitrate && ConstantBitrate;
-        media.TurnUpright = ShowTurnUpright && TurnUpright;
-        media.Caption = ShowCaption && Caption;
-        // The language is the Translate one (TargetLanguage, saved below), so there's one list of languages.
-        media.TranslateCaptions = media.Caption && TranslateCaptions;
-        media.KeepOriginalCaptions = media.TranslateCaptions && KeepOriginalCaptions;
-        media.SpokenLanguage = SpokenLanguage.Value;
-        // Only where the option is shown: a box ticked for PNG and left behind by another target saves nothing.
-        media.SaveEveryFrame = ShowSaveEveryFrame && SaveEveryFrame;
-        media.FrameInterval = media.SaveEveryFrame ? Math.Clamp(FrameInterval, 1, 1000) : 1;
-        media.ExtractMotionPhoto = ShowExtractMotionPhoto && ExtractMotionPhoto;
-        if (ShowSlideshow)
-        {
-            media.SlideSeconds = double.IsFinite(SlideSeconds) ? Math.Clamp(SlideSeconds, MediaOptions.MinSlideSeconds, MediaOptions.MaxSlideSeconds) : 3;
-            media.Crossfade = Crossfade;
-        }
-        media.FrameSequence = ShowFrameSequence;
-        media.SequenceFrameRate = ShowFrameSequence
-            ? Math.Clamp(SequenceFrameRate, MediaOptions.MinSequenceFrameRate, MediaOptions.MaxSequenceFrameRate)
-            : MediaOptions.DefaultSequenceFrameRate;
-        media.LivePhoto = IsLivePhoto ? _livePhotoValue : LivePhotoKind.None;
-        static double Seconds(double value, double fallback, double min, double max) =>
-            double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
-        media.LivePhotoStart = Seconds(LivePhotoStart, 0, 0, 24 * 3600);
-        media.LivePhotoLength = Seconds(LivePhotoLength, 3, MediaOptions.MinLivePhotoLength, MediaOptions.MaxLivePhotoLength);
-        media.LivePhotoCover = Seconds(LivePhotoCover, 1.5, 0, MediaOptions.MaxLivePhotoLength);
-        media.RingtoneStart = Seconds(RingtoneStart, 0, 0, 24 * 3600);
-        media.RingtoneLength = Seconds(RingtoneLength, MediaOptions.DefaultRingtoneLength, MediaOptions.MinRingtoneLength, MediaOptions.MaxRingtoneLength);
-        media.AskRingtonePart = ShowRingtone && AskRingtonePart;
         _original.Trace.Mode = TraceMode.Value;
         _original.Trace.Colors = Math.Clamp(TraceColors, TracingOptions.MinColors, TracingOptions.MaxColors);
         _original.Trace.Detail = Math.Clamp(TraceDetail, 0, 100);
@@ -1638,7 +1066,4 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Playback multipliers using the user's regional decimal separator.</summary>
     private static string SpeedLabel(double speed) => speed.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture) + "×";
 
-    /// <summary>Fixed choices plus the preset's own value if it isn't one of them (e.g. edited by hand).</summary>
-    private static List<Choice<int>> Steps(int[] steps, int current, Func<int, string> label) =>
-        [.. steps.Append(current).Distinct().Select(v => new Choice<int>(v, label(v)))];
 }

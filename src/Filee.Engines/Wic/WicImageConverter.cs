@@ -1,6 +1,6 @@
 // JPEG XR → images with the Windows Imaging Component, part of Windows (nothing to install or ship). WIC decodes,
 // ImageMagick does the rest as for any other picture (preset options, every image format it writes). PDF, ICNS,
-// HEIC and traced SVG follow through PNG.
+// Traced SVG follows through PNG.
 
 using Filee.Core.Conversion;
 using Filee.Engines.Magick;

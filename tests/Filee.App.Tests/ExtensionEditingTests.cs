@@ -76,9 +76,9 @@ public class ExtensionInputTests
         Assert.Contains(ExtensionInput.Suggest("JPEG XL", [], _ => null, loc), s => s.Value == "jxl");
         Assert.Contains(ExtensionInput.Suggest("markdown", [], _ => null, loc), s => s.Value == "md");
 
-        var video = ExtensionInput.Suggest("video", [], _ => null, loc, max: 50);
-        Assert.Contains(video, s => s.Value == "mp4");
-        Assert.Contains(video, s => s.Value == "mkv");
+        var image = ExtensionInput.Suggest("image", [], _ => null, loc, max: 50);
+        Assert.Contains(image, s => s.Value == "png");
+        Assert.Contains(image, s => s.Value == "jpg");
     }
 
     [Fact]

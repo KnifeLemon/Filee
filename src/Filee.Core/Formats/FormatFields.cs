@@ -50,8 +50,6 @@ public static class FormatFields
         // On: off would hide TAR, GZ, YAML, ... in new installs (decided in #846's review, docs/FORMAT-RULES.md).
         new("developer", true, true),
         new("writing", true, false),
-        new("video-pro", true, false),
-        new("audio-pro", true, false),
         new("legacy", true, false),
     ];
 
@@ -61,8 +59,8 @@ public static class FormatFields
     [
         (FormatGrade.Everyday,
         [
-            "png", "jpg", "webp", "gif", "heic", "pdf", "docx", "hwpx", "hwp", "xlsx", "csv", "pptx", "txt", "mp4",
-            "mov", "mp3", "m4a", "wav", "zip"
+            "png", "jpg", "webp", "gif", "heic", "pdf", "docx", "hwpx", "hwp", "xlsx", "csv", "pptx", "txt",
+            "zip"
         ]),
         (FormatGrade.General,
         [
@@ -70,8 +68,8 @@ public static class FormatFields
             "docm", "dotx", "dotm", "doc", "wbk", "odt", "ott", "rtf", "wps", "ofd", "xps", "oxps", "abw", "pages", "pub", "eml", "msg", "pst",
             "p7m", "bak", "xlsm", "xltx", "xls", "xlsb", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt",
             "odp", "otp", "key", "dps", "md", "html", "mhtml", "opml", "json", "xml", "vcf", "ics", "epub", "kepub",
-            "azw3", "fb2", "cbz", "cbr", "cb7", "cbt", "cbc", "m4v", "mkv", "webm", "avi", "wmv", "mpg", "ts",
-            "m2ts", "ogv", "m4b", "m4r", "aac", "flac", "ogg", "opus", "wma", "aiff", "weba", "mka", "qta", "7z", "rar",
+            "azw3", "fb2", "cbz", "cbr", "cb7", "cbt", "cbc",
+            "7z", "rar",
             "dmg", "iso", "img", "alz", "egg", "split"
         ]),
         (FormatGrade.Specialist,
@@ -79,19 +77,18 @@ public static class FormatFields
             "jp2", "psd", "psb", "ppm", "icns", "qoi", "dds", "cur", "xpm", "xbm", "pam", "pfm", "miff", "dcm",
             "exr", "hdr", "fits", "hgt", "xcf", "kra", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "fodg",
             "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "htmlz", "txtz", "chm", "dv", "mxf", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
-            "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
-            "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
+            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "htmlz", "txtz", "chm",
+            "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
             "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab",
             "cpio", "deb", "rpm", "ttf", "otf", "woff", "woff2", "glb", "gltf",
-            "stl", "obj", "3mf", "ply", "fbx", "3ds", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
+            "stl", "obj", "3mf", "ply", "fbx", "3ds", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
         ]),
         (FormatGrade.Legacy,
         [
             "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "cal", "ilbm", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
             "xlt", "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb",
-            "flv", "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "flc", "amr", "au", "voc", "mpc", "spx", "tz", "z",
-            "lha", "arj", "eot", "fon", "s3m"
+            "tz", "z",
+            "lha", "arj", "eot", "fon"
         ]),
     ]);
 
@@ -104,7 +101,7 @@ public static class FormatFields
         (["gpl", "act"], ["design"]),
         (["pal"], ["design", "game"]),
         // Game textures and cutscenes, Minecraft packs and modpacks, emulator disc images.
-        (["dds", "vtf", "blp", "usm", "bik", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd", "cue"], ["game"]),
+        (["dds", "vtf", "blp", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd", "cue"], ["game"]),
         // Medical imaging and astronomy.
         (["dcm", "fits"], ["science"]),
         // SRTM elevation tiles: read as images/GeoTIFFs, made for maps and GIS.
@@ -114,22 +111,16 @@ public static class FormatFields
         // jamovi statistical data sets (statistics).
         (["omv"], ["science"]),
         // Software work: raw image formats of graphics tools, app icons and cursors, config and data files, flat XML
-        // ODF for version control, man pages, streaming playlists and segments, packages and compressed archives.
+        // ODF for version control, man pages, packages and compressed archives.
         ([
             "ppm", "icns", "qoi", "cur", "ani", "xpm", "xbm", "pam", "pfm", "miff", "fodg", "fodt", "fods", "fodp", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "mdb", "m4s", "m3u8", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz",
+            "jsonl", "yaml", "toml", "har", "plist", "mdb", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz",
             "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks", "aab", "msix", "msi", "cab", "cpio", "deb", "rpm"
         ], ["developer"]),
         // Markup sources, papers and outlines, maintenance-doc drawings (CGM), Calibre's ebook formats.
         (["cgm", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "textile", "htmlz", "txtz"], ["writing"]),
         // Sogou Pinyin cell dictionaries: word lists for Chinese input, made by people who write in Chinese.
         (["scel"], ["writing"]),
-        // Broadcast and editing masters, editing timelines, broadcast audio, CCTV and raw streams.
-        ([
-            "dv", "mxf", "cavs", "dav", "nov", "h265", "h264", "fcpxml", "fcp7xml", "ac3", "mp2", "eac3", "dts"
-        ], ["video-pro"]),
-        // Lossless archiving, recorders and music notation (MIDI, MusicXML).
-        (["dss", "wv", "tta", "w64", "ape", "tak", "dsf", "dff", "mid", "musicxml"], ["audio-pro"]),
         // 3D printing exports from CAD designs (STL, 3MF) and CAD models handed to renderers (OBJ).
         (["stl", "obj", "3mf"], ["model3d", "cad"]),
         // G-code: what slicers make for 3D printers and CAM programs for CNC machines.
@@ -138,28 +129,21 @@ public static class FormatFields
         (["jp2"], ["design", "science"]),
         // Jupyter notebooks: development and data science.
         (["ipynb"], ["developer", "science"]),
-        // Core Audio: app sound assets, and Apple Loops made by musicians.
-        (["caf"], ["developer", "audio-pro"]),
         // Compiled help files for programs.
         (["chm"], ["writing", "developer"]),
         // Replaced by a successor and hardly made any more.
         ([
             "mng", "pcx", "wbmp", "sgi", "ras", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw", "xlt",
-            "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb", "flv",
-            "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "amr", "au", "voc", "spx", "tz", "z", "lha", "arj"
+            "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb",
+            "tz", "z", "lha", "arj"
         ], ["legacy"]),
         // Kodak Photo CD.
         (["pcd"], ["legacy", "design"]),
         // CALS raster (MIL-PRF-28002): archival black-and-white scans of engineering and defence drawings.
         (["cal"], ["legacy", "cad"]),
         // FLIC: Autodesk Animator's animations, also the cutscenes of DOS games.
-        (["flc"], ["legacy", "game"]),
         // IFF ILBM / PBM: Deluxe Paint pictures on Amiga and MS-DOS, also retro game art.
         (["ilbm"], ["legacy", "game"]),
-        // Musepack, and Scream Tracker 3 modules, which Impulse Tracker's IT replaced.
-        (["mpc", "s3m"], ["legacy", "audio-pro"]),
-        // Tracker modules: made in trackers (MilkyTracker, OpenMPT) by musicians, also for game soundtracks.
-        (["xm", "it"], ["audio-pro", "game"]),
         // EOT gave way to WOFF, FON to TrueType.
         (["eot", "fon"], ["legacy", "font"]),
         // Alpha-channel image sequences in video and motion graphics, as well as game textures.

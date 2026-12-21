@@ -26,7 +26,7 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
     /// <summary>What output i holds, instead of the input name and target (to make outputs of given sizes).</summary>
     public Func<int, string>? Content { get; set; }
 
-    /// <summary>Returns a folder at the output's name instead of writing a file (a folder of video frames).</summary>
+    /// <summary>Returns a folder at the output's name instead of writing a file.</summary>
     public bool OutputIsFolder { get; set; }
 
     /// <summary>Thrown instead of converting, when set.</summary>
@@ -134,8 +134,8 @@ internal sealed class FakeRecorder(string id, params ConversionEdge[] edges) : I
 
     public List<(string To, Filee.Core.Presets.ImageRotation Rotation)> Asked { get; } = [];
 
-    /// <summary>The steps it was asked for: (from, to, every frame).</summary>
-    public List<(string From, string To, bool FrameSequence)> Steps { get; } = [];
+    /// <summary>The steps it was asked for: (from, to).</summary>
+    public List<(string From, string To)> Steps { get; } = [];
 
     /// <summary>The animation speed each step was asked for: (to, speed).</summary>
     public List<(string To, double Speed)> Speeds { get; } = [];
@@ -147,7 +147,7 @@ internal sealed class FakeRecorder(string id, params ConversionEdge[] edges) : I
         lock (Asked)
         {
             Asked.Add((step.To, step.Preset.Image.Rotation));
-            Steps.Add((step.From, step.To, step.FrameSequence));
+            Steps.Add((step.From, step.To));
             Speeds.Add((step.To, step.Preset.Image.AnimationSpeed));
         }
         return _writer.ConvertAsync(step, progress, cancellationToken);
@@ -204,33 +204,6 @@ internal sealed class FakeCombiner : IFileCombiner
             throw new InvalidOperationException("boom");
         Inputs.AddRange(inputPaths);
         File.WriteAllText(outputPath, string.Join("|", inputPaths.Select(Path.GetFileName)));
-        return Task.CompletedTask;
-    }
-}
-
-/// <summary>Test double for the FFmpeg engine's joining: records what it was given and writes their names.</summary>
-internal sealed class FakeJoiner : IMediaJoiner
-{
-    public List<string> Inputs { get; } = [];
-
-    public bool Throw { get; set; }
-
-    /// <summary>Called when the join starts, before anything is written.</summary>
-    public Action? Joining { get; set; }
-
-    public int? OutputLength { get; set; }
-
-    public Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Filee.Core.Presets.Preset preset,
-        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken)
-    {
-        Joining?.Invoke();
-        if (Throw)
-            throw new InvalidOperationException("boom");
-        Inputs.AddRange(inputPaths);
-        if (OutputLength is { } length)
-            File.WriteAllBytes(outputPath, new byte[length]);
-        else
-            File.WriteAllText(outputPath, string.Join("|", inputPaths.Select(Path.GetFileName)));
         return Task.CompletedTask;
     }
 }

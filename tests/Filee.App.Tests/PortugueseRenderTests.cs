@@ -63,10 +63,6 @@ public class PortugueseRenderTests
     }
 
     [AvaloniaTheory]
-    [InlineData("pt-PT", 440, "mp4-720")]
-    [InlineData("pt-BR", 440, "mp4-720")]
-    [InlineData("pt-PT", 560, "mp4-720")]
-    [InlineData("pt-BR", 560, "mp4-720")]
     [InlineData("pt-PT", 440, "compress-pdf")]
     [InlineData("pt-BR", 440, "compress-pdf")]
     [InlineData("pt-PT", 560, "compress-pdf")]
@@ -75,7 +71,6 @@ public class PortugueseRenderTests
     [InlineData("pt-BR", 440, "half-size")]
     [InlineData("pt-PT", 560, "half-size")]
     [InlineData("pt-BR", 560, "half-size")]
-    [InlineData("en", 440, "mp4-720")]
     [InlineData("en", 440, "compress-pdf")]
     [InlineData("en", 440, "half-size")]
     public void Translated_choices_fit_in_the_preset_dialog(string language, int width, string preset)
@@ -83,8 +78,6 @@ public class PortugueseRenderTests
         TestServices.EnsureInitialized(language);
         var loc = AppHost.Get<ILocalizer>();
         var vm = new PresetEditorViewModel(AppHost.Get<UserDataStore>().FindPreset(preset)!, loc);
-        if (vm.ShowMediaQuality)
-            vm.MediaQuality = vm.MediaQualities.Single(q => q.Value == MediaQuality.Small);
         if (vm.ShowPdfCompression)
             vm.CompressionLevel = vm.CompressionLevels.Single(q => q.Value == PdfCompression.Screen);
         var window = new PresetEditorWindow { DataContext = vm, Width = width, Height = 820 };

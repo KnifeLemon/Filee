@@ -451,51 +451,51 @@ public class DonutGroupTests
         var removeMetadata = presets.Single(p => p.Id == "remove-metadata");
         var png = Filee.Core.Formats.FormatRegistry.Get("png");
         var gif = Filee.Core.Formats.FormatRegistry.Get("gif");
-        var mp3 = Filee.Core.Formats.FormatRegistry.Get("mp3");
+        var txt = Filee.Core.Formats.FormatRegistry.Get("txt");
 
         foreach (var preset in new[] { halfSize, grayscale, trim, compress })
         {
             Assert.Null(availability.Check(preset, [png]));
             Assert.Null(availability.Check(preset, [gif]));
-            foreach (var id in new[] { "mp3", "mp4", "zip", "pdf", "geojson", "txt", "svg" })
+            foreach (var id in new[] { "zip", "pdf", "geojson", "txt", "svg" })
                 Assert.Equal("Works on images only", availability.Check(preset, [Filee.Core.Formats.FormatRegistry.Get(id)]));
         }
 
-        Assert.Null(availability.Check(halfSize, [png, mp3]));
+        Assert.Null(availability.Check(halfSize, [png, txt]));
         Assert.Equal("This format has no transparency, so there's nothing to trim",
-            availability.Check(trim, [Filee.Core.Formats.FormatRegistry.Get("jpg"), mp3]));
+            availability.Check(trim, [Filee.Core.Formats.FormatRegistry.Get("jpg"), txt]));
 
         var speed = new Preset { TargetFormat = BuiltInData.SameAsSource, Image = { AnimationSpeed = 2 } };
-        Assert.Equal("Works on images only", availability.Check(speed, [mp3]));
+        Assert.Equal("Works on images only", availability.Check(speed, [txt]));
         Assert.Null(availability.Check(speed, [gif]));
 
         var removeBackground = new Preset { TargetFormat = BuiltInData.SameAsSource, Image = { RemoveBackground = true } };
-        Assert.Equal("Works on images only", availability.Check(removeBackground, [mp3]));
+        Assert.Equal("Works on images only", availability.Check(removeBackground, [txt]));
         Assert.Null(availability.Check(removeBackground, [png]));
 
         // Custom sizing edits the picture too: a same-format Custom preset stores Resize None plus CustomSize, so
-        // EditsPicture has to read CustomSize as well, or it would still be offered for an MP3 (#604 follow-up).
+        // EditsPicture has to read CustomSize as well, or it would still be offered for a text file (#604 follow-up).
         var customSize = new Preset
         {
             TargetFormat = BuiltInData.SameAsSource,
             Image = { CustomSize = new CustomImageSize { Width = 777, Height = 333 } }
         };
-        Assert.Equal("Works on images only", availability.Check(customSize, [mp3]));
+        Assert.Equal("Works on images only", availability.Check(customSize, [txt]));
         Assert.Null(availability.Check(customSize, [png]));
 
         // A minimum short edge is stored the same way, as Resize None plus MinShortEdge (#652).
         var minShortEdge = new Preset { TargetFormat = BuiltInData.SameAsSource, Image = { MinShortEdge = 1080 } };
-        Assert.Equal("Works on images only", availability.Check(minShortEdge, [mp3]));
+        Assert.Equal("Works on images only", availability.Check(minShortEdge, [txt]));
         Assert.Null(availability.Check(minShortEdge, [png]));
 
         var mixedOptions = new Preset
         {
             TargetFormat = BuiltInData.SameAsSource,
             Image = { Grayscale = true },
-            Media = { RemoveMetadata = true },
+            Pdf = { RemoveMetadata = true },
         };
-        Assert.Equal("Works on images only", availability.Check(mixedOptions, [mp3]));
-        Assert.NotEqual("Works on images only", availability.Check(removeMetadata, [mp3]));
+        Assert.Equal("Works on images only", availability.Check(mixedOptions, [txt]));
+        Assert.NotEqual("Works on images only", availability.Check(removeMetadata, [txt]));
     }
 
     [AvaloniaFact]

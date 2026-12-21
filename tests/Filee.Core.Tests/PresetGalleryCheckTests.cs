@@ -71,7 +71,7 @@ public sealed class PresetGalleryCheckTests
     }
 
     [Fact]
-    public void Copying_to_a_folder_and_the_metadata_tool_are_shared_with_their_warnings()
+    public void Copying_to_a_folder_is_shared_with_its_warnings()
     {
         var copy = new Preset
         {
@@ -88,8 +88,6 @@ public sealed class PresetGalleryCheckTests
         Assert.Equal("high", result.Derived.Warnings[0].Severity);
         Assert.Equal(["copy"], result.Derived.Warnings[0].Presets);
 
-        var metadata = BuiltInData.CreatePresets().Single(p => p.Tool == Preset.MetadataTool);
-        Assert.True(Check(GalleryFiles.Bundle(metadata)).Ok);
         // A tool this version doesn't know could be anything, a program it runs included.
         AssertFails(GalleryFiles.With(p => p["kind"] = "Tool", new Preset { Id = "x", Name = "X", Kind = PresetKind.Tool, Tool = "run-program" }),
             "preset.tool_not_allowed");
@@ -118,11 +116,6 @@ public sealed class PresetGalleryCheckTests
         Assert.Equal(["trashes_original"], Check(GalleryFiles.With(p => p["output"]!["trashOriginalAfterConvert"] = true, Kept()))
             .Derived!.Warnings.Select(w => w.Code));
         Assert.Equal(["overwrites_existing"], WarningCodes(Kept(p => p.Output.Conflict = ConflictPolicy.Overwrite)));
-        Assert.Equal(["edits_metadata", "strips_metadata"], WarningCodes(Kept(p => p.Metadata = new MetadataEdits
-        {
-            Set = new() { ["XMP-dc:Title"] = ["Holiday"] },
-            RemoveLocation = true,
-        })));
         Assert.Equal(["fixed_edits"], WarningCodes(Kept(p => p.Image.HiddenAreas = [new HiddenArea { Width = 0.5, Height = 0.5 }])));
         Assert.Equal(["uses_translate_model"], WarningCodes(new Preset
         {
@@ -131,44 +124,7 @@ public sealed class PresetGalleryCheckTests
             TargetFormat = "docx",
             Translate = { Enabled = true, Model = "llama3.1:8b" },
         }));
-        Assert.Equal(["high", "high", "high", "medium", "medium", "medium", "medium", "info", "info"], SharedPresetWarnings.All.Select(w => w.Severity));
-    }
-
-    [Theory]
-    [InlineData("XMP-dc:Creator")]
-    [InlineData("EXIF:Artist")]
-    [InlineData("XMP-dc:Rights")]
-    [InlineData("IPTC:By-line")]
-    [InlineData("GPS:GPSLatitude")]
-    [InlineData("XMP-photoshop:City")]
-    [InlineData("EXIF:OwnerName")]
-    public void Metadata_naming_people_places_or_owners_may_only_be_removed(string field)
-    {
-        AssertFails(GalleryFiles.With(p => p["metadata"] = JsonNode.Parse("{\"set\":{\"" + field + "\":[\"Kim\"]}}")),
-            "field.left_out", $"presets[0].metadata.set.{field}");
-        var removed = Check(GalleryFiles.With(p => p["metadata"] = JsonNode.Parse("{\"set\":{\"" + field + "\":[]},\"remove\":[\"" + field + "\"]}")));
-        Assert.True(removed.Ok, string.Join("\n", removed.Errors));
-    }
-
-    [Theory]
-    [InlineData("XMP-dc:Title")]
-    [InlineData("EXIF:DocumentName")]
-    [InlineData("XMP-dc:Description")]
-    [InlineData("PDF:Subject")]
-    [InlineData("XMP-dc:Subject")]
-    public void Fields_that_name_a_document_not_a_person_may_be_written(string field)
-    {
-        Assert.False(SharedText.IsPersonalField(field));
-        var result = Check(GalleryFiles.With(p => p["metadata"] = JsonNode.Parse("{\"set\":{\"" + field + "\":[\"Quarterly report\"]}}")));
-        Assert.True(result.Ok, string.Join('\n', result.Errors));
-    }
-
-    [Fact]
-    public void Other_metadata_may_be_written_and_bad_field_names_fail()
-    {
-        Assert.True(Check(GalleryFiles.With(p => p["metadata"] = JsonNode.Parse("{\"set\":{\"XMP-dc:Title\":[\"Scan\"],\"EXIF:Software\":[\"Filee\"]}}"))).Ok);
-        AssertFails(GalleryFiles.With(p => p["metadata"] = JsonNode.Parse("{\"set\":{\"-all=\":[\"x\"]}}")), "field.value");
-        AssertFails(GalleryFiles.With(p => p["metadata"] = JsonNode.Parse("{\"set\":{\"XMP-dc:Title\":[\"see https://evil.example\"]}}")), "text.url");
+        Assert.Equal(["high", "high", "high", "medium", "medium", "medium", "info", "info"], SharedPresetWarnings.All.Select(w => w.Severity));
     }
 
     [Fact]
@@ -202,8 +158,8 @@ public sealed class PresetGalleryCheckTests
         var leftOut = SharedPresetRules.Paths(SharedPresetRules.PresetFields).Where(p => p.LeftOut).Select(p => p.Path).ToHashSet();
         Assert.Equal(["gallery", "image.backdrop.picture", "image.backdrop.pictureLength", "image.backdrop.pictureWritten",
             "image.backdropLook.picture", "image.backdropLook.pictureLength", "image.backdropLook.pictureWritten",
-            "image.frame", "image.frameCaption", "image.frameVideo", "image.targetSizeBytes", "media.clip.music.path", "media.clip.music.songs[].path",
-            "media.dvd", "output.customFolder", "output.keepFoldersFrom", "pdf.jpegAboveWidth", "pdf.password"], leftOut.Order());
+            "image.frame", "image.frameCaption", "image.frameVideo", "image.targetSizeBytes",
+            "output.customFolder", "output.keepFoldersFrom", "pdf.jpegAboveWidth", "pdf.password"], leftOut.Order());
     }
 
     /// <summary>The allow-list has every field of <paramref name="type"/>, but none inside a field it leaves out.</summary>
@@ -237,8 +193,6 @@ public sealed class PresetGalleryCheckTests
     [InlineData("output.keepFoldersFrom", "\"D:/Inbox\"", "output.keepFoldersFrom")]
     [InlineData("pdf.password", "\"hunter2\"", "pdf.password")]
     [InlineData("image.backdrop", "{\"kind\":\"Picture\",\"picture\":\"C:/bg.png\"}", "image.backdrop.picture")]
-    [InlineData("media.clip", "{\"music\":{\"path\":\"/home/me/song.mp3\"}}", "media.clip.music.path")]
-    [InlineData("media.clip", "{\"music\":{\"songs\":[{\"path\":\"/home/me/song.mp3\",\"length\":10}]}}", "media.clip.music.songs[0].path")]
     [InlineData("gallery", "\"some-preset\"", "gallery")]
     public void A_left_out_field_with_a_value_fails(string field, string value, string path)
     {
@@ -254,7 +208,6 @@ public sealed class PresetGalleryCheckTests
     [InlineData("translate.model", "\"llama3.1:70b\"")]
     [InlineData("image.hiddenAreas", "[{\"x\":0.1,\"y\":0.1,\"width\":0.2,\"height\":0.2,\"style\":\"Box\"}]")]
     [InlineData("image.annotations", "[{\"kind\":\"Arrow\",\"color\":\"#FF0000\",\"points\":[{\"x\":0.1,\"y\":0.2},{\"x\":0.5,\"y\":0.5}]}]")]
-    [InlineData("media.clip", "{\"parts\":[{\"start\":0,\"end\":5}],\"music\":{\"path\":\"\",\"volume\":0.5}}")]
     public void Settings_once_left_out_are_shared_now(string path, string value)
     {
         var result = Check(GalleryFiles.With(p => Set(p, path, JsonNode.Parse(value))));
@@ -322,10 +275,6 @@ public sealed class PresetGalleryCheckTests
     [InlineData("image.raw.pp3", "\"C:/x.pp3\"", "field.unknown")]
     [InlineData("pdf.pageRange", "\"1-x\"", "field.value")]
     [InlineData("pdf.ocrLanguage", "\"eng;rm -rf\"", "field.value")]
-    [InlineData("media.spokenLanguage", "\"klingon\"", "field.value")]
-    [InlineData("media.cropFrame", "\"crop=iw:ih\"", "field.value")]
-    [InlineData("media.cropPosition", "\"middle\"", "field.value")]
-    [InlineData("media.cropPosition", "\"x=0\"", "field.value")]
     [InlineData("translate.targetLanguage", "\"en; drop\"", "field.value")]
     [InlineData("kind", "\"RunProgram\"", "field.value")]
     [InlineData("translate.model", "\"http://evil.example/m\"", "text.url")]

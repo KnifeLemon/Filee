@@ -1,6 +1,5 @@
 // Opens windows and dialogs: the main (settings) window, the preset popup, confirmations and toasts.
 
-using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -16,7 +15,6 @@ using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Core.Shrink;
-using Filee.Engines.Media;
 using Filee.Engines.Pdf.Signing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -161,23 +159,18 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     }
 
     private CropOverlayWindow? _cropOverlay;
-    private ClipWindow? _clipWindow;
     private HideWindow? _hideWindow;
     private AnnotateWindow? _annotateWindow;
     private BackgroundWindow? _backgroundWindow;
     private RawDevelopWindow? _rawDevelopWindow;
-    private MetadataWindow? _metadataWindow;
-    private WindowPlacement? _metadataPlacement;
     private ImageEditWindow? _imageEdit;
 
-    internal ClipWindow? ClipWindow => _clipWindow;
     internal HideWindow? HideWindow => _hideWindow;
     internal AnnotateWindow? AnnotateWindow => _annotateWindow;
     internal BackgroundWindow? BackgroundWindow => _backgroundWindow;
 
     /// <summary>The "Develop RAW" window, while open: what the tests drive.</summary>
     internal RawDevelopWindow? RawDevelopWindow => _rawDevelopWindow;
-    internal MetadataWindow? MetadataWindow => _metadataWindow;
     internal ImageEditWindow? ImageEdit => _imageEdit;
     private readonly HashSet<SpreadsheetPrintStudioWindow> _spreadsheetStudios = [];
 
@@ -195,16 +188,14 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>
     /// Reviews the order of a merge (<paramref name="preset"/>, when given, names the button). For "Merge images" the
-    /// layout is chosen too, for "Merge videos" the music, and written into <paramref name="preset"/>. Closing or
-    /// cancelling starts no conversion.
+    /// layout is chosen too, and written into <paramref name="preset"/>. Closing or cancelling starts no conversion.
     /// <paramref name="keepOrder"/>: the files start in the order given (see <see cref="MergeOrderViewModel"/>).
     /// </summary>
     public async Task<IReadOnlyList<string>?> ChooseMergeOrderAsync(IReadOnlyList<string> files, Preset? preset = null, bool keepOrder = false)
     {
         _mergeOrder?.Close();
         var images = preset is { JoinsImages: true };
-        var videos = preset is { JoinsIntoOneMedia: true, TargetFormat: "mp4", Media.Slideshow: false };
-        var vm = new MergeOrderViewModel(files, images ? preset!.Image : null, keepOrder, loc, videos ? preset!.Media : null);
+        var vm = new MergeOrderViewModel(files, images ? preset!.Image : null, keepOrder, loc);
         var dialog = new MergeOrderWindow { DataContext = vm };
         if (preset is not null)
             dialog.StartMerge.Content = loc.DisplayName(preset);
@@ -213,12 +204,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             // Room for the layout below the list.
             dialog.Height = 690;
             dialog.MinHeight = 590;
-        }
-        else if (videos)
-        {
-            // Room for the music below the list.
-            dialog.Height = 640;
-            dialog.MinHeight = 580;
         }
         PrepareWindow(dialog);
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -233,8 +218,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         await closed.Task;
         if (dialog.Result is not null && images)
             vm.ApplyTo(preset!.Image);
-        if (dialog.Result is not null && videos)
-            vm.ApplyTo(preset!.Media);
         vm.Dispose();
         return dialog.Result;
     }
@@ -263,36 +246,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             closed.TrySetResult();
         };
         _askPages = dialog;
-        dialog.Show();
-        dialog.Activate();
-        await closed.Task;
-        return dialog.Result;
-    }
-
-    private AskDvdWindow? _askDvd;
-
-    internal AskDvdWindow? AskDvd => _askDvd;
-
-    /// <summary>
-    /// "Choose the DVD title" for one DVD-Video disc image dropped on <paramref name="preset"/>, with its
-    /// <paramref name="titles"/> (DvdVideoIso.TitlesOf): the title and the audio and subtitle tracks to keep.
-    /// <paramref name="index"/> of <paramref name="total"/> discs dropped together. Null when cancelled.
-    /// </summary>
-    internal async Task<DvdChoice?> AskDvdAsync(string path, IReadOnlyList<DvdVideoIso.Title> titles, Preset preset, int index = 0, int total = 1)
-    {
-        _askDvd?.Close();
-        using var vm = new AskDvdViewModel(path, titles, (title, token) => DvdVideoIso.TracksAsync(path, title, token), loc,
-            preset.TargetFormat, index, total);
-        var dialog = new AskDvdWindow { DataContext = vm };
-        dialog.StartDvd.Content = loc.DisplayName(preset);
-        PrepareWindow(dialog);
-        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        dialog.Closed += (_, _) =>
-        {
-            if (_askDvd == dialog) _askDvd = null;
-            closed.TrySetResult();
-        };
-        _askDvd = dialog;
         dialog.Show();
         dialog.Activate();
         await closed.Task;
@@ -393,9 +346,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         {
             var storage = host.StorageProvider;
             var startFolder = Path.GetDirectoryName(Path.GetFullPath(sources[0]));
-            // A DVD in the drive can't be written: its film is saved like one from a browser, and named after the disc.
-            var disc = Filee.Core.Formats.DvdVideoFolders.DiscOf(sources[0]) is not null;
-            if (string.IsNullOrEmpty(startFolder) || (preset.IsCopyToFolder && !Directory.Exists(startFolder)) || disc)
+            if (string.IsNullOrEmpty(startFolder) || (preset.IsCopyToFolder && !Directory.Exists(startFolder)))
                 startFolder = platform.DownloadsFolder;
             var start = await storage.TryGetFolderFromPathAsync(startFolder);
             if (oneResult)
@@ -405,7 +356,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
                 {
                     Title = loc["ask.save_title"],
                     SuggestedStartLocation = start,
-                    SuggestedFileName = AskedLocation.SuggestedName(disc ? Filee.Core.Formats.DvdVideoFolders.ForDiscs(preset, sources, startFolder) : preset,
+                    SuggestedFileName = AskedLocation.SuggestedName(preset,
                         loc.DisplayName(preset), sources[0], Directory.Exists(sources[0])),
                     DefaultExtension = extension.Length == 0 ? null : extension,
                     ShowOverwritePrompt = !preset.IsCopyToFolder,
@@ -429,14 +380,12 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     public MainWindow? Main => _main;
 
     /// <summary>
-    /// Opens the window of a tool preset (crop, cut a clip, edit pictures, pixelate / blur, the spreadsheet print studio:
+    /// Opens the window of a tool preset (crop, edit pictures, pixelate / blur, the spreadsheet print studio:
     /// one per workbook, the PDF page editor) on the files. A tool this version doesn't know opens nothing.
     /// </summary>
     public void ShowTool(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null)
     {
-        if (preset.IsClipTool)
-            ShowClipWindow(files, preset, near);
-        else if (preset.IsCleanTool)
+        if (preset.IsCleanTool)
             ShowCleanWindow(files, preset, near);
         else if (preset.IsHideTool)
             ShowHideWindow(files, preset, near);
@@ -444,8 +393,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             ShowAnnotateWindow(files, preset);
         else if (preset.IsBackgroundTool)
             ShowBackgroundWindow(files, preset);
-        else if (preset.IsMetadataTool)
-            ShowMetadataWindow(files, preset);
         else if (preset.IsImageEditTool)
             ShowImageEditWindow(files, preset);
         // Before the crop: the print studio and the PDF page tools have no Tool of their own, which reads as a crop
@@ -463,52 +410,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             _ = ShowPdfSignersAsync(files, preset);
         else if (preset.IsCropTool)
             ShowCropOverlay(files, preset, near);
-    }
-
-    /// <summary>
-    /// Opens the "Cut a clip" window on the videos and sounds among the files. Each clip is written by an ordinary conversion,
-    /// shown in the toast.
-    /// </summary>
-    public void ShowClipWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null) =>
-        ShowClipWindow(files, preset, near, ringtone: false);
-
-    /// <summary>
-    /// Opens the "Cut a clip" window on the sounds among the files to choose the part that becomes an iPhone ringtone
-    /// (<see cref="MediaOptions.AskRingtonePart"/>, #1291). Its Save starts an ordinary M4R conversion of that part.
-    /// </summary>
-    public void ShowRingtoneWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near = null) =>
-        ShowClipWindow(files, preset, near, ringtone: true);
-
-    private void ShowClipWindow(IReadOnlyList<string> files, Preset preset, PixelPoint? near, bool ringtone)
-    {
-        var catalog = services.GetRequiredService<ConverterCatalog>();
-        var cutters = catalog.CreatePlanner();
-        var videos = files.Where(f => FormatRegistry.Detect(f) is { } format
-            && (ringtone ? format.IsSound
-                : (format.Category == FormatCategory.Video || format.IsSound) && ClipTool.CanCut(format.Id, cutters))).ToList();
-        if (videos.Count == 0)
-            return;
-        _clipWindow?.Close();
-        var store = services.GetRequiredService<UserDataStore>();
-        var conversions = services.GetRequiredService<ConversionService>();
-        var log = services.GetService<ILogger<ClipWindowViewModel>>();
-        var vm = new ClipWindowViewModel(videos, preset, loc, store, new FfmpegFrameSource(),
-            path => ClipTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? ClipTool.FallbackTarget, catalog.CreatePlanner()),
-            (path, conversion) => conversions.Start([path], conversion), log, ringtone,
-            services.GetRequiredService<MarkedFrames>(), AnnotateFrame, (copies, export) => conversions.Start(copies, export));
-        var win = new ClipWindow { DataContext = vm };
-        win.PositionOnScreen(near);
-        win.Closed += (_, _) =>
-        {
-            if (_clipWindow == win)
-                _clipWindow = null;
-            KeepAnnotateAboveClip();
-            trimmer.Request();
-        };
-        _clipWindow = win;
-        KeepAnnotateAboveClip();
-        win.Show();
-        win.Activate();
     }
 
     /// <summary>
@@ -660,8 +561,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
 
     /// <summary>
     /// Opens the "Annotate" window on the pictures among the files. Each picture is written by an ordinary conversion,
-    /// shown in the toast; for a frame from "Mark this frame", "next to the source" is next to its video
-    /// (<see cref="MarkedFrames"/>).
+    /// shown in the toast.
     /// </summary>
     public void ShowAnnotateWindow(IReadOnlyList<string> files, Preset preset) => OpenAnnotateWindow(files, preset);
 
@@ -672,151 +572,24 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             return null;
         _annotateWindow?.Close();
         var conversions = services.GetRequiredService<ConversionService>();
-        var marks = services.GetRequiredService<MarkedFrames>();
         var planner = services.GetRequiredService<ConverterCatalog>().CreatePlanner();
-        AnnotateViewModel? vm = null;
-        vm = new AnnotateViewModel(pictures, preset, loc, services.GetRequiredService<UserDataStore>(),
+        var vm = new AnnotateViewModel(pictures, preset, loc, services.GetRequiredService<UserDataStore>(),
             path => AnnotateTool.TargetFor(FormatRegistry.Detect(path)?.Id ?? "", planner),
-            (path, conversion) =>
-            {
-                if (marks.VideoOf(path) is null)
-                    conversions.Start([path], marks.Apply(path, conversion));
-                else
-                    _ = SaveFrameAsync(path, conversion, vm!.FrameNoteFor(path), marks, conversions);
-            }, services.GetService<ILogger<AnnotateViewModel>>());
+            (path, conversion) => conversions.Start([path], conversion),
+            services.GetService<ILogger<AnnotateViewModel>>());
         var win = new AnnotateWindow { DataContext = vm };
         PrepareWindow(win);
         win.Closed += (_, _) =>
         {
             if (_annotateWindow == win)
                 _annotateWindow = null;
-            // Frames left unsaved aren't needed any more; a picture of one's own is left alone.
-            foreach (var file in vm.UnsavedFiles)
-                marks.Discard(file);
             trimmer.Request();
         };
         _annotateWindow = win;
-        vm.PictureSkipped += marks.Discard; // nor is a frame skipped: there is no way back to it
-        vm.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(AnnotateViewModel.CurrentIndex) or nameof(AnnotateViewModel.IsFinished) && _annotateWindow == win)
-                KeepAnnotateAboveClip();
-        };
-        if (pictures.Any(file => marks.VideoOf(file) is not null))
-            KeepAnnotateAboveClip(); // above the clip window from the start, not a moment after
-        foreach (var picture in pictures)
-            PrepareFrame(vm, picture);
         win.Show();
         win.Activate();
         return vm;
     }
-
-    /// <summary>
-    /// "Mark this frame" in Cut a clip: opens <paramref name="frame"/> in Annotate with <paramref name="note"/> under
-    /// it, or, while Annotate is open on pictures still to mark, adds it as the next one, so the picture being marked
-    /// isn't lost. Annotate comes up over the clip window, which stays on top.
-    /// </summary>
-    internal void AnnotateFrame(string frame, string? note = null)
-    {
-        if (_annotateWindow is { DataContext: AnnotateViewModel { IsDone: false } open } window)
-        {
-            open.Add(frame, note);
-            PrepareFrame(open, frame);
-            KeepAnnotateAboveClip();
-            if (window.WindowState == WindowState.Minimized)
-                window.WindowState = WindowState.Normal;
-            window.Activate();
-            return;
-        }
-        var tool = services.GetRequiredService<UserDataStore>().AnnotateTool();
-        if (OpenAnnotateWindow([frame], tool) is { } opened)
-            opened.SetNote(frame, note);
-        else
-            services.GetRequiredService<MarkedFrames>().Discard(frame); // nothing can open it: it isn't needed
-    }
-
-    /// <summary>
-    /// A frame's save (#1205 step 3): once its number is counted, the conversion with the frame's facts and the note
-    /// typed with it, so its copy is found again in Cut a clip's tray and exported with its time and note.
-    /// </summary>
-    private async Task SaveFrameAsync(string frame, Preset conversion, string note, MarkedFrames marks, ConversionService conversions)
-    {
-        try
-        {
-            conversions.Start([frame], await marks.ApplyAsync(frame, conversion, note, CancellationToken.None));
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            services.GetService<ILogger<WindowService>>()?.LogError(ex, "Could not save the marked frame {Frame}", frame);
-            // Annotate has moved on by now: said here, as it would have said it (step 2's save started at once).
-            await MessageAsync(_annotateWindow, loc["error.conversion_failed"]);
-        }
-    }
-
-    /// <summary>
-    /// A frame from Cut a clip in Annotate: its time shows at once, its number once counted, and the note of an earlier
-    /// copy of the same frame is offered while none is typed; any other picture is left alone.
-    /// </summary>
-    private void PrepareFrame(AnnotateViewModel vm, string frame)
-    {
-        var marks = services.GetRequiredService<MarkedFrames>();
-        if (marks.FrameOf(frame) is not { } info)
-            return;
-        var word = loc["clip.frame_number"];
-        vm.SetFrame(frame, FrameTags.Label(info.Seconds, "…", word, CultureInfo.CurrentCulture));
-        _ = NumberAsync();
-        _ = EarlierNoteAsync();
-
-        // The number and the earlier note each as soon as found: the note isn't held up by a slow count.
-        async Task NumberAsync()
-        {
-            long? number;
-            try
-            {
-                number = await info.Number;
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                number = null;
-            }
-            vm.SetFrameLabel(frame, FrameTags.Label(info.Seconds, number?.ToString("N0", CultureInfo.CurrentCulture), word, CultureInfo.CurrentCulture));
-        }
-
-        async Task EarlierNoteAsync()
-        {
-            try
-            {
-                var copies = await marks.CopiesOfAsync(info.Video, info.VideoSeconds, services.GetRequiredService<UserDataStore>().AnnotateToolAsSaved(),
-                    CancellationToken.None);
-                var at = FrameTags.Milliseconds(info.Seconds);
-                if (copies.FirstOrDefault(c => FrameTags.Milliseconds(c.Facts.FrameSeconds) == at) is { } earlier
-                    && !string.IsNullOrWhiteSpace(earlier.Facts.Note))
-                    vm.OfferEarlierNote(frame, earlier.Facts.Note);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                services.GetService<ILogger<WindowService>>()?.LogWarning(ex, "Could not read the earlier copies of the marked frame {Frame}", frame);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Annotate sits above the clip window, which stays on top, while it holds frames from it still to mark; otherwise
-    /// it is an ordinary window. Applied when a frame arrives, when Annotate moves to another picture and when a clip
-    /// window opens or closes.
-    /// </summary>
-    private void KeepAnnotateAboveClip()
-    {
-        if (_annotateWindow is not { DataContext: AnnotateViewModel vm } window)
-            return;
-        window.Topmost = AnnotateOnTop(_clipWindow is not null, vm.RemainingFiles, services.GetRequiredService<MarkedFrames>());
-    }
-
-    /// <summary>
-    /// The rule of <see cref="KeepAnnotateAboveClip"/>: a clip window is open, and frames from it wait.
-    /// </summary>
-    internal static bool AnnotateOnTop(bool clipWindowOpen, IEnumerable<string> unsaved, MarkedFrames marks) =>
-        clipWindowOpen && unsaved.Any(file => marks.VideoOf(file) is not null);
 
     /// <summary>
     /// Opens "Develop RAW" on camera RAW files (<paramref name="raws"/>) for a preset that adjusts each picture
@@ -890,51 +663,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         win.Show();
         win.Activate();
     }
-
-    /// <summary>
-    /// Opens the "Metadata" window on the files it reads (pictures, PDFs, video, sound), one after another. Each file
-    /// is written by an ordinary conversion, shown in the toast.
-    /// </summary>
-    public void ShowMetadataWindow(IReadOnlyList<string> files, Preset preset)
-    {
-        var readable = files.Where(f => MetadataReadable(FormatRegistry.Detect(f))).ToList();
-        if (readable.Count == 0)
-            return;
-        _metadataWindow?.Close();
-        var store = services.GetRequiredService<UserDataStore>();
-        var conversions = services.GetRequiredService<ConversionService>();
-        var vm = new MetadataViewModel(readable, preset, loc, store, new MetadataEngines(),
-            (path, conversion) => conversions.Start([path], conversion), services.GetService<ILogger<MetadataViewModel>>());
-        var win = new MetadataWindow { DataContext = vm };
-        vm.InstallRequested += () => ShowMain("engines");
-        PrepareWindow(win);
-        // Where it was last time: this run's, else the one settings.json kept from the last run (#2139).
-        var placement = _metadataPlacement ?? WindowPlacement.From(store.Settings.MetadataWindow);
-        placement.ApplyTo(win);
-        win.Closing += (_, _) =>
-        {
-            // While it is still on screen: a hidden window's position may no longer be known.
-            if (!win.IsVisible)
-                return;
-            // Maximized or minimized it keeps the size it had before: on the first close of a run, the one it opened with.
-            _metadataPlacement = WindowPlacement.Of(win, _metadataPlacement ?? placement);
-            if (_metadataPlacement != WindowPlacement.Empty)
-                store.SaveMetadataWindow(_metadataPlacement.ToBounds());
-        };
-        win.Closed += (_, _) =>
-        {
-            if (_metadataWindow == win)
-                _metadataWindow = null;
-            trimmer.Request();
-        };
-        _metadataWindow = win;
-        win.Show();
-        win.Activate();
-    }
-
-    /// <summary>The files the Metadata tool opens: pictures, PDFs, video and sound.</summary>
-    internal static bool MetadataReadable(Filee.Core.Formats.FileFormat? format) =>
-        format?.Category is FormatCategory.Image or FormatCategory.Pdf or FormatCategory.Video || format?.IsSound == true;
 
     /// <summary>
     /// The pixel size of a picture as it is seen, read from its headers: turned as its EXIF orientation says, and the

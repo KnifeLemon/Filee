@@ -31,7 +31,6 @@ using Filee.Core.Presets;
 using Filee.Core.Profiles;
 using Filee.Core.Settings;
 using Filee.Core.Web;
-using Filee.Engines.Media;
 using Microsoft.Extensions.Logging;
 
 namespace Filee.App.Services;
@@ -456,8 +455,8 @@ public sealed class RadialController(
             return;
         }
 
-        // Merged PDFs, joined clips, slideshows, merged pictures and stacked GeoTIFF bands follow the order the user picks.
-        if ((preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle || preset.JoinsIntoOneMedia || preset.JoinsImages || preset.StacksBands) && sources.Count > 1)
+        // Merged PDFs, merged pictures and stacked GeoTIFF bands follow the order the user picks.
+        if ((preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle || preset.JoinsImages || preset.StacksBands) && sources.Count > 1)
         {
             KeepKeyboard(); // for the order window
             Close(animate: false);
@@ -476,16 +475,6 @@ public sealed class RadialController(
             return;
         }
 
-        // "Choose the DVD title": a window per DVD-Video disc image dropped on a video or audio preset first, for its title
-        // and tracks; the toast shows the jobs, the donut has closed for the window.
-        if (AskedDvd.Asks(preset) && sources.Any(AskedDvd.IsDiscImage))
-        {
-            KeepKeyboard(); // for the title window
-            Close(animate: false);
-            _ = AskDvdThenConvertAsync(sources, preset, web, _toClipboard, _onJob);
-            return;
-        }
-
         // "Ask every time" for the compression (#1353): a small window for the files with a level to choose first, then
         // the save dialog when that asks too; the toast shows the job, the donut has closed for the window.
         if (AskedCompression.Asks(preset) && sources.Any(s => AskedCompression.KindOf(preset, s) is not null))
@@ -494,21 +483,6 @@ public sealed class RadialController(
             var near = _window?.Position;
             Close(animate: false);
             _ = AskCompressionThenConvertAsync(sources, preset, web, _toClipboard, _onJob, near);
-            return;
-        }
-
-        // "Ask every time" for the ringtone's part (#1291): the "Cut a clip" window opens on the sounds; other files convert
-        // from the start of the preset's part.
-        if (AskedRingtone.Asks(preset) && web is null && sources.Any(AskedRingtone.IsSound))
-        {
-            KeepKeyboard(); // for the clip window
-            var near = _window?.Position;
-            Close(animate: false);
-            var sounds = sources.Where(AskedRingtone.IsSound).ToList();
-            var rest = sources.Where(file => !AskedRingtone.IsSound(file)).ToList();
-            if (rest.Count > 0)
-                conversions.Start(rest, AskedRingtone.Apply(preset, preset.Media.RingtoneStart, preset.Media.RingtoneLength));
-            windows.ShowRingtoneWindow(sounds, preset, near);
             return;
         }
 
@@ -554,15 +528,12 @@ public sealed class RadialController(
         try
         {
             // The queue's order is the one the user already set on the Home page: the chooser only shows for a merge that
-            // has more to pick (the layout of merged pictures, the music of merged videos).
-            var videos = preset is { JoinsIntoOneMedia: true, TargetFormat: "mp4", Media.Slideshow: false };
-            var ordered = keepOrder && !preset.JoinsImages && !videos
+            // has more to pick (the layout of merged pictures).
+            var ordered = keepOrder && !preset.JoinsImages
                 ? files
                 : await windows.ChooseMergeOrderAsync(files, preset, keepOrder);
             if (ordered is not null && preset.JoinsImages)
                 RememberMergeLayout(preset);
-            if (ordered is not null && videos)
-                RememberLoopMusic(preset);
             if (ordered is not null && preset.Output.AskEveryTime && web is null)
                 await AskThenConvertAsync(ordered, preset, toClipboard, null, onJob);
             else if (ordered is not null)
@@ -606,25 +577,6 @@ public sealed class RadialController(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             log.LogWarning(ex, "Could not remember the layout of merged pictures");
-        }
-    }
-
-    /// <summary>
-    /// "Merge videos": whether the music repeats, as chosen in the merge order window (<paramref name="chosen"/>, a copy
-    /// of the preset), goes into the preset as saved, as the layout of merged pictures does.
-    /// </summary>
-    private void RememberLoopMusic(Preset chosen)
-    {
-        if (store.FindPreset(chosen.Id) is not { JoinsIntoOneMedia: true } saved || saved.Media.LoopMusic == chosen.Media.LoopMusic)
-            return;
-        saved.Media.LoopMusic = chosen.Media.LoopMusic;
-        try
-        {
-            store.SaveLibrary();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            log.LogWarning(ex, "Could not remember whether merged videos loop their music");
         }
     }
 
@@ -686,64 +638,6 @@ public sealed class RadialController(
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             log.LogError(ex, "Could not convert on the pages chosen");
-        }
-        finally
-        {
-            web?.Dispose();
-        }
-    }
-
-    /// <summary>
-    /// "Choose the DVD title": one window per DVD-Video disc image, in the order dropped. Cancelling any of them starts
-    /// nothing. Each disc converts with its own title and tracks; other files dropped with them, and disc images without
-    /// a DVD-Video title (refused by the conversion with its reason), convert as the preset says. Files from a browser are
-    /// saved first: the window reads the disc itself.
-    /// </summary>
-    private async Task AskDvdThenConvertAsync(IReadOnlyList<string> files, Preset preset, WebDrop? web, bool toClipboard,
-        Action<ConversionJob>? onJob)
-    {
-        try
-        {
-            if (web is not null)
-            {
-                var drop = web;
-                web = null; // saving it disposes it
-                files = await conversions.SaveBrowserFilesAsync(drop, (placeholder, ex) =>
-                    log.LogWarning(ex, "Saving {File} from a browser for {Preset} failed", Path.GetFileName(placeholder), preset.Id));
-            }
-            files = DvdVideoFolders.Collapse(files);
-            var discs = new List<(string File, IReadOnlyList<DvdVideoIso.Title> Titles)>();
-            foreach (var file in files.Where(AskedDvd.IsDiscImage))
-            {
-                var titles = await Task.Run(() => DvdVideoIso.TitlesOf(file));
-                if (titles.Count > 0)
-                    discs.Add((file, titles));
-            }
-            var runs = new List<(IReadOnlyList<string> Files, Preset Preset)>();
-            for (var i = 0; i < discs.Count; i++)
-            {
-                if (await windows.AskDvdAsync(discs[i].File, discs[i].Titles, preset, i, discs.Count) is not { } choice)
-                {
-                    log.LogInformation("Choosing the DVD title for {Preset} was cancelled; nothing converts", preset.Id);
-                    return;
-                }
-                runs.Add(([discs[i].File], AskedDvd.Apply(preset, choice)));
-            }
-            var others = files.Where(file => discs.All(d => d.File != file)).ToList();
-            if (others.Count > 0)
-                runs.Insert(0, (others, preset));
-            log.LogInformation("Converting {Count} DVD(s) with preset {Preset} on the titles chosen", discs.Count, preset.Id);
-            foreach (var (runFiles, runPreset) in runs)
-            {
-                if (runPreset.Output.AskEveryTime)
-                    await AskThenConvertAsync(runFiles, runPreset, toClipboard, null, onJob);
-                else if (conversions.Start(runFiles, runPreset, toClipboard: toClipboard) is { } job)
-                    onJob?.Invoke(job.Job);
-            }
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            log.LogError(ex, "Could not convert on the DVD titles chosen");
         }
         finally
         {
@@ -850,14 +744,6 @@ public sealed class RadialController(
                     saved.Image.Quality = chosen.ImageQuality;
                     changed = true;
                     break;
-                case CompressionKind.Video when saved.Media.Quality != chosen.VideoQuality:
-                    saved.Media.Quality = chosen.VideoQuality;
-                    changed = true;
-                    break;
-                case CompressionKind.Audio when saved.Media.AudioBitrateKbps != chosen.AudioBitrateKbps:
-                    saved.Media.AudioBitrateKbps = chosen.AudioBitrateKbps;
-                    changed = true;
-                    break;
                 case CompressionKind.Pdf when saved.Pdf.Compression != chosen.Pdf:
                     saved.Pdf.Compression = chosen.Pdf;
                     changed = true;
@@ -950,7 +836,7 @@ public sealed class RadialController(
             windows.ShowRawDevelopWindow(raws, preset, (file, with) => Start([file], with), near);
     }
 
-    /// <summary>A tool (crop, clip) on files from a browser: they are saved first, then it opens on them.</summary>
+    /// <summary>A tool (crop) on files from a browser: they are saved first, then it opens on them.</summary>
     private async Task ShowToolForBrowserFilesAsync(WebDrop web, Filee.Core.Presets.Preset preset, PixelPoint? near)
     {
         var files = await conversions.SaveBrowserFilesAsync(web, (placeholder, ex) =>
@@ -959,14 +845,9 @@ public sealed class RadialController(
             windows.ShowTool(files, preset, near);
     }
 
-    /// <summary>
-    /// Keeps folders for "Copy to folder"; other presets convert only the files beside them,
-    /// and a DVD in the drive (the disc's root, #1606) as its VIDEO_TS.IFO, like a DVD folder's index dropped.
-    /// </summary>
+    /// <summary>Keeps folders for "Copy to folder"; other presets convert only the files beside them.</summary>
     internal static IReadOnlyList<string> SourcesFor(Preset preset, IReadOnlyList<string> files) =>
-        preset.IsCopyToFolder
-            ? files
-            : [.. files.Select(path => Directory.Exists(path) ? DvdVideoFolders.DiscIfo(path) : path).OfType<string>()];
+        preset.IsCopyToFolder ? files : [.. files.Where(path => !Directory.Exists(path))];
 
     // ───────── Progress ring ─────────
 

@@ -19,7 +19,6 @@ public class ImageEditToolTests
         var tool = Tool();
         Assert.True(tool.IsImageEditTool);
         Assert.False(tool.IsCropTool);
-        Assert.False(tool.IsClipTool);
 
         var json = JsonSerializer.Serialize(new List<Preset> { tool }, FileeJsonContext.Default.ListPreset);
         Assert.Contains("\"tool\": \"image-edit\"", json);
@@ -114,21 +113,19 @@ public class ImageEditToolTests
         Assert.Equal("png", ImageEditTool.TargetFor("dcm", BuiltInData.SameAsSource, planner)); // DICOM is only read
         Assert.Equal("webp", ImageEditTool.TargetFor("png", "webp", planner));
         Assert.True(ImageEditTool.CanEdit("png"));
-        Assert.False(ImageEditTool.CanEdit("mp4"));
+        Assert.False(ImageEditTool.CanEdit("docx"));
         Assert.False(ImageEditTool.CanEdit("pdf"));
     }
 
     [Fact]
     public void The_formats_offered_are_those_a_picture_can_be_written_in()
     {
-        // HEIC is written with the FFmpeg download: without it, not offered.
         var magick = new FakeConverter("magick", new ConversionEdge("png", "jpg"), new ConversionEdge("png", "webp"),
             new ConversionEdge("dcm", "png"), new ConversionEdge("jpg", "ico"));
         var planner = new ConverterCatalog([magick]).CreatePlanner();
 
         Assert.Equal(["png", "jpg", "webp", "ico"], ImageEditTool.TargetsFrom(["png", "dcm", "jpg"], planner));
         Assert.Equal(["ico"], ImageEditTool.TargetsFrom(["jpg"], planner));
-        Assert.DoesNotContain("heic", ImageEditTool.TargetsFrom(["png"], planner));
     }
 
     // ───────────────────────── Settings schema 51 ─────────────────────────

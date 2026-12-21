@@ -31,13 +31,14 @@ internal sealed record CliOptions
     /// <summary>--split-every: PDF → PDF in files of this many pages (#1259).</summary>
     public int? SplitEvery { get; set; }
 
-    /// <summary>--split-every with a length (10m, 90s, 1:30:00): video → video in parts of this many seconds (#1259).</summary>
+    /// <summary>--split-every with a length (10m, 90s, 1:30:00): it split videos (#1259); parsed only so it can be
+    /// refused with a message that says so, video being outside the Juanvert scope.</summary>
     public int? SplitEverySeconds { get; set; }
 
     /// <summary>--split-every as it was typed, for the message when it doesn't suit the target.</summary>
     public string? SplitEveryText { get; set; }
 
-    /// <summary>--split-parts: PDF → PDF, or video → video, in this many files of the same length (#1259).</summary>
+    /// <summary>--split-parts: PDF → PDF in this many files of the same length (#1259).</summary>
     public int? SplitParts { get; set; }
 
     /// <summary>The longest part --split-every takes: a day.</summary>
@@ -204,14 +205,13 @@ internal sealed record CliOptions
                     if (every is not null)
                     {
                         options.SplitEveryText = every;
-                        // A plain number is pages; a length with a unit or colons is for videos.
+                        // A plain number is pages; a length with a unit or colons was for videos and is refused later.
                         if (int.TryParse(every, out var size) && size is >= 1 and <= Filee.Core.Conversion.PageGroups.MaxSize)
                             options.SplitEvery = size;
                         else if (TryParseLength(every, out var seconds) && seconds is >= 1 and <= MaxSplitSeconds)
                             options.SplitEverySeconds = seconds;
                         else
-                            options.Error ??= $"--split-every must be a number of pages from 1 to {Filee.Core.Conversion.PageGroups.MaxSize}, "
-                                + "or a length of video such as 90s, 10m, 1h30m or 1:30:00.";
+                            options.Error ??= $"--split-every must be a number of pages from 1 to {Filee.Core.Conversion.PageGroups.MaxSize}.";
                     }
                     break;
                 case "--split-parts":

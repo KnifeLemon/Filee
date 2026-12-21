@@ -14,7 +14,6 @@ public enum SliceIconCategory
     Pictures,
     CropAndTransform,
     PdfAndPages,
-    VideoAndAudio,
     TextAndData,
     ShareAndMove,
     General,
@@ -30,7 +29,6 @@ internal static partial class SliceIcons
     private static readonly Dictionary<string, string> ToolDefaults = new()
     {
         [Preset.CropTool] = "crop",
-        [Preset.ClipTool] = "content-cut",
         [Preset.ImageEditTool] = "image-edit-outline",
         [Preset.HideTool] = "blur",
         [Preset.CleanTool] = "shield-outline",

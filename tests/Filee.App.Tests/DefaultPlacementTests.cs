@@ -140,10 +140,6 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         Placement Class(string preset, string input) =>
             Classify(presets[preset], FormatRegistry.Get(input), availability, planner, loc, packageReason).Placement;
 
-        Assert.Equal(Placement.AsNamed, Class("extract-frames-png", "mp4"));
-        Assert.Equal(Placement.Generic, Class("extract-frames-png", "png"));
-        Assert.Equal(Placement.AsNamed, Class("extract-motion", "jpg"));
-        Assert.Equal(Placement.Generic, Class("extract-motion", "png"));
         Assert.Contains(nameof(PdfOptions.CombinePages), Requested(presets["pdf-long-image"]));
         foreach (var input in new[] { "pdf", "docx", "pptx", "hwp", "hwpx" })
             Assert.Equal(Placement.AsNamed, Class("pdf-long-image", input));
@@ -187,45 +183,6 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         preset.Pdf.CombinePages = false;
         Assert.Empty(Requested(preset));
         Assert.False(CombinesPagesOf(preset, FormatRegistry.Get("docx"), directPlanner));
-    }
-
-    [AvaloniaTheory]
-    [InlineData("srt", "iso")]
-    [InlineData("txt", "iso")]
-    [InlineData("srt", "ifo")]
-    [InlineData("txt", "ifo")]
-    public void A_caption_preset_stays_greyed_for_a_dvd_image(string target, string disc)
-    {
-        // iso → srt (and a DVD folder's ifo → srt) reads the disc's own subtitles with OCR; a caption preset asks for the
-        // speech.
-        TestServices.EnsureInitialized("en");
-        var loc = AppHost.Get<ILocalizer>();
-        var availability = Availability(new ConverterCatalog([new FakeConverter("tesseract", (disc, "srt"), (disc, "txt"))]), loc);
-
-        Assert.Equal(loc["error.unsupported_source"],
-            availability.Check(new Preset { TargetFormat = target, Media = { Caption = true } }, [FormatRegistry.Get(disc)]));
-        Assert.Null(availability.Check(new Preset { TargetFormat = target }, [FormatRegistry.Get(disc)]));
-    }
-
-    [AvaloniaFact]
-    public void Same_format_as_the_audio_takes_videos_only()
-    {
-        // #1490: the sound's format is read from each file; FFmpeg's video → MKA says whether it can be copied out.
-        TestServices.EnsureInitialized("en");
-        var loc = AppHost.Get<ILocalizer>();
-        var preset = new Preset { TargetFormat = BuiltInData.SameAsAudio };
-        var catalog = new ConverterCatalog([new FakeConverter("ffmpeg", ("mp4", "mka"), ("mp3", "mka"))]);
-        var availability = Availability(catalog, loc);
-
-        Assert.Null(availability.Check(preset, [FormatRegistry.Get("mp4")]));
-        Assert.Null(availability.Check(preset, [FormatRegistry.Get("mp4"), FormatRegistry.Get("png")]));
-        Assert.Equal(loc["error.unsupported_source"], availability.Check(preset, [FormatRegistry.Get("mp3")]));
-        Assert.Equal(loc["error.unsupported_source"], availability.Check(preset, [FormatRegistry.Get("png")]));
-
-        Assert.Equal(loc["presets.same_as_audio"], Filee.App.ViewModels.FormatLabels.NameOf(loc, BuiltInData.SameAsAudio));
-        var tip = Filee.App.ViewModels.PresetFormatTip.Build(preset, availability, catalog.CreatePlanner(catalog.All.Select(c => c.Id).ToArray()), loc);
-        Assert.Equal(loc["presets.same_as_audio"], tip.MakesName);
-        Assert.Contains(new Filee.App.ViewModels.PresetEditorViewModel(preset, loc).Targets, t => t.Value == BuiltInData.SameAsAudio);
     }
 
     [AvaloniaFact]
@@ -341,18 +298,6 @@ public class DefaultPlacementTests(ITestOutputHelper output)
     private static IReadOnlyList<string> Requested(Preset preset)
     {
         var jobs = new List<string>();
-        if (preset.Media.SaveEveryFrame && MediaOptions.FrameTargets.Contains(preset.TargetFormat))
-            jobs.Add(nameof(Preset.SavesFramesOf));
-        if (preset.Media.ExtractMotionPhoto && MediaOptions.MotionPhotoTargets.Contains(preset.TargetFormat))
-            jobs.Add(nameof(Preset.ExtractsMotionOf));
-        if (MediaOptions.LivePhotoTargets(preset.Media.LivePhoto).Contains(preset.TargetFormat))
-            jobs.Add(nameof(Preset.MakesLivePhotoOf));
-        if (preset.Media.Caption && preset.TargetFormat == "srt")
-            jobs.Add(nameof(Preset.CaptionsVideo));
-        if (preset.JoinsIntoOneMedia)
-            jobs.Add(nameof(Preset.JoinsIntoOneMedia));
-        if (preset.EncodesFrameSequence)
-            jobs.Add(nameof(Preset.EncodesFrameSequence));
         if (preset.JoinsImages)
             jobs.Add(nameof(Preset.JoinsImages));
         if (preset.Pdf.CombinePages)
@@ -365,8 +310,7 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         if (!preset.Pdf.CombinePages)
             return false;
         var target = preset.TargetFormat == BuiltInData.SameAsSource ? input.Id : preset.TargetFormat;
-        var route = planner.Plan(input.Id, target, preset.SavesFramesOf(input.Id),
-            motionPhoto: preset.ExtractsMotionOf(input.Id), livePhoto: preset.MakesLivePhotoOf(input.Id),
+        var route = planner.Plan(input.Id, target,
             ocr: preset.RecognizesTextOf(input.Id), translate: preset.TranslatesDocument(input.Id));
         return route?.Steps.Any(step => step.Converter.Id == "pdfium" && step.From == "pdf"
             && step.To is not ("tiff" or "gif" or "apng" or "mng")) == true;
@@ -382,13 +326,6 @@ public class DefaultPlacementTests(ITestOutputHelper output)
             return new(input, Placement.Unusable, reason);
         var asNamed = preset.IsTool || Requested(preset).All(job => job switch
         {
-            nameof(Preset.SavesFramesOf) => preset.SavesFramesOf(input.Id),
-            nameof(Preset.ExtractsMotionOf) => preset.ExtractsMotionOf(input.Id),
-            nameof(Preset.MakesLivePhotoOf) => preset.MakesLivePhotoOf(input.Id),
-            nameof(Preset.CaptionsVideo) => preset.CaptionsVideo(input.Id),
-            // Availability already checks the source categories for the joins and frame sequences.
-            nameof(Preset.JoinsIntoOneMedia) => preset.JoinsIntoOneMedia,
-            nameof(Preset.EncodesFrameSequence) => preset.EncodesFrameSequence,
             nameof(Preset.JoinsImages) => preset.JoinsImages,
             nameof(PdfOptions.CombinePages) => CombinesPagesOf(preset, input, planner),
             _ => throw new InvalidOperationException(job),
@@ -452,7 +389,7 @@ public class DefaultPlacementTests(ITestOutputHelper output)
     {
         var edges = catalog.All.SelectMany(c => c.Edges.Select(e =>
             string.Join("|", c.Id, e.From, e.To, e.Cost.ToString(CultureInfo.InvariantCulture),
-                e.FrameSequence, e.MotionPhoto, e.LivePhoto, e.Ocr, e.Caption,
+                e.Ocr,
                 e.ImageSourcesOnly, e.NotForImageSources, e.Unshaped, e.DirectOnly))).Order(StringComparer.Ordinal);
         var graph = string.Join("\n", edges) + "\nPriority=" + string.Join("|", catalog.Priority);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(graph)));

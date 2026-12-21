@@ -91,15 +91,6 @@ public sealed class PortableEngineTests : IDisposable
     }
 
     [Fact]
-    public void Unix_FFmpeg_requires_both_tools_in_the_same_folder()
-    {
-        File.WriteAllText(Path.Combine(_root, "ffmpeg"), "binary");
-        Assert.Null(EngineEnvironment.FolderWithPrograms("ffmpeg", _root, windows: false));
-        File.WriteAllText(Path.Combine(_root, "ffprobe"), "binary");
-        Assert.Equal(_root, EngineEnvironment.FolderWithPrograms("ffmpeg", _root, windows: false));
-    }
-
-    [Fact]
     public async Task Tar_archives_preserve_program_layout_contents_and_Unix_executable_mode()
     {
         var file = TarGzip(new PaxTarEntry(TarEntryType.RegularFile, "tool/bin/tool")

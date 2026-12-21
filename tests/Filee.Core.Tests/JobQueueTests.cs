@@ -326,36 +326,36 @@ public class JobQueueTests
     [Fact]
     public async Task A_step_before_the_turning_one_gets_the_preset_without_rotation()
     {
-        // STL → PNG (an engine that renders with the image options but doesn't say it turns) → HEIC (one that turns):
-        // only the HEIC step turns, or the picture would be turned twice.
+        // STL → PNG (an engine that renders with the image options but doesn't say it turns) → AVIF (one that turns):
+        // only the AVIF step turns, or the picture would be turned twice.
         using var dir = new TempDir();
         var model = dir.File("part.stl");
         var renderer = new FakeRecorder("model3d", new ConversionEdge("stl", "png"));
-        var heic = new FakeTurner("ffmpeg", new ConversionEdge("png", "heic"));
-        await using var queue = new JobQueue(new ConverterCatalog([renderer, heic]));
+        var avif = new FakeTurner("magick", new ConversionEdge("png", "avif"));
+        await using var queue = new JobQueue(new ConverterCatalog([renderer, avif]));
 
-        var job = await Run(queue, [model], new Preset { TargetFormat = "heic", Image = { Rotation = ImageRotation.Left90 } });
+        var job = await Run(queue, [model], new Preset { TargetFormat = "avif", Image = { Rotation = ImageRotation.Left90 } });
 
         Assert.Equal(JobState.Completed, job.State);
         Assert.Equal([("png", ImageRotation.None)], renderer.Asked);
-        Assert.Equal([("heic", ImageRotation.Left90)], heic.Asked);
+        Assert.Equal([("avif", ImageRotation.Left90)], avif.Asked);
     }
 
     [Fact]
     public async Task Playback_speed_changes_only_in_the_step_that_writes_the_output()
     {
-        // MP4 → GIF → WebP: both engines keep the animation, only the last one may change its speed (not 2 × 2 = 4×).
+        // APNG → GIF → WebP: both engines keep the animation, only the last one may change its speed (not 2 × 2 = 4×).
         using var dir = new TempDir();
-        var video = dir.File("clip.mp4");
-        var ffmpeg = new FakeRecorder("ffmpeg", new ConversionEdge("mp4", "gif"));
+        var animation = dir.File("anim.apng");
+        var first = new FakeRecorder("magick", new ConversionEdge("apng", "gif"));
         var magick = new FakeRecorder("magick", new ConversionEdge("gif", "webp"));
-        await using var queue = new JobQueue(new ConverterCatalog([ffmpeg, magick]));
+        await using var queue = new JobQueue(new ConverterCatalog([first, magick]));
         var preset = new Preset { TargetFormat = "webp", Image = { AnimationSpeed = 2 } };
 
-        var job = await Run(queue, [video], preset);
+        var job = await Run(queue, [animation], preset);
 
         Assert.Equal(JobState.Completed, job.State);
-        Assert.Equal([("gif", 1.0)], ffmpeg.Speeds);
+        Assert.Equal([("gif", 1.0)], first.Speeds);
         Assert.Equal([("webp", 2.0)], magick.Speeds);
         Assert.Equal(2, preset.Image.AnimationSpeed); // the job's preset itself is left alone
     }
@@ -389,93 +389,21 @@ public class JobQueueTests
     }
 
     [Fact]
-    public async Task Every_frame_is_saved_only_for_videos_and_the_frame_targets()
-    {
-        using var dir = new TempDir();
-        var video = dir.File("clip.mp4");
-        var photo = dir.File("photo.png");
-        var ffmpeg = new FakeRecorder("ffmpeg", new ConversionEdge("mp4", "png"),
-            new ConversionEdge("mp4", "png", FrameSequence: true), new ConversionEdge("mp4", "jpg", FrameSequence: true));
-        var magick = new FakeTurner("magick", new ConversionEdge("png", "jpg"), new ConversionEdge("png", "webp"));
-        await using var queue = new JobQueue(new ConverterCatalog([ffmpeg, magick]));
-
-        // Without "save every frame" a video → JPG is a still frame the image engine turns, as always.
-        var turned = await Run(queue, [video], new Preset { TargetFormat = "jpg", Image = { Rotation = ImageRotation.Left90 } });
-        Assert.Equal(JobState.Completed, turned.State);
-        Assert.Equal([("mp4", "png", false)], ffmpeg.Steps);
-        Assert.Equal([("jpg", ImageRotation.Left90)], magick.Asked);
-
-        // With it: one step that saves the frames.
-        ffmpeg.Steps.Clear();
-        var frames = await Run(queue, [video], new Preset { TargetFormat = "jpg", Media = { SaveEveryFrame = true } });
-        Assert.Equal(JobState.Completed, frames.State);
-        Assert.Equal([("mp4", "jpg", true)], ffmpeg.Steps);
-
-        // A target frames can't be (left over from an earlier PNG target) or a picture: converted as usual.
-        ffmpeg.Steps.Clear();
-        await Run(queue, [video], new Preset { TargetFormat = "webp", Media = { SaveEveryFrame = true } });
-        await Run(queue, [photo], new Preset { TargetFormat = "jpg", Media = { SaveEveryFrame = true } });
-        Assert.Equal([("mp4", "png", false)], ffmpeg.Steps);
-    }
-
-    [Fact]
     public async Task A_refused_conversion_says_why_in_the_users_language()
     {
         using var dir = new TempDir();
-        var video = dir.File("long.mp4");
-        var ffmpeg = new FakeConverter("ffmpeg", new ConversionEdge("mp4", "png", FrameSequence: true))
+        var source = dir.File("scan.pdf");
+        var converter = new FakeConverter("pdfium", new ConversionEdge("pdf", "png"))
         {
             Failure = new ConversionRefusedException("error.too_many_frames", "216,000 > 100,000"),
         };
-        await using var queue = new JobQueue(new ConverterCatalog([ffmpeg]));
+        await using var queue = new JobQueue(new ConverterCatalog([converter]));
 
-        var job = await Run(queue, [video], new Preset { TargetFormat = "png", Media = { SaveEveryFrame = true } });
+        var job = await Run(queue, [source], new Preset { TargetFormat = "png" });
 
         var file = job.Files.Single();
         Assert.Equal(FileState.Failed, file.State);
         Assert.Equal(("error.too_many_frames", "216,000 > 100,000"), (file.ErrorKey, file.ErrorDetail));
-    }
-
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task A_mixed_drop_selects_extraction_per_source_and_does_not_retry_a_refused_motion_photo(bool motion, bool refused)
-    {
-        using var dir = new TempDir();
-        var from = motion ? "jpg" : "mp4";
-        var target = motion ? "mp4" : "jpg";
-        var named = dir.File("named." + from);
-        var plain = dir.File("plain.png");
-        var special = new FakeConverter("extraction", new ConversionEdge(from, target, FrameSequence: !motion, MotionPhoto: motion))
-        {
-            Failure = refused ? new ConversionRefusedException("error.no_motion_photo") : null,
-        };
-        var ordinary = new FakeConverter("ordinary", new ConversionEdge(from, target), new ConversionEdge("png", target));
-        await using var queue = new JobQueue(new ConverterCatalog([special, ordinary]));
-        var preset = new Preset { TargetFormat = target, Media = { SaveEveryFrame = !motion, ExtractMotionPhoto = motion } };
-
-        var job = await Run(queue, [named, plain], preset);
-
-        Assert.Equal([named], special.OriginalSources);
-        Assert.Equal([plain], ordinary.OriginalSources);
-        var namedResult = job.Files.Single(f => f.SourcePath == named);
-        var plainResult = job.Files.Single(f => f.SourcePath == plain);
-        Assert.Equal(FileState.Done, plainResult.State);
-        Assert.EndsWith("by ordinary", File.ReadAllText(Assert.Single(plainResult.Outputs)));
-        if (refused)
-        {
-            Assert.Equal(JobState.CompletedWithErrors, job.State);
-            Assert.Equal(FileState.Failed, namedResult.State);
-            Assert.Equal("error.no_motion_photo", namedResult.ErrorKey);
-            Assert.Empty(namedResult.Outputs);
-        }
-        else
-        {
-            Assert.Equal(JobState.Completed, job.State);
-            Assert.Equal(FileState.Done, namedResult.State);
-            Assert.EndsWith("by extraction", File.ReadAllText(Assert.Single(namedResult.Outputs)));
-        }
     }
 
     [Fact]
@@ -820,7 +748,6 @@ public class JobQueueTests
     [Theory]
     [InlineData("pdf", false, 2)]
     [InlineData("png", true, 2)]
-    [InlineData("mp4", true, 2)]
     [InlineData("docx", true, 2)]
     [InlineData("zip", true, 2)]
     [InlineData("pdf", true, 1)]

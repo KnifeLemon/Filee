@@ -15,9 +15,7 @@ public partial class AskCompressionWindow : Window
         // Ready for the arrow keys: the first setting shown has the focus.
         Opened += (_, _) =>
         {
-            Control? first = QualitySlider.IsEffectivelyVisible ? QualitySlider
-                : VideoQuality.IsEffectivelyVisible ? VideoQuality
-                : AudioBitrate.IsEffectivelyVisible ? AudioBitrate
+            Control? first = QualitySlider.IsEffectivelyVisible ? (Control)QualitySlider
                 : PdfLevel.IsEffectivelyVisible ? PdfLevel : StartCompression;
             first.Focus();
         };

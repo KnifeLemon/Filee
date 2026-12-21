@@ -100,7 +100,6 @@ public partial class LocalizationTests
         string[] required =
         [
             "toolbar.tab.all",
-            "toolbar.tab.media",
             "toolbar.tab.edit",
             "toolbar.tab.model3d_cad",
             "format.category.Image",

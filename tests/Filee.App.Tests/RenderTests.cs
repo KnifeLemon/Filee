@@ -473,77 +473,6 @@ public class RenderTests
         }
     }
 
-    [AvaloniaTheory]
-    [InlineData("en")]
-    [InlineData("ru")]
-    public void Add_offers_presets_for_where_a_file_goes_and_the_editor_keeps_their_size_limit(string language)
-    {
-        TestServices.EnsureInitialized(language);
-        var store = AppHost.Get<Filee.Core.Settings.UserDataStore>();
-        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
-        using var vm = new MainWindowViewModel(AppHost.Services, loc, AppHost.Get<UpdateService>(), AppHost.Get<UserDataStore>());
-        vm.Navigate("presets");
-        var page = (PresetsPageViewModel)vm.CurrentPage;
-        Assert.Equal(["for-email", "for-discord", "for-whatsapp", "for-instagram"], page.PlacePresets.Select(p => p.Preset.Id));
-        Assert.All(page.PlacePresets, p => Assert.DoesNotContain("preset.", p.Name)); // translated, not a raw key
-
-        var whatsapp = page.PlacePresets[2].Preset;
-        page.AddPlaceCommand.Execute(whatsapp);
-        page.AddPlaceCommand.Execute(whatsapp);
-        var added = store.Presets.Where(p => p.NameKey == "preset.for_whatsapp").ToList();
-        try
-        {
-            // Two copies, each its own preset; the offer itself stays as it was.
-            Assert.Equal(2, added.Count);
-            Assert.Equal(2, added.Select(p => p.Id).Distinct().Count());
-            Assert.DoesNotContain(added, p => p.Id == "for-whatsapp");
-            Assert.Same(added[^1], page.SelectedPreset!.Preset);
-
-            var editor = page.Editor!;
-            Assert.True(editor.ShowVideoMaxSize);
-            Assert.Equal(16m, editor.VideoMaxSizeMb);
-            editor.VideoMaxSizeMb = 25;
-            Assert.True(editor.Apply());
-            Assert.Equal(16, added[^1].Media.MaxSizeMb); // Edits stay separate until the page saves successfully.
-            page.SaveCommand.Execute(null);
-            Assert.Equal(25, page.SelectedPreset!.Preset.Media.MaxSizeMb);
-            Assert.Equal(16, whatsapp.Media.MaxSizeMb);
-            editor = page.Editor!;
-
-            // Not where nothing could fit it: VOB and DV have a fixed bitrate.
-            editor.Target = editor.Targets.Single(t => t.Value == "vob");
-            Assert.False(editor.ShowVideoMaxSize);
-            editor.Target = editor.Targets.Single(t => t.Value == "mp4");
-            Assert.True(editor.ShowVideoMaxSize);
-            Assert.False(new PresetEditorViewModel(Filee.Core.Presets.BuiltInData.CreatePresets().First(p => p.JoinsIntoOneMedia), loc).ShowVideoMaxSize);
-
-            // A cleared box is no limit; a JPG target shows its own box, and a limit left behind by MP4 isn't kept.
-            editor.VideoMaxSizeMb = null;
-            editor.Target = editor.Targets.Single(t => t.Value == "jpg");
-            Assert.False(editor.ShowVideoMaxSize);
-            Assert.True(editor.ShowQuality);
-            editor.ImageMaxSize = 1.5m;
-            Assert.True(editor.Apply());
-            page.SaveCommand.Execute(null);
-            Assert.Equal((0.0, 1.5), (page.SelectedPreset!.Preset.Media.MaxSizeMb, page.SelectedPreset.Preset.Image.MaxSizeMb));
-
-            var window = new MainWindow { DataContext = vm, Width = 1180, Height = 900 };
-            window.Show();
-            Pump();
-            var add = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AddPresetButton");
-            add.Flyout!.ShowAt(add);
-            Pump();
-            Save(window, $"presets-add-menu-{language}.png");
-            window.Close();
-        }
-        finally
-        {
-            foreach (var preset in added)
-                store.Presets.RemoveAll(p => p.Id == preset.Id);
-            store.SaveLibrary();
-        }
-    }
-
     [AvaloniaFact]
     public void General_page_keeps_the_history_limit_within_its_range()
     {
@@ -1623,43 +1552,15 @@ public class RenderTests
         Assert.True(vm.Apply());
         Assert.Equal(Filee.Core.Presets.ImageRotation.Left90, toPdf.Image.Rotation);
 
-        // A video can't be turned: a rotation left from the image target would fail every file with nothing on screen.
-        var toVideo = Filee.Core.Presets.BuiltInData.CreatePresets().Single(p => p.Id == "rotate-left");
-        vm = new PresetEditorViewModel(toVideo, loc);
+        // A text file can't be turned: a rotation left from the image target would fail every file with nothing on screen.
+        var toText = Filee.Core.Presets.BuiltInData.CreatePresets().Single(p => p.Id == "rotate-left");
+        vm = new PresetEditorViewModel(toText, loc);
         vm.Flip = vm.Flips.Single(f => f.Value == Filee.Core.Presets.ImageFlip.Vertical);
-        vm.Target = vm.Targets.Single(t => t.Value == "mp4");
+        vm.Target = vm.Targets.Single(t => t.Value == "txt");
         Assert.False(vm.ShowTurnForPdf);
         Assert.True(vm.Apply());
-        Assert.Equal(Filee.Core.Presets.ImageRotation.None, toVideo.Image.Rotation);
-        Assert.Equal(Filee.Core.Presets.ImageFlip.None, toVideo.Image.Flip);
-    }
-
-    [AvaloniaFact]
-    public void Preset_editor_saves_every_frame_only_for_png_and_jpg()
-    {
-        TestServices.EnsureInitialized("en");
-        using var culture = new CultureScope("en-US"); // "100,000": numbers follow the regional format
-        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
-
-        var preset = new Filee.Core.Presets.Preset { TargetFormat = "jpg" };
-        var vm = new PresetEditorViewModel(preset, loc);
-        Assert.True(vm.ShowSaveEveryFrame);
-        vm.SaveEveryFrame = true;
-        vm.FrameInterval = 5;
-        Assert.Equal("One minute of 30 fps video gives 360 pictures, at most 100,000 per video.", vm.FrameEstimate);
-        vm.FrameInterval = 5000; // out of range: clamped
-        Assert.True(vm.Apply());
-        Assert.True(preset.Media.SaveEveryFrame);
-        Assert.Equal(1000, preset.Media.FrameInterval);
-
-        // Ticked, then another target: nothing on screen says so any more, so it isn't saved.
-        vm = new PresetEditorViewModel(preset, loc);
-        Assert.True(vm.SaveEveryFrame);
-        vm.Target = vm.Targets.Single(t => t.Value == "webp");
-        Assert.False(vm.ShowSaveEveryFrame);
-        Assert.True(vm.Apply());
-        Assert.False(preset.Media.SaveEveryFrame);
-        Assert.Equal(1, preset.Media.FrameInterval);
+        Assert.Equal(Filee.Core.Presets.ImageRotation.None, toText.Image.Rotation);
+        Assert.Equal(Filee.Core.Presets.ImageFlip.None, toText.Image.Flip);
     }
 
     [AvaloniaFact]
@@ -1694,7 +1595,7 @@ public class RenderTests
         // A speed set for GIF and left behind by a still target isn't saved: nothing on screen would say so.
         vm = new PresetEditorViewModel(preset, loc);
         Assert.Equal(0.5, vm.AnimationSpeed.Value);
-        foreach (var target in new[] { "png", "jpg", "mp4", "pdf" })
+        foreach (var target in new[] { "png", "jpg", "pdf" })
         {
             vm.Target = vm.Targets.Single(t => t.Value == target);
             Assert.False(vm.ShowAnimationSpeed, target);
@@ -2012,82 +1913,6 @@ public class RenderTests
         });
     }
 
-    /// <summary>The preset popup with the video/audio section, and the target list.</summary>
-    [AvaloniaTheory]
-    [InlineData("en", false)]
-    [InlineData("ko", false)]
-    [InlineData("zh-CN", false)]
-    [InlineData("ko", true)]
-    [InlineData("ru", false)]
-    [InlineData("ar", true)]
-    [InlineData("pt-BR", false)]
-    [InlineData("fr", false)]
-    public void Preset_editor_shows_media_options(string language, bool dark)
-    {
-        TestServices.EnsureInitialized(language);
-        var theme = AppHost.Get<ThemeService>();
-        if (dark)
-            theme.Apply(new ThemeSettings { Mode = ThemeMode.Dark }, language);
-        try
-        {
-            var store = AppHost.Get<UserDataStore>();
-            var loc = AppHost.Get<ILocalizer>();
-            var suffix = $"{language}{(dark ? "-dark" : "")}";
-
-            var media = new PresetEditorViewModel(store.FindPreset("mp4-720")!, loc);
-            Assert.True(media.ShowMedia && media.ShowMaxHeight && media.ShowRemoveAudio);
-            Assert.False(media.ShowPdf || media.ShowImage);
-            Assert.Equal(720, media.MaxHeight.Value);
-            var window = new PresetEditorWindow { DataContext = media, Height = 900 };
-            window.Show();
-            Pump();
-            Save(window, $"preset-media-{suffix}.png");
-
-            // The target list: categories next to the names. (Headless popups live in the window's overlay layer,
-            // so the open list is part of the window's frame.)
-            var box = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.Name == "TargetBox");
-            box.IsDropDownOpen = true;
-            Pump();
-            Assert.True(box.GetVisualDescendants().OfType<Popup>().Single().IsOpen);
-            Save(window, $"preset-targets-{suffix}.png");
-            box.IsDropDownOpen = false;
-            window.Close();
-
-            // HEVC preset: the codec choice next to the other video options.
-            var hevc = new PresetEditorViewModel(store.FindPreset("mp4-hevc")!, loc);
-            Assert.True(hevc.ShowVideoCodec && !hevc.ShowAudioCodec);
-            Assert.Equal(Filee.Core.Presets.VideoCodec.Hevc, hevc.VideoCodecChoice.Value);
-            window = new PresetEditorWindow { DataContext = hevc, Height = 900 };
-            window.Show();
-            Pump();
-            Save(window, $"preset-codec-{suffix}.png");
-            window.Close();
-
-
-            // Audio targets have no picture options; lossless ones only channels, WAV also sample rate and bit depth (#37);
-            // AMR is fixed mono 8 kHz.
-            media.Target = media.Targets.Single(t => t.Value == "mp3");
-            Assert.True(media.ShowMedia && media.ShowAudioBitrate && media.ShowAudioChannels && !media.ShowMaxHeight && !media.ShowRemoveAudio);
-            Assert.False(media.ShowWav);
-            media.Target = media.Targets.Single(t => t.Value == "flac");
-            Assert.True(media.ShowMedia && media.ShowAudioChannels && !media.ShowAudioBitrate && !media.ShowWav);
-            media.Target = media.Targets.Single(t => t.Value == "wav");
-            Assert.True(media.ShowMedia && media.ShowAudioChannels && media.ShowWav);
-            window = new PresetEditorWindow { DataContext = media, Height = 760 };
-            window.Show();
-            Pump();
-            Save(window, $"preset-wav-{suffix}.png");
-            window.Close();
-            media.Target = media.Targets.Single(t => t.Value == "amr");
-            Assert.False(media.ShowAudioChannels || media.ShowWav);
-        }
-        finally
-        {
-            if (dark)
-                theme.Apply(new ThemeSettings(), language);
-        }
-    }
-
     /// <summary>The preset popup of "Trace to SVG": mode, colours and detail; colours only in colour mode.</summary>
     [AvaloniaTheory]
     [InlineData("en")]
@@ -2102,7 +1927,7 @@ public class RenderTests
         var store = AppHost.Get<UserDataStore>();
         var vm = new PresetEditorViewModel(store.FindPreset("trace-svg")!.Clone(), AppHost.Get<ILocalizer>());
         Assert.True(vm.ShowTrace && vm.ShowTraceColors);
-        Assert.False(vm.ShowImage || vm.ShowMedia);
+        Assert.False(vm.ShowImage);
 
         var window = new PresetEditorWindow { DataContext = vm, Height = 760 };
         window.Show();
@@ -2268,150 +2093,6 @@ public class RenderTests
         Assert.Contains("Recycle Bin / Trash", AppHost.Get<ILocalizer>()["presets.replace_original_hint"]);
     }
 
-    [AvaloniaFact]
-    public void Preset_editor_saves_media_options()
-    {
-        TestServices.EnsureInitialized("en");
-        var preset = new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Clip" };
-        var vm = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
-        Assert.Equal("*", vm.Targets[0].Value); // "Same as source" stays first
-        Assert.Equal([0, 32, 48, 64, 96, 128, 192, 256, 320], vm.AudioBitrates.Select(b => b.Value)); // 32-64 for speech (#37)
-        Assert.Equal(Filee.Core.Presets.BuiltInData.SameAsAudio, vm.Targets[1].Value); // then "Same format as the audio" (#1490)
-        Assert.All(vm.Targets.Skip(2), t => Assert.True(Filee.Core.Formats.FormatRegistry.Get(t.Value).Writable));
-        Assert.Equal("Video", vm.Target.Detail);
-
-        vm.MediaQuality = vm.MediaQualities.Single(q => q.Value == Filee.Core.Presets.MediaQuality.Small);
-        vm.MaxHeight = vm.MaxHeights.Single(h => h.Value == 1080);
-        vm.AudioBitrate = vm.AudioBitrates.Single(b => b.Value == 192);
-        vm.RemoveAudio = true;
-        vm.AudioChannels = vm.AudioChannelChoices.Single(c => c.Value == 1);
-        vm.SampleRate = vm.SampleRates.Single(r => r.Value == 16000);
-        vm.WavFormat = vm.WavFormats.Single(f => f.Value == Filee.Core.Presets.WavSampleFormat.Pcm24);
-        Assert.Equal("16 kHz", vm.SampleRate.Label);
-        Assert.True(vm.Apply());
-
-        Assert.Equal(Filee.Core.Presets.MediaQuality.Small, preset.Media.Quality);
-        Assert.Equal(1080, preset.Media.MaxHeight);
-        Assert.Equal(192, preset.Media.AudioBitrateKbps);
-        Assert.True(preset.Media.RemoveAudio);
-        Assert.Equal((1, 16000, Filee.Core.Presets.WavSampleFormat.Pcm24),
-            (preset.Media.AudioChannels, preset.Media.AudioSampleRate, preset.Media.WavFormat));
-
-        // A value outside the fixed steps opens with Custom selected and that number in the box (#2103).
-        preset.Media.MaxHeight = 600;
-        var custom = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
-        Assert.Equal(PresetEditorViewModel.CustomMaxHeightValue, custom.MaxHeight.Value);
-        Assert.Equal(600, custom.CustomMaxHeight);
-    }
-
-    [AvaloniaFact]
-    public void Preset_editor_offers_hardware_encoding_for_h264_hevc_and_av1()
-    {
-        TestServices.EnsureInitialized("en");
-        var preset = new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Fast" };
-        var vm = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
-        Assert.True(vm.ShowHardwareEncoding);
-        Assert.False(vm.HardwareEncoding); // off unless asked for
-        vm.HardwareEncoding = true;
-
-        // HEVC and AV1 have a hardware path; VP9 (WebM's usual codec) has none.
-        vm.VideoCodecChoice = vm.VideoCodecs.Single(c => c.Value == Filee.Core.Presets.VideoCodec.Av1);
-        Assert.True(vm.ShowHardwareEncoding);
-        vm.VideoCodecChoice = vm.VideoCodecs.Single(c => c.Value == Filee.Core.Presets.VideoCodec.Hevc);
-        Assert.True(vm.ShowHardwareEncoding);
-        vm.Target = vm.Targets.Single(t => t.Value == "webm");
-        Assert.False(vm.ShowHardwareEncoding);
-        vm.Target = vm.Targets.Single(t => t.Value == "avi");
-        Assert.False(vm.ShowHardwareEncoding);
-        vm.Target = vm.Targets.Single(t => t.Value == "mp3");
-        Assert.False(vm.ShowHardwareEncoding);
-        vm.Target = vm.Targets.Single(t => t.Value == "ts");
-        Assert.True(vm.ShowHardwareEncoding);
-        vm.Target = vm.Targets.Single(t => t.Value == "mov");
-        Assert.True(vm.Apply());
-        Assert.True(preset.Media.HardwareEncoding);
-        Assert.Equal(Filee.Core.Presets.VideoCodec.Hevc, preset.Media.VideoCodec);
-
-        Assert.True(new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>()).HardwareEncoding);
-
-        // WebM written as AV1 (the "MP4 AV1" kind of preset, in WebM) offers it too.
-        var webm = new PresetEditorViewModel(new Filee.Core.Presets.Preset { TargetFormat = "webm", Name = "AV1" }, AppHost.Get<ILocalizer>());
-        Assert.False(webm.ShowHardwareEncoding);
-        webm.VideoCodecChoice = webm.VideoCodecs.Single(c => c.Value == Filee.Core.Presets.VideoCodec.Av1);
-        Assert.True(webm.ShowHardwareEncoding);
-    }
-
-    [AvaloniaFact]
-    public void Preset_editor_offers_turn_upright_for_video_targets_and_round_trips()
-    {
-        TestServices.EnsureInitialized("en");
-        var loc = AppHost.Get<ILocalizer>();
-        var preset = new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Phone" };
-        var vm = new PresetEditorViewModel(preset, loc);
-        Assert.True(vm.ShowTurnUpright);
-        Assert.False(vm.TurnUpright); // off unless asked for
-        vm.TurnUpright = true;
-
-        vm.Target = vm.Targets.Single(t => t.Value == "webm");
-        Assert.True(vm.ShowTurnUpright);
-        vm.Target = vm.Targets.Single(t => t.Value == "avi");
-        Assert.True(vm.ShowTurnUpright);
-        vm.Target = vm.Targets.Single(t => t.Value == "mp3");
-        Assert.False(vm.ShowTurnUpright);
-        vm.Target = vm.Targets.Single(t => t.Value == "png");
-        Assert.False(vm.ShowTurnUpright);
-        vm.Target = vm.Targets.Single(t => t.Value == "mp4");
-        Assert.True(vm.ShowTurnUpright);
-
-        Assert.True(vm.Apply());
-        Assert.True(preset.Media.TurnUpright);
-        Assert.True(new PresetEditorViewModel(preset, loc).TurnUpright);
-        Assert.Contains(loc["presets.turn_upright"], GallerySummaries.Describe(preset, [preset], loc).Options);
-
-        var audio = new Filee.Core.Presets.Preset { TargetFormat = "mp3", Name = "Audio", Media = { TurnUpright = true } };
-        Assert.DoesNotContain(loc["presets.turn_upright"], GallerySummaries.Describe(audio, [audio], loc).Options);
-    }
-
-    [AvaloniaFact]
-    public void Preset_editor_offers_the_codecs_each_target_can_hold()
-    {
-        TestServices.EnsureInitialized("en");
-        var preset = new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Codec" };
-        var vm = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
-        Assert.True(vm.ShowVideoCodec && !vm.ShowAudioCodec);
-        Assert.Equal([Filee.Core.Presets.VideoCodec.Default, Filee.Core.Presets.VideoCodec.Hevc, Filee.Core.Presets.VideoCodec.Av1],
-            vm.VideoCodecs.Select(c => c.Value));
-        Assert.StartsWith("H.264", vm.VideoCodecChoice.Label);
-        vm.VideoCodecChoice = vm.VideoCodecs.Single(c => c.Value == Filee.Core.Presets.VideoCodec.Hevc);
-
-        // WebM has no HEVC: its list is VP9 / AV1 and the choice shows as VP9; MKV takes HEVC again.
-        vm.Target = vm.Targets.Single(t => t.Value == "webm");
-        Assert.Equal(["VP9", "AV1 (smallest, slow)"], vm.VideoCodecs.Select(c => c.Label));
-        Assert.Equal(Filee.Core.Presets.VideoCodec.Default, vm.VideoCodecChoice.Value);
-        vm.Target = vm.Targets.Single(t => t.Value == "mkv");
-        Assert.Equal(Filee.Core.Presets.VideoCodec.Hevc, vm.VideoCodecChoice.Value);
-        vm.Target = vm.Targets.Single(t => t.Value == "avi");
-        Assert.False(vm.ShowVideoCodec);
-
-        // M4A: AAC or ALAC; ALAC is lossless, so quality and bitrate go away.
-        vm.Target = vm.Targets.Single(t => t.Value == "m4a");
-        Assert.True(vm.ShowAudioCodec && vm.ShowAudioBitrate && vm.ShowMediaQuality && !vm.ShowVideoCodec);
-        vm.AudioCodecChoice = vm.AudioCodecs.Single(c => c.Value == Filee.Core.Presets.AudioCodec.Alac);
-        Assert.False(vm.ShowAudioBitrate || vm.ShowMediaQuality);
-        Assert.True(vm.ShowMedia && vm.ShowAudioChannels);
-        Assert.True(vm.Apply());
-        Assert.Equal((Filee.Core.Presets.VideoCodec.Default, Filee.Core.Presets.AudioCodec.Alac), (preset.Media.VideoCodec, preset.Media.AudioCodec));
-
-        // New lossless targets and W64 (WAV options); a text target has no media or PDF options.
-        vm.Target = vm.Targets.Single(t => t.Value == "wv");
-        Assert.False(vm.ShowAudioBitrate || vm.ShowAudioCodec);
-        vm.Target = vm.Targets.Single(t => t.Value == "w64");
-        Assert.True(vm.ShowWav);
-        vm.Target = vm.Targets.Single(t => t.Value == "txt");
-        Assert.False(vm.ShowMedia || vm.ShowPdf || vm.ShowImage);
-        Assert.Equal("Text", vm.Target.Detail);
-    }
-
     /// <summary>The geospatial donut in the toolbar editor: GeoJSON, Shapefile, KML, CSV and GPX for geo files.</summary>
     [AvaloniaTheory]
     [InlineData("en")]
@@ -2574,7 +2255,7 @@ public class RenderTests
         using var f = new PresetAvailabilityTests.Fixture();
         TestServices.EnsureInitialized(language);
         var theme = AppHost.Get<ThemeService>();
-        f.Preset("test-wav").Name = "Hidden WAV sample";
+        f.Preset("test-kml").Name = "Hidden KML sample";
         f.Preset("test-jpg").Name = "Hidden JPG sample";
         if (dark)
             theme.Apply(new ThemeSettings { Mode = ThemeMode.Dark }, language);
@@ -2593,14 +2274,14 @@ public class RenderTests
             Pump();
             var tabs = page.FindControl<ListBox>("PaletteTabs")!;
             Assert.True(tabs.IsEffectivelyVisible);
-            Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media], tabs.Items.Cast<PaletteTabItem>().Select(t => t.Id));
-            var media = (ListBoxItem)tabs.ContainerFromIndex(2)!;
-            var point = Avalonia.VisualExtensions.TranslatePoint(media, new Avalonia.Point(media.Bounds.Width / 2, media.Bounds.Height / 2), window)!.Value;
+            Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Map], tabs.Items.Cast<PaletteTabItem>().Select(t => t.Id));
+            var map = (ListBoxItem)tabs.ContainerFromIndex(2)!;
+            var point = Avalonia.VisualExtensions.TranslatePoint(map, new Avalonia.Point(map.Bounds.Width / 2, map.Bounds.Height / 2), window)!.Value;
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
             Pump();
             Assert.Same(vm.Tabs[2], tabs.SelectedItem);
-            var chip = page.GetVisualDescendants().OfType<Border>().Single(b => b.DataContext is PaletteChip { PresetId: "test-wav" });
+            var chip = page.GetVisualDescendants().OfType<Border>().Single(b => b.DataContext is PaletteChip { PresetId: "test-kml" });
             Assert.Contains("dimmed", chip.Classes);
             Assert.Equal(f.Loc["error.no_route"], ToolTip.GetTip(chip));
             var suffix = dark ? "dark" : "light";
@@ -2714,309 +2395,22 @@ public class RenderTests
         notice.Close();
     }
 
-    [AvaloniaTheory]
-    [InlineData("en")]
-    [InlineData("ko")]
-    [InlineData("zh-CN")]
-    public void Extract_live_photo_video_option_renders_and_saves_for_mp4_and_mov_only(string language)
-    {
-        TestServices.EnsureInitialized(language);
-        var preset = Filee.Core.Presets.BuiltInData.MotionPhotoPresets().Single();
-        var vm = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
-        Assert.True(vm.ShowExtractMotionPhoto);
-        Assert.True(vm.ExtractMotionPhoto);
-        var window = new PresetEditorWindow { DataContext = vm, Height = 980 };
-        window.Show();
-        Pump();
-        Save(window, $"preset-extract-motion-{language}.png");
-        window.Close();
-
-        vm.Target = vm.Targets.Single(t => t.Value == "mov");
-        Assert.True(vm.ShowExtractMotionPhoto);
-        Assert.True(vm.Apply());
-        Assert.True(preset.Media.ExtractMotionPhoto);
-        // A box ticked for MP4 and left behind by another target saves nothing.
-        var restored = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
-        restored.Target = restored.Targets.Single(t => t.Value == "webm");
-        Assert.False(restored.ShowExtractMotionPhoto);
-        Assert.True(restored.Apply());
-        Assert.False(preset.Media.ExtractMotionPhoto);
-    }
-
-    [AvaloniaTheory]
-    [InlineData("en")]
-    [InlineData("ko")]
-    [InlineData("ja")]
-    [InlineData("zh-CN")]
-    [InlineData("ru")]
-    [InlineData("ar")]
-    [InlineData("pt-PT")]
-    [InlineData("pt-BR")]
-    [InlineData("fr")]
-    public void Live_photo_options_render_for_jpg_and_heic_and_save_only_there(string language)
-    {
-        TestServices.EnsureInitialized(language);
-        var preset = Filee.Core.Presets.BuiltInData.LivePhotoPresets().First();
-        var vm = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
-        Assert.True(vm.ShowLivePhotoChoice);
-        Assert.True(vm.IsLivePhoto);
-        Assert.False(vm.ShowImage);
-        Assert.False(vm.ShowSaveEveryFrame);
-        Assert.Equal(3, vm.LivePhotoKinds.Count);
-        var window = new PresetEditorWindow { DataContext = vm, Height = 980 };
-        window.Show();
-        Pump();
-        Save(window, $"preset-live-photo-{language}.png");
-        window.Close();
-
-        // HEIC is an iPhone's: no Motion Photo there.
-        vm.Target = vm.Targets.Single(t => t.Value == "heic");
-        Assert.Equal(2, vm.LivePhotoKinds.Count);
-        Assert.True(vm.IsLivePhoto);
-        vm.LivePhotoCodecChoice = vm.LivePhotoCodecs.Single(c => c.Value == Filee.Core.Presets.VideoCodec.Hevc);
-        vm.LivePhotoLength = 60;
-        Assert.True(vm.Apply());
-        Assert.Equal(("heic", Filee.Core.Presets.LivePhotoKind.Apple), (preset.TargetFormat, preset.Media.LivePhoto));
-        Assert.Equal(Filee.Core.Presets.VideoCodec.Hevc, preset.Media.VideoCodec);
-        Assert.Equal(Filee.Core.Presets.MediaOptions.MaxLivePhotoLength, preset.Media.LivePhotoLength);
-
-        // A kind left behind by a target that can't be one saves nothing.
-        var restored = new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>());
-        restored.Target = restored.Targets.Single(t => t.Value == "png");
-        Assert.False(restored.ShowLivePhotoChoice);
-        Assert.True(restored.ShowImage);
-        Assert.True(restored.Apply());
-        Assert.Equal(Filee.Core.Presets.LivePhotoKind.None, preset.Media.LivePhoto);
-    }
-
     /// <summary>
     /// Every language at the window's smallest size, where text has the least room, with the list closed, open and the
     /// export card; dark and the usual size in a short, a CJK and a right-to-left language.
     /// </summary>
-    public static TheoryData<string, bool, bool, string> MarkedFrameLooks
-    {
-        get
-        {
-            var looks = new TheoryData<string, bool, bool, string>();
-            foreach (var language in LocalizationService.Languages.Select(l => l.Code))
-                foreach (var state in new[] { "closed", "list", "export" })
-                    looks.Add(language, false, true, state);
-            foreach (var language in new[] { "en", "ja", "ar" })
-                foreach (var state in new[] { "list", "export" })
-                    looks.Add(language, true, false, state);
-            return looks;
-        }
-    }
-
-    /// <summary>
-    /// Cut a clip with a video's marked frames (#1205 step 3): the "Marked frames" button beside "Mark this frame", the
-    /// list open below the buttons, over the timeline, and the export card; ticks on both timelines; in short and long
-    /// languages and right to left, light and dark, at the window's usual size and its smallest. Every text is whole
-    /// and nothing is cut off by the window.
-    /// </summary>
-    [AvaloniaTheory]
-    [MemberData(nameof(MarkedFrameLooks))]
-    public void Clip_window_with_marked_frames_renders(string language, bool dark, bool smallest, string state)
-    {
-        ClipWindowTests.WithClipWindow(language, dark, ["Site walk.mp4"], (window, vm, frames, _) =>
-        {
-            if (smallest)
-                (window.Width, window.Height) = (960, 680);
-            vm.MoveHandle(ClipHandle.Start, 120.5);
-            vm.SetLength(9);
-            vm.MovePlayhead(124.7);
-            ClipWindowTests.WaitFor(() => frames.Times.Contains(vm.PreviewTime));
-            ClipWindowTests.WaitFor(() => vm.DetailStart == vm.Start && vm.DetailEnd == vm.End && vm.DetailThumbnails.All(d => d is not null));
-            ClipWindowTests.MarkedCopy(vm, 41.633, "Crack above the door frame");
-            ClipWindowTests.MarkedCopy(vm, 124.7, language switch
-            {
-                "ar" => "كابل مفكوك على يسار اللوحة",
-                "ja" => "パネル左側のケーブルが緩んでいる",
-                "ru" => "Ослабленный кабель слева от панели",
-                "de" => "Lockeres Kabel links neben der Schalttafel",
-                _ => "Loose cable, left of the panel",
-            });
-            ClipWindowTests.MarkedCopy(vm, 247.267);
-            ClipWindowTests.Reload(vm);
-            if (state == "list")
-            {
-                vm.ToggleTrayCommand.Execute(null);
-                ClipWindowTests.WaitFor(() => vm.MarkedFrames.All(f => f.Thumbnail is not null));
-            }
-            else if (state == "export")
-            {
-                vm.ExportAsPdf = true;
-                vm.OpenExportCommand.Execute(null);
-            }
-            Pump();
-
-            var loc = AppHost.Get<ILocalizer>();
-            // Shown whole: the laid-out text fits the room it was given (not cut, not trimmed to "…"), and lies inside
-            // the window, across and down.
-            void Whole(Control root, string text)
-            {
-                var block = root.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == text);
-                Assert.True(block.IsEffectivelyVisible, $"'{text}' isn't shown");
-                var layout = block.TextLayout;
-                Assert.True(layout.Width <= block.Bounds.Width + 1 && layout.Height <= block.Bounds.Height + 1
-                            && !layout.TextLines.Any(line => line.HasCollapsed), $"'{text}' is cut off");
-                var box = new Avalonia.Rect(Avalonia.VisualExtensions.TranslatePoint(block, default, window)!.Value, block.Bounds.Size);
-                Assert.True(box.X >= 0 && box.Y >= 0 && box.Right <= window.Bounds.Width && box.Bottom <= window.Bounds.Height,
-                    $"'{text}' runs past the window ({box})");
-            }
-            var button = window.FindControl<Button>("MarkedFramesButton")!;
-            Assert.True(button.IsEffectivelyVisible);
-            Whole(button, loc["clip.marked_frames"]);
-            Whole(window.FindControl<Button>("MarkFrameButton")!, loc["clip.mark_frame"]);
-            if (state == "list")
-            {
-                var list = window.FindControl<Border>("MarkedFramesList")!;
-                Assert.Equal(3, list.GetVisualDescendants().OfType<Image>().Count(i => i.Source is not null));
-                Whole(list, vm.MarkedFrames[1].Label);
-                Whole(list, vm.ExportFramesText);
-            }
-            if (state == "export")
-            {
-                var card = window.FindControl<Border>("ExportCard")!;
-                Whole(card, loc["clip.export_pdf"]);
-                Whole(card, loc["clip.export_pngs"]);
-                Whole(card, "Site walk frames.pdf");
-            }
-            Save(window, $"clip-marked-{state}-{language}-{(dark ? "dark" : "light")}{(smallest ? "-smallest" : "")}.png");
-        }, annotate: (_, _) => { }, frameExports: []);
-    }
-
     /// <summary>
     /// Every language at Annotate's smallest size; dark and the usual size in a short, a CJK and a right-to-left one.
     /// </summary>
-    public static TheoryData<string, bool, bool> AnnotateFrameLooks
+    internal static void WaitFor(Func<bool> condition)
     {
-        get
+        for (var i = 0; i < 500 && !condition(); i++)
         {
-            var looks = new TheoryData<string, bool, bool>();
-            foreach (var language in LocalizationService.Languages.Select(l => l.Code))
-                looks.Add(language, false, true);
-            foreach (var language in new[] { "en", "ja", "ar" })
-                looks.Add(language, true, false);
-            return looks;
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
         }
-    }
-
-    /// <summary>
-    /// Annotate on a frame from Cut a clip (#1205 step 3): the bar with its time and number and the note under the
-    /// tools, the time and number whole, the picture clear of everything at the foot, in every language, light and
-    /// dark.
-    /// </summary>
-    [AvaloniaTheory]
-    [MemberData(nameof(AnnotateFrameLooks))]
-    public void Annotate_on_a_frame_renders(string language, bool dark, bool smallest)
-    {
-        TestServices.EnsureInitialized(language);
-        var theme = AppHost.Get<ThemeService>();
-        if (dark)
-            theme.Apply(new ThemeSettings { Mode = ThemeMode.Dark }, language);
-        var folder = Directory.CreateTempSubdirectory("filee-annotate-frame-").FullName;
-        try
-        {
-            var path = Path.Combine(folder, "Site walk 2m04.700s.png");
-            using (var image = new ImageMagick.MagickImage(new ImageMagick.MagickColor("#5B7FA8"), 1280, 720))
-            {
-                new ImageMagick.Drawing.Drawables().FillColor(new ImageMagick.MagickColor("#2E6B3A")).Rectangle(0, 470, 1280, 720)
-                    .FillColor(new ImageMagick.MagickColor("#F3E9C8")).Rectangle(600, 470, 660, 720).Draw(image);
-                image.Write(path, ImageMagick.MagickFormat.Png);
-            }
-            var store = AppHost.Get<UserDataStore>();
-            var vm = new AnnotateViewModel([path], Filee.Core.Presets.BuiltInData.AnnotatePresets().Single(), AppHost.Get<ILocalizer>(), store,
-                _ => Filee.Core.Presets.BuiltInData.SameAsSource, (_, _) => { });
-            var window = new AnnotateWindow { DataContext = vm, Width = 1040, Height = 720 };
-            if (smallest)
-                (window.Width, window.Height) = (window.MinWidth, window.MinHeight);
-            window.Show();
-            ClipWindowTests.WaitFor(() => vm.PreviewImage is not null && !vm.IsBusy);
-            var loc = AppHost.Get<ILocalizer>();
-            vm.SetFrame(path, $"2:04.700 · {string.Format(CultureInfo.CurrentCulture, loc["clip.frame_number"], "3,741")}");
-            if (language != "en")
-                vm.FrameNote = language switch { "ar" => "كابل مفكوك على يسار اللوحة", "ja" => "パネル左側のケーブルが緩んでいる", _ => "Lockeres Kabel links" };
-            Pump();
-            var box = window.FindControl<TextBox>("FrameNoteBox")!;
-            Assert.True(box.IsEffectivelyVisible);
-            var label = window.FindControl<TextBlock>("FrameLabelText")!;
-            Assert.True(label.TextLayout.Width <= label.Bounds.Width + 1 && !label.TextLayout.TextLines.Any(line => line.HasCollapsed),
-                "the time and number are cut off");
-            var picture = window.AnnotationCanvas.CalculateImageBounds();
-            var pictureBottom = Avalonia.VisualExtensions.TranslatePoint(window.AnnotationCanvas, new Avalonia.Point(0, picture.Bottom), window)!.Value.Y;
-            var foot = window.GetVisualDescendants().OfType<Control>().First(c => c.Name == "BottomStack");
-            var footTop = foot.GetVisualChildren().OfType<Control>().Where(c => c.IsEffectivelyVisible && c.Bounds.Height > 0)
-                .Min(c => Avalonia.VisualExtensions.TranslatePoint(c, default, window)!.Value.Y);
-            Assert.True(pictureBottom <= footTop, $"the foot covers the picture ({pictureBottom} against {footTop})");
-            var boxBottom = Avalonia.VisualExtensions.TranslatePoint(box, new Avalonia.Point(0, box.Bounds.Height), window)!.Value.Y;
-            Assert.True(boxBottom <= window.Bounds.Height, "the note runs past the window");
-            Save(window, $"annotate-frame-{language}-{(dark ? "dark" : "light")}{(smallest ? "-smallest" : "")}.png");
-            window.Close();
-        }
-        finally
-        {
-            if (dark)
-                theme.Apply(new ThemeSettings(), language);
-            try { Directory.Delete(folder, true); } catch (IOException) { }
-        }
-    }
-
-    public static TheoryData<string, bool> ClipLooks => new()
-    {
-        { "en", false }, { "en", true }, { "ru", false }, { "ru", true }, { "ar", false }, { "ar", true }, { "ja", false }, { "hi", true },
-        { "pt-PT", false }, { "pt-PT", true }, { "pt-BR", false }, { "pt-BR", true },
-    };
-
-    /// <summary>
-    /// "Cut a clip": the frame at the active handle large, start / length / end, the timeline with the clip between its
-    /// handles and the toolbar, in light and dark, short and long languages and right to left.
-    /// </summary>
-    [AvaloniaTheory]
-    [MemberData(nameof(ClipLooks))]
-    public void Clip_window_renders(string language, bool dark)
-    {
-        ClipWindowTests.WithClipWindow(language, dark, ["Match highlights.mp4"], (window, vm, frames, _) =>
-        {
-            vm.MoveHandle(ClipHandle.Start, 95.3);
-            vm.SetLength(30);
-            // Cut in three: the middle piece out, the last one faster and louder, a fade in.
-            vm.MovePlayhead(103);
-            vm.Split();
-            vm.MovePlayhead(110);
-            vm.Split();
-            vm.MovePlayhead(106);
-            vm.Delete(closeUp: false); // a gap, with its button
-            vm.MovePlayhead(118);
-            vm.SelectedSpeed = vm.Speeds.Single(s => s.Value == 2);
-            vm.SelectedVolume = 1.5;
-            vm.HasFadeIn = true;
-            vm.IsZoomed = true;
-            var adding = vm.AddMusicAsync(Path.Combine("music", "Summer song.mp3"));
-            ClipWindowTests.WaitFor(() => vm.MusicLoudness.Count > 0);
-            vm.MoveMusic(3);
-            vm.MovePlayhead(98);
-            vm.SelectPiece(0, Filee.App.Controls.ClipLane.Audio);
-            vm.IsCurrentMuted = false;
-            // The sequence's own pictures of the clip, taken again once its ends rest.
-            ClipWindowTests.WaitFor(() => vm.DetailStart == vm.Start && vm.DetailEnd == vm.End && vm.DetailLoudness.Count > 0);
-            ClipWindowTests.WaitFor(() => frames.Times.Contains(vm.PreviewTime));
-            Pump();
-
-            Assert.Equal(("1:35.3", "2:05.3"), (vm.StartText, vm.EndText));
-            Assert.Equal(7.7 + 7 + 15.3 / 2, vm.Length, 6); // the gap stays until closed
-            Assert.True(window.ClipTimeline.Bounds.Width > 600);
-            Assert.True(window.ClipTimeline.XOf(vm.Start) < window.ClipTimeline.XOf(vm.End));
-            // "Mark this frame" under the picture, whole in every language, and clear of the picture and the card.
-            var mark = window.FindControl<Button>("MarkFrameButton")!;
-            Assert.True(mark.IsEffectivelyVisible);
-            var label = mark.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == AppHost.Get<ILocalizer>()["clip.mark_frame"]);
-            Assert.True(label.DesiredSize.Width <= label.Bounds.Width + 0.5, $"'{label.Text}' is cut off");
-            var markBox = new Avalonia.Rect(Avalonia.VisualExtensions.TranslatePoint(mark, default, window)!.Value, mark.Bounds.Size);
-            var picture = window.FindControl<Border>("PreviewFrame")!;
-            Assert.False(markBox.Intersects(new Avalonia.Rect(Avalonia.VisualExtensions.TranslatePoint(picture, default, window)!.Value, picture.Bounds.Size)));
-            Save(window, $"clip-{language}-{(dark ? "dark" : "light")}.png");
-        }, annotate: (_, _) => { });
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(condition());
     }
 
     internal static void Pump()

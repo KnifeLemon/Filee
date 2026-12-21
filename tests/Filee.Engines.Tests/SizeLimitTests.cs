@@ -1,21 +1,15 @@
-// "Size limit" (#553): a picture or a video over the preset's limit is made smaller until it fits, or refused. The
-// picture tests use ImageMagick in-process; the video ones run only when Filee's FFmpeg is installed
-// (`pwsh build/fetch-engines.ps1 -Only ffmpeg`), on inputs FFmpeg generates itself.
+// "Size limit" (#553): a picture over the preset's limit is made smaller until it fits, or refused. The picture
+// tests use ImageMagick in-process.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
-using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
-using Filee.Engines.Media;
 using ImageMagick;
 
 namespace Filee.Engines.Tests;
 
-[Collection(nameof(FfmpegCollection))]
 public class SizeLimitTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
-    private static readonly (string Ffmpeg, string Ffprobe)? Tools = FfmpegConverter.Locate();
-
     /// <summary>Noise doesn't compress: a big file for its pixel count.</summary>
     private static MagickImage Noisy(uint width, uint height)
     {
@@ -400,153 +394,10 @@ public class SizeLimitTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Video_frames_saved_into_a_folder_are_left_out_of_the_minimum()
-    {
-        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
-        var source = Path.Combine(fx.NewFolder(), "clip.mp4");
-        var made = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg,
-            ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=5:duration=1", "-pix_fmt", "yuv420p", source],
-            TimeSpan.FromMinutes(1), CancellationToken.None);
-        Assert.True(made.ExitCode == 0, made.StandardError);
-
-        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "jpg", Image = { MinSizeMb = 1 }, Media = { SaveEveryFrame = true } });
-
-        Assert.True(Directory.Exists(Done(job)));
-        Assert.False(job.Files[0].UnderMinimumSize);
-    }
-
-    [Fact]
     public void Megabytes_are_a_million_bytes_as_the_services_count_them()
     {
         Assert.Equal(18_000_000, SizeLimit.Bytes(18));
         Assert.Equal("18.87 MB > 18 MB", SizeLimit.Describe(18_874_368, 18_000_000));
     }
 
-    [Fact]
-    public void The_bitrate_that_fits_leaves_room_for_the_sound_and_the_container()
-    {
-        // 16 MB over 60 s with 96 kbit/s of sound: 16,000,000 × 8 × 0.95 / 1000 / 60 = 2026 kbit/s, less 96.
-        Assert.Equal(1930, MediaEncoding.FitBitrateKbps(SizeLimit.Bytes(16), 60, 96));
-        // An hour in 10 MB would be a smear: refused instead.
-        Assert.Equal(0, MediaEncoding.FitBitrateKbps(SizeLimit.Bytes(10), 3600, 96));
-    }
-
-    [Fact]
-    public void The_first_encode_caps_the_bitrate_next_to_the_constant_quality()
-    {
-        FfmpegPass[] passes = [new(["-c:v", "libx264", "-crf", "23", "-c:a", "aac", "out.mp4"], 1),
-                               new(["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32", "out.webm"], 1)];
-
-        var capped = MediaEncoding.WithMaxRate(passes, 800);
-
-        Assert.Equal(["-c:v", "libx264", "-crf", "23", "-maxrate", "800k", "-bufsize", "1600k", "-c:a", "aac", "out.mp4"], capped[0].Arguments);
-        // VP9's constrained quality: CRF with the cap as its bitrate.
-        Assert.Equal(["-c:v", "libvpx-vp9", "-b:v", "800k", "-crf", "32", "-maxrate", "800k", "-bufsize", "1600k", "out.webm"], capped[1].Arguments);
-    }
-
-    [Fact]
-    public void A_size_limit_never_copies_the_video_or_uses_the_graphics_chip()
-    {
-        var video = new VideoStreamInfo(1920, 1080, 1, 0, 30, "h264", "yuv420p");
-        var info = new MediaInfo(TimeSpan.FromSeconds(60), video, new AudioStreamInfo(2, 48000, "aac"), null);
-        var media = new MediaOptions { MaxSizeMb = 16, HardwareEncoding = true };
-
-        var (fitting, kbps) = MediaEncoding.ForSizeLimit(media, info, SizeLimit.Bytes(16));
-
-        Assert.False(MediaEncoding.CanCopyVideo("mp4", video, fitting));
-        Assert.True(MediaEncoding.CanCopyVideo("mp4", video, new MediaOptions()));
-        Assert.False(fitting.HardwareEncoding);
-        Assert.Equal(96, fitting.AudioBitrateKbps);
-        Assert.Equal(1930, kbps);
-        Assert.True(media.HardwareEncoding); // the preset's own options are left alone
-    }
-
-    [Fact]
-    public void A_constant_quality_becomes_a_bitrate_with_room_for_peaks()
-    {
-        FfmpegPass[] passes = [new(["-c:v", "libx264", "-crf", "23", "-c:a", "aac", "-q:a", "2"], 1),
-                               new(["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32"], 1)];
-
-        var fitted = MediaEncoding.AtBitrate(passes, 1000);
-
-        Assert.Equal(["-c:v", "libx264", "-b:v", "1000k", "-maxrate", "1500k", "-bufsize", "2000k", "-c:a", "aac", "-q:a", "2"], fitted[0].Arguments);
-        Assert.Equal(["-c:v", "libvpx-vp9", "-b:v", "1000k", "-maxrate", "1500k", "-bufsize", "2000k"], fitted[1].Arguments);
-    }
-
-    /// <summary>Eight seconds with sound. The default noisy 720p input stays large even as H.264.</summary>
-    private async Task<string> MakeVideoAsync(string videoSource = "testsrc2=size=1280x720:rate=30:duration=8,noise=alls=40:allf=t")
-    {
-        var path = Path.Combine(fx.NewFolder(), "video.mp4");
-        var result = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg,
-        [
-            "-hide_banner", "-nostdin", "-v", "error", "-y",
-            "-f", "lavfi", "-i", videoSource,
-            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=8", "-ac", "2",
-            "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", path,
-        ], TimeSpan.FromMinutes(2), CancellationToken.None);
-        Assert.True(result.ExitCode == 0, result.StandardError);
-        return path;
-    }
-
-    [Fact]
-    public async Task A_video_over_the_limit_is_encoded_again_until_it_fits()
-    {
-        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
-        var source = await MakeVideoAsync();
-        Assert.True(new FileInfo(source).Length > 3 * 1024 * 1024, $"the test video is only {new FileInfo(source).Length} bytes");
-
-        // MP4 → MP4 at Balanced would copy the video as it is: the limit has to encode it anyway.
-        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "mp4", Media = { MaxSizeMb = 1 }, Output = { FileNamePattern = "{name}_fit" } });
-
-        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
-        Assert.InRange(new FileInfo(Assert.Single(job.Outputs)).Length, 1, 1_000_000);
-    }
-
-    [Fact]
-    public async Task A_video_too_long_for_its_limit_is_refused()
-    {
-        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
-        var source = await MakeVideoAsync();
-
-        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "mp4", Media = { MaxSizeMb = 0.05 }, Output = { FileNamePattern = "{name}_fit" } });
-
-        // Refused before encoding: 8 s in 50 KB leaves no bitrate for the picture.
-        var file = Assert.Single(job.Files);
-        Assert.Equal("error.over_size_limit", file.ErrorKey);
-        Assert.Equal("8 s in 0.05 MB", file.ErrorDetail);
-        Assert.Empty(job.Outputs);
-    }
-
-    [Fact]
-    public async Task A_video_over_percentage_limit_is_encoded_until_it_fits()
-    {
-        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
-        var source = await MakeVideoAsync();
-        var sourceLength = new FileInfo(source).Length;
-        Assert.True(sourceLength > 3 * 1024 * 1024, $"the test video is only {sourceLength} bytes");
-
-        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "mp4", Media = { MaxSizePercent = 25 }, Output = { FileNamePattern = "{name}_pct_fit" } });
-
-        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
-        var outputLength = new FileInfo(Assert.Single(job.Outputs)).Length;
-        var limit = SizeLimit.Bytes(sourceLength, 25);
-        Assert.InRange(outputLength, 1, limit);
-    }
-
-    [Fact]
-    public async Task A_video_too_long_for_its_percentage_limit_is_refused()
-    {
-        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
-        // A noisy fixture makes even 1% of its size large enough for a viable video bitrate.
-        var source = await MakeVideoAsync("color=blue:size=160x90:rate=30:duration=8");
-        var limit = SizeLimit.Bytes(new FileInfo(source).Length, 1);
-        Assert.Equal(0, MediaEncoding.FitBitrateKbps(limit, 8, 96));
-
-        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "mp4", Media = { MaxSizePercent = 1 }, Output = { FileNamePattern = "{name}_pct_fit" } });
-
-        var file = Assert.Single(job.Files);
-        Assert.Equal("error.over_size_limit", file.ErrorKey);
-        Assert.Equal("8 s in 1%", file.ErrorDetail);
-        Assert.Empty(job.Outputs);
-    }
 }

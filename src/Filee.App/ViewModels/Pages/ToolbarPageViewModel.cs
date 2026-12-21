@@ -52,7 +52,7 @@ public sealed partial class ProfileItemViewModel(ToolbarProfile profile, ILocali
 }
 
 /// <summary>A preset chip in the "available presets" palette.</summary>
-public enum PaletteTab { All, Image, Document, Media, Edit, Map, Font }
+public enum PaletteTab { All, Image, Document, Edit, Map, Font }
 
 public sealed record PaletteTabItem(PaletteTab Id, string Label);
 
@@ -74,7 +74,6 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
         (PaletteTab.Document, "format.category.Document", [FormatCategory.Pdf, FormatCategory.Document,
             FormatCategory.Spreadsheet, FormatCategory.Presentation, FormatCategory.Hwp, FormatCategory.Text,
             FormatCategory.Ebook, FormatCategory.Data]),
-        (PaletteTab.Media, "toolbar.tab.media", [FormatCategory.Video, FormatCategory.Audio, FormatCategory.Subtitle]),
         (PaletteTab.Edit, "toolbar.tab.edit", []),
         (PaletteTab.Map, "format.category.Geo", [FormatCategory.Geo]),
         (PaletteTab.Font, "format.category.Font", [FormatCategory.Font]),

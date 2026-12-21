@@ -58,7 +58,7 @@ public static class AppHost
             sp.GetRequiredService<ILogger<JobQueue>>(),
             null, // No file combiner: archive packing is out of Juanvert's scope.
             EngineRegistry.FindTiffMerger(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
-            EngineRegistry.FindMediaJoiner(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
+            null, // No media joiner: video and audio are out of Juanvert's scope.
             sp.GetRequiredService<IPlatformServices>().MoveToTrash,
             sp.GetRequiredService<ImageMemoryGate>()));
 
@@ -68,12 +68,6 @@ public static class AppHost
         services.AddSingleton<PresetAvailability>();
         services.AddSingleton<RadialViewModel>();
         services.AddSingleton<ConversionService>();
-        // "Mark this frame": the frames on their way to Annotate, deleted once marked (and when Filee quits); the
-        // folders their copies went to, remembered for Cut a clip's tray; an earlier copy of a frame marked again to
-        // the Trash.
-        services.AddSingleton(sp => new MarkedFrames(JobQueue.DefaultWorkRoot, sp.GetRequiredService<JobQueue>(),
-            sp.GetRequiredService<UserDataStore>().Directory, sp.GetRequiredService<IPlatformServices>().MoveToTrash,
-            sp.GetService<ILogger<MarkedFrames>>()));
         services.AddSingleton<SpreadsheetPrintService>();
         services.AddSingleton<WatchFolderService>();
         services.AddSingleton<Filee.App.Services.Connect.SharedFolderManager>();

@@ -80,7 +80,7 @@ public class UnreadablePictureTests(EngineFixture fx) : IClassFixture<EngineFixt
     {
         var dir = fx.NewFolder();
         var output = Path.Combine(dir, "pictures.hwpx");
-        var logger = new HardwareEncodingTests.ListLogger();
+        var logger = new ListLogger();
         var step = new ConversionStep(WordFile(), "docx", "hwpx", new Preset { TargetFormat = "hwpx" }, new FixedPath(output), dir);
 
         await new HwpxConverter(logger).ConvertAsync(step, null, TestContext.Current.CancellationToken);
@@ -97,7 +97,7 @@ public class UnreadablePictureTests(EngineFixture fx) : IClassFixture<EngineFixt
         using var target = new MemoryStream();
 
         Assert.Throws<FileNotFoundException>(() =>
-            PicturePng.Write(missing, target, new HardwareEncodingTests.ListLogger()));
+            PicturePng.Write(missing, target, new ListLogger()));
     }
 
     private static byte[] Bytes(ZipArchive zip, string name)
@@ -106,5 +106,20 @@ public class UnreadablePictureTests(EngineFixture fx) : IClassFixture<EngineFixt
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         return copy.ToArray();
+    }
+
+    private sealed class ListLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Entries)
+                Entries.Add((logLevel, formatter(state, exception)));
+        }
     }
 }

@@ -140,7 +140,6 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
 
     [Theory]
     [InlineData("pdf")]
-    [InlineData("mp4")]
     [InlineData("svg")]
     public void Other_targets_decode_the_RAW_as_before(string target)
     {
@@ -158,18 +157,15 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
     }
 
     /// <summary>
-    /// A RAW is developed whichever engine writes the picture: ImageMagick (PNG, TIFF), the ICNS writer and the HEIC
-    /// writer read it each at its own call site.
+    /// A RAW is developed whichever engine writes the picture: ImageMagick (PNG, TIFF) and the ICNS writer read it
+    /// each at its own call site.
     /// </summary>
     [Theory]
     [InlineData("png")]
     [InlineData("tiff")]
     [InlineData("icns")]
-    [InlineData("heic")]
     public async Task A_RAW_converted_to_a_picture_is_developed(string target)
     {
-        if (target == "heic" && Media.FfmpegConverter.Locate() is null)
-            Assert.Skip("No FFmpeg on this computer.");
         var dng = Dng();
         async Task<double> Mean(RawDevelopOptions? raw)
         {
@@ -267,26 +263,6 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
         Assert.Equal((120u, 80u), (images[0].Width, images[0].Height));
         var (r, g, b) = Mean(images[0].GetPixels().ToByteArray(PixelMapping.RGB)!);
         Assert.True(r > g && b > g, $"the RAW's red and blue: {r:F0} {g:F0} {b:F0}");
-    }
-
-    /// <summary>
-    /// A conversion says so when the camera's JPEG isn't there to use, and the RAW data was developed instead; not when
-    /// it was used, nor when the preset develops the RAW anyway.
-    /// </summary>
-    [Fact]
-    public async Task A_conversion_says_when_the_RAW_had_no_camera_JPEG_to_use()
-    {
-        async Task<List<string>> Notices(byte[] thumbnail, Preset preset)
-        {
-            var notices = new List<string>();
-            using var images = await Metadata.RawExif.ReadImagesAsync(CameraDng(120, 80, thumbnail), "raw", "jpg", preset, () => null,
-                null, notices.Add, TestContext.Current.CancellationToken);
-            return notices;
-        }
-
-        Assert.Equal(["notice.raw_camera_jpeg_missing"], await Notices(Jpeg(60, 40, MagickColors.Lime), CameraJpeg()));
-        Assert.Empty(await Notices(Jpeg(120, 80, MagickColors.Lime), CameraJpeg()));
-        Assert.Empty(await Notices(Jpeg(60, 40, MagickColors.Lime), new Preset { TargetFormat = "jpg" }));
     }
 
     /// <summary>

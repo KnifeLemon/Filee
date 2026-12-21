@@ -11,8 +11,6 @@ public class AskedCompressionTests
 
     [Theory]
     [InlineData("compress-image")]
-    [InlineData("compress-video")]
-    [InlineData("compress-audio")]
     [InlineData("compress-pdf")]
     public void The_compress_presets_ask_in_a_new_library(string id) => Assert.True(AskedCompression.Asks(BuiltIn(id)));
 
@@ -28,7 +26,6 @@ public class AskedCompressionTests
     public void A_merge_a_group_or_a_tool_never_asks()
     {
         Assert.False(AskedCompression.Asks(new Preset { TargetFormat = "pdf", AskCompression = true, Pdf = { MergeIntoSingle = true } }));
-        Assert.False(AskedCompression.Asks(new Preset { TargetFormat = "mp4", AskCompression = true, Media = { JoinIntoOne = true } }));
         Assert.False(AskedCompression.Asks(new Preset { Kind = PresetKind.Group, AskCompression = true }));
         Assert.False(AskedCompression.Asks(new Preset { Kind = PresetKind.Tool, AskCompression = true }));
         Assert.True(AskedCompression.Asks(new Preset { TargetFormat = "jpg", AskCompression = true }));
@@ -41,10 +38,6 @@ public class AskedCompressionTests
     [InlineData("compress-image", "screen.png", null)]
     [InlineData("compress-image", "phone.heic", null)]
     [InlineData("compress-image", "scan.tiff", null)]
-    [InlineData("compress-video", "clip.mov", CompressionKind.Video)]
-    [InlineData("compress-video", "photo.jpg", null)]
-    [InlineData("compress-audio", "song.wav", CompressionKind.Audio)]
-    [InlineData("compress-audio", "clip.mp4", CompressionKind.Audio)]
     [InlineData("compress-pdf", "report.pdf", CompressionKind.Pdf)]
     [InlineData("compress-pdf", "letter.docx", null)]
     public void Each_file_gets_the_setting_that_makes_it_smaller(string preset, string file, CompressionKind? kind) =>
@@ -62,20 +55,10 @@ public class AskedCompressionTests
     }
 
     [Theory]
-    [InlineData("clip.mp4", CompressionKind.Image)]
-    [InlineData("clip.mkv", CompressionKind.Image)]
     [InlineData("anim.gif", CompressionKind.Image)]
     [InlineData("photo.png", CompressionKind.Image)]
-    [InlineData("song.mp3", null)]
-    public void A_video_converted_to_webp_gets_a_picture_quality_like_a_gif(string file, CompressionKind? kind) =>
+    public void An_animation_converted_to_webp_gets_a_picture_quality(string file, CompressionKind? kind) =>
         Assert.Equal(kind, AskedCompression.KindOf(new Preset { TargetFormat = "webp", AskCompression = true }, file));
-
-    [Fact]
-    public void A_video_converted_to_another_picture_format_still_has_no_level_to_choose()
-    {
-        // Only WebP is written as an animation by FFmpeg; a JPG of a video is one still frame.
-        Assert.Null(AskedCompression.KindOf(new Preset { TargetFormat = "jpg", AskCompression = true }, "clip.mp4"));
-    }
 
     /// <summary>
     /// The level chosen for the JPGs goes to them only: a PNG or a HEIC dropped with them converts with the preset as it
@@ -127,30 +110,21 @@ public class AskedCompressionTests
     [Fact]
     public void The_choice_is_applied_to_a_copy_that_asks_no_more()
     {
-        var preset = BuiltIn("compress-video");
+        var preset = BuiltIn("compress-image");
 
-        var asked = AskedCompression.Apply(preset, new CompressionChoice(55, MediaQuality.High, 96, PdfCompression.Screen));
+        var asked = AskedCompression.Apply(preset, CompressionChoice.Of(preset) with { ImageQuality = 55, Pdf = PdfCompression.Screen });
 
         Assert.NotSame(preset, asked);
-        Assert.Equal((55, MediaQuality.High, 96, PdfCompression.Screen, false),
-            (asked.Image.Quality, asked.Media.Quality, asked.Media.AudioBitrateKbps, asked.Pdf.Compression, asked.AskCompression));
-        // The saved preset is left as it was, and the rest of the copy is the preset's.
-        Assert.Equal((MediaQuality.Small, true), (preset.Media.Quality, preset.AskCompression));
-        Assert.Equal(1080, asked.Media.MaxHeight);
-        Assert.Equal(CompressionChoice.Of(preset) with { VideoQuality = MediaQuality.High },
-            CompressionChoice.Of(AskedCompression.Apply(preset, CompressionChoice.Of(preset) with { VideoQuality = MediaQuality.High })));
+        Assert.Equal((55, PdfCompression.Screen, false),
+            (asked.Image.Quality, asked.Pdf.Compression, asked.AskCompression));
+        // The saved preset is left as it was.
+        Assert.True(preset.AskCompression);
+        Assert.Equal(CompressionChoice.Of(preset) with { ImageQuality = 55 },
+            CompressionChoice.Of(AskedCompression.Apply(preset, CompressionChoice.Of(preset) with { ImageQuality = 55 })));
     }
 
     [Fact]
     public void Asking_survives_a_clone() => Assert.True(BuiltIn("compress-pdf").Clone().AskCompression);
-
-    [Fact]
-    public void Media_bytes_are_bitrate_times_length_with_room_for_the_container()
-    {
-        // 100 s at 128 kbit/s: 1.6 MB of sound, + 2 %.
-        Assert.Equal(1_632_000, AskedCompression.MediaBytes(100, 128));
-        Assert.Equal(0, AskedCompression.MediaBytes(0, 128));
-    }
 
     [Fact]
     public void The_result_keeps_to_the_limit_and_to_the_original()

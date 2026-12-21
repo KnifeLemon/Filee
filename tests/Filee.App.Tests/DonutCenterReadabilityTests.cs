@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Filee.App.Controls;
 using Filee.App.Services;
+using Filee.Core.Conversion;
 
 namespace Filee.App.Tests;
 
@@ -31,7 +32,7 @@ public class DonutCenterReadabilityTests
     [AvaloniaTheory, MemberData(nameof(DefaultCenters))]
     public void Default_size_keeps_the_whole_notice(string language, string scope, string hint)
     {
-        using var f = new PresetAvailabilityTests.Fixture(new OrdinaryConversionNoticeTests.Inputs());
+        using var f = new PresetAvailabilityTests.Fixture(new Inputs());
         TestServices.EnsureInitialized(language);
         var donut = new DonutMenu
         {
@@ -92,7 +93,7 @@ public class DonutCenterReadabilityTests
     [InlineData("vi", true)]
     public void A_default_hub_with_a_flip_hint_prefers_the_complete_notice(string language, bool wheel)
     {
-        using var f = new PresetAvailabilityTests.Fixture(new OrdinaryConversionNoticeTests.Inputs());
+        using var f = new PresetAvailabilityTests.Fixture(new Inputs());
         TestServices.EnsureInitialized(language);
         var donut = new DonutMenu
         {
@@ -131,7 +132,7 @@ public class DonutCenterReadabilityTests
     [AvaloniaFact]
     public void A_small_hub_keeps_the_file_count_and_restores_it_after_a_notice()
     {
-        using var f = new PresetAvailabilityTests.Fixture(new OrdinaryConversionNoticeTests.Inputs());
+        using var f = new PresetAvailabilityTests.Fixture(new Inputs());
         TestServices.EnsureInitialized("en");
         var donut = new DonutMenu
         {
@@ -170,7 +171,7 @@ public class DonutCenterReadabilityTests
     [AvaloniaTheory, MemberData(nameof(SmallCenters))]
     public void A_small_hub_keeps_action_text_size_and_bounds_the_notice(string language, string scope, bool click)
     {
-        using var f = new PresetAvailabilityTests.Fixture(new OrdinaryConversionNoticeTests.Inputs());
+        using var f = new PresetAvailabilityTests.Fixture(new Inputs());
         TestServices.EnsureInitialized(language);
         var donut = new DonutMenu
         {
@@ -244,7 +245,7 @@ public class DonutCenterReadabilityTests
     [AvaloniaTheory, MemberData(nameof(HintCenters))]
     public void Hint_text_and_stroked_icons_stay_inside_without_losing_guidance(string language, bool small, bool wheel, string hint)
     {
-        using var f = new PresetAvailabilityTests.Fixture(new OrdinaryConversionNoticeTests.Inputs());
+        using var f = new PresetAvailabilityTests.Fixture(new Inputs());
         TestServices.EnsureInitialized(language);
         var donut = new DonutMenu
         {
@@ -322,7 +323,7 @@ public class DonutCenterReadabilityTests
     [AvaloniaTheory, MemberData(nameof(SpacedCenters))]
     public void Notice_ink_keeps_the_subtitle_gap_without_taking_guidance_glyphs(string language, bool small, string hint, string scope)
     {
-        using var f = new PresetAvailabilityTests.Fixture(new OrdinaryConversionNoticeTests.Inputs());
+        using var f = new PresetAvailabilityTests.Fixture(new Inputs());
         TestServices.EnsureInitialized(language);
         var donut = new DonutMenu
         {
@@ -385,7 +386,7 @@ public class DonutCenterReadabilityTests
     [InlineData("wheel")]
     public void An_unplaceable_notice_preserves_the_no_notice_guidance_and_hint(string hint)
     {
-        using var f = new PresetAvailabilityTests.Fixture(new OrdinaryConversionNoticeTests.Inputs());
+        using var f = new PresetAvailabilityTests.Fixture(new Inputs());
         TestServices.EnsureInitialized("en");
         var donut = new DonutMenu
         {
@@ -431,7 +432,7 @@ public class DonutCenterReadabilityTests
     [InlineData("hi")]
     public void A_wide_notice_uses_the_circle_before_collapsing_text(string language)
     {
-        using var f = new PresetAvailabilityTests.Fixture(new OrdinaryConversionNoticeTests.Inputs());
+        using var f = new PresetAvailabilityTests.Fixture(new Inputs());
         TestServices.EnsureInitialized(language);
         const string word = "WWWWWWWWWWWWWW";
         const string noticeText = word + "\n" + word + "\n" + word + "\n" + word;
@@ -494,7 +495,7 @@ public class DonutCenterReadabilityTests
     [AvaloniaFact]
     public void Stable_frames_reuse_the_selected_layout_and_changed_inputs_replan()
     {
-        using var f = new PresetAvailabilityTests.Fixture(new OrdinaryConversionNoticeTests.Inputs());
+        using var f = new PresetAvailabilityTests.Fixture(new Inputs());
         TestServices.EnsureInitialized("en");
         var donut = new DonutMenu
         {
@@ -736,4 +737,11 @@ public class DonutCenterReadabilityTests
             result.Add((TextLine)enumerator.Current);
         return result;
     }
+
+    // Restored from OrdinaryConversionNoticeTests (removed with Media in Kelompok 6c): the donut tests only need a
+    // Fixture, so this keeps in-scope edges only, no media or envelope formats.
+    private sealed class Inputs() : PresetAvailabilityTests.FakeConverter("notice-inputs", new ConversionEdge[]
+    {
+        new("jpg", "png"), new("png", "jpg"), new("jpg", "pdf"), new("png", "pdf"),
+    });
 }

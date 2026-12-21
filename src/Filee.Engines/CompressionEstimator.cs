@@ -1,9 +1,8 @@
 // The size the compression window shows (#1353): about how large the files dropped on a "Compress" preset come out
 // at the setting being chosen. It is an estimate, and the window says so; each kind is guessed the most honest cheap way:
 //
-// - Video and audio: the bitrate the encoder is given (or, for a constant-quality video, the bitrate Filee already uses
-//   to give a graphics chip the same quality, HardwareVideo.BitrateKbps) times the length ffprobe reads. Sound is close;
-//   a video's real size depends on its picture (a still screen recording comes out far smaller, confetti larger).
+// - Video and audio: not estimated. Filee no longer converts them, so a preset asking for their compression gets
+//   no estimate and the window says so.
 // - Pictures: a tile from the middle of the picture, at full resolution, is really encoded at the quality and the bytes
 //   scaled up to the whole picture. Encoding all of it on every slider step would be too slow for a phone photo, and a
 //   scaled-down copy has more detail per pixel and would guess too high.
@@ -17,7 +16,6 @@
 using Filee.Core.Formats;
 using Filee.Core.Presets;
 using Filee.Engines.Magick;
-using Filee.Engines.Media;
 using Filee.Engines.Pdf;
 using ImageMagick;
 using Microsoft.Extensions.Logging;
@@ -62,13 +60,11 @@ public sealed class CompressionEstimator : IDisposable
     /// each picture, the length and streams of each video or audio file. On a worker thread.
     /// </summary>
     public static Task<CompressionEstimator> ReadAsync(IReadOnlyList<string> files, Preset preset, ILogger? logger = null,
-        CancellationToken cancellationToken = default) => Task.Run(async () =>
+        CancellationToken cancellationToken = default) => Task.Run(() =>
     {
         logger ??= NullLogger.Instance;
         var entries = new List<Entry>();
         var sampled = new Dictionary<CompressionKind, int>();
-        string? ffprobe = null;
-        var ffprobeLooked = false;
         foreach (var path in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -88,10 +84,7 @@ public sealed class CompressionEstimator : IDisposable
                         entry.Tile = ReadTile(path, preset.Image, out entry.PixelFactor);
                         break;
                     case CompressionKind.Video or CompressionKind.Audio:
-                        if (!ffprobeLooked)
-                            (ffprobe, ffprobeLooked) = (FfmpegConverter.Locate()?.Ffprobe, true);
-                        if (ffprobe is not null)
-                            entry.Media = await MediaInfo.ProbeAsync(ffprobe, MediaInput.For(path), cancellationToken);
+                        // Not estimated (see the file header): the entry stays sampled but yields no size.
                         break;
                 }
             }
@@ -107,7 +100,7 @@ public sealed class CompressionEstimator : IDisposable
 
     /// <summary>
     /// About how many bytes the files come to with <paramref name="choice"/>, or null when none of them could be
-    /// estimated (no FFmpeg, a picture format ImageMagick doesn't write, a damaged file). On a worker thread; a call
+    /// estimated (video or audio, a picture format ImageMagick doesn't write, a damaged file). On a worker thread; a call
     /// waits for the one before it.
     /// </summary>
     public async Task<long?> EstimateAsync(CompressionChoice choice, CancellationToken cancellationToken = default)
@@ -159,8 +152,7 @@ public sealed class CompressionEstimator : IDisposable
             return entry.Kind switch
             {
                 CompressionKind.Image => ImageBytes(entry, preset),
-                CompressionKind.Video => VideoBytes(entry, preset),
-                CompressionKind.Audio => AudioBytes(entry, preset),
+                CompressionKind.Video or CompressionKind.Audio => null,
                 _ => PdfBytes(entry, preset.Pdf.Compression, cancellationToken),
             };
         }
@@ -225,37 +217,6 @@ public sealed class CompressionEstimator : IDisposable
         return AskedCompression.Result(entry.Bytes, encoded, limit, preset.Output.OnlyIfSmaller);
     }
 
-    private static long? VideoBytes(Entry entry, Preset preset)
-    {
-        var media = preset.Media;
-        var target = preset.TargetFormat;
-        if (entry.Media is not { Video: { } video, Duration: { TotalSeconds: > 0 } length } info
-            || !MediaEncoding.VideoTargets.TryGetValue(target, out var spec)
-            || MediaCodecs.IsHap(target, media.VideoCodec))
-            return null;
-        long encoded;
-        if (MediaEncoding.CanCopyVideo(target, video, media))
-            encoded = entry.Bytes; // copied as it is: the size stays
-        else
-        {
-            var codec = MediaCodecs.Effective(target, media.VideoCodec) is VideoCodec.Hevc or VideoCodec.Av1 ? "hevc" : "h264";
-            var audio = media.RemoveAudio ? 0 : info.AudioTracks.Sum(track =>
-                MediaEncoding.AudioKbps(MediaEncoding.AudioEncoder(target, spec.AudioCodec, media), media, track.Channels) ?? 0);
-            encoded = AskedCompression.MediaBytes(length.TotalSeconds, HardwareVideo.BitrateKbps(codec, media.Quality, video, media.MaxHeight) + audio);
-        }
-        return AskedCompression.Result(entry.Bytes, encoded, SizeLimit.ForVideo(media, entry.Bytes), preset.Output.OnlyIfSmaller);
-    }
-
-    private static long? AudioBytes(Entry entry, Preset preset)
-    {
-        var media = preset.Media;
-        if (entry.Media is not { Audio: { } audio, Duration: { TotalSeconds: > 0 } length }
-            || !MediaEncoding.AudioTargets.TryGetValue(preset.TargetFormat, out var spec)
-            || MediaEncoding.AudioKbps(MediaEncoding.AudioEncoder(preset.TargetFormat, spec.AudioCodec, media), media, audio.Channels) is not { } kbps)
-            return null;
-        return AskedCompression.Result(entry.Bytes, AskedCompression.MediaBytes(length.TotalSeconds, kbps), 0, preset.Output.OnlyIfSmaller);
-    }
-
     private static long? PdfBytes(Entry entry, PdfCompression level, CancellationToken cancellationToken)
     {
         if (level == PdfCompression.None)
@@ -302,7 +263,6 @@ public sealed class CompressionEstimator : IDisposable
 
         public MagickImage? Tile;
         public double PixelFactor = 1;
-        public MediaInfo? Media;
         public Dictionary<int, long> ImageCache { get; } = [];
         public Dictionary<PdfCompression, long> PdfCache { get; } = [];
     }

@@ -69,8 +69,7 @@ public sealed class EngineFixture : IDisposable
         Action<ConversionJob>? onJob = null)
     {
         await using var queue = new JobQueue(catalog ?? Catalog, EngineRegistry.FindPdfMerger(Converters),
-            tiffMerger: EngineRegistry.FindTiffMerger(Converters),
-            mediaJoiner: EngineRegistry.FindMediaJoiner(Converters));
+            tiffMerger: EngineRegistry.FindTiffMerger(Converters));
         var job = new ConversionJob(sources, preset, preset.Name);
         onJob?.Invoke(job);
         await queue.RunAsync(job);

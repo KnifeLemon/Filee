@@ -1,34 +1,24 @@
 // The size the compression window estimates (#1353), held against what the conversion really writes: pictures from a
-// tile encoded at the chosen quality, PDFs from the compressor itself, audio and video from bitrate × length. The
-// picture and PDF tests run in-process; the audio and video ones only when FFmpeg is installed
-// (`pwsh build/fetch-engines.ps1 -Only ffmpeg`), on inputs FFmpeg generates itself.
+// tile encoded at the chosen quality, PDFs from the compressor itself. The tests run in-process.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
-using Filee.Engines.Infrastructure;
-using Filee.Engines.Media;
 using ImageMagick;
 
 namespace Filee.Engines.Tests;
 
-[Collection(nameof(FfmpegCollection))]
 public class CompressionEstimatorTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
-    private static readonly (string Ffmpeg, string Ffprobe)? Tools = FfmpegConverter.Locate();
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static Preset BuiltIn(string id) => BuiltInData.CreatePresets().Single(p => p.Id == id);
 
-    private static CompressionChoice With(Preset preset, int? quality = null, MediaQuality? video = null, int? audioKbps = null,
-        PdfCompression? pdf = null)
+    private static CompressionChoice With(Preset preset, int? quality = null, PdfCompression? pdf = null)
     {
         var choice = CompressionChoice.Of(preset);
         return choice with
         {
             ImageQuality = quality ?? choice.ImageQuality,
-            VideoQuality = video ?? choice.VideoQuality,
-            AudioBitrateKbps = audioKbps ?? choice.AudioBitrateKbps,
             Pdf = pdf ?? choice.Pdf,
         };
     }
@@ -200,66 +190,4 @@ public class CompressionEstimatorTests(EngineFixture fx) : IClassFixture<EngineF
         Assert.Equal(estimator.SourceBytes, await estimator.EstimateAsync(With(preset, pdf: PdfCompression.None), Ct));
     }
 
-    private async Task<string> MakeAsync(string name, params string[] arguments)
-    {
-        var path = Path.Combine(fx.NewFolder(), name);
-        var result = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", .. arguments, path],
-            TimeSpan.FromMinutes(2), Ct);
-        Assert.True(result.ExitCode == 0, result.StandardError);
-        return path;
-    }
-
-    [Fact]
-    public async Task Audio_is_estimated_from_its_bitrate_and_length()
-    {
-        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
-        var source = await MakeAsync("song.wav", "-f", "lavfi", "-i", "anoisesrc=d=20:c=pink:r=44100:a=0.3", "-ac", "2");
-        var preset = BuiltIn("compress-audio");
-        using var estimator = await CompressionEstimator.ReadAsync([source], preset, cancellationToken: Ct);
-
-        foreach (var kbps in new[] { 96, 192 })
-        {
-            var estimate = (await estimator.EstimateAsync(With(preset, audioKbps: kbps), Ct))!.Value;
-            var written = Written(await fx.ConvertAsync([source], AskedCompression.Apply(preset, With(preset, audioKbps: kbps))));
-            Assert.Equal(AskedCompression.MediaBytes(20, kbps), estimate);
-            Assert.InRange(estimate, written * 0.85, written * 1.15);
-        }
-    }
-
-    [Fact]
-    public async Task A_video_is_estimated_smaller_at_a_smaller_quality_and_never_above_the_original()
-    {
-        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
-        var source = await MakeAsync("clip.mp4",
-            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=6,noise=alls=30:allf=t",
-            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=6", "-ac", "2",
-            "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", "-c:a", "aac");
-        var preset = BuiltIn("compress-video");
-        using var estimator = await CompressionEstimator.ReadAsync([source], preset, cancellationToken: Ct);
-
-        var small = (await estimator.EstimateAsync(With(preset, video: MediaQuality.Small), Ct))!.Value;
-        var balanced = (await estimator.EstimateAsync(With(preset, video: MediaQuality.Balanced), Ct))!.Value;
-        var high = (await estimator.EstimateAsync(With(preset, video: MediaQuality.High), Ct))!.Value;
-
-        Assert.True(small < estimator.SourceBytes, $"{small} vs {estimator.SourceBytes}");
-        // Balanced and High copy an H.264 video that needs no scaling: it keeps its size.
-        Assert.Equal(estimator.SourceBytes, balanced);
-        Assert.Equal(estimator.SourceBytes, high);
-        // 720p30 at Small: 1280 × 720 × 30 × 0.05 bits per pixel ≈ 1382 kbit/s, and 128 kbit/s of sound.
-        Assert.Equal((double)AskedCompression.MediaBytes(6, 1382 + 128), small, 0.01 * small);
-    }
-
-    [Fact]
-    public async Task A_video_with_a_percentage_limit_is_estimated_at_most_at_it()
-    {
-        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed (pwsh build/fetch-engines.ps1 -Only ffmpeg)");
-        var source = await MakeAsync("clip.mp4",
-            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=4,noise=alls=30:allf=t",
-            "-c:v", "libx264", "-crf", "12", "-pix_fmt", "yuv420p");
-        var preset = BuiltIn("compress-video");
-        preset.Media.MaxSizePercent = 1;
-        using var estimator = await CompressionEstimator.ReadAsync([source], preset, cancellationToken: Ct);
-
-        Assert.Equal(SizeLimit.Bytes(estimator.SourceBytes, 1), await estimator.EstimateAsync(With(preset, video: MediaQuality.High), Ct));
-    }
 }

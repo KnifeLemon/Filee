@@ -248,11 +248,8 @@ public sealed class Preset
     /// (<see cref="MediaOptions.SaveEveryFrame"/>): the file is a video and the target one of
     /// <see cref="MediaOptions.FrameTargets"/>. Other files, and other targets, convert as usual.
     /// </summary>
-    public bool SavesFramesOf(string sourceFormat) =>
-        Media.SaveEveryFrame
-        && !MakesLivePhotoOf(sourceFormat)
-        && MediaOptions.FrameTargets.Contains(TargetFormat)
-        && Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Video;
+    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
+    public bool SavesFramesOf(string sourceFormat) => false;
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file takes the video of a Live / Motion Photo instead of a
@@ -260,19 +257,16 @@ public sealed class Preset
     /// of <see cref="MediaOptions.MotionPhotoSources"/>, with <see cref="MediaOptions.ExtractMotionPhoto"/> on. A LIVP
     /// (an iPhone photo and its MOV in one ZIP) always gives its video. Other pictures (GIF, PNG, …) convert as usual.
     /// </summary>
-    public bool ExtractsMotionOf(string sourceFormat) =>
-        MediaOptions.MotionPhotoTargets.Contains(TargetFormat)
-        && MediaOptions.MotionPhotoSources.Contains(sourceFormat)
-        && (Media.ExtractMotionPhoto || sourceFormat == "livp");
+    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
+    public bool ExtractsMotionOf(string sourceFormat) => false;
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file makes a Live / Motion Photo of a short clip
     /// (<see cref="MediaOptions.LivePhoto"/>): the file is a video and the target one the kind is written as
     /// (<see cref="MediaOptions.LivePhotoTargets"/>). Other files, and other targets, convert as usual.
     /// </summary>
-    public bool MakesLivePhotoOf(string sourceFormat) =>
-        MediaOptions.LivePhotoTargets(Media.LivePhoto).Contains(TargetFormat)
-        && Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Video;
+    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
+    public bool MakesLivePhotoOf(string sourceFormat) => false;
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file transcribes speech into captions
@@ -281,10 +275,8 @@ public sealed class Preset
     /// refused, not turned into the DVD's own subtitles read with OCR, which isn't what the preset is for. A DVD folder's
     /// <c>.ifo</c> is a video, so it is refused the same way.
     /// </summary>
-    public bool CaptionsVideo(string sourceFormat) =>
-        Media.Caption && MediaOptions.CaptionTargets.Contains(TargetFormat)
-        && (sourceFormat == "iso"
-            || Formats.FormatRegistry.FindById(sourceFormat) is { Category: Formats.FormatCategory.Video } or { IsSound: true });
+    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
+    public bool CaptionsVideo(string sourceFormat) => false;
 
 
 
@@ -300,17 +292,17 @@ public sealed class Preset
     /// True for "Merge videos", "Merge audio" and "Video from images": every dropped file goes, in order, into one
     /// video or audio file (<see cref="MediaOptions.JoinIntoOne"/>, <see cref="MediaOptions.Slideshow"/>).
     /// </summary>
+    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
     [JsonIgnore]
-    public bool JoinsIntoOneMedia =>
-        (Media.JoinIntoOne || Media.Slideshow) && MediaOptions.JoinTargets.Contains(TargetFormat);
+    public bool JoinsIntoOneMedia => false;
 
     /// <summary>
     /// True for "Frames to video" (#2033): dropped numbered image files are grouped into sequences by folder, prefix
     /// and extension, sorted numerically, and encoded into one video per sequence (<see cref="MediaOptions.FrameSequence"/>).
     /// </summary>
+    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
     [JsonIgnore]
-    public bool EncodesFrameSequence =>
-        Media.FrameSequence && MediaOptions.FrameSequenceTargets.Contains(TargetFormat);
+    public bool EncodesFrameSequence => false;
 
     /// <summary>
     /// True for "Merge images": every dropped picture goes, in order, into one image (<see cref="ImageOptions.JoinIntoOne"/>)
@@ -448,23 +440,21 @@ public sealed class Preset
     /// True if converting a <paramref name="sourceFormat"/> file cuts a clip of it (<see cref="MediaOptions.Clip"/>,
     /// set by the clip window on the conversion it starts): the file is a video or a sound. Other files convert as usual.
     /// </summary>
-    public bool CutsClipOf(string sourceFormat) =>
-        Media.Clip is { Parts.Count: > 0 }
-        && Formats.FormatRegistry.FindById(sourceFormat) is { Category: Formats.FormatCategory.Video } or { IsSound: true };
+    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
+    public bool CutsClipOf(string sourceFormat) => false;
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file splits it into parts by stream copy
     /// (<see cref="MediaOptions.SplitEverySeconds"/>, <see cref="MediaOptions.SplitParts"/>): the file is a video and the
     /// target a video format. A clip, a crop, a join or a photo of a video does what it does instead.
     /// </summary>
-    public bool SplitsVideoOf(string sourceFormat) =>
-        Media.Splits && !CutsClipOf(sourceFormat) && !CropsVideo && !JoinsIntoOneMedia && !EncodesFrameSequence
-        && Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Video
-        && Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Video;
+    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
+    public bool SplitsVideoOf(string sourceFormat) => false;
 
     /// <summary>True for "Crop video" (<see cref="MediaOptions.CropFrame"/>): it works on videos only.</summary>
+    /// <remarks>Always false in Juanvert: the media engines are gone, so the option stays as data on an old preset but never runs.</remarks>
     [JsonIgnore]
-    public bool CropsVideo => VideoCrop.Crops(Media.CropFrame);
+    public bool CropsVideo => false;
 
     /// <summary>Creates a new random preset id.</summary>
     public static string NewId() => Guid.NewGuid().ToString("N")[..12];
@@ -1799,7 +1789,7 @@ public sealed class MediaOptions
     public bool TurnUpright { get; set; }
 
     /// <summary>Picture formats a video's frames can be saved as (<see cref="SaveEveryFrame"/>).</summary>
-    public static readonly IReadOnlyList<string> FrameTargets = ["png", "jpg"];
+    public static readonly IReadOnlyList<string> FrameTargets = [];
 
     /// <summary>
     /// Video → PNG or JPG: save every frame as a picture, in a folder, instead of one still frame. Only for video
@@ -1808,14 +1798,14 @@ public sealed class MediaOptions
     public bool SaveEveryFrame { get; set; }
 
     /// <summary>Formats a Live / Motion Photo video can be taken into (<see cref="ExtractMotionPhoto"/>).</summary>
-    public static readonly IReadOnlyList<string> MotionPhotoTargets = ["mp4", "mov"];
+    public static readonly IReadOnlyList<string> MotionPhotoTargets = [];
 
     /// <summary>
     /// Photos that can hold a video (<see cref="ExtractMotionPhoto"/>): Android Motion Photos (JPEG with the video
     /// appended, HEIC / AVIF with an <c>mpvd</c> box), iPhone Live Photos (a JPEG or HEIC with its MOV next to it) and
     /// LIVP packages.
     /// </summary>
-    public static readonly IReadOnlyList<string> MotionPhotoSources = ["jpg", "heic", "avif", "livp"];
+    public static readonly IReadOnlyList<string> MotionPhotoSources = [];
 
     /// <summary>
     /// MP4 / MOV: a Live / Motion Photo becomes its video (with sound) instead of a video of the still picture. Only
@@ -1825,7 +1815,7 @@ public sealed class MediaOptions
     public bool ExtractMotionPhoto { get; set; }
 
     /// <summary>Formats speech can be transcribed into (<see cref="Caption"/>): SRT subtitles, or the text alone (#1274).</summary>
-    public static readonly IReadOnlyList<string> CaptionTargets = ["srt", "txt"];
+    public static readonly IReadOnlyList<string> CaptionTargets = [];
 
     /// <summary>
     /// Transcribes speech using Whisper AI to an SRT subtitle file, or to plain text without times for TXT. Only for a
@@ -1857,12 +1847,7 @@ public sealed class MediaOptions
     public LivePhotoKind LivePhoto { get; set; }
 
     /// <summary>The photo formats a <paramref name="kind"/> of Live / Motion Photo is written as.</summary>
-    public static IReadOnlyList<string> LivePhotoTargets(LivePhotoKind kind) => kind switch
-    {
-        LivePhotoKind.Apple => ["jpg", "heic"],
-        LivePhotoKind.Android => ["jpg"],
-        _ => [],
-    };
+    public static IReadOnlyList<string> LivePhotoTargets(LivePhotoKind kind) => [];
 
     /// <summary>Shortest and longest clip of a Live / Motion Photo, in seconds (phones record about 3).</summary>
     public const double MinLivePhotoLength = 0.5, MaxLivePhotoLength = 5;
@@ -1966,10 +1951,10 @@ public sealed class MediaOptions
     public const long MaxFrames = 100_000;
 
     /// <summary>Targets the dropped files can be joined into (<see cref="JoinIntoOne"/>, <see cref="Slideshow"/>).</summary>
-    public static readonly IReadOnlyList<string> JoinTargets = ["mp4", "m4a"];
+    public static readonly IReadOnlyList<string> JoinTargets = [];
 
     /// <summary>Video targets a numbered image sequence can be encoded into (<see cref="FrameSequence"/>).</summary>
-    public static readonly IReadOnlyList<string> FrameSequenceTargets = ["mp4", "mov", "mkv", "webm"];
+    public static readonly IReadOnlyList<string> FrameSequenceTargets = [];
 
     /// <summary>
     /// Video target (<see cref="FrameSequenceTargets"/>): dropped numbered images are grouped into sequences by folder,
@@ -2133,22 +2118,10 @@ public enum AudioCodec
 public static class MediaCodecs
 {
     /// <summary>The video codecs <paramref name="target"/> can be written with; only Default for most targets.</summary>
-    public static IReadOnlyList<VideoCodec> VideoCodecsFor(string target) => target switch
-    {
-        // AV1 in MP4 plays in browsers, Android and Windows; QuickTime (MOV) has no AV1 mapping.
-        "mp4" or "m4v" or "mkv" => [VideoCodec.Default, VideoCodec.Hevc, VideoCodec.Av1],
-        "mov" => [VideoCodec.Default, VideoCodec.Hevc, VideoCodec.Hap, VideoCodec.HapAlpha, VideoCodec.HapQ],
-        // The WebM specification allows VP8, VP9 and AV1.
-        "webm" => [VideoCodec.Default, VideoCodec.Av1],
-        _ => [VideoCodec.Default],
-    };
+    public static IReadOnlyList<VideoCodec> VideoCodecsFor(string target) => [VideoCodec.Default];
 
     /// <summary>The audio codecs <paramref name="target"/> can be written with; only Default for most targets.</summary>
-    public static IReadOnlyList<AudioCodec> AudioCodecsFor(string target) => target switch
-    {
-        "m4a" or "m4b" => [AudioCodec.Default, AudioCodec.Alac],
-        _ => [AudioCodec.Default],
-    };
+    public static IReadOnlyList<AudioCodec> AudioCodecsFor(string target) => [AudioCodec.Default];
 
     /// <summary>The codec <paramref name="target"/> is written with: the chosen one if the target takes it, else Default.</summary>
     public static VideoCodec Effective(string target, VideoCodec codec) =>
@@ -2161,7 +2134,7 @@ public static class MediaCodecs
     public static bool IsHap(string target, VideoCodec codec) => IsHap(Effective(target, codec));
 
     /// <summary>Video targets whose usual codec is H.264 (the others have their container's own: VP9, MPEG-2, …).</summary>
-    public static IReadOnlySet<string> H264Targets { get; } = new HashSet<string> { "mp4", "m4v", "mov", "mkv", "flv", "ts", "m2ts", "3gp", "3g2" };
+    public static IReadOnlySet<string> H264Targets { get; } = new HashSet<string>();
 
     /// <summary>
     /// True when <paramref name="target"/> with <paramref name="codec"/> is written as H.264, HEVC or AV1, the codecs

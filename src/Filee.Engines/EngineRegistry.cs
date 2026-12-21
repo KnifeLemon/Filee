@@ -35,7 +35,7 @@ public static class EngineRegistry
 
     private static IConverter[] Every(EngineEnvironment env, ILoggerFactory? loggers) =>
     [
-        new MagickImageConverter(loggers?.CreateLogger<MagickImageConverter>()),
+        new MagickImageConverter(),
         new PdfSharpConverter(),
         new PdfiumConverter(),
         new RhwpConverter(),

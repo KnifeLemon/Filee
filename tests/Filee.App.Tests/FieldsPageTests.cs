@@ -18,7 +18,7 @@ namespace Filee.App.Tests;
 public class FieldsPageTests
 {
     [AvaloniaFact]
-    public void The_page_shows_the_twelve_fields_with_the_new_install_defaults()
+    public void The_page_shows_the_fields_with_the_new_install_defaults()
     {
         TestServices.EnsureInitialized();
         var store = AppHost.Get<UserDataStore>();
@@ -34,7 +34,7 @@ public class FieldsPageTests
             RenderTests.Pump();
 
             var switches = window.GetVisualDescendants().OfType<ToggleSwitch>().ToList();
-            Assert.Equal(12, switches.Count);
+            Assert.Equal(FormatFields.All.Count(f => f.CanTurnOff), switches.Count);
             Assert.Equal(FormatFields.All.Where(f => f.CanTurnOff).Select(f => loc[$"fields.name.{f.Id}"]),
                 switches.Select(AutomationProperties.GetName));
             Assert.Equal(loc["fields.name.developer"], AutomationProperties.GetName(Assert.Single(switches, s => s.IsChecked == true)));
@@ -44,7 +44,7 @@ public class FieldsPageTests
             // The fields that can't be turned off are named at the end, by their category names.
             var alwaysShown = FormatFields.All.Where(f => !f.CanTurnOff)
                 .Select(f => loc[$"format.category.{Enum.Parse<FormatCategory>(f.Id, true)}"]).ToList();
-            Assert.Equal(14, alwaysShown.Count);
+            Assert.Equal(FormatFields.All.Count(f => !f.CanTurnOff), alwaysShown.Count);
             Assert.Contains(loc["format.category.Image"], alwaysShown);
             var sentence = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(),
                 t => t.Text == loc.Format("fields.always_shown", string.Join(", ", alwaysShown)));
@@ -125,7 +125,7 @@ public class FieldsPageTests
             restarted.Show();
             RenderTests.Pump();
             var switches = restarted.GetVisualDescendants().OfType<ToggleSwitch>().ToList();
-            Assert.Equal(12, switches.Count);
+            Assert.Equal(FormatFields.All.Count(f => f.CanTurnOff), switches.Count);
             Assert.Equal(loc["fields.name.developer"], AutomationProperties.GetName(Assert.Single(switches, s => s.IsChecked == false)));
             Assert.All(switches.Where(s => AutomationProperties.GetName(s) != loc["fields.name.developer"]),
                 s => Assert.True(s.IsChecked));
@@ -197,7 +197,7 @@ public class FieldsPageTests
             RenderTests.Pump();
 
             var switches = window.GetVisualDescendants().OfType<ToggleSwitch>().ToList();
-            Assert.Equal(12, switches.Count);
+            Assert.Equal(FormatFields.All.Count(f => f.CanTurnOff), switches.Count);
             Assert.Equal(loc["fields.name.developer"], AutomationProperties.GetName(Assert.Single(switches, s => s.IsChecked == true)));
             Assert.All(switches.Where(s => AutomationProperties.GetName(s) != loc["fields.name.developer"]),
                 s => Assert.False(s.IsChecked));

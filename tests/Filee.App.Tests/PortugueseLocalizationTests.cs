@@ -258,7 +258,6 @@ public class PortugueseLocalizationTests
             var preset = new Preset { Name = "Animation", TargetFormat = "gif" };
             var vm = new PresetEditorViewModel(preset, loc);
             Assert.Equal("0,5×", vm.AnimationSpeeds.Single(s => s.Value == 0.5).Label);
-            Assert.Contains(MediaOptions.MaxFrames.ToString("N0", CultureInfo.CurrentCulture), vm.FrameEstimate);
             vm.AnimationSpeed = vm.AnimationSpeeds.Single(s => s.Value == 0.5);
             Assert.True(vm.Apply());
             Assert.Equal(0.5, preset.Image.PlaybackSpeed);

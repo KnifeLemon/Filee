@@ -37,7 +37,6 @@ public class AiPolicyEngineTests
         {
             var ids = Converters();
             Assert.Empty(ids.Intersect(AiPolicy.ConverterIds));
-            Assert.Contains("ffmpeg", ids);
             Assert.Contains("magick", ids);
         });
     }
@@ -45,12 +44,8 @@ public class AiPolicyEngineTests
     [Fact]
     public void Their_downloads_are_not_offered()
     {
-        With(false, () => Assert.Contains(EngineDownloads.Packages, p => p.Id == "whisper"));
         With(true, () =>
-        {
-            Assert.DoesNotContain(EngineDownloads.Packages, p => AiPolicy.PackageIds.Contains(p.Id));
-            Assert.Contains(EngineDownloads.Packages, p => p.Id == "ffmpeg");
-        });
+            Assert.DoesNotContain(EngineDownloads.Packages, p => AiPolicy.PackageIds.Contains(p.Id)));
     }
 
 }

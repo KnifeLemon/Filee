@@ -70,7 +70,6 @@ public sealed class PresetSaveFeedbackTests
     [InlineData("name")]
     [InlineData("range")]
     [InlineData("size")]
-    [InlineData("maxHeight")]
     public void Validation_explains_the_field_and_does_not_write(string invalid)
     {
         using var f = new Fixture();
@@ -88,11 +87,6 @@ public sealed class PresetSaveFeedbackTests
                 editor.CustomWidth = null;
                 editor.CustomHeight = null;
                 break;
-            case "maxHeight":
-                editor.Target = editor.Targets.Single(c => c.Value == "mp4");
-                editor.MaxHeight = editor.MaxHeights.Single(c => c.Value == PresetEditorViewModel.CustomMaxHeightValue);
-                editor.CustomMaxHeight = 9000;
-                break;
         }
         var before = File.ReadAllText(Path.Combine(f.Folder, "presets.json"));
         var revealed = false;
@@ -100,7 +94,7 @@ public sealed class PresetSaveFeedbackTests
         f.ViewModel.SaveCommand.Execute(null);
         Assert.True(revealed);
         Assert.Equal(SaveResult.Failed, f.ViewModel.SaveResult);
-        Assert.Equal(editor.NameError ?? editor.SizeRangeError ?? editor.DestinationError ?? editor.CustomSizeError ?? editor.CustomMaxHeightError, f.ViewModel.SaveError);
+        Assert.Equal(editor.NameError ?? editor.SizeRangeError ?? editor.DestinationError ?? editor.CustomSizeError, f.ViewModel.SaveError);
         Assert.False(string.IsNullOrWhiteSpace(f.ViewModel.SaveError));
         Assert.Equal(before, File.ReadAllText(Path.Combine(f.Folder, "presets.json")));
         Assert.Equal("Original", f.Store.FindPreset("feedback")!.Name);

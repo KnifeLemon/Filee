@@ -36,22 +36,15 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
         _delay = delay ?? EstimateDelay;
         var kinds = AskedCompression.KindsOf(preset, files);
         ShowImage = kinds.Contains(CompressionKind.Image);
-        ShowVideo = kinds.Contains(CompressionKind.Video);
-        ShowAudio = kinds.Contains(CompressionKind.Audio);
         ShowPdf = kinds.Contains(CompressionKind.Pdf);
         OnlyIfSmaller = preset.Output.OnlyIfSmaller;
         SourceBytes = sourceBytes;
         FilesText = files.Count == 1 ? Path.GetFileName(files[0]) : loc.Format("compression.files", files.Count);
         SizeNowText = loc.Format("compression.size_now", AskedCompression.SizeText(sourceBytes));
-        HintText = loc[ShowVideo ? "compression.estimate_hint_video" : "compression.estimate_hint"];
+        HintText = loc["compression.estimate_hint"];
 
         var start = CompressionChoice.Of(preset);
         _quality = Math.Clamp(start.ImageQuality, 1, 100);
-        VideoQualities = Enum.GetValues<MediaQuality>().Select(v => new Choice<MediaQuality>(v, loc[$"presets.media_quality.{v}"])).ToList();
-        _videoQuality = VideoQualities.First(q => q.Value == start.VideoQuality);
-        AudioBitrates = [.. PresetEditorViewModel.BitrateSteps.Append(start.AudioBitrateKbps).Distinct()
-            .Select(k => new Choice<int>(k, k == 0 ? loc["presets.audio_bitrate.auto"] : $"{k} kbps"))];
-        _audioBitrate = AudioBitrates.First(b => b.Value == start.AudioBitrateKbps);
         // "Don't compress" is no level for a compression: a preset saved with it starts at Balanced.
         PdfLevels = Enum.GetValues<PdfCompression>().Where(v => v != PdfCompression.None)
             .Select(v => new Choice<PdfCompression>(v, loc[$"presets.pdf_compression.{v}"])).ToList();
@@ -71,25 +64,13 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
     public bool OnlyIfSmaller { get; }
 
     public bool ShowImage { get; }
-    public bool ShowVideo { get; }
-    public bool ShowAudio { get; }
     public bool ShowPdf { get; }
 
-    /// <summary>Under the estimate: what it rests on (a video's picture changes it the most).</summary>
+    /// <summary>Under the estimate: what it rests on.</summary>
     public string HintText { get; }
 
     [ObservableProperty]
     private int _quality;
-
-    public IReadOnlyList<Choice<MediaQuality>> VideoQualities { get; }
-
-    [ObservableProperty]
-    private Choice<MediaQuality> _videoQuality;
-
-    public IReadOnlyList<Choice<int>> AudioBitrates { get; }
-
-    [ObservableProperty]
-    private Choice<int> _audioBitrate;
 
     public IReadOnlyList<Choice<PdfCompression>> PdfLevels { get; }
 
@@ -113,18 +94,6 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
 
     partial void OnQualityChanged(int value) => _ = EstimateAsync(_delay);
 
-    partial void OnVideoQualityChanged(Choice<MediaQuality>? oldValue, Choice<MediaQuality> newValue)
-    {
-        if (!Choices.Restore(oldValue, newValue, v => VideoQuality = v))
-            _ = EstimateAsync(TimeSpan.Zero);
-    }
-
-    partial void OnAudioBitrateChanged(Choice<int>? oldValue, Choice<int> newValue)
-    {
-        if (!Choices.Restore(oldValue, newValue, v => AudioBitrate = v))
-            _ = EstimateAsync(TimeSpan.Zero);
-    }
-
     partial void OnPdfLevelChanged(Choice<PdfCompression>? oldValue, Choice<PdfCompression> newValue)
     {
         if (!Choices.Restore(oldValue, newValue, v => PdfLevel = v))
@@ -132,7 +101,7 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
     }
 
     /// <summary>The settings chosen.</summary>
-    public CompressionChoice Result() => new(Quality, VideoQuality.Value, AudioBitrate.Value, PdfLevel.Value);
+    public CompressionChoice Result() => new(Quality, MediaQuality.Balanced, 0, PdfLevel.Value);
 
     /// <summary>The settings chosen, and whether the preset keeps them.</summary>
     public CompressionAnswer Answer() => new(Result(), Remember);

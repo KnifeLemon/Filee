@@ -339,15 +339,15 @@ public class TrashOriginalTests
     }
 
     [Fact]
-    public async Task A_video_saved_as_a_folder_of_frames_goes_to_the_trash()
+    public async Task A_source_saved_as_a_folder_goes_to_the_trash()
     {
         using var dir = new TempDir();
         using var bin = new TempDir();
-        var clip = dir.File("clip.mp4");
+        var clip = dir.File("pages.pdf");
         var trash = new FakeTrash(bin.Path);
         await using var queue = new JobQueue(
-            new ConverterCatalog([new FakeConverter("fake", new ConversionEdge("mp4", "jpg")) { OutputIsFolder = true }]), moveToTrash: trash.Move);
-        var job = new ConversionJob([clip], Trashing("jpg"), "Frames");
+            new ConverterCatalog([new FakeConverter("fake", new ConversionEdge("pdf", "jpg")) { OutputIsFolder = true }]), moveToTrash: trash.Move);
+        var job = new ConversionJob([clip], Trashing("jpg"), "Pages");
 
         await queue.RunAsync(job);
 

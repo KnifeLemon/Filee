@@ -183,8 +183,6 @@ public partial class UserDataStoreTests
         Assert.Contains("dat", upgraded.Profiles.Single(p => p.Id == "video").Extensions);
         Assert.Contains("wbpz", upgraded.Profiles.Single(p => p.Id == "archives").Extensions);
         Assert.Equal(AppSettings.CurrentSchemaVersion, upgraded.Settings.SchemaVersion);
-        Assert.Equal(LivePhotoKind.Apple, upgraded.FindPreset("live-photo-iphone")!.Media.LivePhoto);
-        Assert.Equal(LivePhotoKind.Android, upgraded.FindPreset("motion-photo-android")!.Media.LivePhoto);
 
         // After upgrading, deliberately removing an extension must survive another load.
         text.Extensions.Remove("log");
@@ -608,61 +606,6 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
-    public void Hardware_encoding_is_saved_and_stays_off_for_presets_from_before_it()
-    {
-        using var dir = new TempDir();
-        var store = new UserDataStore(dir.Path);
-        store.Load();
-        Assert.All(store.Presets, p => Assert.False(p.Media.HardwareEncoding)); // no built-in preset turns it on
-        store.Presets.Add(new Preset { Id = "fast", Name = "Fast", TargetFormat = "mp4", Media = { HardwareEncoding = true, VideoCodec = VideoCodec.Hevc } });
-        store.Presets.Add(new Preset { Id = "old", Name = "Old", TargetFormat = "mp4" });
-        store.SaveLibrary();
-
-        // A Filee from before the option saved no "hardwareEncoding".
-        var path = Path.Combine(dir.Path, "presets.json");
-        var presets = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsArray();
-        Assert.True((bool)presets.Single(p => (string?)p!["id"] == "fast")!["media"]!["hardwareEncoding"]!);
-        Assert.True(presets.Single(p => (string?)p!["id"] == "old")!["media"]!.AsObject().Remove("hardwareEncoding"));
-        File.WriteAllText(path, presets.ToJsonString());
-
-        var reloaded = new UserDataStore(dir.Path);
-        reloaded.Load();
-
-        var fast = reloaded.FindPreset("fast")!;
-        Assert.True(fast.Media.HardwareEncoding);
-        Assert.Equal(VideoCodec.Hevc, fast.Media.VideoCodec);
-        Assert.True(fast.Clone().Media.HardwareEncoding);
-        Assert.False(reloaded.FindPreset("old")!.Media.HardwareEncoding);
-    }
-
-    [Fact]
-    public void Turn_upright_is_saved_and_stays_off_for_presets_from_before_it()
-    {
-        using var dir = new TempDir();
-        var store = new UserDataStore(dir.Path);
-        store.Load();
-        Assert.All(store.Presets, p => Assert.False(p.Media.TurnUpright)); // no built-in preset turns it on
-        store.Presets.Add(new Preset { Id = "upright", Name = "Upright", TargetFormat = "mp4", Media = { TurnUpright = true } });
-        store.Presets.Add(new Preset { Id = "old", Name = "Old", TargetFormat = "mp4" });
-        store.SaveLibrary();
-
-        // A Filee from before the option saved no "turnUpright".
-        var path = Path.Combine(dir.Path, "presets.json");
-        var presets = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsArray();
-        Assert.True((bool)presets.Single(p => (string?)p!["id"] == "upright")!["media"]!["turnUpright"]!);
-        Assert.True(presets.Single(p => (string?)p!["id"] == "old")!["media"]!.AsObject().Remove("turnUpright"));
-        File.WriteAllText(path, presets.ToJsonString());
-
-        var reloaded = new UserDataStore(dir.Path);
-        reloaded.Load();
-
-        var upright = reloaded.FindPreset("upright")!;
-        Assert.True(upright.Media.TurnUpright);
-        Assert.True(upright.Clone().Media.TurnUpright);
-        Assert.False(reloaded.FindPreset("old")!.Media.TurnUpright);
-    }
-
-    [Fact]
     public void Animation_speed_is_saved_and_is_the_original_speed_for_presets_from_before_it()
     {
         using var dir = new TempDir();
@@ -779,7 +722,7 @@ public partial class UserDataStoreTests
         var store = new UserDataStore(dir.Path);
         store.Load();
 
-        Assert.Equal(["magick", "markdown", "spreadsheet", "ooxml", "hwpx-writer", "docx-writer", "pdf-text", "pdf-slides", "email", "data", "vector", "icns", "font", "cad", "model3d", "geo", "archive", "ebook", "subtitle", "wic", "ffmpeg", "pandoc", "ghostscript", "calibre", "libreoffice"], store.Settings.EnginePriority);
+        Assert.Equal(["magick", "markdown", "spreadsheet", "ooxml", "hwpx-writer", "docx-writer", "pdf-text", "pdf-slides", "email", "data", "vector", "icns", "font", "cad", "model3d", "geo", "archive", "ebook", "subtitle", "wic", "pandoc", "ghostscript", "calibre", "libreoffice"], store.Settings.EnginePriority);
         Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
     }
 
@@ -831,7 +774,7 @@ public partial class UserDataStoreTests
         var store = new UserDataStore(dir.Path);
         store.Load();
 
-        Assert.Equal(["magick", "markdown", "spreadsheet", "ooxml", "hwpx-writer", "docx-writer", "pdf-text", "pdf-slides", "email", "data", "vector", "icns", "font", "cad", "model3d", "geo", "archive", "ebook", "subtitle", "wic", "ffmpeg", "pandoc", "ghostscript", "calibre", "libreoffice"], store.Settings.EnginePriority);
+        Assert.Equal(["magick", "markdown", "spreadsheet", "ooxml", "hwpx-writer", "docx-writer", "pdf-text", "pdf-slides", "email", "data", "vector", "icns", "font", "cad", "model3d", "geo", "archive", "ebook", "subtitle", "wic", "pandoc", "ghostscript", "calibre", "libreoffice"], store.Settings.EnginePriority);
         var ids = store.Profiles.Select(p => p.Id).ToList();
         Assert.Equal(ids.IndexOf("office") + 1, ids.IndexOf("spreadsheets"));
         Assert.Equal(ids.IndexOf("office") + 2, ids.IndexOf("presentations"));
@@ -935,33 +878,6 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
-    public void Version_18_libraries_get_the_extract_frames_presets_after_the_pdf_presets_on_no_donut()
-    {
-        var presets = BuiltInData.CreatePresets();
-        presets.RemoveAll(p => p.Id is "extract-frames-png" or "extract-frames-jpg");
-        var profiles = BuiltInData.ProfilesSchema58();
-
-        Assert.True(SettingsMigrations.ApplyToLibrary(18, presets, profiles));
-
-        var pngPreset = presets.Single(p => p.Id == "extract-frames-png");
-        Assert.True(pngPreset.Media.SaveEveryFrame);
-        Assert.Equal("png", pngPreset.TargetFormat);
-
-        var jpgPreset = presets.Single(p => p.Id == "extract-frames-jpg");
-        Assert.True(jpgPreset.Media.SaveEveryFrame);
-        Assert.Equal("jpg", jpgPreset.TargetFormat);
-
-        // Where a new library has them.
-        Assert.Equal(BuiltInData.CreatePresets().Select(p => p.Id), presets.Select(p => p.Id));
-        var slides = presets.FindIndex(p => p.Id == "pdf-slides");
-        Assert.Equal(["extract-frames-png", "extract-frames-jpg"], presets.Skip(slides + 1).Take(2).Select(p => p.Id));
-
-        Assert.DoesNotContain(profiles, p => p.PresetIds.Contains("extract-frames-png"));
-        Assert.DoesNotContain(profiles, p => p.PresetIds.Contains("extract-frames-jpg"));
-        Assert.False(SettingsMigrations.ApplyToLibrary(18, presets, profiles)); // once only
-    }
-
-    [Fact]
     public void Version_13_libraries_get_the_data_donut_msg_files_and_json_for_spreadsheets()
     {
         // As written with schema 13: no data presets or donut, no MSG on the documents donut, no JSON on the spreadsheets
@@ -1028,39 +944,6 @@ public partial class UserDataStoreTests
         Assert.Contains("hif", images.Extensions);
         Assert.DoesNotContain("dds", images.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(12, presets, profiles)); // once only
-    }
-
-    [Fact]
-    public void Version_11_libraries_get_codecs_new_audio_formats_and_a_subtitles_donut()
-    {
-        // As written with schema 11: no HEVC / AV1 / ALAC / subtitle presets, no subtitles donut, the video donut and
-        // the audio extensions of that time, and a donut of the user that already takes .ape.
-        var added = BuiltInData.CodecAndSubtitlePresets().Select(p => p.Id).ToHashSet();
-        var presets = BuiltInData.CreatePresets().Where(p => !added.Contains(p.Id)).ToList();
-        var profiles = BuiltInData.ProfilesSchema58().Where(p => p.Id != "subtitles").ToList();
-        foreach (var profile in profiles)
-            profile.PresetIds.RemoveAll(added.Contains);
-        var audio = profiles.Single(p => p.Id == "audio");
-        audio.Extensions.RemoveAll(e => e is "wv" or "tta" or "w64" or "eac3" or "ec3" or "ape" or "mpc" or "mpp" or "mp+" or "tak"
-            or "dsf" or "dff" or "dts" or "spx");
-        profiles.Insert(0, new ToolbarProfile { Id = "mine", Name = "Mine", Extensions = ["ape"] });
-
-        Assert.True(SettingsMigrations.ApplyToLibrary(11, presets, profiles));
-
-        Assert.Contains("wv", audio.Extensions);
-        Assert.Contains("dsf", audio.Extensions);
-        Assert.DoesNotContain("ape", audio.Extensions); // the user's donut keeps it
-        var ids = profiles.Select(p => p.Id).ToList();
-        Assert.Equal(ids.IndexOf("audio") + 1, ids.IndexOf("subtitles"));
-        Assert.Equal(BuiltInData.SubtitleProfile().PresetIds, profiles.Single(p => p.Id == "subtitles").PresetIds);
-        Assert.Contains("smi", profiles.Single(p => p.Id == "subtitles").Extensions);
-        Assert.Equal(BuiltInData.ProfilesSchema58().Single(p => p.Id == "video").PresetIds, profiles.Single(p => p.Id == "video").PresetIds);
-        Assert.Equal(VideoCodec.Hevc, presets.Single(p => p.Id == "mp4-hevc").Media.VideoCodec);
-        Assert.Equal(AudioCodec.Alac, presets.Single(p => p.Id == "to-alac").Media.AudioCodec);
-        Assert.DoesNotContain(profiles, p => p.PresetIds.Contains("to-alac") || p.PresetIds.Contains("mp4-av1"));
-        var all = profiles.SelectMany(p => p.Extensions).ToList();
-        Assert.Equal(all.Count, all.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.False(SettingsMigrations.ApplyToLibrary(11, presets, profiles)); // once only
     }
 
     [Fact]
@@ -1335,80 +1218,6 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
-    public void Version_28_libraries_get_extract_live_video_on_no_donut_and_learn_livp()
-    {
-        // As written with schema 28: no "Extract Live Photo video", no .livp on the images donut, and the user took
-        // HEIC off it.
-        var presets = BuiltInData.CreatePresets();
-        presets.RemoveAll(p => p.Id == "extract-motion");
-        var profiles = BuiltInData.ProfilesSchema58();
-        var images = profiles.Single(p => p.Id == "images");
-        images.Extensions.RemoveAll(e => e is "livp" or "heic");
-
-        Assert.True(SettingsMigrations.ApplyToLibrary(28, presets, profiles));
-
-        var motion = presets.Single(p => p.Id == "extract-motion");
-        Assert.True(motion.Media.ExtractMotionPhoto);
-        Assert.Equal("mp4", motion.TargetFormat);
-        Assert.Equal("extract-frames-jpg", presets[presets.IndexOf(motion) - 1].Id);
-        Assert.DoesNotContain(profiles, p => p.PresetIds.Contains("extract-motion"));
-        Assert.Contains("livp", images.Extensions);
-        Assert.DoesNotContain("heic", images.Extensions);
-        Assert.False(SettingsMigrations.ApplyToLibrary(28, presets, profiles)); // once only
-
-        // Back from an older Filee, which dropped the option it didn't know: the preset extracts again, its name stays.
-        motion.Media.ExtractMotionPhoto = false;
-        motion.Name = "Live video";
-        Assert.True(SettingsMigrations.ApplyToLibrary(28, presets, profiles));
-        Assert.True(motion.Media.ExtractMotionPhoto);
-        Assert.Equal("Live video", motion.Name);
-        Assert.Single(presets, p => p.Id == "extract-motion");
-    }
-
-    [Fact]
-    public void Version_30_libraries_get_the_live_photo_presets_after_extract_live_video_and_behind_the_video_donut()
-    {
-        // As written with schema 30: no Live / Motion Photo presets, and the video donut's back face without them.
-        var presets = BuiltInData.CreatePresets();
-        presets.RemoveAll(p => p.Id is "live-photo-iphone" or "motion-photo-android");
-        var profiles = BuiltInData.ProfilesSchema58();
-        var video = profiles.Single(p => p.Id == "video");
-        video.BackPresetIds!.RemoveAll(id => id is "live-photo-iphone" or "motion-photo-android");
-
-        Assert.True(SettingsMigrations.ApplyToLibrary(30, presets, profiles));
-
-        var iphone = presets.Single(p => p.Id == "live-photo-iphone");
-        var android = presets.Single(p => p.Id == "motion-photo-android");
-        Assert.Equal((LivePhotoKind.Apple, "jpg"), (iphone.Media.LivePhoto, iphone.TargetFormat));
-        Assert.Equal((LivePhotoKind.Android, "jpg"), (android.Media.LivePhoto, android.TargetFormat));
-        // Where a new library has them, on no donut.
-        Assert.Equal(BuiltInData.CreatePresets().Select(p => p.Id), presets.Select(p => p.Id));
-        Assert.Equal("extract-motion", presets[presets.IndexOf(iphone) - 1].Id);
-        Assert.DoesNotContain(profiles, p => p.PresetIds.Contains("live-photo-iphone") || p.PresetIds.Contains("motion-photo-android"));
-        // Behind the video donut as in a new one, after "Extract frames".
-        Assert.Equal(BuiltInData.ProfilesSchema58().Single(p => p.Id == "video").BackPresetIds, video.BackPresetIds);
-        Assert.False(SettingsMigrations.ApplyToLibrary(30, presets, profiles)); // once only
-
-        // A back face the user filled up stays as it is.
-        var full = BuiltInData.ProfilesSchema58();
-        var fullBack = full.Single(p => p.Id == "video").BackPresetIds!;
-        fullBack.RemoveAll(id => id is "live-photo-iphone" or "motion-photo-android");
-        while (fullBack.Count < ToolbarProfile.MaxSlices)
-            fullBack.Add("to-mp3");
-        var before = fullBack.ToList();
-        SettingsMigrations.ApplyToLibrary(30, BuiltInData.CreatePresets(), full);
-        Assert.Equal(before, fullBack);
-
-        // Back from an older Filee, which dropped the option it didn't know: the preset makes Live Photos again.
-        iphone.Media.LivePhoto = LivePhotoKind.None;
-        iphone.Name = "My Live Photo";
-        Assert.True(SettingsMigrations.ApplyToLibrary(30, presets, profiles));
-        Assert.Equal(LivePhotoKind.Apple, iphone.Media.LivePhoto);
-        Assert.Equal("My Live Photo", iphone.Name);
-        Assert.Single(presets, p => p.Id == "live-photo-iphone");
-    }
-
-    [Fact]
     public void Version_35_libraries_learn_icalendar_extensions_and_preset_without_overriding_user_choices()
     {
         using var fullDir = new TempDir();
@@ -1477,25 +1286,6 @@ public partial class UserDataStoreTests
         Assert.DoesNotContain(upgradedDeleted.Profiles, p => p.Id == "data");
         Assert.DoesNotContain(upgradedDeleted.Profiles.SelectMany(p => p.Extensions), e => e is "ics" or "ical");
         Assert.Single(upgradedDeleted.Presets, p => p.Id == "to-ics");
-    }
-
-    [Fact]
-    public void Live_photo_options_survive_saving_and_unknown_kinds_read_as_none()
-    {
-        var preset = new Preset
-        {
-            TargetFormat = "heic",
-            Media = { LivePhoto = LivePhotoKind.Apple, LivePhotoStart = 2.5, LivePhotoLength = 2, LivePhotoCover = 0.5 },
-        };
-        var json = System.Text.Json.JsonSerializer.Serialize(preset, FileeJsonContext.Default.Preset);
-        Assert.Contains("\"livePhoto\": \"Apple\"", json);
-        var read = System.Text.Json.JsonSerializer.Deserialize(json, FileeJsonContext.Default.Preset)!;
-        Assert.Equal((LivePhotoKind.Apple, 2.5, 2.0, 0.5),
-            (read.Media.LivePhoto, read.Media.LivePhotoStart, read.Media.LivePhotoLength, read.Media.LivePhotoCover));
-
-        // A kind of a newer Filee: still one preset that loads, as a plain conversion.
-        var future = System.Text.Json.JsonSerializer.Deserialize(json.Replace("\"Apple\"", "\"Hologram\""), FileeJsonContext.Default.Preset)!;
-        Assert.Equal(LivePhotoKind.None, future.Media.LivePhoto);
     }
 
     [Fact]
@@ -1631,7 +1421,7 @@ public partial class UserDataStoreTests
         store.Load();
 
         // Not near the top: the HWPX writer stays among the ranks that win ties (see EbookTests).
-        Assert.Equal(["magick", "pdfium", "hwpx-writer", "subtitle", "wic", "ffmpeg", "geo", "pandoc", "libreoffice"], store.Settings.EnginePriority);
+        Assert.Equal(["magick", "pdfium", "hwpx-writer", "subtitle", "wic", "geo", "pandoc", "libreoffice"], store.Settings.EnginePriority);
         Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
     }
 

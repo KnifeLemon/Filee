@@ -16,14 +16,13 @@ internal static class GallerySummaries
     private static readonly IReadOnlyDictionary<string, string> ToolNames = new Dictionary<string, string>
     {
         [Preset.CropTool] = "preset.crop",
-        [Preset.ClipTool] = "preset.clip",
         [Preset.ImageEditTool] = "preset.image_edit",
         [Preset.HideTool] = "preset.hide",
         [Preset.AnnotateTool] = "preset.annotate",
         [Preset.BackgroundTool] = "preset.background",
     };
 
-    private static readonly HashSet<string> LossyPictures = ["jpg", "webp", "avif", "heic", "jxl"];
+    private static readonly HashSet<string> LossyPictures = ["jpg", "webp", "avif", "jxl"];
 
     /// <summary>The name, what <paramref name="preset"/> does and its main options; <paramref name="all"/> names a group's.</summary>
     public static PresetGallerySummary Describe(Preset preset, IReadOnlyList<Preset> all, ILocalizer loc)
@@ -76,7 +75,7 @@ internal static class GallerySummaries
         }
 
         var pdf = preset.Pdf;
-        if (pdf.MergeIntoSingle || image.JoinIntoOne || preset.Media.JoinIntoOne || preset.StacksBands)
+        if (pdf.MergeIntoSingle || image.JoinIntoOne || preset.StacksBands)
             yield return loc["gallery.option.merge"];
         if (preset.TargetFormat == "pdf")
         {
@@ -93,20 +92,7 @@ internal static class GallerySummaries
         if (pdf.PageRange.Length > 0)
             yield return loc.Format("gallery.option.pages", pdf.PageRange);
 
-        if (category == FormatCategory.Video || targetFormat?.IsSound == true)
-        {
-            var media = preset.Media;
-            if (media.Quality != MediaQuality.Balanced)
-                yield return $"{loc["presets.media_quality"]}: {loc[$"presets.media_quality.{media.Quality}"]}";
-            if (media.MaxHeight > 0)
-                yield return loc.Format("gallery.option.max_height", media.MaxHeight);
-            if (media.RemoveAudio)
-                yield return loc["presets.remove_audio"];
-            if (category == FormatCategory.Video && media.TurnUpright)
-                yield return loc["presets.turn_upright"];
-        }
-
-        if (preset.Translate.Enabled || (preset.Media.Caption && preset.Media.TranslateCaptions))
+        if (preset.Translate.Enabled)
             yield return loc.Format("gallery.option.translate", LanguageName(preset.Translate.TargetLanguage));
         if (preset.AskCompression)
             yield return loc["gallery.option.ask_compression"];

@@ -52,10 +52,6 @@ public sealed class PresetGalleryVersionTests
     }
 
     [Theory]
-    [InlineData("media.turnUpright", "true")]
-    [InlineData("media.turnUpright", "false")] // 2.5.0 fails the field itself, whatever its value
-    [InlineData("media.clip.music.loop", "true")]
-    [InlineData("media.dvd", "null")]
     [InlineData("image.rasterColours", "\"Terrain\"")]
     [InlineData("image.rasterColours", "\"Off\"")]
     [InlineData("image.rasterBands", "\"Split\"")]
@@ -138,7 +134,7 @@ public sealed class PresetGalleryVersionTests
     [Fact]
     public void A_donut_with_trp_needs_2_7_0()
     {
-        var donut = new ToolbarProfile { Id = "d", Name = "D", Extensions = ["mp4", "trp"], PresetIds = ["insta"], BackPresetIds = [] };
+        var donut = new ToolbarProfile { Id = "d", Name = "D", Extensions = ["ts", "trp"], PresetIds = ["insta"], BackPresetIds = [] };
         Assert.Equal("2.7.0", MinVersion(AsTheFirstVersionWroteIt(donut)));
     }
 
@@ -148,26 +144,6 @@ public sealed class PresetGalleryVersionTests
         var root = AsTheFirstVersionWroteIt();
         root["settingsSchema"] = SharedPresetVersions.Schemas[0].Schema + 1;
         Assert.Equal("2.6.0", MinVersion(root));
-    }
-
-    [Fact]
-    public void A_preset_with_clip_music_songs_needs_2_7_0()
-    {
-        var root = AsTheFirstVersionWroteIt();
-        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.clip.music.songs", JsonNode.Parse("[]"));
-        Assert.Equal("2.7.0", MinVersion(root));
-    }
-
-    [Theory]
-    [InlineData("Hap")]
-    [InlineData("HapAlpha")]
-    [InlineData("HapQ")]
-    public void A_preset_with_a_hap_video_codec_needs_2_7_0(string codec)
-    {
-        var root = AsTheFirstVersionWroteIt();
-        root["presets"]![0]!["targetFormat"] = "mov";
-        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.videoCodec", JsonValue.Create(codec));
-        Assert.Equal("2.7.0", MinVersion(root));
     }
 
     [Fact]

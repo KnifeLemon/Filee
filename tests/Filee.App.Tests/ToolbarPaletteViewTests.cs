@@ -562,7 +562,7 @@ public class ToolbarPaletteViewTests
         {
             if (interaction == "unavailable")
             {
-                f.Preset("scroll-59").TargetFormat = "wav";
+                f.Preset("scroll-59").TargetFormat = "kml";
                 f.Store.SaveLibrary();
                 vm.PaletteSearch = "Scroll fixture preset 59";
                 RenderTests.Pump();
@@ -1114,13 +1114,12 @@ public class ToolbarPaletteViewTests
     }
 
     /// <summary>
-    /// The library without the Annotate, Add background and Metadata tools: every picture donut offers them in its Edit
-    /// tab, and every PDF, video or sound donut the Metadata tool, which a test of the tools would otherwise always
-    /// see.
+    /// The library without the Annotate and Add background tools: every picture donut offers them in its Edit
+    /// tab, which a test of the tools would otherwise always see.
     /// </summary>
     // "Save as it is" (#1617), a copy to folder, is usable for every file and would sit in every palette these tests list.
     private static void WithoutPictureEditTools(PresetAvailabilityTests.Fixture f) =>
-        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsCleanTool || p.IsCopyToFolder);
+        f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsCleanTool || p.IsCopyToFolder);
 
     private static ToolbarProfile Profile(string id, params string[] extensions) => new()
     {
@@ -1170,12 +1169,12 @@ public class ToolbarPaletteViewTests
         using var view = new View(vm);
 
         Assert.True(view.Tabs.IsEffectivelyVisible);
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Edit], view.TabIds);
         Assert.Same(view.Tabs.Items[0], view.Tabs.SelectedItem);
         Assert.True(((ListBoxItem)view.Tabs.ContainerFromIndex(0)!).IsSelected);
         Assert.Equal(f.Loc["toolbar.tab.all"], ((PaletteTabItem)view.Tabs.Items[0]!).Label);
         Assert.Contains("test-jpg", view.Chips);
-        Assert.Contains("test-mp4", view.Chips);
+        Assert.Contains("test-webp", view.Chips);
 
         // A donut with no extensions (nothing to judge, so every kind at once): All is chosen there too.
         var everything = Profile("tabs-all");
@@ -1195,12 +1194,12 @@ public class ToolbarPaletteViewTests
     {
         using var f = new PresetAvailabilityTests.Fixture();
         WithoutPictureEditTools(f);
-        // Nothing converts a WAV here: only the groups are left, and no tab row.
-        using var vm = f.Page(Profile("tabs-wav", "wav"));
+        // Nothing converts a KML here: only the groups are left, and no tab row.
+        using var vm = f.Page(Profile("tabs-kml", "kml"));
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
         Assert.False(view.Tabs.IsVisible);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "test-group"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "test-group"], view.Chips);
 
         // PDF: one kind (Documents) that would only repeat All. Two tabs, but the row stays hidden.
         // (Without the PDF page tools, which would add the Edit kind.)
@@ -1213,7 +1212,7 @@ public class ToolbarPaletteViewTests
         Assert.Equal([PaletteTab.All, PaletteTab.Document], view.TabIds);
         Assert.False(view.Tabs.IsVisible);
         Assert.Equal(PaletteTab.All, view.Selected);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "test-group", "merge-pdf", "test-merge"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "test-group", "merge-pdf", "test-merge"], view.Chips);
 
         // PNG: several kinds, so the row shows.
         f.Store.Profiles.Add(Profile("tabs-png", "png"));
@@ -1222,7 +1221,7 @@ public class ToolbarPaletteViewTests
         Dispatcher.UIThread.RunJobs();
         RenderTests.Pump();
         Assert.True(view.Tabs.IsEffectivelyVisible);
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Edit], view.TabIds);
 
         // Two tabs that differ: a match of no kind and a PNG one. All has both, Image only the PNG one, so the row shows.
         f.Store.Presets.AddRange(
@@ -1245,8 +1244,8 @@ public class ToolbarPaletteViewTests
         Assert.True(((ListBoxItem)view.Tabs.ContainerFromIndex(1)!).IsFocused);
         Assert.Equal(["test-odd-png"], view.Chips);
 
-        // Back to the WAV donut: the row hides again, and Tab from the search box never lands on one of its tabs.
-        vm.SelectedProfile = vm.Profiles.Single(p => p.Profile.Id == "tabs-wav");
+        // Back to the KML donut: the row hides again, and Tab from the search box never lands on one of its tabs.
+        vm.SelectedProfile = vm.Profiles.Single(p => p.Profile.Id == "tabs-kml");
         view.ClearSearch();
         Assert.False(view.Tabs.IsVisible);
         Assert.True(view.Search.Focus());
@@ -1262,46 +1261,12 @@ public class ToolbarPaletteViewTests
     }
 
     [AvaloniaFact]
-    public void Audio_donut_tabs_follow_its_real_presets()
-    {
-        // The built-in audio donut with the real converters. Its presets change as built-ins are added, so this checks
-        // the rules rather than a fixed list: each kind tab holds exactly All's chips of that kind, and the row shows
-        // only when more than one kind is left.
-        TestServices.EnsureInitialized("en");
-        var store = AppHost.Get<UserDataStore>();
-        using var vm = new ToolbarPageViewModel(store, AppHost.Get<ILocalizer>(), AppHost.Get<WindowService>(),
-            AppHost.Get<PresetAvailability>(), AppHost.Get<ConverterCatalog>(), NullLogger<ToolbarPageViewModel>.Instance);
-        vm.SelectedProfile = vm.Profiles.Single(p => p.Profile.Id == "audio");
-        Dispatcher.UIThread.RunJobs();
-        using var view = new View(vm);
-        var groups = store.Presets.Where(p => p.IsGroup).Select(p => p.Id).ToList();
-
-        Assert.Equal(PaletteTab.All, view.Selected);
-        Assert.Equal(PaletteTab.All, vm.SelectedTab!.Id);
-        var all = view.Chips.ToList();
-        Assert.Equal(groups, all.Take(groups.Count));
-        var presets = all.Skip(groups.Count).ToList();
-        Assert.NotEmpty(presets);
-        PaletteTab KindOf(string id) => ToolbarPageViewModel.TabOf(store.FindPreset(id)!);
-        var kinds = ToolbarPageViewModel.TabDefinitions.Select(d => d.Id).Where(t => presets.Any(id => KindOf(id) == t)).ToList();
-        Assert.Equal([PaletteTab.All, .. kinds], view.TabIds);
-        Assert.Equal(kinds.Count > 1, view.Tabs.IsVisible);
-
-        foreach (var kind in kinds)
-        {
-            vm.SelectedTab = vm.Tabs.Single(t => t.Id == kind);
-            RenderTests.Pump();
-            Assert.Equal([.. groups, .. presets.Where(id => KindOf(id) == kind)], view.Chips);
-        }
-    }
-
-    [AvaloniaFact]
     public void Groups_lead_every_tab_and_tools_use_edit()
     {
         using var f = new PresetAvailabilityTests.Fixture();
         f.Store.Presets.AddRange(
         [
-            new() { Id = "tool-join", Kind = PresetKind.Tool, TargetFormat = "mp4" },
+            new() { Id = "tool-join", Kind = PresetKind.Tool, TargetFormat = "pdf" },
             new() { Id = "test-same", TargetFormat = BuiltInData.SameAsSource },
             // A target no format is registered for: in All only, under no kind.
             new() { Id = "test-unregistered", TargetFormat = "not-registered" },
@@ -1321,10 +1286,10 @@ public class ToolbarPaletteViewTests
             Assert.DoesNotContain(chips.Skip(groups.Count), id => groups.Contains(id));
             shown[tab] = chips.Skip(groups.Count).ToList();
         }
-        foreach (var tool in new[] { "tool-crop", "tool-clip", "tool-join", "test-same" })
+        foreach (var tool in new[] { "tool-crop", "tool-join", "test-same" })
         {
             Assert.Contains(tool, shown[PaletteTab.Edit]);
-            Assert.DoesNotContain(tool, shown[PaletteTab.Media]);
+            Assert.DoesNotContain(tool, shown[PaletteTab.Map]);
             Assert.DoesNotContain(tool, shown[PaletteTab.Image]);
         }
         Assert.Contains("to-png", shown[PaletteTab.Image]);
@@ -1351,60 +1316,60 @@ public class ToolbarPaletteViewTests
     public void Search_finds_hidden_presets_across_tabs()
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        f.Preset("test-wav").Name = "Hidden WAV sample";
+        f.Preset("test-kml").Name = "Hidden KML sample";
         // A second match of another kind keeps the tab row up while searching (one kind alone would hide it).
         f.Preset("test-jpg").Name = "Hidden JPG sample";
         using var vm = f.PageWithPalette("png");
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
-        Assert.True(vm.HasJudgement("test-palette", "test-wav"));
-        Assert.DoesNotContain("test-wav", view.Chips);
-        Assert.Contains(PaletteTab.Media, view.TabIds);
+        Assert.True(vm.HasJudgement("test-palette", "test-kml"));
+        Assert.DoesNotContain("test-kml", view.Chips);
+        Assert.Contains(PaletteTab.Map, view.TabIds);
 
         view.ClickTab(PaletteTab.Image);
         Assert.Contains("test-jpg", view.Chips);
-        Assert.Contains("Hidden WAV", f.Loc.DisplayName(f.Preset("test-wav")));
+        Assert.Contains("Hidden KML", f.Loc.DisplayName(f.Preset("test-kml")));
         view.Type("Hidden");
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Map], view.TabIds);
         Assert.Equal(PaletteTab.Image, view.Selected);
         Assert.Equal(["test-jpg"], view.Chips);
 
-        view.ClickTab(PaletteTab.Media);
-        Assert.Equal(["test-wav"], view.Chips);
-        var chip = view.Chip("test-wav");
+        view.ClickTab(PaletteTab.Map);
+        Assert.Equal(["test-kml"], view.Chips);
+        var chip = view.Chip("test-kml");
         Assert.Contains("dimmed", chip.Classes);
         Assert.Equal(0.55, chip.Opacity);
         Assert.Equal(f.Loc["error.no_route"], ToolTip.GetTip(chip));
         Assert.False(((PaletteChip)chip.DataContext!).CanAdd);
 
-        // Cleared: hidden again; Media stays (the engine-gated MP4 presets) and so does the choice.
+        // Cleared: hidden again, its Map tab goes with it and All takes over.
         view.ClearSearch();
-        Assert.DoesNotContain("test-wav", view.Chips);
-        Assert.Contains("test-mp4", view.Chips);
-        Assert.Equal(PaletteTab.Media, view.Selected);
+        Assert.DoesNotContain("test-kml", view.Chips);
+        Assert.Contains("test-webp", view.Chips);
+        Assert.Equal(PaletteTab.All, view.Selected);
     }
 
     [AvaloniaFact]
     public void External_library_save_restores_selected_tab_after_rejudging()
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        f.Preset("test-wav").Name = "Hidden WAV sample";
+        f.Preset("test-kml").Name = "Hidden KML sample";
         f.Preset("test-jpg").Name = "Hidden JPG sample";
         using var vm = f.PageWithPalette("png");
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
         var groups = f.Store.Presets.Where(p => p.IsGroup).Select(p => p.Id).ToList();
 
-        // Before the save: the search shows both, the WAV one dimmed under Media, the JPG one under Image.
+        // Before the save: the search shows both, the KML one dimmed under Map, the JPG one under Image.
         view.Type("Hidden");
         Assert.Equal("Hidden", view.Search.Text);
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media], view.TabIds);
-        view.ClickTab(PaletteTab.Media);
-        var wav = view.Chip("test-wav");
-        Assert.Equal(PresetUse.Unusable, ((PaletteChip)wav.DataContext!).Use);
-        Assert.Contains("dimmed", wav.Classes);
-        Assert.Equal(0.55, wav.Opacity);
-        Assert.Equal(f.Loc["error.no_route"], ToolTip.GetTip(wav));
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Map], view.TabIds);
+        view.ClickTab(PaletteTab.Map);
+        var kml = view.Chip("test-kml");
+        Assert.Equal(PresetUse.Unusable, ((PaletteChip)kml.DataContext!).Use);
+        Assert.Contains("dimmed", kml.Classes);
+        Assert.Equal(0.55, kml.Opacity);
+        Assert.Equal(f.Loc["error.no_route"], ToolTip.GetTip(kml));
         view.ClickTab(PaletteTab.Image);
         Assert.Equal(["test-jpg"], view.Chips.Except(groups));
         view.ClearSearch();
@@ -1412,7 +1377,7 @@ public class ToolbarPaletteViewTests
 
         // Saved elsewhere (the open donut's editor): every judgement goes. Until they are made again, no unjudged chip
         // and no empty Image tab: All is chosen. No jobs run here (they would judge), only the layout.
-        f.Preset("test-wav").TargetFormat = "jpg";
+        f.Preset("test-kml").TargetFormat = "jpg";
         f.Store.SaveLibrary();
         view.Window.UpdateLayout();
         Assert.Equal("", view.Search.Text);
@@ -1428,7 +1393,7 @@ public class ToolbarPaletteViewTests
         Assert.Equal(PaletteTab.Image, view.Selected);
         Assert.Equal(PaletteTab.Image, vm.SelectedTab!.Id);
         Assert.Contains("test-jpg", view.Chips);
-        Assert.Contains("test-wav", view.Chips);
+        Assert.Contains("test-kml", view.Chips);
 
         // Searched again: both are Image presets now, so the row would only repeat All. It hides and All is chosen.
         view.Type("Hidden");
@@ -1438,9 +1403,9 @@ public class ToolbarPaletteViewTests
         Assert.Equal([PaletteTab.All, PaletteTab.Image], view.TabIds);
         Assert.False(view.Tabs.IsVisible);
         Assert.Equal(PaletteTab.All, view.Selected);
-        Assert.Equal(["test-jpg", "test-wav"], view.Chips.Except(groups).Order());
+        Assert.Equal(["test-jpg", "test-kml"], view.Chips.Except(groups).Order());
         var session = f.Availability.ForPalette([PresetAvailabilityTests.Fixture.Format("png")]);
-        foreach (var id in new[] { "test-jpg", "test-wav" })
+        foreach (var id in new[] { "test-jpg", "test-kml" })
         {
             var expected = session.Judge(f.Preset(id));
             var border = view.Chip(id);
@@ -1454,7 +1419,7 @@ public class ToolbarPaletteViewTests
             else
                 Assert.Equal(expected.Reason, ToolTip.GetTip(border));
         }
-        Assert.Equal(PresetUse.Usable, ((PaletteChip)view.Chip("test-wav").DataContext!).Use);
+        Assert.Equal(PresetUse.Usable, ((PaletteChip)view.Chip("test-kml").DataContext!).Use);
     }
 
     [AvaloniaFact]
@@ -1471,26 +1436,26 @@ public class ToolbarPaletteViewTests
         using var view = new View(vm);
         var faces = view.Page.FindControl<Border>("FaceSwitch")!.GetVisualDescendants().OfType<RadioButton>().ToList();
         var profiles = view.Page.GetVisualDescendants().OfType<ListBox>().Single(l => l.Classes.Contains("soft"));
-        Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
-        // PNG judged once: going there later shows its tabs (Video & audio too) at once, so only the reset makes it All.
+        Assert.Equal([PaletteTab.All, PaletteTab.Edit], view.TabIds);
+        // PNG judged once: going there later shows its tabs at once, so only the reset makes it All.
         profiles.SelectedItem = vm.Profiles.Single(p => p.Profile == png);
         Dispatcher.UIThread.RunJobs();
         profiles.SelectedItem = vm.Profiles.Single(p => p.Profile == jpg);
         RenderTests.Pump();
-        Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Edit], view.TabIds);
 
-        view.ClickTab(PaletteTab.Media);
+        view.ClickTab(PaletteTab.Edit);
         view.Click(faces[1]);
         Assert.True(vm.EditingBack);
-        Assert.Equal(PaletteTab.Media, view.Selected);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "test-group", "extract-motion", "test-motion"], view.Chips);
+        Assert.Equal(PaletteTab.Edit, view.Selected);
+        Assert.Contains("test-group", view.Chips);
         view.Click(faces[0]);
         Assert.False(vm.EditingBack);
-        Assert.Equal(PaletteTab.Media, view.Selected);
+        Assert.Equal(PaletteTab.Edit, view.Selected);
 
         profiles.SelectedItem = vm.Profiles.Single(p => p.Profile == png);
         RenderTests.Pump();
-        Assert.Contains(PaletteTab.Media, view.TabIds);
+        Assert.Contains(PaletteTab.Image, view.TabIds);
         Assert.True(view.Tabs.IsEffectivelyVisible);
         Assert.Equal(PaletteTab.All, view.Selected);
         Assert.Contains("test-jpg", view.Chips);
@@ -1500,7 +1465,7 @@ public class ToolbarPaletteViewTests
         RenderTests.Pump();
         Assert.Equal(PaletteTab.All, view.Selected);
         view.ClickTab(PaletteTab.Edit);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "test-group", "tool-crop", "tool-image-edit", "tool-hide"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "test-group", "tool-crop", "tool-image-edit", "tool-hide"], view.Chips);
         DoubleTap(view.Chip("tool-crop"));
         RenderTests.Pump();
         Assert.Equal(["tool-crop"], jpg.PresetIds);
@@ -1512,20 +1477,20 @@ public class ToolbarPaletteViewTests
         Assert.Equal(["tool-crop", "tool-image-edit", "tool-hide"], jpg.PresetIds);
         Assert.DoesNotContain(PaletteTab.Edit, view.TabIds);
         Assert.Equal(PaletteTab.All, view.Selected);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "test-group", "extract-motion", "test-motion"], view.Chips);
+        Assert.Contains("test-group", view.Chips);
     }
 
     [AvaloniaFact]
     public void Unusable_blocks_add_but_allows_edit()
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        f.Preset("test-wav").Name = "Hidden WAV sample";
+        f.Preset("test-kml").Name = "Hidden KML sample";
         using var vm = f.PageWithPalette("png");
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
         List<string> Slices() => vm.SelectedProfile!.Profile.PresetIds;
-        view.Type("Hidden WAV");
-        var unusable = view.Chip("test-wav");
+        view.Type("Hidden KML");
+        var unusable = view.Chip("test-kml");
         var chip = (PaletteChip)unusable.DataContext!;
         Assert.Equal(PresetUse.Unusable, chip.Use);
         Assert.False(chip.CanAdd);
@@ -1556,22 +1521,22 @@ public class ToolbarPaletteViewTests
 
         // A preset that only needs an engine download goes on by drag and by double-click.
         view.ClearSearch();
-        var needsPackage = view.Chip("test-mp4");
+        var needsPackage = view.Chip("test-webp");
         Assert.Equal(PresetUse.NeedsPackage, ((PaletteChip)needsPackage.DataContext!).Use);
         Assert.True(view.DragToDonut(needsPackage));
-        Assert.Equal(["test-mp4"], Slices());
-        var other = view.Chip("to-mp4");
+        Assert.Equal(["test-webp"], Slices());
+        var other = view.Chip("to-webp");
         Assert.Equal(PresetUse.NeedsPackage, ((PaletteChip)other.DataContext!).Use);
         DoubleTap(other);
         RenderTests.Pump();
-        Assert.Equal(["test-mp4", "to-mp4"], Slices());
+        Assert.Equal(["test-webp", "to-webp"], Slices());
     }
 
     /// <summary>A page on a donut of three slices, tall enough to show the whole palette beside the donut.</summary>
     private static ToolbarPageViewModel ThreeSlices(PresetAvailabilityTests.Fixture f, out ToolbarProfile profile)
     {
         profile = Profile("test-shown", "png");
-        profile.PresetIds = ["test-mp4", "test-wav", "test-pack"];
+        profile.PresetIds = ["test-webp", "test-kml", "test-pack"];
         var vm = f.Page(profile);
         Dispatcher.UIThread.RunJobs();
         return vm;
@@ -1619,7 +1584,7 @@ public class ToolbarPaletteViewTests
         Release(view, palette, leftFirst ? MouseButton.Right : MouseButton.Left);
 
         Assert.False(view.Ghost.IsVisible);
-        Assert.Equal(["test-mp4", "test-pack"], shown.PresetIds);
+        Assert.Equal(["test-webp", "test-pack"], shown.PresetIds);
     }
 
     // A press that reaches the page as a press means no other button is down: the drag's release never came.
@@ -1714,7 +1679,7 @@ public class ToolbarPaletteViewTests
 
         view.DragSlice(1, palette);
         Release(view, palette);
-        Assert.Equal(["test-mp4", "test-pack"], shown.PresetIds);
+        Assert.Equal(["test-webp", "test-pack"], shown.PresetIds);
     }
 
     [AvaloniaFact]
@@ -1789,7 +1754,7 @@ public class ToolbarPaletteViewTests
         Assert.True(view.Ghost.IsVisible);
         Assert.Equal(ghostAt, Canvas.GetLeft(view.Ghost));
         Release(view, palette);
-        Assert.Equal(["test-mp4", "test-pack"], shown.PresetIds);
+        Assert.Equal(["test-webp", "test-pack"], shown.PresetIds);
     }
 
     [AvaloniaFact]
@@ -1832,7 +1797,7 @@ public class ToolbarPaletteViewTests
         Assert.True(view.Ghost.IsVisible);
         Release(view, palette);
 
-        Assert.Equal(["test-mp4", "test-pack"], shown.PresetIds);
+        Assert.Equal(["test-webp", "test-pack"], shown.PresetIds);
     }
 
     [AvaloniaTheory]
@@ -1930,7 +1895,7 @@ public class ToolbarPaletteViewTests
         view.Window.MouseUp(at, MouseButton.Left);
         RenderTests.Pump();
 
-        Assert.Equal(["test-mp4", "test-wav", "test-pack", "test-jpg"], shown.PresetIds);
+        Assert.Equal(["test-webp", "test-kml", "test-pack", "test-jpg"], shown.PresetIds);
         Assert.False(view.Ghost.IsVisible);
     }
 
@@ -1949,7 +1914,7 @@ public class ToolbarPaletteViewTests
         view.Window.TouchEnd(finger, view.Center(view.Donut));
         RenderTests.Pump();
 
-        Assert.Equal(["test-mp4", "test-pack"], shown.PresetIds);
+        Assert.Equal(["test-webp", "test-pack"], shown.PresetIds);
     }
 
     [AvaloniaFact]
@@ -2030,8 +1995,8 @@ public class ToolbarPaletteViewTests
     public void A_finger_drags_as_the_mouse_does_on_a_page_that_fits(bool chip)
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        // "Save as it is" (#1617), "Frames to video" (#2033) and "Double size" (#2143) would add chips to the palette these drags cross
-        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is BuiltInData.FramesToVideoId or "double-size");
+        // "Save as it is" (#1617) and "Double size" (#2143) would add chips to the palette these drags cross
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is "double-size");
         using var vm = ThreeSlices(f, out var shown);
         using var view = TallView(vm);
         var to = chip ? view.Center(view.Donut) : view.Center(view.Box);
@@ -2045,7 +2010,7 @@ public class ToolbarPaletteViewTests
         RenderTests.Pump();
 
         Assert.False(view.Ghost.IsVisible);
-        Assert.Equal(chip ? ["test-mp4", "test-wav", "test-pack", "test-jpg"] : ["test-mp4", "test-pack"], shown.PresetIds);
+        Assert.Equal(chip ? ["test-webp", "test-kml", "test-pack", "test-jpg"] : ["test-webp", "test-pack"], shown.PresetIds);
     }
 
     [AvaloniaFact]
@@ -2053,9 +2018,9 @@ public class ToolbarPaletteViewTests
     {
         using var f = new PresetAvailabilityTests.Fixture();
         f.Preset("test-jpg").Name = "Sample JPG";
-        f.Preset("test-mp4").Name = "Sample MP4";
+        f.Preset("test-kml").Name = "Sample KML";
         var profile = Profile("tabs-new", "png");
-        profile.PresetIds.AddRange(["to-webp", "to-tiff", "to-bmp", "to-ico", "to-gif", "to-avif", "to-heic", "to-pdf",
+        profile.PresetIds.AddRange(["to-webp", "to-tiff", "to-bmp", "to-ico", "to-gif", "to-avif", "to-jpg", "to-pdf",
             "to-docx", "to-txt", "to-md"]);
         Assert.Equal(ToolbarProfile.MaxSlices - 1, profile.PresetIds.Count);
         using var vm = f.Page(profile);
@@ -2066,7 +2031,7 @@ public class ToolbarPaletteViewTests
         // A group made while searching: the search clears, the tab stays, and the group heads its chips.
         view.ClickTab(PaletteTab.Image);
         view.Type("Sample");
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Map], view.TabIds);
         Assert.Equal(PaletteTab.Image, view.Selected);
         Assert.Equal(["test-jpg"], view.Chips);
         var group = new Preset { Id = "test-new-group", Kind = PresetKind.Group, SubPresetIds = ["test-jpg"] };
@@ -2081,7 +2046,7 @@ public class ToolbarPaletteViewTests
         {
             // A free slot: the new preset goes on the donut, and the tab stays.
             var saving = vm.NewPresetCommand.ExecuteAsync(null);
-            SaveInEditor(windows, "mp4");
+            SaveInEditor(windows, "xlsx");
             await saving.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Dispatcher.UIThread.RunJobs();
             RenderTests.Pump();
@@ -2091,19 +2056,19 @@ public class ToolbarPaletteViewTests
             // A full donut: the new preset stays in the palette and its tab is chosen for it.
             Assert.Equal(ToolbarProfile.MaxSlices, profile.PresetIds.Count);
             saving = vm.NewPresetCommand.ExecuteAsync(null);
-            SaveInEditor(windows, "mp4");
+            SaveInEditor(windows, "xlsx");
             await saving.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Dispatcher.UIThread.RunJobs();
             RenderTests.Pump();
             var kept = f.Store.Presets[^1];
             Assert.DoesNotContain(kept.Id, profile.PresetIds);
-            Assert.Equal(PaletteTab.Media, view.Selected);
+            Assert.Equal(PaletteTab.Document, view.Selected);
             Assert.Contains(kept.Id, view.Chips);
             Assert.Equal("", view.Search.Text);
 
             // One this donut can't run: searched for by its name, so it shows (dimmed).
             saving = vm.NewPresetCommand.ExecuteAsync(null);
-            SaveInEditor(windows, "wav");
+            SaveInEditor(windows, "xlsx");
             await saving.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Dispatcher.UIThread.RunJobs();
             RenderTests.Pump();
@@ -2111,8 +2076,8 @@ public class ToolbarPaletteViewTests
             Assert.Equal(f.Loc.DisplayName(unusable), view.Search.Text);
             Assert.Contains("dimmed", view.Chip(unusable.Id).Classes);
             Assert.False(((PaletteChip)view.Chip(unusable.Id).DataContext!).CanAdd);
-            // Its name finds Media presets only: no tab row, so All (every tab of a hidden row is All's list).
-            Assert.Equal([PaletteTab.All, PaletteTab.Media], view.TabIds);
+            // Its name finds Document presets only: no tab row, so All (every tab of a hidden row is All's list).
+            Assert.Equal([PaletteTab.All, PaletteTab.Document], view.TabIds);
             Assert.False(view.Tabs.IsVisible);
             Assert.Equal(PaletteTab.All, view.Selected);
             Assert.Equal(PaletteTab.All, vm.SelectedTab!.Id);
@@ -2120,16 +2085,16 @@ public class ToolbarPaletteViewTests
             // The same name on an image preset too: the search keeps two kinds, the row shows and the new preset's tab is chosen.
             f.Preset("test-jpg").Name = f.Loc.DisplayName(unusable) + " JPG";
             saving = vm.NewPresetCommand.ExecuteAsync(null);
-            SaveInEditor(windows, "wav");
+            SaveInEditor(windows, "xlsx");
             await saving.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Dispatcher.UIThread.RunJobs();
             RenderTests.Pump();
             var second = f.Store.Presets[^1];
             Assert.Equal(f.Loc.DisplayName(second), view.Search.Text);
-            Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media], view.TabIds);
+            Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Document], view.TabIds);
             Assert.True(view.Tabs.IsEffectivelyVisible);
-            Assert.Equal(PaletteTab.Media, view.Selected);
-            Assert.Equal(PaletteTab.Media, vm.SelectedTab!.Id);
+            Assert.Equal(PaletteTab.Document, view.Selected);
+            Assert.Equal(PaletteTab.Document, vm.SelectedTab!.Id);
             Assert.Contains("dimmed", view.Chip(second.Id).Classes);
             Assert.DoesNotContain("test-jpg", view.Chips);
         }
@@ -2140,9 +2105,9 @@ public class ToolbarPaletteViewTests
     private static (ToolbarPageViewModel Vm, ToolbarProfile Shown, ToolbarProfile Other) TwoDonuts(PresetAvailabilityTests.Fixture f)
     {
         var shown = Profile("test-shown", "png");
-        shown.PresetIds = ["test-mp4", "test-wav", "test-pack"];
+        shown.PresetIds = ["test-webp", "test-kml", "test-pack"];
         var other = Profile("test-other", "jpg");
-        other.PresetIds = ["test-merge", "test-motion", "test-rotate-png"];
+        other.PresetIds = ["test-merge", "test-back", "test-rotate-png"];
         f.Store.Profiles.Add(other);
         return (f.Page(shown), shown, other);
     }
@@ -2199,7 +2164,7 @@ public class ToolbarPaletteViewTests
     {
         using var f = new PresetAvailabilityTests.Fixture();
         var (page, shown, other) = TwoDonuts(f);
-        shown.BackPresetIds = ["test-merge", "test-motion", "test-rotate-png"];
+        shown.BackPresetIds = ["test-merge", "test-back", "test-rotate-png"];
         using var vm = page;
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
@@ -2296,7 +2261,7 @@ public class ToolbarPaletteViewTests
         view.Window.MouseUp(drop, MouseButton.Left);
         RenderTests.Pump();
 
-        Assert.Equal(["test-mp4", "test-pack"], shown.PresetIds);
+        Assert.Equal(["test-webp", "test-pack"], shown.PresetIds);
     }
 
     [AvaloniaFact]
@@ -2332,8 +2297,8 @@ public class ToolbarPaletteViewTests
     public void A_finger_dragging_a_slice_ends_when_the_mouse_picks_another_donut()
     {
         using var f = new PresetAvailabilityTests.Fixture();
-        // "Save as it is" (#1617), "Frames to video" (#2033) and "Double size" (#2143) would add chips to the palette these drags cross
-        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is BuiltInData.FramesToVideoId or "double-size");
+        // "Save as it is" (#1617) and "Double size" (#2143) would add chips to the palette these drags cross
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is "double-size");
         var (page, shown, other) = TwoDonuts(f);
         using var vm = page;
         Dispatcher.UIThread.RunJobs();
@@ -2378,6 +2343,6 @@ public class ToolbarPaletteViewTests
         view.Window.TouchEnd(finger, palette);
         RenderTests.Pump();
 
-        Assert.Equal(["test-jpg", "test-mp4", "test-wav", "test-pack"], shown.PresetIds);
+        Assert.Equal(["test-jpg", "test-webp", "test-kml", "test-pack"], shown.PresetIds);
     }
 }

@@ -78,8 +78,8 @@ public class OcrRouteTests
 
         Assert.Equal(JobState.Completed, job.State);
         Assert.Empty(tesseract.Steps);
-        Assert.Equal([("jpg", "pdf", false)], magick.Steps);
-        Assert.Equal([("pdf", "docx", false)], writer.Steps);
+        Assert.Equal(new List<(string, string)> { ("jpg", "pdf") }, magick.Steps);
+        Assert.Equal(new List<(string, string)> { ("pdf", "docx") }, writer.Steps);
     }
 
     [Fact]

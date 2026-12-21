@@ -91,7 +91,7 @@ internal static class Help
                filee engines download <engine> -o <folder> [--json] [--quiet]
                filee engines remove <engine> [--json] [--quiet]
 
-        Lists the optional engines of Settings → Engines (LibreOffice, Pandoc, FFmpeg, …), or installs or removes
+        Lists the optional engines of Settings → Engines, or installs or removes
         one with the same download and checks as the app. 'remove' only removes what Filee downloaded; your own copy
         and one found on this computer are left alone.
 
@@ -117,8 +117,7 @@ internal static class Help
         Files can be wildcards (*.heic). Folders convert the files in them that Filee knows.
 
         Options:
-          -t, --to <format>      Target format, e.g. jpg, png, pdf, docx, mp4 (see 'filee formats'); same-audio
-                                 takes a video's sound out as it is (AAC → M4A, Opus → OPUS, DTS → MKA, …)
+          -t, --to <format>      Target format, e.g. jpg, png, pdf, docx (see 'filee formats')
           -p, --preset <preset>  A preset from the app, by id or name (see 'filee presets')
               --iso-filesystem <joliet|udf201>
                                  ISO filesystem; an explicit choice overrides the preset (default: Joliet).
@@ -140,10 +139,8 @@ internal static class Help
                                  each value
               --pages <range>    The pages of PDFs, e.g. 13-55 or 1-3,8,12-15 (default: the preset's).
                                  Also odd, even (1-10 odd) and reverse (last page first, PDF to PDF)
-              --split-every <n>  PDF to PDF: a file for every n pages, named _p1-50, _p51-100, … (1: one per page).
-                                 With a length (90s, 10m, 1h30m, 1:30:00), video to video: a part for every
-                                 so long, named _part1, _part2, …, copied without encoding again
-              --split-parts <n>  PDF to PDF or video to video: n files of the same length, e.g. 2 for halves
+              --split-every <n>  PDF to PDF: a file for every n pages, named _p1-50, _p51-100, … (1: one per page)
+              --split-parts <n>  PDF to PDF: n files of the same length, e.g. 2 for halves
               --overwrite        Replace existing output files (default: add a number)
               --skip             Leave existing output files alone
               --keep-dates       Give converted files the created and modified dates of the originals
@@ -164,7 +161,7 @@ internal static class Help
         longer growing or open in another program). Output goes to a "converted" folder inside it unless -o is given.
 
         Options:
-          -t, --to <format>      Target format, or same-audio (a video's sound as it is)
+          -t, --to <format>      Target format
           -p, --preset <preset>  A preset from the app, by id or name
           -o, --output <folder>  Where converted files go (default: <folder>{{Path.DirectorySeparatorChar}}converted)
           -r, --recursive        Also watch sub folders (their files keep the sub folder in the output)

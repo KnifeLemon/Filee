@@ -286,7 +286,8 @@ internal static class Cli
             WriteStrings(json, "needsEngines", packages);
     }
 
-    /// <summary>"--to same-audio": a video's sound as it is, in the format of its codec (#1490).</summary>
+    /// <summary>How a saved preset's <see cref="BuiltInData.SameAsAudio"/> target is named in listings. It is no longer
+    /// accepted by --to: video and audio are outside the Juanvert scope.</summary>
     internal const string SameAudioName = "same-audio";
 
     /// <summary>A preset's target as the CLI names it.</summary>
@@ -302,9 +303,7 @@ internal static class Cli
         }
 
         Preset preset;
-        if (string.Equals(options.To, SameAudioName, StringComparison.OrdinalIgnoreCase))
-            preset = new Preset { TargetFormat = BuiltInData.SameAsAudio };
-        else if (options.To is not null)
+        if (options.To is not null)
         {
             if (FindFormat(options.To) is not { } format)
             {
@@ -384,30 +383,18 @@ internal static class Cli
         // The pages of PDFs; asked for on the donut (AskedPages), given here.
         if (options.Pages is { } pages)
             preset.Pdf.PageRange = pages;
-        // PDF → PDF in files of so many pages, a video in parts of so long, or either in equal parts (#1259), over the
-        // preset's split, one file per range (#1832) included. Each only touches files of its kind, so PDFs and videos
-        // can go in one command; but pages for a video target, or a length for a PDF one, would split nothing, so they
-        // are refused rather than ignored.
-        var category = FormatRegistry.FindById(preset.TargetFormat)?.Category;
-        if (options.SplitEvery is { } pagesEvery && category == FormatCategory.Video)
+        // PDF → PDF in files of so many pages, or in equal parts (#1259), over the preset's split, one file per
+        // range (#1832) included. A length (90s, 10m) split videos; video is outside the Juanvert scope, so it is
+        // refused rather than ignored.
+        if (options.SplitEverySeconds is not null)
         {
-            return Refuse(ErrorKeys.Usage, $"--split-every {options.SplitEveryText} is a number of pages, but this makes videos. "
-                + $"Give a length, e.g. {pagesEvery}s or {pagesEvery}m.");
-        }
-        if (options.SplitEverySeconds is not null && preset.TargetFormat == "pdf")
-        {
-            return Refuse(ErrorKeys.Usage, $"--split-every {options.SplitEveryText} is a length of video, but this makes PDFs. "
+            return Refuse(ErrorKeys.Usage, $"--split-every {options.SplitEveryText} is a length of video. "
                 + "Give a number of pages, e.g. --split-every 10.");
         }
         if (options.SplitEvery is { } every)
             (preset.Pdf.SplitPages, preset.Pdf.SplitEvery, preset.Pdf.SplitParts, preset.Pdf.SplitRanges) = (true, every, 0, false);
-        if (options.SplitEverySeconds is { } seconds)
-            (preset.Media.SplitEverySeconds, preset.Media.SplitParts) = (seconds, 0);
         if (options.SplitParts is { } parts)
-        {
             (preset.Pdf.SplitPages, preset.Pdf.SplitEvery, preset.Pdf.SplitParts, preset.Pdf.SplitRanges) = (true, 0, parts, false);
-            (preset.Media.SplitEverySeconds, preset.Media.SplitParts) = (0, parts);
-        }
         if (options.Conflict is { } conflict)
             preset.Output.Conflict = conflict;
         if (options.KeepDates)

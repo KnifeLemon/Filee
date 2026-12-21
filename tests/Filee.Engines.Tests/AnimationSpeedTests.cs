@@ -6,7 +6,6 @@ using System.Text;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Magick;
-using Filee.Engines.Media;
 using ImageMagick;
 
 namespace Filee.Engines.Tests;
@@ -156,21 +155,4 @@ public class AnimationSpeedTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.True(IsColour(png, 0));
     }
 
-    [Fact]
-    public void Video_to_gif_and_apng_changes_the_timestamps_before_the_frame_rate()
-    {
-        var info = new MediaInfo(TimeSpan.FromSeconds(3), new VideoStreamInfo(1920, 1080, 1, 0, 29.97), null, null);
-
-        var gif = MediaEncoding.Plan("in.mp4", "out.gif", "gif", new MediaOptions(), info, "work", animationSpeed: 2);
-        Assert.All(gif, pass => Assert.Contains("[0:V:0]setpts=PTS/2,fps=12,", After(pass.Arguments, "-filter_complex")));
-
-        var apng = MediaEncoding.Plan("in.mp4", "out.apng", "apng", new MediaOptions { Quality = MediaQuality.High }, info, "work",
-            animationSpeed: 0.75).Single();
-        Assert.StartsWith("setpts=PTS/0.75,fps=15,", After(apng.Arguments, "-vf"));
-
-        var normal = MediaEncoding.Plan("in.mp4", "out.apng", "apng", new MediaOptions(), info, "work").Single();
-        Assert.StartsWith("fps=", After(normal.Arguments, "-vf"));
-    }
-
-    private static string After(IReadOnlyList<string> args, string option) => args[args.ToList().IndexOf(option) + 1];
 }

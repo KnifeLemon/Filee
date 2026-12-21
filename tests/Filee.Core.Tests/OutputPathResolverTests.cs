@@ -63,7 +63,7 @@ public class OutputPathResolverTests
         Assert.Equal("split", FormatRegistry.Detect("archive.001")!.Id);
         Assert.Equal("001", FormatRegistry.ExtensionOf("archive.001"));
         Assert.Equal("archive", FormatRegistry.NameWithoutExtension("archive.001"));
-        Assert.Equal("mp4", FormatRegistry.Detect("clip.MP4")!.Id);
+        Assert.Equal("png", FormatRegistry.Detect("photo.PNG")!.Id);
         Assert.Null(FormatRegistry.Detect("README"));
     }
 

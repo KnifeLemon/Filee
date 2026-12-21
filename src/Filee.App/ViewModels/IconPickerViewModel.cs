@@ -100,7 +100,6 @@ public sealed partial class IconPickerViewModel : ObservableObject
         SliceIconCategory.Pictures => "icons.cat.pictures",
         SliceIconCategory.CropAndTransform => "icons.cat.crop_and_transform",
         SliceIconCategory.PdfAndPages => "icons.cat.pdf_and_pages",
-        SliceIconCategory.VideoAndAudio => "icons.cat.video_and_audio",
         SliceIconCategory.TextAndData => "icons.cat.text_and_data",
         SliceIconCategory.ShareAndMove => "icons.cat.share_and_move",
         _ => "icons.cat.general",

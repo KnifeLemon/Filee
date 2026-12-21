@@ -102,7 +102,7 @@ public sealed partial class PresetsPageViewModel : ObservableObject, IFitsWindow
             return;
         if (!Editor.Apply())
         {
-            SaveError = Editor.NameError ?? Editor.SizeRangeError ?? Editor.DestinationError ?? Editor.CustomSizeError ?? Editor.CustomMaxHeightError;
+            SaveError = Editor.NameError ?? Editor.SizeRangeError ?? Editor.DestinationError ?? Editor.CustomSizeError;
             SaveResult = SaveResult.Failed;
             ValidationFailed?.Invoke(this, EventArgs.Empty);
             return;

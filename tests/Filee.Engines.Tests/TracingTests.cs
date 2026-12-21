@@ -486,13 +486,12 @@ public class TracingTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("wmf")]
     [InlineData("cdr")]
     [InlineData("docx")]
-    [InlineData("mp4")]
     public void Files_that_are_not_raster_images_are_never_traced(string from)
     {
         // With every optional engine as if installed, and with the built-in ones only: a vector route (LibreOffice for
         // PDF, EMF, CDR) is fine, tracing a rendering is not.
         var everyEngine = fx.Catalog.CreatePlanner(fx.Converters.Select(c => c.Id).ToArray());
-        var builtIn = new RoutePlanner(fx.Converters.Where(c => c.Id is not ("libreoffice" or "ghostscript" or "pandoc" or "calibre" or "ffmpeg")));
+        var builtIn = new RoutePlanner(fx.Converters.Where(c => c.Id is not ("libreoffice" or "ghostscript" or "pandoc" or "calibre")));
         foreach (var planner in new[] { everyEngine, builtIn })
         {
             foreach (var to in new[] { "svg", "svgz" })

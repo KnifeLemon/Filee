@@ -170,7 +170,7 @@ public class DonutFlipTests
             radial.Close(animate: false);
             // The cancelled conversion may still be reading photo.jpg: the folder goes once it has stopped.
             if (started is not null)
-                ClipWindowTests.WaitFor(() => started.State is not (JobState.Queued or JobState.Running));
+                RenderTests.WaitFor(() => started.State is not (JobState.Queued or JobState.Running));
             try { folder.Delete(recursive: true); } catch (IOException) { }
         }
     });
@@ -739,7 +739,7 @@ public class DonutFlipTests
     public void A_disabled_front_face_is_still_reachable_after_flipping_to_a_usable_back() =>
         With(animations: false, back: ["to-gif"], () =>
         {
-            Images.PresetIds = ["to-wav"];
+            Images.PresetIds = ["to-xlsx"];
             var (vm, window, donut) = OpenClickMode();
             try
             {
@@ -758,18 +758,18 @@ public class DonutFlipTests
     {
         var group = new Preset
         {
-            Id = "flip-test-sounds",
-            Name = "Sounds",
+            Id = "flip-test-sheets",
+            Name = "Sheets",
             Kind = PresetKind.Group,
             TargetFormat = Preset.GroupTarget,
-            SubPresetIds = ["to-wav", "to-flac"],
+            SubPresetIds = ["to-xlsx", "to-csv"],
         };
-        With(animations: false, back: ["to-wav", "flip-test-sounds"], () =>
+        With(animations: false, back: ["to-xlsx", "flip-test-sheets"], () =>
         {
             Store.Presets.Add(group);
             try
             {
-                // Pictures can't become sounds: nothing on the back is for them, so there is nothing to flip to.
+                // Pictures can't become sheets: nothing on the back is for them, so there is nothing to flip to.
                 var (vm, window, donut) = OpenClickMode();
                 Assert.False(vm.CanFlip);
                 Assert.Null(vm.FlipHint);
@@ -777,11 +777,11 @@ public class DonutFlipTests
                 window.Close();
 
                 // One slice for them is enough; the others are greyed out with the reason, as on the front.
-                Images.BackPresetIds = ["to-wav", "flip-test-sounds", "to-gif"];
+                Images.BackPresetIds = ["to-xlsx", "flip-test-sheets", "to-gif"];
                 (vm, window, donut) = OpenClickMode();
                 Assert.True(vm.CanFlip);
                 Assert.True(donut.Flip());
-                Assert.Equal(["to-wav", "flip-test-sounds", "to-gif"], vm.Items.Select(i => i.Id));
+                Assert.Equal(["to-xlsx", "flip-test-sheets", "to-gif"], vm.Items.Select(i => i.Id));
                 Assert.False(vm.Items[0].IsEnabled);
                 Assert.NotNull(vm.Items[0].DisabledReason);
                 Assert.True(vm.Items[1].IsGroup);
@@ -1452,7 +1452,7 @@ public class DonutFlipTests
             // back can't make the window resign key as it does on a Mac: it stays active until it hides, and a drag
             // before that finds it active and doesn't take the keyboard. So wait for the job's end, which sends every run
             // the same way, then for the window to hide.
-            ClipWindowTests.WaitFor(() => !job.IsRunning);
+            RenderTests.WaitFor(() => !job.IsRunning);
             radial.Close(animate: false);
             Assert.Equal(1, platform.Returned); // given back once
             WaitUntilHidden(window);
@@ -1480,7 +1480,7 @@ public class DonutFlipTests
             (typeof(WindowService).GetField("_cropOverlay", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                 .GetValue(AppHost.Get<WindowService>()) as Window)?.Close();
             if (started is not null)
-                ClipWindowTests.WaitFor(() => started.State is not (JobState.Queued or JobState.Running));
+                RenderTests.WaitFor(() => started.State is not (JobState.Queued or JobState.Running));
             try { folder.Delete(recursive: true); } catch (IOException) { }
         }
     });

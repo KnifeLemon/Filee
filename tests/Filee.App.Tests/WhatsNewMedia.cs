@@ -30,7 +30,6 @@ using Filee.Core.History;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
-using Filee.Engines.Media;
 using ImageMagick;
 using ImageMagick.Drawing;
 using static Avalonia.VisualExtensions;

@@ -24,9 +24,8 @@ public class MergeImagesTests
         var merge = BuiltIn("merge-images");
         Assert.Equal("preset.merge_images", merge.NameKey);
         Assert.True(merge.JoinsImages);
-        Assert.False(merge.JoinsIntoOneMedia);
         Assert.Equal(BuiltInData.SameAsSource, merge.TargetFormat);
-        Assert.Equal("{name}_merged", merge.Output.FileNamePattern); // as "Merge videos": named after the first file
+        Assert.Equal("{name}_merged", merge.Output.FileNamePattern); // named after the first file
         Assert.Equal((ImageJoinDirection.Vertical, ImageJoinFit.SameSize, 0, "#FFFFFF"),
             (merge.Image.JoinDirection, merge.Image.JoinFit, merge.Image.JoinGap, merge.Image.JoinBackground));
 
@@ -44,7 +43,7 @@ public class MergeImagesTests
     [InlineData("png", true)]
     [InlineData("jpg", true)]
     [InlineData("pdf", false)]
-    [InlineData("mp4", false)]
+    [InlineData("docx", false)]
     public void Only_a_picture_target_merges_pictures(string target, bool merges)
     {
         Assert.Equal(merges, new Preset { TargetFormat = target, Image = { JoinIntoOne = true } }.JoinsImages);
@@ -212,10 +211,10 @@ public class MergeImagesTests
     public async Task A_target_the_joiner_cannot_write_fails_every_picture()
     {
         using var dir = new TempDir();
-        var joiner = new FakeImageJoiner { Unwritable = ["heic"] };
+        var joiner = new FakeImageJoiner { Unwritable = ["jxl"] };
         await using var queue = new JobQueue(new ConverterCatalog([joiner]));
         var preset = BuiltIn("merge-images").Clone();
-        preset.TargetFormat = "heic";
+        preset.TargetFormat = "jxl";
 
         var job = await Run(queue, [dir.File("a.png"), dir.File("b.png")], preset);
 

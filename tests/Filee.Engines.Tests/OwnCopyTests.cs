@@ -3,8 +3,6 @@
 
 using System.Runtime.InteropServices;
 using Filee.Engines.Infrastructure;
-using Filee.Engines.Media;
-using Filee.Engines.Metadata;
 
 namespace Filee.Engines.Tests;
 
@@ -38,7 +36,8 @@ public sealed class OwnCopyTests : IDisposable
             ["ffmpeg"] = Path.Combine(_folder, "ffmpeg"), // the folder of an FFmpeg build: its bin\ is found
         };
 
-        Assert.Equal((ffmpeg, ffprobe), FfmpegConverter.Locate());
+        Assert.Equal(Path.GetDirectoryName(ffmpeg), EngineEnvironment.OwnCopyFolder("ffmpeg"));
+        Assert.Equal(Path.GetDirectoryName(ffprobe), EngineEnvironment.OwnCopyFolder("ffmpeg"));
     }
 
     [Fact]
@@ -49,19 +48,8 @@ public sealed class OwnCopyTests : IDisposable
         Assert.Null(EngineEnvironment.FolderWithPrograms("ffmpeg", ffmpeg));
         EngineEnvironment.OwnCopies = new Dictionary<string, string> { ["ffmpeg"] = ffmpeg };
         Assert.Null(EngineEnvironment.OwnCopyFolder("ffmpeg"));
-        Assert.NotEqual(ffmpeg, FfmpegConverter.Locate()?.Ffmpeg);
     }
 
-    [Fact]
-    public void An_exiftool_script_with_nothing_to_run_it_reports_the_missing_perl()
-    {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "ExifTool is a program on Windows.");
-        var script = Path.Combine(_folder, "exiftool");
-        File.WriteAllText(script, "#!/no/such/perl\nprint 1;\n");
-        EngineEnvironment.OwnCopies = new Dictionary<string, string> { ["exiftool"] = script };
-
-        Assert.Equal("engine.reason.needs_perl", new ExifToolConverter().GetStatus().ReasonKey);
-    }
 }
 
 /// <summary>Runs alone: while OwnCopies points at fake programs, no other engine test may convert.</summary>
@@ -124,7 +112,6 @@ public sealed class SystemCopyTests : IDisposable
     [InlineData("pandoc", "pandoc.exe 3.6.4\nFeatures: +server +lua", "3.6")]
     [InlineData("weasyprint", "WeasyPrint version 70.0", "70.0")]
     [InlineData("ghostscript", "10.04.0\r\n", "10.4")]
-    [InlineData("exiftool", "13.60\n", "13.60")]
     [InlineData("ghostscript", "99999999999.1\n", null)]
     [InlineData("libreoffice", "[Version]\nAllLanguages=en-US\nMsiProductVersion=25.2.4.3\n", "25.2")]
     [InlineData("libreoffice", "LibreOffice 26.2.6.2 98d5f8\n", "26.2")]
@@ -315,12 +302,6 @@ public sealed class SystemCopyTests : IDisposable
         Assert.True(CopyVersions.Runs("ffmpeg", _folder));
         Assert.Equal(new Version(7, 1), CopyVersions.Installed("ffmpeg", _folder));
 
-        // ExifTool's --version prints its manual; only -ver prints the number.
-        var exiftool = Path.Combine(_folder, "exiftool");
-        File.WriteAllText(exiftool, "#!/bin/sh\nif [ \"$1\" = -ver ]; then echo 13.60; else echo NAME; echo '    exiftool 12.5 - Read and write meta information'; fi\n");
-        File.SetUnixFileMode(exiftool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        Assert.Equal(new Version(13, 60), CopyVersions.Installed("exiftool", _folder));
-
         // It stopped working (a library it needs was removed): the same file, but it fails.
         var time = File.GetLastWriteTimeUtc(program);
         File.WriteAllText(program, "#!/bin/sh\nexit 134\n");
@@ -377,7 +358,7 @@ public sealed class SystemCopyTests : IDisposable
 
     [Fact]
     public void Expected_versions_come_from_engines_json() =>
-        Assert.NotNull(CopyVersions.Expected("ffmpeg"));
+        Assert.NotNull(CopyVersions.Expected("ghostscript"));
 
     [Fact]
     public void Msys2_folders_follow_architecture_order_and_never_search_usr_bin()
@@ -472,7 +453,6 @@ public sealed class SystemCopyTests : IDisposable
                 File.WriteAllBytes(Path.Combine(bin, EngineEnvironment.ProgramName("ffmpeg.exe")), [0x4D, 0x5A]);
                 File.WriteAllBytes(Path.Combine(bin, EngineEnvironment.ProgramName("ffprobe.exe")), [0x4D, 0x5A]);
             }
-            File.WriteAllBytes(Path.Combine(ucrtBin, EngineEnvironment.ProgramName("whisper-cli.exe")), [0x4D, 0x5A]);
 
             EngineEnvironment.SearchSystem = true;
             EngineEnvironment.PathOverride = "";
@@ -484,7 +464,6 @@ public sealed class SystemCopyTests : IDisposable
             EngineEnvironment.ForgetSystemCopies();
 
             Assert.Equal(ucrtBin, EngineEnvironment.SystemCopyFolder("ffmpeg"));
-            Assert.Equal(ucrtBin, EngineEnvironment.SystemCopyFolder("whisper"));
             Assert.DoesNotContain(ucrtBin, EngineEnvironment.SystemFolders("pandoc"));
 
             // A valid copy on PATH wins over MSYS2.
