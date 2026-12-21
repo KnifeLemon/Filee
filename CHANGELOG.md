@@ -25,15 +25,25 @@ ko: 새 형식: SnapGene(.dna)을 FASTA나 GenBank로, Deluxe Paint 그림(.lbm,
 ko: 원시 동영상 스트림(.h264, .m2v, .m4v)으로 만든 라이브 포토와 클립이 고른 프레임에서 정확히 시작해요
 ko: 검색 가능한 PDF에 책갈피가 남고, 다른 나라 숫자로 쓴 페이지 범위도 프리셋에서 적용돼요
 ko: 블루레이·DVD 그림 자막을 MP4, MOV, WebM으로 변환할 때 빼지 않고 글자로 읽어 넣어요
+ko: 글꼴 모음(.ttc)을 글꼴별 파일로 나누고, PDF 서명 창에서 페이지를 확대할 수 있어요
+ko: 아랍어·페르시아어 화면에서 그린 PDF 서명이 좌우로 뒤집혀 저장되던 문제를 고쳤어요
+ko: 병합이나 분할이 오류로 끝나던 일부 PDF(전자 청구서 등)가 이제 잘 처리돼요
 en: Export and import your app settings too: theme, shortcuts, language, engine priority and more
 en: New formats: SnapGene (.dna) to FASTA or GenBank, Deluxe Paint pictures (.lbm, .ilbm, .iff) and TypeScript React code (.tsx)
 en: Live Photos and clips of raw video streams (.h264, .m2v, .m4v) start on the frame chosen
 en: Searchable PDFs keep their bookmarks, and presets read page ranges typed with other digits
 en: Blu-ray and DVD picture subtitles go into MP4, MOV and WebM, read as text, instead of being left out
+en: Font collections (.ttc) become one file per font, and the Sign PDF window can zoom in on the page
+en: A PDF signature drawn with Filee in Arabic or Persian is no longer saved mirrored
+en: Some PDFs, such as e-invoices, no longer fail to merge or split
 zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
 zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
 zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
 zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入的页面范围
+zh: 转换为 MP4、MOV 和 WebM 时，蓝光和 DVD 的图形字幕会识别为文字并保留，不再丢弃
+zh: 字体集合（.ttc）可拆分为单个字体文件，PDF 签名窗口也能放大页面
+zh: 修复界面为阿拉伯语或波斯语时，手绘的 PDF 签名保存后左右颠倒的问题
+zh: 部分 PDF（如电子发票）合并或拆分时不再出错
 -->
 
 ### New tools and features
@@ -50,8 +60,15 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
   else the first. A language the video already has as a text track (an English SRT next to an English PGS) isn't read
   again. For a DVD, **Choose the DVD title** lets you tick the tracks to read and says it takes longer. A video made to
   fit a size limit is kept without them if they would take it over. **Read Blu-ray and DVD subtitles as text** in the
-  video options turns it off, for a quick MKV â†’ MP4 copy. MKV still keeps them as they are, and is faster. Without
+  video options turns it off, for a quick MKV → MP4 copy. MKV still keeps them as they are, and is faster. Without
   Tesseract, or if reading them fails, they are left out as before. (#2320)
+
+- **Zoom in the Sign PDF window** (by @diegoorta4, #2339). To put a signature exactly on a line or in a small box,
+  zoom in on the page: Ctrl + mouse wheel or a touchpad pinch towards the pointer, Ctrl + plus / minus / 0, or the
+  buttons above the page. Then scroll, or drag an empty part of the page. (#2403)
+
+- **Linux: "Convert with Filee" in Favnyr** (by @IbrahimMohamedAbouHalima). The file manager's right-click menu gets
+  the entry, next to your own commands, which stay as they are. (#2413)
 
 ### New formats
 
@@ -67,7 +84,37 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
 - **TypeScript React components (`.tsx`) convert like text** (by @adnan-bhaldar). A `.tsx` file is read as its source
   code, like `.jsx`, and becomes TXT, PDF, DOCX and the other text formats. Nothing in it runs. (#2349)
 
+- **Font collections (`.ttc`, `.otc`)** (#2385). A collection, such as Microsoft YaHei's `msyh.ttc`, becomes one TTF,
+  OTF, WOFF, WOFF2 or EOT file for each font in it, named after the font.
+
 ### Fixes
+
+- **PDF signatures drawn in Arabic or Persian aren't mirrored** (by @diegoorta4). With Filee in one of these
+  languages, a signature drawn in the **Sign PDF** window of 2.7.0 was saved the wrong way round. Please check PDFs you
+  signed that way. (#2403)
+
+- **Merging and splitting more PDFs** (by @kaandgnsh, #2406). Some PDFs, such as e-invoices, name notes or form fields
+  that aren't in the file, and failed with "The given key '47 0' was not present in the dictionary". They now merge,
+  split and convert like the others. (#2409)
+
+- **Mac: updates install in place again** (by @ameencaslam, #2381). The update button opened filee.sh in the browser on
+  a Mac where Filee is installed. It now downloads and installs the update itself. A portable copy still opens the
+  website. (#2389)
+
+- **PDF to Word: light text stays visible** (by @zl2237). White text on a dark band or page became white text on white
+  paper, because the background doesn't come along. It is now written in Word's automatic colour. Table cells that keep
+  their fill keep their text colour too. White text hidden on a white page also becomes visible. (#2347)
+
+- **GIFs with broken colour numbers open** (by @kaandgnsh). Some GIFs name colours past the end of their palette.
+  Browsers show them, but converting them failed. (#2411)
+
+- **Linux: no more boxes instead of Chinese, Japanese or Korean text** (by @kaandgnsh). With some old bitmap fonts
+  installed, labels, watermarks, page numbers, drawings and typed signatures could use a font without the letter.
+  (#2412)
+
+- **Presets for Discord fit its new limit.** Discord's free plan takes files of up to 20 MB since August 2026, so
+  **Video for Discord** and the Discord size when shrinking files now aim for 20 MB instead of 10. If you added the
+  preset before, it keeps 10 MB until you change it.
 
 - **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
   failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
@@ -95,7 +142,17 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
 
 - **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
 
-- **The sidebar update button has more room for the version number** (#2372). Hover over it to see the update level.
+- **Turkish: corrected translations** (by @kaandgnsh). Wrong meanings are fixed, and one word is used for each term.
+  (#2410)
+
+- **Home: long file names no longer run under the buttons** (by @pube1). In **Recent conversions**, a long name now
+  ends in "…", the date stays visible, and the full name shows when you point at it. (#2425)
+
+- **The sidebar update button has more room for the version number** (by @gokaygurcan, #2372). Hover over it to see the
+  update level. (#2383)
+
+- **A clearer donut icon in the sidebar** (by @adnan-bhaldar). It is a ring of slices now, like the donut itself.
+  (#2392)
 
 ## 2.7.0
 
@@ -157,9 +214,7 @@ Fixes for three advisories. Please update.
 - **Sign PDF** (by @diegoorta4, #2290). A new tool in the preset library (it isn't on a donut until you put it
   there) opens a window to sign a PDF: draw the signature with the mouse, a pen or a finger, type your name in a
   handwriting font installed on your computer, or take it from a photo of your signature on paper. Place it on any
-  page, move and resize it, and save. To put it exactly on a line or in a small box, zoom in on the page (#2339):
-  Ctrl + mouse wheel or a touchpad pinch towards the pointer, Ctrl + plus / minus / 0, or the buttons above the page,
-  then scroll or drag an empty part of the page. The signed copy is a new file (`_signed`): the original is never changed,
+  page, move and resize it, and save. The signed copy is a new file (`_signed`): the original is never changed,
   whatever the preset's output settings say. Drawn and typed signatures stay sharp at any zoom, and the page's text
   stays text. The signature isn't kept anywhere. This is a picture of a signature, not a digital signature with a
   certificate, and the window says so. A PDF that already has a certificate signature asks first, as the copy
