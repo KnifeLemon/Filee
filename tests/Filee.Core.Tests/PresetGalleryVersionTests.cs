@@ -1,6 +1,6 @@
 // The lowest Filee a shared preset.json needs (#1530): 2.5.0, the first with the gallery, unless the file has a field,
 // format, extension or settings schema a later Filee added. 2.5.0 fails such a file (field.unknown and the like), so the
-// gallery must not list it as installable there. A preset.json that targets a feature Juanvert removed (archive
+// gallery must not list it as installable there. A preset.json that targets a feature Verto removed (archive
 // options, a palette/model/data format, a chemistry/mind-map/video extension) is refused outright instead, with the
 // check's usual code, never derived a version and never a crash.
 
@@ -74,8 +74,8 @@ public sealed class PresetGalleryVersionTests
 
     [Theory]
     [InlineData("\"BACKUP\"")]
-    [InlineData("\"\"")] // the field itself, even empty: the whole archive object is left out in Juanvert
-    public void A_preset_with_archive_options_is_refused_in_juanvert(string value)
+    [InlineData("\"\"")] // the field itself, even empty: the whole archive object is left out in Verto
+    public void A_preset_with_archive_options_is_refused_in_verto(string value)
     {
         var root = AsTheFirstVersionWroteIt();
         PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "archive.isoVolumeLabel", JsonNode.Parse(value));
@@ -114,10 +114,10 @@ public sealed class PresetGalleryVersionTests
     }
 
     [Theory]
-    [InlineData("gpl")] // a palette, added in 2.6.0 and removed in Juanvert
+    [InlineData("gpl")] // a palette, added in 2.6.0 and removed in Verto
     [InlineData("smd")] // a game model
     [InlineData("nex")] // a data format
-    public void A_preset_that_writes_a_format_juanvert_removed_is_refused(string target)
+    public void A_preset_that_writes_a_format_verto_removed_is_refused(string target)
     {
         var root = AsTheFirstVersionWroteIt();
         root["presets"]![0]!["targetFormat"] = target;
@@ -154,13 +154,13 @@ public sealed class PresetGalleryVersionTests
     }
 
     [Theory]
-    [InlineData("fa")] // a FASTA extension, added in 2.6.0 and removed in Juanvert
+    [InlineData("fa")] // a FASTA extension, added in 2.6.0 and removed in Verto
     [InlineData("skill")]
     [InlineData("mol")] // a chemistry format, added in 2.7.0
     [InlineData("xmind")] // a mind map
     [InlineData("trp")] // a TS video extension (#1649)
     [InlineData("ts")]
-    public void A_donut_with_an_extension_juanvert_removed_is_refused(string extension)
+    public void A_donut_with_an_extension_verto_removed_is_refused(string extension)
     {
         var donut = new ToolbarProfile { Id = "d", Name = "D", Extensions = ["jpg", extension], PresetIds = ["insta"], BackPresetIds = [] };
         AssertRefused(AsTheFirstVersionWroteIt(donut), "profile.extension_unknown", "profiles[0].extensions");
@@ -189,8 +189,8 @@ public sealed class PresetGalleryVersionTests
     {
         // The allow-list had this many fields before the ones listed in SharedPresetVersions.Fields; one added since
         // must be listed there with the version it ships in, or the gallery lists presets with it as installable on
-        // Filee that fails them. Juanvert's allow-list is smaller than 2.5.0's (the media, archive and CAD objects
-        // are single left-out tombstones now), so the baseline is Juanvert's, not 2.5.0's 249.
+        // Filee that fails them. Verto's allow-list is smaller than 2.5.0's (the media, archive and CAD objects
+        // are single left-out tombstones now), so the baseline is Verto's, not 2.5.0's 249.
         const int fieldsBeforeTheListedAdditions = 188;
         Assert.Equal(fieldsBeforeTheListedAdditions, SharedPresetRules.Paths(SharedPresetRules.BundleFields).Count() - SharedPresetVersions.Fields.Count);
     }

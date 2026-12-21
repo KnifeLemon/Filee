@@ -37,7 +37,7 @@ public class ProfileResetTests
 
         foreach (var profile in store.Profiles.ToList())
         {
-            // The donuts Juanvert removed have no default to go back to; loading an old library prunes them.
+            // The donuts Verto removed have no default to go back to; loading an old library prunes them.
             if (BuiltInData.OutOfScopeProfileIds.Contains(profile.Id))
             {
                 Assert.False(store.CanResetProfile(profile), profile.Id);

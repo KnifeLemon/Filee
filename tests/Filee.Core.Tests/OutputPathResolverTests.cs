@@ -47,7 +47,7 @@ public class OutputPathResolverTests
     [Fact]
     public void An_envelope_extension_is_dropped_with_the_extension_inside_it()
     {
-        // Two-part archive extensions (tar.gz, 7z.001) left Juanvert with the archives; the name of an envelope
+        // Two-part archive extensions (tar.gz, 7z.001) left Verto with the archives; the name of an envelope
         // still loses the extension of the file inside it.
         using var dir = new TempDir();
         var source = dir.File("backup.docx.bak");

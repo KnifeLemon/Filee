@@ -18,7 +18,7 @@ namespace Filee.App.Tests;
 public class UpdateServiceTests
 {
     [Fact]
-    public async Task Production_juanvert_updater_is_disabled_before_any_network_or_installer_path()
+    public async Task Production_verto_updater_is_disabled_before_any_network_or_installer_path()
     {
         var updates = new UpdateService(NullLogger<UpdateService>.Instance);
         updates.LatestVersion = "2.7.0";

@@ -252,7 +252,7 @@ function Register-Win11Package {
     if ($build -lt 22000) { throw "Menu tingkat atas butuh Windows 11 (build 22000+); build sekarang $build. Menu klasik tetap terpasang." }
     foreach ($name in @('VertoExplorerMenu.dll', 'VertoExplorerMenu.msix')) {
         if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $name))) {
-            throw "$name tidak ada di $InstallDir. Bangun dulu dengan build/verto-build-explorer-menu.ps1(.new) dan sertakan hasilnya di bundle, atau pasang tanpa -Win11Menu."
+            throw "$name tidak ada di $InstallDir. Bangun dulu dengan build/verto-build-explorer-menu.ps1 dan sertakan hasilnya di bundle, atau pasang tanpa -Win11Menu."
         }
     }
     $fileePackage = @(Get-AppxPackage -Name 'Filee.ExplorerMenu' -ErrorAction SilentlyContinue)
@@ -346,7 +346,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $PayloadDir 'engines\rhwp\rhwp.exe')
 if ($Win11Menu) {
     foreach ($required in @('VertoExplorerMenu.dll', 'VertoExplorerMenu.msix')) {
         if (-not (Test-Path -LiteralPath (Join-Path $PayloadDir $required))) {
-            throw "-Win11Menu butuh $required di payload. Bangun dengan build/verto-build-explorer-menu.ps1(.new), atau pasang tanpa -Win11Menu."
+            throw "-Win11Menu butuh $required di payload. Bangun dengan build/verto-build-explorer-menu.ps1, atau pasang tanpa -Win11Menu."
         }
     }
 }

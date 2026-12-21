@@ -1,4 +1,4 @@
-// XPS and OpenXPS (#613): in Juanvert the office donut only claims the DOCX family, so they fall back to the
+// XPS and OpenXPS (#613): in Verto the office donut only claims the DOCX family, so they fall back to the
 // mixed donut and existing libraries do not learn them; a custom donut's claim still wins.
 
 using Filee.Core.Presets;
@@ -12,11 +12,11 @@ public class XpsDonutTests
     [Theory]
     [InlineData("report.xps")]
     [InlineData("REPORT.OXPS")]
-    public void New_libraries_open_them_from_the_mixed_donut_in_juanvert(string name) =>
+    public void New_libraries_open_them_from_the_mixed_donut_in_verto(string name) =>
         Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [name])?.Id);
 
     [Fact]
-    public void Existing_libraries_do_not_learn_them_in_juanvert()
+    public void Existing_libraries_do_not_learn_them_in_verto()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();

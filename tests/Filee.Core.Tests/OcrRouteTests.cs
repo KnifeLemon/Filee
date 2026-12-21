@@ -1,4 +1,4 @@
-// OCR route mechanism (issue #288), kept as data in Juanvert: OCR edges start a route only when asked for, and the
+// OCR route mechanism (issue #288), kept as data in Verto: OCR edges start a route only when asked for, and the
 // route goes on from the searchable PDF. No preset asks any more (Preset.RecognizesTextOf is always false), so a
 // job with Pdf.Ocr set converts ordinarily.
 
@@ -53,7 +53,7 @@ public class OcrRouteTests
     }
 
     [Fact]
-    public void No_preset_recognizes_text_in_juanvert()
+    public void No_preset_recognizes_text_in_verto()
     {
         // The OCR engines are gone; Pdf.Ocr stays as data (the "searchable PDF" preset), but nothing asks for it.
         var preset = new Preset { TargetFormat = "docx", Pdf = { Ocr = true } };
@@ -207,7 +207,7 @@ public class OcrRouteTests
     }
 
     [Fact]
-    public void A_version_39_library_does_not_get_searchable_pdf_in_juanvert()
+    public void A_version_39_library_does_not_get_searchable_pdf_in_verto()
     {
         // The OCR engines are gone, so the migration no longer adds the searchable PDF preset.
         var presets = BuiltInData.CreatePresets();

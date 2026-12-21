@@ -1,5 +1,5 @@
 // The "PDF/A" preset (#1367): any PDF it writes, PDF → PDF too, becomes PDF/A, and settings schema 80 brings it to
-// libraries saved before, after "Compress PDF" ("Searchable PDF" left Juanvert with OCR), without a donut slot.
+// libraries saved before, after "Compress PDF" ("Searchable PDF" left Verto with OCR), without a donut slot.
 
 using Filee.Core.Presets;
 using Filee.Core.Settings;

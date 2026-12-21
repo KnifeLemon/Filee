@@ -1,5 +1,5 @@
 // "Clean scan" (#1512): a built-in PDF preset merging photos of pages like "Merge PDF", brought to existing libraries
-// by settings schema 116 on no donut. The OCR route mechanism below stays as data; no preset asks for it in Juanvert.
+// by settings schema 116 on no donut. The OCR route mechanism below stays as data; no preset asks for it in Verto.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;

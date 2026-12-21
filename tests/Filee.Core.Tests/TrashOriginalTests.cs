@@ -321,7 +321,7 @@ public class TrashOriginalTests
     public async Task A_source_converted_to_a_folder_goes_to_the_trash()
     {
         // The result is a folder: the option promises "after converting", so the source goes once it is out.
-        // (Archive extraction left Juanvert with the archives; a folder result is what remains of that path.)
+        // (Archive extraction left Verto with the archives; a folder result is what remains of that path.)
         using var dir = new TempDir();
         using var bin = new TempDir();
         var source = dir.File("report.docx");

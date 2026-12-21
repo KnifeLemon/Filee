@@ -21,7 +21,7 @@ public class ProfileSelectorTests
     [Fact]
     public void Picks_profile_matching_all_files() => Assert.Equal("images", Pick(_builtIn, "a.jpg", "b.PNG"));
 
-    // The six Juanvert donuts take their files; files of the donuts Juanvert removed (archives, video, e-books,
+    // The six Verto donuts take their files; files of the donuts Verto removed (archives, video, e-books,
     // data) and extensions the narrowed office, spreadsheets and text donuts no longer claim use the fallback.
     [Theory]
     [InlineData("pdf", "a.pdf")]
@@ -113,7 +113,7 @@ public class ProfileSelectorTests
     [Fact]
     public void A_checked_two_part_extension_no_longer_matches()
     {
-        // Juanvert knows no two-part extension (the archive formats are gone), so "site.tar.gz" is a ".gz" file:
+        // Verto knows no two-part extension (the archive formats are gone), so "site.tar.gz" is a ".gz" file:
         // a mixed profile checked for "tar.gz" never takes it, one checked for "gz" does.
         List<ToolbarProfile> profiles = [Normal("images", "png"), Mixed("mixed"), Mixed("backup", "tar.gz", "png")];
 

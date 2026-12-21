@@ -1,4 +1,4 @@
-// G-code toolpaths (.gcode, .gco, .ngc) left with the CAD and 3D formats in Juanvert: the format is not
+// G-code toolpaths (.gcode, .gco, .ngc) left with the CAD and 3D formats in Verto: the format is not
 // registered and its extensions are not taken. The view option stays on Preset, so a preset that carries it
 // still round-trips by name and reads leniently.
 
@@ -15,7 +15,7 @@ public class GcodeFormatTests
     [InlineData("benchy.gcode")]
     [InlineData("PART.GCO")]
     [InlineData("pocket.ngc")]
-    public void G_code_extensions_are_not_taken_in_juanvert(string file)
+    public void G_code_extensions_are_not_taken_in_verto(string file)
     {
         Assert.Null(FormatRegistry.FindById("gcode"));
         Assert.Null(FormatRegistry.Detect(file));

@@ -158,7 +158,7 @@ public sealed class PresetGalleryCheckTests
     public void Fields_that_carry_the_sharers_own_things_are_left_out()
     {
         var leftOut = SharedPresetRules.Paths(SharedPresetRules.PresetFields).Where(p => p.LeftOut).Select(p => p.Path).ToHashSet();
-        // archive, cad and media are the Juanvert tombstones: whole option objects of features Juanvert removed,
+        // archive, cad and media are the Verto tombstones: whole option objects of features Verto removed,
         // left out so an old shared preset that carries them is refused rather than read.
         Assert.Equal(["archive", "cad", "gallery", "image.backdrop.picture", "image.backdrop.pictureLength", "image.backdrop.pictureWritten",
             "image.backdropLook.picture", "image.backdropLook.pictureLength", "image.backdropLook.pictureWritten",
@@ -168,7 +168,7 @@ public sealed class PresetGalleryCheckTests
 
     /// <summary>
     /// The allow-list has every field of <paramref name="type"/>, but none inside a field it leaves out. The three
-    /// Juanvert tombstones are the one exception: media, archive and CAD options are gone from the model, and the
+    /// Verto tombstones are the one exception: media, archive and CAD options are gone from the model, and the
     /// allow-list keeps each as a single left-out field so an old gallery preset that carries them is refused with
     /// field.left_out instead of field.unknown.
     /// </summary>

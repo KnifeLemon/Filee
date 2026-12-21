@@ -1,16 +1,8 @@
-# Weekly update pull requests, one per ecosystem: every update of the week grouped together, so they arrive as one
-# review instead of one each. NuGet versions live in Directory.Packages.props; actions in .github/workflows.
+# Weekly NuGet update pull requests, grouped so the week's updates arrive as one review instead of one
+# each. NuGet versions live in Directory.Packages.props. Verto has no GitHub Actions workflows, so there
+# is no github-actions ecosystem here; add it back only if a workflow returns.
 version: 2
 updates:
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-    groups:
-      actions:
-        patterns: ['*']
-    labels: [build]
-
   - package-ecosystem: nuget
     directory: /
     schedule:
@@ -18,7 +10,8 @@ updates:
     groups:
       nuget:
         patterns: ['*']
-    # PDFsharp 6.5 and later are AGPL-3.0-only and check for a license at run time: Filee stays on 6.2.x.
+    # PDFsharp 6.5 and later are AGPL-3.0-only and check for a license at run time: Verto stays on 6.2.x.
+    # This guard is load-bearing for the MIT licensing of the fork; do not remove it to clear a PR.
     ignore:
       - dependency-name: "PDFsharp"
         versions: [">= 6.5"]
@@ -30,8 +23,8 @@ updates:
       - dependency-name: "Svg.Skia"
         versions: [">= 5.2"]
       # Updated by hand, as they need more than a new number here. Avalonia and SkiaSharp move together, and
-      # Avalonia.Headless.XUnit needs xunit.v3 below 4. Unhwp is also built from source (build/build-native.py) and
-      # Magick.NET's macOS library too (build/fetch-magick-native.ps1), each pinned to the same version.
+      # Avalonia.Headless.XUnit needs xunit.v3 below 4. Unhwp and Magick.NET carry native libraries pinned
+      # to the same version as the managed package, so they move by hand too.
       # (update-types leaves security updates on.)
       - dependency-name: "Avalonia*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
@@ -44,7 +37,7 @@ updates:
       # 1.2.0 writes the system's long date ([$-F800]) in another order than NumberFormatterTests expects.
       - dependency-name: "ExcelNumberFormat"
         versions: ["1.2.0"]
-      # These follow the .NET version Filee targets (10).
+      # These follow the .NET version Verto targets (10).
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "System.*"

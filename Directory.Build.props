@@ -2,16 +2,10 @@
   Shared MSBuild settings for every project in the repository.
   Keep project files small: anything common belongs here.
 
-  VERTO (paket mandiri): kandidat pengganti Directory.Build.props.
-  Perubahan dari versi clone saat ini hanya tiga hal:
-    1. Product = Verto (nama produk di version info exe/dll).
-    2. FileeRepositoryUrl menunjuk fork Juan, bukan repo Filee asli, supaya
-       cek update dan tautan About tidak mengarah ke rilis Filee upstream
-       (versi Verto 1.0 akan selalu terlihat "lebih lama" dari Filee 2.x).
-    3. Kunci update dan publisher upstream dikosongkan: Verto tidak
-       menerima update bertanda tangan Filee asli.
-  Copyright sengaja tetap Filee contributors (atribusi lisensi MIT upstream).
-  AssemblyName TIDAK diubah di mana pun: tetap Filee (lihat laporan agen D).
+  Verto is Juan's personal fork of Filee: Product is Verto and the repository
+  URL points at the fork, while Copyright stays with the Filee contributors
+  (upstream MIT attribution). AssemblyName is not changed anywhere; it stays
+  Filee on purpose so the fork's history remains traceable.
 -->
 <Project>
   <PropertyGroup>

@@ -792,7 +792,7 @@ public partial class UserDataStoreTests
         Assert.Equal(new AppSettings().EnginePriority, store.Settings.EnginePriority);
         var ids = store.Profiles.Select(p => p.Id).ToList();
         Assert.Equal(ids.IndexOf("office") + 1, ids.IndexOf("spreadsheets"));
-        Assert.DoesNotContain("presentations", ids); // the presentations donut is outside the Juanvert scope
+        Assert.DoesNotContain("presentations", ids); // the presentations donut is outside the Verto scope
         Assert.DoesNotContain("xlsx", store.Profiles.Single(p => p.Id == "office").Extensions);
         Assert.Contains("to-csv", store.Profiles.Single(p => p.Id == "spreadsheets").PresetIds);
         Assert.NotNull(store.FindPreset("to-xlsx"));
@@ -845,7 +845,7 @@ public partial class UserDataStoreTests
         var longImage = presets.Single(p => p.Id == "pdf-long-image");
         Assert.True(longImage.Pdf.CombinePages);
         Assert.Equal(pdf.PresetIds.IndexOf("to-jpg") + 1, pdf.PresetIds.IndexOf("pdf-long-image"));
-        // HEIC is read in Juanvert, never written: no preset for it comes back.
+        // HEIC is read in Verto, never written: no preset for it comes back.
         Assert.Null(presets.SingleOrDefault(p => p.Id == "to-heic"));
         Assert.DoesNotContain(profiles, p => p.PresetIds.Contains("to-heic"));
         Assert.False(SettingsMigrations.ApplyToLibrary(8, presets, profiles)); // once only
@@ -927,7 +927,7 @@ public partial class UserDataStoreTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(23, presets, profiles));
 
-        // Presentations are outside the Juanvert scope: the donut is pruned, POTM is not learnt anywhere.
+        // Presentations are outside the Verto scope: the donut is pruned, POTM is not learnt anywhere.
         Assert.DoesNotContain(profiles, p => p.Id == "presentations");
         Assert.DoesNotContain("potm", slides.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(23, presets, profiles)); // once only
@@ -1036,7 +1036,7 @@ public partial class UserDataStoreTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(17, presets, profiles));
 
-        // PPTX is outside the Juanvert scope: no slides preset comes back, TIFF keeps its slot, and the donut is
+        // PPTX is outside the Verto scope: no slides preset comes back, TIFF keeps its slot, and the donut is
         // the old front minus the removed slices (EPUB, HWPX, HWP).
         Assert.Null(presets.SingleOrDefault(p => p.Id == "pdf-slides"));
         var presetIds = presets.Select(p => p.Id).ToHashSet();
@@ -1346,7 +1346,7 @@ public partial class UserDataStoreTests
         SettingsMigrations.ApplyToLibrary(4, BuiltInData.CreatePresets(), profiles);
 
         Assert.DoesNotContain(profiles, p => p.Id == "spreadsheets");
-        Assert.DoesNotContain(profiles, p => p.Id == "presentations"); // pruned: outside the Juanvert scope
+        Assert.DoesNotContain(profiles, p => p.Id == "presentations"); // pruned: outside the Verto scope
         Assert.Equal(["xlsx"], profiles[0].Extensions);
     }
 

@@ -1,4 +1,4 @@
-// Outlook mailbox files (.pst, #1056): a read-only general document format. In Juanvert the office donut only
+// Outlook mailbox files (.pst, #1056): a read-only general document format. In Verto the office donut only
 // claims the DOCX family, so a .pst falls back to the mixed donut and existing libraries do not learn it; a
 // custom claim still wins.
 
@@ -25,7 +25,7 @@ public class PstFormatTests
     }
 
     [Fact]
-    public void Existing_libraries_do_not_learn_pst_in_juanvert()
+    public void Existing_libraries_do_not_learn_pst_in_verto()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
@@ -41,7 +41,7 @@ public class PstFormatTests
     }
 
     [Fact]
-    public void Saved_libraries_do_not_learn_pst_in_juanvert()
+    public void Saved_libraries_do_not_learn_pst_in_verto()
     {
         using var dir = new TempDir();
         var store = new UserDataStore(dir.Path);

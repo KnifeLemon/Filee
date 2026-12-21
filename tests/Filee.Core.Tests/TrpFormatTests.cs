@@ -1,5 +1,5 @@
 // Satellite receiver recordings (.trp, #1649) were an extension of TS on the video donut. Video is out of
-// scope in Juanvert: the TS format and the video donut are gone, so a .trp is unknown and falls back to the
+// scope in Verto: the TS format and the video donut are gone, so a .trp is unknown and falls back to the
 // mixed donut; a custom claim still wins.
 
 using Filee.Core.Formats;
@@ -14,14 +14,14 @@ public class TrpFormatTests
     [Theory]
     [InlineData("recording.trp")]
     [InlineData("REC_0001.TRP")]
-    public void Trp_recordings_are_unknown_and_fall_back_to_the_mixed_donut_in_juanvert(string name)
+    public void Trp_recordings_are_unknown_and_fall_back_to_the_mixed_donut_in_verto(string name)
     {
         Assert.Null(FormatRegistry.Detect(name));
         Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [name])?.Id);
     }
 
     [Fact]
-    public void Existing_libraries_do_not_learn_trp_in_juanvert()
+    public void Existing_libraries_do_not_learn_trp_in_verto()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();

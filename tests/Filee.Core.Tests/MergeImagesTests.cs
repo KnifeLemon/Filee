@@ -30,7 +30,7 @@ public class MergeImagesTests
             (merge.Image.JoinDirection, merge.Image.JoinFit, merge.Image.JoinGap, merge.Image.JoinBackground));
 
         var back = BuiltInData.CreateProfiles().Single(p => p.Id == "images").BackPresetIds!;
-        Assert.Equal(8, back.Count); // Juanvert back face, full at eight: no "zip-all" slice (archives are out of scope)
+        Assert.Equal(8, back.Count); // Verto back face, full at eight: no "zip-all" slice (archives are out of scope)
         Assert.Equal(["remove-background", "remove-background-ai", "merge-images", "compress-image"], back[2..6]);
         // GIF is a front-face conversion; merging stays among the back-face edits.
         Assert.DoesNotContain("to-gif", back);

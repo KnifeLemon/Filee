@@ -64,7 +64,7 @@ public class CompanionFilesTests
         Assert.Equal([dropped[0]], job.Sources);
         Assert.Single(job.Files);
 
-        // The geospatial donut left Juanvert, so with or without its companions a shapefile set opens the
+        // The geospatial donut left Verto, so with or without its companions a shapefile set opens the
         // mixed donut; the companions still don't count as files of their own.
         var profiles = BuiltInData.CreateProfiles();
         Assert.Equal("mixed", ProfileSelector.Select(profiles, dropped)!.Id);

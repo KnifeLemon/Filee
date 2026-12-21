@@ -1309,7 +1309,7 @@ public class ToolbarPaletteModelTests
             [FormatCategory.Hwp] = PaletteTab.Document,
             [FormatCategory.Text] = PaletteTab.Document,
         };
-        // Juanvert: kategori tanpa tab (Archive, Model3D, Cad, Subtitle, Video, Audio) tidak dipetakan;
+        // Verto: kategori tanpa tab (Archive, Model3D, Cad, Subtitle, Video, Audio) tidak dipetakan;
         // kategori itu sendiri dibersihkan Kelompok 7 bila masih ada di Core.
         var definitions = ToolbarPageViewModel.TabDefinitions;
         Assert.Equal(Enum.GetValues<PaletteTab>(), definitions.Select(t => t.Id));

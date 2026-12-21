@@ -48,7 +48,7 @@ public class EnvelopeTests
 
         Assert.NotNull(format);
         Assert.Equal(("p7m", FormatCategory.Document, false), (format.Id, format.Category, format.Writable));
-        // Juanvert's office donut only claims the Word formats its engines read, so a signed file opens the
+        // Verto's office donut only claims the Word formats its engines read, so a signed file opens the
         // mixed donut instead of the documents one.
         Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), ["invoice.xlsx.p7m"])?.Id);
     }
@@ -60,7 +60,7 @@ public class EnvelopeTests
         var profiles = BuiltInData.CreateProfiles();
         var office = profiles.Single(p => p.Id == "office");
 
-        // The documents donut no longer claims .p7m in Juanvert, so the old step teaches it nothing.
+        // The documents donut no longer claims .p7m in Verto, so the old step teaches it nothing.
         Assert.False(SettingsMigrations.ApplyToLibrary(67, presets, profiles));
 
         Assert.DoesNotContain("p7m", office.Extensions);

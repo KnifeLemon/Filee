@@ -1,4 +1,4 @@
-// "Clean" in the Pixelate / blur window, manual only in Juanvert (text recognition is out of scope): the boxes are
+// "Clean" in the Pixelate / blur window, manual only in Verto (text recognition is out of scope): the boxes are
 // drawn by hand, the size to shrink to is checked, and saving starts Clean's conversion.
 
 using System.IO;
@@ -147,7 +147,7 @@ public class CleanWindowTests
     }
 
     [Fact]
-    public void Clean_with_filee_hands_its_files_over_for_clean()
+    public void Clean_with_verto_hands_its_files_over_for_clean()
     {
         var file = Path.GetTempFileName();
         try

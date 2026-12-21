@@ -6,15 +6,15 @@
 .DESCRIPTION
   Mengambil folder hasil build/verto-publish.ps1 (default
   Releases/Verto-1.0-win-x64) dan hasil build/verto-build-explorer-
-  menu.ps1(.new) (default build/.cache/verto-explorer-menu), lalu membuat:
+  menu.ps1 (default build/.cache/verto-explorer-menu), lalu membuat:
 
     Releases/Verto-<Version>-win-x64-Setup/
-      Install-Verto.ps1     (dari build/verto-installer.ps1(.new))
+      Install-Verto.ps1     (dari build/verto-installer.ps1)
       PANDUAN-INSTALL.md    (panduan singkat untuk pengguna, dibuat skrip
                              ini; termasuk batas SmartScreen unsigned dan
                              menu Win11 -Win11Menu sebagai langkah UAC
                              terpisah)
-      VERTO-INSTALLER.md    (dari docs/VERTO-INSTALLER.md(.new), bila ada)
+      VERTO-INSTALLER.md    (dari docs/VERTO-INSTALLER.md, bila ada)
       SHA256SUMS.txt        (hash semua file bundle selain dirinya,
                              jalur relatif terhadap folder bundle)
       app/                  (payload: Verto.exe, DLL, engines,
@@ -38,8 +38,8 @@
   folder bundle/zip tujuan sudah ada (tidak ditimpa, tidak dihapus).
 
 .EXAMPLE
-  pwsh -ExecutionPolicy Bypass -File build/verto-build-installer.ps1.new
-  pwsh -ExecutionPolicy Bypass -File build/verto-build-installer.ps1.new -Version 1.0.0 -PublishDir Releases/Verto-1.0-win-x64
+  pwsh -ExecutionPolicy Bypass -File build/verto-build-installer.ps1
+  pwsh -ExecutionPolicy Bypass -File build/verto-build-installer.ps1 -Version 1.0.0 -PublishDir Releases/Verto-1.0-win-x64
 #>
 [CmdletBinding()]
 param(
@@ -80,13 +80,13 @@ foreach ($forbidden in @('Filee.exe', 'FileeExplorerMenu.dll', 'FileeExplorerMen
 }
 foreach ($required in $(if ($SkipWin11Menu) { @() } else { @('VertoExplorerMenu.dll', 'VertoExplorerMenu.msix') })) {
     if (-not (Test-Path -LiteralPath (Join-Path $ExplorerMenuDir $required))) {
-        throw "$required tidak ada di $ExplorerMenuDir. Jalankan dulu build/verto-build-explorer-menu.ps1(.new)."
+        throw "$required tidak ada di $ExplorerMenuDir. Jalankan dulu build/verto-build-explorer-menu.ps1."
     }
 }
 $installerSource = Resolve-SourceFile $PSScriptRoot 'verto-installer.ps1' 'verto-installer.ps1.new'
 $docsSource = $null
 try { $docsSource = Resolve-SourceFile (Join-Path $root 'docs') 'VERTO-INSTALLER.md' 'VERTO-INSTALLER.md.new' }
-catch { Write-Warning 'docs/VERTO-INSTALLER.md(.new) tidak ada; bundle dibuat tanpa dokumentasi installer.' }
+catch { Write-Warning 'docs/VERTO-INSTALLER.md tidak ada; bundle dibuat tanpa dokumentasi installer.' }
 
 New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
 $bundle = Join-Path $OutputRoot "Verto-$Version-win-x64-Setup"

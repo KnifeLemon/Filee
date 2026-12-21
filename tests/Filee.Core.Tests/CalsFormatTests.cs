@@ -1,5 +1,5 @@
 // CALS Type 1 raster drawings (.cal, .cals, #2175): read-only legacy image format in the legacy field (the cad
-// field went with the CAD formats in Juanvert), opening the images donut, learned by existing libraries on
+// field went with the CAD formats in Verto), opening the images donut, learned by existing libraries on
 // schema 125 without taking custom claims.
 
 using Filee.Core.Formats;

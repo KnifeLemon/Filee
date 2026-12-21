@@ -65,7 +65,7 @@ public class MediaToolTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(36, presets, profiles));
 
-        // The face filled up at schema 37, then the Juanvert prune took "Extract Live Photo video" and
+        // The face filled up at schema 37, then the Verto prune took "Extract Live Photo video" and
         // "Compress into one archive" off it again, and schema 144 put the AI cut-out after "Cut out":
         // eleven slices, never more than the donut holds.
         Assert.Equal(11, images.BackPresetIds.Count);

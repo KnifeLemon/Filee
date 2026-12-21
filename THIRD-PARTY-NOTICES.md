@@ -50,9 +50,8 @@ Bundled with the installer (pinned in `src/Filee.Engines/Infrastructure/engines.
 
 Windows x64 uses rhwp's release build; its `LICENSE` is next to it (`engines/rhwp`).
 
-Unhwp's NuGet package has no native library for Linux ARM64 and Windows ARM64. Those builds contain one built by
-Filee's CI from the unmodified source the package was built from (commit `405b17e137b3ca06299dcbc8a156599ac7027e91`,
-`cargo build --release --locked -p unhwp --lib --features ffi`), under Unhwp's MIT license.
+Unhwp ships as its published NuGet package, native library included, under Unhwp's MIT license. Verto is
+Windows x64 only and builds no Unhwp variant of its own.
 
 ### Optional model, downloaded on consent (not bundled, not redistributed)
 
@@ -65,9 +64,9 @@ own act under BRIA's licence: personal, non-commercial use is covered; using the
 commercial product or paid work needs BRIA's commercial agreement first. The plain "Remove background"
 preset does not use this model and stays unrestricted.
 
-## Windows 11 Explorer menu (FileeExplorerMenu.dll)
+## Windows 11 Explorer menu (VertoExplorerMenu.dll)
 
-The DLL is Filee's own C code, compiled with the Zig toolchain (a build tool, not shipped) against the mingw-w64
+The DLL is upstream Filee's C code, adapted for Verto's own package identity and compiled with the Zig toolchain (a build tool, not shipped) against the mingw-w64
 Windows headers, without a C runtime. Pieces of these projects that can end up in the binary:
 
 | Component | License | Project |
@@ -77,10 +76,10 @@ Windows headers, without a C runtime. Pieces of these projects that can end up i
 
 ## Installer
 
-`Filee-<version>-win-Setup.exe` is Filee's own installer (`src/Filee.Setup`, MIT like the app). It contains the
-.NET runtime, Avalonia, SkiaSharp, HarfBuzzSharp, CommunityToolkit.Mvvm and SharpCompress (LZMA) listed in this file,
-the x86 branch filter of the LZMA SDK (public domain, Igor Pavlov, https://www.7-zip.org/sdk.html), and the published
-app as its payload. Filee 1.x's installer was built with Inno Setup, which is no longer used.
+Verto's installer is the PowerShell script `Install-Verto.ps1` in the release bundle, written for this fork
+(MIT like the app). It bundles no third-party code of its own; it copies the published app payload, whose
+components are listed above, into the user's profile. Upstream Filee's Setup program (`src/Filee.Setup`)
+is not used and not shipped.
 
 ## Fonts and icons
 

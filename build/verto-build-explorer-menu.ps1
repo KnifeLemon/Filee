@@ -11,11 +11,10 @@
   Ia menyalin sumbernya ke build/.cache, menerapkan penggantian identitas
   yang terdaftar eksplisit di bawah (masing-masing wajib ketemu, kalau tidak
   skrip berhenti), memverifikasi tidak ada sisa identitas fungsional Filee,
-  lalu mengompilasi dengan resep yang sama seperti build-explorer-menu.ps1
-  upstream (Zig, -nostdlib, tanpa C runtime di dalam explorer.exe) dan
-  mengepak paket sparse unsigned lewat build/tools/
-  make-verto-explorer-package.cs(.new) + manifest
-  build/verto-explorer-menu-AppxManifest.xml(.new).
+  lalu mengompilasi dengan resep upstream (Zig, -nostdlib, tanpa C runtime
+  di dalam explorer.exe) dan mengepak paket sparse unsigned lewat
+  build/tools/make-verto-explorer-package.cs + manifest
+  build/verto-explorer-menu-AppxManifest.xml.
 
   Identitas Verto (jangan diubah sesudah pernah terdaftar di PC mana pun,
   mengubahnya berarti paket/CLSID lain dan registrasi lama jadi yatim).
@@ -42,14 +41,14 @@
   (satu prompt UAC, paket unsigned berisi executable dipasang untuk semua
   user oleh Windows).
 
-  Zig: memakai toolchain yang sudah diunduh build-explorer-menu.ps1 ke
-  build/.cache/zig-x86_64-windows-0.16.0. Skrip ini sengaja tidak mengunduh
-  apa pun. Bila Zig belum ada, jalankan sekali build/build-explorer-menu.ps1
-  (hasil Filee-nya boleh diabaikan/dihapus) atau arahkan -ZigPath ke zig.exe.
+  Zig: toolchain portable terpin (0.16.0, SHA-256 terverifikasi) diunduh
+  sekali ke build/.cache/zig-x86_64-windows-0.16.0 bila belum ada, sama
+  seperti resep upstream dulu, jadi tidak perlu Visual C++ atau Windows
+  SDK. Arahkan -ZigPath ke zig.exe yang sudah ada untuk melewati unduhan.
 
 .EXAMPLE
-  pwsh -ExecutionPolicy Bypass -File build/verto-build-explorer-menu.ps1.new
-  pwsh -ExecutionPolicy Bypass -File build/verto-build-explorer-menu.ps1.new -Force
+  pwsh -ExecutionPolicy Bypass -File build/verto-build-explorer-menu.ps1
+  pwsh -ExecutionPolicy Bypass -File build/verto-build-explorer-menu.ps1 -Force
 #>
 [CmdletBinding()]
 param(
@@ -75,6 +74,61 @@ function Resolve-SourceFile([string]$plain, [string]$newName) {
     throw "Tidak ketemu: $plainPath maupun $newPath"
 }
 
+
+# Zig 0.16.0 for x86_64 Windows. Update the version, hash and size together.
+# (Resep unduhan dipindah dari build-explorer-menu.ps1 upstream sebelum file
+# itu dihapus dari fork, supaya skrip ini mandiri di clone baru.)
+$zigName = 'zig-x86_64-windows-0.16.0'
+$zigSha256 = '68659EB5F1E4EB1437A722F1DD889C5A322C9954607F5EDCF337BC3684A75A7E'
+$zigSize = 97217739
+# ziglang.org asks automated builds to prefer the community mirrors (https://ziglang.org/download/community-mirrors/);
+# the archive is verified with SHA-256 whichever server it comes from.
+$zigUrls = @(
+    "https://ziglang.freetls.fastly.net/$zigName.zip",
+    "https://pkg.hexops.org/zig/$zigName.zip",
+    "https://ziglang.org/download/0.16.0/$zigName.zip"
+)
+
+function Get-Zig {
+    $folder = Join-Path $cache $zigName
+    $exe = Join-Path $folder 'zig.exe'
+    if (Test-Path $exe) { return $exe }
+
+    New-Item -ItemType Directory -Force -Path $cache | Out-Null
+    $zip = Join-Path $cache "$zigName.zip"
+    $ok = (Test-Path $zip) -and (Get-FileHash $zip -Algorithm SHA256).Hash -eq $zigSha256
+    foreach ($url in $zigUrls) {
+        if ($ok) { break }
+        Write-Host "get  $url"
+        try {
+            # curl.exe (part of Windows) is much faster than Invoke-WebRequest for ~100 MB. A mirror that stalls (under
+            # 200 KB/s for 30 s) is dropped quickly for the next one instead of holding the build for many minutes.
+            & curl.exe --fail --location --silent --show-error --connect-timeout 20 --speed-limit 200000 --speed-time 30 `
+                --max-time 600 --output $zip $url
+            if ($LASTEXITCODE -ne 0) { throw "curl exit code $LASTEXITCODE" }
+            $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+            if ($hash -ne $zigSha256) { throw "checksum mismatch (got $hash, size $((Get-Item $zip).Length), expected $zigSize bytes)" }
+            $ok = $true
+        }
+        catch {
+            Write-Warning "Download from $url failed: $($_.Exception.Message)"
+            Remove-Item $zip -ErrorAction SilentlyContinue
+        }
+    }
+    if (-not $ok) { throw "Could not download $zigName from any mirror." }
+
+    Write-Host "unpack $zigName"
+    $partial = Join-Path $cache "$zigName.partial"
+    Remove-Item $partial -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $partial | Out-Null
+    & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $zip -C $partial
+    if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE" }
+    Move-Item (Join-Path $partial $zigName) $folder
+    Remove-Item $partial -Recurse -Force
+    Remove-Item $zip
+    return $exe
+}
+
 $manifestSource = Resolve-SourceFile 'verto-explorer-menu-AppxManifest.xml' 'verto-explorer-menu-AppxManifest.xml.new'
 $toolSource = Resolve-SourceFile 'tools\make-verto-explorer-package.cs' 'tools\make-verto-explorer-package.cs.new'
 $logo = Join-Path $root 'src\Filee.App\Assets\Icons\filee.png'
@@ -82,9 +136,9 @@ if (-not (Test-Path -LiteralPath $logo)) { throw "Logo paket tidak ada: $logo" }
 $sourceC = Join-Path $root 'src\Filee.ExplorerMenu\FileeExplorerMenu.c'
 if (-not (Test-Path -LiteralPath $sourceC)) { throw "Sumber DLL tidak ada: $sourceC" }
 
-if (-not $ZigPath) { $ZigPath = Join-Path $cache 'zig-x86_64-windows-0.16.0\zig.exe' }
-if (-not (Test-Path -LiteralPath $ZigPath)) {
-    throw "zig.exe tidak ada di $ZigPath. Jalankan sekali build/build-explorer-menu.ps1 untuk mengunduh Zig terpin (hasil Filee-nya abaikan), atau pakai -ZigPath <path zig.exe>. Skrip ini tidak mengunduh apa pun."
+if (-not $ZigPath) { $ZigPath = Get-Zig }
+elseif (-not (Test-Path -LiteralPath $ZigPath)) {
+    throw "zig.exe tidak ada di $ZigPath (dari -ZigPath). Perbaiki path-nya, atau jalankan tanpa -ZigPath supaya Zig terpin diunduh ke build/.cache."
 }
 
 $dllOut = Join-Path $Destination 'VertoExplorerMenu.dll'
@@ -191,4 +245,4 @@ if ($LASTEXITCODE -ne 0) { throw "make-verto-explorer-package gagal, exit code $
 if (-not (Test-Path -LiteralPath $msixOut)) { throw "Paket tidak tertulis: $msixOut" }
 
 Write-Host "`nMenu Windows 11 Verto siap di $Destination"
-Write-Host 'Belum terdaftar dan belum terpasang. Berikutnya: build/verto-build-installer.ps1(.new), lalu installer -Win11Menu (satu UAC).'
+Write-Host 'Belum terdaftar dan belum terpasang. Berikutnya: build/verto-build-installer.ps1, lalu installer -Win11Menu (satu UAC).'

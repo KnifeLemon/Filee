@@ -1,4 +1,4 @@
-// Folder archives in Juanvert: the archive presets and the folders donut were removed (archives are the job of NanaZip),
+// Folder archives in Verto: the archive presets and the folders donut were removed (archives are the job of NanaZip),
 // so only a copy-to-folder preset accepts folders, and an old library's migration neither brings the donut back
 // nor takes a folders donut the user made their own.
 

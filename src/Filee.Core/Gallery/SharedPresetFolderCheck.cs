@@ -352,7 +352,7 @@ public static partial class SharedPresetFolderCheck
                     .SetEquals(derived.Warnings.Select(w => w.Code)))
                 result.Add("meta.derived_mismatch", MetaName, "warnings", $"must be [{string.Join(", ", derived.Warnings.Select(w => w.Code))}], as preset.json is");
             if (root.TryGetProperty("minVersion", out var min) && Version.Parse(min.GetString()!) < Version.Parse(derived.MinVersion))
-                result.Add("meta.derived_mismatch", MetaName, "minVersion", $"must be at least {derived.MinVersion}, the first Filee that can install it");
+                result.Add("meta.derived_mismatch", MetaName, "minVersion", $"must be at least {derived.MinVersion}, the first Verto that can install it");
             return languages;
         }
     }

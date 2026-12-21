@@ -1,5 +1,5 @@
 // Generic backup copies (.bak, #1085): a read-only document format named after the file inside like .p7m
-// (report.pdf.bak → report, photo.bak → photo). In Juanvert the office donut only claims the DOCX family, so a
+// (report.pdf.bak → report, photo.bak → photo). In Verto the office donut only claims the DOCX family, so a
 // .bak falls back to the mixed donut and existing libraries do not learn it; a custom claim still wins.
 
 using Filee.Core.Formats;
@@ -15,7 +15,7 @@ public class BakFormatTests
     [InlineData("report.pdf.bak")]
     [InlineData("PHOTO.BAK")]
     [InlineData("archive.tar.gz.bak")]
-    public void A_bak_falls_back_to_the_mixed_donut_in_juanvert(string file)
+    public void A_bak_falls_back_to_the_mixed_donut_in_verto(string file)
     {
         Assert.Same(FormatRegistry.Get("bak"), FormatRegistry.Detect(file));
         Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [file])?.Id);
@@ -43,7 +43,7 @@ public class BakFormatTests
         Assert.Equal(expectedName, FormatRegistry.NameWithoutExtension(file));
 
     [Fact]
-    public void Version_121_libraries_do_not_learn_bak_in_juanvert()
+    public void Version_121_libraries_do_not_learn_bak_in_verto()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();

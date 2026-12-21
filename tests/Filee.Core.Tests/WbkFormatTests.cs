@@ -1,4 +1,4 @@
-// Word backup copies (.wbk, #1840): a read-only document format. In Juanvert the office donut only claims the
+// Word backup copies (.wbk, #1840): a read-only document format. In Verto the office donut only claims the
 // DOCX family, so a .wbk falls back to the mixed donut and existing libraries do not learn it; a custom claim
 // still wins. Unlike .p7m, .wbk is not in FormatRegistry.Envelopes (Word names backups "Backup of X.wbk").
 
@@ -14,7 +14,7 @@ public class WbkFormatTests
     [Theory]
     [InlineData("Backup of Report.wbk")]
     [InlineData("BACKUP.WBK")]
-    public void A_wbk_falls_back_to_the_mixed_donut_in_juanvert(string file)
+    public void A_wbk_falls_back_to_the_mixed_donut_in_verto(string file)
     {
         Assert.Same(FormatRegistry.Get("wbk"), FormatRegistry.Detect(file));
         Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [file])?.Id);
@@ -33,7 +33,7 @@ public class WbkFormatTests
     }
 
     [Fact]
-    public void Version_107_libraries_do_not_learn_wbk_in_juanvert()
+    public void Version_107_libraries_do_not_learn_wbk_in_verto()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();

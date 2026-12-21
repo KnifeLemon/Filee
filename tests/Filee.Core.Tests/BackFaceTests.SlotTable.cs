@@ -5,7 +5,7 @@ namespace Filee.Core.Tests;
 
 public partial class BackFaceTests
 {
-    // The Juanvert new-install layout: the six in-scope donuts of BuiltInData.CreateProfiles(), conversions on the
+    // The Verto new-install layout: the six in-scope donuts of BuiltInData.CreateProfiles(), conversions on the
     // front and edits first on the back. This is a new-install/reset contract, not migration input; the historical
     // schema 58 layout stays below for migrations of old libraries.
     internal static readonly Dictionary<string, (string[] Front, string[] Back)> ExpectedFaces = new()

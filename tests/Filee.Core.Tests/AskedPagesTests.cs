@@ -96,7 +96,7 @@ public class AskedPagesTests
         Assert.False(AskedPages.OffersSplit(png));
         Assert.True(AskedPages.OffersSplit(Split()));
         Assert.False(AskedPages.OffersSplit(new Preset { TargetFormat = "pdf", Pdf = { PagesPerSheet = 4 } }));
-        // Pdf.Ocr is data only in Juanvert (no OCR engines), so it no longer hides the split choice.
+        // Pdf.Ocr is data only in Verto (no OCR engines), so it no longer hides the split choice.
         Assert.True(AskedPages.OffersSplit(new Preset { TargetFormat = "pdf", Pdf = { Ocr = true } }));
     }
 

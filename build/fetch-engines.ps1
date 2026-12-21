@@ -18,7 +18,7 @@
 
   The Microsoft C++ runtime (the "vcruntime" component: MSVCP140.dll, VCRUNTIME140.dll, ...) is copied next to
   rhwp.exe, which does not ship it itself, so it also runs on PCs without the Visual C++ Redistributable.
-  -RuntimeTo copies it into more folders (build-installer.ps1: next to the app exe, for unhwp.dll).
+  -RuntimeTo copies it into more folders (verto-publish.ps1 copies the DLLs next to Verto.exe, for unhwp.dll).
 
 .PARAMETER Destination
   Target "engines" folder. Default: <repo>/engines (picked up automatically by debug builds).

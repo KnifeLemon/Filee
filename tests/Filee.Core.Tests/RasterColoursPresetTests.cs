@@ -1,4 +1,4 @@
-// Colour-mapped raster previews (#155): the built-in colour presets are out of Juanvert scope and no migration
+// Colour-mapped raster previews (#155): the built-in colour presets are out of Verto scope and no migration
 // adds them back, but the RasterColours option stays on Preset, so its serialization/cloning and Maps (geo)
 // preset-level field gating via FormatFields.IsShown(Preset, ...) are still pinned here with hand-made presets.
 
@@ -24,7 +24,7 @@ public class RasterColoursPresetTests
     };
 
     [Fact]
-    public void Colour_presets_are_not_built_in_in_juanvert()
+    public void Colour_presets_are_not_built_in_in_verto()
     {
         var ids = BuiltInData.CreatePresets().Select(p => p.Id).ToList();
 
@@ -37,7 +37,7 @@ public class RasterColoursPresetTests
     }
 
     [Fact]
-    public void Migration_from_106_does_not_add_colour_presets_in_juanvert()
+    public void Migration_from_106_does_not_add_colour_presets_in_verto()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();

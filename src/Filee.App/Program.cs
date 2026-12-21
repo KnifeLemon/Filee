@@ -155,7 +155,7 @@ internal static class Program
             // acceleration (VMware). Avalonia can't draw there; say so instead of quitting without a word.
             StartupFailure.Report(ex, "Verto can't open its window on this Mac: macOS reports no display it can draw on. " +
                                       "This happens in virtual machines without graphics acceleration (such as VMware). " +
-                                      "The filee command still works in Terminal.");
+                                      "The verto command still works in Terminal.");
             return 1;
         }
         finally

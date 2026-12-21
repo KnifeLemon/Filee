@@ -13,7 +13,7 @@ public partial class BackFaceTests
     private static ToolbarProfile BuiltIn(string id) => BuiltInData.CreateProfiles().Single(p => p.Id == id);
     private static ToolbarProfile Schema58(string id) => BuiltInData.ProfilesSchema58().Single(p => p.Id == id);
 
-    /// <summary>The schema 58 back face as Juanvert gives it: only the slices whose preset the library still has
+    /// <summary>The schema 58 back face as Verto gives it: only the slices whose preset the library still has
     /// (the removed built-ins, "One ZIP" and Translate among them, stay off).</summary>
     private static string[] Schema58Back(string id, IEnumerable<Preset>? presets = null)
     {
@@ -71,7 +71,7 @@ public partial class BackFaceTests
             // Nothing moved off the front, nothing shown twice.
             Assert.Empty(back.Intersect(profile.PresetIds));
         }
-        // Every Juanvert donut has a second face (the archives and folders donuts are out of scope).
+        // Every Verto donut has a second face (the archives and folders donuts are out of scope).
         Assert.All(BuiltInData.CreateProfiles(), p => Assert.NotEmpty(p.BackPresetIds!));
     }
 
@@ -164,7 +164,7 @@ public partial class BackFaceTests
             Assert.Equal(expected, profile.BackPresetIds);
         }
         Assert.Null(mine.BackPresetIds); // the store gives it an empty one (below)
-        // The fronts stay as they were, minus the slices whose preset Juanvert removed (pdf-slides, to-hwpx,
+        // The fronts stay as they were, minus the slices whose preset Verto removed (pdf-slides, to-hwpx,
         // to-json, zip-all and their kin are pruned from an old library's fronts too).
         var presetIds = presets.Select(p => p.Id).ToHashSet();
         Assert.All(profiles.Where(p => p.Id != "folders"),

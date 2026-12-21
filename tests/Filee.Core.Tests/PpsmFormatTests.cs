@@ -1,4 +1,4 @@
-// Macro-enabled PowerPoint slide shows (.ppsm, #1950): a presentation format. Juanvert has no presentations
+// Macro-enabled PowerPoint slide shows (.ppsm, #1950): a presentation format. Verto has no presentations
 // donut, so a .ppsm falls back to the mixed donut and existing libraries do not learn it; a custom claim wins.
 
 using Filee.Core.Formats;
@@ -13,7 +13,7 @@ public class PpsmFormatTests
     [Theory]
     [InlineData("deck.ppsm")]
     [InlineData("DECK.PPSM")]
-    public void A_ppsm_falls_back_to_the_mixed_donut_in_juanvert(string file)
+    public void A_ppsm_falls_back_to_the_mixed_donut_in_verto(string file)
     {
         Assert.Same(FormatRegistry.Get("ppsm"), FormatRegistry.Detect(file));
         Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [file])?.Id);
@@ -30,7 +30,7 @@ public class PpsmFormatTests
     }
 
     [Fact]
-    public void Version_110_libraries_do_not_learn_ppsm_in_juanvert()
+    public void Version_110_libraries_do_not_learn_ppsm_in_verto()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();

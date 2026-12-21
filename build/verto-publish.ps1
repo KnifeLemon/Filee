@@ -3,7 +3,7 @@
   Verto: publish paket mandiri Windows x64 (self-contained, folder, bukan single-file).
 
 .DESCRIPTION
-  Meniru resep publish Windows upstream (build/build-installer.ps1) tanpa installer-nya:
+  Meniru resep publish Windows upstream tanpa installer Filee aslinya:
     dotnet publish Filee.App + Filee.Cli, Release, win-x64, self-contained, ReadyToRun.
   Lalu:
     - Apphost diganti nama jadi Verto.exe. Bila AssemblyName masih Filee,
@@ -23,7 +23,7 @@
     - Tidak membuat uninstall.exe (itu penanda "installed" untuk updater upstream).
     - Tidak menulis registry, shortcut, atau PATH. Itu build\verto-integrate.ps1,
       dijalankan terpisah sesudah persetujuan eksplisit.
-    - Tidak menjalankan build\build-installer.ps1 upstream: installer itu memakai
+    - Tidak membuat installer Filee asli (src/Filee.Setup): installer itu memakai
       GUID uninstall, folder, dan nama Filee asli, bisa menimpa Filee asli Juan.
 
 .PARAMETER RegisterIntegration

@@ -1,4 +1,4 @@
-// KuGou lyrics (.krc) left Juanvert with the subtitle formats (Kelompok 6b): the format is no longer registered,
+// KuGou lyrics (.krc) left Verto with the subtitle formats (Kelompok 6b): the format is no longer registered,
 // so a .krc file is not recognized and no subtitles donut claims it.
 
 using Filee.Core.Formats;

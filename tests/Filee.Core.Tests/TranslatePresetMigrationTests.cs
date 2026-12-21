@@ -1,4 +1,4 @@
-// Translate (#1160) is out of Juanvert's scope, engine and all: a library saved by an older Filee loses the built-in
+// Translate (#1160) is out of Verto's scope, engine and all: a library saved by an older Filee loses the built-in
 // Translate preset and every donut slot that pointed at it in the prune of schema 143, a Translate preset the user
 // renamed stays (it is theirs now), the upgraded library is saved at once, and Translate never comes back.
 

@@ -96,9 +96,9 @@ Semua konversi berjalan di PC sendiri. Satu-satunya unduhan yang mungkin terjadi
 Syarat: .NET SDK 10 (lihat `global.json`) dan PowerShell 7 untuk mengambil engine rhwp.
 
 ```powershell
-git clone <url-repo-ini>
-cd Filee2
-pwsh build/fetch-engines.ps1
+git clone https://github.com/juanKuganda/Verto.git
+cd Verto
+pwsh build/fetch-engines.ps1 -Only rhwp
 dotnet build Filee.slnx -c Release
 dotnet test tests/Filee.Core.Tests/Filee.Core.Tests.csproj -c Release --no-build
 ```
@@ -121,6 +121,14 @@ pwsh -ExecutionPolicy Bypass -File build/verto-publish.ps1 -Zip
 ```
 
 Hasilnya folder portable self-contained di `Releases/Verto-1.0-win-x64` beserta zip payload-only `Verto-1.0-win-x64-portable.zip`. Aplikasi hasil publish tidak butuh .NET SDK untuk dijalankan.
+
+## Dokumentasi
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): alur konversi dan folder data.
+- [docs/ENGINES.md](docs/ENGINES.md): engine yang benar-benar ikut Verto.
+- [docs/VERTO-INSTALLER.md](docs/VERTO-INSTALLER.md): installer per-user dan menu Windows 11.
+- [CHANGELOG.md](CHANGELOG.md): riwayat versi Verto. Riwayat Filee upstream ada di repo Filee.
+- [CONTRIBUTING.md](CONTRIBUTING.md) dan [SECURITY.md](SECURITY.md): aturan main fork pribadi ini dan cara melaporkan masalah keamanan.
 
 ## Lisensi
 

@@ -1,4 +1,4 @@
-// Blu-ray picture subtitles (.sup) left Juanvert with the subtitle formats (Kelompok 6b): the format is no longer
+// Blu-ray picture subtitles (.sup) left Verto with the subtitle formats (Kelompok 6b): the format is no longer
 // registered, so a .sup file is not recognized and no subtitles donut claims it.
 
 using Filee.Core.Formats;

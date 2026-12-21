@@ -39,7 +39,7 @@ internal static class PresetsCheckCommand
             output.WriteLine($"warning ({warning.Severity}): {warning.Message} ({warning.Code}: {string.Join(", ", warning.Presets)})");
         output.WriteLine($"OK: {derived.Presets} preset(s), {derived.Profiles} donut(s). Kinds: {string.Join(", ", derived.Kinds)}. "
             + $"Formats: {(derived.From.Count == 0 ? "any" : string.Join(", ", derived.From))} → {(derived.To.Count == 0 ? "-" : string.Join(", ", derived.To))}. "
-            + $"Needs Filee {derived.MinVersion} or later.");
+            + $"Needs Verto {derived.MinVersion} or later.");
     }
 
     private static void WriteJson(PresetCheckResult result, TextWriter output) => Cli.WriteJsonDocument(output, json =>

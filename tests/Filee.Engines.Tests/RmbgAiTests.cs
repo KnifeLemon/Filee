@@ -1,4 +1,4 @@
-// Fase 3 Juanvert: remove background AI (RMBG-1.4, converter id "rmbg-ai",
+// Fase 3 Verto: remove background AI (RMBG-1.4, converter id "rmbg-ai",
 // preset "remove-background-ai"). Mode polos lama ("remove-background", color-to-alpha)
 // harus tetap ada dan tetap jalan; test di file ini menjaga itu juga.
 //

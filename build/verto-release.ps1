@@ -49,13 +49,14 @@
     - Tidak memakai -RegisterIntegration pada publish: integrasi
       didaftarkan installer dengan nama Verto, bukan aplikasi sendiri.
 
-  Prasyarat sama dengan langkah-langkahnya: PowerShell 7, .NET SDK,
-  engines/rhwp sudah di-fetch, dan Zig sudah ada di build/.cache
-  (pernah menjalankan build/build-explorer-menu.ps1). Skrip memeriksa
-  semuanya di awal, sebelum publish yang lama dimulai.
+  Prasyarat sama dengan langkah-langkahnya: PowerShell 7, .NET SDK, dan
+  engines/rhwp sudah di-fetch. Zig terpin diunduh sendiri oleh
+  build/verto-build-explorer-menu.ps1 ke build/.cache bila belum ada.
+  Skrip memeriksa prasyarat lain di awal, sebelum publish yang lama
+  dimulai.
 
 .PARAMETER SkipWin11Menu
-  Lewati menu tingkat atas Windows 11: tidak butuh Zig, zip rilis tetap
+  Lewati menu tingkat atas Windows 11: tidak butuh unduhan Zig, zip rilis tetap
   jadi tanpa VertoExplorerMenu.dll/.msix. Installer di dalam zip tetap
   memasang menu klik kanan klasik; -Win11Menu di sana akan menolak
   dengan jelas karena paketnya tidak disertakan.
@@ -128,10 +129,6 @@ $rhwpExe = Join-Path $root 'engines\rhwp\rhwp.exe'
 if (-not (Test-Path -LiteralPath $rhwpExe)) {
     throw "engines\rhwp\rhwp.exe tidak ada di clone. Jalankan dulu: pwsh build\fetch-engines.ps1 -Only rhwp"
 }
-$zigExe = Join-Path $PSScriptRoot '.cache\zig-x86_64-windows-0.16.0\zig.exe'
-if (-not $SkipWin11Menu -and -not (Test-Path -LiteralPath $zigExe)) {
-    throw "zig.exe tidak ada di $zigExe. Jalankan sekali build/build-explorer-menu.ps1 untuk mengunduh Zig terpin (hasil Filee-nya abaikan). Skrip ini tidak mengunduh apa pun."
-}
 
 $pwshExe = (Get-Process -Id $PID).Path
 $bundleArgs = @('-Version', $label, '-PublishDir', $publishDir,
@@ -161,7 +158,7 @@ if ($DryRun) {
         Write-Host "           pwsh -ExecutionPolicy Bypass -File $($step.Script) $($step.Args -join ' ')"
     }
     Write-Host '[DryRun] Lalu folder bundle diganti nama jadi nama rilis dan dizip; SHA256SUMS.txt di dalam bundle dibuat langkah 3.'
-    Write-Host '[DryRun] Prasyarat lolos: PowerShell 7, dotnet, engines/rhwp, Zig, tidak ada tabrakan nama.'
+    Write-Host '[DryRun] Prasyarat lolos: PowerShell 7, dotnet, engines/rhwp, tidak ada tabrakan nama. Zig diunduh langkah menu bila belum ada.'
     return
 }
 

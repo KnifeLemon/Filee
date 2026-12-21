@@ -870,7 +870,7 @@ public class RenderTests
         vm.Packages.First(p => p.CanInstall && !p.IsInstalled).Selected = true;
         Assert.True(vm.InstallCommand.CanExecute(null));
         vm.Packages.First(p => p.Selected).Selected = false;
-        // Juanvert has no upstream update switch on the first-run engine window.
+        // Verto has no upstream update switch on the first-run engine window.
         Assert.Null(window.FindControl<ToggleSwitch>("UpdatesSwitch"));
         Save(window, $"engine-setup-{language}.png");
         window.Close();

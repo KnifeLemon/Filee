@@ -1,4 +1,4 @@
-// Adobe Illustrator templates (.ait, #1726) open as AI and stay read-only. Juanvert has no vector donut, so
+// Adobe Illustrator templates (.ait, #1726) open as AI and stay read-only. Verto has no vector donut, so
 // they fall back to the mixed donut and existing libraries do not learn them; a custom claim still wins.
 
 using Filee.Core.Formats;
@@ -14,7 +14,7 @@ public class AitAliasTests
     [Theory]
     [InlineData("template.ait")]
     [InlineData("template.AIT")]
-    public void Ait_is_an_ai_and_falls_back_to_the_mixed_donut_in_juanvert(string file)
+    public void Ait_is_an_ai_and_falls_back_to_the_mixed_donut_in_verto(string file)
     {
         Assert.Same(FormatRegistry.Get("ai"), FormatRegistry.Detect(file));
         Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [file])?.Id);
@@ -33,7 +33,7 @@ public class AitAliasTests
         Assert.Equal("template.ait", WebFormats.NameFor("template.ait", "%PDF-1.6"u8, null));
 
     [Fact]
-    public void Version_109_libraries_do_not_learn_ait_in_juanvert()
+    public void Version_109_libraries_do_not_learn_ait_in_verto()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();

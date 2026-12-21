@@ -1,7 +1,11 @@
-# Uji rute inti Verto lewat verto-cli.exe dari instalasi portable.
+# Uji rute inti Verto lewat verto-cli.exe (default: instalasi per-user).
 # Membuat file contoh kecil di folder temp, convert tiap rute, cetak LULUS/GAGAL.
+# Exit code 0 hanya bila semua rute lulus, jadi bisa dipakai sebagai gerbang.
+# Contoh: pwsh build\verto-test-routes.ps1 -CliPath Releases\Verto-1.0-win-x64\verto-cli.exe
+[CmdletBinding()]
+param([string]$CliPath = (Join-Path $env:LOCALAPPDATA 'Programs\Verto\verto-cli.exe'))
 $ErrorActionPreference = 'Continue'
-$cli = Join-Path $env:LOCALAPPDATA 'Programs\Verto\verto-cli.exe'
+$cli = $CliPath
 if (-not (Test-Path $cli)) { Write-Host "GAGAL: $cli tidak ditemukan"; exit 1 }
 $work = Join-Path $env:TEMP 'VertoTestRoutes'
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
@@ -56,3 +60,5 @@ if ($xlsx) {
 $results | Format-Table -AutoSize
 $failed = ($results | Where-Object Hasil -eq 'GAGAL').Count
 Write-Host "Total: $($results.Count) rute, gagal: $failed. File contoh dan hasil di $work"
+if ($failed -gt 0) { exit 1 }
+exit 0

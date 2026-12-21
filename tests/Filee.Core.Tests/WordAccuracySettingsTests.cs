@@ -1,4 +1,4 @@
-// Fase 2 Juanvert: mode opsional Akurasi Word (Word COM).
+// Fase 2 Verto: mode opsional Akurasi Word (Word COM).
 // Kontrak bersama: AppSettings.UseWordAccuracy (bool, default false), converter id "word-com",
 // notice "notice.word_fallback_rhwp" bila setting menyala tetapi Word tidak bisa dipakai.
 //

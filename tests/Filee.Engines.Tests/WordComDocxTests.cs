@@ -1,4 +1,4 @@
-// Fase 2 Juanvert: mode opsional Akurasi Word lewat Word COM (converter id "word-com",
+// Fase 2 Verto: mode opsional Akurasi Word lewat Word COM (converter id "word-com",
 // class WordComConverter di namespace Filee.Engines.Word, rute docx/docm/doc ke pdf).
 //
 // Pola skip mengikuti DocumentEngineTests: Assert.SkipUnless dengan alasan jelas, tidak ada
@@ -92,7 +92,7 @@ public class WordComDocxTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var converter = RequireWord();
         var dir = fx.NewFolder();
         var docx = new DocxBuilder()
-            .Paragraph(DocxBuilder.P(DocxBuilder.R("Juanvert Akurasi Word: dokumen contoh.")))
+            .Paragraph(DocxBuilder.P(DocxBuilder.R("Verto Akurasi Word: dokumen contoh.")))
             .Paragraph(DocxBuilder.P(DocxBuilder.R("Baris kedua supaya PDF-nya tidak kosong.")))
             .Save(Path.Combine(dir, "contoh.docx"));
 
@@ -105,7 +105,7 @@ public class WordComDocxTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var converter = RequireWord();
         var dir = fx.NewFolder();
         var docx = new DocxBuilder()
-            .Paragraph(DocxBuilder.P(DocxBuilder.R("Juanvert Akurasi Word: contoh docm tanpa makro.")))
+            .Paragraph(DocxBuilder.P(DocxBuilder.R("Verto Akurasi Word: contoh docm tanpa makro.")))
             .Save(Path.Combine(dir, "contoh.docx"));
         var docm = MakeMacroFreeDocm(docx, Path.Combine(dir, "contoh.docm"));
 

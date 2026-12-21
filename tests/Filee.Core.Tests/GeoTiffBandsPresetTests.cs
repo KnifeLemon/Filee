@@ -1,4 +1,4 @@
-// GeoTIFF band split and stack (#155): the built-in band presets are out of Juanvert scope and no migration
+// GeoTIFF band split and stack (#155): the built-in band presets are out of Verto scope and no migration
 // adds them back, but the RasterBands option stays on Preset, so its serialization/cloning, Maps (geo)
 // preset-level field gating, StacksBands, AskedLocation / AskedCompression, and JobQueue stacking through
 // IRasterBandStacker are still pinned here with hand-made presets.
@@ -26,7 +26,7 @@ public class GeoTiffBandsPresetTests
     };
 
     [Fact]
-    public void Band_presets_are_not_built_in_in_juanvert()
+    public void Band_presets_are_not_built_in_in_verto()
     {
         var ids = BuiltInData.CreatePresets().Select(p => p.Id).ToList();
 
@@ -39,7 +39,7 @@ public class GeoTiffBandsPresetTests
     }
 
     [Fact]
-    public void Migration_from_114_does_not_add_band_presets_in_juanvert()
+    public void Migration_from_114_does_not_add_band_presets_in_verto()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();

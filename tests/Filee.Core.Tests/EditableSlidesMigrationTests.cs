@@ -1,6 +1,6 @@
 // Editable slides (#1150) are on by default: a PPTX preset somebody made or changed in a Filee from before the option
 // keeps its picture slides, in a library on loading (schema 140) and in a bundle from before it on importing. The
-// built-in "PPTX (slides)" preset itself is out of Juanvert's scope (PPTX is not a target), so the prune of schema
+// built-in "PPTX (slides)" preset itself is out of Verto's scope (PPTX is not a target), so the prune of schema
 // 143 removes it from an old library and an old bundle does not bring it back.
 
 using System.Text.Json.Nodes;
@@ -59,6 +59,6 @@ public class EditableSlidesMigrationTests
         target.Import(bundle);
 
         Assert.Equal(editable, target.Presets.Single(p => p.Id == "their-deck").Pdf.EditableSlides);
-        Assert.DoesNotContain(target.Presets, p => p.Id == "pdf-slides"); // removed in Juanvert, not brought back
+        Assert.DoesNotContain(target.Presets, p => p.Id == "pdf-slides"); // removed in Verto, not brought back
     }
 }

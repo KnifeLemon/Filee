@@ -1,4 +1,4 @@
-// "Export for the gallery" (#1530) and the local preset validator, after Juanvert removed the preset gallery
+// "Export for the gallery" (#1530) and the local preset validator, after Verto removed the preset gallery
 // itself: the gallery window and its client fetched shared presets from filee.sh (upstream), so the Presets page
 // offers only the local export, which writes a preset.json and checks it with the same rules (SharedBundleCheck).
 
@@ -104,7 +104,7 @@ public sealed class PresetGalleryTests : IDisposable
             };
             export.Show();
             RenderTests.Pump();
-            // No submission form either: it pointed at the upstream preset gallery Juanvert does not have.
+            // No submission form either: it pointed at the upstream preset gallery Verto does not have.
             Assert.DoesNotContain(export.GetVisualDescendants().OfType<Button>(), b => b.Name == "SubmitButton");
             RenderTests.Save(export, $"gallery-export-{language}-{(dark ? "dark" : "light")}.png");
             export.Close();
@@ -124,7 +124,7 @@ public sealed class PresetGalleryTests : IDisposable
         var window = new Window { Content = page, Width = 1000, Height = 700 };
         window.Show();
         RenderTests.Pump();
-        // Juanvert has no preset gallery (it fetched shared presets from filee.sh upstream): no button opens one.
+        // Verto has no preset gallery (it fetched shared presets from filee.sh upstream): no button opens one.
         Assert.DoesNotContain(page.GetVisualDescendants().OfType<Button>(), b => b.Name == "GalleryButton");
         var export = page.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "GalleryExportButton");
         Assert.Equal(AppHost.Get<ILocalizer>()["gallery.export_title"], AutomationProperties.GetName(export));

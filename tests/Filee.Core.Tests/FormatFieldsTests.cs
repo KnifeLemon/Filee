@@ -1,4 +1,4 @@
-// Fields and grades of every format Juanvert knows (#844, cut down to the Juanvert scope: documents, PDF, images,
+// Fields and grades of every format Verto knows (#844, cut down to the Verto scope: documents, PDF, images,
 // spreadsheets and Markdown): the table is complete, and IsShown hides a format only when every field it belongs
 // to can be turned off and is off. The cad, model3d, font, video-pro and audio-pro fields went with their formats.
 //

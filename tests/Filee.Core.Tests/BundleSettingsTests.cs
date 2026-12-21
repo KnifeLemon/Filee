@@ -245,13 +245,13 @@ public class BundleSettingsTests
         using var dir = new TempDir();
         var store = NewStore(dir);
         // Schema 1 knows neither "wic" nor the engines the early steps added; loading a settings file of that
-        // age adds them, and the engines Juanvert removed (Pandoc, LibreOffice, geo) lose their place.
+        // age adds them, and the engines Verto removed (Pandoc, LibreOffice, geo) lose their place.
         var path = dir.File("old.json", """{ "settingsSchema": 1, "settings": { "enginePriority": ["magick", "pandoc", "libreoffice"] } }""");
 
         store.Import(path, BundleParts.Settings);
 
         // The steps add the engines an older Filee lacked ("markdown" at schema 4, "wic" at schema 21), the
-        // Juanvert cleanup drops the removed ones, and engines still missing join at the place a new library
+        // Verto cleanup drops the removed ones, and engines still missing join at the place a new library
         // has them instead of the end, so an order naming only "magick" of the live engines ends up exactly
         // the default order, with "pdfium" second rather than demoted behind "markdown".
         var order = store.Settings.EnginePriority;

@@ -366,7 +366,7 @@ public class HideToolTests
         var back = images.BackPresetIds!.ToList();
         Assert.True(SettingsMigrations.ApplyToLibrary(51, presets, profiles));
         Assert.Equal(front, images.PresetIds);
-        // The back face is left as the user had it, minus the archive slice the Juanvert prune removes, plus
+        // The back face is left as the user had it, minus the archive slice the Verto prune removes, plus
         // the AI cut-out schema 144 puts after "Cut out" in the slot the prune freed.
         var expectedBack = back.Where(id => id != "zip-all").ToList();
         expectedBack.Insert(expectedBack.IndexOf("remove-background") + 1, "remove-background-ai");

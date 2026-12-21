@@ -21,8 +21,8 @@ menghapus file Juanvert lama dari repo) dan menjalankan ujinya.
 | Menu tingkat atas Win11 | Paket sparse MSIX unsigned `Verto.ExplorerMenu`, CLSID baru | Jalur resmi Microsoft untuk IExplorerCommand di menu baru; CLSID baru supaya paket lama dan baru tidak berebut |
 | Signing | Tidak ada (gratis) | Konsekuensinya di bagian SmartScreen, dibaca sebelum membagikan bundle |
 
-Installer Filee asli (`src/Filee.Setup`, `build/build-installer.ps1`)
-sengaja tidak dipakai ulang: GUID uninstall, nama folder, dan identitas
+Installer Verto memakai skrip sendiri (`build/verto-build-installer.ps1`),
+bukan memakai ulang installer Filee asli: GUID uninstall, nama folder, dan identitas
 paketnya milik Filee, memakainya bisa menimpa registrasi Filee asli.
 
 ## Identitas (terpisah total dari Filee dan dari Juanvert lama)
@@ -285,7 +285,7 @@ berguna untuk memeriksa hasil tiap tahap sebelum rilis pertama.
 
 Prasyarat: identitas Verto di kode aplikasi sudah diterapkan, Zig sudah
 terunduh di `build/.cache` (pernah menjalankan
-`build/build-explorer-menu.ps1`), dan Verto serta Juanvert lama ditutup
+`build/verto-build-explorer-menu.ps1`), dan Verto serta Juanvert lama ditutup
 dari tray sebelum langkah pasang. Tidak ada langkah di bawah yang
 menyentuh registrasi Filee atau data `%APPDATA%`.
 

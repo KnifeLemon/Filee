@@ -1,4 +1,4 @@
-// The Engines page: dragging a card changes the engine priority. Juanvert offers no downloadable engine
+// The Engines page: dragging a card changes the engine priority. Verto offers no downloadable engine
 // packages (EngineDownloads.Packages is empty), so the package-card tests went with that feature.
 
 using Avalonia;
@@ -35,7 +35,7 @@ public class EnginesPageTests
 
 
     [AvaloniaFact]
-    public void Another_Filee_installing_the_package_is_said_in_the_users_language()
+    public void Another_Verto_installing_the_package_is_said_in_the_users_language()
     {
         // #963: the card showed EngineBusyException's English message.
         TestServices.EnsureInitialized("en");
