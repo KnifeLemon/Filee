@@ -1,6 +1,7 @@
-// GeoTIFF band split and stack presets (#155): RasterBands option serialization/cloning, Maps (geo) preset-level
-// field gating, built-in placement after geo-colours-viridis, schema 115 migration, StacksBands, AskedLocation /
-// AskedCompression, and JobQueue stacking through IRasterBandStacker.
+// GeoTIFF band split and stack (#155): the built-in band presets are out of Juanvert scope and no migration
+// adds them back, but the RasterBands option stays on Preset, so its serialization/cloning, Maps (geo)
+// preset-level field gating, StacksBands, AskedLocation / AskedCompression, and JobQueue stacking through
+// IRasterBandStacker are still pinned here with hand-made presets.
 
 using System.Text.Json;
 using Filee.Core.Conversion;
@@ -16,26 +17,21 @@ public class GeoTiffBandsPresetTests
     private static List<string> Slots(IEnumerable<ToolbarProfile> profiles) =>
         [.. profiles.Select(p => $"{p.Id}: {string.Join(",", p.PresetIds)} | {string.Join(",", p.BackPresetIds ?? [])}")];
 
-    [Fact]
-    public void Built_in_band_presets_sit_after_viridis_and_take_no_donut_slot()
+    private static Preset BandPreset(RasterBands mode) => new()
     {
-        var presets = BuiltInData.CreatePresets();
-        var ids = presets.Select(p => p.Id).ToList();
-        var viridis = ids.IndexOf("geo-colours-viridis");
+        Id = mode == RasterBands.Stack ? "geo-stack-bands" : "geo-split-bands",
+        TargetFormat = "tiff",
+        Image = { RasterBands = mode },
+        Output = { FileNamePattern = mode == RasterBands.Stack ? "{name}_stacked" : "{name}" },
+    };
 
-        Assert.True(viridis >= 0);
-        Assert.Equal(["geo-split-bands", "geo-stack-bands"], ids.Skip(viridis + 1).Take(2));
+    [Fact]
+    public void Band_presets_are_not_built_in_in_juanvert()
+    {
+        var ids = BuiltInData.CreatePresets().Select(p => p.Id).ToList();
 
-        var split = presets.Single(p => p.Id == "geo-split-bands");
-        var stack = presets.Single(p => p.Id == "geo-stack-bands");
-
-        Assert.Equal(
-            (PresetKind.Convert, "tiff", RasterBands.Split, "preset.geo_split_bands", OutputLocation.Subfolder, "{name}", "geo", false),
-            (split.Kind, split.TargetFormat, split.Image.RasterBands, split.NameKey, split.Output.Location, split.Output.SubfolderName, split.FieldId, split.StacksBands));
-        Assert.Equal(
-            (PresetKind.Convert, "tiff", RasterBands.Stack, "preset.geo_stack_bands", "{name}_stacked", "geo", true),
-            (stack.Kind, stack.TargetFormat, stack.Image.RasterBands, stack.NameKey, stack.Output.FileNamePattern, stack.FieldId, stack.StacksBands));
-
+        Assert.DoesNotContain("geo-split-bands", ids);
+        Assert.DoesNotContain("geo-stack-bands", ids);
         Assert.All(BuiltInData.CreateProfiles(), p =>
             Assert.DoesNotContain("geo-split-bands", p.PresetIds.Concat(p.BackPresetIds ?? [])));
         Assert.All(BuiltInData.CreateProfiles(), p =>
@@ -43,26 +39,23 @@ public class GeoTiffBandsPresetTests
     }
 
     [Fact]
-    public void Migration_from_114_adds_both_presets_once_without_changing_any_donut()
+    public void Migration_from_114_does_not_add_band_presets_in_juanvert()
     {
         var presets = BuiltInData.CreatePresets();
-        presets.RemoveAll(p => p.Id is "geo-split-bands" or "geo-stack-bands");
         var profiles = BuiltInData.CreateProfiles();
+        var beforeIds = presets.Select(p => p.Id).ToList();
         var beforeSlots = Slots(profiles);
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(114, presets, profiles));
-        Assert.Equal(BuiltInData.CreatePresets().Select(p => p.Id), presets.Select(p => p.Id));
-        Assert.Equal(beforeSlots, Slots(profiles));
-
-        // Idempotent on a second run.
         Assert.False(SettingsMigrations.ApplyToLibrary(114, presets, profiles));
+        Assert.Equal(beforeIds, presets.Select(p => p.Id));
+        Assert.Equal(beforeSlots, Slots(profiles));
     }
 
     [Fact]
     public void Preset_field_gating_hides_band_presets_when_geo_is_off_and_shows_when_geo_is_on()
     {
-        var split = BuiltInData.CreatePresets().Single(p => p.Id == "geo-split-bands");
-        var stack = BuiltInData.CreatePresets().Single(p => p.Id == "geo-stack-bands");
+        var split = BandPreset(RasterBands.Split);
+        var stack = BandPreset(RasterBands.Stack);
         var plainTiff = BuiltInData.CreatePresets().Single(p => p.Id == "to-tiff");
 
         var geoOff = new HashSet<string>(["geo"], StringComparer.OrdinalIgnoreCase);
@@ -92,8 +85,8 @@ public class GeoTiffBandsPresetTests
     [Fact]
     public void Stack_makes_one_result_and_neither_band_preset_asks_compression()
     {
-        var split = BuiltInData.CreatePresets().Single(p => p.Id == "geo-split-bands").Clone();
-        var stack = BuiltInData.CreatePresets().Single(p => p.Id == "geo-stack-bands").Clone();
+        var split = BandPreset(RasterBands.Split);
+        var stack = BandPreset(RasterBands.Stack);
 
         Assert.True(AskedLocation.MakesOneResult(stack, 3));
         Assert.False(AskedLocation.MakesOneResult(BuiltInData.CreatePresets().Single(p => p.Id == "to-tiff"), 3));
@@ -138,7 +131,7 @@ public class GeoTiffBandsPresetTests
         var second = dir.File("nir.tif");
         var stacker = new FakeRasterBandStacker();
         await using var queue = new JobQueue(new ConverterCatalog([stacker]));
-        var preset = BuiltInData.CreatePresets().Single(p => p.Id == "geo-stack-bands");
+        var preset = BandPreset(RasterBands.Stack);
 
         var job = new ConversionJob([first, second], preset, "Stack bands");
         await queue.RunAsync(job);
@@ -162,7 +155,7 @@ public class GeoTiffBandsPresetTests
             Refusal = new ConversionRefusedException("error.raster_size_mismatch", "2×2 vs 3×2"),
         };
         await using var queue = new JobQueue(new ConverterCatalog([stacker]));
-        var preset = BuiltInData.CreatePresets().Single(p => p.Id == "geo-stack-bands");
+        var preset = BandPreset(RasterBands.Stack);
 
         var job = new ConversionJob([first, second], preset, "Stack bands");
         await queue.RunAsync(job);

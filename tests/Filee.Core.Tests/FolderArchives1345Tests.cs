@@ -1,3 +1,7 @@
+// Folder archives in Juanvert: the archive presets and the folders donut were removed (archives are the job of NanaZip),
+// so only a copy-to-folder preset accepts folders, and an old library's migration neither brings the donut back
+// nor takes a folders donut the user made their own.
+
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 
@@ -5,45 +9,45 @@ namespace Filee.Core.Tests;
 
 public sealed class FolderArchives1345Tests
 {
-    [Theory]
-    [InlineData("zip")]
-    [InlineData("7z")]
-    [InlineData("tar")]
-    [InlineData("tgz")]
-    [InlineData("tbz2")]
-    [InlineData("txz")]
-    public void Folder_presets_accept_only_container_archives(string target)
+    [Fact]
+    public void Only_a_copy_to_folder_preset_accepts_folders()
     {
-        Assert.True(BuiltInData.AcceptsFolders(new Preset { TargetFormat = target }));
-        foreach (var single in new[] { "gz", "bz2", "xz", "pdf" })
-            Assert.False(BuiltInData.AcceptsFolders(new Preset { TargetFormat = single }));
+        var copy = BuiltInData.CreatePresets().Single(p => p.Id == "save-browser");
+        Assert.True(BuiltInData.AcceptsFolders(copy));
+        foreach (var target in new[] { "zip", "7z", "tar", "tgz", "tbz2", "txz", "gz", "bz2", "xz", "pdf", "png" })
+            Assert.False(BuiltInData.AcceptsFolders(new Preset { TargetFormat = target }), target);
+        Assert.False(BuiltInData.AcceptsFolders(new Preset { TargetFormat = Preset.GroupTarget, Kind = PresetKind.Group }));
     }
 
     [Fact]
-    public void Default_and_existing_iso_only_folders_offer_zip_and_one_zip()
+    public void A_new_library_has_no_folders_donut_and_migration_does_not_bring_it_back()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
-        var folders = profiles.Single(p => p.Id == "folders");
-        Assert.Equal(["to-iso", "to-zip", "zip-all"], folders.PresetIds);
-        folders.PresetIds = ["to-iso"];
-        Assert.True(SettingsMigrations.ApplyToLibrary(83, presets, profiles));
-        Assert.Equal(["to-iso", "to-zip", "zip-all"], folders.PresetIds);
+        Assert.DoesNotContain(profiles, p => p.Id == "folders");
+        Assert.DoesNotContain(presets, p => p.Id is "to-iso" or "to-zip" or "zip-all");
+
         Assert.False(SettingsMigrations.ApplyToLibrary(83, presets, profiles));
-        Assert.Single(presets, p => p.Id == "to-zip");
+
+        Assert.DoesNotContain(profiles, p => p.Id == "folders");
+        Assert.DoesNotContain(presets, p => p.Id is "to-iso" or "to-zip" or "zip-all");
     }
 
     [Fact]
-    public void Migration_preserves_custom_or_deleted_folder_profiles()
+    public void Migration_preserves_a_custom_folders_donut_and_a_deleted_one_stays_deleted()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
-        var folders = profiles.Single(p => p.Id == "folders");
-        folders.PresetIds = ["zip-all", "to-iso"];
-        Assert.False(SettingsMigrations.ApplyToLibrary(83, presets, profiles));
-        Assert.Equal(["zip-all", "to-iso"], folders.PresetIds);
-        profiles.Remove(folders);
-        Assert.False(SettingsMigrations.ApplyToLibrary(83, presets, profiles));
+        var mine = BuiltInData.FoldersProfile();
+        mine.Name = "My folders";
+        mine.PresetIds = ["to-png"];
+        profiles.Add(mine);
+
+        SettingsMigrations.ApplyToLibrary(83, presets, profiles);
+        Assert.Equal(["to-png"], profiles.Single(p => p.Id == "folders").PresetIds);
+
+        profiles.Remove(mine);
+        SettingsMigrations.ApplyToLibrary(83, presets, profiles);
         Assert.DoesNotContain(profiles, p => p.Id == "folders");
     }
 }

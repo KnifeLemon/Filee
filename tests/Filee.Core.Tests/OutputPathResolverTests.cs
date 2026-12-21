@@ -45,24 +45,21 @@ public class OutputPathResolverTests
     }
 
     [Fact]
-    public void Two_part_extensions_are_one_extension()
+    public void An_envelope_extension_is_dropped_with_the_extension_inside_it()
     {
+        // Two-part archive extensions (tar.gz, 7z.001) left Juanvert with the archives; the name of an envelope
+        // still loses the extension of the file inside it.
         using var dir = new TempDir();
-        var source = dir.File("backup.tar.gz");
+        var source = dir.File("backup.docx.bak");
 
-        var path = OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "zip", File.Exists);
+        var path = OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "pdf", File.Exists);
 
-        Assert.Equal(Path.Combine(dir.Path, "backup.zip"), path);
-        Assert.Equal("tgz", FormatRegistry.Detect(source)!.Id);
-        Assert.Equal("tar.gz", FormatRegistry.ExtensionOf(source));
+        Assert.Equal(Path.Combine(dir.Path, "backup.pdf"), path);
+        Assert.Equal("bak", FormatRegistry.Detect(source)!.Id);
+        Assert.Equal("bak", FormatRegistry.ExtensionOf(source));
+        Assert.Equal("backup", FormatRegistry.NameWithoutExtension(source));
         Assert.Equal("gz", FormatRegistry.ExtensionOf("notes.txt.gz"));
         Assert.Equal("notes.txt", FormatRegistry.NameWithoutExtension("notes.txt.gz"));
-        Assert.Equal("split", FormatRegistry.Detect("archive.7z.001")!.Id);
-        Assert.Equal("7z.001", FormatRegistry.ExtensionOf("archive.7z.001"));
-        Assert.Equal("archive", FormatRegistry.NameWithoutExtension("archive.7z.001"));
-        Assert.Equal("split", FormatRegistry.Detect("archive.001")!.Id);
-        Assert.Equal("001", FormatRegistry.ExtensionOf("archive.001"));
-        Assert.Equal("archive", FormatRegistry.NameWithoutExtension("archive.001"));
         Assert.Equal("png", FormatRegistry.Detect("photo.PNG")!.Id);
         Assert.Null(FormatRegistry.Detect("README"));
     }

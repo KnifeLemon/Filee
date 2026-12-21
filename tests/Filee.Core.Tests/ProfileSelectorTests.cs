@@ -21,19 +21,24 @@ public class ProfileSelectorTests
     [Fact]
     public void Picks_profile_matching_all_files() => Assert.Equal("images", Pick(_builtIn, "a.jpg", "b.PNG"));
 
+    // The six Juanvert donuts take their files; files of the donuts Juanvert removed (archives, video, e-books,
+    // data) and extensions the narrowed office, spreadsheets and text donuts no longer claim use the fallback.
     [Theory]
     [InlineData("pdf", "a.pdf")]
-    [InlineData("archives", "a.tar.gz", "b.zip")]
-    [InlineData("video", @"C:\clips\a.MP4", @"C:\clips\b.mkv")]
+    [InlineData("mixed", "a.tar.gz", "b.zip")]
+    [InlineData("mixed", @"C:\clips\a.MP4", @"C:\clips\b.mkv")]
     [InlineData("text", "notes.md", "readme.txt")]
-    [InlineData("text", "todo.org", "paper.typ", "guide.adoc")]
-    [InlineData("ebooks", "novel.kepub.epub", "novel.epub")]
-    [InlineData("office", "letter.fodt", "memo.602")]
-    [InlineData("spreadsheets", "budget.xlt", "flat.fods")]
-    [InlineData("data", "a.json", "b.YML", "c.toml", "d.xml")]
-    [InlineData("data", "contacts.vcf")]
+    [InlineData("text", "notes.md", "page.html")]
+    [InlineData("mixed", "todo.org", "paper.typ", "guide.adoc")]
+    [InlineData("mixed", "novel.kepub.epub", "novel.epub")]
+    [InlineData("office", "letter.docx", "memo.docm")]
+    [InlineData("mixed", "letter.fodt", "memo.602")]
+    [InlineData("spreadsheets", "budget.xlt", "flat.ods")]
+    [InlineData("mixed", "budget.xlt", "flat.fods")]
+    [InlineData("mixed", "a.json", "b.YML", "c.toml", "d.xml")]
+    [InlineData("mixed", "contacts.vcf")]
     [InlineData("spreadsheets", "table.csv")]
-    [InlineData("office", "mail.msg", "mail.eml")]
+    [InlineData("mixed", "mail.msg", "mail.eml")]
     public void Built_in_profiles_take_their_files(string expected, params string[] files) =>
         Assert.Equal(expected, Pick(_builtIn, files));
 
@@ -106,12 +111,15 @@ public class ProfileSelectorTests
     }
 
     [Fact]
-    public void Two_part_extensions_are_matched_as_a_whole()
+    public void A_checked_two_part_extension_no_longer_matches()
     {
-        List<ToolbarProfile> profiles = [Normal("archives", "zip", "tar.gz"), Normal("images", "png"), Mixed("mixed"), Mixed("backup", "tar.gz", "png")];
+        // Juanvert knows no two-part extension (the archive formats are gone), so "site.tar.gz" is a ".gz" file:
+        // a mixed profile checked for "tar.gz" never takes it, one checked for "gz" does.
+        List<ToolbarProfile> profiles = [Normal("images", "png"), Mixed("mixed"), Mixed("backup", "tar.gz", "png")];
 
+        Assert.Equal("mixed", Pick(profiles, "site.tar.gz", "logo.png"));
+        profiles[2].Extensions = ["gz", "png"];
         Assert.Equal("backup", Pick(profiles, "site.tar.gz", "logo.png"));
-        Assert.Equal("mixed", Pick(profiles, "site.gz", "logo.png")); // plain .gz is not .tar.gz
     }
 
     [Fact]

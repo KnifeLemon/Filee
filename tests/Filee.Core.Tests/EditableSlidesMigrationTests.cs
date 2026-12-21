@@ -1,6 +1,7 @@
-// Editable slides (#1150) are on by default: new presets and the built-in ones as they ship get them, but a PPTX
-// preset somebody made or changed in a Filee from before the option keeps its picture slides, in a library on loading
-// (schema 140) and in a bundle from before it on importing.
+// Editable slides (#1150) are on by default: a PPTX preset somebody made or changed in a Filee from before the option
+// keeps its picture slides, in a library on loading (schema 140) and in a bundle from before it on importing. The
+// built-in "PPTX (slides)" preset itself is out of Juanvert's scope (PPTX is not a target), so the prune of schema
+// 143 removes it from an old library and an old bundle does not bring it back.
 
 using System.Text.Json.Nodes;
 using Filee.Core.Presets;
@@ -10,25 +11,19 @@ namespace Filee.Core.Tests;
 
 public class EditableSlidesMigrationTests
 {
-    private static Preset Slides(List<Preset> presets) => presets.Single(p => p.Id == "pdf-slides");
-
     [Fact]
-    public void The_built_in_preset_as_it_ships_gets_editable_slides_and_changed_or_own_ones_keep_pictures()
+    public void A_users_pptx_preset_keeps_picture_slides_and_the_built_in_one_is_pruned()
     {
         var presets = BuiltInData.CreatePresets();
-        var profiles = BuiltInData.CreateProfiles();
+        // As an older Filee saved the built-in: id and name key, nothing renamed.
+        presets.Add(new Preset { Id = "pdf-slides", Name = "", NameKey = "preset.pdf_slides", TargetFormat = "pptx" });
         presets.Add(new Preset { Id = "my-deck", Name = "My deck", TargetFormat = "pptx" });
         presets.Add(new Preset { Id = "my-png", Name = "My PNG", TargetFormat = "png" });
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(139, presets, profiles));
-        Assert.True(Slides(presets).Pdf.EditableSlides);
+        Assert.True(SettingsMigrations.ApplyToLibrary(139, presets, BuiltInData.CreateProfiles()));
+        Assert.DoesNotContain(presets, p => p.Id == "pdf-slides");
         Assert.False(presets.Single(p => p.Id == "my-deck").Pdf.EditableSlides);
         Assert.True(presets.Single(p => p.Id == "my-png").Pdf.EditableSlides); // no slides to keep
-
-        var changed = BuiltInData.CreatePresets();
-        Slides(changed).Image.Quality = 75;
-        Assert.True(SettingsMigrations.ApplyToLibrary(139, changed, BuiltInData.CreateProfiles()));
-        Assert.False(Slides(changed).Pdf.EditableSlides);
 
         // Once: a library saved with the option keeps what its user chose.
         var current = BuiltInData.CreatePresets();
@@ -52,6 +47,10 @@ public class EditableSlidesMigrationTests
         var json = JsonNode.Parse(File.ReadAllText(bundle))!.AsObject();
         json["settingsSchema"] = schema;
         json["presets"]!.AsArray().Add(new JsonObject { ["id"] = "their-deck", ["name"] = "Their deck", ["targetFormat"] = "pptx" });
+        json["presets"]!.AsArray().Add(new JsonObject
+        {
+            ["id"] = "pdf-slides", ["name"] = "", ["nameKey"] = "preset.pdf_slides", ["targetFormat"] = "pptx",
+        });
         File.WriteAllText(bundle, json.ToJsonString());
 
         using var other = new TempDir();
@@ -60,6 +59,6 @@ public class EditableSlidesMigrationTests
         target.Import(bundle);
 
         Assert.Equal(editable, target.Presets.Single(p => p.Id == "their-deck").Pdf.EditableSlides);
-        Assert.True(Slides(target.Presets).Pdf.EditableSlides); // as Filee ships it
+        Assert.DoesNotContain(target.Presets, p => p.Id == "pdf-slides"); // removed in Juanvert, not brought back
     }
 }

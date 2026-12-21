@@ -500,18 +500,29 @@ internal static class SettingsMigrations
         if (settings.SchemaVersion < 6)
         {
             InsertBefore(settings.EnginePriority, "ooxml", "hwpx-writer");
+            var after = "hwpx-writer";
             foreach (var id in new[] { "docx-writer", "pdf-text", "vector", "icns" })
-                InsertBefore(settings.EnginePriority, id, "hwpx-writer");
+            {
+                InsertAfter(settings.EnginePriority, id, after);
+                after = id;
+            }
         }
         if (settings.SchemaVersion < 21 && !settings.EnginePriority.Contains("wic"))
             settings.EnginePriority.Add("wic");
 
         // Juanvert: only the registered converters keep a place in the priority; a saved order for them stays,
-        // and any that are missing (an old library, a hand-edited file) join at the end in the default order.
+        // and any that are missing (an old library, a hand-edited file) join at the place a new library has them,
+        // relative to the engines already there. Joining at the end would demote pdfium, pdfsharp and rhwp behind
+        // every engine an old library already had.
         var live = new AppSettings().EnginePriority;
         settings.EnginePriority.RemoveAll(id => !live.Contains(id));
-        foreach (var id in live.Where(id => !settings.EnginePriority.Contains(id)))
-            settings.EnginePriority.Add(id);
+        for (var i = 0; i < live.Count; i++)
+        {
+            if (settings.EnginePriority.Contains(live[i]))
+                continue;
+            var at = settings.EnginePriority.FindIndex(id => live.IndexOf(id) > i);
+            settings.EnginePriority.Insert(at < 0 ? settings.EnginePriority.Count : at, live[i]);
+        }
 
         if (settings.Triggers.Count == 0)
             settings.Triggers = TriggerGesture.Defaults();
@@ -1414,5 +1425,16 @@ internal static class SettingsMigrations
             list.Add(id);
         else
             list.Insert(index, id);
+    }
+
+    private static void InsertAfter(List<string> list, string id, string after)
+    {
+        if (list.Contains(id))
+            return;
+        var index = list.IndexOf(after);
+        if (index < 0)
+            list.Add(id);
+        else
+            list.Insert(index + 1, id);
     }
 }

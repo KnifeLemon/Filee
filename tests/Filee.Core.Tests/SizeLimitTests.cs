@@ -238,7 +238,8 @@ public class SizeLimitTests
         var places = BuiltInData.PlacePresets();
         var library = BuiltInData.CreatePresets().Select(p => p.Id).ToHashSet();
 
-        Assert.Equal(["for-email", "for-discord", "for-whatsapp", "for-instagram"], places.Select(p => p.Id));
+        // Only The Instagram preset remains; the email, Discord and WhatsApp ones left with the size-limit places.
+        Assert.Equal(["for-instagram"], places.Select(p => p.Id));
         Assert.DoesNotContain(places, p => library.Contains(p.Id));
         Assert.Equal((ResizeMode.Width, 1080), places.Single(p => p.Id == "for-instagram").Image is var i ? (i.Resize, i.Width) : default);
         // A new list each time: adding one never changes the next.

@@ -16,7 +16,7 @@ public class ProfileResetTests
         AssertSlotLayout(store);
         store.Profiles.Clear();
         store.Profiles.AddRange(BuiltInData.ProfilesSchema58());
-        store.Profiles.Insert(store.Profiles.FindIndex(p => p.Id == "archives") + 1, BuiltIn("folders"));
+        store.Profiles.Insert(store.Profiles.FindIndex(p => p.Id == "archives") + 1, BuiltInData.FoldersProfile());
         store.SaveLibrary();
 
         store.ResetLibrary();
@@ -32,11 +32,22 @@ public class ProfileResetTests
         var store = NewStore(dir);
         store.Profiles.Clear();
         store.Profiles.AddRange(BuiltInData.ProfilesSchema58());
-        store.Profiles.Insert(store.Profiles.FindIndex(p => p.Id == "archives") + 1, BuiltIn("folders"));
+        store.Profiles.Insert(store.Profiles.FindIndex(p => p.Id == "archives") + 1, BuiltInData.FoldersProfile());
         store.SaveLibrary();
 
         foreach (var profile in store.Profiles.ToList())
-            Assert.True(store.ResetProfile(profile), profile.Id);
+        {
+            // The donuts Juanvert removed have no default to go back to; loading an old library prunes them.
+            if (BuiltInData.OutOfScopeProfileIds.Contains(profile.Id))
+            {
+                Assert.False(store.CanResetProfile(profile), profile.Id);
+                Assert.False(store.ResetProfile(profile), profile.Id);
+                store.Profiles.Remove(profile);
+            }
+            else
+                Assert.True(store.ResetProfile(profile), profile.Id);
+        }
+        store.SaveLibrary();
 
         AssertSlotLayout(store);
         AssertSlotLayout(NewStore(dir));
@@ -161,29 +172,30 @@ public class ProfileResetTests
     }
 
     [Fact]
-    public void The_geospatial_donut_resets_like_the_other_built_in_ones()
+    public void The_spreadsheets_donut_resets_like_the_other_built_in_ones()
     {
         using var dir = new TempDir();
         var store = NewStore(dir);
-        var geo = Profile(store, "geo");
-        geo.Name = "Maps";
-        geo.PresetIds = ["to-kml"];
-        geo.Extensions.Remove("kml");
-        store.Profiles.Insert(0, new ToolbarProfile { Id = "earth", Name = "Earth", Extensions = ["kml"], PresetIds = ["to-geojson"] });
-        store.Presets.RemoveAll(p => p.Id == "to-gpx");
+        var sheets = Profile(store, "spreadsheets");
+        sheets.Name = "Budgets";
+        sheets.PresetIds = ["to-csv"];
+        sheets.Extensions.Remove("xlsx");
+        store.Profiles.Insert(0, new ToolbarProfile { Id = "mine", Name = "Mine", Extensions = ["xlsx"], PresetIds = ["to-pdf"] });
+        store.Presets.RemoveAll(p => p.Id == "to-docx");
         store.SaveLibrary();
 
-        Assert.True(store.CanResetProfile(geo));
-        Assert.True(store.ResetProfile(geo));
+        Assert.True(store.CanResetProfile(sheets));
+        Assert.True(store.ResetProfile(sheets));
 
-        var builtIn = BuiltIn("geo");
-        Assert.Equal("", geo.Name);
-        Assert.Equal("profile.geo", geo.NameKey);
-        Assert.Equal(builtIn.PresetIds, geo.PresetIds);
-        Assert.Equal(builtIn.Extensions.Where(e => e != "kml"), geo.Extensions); // .kml stays on the user's donut
-        Assert.Equal(["kml"], Profile(store, "earth").Extensions);
-        Assert.Equal("gpx", store.FindPreset("to-gpx")!.TargetFormat); // the deleted slice's preset is back
-        Assert.All(geo.PresetIds, id => Assert.NotNull(store.FindPreset(id)));
+        var builtIn = BuiltIn("spreadsheets");
+        Assert.Equal("", sheets.Name);
+        Assert.Equal("profile.spreadsheets", sheets.NameKey);
+        Assert.Equal(builtIn.PresetIds, sheets.PresetIds);
+        Assert.Equal(builtIn.BackPresetIds, sheets.BackPresetIds);
+        Assert.Equal(builtIn.Extensions.Where(e => e != "xlsx"), sheets.Extensions); // .xlsx stays on the user's donut
+        Assert.Equal(["xlsx"], Profile(store, "mine").Extensions);
+        Assert.Equal("docx", store.FindPreset("to-docx")!.TargetFormat); // the deleted slice's preset is back
+        Assert.All(sheets.PresetIds.Concat(sheets.BackPresetIds!), id => Assert.NotNull(store.FindPreset(id)));
     }
 
     [Fact]

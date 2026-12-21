@@ -1,5 +1,6 @@
-// Fields and grades of every format (#844): the table is complete, matches the classification published in #844, and
-// IsShown hides a format only when every field it belongs to can be turned off and is off.
+// Fields and grades of every format Juanvert knows (#844, cut down to the Juanvert scope: documents, PDF, images,
+// spreadsheets and Markdown): the table is complete, and IsShown hides a format only when every field it belongs
+// to can be turned off and is off. The cad, model3d, font, video-pro and audio-pro fields went with their formats.
 //
 // The id lists below are pinned on purpose (#844): adding a format or changing a grade or field must update them, so the
 // change shows up in review. They are written out here, not computed from FormatFields.
@@ -13,7 +14,7 @@ public class FormatFieldsTests
     private static readonly FileFormat[] Formats = [.. FormatRegistry.Known.Where(f => f.Id != FormatRegistry.Folder)];
 
     private static readonly string[] TurnOffFields =
-        ["cad", "model3d", "geo", "font", "game", "design", "science", "developer", "writing", "video-pro", "audio-pro", "legacy"];
+        ["geo", "game", "design", "science", "developer", "writing", "legacy"];
 
     private static HashSet<string> Off(params string[] fields) => new(fields);
 
@@ -25,96 +26,47 @@ public class FormatFieldsTests
     // Every specialist and legacy format.
     private static readonly string[] HiddenWithEverythingOff =
     [
-        "3ds", "3g2", "3gp", "3mf", "602", "aab", "ac3", "act", "adoc", "ai", "amr", "ani", "ape", "apks", "arj", "au", "azw",
-        "azw4", "bik", "blp", "bsp", "bz2", "cab", "caf", "cal", "cavs", "cdr", "cgm", "chm", "cpio", "cue", "cur", "cwk", "dav", "dbk", "dcm", "dds", "deb",
-        "dff", "dna", "dot", "dsf", "dss", "dts", "dv", "eac3", "eot", "eps", "exr", "fasta", "fbx", "fcp7xml", "fcpxml", "fit", "fits",
-        "flc", "flv", "fodg", "fodp", "fods", "fodt", "fon", "gb", "gcode", "geojson", "glb", "gltf", "gma", "gpkg", "gpl", "gpx", "gz", "h264", "h265", "har",
-        "hdr", "hgt", "htmlz", "icns", "ifo", "ilbm", "ipynb", "it", "jar", "jp2", "jsonl", "kml", "kmz", "kra", "lha", "lit", "lrf", "lwp", "lz",
-        "lzma", "m3u8", "m4s", "man", "mcaddon", "mcpack", "mctemplate", "mcw", "mcworld", "mdb", "mdl", "mediawiki", "mid", "miff", "mng", "mobi",
-        "mod", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "nex", "nov", "nupkg", "obj", "oeb", "omv",
-        "org", "osm", "otf", "pal", "pam", "pcd", "pcx", "pdb", "pdn", "pfm", "phy", "plist", "ply", "pml", "ppm", "prc", "ps", "psb", "psd",
-        "psw", "qoi", "ras", "raw", "rb", "rm", "rpm", "rst", "rtz", "s3m", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
-        "stl", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
-        "tta", "ttf", "txtz", "txz", "typ", "tz", "tzst", "usm", "vob", "voc", "vpk", "vtf", "w64", "wbmp", "wmf", "woff", "woff2",
-        "wpd", "wtv", "wv", "xbm", "xcf", "xlt", "xm", "xpm", "xz", "yaml", "z", "zst", "zxp"
+        "602", "adoc", "ai", "ani", "blp", "cal", "cdr", "cgm", "cur", "cwk", "dbk", "dcm", "dds", "dot",
+        "eps", "exr", "fits", "fodg", "fodp", "fods", "fodt", "hdr", "hgt", "icns", "ilbm", "ipynb", "jp2", "kra",
+        "lwp", "man", "mcw", "mediawiki", "miff", "mng", "omv", "org", "pam", "pcd", "pcx", "pdn", "pfm", "ppm",
+        "ps", "psb", "psd", "psw", "qoi", "ras", "raw", "rst", "sda", "sdc", "sdw", "sgi", "tex", "textile",
+        "typ", "vtf", "wbmp", "wmf", "wpd", "xbm", "xcf", "xlt", "xpm"
     ];
 
     public static TheoryData<string, string[]> HiddenWithOneFieldOff => new()
     {
-        { "cad", [] },
-        { "model3d", ["3ds", "fbx", "glb", "gltf", "ply"] },
-        { "geo", ["fit", "geojson", "gpkg", "gpx", "hgt", "kml", "kmz", "osm", "rtz", "shp"] },
-        { "font", ["otf", "ttf", "woff", "woff2"] },
-        { "game", ["bik", "blp", "bsp", "cue", "dds", "gma", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "smd", "usm", "vpk", "vtf"] },
-        { "design", ["act", "ai", "cdr", "eps", "exr", "gpl", "hdr", "kra", "pdn", "ps", "psb", "psd", "raw", "xcf"] },
-        { "science", ["dcm", "dna", "fasta", "fits", "gb", "nex", "omv", "phy"] },
-        { "developer", [
-                "aab", "ani", "apks", "bz2", "cab", "cpio", "cur", "deb", "fodg", "fodp", "fods", "fodt", "gz", "har",
-                "icns", "jar", "jsonl", "lz", "lzma", "m3u8", "m4s", "man", "mdb", "miff", "msi", "msix", "nupkg", "pam", "pfm", "plist", "ppm", "qoi",
-                "rpm", "tar", "tar7z", "tbz2", "tgz", "tlz", "toml", "txz", "tzst", "xbm", "xpm", "xz", "yaml", "zst", "zxp"
-            ] },
-        { "writing", ["adoc", "cgm", "dbk", "htmlz", "mediawiki", "org", "rst", "scel", "tex", "textile", "txtz", "typ"] },
-        { "video-pro", [
-                "ac3", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "mp2", "mxf", "nov"
-            ] },
-        { "audio-pro", ["ape", "dff", "dsf", "dss", "mid", "musicxml", "tak", "tta", "w64", "wv"] },
-        { "legacy", [
-                "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cwk", "dot", "flv", "ifo", "lha", "lit", "lrf",
-                "lwp", "mcw", "mng", "mobi", "mod", "oeb", "pcx", "pdb", "pml", "prc", "psw", "ras", "rb", "rm",
-                "sda", "sdc", "sdw", "sgi", "snb", "spx", "swf", "tcr", "tz", "vob", "voc", "wbmp", "wmf",
-                "wpd", "wtv", "xlt", "z"
-            ] },
+        { "geo", ["hgt"] },
+        { "game", ["blp", "dds", "vtf"] },
+        { "design", ["ai", "cdr", "eps", "exr", "hdr", "kra", "pdn", "ps", "psb", "psd", "raw", "xcf"] },
+        { "science", ["dcm", "fits", "omv"] },
+        { "developer", ["ani", "cur", "fodg", "fodp", "fods", "fodt", "icns", "man", "miff", "pam", "pfm", "ppm", "qoi", "xbm", "xpm"] },
+        { "writing", ["adoc", "cgm", "dbk", "mediawiki", "org", "rst", "tex", "textile", "typ"] },
+        { "legacy", ["602", "cal", "cwk", "dot", "lwp", "mcw", "mng", "pcx", "psw", "ras", "sda", "sdc", "sdw", "sgi", "wbmp", "wmf", "wpd", "xlt"] },
     };
 
     public static TheoryData<string, string[]> FieldMembers => new()
     {
-        { "cad", ["3mf", "cal", "gcode", "obj", "stl"] },
-        { "model3d", ["3ds", "3mf", "fbx", "gcode", "glb", "gltf", "obj", "ply", "stl"] },
-        { "geo", ["fit", "geojson", "gpkg", "gpx", "hgt", "kml", "kmz", "osm", "rtz", "shp"] },
-        { "font", ["eot", "fon", "otf", "ttf", "woff", "woff2"] },
-        { "game", ["bik", "blp", "bsp", "cue", "dds", "flc", "gma", "ilbm", "it", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "pal", "smd", "tga", "usm", "vpk", "vtf", "xm"] },
-        { "design", ["act", "ai", "cdr", "eps", "exr", "gpl", "hdr", "jp2", "kra", "pal", "pcd", "pdn", "ps", "psb", "psd", "raw", "xcf"] },
-        { "science", ["dcm", "dna", "fasta", "fits", "gb", "ipynb", "jp2", "nex", "omv", "phy"] },
-        { "developer", [
-                "aab", "ani", "apks", "bz2", "cab", "caf", "chm", "cpio", "cur", "deb", "fodg", "fodp", "fods", "fodt",
-                "gz", "har", "icns", "ipynb", "jar", "jsonl", "lz", "lzma", "m3u8", "m4s", "man", "mdb", "miff", "msi", "msix", "nupkg", "pam", "pfm",
-                "plist", "ppm", "qoi", "rpm", "tar", "tar7z", "tbz2", "tgz", "tlz", "toml", "txz", "tzst", "xbm", "xpm", "xz", "yaml", "zst", "zxp"
-            ] },
-        { "writing", ["adoc", "cgm", "chm", "dbk", "htmlz", "mediawiki", "org", "rst", "scel", "tex", "textile", "txtz", "typ"] },
-        { "video-pro", [
-                "ac3", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "mp2", "mxf", "nov"
-            ] },
-        { "audio-pro", ["ape", "caf", "dff", "dsf", "dss", "it", "mid", "mpc", "musicxml", "s3m", "tak", "tta", "w64", "wv", "xm"] },
-        { "legacy", [
-                "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cal", "cwk", "dot", "eot", "flc", "flv", "fon", "ifo", "ilbm", "lha",
-                "lit", "lrf", "lwp", "mcw", "mng", "mobi", "mod", "mpc", "oeb", "pcd", "pcx", "pdb", "pml", "prc",
-                "psw", "ras", "rb", "rm", "s3m", "sda", "sdc", "sdw", "sgi", "snb", "spx", "swf", "tcr", "tz",
-                "vob", "voc", "wbmp", "wmf", "wpd", "wtv", "xlt", "z"
-            ] },
+        { "geo", ["hgt"] },
+        { "game", ["blp", "dds", "ilbm", "tga", "vtf"] },
+        { "design", ["ai", "cdr", "eps", "exr", "hdr", "jp2", "kra", "pcd", "pdn", "ps", "psb", "psd", "raw", "xcf"] },
+        { "science", ["dcm", "fits", "ipynb", "jp2", "omv"] },
+        { "developer", ["ani", "cur", "fodg", "fodp", "fods", "fodt", "icns", "ipynb", "man", "miff", "pam", "pfm", "ppm", "qoi", "xbm", "xpm"] },
+        { "writing", ["adoc", "cgm", "dbk", "mediawiki", "org", "rst", "tex", "textile", "typ"] },
+        { "legacy", ["602", "cal", "cwk", "dot", "ilbm", "lwp", "mcw", "mng", "pcd", "pcx", "psw", "ras", "sda", "sdc", "sdw", "sgi", "wbmp", "wmf", "wpd", "xlt"] },
     };
 
     // Every format registered when the admission rule came in (#844): they aren't held to it.
     private static readonly HashSet<string> FormatsBeforeAdmissionRule =
     [
-        "png", "jpg", "webp", "tiff", "bmp", "gif", "ico", "avif", "heic", "jxl", "jp2", "psd", "psb", "tga", "ppm",
-        "icns", "apng", "mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff",
-        "dcm", "pcd", "exr", "hdr", "fits", "jxr", "xcf", "livp", "raw", "svg", "svgz", "eps", "ps", "ai", "emf",
-        "wmf", "cdr", "cgm", "plt", "vsd", "dst", "odg", "fodg", "pdf", "docx", "docm", "dotx", "dotm", "doc", "dot",
-        "odt", "fodt", "ott", "rtf", "wps", "ofd", "wpd", "lwp", "abw", "pages", "sdw", "cwk", "mcw", "602", "psw",
-        "pub", "eml", "msg", "hwpx", "hwp", "xlsx", "xlsm", "xltx", "xls", "xlt", "ods", "ots", "fods", "csv", "tsv",
-        "et", "numbers", "sdc", "pptx", "pptm", "potx", "potm", "ppsx", "ppt", "odp", "otp", "fodp", "key", "dps",
-        "sda", "txt", "md", "html", "mhtml", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb",
-        "textile", "man", "opml", "json", "jsonl", "yaml", "toml", "xml", "vcf", "har", "ics", "epub", "kepub",
-        "mobi", "azw3", "azw", "azw4", "prc", "fb2", "cbz", "cbr", "cb7", "cbt", "cbc", "htmlz", "txtz", "chm",
-        "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb", "mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv",
-        "flv", "mpg", "ts", "m2ts", "3gp", "3g2", "ogv", "vob", "mod", "dv", "mxf", "rm", "swf", "wtv", "cavs",
-        "usm", "m4s", "dav", "bik", "h265", "h264", "mp3", "m4a", "m4b", "aac", "wav", "flac", "ogg", "opus", "wma",
-        "aiff", "ac3", "amr", "au", "caf", "weba", "mka", "mp2", "dss", "voc", "wv", "tta", "w64", "eac3", "ape",
-        "mpc", "tak", "dsf", "dff", "dts", "spx", "qta", "zip", "7z", "rar", "tar", "tgz", "tbz2", "txz", "tar7z",
-        "tlz", "tz", "gz", "bz2", "xz", "lz", "lzma", "z", "jar", "cab", "cpio", "deb", "rpm", "dmg", "iso", "img",
-        "lha", "arj", "alz", "egg", "split", "dwg", "dxf", "ttf", "otf", "woff", "woff2", "eot", "fon", "srt", "ass",
-        "ssa", "vtt", "smi", "lrc", "ttml", "sub", "scc", "glb", "gltf", "stl", "obj", "3mf", "ply", "fbx",
-        "geojson", "kml", "kmz", "gpx", "shp", "fit"
+        "png", "jpg", "webp", "tiff", "bmp", "gif", "ico", "avif", "heic", "jxl", "jp2", "psd", "psb", "tga",
+        "ppm", "icns", "apng", "mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi",
+        "ras", "miff", "dcm", "pcd", "exr", "hdr", "fits", "jxr", "xcf", "livp", "raw", "svg", "svgz", "eps",
+        "ps", "ai", "emf", "wmf", "cdr", "cgm", "vsd", "odg", "fodg", "pdf", "docx", "docm", "dotx", "dotm",
+        "doc", "dot", "odt", "fodt", "ott", "rtf", "wps", "ofd", "wpd", "lwp", "abw", "pages", "sdw", "cwk",
+        "mcw", "602", "psw", "pub", "eml", "msg", "hwpx", "hwp", "xlsx", "xlsm", "xltx", "xls", "xlt", "ods",
+        "ots", "fods", "csv", "tsv", "et", "numbers", "sdc", "pptx", "pptm", "potx", "potm", "ppsx", "ppt", "odp",
+        "otp", "fodp", "key", "dps", "sda", "txt", "md", "html", "mhtml", "rst", "tex", "org", "adoc", "typ",
+        "mediawiki", "dbk", "ipynb", "textile", "man", "opml"
     ];
 
     [Fact]
@@ -143,10 +95,10 @@ public class FormatFieldsTests
         Assert.Equal(
             new Dictionary<FormatGrade, int>
             {
-                [FormatGrade.Everyday] = 19,
-                [FormatGrade.General] = 99,
-                [FormatGrade.Specialist] = 150,
-                [FormatGrade.Legacy] = 54,
+                [FormatGrade.Everyday] = 13,
+                [FormatGrade.General] = 58,
+                [FormatGrade.Specialist] = 45,
+                [FormatGrade.Legacy] = 20,
             },
             counts);
     }
@@ -163,9 +115,10 @@ public class FormatFieldsTests
     [Fact]
     public void A_format_in_two_fields_hides_only_when_both_are_off()
     {
-        Assert.True(FormatFields.IsShown("stl", Off("cad")));
-        Assert.True(FormatFields.IsShown("stl", Off("model3d")));
-        Assert.False(FormatFields.IsShown("stl", Off("cad", "model3d")));
+        // JPEG 2000 belongs to design and science.
+        Assert.True(FormatFields.IsShown("jp2", Off("design")));
+        Assert.True(FormatFields.IsShown("jp2", Off("science")));
+        Assert.False(FormatFields.IsShown("jp2", Off("design", "science")));
     }
 
     [Theory]
@@ -196,35 +149,29 @@ public class FormatFieldsTests
     [InlineData("pptx")]
     [InlineData("txt")]
     [InlineData("md")]
-    [InlineData("mp4")]
-    [InlineData("mp3")]
-    [InlineData("m4a")]
-    [InlineData("zip")]
     [InlineData("svg")]
-    [InlineData("json")]
-    [InlineData("epub")]
     public void Everyday_formats_stay_with_every_field_off(string id) =>
         Assert.True(FormatFields.IsShown(id, Off(TurnOffFields)));
 
     [Fact]
     public void Turning_off_fields_that_cant_be_turned_off_or_dont_exist_hides_nothing() =>
-        Assert.Empty(Hidden(Off("image", "video", "archive", "no-such-field")));
+        Assert.Empty(Hidden(Off("image", "vector", "pdf", "document", "spreadsheet", "presentation", "text", "no-such-field")));
 
     [Fact]
     public void Ids_ignore_case()
     {
-        Assert.False(FormatFields.IsShown("STL", Off("cad", "model3d")));
-        Assert.False(FormatFields.IsShown("stl", Off("CAD", "Model3D")));
-        Assert.True(FormatFields.IsShown("STL", Off("CAD")));
+        Assert.False(FormatFields.IsShown("JP2", Off("design", "science")));
+        Assert.False(FormatFields.IsShown("jp2", Off("DESIGN", "Science")));
+        Assert.True(FormatFields.IsShown("JP2", Off("DESIGN")));
     }
 
     [Theory]
     [InlineData("no-such-format")]
     [InlineData("*")]
-    // Folder is in the archive field, which can't be turned off today; this guards "Extract" if that changes.
+    // Folder is grouped with documents, which can't be turned off today; this guards the folder target if that changes.
     [InlineData(FormatRegistry.Folder)]
     public void Ids_that_arent_formats_are_always_shown(string id) =>
-        Assert.True(FormatFields.IsShown(id, Off([.. TurnOffFields, "archive"])));
+        Assert.True(FormatFields.IsShown(id, Off([.. TurnOffFields, "document"])));
 
     [Fact]
     public void Specialist_and_legacy_formats_belong_only_to_fields_that_can_be_turned_off() =>
@@ -252,7 +199,7 @@ public class FormatFieldsTests
             f => Assert.All(FormatFields.Of(f), field => Assert.True(field.CanTurnOff && !field.OnByDefault, $"{f.Id} is in {field.Id}")));
 
     [Fact]
-    public void Only_the_extra_fields_and_four_categories_can_be_turned_off_and_only_developer_starts_on()
+    public void Only_the_extra_fields_can_be_turned_off_and_only_developer_starts_on()
     {
         Assert.Equal(TurnOffFields.Order(StringComparer.Ordinal), FormatFields.All.Where(f => f.CanTurnOff).Select(f => f.Id).Order(StringComparer.Ordinal));
         Assert.Equal(["developer"], FormatFields.All.Where(f => f.CanTurnOff && f.OnByDefault).Select(f => f.Id));

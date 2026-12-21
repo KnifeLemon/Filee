@@ -32,7 +32,7 @@ public static class BuiltInData
     // format but only serve an out-of-scope source (a video, a geospatial raster, a folder), so they go too.
     private static readonly HashSet<string> InScopeTargets = new(StringComparer.OrdinalIgnoreCase)
     {
-        SameAsSource, Preset.GroupTarget,
+        SameAsSource, Preset.GroupTarget, Preset.CopyTarget,
         "png", "jpg", "webp", "tiff", "bmp", "ico", "gif", "avif", "jxl", "psd", "tga", "icns", "svg",
         "pdf", "docx", "txt", "md", "html", "xlsx", "csv", "ods",
     };

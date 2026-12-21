@@ -1,6 +1,6 @@
-// Translate (#1160): settings schema 69 brings the preset to libraries saved before it existed, after the built-in preset
-// before it as in a new library, takes no donut slot, leaves a library that has one alone, is saved at once, and doesn't
-// come back once deleted.
+// Translate (#1160) is out of Juanvert's scope, engine and all: a library saved by an older Filee loses the built-in
+// Translate preset and every donut slot that pointed at it in the prune of schema 143, a Translate preset the user
+// renamed stays (it is theirs now), the upgraded library is saved at once, and Translate never comes back.
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -24,32 +24,36 @@ public class TranslatePresetMigrationTests
     }
 
     /// <summary>
-    /// A library as an older Filee saved it: no Translate preset or slot. With <paramref name="keepTranslate"/> the
-    /// preset stays in the list, so the
-    /// new step doesn't run and only the older steps apply.
+    /// A library as an older Filee saved it: the built-in Translate preset (id, empty name and name key as it
+    /// shipped, or renamed by the user) and a slot for it on the first donut's back face.
     /// </summary>
-    private static void OldLibrary(TempDir dir, int schema, bool keepTranslate = false)
+    private static void OldLibrary(TempDir dir, int schema, bool renamed = false)
     {
         Saved(dir);
         var presetsPath = Path.Combine(dir.Path, "presets.json");
         var presets = JsonNode.Parse(File.ReadAllText(presetsPath))!.AsArray();
-        if (!keepTranslate)
-            presets.Remove(presets.Single(n => n!["id"]!.GetValue<string>() == Id));
+        var translate = JsonNode.Parse(presets[0]!.ToJsonString())!.AsObject();
+        translate["id"] = Id;
+        translate["name"] = renamed ? "To Korean" : "";
+        translate["nameKey"] = renamed ? null : "preset.translate";
+        translate["targetFormat"] = BuiltInData.SameAsSource;
+        translate["translate"] = new JsonObject
+        {
+            ["enabled"] = true,
+            ["targetLanguage"] = renamed ? "ko" : "en",
+            ["sourceLanguage"] = "auto",
+            ["model"] = null,
+        };
+        translate["output"]!.AsObject()["fileNamePattern"] = "{name}_translated";
+        presets.Add(translate);
         File.WriteAllText(presetsPath, presets.ToJsonString());
 
         var profilesPath = Path.Combine(dir.Path, "profiles.json");
         var profiles = JsonNode.Parse(File.ReadAllText(profilesPath))!.AsArray();
-        foreach (var profile in profiles.Select(n => n!.AsObject()))
-        {
-            var drop = new[] { Id };
-            foreach (var face in new[] { "presetIds", "backPresetIds" })
-            {
-                if (profile[face] is not JsonArray ids)
-                    continue;
-                foreach (var slot in ids.Where(n => drop.Contains(n!.GetValue<string>())).ToList())
-                    ids.Remove(slot);
-            }
-        }
+        var first = profiles[0]!.AsObject();
+        var back = first["backPresetIds"] as JsonArray ?? [];
+        back.Add(Id);
+        first["backPresetIds"] = back;
         File.WriteAllText(profilesPath, profiles.ToJsonString());
 
         var settingsPath = Path.Combine(dir.Path, "settings.json");
@@ -74,16 +78,6 @@ public class TranslatePresetMigrationTests
     private static bool HasSlot(IEnumerable<ToolbarProfile> profiles, string id) =>
         profiles.Any(p => p.PresetIds.Contains(id) || p.BackPresetIds?.Contains(id) == true);
 
-    /// <summary>Where a new library has Translate: right after the last built-in preset before it that the list has.</summary>
-    private static int PlaceIn(List<Preset> withoutTranslate)
-    {
-        var defaults = BuiltInData.CreatePresets();
-        var before = defaults.Take(defaults.FindIndex(p => p.Id == Id)).Select(p => p.Id).ToList();
-        var last = withoutTranslate.Select((p, i) => (p.Id, i)).Where(x => before.Contains(x.Id))
-            .OrderBy(x => before.IndexOf(x.Id)).Select(x => x.i).LastOrDefault(-1);
-        return last + 1;
-    }
-
     [Theory]
     [InlineData(54)] // 2.2.0
     [InlineData(63)]
@@ -91,88 +85,38 @@ public class TranslatePresetMigrationTests
     [InlineData(65)]
     [InlineData(66)]
     [InlineData(67)]
-    [InlineData(68)]
-    public void Old_library_gets_Translate_in_place_and_keeps_its_slots(int schema)
+    [InlineData(68)] // the last schema before Translate existed: it is not added, and the prune leaves none
+    public void Old_library_loses_the_removed_Translate_preset_and_its_slots(int schema)
     {
         using var dir = new TempDir();
-        using var expectedDir = new TempDir();
         OldLibrary(dir, schema);
-        OldLibrary(expectedDir, schema, keepTranslate: true);
 
         var store = Loaded(dir);
-        var expected = Loaded(expectedDir);
 
-        var translate = store.FindPreset(Id);
-        Assert.NotNull(translate);
-        Assert.Equal("preset.translate", translate.NameKey);
-        Assert.Equal(BuiltInData.SameAsSource, translate.TargetFormat);
-        Assert.True(translate.Translate.Enabled);
-        Assert.Equal("en", translate.Translate.TargetLanguage);
-        Assert.Equal("{name}_translated", translate.Output.FileNamePattern);
-
-        var others = store.Presets.Where(p => p.Id != Id).ToList();
-        Assert.Equal(PlaceIn(others), store.Presets.IndexOf(translate));
-        Assert.Equal(Json(expected.Presets.Where(p => p.Id != Id)), Json(others));
-
-        Assert.Equal(Json(expected.Profiles), Json(store.Profiles));
+        Assert.Null(store.FindPreset(Id));
         Assert.False(HasSlot(store.Profiles, Id));
+        Assert.NotNull(store.FindPreset("to-png")); // the rest of the library is untouched by the prune
         Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
     }
 
     [Fact]
-    public void Translate_goes_after_the_built_in_preset_before_it()
+    public void A_renamed_Translate_preset_is_the_users_and_stays()
     {
-        var defaults = BuiltInData.CreatePresets();
-        List<Preset> Only(params string[] ids) => ids.Select(id => defaults.Single(p => p.Id == id)).ToList();
-        // Later steps add their own presets; what is checked here is where Translate lands.
-        static IEnumerable<string> Ids(List<Preset> presets) => presets.Select(p => p.Id).Where(id => id is not (BuiltInData.PdfAId or "to-iso" or "to-gma" or "to-vtf" or "to-smd" or "decompile-mdl" or "to-fasta" or "to-phy" or "to-nex" or "to-gb" or "to-cbr" or "geo-colours-terrain" or "geo-colours-viridis" or "geo-split-bands" or "geo-stack-bands" or "clean-scan" or "double-size" or "to-rtz" or "to-fcp7xml" or "to-musicxml" or BuiltInData.FlattenPdfId or BuiltInData.CleanId or BuiltInData.PdfSignId));
-        List<ToolbarProfile> Profiles()
-        {
-            var profiles = BuiltInData.CreateProfiles();
-            foreach (var profile in profiles)
-            {
-                profile.PresetIds.Remove(Id);
-                profile.BackPresetIds?.Remove(Id);
-            }
-            return profiles;
-        }
+        using var dir = new TempDir();
+        OldLibrary(dir, 68, renamed: true);
 
-        // The default order decides, not the saved one: trim-transparent comes after to-png in a new library.
-        var presets = Only("trim-transparent", "to-png");
-        var profiles = Profiles();
-        var before = Json(profiles);
-        Assert.True(SettingsMigrations.ApplyToLibrary(68, presets, profiles));
-        Assert.Equal(["trim-transparent", Id, "to-png"], Ids(presets));
-        Assert.Equal(before, Json(profiles));
+        var store = Loaded(dir);
 
-        // No built-in preset before it: at the start.
-        presets = Only("tool-crop");
-        profiles = Profiles();
-        before = Json(profiles);
-        Assert.True(SettingsMigrations.ApplyToLibrary(68, presets, profiles));
-        Assert.Equal([Id, "tool-crop"], Ids(presets));
-        Assert.Equal(before, Json(profiles));
-    }
-
-    [Fact]
-    public void An_existing_Translate_preset_is_left_alone()
-    {
-        var presets = BuiltInData.CreatePresets();
-        var translate = presets.Single(p => p.Id == Id);
-        translate.Name = "To Korean";
-        translate.Translate.TargetLanguage = "ko";
-        var profiles = BuiltInData.CreateProfiles();
-
-        SettingsMigrations.ApplyToLibrary(54, presets, profiles);
-
-        Assert.Same(translate, presets.Single(p => p.Id == Id));
+        var translate = store.FindPreset(Id);
+        Assert.NotNull(translate);
         Assert.Equal("To Korean", translate.Name);
         Assert.Equal("ko", translate.Translate.TargetLanguage);
+        Assert.True(HasSlot(store.Profiles, Id));
     }
 
     [Theory]
     [InlineData(54)]
-    [InlineData(68)] // No older step changes anything, so only the new step's answer gets the library saved.
+    [InlineData(68)]
     public void Upgraded_library_is_saved_and_reloads_unchanged(int schema)
     {
         using var dir = new TempDir();
@@ -184,7 +128,7 @@ public class TranslatePresetMigrationTests
         var again = Loaded(dir);
         Assert.Equal(presets, Json(again.Presets));
         Assert.Equal(profiles, Json(again.Profiles));
-        Assert.NotNull(again.FindPreset(Id));
+        Assert.Null(again.FindPreset(Id));
 
         var presetsFile = File.ReadAllText(Path.Combine(dir.Path, "presets.json"));
         var profilesFile = File.ReadAllText(Path.Combine(dir.Path, "profiles.json"));

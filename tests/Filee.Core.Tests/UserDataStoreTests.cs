@@ -54,7 +54,7 @@ public partial class UserDataStoreTests
         using var dir = new TempDir();
         var store = new UserDataStore(dir.Path);
         store.Load();
-        string[] slots = ["to-jpg", "to-woff2"];
+        string[] slots = ["to-jpg", "to-tiff"];
         store.Profiles.Single(p => p.Id == "images").PresetIds = [.. slots];
         store.Presets.Add(new Preset { Id = "test-field-custom", TargetFormat = "png" });
         store.SaveLibrary();
@@ -105,7 +105,7 @@ public partial class UserDataStoreTests
         var store = new UserDataStore(dir.Path);
         store.Load();
         Assert.NotEmpty(store.Settings.TurnedOffFields);
-        string[] slots = ["to-png", "to-woff2"];
+        string[] slots = ["to-png", "to-tiff"];
         store.Profiles.Single(p => p.Id == "images").PresetIds = [.. slots];
         store.SaveSettings();
         store.SaveLibrary();
@@ -745,7 +745,7 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
-    public void Version_4_libraries_get_spreadsheet_and_presentation_profiles()
+    public void Version_4_libraries_get_the_spreadsheet_profile()
     {
         using var dir = new TempDir();
         var old = new UserDataStore(dir.Path);
@@ -766,7 +766,7 @@ public partial class UserDataStoreTests
         Assert.Equal(new AppSettings().EnginePriority, store.Settings.EnginePriority);
         var ids = store.Profiles.Select(p => p.Id).ToList();
         Assert.Equal(ids.IndexOf("office") + 1, ids.IndexOf("spreadsheets"));
-        Assert.Equal(ids.IndexOf("office") + 2, ids.IndexOf("presentations"));
+        Assert.DoesNotContain("presentations", ids); // the presentations donut is outside the Juanvert scope
         Assert.DoesNotContain("xlsx", store.Profiles.Single(p => p.Id == "office").Extensions);
         Assert.Contains("to-csv", store.Profiles.Single(p => p.Id == "spreadsheets").PresetIds);
         Assert.NotNull(store.FindPreset("to-xlsx"));
@@ -776,29 +776,38 @@ public partial class UserDataStoreTests
     [Fact]
     public void Version_6_libraries_get_the_conversions_that_were_on_no_donut()
     {
-        // As written by 1.3.0: no HWP preset, and the donuts below without the targets 1.3.1 added.
+        // As written by 1.3.0: the donuts below without the targets 1.3.1 added.
         var presets = BuiltInData.CreatePresets();
-        presets.RemoveAll(p => p.Id == "to-hwp");
         var profiles = BuiltInData.ProfilesSchema58();
-        foreach (var profile in profiles)
-            profile.PresetIds.Remove("to-hwp");
         profiles.Single(p => p.Id == "pdf").PresetIds.RemoveAll(id => id is "to-md" or "to-epub");
         profiles.Single(p => p.Id == "office").PresetIds.Remove("to-png");
-        profiles.Single(p => p.Id == "hwp").PresetIds.RemoveAll(id => id is "to-jpg" or "to-epub");
 
         Assert.True(SettingsMigrations.ApplyToLibrary(6, presets, profiles));
 
-        // The same donuts as a new install.
-        Assert.NotNull(presets.SingleOrDefault(p => p.Id == "to-hwp"));
-        foreach (var expected in BuiltInData.ProfilesSchema58())
-            Assert.Equal(expected.PresetIds, profiles.Single(p => p.Id == expected.Id).PresetIds);
+        // PDF to Markdown and Word to PNG are offered again; HWP and its donut stay gone, and every donut that
+        // remains has its schema 58 front minus the removed slices. The one order change is the schema 7
+        // offer itself: Word to PNG goes right after TXT on the office donut, ahead of HTML.
+        Assert.Null(presets.SingleOrDefault(p => p.Id == "to-hwp"));
+        Assert.DoesNotContain(profiles, p => p.Id == "hwp");
+        var presetIds = presets.Select(p => p.Id).ToHashSet();
+        foreach (var profile in profiles)
+        {
+            var expected = BuiltInData.ProfilesSchema58().Single(p => p.Id == profile.Id).PresetIds
+                .Where(presetIds.Contains).ToList();
+            if (profile.Id == "office")
+            {
+                expected.Remove("to-png");
+                expected.Insert(expected.IndexOf("to-txt") + 1, "to-png");
+            }
+            Assert.Equal(expected, profile.PresetIds);
+        }
         Assert.False(SettingsMigrations.ApplyToLibrary(6, presets, profiles)); // once only
     }
 
     [Fact]
-    public void Version_8_libraries_get_the_long_image_preset_after_jpg_and_a_heic_preset()
+    public void Version_8_libraries_get_the_long_image_preset_after_jpg()
     {
-        // As written by 1.9.0: no "Long image" or HEIC preset, and the PDF donut without the long image.
+        // As written by 1.9.0: no "Long image" preset, and the PDF donut without the long image.
         var presets = BuiltInData.CreatePresets();
         presets.RemoveAll(p => p.Id is "pdf-long-image" or "to-heic");
         var profiles = BuiltInData.ProfilesSchema58();
@@ -810,7 +819,8 @@ public partial class UserDataStoreTests
         var longImage = presets.Single(p => p.Id == "pdf-long-image");
         Assert.True(longImage.Pdf.CombinePages);
         Assert.Equal(pdf.PresetIds.IndexOf("to-jpg") + 1, pdf.PresetIds.IndexOf("pdf-long-image"));
-        Assert.Equal("heic", presets.Single(p => p.Id == "to-heic").TargetFormat);
+        // HEIC is read in Juanvert, never written: no preset for it comes back.
+        Assert.Null(presets.SingleOrDefault(p => p.Id == "to-heic"));
         Assert.DoesNotContain(profiles, p => p.PresetIds.Contains("to-heic"));
         Assert.False(SettingsMigrations.ApplyToLibrary(8, presets, profiles)); // once only
     }
@@ -853,7 +863,7 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
-    public void Version_22_libraries_learn_mhtml_on_the_text_donut_and_nothing_else()
+    public void Version_22_libraries_do_not_learn_mhtml_on_the_text_donut()
     {
         // As written with schema 22: no MHTML, and the user took Markdown off the text donut.
         var presets = BuiltInData.CreatePresets();
@@ -863,21 +873,25 @@ public partial class UserDataStoreTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(22, presets, profiles));
 
-        Assert.Contains("mhtml", text.Extensions);
-        Assert.Contains("mht", text.Extensions);
+        // The text donut is narrowed to TXT, Markdown and HTML: MHTML is not learnt, and Markdown the user took
+        // off stays off.
+        Assert.DoesNotContain("mhtml", text.Extensions);
+        Assert.DoesNotContain("mht", text.Extensions);
         Assert.DoesNotContain("md", text.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(22, presets, profiles)); // once only
 
-        // A donut of the user that already opens .mht files keeps them; .mhtml still goes to the text donut.
+        // A donut of the user that already opens .mht files keeps them; the text donut still learns nothing.
         profiles = BuiltInData.ProfilesSchema58();
         profiles.Single(p => p.Id == "text").Extensions.RemoveAll(e => e is "mhtml" or "mht");
         profiles.Insert(0, new ToolbarProfile { Id = "web", Name = "Web", Extensions = ["mht"] });
         Assert.True(SettingsMigrations.ApplyToLibrary(22, presets, profiles));
-        Assert.Equal(["mhtml"], profiles.Single(p => p.Id == "text").Extensions.Where(e => e.StartsWith("mht", StringComparison.Ordinal)));
+        Assert.Equal(["mht"], profiles.Single(p => p.Id == "web").Extensions);
+        Assert.DoesNotContain(profiles.Single(p => p.Id == "text").Extensions,
+            e => e.StartsWith("mht", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Version_23_libraries_learn_potm_on_the_presentation_donut_and_nothing_else()
+    public void Version_23_libraries_lose_the_presentation_donut_and_potm_with_it()
     {
         // As written with schema 23: no POTM, and the user took ODP off the presentation donut.
         var presets = BuiltInData.CreatePresets();
@@ -887,20 +901,22 @@ public partial class UserDataStoreTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(23, presets, profiles));
 
-        Assert.Contains("potm", slides.Extensions);
-        Assert.DoesNotContain("odp", slides.Extensions);
+        // Presentations are outside the Juanvert scope: the donut is pruned, POTM is not learnt anywhere.
+        Assert.DoesNotContain(profiles, p => p.Id == "presentations");
+        Assert.DoesNotContain("potm", slides.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(23, presets, profiles)); // once only
 
         // A donut of the user that already opens .potm files keeps them.
         profiles = BuiltInData.ProfilesSchema58();
         profiles.Single(p => p.Id == "presentations").Extensions.Remove("potm");
         profiles.Insert(0, new ToolbarProfile { Id = "templates", Name = "Templates", Extensions = ["potm"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(23, presets, profiles));
-        Assert.DoesNotContain("potm", profiles.Single(p => p.Id == "presentations").Extensions);
+        Assert.True(SettingsMigrations.ApplyToLibrary(23, presets, profiles));
+        Assert.Equal(["potm"], profiles.Single(p => p.Id == "templates").Extensions);
+        Assert.DoesNotContain(profiles, p => p.Id == "presentations");
     }
 
     [Fact]
-    public void Version_26_libraries_learn_ofd_on_the_office_donut_and_nothing_else()
+    public void Version_26_libraries_do_not_learn_ofd_on_the_office_donut()
     {
         // As written with schema 26: no OFD, and the user took RTF off the office donut.
         var presets = BuiltInData.CreatePresets();
@@ -910,15 +926,18 @@ public partial class UserDataStoreTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(26, presets, profiles));
 
-        Assert.Contains("ofd", office.Extensions);
+        // The office donut is narrowed to the Word formats its engine reads: OFD is not learnt, and RTF the user
+        // took off stays off.
+        Assert.DoesNotContain("ofd", office.Extensions);
         Assert.DoesNotContain("rtf", office.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(26, presets, profiles)); // once only
 
-        // A donut of the user that already opens .ofd files keeps them.
+        // A donut of the user that already opens .ofd files keeps them; the office donut still learns nothing.
         profiles = BuiltInData.ProfilesSchema58();
         profiles.Single(p => p.Id == "office").Extensions.Remove("ofd");
         profiles.Insert(0, new ToolbarProfile { Id = "invoices", Name = "Invoices", Extensions = ["ofd"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(26, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(26, presets, profiles));
+        Assert.Equal(["ofd"], profiles.Single(p => p.Id == "invoices").Extensions);
         Assert.DoesNotContain("ofd", profiles.Single(p => p.Id == "office").Extensions);
     }
 
@@ -980,58 +999,28 @@ public partial class UserDataStoreTests
         Assert.Equal("rotate-left", presets[background + 1].Id);
     }
 
-    /// <summary>Presets and donuts as a Filee before PDF → PPTX wrote them (schema 17).</summary>
-    private static (List<Preset> Presets, List<ToolbarProfile> Profiles) Version17Library()
-    {
-        var presets = BuiltInData.CreatePresets();
-        presets.RemoveAll(p => p.Id == "pdf-slides");
-        var profiles = BuiltInData.ProfilesSchema58();
-        profiles.Single(p => p.Id == "pdf").PresetIds = [.. BuiltInData.PdfDonutBefore18];
-        return (presets, profiles);
-    }
-
     [Fact]
-    public void Version_17_libraries_get_pptx_slides_on_the_unchanged_pdf_donut_in_place_of_tiff()
+    public void Version_17_libraries_do_not_get_pptx_slides_on_the_pdf_donut()
     {
-        var (presets, profiles) = Version17Library();
+        // As written with schema 17: the PDF donut before PPTX slides, TIFF still on it.
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.ProfilesSchema58();
+        var pdf = profiles.Single(p => p.Id == "pdf");
+        pdf.PresetIds = [.. BuiltInData.PdfDonutBefore18];
 
         Assert.True(SettingsMigrations.ApplyToLibrary(17, presets, profiles));
 
-        var slides = presets.Single(p => p.Id == "pdf-slides");
-        Assert.Equal(("pptx", "preset.pdf_slides"), (slides.TargetFormat, slides.NameKey));
-        Assert.Equal("pdf-split", presets[presets.IndexOf(slides) - 1].Id); // where a new library has it
-        var pdf = profiles.Single(p => p.Id == "pdf").PresetIds;
-        Assert.Equal(BuiltInData.ProfilesSchema58().Single(p => p.Id == "pdf").PresetIds, pdf);
-        Assert.Equal(pdf.IndexOf("to-docx") + 1, pdf.IndexOf("pdf-slides"));
-        Assert.DoesNotContain("to-tiff", pdf);
-        Assert.NotNull(presets.SingleOrDefault(p => p.Id == "to-tiff")); // still a preset to add again
+        // PPTX is outside the Juanvert scope: no slides preset comes back, TIFF keeps its slot, and the donut is
+        // the old front minus the removed slices (EPUB, HWPX, HWP).
+        Assert.Null(presets.SingleOrDefault(p => p.Id == "pdf-slides"));
+        var presetIds = presets.Select(p => p.Id).ToHashSet();
+        Assert.Equal(BuiltInData.PdfDonutBefore18.Where(presetIds.Contains), pdf.PresetIds);
+        Assert.Contains("to-tiff", pdf.PresetIds);
         Assert.False(SettingsMigrations.ApplyToLibrary(17, presets, profiles)); // once only
     }
 
     [Fact]
-    public void A_pdf_donut_the_user_changed_gets_pptx_slides_only_when_it_has_room()
-    {
-        // Full, but not the default: the user's choice of twelve stays.
-        var (presets, profiles) = Version17Library();
-        var pdf = profiles.Single(p => p.Id == "pdf");
-        pdf.PresetIds[pdf.PresetIds.IndexOf("to-tiff")] = "to-webp";
-
-        Assert.True(SettingsMigrations.ApplyToLibrary(17, presets, profiles)); // the preset is added
-        Assert.DoesNotContain("pdf-slides", pdf.PresetIds);
-        Assert.Contains("to-webp", pdf.PresetIds);
-
-        // With room: after DOCX.
-        (presets, profiles) = Version17Library();
-        pdf = profiles.Single(p => p.Id == "pdf");
-        pdf.PresetIds.RemoveAll(id => id is "to-md" or "to-epub");
-
-        Assert.True(SettingsMigrations.ApplyToLibrary(17, presets, profiles));
-        Assert.Equal(pdf.PresetIds.IndexOf("to-docx") + 1, pdf.PresetIds.IndexOf("pdf-slides"));
-        Assert.Contains("to-tiff", pdf.PresetIds);
-    }
-
-    [Fact]
-    public void Version_17_settings_get_the_pdf_slides_engine_after_pdf_text()
+    public void Version_17_settings_do_not_get_the_pdf_slides_engine()
     {
         using var dir = new TempDir();
         File.WriteAllText(Path.Combine(dir.Path, "settings.json"),
@@ -1040,7 +1029,8 @@ public partial class UserDataStoreTests
         var store = new UserDataStore(dir.Path);
         store.Load();
 
-        Assert.Equal(store.Settings.EnginePriority.IndexOf("pdf-text") + 1, store.Settings.EnginePriority.IndexOf("pdf-slides"));
+        Assert.DoesNotContain("pdf-slides", store.Settings.EnginePriority);
+        Assert.True(store.Settings.EnginePriority.IndexOf("pdfium") < store.Settings.EnginePriority.IndexOf("pdf-text"));
         Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
     }
 
@@ -1161,7 +1151,11 @@ public partial class UserDataStoreTests
         Assert.Equal(("pdf", PdfCompression.Ebook, false), (compress.TargetFormat, compress.Pdf.Compression, compress.Pdf.CompressWithGhostscript));
         Assert.Equal("pdf-split", presets[presets.IndexOf(compress) - 1].Id); // where a new library has it
         Assert.DoesNotContain(profiles, p => p.PresetIds.Contains("compress-pdf"));
-        Assert.Equal(BuiltInData.ProfilesSchema58().Single(p => p.Id == "pdf").PresetIds, profiles.Single(p => p.Id == "pdf").PresetIds);
+        // The schema 58 PDF front minus the removed slices (PPTX slides, EPUB, HWPX, HWP).
+        var presetIds = presets.Select(p => p.Id).ToHashSet();
+        Assert.Equal(
+            BuiltInData.ProfilesSchema58().Single(p => p.Id == "pdf").PresetIds.Where(presetIds.Contains),
+            profiles.Single(p => p.Id == "pdf").PresetIds);
         Assert.False(SettingsMigrations.ApplyToLibrary(17, presets, profiles)); // once only
     }
 
@@ -1326,7 +1320,7 @@ public partial class UserDataStoreTests
         SettingsMigrations.ApplyToLibrary(4, BuiltInData.CreatePresets(), profiles);
 
         Assert.DoesNotContain(profiles, p => p.Id == "spreadsheets");
-        Assert.Contains(profiles, p => p.Id == "presentations");
+        Assert.DoesNotContain(profiles, p => p.Id == "presentations"); // pruned: outside the Juanvert scope
         Assert.Equal(["xlsx"], profiles[0].Extensions);
     }
 

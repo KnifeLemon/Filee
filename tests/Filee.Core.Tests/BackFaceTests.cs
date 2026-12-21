@@ -13,6 +13,14 @@ public partial class BackFaceTests
     private static ToolbarProfile BuiltIn(string id) => BuiltInData.CreateProfiles().Single(p => p.Id == id);
     private static ToolbarProfile Schema58(string id) => BuiltInData.ProfilesSchema58().Single(p => p.Id == id);
 
+    /// <summary>The schema 58 back face as Juanvert gives it: only the slices whose preset the library still has
+    /// (the removed built-ins, "One ZIP" and Translate among them, stay off).</summary>
+    private static string[] Schema58Back(string id, IEnumerable<Preset>? presets = null)
+    {
+        var ids = (presets ?? BuiltInData.CreatePresets()).Select(p => p.Id).ToHashSet();
+        return Schema58(id).BackPresetIds!.Where(ids.Contains).ToArray();
+    }
+
     private static UserDataStore NewStore(TempDir dir)
     {
         var store = new UserDataStore(dir.Path);
@@ -82,11 +90,11 @@ public partial class BackFaceTests
             or "pdf-rotate-left" or "pdf-rotate-right" or "pdf-edit");
         var profiles = BuiltInData.CreateProfiles();
         var pdf = profiles.Single(p => p.Id == "pdf");
-        pdf.BackPresetIds = ["to-html", "zip-all"];
+        pdf.BackPresetIds = ["to-html", "to-webp"];
 
         Assert.True(SettingsMigrations.ApplyToLibrary(45, presets, profiles));
 
-        Assert.Equal(["pdf-edit", "to-html", "zip-all"], pdf.BackPresetIds);
+        Assert.Equal(["pdf-edit", "to-html", "to-webp"], pdf.BackPresetIds);
         Assert.All(new[] { "tool-pdf-crop", "tool-pdf-pages", "tool-pdf-add", "pdf-rotate-left", "pdf-rotate-right", "pdf-edit" },
             id => Assert.Single(presets, p => p.Id == id));
         Assert.False(SettingsMigrations.ApplyToLibrary(45, presets, profiles));
@@ -112,12 +120,12 @@ public partial class BackFaceTests
         var store = NewStore(dir);
         var images = Profile(store, "images");
         Assert.Equal(BuiltIn("images").BackPresetIds, images.BackPresetIds);
-        images.BackPresetIds = ["to-gif", "zip-all"];
+        images.BackPresetIds = ["to-gif", "to-docx"];
         store.SaveLibrary();
 
         Assert.Contains("\"backPresetIds\"", File.ReadAllText(Path.Combine(dir.Path, "profiles.json")));
         var reloaded = NewStore(dir);
-        Assert.Equal(["to-gif", "zip-all"], Profile(reloaded, "images").BackPresetIds);
+        Assert.Equal(["to-gif", "to-docx"], Profile(reloaded, "images").BackPresetIds);
         Assert.Equal(BuiltIn("pdf").BackPresetIds, Profile(reloaded, "pdf").BackPresetIds);
     }
 
@@ -141,11 +149,15 @@ public partial class BackFaceTests
 
         foreach (var profile in profiles.Where(p => p != mine && p.Id != "folders"))
         {
-            var expected = Schema58(profile.Id).BackPresetIds!.Where(id => id != "to-gif");
+            var expected = Schema58Back(profile.Id, presets); // to-gif deleted, the removed built-ins pruned
             Assert.Equal(expected, profile.BackPresetIds);
         }
         Assert.Null(mine.BackPresetIds); // the store gives it an empty one (below)
-        Assert.All(profiles.Where(p => p.Id != "folders"), p => Assert.Equal(fronts[p.Id], p.PresetIds));
+        // The fronts stay as they were, minus the slices whose preset Juanvert removed (pdf-slides, to-hwpx,
+        // to-json, zip-all and their kin are pruned from an old library's fronts too).
+        var presetIds = presets.Select(p => p.Id).ToHashSet();
+        Assert.All(profiles.Where(p => p.Id != "folders"),
+            p => Assert.Equal(fronts[p.Id].Where(presetIds.Contains), p.PresetIds));
         Assert.False(SettingsMigrations.ApplyToLibrary(29, presets, profiles)); // once only
         Assert.False(SettingsMigrations.ApplyToLibrary(AppSettings.CurrentSchemaVersion, presets, profiles));
     }
@@ -165,13 +177,14 @@ public partial class BackFaceTests
 
         Assert.Equal(AppSettings.CurrentSchemaVersion, upgraded.Settings.SchemaVersion);
         Assert.Equal(["to-webp", "to-png"], Profile(upgraded, "images").PresetIds);
-        Assert.Equal(Schema58("images").BackPresetIds, Profile(upgraded, "images").BackPresetIds);
-        Assert.Equal(Schema58("mixed").BackPresetIds, Profile(upgraded, "mixed").BackPresetIds);
+        Assert.Equal(Schema58Back("images"), Profile(upgraded, "images").BackPresetIds);
+        // The mixed front is the new one (no "One ZIP" slice), so its back face is the new one too.
+        Assert.Equal(BuiltIn("mixed").BackPresetIds, Profile(upgraded, "mixed").BackPresetIds);
         Assert.Equal([], Profile(upgraded, "mine").BackPresetIds);
         // Written at once, so it runs once.
         Assert.Contains("\"backPresetIds\"", File.ReadAllText(Path.Combine(dir.Path, "profiles.json")));
         var again = NewStore(dir);
-        Assert.Equal(Schema58("images").BackPresetIds, Profile(again, "images").BackPresetIds);
+        Assert.Equal(Schema58Back("images"), Profile(again, "images").BackPresetIds);
         Assert.Equal([], Profile(again, "mine").BackPresetIds);
     }
 
@@ -197,22 +210,19 @@ public partial class BackFaceTests
         var back = NewStore(dir);
 
         // A new library: its fronts are still the new ones, so its new back faces return (the PDF back keeps split and
-        // merge, the images back half size and the image editor). Presentations, CAD and mixed have the same front in
-        // both layouts and text the front of a Filee 1.0.1 library after schema 7: these four get the schema 58 ones.
-        string[] schema58Backs = ["presentations", "cad", "mixed", "text"];
+        // merge, the images back half size and the image editor). Only text gets the schema 58 back face: its front
+        // cannot tell a new library from a Filee 1.0.1 one after schema 7, and the removed slices stay off it.
+        string[] schema58Backs = ["text"];
         Assert.Equal(BuiltInData.CreateProfiles().Select(p => p.Id), back.Profiles.Select(p => p.Id));
         foreach (var expected in BuiltInData.CreateProfiles())
         {
             var profile = Profile(back, expected.Id);
             Assert.Equal(expected.PresetIds, profile.PresetIds);
-            var backFace = schema58Backs.Contains(expected.Id) ? Schema58(expected.Id).BackPresetIds! : expected.BackPresetIds!;
-            // Saved with schema 29, v31, v33 and v37 run again and add their slots to the images and video backs.
+            var backFace = schema58Backs.Contains(expected.Id) ? Schema58Back(expected.Id) : expected.BackPresetIds!.ToArray();
+            // Saved with schema 29, v33 and v37 run again and add their slots to the images back.
             if (schema == 29 && expected.Id == "images")
                 backFace = ["tool-crop", "rotate", "remove-background", "trim-transparent", "merge-images", "compress-image", "half-size",
-                    "tool-image-edit", "remove-metadata", "zip-all"];
-            if (schema == 29 && expected.Id == "video")
-                backFace = ["tool-clip", "crop-video", "compress-video", "merge-videos", "remove-metadata", "mp4-av1", "extract-frames-png",
-                    "live-photo-iphone", "motion-photo-android", "extract-audio", "zip-all"];
+                    "tool-image-edit", "remove-metadata"];
             Assert.Equal(backFace, profile.BackPresetIds);
         }
         Assert.Equal(AppSettings.CurrentSchemaVersion, back.Settings.SchemaVersion);
@@ -233,23 +243,19 @@ public partial class BackFaceTests
         var back = NewStore(dir);
 
         // The fronts as read are the new ones, so the new back faces; the migrations before 30 then add front slots, and
-        // v31, v33 and v37 back slots, as for any library of that schema.
+        // v33 and v37 back slots, as for any library of that schema.
+        // The old steps add their in-scope slots (long image, Markdown, tracing, trim, remove metadata); the
+        // removed ones (PPTX slides, HWP/HWPX, EPUB, "One ZIP") and the video and HWP donuts do not come back.
         Assert.Equal(schema == 4
-            ? ["to-png", "to-jpg", "pdf-long-image", "to-docx", "to-xlsx", "pdf-slides", "to-hwp", "to-md", "to-epub"]
-            : ["to-png", "to-jpg", "pdf-long-image", "to-docx", "to-xlsx", "pdf-slides", "to-txt", "to-md", "to-epub", "to-hwpx", "to-hwp"],
+            ? ["to-png", "to-jpg", "pdf-long-image", "to-docx", "to-xlsx", "to-md"]
+            : ["to-png", "to-jpg", "pdf-long-image", "to-docx", "to-xlsx", "to-txt", "to-md"],
             Profile(back, "pdf").PresetIds);
-        Assert.Equal(["pdf-edit", "pdf-split", "merge-pdf", "compress-pdf", "remove-metadata", "to-tiff", "to-html", "zip-all"],
-            Profile(back, "pdf").BackPresetIds);
+        Assert.Equal(BuiltIn("pdf").BackPresetIds, Profile(back, "pdf").BackPresetIds);
         Assert.Equal(["to-png", "to-jpg", "to-webp", "to-gif", "to-pdf", "merge-pdf", "trace-svg", "trace-line-art"],
             Profile(back, "images").PresetIds);
         Assert.Equal(["tool-crop", "rotate", "remove-background", "trim-transparent", "merge-images", "compress-image", "half-size",
-            "tool-image-edit", "remove-metadata", "zip-all"], Profile(back, "images").BackPresetIds);
-        Assert.Equal(["to-mp4", "mp4-720", "mp4-hevc", "to-mov", "to-gif", "to-mp3", "extract-subtitles", "caption-video"],
-            Profile(back, "video").PresetIds);
-        Assert.Equal(["tool-clip", "crop-video", "compress-video", "merge-videos", "remove-metadata", "mp4-av1", "extract-frames-png",
-            "live-photo-iphone", "motion-photo-android", "extract-audio", "zip-all"], Profile(back, "video").BackPresetIds);
-        Assert.Equal(["to-pdf", "to-docx", "to-hwpx", "to-hwp", "to-png", "to-jpg", "to-txt", "merge-pdf", "to-epub"], Profile(back, "hwp").PresetIds);
-        Assert.Equal(["to-html", "to-odt", "pdf-long-image", "zip-all"], Profile(back, "hwp").BackPresetIds);
+            "tool-image-edit", "remove-metadata"], Profile(back, "images").BackPresetIds);
+        Assert.Equal(BuiltInData.CreateProfiles().Select(p => p.Id), back.Profiles.Select(p => p.Id));
     }
 
     [Theory]
@@ -268,7 +274,7 @@ public partial class BackFaceTests
 
         SettingsMigrations.ApplyToLibrary(from, presets, profiles);
 
-        Assert.Equal(Schema58("text").BackPresetIds, text.BackPresetIds);
+        Assert.Equal(Schema58Back("text", presets), text.BackPresetIds);
     }
 
     [Fact]
@@ -282,7 +288,7 @@ public partial class BackFaceTests
 
         SettingsMigrations.ApplyToLibrary(AppSettings.CurrentSchemaVersion, presets, profiles);
 
-        Assert.Equal(Schema58("images").BackPresetIds, images.BackPresetIds);
+        Assert.Equal(Schema58Back("images", presets), images.BackPresetIds);
     }
 
     [Fact]

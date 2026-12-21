@@ -4,7 +4,10 @@
 // so the gallery must not list it as installable there: the check's minVersion is the newest version a part needs.
 // A field counts as soon as it is written, whatever its value, since an export writes every field (false and "" too).
 // A field, format or extension added to the app goes in here with the version it ships in; at a release, that version's
-// settings schema joins Schemas and Next moves on.
+// settings schema joins Schemas and Next moves on. Juanvert removed whole feature areas (media, archives, CAD, data,
+// models, music, video and the like): their fields, formats and extensions are not listed, because the check refuses
+// a preset.json that carries them (field.left_out, preset.target_unknown, profile.extension_unknown) before any
+// version is derived from it.
 
 using System.Text.Json;
 using Filee.Core.Formats;
@@ -37,19 +40,7 @@ internal static class SharedPresetVersions
         ["presets[].image.frame"] = "2.6.0",
         ["presets[].image.frameCaption"] = "2.6.0",
         ["presets[].image.frameVideo"] = "2.6.0",
-        ["presets[].media.turnUpright"] = "2.6.0",
-        ["presets[].media.videoBitrateKbps"] = "2.6.0",
-        ["presets[].media.constantBitrate"] = "2.6.0",
-        ["presets[].media.translateCaptions"] = "2.6.0",
-        ["presets[].media.keepOriginalCaptions"] = "2.6.0",
         ["presets[].output.browserSaveFolder"] = "2.6.0",
-        ["presets[].media.clip.music.loop"] = "2.6.0",
-        ["presets[].media.clip.music.songs"] = "2.7.0",
-        ["presets[].media.clip.music.songs[].path"] = "2.7.0",
-        ["presets[].media.clip.music.songs[].length"] = "2.7.0",
-        ["presets[].media.dvd"] = "2.6.0",
-        ["presets[].archive.isoVolumeLabel"] = "2.6.0",
-        ["presets[].archive.askIsoVolumeLabel"] = "2.6.0",
         ["presets[].document.mergedCells"] = "2.6.0",
         // "Clean": the release after 2.6.0 (2.6.0 is frozen).
         ["presets[].image.targetSizeBytes"] = "2.7.0",
@@ -61,9 +52,6 @@ internal static class SharedPresetVersions
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
         ["presets[].pdf.insertBlankPageBetweenFiles"] = "2.7.0",
         ["presets[].pdf.flatten"] = "2.7.0",
-        ["presets[].media.frameSequence"] = "2.6.0",
-        ["presets[].media.sequenceFrameRate"] = "2.6.0",
-        ["presets[].media.cropPosition"] = "2.7.0",
         ["presets[].pdf.splitRanges"] = "2.7.0",
         ["presets[].image.raw"] = "2.7.0",
         ["presets[].image.raw.picture"] = "2.7.0",
@@ -92,49 +80,14 @@ internal static class SharedPresetVersions
         ["blp"] = "2.6.0",
         ["xps"] = "2.7.0",
         ["oxps"] = "2.7.0",
-        ["jef"] = "2.6.0",
-        ["pes"] = "2.6.0",
-        ["pal"] = "2.6.0",
-        ["gpl"] = "2.6.0",
-        ["act"] = "2.6.0",
-        ["nex"] = "2.6.0",
-        ["fasta"] = "2.6.0",
-        ["phy"] = "2.6.0",
-        ["tzst"] = "2.6.0",
-        ["zst"] = "2.6.0",
-        ["msix"] = "2.6.0",
-        ["gma"] = "2.6.0",
-        ["vpk"] = "2.6.0",
-        ["bsp"] = "2.6.0",
-        ["cue"] = "2.6.0",
-        ["mdl"] = "2.6.0",
-        ["smd"] = "2.6.0",
         ["wbk"] = "2.6.0",
-        ["3ds"] = "2.6.0",
         ["ppsm"] = "2.6.0",
         ["omv"] = "2.6.0",
-        ["msi"] = "2.6.0",
-        ["sup"] = "2.6.0",
         ["xlsb"] = "2.6.0",
         ["pst"] = "2.7.0",
-        ["mol"] = "2.7.0",
-        ["xmind"] = "2.7.0",
         ["cal"] = "2.7.0",
-        ["mdb"] = "2.7.0",
         ["bak"] = "2.7.0",
-        ["scel"] = "2.7.0",
-        ["gpkg"] = "2.7.0",
-        ["rtz"] = "2.7.0",
-        ["ifo"] = "2.7.0",
-        ["m3u8"] = "2.7.0",
-        ["fcpxml"] = "2.7.0",
-        ["fcp7xml"] = "2.7.0",
-        ["mid"] = "2.7.0",
-        ["musicxml"] = "2.7.0",
-        ["drawio"] = "2.7.0",
         ["ilbm"] = "2.8.0",
-        ["dna"] = "2.8.0",
-        ["gb"] = "2.8.0",
     };
 
     /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>
@@ -149,9 +102,7 @@ internal static class SharedPresetVersions
         ["cxlog"] = "2.6.0",
         ["jsp"] = "2.6.0",
         ["ait"] = "2.6.0",
-        ["skill"] = "2.6.0",
         ["jsx"] = "2.7.0",
-        ["trp"] = "2.7.0",
         ["tsx"] = "2.8.0",
     };
 

@@ -70,7 +70,8 @@ public sealed class ConverterCatalog
                 if (_statusCache is { } done)
                     return done;
                 var generation = Volatile.Read(ref _generation);
-                var statuses = _all.ToDictionary(c => c.Id, SafeStatus);
+                // Two converters can share an id (the same engine registered for two steps); they share a status.
+                var statuses = _all.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => SafeStatus(g.First()));
                 if (generation == Volatile.Read(ref _generation))
                 {
                     _statusCache = statuses;

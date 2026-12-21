@@ -1,5 +1,5 @@
-// Macro-enabled PowerPoint slide shows (.ppsm, #1950): a presentation format on the presentations donut, learned by
-// existing libraries without taking custom claims.
+// Macro-enabled PowerPoint slide shows (.ppsm, #1950): a presentation format. Juanvert has no presentations
+// donut, so a .ppsm falls back to the mixed donut and existing libraries do not learn it; a custom claim wins.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -13,10 +13,10 @@ public class PpsmFormatTests
     [Theory]
     [InlineData("deck.ppsm")]
     [InlineData("DECK.PPSM")]
-    public void A_ppsm_uses_the_presentations_donut(string file)
+    public void A_ppsm_falls_back_to_the_mixed_donut_in_juanvert(string file)
     {
         Assert.Same(FormatRegistry.Get("ppsm"), FormatRegistry.Detect(file));
-        Assert.Equal("presentations", ProfileSelector.Select(BuiltInData.CreateProfiles(), [file])?.Id);
+        Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [file])?.Id);
     }
 
     [Fact]
@@ -30,22 +30,16 @@ public class PpsmFormatTests
     }
 
     [Fact]
-    public void Version_110_libraries_learn_ppsm_without_taking_custom_claims()
+    public void Version_110_libraries_do_not_learn_ppsm_in_juanvert()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
-        var presentations = profiles.Single(p => p.Id == "presentations");
-        presentations.Extensions.Remove("ppsm");
+        Assert.DoesNotContain(profiles, p => p.Id == "presentations");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(110, presets, profiles));
-        Assert.Contains("ppsm", presentations.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(110, presets, profiles));
-        Assert.False(SettingsMigrations.ApplyToLibrary(111, presets, profiles));
 
-        presentations.Extensions.Remove("ppsm");
         profiles.Insert(0, new ToolbarProfile { Id = "my-shows", Extensions = ["PPSM"] });
         Assert.False(SettingsMigrations.ApplyToLibrary(110, presets, profiles));
-        Assert.DoesNotContain("ppsm", presentations.Extensions); // the user's own donut has it
         Assert.Equal("my-shows", ProfileSelector.Select(profiles, ["deck.ppsm"])?.Id);
     }
 }

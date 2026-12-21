@@ -42,11 +42,12 @@ public class MediaToolTests
     }
 
     [Fact]
-    public void A_new_library_images_back_face_has_eight_tools()
+    public void A_new_library_images_back_face_has_seven_tools()
     {
         var presets = BuiltInData.CreatePresets();
         var images = BuiltInData.CreateProfiles().Single(p => p.Id == "images").BackPresetIds!;
-        Assert.Equal(8, images.Count);
+        // Seven since "Compress into one archive" (zip-all) left with the archives.
+        Assert.Equal(["tool-crop", "rotate", "remove-background", "merge-images", "compress-image", "half-size", "tool-image-edit"], images);
         Assert.Contains("compress-image", images);
         Assert.DoesNotContain("remove-metadata", images);
         Assert.Single(presets, p => p.Id == "remove-metadata");
@@ -64,8 +65,13 @@ public class MediaToolTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(36, presets, profiles));
 
-        Assert.Equal(ToolbarProfile.MaxSlices, images.BackPresetIds.Count);
-        Assert.Equal(["merge-pdf", "compress-image", "zip-all"], images.BackPresetIds[^3..]);
+        // The face filled up at schema 37, then the Juanvert prune took "Extract Live Photo video" and
+        // "Compress into one archive" off it again: ten slices, never more than the donut holds.
+        Assert.Equal(10, images.BackPresetIds.Count);
+        Assert.True(images.BackPresetIds.Count <= ToolbarProfile.MaxSlices);
+        Assert.Equal(["merge-images", "merge-pdf", "compress-image"], images.BackPresetIds[^3..]);
+        Assert.DoesNotContain("extract-motion", images.BackPresetIds);
+        Assert.DoesNotContain("zip-all", images.BackPresetIds);
         Assert.DoesNotContain("remove-metadata", images.BackPresetIds); // no room left, still in the library
         Assert.Single(presets, p => p.Id == "remove-metadata");
         Assert.All(profiles, p => Assert.InRange(p.BackPresetIds!.Count, 0, ToolbarProfile.MaxSlices));

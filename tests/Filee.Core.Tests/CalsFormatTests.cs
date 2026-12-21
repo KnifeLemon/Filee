@@ -1,5 +1,6 @@
-// CALS Type 1 raster drawings (.cal, .cals, #2175): read-only legacy image format in the legacy and cad fields,
-// opening the images donut, learned by existing libraries on schema 122 without taking custom claims.
+// CALS Type 1 raster drawings (.cal, .cals, #2175): read-only legacy image format in the legacy field (the cad
+// field went with the CAD formats in Juanvert), opening the images donut, learned by existing libraries on
+// schema 125 without taking custom claims.
 
 using Filee.Core.Formats;
 using Filee.Core.Gallery;
@@ -16,16 +17,15 @@ public class CalsFormatTests
     [InlineData("BLUEPRINT.CAL")]
     [InlineData("sheet01.cals")]
     [InlineData("SHEET02.CALS")]
-    public void Cals_files_are_read_only_legacy_images_in_legacy_and_cad(string name)
+    public void Cals_files_are_read_only_legacy_images_in_the_legacy_field(string name)
     {
         var format = FormatRegistry.Detect(name);
         Assert.NotNull(format);
         Assert.Equal(("cal", "CALS raster", FormatCategory.Image, false), (format.Id, format.DisplayName, format.Category, format.Writable));
         Assert.Equal(FormatGrade.Legacy, FormatFields.GradeOf(format));
-        Assert.Equal(["legacy", "cad"], FormatFields.Of(format).Select(f => f.Id));
-        Assert.True(FormatFields.IsShown("cal", new HashSet<string> { "legacy" }));
-        Assert.True(FormatFields.IsShown("cal", new HashSet<string> { "cad" }));
-        Assert.False(FormatFields.IsShown("cal", new HashSet<string> { "legacy", "cad" }));
+        Assert.Equal(["legacy"], FormatFields.Of(format).Select(f => f.Id));
+        Assert.False(FormatFields.IsShown("cal", new HashSet<string> { "legacy" }));
+        Assert.True(FormatFields.IsShown("cal", new HashSet<string>()));
         Assert.Equal("images", ProfileSelector.Select(BuiltInData.CreateProfiles(), [name])?.Id);
     }
 

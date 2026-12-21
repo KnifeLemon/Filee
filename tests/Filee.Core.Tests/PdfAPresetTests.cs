@@ -1,5 +1,5 @@
 // The "PDF/A" preset (#1367): any PDF it writes, PDF → PDF too, becomes PDF/A, and settings schema 80 brings it to
-// libraries saved before, without a donut slot.
+// libraries saved before, after "Compress PDF" ("Searchable PDF" left Juanvert with OCR), without a donut slot.
 
 using Filee.Core.Presets;
 using Filee.Core.Settings;
@@ -21,11 +21,11 @@ public class PdfAPresetTests
     }
 
     [Fact]
-    public void Version_79_libraries_get_the_preset_after_searchable_pdf_on_no_donut()
+    public void Version_79_libraries_get_the_preset_after_compress_pdf_on_no_donut()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
-        var before = presets.FindIndex(p => p.Id == "searchable-pdf");
+        var before = presets.FindIndex(p => p.Id == "compress-pdf");
         presets.RemoveAll(p => p.Id == BuiltInData.PdfAId);
 
         Assert.True(SettingsMigrations.ApplyToLibrary(79, presets, profiles));

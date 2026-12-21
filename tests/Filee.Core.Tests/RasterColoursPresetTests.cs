@@ -1,5 +1,6 @@
-// Colour-mapped raster preview presets (#155): RasterColours option serialization/cloning, Maps (geo) preset-level
-// field gating via FormatFields.IsShown(Preset, ...), built-in placement, and schema 107 migration.
+// Colour-mapped raster previews (#155): the built-in colour presets are out of Juanvert scope and no migration
+// adds them back, but the RasterColours option stays on Preset, so its serialization/cloning and Maps (geo)
+// preset-level field gating via FormatFields.IsShown(Preset, ...) are still pinned here with hand-made presets.
 
 using System.Text.Json;
 using Filee.Core.Formats;
@@ -14,23 +15,21 @@ public class RasterColoursPresetTests
     private static List<string> Slots(IEnumerable<ToolbarProfile> profiles) =>
         [.. profiles.Select(p => $"{p.Id}: {string.Join(",", p.PresetIds)} | {string.Join(",", p.BackPresetIds ?? [])}")];
 
-    [Fact]
-    public void Built_in_colour_presets_sit_after_geo_presets_and_take_no_donut_slot()
+    private static Preset ColourPreset(RasterColours colours) => new()
     {
-        var presets = BuiltInData.CreatePresets();
-        var ids = presets.Select(p => p.Id).ToList();
-        var kmz = ids.IndexOf("to-kmz");
+        Id = colours == RasterColours.Viridis ? "geo-colours-viridis" : "geo-colours-terrain",
+        TargetFormat = "png",
+        Image = { RasterColours = colours },
+        Output = { FileNamePattern = "{name}_colours" },
+    };
 
-        Assert.True(kmz >= 0);
-        Assert.Equal(["geo-colours-terrain", "geo-colours-viridis"], ids.Skip(kmz + 1).Take(2));
+    [Fact]
+    public void Colour_presets_are_not_built_in_in_juanvert()
+    {
+        var ids = BuiltInData.CreatePresets().Select(p => p.Id).ToList();
 
-        var terrain = presets.Single(p => p.Id == "geo-colours-terrain");
-        var viridis = presets.Single(p => p.Id == "geo-colours-viridis");
-        Assert.Equal(("png", RasterColours.Terrain, "preset.geo_colours_terrain", "{name}_colours", "geo"),
-            (terrain.TargetFormat, terrain.Image.RasterColours, terrain.NameKey, terrain.Output.FileNamePattern, terrain.FieldId));
-        Assert.Equal(("png", RasterColours.Viridis, "preset.geo_colours_viridis", "{name}_colours", "geo"),
-            (viridis.TargetFormat, viridis.Image.RasterColours, viridis.NameKey, viridis.Output.FileNamePattern, viridis.FieldId));
-
+        Assert.DoesNotContain("geo-colours-terrain", ids);
+        Assert.DoesNotContain("geo-colours-viridis", ids);
         Assert.All(BuiltInData.CreateProfiles(), p =>
             Assert.DoesNotContain("geo-colours-terrain", p.PresetIds.Concat(p.BackPresetIds ?? [])));
         Assert.All(BuiltInData.CreateProfiles(), p =>
@@ -38,26 +37,23 @@ public class RasterColoursPresetTests
     }
 
     [Fact]
-    public void Migration_from_106_adds_both_presets_once_without_changing_any_donut()
+    public void Migration_from_106_does_not_add_colour_presets_in_juanvert()
     {
         var presets = BuiltInData.CreatePresets();
-        presets.RemoveAll(p => p.Id is "geo-colours-terrain" or "geo-colours-viridis");
         var profiles = BuiltInData.CreateProfiles();
+        var beforeIds = presets.Select(p => p.Id).ToList();
         var beforeSlots = Slots(profiles);
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(106, presets, profiles));
-        Assert.Equal(BuiltInData.CreatePresets().Select(p => p.Id), presets.Select(p => p.Id));
-        Assert.Equal(beforeSlots, Slots(profiles));
-
-        // Idempotent on a second run.
         Assert.False(SettingsMigrations.ApplyToLibrary(106, presets, profiles));
+        Assert.Equal(beforeIds, presets.Select(p => p.Id));
+        Assert.Equal(beforeSlots, Slots(profiles));
     }
 
     [Fact]
     public void Preset_field_gating_hides_colour_presets_when_geo_is_off_and_leaves_plain_png_shown()
     {
-        var terrain = BuiltInData.CreatePresets().Single(p => p.Id == "geo-colours-terrain");
-        var viridis = BuiltInData.CreatePresets().Single(p => p.Id == "geo-colours-viridis");
+        var terrain = ColourPreset(RasterColours.Terrain);
+        var viridis = ColourPreset(RasterColours.Viridis);
         var copy = terrain.Clone();
         copy.Id = "my-dem-colours";
         var plainPng = BuiltInData.CreatePresets().Single(p => p.Id == "to-png");

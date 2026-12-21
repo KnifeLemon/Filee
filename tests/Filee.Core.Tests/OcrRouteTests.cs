@@ -132,10 +132,10 @@ public class OcrRouteTests
             merger.Paper);
         Assert.Equal(["scan.pdf", "photo.jpg"], merger.MergeInputs.Select(input => input.SourceName));
         Assert.Equal(["scan.pdf", "photo.pdf"], merger.MergeInputs.Select(input => Path.GetFileName(input.PdfPath)));
-        Assert.NotEqual(pdf, merger.MergeInputs[0].PdfPath);
+        // Without OCR the source PDF goes to the merger as it is; only the picture is converted, in the work folder.
+        Assert.Equal(pdf, merger.MergeInputs[0].PdfPath);
         Assert.NotEqual(image, merger.MergeInputs[1].PdfPath);
-        Assert.All(merger.MergeInputs, input =>
-            Assert.StartsWith(JobQueue.DefaultWorkRoot + Path.DirectorySeparatorChar, input.PdfPath));
+        Assert.StartsWith(JobQueue.DefaultWorkRoot + Path.DirectorySeparatorChar, merger.MergeInputs[1].PdfPath);
     }
 
     [Fact]
@@ -207,17 +207,14 @@ public class OcrRouteTests
     }
 
     [Fact]
-    public void A_version_39_library_gets_searchable_pdf_after_compress_pdf()
+    public void A_version_39_library_does_not_get_searchable_pdf_in_juanvert()
     {
+        // The OCR engines are gone, so the migration no longer adds the searchable PDF preset.
         var presets = BuiltInData.CreatePresets();
-        presets.RemoveAll(p => p.Id == "searchable-pdf");
+        Assert.DoesNotContain(presets, p => p.Id == "searchable-pdf");
         var profiles = BuiltInData.CreateProfiles();
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(39, presets, profiles));
-
-        var ids = presets.Select(p => p.Id).ToList();
-        Assert.Equal(ids.IndexOf("compress-pdf") + 1, ids.IndexOf("searchable-pdf"));
-        Assert.True(presets.Single(p => p.Id == "searchable-pdf").Pdf.Ocr);
-        Assert.False(SettingsMigrations.ApplyToLibrary(40, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(39, presets, profiles));
+        Assert.DoesNotContain(presets, p => p.Id == "searchable-pdf");
     }
 }

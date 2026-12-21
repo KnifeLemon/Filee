@@ -1,5 +1,6 @@
-// Outlook mailbox files (.pst, #1056): read-only general document format on the documents donut, learned by existing
-// libraries on schema 120 without taking custom claims.
+// Outlook mailbox files (.pst, #1056): a read-only general document format. In Juanvert the office donut only
+// claims the DOCX family, so a .pst falls back to the mixed donut and existing libraries do not learn it; a
+// custom claim still wins.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -20,23 +21,19 @@ public class PstFormatTests
         Assert.Equal(("pst", FormatCategory.Document, false), (format.Id, format.Category, format.Writable));
         Assert.Equal(FormatGrade.General, FormatFields.GradeOf(format));
         Assert.Equal(["document"], FormatFields.Of(format).Select(f => f.Id));
-        Assert.Equal("office", ProfileSelector.Select(BuiltInData.CreateProfiles(), [name])?.Id);
+        Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [name])?.Id);
     }
 
     [Fact]
-    public void Existing_libraries_learn_pst_without_taking_custom_claims()
+    public void Existing_libraries_do_not_learn_pst_in_juanvert()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         var office = profiles.Single(p => p.Id == "office");
         office.Extensions.Remove("pst");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
-        Assert.Contains("pst", office.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
-        Assert.False(SettingsMigrations.ApplyToLibrary(120, presets, profiles));
-
-        office.Extensions.Remove("pst");
+        Assert.DoesNotContain("pst", office.Extensions);
         profiles.Insert(0, new ToolbarProfile { Id = "my-mail", Name = "Mail", Extensions = ["PST"] });
         Assert.False(SettingsMigrations.ApplyToLibrary(119, presets, profiles));
         Assert.DoesNotContain("pst", office.Extensions, StringComparer.OrdinalIgnoreCase);
@@ -44,7 +41,7 @@ public class PstFormatTests
     }
 
     [Fact]
-    public void Saved_libraries_learn_pst_once()
+    public void Saved_libraries_do_not_learn_pst_in_juanvert()
     {
         using var dir = new TempDir();
         var store = new UserDataStore(dir.Path);
@@ -58,7 +55,7 @@ public class PstFormatTests
         var upgraded = new UserDataStore(dir.Path);
         upgraded.Load();
         var office = upgraded.Profiles.Single(p => p.Id == "office").Extensions;
-        Assert.Contains("pst", office);
+        Assert.DoesNotContain("pst", office);
         Assert.Equal(AppSettings.CurrentSchemaVersion, upgraded.Settings.SchemaVersion);
 
         office.Remove("pst");
