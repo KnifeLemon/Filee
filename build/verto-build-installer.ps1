@@ -47,6 +47,7 @@ param(
     [string]$PublishDir,
     [string]$ExplorerMenuDir,
     [string]$OutputRoot,
+    [switch]$SkipWin11Menu,
     [switch]$NoZip
 )
 
@@ -77,7 +78,7 @@ foreach ($forbidden in @('Filee.exe', 'FileeExplorerMenu.dll', 'FileeExplorerMen
         throw "Folder publish mengandung $forbidden (penanda Filee asli/portable upstream atau identitas Juanvert lama). Bundle Verto menolak membungkusnya."
     }
 }
-foreach ($required in @('VertoExplorerMenu.dll', 'VertoExplorerMenu.msix')) {
+foreach ($required in $(if ($SkipWin11Menu) { @() } else { @('VertoExplorerMenu.dll', 'VertoExplorerMenu.msix') })) {
     if (-not (Test-Path -LiteralPath (Join-Path $ExplorerMenuDir $required))) {
         throw "$required tidak ada di $ExplorerMenuDir. Jalankan dulu build/verto-build-explorer-menu.ps1(.new)."
     }
@@ -96,8 +97,10 @@ if (-not $NoZip -and (Test-Path -LiteralPath $zip)) { throw "Zip sudah ada: $zip
 $appDir = Join-Path $bundle 'app'
 New-Item -ItemType Directory -Force -Path $appDir | Out-Null
 Copy-Item -Path (Join-Path $PublishDir '*') -Destination $appDir -Recurse -Force
-Copy-Item -LiteralPath (Join-Path $ExplorerMenuDir 'VertoExplorerMenu.dll') -Destination $appDir -Force
-Copy-Item -LiteralPath (Join-Path $ExplorerMenuDir 'VertoExplorerMenu.msix') -Destination $appDir -Force
+if (-not $SkipWin11Menu) {
+    Copy-Item -LiteralPath (Join-Path $ExplorerMenuDir 'VertoExplorerMenu.dll') -Destination $appDir -Force
+    Copy-Item -LiteralPath (Join-Path $ExplorerMenuDir 'VertoExplorerMenu.msix') -Destination $appDir -Force
+}
 Copy-Item -LiteralPath $installerSource -Destination (Join-Path $bundle 'Install-Verto.ps1') -Force
 if ($docsSource) { Copy-Item -LiteralPath $docsSource -Destination (Join-Path $bundle 'VERTO-INSTALLER.md') -Force }
 

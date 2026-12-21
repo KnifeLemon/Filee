@@ -54,6 +54,12 @@
   (pernah menjalankan build/build-explorer-menu.ps1). Skrip memeriksa
   semuanya di awal, sebelum publish yang lama dimulai.
 
+.PARAMETER SkipWin11Menu
+  Lewati menu tingkat atas Windows 11: tidak butuh Zig, zip rilis tetap
+  jadi tanpa VertoExplorerMenu.dll/.msix. Installer di dalam zip tetap
+  memasang menu klik kanan klasik; -Win11Menu di sana akan menolak
+  dengan jelas karena paketnya tidak disertakan.
+
 .PARAMETER DryRun
   Hanya periksa prasyarat dan cetak rencana (path, langkah, perintah
   anak). Tidak publish, tidak menulis file apa pun.
@@ -62,11 +68,13 @@
   pwsh -ExecutionPolicy Bypass -File build/verto-release.ps1 -DryRun
   pwsh -ExecutionPolicy Bypass -File build/verto-release.ps1
   pwsh -ExecutionPolicy Bypass -File build/verto-release.ps1 -Version 1.0.0
+  pwsh -ExecutionPolicy Bypass -File build/verto-release.ps1 -SkipWin11Menu
 #>
 [CmdletBinding()]
 param(
     [string]$Version = '1.0.0',
     [string]$OutputRoot,
+    [switch]$SkipWin11Menu,
     [switch]$DryRun
 )
 
@@ -121,20 +129,27 @@ if (-not (Test-Path -LiteralPath $rhwpExe)) {
     throw "engines\rhwp\rhwp.exe tidak ada di clone. Jalankan dulu: pwsh build\fetch-engines.ps1 -Only rhwp"
 }
 $zigExe = Join-Path $PSScriptRoot '.cache\zig-x86_64-windows-0.16.0\zig.exe'
-if (-not (Test-Path -LiteralPath $zigExe)) {
+if (-not $SkipWin11Menu -and -not (Test-Path -LiteralPath $zigExe)) {
     throw "zig.exe tidak ada di $zigExe. Jalankan sekali build/build-explorer-menu.ps1 untuk mengunduh Zig terpin (hasil Filee-nya abaikan). Skrip ini tidak mengunduh apa pun."
 }
 
 $pwshExe = (Get-Process -Id $PID).Path
+$bundleArgs = @('-Version', $label, '-PublishDir', $publishDir,
+    '-OutputRoot', $bundleRoot, '-NoZip')
+if ($SkipWin11Menu) { $bundleArgs += '-SkipWin11Menu' }
+else { $bundleArgs += @('-ExplorerMenuDir', $explorerDir) }
+# Objek, bukan array bersarang: @(@(...)) di PowerShell ter-flatten satu
+# tingkat, sehingga langkah pertama terbaca per huruf ("P", "u", ...).
 $steps = @(
-    @('Publish paket mandiri win-x64', $publishScript,
-        @('-Version', $Version, '-OutputRoot', $publishRoot)),
-    @('Bangun menu Windows 11 (DLL + paket sparse unsigned)', $explorerScript,
-        @('-Destination', $explorerDir, '-Version', $Version)),
-    @('Bungkus bundle installer per-user', $bundleScript,
-        @('-Version', $label, '-PublishDir', $publishDir,
-          '-ExplorerMenuDir', $explorerDir, '-OutputRoot', $bundleRoot, '-NoZip'))
+    [pscustomobject]@{ What = 'Publish paket mandiri win-x64'; Script = $publishScript;
+        Args = @('-Version', $Version, '-OutputRoot', $publishRoot) }
 )
+if (-not $SkipWin11Menu) {
+    $steps += [pscustomobject]@{ What = 'Bangun menu Windows 11 (DLL + paket sparse unsigned)';
+        Script = $explorerScript; Args = @('-Destination', $explorerDir, '-Version', $Version) }
+}
+$steps += [pscustomobject]@{ What = 'Bungkus bundle installer per-user';
+    Script = $bundleScript; Args = $bundleArgs }
 
 if ($DryRun) {
     Write-Host "[DryRun] Rilis $releaseName (versi aplikasi $Version), tidak ada yang ditulis."
@@ -142,8 +157,8 @@ if ($DryRun) {
     Write-Host "[DryRun] Zip rilis    : $zip"
     Write-Host "[DryRun] Hash zip     : $zipSums"
     foreach ($step in $steps) {
-        Write-Host "[DryRun] $($step[0]):"
-        Write-Host "           pwsh -ExecutionPolicy Bypass -File $($step[1]) $($step[2] -join ' ')"
+        Write-Host "[DryRun] $($step.What):"
+        Write-Host "           pwsh -ExecutionPolicy Bypass -File $($step.Script) $($step.Args -join ' ')"
     }
     Write-Host '[DryRun] Lalu folder bundle diganti nama jadi nama rilis dan dizip; SHA256SUMS.txt di dalam bundle dibuat langkah 3.'
     Write-Host '[DryRun] Prasyarat lolos: PowerShell 7, dotnet, engines/rhwp, Zig, tidak ada tabrakan nama.'
@@ -159,14 +174,17 @@ function Invoke-Step([string]$what, [string]$script, [string[]]$arguments) {
 }
 
 New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
-foreach ($step in $steps) { Invoke-Step $step[0] $step[1] $step[2] }
+foreach ($step in $steps) { Invoke-Step $step.What $step.Script $step.Args }
 
 # Verifikasi isi bundle sebelum dizip: yang dijanjikan ke pengunduh harus
 # benar-benar ada, dan identitas lama tidak boleh ikut.
-foreach ($required in @('Install-Verto.ps1', 'PANDUAN-INSTALL.md', 'SHA256SUMS.txt',
-        'app\Verto.exe', 'app\verto-cli.exe',
-        'app\VertoExplorerMenu.dll', 'app\VertoExplorerMenu.msix',
-        'app\engines\rhwp\rhwp.exe', 'app\LICENSE', 'app\THIRD-PARTY-NOTICES.md')) {
+$requiredFiles = @('Install-Verto.ps1', 'PANDUAN-INSTALL.md', 'SHA256SUMS.txt',
+    'app\Verto.exe', 'app\verto-cli.exe',
+    'app\engines\rhwp\rhwp.exe', 'app\LICENSE', 'app\THIRD-PARTY-NOTICES.md')
+if (-not $SkipWin11Menu) {
+    $requiredFiles += @('app\VertoExplorerMenu.dll', 'app\VertoExplorerMenu.msix')
+}
+foreach ($required in $requiredFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $bundleSetup $required))) {
         throw "Bundle tidak lengkap, hilang: $required (di $bundleSetup). Zip tidak dibuat."
     }
