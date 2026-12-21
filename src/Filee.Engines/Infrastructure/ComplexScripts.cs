@@ -5,7 +5,7 @@
 // characters of such text back in their logical order (PdfDocumentReader.ComplexText).
 //
 // FindInFile scans a document's text cheaply, without reading it into the document model: the content parts of an
-// Office Open XML / OWPML / OpenDocument / EPUB package as they are (markup is ASCII, so any match is text), a text
+// Office Open XML / OWPML / OpenDocument package as they are (markup is ASCII, so any match is text), a text
 // file decoded like the plain text reader does (character references of HTML and RTF included). Two kinds of text show
 // outside those parts, and looking for them costs little because few files have them: the text of an Excel number format
 // (#,##0 "ریال", read from the cells that use it, since Excel also keeps formats nobody uses) and the text boxes of a
@@ -362,16 +362,10 @@ internal static partial class ComplexScripts
             // Excel 97–2003 is binary: its cells, as the built-in reader reads them (issue #345).
             if (format is "xls" or "xlt")
                 return FindInCells(XlsReader.Read(path), classifier, skipBelow);
-            // Web archives and mail are MIME: their HTML (or text) part is what reaches the PDF.
-            if (format is "mhtml" or "eml")
-            {
-                var message = MimeKit.MimeMessage.Load(path);
-                return FindInString(message.HtmlBody ?? message.TextBody ?? "", classifier, skipBelow);
-            }
-            return format is "txt" or "md" or "html" or "csv" or "tsv" or "fb2" or "rtf" or "rst" or "tex" or "org" or "adoc"
+            return format is "txt" or "md" or "html" or "csv" or "tsv" or "rtf" or "rst" or "tex" or "org" or "adoc"
                 or "typ" or "mediawiki" or "dbk" or "textile" or "man" or "opml"
                 ? FindInText(path, classifier, skipBelow)
-                : null; // binary formats (HWP, DOC, MOBI, ...): left to the engines
+                : null; // binary formats (HWP, DOC, ...): left to the engines
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException or XmlException
                                        or ConversionRefusedException)
@@ -451,9 +445,7 @@ internal static partial class ComplexScripts
             "xlsx" or "xlsm" or "xltx" => Xml("xl/", "sharedStrings") || Xml("xl/worksheets/", "sheet"),
             "hwpx" => Xml("Contents/", "section"),
             "odt" or "ods" or "odp" => name.Equals("content.xml", StringComparison.OrdinalIgnoreCase),
-            // OFD: the pages and templates (Doc_0/Pages/Page_0/Content.xml, Doc_0/Tpls/Tpl_0/Content.xml).
-            "ofd" => name.EndsWith("/Content.xml", StringComparison.OrdinalIgnoreCase),
-            // EPUB, HTMLZ, TXTZ, ...: the chapters.
+            // Any other package: its HTML or text parts.
             _ => !name.StartsWith("META-INF/", StringComparison.OrdinalIgnoreCase)
                  && (name.EndsWith(".xhtml", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
                      || name.EndsWith(".htm", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)),

@@ -94,12 +94,12 @@ public sealed class EngineInstaller
     /// <param name="root">Folder that receives one sub folder per engine (default: EngineEnvironment.DownloadRoot).</param>
     /// <param name="components">Download list; engines.json when null (tests pass their own).</param>
     /// <param name="packages">Known packages (tests pass their own); EngineDownloads.Packages when null.</param>
-    /// <param name="mirror">Where a component is taken from when its URL fails (<see cref="EngineDownloads.MirrorUrl"/> when null; tests pass their own).</param>
+    /// <param name="mirror">Where a component is taken from when its URL fails. Juanvert has no mirror: null means no fallback (tests may pass their own).</param>
     public EngineInstaller(HttpClient http, string? root = null, IReadOnlyDictionary<string, EngineComponent>? components = null, ILogger? logger = null,
         IReadOnlyList<EnginePackage>? packages = null, Func<EngineComponent, Uri?>? mirror = null)
     {
         _http = http;
-        _mirror = mirror ?? EngineDownloads.MirrorUrl;
+        _mirror = mirror ?? (_ => null);
         _root = root ?? EngineEnvironment.DownloadRoot;
         _components = components ?? EngineDownloads.Components;
         _logger = logger ?? NullLogger.Instance;
@@ -967,11 +967,11 @@ public sealed class EngineInstaller
     }
 
     /// <summary>
-    /// App-local Microsoft C++ runtime: when a package includes runtime components ("vcruntime", "vcomp14"), their DLLs
+    /// App-local Microsoft C++ runtime: when a package includes the runtime component ("vcruntime"), its DLLs
     /// are copied next to the programs of the package's other conda or zip components. Windows looks for DLLs in a
     /// program's folder before System32, so the runtime a program was built for is used even when the PC has none or an older one.
     /// </summary>
-    private static readonly string[] RuntimeComponents = ["vcruntime", "vcomp14"];
+    private static readonly string[] RuntimeComponents = ["vcruntime"];
 
     private void CopyRuntime(EnginePackage package)
     {

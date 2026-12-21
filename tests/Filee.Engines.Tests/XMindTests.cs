@@ -620,7 +620,7 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         // Even when Thumbnails/thumbnail.png exists, missing content.json / content.xml is refused (never copied).
         var onlyThumb = WriteZip("thumb-only.xmind",
-            ("Thumbnails/thumbnail.png", EbookBuilders.Png(64, 64, MagickColors.SteelBlue)));
+            ("Thumbnails/thumbnail.png", TestImages.Png(64, 64, MagickColors.SteelBlue)));
         Assert.Equal("error.xmind_not_xmind", (await FailAsync(onlyThumb, "png")).ErrorKey);
 
         var brokenJson = WriteJsonXMind("{ not valid json !!!", "broken.xmind");

@@ -1,10 +1,9 @@
-// The stall watch that lets calibre (#651) and FFmpeg run as long as they keep reporting progress, and stops them
+// The stall watch that lets FFmpeg run as long as it keeps reporting progress, and stops it
 // once they go silent. The program is faked: its exit is a task, its output lines are Touch calls, and its clock is a
 // fake one the test moves by hand, so a busy CI runner cannot stretch a pause into a stall.
 
 using System.Diagnostics;
 using Filee.Core.Conversion;
-using Filee.Engines.Ebooks;
 using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Tests;
@@ -118,7 +117,7 @@ public sealed class StallWatchTests
         var watch = new StallWatch(TimeSpan.FromMilliseconds(300), time);
         var exited = new TaskCompletionSource();
 
-        // "34% Running transforms on e-book..." every 50 ms for three seconds, ten times the limit.
+        // "34% Running transforms..." every 50 ms for three seconds, ten times the limit.
         var ran = await DriveAsync(time, watch.WaitAsync(exited.Task, token, Interval), step =>
         {
             if (step % 5 == 0)
@@ -218,10 +217,6 @@ public sealed class StallWatchTests
     [InlineData(30, "30 s")]
     public void The_stall_limit_reads_in_minutes_or_seconds(int seconds, string expected) =>
         Assert.Equal(expected, ProcessRunner.Describe(TimeSpan.FromSeconds(seconds)));
-
-    [Fact]
-    public void Calibre_stops_only_after_at_least_as_long_a_silence_as_its_former_fixed_limit() =>
-        Assert.True(CalibreConverter.StallTimeout >= TimeSpan.FromMinutes(10));
 
     private static string PowerShell =>
         Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");

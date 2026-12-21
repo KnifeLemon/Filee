@@ -1363,7 +1363,7 @@ internal sealed partial class PdfDocumentReader
             _ => "",
         })).Trim();
 
-    /// <summary>Counts paragraphs as <see cref="Ebooks.PlainText.ToDocument"/> splits them, in case a PDF glyph carries blank lines.</summary>
+    /// <summary>Counts paragraphs as the plain text reader splits them, in case a PDF glyph carries blank lines.</summary>
     private static int PlainTextParagraphCount(string text)
     {
         var count = 0;

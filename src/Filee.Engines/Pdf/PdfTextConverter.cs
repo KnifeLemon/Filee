@@ -28,7 +28,7 @@ public sealed class PdfTextConverter : IConverter
     [
         new("pdf", "txt"),
         // Read once, written once: cheaper than through DOCX and Pandoc or HWPX and Unhwp. Direct only, so no other
-        // route (PDF → HTML, EPUB, ...) starts going through a Markdown file and its picture folder.
+        // route (PDF → HTML, ...) starts going through a Markdown file and its picture folder.
         new("pdf", "md", 10 + DocumentReaders.PdfPenalty, DirectOnly: true),
     ];
 
@@ -40,18 +40,7 @@ public sealed class PdfTextConverter : IConverter
     private static IReadOnlyList<string> Text(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         progress?.Report(0.1);
-        var carryOutlines = !step.WritesOutput && string.Equals(step.NextConverterId, "ebook", StringComparison.OrdinalIgnoreCase);
-        PdfDocumentReader.ExtractedPdfText? extracted = null;
-        string text;
-        if (carryOutlines)
-        {
-            extracted = PdfDocumentReader.ReadTextWithPages(step.InputPath);
-            text = extracted.Text;
-        }
-        else
-        {
-            text = PdfDocumentReader.PlainText(PdfDocumentReader.ReadText(step.InputPath));
-        }
+        var text = PdfDocumentReader.PlainText(PdfDocumentReader.ReadText(step.InputPath));
         cancellationToken.ThrowIfCancellationRequested();
         if (text.Length == 0)
             throw NoText();
@@ -61,13 +50,6 @@ public sealed class PdfTextConverter : IConverter
             return [];
         // UTF-8 with BOM, so Notepad and Excel-era tools pick the right encoding for Korean and Chinese text.
         File.WriteAllText(output, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-        if (extracted is not null)
-        {
-            // Keep bookmarks and page boundaries next to the intermediate TXT in the work directory (deleted after the job).
-            var outlines = PdfOutlineReader.Read(step.InputPath, cancellationToken);
-            if (outlines.Count > 0)
-                PdfPageOutlineSidecar.Write(output, extracted.ParagraphCount, extracted.PageStarts, outlines);
-        }
         progress?.Report(1);
         return [output];
     }

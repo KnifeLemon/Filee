@@ -1,9 +1,8 @@
 // The administrator policy that turns AI off (#1592): the AI engines aren't created, their downloads aren't offered,
-// and no request goes to the AI server. Without the policy everything is there as before.
+// Without the policy everything is there as before.
 
 using Filee.Core.Platform;
 using Filee.Engines.Infrastructure;
-using Filee.Engines.Translation;
 
 namespace Filee.Engines.Tests;
 
@@ -54,20 +53,4 @@ public class AiPolicyEngineTests
         });
     }
 
-    [Fact]
-    public async Task The_ai_server_is_not_asked()
-    {
-        var before = AiPolicy.DisablesAi;
-        try
-        {
-            AiPolicy.DisablesAi = true;
-            Assert.False(await TranslatorConverter.IsServerAnsweringAsync(new Uri("http://127.0.0.1:11434/api/tags"), TimeSpan.FromSeconds(1),
-                TestContext.Current.CancellationToken));
-            Assert.Throws<InvalidOperationException>(() => AiServer.Request(HttpMethod.Get, new Uri("http://127.0.0.1:11434/api/tags")));
-        }
-        finally
-        {
-            AiPolicy.DisablesAi = before;
-        }
-    }
 }

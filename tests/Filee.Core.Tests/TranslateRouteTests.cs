@@ -42,19 +42,19 @@ public class TranslateRouteTests
     }
 
     [Theory]
-    [InlineData("epub", true)]
-    [InlineData("md", true)]
-    [InlineData("txt", true)]
-    [InlineData("docx", true)]
+    [InlineData("epub", false)]
+    [InlineData("md", false)]
+    [InlineData("txt", false)]
+    [InlineData("docx", false)]
     [InlineData("pdf", false)]
     [InlineData("json", false)]
     [InlineData("yaml", false)]
-    [InlineData("srt", true)]
-    [InlineData("vtt", true)]
+    [InlineData("srt", false)]
+    [InlineData("vtt", false)]
     [InlineData("png", false)]
     [InlineData("mp4", false)]
     [InlineData("zip", false)]
-    public void TranslatesDocument_recognizes_valid_document_ebook_and_text_formats(string format, bool expected)
+    public void TranslatesDocument_is_off_since_translation_was_cut(string format, bool expected)
     {
         var preset = new Preset
         {

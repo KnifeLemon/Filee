@@ -14,7 +14,14 @@ namespace Filee.Engines.Tests;
 public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     /// <summary>Only engines that ship with the app (or run in-process).</summary>
-    private static readonly string[] OptionalEngines = ["pandoc", "libreoffice", "calibre", "weasyprint"];
+    private static readonly string[] OptionalEngines = ["pandoc", "libreoffice", "weasyprint"];
+
+    /// <summary>A PNG of the given size and colour.</summary>
+    private static byte[] Png(uint width, uint height, MagickColor color)
+    {
+        using var image = new MagickImage(color, width, height);
+        return image.ToByteArray(MagickFormat.Png);
+    }
 
     private HtmlContent Parse(string html, string? folder = null)
     {
@@ -344,8 +351,8 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var folder = fx.NewFolder();
         Directory.CreateDirectory(Path.Combine(folder, "img"));
-        File.WriteAllBytes(Path.Combine(folder, "img", "로고 1.png"), EbookBuilders.Png(40, 20, MagickColors.Teal));
-        var data = Convert.ToBase64String(EbookBuilders.Png(10, 10, MagickColors.Red));
+        File.WriteAllBytes(Path.Combine(folder, "img", "로고 1.png"), Png(40, 20, MagickColors.Teal));
+        var data = Convert.ToBase64String(Png(10, 10, MagickColors.Red));
         var content = Parse($"""
             <p><a href="#part2">둘째로</a> <a href="https://example.com/x?a=1">웹</a> <a name="unused">아무도</a></p>
             <p><img src="img/%EB%A1%9C%EA%B3%A0%201.png" width="200"> <img src="data:image/png;base64,{data}"> <img src="https://example.com/remote.png"></p>
@@ -485,12 +492,11 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         Assert.Equal("hwpx-writer", Assert.Single(planner.Plan("html", "hwpx")!.Steps).Converter.Id);
         Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan("html", "pdf")!.Steps.Select(s => s.Converter.Id));
-        Assert.Equal("ebook", Assert.Single(planner.Plan("html", "txt")!.Steps).Converter.Id);
-        Assert.Equal("ebook", Assert.Single(planner.Plan("html", "epub")!.Steps).Converter.Id);
+        Assert.Null(planner.Plan("html", "epub"));
     }
 
     [Fact]
-    public async Task Table_caption_reaches_text_and_markdown_from_html_and_epub()
+    public async Task Table_caption_reaches_text_and_markdown_from_html()
     {
         var html = Path.Combine(fx.NewFolder(), "표.html");
         await File.WriteAllTextAsync(html, """
@@ -501,13 +507,11 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             <p>뒤 문단</p>
             </body></html>
             """, TestContext.Current.CancellationToken);
-        var epub = await ConvertAsync(html, "epub");
-
-        foreach (var (source, target) in new[] { (html, "txt"), (epub, "txt"), (epub, "md") })
+        foreach (var (source, target) in new[] { (html, "txt"), (html, "md") })
         {
             var text = await File.ReadAllTextAsync(await ConvertAsync(source, target), TestContext.Current.CancellationToken);
 
-            // The caption comes before its table, as in the HTML and EPUB output, and the paragraphs around stay in order.
+            // The caption comes before its table, as in the HTML, and the paragraphs around stay in order.
             var caption = text.IndexOf("표 1. 지역별 매출 (단위: 억 원)", StringComparison.Ordinal);
             Assert.True(caption > text.IndexOf("앞 문단", StringComparison.Ordinal), $"{Path.GetExtension(source)} → {target}:\n{text}");
             Assert.True(caption < text.IndexOf("서울", StringComparison.Ordinal), $"{Path.GetExtension(source)} → {target}:\n{text}");
@@ -526,7 +530,7 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task Html_becomes_hwpx_and_pdf_with_built_in_engines()
     {
         var dir = fx.NewFolder();
-        File.WriteAllBytes(Path.Combine(dir, "chart.png"), EbookBuilders.Png(300, 150, MagickColors.MediumPurple));
+        File.WriteAllBytes(Path.Combine(dir, "chart.png"), Png(300, 150, MagickColors.MediumPurple));
         var html = Path.Combine(dir, "보고서.html");
         await File.WriteAllTextAsync(html, """
             <!DOCTYPE html><html><head><meta charset="utf-8"><title>보고서</title></head><body>
@@ -556,7 +560,7 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Nested_table_text_reaches_text_and_markdown_from_html_and_epub()
+    public async Task Nested_table_text_reaches_text_and_markdown_from_html()
     {
         var html = Path.Combine(fx.NewFolder(), "일정.html");
         await File.WriteAllTextAsync(html, """
@@ -575,9 +579,7 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
             return job.Outputs.Single();
         }
-        var epub = await Convert(html, "epub");
-
-        foreach (var (source, target) in new[] { (html, "txt"), (epub, "txt"), (epub, "md") })
+        foreach (var (source, target) in new[] { (html, "txt"), (html, "md") })
         {
             var text = await File.ReadAllTextAsync(await Convert(source, target), TestContext.Current.CancellationToken);
 

@@ -1,5 +1,7 @@
-// Engines that are downloaded on demand instead of being bundled with the installer (they are large), and the
-// pinned download list they come from (engines.json, shared with build/fetch-engines.ps1).
+// Juanvert (fork pribadi Juan): tidak ada engine opsional yang ditawarkan untuk diunduh di aplikasi.
+// Satu-satunya engine eksternal adalah rhwp, dibundel saat build (build/fetch-engines.ps1 -Only rhwp)
+// bersama DLL Microsoft C++ runtime (vcruntime) yang dibutuhkan rhwp.exe. Daftar pin-nya ada di
+// engines.json, dipakai bersama build/fetch-engines.ps1.
 
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -14,8 +16,8 @@ namespace Filee.Engines.Infrastructure;
 /// <param name="Size">Download size in bytes.</param>
 public sealed record EngineComponent(string Id, string Version, string Url, string Sha256, long Size, string Kind);
 
-/// <summary>A set of components the user installs together, e.g. LibreOffice with its HWP import filter and Java.</summary>
-/// <param name="Components">Installed in this order (the LibreOffice extension needs LibreOffice first).</param>
+/// <summary>A set of components the user installs together. Juanvert offers none (see <see cref="EngineDownloads.Packages"/>).</summary>
+/// <param name="Components">Installed in this order.</param>
 /// <param name="InstalledSize">Approximate size on disk in bytes, shown before installing.</param>
 /// <param name="ConverterIds">Engines (<see cref="Filee.Core.Conversion.IConverter.Id"/>) the package provides.</param>
 public sealed record EnginePackage(string Id, IReadOnlyList<string> Components, long InstalledSize, IReadOnlyList<string> ConverterIds);
@@ -28,38 +30,34 @@ public static class EngineDownloads
         + "-" + RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
 
     /// <summary>
-    /// The downloads for this computer. On a Mac older than a download's minimumMacOS (calibre 9 needs macOS 14) that
-    /// download is left out, so the package is offered like one Filee has no download of.
+    /// The pinned downloads for this computer: rhwp everywhere, plus vcruntime on Windows. Nothing here is
+    /// offered in the app; rhwp is bundled at build time (build/fetch-engines.ps1).
     /// </summary>
     public static IReadOnlyDictionary<string, EngineComponent> Components { get; } =
         ComponentsForRuntime(DownloadRuntime(RuntimeIdentifier, OperatingSystem.IsWindows() ? Environment.OSVersion.Version.Build : 0),
             OperatingSystem.IsMacOS() ? Environment.OSVersion.Version : null);
 
     /// <summary>
-    /// The downloads a Windows build runs: Filee has no ARM64 builds of the engines it downloads, and Windows 11 on ARM64
-    /// (build 22000 and later) runs the x64 ones under emulation, so win-arm64 gets the win-x64 list there. Windows 10 on
-    /// ARM64 can't run x64 programs and gets none. The bundled rhwp and 7-Zip are ARM64 builds of the same versions.
+    /// The downloads a Windows build runs: Windows 11 on ARM64 (build 22000 and later) runs the x64 rhwp under
+    /// emulation, so win-arm64 gets the win-x64 list there. Windows 10 on ARM64 can't run x64 programs and gets none.
     /// </summary>
     internal static string DownloadRuntime(string runtimeIdentifier, int windowsBuild) =>
         runtimeIdentifier == "win-arm64" && windowsBuild >= 22000 ? "win-x64" : runtimeIdentifier;
 
     /// <summary>
-    /// Packages offered in Settings → Engines and on first run. rhwp and 7-Zip are not listed: they are small and bundled.
-    /// The AI engines aren't offered while the administrator policy turns AI off (<see cref="AiPolicy"/>).
+    /// Packages offered in Settings → Engines and on first run: none. rhwp is bundled, and every optional
+    /// upstream package served a converter that Fase 1 removed from the registry.
     /// </summary>
-    public static IReadOnlyList<EnginePackage> Packages =>
-        AiPolicy.DisablesAi ? [.. AllPackages.Where(p => !AiPolicy.PackageIds.Contains(p.Id))] : AllPackages;
+    public static IReadOnlyList<EnginePackage> Packages => AllPackages;
 
     private static readonly IReadOnlyList<EnginePackage> AllPackages = PackagesFor(RuntimeInformation.ProcessArchitecture);
 
     /// <summary>
-    /// <see cref="Packages"/> for a build of <paramref name="architecture"/> on this operating system: the ARM64 Setup
-    /// is packed on an x64 PC too (build/sign-release.ps1), and must offer what the ARM64 app can download.
+    /// <see cref="Packages"/> for a build of <paramref name="architecture"/> on this operating system.
+    /// Kept for the Setup packing tool (build/tools/make-setup.cs); always empty in Juanvert.
     /// </summary>
     public static IReadOnlyList<EnginePackage> PackagesFor(Architecture architecture) =>
         // Fase 1 (fork pribadi Juan): tidak ada optional engine yang ditawarkan untuk diunduh.
-        // Semua paket upstream (LibreOffice, Pandoc, Ghostscript, FFmpeg, Calibre, WeasyPrint,
-        // Tesseract, Upscayl, Whisper, ExifTool) melayani converter yang sudah dicabut dari registry.
         [];
 
     /// <summary>Total download size of a package in bytes.</summary>
@@ -68,7 +66,7 @@ public static class EngineDownloads
     public static bool CanDownload(EnginePackage package) => package.Components.Count > 0 && package.Components.All(Components.ContainsKey);
 
     /// <summary>
-    /// The name a browser saves the download under ("LibreOffice_26.2.6_Win_x86-64.msi"), which Filee also saves it
+    /// The name a browser saves the download under, which Juanvert also saves it
     /// under for another computer (#447); "&lt;id&gt;-&lt;version&gt;" when the URL doesn't end in a usable file name.
     /// </summary>
     public static string FileName(EngineComponent component)
@@ -80,18 +78,6 @@ public static class EngineDownloads
     }
 
     /// <summary>
-    /// Filee's own copy of every pinned download (Cloudflare R2 behind dl.filee.sh), filed under its SHA-256. A download
-    /// site drops old versions (LibreOffice's "stable" folder lost 26.2.6 when 26.2.7 came out, #1474), and a released
-    /// Filee can't change its pinned URL, so when the URL fails the installer takes the file from here. The pinned
-    /// SHA-256 is checked either way, so a copy here can't be anything but the pinned file.
-    /// </summary>
-    public const string MirrorRoot = "https://dl.filee.sh/engines/";
-
-    /// <summary>Where Filee's copy of <paramref name="component"/> is: <see cref="MirrorRoot"/>/&lt;sha256&gt;/&lt;file name&gt;.</summary>
-    public static Uri MirrorUrl(EngineComponent component) =>
-        new(MirrorRoot + component.Sha256.ToLowerInvariant() + "/" + Uri.EscapeDataString(FileName(component)));
-
-    /// <summary>
     /// The package's downloads as text to copy (#447): per file its name, URL and SHA-256, to fetch them on a computer
     /// with internet and install them here with "Install from downloaded files…".
     /// </summary>
@@ -101,47 +87,15 @@ public static class EngineDownloads
             .Select(id => components[id])
             .Select(c => $"{FileName(c)}{Environment.NewLine}{c.Url}{Environment.NewLine}SHA-256: {c.Sha256}"));
 
-    public static string? UnavailableReason(EnginePackage package)
-    {
-        if (CanDownload(package))
-            return null;
-        if (OperatingSystem.IsMacOS())
-            return package.Id switch
-            {
-                "ffmpeg" => "Install FFmpeg with Homebrew (brew install ffmpeg), then check again or select its bin folder.",
-                "ghostscript" => "Install Ghostscript with Homebrew (brew install ghostscript), then check again or select its bin folder.",
-                "tesseract" => "Install Tesseract with Homebrew (brew install tesseract), then check again or select its bin folder.",
-                "exiftool" => "Install ExifTool with Homebrew (brew install exiftool), then check again or select its folder.",
-                "calibre" => "The calibre Filee downloads needs macOS 14 or later. Install calibre 7.26 from calibre-ebook.com and select its .app folder.",
-                "whisper" => "Install whisper.cpp (brew install whisper-cpp), put whisper-cli and a ggml-*.bin model (e.g. ggml-base.bin) in one folder, and select that folder.",
-                _ => $"No Filee download is available for {RuntimeIdentifier}. Install {package.Id} for this Mac and select its program or .app folder.",
-            };
-        if (OperatingSystem.IsLinux())
-            return package.Id switch
-            {
-                "libreoffice" => "Install LibreOffice using your distribution's package manager (Ubuntu/Debian: sudo apt install libreoffice), then check again. HWP import through LibreOffice also needs Java and the H2Orestart extension.",
-                "ghostscript" => "Install Ghostscript using your distribution's package manager (Ubuntu/Debian: sudo apt install ghostscript), then check again.",
-                "tesseract" => "Install Tesseract using your distribution's package manager (Ubuntu/Debian: sudo apt install tesseract-ocr), then check again.",
-                "whisper" => "Install or build whisper.cpp, put whisper-cli and a ggml-*.bin model (e.g. ggml-base.bin) in one folder, and select that folder.",
-                _ => $"No Filee download is available for {RuntimeIdentifier}. Install {package.Id} using your distribution's package manager and select its program folder.",
-            };
-        return $"No Filee download is available for {RuntimeIdentifier}. Select a compatible installed copy.";
-    }
+    public static string? UnavailableReason(EnginePackage package) =>
+        CanDownload(package)
+            ? null
+            : $"Juanvert does not download optional engines, and no download of {package.Id} is available for {RuntimeIdentifier}.";
 
-    /// <summary>Packages whose download is smaller than this (bytes) are suggested, see <see cref="IsSuggested"/>.</summary>
-    public const long SuggestLimit = 60_000_000;
+    /// <summary>Nothing is suggested for download: Juanvert offers no optional engine packages.</summary>
+    public static bool IsSuggested(EnginePackage package) => false;
 
-    /// <summary>
-    /// Ticked by default in the installer and in the first-run choice. Large downloads are offered, not suggested:
-    /// LibreOffice is only needed for older formats (DOC, XLS, PPT, OpenDocument), FFmpeg (~100 MB) only for video and
-    /// audio, calibre (~230 MB) only for rare e-book formats and Kindle output. Ghostscript and Tesseract are small but
-    /// only needed for EPS / PostScript and for scans. WeasyPrint is small too, but changes how HTML, Markdown and
-    /// e-mails become PDFs, so it is the user's choice (#1403).
-    /// </summary>
-    public static bool IsSuggested(EnginePackage package) =>
-        CanDownload(package) && DownloadSize(package) < SuggestLimit && package.Id is not ("ghostscript" or "tesseract" or "upscayl-bin" or "weasyprint");
-
-    /// <param name="macOSVersion">The running macOS; downloads whose minimumMacOS is newer are left out. Null keeps all.</param>
+    /// <param name="macOSVersion">The running macOS; downloads whose minimumMacOS is newer are left out. Null keeps all. No pinned component sets minimumMacOS now.</param>
     public static IReadOnlyDictionary<string, EngineComponent> ComponentsForRuntime(string runtimeIdentifier, Version? macOSVersion = null)
     {
         using var stream = typeof(EngineDownloads).Assembly.GetManifestResourceStream("Filee.Engines.engines.json")

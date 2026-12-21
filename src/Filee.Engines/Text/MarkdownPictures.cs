@@ -1,9 +1,9 @@
-// The pictures of a Markdown file Filee writes (e-books, PDF, HWP → Markdown): a Markdown file can't hold pictures,
+// The pictures of a Markdown file Filee writes (PDF, HWP → Markdown): a Markdown file can't hold pictures,
 // so they go into a folder next to it ("report.md" → "report_files/img0001.jpg") and are linked relatively, which
 // every Markdown editor shows and which keeps working when both are moved together.
 
 using Filee.Core.Conversion;
-using Filee.Engines.Ebooks;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Text;
 

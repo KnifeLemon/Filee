@@ -1,76 +1,14 @@
-// An e-book in memory: the HWPX document model (content) plus the metadata e-book formats carry (title, authors,
-// language, cover). Every e-book reader produces a Book and every e-book writer consumes one.
+// Package and picture helpers shared by the document readers and writers: safe unpacking of a ZIP package
+// (HWPX captions and line breaks, Markdown pictures) and converting a picture to a format every reader shows.
+// Moved out of Ebooks/Book.cs before the e-book engines were removed (Fase 1, Kelompok 3).
 
 using System.IO.Compression;
 using Filee.Core.Conversion;
-using Filee.Engines.Hwp.Hwpx;
-using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
 
-namespace Filee.Engines.Ebooks;
+namespace Filee.Engines.Infrastructure;
 
-/// <summary>Title, authors, language and cover of a book.</summary>
-internal sealed class BookMetadata
-{
-    public string? Title { get; set; }
-    public List<string> Authors { get; } = [];
-
-    /// <summary>BCP 47 language tag ("ko", "en-US"), if known.</summary>
-    public string? Language { get; set; }
-    public string? Description { get; set; }
-    public string? Publisher { get; set; }
-
-    /// <summary>Local picture file of the cover, if the source names one.</summary>
-    public string? CoverImage { get; set; }
-}
-
-/// <summary>An explicit navigation entry targeting a named <see cref="HBookmark"/> (e.g. from PDF bookmarks).</summary>
-internal sealed record BookTocEntry(int Level, string Title, string BookmarkName);
-
-/// <summary>An e-book: content, metadata and optional explicit table of contents.</summary>
-internal sealed record Book(HDocument Document, BookMetadata Metadata, IReadOnlyList<BookTocEntry>? Toc = null)
-{
-    /// <summary>The title to show: metadata, the document's own title, the first heading, else the file name.</summary>
-    public string DisplayTitle(string sourcePath)
-    {
-        if (!string.IsNullOrWhiteSpace(Metadata.Title))
-            return Metadata.Title.Trim();
-        if (!string.IsNullOrWhiteSpace(Document.Title))
-            return Document.Title.Trim();
-        var heading = Document.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>().FirstOrDefault(p => p.HeadingLevel > 0);
-        if (heading is not null && HDocumentWalker.Text(heading.Inlines) is { Length: > 0 } text)
-            return text.Length > 200 ? text[..200] : text;
-        return Filee.Core.Formats.FormatRegistry.NameWithoutExtension(sourcePath);
-    }
-
-    /// <summary>The language from the metadata, else guessed from the text: Korean, Chinese, Japanese or English.</summary>
-    public string DisplayLanguage()
-    {
-        if (!string.IsNullOrWhiteSpace(Metadata.Language))
-            return Metadata.Language.Trim();
-        int hangul = 0, han = 0, kana = 0, latin = 0;
-        foreach (var text in Document.Sections.SelectMany(s => HDocumentWalker.Inlines(s.Blocks)).OfType<HText>().Take(2000))
-        {
-            foreach (var ch in text.Text)
-            {
-                if (ch is >= '가' and <= '힣')
-                    hangul++;
-                else if (ch is >= '぀' and <= 'ヿ')
-                    kana++;
-                else if (ch is >= '一' and <= '鿿')
-                    han++;
-                else if (char.IsAsciiLetter(ch))
-                    latin++;
-            }
-        }
-        return hangul > 0 && hangul * 3 >= latin ? "ko"
-            : kana > 0 && kana * 3 >= latin ? "ja"
-            : han > 0 && han * 3 >= latin ? "zh"
-            : "en";
-    }
-}
-
-/// <summary>Helpers shared by the e-book readers and writers.</summary>
+/// <summary>Helpers for unpacking document packages and converting their pictures to a common format.</summary>
 internal static class EbookFiles
 {
     /// <summary>Message for books with DRM: Filee never removes copy protection.</summary>

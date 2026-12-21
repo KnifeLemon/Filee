@@ -2,7 +2,6 @@
 // they picked, wins over Filee's download, and is refused when its folder lacks a program the engine needs.
 
 using System.Runtime.InteropServices;
-using Filee.Engines.Ebooks;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Media;
 using Filee.Engines.Metadata;
@@ -33,17 +32,13 @@ public sealed class OwnCopyTests : IDisposable
     {
         var ffmpeg = Program(Path.Combine("ffmpeg", "bin", EngineEnvironment.ProgramName("ffmpeg.exe")));
         var ffprobe = Program(Path.Combine("ffmpeg", "bin", EngineEnvironment.ProgramName("ffprobe.exe")));
-        var calibre = Program(Path.Combine("Calibre2", EngineEnvironment.ProgramName("calibre.exe")));
-        var convert = Program(Path.Combine("Calibre2", EngineEnvironment.ProgramName("ebook-convert.exe")));
 
         EngineEnvironment.OwnCopies = new Dictionary<string, string>
         {
             ["ffmpeg"] = Path.Combine(_folder, "ffmpeg"), // the folder of an FFmpeg build: its bin\ is found
-            ["calibre"] = calibre, // calibre.exe picked: ebook-convert.exe next to it is used
         };
 
         Assert.Equal((ffmpeg, ffprobe), FfmpegConverter.Locate());
-        Assert.Equal(convert, CalibreConverter.Locate());
     }
 
     [Fact]
@@ -127,7 +122,6 @@ public sealed class SystemCopyTests : IDisposable
     [InlineData("ffmpeg", "ffmpeg version n8.0 Copyright (c) 2000-2025", "8.0")]
     [InlineData("ffmpeg", "ffmpeg version 2025-06-02-git-688f3944ce-full_build", null)]
     [InlineData("pandoc", "pandoc.exe 3.6.4\nFeatures: +server +lua", "3.6")]
-    [InlineData("calibre", "ebook-convert.exe (calibre 8.5.0)\nCreated by: Kovid Goyal", "8.5")]
     [InlineData("weasyprint", "WeasyPrint version 70.0", "70.0")]
     [InlineData("ghostscript", "10.04.0\r\n", "10.4")]
     [InlineData("tesseract", "tesseract 5.5.3\n leptonica-1.87.0\n  libgif 5.2.2 : libjpeg 8d", "5.5")]
@@ -323,13 +317,6 @@ public sealed class SystemCopyTests : IDisposable
         File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         Assert.True(CopyVersions.Runs("tesseract", _folder));
         Assert.Equal(new Version(5, 5), CopyVersions.Installed("tesseract", _folder));
-
-        // Answers without a version Filee can read: it still runs.
-        var convert = Path.Combine(_folder, "ebook-convert");
-        File.WriteAllText(convert, "#!/bin/sh\necho 'Usage: ebook-convert input_file output_file'\n");
-        File.SetUnixFileMode(convert, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        Assert.True(CopyVersions.Runs("calibre", _folder));
-        Assert.Null(CopyVersions.Installed("calibre", _folder));
 
         // ExifTool's --version prints its manual; only -ver prints the number.
         var exiftool = Path.Combine(_folder, "exiftool");

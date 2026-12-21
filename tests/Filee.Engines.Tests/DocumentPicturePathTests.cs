@@ -26,8 +26,8 @@ public class DocumentPicturePathTests(EngineFixture fx) : IClassFixture<EngineFi
         var secret = Path.Combine(root, "private", "secret.png");
         Directory.CreateDirectory(Path.GetDirectoryName(inside)!);
         Directory.CreateDirectory(Path.GetDirectoryName(secret)!);
-        File.WriteAllBytes(inside, EbookBuilders.Png(4, 4, MagickColors.Teal));
-        File.WriteAllBytes(secret, EbookBuilders.Png(6, 6, MagickColors.Red));
+        File.WriteAllBytes(inside, TestImages.Png(4, 4, MagickColors.Teal));
+        File.WriteAllBytes(secret, TestImages.Png(6, 6, MagickColors.Red));
         var note = Path.Combine(root, "private", "note.txt");
         File.WriteAllText(note, "SECRETTEXT");
         return new Folders(inbox, inside, secret, note);

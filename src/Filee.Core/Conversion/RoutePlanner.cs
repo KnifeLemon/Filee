@@ -300,26 +300,6 @@ public sealed class RoutePlanner
         if (direct.Converter is not null)
             return new Route([new RouteStep(direct.Converter, from, to, Translate: true)], direct.Cost);
 
-        if (from is "azw3" or "mobi" or "azw" or "prc")
-        {
-            var toEpub = EdgesFrom(from)
-                .Where(e => e.Edge.To == "epub" && e.Edge.Translate)
-                .OrderBy(e => e.Cost)
-                .FirstOrDefault();
-            if (toEpub.Converter is null)
-                return null;
-
-            var translateStep = new RouteStep(toEpub.Converter, from, "epub", Translate: true);
-            if (to == "epub")
-                return new Route([translateStep], toEpub.Cost);
-
-            var rest = Plan("epub", to, shaping: shaping);
-            if (rest is null)
-                return null;
-
-            return new Route([translateStep, .. rest.Steps], toEpub.Cost + rest.Cost);
-        }
-
         var selfTranslate = EdgesFrom(from)
             .Where(e => e.Edge.To == from && e.Edge.Translate)
             .OrderBy(e => e.Cost)

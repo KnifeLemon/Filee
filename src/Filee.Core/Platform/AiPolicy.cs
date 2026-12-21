@@ -1,7 +1,7 @@
 // The administrator policy that turns Filee's AI features off (#1592), for workplaces whose security rules don't allow
 // AI tools. A DWORD DisableAiFeatures under SOFTWARE\Policies\Filee, set by Group Policy (installer/windows/policy):
 // machine-wide in HKLM, or per user in HKCU; when both are set, the machine's wins. Windows only, read once at start.
-// With it on, Whisper, the upscaler and the translator aren't loaded (an installed copy doesn't run), their downloads
+// With it on, Whisper and the upscaler aren't loaded (an installed copy doesn't run), their downloads
 // aren't offered, the presets that need them aren't shown and Settings → Engines is hidden. docs/FOR-IT-ADMINS.md.
 
 using Microsoft.Win32;
@@ -14,8 +14,8 @@ public static class AiPolicy
     public const string KeyPath = @"SOFTWARE\Policies\Filee";
     public const string ValueName = "DisableAiFeatures";
 
-    /// <summary>The converters that are AI: speech to captions, picture upscaling, translation.</summary>
-    public static readonly IReadOnlySet<string> ConverterIds = new HashSet<string>(["whisper", "upscaler", "translator"]);
+    /// <summary>The converters that are AI: speech to captions and picture upscaling. (Translation was cut in Fase 1.)</summary>
+    public static readonly IReadOnlySet<string> ConverterIds = new HashSet<string>(["whisper", "upscaler"]);
 
     /// <summary>The engine downloads only those converters use.</summary>
     public static readonly IReadOnlySet<string> PackageIds = new HashSet<string>(["whisper", "upscayl-bin"]);

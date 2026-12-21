@@ -109,12 +109,6 @@ public partial class App : Application
         // every engine's check (FFmpeg -version, folder searches) on the UI thread and freezes it meanwhile.
         var catalog = AppHost.Get<ConverterCatalog>();
         _ = catalog.CheckInBackgroundAsync();
-        Filee.Engines.Translation.TranslatorConverter.StatusChanged += () =>
-            Dispatcher.UIThread.Post(() =>
-            {
-                catalog.Refresh();
-                _ = catalog.CheckInBackgroundAsync();
-            });
 
         // Global gestures → donut toolbar
         var triggers = AppHost.Get<TriggerService>();
@@ -245,7 +239,6 @@ public partial class App : Application
             AppHost.Get<TrayService>().Dispose();
             AppHost.Get<WatchFolderService>().DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
             AppHost.Get<MarkedFrames>().Dispose();
-            Filee.App.ViewModels.OllamaModelManagerViewModel.StopFileeStartedServer();
         };
 
         // No "What's new" slides at startup: they are Filee upstream release notes, not Juanvert's.
@@ -385,11 +378,6 @@ public partial class App : Application
         EngineEnvironment.LibreOfficeForHwp = settings.LibreOfficeForHwp;
         EngineEnvironment.LibreOfficeForDocuments = settings.LibreOfficeForDocuments;
         EngineEnvironment.LibreOfficeForSheets = settings.LibreOfficeForSheets;
-        var aiServerChanged = Filee.Engines.Translation.AiServer.Kind != settings.AiServer
-                              || Filee.Engines.Translation.AiServer.OpenAiUrl != settings.OpenAiServerUrl;
-        Filee.Engines.Translation.AiServer.Kind = settings.AiServer;
-        Filee.Engines.Translation.AiServer.OpenAiUrl = settings.OpenAiServerUrl;
-        Filee.Engines.Translation.AiServer.AnswerTimeout = settings.AiServerTimeout;
 
         var loc = AppHost.Get<LocalizationService>();
         if (loc.NeedsUpdate(settings.Language))
@@ -404,15 +392,6 @@ public partial class App : Application
         {
             AppHost.Get<ConverterCatalog>().Refresh();
             AppHost.Get<EngineDownloadService>().RefreshStatus();
-        }
-        if (aiServerChanged)
-        {
-            // The translator's status is cached: ask the server now chosen, then show its answer.
-            _ = Task.Run(() =>
-            {
-                Filee.Engines.Translation.TranslatorConverter.PerformCheck();
-                Dispatcher.UIThread.Post(() => AppHost.Get<ConverterCatalog>().Refresh());
-            });
         }
         AppHost.Get<SystemIntegrationService>().Apply(settings);
     }

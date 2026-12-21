@@ -48,8 +48,9 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        // Before anything is started: the key is taken out of the environment programs Filee starts would inherit.
-        Filee.Engines.Translation.AiServer.ReadApiKey();
+        // Before anything is started: a leftover AI server key is taken out of the environment programs
+        // Juanvert starts would inherit. Translation is gone (Fase 1), so the key is dropped, not kept.
+        Environment.SetEnvironmentVariable("FILEE_AI_API_KEY", null);
         if (args.Length > 0 && args[0] == "--update-swap")
         {
             if (!CommandLine.TryParseUpdateSwap(args, out var swapOptions))

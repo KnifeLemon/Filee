@@ -173,14 +173,6 @@ public sealed class EngineInstallerTests : IDisposable
         Assert.Equal([component.Url, Mirror(component).ToString()], server.Requests);
     }
 
-    [Fact]
-    public void The_mirror_files_each_download_under_its_sha256_and_name()
-    {
-        var libreOffice = EngineDownloads.ComponentsForRuntime("win-x64")["libreoffice"];
-
-        Assert.Equal($"https://dl.filee.sh/engines/{libreOffice.Sha256.ToLowerInvariant()}/{EngineDownloads.FileName(libreOffice)}",
-            EngineDownloads.MirrorUrl(libreOffice).ToString());
-    }
 
     [Fact]
     public async Task Zip_engines_are_verified_unpacked_without_their_top_folder_and_reported()
@@ -620,7 +612,6 @@ public sealed class EngineInstallerTests : IDisposable
 
     [Theory]
     [InlineData("libreoffice", "LibreOffice.app", "soffice")]
-    [InlineData("calibre", "calibre.app", "ebook-convert")]
     public void A_Mac_application_bundle_requires_its_conversion_program(string id, string app, string program)
     {
         var folder = Path.Combine(_root, app, "Contents", "MacOS");

@@ -148,7 +148,7 @@ public class DocumentTablesTests(EngineFixture fx) : IClassFixture<EngineFixture
     public void Only_the_document_itself_reaches_a_spreadsheet_through_its_tables()
     {
         var planner = fx.Catalog.CreatePlanner();
-        foreach (var source in new[] { "docx", "docm", "html", "mhtml" })
+        foreach (var source in new[] { "docx", "docm", "html" })
             foreach (var target in new[] { "xlsx", "ods", "csv" })
                 Assert.Equal("document-tables", Assert.Single(planner.Plan(source, target)!.Steps).Converter.Id);
         // Files that become a DOCX or HTML on the way (a PDF, a picture, Markdown, HWPX, an e-book) don't, even with every

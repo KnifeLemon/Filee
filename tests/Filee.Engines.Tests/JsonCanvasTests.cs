@@ -42,10 +42,10 @@ public class JsonCanvasTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Directory.CreateDirectory(Path.Combine(vault, "img"));
         Directory.CreateDirectory(Path.Combine(vault, "notes"));
         Directory.CreateDirectory(Path.Combine(root, "private"));
-        File.WriteAllBytes(Path.Combine(vault, "img", "photo.png"), EbookBuilders.Png(64, 40, MagickColors.Teal));
+        File.WriteAllBytes(Path.Combine(vault, "img", "photo.png"), TestImages.Png(64, 40, MagickColors.Teal));
         File.WriteAllText(Path.Combine(vault, "notes", "Meeting.md"), "---\ntags: [x]\n---\n# Kick-off\n\nNOTEBODY decided.\n");
         var secret = Path.Combine(root, "private", "secret.png");
-        File.WriteAllBytes(secret, EbookBuilders.Png(6, 6, MagickColors.Red));
+        File.WriteAllBytes(secret, TestImages.Png(6, 6, MagickColors.Red));
 
         var nodes = new JsonArray
         {
@@ -397,7 +397,7 @@ public class JsonCanvasTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var folder = fx.NewFolder();
         Directory.CreateDirectory(Path.Combine(folder, "img"));
-        File.WriteAllBytes(Path.Combine(folder, "img", "photo.png"), EbookBuilders.Png(64, 40, MagickColors.Teal));
+        File.WriteAllBytes(Path.Combine(folder, "img", "photo.png"), TestImages.Png(64, 40, MagickColors.Teal));
         var canvas = Path.Combine(folder, "pic.canvas");
         File.WriteAllText(canvas, new JsonObject { ["nodes"] = nodes }.ToJsonString());
         return canvas;

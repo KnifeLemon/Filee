@@ -1008,7 +1008,7 @@ public static class BuiltInData
             {
                 "office" => ExtensionsOfIds("docx", "docm", "dotx", "dotm"),
                 "spreadsheets" => ExtensionsOfIds("xlsx", "xlsm", "xltx", "xls", "xlt", "xlsb", "ods", "csv", "tsv", "omv"),
-                "text" => ExtensionsOfIds("txt", "md", "html", "mhtml"),
+                "text" => ExtensionsOfIds("txt", "md", "html"),
                 _ => profile.Extensions,
             };
         }

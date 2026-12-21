@@ -1,16 +1,13 @@
 // Files a few bytes long that ask for gigabytes or hours: repeated spaces in a spreadsheet cell, table spans over
-// billions of cells, a run of a hundred thousand spaces, folders nested tens of thousands deep, a MOBI dictionary of
-// phrases made of phrases, copies of packages that unpack without end, and pictures that are not pictures. Each must
+// billions of cells, a run of a hundred thousand spaces, folders nested tens of thousands deep, copies of
+// packages that unpack without end, and pictures that are not pictures. Each must
 // give a bounded result or a reasoned refusal, quickly. Every input is built here.
 
-using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
-using System.Text;
 using Filee.Core.Conversion;
 using Filee.Engines.Archives;
-using Filee.Engines.Ebooks;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
@@ -193,63 +190,6 @@ public class ConversionBudgetTests(EngineFixture fx) : IClassFixture<EngineFixtu
         Assert.False(ArchiveSafety.IsTooDeep(Deep(ArchiveSafety.MaxPathDepth - 1)));
         Assert.True(ArchiveSafety.IsTooDeep(Deep(ArchiveSafety.MaxPathDepth)));
         Assert.False(ArchiveSafety.IsTooDeep("./a//b/./c.txt"));
-    }
-
-    // ───────────────────────── MOBI HUFF/CDIC ─────────────────────────
-
-    /// <summary>A HUFF table of 8-bit codes: byte b stands for phrase 255 − b.</summary>
-    private static byte[] Huff()
-    {
-        var huff = new byte[24 + 256 * 4 + 32 * 8];
-        "HUFF"u8.CopyTo(huff);
-        BinaryPrimitives.WriteUInt32BigEndian(huff.AsSpan(4), 24);
-        BinaryPrimitives.WriteUInt32BigEndian(huff.AsSpan(8), 24);
-        BinaryPrimitives.WriteUInt32BigEndian(huff.AsSpan(12), 24 + 256 * 4);
-        for (var i = 0; i < 256; i++)
-            BinaryPrimitives.WriteUInt32BigEndian(huff.AsSpan(24 + i * 4), (255u << 8) | 0x80 | 8);
-        return huff;
-    }
-
-    /// <summary>A CDIC record of the phrases; a phrase is stored as it is (true) or HUFF-coded itself.</summary>
-    private static byte[] Cdic(params (byte[] Data, bool Literal)[] phrases)
-    {
-        using var data = new MemoryStream();
-        var offsets = new List<int>();
-        foreach (var (bytes, literal) in phrases)
-        {
-            offsets.Add(phrases.Length * 2 + (int)data.Length);
-            data.Write([(byte)((bytes.Length >> 8) | (literal ? 0x80 : 0)), (byte)bytes.Length]);
-            data.Write(bytes);
-        }
-        var cdic = new byte[16 + phrases.Length * 2 + data.Length];
-        "CDIC"u8.CopyTo(cdic);
-        BinaryPrimitives.WriteUInt32BigEndian(cdic.AsSpan(4), 16);
-        BinaryPrimitives.WriteUInt32BigEndian(cdic.AsSpan(8), (uint)phrases.Length);
-        BinaryPrimitives.WriteUInt32BigEndian(cdic.AsSpan(12), 8);
-        for (var i = 0; i < offsets.Count; i++)
-            BinaryPrimitives.WriteUInt16BigEndian(cdic.AsSpan(16 + i * 2), (ushort)offsets[i]);
-        data.ToArray().CopyTo(cdic, 16 + phrases.Length * 2);
-        return cdic;
-    }
-
-    private static byte[] Codes(int phrase, int count) => Enumerable.Repeat((byte)(255 - phrase), count).ToArray();
-
-    [Fact]
-    public void Huff_cdic_text_unpacks_as_written()
-    {
-        var huff = new HuffCdic(Huff(), [Cdic(("AB"u8.ToArray(), true), (Codes(0, 3), false))], 1024);
-
-        Assert.Equal("ABABABAB", Encoding.ASCII.GetString(huff.Decompress([.. Codes(1, 1), .. Codes(0, 1)])));
-    }
-
-    [Fact]
-    public void Huff_cdic_phrases_of_phrases_stop_at_the_text_limit()
-    {
-        // Each level multiplies by 4000: the record stands for 4000^4 × 2 bytes, some 500 TB.
-        var huff = new HuffCdic(Huff(), [Cdic(("AB"u8.ToArray(), true), (Codes(0, 4000), false), (Codes(1, 4000), false), (Codes(2, 4000), false))],
-            16 * 1024 * 1024);
-
-        Assert.Equal(TooLarge, Assert.Throws<ConversionRefusedException>(() => huff.Decompress(Codes(3, 4000))).ErrorKey);
     }
 
     // ───────────────────────── Copies of packages ─────────────────────────

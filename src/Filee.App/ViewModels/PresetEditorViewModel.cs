@@ -14,7 +14,6 @@ using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Ocr;
-using Filee.Engines.Translation;
 using Filee.Engines.Upscale;
 
 namespace Filee.App.ViewModels;
@@ -501,42 +500,20 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     [ObservableProperty] private Choice<string> _targetLanguage;
 
-    public bool ShowTranslate => _original.Id == "translate" || _edit.Translate.Enabled;
+    // Translation is out of scope (Fase 1): the card never shows, and saving a preset turns it off.
+    public bool ShowTranslate => false;
 
     [ObservableProperty] private string _testTranslationResult = "";
     [ObservableProperty] private bool _isTestingTranslation;
     [ObservableProperty] private bool _testTranslationHasError;
 
     [RelayCommand]
-    public async Task TestTranslationAsync()
+    public Task TestTranslationAsync()
     {
-        if (IsTestingTranslation) return;
-        IsTestingTranslation = true;
-        TestTranslationHasError = false;
-        TestTranslationResult = _loc["engines.ollama.connecting"];
-
-        try
-        {
-            var targetLang = TargetLanguage?.Value ?? "es";
-            var preferred = AppHost.Get<UserDataStore>()?.Settings.PreferredTranslateModel;
-            var model = !string.IsNullOrWhiteSpace(_edit.Translate.Model) ? _edit.Translate.Model
-                : !string.IsNullOrWhiteSpace(preferred) ? preferred
-                : await TranslationService.GetPreferredLocalOllamaModelAsync();
-            var service = new TranslationService(new TranslateOptions { TargetLanguage = targetLang, Model = model });
-            var sample = "Hello, world!";
-            var translated = await service.TranslateTextAsync(sample, targetLang);
-            TestTranslationResult = $"\"{sample}\" → \"{translated}\"  ({model ?? "local model"})";
-            TestTranslationHasError = false;
-        }
-        catch (Exception ex)
-        {
-            TestTranslationResult = $"{_loc["engines.ollama.error"]} {ex.Message}";
-            TestTranslationHasError = true;
-        }
-        finally
-        {
-            IsTestingTranslation = false;
-        }
+        // No translator engine any more (Fase 1); the card is hidden, this only keeps the binding honest.
+        TestTranslationResult = _loc["error.no_route"];
+        TestTranslationHasError = true;
+        return Task.CompletedTask;
     }
 
     public bool ShowUpscale => _original.IsUpscaleTool || _edit.Upscale.Enabled;
@@ -1444,9 +1421,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Colour-mapped PNG preview for single-band GeoTIFF / .hgt rasters (#155): shown when PNG and Maps is on (or already set).</summary>
     public bool ShowRasterColours => !IsTool && !IsRasterBands && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
     public bool ShowIco => TargetId == "ico";
-    /// <summary>PDF options (also used when a PDF source becomes images) mean nothing for media, archive, font, subtitle, data, e-mail, 3D and geospatial targets.</summary>
+    /// <summary>PDF options (also used when a PDF source becomes images) mean nothing for media, archive, font, subtitle, data, 3D and geospatial targets.</summary>
     public bool ShowPdf => !IsTool && !IsLivePhoto && !IsRasterBands && TargetCategory is not (FormatCategory.Video or FormatCategory.Audio or FormatCategory.Archive or FormatCategory.Font
-        or FormatCategory.Subtitle or FormatCategory.Data or FormatCategory.Model3D or FormatCategory.Geo) && TargetId != "eml";
+        or FormatCategory.Subtitle or FormatCategory.Data or FormatCategory.Model3D or FormatCategory.Geo);
     /// <summary>"Save as ZIP" is offered for geospatial targets, whose results are several files (a Shapefile) or travel zipped.</summary>
     public bool ShowZipResult => TargetCategory == FormatCategory.Geo;
     public bool ShowPdfBuild => TargetId == "pdf";

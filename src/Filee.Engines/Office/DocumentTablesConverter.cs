@@ -21,8 +21,8 @@ namespace Filee.Engines.Office;
 /// <summary>DOCX / HTML → XLSX: each table of the document on its own sheet.</summary>
 public sealed class DocumentTablesConverter : IConverter
 {
-    /// <summary>Word documents (and their macro and template variants), web pages and saved web pages.</summary>
-    private static readonly string[] Sources = ["docx", "docm", "dotx", "dotm", "html", "mhtml"];
+    /// <summary>Word documents (and their macro and template variants) and web pages.</summary>
+    private static readonly string[] Sources = ["docx", "docm", "dotx", "dotm", "html"];
 
     public string Id => "document-tables";
     public string DisplayName => "Document tables (built-in)";
@@ -36,7 +36,7 @@ public sealed class DocumentTablesConverter : IConverter
     public IReadOnlyList<ConversionEdge> Edges { get; } =
         [.. Sources.SelectMany(from => new[] { "xlsx", "ods", "csv" }.Select(to => new ConversionEdge(from, to, DirectOnly: true)))];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("DOCX, HTML, MHTML → XLSX, ODS, CSV", EngineVersions.BuiltIn);
+    public EngineStatus GetStatus() => EngineStatus.Available("DOCX, HTML → XLSX, ODS, CSV", EngineVersions.BuiltIn);
 
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {

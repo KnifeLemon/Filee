@@ -8,7 +8,6 @@ using System.IO.Compression;
 using System.Text;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
-using Filee.Engines.Ebooks;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Docx;
 using Filee.Engines.Hwp.Hwpx.Pptx;
@@ -22,6 +21,12 @@ public class NestingLimitTests(EngineFixture fx) : IClassFixture<EngineFixture>
     private const string TooLarge = "error.document_too_large";
 
     private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
+
+    private static void Entry(ZipArchive zip, string name, string text)
+    {
+        using var writer = new StreamWriter(zip.CreateEntry(name).Open(), new UTF8Encoding(false));
+        writer.Write(text);
+    }
 
     /// <summary>One-cell tables, each in the cell of the one before: every cell starts with "level n", the innermost holds "deepest".</summary>
     private static string NestedTables(int levels)
@@ -382,9 +387,9 @@ public class NestingLimitTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var part = "<a>" + new string('x', 800) + "</a>";
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
         {
-            EbookBuilders.Entry(zip, "one.xml", part);
-            EbookBuilders.Entry(zip, "two.xml", part);
-            EbookBuilders.Entry(zip, "big.xml", part + part);
+            Entry(zip, "one.xml", part);
+            Entry(zip, "two.xml", part);
+            Entry(zip, "big.xml", part + part);
         }
         using var read = ZipFile.OpenRead(path);
         var xml = new BoundedXml(maxPart: 1000, maxPackage: 1500);
@@ -401,71 +406,13 @@ public class NestingLimitTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var path = Path.Combine(fx.NewFolder(), "dtd.zip");
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
         {
-            EbookBuilders.Entry(zip, "dtd.xml", "<!DOCTYPE a [<!ENTITY e \"boom\">]><a>&e;</a>");
-            EbookBuilders.Entry(zip, "space.xml", "<a> <b/> </a>");
+            Entry(zip, "dtd.xml", "<!DOCTYPE a [<!ENTITY e \"boom\">]><a>&e;</a>");
+            Entry(zip, "space.xml", "<a> <b/> </a>");
         }
         using var read = ZipFile.OpenRead(path);
         Assert.Throws<System.Xml.XmlException>(() => BoundedXml.Part(read.GetEntry("dtd.xml")!));
         Assert.Empty(BoundedXml.Part(read.GetEntry("space.xml")!).Root!.Nodes().OfType<System.Xml.Linq.XText>());
         Assert.Equal(2, BoundedXml.Part(read.GetEntry("space.xml")!, System.Xml.Linq.LoadOptions.PreserveWhitespace).Root!.Nodes().OfType<System.Xml.Linq.XText>().Count());
-    }
-
-    // ───────────────────────── E-books ─────────────────────────
-
-    [Fact]
-    public void An_epub_entry_past_the_limit_is_refused_while_it_is_unpacked()
-    {
-        var path = Path.Combine(fx.NewFolder(), "book.epub");
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
-        {
-            EbookBuilders.Entry(zip, "mimetype", "application/epub+zip", CompressionLevel.NoCompression);
-            EbookBuilders.Entry(zip, "OEBPS/small.xhtml", new string('a', 900));
-            EbookBuilders.Entry(zip, "OEBPS/also-small.xhtml", new string('b', 900));
-            EbookBuilders.Entry(zip, "OEBPS/big.xhtml", new string('c', 5000));
-        }
-        using var read = ZipFile.OpenRead(path);
-
-        var entry = Assert.Throws<ConversionRefusedException>(() => EbookFiles.Extract(read, fx.NewFolder(), maxEntryBytes: 1000, maxTotalBytes: 100_000));
-        Assert.Equal(TooLarge, entry.ErrorKey);
-        Assert.Equal("OEBPS/big.xhtml: over 1000 bytes", entry.Detail);
-
-        var total = Assert.Throws<ConversionRefusedException>(() => EbookFiles.Extract(read, fx.NewFolder(), maxEntryBytes: 10_000, maxTotalBytes: 1500));
-        Assert.Equal("OEBPS/also-small.xhtml: the book unpacks to over 1500 bytes", total.Detail);
-
-        var folder = fx.NewFolder();
-        EbookFiles.Extract(read, folder, maxEntryBytes: 10_000, maxTotalBytes: 100_000);
-        Assert.Equal(5000, new FileInfo(Path.Combine(folder, "OEBPS", "big.xhtml")).Length);
-    }
-
-    [Fact]
-    public void An_fb2_note_that_links_to_itself_is_read_once()
-    {
-        const string xml = """
-            <?xml version="1.0" encoding="utf-8"?>
-            <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
-             <description><title-info><book-title>Notes</book-title></title-info></description>
-             <body><section><p>Body<a l:href="#n1" type="note">[1]</a></p></section></body>
-             <body name="notes"><section id="n1"><p>Note<a l:href="#n1">[1]</a><a l:href="#n1">[1]</a></p></section></body>
-            </FictionBook>
-            """;
-        var path = Path.Combine(fx.NewFolder(), "notes.fb2");
-        File.WriteAllText(path, xml);
-        var document = Fb2Reader.Read(path, fx.NewFolder());
-
-        var note = Assert.Single(document.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>().SelectMany(p => p.Inlines).OfType<HNote>());
-        Assert.Empty(HDocumentWalker.Inlines(note.Blocks).OfType<HNote>());
-    }
-
-    [Fact]
-    public void Fb2_sections_nested_past_the_xml_limit_are_refused()
-    {
-        var xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?><FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\"><body>" +
-                  Repeat("<section>", 5_000) + "<p>deep</p>" + Repeat("</section>", 5_000) + "</body></FictionBook>";
-        var path = Path.Combine(fx.NewFolder(), "deep.fb2");
-        File.WriteAllText(path, xml);
-
-        var error = Assert.Throws<ConversionRefusedException>(() => Fb2Reader.Read(path, fx.NewFolder()));
-        Assert.Equal(TooLarge, error.ErrorKey);
     }
 
     // ───────────────────────── Markdown ─────────────────────────

@@ -401,25 +401,6 @@ public partial class EnginesPage : UserControl
             await new LibreOfficeOptionsWindow { DataContext = vm }.ShowDialog(window);
     }
 
-    /// <summary>Ollama or an OpenAI-compatible server for translation (#1722), in its own window.</summary>
-    private async void OnAiServer(object? sender, RoutedEventArgs e)
-    {
-        if (TopLevel.GetTopLevel(this) is Window window && DataContext is EnginesPageViewModel vm)
-            await new AiServerWindow { DataContext = vm }.ShowDialog(window);
-    }
-
-    private async void OnManageOllama(object? sender, RoutedEventArgs e)
-    {
-        if (TopLevel.GetTopLevel(this) is not Window window)
-            return;
-        var dlg = new OllamaModelManagerWindow();
-        await dlg.ShowDialog(window);
-        await Task.Run(Filee.Engines.Translation.TranslatorConverter.PerformCheck);
-        var catalog = AppHost.Get<Filee.Core.Conversion.ConverterCatalog>();
-        catalog.Refresh();
-        _ = catalog.CheckInBackgroundAsync();
-    }
-
     /// <summary>Picks the program of a copy the user already has (ffmpeg.exe, ebook-convert.exe, …) and uses it.</summary>
     private async void OnUseOwnCopy(object? sender, RoutedEventArgs e)
     {
