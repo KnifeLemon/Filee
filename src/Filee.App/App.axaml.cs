@@ -376,6 +376,8 @@ public partial class App : Application
         AppHost.Get<TriggerService>().Apply(settings);
         AppHost.Get<ImageMemoryGate>().ManualLimit = AppSettings.NormalizeImageParallelism(settings.ImageParallelism);
         AppHost.Get<ConverterCatalog>().Priority = settings.EnginePriority;
+        // Fase 2 (Akurasi Word): the catalog gates the Word engine on this, so toggling it applies at once.
+        AppHost.Get<ConverterCatalog>().UseWordAccuracy = settings.UseWordAccuracy;
         if (ownCopiesChanged)
         {
             AppHost.Get<ConverterCatalog>().Refresh();

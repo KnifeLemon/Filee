@@ -317,6 +317,13 @@ public sealed class AppSettings
         "pdf-text", "pdf-tables", "document-tables", "vector", "icns", "wic",
     ];
 
+    /// <summary>
+    /// Fase 2 (Akurasi Word): render Word documents (DOCX/DOCM/DOC) to PDF with the installed Microsoft Word instead
+    /// of the built-in rhwp route, for Word's exact layout. Off by default; missing in older settings, which reads
+    /// as off, so it needs no schema step. Where Word isn't installed the rhwp route is used and the result says so.
+    /// </summary>
+    public bool UseWordAccuracy { get; set; }
+
     /// <summary>Set once the first-run welcome has been shown.</summary>
     public bool FirstRunCompleted { get; set; }
 

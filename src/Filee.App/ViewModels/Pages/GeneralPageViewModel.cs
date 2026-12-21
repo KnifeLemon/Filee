@@ -57,6 +57,7 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
         _defaultFolder = output.CustomFolder;
         _keepFileDates = store.Settings.KeepFileDates;
         _collectDroppedFiles = store.Settings.CollectDroppedFiles;
+        _useWordAccuracy = store.Settings.UseWordAccuracy;
         _browserFolder = store.Settings.BrowserDrops.Folder;
         _saveOnlyConverted = store.Settings.BrowserDrops.SaveOnlyConverted;
         _allowLocalNetwork = store.Settings.BrowserDrops.AllowLocalNetwork;
@@ -116,6 +117,9 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _keepFileDates;
 
     [ObservableProperty] private bool _collectDroppedFiles;
+
+    /// <summary>DOCX to PDF through the installed Microsoft Word (AppSettings.UseWordAccuracy); off by default.</summary>
+    [ObservableProperty] private bool _useWordAccuracy;
 
     /// <summary>Choices for how many ImageMagick picture conversions run at once (0 = Auto).</summary>
     public IReadOnlyList<Choice<int>> ImageParallelismChoices { get; }
@@ -188,6 +192,8 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     partial void OnKeepFileDatesChanged(bool value) => Save(s => s.KeepFileDates = value);
 
     partial void OnCollectDroppedFilesChanged(bool value) => Save(s => s.CollectDroppedFiles = value);
+
+    partial void OnUseWordAccuracyChanged(bool value) => Save(s => s.UseWordAccuracy = value);
 
     [ObservableProperty] private Choice<string> _language;
     [ObservableProperty] private bool _startWithSystem;

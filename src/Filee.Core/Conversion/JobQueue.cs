@@ -730,10 +730,12 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// files (PDF for merging, TIFF pages for a multi-page TIFF). <paramref name="ceiling"/> is the file's progress once
     /// the route is done. <paramref name="options"/> is the preset
     /// the route runs with, the job's unless given (the pictures of a merge become plain PNGs first).
+    /// <paramref name="wordFallback"/> marks the re-run after the Word engine failed (Fase 2): it must not fall
+    /// back again, and its result carries the fallback notice.
     /// </summary>
     private async Task<IReadOnlyList<string>> RunFileAsync(
         ConversionJob job, FileResult file, int index, RoutePlanner planner, string workDir, bool finalOutput,
-        string intermediate = "pdf", double ceiling = 1, Preset? options = null)
+        string intermediate = "pdf", double ceiling = 1, Preset? options = null, bool wordFallback = false)
     {
         var ct = job.CancellationToken;
         var runWith = options ?? job.Preset;
@@ -836,6 +838,13 @@ public sealed partial class JobQueue : IAsyncDisposable
             return Fail(file, CannotReworkKey(runWith.Image), $"{source.Id} → {target}");
         var unturned = turnAt < 0 ? runWith : Unturned(runWith);
 
+        // Fase 2 (Akurasi Word): the user asked for Word's own rendering of a Word document to PDF, but this route
+        // doesn't use it (Word not installed, or its engine unavailable), so the rhwp route below is a fallback and
+        // the result must say so. OCR, translate and metadata routes never use Word by design, so they don't count.
+        var wordRoute = route.Steps.Any(s => s.Converter.Id == ConverterCatalog.WordComConverterId);
+        var wordFallbackNotice = _catalog.UseWordAccuracy && !wordFallback && !wordRoute && target == "pdf"
+            && from.Id is "docx" or "docm" or "doc" && !ocr && !translate && !metadata;
+
         file.State = FileState.Running;
         Notify(job);
         // A file saved from a browser first has part of its progress already.
@@ -844,6 +853,31 @@ public sealed partial class JobQueue : IAsyncDisposable
         // The last step's allocator: how many paths it handed out tells a single output from several, and what a
         // failed or cancelled conversion started there is undone through it.
         FinalAllocator? final = null;
+
+        // Fase 2: a failed Word conversion (its own timeout included) must not fail the file while the rhwp route
+        // exists. The whole file runs again without the Word engine, so planning, the shaping check and the output
+        // allocation all redo cleanly instead of resuming mid-route. Null: no fallback applies, the caller reports
+        // the original failure.
+        async Task<IReadOnlyList<string>?> TryWordFallbackAsync(Exception ex)
+        {
+            // Once only, and never after the conversion essentially finished (outputs handed over, original in the
+            // Trash): then there is nothing safe left to re-run.
+            if (wordFallback || !wordRoute || ct.IsCancellationRequested || file.Outputs.Count > 0 || file.OriginalInTrash)
+                return null;
+            var fallbackPlanner = _catalog.CreatePlannerExcluding(ConverterCatalog.WordComConverterId);
+            if (fallbackPlanner.Plan(from.Id, target) is null)
+                return null; // e.g. .doc, where Word was the only route: its failure is the error to report
+            final?.Discard();
+            _log.LogWarning(ex, "Word accuracy conversion of {File} failed; falling back to the rhwp route", file.SourcePath);
+            file.NoticeKey = "notice.word_fallback_rhwp";
+            file.Progress = floor;
+            Notify(job);
+            var outputs = await RunFileAsync(job, file, index, fallbackPlanner, workDir, finalOutput,
+                intermediate, ceiling, options, wordFallback: true);
+            if (file.State != FileState.Done)
+                file.NoticeKey = null; // the fallback failed too: its error speaks, a fallback note would mislead
+            return outputs;
+        }
 
         try
         {
@@ -989,10 +1023,25 @@ public sealed partial class JobQueue : IAsyncDisposable
                     foreach (var output in inputs.Where(File.Exists))
                         Platform.MarkOfTheWeb.TryWrite(output, mark, _log);
             }
+            // One notice slot: for a user who turned Akurasi Word on, "this fell back to rhwp" is the note that
+            // matters, so it wins over a step's own note. Only when a file was actually produced.
+            if ((wordFallbackNotice || wordFallback) && inputs.Count > 0)
+                file.NoticeKey = "notice.word_fallback_rhwp";
             file.State = inputs.Count == 0 && finalOutput ? FileState.Skipped : FileState.Done;
             file.Progress = ceiling;
             Notify(job);
             return inputs;
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            // A converter's own timeout cancels its token, not the job's: for the Word engine that is a failure to
+            // fall back from, not the user cancelling.
+            if (await TryWordFallbackAsync(ex) is { } fallback)
+                return fallback;
+            final?.Discard();
+            file.State = FileState.Cancelled;
+            Notify(job);
+            return [];
         }
         catch (OperationCanceledException)
         {
@@ -1003,12 +1052,16 @@ public sealed partial class JobQueue : IAsyncDisposable
         }
         catch (ConversionRefusedException ex)
         {
+            if (await TryWordFallbackAsync(ex) is { } fallback)
+                return fallback;
             final?.Discard();
             _log.LogInformation("Converting {File} was refused: {Reason}", file.SourcePath, ex.Message);
             return Fail(file, ex.ErrorKey, ex.Detail);
         }
         catch (Exception ex)
         {
+            if (await TryWordFallbackAsync(ex) is { } fallback)
+                return fallback;
             final?.Discard();
             _log.LogWarning(ex, "Converting {File} failed", file.SourcePath);
             return Fail(file, "error.conversion_failed", ex.Message);

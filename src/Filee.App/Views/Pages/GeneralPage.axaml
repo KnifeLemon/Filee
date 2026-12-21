@@ -135,6 +135,9 @@
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.keep_dates_hint}" Margin="0,-6,0,0" />
           <ToggleSwitch Content="{DynamicResource general.collect_dropped}" ContentTemplate="{StaticResource WrappingToggleLabel}" IsChecked="{Binding CollectDroppedFiles}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.collect_dropped_hint}" Margin="0,-6,0,0" />
+          <!-- Optional Word COM mode (AppSettings.UseWordAccuracy): off by default, falls back to the built-in engine. -->
+          <ToggleSwitch Content="{DynamicResource general.word_accuracy}" ContentTemplate="{StaticResource WrappingToggleLabel}" IsChecked="{Binding UseWordAccuracy}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.word_accuracy_hint}" Margin="0,-6,0,0" />
         </StackPanel>
       </Grid>
     </Border>

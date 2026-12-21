@@ -16,6 +16,7 @@ using Filee.Engines.Pdf;
 using Filee.Engines.Text;
 using Filee.Engines.Vector;
 using Filee.Engines.Wic;
+using Filee.Engines.Word;
 using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines;
@@ -26,37 +27,67 @@ public static class EngineRegistry
     /// <summary>
     /// Instantiates all converters. Order only matters as a tie-breaker when no priority is set, so it mirrors
     /// AppSettings.EnginePriority: built-in engines first, the optional downloads last. Software installed on the
-    /// system (Microsoft Office) is never used.
+    /// system is never used, with one opt-in exception (Fase 2, Akurasi Word): Microsoft Word is registered when
+    /// detected, and routed to only while AppSettings.UseWordAccuracy is on (the gate is in ConverterCatalog).
     /// </summary>
     /// <param name="loggers">The app's log.</param>
     /// <remarks>With the administrator policy that turns AI off (<see cref="AiPolicy"/>), the AI engines are left out.</remarks>
     public static IReadOnlyList<IConverter> CreateAll(EngineEnvironment env, ILoggerFactory? loggers = null) =>
         [.. Every(env, loggers).Where(c => !AiPolicy.DisablesAi || !AiPolicy.ConverterIds.Contains(c.Id))];
 
-    private static IConverter[] Every(EngineEnvironment env, ILoggerFactory? loggers) =>
-    [
-        new MagickImageConverter(),
-        new PdfSharpConverter(),
-        new PdfiumConverter(),
-        new RhwpConverter(),
-        // Jembatan DOCX/XLSX/PPTX ke HWPX, tanpa ini rute DOCX ke PDF putus (rhwp hanya membaca HWP/HWPX).
-        new HwpxConverter(loggers?.CreateLogger<HwpxConverter>()),
-        new MarkdownConverter(),
-        new SpreadsheetConverter(),
-        new OoxmlConverter(),
-        new DocxWriterConverter(loggers?.CreateLogger<DocxWriterConverter>()),
-        new PdfTextConverter(),
-        new WicImageConverter(),
-        // Jembatan yang terbukti perlu dari graf rute (audit 21 Des 2026): tanpa Unhwp, DOCX/XLSX/TXT ke MD/HTML
-        // putus dan DOCX ke TXT hanya lewat PDF; tanpa PdfTables, slice XLSX di donut PDF putus; tanpa
-        // DocumentTables, DOCX/HTML ke XLSX/CSV/ODS putus; tanpa Vector, slice trace SVG di donut gambar dan
-        // SVG ke PNG/PDF putus; tanpa Icns, preset ICNS dan sumber .icns di donut gambar putus.
-        new UnhwpConverter(),
-        new PdfTablesConverter(),
-        new DocumentTablesConverter(),
-        new VectorConverter(),
-        new IcnsConverter(),
-    ];
+    private static IConverter[] Every(EngineEnvironment env, ILoggerFactory? loggers)
+    {
+        List<IConverter> converters =
+        [
+            new MagickImageConverter(),
+            new PdfSharpConverter(),
+            new PdfiumConverter(),
+            new RhwpConverter(),
+            // Jembatan DOCX/XLSX/PPTX ke HWPX, tanpa ini rute DOCX ke PDF putus (rhwp hanya membaca HWP/HWPX).
+            new HwpxConverter(loggers?.CreateLogger<HwpxConverter>()),
+            new MarkdownConverter(),
+            new SpreadsheetConverter(),
+            new OoxmlConverter(),
+            new DocxWriterConverter(loggers?.CreateLogger<DocxWriterConverter>()),
+            new PdfTextConverter(),
+            new WicImageConverter(),
+            // Jembatan yang terbukti perlu dari graf rute (audit 21 Des 2026): tanpa Unhwp, DOCX/XLSX/TXT ke MD/HTML
+            // putus dan DOCX ke TXT hanya lewat PDF; tanpa PdfTables, slice XLSX di donut PDF putus; tanpa
+            // DocumentTables, DOCX/HTML ke XLSX/CSV/ODS putus; tanpa Vector, slice trace SVG di donut gambar dan
+            // SVG ke PNG/PDF putus; tanpa Icns, preset ICNS dan sumber .icns di donut gambar putus.
+            new UnhwpConverter(),
+            new PdfTablesConverter(),
+            new DocumentTablesConverter(),
+            new VectorConverter(),
+            new IcnsConverter(),
+        ];
+        // Fase 2 (Akurasi Word): registered only where Word is detected, so a machine without Word never sees the
+        // engine at all. Registration alone must not make Word the default renderer; ConverterCatalog keeps it out
+        // of every planner until the user turns the setting on.
+        if (IsWordInstalled(loggers?.CreateLogger("Filee.Engines.EngineRegistry")))
+            converters.Add(new WordComConverter(loggers?.CreateLogger<WordComConverter>()));
+        return [.. converters];
+    }
+
+    /// <summary>
+    /// Whether Microsoft Word is installed, by its COM ProgID. A ProgID lookup only reads the registry: it does
+    /// not start Word and touches no network. Windows-only; everywhere else Word accuracy simply doesn't exist.
+    /// </summary>
+    private static bool IsWordInstalled(ILogger? log)
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+        try
+        {
+            return Type.GetTypeFromProgID("Word.Application") is not null;
+        }
+        catch (Exception ex)
+        {
+            // A broken COM registration must not stop start-up: no Word engine, the rhwp route stays the only one.
+            log?.LogWarning(ex, "Could not check whether Microsoft Word is installed; the Word accuracy engine stays off");
+            return false;
+        }
+    }
 
     /// <summary>Finds the PDF merger among the converters.</summary>
     public static IPdfMerger? FindPdfMerger(IEnumerable<IConverter> converters) =>

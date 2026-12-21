@@ -45,7 +45,12 @@ internal sealed class CliHost : IAsyncDisposable
         ProxySetting.Use(() => store.Settings.Proxy);
         EngineEnvironment.OwnCopies = new Dictionary<string, string>(store.Settings.EngineOwnCopies);
         var converters = EngineRegistry.CreateAll(new EngineEnvironment(store.Directory));
-        var catalog = new ConverterCatalog(converters) { Priority = store.Settings.EnginePriority };
+        // Fase 2 (Akurasi Word): same gate as the app, so the CLI honours the setting the user turned on there.
+        var catalog = new ConverterCatalog(converters)
+        {
+            Priority = store.Settings.EnginePriority,
+            UseWordAccuracy = store.Settings.UseWordAccuracy,
+        };
         var platform = PlatformServices();
         var imageGate = new ImageMemoryGate(platform is null ? null : platform.ReadPhysicalMemory)
         {

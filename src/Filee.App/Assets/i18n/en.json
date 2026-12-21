@@ -1903,5 +1903,10 @@
   "clean.found_unboxed": "Found {0} – {1} more couldn't be boxed (too many frames); draw over them or clean in parts",
   "clean.size.discord": "Discord (10 MB)",
   "clean.size.gmail": "Gmail attachment (25 MB)",
-  "clean.size.whatsapp": "WhatsApp (16 MB)"
+  "clean.size.whatsapp": "WhatsApp (16 MB)",
+  "general.word_accuracy": "Word accuracy for DOCX to PDF",
+  "general.word_accuracy_hint": "Uses the Microsoft Word installed on this computer to convert DOCX to PDF, so the layout matches Word exactly. Needs Microsoft Word and is slower. Off by default. If Word is missing or fails, Juanvert automatically falls back to the built-in engine.",
+  "notice.word_fallback_rhwp": "Word accuracy failed or Microsoft Word was not found, so the built-in engine made the result",
+  "engine.word-com.name": "Microsoft Word (Word accuracy)",
+  "engine.word-com.description": "Converts DOCX to PDF with the Microsoft Word installed on this computer, so the layout matches Word exactly. Only used while Word accuracy is on in Settings → General."
 }
