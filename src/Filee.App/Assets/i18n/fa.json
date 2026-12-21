@@ -390,7 +390,7 @@
   "engine.icns.name": "ICNS (داخلی)",
   "engine.icns.description": "تبدیل رفت و برگشت آیکون برنامه‌های macOS (ICNS) به تصویر.",
   "engine.font.name": "فونت‌ها (داخلی)",
-  "engine.font.description": "تبدیل فونت‌ها: TTF، OTF، WOFF، WOFF2 و EOT به یکدیگر؛ فونت‌های بیتی ویندوز (FON) به آن‌ها.",
+  "engine.font.description": "تبدیل فونت‌ها: TTF، OTF، WOFF، WOFF2 و EOT به یکدیگر؛ فونت‌های بیتی ویندوز (FON) و مجموعه‌های فونت (TTC) به آن‌ها.",
   "engine.cad.name": "CAD (داخلی)",
   "engine.cad.description": "نقشه‌های اتوکد: DWG ↔ DXF، و هر دو به PDF، SVG و PNG.",
   "engine.gcode.name": "G-code (داخلی)",

@@ -390,7 +390,7 @@
   "engine.icns.name": "ICNS (বিল্ট-ইন)",
   "engine.icns.description": "ছবি থেকে macOS অ্যাপ আইকন (ICNS) এবং বিপরীত রূপান্তর।",
   "engine.font.name": "ফন্ট (বিল্ট-ইন)",
-  "engine.font.description": "ফন্ট: TTF, OTF, WOFF, WOFF2 এবং EOT একে অপরে রূপান্তর; এগুলোতে Windows বিটম্যাপ ফন্ট (FON) এ রূপান্তর।",
+  "engine.font.description": "ফন্ট: TTF, OTF, WOFF, WOFF2 এবং EOT একে অপরে রূপান্তর; এগুলোতে Windows বিটম্যাপ ফন্ট (FON) ও ফন্ট সংগ্রহ (TTC) এ রূপান্তর।",
   "engine.cad.name": "CAD (বিল্ট-ইন)",
   "engine.cad.description": "AutoCAD ড্রয়িং: DWG ↔ DXF, এবং দুটো থেকেই পিডিএফ, SVG ও PNG।",
   "engine.gcode.name": "G-code (বিল্ট-ইন)",

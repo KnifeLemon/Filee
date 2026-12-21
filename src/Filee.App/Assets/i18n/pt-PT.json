@@ -383,7 +383,7 @@
   "engine.icns.name": "ICNS (motor integrado)",
   "engine.icns.description": "Ícones de aplicações macOS (ICNS) para imagens e vice-versa.",
   "engine.font.name": "Tipos de letra (motor integrado)",
-  "engine.font.description": "Converte tipos de letra entre TTF, OTF, WOFF, WOFF2 e EOT; converte tipos de letra bitmap do Windows (FON) para estes formatos.",
+  "engine.font.description": "Converte tipos de letra entre TTF, OTF, WOFF, WOFF2 e EOT; converte tipos de letra bitmap do Windows (FON) e coleções de tipos de letra (TTC) para estes formatos.",
   "engine.cad.name": "CAD (motor integrado)",
   "engine.cad.description": "Desenhos AutoCAD: DWG ↔ DXF e ambos para PDF, SVG e PNG.",
   "engine.gcode.name": "G-code (motor integrado)",

@@ -376,7 +376,7 @@
   "engine.icns.name": "ICNS (bawaan)",
   "engine.icns.description": "Ikon aplikasi macOS (ICNS) dari dan ke berbagai format gambar.",
   "engine.font.name": "Font (bawaan)",
-  "engine.font.description": "Font: TTF, OTF, WOFF, WOFF2, dan EOT saling konversi; font bitmap Windows (FON) ke format tersebut.",
+  "engine.font.description": "Font: TTF, OTF, WOFF, WOFF2, dan EOT saling konversi; font bitmap Windows (FON) dan koleksi font (TTC) ke format tersebut.",
   "engine.cad.name": "CAD (bawaan)",
   "engine.cad.description": "Gambar AutoCAD: DWG ↔ DXF, dan keduanya ke PDF, SVG, serta PNG.",
   "engine.gcode.name": "G-code (bawaan)",

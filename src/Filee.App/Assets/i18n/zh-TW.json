@@ -383,7 +383,7 @@
   "engine.icns.name": "ICNS (built-in)",
   "engine.icns.description": "macOS 應用程式圖示（ICNS）與圖片互轉。",
   "engine.font.name": "Fonts (built-in)",
-  "engine.font.description": "TTF、OTF、WOFF、WOFF2 和 EOT 相互轉換；將 Windows 點陣字型（FON）轉換為這些格式。",
+  "engine.font.description": "TTF、OTF、WOFF、WOFF2 和 EOT 相互轉換；將 Windows 點陣字型（FON）和字型集合（TTC）轉換為這些格式。",
   "engine.cad.name": "CAD (built-in)",
   "engine.cad.description": "AutoCAD 圖紙：DWG ↔ DXF，並可轉為 PDF、SVG 和 PNG。",
   "engine.gcode.name": "G-code (built-in)",

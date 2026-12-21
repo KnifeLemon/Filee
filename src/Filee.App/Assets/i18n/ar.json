@@ -376,7 +376,7 @@
   "engine.icns.name": "ICNS (built-in)",
   "engine.icns.description": "تحويل أيقونات تطبيقات macOS ‏(ICNS) من الصور وإليها.",
   "engine.font.name": "Fonts (built-in)",
-  "engine.font.description": "تحويل TTF وOTF وWOFF وWOFF2 وEOT فيما بينها، وتحويل خطوط Windows النقطية (FON) إلى هذه الصيغ أيضًا.",
+  "engine.font.description": "تحويل TTF وOTF وWOFF وWOFF2 وEOT فيما بينها، وتحويل خطوط Windows النقطية (FON) ومجموعات الخطوط (TTC) إلى هذه الصيغ أيضًا.",
   "engine.cad.name": "CAD (built-in)",
   "engine.cad.description": "رسومات AutoCAD: التحويل بين DWG وDXF، وتحويل كليهما إلى PDF وSVG وPNG.",
   "engine.gcode.name": "G-code (built-in)",

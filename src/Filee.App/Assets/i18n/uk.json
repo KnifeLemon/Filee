@@ -375,7 +375,7 @@
   "engine.icns.name": "ICNS (вбудований)",
   "engine.icns.description": "Значки застосунків macOS (ICNS) із зображень і в зображення.",
   "engine.font.name": "Шрифти (вбудований)",
-  "engine.font.description": "Шрифти: TTF, OTF, WOFF, WOFF2 і EOT одне в одне; растрові шрифти Windows (FON) — у них.",
+  "engine.font.description": "Шрифти: TTF, OTF, WOFF, WOFF2 і EOT одне в одне; растрові шрифти Windows (FON) і колекції шрифтів (TTC) — у них.",
   "engine.cad.name": "CAD (вбудований)",
   "engine.cad.description": "Креслення AutoCAD: DWG ↔ DXF, а обидва — в PDF, SVG і PNG.",
   "engine.gcode.name": "G-code (вбудований)",

@@ -383,7 +383,7 @@
   "engine.icns.name": "ICNS (built-in)",
   "engine.icns.description": "Ikony aplikacji macOS (ICNS) z obrazów i do obrazów.",
   "engine.font.name": "Fonts (built-in)",
-  "engine.font.description": "Konwertuje między TTF, OTF, WOFF, WOFF2 i EOT; konwertuje bitmapowe czcionki Windows (FON) do tych formatów.",
+  "engine.font.description": "Konwertuje między TTF, OTF, WOFF, WOFF2 i EOT; konwertuje bitmapowe czcionki Windows (FON) i kolekcje czcionek (TTC) do tych formatów.",
   "engine.cad.name": "CAD (built-in)",
   "engine.cad.description": "Rysunki AutoCAD: DWG ↔ DXF, oba także do PDF, SVG i PNG.",
   "engine.gcode.name": "G-code (built-in)",

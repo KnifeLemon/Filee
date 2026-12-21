@@ -383,7 +383,7 @@
   "engine.icns.name": "ICNS (intégré)",
   "engine.icns.description": "Icônes d'apps macOS (ICNS) depuis et vers des images.",
   "engine.font.name": "Polices (intégré)",
-  "engine.font.description": "Convertit TTF, OTF, WOFF, WOFF2 et EOT entre eux ; convertit les polices bitmap Windows (FON) vers ces formats.",
+  "engine.font.description": "Convertit TTF, OTF, WOFF, WOFF2 et EOT entre eux ; convertit les polices bitmap Windows (FON) et les collections de polices (TTC) vers ces formats.",
   "engine.cad.name": "CAO (intégré)",
   "engine.cad.description": "Dessins AutoCAD : DWG ↔ DXF, et les deux en PDF, SVG et PNG.",
   "engine.gcode.name": "G-code (intégré)",

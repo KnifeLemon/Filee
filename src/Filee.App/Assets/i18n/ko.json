@@ -383,7 +383,7 @@
   "engine.icns.name": "ICNS (built-in)",
   "engine.icns.description": "macOS 앱 아이콘(ICNS)을 이미지로, 이미지를 ICNS로.",
   "engine.font.name": "Fonts (built-in)",
-  "engine.font.description": "TTF, OTF, WOFF, WOFF2, EOT를 서로 변환하고, Windows 비트맵 글꼴(FON)도 이 형식으로 바꿔요.",
+  "engine.font.description": "TTF, OTF, WOFF, WOFF2, EOT를 서로 변환하고, Windows 비트맵 글꼴(FON)과 글꼴 모음(TTC)도 이 형식으로 바꿔요.",
   "engine.cad.name": "CAD (built-in)",
   "engine.cad.description": "오토캐드 도면: DWG ↔ DXF, 그리고 둘 다 PDF, SVG, PNG로.",
   "engine.gcode.name": "G-code (built-in)",

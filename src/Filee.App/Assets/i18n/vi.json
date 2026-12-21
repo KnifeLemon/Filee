@@ -383,7 +383,7 @@
   "engine.icns.name": "ICNS (tích hợp)",
   "engine.icns.description": "Biểu tượng ứng dụng macOS (ICNS) từ ảnh và sang ảnh.",
   "engine.font.name": "Phông chữ (tích hợp)",
-  "engine.font.description": "Phông chữ: TTF, OTF, WOFF, WOFF2 và EOT chuyển đổi qua lại; phông chữ bitmap Windows (FON) sang các định dạng đó.",
+  "engine.font.description": "Phông chữ: TTF, OTF, WOFF, WOFF2 và EOT chuyển đổi qua lại; phông chữ bitmap Windows (FON) và bộ sưu tập phông chữ (TTC) sang các định dạng đó.",
   "engine.cad.name": "CAD (tích hợp)",
   "engine.cad.description": "Bản vẽ AutoCAD: DWG ↔ DXF, và cả hai sang PDF, SVG và PNG.",
   "engine.gcode.name": "G-code (tích hợp)",

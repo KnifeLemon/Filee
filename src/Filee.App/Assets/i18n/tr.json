@@ -376,7 +376,7 @@
   "engine.icns.name": "ICNS (yerleşik)",
   "engine.icns.description": "macOS uygulama simgeleri (ICNS) ile görseller arasında dönüştürme.",
   "engine.font.name": "Yazı tipleri (yerleşik)",
-  "engine.font.description": "TTF, OTF, WOFF, WOFF2 ve EOT arasında dönüştürür; Windows bitmap yazı tiplerini (FON) bu biçimlere dönüştürür.",
+  "engine.font.description": "TTF, OTF, WOFF, WOFF2 ve EOT arasında dönüştürür; Windows bitmap yazı tiplerini (FON) ve yazı tipi koleksiyonlarını (TTC) bu biçimlere dönüştürür.",
   "engine.cad.name": "CAD (yerleşik)",
   "engine.cad.description": "AutoCAD çizimleri: DWG ↔ DXF ve her ikisinden PDF, SVG ve PNG.",
   "engine.gcode.name": "G-code (yerleşik)",

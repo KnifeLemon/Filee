@@ -376,7 +376,7 @@
   "engine.icns.name": "ICNS (built-in)",
   "engine.icns.description": "छविहरूबाट र छविहरूमा macOS एप आइकन (ICNS)।",
   "engine.font.name": "Fonts (built-in)",
-  "engine.font.description": "TTF, OTF, WOFF, WOFF2 र EOT बीच रूपान्तरण; Windows बिटम्याप फन्ट (FON) लाई पनि यी ढाँचामा रूपान्तरण।",
+  "engine.font.description": "TTF, OTF, WOFF, WOFF2 र EOT बीच रूपान्तरण; Windows बिटम्याप फन्ट (FON) र फन्ट सङ्ग्रह (TTC) लाई पनि यी ढाँचामा रूपान्तरण।",
   "engine.cad.name": "CAD (built-in)",
   "engine.cad.description": "AutoCAD रेखाचित्रहरू: DWG ↔ DXF, र दुवैबाट PDF, SVG र PNG।",
   "engine.gcode.name": "G-code (built-in)",

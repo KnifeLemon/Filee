@@ -178,7 +178,7 @@ Per annullare, rimuovi le voci in Sicurezza di Windows → Controllo app e brows
 | **Sottotitoli**: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD, SCC | ciascuno negli altri in UTF-8 (i file coreani in CP949 vengono letti correttamente) |
 | **Archivi**: ZIP, ANSYS Workbench (WBPZ), 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, ISO, CAB, DMG, ALZ, EGG, … | estrazione, ZIP, 7Z, TAR, TAR.GZ;<br>più file → un unico ZIP |
 | **CAD**: DWG, DXF | PDF, SVG, PNG, DWG ↔ DXF |
-| **Font**: TTF, OTF, WOFF, WOFF2, EOT;<br>lettura FON (font bitmap di Windows) | ciascuno negli altri;<br>FON → un font per ogni dimensione |
+| **Font**: TTF, OTF, WOFF, WOFF2, EOT;<br>lettura TTC, FON (font bitmap di Windows) | ciascuno negli altri;<br>FON → un font per ogni dimensione |
 | **Dati**: JSON, JSON Lines, YAML, TOML, XML<br>vCard, iCalendar | ciascuno negli altri, CSV e XLSX (tabelle);<br>vCard, iCalendar ↔ CSV |
 | **Modelli 3D**: GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY;<br>lettura FBX | ciascuno negli altri, anteprima PNG |
 | **Vettori geospaziali**: Shapefile, GeoJSON, KML, KMZ, GPX<br>CSV con coordinate; lettura Garmin FIT | ciascuno negli altri e CSV / XLSX / JSON;<br>i dati proiettati (UTM, Web Mercator, Lambert, Albers) escono come longitudine/latitudine WGS 84 |

@@ -375,7 +375,7 @@
   "engine.icns.name": "ICNS (суурилагдсан)",
   "engine.icns.description": "macOS програмын дүрсүүдийг (ICNS) зургаас болон зураг руу хөрвүүлнэ.",
   "engine.font.name": "Фонт (суурилагдсан)",
-  "engine.font.description": "Фонтууд: TTF, OTF, WOFF, WOFF2 болон EOT хоорондоо; Windows-ийн цэгэн фонтуудыг (FON) эдгээр рүү хөрвүүлнэ.",
+  "engine.font.description": "Фонтууд: TTF, OTF, WOFF, WOFF2 болон EOT хоорондоо; Windows-ийн цэгэн фонтуудыг (FON) болон фонтын цуглуулгыг (TTC) эдгээр рүү хөрвүүлнэ.",
   "engine.cad.name": "CAD (суурилагдсан)",
   "engine.cad.description": "AutoCAD зураг: DWG ↔ DXF, мөн хоёуланг нь PDF, SVG болон PNG рүү хөрвүүлнэ.",
   "engine.gcode.name": "G-code (суурилагдсан)",

@@ -375,7 +375,7 @@
 "engine.icns.name": "ICNS (integrato)",
 "engine.icns.description": "Icone di app macOS (ICNS) da e verso immagini.",
 "engine.font.name": "Font (integrato)",
-"engine.font.description": "Font: TTF, OTF, WOFF, WOFF2 ed EOT convertibili tra loro; font bitmap di Windows (FON) in questi formati.",
+"engine.font.description": "Font: TTF, OTF, WOFF, WOFF2 ed EOT convertibili tra loro; font bitmap di Windows (FON) e raccolte di font (TTC) in questi formati.",
 "engine.cad.name": "CAD (integrato)",
 "engine.cad.description": "Disegni AutoCAD: DWG ↔ DXF, ed entrambi in PDF, SVG e PNG.",
 "engine.gcode.name": "G-code (integrato)",

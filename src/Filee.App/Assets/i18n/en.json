@@ -383,7 +383,7 @@
   "engine.icns.name": "ICNS (built-in)",
   "engine.icns.description": "macOS app icons (ICNS) from and to images.",
   "engine.font.name": "Fonts (built-in)",
-  "engine.font.description": "Fonts: TTF, OTF, WOFF, WOFF2 and EOT into each other; Windows bitmap fonts (FON) into them.",
+  "engine.font.description": "Fonts: TTF, OTF, WOFF, WOFF2 and EOT into each other; Windows bitmap fonts (FON) and font collections (TTC) into them.",
   "engine.cad.name": "CAD (built-in)",
   "engine.cad.description": "AutoCAD drawings: DWG ↔ DXF, and both to PDF, SVG and PNG.",
   "engine.gcode.name": "G-code (built-in)",
