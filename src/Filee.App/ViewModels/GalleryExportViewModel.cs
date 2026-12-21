@@ -1,7 +1,7 @@
 // "Export for the gallery" (#1530): the presets one ticks, and one donut if one likes, saved as a preset.json for a
 // submission to the preset gallery. The file is checked as the gallery's CI checks it each time the choice changes, so
-// what can't be shared and what will be shown as a warning are listed before it is saved; the submission form opens in
-// the browser.
+// what can't be shared and what will be shown as a warning are listed before it is saved. Juanvert has no gallery
+// to submit to (the upstream submission form is gone with it), so the export is local only: save the preset.json.
 
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -29,22 +29,17 @@ public sealed record PresetGalleryWarning(string Code, string Text, bool IsHigh)
 
 public sealed partial class GalleryExportViewModel : ObservableObject
 {
-    /// <summary>The gallery repository's form for a new preset.</summary>
-    public static readonly Uri SubmitUri = new("https://github.com/KnifeLemon/Filee-Presets/issues/new?template=submit-preset.yml");
-
     private readonly UserDataStore _store;
     private readonly ILocalizer _loc;
-    private readonly Func<Uri, Task> _open;
     private readonly Func<Task<string?>> _pickPath;
     private GalleryExportFile? _file;
 
     /// <param name="selected">The preset ticked to begin with (the one chosen on the Presets page).</param>
     /// <param name="pickPath">Asks where to save preset.json; null when the user cancels.</param>
-    public GalleryExportViewModel(UserDataStore store, ILocalizer loc, Preset? selected, Func<Uri, Task> open, Func<Task<string?>> pickPath)
+    public GalleryExportViewModel(UserDataStore store, ILocalizer loc, Preset? selected, Func<Task<string?>> pickPath)
     {
         _store = store;
         _loc = loc;
-        _open = open;
         _pickPath = pickPath;
         foreach (var preset in store.Presets)
         {
@@ -128,7 +123,4 @@ public sealed partial class GalleryExportViewModel : ObservableObject
         }
     }
 
-    /// <summary>Opens the gallery's submission form in the browser.</summary>
-    [RelayCommand]
-    private Task OpenFormAsync() => _open(SubmitUri);
 }

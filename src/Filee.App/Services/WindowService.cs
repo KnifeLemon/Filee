@@ -831,11 +831,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         }
         GalleryExportWindow? window = null;
         var vm = new GalleryExportViewModel(services.GetRequiredService<UserDataStore>(), loc, selected,
-            async uri =>
-            {
-                if (window is not null)
-                    await window.Launcher.LaunchUriAsync(uri);
-            },
             async () =>
             {
                 if (window is null)

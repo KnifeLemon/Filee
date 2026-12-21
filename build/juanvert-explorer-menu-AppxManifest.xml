@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Juanvert: manifest paket sparse (packaged with external location) untuk menu
+  klik kanan tingkat atas Windows 11. Identitas BARU, terpisah total dari Filee:
+    Identity Name  : Juanvert.ExplorerMenu   (Filee asli: Filee.ExplorerMenu)
+    CLSID verb     : 32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5
+                     (Filee asli: 6DB0E670-807F-4D22-BE3F-20492D0F4AB1)
+    Executable     : Juanvert.exe            (Filee asli: Filee.exe)
+    COM server     : JuanvertExplorerMenu.dll
+  OID.2.25.311729368913984317654407730594956997722=1 adalah penanda khusus
+  Microsoft untuk paket TIDAK bertanda tangan (unsigned) di Windows 11, bukan
+  nomor identitas Juanvert. Publisher CN=Juanvert + OID itu membuat package
+  family name berbeda dari paket bertanda tangan mana pun dan dari Filee.
+  Registrasi: Add-AppxPackage -AllowUnsigned -ExternalLocation <folder install>
+  dari PowerShell ELEVATED (paket unsigned berisi konten executable dipasang
+  untuk semua user, jadi butuh admin/UAC satu kali). Lihat
+  docs/JUANVERT-INSTALLER.md.new.
+  Version manifest sengaja tetap 1.0.0.0, terpisah dari versi aplikasi: DLL
+  dimuat dari folder install (external location) dan ikut ter-update bersama
+  aplikasi, jadi update aplikasi tidak butuh registrasi ulang/UAC lagi.
+  Naikkan Version hanya bila manifest ini berubah.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 desktop4 desktop5 com rescap">
+  <Identity Name="Juanvert.ExplorerMenu"
+            Publisher="CN=Juanvert, OID.2.25.311729368913984317654407730594956997722=1"
+            Version="1.0.0.0"
+            ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Juanvert</DisplayName>
+    <PublisherDisplayName>Juanvert</PublisherDisplayName>
+    <Logo>Assets\Logo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Resources>
+    <Resource Language="id-id" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+  <Applications>
+    <Application Id="Juanvert" Executable="Juanvert.exe"
+                 uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements AppListEntry="none"
+                          DisplayName="Juanvert"
+                          Description="Juanvert File Explorer integration"
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Logo.png"
+                          Square44x44Logo="Assets\Logo.png" />
+      <Extensions>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="ConvertWithJuanvert"
+                             Clsid="32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5" />
+            </desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="Juanvert context menu">
+              <com:Class Id="32E9C8F6-8FD7-4BFB-A06B-3D0F7E9293B5"
+                         Path="JuanvertExplorerMenu.dll"
+                         ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

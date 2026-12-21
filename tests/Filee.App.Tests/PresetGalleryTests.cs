@@ -47,10 +47,9 @@ public sealed class PresetGalleryTests : IDisposable
         TestServices.EnsureInitialized();
         var store = Store();
         var own = store.FindPreset("to-png")!;
-        var opened = new List<Uri>();
         var path = Path.Combine(_root, "shared", "preset.json");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var vm = new GalleryExportViewModel(store, AppHost.Get<ILocalizer>(), own, uri => { opened.Add(uri); return Task.CompletedTask; },
+        var vm = new GalleryExportViewModel(store, AppHost.Get<ILocalizer>(), own,
             () => Task.FromResult<string?>(path));
 
         Assert.True(vm.CanSave);
@@ -80,9 +79,6 @@ public sealed class PresetGalleryTests : IDisposable
         vm.Presets.Single(p => p.Preset == own).IsChosen = false;
         Assert.False(vm.CanSave);
         Assert.Equal(AppHost.Get<ILocalizer>()["gallery.export_none"], vm.Status);
-
-        vm.OpenFormCommand.Execute(null);
-        Assert.Equal(GalleryExportViewModel.SubmitUri, Assert.Single(opened));
     }
 
     [AvaloniaTheory]
@@ -104,10 +100,12 @@ public sealed class PresetGalleryTests : IDisposable
             own.Output.Conflict = Filee.Core.Presets.ConflictPolicy.Overwrite;
             var export = new GalleryExportWindow
             {
-                DataContext = new GalleryExportViewModel(store, AppHost.Get<ILocalizer>(), own, _ => Task.CompletedTask, () => Task.FromResult<string?>(null)),
+                DataContext = new GalleryExportViewModel(store, AppHost.Get<ILocalizer>(), own, () => Task.FromResult<string?>(null)),
             };
             export.Show();
             RenderTests.Pump();
+            // No submission form either: it pointed at the upstream preset gallery Juanvert does not have.
+            Assert.DoesNotContain(export.GetVisualDescendants().OfType<Button>(), b => b.Name == "SubmitButton");
             RenderTests.Save(export, $"gallery-export-{language}-{(dark ? "dark" : "light")}.png");
             export.Close();
         }

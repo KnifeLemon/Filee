@@ -1,5 +1,5 @@
 <!-- "Export for the gallery" (#1530), from the Presets page: tick presets (and choose a donut), see what the gallery's
-     check says, save preset.json and open the submission form. -->
+     check says, and save preset.json. No submission button: Juanvert has no gallery to submit to. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Filee.App.ViewModels"
@@ -27,12 +27,6 @@
       <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource gallery.export_lead}" />
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,14,0,0">
-      <Button x:Name="SubmitButton" Command="{Binding OpenFormCommand}" AutomationProperties.Name="{DynamicResource gallery.export_submit}">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <PathIcon Width="13" Height="13" Data="{StaticResource Icon.GitHub}" />
-          <TextBlock Text="{DynamicResource gallery.export_submit}" />
-        </StackPanel>
-      </Button>
       <Button x:Name="SaveButton" Classes="accent" Command="{Binding SaveCommand}" AutomationProperties.Name="{DynamicResource gallery.export_save}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Upload}" />
