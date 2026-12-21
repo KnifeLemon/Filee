@@ -332,6 +332,9 @@
   "notice.gpkg_geometries_skipped": "Certaines couches ou géométries du GeoPackage ont été ignorées, car Filee ne peut pas les lire",
   "notice.fcpxml_clips_left_out": "Les titres, générateurs et plans multicam ne peuvent pas être convertis et ont été omis",
   "notice.drawio_first_page_only": "Ce diagramme contient plusieurs pages : seule la première a été convertie. Convertissez en PDF pour garder toutes les pages",
+  "notice.dst_no_colors": "Les fichiers DST ne stockent pas les couleurs de fil, des couleurs par défaut ont donc été utilisées",
+  "notice.dst_no_colors_or_sequins": "Les fichiers DST ne stockent pas les couleurs de fil (couleurs par défaut utilisées) et leurs paillettes n'ont pas été conservées",
+  "notice.dst_drops_colors": "Les fichiers DST ne stockent pas les couleurs de fil, elles n'ont donc pas été conservées",
 
   "engine.reason.not_installed": "Non installé",
   "engine.reason.error": "Erreur lors de la vérification",
@@ -393,6 +396,8 @@
   "engine.slides-md.description": "Diapositives PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) en Markdown, une section par diapositive : titres, listes, tableaux, images et notes du présentateur, prêt pour reveal.js.",
   "engine.palette.name": "Palettes de couleurs (intégré)",
   "engine.palette.description": "Palettes de couleurs (PAL, GIMP GPL, Adobe ACT) de l'une à l'autre, en liste de codes HEX (TXT, JSON) ou en image des nuanciers.",
+  "engine.embroidery.name": "Broderie (intégré)",
+  "engine.embroidery.description": "Convertit Tajima DST, Janome JEF et Brother PES entre eux.",
   "engine.midi.name": "MIDI (intégré)",
   "engine.midi.description": "Fichiers MIDI standard (.mid, .midi) vers partitions MusicXML.\nDéduit portées, accords et liaisons ; la tonalité et la mesure viennent du fichier. Aucun audio n'est synthétisé.",
   "engine.model3d.name": "Modèles 3D (intégré)",

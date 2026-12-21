@@ -197,6 +197,7 @@ public static class BuiltInData
         new() { Id = "to-html", Name = "HTML", TargetFormat = "html" },
         .. SpreadsheetPresets(),
         .. CatalogPresets(),
+        .. EmbroideryPresets(),
         .. DataPresets(),
         .. SequenceAlignmentPresets(),
         // GenBank target from SnapGene .dna (#2259, added in settings schema 142): in the palette only, in the
@@ -219,6 +220,16 @@ public static class BuiltInData
             Id = "save-browser", NameKey = "preset.save_browser", TargetFormat = Preset.CopyTarget, Kind = PresetKind.CopyToFolder,
             Output = { Location = OutputLocation.CustomFolder, BrowserSaveFolder = true },
         },
+    ];
+
+    /// <summary>
+    /// Embroidery targets: a design becomes DST, Janome JEF or Brother PES.
+    /// </summary>
+    public static List<Preset> EmbroideryPresets() =>
+    [
+        new() { Id = "to-dst", Name = "DST", TargetFormat = "dst" },
+        new() { Id = "to-jef", Name = "JEF", TargetFormat = "jef" },
+        new() { Id = "to-pes", Name = "PES", TargetFormat = "pes" },
     ];
 
     /// <summary>
@@ -975,6 +986,18 @@ public static class BuiltInData
             };
             (profile.PresetIds, profile.BackPresetIds) = layout;
         }
+        // Embroidery designs get their own donut, before the vector one, which gives up their extensions to it.
+        var embroidery = new ToolbarProfile
+        {
+            Id = "embroidery",
+            Name = "Embroidery",
+            Extensions = ["dst", "jef", "pes"],
+            PresetIds = ["to-dst", "to-jef", "to-pes", "to-png", "to-pdf", "to-svg"],
+            BackPresetIds = ["to-jpg", "to-webp", "to-tiff", "to-dxf", "zip-all"],
+        };
+        var vectorAt = profiles.FindIndex(p => p.Id == "vector");
+        profiles[vectorAt].Extensions.RemoveAll(e => embroidery.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase));
+        profiles.Insert(vectorAt, embroidery);
         var folders = new ToolbarProfile
         {
             Id = "folders",

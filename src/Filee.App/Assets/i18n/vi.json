@@ -332,6 +332,9 @@
   "notice.gpkg_geometries_skipped": "Một số lớp hoặc hình học trong GeoPackage đã bị bỏ qua vì Filee không đọc được",
   "notice.fcpxml_clips_left_out": "Tiêu đề, trình tạo và clip đa máy quay không chuyển đổi được nên đã bị bỏ qua",
   "notice.drawio_first_page_only": "Sơ đồ này có nhiều trang: chỉ trang đầu tiên được chuyển đổi. Hãy chuyển sang PDF để giữ lại mọi trang",
+  "notice.dst_no_colors": "Tệp DST không lưu màu chỉ nên đã dùng màu mặc định",
+  "notice.dst_no_colors_or_sequins": "Tệp DST không lưu màu chỉ (đã dùng màu mặc định) và kim sa không được giữ lại",
+  "notice.dst_drops_colors": "Tệp DST không lưu màu chỉ nên màu chỉ không được giữ lại",
 
   "engine.reason.not_installed": "Chưa cài đặt",
   "engine.reason.error": "Lỗi khi kiểm tra",
@@ -393,6 +396,8 @@
   "engine.slides-md.description": "Trang chiếu PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) sang Markdown, mỗi trang một phần: tiêu đề, danh sách, bảng, hình ảnh và ghi chú của người thuyết trình, sẵn sàng cho reveal.js.",
   "engine.palette.name": "Bảng màu (tích hợp)",
   "engine.palette.description": "Bảng màu (PAL, GIMP GPL, Adobe ACT) chuyển qua lại, thành danh sách mã HEX (TXT, JSON) hoặc ảnh mẫu màu.",
+  "engine.embroidery.name": "Thêu (tích hợp)",
+  "engine.embroidery.description": "Chuyển đổi qua lại giữa Tajima DST, Janome JEF và Brother PES.",
   "engine.midi.name": "MIDI (tích hợp)",
   "engine.midi.description": "Chuyển tệp MIDI chuẩn (.mid, .midi) sang bản nhạc MusicXML.\nTự xác định khuông nhạc, hợp âm và dấu nối; giọng và nhịp lấy từ tệp. Không tổng hợp âm thanh.",
   "engine.model3d.name": "Mô hình 3D (tích hợp)",

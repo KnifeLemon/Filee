@@ -332,6 +332,9 @@
   "notice.gpkg_geometries_skipped": "Some layers or geometries in the GeoPackage were skipped because Filee can't read them",
   "notice.fcpxml_clips_left_out": "Titles, generators and multicam clips can't be converted and were left out",
   "notice.drawio_first_page_only": "This diagram has several pages: only the first was converted. Convert to PDF to keep every page",
+  "notice.dst_no_colors": "DST files don't store thread colours, so default colours were used",
+  "notice.dst_no_colors_or_sequins": "DST files don't store thread colours (default colours were used), and their sequin drops weren't kept",
+  "notice.dst_drops_colors": "DST files don't store thread colours, so the thread colours weren't kept",
 
   "engine.reason.not_installed": "Not installed",
   "engine.reason.error": "Error while checking",
@@ -393,6 +396,8 @@
   "engine.slides-md.description": "PowerPoint slides (PPTX, PPTM, POTX, POTM, PPSX, PPSM) to Markdown, one section per slide: titles, lists, tables, pictures and speaker notes, ready for reveal.js.",
   "engine.palette.name": "Color palettes (built-in)",
   "engine.palette.description": "Color palettes (PAL, GIMP GPL, Adobe ACT) into each other, as a list of HEX codes (TXT, JSON) or as a picture of the swatches.",
+  "engine.embroidery.name": "Embroidery (built-in)",
+  "engine.embroidery.description": "Tajima DST, Janome JEF and Brother PES into each other.",
   "engine.midi.name": "MIDI (built-in)",
   "engine.midi.description": "Standard MIDI files (.mid, .midi) to MusicXML sheet music.\nWorks out staves, chords and ties; the key and time signature come from the file. No audio is synthesized.",
   "engine.model3d.name": "3D models (built-in)",
