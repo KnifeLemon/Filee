@@ -1,12 +1,10 @@
 // The administrator policy that turns AI off (#1592): the machine's value wins over the user's, and the presets that
 // need AI are hidden while it is on. The registry itself isn't touched: the static is set for the test.
 
-using System.Security.Cryptography;
 using Filee.Core.Formats;
 using Filee.Core.Gallery;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
-using Filee.Core.Settings;
 
 namespace Filee.Core.Tests;
 
@@ -67,11 +65,8 @@ public class AiPolicyTests
 
 
     [Fact]
-    public void A_shared_preset_that_needs_ai_is_not_installed_from_the_gallery()
+    public void A_shared_preset_that_needs_ai_is_refused_by_the_local_check_while_the_policy_is_on()
     {
-        using var dir = new TempDir();
-        var store = new UserDataStore(dir.Path);
-        store.Load();
         var translate = new Preset
         {
             Id = "tr",
@@ -80,19 +75,18 @@ public class AiPolicyTests
             Translate = { Enabled = true, Model = "llama3.1:8b" },
         };
         var json = GalleryFiles.Bundle(translate);
-        var sha = Convert.ToHexStringLower(SHA256.HashData(json));
-        GalleryInstallResult Install() => GalleryInstaller.Install(store, json, sha, p => p.Name, p => p.Name);
         var before = AiPolicy.DisablesAi;
         try
         {
             AiPolicy.DisablesAi = true;
-            var count = store.Presets.Count;
-            Assert.Equal("install.ai_policy", Assert.Single(Install().Errors).Code);
-            Assert.Equal(count, store.Presets.Count);
+            var refused = SharedBundleCheck.Check(json);
+            Assert.Equal("install.ai_policy", Assert.Single(refused.Errors).Code);
+            Assert.Null(refused.Bundle);
 
             AiPolicy.DisablesAi = false;
-            var allowed = Install();
+            var allowed = SharedBundleCheck.Check(json);
             Assert.True(allowed.Ok, string.Join("; ", allowed.Errors));
+            Assert.NotNull(allowed.Bundle);
         }
         finally
         {

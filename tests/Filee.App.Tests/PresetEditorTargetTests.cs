@@ -90,7 +90,6 @@ public class PresetEditorTargetTests
             var reopened = new PresetEditorViewModel(read, loc);
             Assert.True(reopened.ShowQuality);
             Assert.Equal((100, 1.5m, true), (reopened.Quality, reopened.ImageMaxSize, reopened.AskCompression));
-            Assert.Contains($"{loc["presets.quality"]} 100", GallerySummaries.Describe(read, [read], loc).Options);
         }
         finally
         {

@@ -28,7 +28,9 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         _gesture = gesture;
         _save = save;
         ClipboardAvailable = clipboardAvailable;
-        Kinds = Enum.GetValues<TriggerKind>().Select(k => new Choice<TriggerKind>(k, loc[$"triggers.kind.{k}"])).ToList();
+        // TriggerKind.Click is a tombstone for old settings files: never offered here.
+        Kinds = Enum.GetValues<TriggerKind>().Where(k => k != TriggerKind.Click)
+            .Select(k => new Choice<TriggerKind>(k, loc[$"triggers.kind.{k}"])).ToList();
         Buttons = Enum.GetValues<TriggerMouseButton>().Where(b => b != TriggerMouseButton.None)
             .Select(b => new Choice<TriggerMouseButton>(b, loc[$"triggers.button.{b}"])).ToList();
         // The file manager has its own name on each system: Explorer, Finder, the Linux desktop's file manager.
@@ -42,7 +44,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         SystemLabel = loc["triggers.threshold_system"];
 
         Enabled = gesture.Enabled;
-        Kind = Kinds.First(k => k.Value == gesture.Kind);
+        Kind = Kinds.FirstOrDefault(k => k.Value == gesture.Kind) ?? Kinds[0];
         Ctrl = gesture.Modifiers.HasFlag(ModifierKeys.Ctrl);
         Alt = gesture.Modifiers.HasFlag(ModifierKeys.Alt);
         Shift = gesture.Modifiers.HasFlag(ModifierKeys.Shift);
@@ -72,7 +74,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
 
     [ObservableProperty] private bool _enabled;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesMouse), nameof(UsesKey), nameof(UsesThreshold), nameof(UsesHold), nameof(UsesClipboard), nameof(UsesLateModifier), nameof(IsConnectShortcut))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesMouse), nameof(UsesKey), nameof(UsesThreshold), nameof(UsesHold), nameof(UsesClipboard), nameof(UsesLateModifier))]
     private Choice<TriggerKind> _kind = null!;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier))] private bool _ctrl;
@@ -98,7 +100,6 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     public bool UsesClipboard => UsesKey && ClipboardAvailable;
     /// <summary>A drag with modifier keys: they may also be pressed once the drag is under way, unless turned off (#1863).</summary>
     public bool UsesLateModifier => Kind?.Value == TriggerKind.Drag && (Ctrl || Alt || Shift || Meta);
-    public bool IsConnectShortcut => Kind?.Value == TriggerKind.Click;
     public string KeyText => IsRecording ? RecordingLabel : string.IsNullOrEmpty(Key) ? "—" : Key;
     public string ThresholdText => DragThreshold == 0 ? SystemLabel : $"{DragThreshold}px";
     public string Summary => GestureText.Describe(_gesture);

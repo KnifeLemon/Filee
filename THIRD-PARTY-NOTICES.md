@@ -22,7 +22,6 @@ Each component remains under its own license.
 | SharpCompress (zstd decompression for engine downloads; RAR, 7z and TAR comics) | MIT | https://github.com/adamhathcock/sharpcompress |
 | LTRData.DiscUtils.Iso9660 and LTRData.DiscUtils.Udf (including Core and Streams; Joliet and UDF 2.01 image creation) | MIT | https://github.com/LTRData/DiscUtils |
 | LTRData.Extensions 1.0.23 (dependency of LTRData.DiscUtils.Streams on .NET 10) | MIT | https://github.com/LTRData/Library |
-| QRCoder | MIT | https://github.com/codebude/QRCoder |
 | Unhwp | MIT | https://github.com/iyulab/unhwp |
 | Markdig | BSD-2-Clause | https://github.com/xoofx/markdig |
 | ExifTool (optional engine, downloaded on request: the Metadata tool reads and writes with it, and it copies a camera RAW file's EXIF into converted pictures) | Perl's licence (Artistic or GPL), separate program | https://exiftool.org |

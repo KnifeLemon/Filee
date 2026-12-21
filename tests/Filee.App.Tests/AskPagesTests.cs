@@ -663,8 +663,6 @@ public class AskPagesTests
         Assert.True(vm.Apply());
         Assert.Equal((true, 0, 0, true, "1-3, 4-10, 11-21"),
             (split.Pdf.SplitPages, split.Pdf.SplitEvery, split.Pdf.SplitParts, split.Pdf.SplitRanges, split.Pdf.PageRange));
-        // The preset gallery says so too; other splits read as before.
-        Assert.Contains($"{loc["pages.groups"]}: {loc["pages.per_range"]}", GallerySummaries.Describe(split, [split], loc).Options);
 
         vm = new PresetEditorViewModel(split, loc);
         Assert.Equal((PageOutput.Groups, PageGroupKind.PerRange), (vm.PageOutput.Value, vm.GroupKind.Value));
@@ -672,7 +670,6 @@ public class AskPagesTests
         vm.GroupSize = 5;
         Assert.True(vm.Apply());
         Assert.Equal((true, 5, 0, false), (split.Pdf.SplitPages, split.Pdf.SplitEvery, split.Pdf.SplitParts, split.Pdf.SplitRanges));
-        Assert.Contains(loc["presets.split"], GallerySummaries.Describe(split, [split], loc).Options);
 
     }
 }

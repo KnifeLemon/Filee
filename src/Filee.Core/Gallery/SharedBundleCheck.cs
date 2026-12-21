@@ -6,6 +6,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Filee.Core.Formats;
+using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 
@@ -99,6 +100,9 @@ public static class SharedBundleCheck
         }
 
         CheckPresets(bundle, result);
+        // Juanvert: the gallery installer is gone, so the local check itself enforces the administrator AI policy.
+        if (AiPolicy.DisablesAi && bundle.Presets.Any(p => p.UsesAi))
+            result.Add("install.ai_policy", FileName, "", "needs AI, which the administrator policy turns off");
         if (result.Ok)
             result.Bundle = bundle;
         result.Derived = Derive(bundle, sha256, fieldsVersion);

@@ -439,6 +439,32 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
+    public void A_removed_click_gesture_is_pruned_on_load_and_the_other_settings_survive()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+        store.Settings.Language = "ko";
+        // What an older version saved as its third default gesture.
+        store.Settings.Triggers.Add(new TriggerGesture
+        {
+            Kind = TriggerKind.Click,
+            Modifiers = ModifierKeys.Ctrl | ModifierKeys.Alt,
+            Button = TriggerMouseButton.Left,
+            Scope = TriggerScope.Anywhere,
+        });
+        store.SaveSettings();
+
+        var reloaded = new UserDataStore(dir.Path);
+        reloaded.Load();
+
+        Assert.Equal("ko", reloaded.Settings.Language);
+        Assert.DoesNotContain(reloaded.Settings.Triggers, g => g.Kind == TriggerKind.Click);
+        Assert.Equal(TriggerGesture.Defaults().Count, reloaded.Settings.Triggers.Count);
+        Assert.DoesNotContain(TriggerGesture.Defaults(), g => g.Kind == TriggerKind.Click);
+    }
+
+    [Fact]
     public void Round_trips_settings_presets_and_profiles()
     {
         using var dir = new TempDir();

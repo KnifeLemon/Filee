@@ -365,6 +365,7 @@ public sealed class UserDataStore
         if (settings is not null)
         {
             settings.ApplyTo(Settings, settingsSchema);
+            PruneRemovedGestures();
             SaveSettings();
         }
         return new ImportResult(items, settings is not null);
@@ -399,9 +400,22 @@ public sealed class UserDataStore
         return bundle.Presets.Count + bundle.Profiles.Count;
     }
 
+    /// <summary>
+    /// Drops gestures of the removed kind (<see cref="TriggerKind.Click"/>) that older settings files and bundles
+    /// still carry, restoring the defaults when nothing else is left. Runs on every load, so the file on disk is
+    /// cleaned at the next save without a schema bump.
+    /// </summary>
+    private void PruneRemovedGestures()
+    {
+        Settings.Triggers.RemoveAll(g => g.Kind == TriggerKind.Click);
+        if (Settings.Triggers.Count == 0)
+            Settings.Triggers = TriggerGesture.Defaults();
+    }
+
     /// <summary>Removes dangling preset references and guarantees at least one mixed-selection profile.</summary>
     private void EnsureConsistency()
     {
+        PruneRemovedGestures();
         Settings.Donut.GroupRingSize = DonutSettings.ClampGroupRingSize(Settings.Donut.GroupRingSize);
         Settings.Donut.GroupRingSpread = DonutSettings.ClampGroupRingSpread(Settings.Donut.GroupRingSpread);
         var ids = Presets.Select(p => p.Id).ToHashSet();

@@ -24,6 +24,9 @@ public sealed partial class GalleryExportChoice(Preset preset, string name, bool
     [ObservableProperty] private bool _isChosen = chosen;
 }
 
+/// <summary>A setting of an exported preset that touches the user's files, in their words (<see cref="SharedPresetWarnings"/>).</summary>
+public sealed record PresetGalleryWarning(string Code, string Text, bool IsHigh);
+
 public sealed partial class GalleryExportViewModel : ObservableObject
 {
     /// <summary>The gallery repository's form for a new preset.</summary>

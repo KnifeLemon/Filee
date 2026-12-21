@@ -89,7 +89,7 @@ public sealed class RadialController(
     public bool IsVisible => _visible;
 
     /// <summary>
-    /// Raised when the donut opens for the user: for files dragged into it, for files in click mode, or for Connect.
+    /// Raised when the donut opens for the user: for files dragged into it or for files in click mode.
     /// A drag gesture that never brings files doesn't count.
     /// </summary>
     public event EventHandler? Opened;
@@ -177,23 +177,6 @@ public sealed class RadialController(
         window.DonutControl.PlayOpenAnimation();
         PlaceAndShow(window, x, y, activate: true);
         WatchFlipKey();
-        Opened?.Invoke(this, EventArgs.Empty);
-    }
-
-    public void ShowForConnect(int x, int y)
-    {
-        ReleaseProgressToToast();
-        _grace.Cancel();
-        ReplaceWeb(null);
-        _toClipboard = false;
-        var window = EnsureWindow();
-        _dropped = false;
-        _converted = false;
-        viewModel.LoadForConnect();
-        viewModel.FitToThisDonut();
-        window.DonutControl.AllowContextEdit = false;
-        window.DonutControl.PlayOpenAnimation();
-        PlaceAndShow(window, x, y, activate: true);
         Opened?.Invoke(this, EventArgs.Empty);
     }
 
@@ -422,13 +405,6 @@ public sealed class RadialController(
     /// </summary>
     private void Convert(int index, int sub, IReadOnlyList<string> files, WebDrop? web = null)
     {
-        if (viewModel.IsConnectMode || viewModel.PresetAt(index, sub)?.Id == "preset.filee_connect")
-        {
-            KeepKeyboard();
-            Close(animate: false);
-            windows.ShowFileeConnect();
-            return;
-        }
         // Placeholders whose drop is gone (the drag listed files it didn't hand over in the end) can't be converted.
         var orphaned = web is null && files.Any(WebDrop.IsPlaceholder);
         if (viewModel.PresetAt(index, sub) is not { } preset || SourcesFor(preset, files) is not { Count: > 0 } sources || orphaned)

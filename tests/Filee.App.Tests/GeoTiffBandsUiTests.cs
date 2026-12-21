@@ -1,6 +1,6 @@
 // UI integration for GeoTIFF band split and stack presets (#155): Map palette tab, PresetAvailability filtering
 // (tiff only + IRasterBandStacker presence), PresetEditorViewModel hiding inapplicable image controls,
-// GallerySummaries, RadialViewModel Rule 4, and the multi-drop MergeOrderWindow flow for Stack bands.
+// RadialViewModel Rule 4, and the multi-drop MergeOrderWindow flow for Stack bands.
 
 using System.Buffers.Binary;
 using Avalonia;
@@ -125,9 +125,6 @@ public class GeoTiffBandsUiTests
             Assert.Equal(expectedMode, preset.Image.RasterBands);
             Assert.Equal(TiffCompression.Zip, preset.Image.TiffCompression);
         }
-
-        var stack = BuiltInData.CreatePresets().Single(p => p.Id == "geo-stack-bands");
-        Assert.Contains(loc["gallery.option.merge"], GallerySummaries.Describe(stack, [stack], loc).Options);
     }
 
     [AvaloniaFact]

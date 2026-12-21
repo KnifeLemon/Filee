@@ -35,7 +35,11 @@ public enum TriggerKind
     Hold,
     /// <summary>Press the modifiers + <see cref="TriggerGesture.Key"/> (no mouse). Uses the file manager selection.</summary>
     KeyChord,
-    /// <summary>Press and release the modifiers + mouse button without dragging.</summary>
+    /// <summary>
+    /// Removed gesture, kept only so settings files saved by older versions still parse (the enum is stored
+    /// as a string, so dropping the member would reset every setting). Pruned on load and on import, never
+    /// offered in the settings page and never detected.
+    /// </summary>
     Click,
 }
 
@@ -118,14 +122,10 @@ public sealed class TriggerGesture
     {
         // On macOS Ctrl+click means right-click, and Option already means "copy" in Finder.
         var dragModifier = OperatingSystem.IsMacOS() ? ModifierKeys.Alt : ModifierKeys.Ctrl;
-        var connectModifier = OperatingSystem.IsMacOS()
-            ? ModifierKeys.Alt | ModifierKeys.Shift
-            : ModifierKeys.Ctrl | ModifierKeys.Alt;
         return
         [
             new() { Kind = TriggerKind.Drag, Modifiers = dragModifier, Button = TriggerMouseButton.Left },
             new() { Kind = TriggerKind.KeyChord, Modifiers = ModifierKeys.Ctrl | ModifierKeys.Alt, Button = TriggerMouseButton.None, Key = "Space" },
-            new() { Kind = TriggerKind.Click, Modifiers = connectModifier, Button = TriggerMouseButton.Left, Scope = TriggerScope.Anywhere },
         ];
     }
 }
