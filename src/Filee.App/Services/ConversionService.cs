@@ -61,12 +61,6 @@ public sealed class ConversionService
     internal Func<Action, TimeSpan, IDisposable> ScheduleToastDismissal { get; set; } =
         (action, delay) => DispatcherTimer.RunOnce(action, delay);
 
-    /// <summary>
-    /// Asks for the password of an encrypted archive in a job the user started (#1791). Watched folders don't ask: no
-    /// one may be at the computer, so such a file fails as before.
-    /// </summary>
-    public Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? AskArchivePassword { get; set; }
-
     /// <summary>Raised (UI thread) when a job the user started finished: any job but a watched folder's.</summary>
     public event EventHandler? UserJobFinished;
 
@@ -115,7 +109,7 @@ public sealed class ConversionService
             preset = Filee.Core.Formats.DvdVideoFolders.ForDiscs(preset, files, _platform.DownloadsFolder);
         }
         var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
-        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders, AskArchivePassword);
+        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders);
         if (toClipboard)
         {
             _clipboardJobs[job.Id] = 0;

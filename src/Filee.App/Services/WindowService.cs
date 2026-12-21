@@ -243,64 +243,6 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         return dialog.Result;
     }
 
-    private readonly SemaphoreSlim _askArchivePassword = new(1, 1);
-
-    internal AskArchivePasswordWindow? AskArchivePassword { get; private set; }
-
-    /// <summary>
-    /// Asks for the password of an encrypted archive (#1791), from a job's thread. One window at a time: jobs that ask
-    /// together wait their turn. Null when cancelled, or when the job is cancelled meanwhile.
-    /// </summary>
-    public async Task<string?> AskArchivePasswordAsync(ArchivePasswordRequest request, CancellationToken cancellationToken)
-    {
-        await _askArchivePassword.WaitAsync(cancellationToken);
-        try
-        {
-            return await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
-            {
-                var dialog = new AskArchivePasswordWindow(request.ArchivePath, request.WrongPassword);
-                PrepareWindow(dialog);
-                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                dialog.Closed += (_, _) =>
-                {
-                    if (AskArchivePassword == dialog) AskArchivePassword = null;
-                    closed.TrySetResult();
-                };
-                await using var cancel = cancellationToken.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(dialog.Close));
-                AskArchivePassword = dialog;
-                dialog.Show();
-                dialog.Activate();
-                await closed.Task;
-                return cancellationToken.IsCancellationRequested ? null : dialog.Result;
-            });
-        }
-        finally
-        {
-            _askArchivePassword.Release();
-        }
-    }
-
-    internal AskIsoLabelWindow? AskIsoLabel { get; private set; }
-
-    public async Task<string?> AskIsoLabelAsync(string path, Preset preset, int index = 0, int total = 1)
-    {
-        AskIsoLabel?.Close();
-        var dialog = new AskIsoLabelWindow { DataContext = new AskIsoLabelViewModel(path, preset, loc, index, total) };
-        dialog.StartIso.Content = loc.DisplayName(preset);
-        PrepareWindow(dialog);
-        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        dialog.Closed += (_, _) =>
-        {
-            if (AskIsoLabel == dialog) AskIsoLabel = null;
-            closed.TrySetResult();
-        };
-        AskIsoLabel = dialog;
-        dialog.Show();
-        dialog.Activate();
-        await closed.Task;
-        return dialog.Result;
-    }
-
     private AskPagesWindow? _askPages;
 
     internal AskPagesWindow? AskPages => _askPages;
@@ -1492,14 +1434,14 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     public void ShowFormatRequestNotice(IReadOnlyList<string> extensions) => _formatRequestNotice?.Close();
 
     /// <summary>Opens the preset popup. Returns true when the user saved (the preset object was updated).</summary>
-    public async Task<bool> EditPresetAsync(Preset preset, Window? owner, bool folderInput = false)
+    public async Task<bool> EditPresetAsync(Preset preset, Window? owner)
     {
         // A group converts nothing: it gets its own editor (name and the presets it fans out).
         if (preset.IsGroup)
-            return await EditGroupAsync(preset, owner, folderInput: folderInput);
+            return await EditGroupAsync(preset, owner);
         var dialog = new PresetEditorWindow
         {
-            DataContext = new PresetEditorViewModel(preset, loc, services.GetRequiredService<UserDataStore>().Settings.TurnedOffFieldSet(), folderInput),
+            DataContext = new PresetEditorViewModel(preset, loc, services.GetRequiredService<UserDataStore>().Settings.TurnedOffFieldSet()),
             Topmost = owner?.Topmost ?? false,
         };
         PrepareWindow(dialog);
@@ -1521,13 +1463,13 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     /// Opens the group editor. Returns true when the user saved (the group was updated) or deleted it (it was removed
     /// from the presets and every donut). <paramref name="isNew"/>: not in the store yet, so it can't be deleted.
     /// </summary>
-    public async Task<bool> EditGroupAsync(Preset group, Window? owner, bool isNew = false, bool folderInput = false)
+    public async Task<bool> EditGroupAsync(Preset group, Window? owner, bool isNew = false)
     {
         owner ??= _main ?? MainWindowOrNull();
         var visibleOwner = owner is { IsVisible: true } ? owner : null;
         var dialog = new GroupEditorWindow
         {
-            DataContext = new GroupEditorViewModel(group, services.GetRequiredService<UserDataStore>(), loc, isNew, folderInput),
+            DataContext = new GroupEditorViewModel(group, services.GetRequiredService<UserDataStore>(), loc, isNew),
             Topmost = owner?.Topmost ?? false,
             Confirm = (editor, message) => ConfirmAsync(editor, message, destructive: true),
         };

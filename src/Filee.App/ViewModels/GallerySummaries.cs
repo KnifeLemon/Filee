@@ -77,7 +77,7 @@ internal static class GallerySummaries
         }
 
         var pdf = preset.Pdf;
-        if (pdf.MergeIntoSingle || image.JoinIntoOne || preset.Media.JoinIntoOne || preset.Archive.CombineIntoOne || preset.StacksBands)
+        if (pdf.MergeIntoSingle || image.JoinIntoOne || preset.Media.JoinIntoOne || preset.StacksBands)
             yield return loc["gallery.option.merge"];
         if (preset.TargetFormat == "pdf")
         {

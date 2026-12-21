@@ -20,15 +20,13 @@ public sealed partial class GroupEditorViewModel : ObservableObject
     private readonly Preset _group;
     private readonly UserDataStore _store;
     private readonly ILocalizer _loc;
-    private readonly bool _folderInput;
 
     /// <param name="isNew">A group not yet in the store: it can't be deleted, only not saved.</param>
-    public GroupEditorViewModel(Preset group, UserDataStore store, ILocalizer loc, bool isNew = false, bool folderInput = false)
+    public GroupEditorViewModel(Preset group, UserDataStore store, ILocalizer loc, bool isNew = false)
     {
         _group = group;
         _store = store;
         _loc = loc;
-        _folderInput = folderInput;
         IsNew = isNew;
         _name = loc.DisplayName(group);
         Labels = new SliceLabelFields(group, loc);
@@ -88,8 +86,7 @@ public sealed partial class GroupEditorViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanAdd))]
     private void Add()
     {
-        if (ToAdd is null || _store.FindPreset(ToAdd.Value) is not { } preset
-            || (_folderInput && !BuiltInData.AcceptsFolders(preset)))
+        if (ToAdd is null || _store.FindPreset(ToAdd.Value) is not { } preset)
             return;
         Members.Add(MemberOf(preset));
         ToAdd = null;
@@ -155,7 +152,7 @@ public sealed partial class GroupEditorViewModel : ObservableObject
         var taken = Members.Select(m => m.PresetId).ToHashSet();
         var off = _store.Settings.TurnedOffFieldSet();
         Available.Clear();
-        foreach (var preset in _store.Presets.Where(p => !p.IsGroup && (!_folderInput || BuiltInData.AcceptsFolders(p) || p.IsCopyToFolder) && !taken.Contains(p.Id) && FormatFields.IsShown(p, off)))
+        foreach (var preset in _store.Presets.Where(p => !p.IsGroup && !taken.Contains(p.Id) && FormatFields.IsShown(p, off)))
             Available.Add(new Choice<string>(preset.Id, _loc.DisplayName(preset), CaptionOf(preset)));
         OnPropertyChanged(nameof(IsFull));
         OnPropertyChanged(nameof(IsEmpty));

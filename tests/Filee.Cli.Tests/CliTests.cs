@@ -21,24 +21,6 @@ namespace Filee.Cli.Tests;
 [Collection("Cli")] // shares EngineEnvironment state with EnginesCommandTests
 public sealed class CliTests : IDisposable
 {
-    [Fact]
-    public async Task Udf_filesystem_option_creates_a_readable_image_and_rejects_other_targets()
-    {
-        var folder = Directory.CreateDirectory(Path.Combine(_folder, "udf-source")).FullName;
-        Directory.CreateDirectory(Path.Combine(folder, "empty"));
-        var name = new string('a', 100) + ".txt";
-        File.WriteAllText(Path.Combine(folder, name), "CLI UDF");
-        var result = await Run("convert", folder, "--to", "iso", "--iso-filesystem", "udf201", "--output", _folder);
-        Assert.True(result.Code == 0, result.Errors + result.Output);
-        using var image = File.OpenRead(folder + ".iso");
-        using var udf = new DiscUtils.Udf.UdfReader(image);
-        Assert.True(udf.DirectoryExists("empty"));
-        using var reader = new StreamReader(udf.OpenFile(name, FileMode.Open));
-        Assert.Equal("CLI UDF", reader.ReadToEnd());
-        var rejected = await Run("convert", folder, "--to", "zip", "--iso-filesystem", "udf201");
-        Assert.NotEqual(0, rejected.Code);
-        Assert.Contains("requires an ISO target", rejected.Errors);
-    }
 
     /// <summary>
     /// A saved preset's Camera RAW settings develop a RAW from the command line too (#1551); "adjust each picture" asks
@@ -73,51 +55,6 @@ public sealed class CliTests : IDisposable
         Assert.True(await Mean("raw-darker") < await Mean("raw-plain") - 10);
     }
 
-    [Theory]
-    [InlineData("joliet", "MY_DISC")]
-    [InlineData("udf201", "My disc")]
-    [InlineData("joliet", "")]
-    public async Task Iso_label_option_overrides_without_changing_a_saved_preset(string filesystem, string label)
-    {
-        var folder = Directory.CreateDirectory(Path.Combine(_folder, "label-source")).FullName;
-        File.WriteAllText(Path.Combine(folder, "input.txt"), "label contents");
-        var preset = new Filee.Core.Presets.Preset { Id = "label-test", Name = "Label", TargetFormat = "iso", Archive = { IsoVolumeLabel = "SAVED", AskIsoVolumeLabel = true } };
-        var store = new Filee.Core.Settings.UserDataStore(_settings);
-        store.Load();
-        store.Presets.Add(preset);
-        store.SaveLibrary();
-        var result = await Run("convert", folder, "--preset", "label-test", "--iso-filesystem", filesystem, "--iso-label", label, "--output", _folder);
-        Assert.True(result.Code == 0, result.Errors + result.Output);
-        using var image = File.OpenRead(folder + ".iso");
-        using DiscUtils.DiscFileSystem fs = filesystem == "udf201" ? new DiscUtils.Udf.UdfReader(image) : new DiscUtils.Iso9660.CDReader(image, true);
-        Assert.Equal(label.Length == 0 ? "label-source" : label, fs.VolumeLabel);
-        var reloaded = new Filee.Core.Settings.UserDataStore(_settings);
-        reloaded.Load();
-        Assert.Equal("SAVED", reloaded.FindPreset("label-test")!.Archive.IsoVolumeLabel);
-        Assert.True(reloaded.FindPreset("label-test")!.Archive.AskIsoVolumeLabel);
-        var wrongTarget = await Run("convert", folder, "--to", "zip", "--iso-label", label);
-        Assert.NotEqual(0, wrongTarget.Code);
-        Assert.Contains("requires an ISO target", wrongTarget.Errors);
-        var invalid = await Run("convert", folder, "--to", "iso", "--iso-label", "bad/label");
-        Assert.NotEqual(0, invalid.Code);
-        Assert.Contains("Invalid ISO label", invalid.Errors);
-    }
-
-    [Fact]
-    public async Task Iso_labels_are_derived_per_input_in_a_multi_folder_command()
-    {
-        var first = Directory.CreateDirectory(Path.Combine(_folder, "first.dir")).FullName;
-        var second = Directory.CreateDirectory(Path.Combine(_folder, "second")).FullName;
-        var result = await Run("convert", first, second, "--to", "iso", "--output", _folder);
-        Assert.True(result.Code == 0, result.Errors + result.Output);
-        foreach (var (folder, expected) in new[] { (first, "first.dir"), (second, "second") })
-        {
-            using var stream = File.OpenRead(folder + ".iso");
-            using var iso = new DiscUtils.Iso9660.CDReader(stream, true);
-            Assert.Equal(expected, iso.VolumeLabel);
-        }
-    }
-
     [Fact]
     public async Task Same_audio_takes_a_films_sound_out_as_it_is()
     {
@@ -134,67 +71,6 @@ public sealed class CliTests : IDisposable
         var result = await Run("convert", film, "--to", "same-audio", "--output", _folder);
         Assert.True(result.Code == 0, result.Errors + result.Output);
         Assert.True(File.Exists(Path.Combine(_folder, "film.opus")));
-    }
-
-    [Fact]
-    public async Task Folder_to_zip_keeps_the_folder_tree_instead_of_converting_its_individual_files()
-    {
-        Assert.SkipUnless(new Filee.Engines.Archives.ArchiveConverter().GetStatus().IsAvailable, "Bundled 7-Zip is required.");
-        var folder = Directory.CreateDirectory(Path.Combine(_folder, "photos.jpg")).FullName;
-        Directory.CreateDirectory(Path.Combine(folder, "empty"));
-        await File.WriteAllTextAsync(Path.Combine(folder, "input.txt"), "folder contents", TestContext.Current.CancellationToken);
-        var result = await Run("convert", folder, "--to", "zip", "--output", _folder);
-        Assert.True(result.Code == 0, result.Errors + result.Output);
-        using var archive = System.IO.Compression.ZipFile.OpenRead(folder + ".zip");
-        Assert.NotNull(archive.GetEntry("photos.jpg/empty/"));
-        using var reader = new StreamReader(archive.GetEntry("photos.jpg/input.txt")!.Open());
-        Assert.Equal("folder contents", reader.ReadToEnd());
-    }
-
-    [Fact]
-    public async Task Folder_to_iso_uses_the_folder_itself_and_preserves_a_dotted_name()
-    {
-        var folder = Directory.CreateDirectory(Path.Combine(_folder, "photos.jpg")).FullName;
-        await File.WriteAllTextAsync(Path.Combine(folder, "input.txt"), "ISO contents", TestContext.Current.CancellationToken);
-        var result = await Run("convert", folder, "--to", "iso", "--output", _folder);
-        Assert.True(result.Code == 0, result.Errors + result.Output);
-        Assert.True(File.Exists(folder + ".iso"));
-        Assert.True(File.Exists(Path.Combine(folder, "input.txt")));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Drive_root_to_iso_is_refused_clearly_without_writing_an_image(bool json)
-    {
-        var output = Path.Combine(_folder, "root-output");
-        var args = new List<string> { "convert", Path.GetPathRoot(_folder)!, "--to", "iso", "--output", output };
-        if (json) args.AddRange(["--json", "--quiet"]);
-
-        var result = await Run(args.ToArray());
-
-        Assert.Equal(1, result.Code);
-        Assert.Contains("Select a folder inside", result.Output + result.Errors);
-        Assert.False(Directory.Exists(output));
-        if (json)
-        {
-            using var document = JsonDocument.Parse(result.Output);
-            Assert.Equal(1, document.RootElement.GetProperty("failed").GetInt32());
-            Assert.Equal(0, document.RootElement.GetProperty("converted").GetInt32());
-            Assert.Equal("error.iso_root", document.RootElement.GetProperty("files")[0].GetProperty("errorKey").GetString());
-        }
-    }
-
-    [Fact]
-    public async Task Zip_to_iso_converts_archive_contents_without_manual_extraction()
-    {
-        var input = Path.Combine(_folder, "backup.zip");
-        using (var zip = System.IO.Compression.ZipFile.Open(input, System.IO.Compression.ZipArchiveMode.Create))
-        using (var writer = new StreamWriter(zip.CreateEntry("contents.txt").Open())) writer.Write("archived contents");
-        var result = await Run("convert", input, "--to", "iso", "--output", _folder);
-        Assert.True(result.Code == 0, result.Errors + result.Output);
-        Assert.True(File.Exists(Path.Combine(_folder, "backup.iso")));
-        Assert.True(File.Exists(input));
     }
 
     private readonly string _folder = Directory.CreateTempSubdirectory("filee-cli-").FullName;
@@ -440,21 +316,6 @@ public sealed class CliTests : IDisposable
         Assert.StartsWith(error, CliOptions.Parse(args).Error);
     }
 
-    /// <summary>--password (#1791): taken as it is, a leading dash too; "-" means read it from the input.</summary>
-    [Theory]
-    [InlineData("--password", "-", "-")]
-    [InlineData("--password", "-starts-with-dash", "-starts-with-dash")]
-    [InlineData("--password=a=b", null, "a=b")]
-    public void Password_is_taken_as_it_is(string option, string? value, string expected)
-    {
-        string[] args = value is null ? ["convert", "a.zip", "--to", "folder", option] : ["convert", "a.zip", "--to", "folder", option, value];
-        var options = CliOptions.Parse(args);
-        Assert.Null(options.Error);
-        Assert.Equal(expected, options.ArchivePassword);
-        Assert.Equal(["a.zip"], options.Inputs);
-        Assert.Equal("--password needs a value.", CliOptions.Parse(["convert", "a.zip", "--to", "folder", "--password"]).Error);
-    }
-
     /// <summary>--split-every with a length (#1259): parts of a video; a plain number stays pages of a PDF.</summary>
     [Theory]
     [InlineData("50", 50, null)]
@@ -567,12 +428,11 @@ public sealed class CliTests : IDisposable
     [Fact]
     public void Only_the_first_equals_sign_ends_the_option_name()
     {
-        var options = CliOptions.Parse(["convert", "a.png", "--to", "iso", "--output=a=b", "--quality=80", "--iso-label=My disc", "--from=x=y"]);
+        var options = CliOptions.Parse(["convert", "a.png", "--to", "jpg", "--output=a=b", "--quality=80", "--from=x=y"]);
 
         Assert.Null(options.Error);
         Assert.Equal("a=b", options.Output);
         Assert.Equal(80, options.Quality);
-        Assert.Equal("My disc", options.IsoLabel);
         Assert.Equal(["x=y"], options.From);
     }
 

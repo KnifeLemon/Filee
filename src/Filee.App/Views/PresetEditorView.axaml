@@ -1,6 +1,6 @@
 <!--
   Preset editor form. Used on the Presets page and inside PresetEditorWindow (donut right-click / ✎).
-  Only the option groups that apply to the chosen target are shown (image, video & audio, archive, PDF).
+  Only the option groups that apply to the chosen target are shown (image, video & audio, PDF).
 -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -553,45 +553,6 @@
           <CheckBox Content="{DynamicResource presets.turn_upright}" IsChecked="{Binding TurnUpright}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.turn_upright_hint}" />
         </StackPanel>
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" IsVisible="{Binding ShowIso}" Padding="14">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="h2" Text="{DynamicResource presets.iso_filesystem}" />
-        <ComboBox ItemsSource="{Binding IsoFileSystems}" SelectedItem="{Binding IsoFileSystem}"
-                  HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.iso_filesystem}" />
-        <TextBlock Classes="label" Text="{DynamicResource presets.iso_label}" />
-        <TextBox x:Name="IsoVolumeLabelBox" Height="38" Text="{Binding IsoVolumeLabel}" AutomationProperties.Name="{DynamicResource presets.iso_label}" />
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IsoLabelHint}" />
-          <TextBlock Grid.Column="1" Width="72" TextAlignment="Right" Classes="caption" Classes.danger="{Binding IsoLabelError, Converter={x:Static ObjectConverters.IsNotNull}}" Text="{Binding IsoLabelCounter}" />
-        </Grid>
-        <Grid x:Name="IsoLabelValidation">
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IsoLabelLengthError}" Opacity="0"
-                     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding IsoLabelCharactersError}" Opacity="0"
-                     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-          <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{Binding IsoLabelError}"
-                     IsVisible="{Binding IsoLabelError, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        </Grid>
-        <CheckBox x:Name="AskIsoVolumeLabel" Content="{DynamicResource presets.ask_pages}" IsChecked="{Binding AskIsoVolumeLabel}"
-                  ToolTip.Tip="{DynamicResource presets.ask_iso_label_hint}" />
-      </StackPanel>
-    </Border>
-
-    <!-- Archive options -->
-    <Border x:Name="ArchiveCard" Classes="card" IsVisible="{Binding ShowArchive}" Padding="14">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="h2" Text="{DynamicResource presets.group.archive}" />
-        <Grid ColumnDefinitions="*,12,*" IsVisible="{Binding ShowArchiveOptions}">
-          <StackPanel>
-            <TextBlock Classes="label" Text="{DynamicResource presets.archive_level}" />
-            <ComboBox ItemsSource="{Binding ArchiveLevels}" SelectedItem="{Binding ArchiveLevel}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.archive_level}" />
-          </StackPanel>
-        </Grid>
-        <CheckBox Content="{DynamicResource presets.combine}" IsChecked="{Binding CombineIntoOne}" IsVisible="{Binding ShowArchiveOptions}" />
-        <TextBlock Classes="caption" Text="{DynamicResource presets.extract_note}" TextWrapping="Wrap" IsVisible="{Binding ShowExtractNote}" />
       </StackPanel>
     </Border>
 

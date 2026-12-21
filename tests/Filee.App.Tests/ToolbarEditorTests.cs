@@ -651,12 +651,14 @@ public class PresetAvailabilityTests
         public bool Transforms(string from, string to) => true;
     }
 
-    private sealed class ThrowingCombiner() : FakeConverter("test-throwing-combiner", Array.Empty<ConversionEdge>()), IFileCombiner
+    private sealed class ThrowingJoiner() : FakeConverter("test-throwing-joiner", Array.Empty<ConversionEdge>()), IImageJoiner
     {
-        public bool CanCombineInto(string format) => throw new InvalidOperationException("broken combiner");
+        public bool CanRead(string format) => throw new InvalidOperationException("broken joiner");
 
-        public Task CombineAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Preset preset,
-            string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        public bool CanWrite(string format) => throw new InvalidOperationException("broken joiner");
+
+        public Task JoinAsync(IReadOnlyList<(string Path, string Format)> inputs, string outputPath, string format,
+            ImageOptions options, IProgress<double>? progress, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
 
@@ -711,7 +713,7 @@ public class PresetAvailabilityTests
                 new() { Id = "test-rotate-png", TargetFormat = "png", Image = new() { Rotation = ImageRotation.Right90 } },
                 new() { Id = "test-motion", TargetFormat = "mp4", Media = new() { ExtractMotionPhoto = true } },
                 new() { Id = "test-group", Kind = PresetKind.Group, SubPresetIds = ["test-wav"] },
-                new() { Id = "test-pack", TargetFormat = "zip", Archive = new() { CombineIntoOne = true } },
+                new() { Id = "test-pack", TargetFormat = "png", Image = new() { JoinIntoOne = true } },
                 new() { Id = "test-merge", TargetFormat = "pdf", Pdf = new() { MergeIntoSingle = true } },
             ]);
         }
@@ -758,7 +760,7 @@ public class PresetAvailabilityTests
         Assert.Null(Check("tool-crop", png));
         Assert.Equal(f.Loc["error.unsupported_source"], Check("tool-crop", png, mp4));
         Assert.Equal(f.Loc["error.unsupported_source"], Check("test-jpg"));
-        Assert.Equal(f.Loc["error.no_route"], Check("test-pack"));
+        Assert.Equal(f.Loc["error.no_route"], Check("test-pack", png));
         Assert.Null(Check("test-jpg", png));
         Assert.Equal(f.Loc.Format("engine.reason.needs_package", f.Packages.Single(p => p.Package.Id == "ffmpeg").Name),
             Check("test-mp4", png));
@@ -812,7 +814,7 @@ public class PresetAvailabilityTests
     [AvaloniaFact]
     public void A_preset_whose_judging_throws_shows_undimmed_and_the_rest_are_judged()
     {
-        using var f = new Fixture(new ThrowingCombiner());
+        using var f = new Fixture(new ThrowingJoiner());
         f.Store.Presets.Add(new() { Id = "test-jpg-after", TargetFormat = "jpg" });
         f.Store.Presets.Add(new() { Id = "test-mp4-after", TargetFormat = "mp4" });
         var log = new PaletteLogger();
@@ -820,7 +822,7 @@ public class PresetAvailabilityTests
         {
             Id = "test-palette",
             Extensions = ["png", "mp4"],
-            PresetIds = ["zip-all"],
+            PresetIds = ["merge-images"],
             BackPresetIds = [],
         }, log);
 
@@ -840,7 +842,7 @@ public class PresetAvailabilityTests
         Assert.Contains("test-pack", warning.Message);
         Assert.Equal(LogLevel.Warning, warning.Level);
         Assert.IsType<InvalidOperationException>(warning.Exception);
-        Assert.DoesNotContain(vm.Palette, c => c.PresetId == "zip-all");
+        Assert.DoesNotContain(vm.Palette, c => c.PresetId == "merge-images");
     }
 
     [AvaloniaFact]
@@ -1381,14 +1383,14 @@ public class ToolbarPaletteModelTests
     }
 
     [AvaloniaFact]
-    public void Groups_categories_into_eight_tabs()
+    public void Groups_categories_into_seven_tabs()
     {
         var targets = new (string Format, PaletteTab Tab)[]
         {
             ("png", PaletteTab.Image), ("svg", PaletteTab.Image),
             ("pdf", PaletteTab.Document), ("csv", PaletteTab.Document),
             ("mp4", PaletteTab.Media), ("srt", PaletteTab.Media),
-            ("zip", PaletteTab.Archive), ("geojson", PaletteTab.Map),
+            ("geojson", PaletteTab.Map),
             (FormatRegistry.Known.First(f => f.Category == FormatCategory.Model3D).Id, PaletteTab.Model3DCad),
             (FormatRegistry.Known.First(f => f.Category == FormatCategory.Cad).Id, PaletteTab.Model3DCad),
             (FormatRegistry.Known.First(f => f.Category == FormatCategory.Font).Id, PaletteTab.Font),
@@ -1399,7 +1401,6 @@ public class ToolbarPaletteModelTests
         Assert.Equal(PaletteTab.Edit, ToolbarPageViewModel.TabOf(new Preset { TargetFormat = BuiltInData.SameAsSource }));
         Assert.Equal(PaletteTab.Image, ToolbarPageViewModel.TabOf(new Preset { TargetFormat = "png" }));
         Assert.Equal(PaletteTab.All, ToolbarPageViewModel.TabOf(new Preset { TargetFormat = "not-registered" }));
-        Assert.Equal(PaletteTab.Archive, ToolbarPageViewModel.TabOf(new Preset { TargetFormat = FormatRegistry.Folder }));
     }
 
     [AvaloniaFact]
@@ -1420,18 +1421,18 @@ public class ToolbarPaletteModelTests
             [FormatCategory.Video] = PaletteTab.Media,
             [FormatCategory.Audio] = PaletteTab.Media,
             [FormatCategory.Subtitle] = PaletteTab.Media,
-            [FormatCategory.Archive] = PaletteTab.Archive,
             [FormatCategory.Font] = PaletteTab.Font,
             [FormatCategory.Model3D] = PaletteTab.Model3DCad,
             [FormatCategory.Cad] = PaletteTab.Model3DCad,
             [FormatCategory.Geo] = PaletteTab.Map,
         };
-        Assert.Equal(Enum.GetValues<FormatCategory>().Length, expected.Count);
+        // Juanvert: FormatCategory.Archive masih ada di Core (dibersihkan Kelompok 7) tapi tab-nya sudah pergi.
+        Assert.Equal(Enum.GetValues<FormatCategory>().Length - 1, expected.Count);
         var definitions = ToolbarPageViewModel.TabDefinitions;
         Assert.Equal(Enum.GetValues<PaletteTab>(), definitions.Select(t => t.Id));
         Assert.Equal(expected.OrderBy(x => x.Key), definitions.SelectMany(t => t.Categories.Select(c => new KeyValuePair<FormatCategory, PaletteTab>(c, t.Id)))
             .OrderBy(x => x.Key));
-        foreach (var category in Enum.GetValues<FormatCategory>())
+        foreach (var category in Enum.GetValues<FormatCategory>().Where(c => c != FormatCategory.Archive))
             Assert.Equal(expected[category], ToolbarPageViewModel.TabOf(new Preset
             {
                 TargetFormat = FormatRegistry.Known.First(f => f.Category == category).Id,
@@ -1470,7 +1471,7 @@ public class ToolbarPaletteModelTests
         {
             "toolbar.tab.all", "format.category.Image", "format.category.Document",
             "toolbar.tab.media", "toolbar.tab.edit", "toolbar.tab.model3d_cad",
-            "format.category.Geo", "format.category.Archive", "format.category.Font",
+            "format.category.Geo", "format.category.Font",
         };
         Assert.Equal(Enum.GetValues<PaletteTab>(), vm.Tabs.Select(t => t.Id));
         Assert.Equal(expectedKeys.Select(key => f.Loc[key]), vm.Tabs.Select(t => t.Label));

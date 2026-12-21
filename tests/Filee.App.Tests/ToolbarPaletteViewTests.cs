@@ -1331,7 +1331,6 @@ public class ToolbarPaletteViewTests
         Assert.Contains("remove-background", shown[PaletteTab.Image]);
         Assert.DoesNotContain("to-png", shown[PaletteTab.Edit]);
         Assert.Contains("to-pdf", shown[PaletteTab.Document]);
-        Assert.Contains("to-zip", shown[PaletteTab.Archive]);
 
         // Every chip with a kind is under exactly one tab; together they are All without the chips of no kind.
         var kinds = shown.Where(s => s.Key != PaletteTab.All).SelectMany(s => s.Value).ToList();

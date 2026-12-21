@@ -80,53 +80,48 @@ public sealed partial class PresetFormatTip(
             return;
         }
 
-        if (!preset.PacksIntoOneArchive)
+        var usable = availability.UsableFormats(preset, FormatRegistry.Known);
+        if (usable.Count == 0)
         {
-            var usable = availability.UsableFormats(preset, FormatRegistry.Known);
-            if (usable.Count == 0)
-            {
-                Reason = availability.Check(preset, FormatRegistry.Known);
-                return;
-            }
-
-            WorksWith = loc.Format("toolbar.chip_tip.works_with", usable.Count);
-            var routes = planner();
-            var categories = usable.GroupBy(f => f.Category)
-                .Select(group => new
-                {
-                    Category = group.Key,
-                    Formats = group.OrderByDescending(f => DefaultTargets.Contains(f.Id)).ToList(),
-                    MinSteps = group.Min(f => preset.IsTool ? 1
-                        : routes.Plan(f.Id, preset.TargetFormat == BuiltInData.SameAsSource ? f.Id : preset.TargetFormat)
-                            is { Steps.Count: > 0 } route ? route.Steps.Count : 1),
-                })
-                .OrderBy(g => g.MinSteps == 1 ? 0 : 1)
-                .ThenByDescending(g => g.Formats.Count)
-                .ThenBy(g => g.Category)
-                .ToList();
-
-            string Names(IReadOnlyList<FileFormat> formats, int count)
-            {
-                var names = LocalizationService.LeftToRight(string.Join(loc["toolbar.chip_tip.name_separator"],
-                    formats.Take(count).Select(f => FormatLabels.Name(loc, f))));
-                return count < formats.Count
-                    ? loc.Format("toolbar.chip_tip.names_more", names, formats.Count - count)
-                    : names;
-            }
-
-            PresetFormatTipRow Row(FormatCategory category, IReadOnlyList<FileFormat> formats, int count) =>
-                new(loc.Format("toolbar.chip_tip.kind", FormatLabels.Category(loc, category), formats.Count),
-                    Names(formats, count));
-
-            FullRows = categories.Select(g => Row(g.Category, g.Formats, g.Formats.Count)).ToList();
-            var shown = categories.Where(g => g.MinSteps < 3).Take(6).ToList();
-            SummaryRows = shown.Select(g => Row(g.Category, g.Formats, Math.Min(3, g.Formats.Count))).ToList();
-            var hidden = usable.Count - shown.Sum(g => g.Formats.Count);
-            Footer = hidden > 0 ? loc.Format("toolbar.chip_tip.more_shift", hidden)
-                : shown.Any(g => g.Formats.Count > 3) ? loc["toolbar.chip_tip.shift_all"] : null;
+            Reason = availability.Check(preset, FormatRegistry.Known);
+            return;
         }
-        else
-            AnyFile = loc["toolbar.chip_tip.any_file"];
+
+        WorksWith = loc.Format("toolbar.chip_tip.works_with", usable.Count);
+        var routes = planner();
+        var categories = usable.GroupBy(f => f.Category)
+            .Select(group => new
+            {
+                Category = group.Key,
+                Formats = group.OrderByDescending(f => DefaultTargets.Contains(f.Id)).ToList(),
+                MinSteps = group.Min(f => preset.IsTool ? 1
+                    : routes.Plan(f.Id, preset.TargetFormat == BuiltInData.SameAsSource ? f.Id : preset.TargetFormat)
+                        is { Steps.Count: > 0 } route ? route.Steps.Count : 1),
+            })
+            .OrderBy(g => g.MinSteps == 1 ? 0 : 1)
+            .ThenByDescending(g => g.Formats.Count)
+            .ThenBy(g => g.Category)
+            .ToList();
+
+        string Names(IReadOnlyList<FileFormat> formats, int count)
+        {
+            var names = LocalizationService.LeftToRight(string.Join(loc["toolbar.chip_tip.name_separator"],
+                formats.Take(count).Select(f => FormatLabels.Name(loc, f))));
+            return count < formats.Count
+                ? loc.Format("toolbar.chip_tip.names_more", names, formats.Count - count)
+                : names;
+        }
+
+        PresetFormatTipRow Row(FormatCategory category, IReadOnlyList<FileFormat> formats, int count) =>
+            new(loc.Format("toolbar.chip_tip.kind", FormatLabels.Category(loc, category), formats.Count),
+                Names(formats, count));
+
+        FullRows = categories.Select(g => Row(g.Category, g.Formats, g.Formats.Count)).ToList();
+        var shown = categories.Where(g => g.MinSteps < 3).Take(6).ToList();
+        SummaryRows = shown.Select(g => Row(g.Category, g.Formats, Math.Min(3, g.Formats.Count))).ToList();
+        var hidden = usable.Count - shown.Sum(g => g.Formats.Count);
+        Footer = hidden > 0 ? loc.Format("toolbar.chip_tip.more_shift", hidden)
+            : shown.Any(g => g.Formats.Count > 3) ? loc["toolbar.chip_tip.shift_all"] : null;
 
         Title = loc.DisplayName(preset);
         if (preset.TargetFormat == BuiltInData.SameAsSource)

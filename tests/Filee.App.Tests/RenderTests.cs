@@ -2306,7 +2306,7 @@ public class RenderTests
         });
     }
 
-    /// <summary>The preset popup with the video/audio and archive sections, and the target list.</summary>
+    /// <summary>The preset popup with the video/audio section, and the target list.</summary>
     [AvaloniaTheory]
     [InlineData("en", false)]
     [InlineData("ko", false)]
@@ -2316,7 +2316,7 @@ public class RenderTests
     [InlineData("ar", true)]
     [InlineData("pt-BR", false)]
     [InlineData("fr", false)]
-    public void Preset_editor_shows_media_and_archive_options(string language, bool dark)
+    public void Preset_editor_shows_media_options(string language, bool dark)
     {
         TestServices.EnsureInitialized(language);
         var theme = AppHost.Get<ThemeService>();
@@ -2330,7 +2330,7 @@ public class RenderTests
 
             var media = new PresetEditorViewModel(store.FindPreset("mp4-720")!, loc);
             Assert.True(media.ShowMedia && media.ShowMaxHeight && media.ShowRemoveAudio);
-            Assert.False(media.ShowPdf || media.ShowImage || media.ShowArchive);
+            Assert.False(media.ShowPdf || media.ShowImage);
             Assert.Equal(720, media.MaxHeight.Value);
             var window = new PresetEditorWindow { DataContext = media, Height = 900 };
             window.Show();
@@ -2357,33 +2357,23 @@ public class RenderTests
             Save(window, $"preset-codec-{suffix}.png");
             window.Close();
 
-            var archive = new PresetEditorViewModel(store.FindPreset("zip-all")!, loc);
-            Assert.True(archive.ShowArchive && archive.ShowArchiveOptions && archive.CombineIntoOne);
-            Assert.False(archive.ShowMedia || archive.ShowPdf);
-            window = new PresetEditorWindow { DataContext = archive, Height = 760 };
-            window.Show();
-            Pump();
-            Save(window, $"preset-archive-{suffix}.png");
-            window.Close();
 
             // Audio targets have no picture options; lossless ones only channels, WAV also sample rate and bit depth (#37);
-            // AMR is fixed mono 8 kHz; "Extract" only explains.
-            archive.Target = archive.Targets.Single(t => t.Value == "mp3");
-            Assert.True(archive.ShowMedia && archive.ShowAudioBitrate && archive.ShowAudioChannels && !archive.ShowMaxHeight && !archive.ShowRemoveAudio);
-            Assert.False(archive.ShowWav);
-            archive.Target = archive.Targets.Single(t => t.Value == "flac");
-            Assert.True(archive.ShowMedia && archive.ShowAudioChannels && !archive.ShowAudioBitrate && !archive.ShowWav);
-            archive.Target = archive.Targets.Single(t => t.Value == "wav");
-            Assert.True(archive.ShowMedia && archive.ShowAudioChannels && archive.ShowWav);
-            window = new PresetEditorWindow { DataContext = archive, Height = 760 };
+            // AMR is fixed mono 8 kHz.
+            media.Target = media.Targets.Single(t => t.Value == "mp3");
+            Assert.True(media.ShowMedia && media.ShowAudioBitrate && media.ShowAudioChannels && !media.ShowMaxHeight && !media.ShowRemoveAudio);
+            Assert.False(media.ShowWav);
+            media.Target = media.Targets.Single(t => t.Value == "flac");
+            Assert.True(media.ShowMedia && media.ShowAudioChannels && !media.ShowAudioBitrate && !media.ShowWav);
+            media.Target = media.Targets.Single(t => t.Value == "wav");
+            Assert.True(media.ShowMedia && media.ShowAudioChannels && media.ShowWav);
+            window = new PresetEditorWindow { DataContext = media, Height = 760 };
             window.Show();
             Pump();
             Save(window, $"preset-wav-{suffix}.png");
             window.Close();
-            archive.Target = archive.Targets.Single(t => t.Value == "amr");
-            Assert.False(archive.ShowAudioChannels || archive.ShowWav);
-            archive.Target = archive.Targets.Single(t => t.Value == Filee.Core.Formats.FormatRegistry.Folder);
-            Assert.True(archive.ShowArchive && archive.ShowExtractNote && !archive.ShowArchiveOptions);
+            media.Target = media.Targets.Single(t => t.Value == "amr");
+            Assert.False(media.ShowAudioChannels || media.ShowWav);
         }
         finally
         {
@@ -2406,7 +2396,7 @@ public class RenderTests
         var store = AppHost.Get<UserDataStore>();
         var vm = new PresetEditorViewModel(store.FindPreset("trace-svg")!.Clone(), AppHost.Get<ILocalizer>());
         Assert.True(vm.ShowTrace && vm.ShowTraceColors);
-        Assert.False(vm.ShowImage || vm.ShowMedia || vm.ShowArchive);
+        Assert.False(vm.ShowImage || vm.ShowMedia);
 
         var window = new PresetEditorWindow { DataContext = vm, Height = 760 };
         window.Show();
@@ -2655,7 +2645,7 @@ public class RenderTests
     }
 
     [AvaloniaFact]
-    public void Preset_editor_saves_media_and_archive_options()
+    public void Preset_editor_saves_media_options()
     {
         TestServices.EnsureInitialized("en");
         var preset = new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Clip" };
@@ -2674,8 +2664,6 @@ public class RenderTests
         vm.SampleRate = vm.SampleRates.Single(r => r.Value == 16000);
         vm.WavFormat = vm.WavFormats.Single(f => f.Value == Filee.Core.Presets.WavSampleFormat.Pcm24);
         Assert.Equal("16 kHz", vm.SampleRate.Label);
-        vm.ArchiveLevel = vm.ArchiveLevels.Single(l => l.Value == Filee.Core.Presets.ArchiveLevel.Maximum);
-        vm.CombineIntoOne = true;
         Assert.True(vm.Apply());
 
         Assert.Equal(Filee.Core.Presets.MediaQuality.Small, preset.Media.Quality);
@@ -2684,8 +2672,6 @@ public class RenderTests
         Assert.True(preset.Media.RemoveAudio);
         Assert.Equal((1, 16000, Filee.Core.Presets.WavSampleFormat.Pcm24),
             (preset.Media.AudioChannels, preset.Media.AudioSampleRate, preset.Media.WavFormat));
-        Assert.Equal(Filee.Core.Presets.ArchiveLevel.Maximum, preset.Archive.Level);
-        Assert.True(preset.Archive.CombineIntoOne);
 
         // A value outside the fixed steps opens with Custom selected and that number in the box (#2103).
         preset.Media.MaxHeight = 600;

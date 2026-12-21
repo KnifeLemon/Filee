@@ -52,7 +52,7 @@ public sealed partial class ProfileItemViewModel(ToolbarProfile profile, ILocali
 }
 
 /// <summary>A preset chip in the "available presets" palette.</summary>
-public enum PaletteTab { All, Image, Document, Media, Edit, Model3DCad, Map, Archive, Font }
+public enum PaletteTab { All, Image, Document, Media, Edit, Model3DCad, Map, Font }
 
 public sealed record PaletteTabItem(PaletteTab Id, string Label);
 
@@ -78,7 +78,6 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
         (PaletteTab.Edit, "toolbar.tab.edit", []),
         (PaletteTab.Model3DCad, "toolbar.tab.model3d_cad", [FormatCategory.Model3D, FormatCategory.Cad]),
         (PaletteTab.Map, "format.category.Geo", [FormatCategory.Geo]),
-        (PaletteTab.Archive, "format.category.Archive", [FormatCategory.Archive]),
         (PaletteTab.Font, "format.category.Font", [FormatCategory.Font]),
     ];
 
@@ -235,7 +234,7 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
             return PaletteTab.Map;
         var category = FormatRegistry.FindById(preset.TargetFormat)?.Category;
         return category is { } value
-            ? TabDefinitions.First(t => t.Categories.Contains(value)).Id
+            ? TabDefinitions.Where(t => t.Categories.Contains(value)).Select(t => t.Id).FirstOrDefault(PaletteTab.All)
             : PaletteTab.All;
     }
 
@@ -837,7 +836,7 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
         if (Slices is not { } slices || index < 0 || index >= slices.Count)
             return;
         var preset = _store.FindPreset(slices[index]);
-        if (preset is not null && await _windows.EditPresetAsync(preset, _windows.Main, folderInput: SelectedProfile?.Profile.Id == "folders"))
+        if (preset is not null && await _windows.EditPresetAsync(preset, _windows.Main))
             PresetEdited(preset);
     }
 
@@ -845,7 +844,7 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
     public async Task EditChipAsync(string presetId)
     {
         var preset = _store.FindPreset(presetId);
-        if (preset is not null && await _windows.EditPresetAsync(preset, _windows.Main, folderInput: SelectedProfile?.Profile.Id == "folders"))
+        if (preset is not null && await _windows.EditPresetAsync(preset, _windows.Main))
             PresetEdited(preset);
     }
 
@@ -866,7 +865,7 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
     private async Task NewGroup()
     {
         var group = new Preset { Name = _loc["toolbar.new_group"], Kind = PresetKind.Group, TargetFormat = Preset.GroupTarget };
-        if (!await _windows.EditGroupAsync(group, _windows.Main, isNew: true, folderInput: SelectedProfile?.Profile.Id == "folders"))
+        if (!await _windows.EditGroupAsync(group, _windows.Main, isNew: true))
             return;
         AddGroup(group);
     }
@@ -917,8 +916,8 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task NewPreset()
     {
-        var preset = new Preset { Name = _loc["toolbar.new_preset"], TargetFormat = SelectedProfile?.Profile.Id == "folders" ? "iso" : "png" };
-        if (!await _windows.EditPresetAsync(preset, _windows.Main, folderInput: SelectedProfile?.Profile.Id == "folders"))
+        var preset = new Preset { Name = _loc["toolbar.new_preset"], TargetFormat = "png" };
+        if (!await _windows.EditPresetAsync(preset, _windows.Main))
             return;
         _store.Presets.Add(preset);
         if (Slices is { } slices && slices.Count < Capacity)

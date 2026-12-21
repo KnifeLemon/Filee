@@ -138,8 +138,8 @@ public sealed class PresetAvailability
         // A custom upscaling model (#1869) that isn't added on this computer, or whose files are gone.
         if (preset.Upscale.Enabled && !Filee.Engines.Upscale.UpscaleModels.IsUsable(preset.Upscale.Model))
             return new(PresetUse.Unusable, _loc["error.upscale_model_missing"]);
-        // Single-file compressors also implement combining, but cannot hold a directory tree.
-        if (formats.Count > 0 && formats.All(f => f.Id == FormatRegistry.Folder) && !BuiltInData.AcceptsFolders(preset))
+        // A folder itself converts with no preset but "Copy to folder" (returned above).
+        if (formats.Count > 0 && formats.All(f => f.Id == FormatRegistry.Folder))
             return new(PresetUse.Unusable, _loc["error.no_route"]);
 
         if (preset.IsClipTool)
@@ -211,14 +211,6 @@ public sealed class PresetAvailability
             if (preset.IsCropTool && formats.Count > 0 && formats.All(f => WritableSingleFrameRasterFormats.Contains(f.Id)))
                 return new(PresetUse.Usable, null);
             return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
-        }
-
-        // "Compress into one archive" packs the files as they are, so any file works, even of an unknown type.
-        if (preset.PacksIntoOneArchive)
-        {
-            var archive = FormatRegistry.Get(preset.TargetFormat).Id;
-            return _catalog.All.OfType<IFileCombiner>().Any(c => c.CanCombineInto(archive))
-                ? new(PresetUse.Usable, null) : new(PresetUse.Unusable, _loc["error.no_route"]);
         }
 
         if (formats.Count == 0)

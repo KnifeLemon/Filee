@@ -123,19 +123,17 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>"From the preset gallery (…)" for a preset installed from there (#1530); null for every other.</summary>
     public string? GalleryNote { get; }
 
-    public PresetEditorViewModel(Preset preset, ILocalizer loc, IReadOnlySet<string>? turnedOff = null, bool folderInput = false)
-        : this(preset, loc, turnedOff, null, folderInput)
+    public PresetEditorViewModel(Preset preset, ILocalizer loc, IReadOnlySet<string>? turnedOff = null)
+        : this(preset, loc, turnedOff, null)
     {
     }
 
     /// <param name="visionReads">Which languages Apple Vision reads, for tests; by default what this computer's does.</param>
-    internal PresetEditorViewModel(Preset preset, ILocalizer loc, IReadOnlySet<string>? turnedOff, Func<string, bool>? visionReads,
-        bool folderInput = false)
+    internal PresetEditorViewModel(Preset preset, ILocalizer loc, IReadOnlySet<string>? turnedOff, Func<string, bool>? visionReads)
     {
         _original = preset;
         _edit = preset.Clone();
         _loc = loc;
-        FolderInput = folderInput || preset.TargetFormat == "iso";
         Labels = new SliceLabelFields(preset, loc);
         GalleryNote = preset.Gallery is { } gallery ? loc.Format("presets.from_gallery", gallery) : null;
 
@@ -143,14 +141,16 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         // and typing the first letters of a name jumps to it.
         Targets =
         [
-            .. FolderInput ? Array.Empty<Choice<string>>() : [new Choice<string>(BuiltInData.SameAsSource, loc["presets.same_as_source"]),
-                // #1490: a video's sound as it is; on other files the preset is greyed (PresetAvailability).
-                new Choice<string>(BuiltInData.SameAsAudio, loc["presets.same_as_audio"], FormatLabels.Category(loc, FormatCategory.Video))],
+            new Choice<string>(BuiltInData.SameAsSource, loc["presets.same_as_source"]),
+            // #1490: a video's sound as it is; on other files the preset is greyed (PresetAvailability).
+            new Choice<string>(BuiltInData.SameAsAudio, loc["presets.same_as_audio"], FormatLabels.Category(loc, FormatCategory.Video)),
             .. FormatRegistry.Known
-                .Where(f => f.Writable && (!FolderInput || BuiltInData.SupportsFolderTarget(f.Id)) && (turnedOff is null || FormatFields.IsShown(f.Id, turnedOff)))
+                // No archive targets: the folder (extract) target is always "shown" by FormatFields, so it is
+                // excluded here by hand; the archive formats proper follow their field switch.
+                .Where(f => f.Writable && f.Id != FormatRegistry.Folder && (turnedOff is null || FormatFields.IsShown(f.Id, turnedOff)))
                 .Select(f => new Choice<string>(
                     f.Id,
-                    f.Id == FormatRegistry.Folder ? loc["presets.target_folder"] : f.DisplayName,
+                    f.DisplayName,
                     FormatLabels.Category(loc, f.Category))),
         ];
         if (preset.IsCopyToFolder)
@@ -222,8 +222,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         SampleRates = Steps(SampleRateSteps, _edit.Media.AudioSampleRate,
             r => r == 0 ? loc["presets.sample_rate.source"] : $"{r / 1000.0:0.##} kHz");
         WavFormats = Enum.GetValues<WavSampleFormat>().Select(v => new Choice<WavSampleFormat>(v, loc[$"presets.wav_format.{v}"])).ToList();
-        IsoFileSystems = Enum.GetValues<IsoFileSystem>().Select(v => new Choice<IsoFileSystem>(v, v == Core.Presets.IsoFileSystem.Joliet ? "ISO 9660 + Joliet" : "UDF 2.01")).ToList();
-        ArchiveLevels = Enum.GetValues<ArchiveLevel>().Select(v => new Choice<ArchiveLevel>(v, loc[$"presets.archive_level.{v}"])).ToList();
         TraceModes = Enum.GetValues<TracingMode>().Select(v => new Choice<TracingMode>(v, loc[$"presets.trace_mode.{v}"])).ToList();
         // Version names stay as AutoCAD calls them, in every language.
         CadVersions = Enum.GetValues<CadVersion>().Select(v => new Choice<CadVersion>(v,
@@ -254,7 +252,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             _hiddenTargetNote = loc.Format("presets.target_hidden", hidden.DisplayName);
         }
         else
-            _target = Targets.FirstOrDefault(t => t.Value == _edit.TargetFormat) ?? Targets.First(t => t.Value == (FolderInput ? "iso" : BuiltInData.SameAsSource));
+            _target = Targets.FirstOrDefault(t => t.Value == _edit.TargetFormat) ?? Targets.First(t => t.Value == BuiltInData.SameAsSource);
         _resize = ResizeModes.First(r => r.Value == (_edit.Image.CustomSize is not null ? ResizeMode.Custom
             : _edit.Image.ClampedMinShortEdge is not null ? ResizeMode.MinShortEdge
             : _edit.Image.Resize));
@@ -369,11 +367,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _upscaleTileSize = UpscaleTileSizes.First(t => t.Value == effectiveTile);
         _selectedUpscaleModel = UpscaleModels.FirstOrDefault(m => string.Equals(m.Id, _edit.Upscale.Model, StringComparison.OrdinalIgnoreCase))
             ?? UpscaleModels.FirstOrDefault();
-        _isoFileSystem = IsoFileSystems.First(v => v.Value == _edit.Archive.IsoFileSystem);
-        _isoVolumeLabel = _edit.Archive.IsoVolumeLabel;
-        _askIsoVolumeLabel = _edit.Archive.AskIsoVolumeLabel;
-        _archiveLevel = ArchiveLevels.First(l => l.Value == _edit.Archive.Level);
-        _combineIntoOne = _edit.Archive.CombineIntoOne;
         _saveEveryFrame = _edit.Media.SaveEveryFrame;
         _extractMotionPhoto = _edit.Media.ExtractMotionPhoto;
         _livePhotoValue = _edit.Media.LivePhoto;
@@ -472,9 +465,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     public bool IsTool => _original.IsTool;
     public bool CanChangeTarget => !IsTool;
-    /// <summary>Folder actions only offer directory-capable targets and preserve the source directory.</summary>
-    public bool FolderInput { get; }
-    public bool ShowReplaceOriginal => !FolderInput && !IsCopyToFolder;
+    public bool ShowReplaceOriginal => !IsCopyToFolder;
 
     public IReadOnlyList<Choice<string>> Targets { get; }
     public IReadOnlyList<Choice<ResizeMode>> ResizeModes { get; }
@@ -575,8 +566,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public IReadOnlyList<Choice<int>> AudioChannelChoices { get; }
     public IReadOnlyList<Choice<int>> SampleRates { get; }
     public IReadOnlyList<Choice<WavSampleFormat>> WavFormats { get; }
-    public IReadOnlyList<Choice<IsoFileSystem>> IsoFileSystems { get; }
-    public IReadOnlyList<Choice<ArchiveLevel>> ArchiveLevels { get; }
     public IReadOnlyList<Choice<TracingMode>> TraceModes { get; }
 
     /// <summary>The AutoCAD version a DWG or DXF is written in (CadOptions.Version, #489).</summary>
@@ -615,7 +604,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
-        nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
         nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
         nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
@@ -1242,21 +1230,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _keepOriginalCaptions;
     /// <summary>Language spoken in the audio for Whisper transcription (MediaOptions.SpokenLanguage).</summary>
     [ObservableProperty] private Choice<string> _spokenLanguage;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsoLabelError), nameof(IsValid), nameof(IsoLabelCounter), nameof(IsoLabelHint), nameof(IsoLabelLengthError))] private Choice<IsoFileSystem> _isoFileSystem;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsoLabelError), nameof(IsValid), nameof(IsoLabelCounter))] private string _isoVolumeLabel;
-    [ObservableProperty] private bool _askIsoVolumeLabel;
-
-    /// <summary>A custom label must fit without being silently changed by either descriptor.</summary>
-    public string? IsoLabelError => ShowIso ? IsoLabelText.Error(IsoVolumeLabel, IsoFileSystem.Value, _loc) : null;
-    public string IsoLabelCounter => IsoLabelText.Counter(IsoVolumeLabel, IsoFileSystem.Value);
-    public string IsoLabelHint => IsoLabelText.Hint(IsoFileSystem.Value, _loc);
-    public string IsoLabelLengthError => _loc.Format("error.iso_label_length", IsoFileSystem.Value == Filee.Core.Presets.IsoFileSystem.Joliet ? "Joliet" : "UDF 2.01");
-    public string IsoLabelCharactersError => _loc["error.iso_label_characters"];
-
-    partial void OnIsoFileSystemChanged(Choice<IsoFileSystem>? oldValue, Choice<IsoFileSystem> newValue) =>
-        Choices.Restore(oldValue, newValue, value => IsoFileSystem = value);
-    [ObservableProperty] private Choice<ArchiveLevel> _archiveLevel;
-    [ObservableProperty] private bool _combineIntoOne;
     [ObservableProperty] private bool _saveEveryFrame;
     [ObservableProperty] private bool _extractMotionPhoto;
 
@@ -1366,7 +1339,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnAudioChannelsChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => AudioChannels = v);
     partial void OnSampleRateChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => SampleRate = v);
     partial void OnWavFormatChanged(Choice<WavSampleFormat>? oldValue, Choice<WavSampleFormat> newValue) => Choices.Restore(oldValue, newValue, v => WavFormat = v);
-    partial void OnArchiveLevelChanged(Choice<ArchiveLevel>? oldValue, Choice<ArchiveLevel> newValue) => Choices.Restore(oldValue, newValue, v => ArchiveLevel = v);
     partial void OnTraceModeChanged(Choice<TracingMode>? oldValue, Choice<TracingMode> newValue) => Choices.Restore(oldValue, newValue, v => TraceMode = v);
     partial void OnCadVersionChanged(Choice<CadVersion>? oldValue, Choice<CadVersion> newValue) => Choices.Restore(oldValue, newValue, v => CadVersion = v);
     partial void OnCadColorsChanged(Choice<CadColors>? oldValue, Choice<CadColors> newValue) => Choices.Restore(oldValue, newValue, v => CadColors = v);
@@ -1421,8 +1393,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Colour-mapped PNG preview for single-band GeoTIFF / .hgt rasters (#155): shown when PNG and Maps is on (or already set).</summary>
     public bool ShowRasterColours => !IsTool && !IsRasterBands && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
     public bool ShowIco => TargetId == "ico";
-    /// <summary>PDF options (also used when a PDF source becomes images) mean nothing for media, archive, font, subtitle, data, 3D and geospatial targets.</summary>
-    public bool ShowPdf => !IsTool && !IsLivePhoto && !IsRasterBands && TargetCategory is not (FormatCategory.Video or FormatCategory.Audio or FormatCategory.Archive or FormatCategory.Font
+    /// <summary>PDF options (also used when a PDF source becomes images) mean nothing for media, font, subtitle, data, 3D and geospatial targets.</summary>
+    public bool ShowPdf => !IsTool && !IsLivePhoto && !IsRasterBands && TargetCategory is not (FormatCategory.Video or FormatCategory.Audio or FormatCategory.Font
         or FormatCategory.Subtitle or FormatCategory.Data or FormatCategory.Model3D or FormatCategory.Geo);
     /// <summary>"Save as ZIP" is offered for geospatial targets, whose results are several files (a Shapefile) or travel zipped.</summary>
     public bool ShowZipResult => TargetCategory == FormatCategory.Geo;
@@ -1566,12 +1538,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowVideoSplit => TargetCategory == FormatCategory.Video && !IsTool && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence
         && !ShowCropFrame;
     public bool ShowVideoParts => ShowVideoSplit && VideoOutput.Value;
-    /// <summary>ISO creation has no archive compression settings.</summary>
-    public bool ShowIso => TargetId == "iso";
-    public bool ShowArchive => TargetCategory == FormatCategory.Archive && TargetId != "iso";
-    public bool ShowArchiveOptions => ShowArchive && TargetId != FormatRegistry.Folder;
-    /// <summary>"Extract" has nothing to set; a line says what it does instead.</summary>
-    public bool ShowExtractNote => TargetId == FormatRegistry.Folder;
     /// <summary>"Save every frame" of a video: PNG and JPG (format ids, <see cref="MediaOptions.FrameTargets"/>).</summary>
     public bool ShowSaveEveryFrame => !IsTool && !IsLivePhoto && MediaOptions.FrameTargets.Contains(TargetId);
     /// <summary>The slideshow options, for a preset that makes a video of pictures (MP4).</summary>
@@ -1616,7 +1582,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private static double SizeLimit(decimal? megabytes) => (double)Math.Clamp(megabytes ?? 0, 0, 4096);
 
     public string? NameError => string.IsNullOrWhiteSpace(Name) ? _loc["presets.name_required"] : null;
-    public bool IsValid => NameError is null && SizeRangeError is null && DestinationError is null && CustomSizeError is null && CustomMaxHeightError is null && IsoLabelError is null;
+    public bool IsValid => NameError is null && SizeRangeError is null && DestinationError is null && CustomSizeError is null && CustomMaxHeightError is null;
 
     /// <summary>
     /// The custom maximum height box, while shown: must be in <see cref="MediaOptions.MinHeightLimit"/>–<see cref="MediaOptions.MaxHeightLimit"/> (#2103).
@@ -1853,11 +1819,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         media.RingtoneStart = Seconds(RingtoneStart, 0, 0, 24 * 3600);
         media.RingtoneLength = Seconds(RingtoneLength, MediaOptions.DefaultRingtoneLength, MediaOptions.MinRingtoneLength, MediaOptions.MaxRingtoneLength);
         media.AskRingtonePart = ShowRingtone && AskRingtonePart;
-        _original.Archive.IsoFileSystem = IsoFileSystem.Value;
-        _original.Archive.IsoVolumeLabel = IsoVolumeLabel;
-        _original.Archive.AskIsoVolumeLabel = AskIsoVolumeLabel;
-        _original.Archive.Level = ArchiveLevel.Value;
-        _original.Archive.CombineIntoOne = TargetId != "iso" && CombineIntoOne;
         _original.Trace.Mode = TraceMode.Value;
         _original.Trace.Colors = Math.Clamp(TraceColors, TracingOptions.MinColors, TracingOptions.MaxColors);
         _original.Trace.Detail = Math.Clamp(TraceDetail, 0, 100);
