@@ -107,8 +107,8 @@ internal static class DocxAssert
     /// <returns>Number of PDF pages, or null when LibreOffice is not available.</returns>
     public static async Task<int?> ConvertibleByLibreOfficeAsync(EngineFixture fx, string docx)
     {
-        var libreOffice = fx.Converters.Single(c => c.Id == "libreoffice");
-        if (!fx.Catalog.StatusOf(libreOffice).IsAvailable || !OperatingSystem.IsWindows())
+        var libreOffice = fx.Converters.SingleOrDefault(c => c.Id == "libreoffice");
+        if (libreOffice is null || !fx.Catalog.StatusOf(libreOffice).IsAvailable || !OperatingSystem.IsWindows())
             return null;
         var pdf = Path.ChangeExtension(docx, ".lo.pdf");
         await HwpxAssert.LibreOfficeGate.WaitAsync(TestContext.Current.CancellationToken);

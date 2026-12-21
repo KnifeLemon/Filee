@@ -292,7 +292,11 @@ public sealed partial class JobQueue : IAsyncDisposable
         var withoutFormFields = false;
         foreach (var pdf in outputs.Where(o => FormatRegistry.Detect(o)?.Id == "pdf"))
         {
-            var outcome = archiver is null ? PdfArchiveOutcome.NotArchived : await archiver.ArchiveAsync(pdf, changed, workDir, ct);
+            // Juanvert: Ghostscript converter tidak terdaftar, jadi tidak ada archiver. PDF yang sudah
+            // menyatakan dirinya PDF/A dan tidak diubah sesudah ditulis tetap PDF/A, tanpa notice.
+            var outcome = archiver is null
+                ? !changed && DeclaresPdfA(pdf) ? PdfArchiveOutcome.Archived : PdfArchiveOutcome.NotArchived
+                : await archiver.ArchiveAsync(pdf, changed, workDir, ct);
             notArchived |= outcome == PdfArchiveOutcome.NotArchived;
             withoutFormFields |= outcome == PdfArchiveOutcome.ArchivedWithoutFormFields;
         }
@@ -304,6 +308,20 @@ public sealed partial class JobQueue : IAsyncDisposable
             file.NoticeKey = "notice.pdfa_form_fields";
             file.NoticeReasonKey = null;
             file.NoticeDetail = null;
+        }
+    }
+
+
+    /// <summary>Whether the PDF's XMP metadata declares PDF/A (pdfaid:part), read without a PDF library.</summary>
+    private static bool DeclaresPdfA(string path)
+    {
+        try
+        {
+            return System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path)).Contains("pdfaid:part", StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
         }
     }
 

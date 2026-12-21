@@ -143,8 +143,8 @@ internal static class HwpxAssert
     /// </summary>
     public static async Task ReadableByH2OrestartAsync(EngineFixture fx, string hwpx)
     {
-        var libreOffice = fx.Converters.Single(c => c.Id == "libreoffice");
-        if (!fx.Catalog.StatusOf(libreOffice).IsAvailable || !libreOffice.Edges.Any(e => e.From == "hwpx"))
+        var libreOffice = fx.Converters.SingleOrDefault(c => c.Id == "libreoffice");
+        if (libreOffice is null || !fx.Catalog.StatusOf(libreOffice).IsAvailable || !libreOffice.Edges.Any(e => e.From == "hwpx"))
             return;
         var odt = Path.ChangeExtension(hwpx, ".h2o.odt");
         // Tests run in parallel; the job queue normally limits LibreOffice to its worker profiles.
