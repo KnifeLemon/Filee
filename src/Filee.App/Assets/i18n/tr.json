@@ -284,6 +284,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "Seçilen AutoCAD sürümünün desteklemediği nesneler (çoklu kılavuzlar, ağlar…) çıkarıldı",
   "notice.cad_left_out": "Olduğu gibi yazılamayan nesneler çıkarıldı",
+  "notice.cad_count.newer": "bu sürümde olmayan nesneler ({0})",
   "notice.cad_count.tables": "tablolar ({0})",
   "notice.cad_count.pictures": "resimler ({0})",
   "notice.cad_count.ole": "OLE nesneleri ({0})",

@@ -290,6 +290,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "Pominięto obiekty, których wybrana wersja AutoCAD nie ma (multiodnośniki, siatki…)",
   "notice.cad_left_out": "Pominięto obiekty, których nie da się zapisać bez zmian",
+  "notice.cad_count.newer": "obiekty, których ta wersja nie ma ({0})",
   "notice.cad_count.tables": "tabele ({0})",
   "notice.cad_count.pictures": "obrazy ({0})",
   "notice.cad_count.ole": "obiekty OLE ({0})",

@@ -290,6 +290,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "선택한 AutoCAD 버전에 없는 개체(다중 지시선, 메시 …)는 빼고 저장했어요",
   "notice.cad_left_out": "그대로 다시 쓸 수 없는 개체는 빼고 저장했어요",
+  "notice.cad_count.newer": "이 버전에 없는 개체 {0}개",
   "notice.cad_count.tables": "표 {0}개",
   "notice.cad_count.pictures": "그림 {0}개",
   "notice.cad_count.ole": "OLE 개체 {0}개",

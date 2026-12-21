@@ -284,6 +284,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "حُذفت كائنات لا يدعمها إصدار AutoCAD المختار (أسهم توضيحية متعددة، شبكات …)",
   "notice.cad_left_out": "حُذفت كائنات لا يمكن كتابتها كما كانت",
+  "notice.cad_count.newer": "كائنات لا يدعمها هذا الإصدار ({0})",
   "notice.cad_count.tables": "جداول ({0})",
   "notice.cad_count.pictures": "صور ({0})",
   "notice.cad_count.ole": "كائنات OLE ({0})",

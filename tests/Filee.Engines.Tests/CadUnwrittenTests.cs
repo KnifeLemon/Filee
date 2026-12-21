@@ -80,4 +80,43 @@ public class CadUnwrittenTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Null(Assert.Single(job.Files).NoticeKey);
         Assert.Single(CadFile.Read(job.Outputs.Single(), "dxf").Entities.OfType<RasterImage>());
     }
+
+    [Theory]
+    [InlineData("dxf")]
+    [InlineData("dwg")]
+    public void A_picture_with_clipping_off_keeps_it_off(string format)
+    {
+        var path = Path.Combine(fx.NewFolder(), "plan." + format);
+        var document = WithBarePicture();
+        document.Entities.OfType<RasterImage>().Single().ClippingState = false;
+
+        CadFile.Write(document, path, format);
+
+        var picture = Assert.Single(CadFile.Read(path, format).Entities.OfType<RasterImage>());
+        Assert.False(picture.ClippingState);
+    }
+
+    [Fact]
+    public async Task An_old_version_names_both_newer_objects_and_an_ole_object()
+    {
+        var document = new CadDocument();
+        document.Entities.Add(new Mesh());
+        document.Entities.Add(new Ole2Frame { UpperLeftCorner = new XYZ(0, 50, 0), LowerRightCorner = new XYZ(40, 20, 0), BinaryData = new byte[300] });
+        document.Entities.Add(new Line(new XYZ(0, 0, 0), new XYZ(50, 50, 0)));
+        var dwg = Path.Combine(fx.NewFolder(), "sheet.dwg");
+        DwgWriter.Write(dwg, document);
+        var read = CadFile.Read(dwg, "dwg");
+        Assert.Single(read.Entities.OfType<Mesh>());
+        Assert.Single(read.Entities.OfType<Ole2Frame>());
+
+        var job = await fx.ConvertAsync([dwg], new Preset { TargetFormat = "dxf", Cad = { Version = CadVersion.AutoCad2000 } });
+
+        Assert.Equal(JobState.Completed, job.State);
+        var dxf = CadFile.Read(job.Outputs.Single(), "dxf");
+        Assert.Empty(dxf.Entities.OfType<Mesh>());
+        Assert.Empty(dxf.Entities.OfType<Ole2Frame>());
+        var file = Assert.Single(job.Files);
+        Assert.Equal("notice.cad_left_out", file.NoticeKey);
+        Assert.Equal([new NoticeCount("notice.cad_count.newer", 1), new NoticeCount("notice.cad_count.ole", 1)], file.NoticeCounts!.Counts);
+    }
 }

@@ -290,6 +290,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "Объекты, которых нет в выбранной версии AutoCAD (мультивыноски, сети…), не сохранены",
   "notice.cad_left_out": "Объекты, которые нельзя записать без изменений, не сохранены",
+  "notice.cad_count.newer": "объекты, которых нет в этой версии ({0})",
   "notice.cad_count.tables": "таблицы ({0})",
   "notice.cad_count.pictures": "изображения ({0})",
   "notice.cad_count.ole": "объекты OLE ({0})",

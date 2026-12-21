@@ -284,6 +284,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "Se omitieron objetos que la versión de AutoCAD elegida no tiene (directrices múltiples, mallas…)",
   "notice.cad_left_out": "Se omitieron objetos que no se pueden escribir tal como estaban",
+  "notice.cad_count.newer": "objetos que esta versión no tiene ({0})",
   "notice.cad_count.tables": "tablas ({0})",
   "notice.cad_count.pictures": "imágenes ({0})",
   "notice.cad_count.ole": "objetos OLE ({0})",

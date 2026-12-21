@@ -290,6 +290,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "Các đối tượng mà phiên bản AutoCAD đã chọn không có (multileader, lưới …) đã bị bỏ qua",
   "notice.cad_left_out": "Các đối tượng không thể ghi lại nguyên trạng đã bị bỏ qua",
+  "notice.cad_count.newer": "đối tượng phiên bản này không có ({0})",
   "notice.cad_count.tables": "bảng ({0})",
   "notice.cad_count.pictures": "hình ảnh ({0})",
   "notice.cad_count.ole": "đối tượng OLE ({0})",

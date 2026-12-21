@@ -283,6 +283,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "Об’єкти, яких немає у вибраній версії AutoCAD (мультивиноски, сітки …), пропущено",
   "notice.cad_left_out": "Об’єкти, які не можна записати без змін, пропущено",
+  "notice.cad_count.newer": "об’єкти, яких немає в цій версії ({0})",
   "notice.cad_count.tables": "таблиці ({0})",
   "notice.cad_count.pictures": "зображення ({0})",
   "notice.cad_count.ole": "об’єкти OLE ({0})",

@@ -298,6 +298,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "নির্বাচিত AutoCAD সংস্করণে নেই এমন অবজেক্টগুলো (মাল্টিলিডার, মেশ ইত্যাদি) বাদ দেওয়া হয়েছে",
   "notice.cad_left_out": "যেসব অবজেক্ট আগের মতো লেখা যায় না, সেগুলো বাদ দেওয়া হয়েছে",
+  "notice.cad_count.newer": "এই সংস্করণে নেই এমন অবজেক্ট ({0})",
   "notice.cad_count.tables": "টেবিল ({0})",
   "notice.cad_count.pictures": "ছবি ({0})",
   "notice.cad_count.ole": "OLE অবজেক্ট ({0})",

@@ -290,6 +290,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "Objetos que a versão do AutoCAD escolhida não tem (multilinhas de chamada, malhas…) ficaram de fora",
   "notice.cad_left_out": "Objetos que não podem ser gravados como estavam ficaram de fora",
+  "notice.cad_count.newer": "objetos que esta versão não tem ({0})",
   "notice.cad_count.tables": "tabelas ({0})",
   "notice.cad_count.pictures": "imagens ({0})",
   "notice.cad_count.ole": "objetos OLE ({0})",

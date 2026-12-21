@@ -283,6 +283,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "Сонгосон AutoCAD хувилбарт байхгүй объектууд (multileader, mesh …) орхигдлоо",
   "notice.cad_left_out": "Байсан хэвээр нь бичих боломжгүй объектууд орхигдлоо",
+  "notice.cad_count.newer": "энэ хувилбарт байхгүй объект ({0})",
   "notice.cad_count.tables": "хүснэгт ({0})",
   "notice.cad_count.pictures": "зураг ({0})",
   "notice.cad_count.ole": "OLE объект ({0})",

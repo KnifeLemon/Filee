@@ -290,6 +290,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "已省略所选 AutoCAD 版本没有的对象（多重引线、网格……）",
   "notice.cad_left_out": "已省略无法按原样写出的对象",
+  "notice.cad_count.newer": "此版本没有的对象 {0} 个",
   "notice.cad_count.tables": "表格 {0} 个",
   "notice.cad_count.pictures": "图像 {0} 个",
   "notice.cad_count.ole": "OLE 对象 {0} 个",

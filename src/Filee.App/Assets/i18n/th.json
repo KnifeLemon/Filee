@@ -284,6 +284,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "ละวัตถุที่ AutoCAD เวอร์ชันที่เลือกไม่มี (มัลติลีดเดอร์ เมช …) ไว้",
   "notice.cad_left_out": "ละวัตถุที่เขียนกลับตามเดิมไม่ได้ไว้",
+  "notice.cad_count.newer": "วัตถุที่เวอร์ชันนี้ไม่มี ({0})",
   "notice.cad_count.tables": "ตาราง ({0})",
   "notice.cad_count.pictures": "รูปภาพ ({0})",
   "notice.cad_count.ole": "วัตถุ OLE ({0})",

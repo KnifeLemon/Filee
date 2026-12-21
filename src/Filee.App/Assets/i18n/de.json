@@ -284,6 +284,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "Objekte, die die gewählte AutoCAD-Version nicht unterstützt (Multiführungslinien, Netze …), wurden weggelassen",
   "notice.cad_left_out": "Objekte, die sich nicht unverändert schreiben lassen, wurden weggelassen",
+  "notice.cad_count.newer": "Objekte, die diese Version nicht hat ({0})",
   "notice.cad_count.tables": "Tabellen ({0})",
   "notice.cad_count.pictures": "Bilder ({0})",
   "notice.cad_count.ole": "OLE-Objekte ({0})",

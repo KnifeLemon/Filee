@@ -290,6 +290,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "Objects the chosen AutoCAD version doesn't have (multileaders, meshes …) were left out",
   "notice.cad_left_out": "Some objects can't be written back as they were and were left out",
+  "notice.cad_count.newer": "objects this version doesn't have ({0})",
   "notice.cad_count.tables": "tables ({0})",
   "notice.cad_count.pictures": "pictures ({0})",
   "notice.cad_count.ole": "OLE objects ({0})",

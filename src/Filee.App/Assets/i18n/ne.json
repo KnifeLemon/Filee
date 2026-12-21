@@ -284,6 +284,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "छानिएको AutoCAD संस्करणमा नभएका वस्तुहरू (मल्टिलिडर, मेस …) छोडिए",
   "notice.cad_left_out": "जस्ताको तस्तै लेख्न नसकिने वस्तुहरू छोडिए",
+  "notice.cad_count.newer": "यो संस्करणमा नभएका वस्तुहरू ({0})",
   "notice.cad_count.tables": "तालिकाहरू ({0})",
   "notice.cad_count.pictures": "चित्रहरू ({0})",
   "notice.cad_count.ole": "OLE वस्तुहरू ({0})",

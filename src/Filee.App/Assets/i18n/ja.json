@@ -284,6 +284,7 @@
   "notice.with_under_min_size": "{0} · {1}",
   "notice.cad_newer_left_out": "選んだ AutoCAD のバージョンにないオブジェクト（マルチ引出線、メッシュ …）を省きました",
   "notice.cad_left_out": "元どおりに書き出せないオブジェクトを省きました",
+  "notice.cad_count.newer": "このバージョンにないオブジェクト {0} 個",
   "notice.cad_count.tables": "表 {0} 個",
   "notice.cad_count.pictures": "画像 {0} 個",
   "notice.cad_count.ole": "OLE オブジェクト {0} 個",
