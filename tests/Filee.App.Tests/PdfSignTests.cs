@@ -270,6 +270,35 @@ public class PdfSignTests
         window.Close();
     }
 
+    /// <summary>
+    /// Arabic and Persian mirror the window. The page and the signature must not be: a signature drawn on a mirrored
+    /// pad looks right on it, and is saved mirrored in the PDF.
+    /// </summary>
+    [AvaloniaFact]
+    public void A_right_to_left_ui_does_not_mirror_the_page_or_the_signature()
+    {
+        TestServices.EnsureInitialized();
+        var folder = Directory.CreateTempSubdirectory("filee-pdf-sign-rtl-").FullName;
+        try
+        {
+            var window = new PdfSignWindow
+            {
+                DataContext = new PdfSignViewModel(MakePdf(folder, "a.pdf", 1), Tool(), AppHost.Get<ILocalizer>(), Store(folder)),
+                FlowDirection = Avalonia.Media.FlowDirection.RightToLeft,
+            };
+            window.Show();
+            RenderTests.Pump();
+
+            foreach (var control in new Control[] { window.PageView, window.Pad, window.TypedPreview, window.Cropper, window.PhotoPreview })
+                Assert.True(control.FlowDirection == Avalonia.Media.FlowDirection.LeftToRight, control.Name);
+            window.Close();
+        }
+        finally
+        {
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
+    }
+
     [AvaloniaFact]
     public async Task Zoom_stays_within_its_limits_and_a_settled_zoom_renders_the_page_sharper()
     {

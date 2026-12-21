@@ -345,7 +345,7 @@ public partial class PdfSignWindow : Window
         PageView.Height = size.Height;
         PageScroller.UpdateLayout();
 
-        var after = SignaturePageView.FitPage(size, vm.PageAspect);
+        var after = PageView.PageArea; // as laid out: layout rounds the size, which adds up over a pinch's many small steps
         PageScroller.Offset = Clamp(new Vector(
             after.X + fraction.X * after.Width - point.X,
             after.Y + fraction.Y * after.Height - point.Y));
