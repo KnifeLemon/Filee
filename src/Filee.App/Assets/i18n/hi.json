@@ -455,6 +455,8 @@
   "crop.state_done": "क्रॉप हो गया",
   "crop.state_skipped": "छोड़ा गया",
   "crop.state_failed": "विफल",
+  "crop.circle": "वृत्त",
+  "crop.circle_png_notice": "पारदर्शिता बनाए रखने के लिए यह छवि PNG में सहेजी जाएगी।",
   "crop.perspective": "परिप्रेक्ष्य",
   "crop.perspective_tip": "परिप्रेक्ष्य: तिरछी तस्वीर सीधी करने के लिए हर कोना अलग से खिसकाएँ",
   "crop.perspective_pdf": "परिप्रेक्ष्य तस्वीरों पर काम करता है, PDF पन्नों पर नहीं",

@@ -455,6 +455,8 @@
   "crop.state_done": "トリミング済み",
   "crop.state_skipped": "スキップ",
   "crop.state_failed": "失敗",
+  "crop.circle": "円",
+  "crop.circle_png_notice": "透明部分を保持するため、この画像はPNGで保存されます。",
   "crop.perspective": "遠近補正",
   "crop.perspective_tip": "遠近補正：角を 1 つずつ動かして、斜めに写った画像をまっすぐにする",
   "crop.perspective_pdf": "遠近補正は画像に使えます。PDF のページには使えません",

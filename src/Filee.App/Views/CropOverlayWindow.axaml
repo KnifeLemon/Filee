@@ -19,6 +19,7 @@
 
   <Window.Resources>
     <StreamGeometry x:Key="Crop.Perspective">M5 4L20 6L18 20L3 17Z M5 6L5 4L7 4L7 6Z M18 5L21 5L21 8L18 8Z M16 18L19 18L19 21L16 21Z M2 15L5 15L5 18L2 18Z</StreamGeometry>
+    <StreamGeometry x:Key="Crop.Circle">M10,2 A8,8 0 1 1 10,18 A8,8 0 1 1 10,2Z M10,4 A6,6 0 1 0 10,16 A6,6 0 1 0 10,4Z</StreamGeometry>
     <StreamGeometry x:Key="Crop.Swap">M7 3.5h8.5A4.5 4.5 0 0 1 20 8v2.2h2.2l-3.7 4.3-3.7-4.3H17V8a1.5 1.5 0 0 0-1.5-1.5H7z M17 20.5H8.5A4.5 4.5 0 0 1 4 16v-2.2H1.8l3.7-4.3 3.7 4.3H7V16a1.5 1.5 0 0 0 1.5 1.5H17z</StreamGeometry>
     <StreamGeometry x:Key="Crop.Maximize">M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z M7 6.2a.8.8 0 0 0-.8.8v10c0 .44.36.8.8.8h10a.8.8 0 0 0 .8-.8V7a.8.8 0 0 0-.8-.8z</StreamGeometry>
     <StreamGeometry x:Key="Crop.Grip">M18 10a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z M18 16a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z M12 16a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z</StreamGeometry>
@@ -66,12 +67,11 @@
       <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
-    <!-- Only the ratio button (off in the perspective mode) and the perspective toggle (off for a PDF) fade; the other
-         tool buttons keep their usual look while disabled, and the ratio boxes the usual look of a disabled number box. -->
-    <Style Selector="Button#DialButton:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton#PerspectiveButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <!-- The ratio button and picture-mode toggles fade when unavailable. -->
+    <Style Selector="Button#DialButton:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.tool:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
-    <Style Selector="Button#DialButton:disabled, ToggleButton#PerspectiveButton:disabled">
+    <Style Selector="Button#DialButton:disabled, ToggleButton.tool:disabled">
       <Setter Property="Opacity" Value="0.45" />
     </Style>
     <Style Selector="Button.corner">
@@ -234,6 +234,7 @@
       <!-- The picture, the frame and the backdrop -->
       <c:CropCanvas x:Name="Canvas"
                     IsPerspective="{Binding IsPerspectiveOn}"
+                    IsCircle="{Binding IsCircleOn}"
                     SourceImage="{Binding PreviewImage}"
                     SizeText="{Binding DimensionsText}"
                     PixelSize="{Binding PixelSize}"
@@ -258,6 +259,12 @@
                 <TextBlock Text="{Binding CounterText}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
               </Border>
             </StackPanel>
+          </Border>
+
+          <Border x:Name="CirclePngNotice" Classes="float" Padding="10,6" IsVisible="{Binding ShowsCirclePngNotice}"
+                  HorizontalAlignment="Left" CornerRadius="{DynamicResource SoftRadius}">
+            <TextBlock Text="{DynamicResource crop.circle_png_notice}" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                       MaxWidth="245" Foreground="{DynamicResource TextSecondaryBrush}" />
           </Border>
 
           <!-- The last file that failed or was skipped -->
@@ -324,11 +331,11 @@
       </Grid>
 
       <!-- Bottom: the toolbar pill and the keys -->
-      <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,12" Spacing="7" IsVisible="{Binding IsEditing}">
+      <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="8,0,8,12" Spacing="7" IsVisible="{Binding IsEditing}">
         <Border Classes="float" Padding="5">
           <StackPanel Orientation="Horizontal" Spacing="3">
             <Button x:Name="DialButton" Classes="tool" Classes.open="{Binding IsAspectDialOpen}" Padding="8,6,12,6"
-                    IsEnabled="{Binding !IsPerspectiveOn}"
+                    IsEnabled="{Binding CanUseAspect}"
                     Command="{Binding ToggleAspectDialCommand}"
                     ToolTip.Tip="{Binding AspectToolTip}" AutomationProperties.Name="{Binding AspectToolTip}">
               <StackPanel Orientation="Horizontal" Spacing="8">
@@ -344,16 +351,21 @@
                           AutomationProperties.Name="{DynamicResource crop.perspective}">
               <PathIcon Width="16" Height="16" Data="{StaticResource Crop.Perspective}" Foreground="{DynamicResource AccentBrush}" />
             </ToggleButton>
+            <ToggleButton x:Name="CircleButton" Classes="tool round" IsChecked="{Binding IsCircleOn, Mode=TwoWay}"
+                          IsEnabled="{Binding CanUsePerspective}" ToolTip.Tip="{DynamicResource crop.circle}"
+                          AutomationProperties.Name="{DynamicResource crop.circle}">
+              <PathIcon Width="16" Height="16" Data="{StaticResource Crop.Circle}" Foreground="{DynamicResource AccentBrush}" />
+            </ToggleButton>
             <!-- The custom ratio: W × H, only while it's the one in use. -->
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsCustomAspect}">
               <NumericUpDown x:Name="CustomWidthBox" Value="{Binding CustomWidth}" Minimum="1" Maximum="99999" Increment="1"
-                             IsEnabled="{Binding !IsPerspectiveOn}"
-                             FormatString="0" Width="64" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource crop.custom_width}"
+                             IsEnabled="{Binding CanUseAspect}"
+                             FormatString="0" Width="56" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource crop.custom_width}"
                              ToolTip.Tip="{DynamicResource crop.custom_width}" />
               <TextBlock Text="×" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
               <NumericUpDown x:Name="CustomHeightBox" Value="{Binding CustomHeight}" Minimum="1" Maximum="99999" Increment="1"
-                             IsEnabled="{Binding !IsPerspectiveOn}"
-                             FormatString="0" Width="64" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource crop.custom_height}"
+                             IsEnabled="{Binding CanUseAspect}"
+                             FormatString="0" Width="56" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource crop.custom_height}"
                              ToolTip.Tip="{DynamicResource crop.custom_height}" />
             </StackPanel>
 
@@ -452,7 +464,7 @@
       <!-- The aspect dial over everything; a click beside it closes it -->
       <Border x:Name="DialScrim" Background="Transparent" IsVisible="{Binding IsAspectDialOpen}" PointerPressed="OnScrimPressed" />
       <c:AspectDial x:Name="Dial" HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="False"
-                    IsEnabled="{Binding !IsPerspectiveOn}"
+                    IsEnabled="{Binding CanUseAspect}"
                     Classes.open="{Binding IsAspectDialOpen}"
                     CornerRadius="{DynamicResource SoftRadius}"
                     SelectedMode="{Binding SelectedAspect}" IsPortrait="{Binding IsPortrait}" OriginalRatio="{Binding OriginalRatio}"

@@ -464,6 +464,8 @@
   "crop.state_done": "已裁剪",
   "crop.state_skipped": "已跳過",
   "crop.state_failed": "失敗",
+  "crop.circle": "圓形",
+  "crop.circle_png_notice": "此圖片將儲存為 PNG，以保留透明度。",
   "crop.perspective": "透視",
   "crop.perspective_tip": "透視：分別移動每個角，把傾斜的圖片拉正",
   "crop.perspective_pdf": "透視僅適用於圖片，不適用於 PDF 頁面",

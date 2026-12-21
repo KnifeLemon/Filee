@@ -34,9 +34,10 @@ public static partial class OutputPathResolver
     /// <param name="targetExtension">Extension of the output, without dot; empty for a folder (archive extraction).</param>
     /// <param name="exists">Returns true if a path is already taken (on disk or reserved by this batch).</param>
     /// <param name="suffix">Optional suffix appended to the name, e.g. <c>"_p3"</c> for page 3.</param>
+    /// <param name="protectedPaths">Batch inputs and completed outputs that must never be overwritten.</param>
     /// <returns>The path to write, or <c>null</c> when the rule says to skip an existing file.</returns>
     public static string? Resolve(OutputRule rule, Tokens tokens, string targetExtension,
-        Func<string, bool> exists, string? suffix = null)
+        Func<string, bool> exists, string? suffix = null, IEnumerable<string>? protectedPaths = null)
     {
         // A folder given as "Photos\" (the command line keeps what was typed) is named and placed like "Photos".
         tokens = Named(rule, tokens with { SourcePath = Path.TrimEndingDirectorySeparator(tokens.SourcePath) });
@@ -60,23 +61,26 @@ public static partial class OutputPathResolver
         string PathFor(string baseName) => Path.Combine(dir, ext.Length == 0 ? baseName : $"{baseName}.{ext}");
         var candidate = PathFor(name);
 
-        // The source file is never overwritten, whatever the policy says.
-        var isSource = PathsEqual(candidate, tokens.SourcePath);
-        if (!isSource && !exists(candidate))
+        // ponytail: A linear scan per candidate suits interactive batches. Index full paths once if large batches need it.
+        bool IsProtected(string path) => PathsEqual(path, tokens.SourcePath)
+            || protectedPaths?.Any(other => PathsEqual(path, other)) == true;
+
+        var isProtected = IsProtected(candidate);
+        if (!isProtected && !exists(candidate))
             return candidate;
         // The save dialog asked about replacing exactly this file ("Ask every time"); any other keeps the policy.
-        if (!isSource && rule.ConfirmedPath is { } confirmed && PathsEqual(candidate, confirmed))
+        if (!isProtected && rule.ConfirmedPath is { } confirmed && PathsEqual(candidate, confirmed))
             return candidate;
 
-        if (!isSource && rule.Conflict == ConflictPolicy.Overwrite)
+        if (!isProtected && rule.Conflict == ConflictPolicy.Overwrite)
             return candidate;
-        if (!isSource && rule.Conflict == ConflictPolicy.Skip)
+        if (!isProtected && rule.Conflict == ConflictPolicy.Skip)
             return null;
 
         for (var n = 2; ; n++)
         {
             candidate = PathFor($"{name} ({n})");
-            if (!exists(candidate) && !PathsEqual(candidate, tokens.SourcePath))
+            if (!exists(candidate) && !IsProtected(candidate))
                 return candidate;
         }
     }

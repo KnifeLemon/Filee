@@ -455,6 +455,8 @@
   "crop.state_done": "تم الاقتصاص",
   "crop.state_skipped": "تم التخطي",
   "crop.state_failed": "فشل",
+  "crop.circle": "دائرة",
+  "crop.circle_png_notice": "ستُحفظ هذه الصورة بصيغة PNG للحفاظ على الشفافية.",
   "crop.perspective": "المنظور",
   "crop.perspective_tip": "المنظور: حرّك كل زاوية على حدة لتقويم صورة مائلة",
   "crop.perspective_pdf": "يعمل المنظور على الصور فقط، لا على صفحات PDF",

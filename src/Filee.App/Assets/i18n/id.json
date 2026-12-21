@@ -455,6 +455,8 @@
   "crop.state_done": "Dipangkas",
   "crop.state_skipped": "Dilewati",
   "crop.state_failed": "Gagal",
+  "crop.circle": "Lingkaran",
+  "crop.circle_png_notice": "Gambar ini akan disimpan sebagai PNG agar transparansinya tetap terjaga.",
   "crop.perspective": "Perspektif",
   "crop.perspective_tip": "Perspektif: gerakkan setiap sudut secara terpisah untuk meluruskan gambar yang miring",
   "crop.perspective_pdf": "Perspektif hanya berlaku pada gambar, bukan pada halaman PDF",

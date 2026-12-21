@@ -464,6 +464,8 @@
   "crop.state_done": "Recadré",
   "crop.state_skipped": "Ignoré",
   "crop.state_failed": "Échec",
+  "crop.circle": "Cercle",
+  "crop.circle_png_notice": "Cette image sera enregistrée en PNG pour conserver la transparence.",
   "crop.perspective": "Perspective",
   "crop.perspective_tip": "Perspective : déplacez chaque coin séparément pour redresser une image de biais",
   "crop.perspective_pdf": "La perspective fonctionne sur les images, pas sur les pages PDF",

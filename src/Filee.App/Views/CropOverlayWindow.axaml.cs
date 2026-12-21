@@ -216,7 +216,7 @@ public partial class CropOverlayWindow : Window
             return;
         switch (e.Key)
         {
-            case Key.A or Key.X when plain && vm.IsPerspectiveOn:
+            case Key.A or Key.X when plain && !vm.CanUseAspect:
                 e.Handled = true;
                 break;
             case Key.Escape:

@@ -41,6 +41,10 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
   language, engine priority, turned-off fields and excluded apps. Importing replaces yours, and adds the excluded apps
   to the ones you have. Folders, the proxy, window places and anything else tied to one PC stay out of the file.
   (#2367)
+- **Crop to a circle** (by @thegr8dooma, #2262). **Circle** in Crop's toolbar, next to Perspective, keeps the frame
+  square and draws it as a circle. The saved picture is transparent outside the circle, with a smooth edge. A format
+  that can't keep transparency, such as JPG, is saved as PNG instead, and the window says so before you save. Hold
+  Ctrl or Alt while dragging a handle to resize the circle about its centre. For pictures only, not PDF pages.
 
 ### New formats
 

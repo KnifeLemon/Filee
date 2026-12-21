@@ -464,6 +464,8 @@
   "crop.state_done": "자르기 완료",
   "crop.state_skipped": "건너뜀",
   "crop.state_failed": "실패",
+  "crop.circle": "원",
+  "crop.circle_png_notice": "투명도를 유지하기 위해 이 이미지를 PNG로 저장합니다.",
   "crop.perspective": "원근 보정",
   "crop.perspective_tip": "원근 보정: 모서리를 하나씩 옮겨 비스듬한 이미지를 반듯하게 펴기",
   "crop.perspective_pdf": "원근 보정은 이미지에만 쓸 수 있고 PDF 페이지에는 쓸 수 없어요",

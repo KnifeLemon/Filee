@@ -464,6 +464,8 @@
   "crop.state_done": "Cropped",
   "crop.state_skipped": "Skipped",
   "crop.state_failed": "Failed",
+  "crop.circle": "Circle",
+  "crop.circle_png_notice": "This image will be saved as PNG to preserve transparency.",
   "crop.perspective": "Perspective",
   "crop.perspective_tip": "Perspective: move each corner on its own to straighten a slanted picture",
   "crop.perspective_pdf": "Perspective works on pictures, not on PDF pages",

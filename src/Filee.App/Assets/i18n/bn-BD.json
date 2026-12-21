@@ -469,6 +469,8 @@
   "crop.state_done": "ক্রপ করা হয়েছে",
   "crop.state_skipped": "এড়িয়ে যাওয়া হয়েছে",
   "crop.state_failed": "ব্যর্থ হয়েছে",
+  "crop.circle": "বৃত্ত",
+  "crop.circle_png_notice": "স্বচ্ছতা বজায় রাখতে এই ছবিটি PNG হিসেবে সংরক্ষিত হবে।",
   "crop.perspective": "পারসপেক্টিভ",
   "crop.perspective_tip": "পারসপেক্টিভ: বাঁকা ছবি সোজা করতে প্রতিটি কোণা আলাদাভাবে সরান",
   "crop.perspective_pdf": "পারসপেক্টিভ কেবল ছবিতে কাজ করে, পিডিএফ পৃষ্ঠায় নয়",
