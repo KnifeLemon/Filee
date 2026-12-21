@@ -442,7 +442,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _mergeOrientation = SheetOrientations.First(c => c.Value == _edit.Pdf.MergeOrientation);
         _marginMm = _edit.Pdf.MarginMm;
         _renderDpi = _edit.Pdf.RenderDpi;
-        _editableSlides = _edit.Pdf.EditableSlides;
         _pageRange = _edit.Pdf.PageRange;
         _askPageRange = _edit.Pdf.AskPageRange;
         _askCompression = _edit.AskCompression;
@@ -634,7 +633,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowPerRangeHint), nameof(PageRangeHint), nameof(ShowPdfCombine),
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
         nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
-        nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowEditableSlides), nameof(ShowMergedCells),
+        nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowMergedCells),
         nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMediaQualityRow), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
@@ -1027,9 +1026,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private Choice<PdfSheetOrientation> _mergeOrientation;
     [ObservableProperty] private double _marginMm;
     [ObservableProperty] private int _renderDpi;
-
-    /// <summary>PDF → PPTX: text boxes and pictures over the rest of the page, or each page as one picture (PdfOptions.EditableSlides).</summary>
-    [ObservableProperty] private bool _editableSlides;
     [ObservableProperty] private string _pageRange;
 
     /// <summary>"Ask every time" for the pages (PdfOptions.AskPageRange, #981).</summary>
@@ -1506,9 +1502,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>XLSX: what a PDF, a Word document or a web page becomes (its tables, PdfTablesConverter and DocumentTablesConverter).</summary>
     public bool ShowPdfTablesNote => TargetId == "xlsx";
 
-    /// <summary>PPTX: whether a PDF's pages become editable slides or pictures (PdfSlidesConverter).</summary>
-    public bool ShowEditableSlides => TargetId == "pptx";
-
     /// <summary>The spreadsheets a document's tables become (PdfTablesConverter, DocumentTablesConverter): merged cells.</summary>
     public bool ShowMergedCells => TargetId is "xlsx" or "ods" or "csv";
     public bool ShowPdfCompressionOptions => ShowPdfCompression && CompressionLevel.Value != PdfCompression.None;
@@ -1762,7 +1755,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         pdf.PageSize = PageSize.Value;
         pdf.MarginMm = Math.Clamp(MarginMm, 0, 100);
         pdf.RenderDpi = Math.Clamp(RenderDpi, 36, 1200);
-        pdf.EditableSlides = EditableSlides;
         pdf.PageRange = PageRange.Trim();
         pdf.AskPageRange = ShowAskPages && AskPageRange;
         _original.AskCompression = AskCompression && (ShowAskCompressionImage || ShowAskCompressionMedia || ShowAskCompressionPdf);

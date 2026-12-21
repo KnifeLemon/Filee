@@ -229,8 +229,6 @@ public partial class App : Application
         _ = Task.Run(() => JobQueue.DeleteStaleWorkFolders(JobQueue.DefaultWorkRoot, TimeSpan.FromDays(1)));
         // Juanvert's updater is disabled for the fork, so startup also leaves update workspaces and portable
         // backups alone instead of sweeping folders that may belong to Filee.
-        // Once LibreOffice is installed: prepare its profiles while the user isn't converting yet.
-        AppHost.Get<EngineDownloadService>().WarmUpInBackground(TimeSpan.FromSeconds(10));
 
         // Later launches (context menu, Send To, double-clicking the exe) forward their arguments here.
         if (Program.Instance is { } instance)

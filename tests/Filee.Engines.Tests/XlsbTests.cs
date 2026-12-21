@@ -270,7 +270,9 @@ public class XlsbTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         RoutePlanner WithLibreOffice(bool sheets)
         {
-            var lo = new StubLibreOffice(LibreOfficeConverter.BuildEdges(hwp: true, slides: true, hwpToPdf: false, documents: false, sheets: sheets));
+            // The spreadsheet-to-PDF edge the removed LibreOffice engine built: chosen (10) when the
+            // sheets setting is on, fallback (25) when it is off.
+            var lo = new StubLibreOffice([new ConversionEdge("xlsb", "pdf", sheets ? 10 : 25)]);
             var converters = fx.Converters.Where(c => c.Id is not ("libreoffice" or "weasyprint")).Append(lo).ToList();
             var priority = new AppSettings().EnginePriority;
             return new RoutePlanner(converters, c => Math.Min(priority.IndexOf(c.Id) is >= 0 and var i ? i : priority.Count, 9));

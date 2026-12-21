@@ -4,7 +4,6 @@
 
 using System.Diagnostics;
 using Filee.Engines.Infrastructure;
-using Filee.Engines.Office;
 
 namespace Filee.Engines.Tests;
 
@@ -12,7 +11,7 @@ public sealed class ProcessRunnerOutputTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("filee-runner-").FullName;
 
-    /// <summary>The output folder, like LibreOffice's: the probe takes the first file in it.</summary>
+    /// <summary>The output folder: the probe takes the first file in it.</summary>
     private string Output => Path.Combine(_root, "out");
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -173,7 +172,7 @@ public sealed class ProcessRunnerOutputTests : IDisposable
             >>"%~dp0out\out.pdf" echo %%%%EOF
             ping -n 60 127.0.0.1 >nul
             """);
-        var complete = LibreOfficeConverter.OutputComplete(Output);
+        var complete = OutputComplete(Output);
         var held = 0;
         var clock = Stopwatch.StartNew();
         var firstReady = TimeSpan.Zero;
@@ -212,7 +211,7 @@ public sealed class ProcessRunnerOutputTests : IDisposable
             >>"%~dp0out\out.pdf" echo %%%%EOF
             """);
         var pidFile = Path.Combine(_root, "child.pid");
-        var complete = LibreOfficeConverter.OutputComplete(Output);
+        var complete = OutputComplete(Output);
         var started = Stopwatch.StartNew();
 
         var result = await ProcessRunner.RunAsync(Cmd, ["/c", script], TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken,
@@ -256,7 +255,7 @@ public sealed class ProcessRunnerOutputTests : IDisposable
             exit /b 3
             """);
         var seen = Path.Combine(_root, "seen");
-        var complete = LibreOfficeConverter.OutputComplete(Output);
+        var complete = OutputComplete(Output);
         var polls = 0;
 
         var result = await ProcessRunner.RunAsync(Cmd, ["/c", script], TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken,
@@ -271,6 +270,43 @@ public sealed class ProcessRunnerOutputTests : IDisposable
 
         Assert.Equal(3, result.ExitCode);
         Assert.True(polls >= 5, $"probed the file {polls} times");
+    }
+
+    /// <summary>
+    /// A probe for a program that finished its PDF but doesn't exit: true once the first file in
+    /// <paramref name="folder"/> is a PDF (starts with %PDF, ends with %%EOF) whose size has stopped growing.
+    /// </summary>
+    private static Func<bool> OutputComplete(string folder)
+    {
+        long last = -1;
+        return () =>
+        {
+            if (!Directory.Exists(folder))
+                return false;
+            var file = Directory.EnumerateFiles(folder).FirstOrDefault(f => new FileInfo(f).Length > 0);
+            if (file is null || !file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var length = new FileInfo(file).Length;
+            var steady = length == last;
+            last = length;
+            if (!steady || length == 0)
+                return false;
+            try
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var head = new byte[4];
+                if (stream.Read(head) < head.Length || System.Text.Encoding.ASCII.GetString(head) != "%PDF")
+                    return false;
+                var tail = new byte[(int)Math.Min(length, 1024)];
+                stream.Seek(-tail.Length, SeekOrigin.End);
+                stream.ReadExactly(tail);
+                return System.Text.Encoding.ASCII.GetString(tail).Contains("%%EOF", StringComparison.Ordinal);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false; // still being written
+            }
+        };
     }
 
     private static string Cmd => Path.Combine(Environment.SystemDirectory, "cmd.exe");

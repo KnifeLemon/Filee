@@ -1,5 +1,4 @@
-// Markdown without optional engines (Markdig, in-process), the progress estimate of silent engines and the LibreOffice
-// profile warm-up.
+// Markdown without optional engines (Markdig, in-process) and the progress estimate of silent engines.
 
 using System.Globalization;
 using System.IO.Compression;
@@ -11,7 +10,6 @@ using Filee.Core.Presets;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Docx;
 using Filee.Engines.Infrastructure;
-using Filee.Engines.Office;
 using Filee.Engines.Text;
 using ImageMagick;
 
@@ -474,19 +472,6 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(count, Count());
         lock (reports)
             Assert.All(reports, v => Assert.InRange(v, 0.1, 0.9));
-    }
-
-    [Fact]
-    public async Task LibreOffice_warm_up_prepares_every_profile_once()
-    {
-        var env = new EngineEnvironment(Path.Combine(fx.NewFolder(), "data"));
-        var libreOffice = new LibreOfficeConverter(env);
-        Assert.SkipUnless(libreOffice.GetStatus().IsAvailable, "LibreOffice not found");
-
-        Assert.Equal(2, await libreOffice.WarmUpAsync(TestContext.Current.CancellationToken));
-        Assert.All(Directory.GetDirectories(Path.Combine(env.DataDirectory, "libreoffice-profiles")),
-            profile => Assert.True(Directory.Exists(Path.Combine(profile, "user"))));
-        Assert.Equal(0, await libreOffice.WarmUpAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>IProgress that reports synchronously (Progress&lt;T&gt; posts to the thread pool).</summary>

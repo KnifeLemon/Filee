@@ -41,7 +41,7 @@ internal static class PackageRepacker
     /// everything else deflated, without directory entries, data descriptors or extra fields. A name that appears
     /// twice keeps its first part.
     /// </summary>
-    /// <param name="replaced">Parts written with other content (<see cref="LinkedContent"/>), by name.</param>
+    /// <param name="replaced">Parts written with other content, by name.</param>
     /// <exception cref="ConversionRefusedException">The parts unpack to more than a document of this size can hold.</exception>
     public static void Repack(string input, string output, IReadOnlyDictionary<string, byte[]>? replaced = null) =>
         Repack(input, output, replaced, MaxUnpacked(input));

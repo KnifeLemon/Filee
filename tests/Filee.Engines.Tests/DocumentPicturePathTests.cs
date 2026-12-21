@@ -1,16 +1,13 @@
 // Pictures a document refers to are read only from the document's own folder and its subfolders (DocumentFiles):
-// HTML, Markdown and Pandoc documents must not copy other pictures on the PC into the converted file, and a path or
+// HTML and Markdown documents must not copy other pictures on the PC into the converted file, and a path or
 // file: URL naming another computer is refused before anything looks at it (no SMB connection). Every document here
 // sits in "inbox" with a picture in "inbox/img" (4×4, kept) and one in the sibling folder "private" (6×6, left out).
 
 using System.IO.Compression;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
-using Filee.Engines.Office;
 using Filee.Engines.Text;
 using ImageMagick;
 
@@ -183,90 +180,5 @@ public class DocumentPicturePathTests(EngineFixture fx) : IClassFixture<EngineFi
 
         var run = content.Blocks.SelectMany(b => HDocumentWalker.Inlines([b])).OfType<HText>().Single();
         Assert.NotEqual(true, run.Format.Bold);
-    }
-
-    // ───────────────────────── Pandoc ─────────────────────────
-
-    [Fact]
-    public void Pandoc_pictures_are_checked_before_pandoc_writes_them()
-    {
-        var folders = Make();
-        var media = Path.Combine(fx.NewFolder(), "media");
-        Directory.CreateDirectory(media);
-        var extracted = Path.Combine(media, "image1.png"); // what Pandoc extracted from a DOCX or ODT
-        File.WriteAllBytes(extracted, EbookBuilders.Png(4, 4, MagickColors.Teal));
-        string[] targets = ["img/inside.png", extracted, .. Outside(folders), @"\\host\share\x.png", "file://host/share/x.png",
-            "data:image/png;base64," + Convert.ToBase64String(EbookBuilders.Png(4, 4, MagickColors.Teal))];
-        var images = string.Join(",", targets.Select(t =>
-            $$"""{"t":"Image","c":[["",[],[]],[{"t":"Str","c":"alt"}],[{{JsonSerializer.Serialize(t)}},""]]}"""));
-        var ast = JsonNode.Parse($$"""{"meta":{},"blocks":[{"t":"Para","c":[{{images}}]}]}""")!;
-
-        PandocConverter.CheckPictures(ast, target => PandocConverter.Picture(target, folders.Inbox, media));
-
-        var inlines = ast["blocks"]![0]!["c"]!.AsArray();
-        var kept = inlines.Where(i => (string?)i!["t"] == "Image").Select(i => (string)i!["c"]![2]![0]!).ToList();
-        Assert.Equal(3, kept.Count);
-        Assert.Equal(folders.Inside, kept[0]);
-        Assert.Equal(extracted, kept[1]);
-        Assert.StartsWith(media, kept[2]); // the data: URI, written as a file
-        Assert.Equal(5, inlines.Count(i => (string?)i!["t"] == "Span")); // the others keep their description
-    }
-
-    private bool HasPandoc => PandocConverter.Locate() is not null && fx.Catalog.StatusOf(fx.Converters.Single(c => c.Id == "pandoc")).IsAvailable;
-
-    [Fact]
-    public async Task Latex_through_pandoc_embeds_only_pictures_from_its_folder_and_includes_nothing()
-    {
-        Assert.SkipUnless(HasPandoc, "Pandoc not found (pwsh build/fetch-engines.ps1 -Only pandoc)");
-        var folders = Make();
-        var tex = Path.Combine(folders.Inbox, "paper.tex");
-        await File.WriteAllTextAsync(tex, $$"""
-            \documentclass{article}
-            \usepackage{graphicx}
-            \begin{document}
-            Hello
-            \includegraphics{img/inside.png}
-            \includegraphics{../private/secret.png}
-            \includegraphics{{{folders.Secret.Replace('\\', '/')}}}
-            \input{../private/note.txt}
-            \end{document}
-            """, TestContext.Current.CancellationToken);
-
-        var docx = await ConvertAsync(tex, "docx"); // Pandoc's own DOCX writer
-        AssertOnlyTheInsidePicture(docx, "word/media/");
-        Assert.DoesNotContain("SECRETTEXT", DocxAssert.Body(docx).Value);
-    }
-
-    [Fact]
-    public async Task Rst_through_pandoc_into_hwpx_embeds_only_pictures_from_its_folder_and_includes_nothing()
-    {
-        Assert.SkipUnless(HasPandoc, "Pandoc not found (pwsh build/fetch-engines.ps1 -Only pandoc)");
-        var folders = Make();
-        var rst = Path.Combine(folders.Inbox, "notes.rst");
-        await File.WriteAllTextAsync(rst, $"""
-            Notes
-            =====
-
-            Hello
-
-            .. image:: img/inside.png
-
-            .. image:: ../private/secret.png
-
-            .. image:: {new Uri(folders.Secret).AbsoluteUri}
-
-            .. include:: ../private/note.txt
-
-            """, TestContext.Current.CancellationToken);
-
-        var hwpx = await ConvertAsync(rst, "hwpx"); // Pandoc's AST, the built-in HWPX writer
-        AssertOnlyTheInsidePicture(hwpx, "BinData/");
-        Assert.DoesNotContain("SECRETTEXT", HwpxAssert.ReadBackText(hwpx));
-
-        var md = await ConvertAsync(rst, "md"); // Pandoc all the way: pictures go into "notes_files"
-        var pictures = Directory.GetFiles(Path.Combine(Path.GetDirectoryName(md)!, Path.GetFileNameWithoutExtension(md) + "_files"), "*", SearchOption.AllDirectories);
-        using var picture = new MagickImage(Assert.Single(pictures));
-        Assert.Equal((4u, 4u), (picture.Width, picture.Height));
-        Assert.DoesNotContain("SECRETTEXT", await File.ReadAllTextAsync(md, TestContext.Current.CancellationToken));
     }
 }

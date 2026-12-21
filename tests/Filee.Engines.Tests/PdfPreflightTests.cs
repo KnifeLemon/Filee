@@ -311,15 +311,13 @@ public class PdfPreflightTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public void Flattening_and_editable_slides_refuse_such_files_too()
+    public void Flattening_refuses_such_files_too()
     {
         var ct = TestContext.Current.CancellationToken;
         var claims = Save(Pdf([Catalog, "<</Type/Pages/Kids[3 0 R]/Count 1000000>>", Page()]), "claims.pdf");
         Refused(() => PdfFlattener.Flatten(claims, claims + ".flat.pdf", ct));
         Assert.False(File.Exists(claims + ".flat.pdf"));
 
-        var cycle = Save(Pdf(["<</Type/Catalog/Pages 2 0 R/Names<</Dests 4 0 R>>>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", Page(), "<</Kids[4 0 R]>>"]), "slides.pdf");
-        Refused(() => PdfDocumentReader.ReadSlides(cycle, cycle + ".media", [0], new Dictionary<int, PdfSlidePainting.Page>(), () => [], ct));
     }
 
     // ───────────────────────── Streams ─────────────────────────

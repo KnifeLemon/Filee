@@ -14,7 +14,6 @@ using System.Text.RegularExpressions;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Ocr;
-using Filee.Engines.Office;
 using Filee.Engines.Pdf;
 using ImageMagick;
 using PdfSharp.Drawing;
@@ -46,7 +45,7 @@ public partial class PdfCalendarTests(EngineFixture fx) : IClassFixture<EngineFi
         ("watermark and page numbers", true, true), ("comic to pdf", true, false), ("page editor", true, false),
         ("page editor turn", true, true), ("crop", true, true), ("remove blank pages", true, true),
         ("printable annotations", true, true), ("ocr pdf", true, false), ("ocr picture", true, false),
-        ("ocr text on picture", true, false), ("libreoffice first page", true, false),
+        ("ocr text on picture", true, false),
         ("compression estimate", false, true), ("password", false, true),
     ];
 
@@ -404,9 +403,6 @@ public partial class PdfCalendarTests(EngineFixture fx) : IClassFixture<EngineFi
                 var page = Path.Combine(folder, "page.pdf");
                 TesseractConverter.PutTextOnPicture(source(false), VisionFakes.Picture(folder, "picture.png", 600, 800), 144, 192, page);
                 return [page];
-            case "libreoffice first page":
-                return [LibreOfficeConverter.FirstPage(new ConversionStep(source(false), "pdf", "svg", new Preset { TargetFormat = "svg" },
-                    new HwpxAssert.FixedPath(Path.Combine(folder, "unused.svg")), folder))];
             case "compression estimate":
                 var estimated = source(false);
                 var preset = BuiltInData.CreatePresets().Single(p => p.Id == "compress-pdf");

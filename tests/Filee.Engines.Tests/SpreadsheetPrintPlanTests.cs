@@ -1,9 +1,5 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using Filee.Core.Conversion;
-using Filee.Core.Presets;
-using Filee.Engines.Infrastructure;
-using Filee.Engines.Office;
 using Filee.Engines.Office.Sheets;
 using static Filee.Engines.Tests.XlsxBuilder;
 
@@ -202,41 +198,6 @@ public class SpreadsheetPrintPlanTests
     }
 
     [Fact]
-    public async Task LibreOffice_round_trip_recalculates_a_cross_sheet_named_formula()
-    {
-        var folder = Directory.CreateTempSubdirectory("filee-print-lo-").FullName;
-        try
-        {
-            var libreOffice = new LibreOfficeConverter(new EngineEnvironment(Path.Combine(folder, "data")));
-            Assert.SkipUnless(libreOffice.GetStatus().IsAvailable, "LibreOffice not found");
-            var builder = new XlsxBuilder();
-            builder.Sheet("Inputs", Row(1, XlsxBuilder.Number("A1", 21)));
-            builder.Sheet("Report", "<row r=\"1\"><c r=\"A1\"><f>Inputs!A1*3</f></c>" +
-                "<c r=\"B1\"><f>Rate*10</f></c></row>");
-            var source = builder.Save(Path.Combine(folder, "formula.xlsx"));
-            AddWorkbookView(source);
-            AddDefinedNames(source, "<definedName name=\"Rate\">Inputs!$A$1</definedName>");
-            var book = SpreadsheetPrintInspector.Read(source);
-            var temporary = Path.Combine(folder, "temporary.xlsx");
-            SpreadsheetPrintPackage.Create(source, temporary, book,
-                SpreadsheetPrintRegion.FromSource(book.Sheets[1]) with { Range = "A1:B1", WritePrintArea = true });
-            var pdf = Path.Combine(folder, "formula.pdf");
-
-            var results = await libreOffice.ConvertAsync(new ConversionStep(temporary, "xlsx", "pdf",
-                new Preset { TargetFormat = "pdf" }, new ExactOutput(pdf), folder), null,
-                TestContext.Current.CancellationToken);
-
-            Assert.Single(results);
-            Assert.True(File.Exists(pdf));
-            using var document = UglyToad.PdfPig.PdfDocument.Open(pdf);
-            var text = document.GetPage(1).Text;
-            Assert.Contains("63", text);
-            Assert.Contains("210", text);
-        }
-        finally { Directory.Delete(folder, recursive: true); }
-    }
-
-    [Fact]
     public void Pdf_preview_preserves_the_page_shape()
     {
         var folder = Directory.CreateTempSubdirectory("filee-sheet-preview-").FullName;
@@ -298,10 +259,5 @@ public class SpreadsheetPrintPlanTests
         entry.Delete();
         using var output = zip.CreateEntry("xl/workbook.xml").Open();
         document.Save(output);
-    }
-
-    private sealed class ExactOutput(string path) : IOutputAllocator
-    {
-        public string? Allocate(string extension, string? suffix = null) => path;
     }
 }

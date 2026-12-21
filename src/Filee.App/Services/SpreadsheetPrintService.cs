@@ -1,5 +1,7 @@
-// The spreadsheet print studio's conversion boundary. Every preview and export is made from a disposable copy of
-// the workbook, so changing a print area, page size or hidden-row option can never touch the user's original file.
+// The spreadsheet print studio's boundary. Inspecting a workbook, planning print regions, previewing a rendered
+// PDF and merging per-sheet exports stay here; rendering a region to PDF has no engine anymore, so
+// RenderAsync and ExportAsync fail until a built-in renderer replaces it. The user's original file
+// is never touched.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -13,13 +15,11 @@ public sealed record SpreadsheetRenderedRegion(string PdfPath, PdfPreviewDocumen
 
 public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters)
 {
-    private readonly LibreOfficeConverter? _libreOffice = converters.OfType<LibreOfficeConverter>().FirstOrDefault();
     private readonly IPdfMerger? _pdfMerger = converters.OfType<IPdfMerger>().FirstOrDefault();
 
     public SpreadsheetWorkbookInfo Inspect(string path) => SpreadsheetPrintInspector.Read(path);
 
-    public EngineStatus Status => _libreOffice?.GetStatus()
-        ?? EngineStatus.Unavailable("engine.reason.not_installed");
+    public EngineStatus Status => EngineStatus.Unavailable("engine.reason.not_installed");
 
     public async Task<SpreadsheetRenderedRegion> RenderAsync(SpreadsheetWorkbookInfo workbook,
         SpreadsheetPrintRegion region, CancellationToken cancellationToken = default)
@@ -147,45 +147,20 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
         return paths;
     }
 
-    private async Task<(string PdfPath, string TemporaryDirectory)> MakePdfAsync(SpreadsheetWorkbookInfo workbook,
+    // No built-in spreadsheet renderer yet: the print plan (SpreadsheetPrintPlan) and PDF preview stay, but a
+    // region cannot be rendered to PDF. Callers already surface this as a failed conversion.
+    private static Task<(string PdfPath, string TemporaryDirectory)> MakePdfAsync(SpreadsheetWorkbookInfo workbook,
         SpreadsheetPrintRegion region, CancellationToken cancellationToken)
     {
-        if (_libreOffice is null)
-            throw new InvalidOperationException("LibreOffice is not available.");
-        var folder = CreateWorkFolder();
-        try
-        {
-            var input = Path.Combine(folder, "sheet.xlsx");
-            var output = Path.Combine(folder, "sheet.pdf");
-            await Task.Run(() => SpreadsheetPrintPackage.Create(workbook.Path, input, workbook, region), cancellationToken);
-            var results = await _libreOffice.ConvertAsync(new ConversionStep(
-                input, "xlsx", "pdf", new Preset { TargetFormat = "pdf" },
-                new ExactOutput(output), folder), null, cancellationToken);
-            if (results.Count != 1 || !File.Exists(output))
-                throw new InvalidOperationException("LibreOffice did not create the requested PDF.");
-            return (output, folder);
-        }
-        catch
-        {
-            TryDelete(folder);
-            throw;
-        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromException<(string, string)>(
+            new InvalidOperationException("Spreadsheet print rendering is not available."));
     }
 
     public static void Release(SpreadsheetRenderedRegion? rendered)
     {
         if (rendered is not null)
             TryDelete(rendered.TemporaryDirectory);
-    }
-
-    private static string CreateWorkFolder()
-    {
-        Directory.CreateDirectory(JobQueue.DefaultWorkRoot);
-        string folder;
-        do folder = Path.Combine(JobQueue.DefaultWorkRoot, Guid.NewGuid().ToString("N")[..10]);
-        while (Directory.Exists(folder));
-        Directory.CreateDirectory(folder);
-        return folder;
     }
 
     private static void TryDelete(string path)
@@ -197,10 +172,5 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-    }
-
-    private sealed class ExactOutput(string path) : IOutputAllocator
-    {
-        public string? Allocate(string extension, string? suffix = null) => path;
     }
 }
