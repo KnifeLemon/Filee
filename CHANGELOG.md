@@ -58,6 +58,9 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
 
 ### Fixes
 
+- **⌘W closes the window on macOS** (by @cre8ive-marketing, #2434). The main window does what its close button does
+  (tray, quit or ask), other windows close as by their close button, and with a dialog open ⌘W closes the dialog. The
+  donut and the crop overlay are left alone.
 - **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
   failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
   opens, started 4 frames early. Such a stream has no index to seek by, so Filee now reads it from its start. Raw
