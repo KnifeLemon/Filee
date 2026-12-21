@@ -96,7 +96,7 @@ public class VideoSubtitleOcrTests(EngineFixture fx) : IClassFixture<EngineFixtu
     {
         var arguments = VideoSubtitleOcr.AddArguments("film.mp4", [("a.srt", "fre"), ("b.srt", "und"), ("c.srt", null)], 1, "mp4", "out.mp4");
 
-        Assert.Equal("-i film.mp4 -i a.srt -i b.srt -i c.srt -map 0 -map 1:0 -map 2:0 -map 3:0 -c copy -c:s:1 mov_text "
+        Assert.Equal("-i film.mp4 -i a.srt -i b.srt -i c.srt -map 0 -map -0:d -map 1:0 -map 2:0 -map 3:0 -c copy -c:s:1 mov_text "
             + "-metadata:s:s:1 language=fre -c:s:2 mov_text -c:s:3 mov_text -movflags +faststart -f mp4 out.mp4",
             string.Join(' ', arguments.SkipWhile(a => a != "-i")));
         Assert.Contains("webvtt", VideoSubtitleOcr.AddArguments("film.webm", [("a.srt", "eng")], 0, "webm", "out.webm"));
@@ -182,6 +182,54 @@ public class VideoSubtitleOcrTests(EngineFixture fx) : IClassFixture<EngineFixtu
         Assert.True(back.ExitCode == 0, back.StandardError);
         var cue = Assert.Single(SubtitleReader.Read("srt", await File.ReadAllBytesAsync(srt, TestContext.Current.CancellationToken)).Cues);
         Assert.Equal(("Bonjour le monde", 1.0, 3.0), (cue.Text, Math.Round(cue.Start.TotalSeconds, 1), Math.Round(cue.End.TotalSeconds, 1)));
+    }
+
+    /// <summary>
+    /// A film with chapters: FFmpeg writes them into a MOV or MP4 as a data track, and into a MOV it refuses to copy
+    /// that track again.
+    /// </summary>
+    [Theory]
+    [InlineData("mov")]
+    [InlineData("mp4")]
+    public async Task A_film_with_chapters_gets_its_subtitles_and_keeps_the_chapters_once(string target)
+    {
+        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed.");
+        var (ffmpeg, ffprobe) = Tools!.Value;
+        var token = TestContext.Current.CancellationToken;
+        var folder = fx.NewFolder();
+        var sup = Path.Combine(folder, "track.sup");
+        var bitmap = PgsBuilder.RenderTextBitmap("Hello world");
+        await File.WriteAllBytesAsync(sup, new PgsBuilder()
+            .AddDisplaySet(TimeSpan.FromSeconds(1), 0x80, 0, PgsBuilder.DefaultPalette, [(1, bitmap.Width, bitmap.Height, bitmap.Indices, 0)],
+                [(1, 200, 900, null)])
+            .Clear(TimeSpan.FromSeconds(3))
+            .ToArray(), token);
+        var mkv = await MuxAsync(folder, sup, "fre");
+        var chapters = Path.Combine(folder, "chapters.txt");
+        await File.WriteAllTextAsync(chapters, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=One\n"
+            + "[CHAPTER]\nTIMEBASE=1/1000\nSTART=2000\nEND=4000\ntitle=Two\n", token);
+        var film = Path.Combine(folder, $"film.{target}");
+        var encoded = await ProcessRunner.RunAsync(ffmpeg, [.. MediaEncoding.Common, "-i", mkv, "-i", chapters, "-map", "0:v", "-map_metadata", "1",
+            "-map_chapters", "1", "-c:v", "libx264", film], TimeSpan.FromMinutes(1), token);
+        Assert.True(encoded.ExitCode == 0, encoded.StandardError);
+        var info = await MediaInfo.ProbeAsync(ffprobe, mkv, token);
+        var step = new ConversionStep(mkv, "mkv", target, new Preset { TargetFormat = target }, new OneOutput(film), folder);
+
+        var added = await VideoSubtitleOcr.AddAsTextAsync(ffmpeg, ffprobe, step, mkv, film, 0, info.Subtitles, info.Duration ?? TimeSpan.Zero,
+            (_, _) => Task.FromResult<Recognizer>((_, names, onDone, _) =>
+            {
+                onDone(names.Count);
+                return Task.FromResult<IReadOnlyList<string>>(["Bonjour le monde"]);
+            }), null, token);
+
+        Assert.True(added);
+        // French, in the one spelling FFmpeg knows for a MOV.
+        Assert.Equal(target == "mov" ? "fra" : "fre", Assert.Single((await MediaInfo.ProbeAsync(ffprobe, film, token)).Subtitles).Language);
+        var probe = await ProcessRunner.RunAsync(ffprobe, ["-v", "error", "-show_chapters", "-show_entries", "stream=codec_type", "-of", "csv=p=0", film],
+            TimeSpan.FromMinutes(1), token);
+        var lines = probe.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(["One", "Two"], lines.Where(l => l.EndsWith("One") || l.EndsWith("Two")).Select(l => l[^3..]));
+        Assert.Single(lines, l => l.TrimEnd(',') == "data"); // the chapters' own track, not a copy next to it
     }
 
     [Fact]

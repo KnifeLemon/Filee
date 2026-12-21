@@ -156,6 +156,16 @@ internal static class VideoSubtitleOcr
     }
 
     /// <summary>
+    /// FFmpeg turns a language into QuickTime's own number for a MOV, and knows one spelling of each. A track with the
+    /// other one (French is "fre" on a Blu-ray) would lose its language.
+    /// </summary>
+    private static readonly Dictionary<string, string> MovLanguages = new()
+    {
+        ["fre"] = "fra", ["deu"] = "ger", ["swe"] = "sve", ["rum"] = "ron", ["cze"] = "ces", ["slo"] = "slk", ["nld"] = "dut",
+        ["ell"] = "gre", ["zho"] = "chi", ["isl"] = "ice", ["sqi"] = "alb", ["fas"] = "per",
+    };
+
+    /// <summary>
     /// FFmpeg's arguments that copy <paramref name="video"/> with <paramref name="subtitles"/> (SRT files) added after its
     /// <paramref name="textTracks"/> subtitle tracks, in the text format <paramref name="target"/> holds (timed text in
     /// MP4 and MOV, WebVTT in WebM), each with its language.
@@ -167,7 +177,9 @@ internal static class VideoSubtitleOcr
         List<string> arguments = [.. MediaEncoding.Common, "-i", video];
         foreach (var (path, _) in subtitles)
             arguments.AddRange(["-i", path]);
-        arguments.AddRange(["-map", "0"]);
+        // Without the data tracks: FFmpeg writes the chapters and the timecode again itself, and refuses to copy its own
+        // chapter track into a MOV or its timecode track into an MP4.
+        arguments.AddRange(["-map", "0", "-map", "-0:d"]);
         for (var i = 0; i < subtitles.Count; i++)
             arguments.AddRange(["-map", $"{i + 1}:0"]);
         arguments.AddRange(["-c", "copy"]);
@@ -177,7 +189,7 @@ internal static class VideoSubtitleOcr
             arguments.AddRange([$"-c:s:{track}", encoder]);
             // As the video gives it (fre, eng): FFmpeg writes it in each container's own way.
             if (subtitles[i].Language is { Length: > 0 } language && language is not ("und" or "unk"))
-                arguments.AddRange([$"-metadata:s:s:{track}", $"language={language}"]);
+                arguments.AddRange([$"-metadata:s:s:{track}", $"language={(target == "mov" ? MovLanguages.GetValueOrDefault(language, language) : language)}"]);
         }
         return [.. arguments, .. MediaEncoding.ContainerArguments(target), "-f", MediaEncoding.VideoTargets[target].Muxer, output];
     }
