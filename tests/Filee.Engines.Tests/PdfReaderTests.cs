@@ -444,6 +444,40 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     /// <summary>
+    /// A ruled table on a dark page background: its cells have no fill of their own and the background isn't kept, so
+    /// their white words would be invisible on the white paper.
+    /// </summary>
+    [Fact]
+    public async Task White_text_in_cells_without_a_fill_is_written_in_the_automatic_colour()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Bar(0, 0, 595, 842, (30, 34, 45));
+        double[] xs = [50, 200, 350];
+        double[] ys = [110, 130, 150];
+        foreach (var y in ys)
+            pdf.Rule(xs[0], y, xs[^1], y);
+        foreach (var x in xs)
+            pdf.Rule(x, ys[0], x, ys[^1]);
+        string[][] cells = [["Name", "Format"], ["Report", "PDF"]];
+        for (var r = 0; r < 2; r++)
+        {
+            for (var c = 0; c < 2; c++)
+                pdf.Line(cells[r][c], 10, pdf.Font(), xs[c] + 4, ys[r] + 14, (255, 255, 255));
+        }
+        pdf.Line("Everything was converted on this computer; nothing was uploaded anywhere.", 11, pdf.Font(), 50, 200, (255, 255, 255));
+        var path = pdf.Save(Path.Combine(dir, "dark.pdf"));
+
+        var docx = await ConvertAsync(path, "docx");
+
+        var table = Assert.Single(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        Assert.Equal(cells, table.Rows.Select(r => r.Cells.Select(c => string.Concat(Paragraphs(c.Blocks).Select(TextOf)).Trim()).ToArray()));
+        var texts = table.Rows.SelectMany(r => r.Cells).Where(c => c.Fill is null).SelectMany(c => Paragraphs(c.Blocks)).SelectMany(p => p.Inlines.OfType<HText>()).ToList();
+        Assert.NotEmpty(texts);
+        Assert.All(texts, t => Assert.True(t.Format.Color is null or "#000000", t.Format.Color));
+    }
+
+    /// <summary>
     /// The white words of a shaded table header sit on a fill the table keeps, so they are left alone: the table
     /// stays a table (not a page picture) and its header keeps its fill.
     /// </summary>

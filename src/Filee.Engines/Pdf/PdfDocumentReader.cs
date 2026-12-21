@@ -354,7 +354,7 @@ internal sealed partial class PdfDocumentReader
 
         if (words.Count == 0)
         {
-            // A scan, a page of drawings, a page whose text runs sideways as shown (a portrait page turned by
+            // A scan, a page of drawings, or a page whose text runs sideways as shown (a portrait page turned by
             // /Rotate): the rendered page keeps everything.
             content.Scanned = true;
             if (!_textOnly)
@@ -365,7 +365,12 @@ internal sealed partial class PdfDocumentReader
         // Plain text (TXT, page texts for slides) keeps table cells as paragraphs in reading order.
         var tables = _textOnly ? [] : RuledTables(page.Paths, words);
         if (!_textOnly)
+        {
             DarkenLightText(words);
+            // A cell without a fill is as white as the page (its table lay on a band or a page-wide background).
+            foreach (var cell in tables.SelectMany(t => t.Cells).Where(c => c.Fill is null))
+                DarkenLightText(cell.Words);
+        }
         content.Items = words.Count > 0 ? TextItems(words) : [];
         content.Items.AddRange(tables.Select(t => new Item { Table = t }));
         // A picture in a table cell goes into that cell, the others stay pictures of the page.
