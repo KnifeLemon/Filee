@@ -35,7 +35,7 @@
 
     <!-- Single source of truth for the GitHub repository (used by the updater and the About page).
          Verto: fork pribadi Juan, bukan KnifeLemon/Filee. -->
-    <FileeRepositoryUrl>https://github.com/juanKuganda/Filee2</FileeRepositoryUrl>
+    <FileeRepositoryUrl>https://github.com/juanKuganda/Verto</FileeRepositoryUrl>
     <RepositoryUrl>$(FileeRepositoryUrl)</RepositoryUrl>
 
     <!-- Verto: kosong. Kunci/penerbit upstream Filee tidak dipakai; Verto tidak self-update

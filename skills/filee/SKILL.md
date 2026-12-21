@@ -19,7 +19,7 @@ verto version
 ```
 
 It prints something like `verto 1.0.0` and exits with 0. If the command doesn't exist and you can't find the
-install, tell the user Verto is at https://github.com/juanKuganda/Filee2 and stop. Do not send them to
+install, tell the user Verto is at https://github.com/juanKuganda/Verto and stop. Do not send them to
 filee.sh: that is upstream Filee, a different program.
 
 ## 2. Check the conversion first

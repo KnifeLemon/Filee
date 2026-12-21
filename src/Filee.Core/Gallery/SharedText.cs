@@ -10,7 +10,7 @@ namespace Filee.Core.Gallery;
 internal static partial class SharedText
 {
     /// <summary>The only addresses a shared text may contain: Filee's own.</summary>
-    public static readonly IReadOnlyList<string> AllowedUrls = ["https://github.com/juanKuganda/Filee2", "https://filee.sh/", "https://github.com/KnifeLemon/"];
+    public static readonly IReadOnlyList<string> AllowedUrls = ["https://github.com/juanKuganda/Verto", "https://filee.sh/", "https://github.com/KnifeLemon/"];
 
     /// <summary>The checks every shared text gets, whatever the field: the problem's code and why, or null.</summary>
     public static (string Code, string Message)? Common(string text)

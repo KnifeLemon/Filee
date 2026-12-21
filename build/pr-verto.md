@@ -1,9 +1,9 @@
 <!-- Judul PR: Verto 1.0: fork pribadi Filee dengan scope dipangkas, Akurasi Word, dan Hapus Background AI -->
-<!-- Target: branch fase1-scope ke main di fork juanKuganda/Filee2, bukan ke upstream KnifeLemon/Filee. -->
+<!-- Target: branch fase1-scope ke main di fork juanKuganda/Verto, bukan ke upstream KnifeLemon/Filee. -->
 
 ## Ringkasan
 
-PR ini membawa branch `fase1-scope` ke `main` di fork pribadi `juanKuganda/Filee2`. Isinya adalah **Verto 1.0**, converter file pribadi untuk Windows hasil fork [Filee](https://github.com/KnifeLemon/Filee), dipangkas besar-besaran untuk kebutuhan satu orang. Semua konversi berjalan lokal dan offline. Ini bukan produk publik, tidak menerima dukungan atau permintaan fitur, dan tidak ditujukan sebagai PR ke upstream. Untuk converter lengkap 270+ format, pakai Filee aslinya.
+PR ini membawa branch `fase1-scope` ke `main` di fork pribadi `juanKuganda/Verto`. Isinya adalah **Verto 1.0**, converter file pribadi untuk Windows hasil fork [Filee](https://github.com/KnifeLemon/Filee), dipangkas besar-besaran untuk kebutuhan satu orang. Semua konversi berjalan lokal dan offline. Ini bukan produk publik, tidak menerima dukungan atau permintaan fitur, dan tidak ditujukan sebagai PR ke upstream. Untuk converter lengkap 270+ format, pakai Filee aslinya.
 
 ## Scope yang dipangkas
 
@@ -67,4 +67,4 @@ Verto adalah fork dari Filee, perangkat lunak bebas berlisensi MIT. Copyright (c
 
 ## Catatan merge
 
-PR ini disiapkan untuk direview dan di-merge sendiri oleh Juan ke `main` di fork `juanKuganda/Filee2`. Agen tidak membuat PR ini atas nama Juan dan tidak akan me-merge-nya. Merge hanya sesudah checklist test di atas hijau dan Juan puas dengan hasil rename serta logo final.
+PR ini disiapkan untuk direview dan di-merge sendiri oleh Juan ke `main` di fork `juanKuganda/Verto`. Agen tidak membuat PR ini atas nama Juan dan tidak akan me-merge-nya. Merge hanya sesudah checklist test di atas hijau dan Juan puas dengan hasil rename serta logo final.

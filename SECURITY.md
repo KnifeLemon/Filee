@@ -9,7 +9,7 @@ channel; new builds are made from this repository.
 
 Please don't open a public issue for a security problem in Verto.
 
-Report it privately with **[Report a vulnerability](https://github.com/juanKuganda/Filee2/security/advisories/new)**
+Report it privately with **[Report a vulnerability](https://github.com/juanKuganda/Verto/security/advisories/new)**
 on this repository's Security tab. Include the Verto version, your Windows version, what an attacker can do,
 and the steps or file that show it. If a crafted file triggers it, attach the file or say how to make one.
 

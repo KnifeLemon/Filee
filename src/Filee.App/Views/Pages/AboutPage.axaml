@@ -25,7 +25,7 @@
           <!-- Honest scope, offline, fork attribution, and no affiliation: the text lives in
                  i18n (about.license, en/id; other languages keep their short MIT fork line).
                  The repository line below binds RepositoryUrl, which Directory.Build.props
-                 points at the fork (github.com/juanKuganda/Filee2), not upstream Filee. -->
+                 points at the fork (github.com/juanKuganda/Verto), not upstream Filee. -->
           <TextBlock Classes="muted" TextWrapping="Wrap"
                      Text="{DynamicResource about.license}" />
           <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
