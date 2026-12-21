@@ -138,6 +138,7 @@ internal static class SharedPresetVersions
         ["dna"] = "2.8.0",
         ["gb"] = "2.8.0",
         ["aseprite"] = "2.8.0",
+        ["dwfx"] = "2.8.0",
         ["ttc"] = "2.8.0",
     };
 

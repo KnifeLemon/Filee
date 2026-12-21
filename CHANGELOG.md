@@ -101,6 +101,10 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
 - **Font collections (`.ttc`, `.otc`)** (#2385). A collection, such as Microsoft YaHei's `msyh.ttc`, becomes one TTF,
   OTF, WOFF, WOFF2 or EOT file for each font in it, named after the font.
 
+- **DWFx drawings to PDF** (by @cre8ive-marketing, #999). A `.dwfx` from AutoCAD or Design Review is an XPS package,
+  so the built-in XPS reader draws each 2D sheet as a PDF page, and PNG, JPG and the other pictures come from that PDF.
+  It opens from the office donut. 3D models in a DWFx, and old binary `.dwf` files, aren't read.
+
 ### Fixes
 
 - **PDF signatures drawn in Arabic or Persian aren't mirrored.** With Filee in one of these languages, a signature

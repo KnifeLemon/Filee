@@ -1497,6 +1497,9 @@ internal static class SettingsMigrations
         // v145: font collections (.ttc, .otc, #2385) learn the fonts donut; custom claims stay put.
         if (from < 145)
             changed |= LearnExtensions(profiles, out _, ["ttc", "otc"]);
+        // v146: DWFx drawings (.dwfx, #999) learn the office donut like XPS did in v133; custom claims stay put.
+        if (from < 146)
+            changed |= LearnExtensions(profiles, out _, ["dwfx"]);
         return changed;
     }
 
