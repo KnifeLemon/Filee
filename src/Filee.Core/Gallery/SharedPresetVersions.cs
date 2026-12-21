@@ -138,6 +138,17 @@ internal static class SharedPresetVersions
         ["gb"] = "2.8.0",
     };
 
+    /// <summary>
+    /// Formats written since a later Filee than the one that first read them (<see cref="First"/> or
+    /// <see cref="Formats"/>): a preset's target only, which an older Filee fails (preset.target_unknown).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Targets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["dst"] = "2.8.0",
+        ["jef"] = "2.8.0",
+        ["pes"] = "2.8.0",
+    };
+
     /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>
     public const string PageRangeWords = "2.7.0";
 
@@ -194,6 +205,7 @@ internal static class SharedPresetVersions
         foreach (var preset in bundle.Presets)
         {
             needed = Newest(needed, Formats.GetValueOrDefault(preset.TargetFormat));
+            needed = Newest(needed, Targets.GetValueOrDefault(preset.TargetFormat));
             // An older Filee reads "odd", "even" or "reverse" as every page (#2298)
             if (Conversion.PageRange.UsesWords(preset.Pdf.PageRange))
                 needed = Newest(needed, PageRangeWords);

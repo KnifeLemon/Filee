@@ -40,9 +40,10 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
 ### New tools and features
 
 - **Embroidery designs convert between DST, JEF and PES, and render with shaded threads** (by @Fahad090NP, #397). Tajima
-  DST, Janome JEF and Brother PES can now be written as well as read, on their own Embroidery donut. Small and medium
-  designs are drawn with glossy thread gradients and golden sequin discs, while large designs stay as plain lines so
-  they remain fast. (#2364)
+  DST, Janome JEF and Brother PES can now be written as well as read, on their own Embroidery donut. Threads get the
+  nearest colour of Janome's or Brother's chart; DST stores no colours, and the result says so. Pictures, PDF and SVG
+  of designs up to about 5,000 stitches have glossy threads and golden sequins; larger ones stay plain, so they are
+  still fast. DXF gets each thread as a line, as before. (#2364)
 
 - **Export and import your app settings** (by @adnan-bhaldar, #2334). **Export…** and **Import…** on the General page
   now ask what to take: presets and toolbars, app settings, or both. The settings are the theme, donut look, shortcuts,

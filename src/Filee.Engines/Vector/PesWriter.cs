@@ -21,7 +21,7 @@ internal static class PesWriter
         var colors = EmbroideryPath.UsedColors(source, path);
 
         using var block = new MemoryStream();
-        WriteBlock(block, path);
+        WriteBlock(block, path, EmbroideryPath.Bounds(source));
 
         using var output = new MemoryStream();
         output.Write("#PES0001"u8);
@@ -38,12 +38,12 @@ internal static class PesWriter
     {
         var safeName = new string(name.Where(char.IsAsciiLetterOrDigit).Take(8).ToArray());
         output.Write(Encoding.ASCII.GetBytes($"LA:{safeName.PadRight(16)}\r"));
-        output.Write(new byte[12]);
+        output.Write("            "u8); // 12 spaces, as below
         output.WriteByte(0xFF);
         output.WriteByte(0x00);
         output.WriteByte(IconStride);
         output.WriteByte(IconHeight);
-        output.Write(new byte[12]);
+        output.Write("            "u8);
 
         var count = Math.Min(colors.Count, 255);
         if (count > 0)
@@ -61,7 +61,8 @@ internal static class PesWriter
         }
     }
 
-    private static void WriteBlock(MemoryStream block, List<(int X, int Y, EmbroideryMove Move)> path)
+    private static void WriteBlock(MemoryStream block, List<(int X, int Y, EmbroideryMove Move)> path,
+        (int MinX, int MinY, int MaxX, int MaxY) bounds)
     {
         var start = (int)block.Position;
         block.WriteByte(0x00);
@@ -70,7 +71,7 @@ internal static class PesWriter
         WriteU24(block, 0);
         block.Write([0x31, 0xFF, 0xF0]);
 
-        var (minX, minY, maxX, maxY) = EmbroideryPath.Bounds(path);
+        var (minX, minY, maxX, maxY) = bounds;
         WriteU16(block, Math.Clamp(maxX - minX, 0, ushort.MaxValue));
         WriteU16(block, Math.Clamp(maxY - minY, 0, ushort.MaxValue));
         WriteU16(block, 0x01E0);

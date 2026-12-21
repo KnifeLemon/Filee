@@ -186,9 +186,9 @@ internal static class PesEmbroidery
     }
 
     /// <summary>The design as SVG at its real size (millimetres), each thread in its PEC chart colour.</summary>
-    public static string ToSvg(byte[] data)
+    public static string ToSvg(byte[] data, bool plain = false)
     {
         var (threads, numbers) = Read(data);
-        return EmbroiderySvg.Write(threads, t => ColorOf(t < numbers.Count ? numbers[t] : 0, t), "PES");
+        return EmbroiderySvg.Write(threads, t => ColorOf(t < numbers.Count ? numbers[t] : 0, t), "PES", plain: plain);
     }
 }

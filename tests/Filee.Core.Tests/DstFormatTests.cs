@@ -1,4 +1,4 @@
-// Tajima embroidery designs (.dst, issue #397) are a vector format, learnt by existing vector donuts.
+// Tajima embroidery designs (.dst, issue #397) are a vector format, and open the embroidery donut.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -39,7 +39,24 @@ public class DstFormatTests
     }
 
     [Fact]
-    public void Version_37_vector_donuts_learn_it_without_taking_a_custom_claim()
+    public void Version_143_gives_the_new_donut_what_an_older_library_never_learnt()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        profiles.RemoveAll(p => p.Id == "embroidery");
+        profiles.Single(p => p.Id == "vector").Extensions.Add("dst"); // saved before 2.6.0: no .jef or .pes
+        profiles.Insert(0, new ToolbarProfile { Id = "mine", Name = "Brother", Extensions = ["PES"] });
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(142, presets, profiles));
+
+        Assert.Equal(["dst", "jef"], profiles.Single(p => p.Id == "embroidery").Extensions);
+        Assert.Equal("embroidery", ProfileSelector.Select(profiles, ["badge.jef"])?.Id);
+        Assert.Equal("mine", ProfileSelector.Select(profiles, ["badge.pes"])?.Id);
+        Assert.DoesNotContain("dst", profiles.Single(p => p.Id == "vector").Extensions);
+    }
+
+    [Fact]
+    public void Version_37_libraries_learn_it_without_taking_a_custom_claim()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
@@ -47,7 +64,7 @@ public class DstFormatTests
         foreach (var profile in profiles)
             profile.Extensions.Remove("dst");
         Assert.True(SettingsMigrations.ApplyToLibrary(37, presets, profiles));
-        // v38 gives it to the vector donut, and v143 later moves it to the embroidery donut.
+        // The embroidery donut of v143 takes it, not the vector donut of v38.
         Assert.Contains("dst", profiles.Single(p => p.Id == "embroidery").Extensions);
         Assert.DoesNotContain("dst", profiles.Single(p => p.Id == "vector").Extensions);
 

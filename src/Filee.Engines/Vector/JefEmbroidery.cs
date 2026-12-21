@@ -184,9 +184,9 @@ internal static class JefEmbroidery
     }
 
     /// <summary>The design as SVG at its real size (millimetres), each thread in its Janome chart colour.</summary>
-    public static string ToSvg(byte[] data)
+    public static string ToSvg(byte[] data, bool plain = false)
     {
         var (threads, numbers) = Read(data);
-        return EmbroiderySvg.Write(threads, t => ColorOf(t < numbers.Count ? numbers[t] : 0, t), "JEF");
+        return EmbroiderySvg.Write(threads, t => ColorOf(t < numbers.Count ? numbers[t] : 0, t), "JEF", plain: plain);
     }
 }

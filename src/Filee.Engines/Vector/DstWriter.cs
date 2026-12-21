@@ -19,15 +19,15 @@ internal static class DstWriter
         WriteRecords(records, path);
 
         using var output = new MemoryStream(HeaderSize + (int)records.Length);
-        WriteHeader(output, source.Name, path, (int)(records.Length / 3));
+        WriteHeader(output, source, path, (int)(records.Length / 3));
         records.Position = 0;
         records.CopyTo(output);
         return output.ToArray();
     }
 
-    private static void WriteHeader(MemoryStream output, string name, List<(int X, int Y, EmbroideryMove Move)> path, int recordCount)
+    private static void WriteHeader(MemoryStream output, EmbroiderySource source, List<(int X, int Y, EmbroideryMove Move)> path, int recordCount)
     {
-        var (minX, minY, maxX, maxY) = EmbroideryPath.Bounds(path);
+        var (minX, minY, maxX, maxY) = EmbroideryPath.Bounds(source);
         var colorChanges = path.Count(p => p.Move == EmbroideryMove.ColorChange);
         int lastX = 0, lastY = 0;
         for (var i = path.Count - 1; i >= 0; i--)
@@ -41,7 +41,7 @@ internal static class DstWriter
         static string Field(int value, int width) =>
             Math.Clamp(value, 0, (int)Math.Pow(10, width) - 1).ToString().PadLeft(width);
         static string Signed(int value) => $"{(value >= 0 ? '+' : '-')}{Field(Math.Abs(value), 5)}";
-        var safeName = name.Replace('\r', ' ').Replace('\n', ' ');
+        var safeName = source.Name.Replace('\r', ' ').Replace('\n', ' ');
         var header = new StringBuilder()
             .Append($"LA:{safeName[..Math.Min(16, safeName.Length)].PadRight(16)}\r")
             .Append($"ST:{Field(recordCount, 7)}\r")

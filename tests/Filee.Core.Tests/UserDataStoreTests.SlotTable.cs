@@ -78,7 +78,7 @@ public partial class UserDataStoreTests
             _ => Schema58Library(),
         };
         // Import runs no migration; loading a schema 58 library runs the ones up to today, the embroidery donut of
-        // v142 among them.
+        // v143 among them.
         if (!import)
             expected = WithEmbroidery(expected);
         Assert.Equal(JsonSerializer.Serialize(expected.Profiles, FileeJsonContext.Default.ListToolbarProfile),
@@ -90,7 +90,7 @@ public partial class UserDataStoreTests
     private static PresetBundle Schema58Library() =>
         new() { Profiles = BuiltInData.ProfilesSchema58(), Presets = BuiltInData.CreatePresets() };
 
-    /// <summary>The library above after the v142 migration: the embroidery donut, before the vector one.</summary>
+    /// <summary>The library above after the v143 migration: the embroidery donut, before the vector one.</summary>
     private static PresetBundle WithEmbroidery(PresetBundle library)
     {
         var embroidery = BuiltInData.CreateProfiles().Single(p => p.Id == "embroidery").Clone();

@@ -1,6 +1,9 @@
 // DST, JEF and PES read and write each other: each writer's file reads back to the same stitch shape, and every
 // embroidery format converts to every other one through the converter.
 
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -93,6 +96,106 @@ public class EmbroideryConversionTests(EngineFixture fx) : IClassFixture<EngineF
             _ => null,
         };
         Assert.Equal(expectedNotice, job.Files.Single().NoticeKey);
+    }
+
+    /// <summary>One open line that starts at (0, 0), and a second thread far off to one side, past one jump's reach.</summary>
+    private static EmbroiderySource OffCentre() => new(
+        [[[(0, 0), (90, 5)]], [[(600, -301), (700, -340), (800, -370), (900, -400)]]],
+        ["#FF0000", "#0000FF"],
+        "badge");
+
+    [Fact]
+    public void A_jef_header_counts_the_two_byte_units_of_its_stitches()
+    {
+        foreach (var design in new[] { TwoSquares(), OffCentre() })
+        {
+            var jef = JefWriter.Write(design);
+            var count = BinaryPrimitives.ReadInt32LittleEndian(jef.AsSpan(28));
+
+            // Jumps and colour changes are a command and a move, two units each; the end is one.
+            Assert.Equal((jef.Length - BinaryPrimitives.ReadInt32LittleEndian(jef)) / 2, count);
+        }
+    }
+
+    [Fact]
+    public void A_jef_design_lies_around_the_middle_of_the_hoop_as_its_header_says()
+    {
+        var jef = JefWriter.Write(OffCentre());
+        var halfWidth = BinaryPrimitives.ReadInt32LittleEndian(jef.AsSpan(36));
+        var halfHeight = BinaryPrimitives.ReadInt32LittleEndian(jef.AsSpan(40));
+        var points = JefEmbroidery.Read(jef).Threads.SelectMany(t => t).SelectMany(r => r).ToList();
+
+        Assert.Equal((450, 203), (halfWidth, halfHeight)); // 900 x 405
+        Assert.Equal((-450, 450), (points.Min(p => p.X), points.Max(p => p.X)));
+        Assert.Equal((-203, 202), (points.Min(p => p.Y), points.Max(p => p.Y)));
+        AssertSameShape(OffCentre().Threads, JefEmbroidery.Read(jef).Threads);
+    }
+
+    [Fact]
+    public void A_pes_design_is_as_wide_as_all_its_points_and_starts_at_its_corner()
+    {
+        var pes = PesWriter.Write(OffCentre());
+        var block = pes.AsSpan(22 + 512);
+        var points = PesEmbroidery.Read(pes).Threads.SelectMany(t => t).SelectMany(r => r).ToList();
+
+        Assert.Equal(900, BinaryPrimitives.ReadUInt16LittleEndian(block[8..]));
+        Assert.Equal(405, BinaryPrimitives.ReadUInt16LittleEndian(block[10..]));
+        Assert.Equal((0, 900), (points.Min(p => p.X), points.Max(p => p.X)));
+        Assert.Equal((-405, 0), (points.Min(p => p.Y), points.Max(p => p.Y)));
+    }
+
+    [Fact]
+    public void A_pec_header_pads_with_spaces()
+    {
+        var pec = PesWriter.Write(TwoSquares()).AsSpan(22);
+
+        Assert.Equal(new string(' ', 12), Encoding.ASCII.GetString(pec.Slice(20, 12)));
+        Assert.Equal(new string(' ', 12), Encoding.ASCII.GetString(pec.Slice(36, 12)));
+        Assert.Equal(1, pec[48]); // two colours, less one
+    }
+
+    [Fact]
+    public void A_jef_date_is_the_same_in_every_calendar()
+    {
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("th-TH");
+            var date = Encoding.ASCII.GetString(JefWriter.Write(TwoSquares()), 8, 14);
+            Assert.True(DateTime.TryParseExact(date, "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var written));
+            Assert.InRange(written, DateTime.Now.AddDays(-1), DateTime.Now.AddDays(1)); // not the Buddhist year 25xx
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Theory]
+    [InlineData("dst", "LA:badge           ")]
+    [InlineData("pes", "LA:badge           ")]
+    public async Task The_name_in_the_header_has_no_extension(string to, string expected)
+    {
+        var path = Path.Combine(fx.NewFolder(), "badge.jef");
+        await File.WriteAllBytesAsync(path, JefWriter.Write(TwoSquares()), TestContext.Current.CancellationToken);
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = to });
+
+        var bytes = await File.ReadAllBytesAsync(job.Outputs.Single(), TestContext.Current.CancellationToken);
+        Assert.Equal(expected, Encoding.ASCII.GetString(bytes, to == "pes" ? 22 : 0, 19));
+    }
+
+    [Fact]
+    public async Task A_dxf_has_one_line_per_run_not_a_box_per_stitch()
+    {
+        var path = Path.Combine(fx.NewFolder(), "badge.jef");
+        await File.WriteAllBytesAsync(path, JefWriter.Write(TwoSquares()), TestContext.Current.CancellationToken);
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "dxf" });
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var lines = await File.ReadAllLinesAsync(job.Outputs.Single(), TestContext.Current.CancellationToken);
+        Assert.Equal(3, lines.Count(l => l.Trim() == "LWPOLYLINE")); // the two squares and the background
     }
 
     [Theory]

@@ -1,6 +1,7 @@
 // Converts between the embroidery formats Filee reads and writes: DST, JEF and PES.
 
 using Filee.Core.Conversion;
+using Filee.Core.Formats;
 using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Vector;
@@ -26,7 +27,7 @@ public sealed class EmbroideryConverter : IConverter
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (source, hasSequins) = Read(step.From, File.ReadAllBytes(step.InputPath));
-            source = source with { Name = Path.GetFileName(step.InputPath) };
+            source = source with { Name = FormatRegistry.NameWithoutExtension(step.InputPath) };
             var bytes = Write(step.To, source);
             var output = step.Output.Allocate(step.To);
             if (output is null)

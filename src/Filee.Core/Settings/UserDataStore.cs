@@ -967,18 +967,7 @@ internal static class SettingsMigrations
         //      "Extract audio" replaces the plain M4A slice on the video donut's back.
         if (from < 37)
             changed |= AddMediaTools(presets, profiles);
-        // v38: Tajima embroidery designs (.dst) learn the vector donut; custom claims stay put.
-        if (from < 38)
-        {
-            changed |= LearnExtensions(profiles, out var claimed38, ["dst"]);
-            // The vector donut no longer lists it by default (v142 moved embroidery to its own donut), so an older
-            // library still gets it as this step always did.
-            if (!claimed38.Contains("dst") && profiles.FirstOrDefault(p => p.Id == "vector") is { } vector38)
-            {
-                vector38.Extensions.Add("dst");
-                changed = true;
-            }
-        }
+        // v38 taught the vector donut Tajima embroidery designs (.dst); v143 gives them a donut of their own.
         // v39: PowerShell scripts (.ps1) learn the text donut; custom claims stay put.
         if (from < 39)
             changed |= LearnExtensions(profiles, out _, ["ps1"]);
@@ -1471,8 +1460,9 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-gb");
             changed |= LearnExtensions(profiles, out _, ["dna"]);
         }
-        // v143: embroidery designs get their own donut with the DST / JEF / PES group; its extensions move from the
-        //      vector donut, but a custom donut that took one keeps it.
+        // v143: embroidery designs get their own donut with DST, JEF and PES. It takes the extensions no other donut
+        //      claims, those of the vector donut included; a library from before 2.6.0 never learnt .jef and .pes, so
+        //      what the vector donut lists doesn't say which. A custom donut that took one keeps it.
         if (from < 143)
         {
             foreach (var preset in BuiltInData.EmbroideryPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
@@ -1481,18 +1471,10 @@ internal static class SettingsMigrations
             {
                 var vector = profiles.FirstOrDefault(p => p.Id == "vector");
                 var embroidery = BuiltInData.CreateProfiles().Single(p => p.Id == "embroidery");
-                if (vector is not null)
-                {
-                    embroidery.Extensions = embroidery.Extensions
-                        .Where(e => vector.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase)).ToList();
-                    vector.Extensions.RemoveAll(e => embroidery.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase));
-                }
-                else
-                {
-                    var claimed = profiles.Where(p => !p.IsFallback)
-                        .SelectMany(p => p.Extensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    embroidery.Extensions = embroidery.Extensions.Where(e => !claimed.Contains(e)).ToList();
-                }
+                var claimed = profiles.Where(p => !p.IsFallback && p != vector)
+                    .SelectMany(p => p.Extensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                embroidery.Extensions = embroidery.Extensions.Where(e => !claimed.Contains(e)).ToList();
+                vector?.Extensions.RemoveAll(e => embroidery.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase));
                 if (embroidery.Extensions.Count > 0)
                 {
                     var ids = presets.Select(p => p.Id).ToHashSet();
