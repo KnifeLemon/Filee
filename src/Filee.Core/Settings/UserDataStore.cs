@@ -1462,6 +1462,9 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-gb");
             changed |= LearnExtensions(profiles, out _, ["dna"]);
         }
+        // v143: DWFx drawings (.dwfx, #999) learn the office donut like XPS did in v133; custom claims stay put.
+        if (from < 143)
+            changed |= LearnExtensions(profiles, out _, ["dwfx"]);
         return changed;
     }
 

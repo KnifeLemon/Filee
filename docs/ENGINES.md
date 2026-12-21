@@ -1101,6 +1101,11 @@ their pages straight into a PDF with SkiaSharp (`SKDocument.CreatePdf`), with no
 other images come from that PDF through PDFium. Both are read only (`Writable: false`) and open with the office
 donut.
 
+Autodesk's DWFx (`.dwfx`, #999) is an XPS package as well: its 2D sheets are XPS FixedPages that the package's
+`fixedrepresentation` relationship lists, beside the DWF parts (`DWFDocumentSequence.dwfseq`), which are ignored. So the
+same reader draws each sheet as a PDF page. Only those XPS pages are drawn, not 3D models; old binary DWF (`.dwf`)
+isn't read.
+
 - **Package** (`Xps/XpsPackage.cs`, read like `Ofd/OfdPackage.cs`): `_rels/.rels` → the FixedDocumentSequence → its
   documents → their pages. Part names are percent-decoded and compared case-insensitively, a part split into
   interleaved pieces is read as one, and references are resolved against the referring part (or the root for "/…");

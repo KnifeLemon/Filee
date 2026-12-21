@@ -136,6 +136,7 @@ internal static class SharedPresetVersions
         ["ilbm"] = "2.8.0",
         ["dna"] = "2.8.0",
         ["gb"] = "2.8.0",
+        ["dwfx"] = "2.8.0",
     };
 
     /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>

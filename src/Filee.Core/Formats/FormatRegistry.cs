@@ -145,6 +145,8 @@ public static class FormatRegistry
         // Windows' print-to-file page formats (ECMA-388); read by the built-in XPS reader (#613).
         new("xps", "XPS", FormatCategory.Document, ["xps"], Writable: false),
         new("oxps", "OpenXPS", FormatCategory.Document, ["oxps"], Writable: false),
+        // Autodesk's drawing sheets, an XPS package whose 2D sheets are XPS pages (#999); old binary DWF isn't read.
+        new("dwfx", "DWFx", FormatCategory.Document, ["dwfx"], Writable: false),
         new("wpd", "WPD", FormatCategory.Document, ["wpd"], Writable: false),
         new("lwp", "LWP", FormatCategory.Document, ["lwp"], Writable: false),
         new("abw", "ABW", FormatCategory.Document, ["abw", "zabw"], Writable: false),

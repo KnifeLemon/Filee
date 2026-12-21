@@ -56,6 +56,10 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
 - **TypeScript React components (`.tsx`) convert like text** (by @adnan-bhaldar). A `.tsx` file is read as its source
   code, like `.jsx`, and becomes TXT, PDF, DOCX and the other text formats. Nothing in it runs. (#2349)
 
+- **DWFx drawings to PDF** (by @cre8ive-marketing, #999). A `.dwfx` from AutoCAD or Design Review is an XPS package,
+  so the built-in XPS reader draws each 2D sheet as a PDF page, and PNG, JPG and the other pictures come from that PDF.
+  It opens from the office donut. 3D models in a DWFx, and old binary `.dwf` files, aren't read.
+
 ### Fixes
 
 - **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
