@@ -98,7 +98,7 @@ public sealed class SpreadsheetConverter : IConverter
     /// <summary>Reads a spreadsheet of a format id this engine accepts.</summary>
     internal static Workbook Read(string path, string format, CancellationToken cancellationToken = default) => format switch
     {
-        "xls" or "xlt" => XlsReader.Read(path),
+        "xls" or "xlt" => XlsReader.Read(path, cancellationToken),
         XlsbReader.Format => XlsbReader.Read(path),
         // An OpenDocument template is the package with another media type; a flat file is read as the package it splits into.
         "ods" or "ots" => OdsReader.Read(path),

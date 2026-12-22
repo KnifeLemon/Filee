@@ -801,7 +801,7 @@ internal sealed partial class RtfReader
     }
 
     /// <summary>Windows code page of an RTF \fcharset; 0 for the document's own.</summary>
-    private static int CharsetCodePage(int charset) => charset switch
+    internal static int CharsetCodePage(int charset) => charset switch
     {
         77 => 10000,
         128 => 932,

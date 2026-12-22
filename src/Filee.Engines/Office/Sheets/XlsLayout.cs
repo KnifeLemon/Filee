@@ -1,10 +1,10 @@
-// What ExcelDataReader doesn't expose of an XLS file, read from the BIFF records themselves: column widths (COLINFO)
-// and row heights with their "custom" flag (ROW), the cell formats (FONT, XF and PALETTE in the workbook globals and
-// each cell's XF index, blank cells included) and printing (SETUP, the margin records, HCENTER / VCENTER,
+// An Excel workbook of the BIFF kind (.xls, .xlt) read from its records in one walk through the stream: XlsCells takes
+// the cells, and the rest is read here: column widths (COLINFO) and row heights with their "custom" flag (ROW), the cell
+// formats (FONT, XF and PALETTE in the workbook globals) and printing (SETUP, the margin records, HCENTER / VCENTER,
 // PRINTGRIDLINES / PRINTHEADERS, HEADER / FOOTER, page breaks, WSBOOL's fit to page, the Print_Area and Print_Titles
 // names, DEFCOLWIDTH / STANDARDWIDTH / DEFAULTROWHEIGHT, WINDOW2's right-to-left flag and frozen panes with PANE).
-// Fonts, formats, headers and names are read from BIFF8 (Excel 97–2003); older files get widths, heights and the page
-// setup. Encrypted workbooks and pre-Excel 5 files return null: the reader then falls back to ExcelDataReader's values.
+// Fonts, fills, borders, headers and names are read from BIFF8 (Excel 97–2003); older files get alignment, widths,
+// heights and the page setup.
 // Charts (BIFF8): an embedded chart's substream follows its OBJ record inside the worksheet's, placed by the
 // OfficeArt client anchor of the MSODRAWING before it; a chart sheet is a substream of its own. BiffChartReader reads
 // both; the workbook's charts count against one ChartBudget.
@@ -26,7 +26,7 @@ internal static class XlsLayout
         public string? DefaultFontName { get; set; }
         public double? DefaultFontSize { get; set; }
 
-        /// <summary>Worksheets in workbook order (chart sheets left out, like ExcelDataReader).</summary>
+        /// <summary>Worksheets in workbook order (chart, macro and module sheets left out).</summary>
         public List<Sheet> Sheets { get; } = [];
 
         /// <summary>Chart sheets in workbook order.</summary>
@@ -48,8 +48,8 @@ internal static class XlsLayout
         /// <summary>Height in points, whether it is a custom height, and hidden flag, by 0-based row.</summary>
         public Dictionary<int, (double Points, bool Custom, bool Hidden)> Rows { get; } = [];
 
-        /// <summary>The XF index of every cell record, blank cells included.</summary>
-        public Dictionary<(int Row, int Column), int> Cells { get; } = [];
+        /// <summary>The sheet's name and its cells; null when only the layout was asked for or the sheet is hidden.</summary>
+        public Worksheet? Content { get; set; }
 
         public SheetPageSetup PageSetup { get; set; } = new();
         public List<CellRange> PrintArea { get; } = [];
@@ -77,19 +77,6 @@ internal static class XlsLayout
 
     private const int MaxColumn = 16_383;
 
-    /// <summary>The layout of the workbook; null for files it can't read (ExcelDataReader's values are used then).</summary>
-    public static Book? Read(string path)
-    {
-        try
-        {
-            return WorkbookStream(File.ReadAllBytes(path)) is { } workbook ? Parse(workbook) : null;
-        }
-        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidDataException or IOException or OverflowException)
-        {
-            return null;
-        }
-    }
-
     /// <summary>
     /// The first object of a visible sheet the sheet printer doesn't draw (pictures, text boxes, shapes, form controls,
     /// charts BiffChartReader doesn't read; comments aside, which print only when the page setup says so), or a visible
@@ -98,8 +85,15 @@ internal static class XlsLayout
     /// <exception cref="Core.Conversion.ConversionRefusedException">A chart has more series or points than Filee draws.</exception>
     public static string? FirstObject(string path)
     {
-        if (Read(path) is not { } book)
+        Book book;
+        try
+        {
+            book = Read(XlsFile.Open(path), null);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        {
             return null;
+        }
         if (book.ChartSheets.Any(c => c.Visible && c.Chart is null))
             return "charts";
         return book.Sheets.Where(s => s.Visible).Select(s => s.FirstObject).FirstOrDefault(o => o is not null);
@@ -109,7 +103,10 @@ internal static class XlsLayout
 
     private sealed record FontRecord(double Size, bool Bold, bool Italic, bool Strike, int Underline, int Script, int Color, string Name);
 
-    private static Book? Parse(byte[] stream)
+    /// <summary>Reads the workbook's layout and, into <paramref name="cells"/>, the cells of its visible sheets.</summary>
+    /// <param name="cells">Takes the cells; null to read the layout only.</param>
+    /// <exception cref="Core.Conversion.ConversionRefusedException">The workbook has more cells, text or chart points than Filee reads.</exception>
+    public static Book Read(XlsFile file, XlsCells? cells)
     {
         var book = new Book();
         var offsets = new List<int>();
@@ -121,28 +118,29 @@ internal static class XlsLayout
         var formats = new Dictionary<int, string>();
         var chartSheets = new List<(int Offset, int WorksheetsBefore, bool Visible, string Name)>();
         var visible = new List<bool>();
+        var worksheetNames = new List<string>();
         var date1904 = false;
-        var biff8 = false;
+        var biff8 = file.Version == 8;
         var position = 0;
-        foreach (var (id, data) in Records(stream, 0))
+        foreach (var record in file.Records(0))
         {
-            switch (id)
+            cells?.Global(record);
+            if (record.Id is 0x00FC or XlsFile.Continue)
+                continue; // the shared strings, by far the most of the globals: XlsCells' alone
+            var data = record.Data.ToArray();
+            switch (record.Id)
             {
-                case 0x0809 when data.Length >= 2:
-                    biff8 = BinaryPrimitives.ReadUInt16LittleEndian(data) == 0x0600;
-                    break;
-                case 0x002F: // FILEPASS: everything after it is encrypted
-                    return null;
                 case 0x0085 when data.Length >= 6: // BOUNDSHEET
                     if (data[5] == 0)
                     {
                         sheetIndexes[position] = offsets.Count;
                         offsets.Add(BinaryPrimitives.ReadInt32LittleEndian(data));
-                        visible.Add((data[4] & 0x03) == 0);
+                        visible.Add((data[4] & 0x03) is 0 or 3);
+                        worksheetNames.Add(cells?.Name(record, 6) ?? "");
                     }
                     else if (data[5] == 0x02)
                     {
-                        chartSheets.Add((BinaryPrimitives.ReadInt32LittleEndian(data), offsets.Count, (data[4] & 0x03) == 0, biff8 ? ShortString(data, 6) : ""));
+                        chartSheets.Add((BinaryPrimitives.ReadInt32LittleEndian(data), offsets.Count, (data[4] & 0x03) is 0 or 3, biff8 ? ShortString(data, 6) : ""));
                     }
                     position++;
                     break;
@@ -150,7 +148,7 @@ internal static class XlsLayout
                     formats[BinaryPrimitives.ReadUInt16LittleEndian(data)] = LongString(data, 2);
                     break;
                 case 0x0022 when data.Length >= 2: // DATE1904
-                    date1904 = data[0] != 0;
+                    date1904 = BinaryPrimitives.ReadUInt16LittleEndian(data) == 1;
                     break;
                 case 0x0031 when biff8 && data.Length >= 16: // FONT
                     fonts.Add(new FontRecord(BinaryPrimitives.ReadUInt16LittleEndian(data) / 20.0,
@@ -196,6 +194,8 @@ internal static class XlsLayout
         }
         foreach (var xf in xfs)
             book.Styles.Add(Style(xf, Font(BinaryPrimitives.ReadUInt16LittleEndian(xf)), Color));
+        if (!biff8 && cells is not null)
+            book.Styles.AddRange(cells.AlignmentStyles);
 
         // Charts are read from BIFF8 only (BIFF5's chart records differ).
         string? Format(int id) => formats.TryGetValue(id, out var code) ? code : NumberFormatter.Standard(id);
@@ -210,16 +210,29 @@ internal static class XlsLayout
             Date1904 = date1904,
         });
 
+        if (file.IsSheet)
+        {
+            // The whole file is one sheet, without a name.
+            offsets = [0];
+            visible = [true];
+            worksheetNames = [""];
+        }
         for (var i = 0; i < offsets.Count; i++)
         {
-            var sheet = ReadSheet(stream, offsets[i], biff8, charts);
+            if (visible[i] && (offsets[i] < 0 || offsets[i] >= file.Stream.Length))
+                throw new InvalidDataException("The Excel 97–2003 workbook could not be read: it ends before its sheets.");
+            var content = visible[i] && cells is not null ? new Worksheet(worksheetNames[i].Length > 0 ? worksheetNames[i] : "Sheet") : null;
+            if (content is not null)
+                cells!.Begin(content, book.Styles);
+            var sheet = visible[i] ? ReadSheet(file, offsets[i], charts, content is null ? null : cells) : new Sheet();
             sheet.Visible = visible[i];
+            sheet.Content = content;
             book.Sheets.Add(sheet);
         }
         foreach (var (offset, before, shows, name) in chartSheets)
         {
-            var layout = ReadSheet(stream, offset, biff8, null);
-            book.ChartSheets.Add(new ChartSheet(before, shows, name, layout, charts?.Read(Substream(stream, offset))));
+            var layout = ReadSheet(file, offset, null, null);
+            book.ChartSheets.Add(new ChartSheet(before, shows, name, layout, charts?.Read(file.Substream(offset))));
         }
         foreach (var (sheetPosition, kind, formula) in names)
         {
@@ -243,8 +256,10 @@ internal static class XlsLayout
     }
 
     /// <param name="charts">The workbook's chart context (BIFF8), or null to read no chart.</param>
-    private static Sheet ReadSheet(byte[] stream, int offset, bool biff8, ChartRecords? charts)
+    /// <param name="cells">Takes the sheet's cells, or null to read the layout only.</param>
+    private static Sheet ReadSheet(XlsFile file, int offset, ChartRecords? charts, XlsCells? cells)
     {
+        var biff8 = file.Version == 8;
         var sheet = new Sheet();
         Anchor? anchor = null;
         (Anchor? Anchor, bool Prints)? chartObject = null;
@@ -256,8 +271,12 @@ internal static class XlsLayout
         string? headerText = null, footerText = null;
         var frozen = false;
         var splitRow = 0;
-        foreach (var (id, data, start) in RecordsAt(stream, offset))
+        foreach (var record in file.Records(offset))
         {
+            // The records most sheets consist of aren't looked at again when only the layout is asked for.
+            if (cells?.Cell(record) ?? record.Id is 0x00BD or 0x00BE or 0x00FD or 0x0201 or 0x0203 or 0x027E or 0x0006)
+                continue;
+            var (id, data, start) = (record.Id, record.Data.ToArray(), record.Offset);
             switch (id)
             {
                 case 0x00EC: // MSODRAWING: the shape the next OBJ record describes, with its anchor
@@ -291,7 +310,7 @@ internal static class XlsLayout
                 case 0x0809 when start != offset: // an embedded chart's substream, after its OBJ record
                     if (chartObject is { } chart && charts is not null)
                     {
-                        if (charts.Read(Substream(stream, start)) is not { } read)
+                        if (charts.Read(file.Substream(start)) is not { } read)
                             sheet.FirstObject ??= "charts";
                         else if (chart.Prints && chart.Anchor is { } where)
                             placed.Add((read, where));
@@ -310,6 +329,16 @@ internal static class XlsLayout
                             sheet.Columns[c] = (width, hidden);
                         break;
                     }
+                case 0x0024 when data.Length >= 4: // COLWIDTH, BIFF2
+                    for (int c = data[0], width = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)); c <= data[1]; c++)
+                        sheet.Columns[c] = (width / 256.0, width == 0);
+                    break;
+                case 0x0008 when data.Length >= 8: // ROW, BIFF2: a height of its own unless the top bit is set
+                    {
+                        var height = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6));
+                        sheet.Rows[BinaryPrimitives.ReadUInt16LittleEndian(data)] = ((height & 0x7FFF) / 20.0, (height & 0x8000) == 0, (height & 0x7FFF) == 0);
+                        break;
+                    }
                 case 0x0208 when data.Length >= 14: // ROW
                     {
                         var height = (BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6)) & 0x7FFF) / 20.0;
@@ -317,21 +346,7 @@ internal static class XlsLayout
                         sheet.Rows[BinaryPrimitives.ReadUInt16LittleEndian(data)] = (height, (flags & 0x40) != 0, (flags & 0x20) != 0);
                         break;
                     }
-                case 0x00FD or 0x0203 or 0x027E or 0x0201 or 0x0006 or 0x0205 or 0x0204 or 0x00D6 when data.Length >= 6:
-                    // LABELSST, NUMBER, RK, BLANK, FORMULA, BOOLERR, LABEL, RSTRING: row, column, XF.
-                    sheet.Cells[(BinaryPrimitives.ReadUInt16LittleEndian(data), BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)))] =
-                        BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(4));
-                    break;
-                case 0x00BD or 0x00BE when data.Length >= 6: // MULRK, MULBLANK: row, first column, (XF[, RK]) per column
-                    {
-                        var row = BinaryPrimitives.ReadUInt16LittleEndian(data);
-                        var column = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2));
-                        var step = id == 0x00BD ? 6 : 2;
-                        for (var at = 4; at + step <= data.Length - 2; at += step, column++)
-                            sheet.Cells[(row, column)] = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at));
-                        break;
-                    }
-                case 0x00A1 when data.Length >= 34: // SETUP
+                case 0x00A1 when data.Length >= 12: // SETUP; BIFF4 ends after the flags
                     {
                         var flags = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(10));
                         setupValid = (flags & 0x04) == 0;
@@ -514,9 +529,17 @@ internal static class XlsLayout
         /// <summary>The chart of a chart substream, counted; null when BiffChartReader doesn't draw it.</summary>
         public Chart? Read(List<(int Id, byte[] Data)> records)
         {
-            if (BiffChartReader.Read(records, book).Chart is not { } chart)
-                return null;
-            _budget.Charge(chart);
+            Chart? chart;
+            try
+            {
+                chart = BiffChartReader.Read(records, book).Chart;
+            }
+            catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidDataException or OverflowException)
+            {
+                return null; // a damaged chart: the cells around it are read all the same
+            }
+            if (chart is not null)
+                _budget.Charge(chart);
             return chart;
         }
     }
@@ -665,150 +688,5 @@ internal static class XlsLayout
         var wide = (data[at + 2] & 0x01) != 0;
         var bytes = Math.Min(length * (wide ? 2 : 1), data.Length - at - 3);
         return wide ? Encoding.Unicode.GetString(data, at + 3, bytes & ~1) : Encoding.Latin1.GetString(data, at + 3, bytes);
-    }
-
-    /// <summary>The records of one substream: from its BOF up to its EOF; substreams inside it (embedded charts) are skipped.</summary>
-    private static IEnumerable<(int Id, byte[] Data)> Records(byte[] stream, int offset) => RecordsAt(stream, offset).Select(r => (r.Id, r.Data));
-
-    /// <summary>
-    /// The records of one substream with where each starts: its BOF first, up to its EOF. A substream inside it (an
-    /// embedded chart's, after its OBJ record) gives its BOF only, and the records up to its own EOF are skipped.
-    /// </summary>
-    private static IEnumerable<(int Id, byte[] Data, int Offset)> RecordsAt(byte[] stream, int offset)
-    {
-        if (offset < 0 || offset + 4 > stream.Length || BinaryPrimitives.ReadUInt16LittleEndian(stream.AsSpan(offset)) != 0x0809)
-            yield break;
-        var position = offset;
-        var depth = 0;
-        while (position + 4 <= stream.Length)
-        {
-            var id = BinaryPrimitives.ReadUInt16LittleEndian(stream.AsSpan(position));
-            var length = BinaryPrimitives.ReadUInt16LittleEndian(stream.AsSpan(position + 2));
-            if (position + 4 + length > stream.Length)
-                yield break;
-            if (id == 0x0809 && position != offset)
-            {
-                if (depth == 0)
-                    yield return (id, stream.AsSpan(position + 4, length).ToArray(), position);
-                depth++;
-            }
-            else if (id == 0x000A)
-            {
-                if (depth == 0)
-                    yield break;
-                depth--;
-            }
-            else if (depth == 0)
-            {
-                yield return (id, stream.AsSpan(position + 4, length).ToArray(), position);
-            }
-            position += 4 + length;
-        }
-    }
-
-    /// <summary>All records of the substream whose BOF is at <paramref name="offset"/>, through its EOF (substreams inside it included).</summary>
-    private static List<(int Id, byte[] Data)> Substream(byte[] stream, int offset)
-    {
-        var records = new List<(int, byte[])>();
-        if (offset < 0 || offset + 4 > stream.Length || BinaryPrimitives.ReadUInt16LittleEndian(stream.AsSpan(offset)) != 0x0809)
-            return records;
-        var position = offset;
-        var depth = 0;
-        while (position + 4 <= stream.Length)
-        {
-            var id = BinaryPrimitives.ReadUInt16LittleEndian(stream.AsSpan(position));
-            var length = BinaryPrimitives.ReadUInt16LittleEndian(stream.AsSpan(position + 2));
-            if (position + 4 + length > stream.Length)
-                break;
-            records.Add((id, stream.AsSpan(position + 4, length).ToArray()));
-            position += 4 + length;
-            if (id == 0x0809)
-                depth++;
-            else if (id == 0x000A && --depth == 0)
-                break;
-        }
-        return records;
-    }
-
-    // ───────────────────────── Compound file ─────────────────────────
-
-    private const uint LastSector = 0xFFFFFFFA; // sector numbers at and above are markers (end of chain, free, ...)
-
-    /// <summary>The "Workbook" (Excel 97+) or "Book" (Excel 5/95) stream of a compound file; null if there is none.</summary>
-    private static byte[]? WorkbookStream(byte[] file)
-    {
-        if (file.Length < 512 || BinaryPrimitives.ReadUInt64LittleEndian(file) != 0xE11AB1A1E011CFD0)
-            return null;
-        var sectorSize = 1 << BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(30));
-        var miniSectorSize = 1 << BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(32));
-        if (sectorSize is not (512 or 4096) || miniSectorSize > sectorSize)
-            return null;
-        var sectorCount = (file.Length + sectorSize - 1) / sectorSize;
-        ArraySegment<byte> Sector(uint index)
-        {
-            var start = (int)Math.Min((long)(index + 1) * sectorSize, file.Length);
-            return new ArraySegment<byte>(file, start, Math.Min(sectorSize, file.Length - start));
-        }
-
-        // The FAT is listed by the header (109 sectors) and, in big files, a chain of DIFAT sectors.
-        var fatSectors = new List<uint>();
-        for (var i = 0; i < 109; i++)
-            fatSectors.Add(BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(76 + i * 4)));
-        for (var difat = BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(68)); difat < LastSector && fatSectors.Count < sectorCount * 2;)
-        {
-            var sector = Sector(difat);
-            if (sector.Count < sectorSize)
-                break;
-            for (var i = 0; i + 4 < sector.Count; i += 4)
-                fatSectors.Add(BinaryPrimitives.ReadUInt32LittleEndian(sector.AsSpan(i)));
-            difat = BinaryPrimitives.ReadUInt32LittleEndian(sector.AsSpan(sector.Count - 4));
-        }
-        var fat = new List<uint>();
-        foreach (var sector in fatSectors.Where(s => s < LastSector))
-        {
-            var data = Sector(sector);
-            for (var i = 0; i + 4 <= data.Count; i += 4)
-                fat.Add(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(i)));
-        }
-
-        // A stream's sectors, each pointing to the next one in the table; the step count stops broken, circular chains.
-        byte[] Chain(uint start, List<uint> table, Func<uint, ArraySegment<byte>> read)
-        {
-            var bytes = new List<byte>();
-            for (uint s = start, steps = 0; s < LastSector && s < table.Count && steps <= table.Count; s = table[(int)s], steps++)
-                bytes.AddRange(read(s));
-            return [.. bytes];
-        }
-
-        var directory = Chain(BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(48)), fat, Sector);
-        (uint Start, long Size)? workbook = null;
-        for (var i = 0; i + 128 <= directory.Length && workbook is null; i += 128)
-        {
-            var entry = directory.AsSpan(i, 128);
-            var nameLength = Math.Clamp((int)BinaryPrimitives.ReadUInt16LittleEndian(entry[64..]) - 2, 0, 62);
-            var name = Encoding.Unicode.GetString(entry[..nameLength]);
-            if (entry[66] == 2 && (name.Equals("Workbook", StringComparison.OrdinalIgnoreCase) || name.Equals("Book", StringComparison.OrdinalIgnoreCase)))
-                workbook = (BinaryPrimitives.ReadUInt32LittleEndian(entry[116..]), BinaryPrimitives.ReadUInt32LittleEndian(entry[120..]));
-        }
-        if (workbook is not { } stream || directory.Length < 128)
-            return null;
-
-        byte[] bytes;
-        if (stream.Size < BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(56)))
-        {
-            // Small streams live in the mini stream (held by the root entry), addressed through the mini FAT.
-            var miniStream = Chain(BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(116)), fat, Sector);
-            var miniFatBytes = Chain(BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(60)), fat, Sector);
-            var miniFat = new List<uint>();
-            for (var i = 0; i + 4 <= miniFatBytes.Length; i += 4)
-                miniFat.Add(BinaryPrimitives.ReadUInt32LittleEndian(miniFatBytes.AsSpan(i)));
-            bytes = Chain(stream.Start, miniFat, s =>
-                (long)(s + 1) * miniSectorSize <= miniStream.Length ? new ArraySegment<byte>(miniStream, (int)s * miniSectorSize, miniSectorSize) : []);
-        }
-        else
-        {
-            bytes = Chain(stream.Start, fat, Sector);
-        }
-        return bytes.Length >= stream.Size ? bytes[..(int)stream.Size] : null;
     }
 }
