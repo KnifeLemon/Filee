@@ -108,9 +108,10 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         return written;
     }
 
-    private static IReadOnlyList<string> Embroidery(ConversionStep step, Func<byte[], string> toSvg)
+    private static IReadOnlyList<string> Embroidery(ConversionStep step, Func<byte[], bool, string> toSvg)
     {
-        var svg = toSvg(File.ReadAllBytes(step.InputPath));
+        // CAD gets each run as one line; shaded, every stitch would become a box of its own.
+        var svg = toSvg(File.ReadAllBytes(step.InputPath), step.Preset.TargetFormat is "dxf" or "dwg");
         var output = step.Output.Allocate("svg");
         if (output is null)
             return [];

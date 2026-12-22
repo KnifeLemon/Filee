@@ -62,6 +62,7 @@ public static class EngineRegistry
         new Translation.TranslatorConverter(loggers?.CreateLogger<Translation.TranslatorConverter>()),
         new ArchiveConverter(loggers?.CreateLogger<ArchiveConverter>()),
         new VectorConverter(),
+        new EmbroideryConverter(),
         new Palettes.PaletteConverter(),
         new IcnsConverter(),
         new FontConverter(),

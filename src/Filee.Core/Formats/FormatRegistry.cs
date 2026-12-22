@@ -81,6 +81,8 @@ public static class FormatRegistry
         new("blp", "Blizzard Texture (BLP)", FormatCategory.Image, ["blp"], Writable: false),
         // Deluxe Paint pictures (Amiga IFF-ILBM and MS-DOS PBM, #2264), read by Filee itself.
         new("ilbm", "IFF ILBM (Deluxe Paint)", FormatCategory.Image, ["lbm", "ilbm", "iff"], Writable: false),
+        // Aseprite and LibreSprite sprites (#2351), read only by Filee itself: layers, blend modes, frame times.
+        new("aseprite", "Aseprite", FormatCategory.Image, ["aseprite"], Writable: false),
         // iPhone Live Photo as one ZIP (iCloud downloads): the photo, or its video with FFmpeg.
         new("livp", "Live Photo (LIVP)", FormatCategory.Image, ["livp"], Writable: false),
         // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file.
@@ -102,12 +104,12 @@ public static class FormatRegistry
         new("cgm", "CGM", FormatCategory.Vector, ["cgm"], Writable: false),
         new("plt", "PLT", FormatCategory.Vector, ["plt", "hpgl", "hpg", "hgl"], Writable: false),
         new("vsd", "VSD", FormatCategory.Vector, ["vsd", "vsdx"], Writable: false),
-        // Tajima embroidery designs: the stitches drawn as lines (issue #397).
-        new("dst", "DST", FormatCategory.Vector, ["dst"], Writable: false),
-        // Janome embroidery designs, drawn the same way in their thread colours (issue #1716).
-        new("jef", "JEF (Janome embroidery)", FormatCategory.Vector, ["jef"], Writable: false),
-        // Brother embroidery designs, drawn the same way in their PEC thread colours (issue #2116).
-        new("pes", "PES (Brother embroidery)", FormatCategory.Vector, ["pes"], Writable: false),
+        // Tajima embroidery designs: read as stitches drawn as lines (issue #397), written from other designs.
+        new("dst", "DST", FormatCategory.Vector, ["dst"]),
+        // Janome embroidery designs, read and written in their thread colours (issue #1716).
+        new("jef", "JEF", FormatCategory.Vector, ["jef"]),
+        // Brother embroidery designs, read and written in their PEC thread colours (issue #2116).
+        new("pes", "PES", FormatCategory.Vector, ["pes"]),
         new("odg", "ODG", FormatCategory.Vector, ["odg"]),
         // Obsidian's visual boards (JSON Canvas 1.0): cards, groups and the lines between them, read by Filee itself and
         // drawn as SVG (then PDF and pictures), or their text as Markdown. A .canvas that isn't one is refused.
@@ -145,6 +147,8 @@ public static class FormatRegistry
         // Windows' print-to-file page formats (ECMA-388); read by the built-in XPS reader (#613).
         new("xps", "XPS", FormatCategory.Document, ["xps"], Writable: false),
         new("oxps", "OpenXPS", FormatCategory.Document, ["oxps"], Writable: false),
+        // Autodesk's drawing sheets, an XPS package whose 2D sheets are XPS pages (#999); old binary DWF isn't read.
+        new("dwfx", "DWFx", FormatCategory.Document, ["dwfx"], Writable: false),
         new("wpd", "WPD", FormatCategory.Document, ["wpd"], Writable: false),
         new("lwp", "LWP", FormatCategory.Document, ["lwp"], Writable: false),
         new("abw", "ABW", FormatCategory.Document, ["abw", "zabw"], Writable: false),
@@ -477,6 +481,8 @@ public static class FormatRegistry
         new("woff2", "WOFF2", FormatCategory.Font, ["woff2"]),
         new("eot", "EOT", FormatCategory.Font, ["eot"]),
         new("fon", "FON", FormatCategory.Font, ["fon"], Writable: false),
+        // Font collections: several fonts in one file, TrueType (.ttc) or CFF (.otc) outlines. Each font becomes a file.
+        new("ttc", "TTC", FormatCategory.Font, ["ttc", "otc"], Writable: false),
 
         // Subtitles (text)
         new("srt", "SRT", FormatCategory.Subtitle, ["srt"]),

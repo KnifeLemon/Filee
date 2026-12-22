@@ -2062,21 +2062,6 @@ public class RenderTests
         Assert.False(vm.ShowPdfCompression);
     }
 
-    /// <summary>The sidebar update text stays inside its own room: never under the pill (#2186).</summary>
-    private static void AssertUpdateTextClearsPill(Button button, string text, bool pillShown)
-    {
-        var label = button.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == text);
-        var pills = button.GetVisualDescendants().OfType<Border>().Where(b => b.CornerRadius.TopLeft == 999 && b.IsEffectivelyVisible).ToList();
-        Assert.Equal(pillShown ? 1 : 0, pills.Count);
-        if (pills.Count == 0)
-            return;
-        // Both corners, so a right-to-left layout (mirrored) gives the same rectangle
-        static Avalonia.Rect In(Avalonia.Visual v, Avalonia.Visual to) =>
-            new(Avalonia.VisualExtensions.TranslatePoint(v, default, to)!.Value,
-                Avalonia.VisualExtensions.TranslatePoint(v, new Avalonia.Point(v.Bounds.Width, v.Bounds.Height), to)!.Value);
-        Assert.False(In(label, button).Intersects(In(pills[0], button)), $"\"{text}\" runs under the pill");
-    }
-
     [AvaloniaTheory]
     [InlineData("en")]
     [InlineData("de")]
@@ -2097,6 +2082,18 @@ public class RenderTests
         Assert.False(button.IsVisible);
         Assert.Contains(UpdateService.CurrentVersion, version.Text);
 
+        void AssertUpdateLabel()
+        {
+            var label = Assert.Single(button.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible);
+            Assert.Equal(vm.UpdateText, label.Text);
+            // A long translation may trim, but the version must still be visible (#2372).
+            if (!updates.IsBusy)
+            {
+                var line = Assert.Single(label.TextLayout.TextLines);
+                Assert.Contains("9.9.9", string.Concat(line.TextRuns.Select(run => run.Text.ToString())));
+            }
+        }
+
         try
         {
             updates.Notes = [ReleaseNotes.Parse("9.9.9", """
@@ -2113,7 +2110,7 @@ public class RenderTests
             updates.LatestVersion = "9.9.9";
             Pump();
             Assert.True(button.IsVisible);
-            Assert.Contains("9.9.9", vm.UpdateText);
+            AssertUpdateLabel();
             Save(window, $"sidebar-update-{language}.png");
 
             var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
@@ -2124,7 +2121,6 @@ public class RenderTests
             var skip = notice.FindControl<Button>("SkipButton")!;
             Assert.True(skip.IsVisible); // Later and Skip this version
 
-            // A required update: red pill on the card and in the sidebar; an optional one: plain button, grey pill.
             updates.Notes = [ReleaseNotes.Parse("9.9.9", """
                 <!-- update
                 level: required
@@ -2137,21 +2133,21 @@ public class RenderTests
             Assert.True(skip.IsVisible); // a required update can be skipped too
             Save(notice, $"update-notice-required-{language}.png");
             Save(window, $"sidebar-update-required-{language}.png");
-            AssertUpdateTextClearsPill(button, vm.UpdateText, pillShown: true);
+            AssertUpdateLabel();
             updates.Notes = [ReleaseNotes.Parse("9.9.9", "<!-- update\nlevel: optional\nko: 새 기능\nen: A new feature\n-->")];
             Pump();
             Save(window, $"sidebar-update-optional-{language}.png");
-            AssertUpdateTextClearsPill(button, vm.UpdateText, pillShown: true);
+            AssertUpdateLabel();
 
             // While the installer downloads, the card, the sidebar button and the tray show the progress.
             updates.Step = UpdateStep.Downloading;
             updates.DownloadPercent = 42;
             Pump();
             Assert.Contains("42", vm.UpdateText);
-            AssertUpdateTextClearsPill(button, vm.UpdateText, pillShown: false); // the progress takes the pill's room (#2186)
+            AssertUpdateLabel();
             updates.Notes = [ReleaseNotes.Parse("9.9.9", "<!-- update\nlevel: required\nen: Fixes\n-->")];
             Pump();
-            AssertUpdateTextClearsPill(button, vm.UpdateText, pillShown: false);
+            AssertUpdateLabel();
             Save(window, $"sidebar-update-downloading-required-{language}.png");
             Save(notice, $"update-notice-downloading-{language}.png");
             Save(window, $"sidebar-update-downloading-{language}.png");
@@ -2735,6 +2731,35 @@ public class RenderTests
         Assert.False(webm.ShowHardwareEncoding);
         webm.VideoCodecChoice = webm.VideoCodecs.Single(c => c.Value == Filee.Core.Presets.VideoCodec.Av1);
         Assert.True(webm.ShowHardwareEncoding);
+    }
+
+    [AvaloniaFact]
+    public void Preset_editor_offers_reading_picture_subtitles_for_mp4_mov_and_webm_and_round_trips()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var preset = new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Quick MP4" };
+        var vm = new PresetEditorViewModel(preset, loc);
+        Assert.True(vm.ShowReadPictureSubtitles);
+        Assert.True(vm.ReadPictureSubtitles); // on as Filee ships it
+        vm.ReadPictureSubtitles = false;
+
+        foreach (var target in new[] { "mov", "webm" })
+        {
+            vm.Target = vm.Targets.Single(t => t.Value == target);
+            Assert.True(vm.ShowReadPictureSubtitles, target);
+        }
+        // MKV keeps the pictures; AVI and sound targets keep no subtitles.
+        foreach (var target in new[] { "mkv", "avi", "mp3" })
+        {
+            vm.Target = vm.Targets.Single(t => t.Value == target);
+            Assert.False(vm.ShowReadPictureSubtitles, target);
+        }
+        vm.Target = vm.Targets.Single(t => t.Value == "mp4");
+
+        Assert.True(vm.Apply());
+        Assert.False(preset.Media.ReadPictureSubtitles);
+        Assert.False(new PresetEditorViewModel(preset, loc).ReadPictureSubtitles);
     }
 
     [AvaloniaFact]

@@ -2857,6 +2857,53 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Theory]
+    [InlineData("mp3", false)]
+    [InlineData("flac", false)]
+    [InlineData("m4a", false)]
+    [InlineData("mp3", true)] // cut a clip
+    public async Task Aac_keeps_tags_and_sound_and_opens_on_Windows(string source, bool clip)
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var cover = Path.Combine(folder, "cover.png");
+        await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=200x200", "-frames:v", "1", cover]);
+        var song = Path.Combine(folder, "song." + source);
+        await RunAsync(Tools.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=duration=2", "-i", cover,
+            "-map", "0:a", "-map", "1:v", "-c:v", "copy", "-disposition:v:0", "attached_pic", "-metadata", "title=노래 제목",
+            "-metadata", "artist=Test Artist", "-metadata", "album=Test Album", "-metadata", "track=2/8",
+            "-metadata", "lyrics=" + string.Concat(Enumerable.Repeat("La la la. ", 400)), song]);
+
+        var output = await ConvertAsync(song, "aac", clip ? new MediaOptions { Clip = ClipEdit.Of(new ClipRange(0, 1)) } : null);
+
+        // The sound starts within the first 2 KB, where Windows looks for it: no cover, no long lyrics.
+        var head = (await File.ReadAllBytesAsync(output, TestContext.Current.CancellationToken)).AsSpan(0, 10).ToArray();
+        Assert.Equal("ID3"u8.ToArray(), head[..3]);
+        Assert.InRange(10 + (head[6] << 21 | head[7] << 14 | head[8] << 7 | head[9]), 11, AacTags.MaxSize);
+        var tags = await ProcessRunner.RunAsync(Tools.Value.Ffprobe, ["-v", "error", "-show_entries", "format_tags", "-of", "json", output],
+            TimeSpan.FromMinutes(1), CancellationToken.None);
+        foreach (var tag in new[] { "노래 제목", "Test Artist", "Test Album", "2/8" })
+            Assert.Contains(tag, tags.StandardOutput);
+
+        // The sound behind the tag is whole: decoded to 16-bit samples it is as long as the source or the clip.
+        var samples = Path.Combine(folder, "samples.raw");
+        await RunAsync(Tools.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-xerror", "-i", output, "-map", "0:a", "-ac", "1", "-ar", "8000",
+            "-f", "s16le", samples]);
+        Assert.Equal(clip ? 1 : 2, new FileInfo(samples).Length / 16000.0, 0.15);
+    }
+
+    [Fact]
+    public async Task Aac_without_tags_or_cover_still_plays()
+    {
+        SkipUnlessInstalled();
+        var song = Path.Combine(fx.NewFolder(), "song.wav");
+        await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", song]);
+
+        var probed = await ProbeAsync(await ConvertAsync(song, "aac"));
+
+        Assert.Equal("aac", Assert.Single(probed.Streams).Codec);
+    }
+
+    [Theory]
     [InlineData("opus", "mp3", false)]
     [InlineData("opus", "m4a", false)]
     [InlineData("opus", "flac", false)]

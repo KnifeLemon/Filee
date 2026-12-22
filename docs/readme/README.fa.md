@@ -183,7 +183,7 @@ Set-ProcessMitigation -Name filee-cli.exe -Disable UserShadowStack
 | **زیرنویس**: SRT، ASS/SSA، WebVTT، SAMI (SMI)، LRC، TTML، MicroDVD، SCC | تبدیل به یکدیگر در قالب UTF-8 (فایل‌های CP949 کره‌ای به درستی خوانده می‌شوند) |
 | **آرشیوها**: ZIP، ANSYS Workbench (WBPZ)، 7Z، RAR، TAR، TAR.GZ، TAR.BZ2، TAR.XZ، GZ، ISO، CAB، DMG، ALZ، EGG، … | استخراج، ZIP، 7Z، TAR، TAR.GZ؛<br>هر فایلی → یک فایل ZIP |
 | **CAD**: DWG، DXF | PDF، SVG، PNG، DWG ↔ DXF |
-| **فونت‌ها**: TTF، OTF، WOFF، WOFF2، EOT؛<br>خواندن FON (فونت‌های بیت‌مپ ویندوز) | تبدیل به یکدیگر؛<br>FON → یک فونت برای هر اندازه |
+| **فونت‌ها**: TTF، OTF، WOFF، WOFF2، EOT؛<br>خواندن TTC، FON (فونت‌های بیت‌مپ ویندوز) | تبدیل به یکدیگر؛<br>FON → یک فونت برای هر اندازه |
 | **داده‌ها**: JSON، JSON Lines، YAML، TOML، XML<br>vCard، iCalendar | تبدیل به یکدیگر، CSV و XLSX (جداول)؛<br>vCard، iCalendar ↔ CSV |
 | **مدل‌های سه‌بعدی**: GLB، glTF، STL، OBJ (+ MTL)، 3MF، PLY؛<br>خواندن FBX | تبدیل به یکدیگر، پیش‌نمایش PNG |
 | **وکتورهای مکانی**: Shapefile، GeoJSON، KML، KMZ، GPX<br>CSV با مختصات؛ خواندن Garmin FIT | تبدیل به یکدیگر و CSV / XLSX / JSON؛<br>داده‌های پیش‌افکنده (UTM، Web Mercator، Lambert، Albers) به صورت طول و عرض جغرافیایی WGS 84 تبدیل می‌شوند |

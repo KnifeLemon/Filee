@@ -449,7 +449,11 @@ public sealed class TranslationService : ITranslationService
         ["fa"] = "fa",
         ["persian"] = "fa",
         ["farsi"] = "fa",
-        ["فارسی"] = "fa"
+        ["فارسی"] = "fa",
+        ["et"] = "et",
+        ["et-ee"] = "et",
+        ["estonian"] = "et",
+        ["eesti"] = "et"
     };
 
     private static readonly Dictionary<string, string> CodeToNameMap = new(StringComparer.OrdinalIgnoreCase)
@@ -475,6 +479,7 @@ public sealed class TranslationService : ITranslationService
         ["uk"] = "Ukrainian",
         ["vi"] = "Vietnamese",
         ["bn"] = "Bengali",
-        ["fa"] = "Persian"
+        ["fa"] = "Persian",
+        ["et"] = "Estonian"
     };
 }

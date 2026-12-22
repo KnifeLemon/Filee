@@ -131,6 +131,7 @@ app as its payload. Filee 1.x's installer was built with Inno Setup, which is no
 |---|---|---|
 | Janome thread chart (the 78 thread colours in `Filee.Engines/Vector/JefEmbroidery.cs`, from `EmbThreadJef.py`), from pyembroidery | MIT | https://github.com/EmbroidePy/pyembroidery |
 | Brother PEC thread chart (the 64 thread colours in `Filee.Engines/Vector/PesEmbroidery.cs`, from `EmbThreadPec.py`), from pyembroidery | MIT | https://github.com/EmbroidePy/pyembroidery |
+| Janome JEF and Brother PES/PEC writers (hoop sizes and PEC header layout in `Filee.Engines/Vector/JefWriter.cs` and `PesWriter.cs`, from `JefWriter.py` and `PecWriter.py`), adapted from pyembroidery | MIT | https://github.com/EmbroidePy/pyembroidery |
 
 ## Fonts and icons
 
