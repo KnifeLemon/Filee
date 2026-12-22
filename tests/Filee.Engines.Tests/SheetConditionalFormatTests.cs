@@ -23,11 +23,13 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         "<dxf><font><b/></font><fill><patternFill><bgColor rgb=\"FF00B050\"/></patternFill></fill></dxf></dxfs>";
 
     /// <summary>A workbook with 1 to 5 in A1:A5 and <paramref name="after"/> behind the cells.</summary>
-    private string Xlsx(string after)
+    private string Xlsx(string after) => Xlsx(fx.NewFolder(), after);
+
+    private static string Xlsx(string folder, string after)
     {
         var book = new XlsxBuilder { Styles = Styles };
         book.Sheet("Data", string.Concat(Enumerable.Range(1, 5).Select(r => Row(r, Number($"A{r}", r)))), after: after);
-        return book.Save(Path.Combine(fx.NewFolder(), "book.xlsx"));
+        return book.Save(Path.Combine(folder, "book.xlsx"));
     }
 
     private static string Formatting(string rule, string sqref = "A1:A5") => $"<conditionalFormatting sqref=\"{sqref}\">{rule}</conditionalFormatting>";
@@ -104,21 +106,25 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
     }
 
     /// <summary>An ODS table with 1 to 5 in A1:A5, whose cells have the style "ce1".</summary>
-    private string Ods(string automaticStyles, string extensions = "") => OdsBuilder.Save(Path.Combine(fx.NewFolder(), "book.ods"),
+    private string Ods(string automaticStyles, string extensions = "") => Ods(fx.NewFolder(), automaticStyles, extensions);
+
+    private static string Ods(string folder, string automaticStyles, string extensions) => OdsBuilder.Save(Path.Combine(folder, "book.ods"),
         automaticStyles, "<table:table table:name=\"Data\"><table:table-column/>" + string.Concat(Enumerable.Range(1, 5).Select(r =>
             $"<table:table-row><table:table-cell table:style-name=\"ce1\" office:value-type=\"float\" office:value=\"{r}\"><text:p>{r}</text:p></table:table-cell></table:table-row>")) +
         extensions + "</table:table>",
         styles: "<style:style style:name=\"Bad\" style:family=\"table-cell\"><style:table-cell-properties fo:background-color=\"#ff0000\"/></style:style>");
 
     /// <summary>An XLS sheet with 1 to 5 in A1:A5 and <paramref name="records"/> behind the cells.</summary>
-    private string Xls(params (int Id, byte[] Data)[] records)
+    private string Xls(params (int Id, byte[] Data)[] records) => Xls(fx.NewFolder(), records);
+
+    private static string Xls(string folder, (int Id, byte[] Data)[] records)
     {
         var book = new XlsBuilder();
         var sheet = book.Sheet("Data");
         for (var r = 0; r < 5; r++)
             sheet.Number(r, 0, r + 1);
         sheet.After(records);
-        return book.Save(Path.Combine(fx.NewFolder(), "book.xls"));
+        return book.Save(Path.Combine(folder, "book.xls"));
     }
 
     /// <summary>CONDFMT: <paramref name="rules"/> rules for one range.</summary>
@@ -136,18 +142,25 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         Assert.Equal(new SheetLeftOut(2, 1), Check(Ods(map,
             "<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\"><calcext:condition calcext:apply-style-name=\"Bad\" calcext:value=\"some-new-thing(3)\" calcext:base-cell-address=\"Data.A1\"/>" +
             "<calcext:data-bar/></calcext:conditional-format></calcext:conditional-formats>" +
-            "<calcext:sparkline-groups><calcext:sparkline-group><calcext:sparklines><calcext:sparkline calcext:cell-address=\"Data.A5\" calcext:data-range=\"Data.A1:Data.A4\"/></calcext:sparklines></calcext:sparkline-group></calcext:sparkline-groups>")));
+            "<calcext:sparkline-groups><calcext:sparkline-group calcext:date-axis=\"true\"><calcext:sparklines><calcext:sparkline calcext:cell-address=\"Data.A5\" calcext:data-range=\"Data.A1:Data.A4\"/></calcext:sparklines></calcext:sparkline-group></calcext:sparkline-groups>")));
         // A record cut short; one out of the printed cells.
         Assert.Equal(new SheetLeftOut(1, 0), Check(Xls(CondFmt(1, 0, 0, 4, 0), (0x01B1, new byte[12]))));
         Assert.Equal(new SheetLeftOut(1, 0), Check(Xls(CondFmt(1, 0, 0, 4, 0), (0x01B1, Cf(1, 5, RedFill, [0x1E, 3, 0])[..^1]))));
         Assert.Equal(default, Check(Xls(CondFmt(1, 50, 0, 60, 0), (0x01B1, new byte[12]))));
     }
 
+    private static string Sparkline(string source, string cell) => $"<x14:sparkline><xm:f>{source}</xm:f><xm:sqref>{cell}</xm:sqref></x14:sparkline>";
+
     [Fact]
-    public void Sparklines_are_counted_on_the_printed_cells()
+    public async Task Sparklines_that_cannot_be_drawn_are_named()
     {
-        var path = Xlsx(SparklineGroups("<x14:sparkline><xm:f>Data!A1:A4</xm:f><xm:sqref>A5</xm:sqref></x14:sparkline><x14:sparkline><xm:f>Data!A1:A4</xm:f><xm:sqref>Z90</xm:sqref></x14:sparkline>"));
-        Assert.Equal(new SheetLeftOut(0, 1), Check(path));
+        // A sheet that isn't there, a block of cells, no source; the last one is drawn.
+        var path = Xlsx(SparklineGroups(Sparkline("Gone!A1:A4", "B1") + Sparkline("Data!A1:B4", "B2") + "<x14:sparkline><xm:sqref>B3</xm:sqref></x14:sparkline>" + Sparkline("Data!A1:A4", "B4")));
+        Assert.Equal(new SheetLeftOut(0, 3), Check(path));
+        var (_, leftOut, _) = await ConvertAsync(path);
+        Assert.Equal(new LeftOutPart("notice.renderer_left_out.sparklines", 3), Assert.Single(leftOut!.Parts));
+        // Points spaced by dates.
+        Assert.Equal(new SheetLeftOut(0, 1), Check(Xlsx(SparklineGroups(Sparkline("Data!A1:A4", "B1"), "dateAxis=\"1\""))));
     }
 
     // ───────────────────────── Data bars and icon sets ─────────────────────────
@@ -513,17 +526,21 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         Assert.All(look.Styles.Values, s => Assert.True(s.Bold));
     }
 
-    [Fact]
-    public void Scales_bars_icons_and_days_calc_writes_are_applied()
-    {
-        static string Entry(string type, string value) => $"<calcext:formatting-entry calcext:value=\"{value}\" calcext:type=\"{type}\"/>";
-        var look = OdsLook("", "<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\">" +
+    private static string Entry(string type, string value) => $"<calcext:formatting-entry calcext:value=\"{value}\" calcext:type=\"{type}\"/>";
+
+    /// <summary>A colour scale, a data bar, an icon set and a rule about days, as Calc writes them.</summary>
+    private static readonly string CalcRules = "<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\">" +
             "<calcext:color-scale><calcext:color-scale-entry calcext:value=\"0\" calcext:type=\"minimum\" calcext:color=\"#ffffff\"/><calcext:color-scale-entry calcext:value=\"[.$A$5]\" calcext:type=\"formula\" calcext:color=\"#0000ff\"/></calcext:color-scale></calcext:conditional-format>" +
             "<calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A4\"><calcext:data-bar calcext:max-length=\"80\" calcext:negative-color=\"#ff0000\" calcext:positive-color=\"#00b050\" calcext:axis-color=\"#000000\">" +
             Entry("number", "0") + Entry("maximum", "0") + "</calcext:data-bar></calcext:conditional-format>" +
             "<calcext:conditional-format calcext:target-range-address=\"Data.A3:Data.A5\"><calcext:icon-set calcext:icon-set-type=\"3Flags\" calcext:show-value=\"false\">" +
             Entry("percent", "0") + Entry("number", "4") + Entry("number", "5") + "</calcext:icon-set></calcext:conditional-format>" +
-            "<calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\"><calcext:date-is calcext:style=\"Bad\" calcext:date=\"last-7-days\"/></calcext:conditional-format></calcext:conditional-formats>");
+            "<calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\"><calcext:date-is calcext:style=\"Bad\" calcext:date=\"last-7-days\"/></calcext:conditional-format></calcext:conditional-formats>";
+
+    [Fact]
+    public void Scales_bars_icons_and_days_calc_writes_are_applied()
+    {
+        var look = OdsLook("", CalcRules);
         Assert.Equal(0, look.LeftOut);
         Assert.Equal(["#FFFFFF", "#BFBFFF", "#8080FF", "#4040FF", "#0000FF"], look.Styles.OrderBy(s => s.Key).Select(s => s.Value.Fill!));
         Assert.Equal("0>0.2 0>0.4 0>0.6 0>0.8", Ends(look));
@@ -570,8 +587,8 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         Assert.Equal((false, false, false), (second.Italic, second.Strike, second.Underline));
     }
 
-    [Fact]
-    public void What_excel_2007_adds_to_excel_97_files_is_read()
+    /// <summary>The records of a rule Excel 2007 adds to, and a data bar, a colour scale and an icon set only it has.</summary>
+    private static (int, byte[])[] LaterRecords()
     {
         static byte[] Value(byte kind, double number) => [kind, 0, 0, .. kind is 2 or 3 ? [] : BitConverter.GetBytes(number)];
         static byte[] Rgb(byte r, byte g, byte b) => [.. XlsBuilder.U32(2), r, g, b, 0xFF, .. new byte[8]];
@@ -585,7 +602,13 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         var bar = Cf12(4, 1, [0, 0, 0, 0x02, 0, 100, .. Rgb(0x63, 0x8E, 0xC6), .. Value(1, 0), .. Value(3, 0)]);
         var scale = Cf12(3, 2, [0, 0, 0, 2, 2, 3, .. Value(2, 0), .. new byte[8], .. Value(3, 0), .. new byte[8], .. new byte[8], .. Rgb(0xFF, 0, 0), .. new byte[8], .. Rgb(0, 0xFF, 0)]);
         var ranges = (0x0879, (byte[])[.. new byte[12], .. CondFmt(2, 0, 0, 3, 0).Item2]);
-        var book = SpreadsheetConverter.Read(Xls(CondFmt(1, 0, 0, 4, 0), (0x01B1, Cf(2, 0, RedFill, fmla)), ranges, bar, scale, extended, more, icons), "xls");
+        return [CondFmt(1, 0, 0, 4, 0), (0x01B1, Cf(2, 0, RedFill, fmla)), ranges, bar, scale, extended, more, icons];
+    }
+
+    [Fact]
+    public void What_excel_2007_adds_to_excel_97_files_is_read()
+    {
+        var book = SpreadsheetConverter.Read(Xls(LaterRecords()), "xls");
 
         var rules = book.Sheets[0].ConditionalFormats;
         Assert.Equal(["uniqueValues", "dataBar", "colorScale", "iconSet"], rules.Select(r => r.Type));
@@ -598,4 +621,98 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         Assert.Equal(5, look.WithoutValue.Count);
         Assert.Equal(["#FF0000", "#00FF00", "#70AD47"], new[] { 0, 3, 4 }.Select(r => look.Styles[(r, 0)].Fill!));
     }
+
+    // ───────────────────────── Sparklines ─────────────────────────
+
+    private static SparklineLook Sparklines(Workbook book) => SparklineLook.Of(book.Sheets[0], book, new CellRange(0, 0, 30, 30));
+
+    private static string Figures(SparklineFigures figures) =>
+        FormattableString.Invariant($"{figures.Low}..{figures.High}: ") + string.Join(" ", figures.Points.Select(p => p?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"));
+
+    [Fact]
+    public void Sparklines_take_their_points_and_scale_from_the_cells()
+    {
+        string Of(string attributes, string source = "Data!A1:A5") => Figures(Sparklines(Values(SparklineGroups(Sparkline(source, "C1") + Sparkline("Data!A2:A3", "C2"), attributes), 5, -1, 3, 9)).Drawn[(0, 2)]);
+        Assert.Equal("-1..9: 5 -1 3 9 0", Of(""));
+        Assert.Equal("-1..9: 5 -1 3 9 -", Of("displayEmptyCellsAs=\"gap\""));
+        Assert.Equal("5..5: 5", Of("", "Data!A1"));
+        Assert.Equal("-1..5: 5 -1", Of("minAxisType=\"group\"", "Data!A1:A2"));
+        Assert.Equal("-1..3: 3", Of("minAxisType=\"group\"", "Data!A3"));
+        Assert.Equal("0..10: 3", Of("minAxisType=\"custom\" manualMin=\"0\" maxAxisType=\"custom\" manualMax=\"10\"", "Data!A3"));
+
+        // Cells in hidden rows don't count unless the group says so; hidden sheets do.
+        var book = new XlsxBuilder { Styles = Styles };
+        book.Sheet("Data", Row(1, Number("A1", 1)), after: SparklineGroups(Sparkline("Other!A1:A3", "B1")));
+        book.Sheet("Other", Row(1, Number("A1", 7)) + "<row r=\"2\" hidden=\"1\">" + Number("A2", 8) + "</row>" + Row(3, Number("A3", 9)), hidden: true);
+        var read = XlsxReader.Read(book.Save(Path.Combine(fx.NewFolder(), "book.xlsx")));
+        Assert.Equal("7..9: 7 9", Figures(Sparklines(read).Drawn[(0, 1)]));
+    }
+
+    [Fact]
+    public void Sparklines_past_the_limits_are_counted()
+    {
+        var sheet = new Worksheet("Data");
+        sheet.Set(0, 0, new SheetCell("1", CellStyle.Default, IsNumber: true) { Value = 1 });
+        var group = new SparklineGroup(SparklineType.Line);
+        sheet.Sparklines.Add(new Sparkline(0, 1, group, "A:A"));
+        for (var r = 0; r < 200; r++)
+            sheet.Sparklines.Add(new Sparkline(r, 2, group, "$A$1:$A$15000"));
+        var look = SparklineLook.Of(sheet, null, new CellRange(0, 0, 200, 5), TestContext.Current.CancellationToken);
+        Assert.Equal((133, 68), (look.Drawn.Count, look.LeftOut));
+    }
+
+    /// <summary>The first page of a sheet with a sparkline over 1, -1, 2 in the second cell of the first row.</summary>
+    private Func<double, double, SKColor> SparklinePage(string attributes, string colors = "") =>
+        Page(Values(SparklineGroups(Sparkline("Data!A1:A3", "B1"), attributes).Replace("<x14:sparklines>", colors + "<x14:sparklines>", StringComparison.Ordinal), 1, -1, 2));
+
+    [Fact]
+    public void Columns_lines_and_wins_are_drawn_in_their_cell()
+    {
+        // The cell is 48 points wide and about 15 high; blue columns, the one below zero red, the highest green.
+        const string colors = "<x14:colorNegative rgb=\"FFFF0000\"/><x14:colorHigh rgb=\"FF00B050\"/>";
+        var (blue, red, green) = (new SKColor(0x37, 0x60, 0x92), new SKColor(0xFF, 0, 0), new SKColor(0, 0xB0, 0x50));
+        var column = SparklinePage("type=\"column\" negative=\"1\" high=\"1\"", colors);
+        Assert.Equal((blue, red, green), (column(48 + 9, 8), column(48 + 24, 11.5), column(48 + 39, 3.5)));
+        Assert.Equal((SKColors.White, SKColors.White), (column(48 + 9, 3), column(48 + 24, 4)));
+        var backwards = SparklinePage("type=\"column\" high=\"1\" rightToLeft=\"1\"", colors);
+        Assert.Equal((green, blue), (backwards(48 + 9, 3.5), backwards(48 + 39, 8)));
+        var wins = SparklinePage("type=\"stacked\" negative=\"1\"", colors);
+        Assert.Equal((blue, red, blue), (wins(48 + 9, 3.5), wins(48 + 24, 11.5), wins(48 + 39, 3.5)));
+        Assert.Equal(SKColors.White, wins(48 + 9, 11.5));
+
+        // In a merged area it takes all of it.
+        var merged = Page(Values("<mergeCells count=\"1\"><mergeCell ref=\"B1:C3\"/></mergeCells>" + SparklineGroups(Sparkline("Data!A1:A3", "B1"), "type=\"column\""), 1, 2, 3));
+        Assert.Equal((blue, blue, SKColors.White), (merged(48 + 80, 6), merged(48 + 80, 40), merged(48 + 16, 6)));
+
+        static bool Ink(Func<double, double, SKColor> page, double x) => Enumerable.Range(2, 24).Any(y => page(x, y / 2.0) != SKColors.White);
+        var line = SparklinePage("");
+        Assert.True(Ink(line, 48 + 14) && Ink(line, 48 + 34) && !Ink(line, 48 + 1.5));
+        // A gap in a line of points: nothing between the first and the last.
+        var gap = Page(Values(SparklineGroups(Sparkline("Data!A1:A9", "B1"), "displayEmptyCellsAs=\"gap\" markers=\"1\"").Replace("<x14:sparklines>", "<x14:colorMarkers rgb=\"FF00B050\"/><x14:sparklines>", StringComparison.Ordinal), 1, 2));
+        Assert.True(Ink(gap, 48 + 5) && !Ink(gap, 48 + 30));
+    }
+
+    [Fact]
+    public void Sparklines_calc_writes_are_drawn()
+    {
+        var book = OdsReader.Read(Ods("", "<calcext:sparkline-groups><calcext:sparkline-group calcext:type=\"column\" calcext:line-width=\"1pt\" calcext:last=\"true\" calcext:color-series=\"#376092\" calcext:color-last=\"#ff0000\" calcext:min-axis-type=\"custom\" calcext:manual-min=\"0\">" +
+            "<calcext:sparklines><calcext:sparkline calcext:cell-address=\"Data.B1\" calcext:data-range=\"Data.A1:Data.A5\"/></calcext:sparklines></calcext:sparkline-group></calcext:sparkline-groups>"));
+        var figures = Sparklines(book).Drawn[(0, 1)];
+        Assert.Equal("0..5: 1 2 3 4 5", Figures(figures));
+        Assert.Equal((SparklineType.Column, "#376092", "#FF0000", null, 1), (figures.Group.Type, figures.Group.Color, figures.Group.Last, figures.Group.First, figures.Group.Weight));
+    }
+
+    // ───────────────────────── Seeds of DocumentFuzzTests ─────────────────────────
+
+    /// <summary>A workbook with a formula rule, a data bar, icons and sparklines.</summary>
+    internal static string EveryXlsxRule(string folder) => Xlsx(folder, (
+        Formatting(Rule("type=\"expression\"", "AND(MOD(ROW(),2)=0,COUNTIF($A$1:$A$5,$A1)=1,LEN(A1)>0,$A1<TODAY())")) +
+        Formatting(Rule("type=\"cellIs\" operator=\"between\"", "SUM($A$1:A1)/2", "MAX(A:A)")) + Formatting(Rule("type=\"timePeriod\" timePeriod=\"lastMonth\"")) +
+        IconRule("3Arrows", "reverse=\"1\"", "type=\"percent\" val=\"0\"", "type=\"formula\" val=\"$A$2\"", "type=\"percentile\" val=\"67\"") +
+        Bar14("gradient=\"0\" border=\"1\"", "<x14:borderColor rgb=\"FF0000FF\"/><x14:negativeFillColor rgb=\"FFFF0000\"/><x14:axisColor rgb=\"FF00FF00\"/>") +
+        SparklineGroups(Sparkline("Data!A1:A5", "B1") + Sparkline("Data!A1:A3", "B2"), "type=\"column\" minAxisType=\"group\" displayXAxis=\"1\" high=\"1\"")).Replace("</extLst><extLst>", "", StringComparison.Ordinal)); // one list, as Excel writes it
+
+    internal static string EveryOdsRule(string folder) => Ods(folder, Cell(Map("is-true-formula(MOD([.A1];2)=0)"), Map("cell-content-is-between(2,4)", "Good")), CalcRules);
+
+    internal static string EveryXlsRule(string folder) => Xls(folder, LaterRecords());
 }

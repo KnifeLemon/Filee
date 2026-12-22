@@ -4,7 +4,7 @@
 // PRINTGRIDLINES / PRINTHEADERS, HEADER / FOOTER, page breaks, WSBOOL's fit to page, the Print_Area and Print_Titles
 // names, DEFCOLWIDTH / STANDARDWIDTH / DEFAULTROWHEIGHT, WINDOW2's right-to-left flag and frozen panes with PANE).
 // Fonts, formats, headers and names are read from BIFF8 (Excel 97–2003); older files get widths, heights and the page
-// setup. Encrypted workbooks and pre-Excel 5 files return null: the reader then falls back to ExcelDataReader's values.
+// setup. Conditional formats: BiffConditionalFormats. Encrypted workbooks and pre-Excel 5 files return null: the reader then falls back to ExcelDataReader's values.
 // Charts (BIFF8): an embedded chart's substream follows its OBJ record inside the worksheet's, placed by the
 // OfficeArt client anchor of the MSODRAWING before it; a chart sheet is a substream of its own. BiffChartReader reads
 // both; the workbook's charts count against one ChartBudget.

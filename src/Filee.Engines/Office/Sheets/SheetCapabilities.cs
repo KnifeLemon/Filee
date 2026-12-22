@@ -16,7 +16,8 @@
 //    shapes OdsDrawing draws; other charts and embedded objects, and what OdsDrawing leaves out (arcs, connectors, form
 //    controls, SVG pictures, hatch fills, ...) of a visible table are named.
 //  * Conditional formats and sparklines are found in the workbook once it is read (LeftOut), so the sheets aren't
-//    parsed twice: rules ConditionalFormatting can't apply and sparklines, where they reach cells that print.
+//    parsed twice: rules ConditionalFormatting can't apply and sparklines SparklineLook can't draw, where they reach
+//    cells that print.
 // The parts are read within DocumentLimits; a file that can't be read gets no answer here (null), and the printer
 // then refuses it with the reader's own reason.
 
@@ -84,19 +85,20 @@ internal static partial class SheetCapabilities
                 result += Of(sheet, new CellRange(sheet.PrintArea.Min(a => a.Top), sheet.PrintArea.Min(a => a.Left),
                     sheet.PrintArea.Max(a => a.Bottom), sheet.PrintArea.Max(a => a.Right)));
             }
-            else if (sheet.UsedRange() is { } used)
+            else
             {
-                result += Of(sheet, used);
+                var used = sheet.UsedRange();
+                foreach (var cell in sheet.Sparklines.Select(s => new CellRange(s.Row, s.Column, s.Row, s.Column)))
+                    used = used is { } u ? u.Union(cell) : cell;
+                if (used is { } area)
+                    result += Of(sheet, area);
             }
         }
         return result;
 
         SheetLeftOut Of(Worksheet sheet, CellRange area) =>
-            new(new ConditionalFormatting(sheet, book, now ?? DateTime.Now).CountLeftOut(area), Sparklines(sheet, area));
+            new(new ConditionalFormatting(sheet, book, now ?? DateTime.Now).CountLeftOut(area), SparklineLook.Of(sheet, book, area).LeftOut);
     }
-
-    /// <summary>The sparklines in the cells of <paramref name="area"/>, none of which the printer draws.</summary>
-    public static int Sparklines(Worksheet sheet, CellRange area) => sheet.Sparklines.Count(s => area.Contains(s.Row, s.Column));
 
     private static bool IsZip(string path)
     {

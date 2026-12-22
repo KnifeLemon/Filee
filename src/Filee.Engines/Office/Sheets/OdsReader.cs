@@ -10,7 +10,7 @@
 // and the notes on cells (office:annotation: their text, and the box of a shown one) with the page style's print
 // option, for the printer: "annotations" lists them after the sheet, else the shown ones print in their boxes with the
 // drawings (as Calc prints a shown note with the drawing layer; not checked against Calc). Conditional
-// formats and where sparklines are: OdsConditionalFormats. Other objects are not read.
+// formats and sparklines: OdsConditionalFormats. Other objects are not read.
 //
 // A small file can stand for a huge sheet (repeats of rows, cells and spaces): the cells the repeats expand to, the
 // characters of all cells as repeated, and the merged areas are counted, and a file past a limit is refused.

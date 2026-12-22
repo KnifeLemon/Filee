@@ -126,7 +126,7 @@ internal sealed class Worksheet(string name)
     /// <summary>Conditional formats that change how cells look (fills, font colours, borders), in priority order.</summary>
     public List<ConditionalFormat> ConditionalFormats { get; } = [];
 
-    /// <summary>The small charts inside cells (XLSX and XLSB sparkline groups).</summary>
+    /// <summary>The small charts inside cells (sparklines of XLSX, XLSB and ODS).</summary>
     public List<Sparkline> Sparklines { get; } = [];
 
     /// <summary>Cells with a formula that gives no text: they look empty, but formulas tell them from empty cells.</summary>
@@ -209,6 +209,10 @@ internal sealed class Worksheet(string name)
 internal readonly record struct CellRange(int Top, int Left, int Bottom, int Right)
 {
     public bool Contains(int row, int column) => row >= Top && row <= Bottom && column >= Left && column <= Right;
+
+    /// <summary>The range around both.</summary>
+    public CellRange Union(CellRange other) =>
+        new(Math.Min(Top, other.Top), Math.Min(Left, other.Left), Math.Max(Bottom, other.Bottom), Math.Max(Right, other.Right));
 
     public bool Overlaps(CellRange other) => Top <= other.Bottom && other.Top <= Bottom && Left <= other.Right && other.Left <= Right;
 

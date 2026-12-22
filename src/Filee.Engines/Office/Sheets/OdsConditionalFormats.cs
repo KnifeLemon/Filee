@@ -96,12 +96,49 @@ internal sealed class OdsConditionalFormats(Func<string, XElement?> find, Func<s
         _cells.Clear();
         _open.Clear();
 
-        foreach (var sparkline in table.Elements(CalcExt + "sparkline-groups").Elements(CalcExt + "sparkline-group")
-                     .Elements(CalcExt + "sparklines").Elements(CalcExt + "sparkline"))
+        foreach (var element in table.Elements(CalcExt + "sparkline-groups").Elements(CalcExt + "sparkline-group"))
         {
-            foreach (var cell in OdsReader.PrintRanges((string?)sparkline.Attribute(CalcExt + "cell-address")))
-                sheet.Sparklines.Add(new Sparkline(cell.Top, cell.Left));
+            var group = Sparklines(element);
+            foreach (var sparkline in element.Elements(CalcExt + "sparklines").Elements(CalcExt + "sparkline"))
+            {
+                var source = (string?)sparkline.Attribute(CalcExt + "data-range") is { } range ? OdsFormula.Reference(range) : null;
+                foreach (var cell in OdsReader.PrintRanges((string?)sparkline.Attribute(CalcExt + "cell-address")))
+                    sheet.Sparklines.Add(new Sparkline(cell.Top, cell.Left, group, source));
+            }
         }
+    }
+
+    /// <summary>What the sparklines of a group have in common; null for a type that isn't one.</summary>
+    private static SparklineGroup? Sparklines(XElement group)
+    {
+        string? Value(string name) => (string?)group.Attribute(CalcExt + name);
+        SparklineType? type = Value("type") switch { null or "line" => SparklineType.Line, "column" => SparklineType.Column, "stacked" => SparklineType.WinLoss, _ => null };
+        if (type is not { } kind)
+            return null;
+        bool On(string name) => Value(name) == "true";
+        string? Marked(string name) => On(name) ? Color(Value("color-" + name)) : null;
+        static SparklineEnd End(string? end) => end switch { "group" => SparklineEnd.Group, "custom" => SparklineEnd.Custom, _ => SparklineEnd.Individual };
+        double Number(string name) => double.TryParse(Value(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? number : 0;
+        return new SparklineGroup(kind)
+        {
+            Blanks = Value("display-empty-cells-as") switch { "gap" => SparklineBlanks.Gap, "span" => SparklineBlanks.Span, _ => SparklineBlanks.Zero },
+            Color = Color(Value("color-series")) ?? "#000000",
+            Markers = Marked("markers"),
+            Negative = Marked("negative"),
+            First = Marked("first"),
+            Last = Marked("last"),
+            High = Marked("high"),
+            Low = Marked("low"),
+            Axis = On("display-x-axis") ? Color(Value("color-axis")) ?? "#000000" : null,
+            MinType = End(Value("min-axis-type")),
+            MaxType = End(Value("max-axis-type")),
+            Min = Number("manual-min"),
+            Max = Number("manual-max"),
+            Weight = OdsReader.Points(Value("line-width")) ?? 0.75,
+            Hidden = On("display-hidden"),
+            RightToLeft = On("right-to-left"),
+            ByDate = On("date-axis"),
+        };
     }
 
     // ───────────────────────── Conditions ─────────────────────────

@@ -3,7 +3,7 @@
 // borders (diagonals too), alignment (wrap, shrink, rotation, indent, justify, fill, centre across), merged cells,
 // column widths, row heights (custom and the autofit Excel saved), hidden rows / columns / sheets, frozen header
 // rows, and what printing needs: the page setup, margins, print options, headers and footers (with their
-// pictures), print areas, print titles, manual page breaks, conditional formats and where sparklines are
+// pictures), print areas, print titles, manual page breaks, conditional formats and sparklines
 // (XlsxConditionalFormats), and the pictures, shapes and charts of each sheet's drawing (XlsxDrawing, which names what it leaves out: 3D charts, SmartArt, ...),
 // and chart sheets (Workbook.ChartSheets: their page setup and chart, for the printer); tables with the look of their
 // table style (SheetTables: built-in styles and the workbook's own tableStyles), the cell styles they name and their

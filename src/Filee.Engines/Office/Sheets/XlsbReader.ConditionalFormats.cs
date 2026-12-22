@@ -20,6 +20,7 @@ internal sealed partial class XlsbReader
     private const int BeginColorScale = 469;
     private const int CFVO = 471;
     private const int ColorRecord = 564;
+    private const int BeginSparklineGroup = 1041;
     private const int SparklineRecord = 1043;
     private const int BeginConditionalFormatting14 = 1046;
     private const int EndConditionalFormatting14 = 1047;
@@ -58,6 +59,7 @@ internal sealed partial class XlsbReader
         /// <summary>Data bars of 2007 rules waiting for the 14 rule that completes them, by GUID: their place in the sheet's rules.</summary>
         private readonly Dictionary<Guid, int> _bars = [];
         private List<CellRange> _ranges = [];
+        private SparklineGroup? _sparklines;
         private ConditionalFormat? _rule;
         private DataBar? _bar;
         private IconSet? _set;
@@ -106,10 +108,14 @@ internal sealed partial class XlsbReader
                 case EndCFRule or EndCFRule14:
                     End();
                     return true;
+                case BeginSparklineGroup:
+                    _sparklines = reader.ReadSparklineGroup(records.Fields());
+                    return true;
                 case SparklineRecord:
                     var sparkline = records.Fields();
-                    if (Future(ref sparkline).Ranges is [var cell, ..])
-                        sheet.Sparklines.Add(new Sparkline(cell.Top, cell.Left));
+                    var (cells, formulas) = Future(ref sparkline);
+                    if (cells is [var cell, ..])
+                        sheet.Sparklines.Add(new Sparkline(cell.Top, cell.Left, _sparklines, formulas is [var source, ..] ? reader.FormulaText(source.Rgce, (cell.Top, cell.Left)) : null));
                     return true;
                 default:
                     return false;
@@ -281,6 +287,42 @@ internal sealed partial class XlsbReader
             }
             sheet.ConditionalFormats.Add(rule);
         }
+    }
+
+    /// <summary>A BrtBeginSparklineGroup: what its sparklines have in common; null for a type that isn't one.</summary>
+    private SparklineGroup? ReadSparklineGroup(Fields fields)
+    {
+        Future(ref fields);
+        var flags = fields.U16();
+        bool On(int bit) => (flags >> bit & 1) != 0;
+        var colors = new string?[8]; // series, negative, axis, markers, first, last, high, low
+        for (var i = 0; i < colors.Length; i++)
+            colors[i] = Color(ref fields);
+        double Number(ref Fields from) => from.F64() is var value && double.IsFinite(value) ? value : 0;
+        var (max, min, weight) = (Number(ref fields), Number(ref fields), Number(ref fields));
+        var type = fields.U32();
+        if (type > 2)
+            return null;
+        return new SparklineGroup((SparklineType)type)
+        {
+            Blanks = (flags >> 1 & 3) switch { 1 => SparklineBlanks.Gap, 2 => SparklineBlanks.Span, _ => SparklineBlanks.Zero },
+            Color = colors[0] ?? "#000000",
+            Markers = On(3) ? colors[3] : null,
+            High = On(4) ? colors[6] : null,
+            Low = On(5) ? colors[7] : null,
+            First = On(6) ? colors[4] : null,
+            Last = On(7) ? colors[5] : null,
+            Negative = On(8) ? colors[1] : null,
+            Axis = On(9) ? colors[2] ?? "#000000" : null,
+            MaxType = On(13) ? SparklineEnd.Group : On(11) ? SparklineEnd.Individual : SparklineEnd.Custom,
+            MinType = On(14) ? SparklineEnd.Group : On(12) ? SparklineEnd.Individual : SparklineEnd.Custom,
+            Min = min,
+            Max = max,
+            Weight = weight,
+            Hidden = On(10),
+            RightToLeft = On(15),
+            ByDate = On(0),
+        };
     }
 
     /// <summary>An UncheckedSqRfX: a count and that many ranges.</summary>

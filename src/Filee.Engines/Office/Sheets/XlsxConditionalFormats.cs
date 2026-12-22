@@ -58,12 +58,47 @@ internal sealed class XlsxConditionalFormats(OoxmlColors colors, IReadOnlyList<D
             }
         }
 
-        foreach (var sparkline in extensions.Elements(X14 + "sparklineGroups").Elements(X14 + "sparklineGroup")
-                     .Elements(X14 + "sparklines").Elements(X14 + "sparkline"))
+        foreach (var element in extensions.Elements(X14 + "sparklineGroups").Elements(X14 + "sparklineGroup"))
         {
-            foreach (var cell in Ranges(sparkline.Element(Xm + "sqref")?.Value))
-                sheet.Sparklines.Add(new Sparkline(cell.Top, cell.Left));
+            var group = Group(element);
+            foreach (var sparkline in element.Elements(X14 + "sparklines").Elements(X14 + "sparkline"))
+            {
+                foreach (var cell in Ranges(sparkline.Element(Xm + "sqref")?.Value))
+                    sheet.Sparklines.Add(new Sparkline(cell.Top, cell.Left, group, sparkline.Element(Xm + "f")?.Value));
+            }
         }
+    }
+
+    /// <summary>What the sparklines of a group have in common; null for a type that isn't one.</summary>
+    private SparklineGroup? Group(XElement group)
+    {
+        SparklineType? type = (string?)group.Attribute("type") switch { null or "line" => SparklineType.Line, "column" => SparklineType.Column, "stacked" => SparklineType.WinLoss, _ => null };
+        if (type is not { } kind)
+            return null;
+        bool On(string name) => (string?)group.Attribute(name) is "1" or "true";
+        string? Color(string name, bool shown = true) => shown ? colors.Spreadsheet(group.Element(X14 + name)) : null;
+        static SparklineEnd End(XAttribute? end) => (string?)end switch { "group" => SparklineEnd.Group, "custom" => SparklineEnd.Custom, _ => SparklineEnd.Individual };
+        var series = Color("colorSeries") ?? "#000000";
+        return new SparklineGroup(kind)
+        {
+            Blanks = (string?)group.Attribute("displayEmptyCellsAs") switch { "gap" => SparklineBlanks.Gap, "span" => SparklineBlanks.Span, _ => SparklineBlanks.Zero },
+            Color = series,
+            Markers = Color("colorMarkers", On("markers")),
+            Negative = Color("colorNegative", On("negative")),
+            First = Color("colorFirst", On("first")),
+            Last = Color("colorLast", On("last")),
+            High = Color("colorHigh", On("high")),
+            Low = Color("colorLow", On("low")),
+            Axis = On("displayXAxis") ? Color("colorAxis") ?? "#000000" : null,
+            MinType = End(group.Attribute("minAxisType")),
+            MaxType = End(group.Attribute("maxAxisType")),
+            Min = XlsxReader.Number(group.Attribute("manualMin")) ?? 0,
+            Max = XlsxReader.Number(group.Attribute("manualMax")) ?? 0,
+            Weight = XlsxReader.Number(group.Attribute("lineWeight")) ?? 0.75,
+            Hidden = On("displayHidden"),
+            RightToLeft = On("rightToLeft"),
+            ByDate = On("dateAxis"),
+        };
     }
 
     private static List<CellRange> Ranges(string? sqref) =>

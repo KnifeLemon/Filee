@@ -100,15 +100,17 @@ internal static class SheetPrinter
             foreach (var (sheet, index, plan, notes) in sheets)
             {
                 var conditional = new ConditionalLook();
+                var sparklines = new SparklineLook();
                 if (plan.Pages.Count > 0 && sheet.Chart is null)
                 {
                     var bounds = Bounds(plan.Pages);
                     conditional = new ConditionalFormatting(sheet, book, now, index, cancellationToken).Evaluate(bounds);
-                    printed.LeftOut += new SheetLeftOut(conditional.LeftOut, SheetCapabilities.Sparklines(sheet, bounds));
+                    sparklines = SparklineLook.Of(sheet, book, bounds, cancellationToken);
+                    printed.LeftOut += new SheetLeftOut(conditional.LeftOut, sparklines.LeftOut);
                 }
                 var drawings = Drawings(sheet, printed.Images);
                 var headerPictures = HeaderPictures(sheet, printed.Images);
-                var renderer = new SheetPageRenderer(book, plan, index, fonts, conditional, drawings, CellImage);
+                var renderer = new SheetPageRenderer(book, plan, index, fonts, conditional, sparklines, drawings, CellImage);
                 if (sheet.PageSetup.FirstPageNumber is { } first)
                     number = first;
                 renderer.FirstPageNumber = number;

@@ -121,8 +121,8 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
         Assert.Equal("B1 B2 A3 B4 A5 B5 A6 B6", Cells(binary)); // and B4 equals the name's 2
     }
 
-    [Fact]
-    public void Data_bars_and_icon_sets_are_read()
+    /// <summary>A sheet with a data bar (its two halves) and an icon set, as records.</summary>
+    internal static XlsbBuilder BarsAndIcons()
     {
         var book = new XlsbBuilder();
         var sheet = book.Sheet("Data");
@@ -163,8 +163,13 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
             Add(1055, [.. U32(0), .. XlsbColor.Rgb(color).Bytes()]);
         Add(1049);
         Add(1047);
+        return book;
+    }
 
-        var read = XlsbReader.Read(book.SaveXlsb(Path.Combine(fx.NewFolder(), "bars.xlsb"))).Sheets[0];
+    [Fact]
+    public void Data_bars_and_icon_sets_are_read()
+    {
+        var read = XlsbReader.Read(BarsAndIcons().SaveXlsb(Path.Combine(fx.NewFolder(), "bars.xlsb"))).Sheets[0];
 
         Assert.Equal(["dataBar", "iconSet"], read.ConditionalFormats.Select(r => r.Type));
         Assert.Equal(new DataBar(new Threshold("autoMin", 0), new Threshold("autoMax", 0), "#638EC6")
@@ -184,6 +189,48 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
         // Lowest icon last in reverse; 2 itself doesn't reach "over 2".
         Assert.Equal([new CellIcon("3TrafficLights1", 2), new("3TrafficLights1", 1), new("3TrafficLights1", 1), new("3TrafficLights1", 0)], look.Icons.OrderBy(i => i.Key).Select(i => i.Value));
         Assert.Equal(4, look.WithoutValue.Count);
+    }
+
+    /// <summary>A sheet with three numbers, a rule with a formula, and a group of columns as sparklines.</summary>
+    internal static XlsbBuilder Sparklines()
+    {
+        var book = new XlsbBuilder();
+        book.Dxfs.Add((XlsbColor.Rgb(0xFFC7CE), null, true));
+        var sheet = book.Sheet("Data");
+        for (var r = 0; r < 3; r++)
+            sheet.Number(r, 0, r + 1);
+        book.ExtraWorkbookRecords.Add(RecordWriter.Encode(357, [])); // BrtSupSelf
+        book.ExtraWorkbookRecords.Add(RecordWriter.Encode(362, [.. U32(1), .. U32(0), .. U32(0), .. U32(0)])); // BrtExternSheet
+        byte[] source = [0x3B, .. U16(0), .. U32(0), .. U32(2), .. U16(0), .. U16(0)];
+        // Columns: gaps, the highest marked, the lowest end shared, the highest a number.
+        sheet.ExtraRecords.Add(RecordWriter.Encode(1041, [.. U32(0), .. U16(1 << 1 | 1 << 4 | 1 << 14), .. Enumerable.Range(1, 8).SelectMany(c => XlsbColor.Rgb(c).Bytes()),
+            .. F64(9), .. F64(0), .. F64(1.5), .. U32(1)]));
+        sheet.ExtraRecords.Add(RecordWriter.Encode(1043, [.. U32(6), .. U32(1), .. U32(0), .. U32(1), .. U32(1), .. U32(1), .. U32(3), .. U32(3),
+            .. U32(1), .. U32(0), .. U32((uint)source.Length), .. U32(0), .. source]));
+        sheet.ExtraRecords.Add(RecordWriter.Encode(1042, []));
+        sheet.Rules.Add(new XlsbRule((0, 0, 5, 1), 2, 1, 0, 0, "expression") { Formulas = ["$A1>=2"], Tokens = [[0x4C, .. U32(0), .. U16(0x8000), 0x1E, 2, 0, 0x0C]] });
+        return book;
+    }
+
+    [Fact]
+    public void Sparklines_are_read()
+    {
+        var book = Sparklines();
+        var read = XlsbReader.Read(book.SaveXlsb(Path.Combine(fx.NewFolder(), "sparklines.xlsb")));
+
+        Assert.Equal(new Sparkline(1, 3, new SparklineGroup(SparklineType.Column)
+        {
+            Blanks = SparklineBlanks.Gap,
+            Color = "#000001",
+            High = "#000007",
+            MinType = SparklineEnd.Group,
+            MaxType = SparklineEnd.Custom,
+            Max = 9,
+            Weight = 1.5,
+        }, "'Data'!$A$1:$A$3"), Assert.Single(read.Sheets[0].Sparklines));
+        var figures = SparklineLook.Of(read.Sheets[0], read, new CellRange(0, 0, 9, 9)).Drawn[(1, 3)];
+        Assert.Equal([1, 2, 3], figures.Points);
+        Assert.Equal((1, 9), (figures.Low, figures.High));
     }
 
     [Fact]

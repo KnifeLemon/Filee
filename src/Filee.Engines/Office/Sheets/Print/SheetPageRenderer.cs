@@ -27,6 +27,8 @@ internal sealed class SheetPageRenderer
     private readonly SheetIndex _index;
     private readonly SheetFonts _fonts;
     private readonly ConditionalLook _conditional;
+    private readonly ILookup<int, ((int Row, int Column) Cell, SparklineFigures Figures)> _sparklines;
+    private readonly List<(CellRange Merge, SparklineFigures Figures)> _mergedSparklines = [];
     private readonly Dictionary<int, List<(int Column, CellStyle Style)>> _blanks = [];
     private readonly IReadOnlyList<(SheetDrawing Drawing, SKImage? Image)> _drawings;
     private readonly float _scale;
@@ -41,7 +43,7 @@ internal sealed class SheetPageRenderer
 
     /// <param name="cellPicture">The image of a picture in a cell, or null when it can't be decoded.</param>
     public SheetPageRenderer(Workbook book, SheetPrintPlan plan, SheetIndex index, SheetFonts fonts,
-        ConditionalLook conditional, IReadOnlyList<(SheetDrawing, SKImage?)> drawings, Func<CellPicture, SKImage?> cellPicture)
+        ConditionalLook conditional, SparklineLook sparklines, IReadOnlyList<(SheetDrawing, SKImage?)> drawings, Func<CellPicture, SKImage?> cellPicture)
     {
         _cellPicture = cellPicture;
         _book = book;
@@ -59,6 +61,13 @@ internal sealed class SheetPageRenderer
             list.Add((column, style));
         }
         _drawings = drawings;
+        // By row, so that each page looks only at its own; those of merged areas may reach over several pages.
+        _sparklines = sparklines.Drawn.Where(s => index.Merge(s.Key.Row, s.Key.Column) is null).ToLookup(s => s.Key.Row, s => (s.Key, s.Value));
+        foreach (var ((row, column), figures) in sparklines.Drawn)
+        {
+            if (index.Merge(row, column) is { } merge && merge.Top == row && merge.Left == column)
+                _mergedSparklines.Add((merge, figures));
+        }
         _scale = (float)plan.Scale;
     }
 
@@ -143,6 +152,7 @@ internal sealed class SheetPageRenderer
             if (setup.PrintGridLines)
                 DrawGridLines(content, columns, rows, blocks);
             DrawBorders(content, blocks, columns, rows, columnAt, rowAt);
+            DrawSparklines(content, columns, rows, columnAt);
             DrawIcons(content, blocks, columns, rows, columnAt, rowAt);
             DrawTexts(content, blocks, columns, rows, columnAt, rowAt, gridArea);
             DrawCellPictures(content, blocks, columns, rows, columnAt, rowAt);
@@ -413,6 +423,37 @@ internal sealed class SheetPageRenderer
             static byte Fade(byte part) => (byte)(255 - (255 - part) / 10);
             return new SKColor(Fade(color.Red), Fade(color.Green), Fade(color.Blue));
         }
+    }
+
+    /// <summary>The sparklines: over the fills and lines, under the text.</summary>
+    private void DrawSparklines(PageContent page, List<Placed> columns, List<Placed> rows, Dictionary<int, Placed> columnAt)
+    {
+        var drawn = new List<(SparklineFigures Sparkline, SKRect Whole, SKRect Shown)>();
+        foreach (var row in rows)
+        {
+            foreach (var (cell, figures) in _sparklines[row.Index])
+            {
+                if (columnAt.TryGetValue(cell.Column, out var column))
+                    drawn.Add((figures, CellRect(column, row), CellRect(column, row)));
+            }
+        }
+        foreach (var (merge, figures) in _mergedSparklines)
+        {
+            if (MergeRect(merge, columns, rows) is { } area)
+                drawn.Add((figures, area.Whole, area.Shown));
+        }
+        if (drawn.Count == 0)
+            return;
+        page.Draw(canvas =>
+        {
+            foreach (var (sparkline, whole, shown) in drawn)
+            {
+                canvas.Save();
+                canvas.ClipRect(shown);
+                SparklineDrawer.Draw(canvas, sparkline, whole, _scale);
+                canvas.Restore();
+            }
+        });
     }
 
     /// <summary>An icon's size on a page: 16 pixels beside Excel's 11 point text, growing with it, and never higher than its cell.</summary>

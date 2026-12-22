@@ -10,7 +10,7 @@
 // cells, frozen rows, right-to-left sheets, manual page breaks, the page setup, margins, print options, headers and
 // footers (with their pictures), each sheet's drawing (pictures, shapes and charts; drawings are DrawingML XML in XLSB
 // too) and chart sheets (their page setup and the chart of their drawing, with what is placed over it).
-// Conditional formats and where sparklines are are read as the XLSX reader reads them (XlsbReader.ConditionalFormats.cs,
+// Conditional formats and sparklines are read as the XLSX reader reads them (XlsbReader.ConditionalFormats.cs,
 // with their differential formats from styles.bin's BrtDXF and BrtDXF14). Tables are read as the XLSX
 // reader reads them (BrtBeginListParts / BrtListPart → the table part's BrtBeginList with its formats and the cell
 // styles it names, BrtBeginListCol and BrtTableStyleClient; the workbook's own styles from BrtBeginTableStyle /

@@ -1,4 +1,4 @@
-// The conditional formats and sparklines of a sheet as the readers keep them, for SheetPrinter: what a rule looks at, what
+// The conditional formats of a sheet as the readers keep them, for SheetPrinter: what a rule looks at, what
 // it changes, the bars and icons it draws. ConditionalFormatting works out which cells they change.
 
 namespace Filee.Engines.Office.Sheets;
@@ -89,9 +89,6 @@ internal sealed record IconSet(string Name, IReadOnlyList<Threshold> Thresholds)
     /// <summary>False prints the icon without the cell's value.</summary>
     public bool ShowValue { get; init; } = true;
 }
-
-/// <summary>A sparkline (a small chart inside a cell) by the cell it is drawn in.</summary>
-internal sealed record Sparkline(int Row, int Column);
 
 /// <summary>What a printed workbook lost: rules not applied and sparklines not drawn on the printed cells.</summary>
 internal readonly record struct SheetLeftOut(int ConditionalFormats, int Sparklines)
