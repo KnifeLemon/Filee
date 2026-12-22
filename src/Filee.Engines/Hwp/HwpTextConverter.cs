@@ -75,7 +75,7 @@ public sealed class HwpTextConverter : IConverter, ICapabilityCheck
         var content = step.To switch
         {
             "txt" when LineFormats.Contains(step.From) => PlainTextWriter.WriteLines(document),
-            "txt" => PlainTextWriter.Write(document),
+            "txt" => PlainTextWriter.WriteHwp(document), // a line per paragraph, as 2.x wrote it (#2384)
             "md" => Markdown(document, step, path),
             "html" => Html(document, step),
             _ => throw new NotSupportedException(step.To),

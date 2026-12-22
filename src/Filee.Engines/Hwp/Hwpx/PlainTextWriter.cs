@@ -1,7 +1,9 @@
 // HDocument → plain text: paragraphs separated by an empty line, list markers and numbers written out, table rows
-// as tab-separated cells, text boxes on lines of their own and footnotes collected at the end. Used for e-books and
-// HWP / HWPX → TXT. WriteLines is a word processor's "plain text" instead (RTF, Word and ODT → TXT): a line per
-// paragraph, an empty paragraph an empty line, and the text's own spaces and tabs as they are.
+// as tab-separated cells, text boxes on lines of their own and footnotes collected at the end. Used for e-books.
+// WriteLines is a word processor's "plain text" instead (RTF, Word and ODT → TXT): a line per paragraph, an empty
+// paragraph an empty line, and the text's own spaces and tabs as they are. WriteHwp is that for HWP / HWPX → TXT as
+// 2.x wrote it (#2384): a table starts after an empty line, and a cell keeps a line for each of its paragraphs but
+// the empty ones at its start and end, which made blank lines between the rows.
 //
 // Both write a list number or bullet followed by a tab, as Word and LibreOffice save a list as plain text (a Word list
 // level that asks for a space or nothing after its number gets that). A page number or page count field writes the
@@ -24,6 +26,12 @@ internal static class PlainTextWriter
     /// </summary>
     public static string WriteLines(HDocument document) => Write(document, lines: true);
 
+    /// <summary>
+    /// The text of an HWP or HWPX document: <see cref="WriteLines"/>, with an empty line before each table and the
+    /// paragraphs of a cell on lines of their own, those empty at the cell's start and end left out.
+    /// </summary>
+    public static string WriteHwp(HDocument document) => Write(document, lines: true, hwp: true);
+
     /// <summary>What the text collects on the way: the notes, and the page it is on for the page number fields.</summary>
     private sealed class State
     {
@@ -36,7 +44,7 @@ internal static class PlainTextWriter
         public int Pages { get; init; } = 1;
     }
 
-    private static string Write(HDocument document, bool lines)
+    private static string Write(HDocument document, bool lines, bool hwp = false)
     {
         Nesting.Limit(document);
         var sb = new StringBuilder();
@@ -47,7 +55,7 @@ internal static class PlainTextWriter
             var section = document.Sections[i];
             state.Page = section.StartPageNumber ?? (i == 0 ? 1 : state.Page + 1);
             if (lines)
-                Lines(section.Blocks, sb, state, numbers);
+                Lines(section.Blocks, sb, state, numbers, hwp);
             else
                 Blocks(section.Blocks, sb, state, numbers);
         }
@@ -57,14 +65,18 @@ internal static class PlainTextWriter
             for (var i = 0; i < state.Notes.Count; i++)
                 sb.AppendLine($"[{i + 1}] {state.Notes[i]}");
         }
-        // Line by line, only the empty paragraphs at the end go: the last line keeps its own spaces.
-        return (lines ? sb.ToString().TrimEnd('\r', '\n') : sb.ToString().TrimEnd()) + Environment.NewLine;
+        // Line by line, only the empty paragraphs at the end go: the last line keeps its own spaces. An HWP's text
+        // starts with its first line of text too (a section's first paragraph often holds only its settings).
+        var text = lines ? sb.ToString().TrimEnd('\r', '\n') : sb.ToString().TrimEnd();
+        if (hwp)
+            text = text.TrimStart('\r', '\n');
+        return text + Environment.NewLine;
     }
 
     private static bool BreaksPage(HBlock block) => block is HParagraph { PageBreakBefore: true } or HTable { PageBreakBefore: true };
 
     /// <summary>The blocks for <see cref="WriteLines"/>: every paragraph and table row ends with a line end.</summary>
-    private static void Lines(List<HBlock> blocks, StringBuilder sb, State state, ListNumbers numbers)
+    private static void Lines(List<HBlock> blocks, StringBuilder sb, State state, ListNumbers numbers, bool hwp = false)
     {
         foreach (var block in blocks)
         {
@@ -97,12 +109,48 @@ internal static class PlainTextWriter
                         sb.AppendLine();
                         break;
                     }
+                case HTable table when hwp:
+                    // Its caption first, as in the other text; then the table after an empty line.
+                    Lines(table.Caption, sb, state, numbers, hwp);
+                    if (table.Rows.Count == 0)
+                        break;
+                    if (sb.Length > 0)
+                        sb.AppendLine();
+                    foreach (var row in table.Rows)
+                        sb.AppendJoin('\t', row.Cells.Select(c => CellLines(c, state))).AppendLine();
+                    break;
                 case HTable { Rows.Count: > 0 } table:
                     foreach (var row in table.Rows)
                         sb.AppendJoin('\t', row.Cells.Select(c => Cell(c, state))).AppendLine();
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// A cell's text for <see cref="WriteHwp"/>: a line for each paragraph (and each line break in one), a table nested
+    /// in it on one line (<see cref="NestedTable"/>), and no empty lines at its start or end.
+    /// </summary>
+    private static string CellLines(HCell cell, State state)
+    {
+        var lines = new List<string>();
+        foreach (var block in cell.Blocks)
+        {
+            switch (block)
+            {
+                case HParagraph paragraph:
+                    lines.AddRange(Inlines(paragraph.Inlines, state).Replace('\t', ' ').Split('\n'));
+                    break;
+                case HTable table:
+                    lines.Add(NestedTable(table, state));
+                    break;
+            }
+        }
+        var first = lines.FindIndex(l => l.Trim().Length > 0);
+        if (first < 0)
+            return "";
+        var last = lines.FindLastIndex(l => l.Trim().Length > 0);
+        return string.Join(Environment.NewLine, lines.Skip(first).Take(last - first + 1));
     }
 
     private static void Blocks(List<HBlock> blocks, StringBuilder sb, State state, ListNumbers numbers)
