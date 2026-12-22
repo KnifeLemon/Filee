@@ -252,6 +252,7 @@ internal sealed partial class OdtReader
             WidowOrphan: p.Widows is null && p.Orphans is null || (p.Widows ?? 0) > 0 || (p.Orphans ?? 0) > 0,
             Tabs: TabStops(p.Tabs),
             RightToLeft: rtl,
+            Fill: Odf.Color(p.Background),
             Layout: new HParaLayout(LineHeight: height));
     }
 
@@ -313,6 +314,9 @@ internal sealed partial class OdtReader
         public XElement? Tabs { get; init; }
         public string? WritingMode { get; init; }
 
+        /// <summary>The colour behind the paragraph; "transparent" = explicitly none.</summary>
+        public string? Background { get; init; }
+
         public ParaProps Apply(XElement? props)
         {
             if (props is null)
@@ -337,6 +341,7 @@ internal sealed partial class OdtReader
                 BreakAfter = Attr(props, Fo + "break-after") ?? BreakAfter,
                 Tabs = props.Element(Style + "tab-stops") ?? Tabs,
                 WritingMode = Attr(props, Style + "writing-mode") is { } mode and not "page" ? mode : WritingMode,
+                Background = Attr(props, Fo + "background-color") ?? Background,
             };
             // The three ways of giving a line height replace each other.
             if (Attr(props, Fo + "line-height") is { } height)

@@ -58,7 +58,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     /// </summary>
     private static readonly string[] Documents =
     [
-        "hwpx", "hwp", "docx", "docm", "dotx", "dotm", "doc", "dot", "wps", "odt", "ott", "fodt", "rtf", "txt", "md", "html", "mhtml",
+        "hwpx", "hwp", "docx", "docm", "dotx", "dotm", "doc", "dot", "wps", "odt", "ott", "fodt", "sxw", "rtf", "txt", "md", "html", "mhtml",
         "epub", "kepub", "mobi", "azw3", "azw", "prc", "fb2", "htmlz", "txtz", "chm", "pdb", "pml", "tcr", "rb", "snb", "oeb",
         "ipynb", "opml", "textile", "mediawiki", "rst", "org", "dbk", "csv", "tsv", "udf", "mm", "xmind",
     ];
@@ -152,8 +152,8 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
             return HwpUnsupported(sourcePath);
         if (DocumentReaders.Checked(sourceFormat))
             return DocReader.Unsupported(sourcePath) ?? DocUnsupported(sourcePath);
-        if (sourceFormat == "fodt")
-            return FlatUnsupported(sourcePath);
+        if (sourceFormat is "fodt" or "sxw")
+            return SplitUnsupported(sourcePath, sourceFormat);
         var markers = sourceFormat == "hwpx" ? HwpxMarkers : sourceFormat is "odt" or "ott" ? OdtMarkers : WordFormats.Contains(sourceFormat) ? WordMarkers : null;
         if (markers is null)
             return null;
@@ -390,12 +390,15 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         }
     }
 
-    /// <summary>A flat OpenDocument text looked through as the ODT package it splits into (as an HWP is, above).</summary>
-    private string? FlatUnsupported(string sourcePath)
+    /// <summary>
+    /// A flat OpenDocument text or an OpenOffice.org 1.x one looked through as the ODT package it is read as (as an HWP
+    /// is, above).
+    /// </summary>
+    private string? SplitUnsupported(string sourcePath, string sourceFormat)
     {
         try
         {
-            return Odf.OdfVariants.Read(sourcePath, "fodt", Path.GetTempPath(), package => FirstUnsupported(package, "odt"));
+            return Odf.OdfVariants.Read(sourcePath, sourceFormat, Path.GetTempPath(), package => FirstUnsupported(package, "odt"));
         }
         catch (Exception ex) when (ex is InvalidDataException or ConversionRefusedException)
         {

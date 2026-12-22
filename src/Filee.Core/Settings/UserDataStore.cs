@@ -1557,6 +1557,10 @@ internal static class SettingsMigrations
         // v163: standalone DjVu IW44 pictures (.iw4, .iw44) learn the documents donut with DjVu; custom claims stay put.
         if (from < 163)
             changed |= LearnExtensions(profiles, out _, ["iw4", "iw44"]);
+        // v164: StarOffice / OpenOffice.org 1.x files and templates (#2057) learn the donuts of their kinds (documents,
+        // spreadsheets, presentations, vector); custom claims stay put.
+        if (from < 164)
+            changed |= LearnExtensions(profiles, out _, ["sxw", "stw", "sxc", "stc", "sxi", "sti", "sxd", "std"]);
         return changed;
     }
 

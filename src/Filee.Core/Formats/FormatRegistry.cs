@@ -124,6 +124,7 @@ public static class FormatRegistry
         // SVG (then PNG, PDF and other images from there).
         new("drawio", "draw.io diagram", FormatCategory.Vector, ["drawio", "dio"], Writable: false),
         new("fodg", "FODG", FormatCategory.Vector, ["fodg"]),
+        new("sxd", "SXD (OpenOffice 1.x)", FormatCategory.Vector, ["sxd", "std"], Writable: false),
         // Excel chart templates (#1354): the chart drawn by the drawing engine (PDF, SVG, PNG), sample values where the
         // template holds none, as Excel's template preview shows it.
         new("crtx", "CRTX", FormatCategory.Vector, ["crtx"], Writable: false),
@@ -144,6 +145,9 @@ public static class FormatRegistry
         new("odt", "ODT", FormatCategory.Document, ["odt"]),
         new("fodt", "FODT", FormatCategory.Document, ["fodt"]),
         new("ott", "OTT", FormatCategory.Document, ["ott"]),
+        // StarOffice 6 / 7 and OpenOffice.org 1.x (#2057), the XML OpenDocument grew out of, and their templates: read by
+        // Filee's OpenDocument readers.
+        new("sxw", "SXW (OpenOffice 1.x)", FormatCategory.Document, ["sxw", "stw"], Writable: false),
         new("rtf", "RTF", FormatCategory.Document, ["rtf"]),
         new("wps", "WPS", FormatCategory.Document, ["wps"], Writable: false),
         // The Chinese fixed-layout standard (GB/T 33190): e-invoices, official documents; read by the built-in OFD reader.
@@ -198,6 +202,7 @@ public static class FormatRegistry
         new("ods", "ODS", FormatCategory.Spreadsheet, ["ods"]),
         new("ots", "OTS", FormatCategory.Spreadsheet, ["ots"]),
         new("fods", "FODS", FormatCategory.Spreadsheet, ["fods"]),
+        new("sxc", "SXC (OpenOffice 1.x)", FormatCategory.Spreadsheet, ["sxc", "stc"], Writable: false),
         new("csv", "CSV", FormatCategory.Spreadsheet, ["csv"]),
         new("tsv", "TSV", FormatCategory.Spreadsheet, ["tsv", "tab"]),
         new("et", "ET", FormatCategory.Spreadsheet, ["et"], Writable: false),
@@ -217,6 +222,7 @@ public static class FormatRegistry
         new("odp", "ODP", FormatCategory.Presentation, ["odp"]),
         new("otp", "OTP", FormatCategory.Presentation, ["otp"]),
         new("fodp", "FODP", FormatCategory.Presentation, ["fodp"]),
+        new("sxi", "SXI (OpenOffice 1.x)", FormatCategory.Presentation, ["sxi", "sti"], Writable: false),
         new("key", "Keynote", FormatCategory.Presentation, ["key"], Writable: false),
         new("dps", "DPS", FormatCategory.Presentation, ["dps"], Writable: false),
         new("sda", "SDA", FormatCategory.Presentation, ["sda", "sdd"], Writable: false),

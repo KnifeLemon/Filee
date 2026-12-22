@@ -37,7 +37,7 @@ public sealed class DocumentTablesConverter : IConverter, ICapabilityCheck
     /// and flat file), RTF, 한글 files, web pages, saved web pages and UYAP documents.
     /// </summary>
     private static readonly string[] Sources =
-        ["docx", "docm", "dotx", "dotm", .. Hwp.Hwpx.Doc.DocReader.Formats, "odt", "ott", "fodt", "rtf", "hwp", "hwpx", "html", "mhtml", "udf"];
+        ["docx", "docm", "dotx", "dotm", .. Hwp.Hwpx.Doc.DocReader.Formats, "odt", "ott", "fodt", "sxw", "rtf", "hwp", "hwpx", "html", "mhtml", "udf"];
 
     public string Id => "document-tables";
     public string DisplayName => "Document tables (built-in)";

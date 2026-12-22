@@ -477,9 +477,9 @@ public sealed class OdfVariantRouteTests(EngineFixture fx) : IClassFixture<Engin
         Assert.Equal(["spreadsheet"], Engines("fods", "xlsx"));
         Assert.Equal(["drawing"], Engines("otg", "pdf"));
 
-        // The forms of one type only, never one flat file to another.
+        // The forms of one type only, never one flat file to another; an OpenOffice.org 1.x file into each form.
         var variants = fx.Converters.Single(c => c.Id == "odf-variants");
-        Assert.Equal(24, variants.Edges.Count);
+        Assert.Equal(24 + 12, variants.Edges.Count);
         Assert.All(variants.Edges, e => Assert.Equal(OdfVariants.Find(e.From)!.Family, OdfVariants.Find(e.To)!.Family));
         Assert.All(variants.Edges, e => Assert.True(Core.Formats.FormatRegistry.Get(e.To).Writable, e.To));
     }

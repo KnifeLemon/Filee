@@ -22,6 +22,9 @@ internal sealed class OdfDrawPackage : IDisposable
     private static readonly XNamespace Manifest = OdfNames.Manifest;
 
     private readonly DocumentPackage? _package;
+
+    /// <summary>The package an OpenOffice.org 1.x file (.sxi, .sxd) was translated into, removed on dispose.</summary>
+    private OdfVariants.PackageFile? _translated;
     private readonly Dictionary<string, byte[]?> _parts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement?> _xmlParts = new(StringComparer.Ordinal);
     private readonly Dictionary<XElement, byte[]?> _inline = new(ReferenceEqualityComparer.Instance);
@@ -53,9 +56,16 @@ internal sealed class OdfDrawPackage : IDisposable
     /// <summary>A flat XML file: styles and content in one document, automatic styles shared.</summary>
     public bool Flat => _package is null;
 
-    public void Dispose() => _package?.Dispose();
+    public void Dispose()
+    {
+        _package?.Dispose();
+        _translated?.Dispose();
+    }
 
-    /// <summary>Opens <paramref name="path"/>: a ZIP package by its signature, else a flat XML file.</summary>
+    /// <summary>
+    /// Opens <paramref name="path"/>: a ZIP package by its signature (an OpenOffice.org 1.x one as the package it translates
+    /// into), else a flat XML file.
+    /// </summary>
     public static OdfDrawPackage Open(string path, DocumentLimits? limits = null)
     {
         limits ??= DocumentLimits.Default;
@@ -63,9 +73,25 @@ internal sealed class OdfDrawPackage : IDisposable
         {
             Span<byte> head = stackalloc byte[2];
             if (probe.ReadAtLeast(head, 2, throwOnEndOfStream: false) == 2 && head[0] == (byte)'P' && head[1] == (byte)'K')
-                return OpenPackage(path, limits);
+                return StarOfficePackage.KindOf(path, limits) is { } old ? OpenOld(path, old, limits) : OpenPackage(path, limits);
         }
         return OpenFlat(path, limits);
+    }
+
+    private static OdfDrawPackage OpenOld(string path, string kind, DocumentLimits limits)
+    {
+        var translated = OdfVariants.AsPackage(path, kind == "presentation" ? "sxi" : "sxd", Path.GetTempPath(), limits);
+        try
+        {
+            var opened = OpenPackage(translated.Path, limits);
+            opened._translated = translated;
+            return opened;
+        }
+        catch
+        {
+            translated.Dispose();
+            throw;
+        }
     }
 
     private static OdfDrawPackage OpenPackage(string path, DocumentLimits limits)

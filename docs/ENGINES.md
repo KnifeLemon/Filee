@@ -18,7 +18,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Spreadsheets (ExcelDataReader for XLS and XLSB) | built in (library) | **XLSX, XLSB, XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, OMV (jamovi, read only) → XLSX, XLS, XLT, ODS, CSV, TSV** (one CSV / TSV per sheet; OTS and FODS out through the next engine) |
 | **Spreadsheet printing** | built in | **XLSX (+ XLSM/XLTX), XLSB, XLS (+ XLT), ODS (+ OTS, FODS) → PDF** printed the way Excel prints them: page setup, print areas and titles, scaling and fit to pages, page breaks, headers and footers (see [Spreadsheet printing](#spreadsheet-printing)) |
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX** (macros removed for macro-free types) |
-| **OpenDocument templates and flat files** | built in | **ODT ↔ OTT ↔ FODT, ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG** without reading the document into a model, so nothing is lost (see [OpenDocument templates and flat files](#opendocument-templates-and-flat-files)); after the ODT writer and the spreadsheet engine, every document → OTT / FODT and every workbook → OTS / FODS |
+| **OpenDocument templates and flat files** | built in | **ODT ↔ OTT ↔ FODT, ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG, SXW → ODT, SXC → ODS, SXI → ODP, SXD → ODG** ([StarOffice files](#staroffice-and-openofficeorg-1x-files)) without reading the document into a model, so nothing is lost (see [OpenDocument templates and flat files](#opendocument-templates-and-flat-files)); after the ODT writer and the spreadsheet engine, every document → OTT / FODT and every workbook → OTS / FODS |
 | Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) and TTC / OTC collections → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
 | **HWPX writer** | built in | **HWP, DOCX (+ DOCM/DOTX/DOTM), DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), XLSX (+ XLSM/XLTX), XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, PPTX (+ PPTM/POTX/POTM/PPSX/PPSM), PPT, ODP (+ OTP, FODP), PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2, CHM, PDB, PML, TCR, RB, SNB, OEB, HWPX, TXT, Markdown, RTF, mind maps (MM, XMind) → HWPX** (and with rhwp → PDF and images); reStructuredText, LaTeX → HWPX with Pandoc |
 | **DOCX writer** | built in | **DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, RTF, XLSX, XLS, XLSB, ODS (+ OTS, FODS), CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind) → DOCX** |
@@ -3362,6 +3362,42 @@ FODT and template edges stay for the formats only it reads.
 
 Converting a flat file that says it is a template writes the form asked for (`.odt` a document, `.ott` a template).
 Checked against Filee's own readers; not yet opened in LibreOffice by the tests.
+
+## StarOffice and OpenOffice.org 1.x files
+
+`.sxw` / `.stw` (text), `.sxc` / `.stc` (sheets), `.sxi` / `.sti` (presentations) and `.sxd` / `.std` (drawings), #2057:
+what StarOffice 6 / 7 and OpenOffice.org 1.x saved before OpenDocument, which grew out of this XML. Four read-only
+formats (`sxw`, `sxc`, `sxi`, `sxd`; a template has its document's format id) of the *Older formats* field, on the donuts
+of ODT, ODS, ODP and ODG (settings v164). Neither LibreOffice nor Pandoc has an edge from them.
+
+`Odf/StarOfficePackage.cs` turns the ZIP into the OpenDocument package it became and `Odf/StarOfficeXml.cs` its XML parts
+into OpenDocument XML; Filee's OpenDocument readers read the result like the package of a flat file
+(`OdfVariants.AsPackage`, the form `StarOffice`; the ODP / ODG reader tells such a package itself). So SXW goes wherever ODT
+goes: PDF through the Filee renderer, DOCX, HWPX, RTF, PPTX, TXT, Markdown, HTML, EPUB, tables; SXC wherever ODS goes (sheet
+printing, XLSX, CSV), SXI and SXD as ODP and ODG. `OdfVariantConverter` writes the translated package itself as ODT / OTT /
+FODT, ODS / OTS / FODS and so on.
+
+What the translation does, after the *OpenOffice.org XML File Format 1.0* reference and OpenDocument 1.3:
+
+- **Namespaces** `http://openoffice.org/2000/…`, XSL-FO's and SVG's become OpenDocument's; lengths in `inch` become `in`.
+- **`style:properties`**, one element with every property, is taken apart by the style's family (or by what holds it: a page
+  master, a header, a list level) into `style:text-properties`, `-paragraph-`, `-table-cell-`, `-graphic-` … . Margins of a
+  shape are its frame's in a text and its paragraphs' in a presentation, drawing or sheet. Underlines and strikethrough
+  in one word (`bold-dot-dash`) become style, type and width; transparency becomes opacity; a page master a page layout; a
+  tab's leader character a leader style; `break-inside`, `keep-with-next` and `vertical-align` take their new names and values.
+- **Body**: the root's `office:class` names the element OpenDocument has inside `office:body`.
+- **Text**: heading levels, ordered and unordered lists, footnotes and endnotes, tab stops, field values, a comment's or a
+  change's author and date. **Tables**: cell values, formulas' prefix, `table:sub-table` (a table in a cell).
+- **Frames**: a text box, picture or object with its own place and size gets a `draw:frame` around it; links to parts lose
+  their `#`. **Charts** in objects: class, axis and legend names.
+- Left out: macros and events, form controls, `settings.xml`, thumbnails. A chained text box isn't chained.
+- **Untrusted input**: `DocumentPackage`'s limits; the parts' DTD line is passed over without being read
+  (`XmlLimits.IgnoreDtd`: an entity it declares is an error where it is used); the tree is rebuilt with a stack of its own.
+  Encrypted files, other media types and a sheet named `.sxw` are refused with the reason; a file that is OpenDocument
+  inside is read as it is.
+- Tests: `StarOfficeTests` (files built in code by `StarOfficeBuilder` with the XML OpenOffice.org 1.1 wrote, read back,
+  drawn and converted, hostile and mutated ones). Not checked against files saved by the old programs, and embedded
+  charts only by the names in the reference.
 
 ## Slides → Markdown (reveal.js)
 
