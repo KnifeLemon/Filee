@@ -141,7 +141,7 @@ internal sealed class SheetIndex
         return Math.Max(0, last - first);
     }
 
-    /// <summary>The nearest cell with text to the left or right of a column in a row (for text overflow), or null.</summary>
+    /// <summary>The nearest cell with text or a picture to the left or right of a column in a row (for text overflow), or null.</summary>
     public int? NextFilled(int row, int column, int step, int limit)
     {
         var r = Array.BinarySearch(_rows, row);
@@ -154,7 +154,7 @@ internal sealed class SheetIndex
         {
             if (step > 0 ? columns[c] > limit : columns[c] < limit)
                 return null;
-            if (cells[c].Text.Length > 0)
+            if (cells[c].Text.Length > 0 || cells[c].Picture is not null)
                 return columns[c];
         }
         return null;

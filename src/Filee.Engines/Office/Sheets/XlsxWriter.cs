@@ -1,6 +1,7 @@
 // Workbook → XLSX package: every sheet, numbers and dates as numbers with their number formats, booleans, text as
 // inline strings, fonts / fills / borders / alignment, merged cells, column widths, row heights, hidden rows and
-// columns, and frozen header rows. Used for CSV, TSV, XLS and ODS → XLSX; opens in Excel, LibreOffice and Google
+// columns, frozen header rows, and pictures that are cells' values as pictures placed over their cells (every version of
+// Excel shows those). Used for CSV, TSV, XLS and ODS → XLSX; opens in Excel, LibreOffice and Google
 // Sheets.
 
 using System.Globalization;
@@ -37,11 +38,16 @@ internal static class XlsxWriter
         var names = UniqueNames(sheets.Select(s => s.Name));
         var styles = new StyleTable();
         var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, selected: i == 0)).ToList();
+        var pictures = new CellPictureFiles();
+        var drawings = sheets.Select(s => Drawing(s, pictures)).ToList();
+        var extensions = pictures.Files.Select(f => Path.GetExtension(f.Name)).Distinct();
 
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
         Add(zip, "[Content_Types].xml",
             """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>""" +
             string.Concat(sheets.Select((_, i) => $"""<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""")) +
+            string.Concat(extensions.Select(e => $"""<Default Extension="{e[1..]}" ContentType="{CellPictureFiles.MediaType(e)}"/>""")) +
+            string.Concat(drawings.Select((d, i) => d is null ? "" : $"""<Override PartName="/xl/drawings/drawing{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""")) +
             "</Types>");
         Add(zip, "_rels/.rels", """
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -57,7 +63,47 @@ internal static class XlsxWriter
             "</sheets></workbook>");
         Add(zip, "xl/styles.xml", styles.Xml());
         for (var i = 0; i < sheets.Count; i++)
+        {
             Add(zip, $"xl/worksheets/sheet{i + 1}.xml", sheetXml[i]);
+            if (drawings[i] is not { } drawing)
+                continue;
+            Add(zip, $"xl/worksheets/_rels/sheet{i + 1}.xml.rels", Relationships($"""<Relationship Id="rId1" Type="{RelationshipsNs}/drawing" Target="../drawings/drawing{i + 1}.xml"/>"""));
+            Add(zip, $"xl/drawings/drawing{i + 1}.xml", drawing.Xml);
+            Add(zip, $"xl/drawings/_rels/drawing{i + 1}.xml.rels",
+                Relationships(string.Concat(drawing.Files.Select((f, n) => $"""<Relationship Id="rId{n + 1}" Type="{RelationshipsNs}/image" Target="../media/{f}"/>"""))));
+        }
+        foreach (var (name, data) in pictures.Files)
+        {
+            using var stream = zip.CreateEntry("xl/media/" + name, CompressionLevel.NoCompression).Open();
+            stream.Write(data);
+        }
+    }
+
+    private static string Relationships(string relationships) =>
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""" +
+        relationships + "</Relationships>";
+
+    /// <summary>The drawing part with the pictures of the sheet's cells and the files it shows; null for a sheet without any.</summary>
+    private static (string Xml, List<string> Files)? Drawing(Worksheet sheet, CellPictureFiles pictures)
+    {
+        const double EmuPerPoint = 12700;
+        var files = new List<string>();
+        var sb = new StringBuilder();
+        var count = 0;
+        foreach (var (row, column, cell) in sheet.Pictures())
+        {
+            var file = pictures.Name(cell.Picture!);
+            if (!files.Contains(file))
+                files.Add(file);
+            var box = cell.Picture!.PlaceIn(sheet, row, column, cell.Style);
+            var (x, y, width, height) = ((long)(box.Left * EmuPerPoint), (long)(box.Top * EmuPerPoint), (long)(box.Width * EmuPerPoint), (long)(box.Height * EmuPerPoint));
+            count++;
+            sb.Append(CultureInfo.InvariantCulture, $"<xdr:oneCellAnchor><xdr:from><xdr:col>{column}</xdr:col><xdr:colOff>{x}</xdr:colOff><xdr:row>{row}</xdr:row><xdr:rowOff>{y}</xdr:rowOff></xdr:from>")
+                .Append(CultureInfo.InvariantCulture, $"<xdr:ext cx=\"{width}\" cy=\"{height}\"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{count + 1}\" name=\"Picture {count}\"/><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr>")
+                .Append(CultureInfo.InvariantCulture, $"<xdr:blipFill><a:blip r:embed=\"rId{files.IndexOf(file) + 1}\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
+                .Append(CultureInfo.InvariantCulture, $"<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{width}\" cy=\"{height}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>");
+        }
+        return count == 0 ? null : ($"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{RelationshipsNs}">{sb}</xdr:wsDr>""", files);
     }
 
     private static string SheetXml(Worksheet sheet, StyleTable styles, bool selected)
@@ -98,6 +144,8 @@ internal static class XlsxWriter
                 sb.Append(CultureInfo.InvariantCulture, $"<mergeCell ref=\"{ColumnName(merge.Left)}{merge.Top + 1}:{ColumnName(merge.Right)}{merge.Bottom + 1}\"/>");
             sb.Append("</mergeCells>");
         }
+        if (sheet.Pictures().Any())
+            sb.Append("<drawing r:id=\"rId1\"/>");
         sb.Append("</worksheet>");
         return sb.ToString();
     }

@@ -1175,6 +1175,16 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   place among them. A date without a data style takes the
   standard short date (or date and time) of the document's language, as Calc does (`m/d/yy` for en-US, `dd.mm.yy`
   for de-DE, ...; ISO 8601 for languages Filee has no table for).
+- **Pictures in cells** (`CellPictures.cs`, #2408; XLSX, XLSM and XLTX). Excel's *Place in Cell* and the picture it saved for
+  `IMAGE()` are rich values ([MS-XLSX]): the cell's `vm` → a `valueMetadata` record → the `XLRICHVALUE` future metadata →
+  `rdrichvalue.xml`, whose structure `_localImage` points into `richValueRel.xml` and `_webimage` into
+  `rdRichValueWebImage.xml`. WPS names a picture of `cellimages.xml` in the formula `DISPIMG("ID_…",1)`. The cell shows
+  the picture instead of `#VALUE!` or the formula: as large as the cell or merged area allows with its proportions kept
+  (`IMAGE()` sizes 1 to 3: stretched, its own size, the size given; cut off at the cell), on the side a left, right or
+  top alignment names, else in the middle. XLSX and ODS output place it over its cell, HWPX, DOCX, HTML and the other
+  document formats put it into the table cell; XLS, CSV and TSV leave it out with a note. A picture the file doesn't
+  hold, or in a format Skia doesn't read (EMF, WMF, TIFF, SVG), leaves the cell empty with the same note. Not read:
+  XLSB's binary metadata, and WPS's crop of such a picture.
 - **Hostile input.** Packages are read within `DocumentLimits` (a malformed part is `InvalidDataException`, a bomb
   `error.document_too_large`); column ranges expand at most 4,000,000 times per workbook, merged areas fill at
   most 10,000,000 index entries, pictures up to 64 MB and `MaxPicturePixels`, header codes up to 4,096 characters.

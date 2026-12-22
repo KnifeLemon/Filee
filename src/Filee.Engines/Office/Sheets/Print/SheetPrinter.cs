@@ -77,13 +77,25 @@ internal static class SheetPrinter
                 sheets.Add((sheet, index, plan, notes));
             }
 
+            var cellImages = new Dictionary<byte[], SKImage?>(ReferenceEqualityComparer.Instance);
+            SKImage? CellImage(CellPicture picture)
+            {
+                if (!cellImages.TryGetValue(picture.Data, out var image))
+                {
+                    cellImages[picture.Data] = image = Decode(picture.Data);
+                    if (image is not null)
+                        printed.Images.Add(image);
+                }
+                return image;
+            }
+
             var number = 1;
             foreach (var (sheet, index, plan, notes) in sheets)
             {
                 var conditional = plan.Pages.Count > 0 && sheet.Chart is null ? ConditionalFormatting.Apply(sheet, Bounds(plan.Pages), index) : [];
                 var drawings = Drawings(sheet, printed.Images);
                 var headerPictures = HeaderPictures(sheet, printed.Images);
-                var renderer = new SheetPageRenderer(book, plan, index, fonts, conditional, drawings);
+                var renderer = new SheetPageRenderer(book, plan, index, fonts, conditional, drawings, CellImage);
                 if (sheet.PageSetup.FirstPageNumber is { } first)
                     number = first;
                 renderer.FirstPageNumber = number;

@@ -71,6 +71,8 @@ public sealed class SheetPrintConverter : IConverter
             var book = SpreadsheetConverter.Read(step.InputPath, step.From);
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.2);
+            if (book.CellPicturesLeftOut > 0)
+                step.LeftOut?.Invoke(SpreadsheetConverter.PicturesLeftOut(book.CellPicturesLeftOut));
             var pages = progress is null ? null : new Progress<double>(p => progress.Report(0.2 + 0.8 * p));
             var pdf = SheetPrinter.ToPdf(book, SheetPrintSource.Of(step.OriginalSourcePath ?? step.InputPath), cancellationToken, pages,
                 pdfA: step.Preset.Document.PdfA);

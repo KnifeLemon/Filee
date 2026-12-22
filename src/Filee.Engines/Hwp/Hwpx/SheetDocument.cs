@@ -27,12 +27,14 @@ internal static class SheetDocument
 
     private static readonly HBorder GridLine = new(HBorderStyle.Solid, 0.1, "#D9D9D9");
 
-    public static HDocument Build(Workbook book)
+    /// <param name="media">Folder for the pictures that are cells' values; without one they are left out.</param>
+    public static HDocument Build(Workbook book, string? media = null)
     {
         var document = new HDocument();
+        var pictures = media is null ? null : new Pictures(media);
         var sheets = book.Sheets.Where(s => s.UsedRange() is not null).ToList();
         foreach (var sheet in sheets)
-            document.Sections.Add(Section(sheet, withTitle: sheets.Count > 1));
+            document.Sections.Add(Section(sheet, withTitle: sheets.Count > 1, pictures));
         if (document.Sections.Count == 0)
         {
             var empty = new HSection();
@@ -42,7 +44,25 @@ internal static class SheetDocument
         return document;
     }
 
-    private static HSection Section(Worksheet sheet, bool withTitle)
+    /// <summary>The pictures of cells as files, each written once.</summary>
+    private sealed class Pictures(string folder)
+    {
+        private readonly CellPictureFiles _files = new();
+
+        public string File(CellPicture picture)
+        {
+            var known = _files.Files.Count;
+            var path = Path.Combine(folder, _files.Name(picture));
+            if (_files.Files.Count > known)
+            {
+                Directory.CreateDirectory(folder);
+                System.IO.File.WriteAllBytes(path, _files.Files[^1].Data);
+            }
+            return path;
+        }
+    }
+
+    private static HSection Section(Worksheet sheet, bool withTitle, Pictures? pictures)
     {
         var range = sheet.UsedRange()!.Value;
         var rows = Enumerable.Range(range.Top, range.Bottom - range.Top + 1).Where(r => !sheet.HiddenRows.Contains(r)).ToList();
@@ -80,7 +100,7 @@ internal static class SheetDocument
         var header = rows.Where(headerRows.Contains).ToList();
         var body = rows.Where(r => !headerRows.Contains(r) && (titles is not { } u || r > u.Last)).ToList();
         if (lead.Count > 0)
-            section.Blocks.Add(Table(sheet, lead, columns, [], fontScale, widths.Select(w => Math.Max(300, (int)(w * scale))).ToArray()));
+            section.Blocks.Add(Table(sheet, lead, columns, [], fontScale, widths.Select(w => Math.Max(300, (int)(w * scale))).ToArray(), pictures));
         var pages = new List<List<int>> { new(header) };
         var previous = -1;
         foreach (var r in body)
@@ -93,7 +113,7 @@ internal static class SheetDocument
         }
         for (var i = 0; i < pages.Count; i++)
         {
-            var table = Table(sheet, pages[i], columns, headerRows, fontScale, widths.Select(w => Math.Max(300, (int)(w * scale))).ToArray());
+            var table = Table(sheet, pages[i], columns, headerRows, fontScale, widths.Select(w => Math.Max(300, (int)(w * scale))).ToArray(), pictures);
             table.PageBreakBefore = i > 0;
             section.Blocks.Add(table);
         }
@@ -110,13 +130,15 @@ internal static class SheetDocument
     }
 
     /// <summary>One table of the given rows (one printed page or more), merged areas cut at its first and last row.</summary>
-    private static HTable Table(Worksheet sheet, List<int> rows, List<int> columns, HashSet<int> headerRows, double fontScale, int[] widths)
+    private static HTable Table(Worksheet sheet, List<int> rows, List<int> columns, HashSet<int> headerRows, double fontScale, int[] widths,
+        Pictures? pictures)
     {
+        var margin = new HInsets(141, 141, 57, 57);
         var table = new HTable
         {
             ColumnCount = columns.Count,
             ColumnWidths = widths,
-            CellMargin = new HInsets(141, 141, 57, 57),
+            CellMargin = margin,
             Borders = new HBorders(GridLine, GridLine, GridLine, GridLine),
         };
         var columnIndex = columns.Select((c, i) => (c, i)).ToDictionary(p => p.c, p => p.i);
@@ -149,12 +171,28 @@ internal static class SheetDocument
                 if (covered.Contains((r, c)))
                     continue;
                 var (rowSpan, colSpan) = anchors.GetValueOrDefault((r, c), (1, 1));
-                row.Cells.Add(Cell(sheet, r, c, rowSpan, colSpan, columnIndex[c], fontScale));
+                var cell = Cell(sheet, r, c, rowSpan, colSpan, columnIndex[c], fontScale);
+                if (pictures is not null && sheet.Get(r, c) is { Picture: { } picture } value)
+                {
+                    // Inside the cell's margins; as high as the rows are, which grow no further than for the text.
+                    var width = widths.Skip(columnIndex[c]).Take(colSpan).Sum() - margin.Left - margin.Right;
+                    var height = rows.Where(x => x >= r).Take(rowSpan).Sum(x => RowHeight(sheet, x)) * 100 * fontScale - margin.Top - margin.Bottom;
+                    var box = (picture with { Sizing = CellPictureSizing.Fit }).Place(Math.Max(300, width), (float)Math.Max(300, height), value.Style);
+                    var paragraph = (HParagraph)cell.Blocks[0];
+                    if (value.Style.Align == CellAlign.General)
+                        paragraph.Format = paragraph.Format with { Align = HAlign.Center };
+                    paragraph.Inlines.Add(new HImage(pictures.File(picture)) { Width = (int)box.Width, Height = (int)box.Height });
+                }
+                row.Cells.Add(cell);
             }
             table.Rows.Add(row);
         }
         return table;
     }
+
+    /// <summary>A row's height in points: as the file gives it, else Excel's default.</summary>
+    private static double RowHeight(Worksheet sheet, int row) =>
+        sheet.RowHeights.TryGetValue(row, out var set) ? set : sheet.AutoRowHeights.TryGetValue(row, out var fitted) ? fitted : sheet.DefaultRowHeight ?? 15;
 
     private static HCell Cell(Worksheet sheet, int r, int c, int rowSpan, int colSpan, int column, double fontScale)
     {
