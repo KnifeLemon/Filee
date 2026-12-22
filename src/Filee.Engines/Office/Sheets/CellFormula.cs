@@ -107,20 +107,22 @@ internal sealed class CellFormula
     private const int MaxNames = 8;
 
     /// <summary>The functions worked out, with the fewest and most arguments.</summary>
-    private static readonly Dictionary<string, (int Min, int Max)> Functions = new(StringComparer.Ordinal)
-    {
-        ["AND"] = (1, 255), ["OR"] = (1, 255), ["NOT"] = (1, 1), ["IF"] = (2, 3), ["IFERROR"] = (2, 2), ["TRUE"] = (0, 0), ["FALSE"] = (0, 0),
-        ["ISBLANK"] = (1, 1), ["ISNUMBER"] = (1, 1), ["ISTEXT"] = (1, 1), ["ISNONTEXT"] = (1, 1), ["ISLOGICAL"] = (1, 1), ["ISERROR"] = (1, 1),
-        ["ISERR"] = (1, 1), ["ISNA"] = (1, 1), ["ISEVEN"] = (1, 1), ["ISODD"] = (1, 1),
-        ["LEN"] = (1, 1), ["LEFT"] = (1, 2), ["RIGHT"] = (1, 2), ["MID"] = (3, 3), ["SEARCH"] = (2, 3), ["FIND"] = (2, 3), ["UPPER"] = (1, 1),
-        ["LOWER"] = (1, 1), ["TRIM"] = (1, 1), ["EXACT"] = (2, 2),
-        ["MOD"] = (2, 2), ["ABS"] = (1, 1), ["INT"] = (1, 1), ["ROUND"] = (2, 2), ["ROUNDUP"] = (2, 2), ["ROUNDDOWN"] = (2, 2), ["FLOOR"] = (2, 2),
-        ["ROW"] = (0, 1), ["COLUMN"] = (0, 1),
-        ["SUM"] = (1, 255), ["AVERAGE"] = (1, 255), ["MIN"] = (1, 255), ["MAX"] = (1, 255), ["COUNT"] = (1, 255), ["COUNTA"] = (1, 255),
-        ["COUNTBLANK"] = (1, 1), ["COUNTIF"] = (2, 2), ["COUNTIFS"] = (2, 254), ["LARGE"] = (2, 2), ["SMALL"] = (2, 2), ["MATCH"] = (3, 3),
-        ["TODAY"] = (0, 0), ["NOW"] = (0, 0), ["DATE"] = (3, 3), ["YEAR"] = (1, 1), ["MONTH"] = (1, 1), ["DAY"] = (1, 1), ["WEEKDAY"] = (1, 2),
-        ["EDATE"] = (2, 2), ["EOMONTH"] = (2, 2),
-    };
+    private static readonly (string Name, int Min, int Max)[] Known =
+    [
+        ("AND", 1, 255), ("OR", 1, 255), ("NOT", 1, 1), ("IF", 2, 3), ("IFERROR", 2, 2), ("TRUE", 0, 0), ("FALSE", 0, 0),
+        ("ISBLANK", 1, 1), ("ISNUMBER", 1, 1), ("ISTEXT", 1, 1), ("ISNONTEXT", 1, 1), ("ISLOGICAL", 1, 1), ("ISERROR", 1, 1),
+        ("ISERR", 1, 1), ("ISNA", 1, 1), ("ISEVEN", 1, 1), ("ISODD", 1, 1),
+        ("LEN", 1, 1), ("LEFT", 1, 2), ("RIGHT", 1, 2), ("MID", 3, 3), ("SEARCH", 2, 3), ("FIND", 2, 3), ("UPPER", 1, 1),
+        ("LOWER", 1, 1), ("TRIM", 1, 1), ("EXACT", 2, 2),
+        ("MOD", 2, 2), ("ABS", 1, 1), ("INT", 1, 1), ("ROUND", 2, 2), ("ROUNDUP", 2, 2), ("ROUNDDOWN", 2, 2), ("FLOOR", 2, 2),
+        ("ROW", 0, 1), ("COLUMN", 0, 1),
+        ("SUM", 1, 255), ("AVERAGE", 1, 255), ("MIN", 1, 255), ("MAX", 1, 255), ("COUNT", 1, 255), ("COUNTA", 1, 255),
+        ("COUNTBLANK", 1, 1), ("COUNTIF", 2, 2), ("COUNTIFS", 2, 254), ("LARGE", 2, 2), ("SMALL", 2, 2), ("MATCH", 3, 3),
+        ("TODAY", 0, 0), ("NOW", 0, 0), ("DATE", 3, 3), ("YEAR", 1, 1), ("MONTH", 1, 1), ("DAY", 1, 1), ("WEEKDAY", 1, 2),
+        ("EDATE", 2, 2), ("EOMONTH", 2, 2),
+    ];
+
+    private static readonly Dictionary<string, (int Min, int Max)> Functions = Known.ToDictionary(f => f.Name, f => (f.Min, f.Max), StringComparer.Ordinal);
 
     private static readonly string[] Errors = ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"];
 

@@ -228,7 +228,7 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
             Max = 9,
             Weight = 1.5,
         }, "'Data'!$A$1:$A$3"), Assert.Single(read.Sheets[0].Sparklines));
-        var figures = SparklineLook.Of(read.Sheets[0], read, new CellRange(0, 0, 9, 9)).Drawn[(1, 3)];
+        var figures = SparklineLook.Of(read.Sheets[0], read, new CellRange(0, 0, 9, 9), TestContext.Current.CancellationToken).Drawn[(1, 3)];
         Assert.Equal([1, 2, 3], figures.Points);
         Assert.Equal((1, 9), (figures.Low, figures.High));
     }

@@ -574,7 +574,7 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
     {
         // Greater than 3: red; an even row (A1 as an offset from the range's first cell): bold and blue.
         var book = SpreadsheetConverter.Read(Xls(CondFmt(2, 0, 0, 4, 0), (0x01B1, Cf(1, 5, RedFill, [0x1E, 3, 0])),
-            (0x01B1, Cf(2, 0, Blue, [0x4C, 0, 0, 0, 0xC0, 0x1E, 2, 0, 0x41, 39, 0, 0x1E, 0, 0, 0x0B]))), "xls");
+            (0x01B1, Cf(2, 0, Blue, [0x4C, 0, 0, 0, 0xC0, 0x1E, 2, 0, 0x41, 39, 0, 0x1E, 0, 0, 0x0B]))), "xls", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(["cellIs", "expression"], book.Sheets[0].ConditionalFormats.Select(r => r.Type));
         Assert.Equal("MOD(A1,2)=0", Assert.Single(book.Sheets[0].ConditionalFormats[1].Formulas));
         var look = Look(book);
@@ -608,7 +608,7 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public void What_excel_2007_adds_to_excel_97_files_is_read()
     {
-        var book = SpreadsheetConverter.Read(Xls(LaterRecords()), "xls");
+        var book = SpreadsheetConverter.Read(Xls(LaterRecords()), "xls", cancellationToken: TestContext.Current.CancellationToken);
 
         var rules = book.Sheets[0].ConditionalFormats;
         Assert.Equal(["uniqueValues", "dataBar", "colorScale", "iconSet"], rules.Select(r => r.Type));

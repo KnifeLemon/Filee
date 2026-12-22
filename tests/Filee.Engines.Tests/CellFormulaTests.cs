@@ -195,12 +195,12 @@ public sealed class CellFormulaTests
     [Fact]
     public void Hostile_formulas_are_bounded()
     {
-        Assert.Equal("?", Of(new string('(', 5000) + "1" + new string(')', 5000)));
-        Assert.Equal("?", Of(string.Concat(Enumerable.Repeat("ABS(", 200)) + "1" + new string(')', 200)));
-        Assert.Equal("?", Of("1" + string.Concat(Enumerable.Repeat("+1", 4000))));
-        Assert.Equal("?", Of(new string('9', 9000)));
-        Assert.Equal("2", Of(new string('-', 4000) + "2"));
-        Assert.Equal("#VALUE!", Of("\"" + new string('a', 8000) + "\"&" + "\"\"+1"));
+        Assert.Equal("?", Of(new string('(', 5000) + "1" + new string(')', 5000), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("?", Of(string.Concat(Enumerable.Repeat("ABS(", 200)) + "1" + new string(')', 200), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("?", Of("1" + string.Concat(Enumerable.Repeat("+1", 4000)), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("?", Of(new string('9', 9000), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("2", Of(new string('-', 4000) + "2", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("#VALUE!", Of("\"" + new string('a', 8000) + "\"&" + "\"\"+1", cancellationToken: TestContext.Current.CancellationToken));
 
         // A name that stands for itself.
         Assert.Null(CellFormula.Parse("Loop", (0, 0), _ => "Loop+1"));

@@ -18,18 +18,20 @@ internal sealed class FormulaTokens(bool biff8, (int Row, int Column) origin, Fu
     private const int MaxLength = 16_384;
 
     /// <summary>Functions by number: their name and, for those that always take as many, their arguments.</summary>
-    private static readonly Dictionary<int, (string Name, int Arguments)> Functions = new()
-    {
-        [0] = ("COUNT", -1), [1] = ("IF", -1), [2] = ("ISNA", 1), [3] = ("ISERROR", 1), [4] = ("SUM", -1), [5] = ("AVERAGE", -1), [6] = ("MIN", -1),
-        [7] = ("MAX", -1), [8] = ("ROW", -1), [9] = ("COLUMN", -1), [24] = ("ABS", 1), [25] = ("INT", 1), [27] = ("ROUND", 2), [31] = ("MID", 3),
-        [32] = ("LEN", 1), [34] = ("TRUE", 0), [35] = ("FALSE", 0), [36] = ("AND", -1), [37] = ("OR", -1), [38] = ("NOT", 1), [39] = ("MOD", 2),
-        [64] = ("MATCH", -1), [65] = ("DATE", 3), [67] = ("DAY", 1), [68] = ("MONTH", 1), [69] = ("YEAR", 1), [70] = ("WEEKDAY", -1), [74] = ("NOW", 0),
-        [82] = ("SEARCH", -1), [112] = ("LOWER", 1), [113] = ("UPPER", 1), [115] = ("LEFT", -1), [116] = ("RIGHT", -1), [117] = ("EXACT", 2),
-        [118] = ("TRIM", 1), [124] = ("FIND", -1), [126] = ("ISERR", 1), [127] = ("ISTEXT", 1), [128] = ("ISNUMBER", 1), [129] = ("ISBLANK", 1),
-        [169] = ("COUNTA", -1), [190] = ("ISNONTEXT", 1), [198] = ("ISLOGICAL", 1), [212] = ("ROUNDUP", 2), [213] = ("ROUNDDOWN", 2), [221] = ("TODAY", 0),
-        [285] = ("FLOOR", 2), [325] = ("LARGE", 2), [326] = ("SMALL", 2), [346] = ("COUNTIF", 2), [347] = ("COUNTBLANK", 1), [420] = ("ISEVEN", 1),
-        [421] = ("ISODD", 1), [449] = ("EDATE", 2), [450] = ("EOMONTH", 2), [480] = ("IFERROR", 2), [481] = ("COUNTIFS", -1),
-    };
+    private static readonly (int Number, string Name, int Arguments)[] Numbered =
+    [
+        (0, "COUNT", -1), (1, "IF", -1), (2, "ISNA", 1), (3, "ISERROR", 1), (4, "SUM", -1), (5, "AVERAGE", -1), (6, "MIN", -1),
+        (7, "MAX", -1), (8, "ROW", -1), (9, "COLUMN", -1), (24, "ABS", 1), (25, "INT", 1), (27, "ROUND", 2), (31, "MID", 3),
+        (32, "LEN", 1), (34, "TRUE", 0), (35, "FALSE", 0), (36, "AND", -1), (37, "OR", -1), (38, "NOT", 1), (39, "MOD", 2),
+        (64, "MATCH", -1), (65, "DATE", 3), (67, "DAY", 1), (68, "MONTH", 1), (69, "YEAR", 1), (70, "WEEKDAY", -1), (74, "NOW", 0),
+        (82, "SEARCH", -1), (112, "LOWER", 1), (113, "UPPER", 1), (115, "LEFT", -1), (116, "RIGHT", -1), (117, "EXACT", 2),
+        (118, "TRIM", 1), (124, "FIND", -1), (126, "ISERR", 1), (127, "ISTEXT", 1), (128, "ISNUMBER", 1), (129, "ISBLANK", 1),
+        (169, "COUNTA", -1), (190, "ISNONTEXT", 1), (198, "ISLOGICAL", 1), (212, "ROUNDUP", 2), (213, "ROUNDDOWN", 2), (221, "TODAY", 0),
+        (285, "FLOOR", 2), (325, "LARGE", 2), (326, "SMALL", 2), (346, "COUNTIF", 2), (347, "COUNTBLANK", 1), (420, "ISEVEN", 1),
+        (421, "ISODD", 1), (449, "EDATE", 2), (450, "EOMONTH", 2), (480, "IFERROR", 2), (481, "COUNTIFS", -1),
+    ];
+
+    private static readonly Dictionary<int, (string Name, int Arguments)> Functions = Numbered.ToDictionary(f => f.Number, f => (f.Name, f.Arguments));
 
     private static readonly string[] Operators = ["+", "-", "*", "/", "^", "&", "<", "<=", "=", ">=", ">", "<>"];
 
