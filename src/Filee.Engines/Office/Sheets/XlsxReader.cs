@@ -3,8 +3,8 @@
 // borders (diagonals too), alignment (wrap, shrink, rotation, indent, justify, fill, centre across), merged cells,
 // column widths, row heights (custom and the autofit Excel saved), hidden rows / columns / sheets, frozen header
 // rows, and what printing needs: the page setup, margins, print options, headers and footers (with their
-// pictures), print areas, print titles, manual page breaks, conditional formats that colour cells, and the pictures,
-// shapes and charts of each sheet's drawing (XlsxDrawing, which names what it leaves out: 3D charts, SmartArt, ...),
+// pictures), print areas, print titles, manual page breaks, conditional formats and where sparklines are
+// (XlsxConditionalFormats), and the pictures, shapes and charts of each sheet's drawing (XlsxDrawing, which names what it leaves out: 3D charts, SmartArt, ...),
 // and chart sheets (Workbook.ChartSheets: their page setup and chart, for the printer); tables with the look of their
 // table style (SheetTables: built-in styles and the workbook's own tableStyles), the cell styles they name and their
 // own formats (the table's and its columns' dxf ids), PivotTables with the look of their PivotTable style
@@ -421,23 +421,7 @@ internal sealed class XlsxReader
 
         foreach (var dxf in root.Element(S + "dxfs")?.Elements(S + "dxf") ?? [])
         {
-            var font = dxf.Element(S + "font");
-            var pattern = dxf.Element(S + "fill")?.Element(S + "patternFill");
-            var sides = dxf.Element(S + "border") is { } b ? Borders(b) : (Left: CellBorder.None, Right: CellBorder.None, Top: CellBorder.None, Bottom: CellBorder.None, Up: CellBorder.None, Down: CellBorder.None);
-            _dxfs.Add(new DifferentialStyle
-            {
-                // A differential fill's colour is its bgColor (fgColor only for patterns).
-                Fill = pattern is null ? null : _colors.Spreadsheet(pattern.Element(S + "bgColor")) ?? _colors.Spreadsheet(pattern.Element(S + "fgColor")),
-                Color = _colors.Spreadsheet(font?.Element(S + "color")),
-                Bold = font?.Element(S + "b") is { } bold ? On(bold) : null,
-                Italic = font?.Element(S + "i") is { } italic ? On(italic) : null,
-                Underline = font?.Element(S + "u") is { } u ? (string?)u.Attribute("val") != "none" : null,
-                Strike = font?.Element(S + "strike") is { } strike ? On(strike) : null,
-                Left = sides.Left.IsVisible ? sides.Left : null,
-                Right = sides.Right.IsVisible ? sides.Right : null,
-                Top = sides.Top.IsVisible ? sides.Top : null,
-                Bottom = sides.Bottom.IsVisible ? sides.Bottom : null,
-            });
+            _dxfs.Add(Differential(dxf));
             CellBorder? Inner(string side) => dxf.Element(S + "border")?.Element(S + side) is { } line && (string?)line.Attribute("style") is { } lineStyle and not "none"
                 ? new CellBorder(lineStyle, _colors.Spreadsheet(line.Element(S + "color")))
                 : null;
@@ -465,6 +449,28 @@ internal sealed class XlsxReader
             if ((string?)tableStyle.Attribute("pivot") is not ("0" or "false"))
                 _pivotStyles[styleName] = new TableStyle(parts);
         }
+    }
+
+    /// <summary>A dxf: what a conditional format, a table style part or a table changes.</summary>
+    private DifferentialStyle Differential(XElement dxf)
+    {
+        var font = dxf.Element(S + "font");
+        var pattern = dxf.Element(S + "fill")?.Element(S + "patternFill");
+        var sides = dxf.Element(S + "border") is { } border ? Borders(border) : NoBorders;
+        return new DifferentialStyle
+        {
+            // A differential fill's colour is its bgColor (fgColor only for patterns).
+            Fill = pattern is null ? null : _colors.Spreadsheet(pattern.Element(S + "bgColor")) ?? _colors.Spreadsheet(pattern.Element(S + "fgColor")),
+            Color = _colors.Spreadsheet(font?.Element(S + "color")),
+            Bold = font?.Element(S + "b") is { } bold ? On(bold) : null,
+            Italic = font?.Element(S + "i") is { } italic ? On(italic) : null,
+            Underline = font?.Element(S + "u") is { } u ? (string?)u.Attribute("val") != "none" : null,
+            Strike = font?.Element(S + "strike") is { } strike ? On(strike) : null,
+            Left = sides.Left.IsVisible ? sides.Left : null,
+            Right = sides.Right.IsVisible ? sides.Right : null,
+            Top = sides.Top.IsVisible ? sides.Top : null,
+            Bottom = sides.Bottom.IsVisible ? sides.Bottom : null,
+        };
     }
 
     /// <summary>A table style by name: the workbook's own, else a built-in one in the workbook's theme colours.</summary>
@@ -541,17 +547,17 @@ internal sealed class XlsxReader
             On(b.Attribute("diagonalDown")) ? diagonal : CellBorder.None);
     }
 
-    private static int Index(XElement element, string attribute) =>
+    internal static int Index(XElement element, string attribute) =>
         int.TryParse((string?)element.Attribute(attribute), out var value) && value >= 0 ? value : 0;
 
     /// <summary>A font size in points, within Excel's 1 to 409.</summary>
     private static double? FontSize(XAttribute? attribute) => Number(attribute) is { } size ? Math.Clamp(size, 1, 409) : null;
 
-    private static double? Number(XAttribute? attribute) =>
+    internal static double? Number(XAttribute? attribute) =>
         double.TryParse((string?)attribute, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : null;
 
     /// <summary>A boolean element or attribute: present without val, or val="1"/"true".</summary>
-    private static bool On(XObject? node) => node switch
+    internal static bool On(XObject? node) => node switch
     {
         XElement element => (string?)element.Attribute("val") is null or "1" or "true",
         XAttribute attribute => attribute.Value is "1" or "true",
@@ -658,8 +664,7 @@ internal sealed class XlsxReader
         Tables(xml, partPath, sheet);
         Pivots(partPath, sheet);
         Comments(xml, partPath, sheet);
-        foreach (var formatting in xml.Elements(S + "conditionalFormatting"))
-            ConditionalFormats(formatting, sheet);
+        new XlsxConditionalFormats(_colors, _dxfs, Differential).Read(xml, sheet);
         if (_package.Target(partPath, (string?)xml.Element(S + "drawing")?.Attribute(R + "id")) is { } drawing)
             sheet.Drawings.AddRange(XlsxDrawing.Read(_package, drawing, _theme?.Root, read: true, _charts).Drawings);
         return sheet;
@@ -937,46 +942,6 @@ internal sealed class XlsxReader
             return null;
         var points = OdsReader.Points(length);
         return points is > 0 and < 10_000 ? points : null;
-    }
-
-    // ───────────────────────── Conditional formats ─────────────────────────
-
-    private void ConditionalFormats(XElement formatting, Worksheet sheet)
-    {
-        var ranges = ((string?)formatting.Attribute("sqref") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Select(CellRange.Parse).OfType<CellRange>().ToList();
-        if (ranges.Count == 0)
-            return;
-        foreach (var rule in formatting.Elements(S + "cfRule"))
-        {
-            var type = (string?)rule.Attribute("type");
-            if (type is null or "expression" or "dataBar" or "iconSet" or "timePeriod")
-                continue;
-            var style = Index(rule, "dxfId") is var dxf && dxf < _dxfs.Count && rule.Attribute("dxfId") is not null ? _dxfs[dxf] : null;
-            var scale = new List<ScalePoint>();
-            if (rule.Element(S + "colorScale") is { } colorScale)
-            {
-                var points = colorScale.Elements(S + "cfvo").ToList();
-                var colors = colorScale.Elements(S + "color").Select(c => _colors.Spreadsheet(c) ?? "#FFFFFF").ToList();
-                for (var i = 0; i < Math.Min(points.Count, colors.Count); i++)
-                    scale.Add(new ScalePoint((string?)points[i].Attribute("type") ?? "num", Number(points[i].Attribute("val")) ?? 0, colors[i]));
-            }
-            sheet.ConditionalFormats.Add(new ConditionalFormat(ranges, type, (int)(Number(rule.Attribute("priority")) ?? int.MaxValue))
-            {
-                Operator = (string?)rule.Attribute("operator"),
-                Formulas = [.. rule.Elements(S + "formula").Select(f => f.Value).Take(2)],
-                Text = (string?)rule.Attribute("text"),
-                Rank = (int)(Number(rule.Attribute("rank")) ?? 10),
-                Percent = On(rule.Attribute("percent")),
-                Bottom = On(rule.Attribute("bottom")),
-                AboveAverage = rule.Attribute("aboveAverage") is not { } above || On(above),
-                EqualAverage = On(rule.Attribute("equalAverage")),
-                StdDev = (int)Math.Clamp(Number(rule.Attribute("stdDev")) ?? 0, 0, 3),
-                StopIfTrue = On(rule.Attribute("stopIfTrue")),
-                Style = style,
-                Scale = scale,
-            });
-        }
     }
 
     // ───────────────────────── Cells ─────────────────────────

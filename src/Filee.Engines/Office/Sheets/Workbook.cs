@@ -114,6 +114,9 @@ internal sealed class Worksheet(string name)
     /// <summary>Conditional formats that change how cells look (fills, font colours, borders), in priority order.</summary>
     public List<ConditionalFormat> ConditionalFormats { get; } = [];
 
+    /// <summary>The small charts inside cells (XLSX and XLSB sparkline groups).</summary>
+    public List<Sparkline> Sparklines { get; } = [];
+
     /// <summary>Pictures and shapes placed on the sheet, in drawing order (the last one on top).</summary>
     public List<SheetDrawing> Drawings { get; } = [];
 
@@ -188,6 +191,8 @@ internal sealed class Worksheet(string name)
 internal readonly record struct CellRange(int Top, int Left, int Bottom, int Right)
 {
     public bool Contains(int row, int column) => row >= Top && row <= Bottom && column >= Left && column <= Right;
+
+    public bool Overlaps(CellRange other) => Top <= other.Bottom && other.Top <= Bottom && Left <= other.Right && other.Left <= Right;
 
     /// <summary>Parses "B2" or "A1:C3".</summary>
     public static CellRange? Parse(string? reference)

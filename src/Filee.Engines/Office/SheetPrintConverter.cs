@@ -3,11 +3,12 @@
 // page logic and writes them with the PDF writer of the Filee renderer. CSV and TSV have no page setup and keep their
 // route through the HWPX writer (each sheet fitted to the page width).
 //
-// What the printer doesn't draw yet (some charts, SmartArt, form controls, the drawings of XLS and ODS
-// files: SheetCapabilities) is looked for first. A workbook with any of it is handed to LibreOffice when it is
-// installed, inside this step: a planned route without this engine (ConversionEdge.Checked) would take the HWPX writer
+// What the printer doesn't draw yet (some charts, SmartArt, form controls, the drawings of XLS and ODS files, some
+// conditional formats, sparklines: SheetCapabilities) is looked for first. A workbook with any of it is handed to
+// LibreOffice when it is installed, inside this step: a planned route without this engine (ConversionEdge.Checked) would take the HWPX writer
 // and rhwp instead, which cost less than LibreOffice's fallback edge and keep less than this printer. Without
-// LibreOffice the workbook is printed all the same, with a notice that something was left out.
+// LibreOffice the workbook is printed all the same, with a notice that something was left out; conditional formats and
+// sparklines are named with their number.
 
 using Filee.Core.Conversion;
 using Filee.Engines.Infrastructure;
@@ -62,29 +63,33 @@ public sealed class SheetPrintConverter : IConverter
         var leftOut = await Task.Run(() => SheetCapabilities.FirstUnsupported(step.InputPath, step.From), cancellationToken);
         if (leftOut is not null && Fallback?.Invoke(step, progress, cancellationToken) is { } handedOver)
             return await handedOver;
-        var outputs = await Task.Run<IReadOnlyList<string>>(() =>
+        progress?.Report(0.05);
+        // Conditional formats and sparklines are looked for in the workbook as read, before it is printed.
+        var book = await Task.Run(() => SpreadsheetConverter.Read(step.InputPath, step.From), cancellationToken);
+        if (SheetCapabilities.LeftOut(book).Any && Fallback?.Invoke(step, progress, cancellationToken) is { } handed)
+            return await handed;
+        var undrawn = default(SheetLeftOut);
+        var pdf = await Task.Run(() =>
         {
             if (DocumentFonts.Missing(step.OriginalSourcePath ?? step.InputPath) is [_, ..] missing)
                 step.MissingFonts?.Invoke(missing);
             using var fonts = SystemFonts.Hold();
-            progress?.Report(0.05);
-            var book = SpreadsheetConverter.Read(step.InputPath, step.From);
-            cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.2);
-            if (book.CellPicturesLeftOut > 0)
-                step.LeftOut?.Invoke(SpreadsheetConverter.PicturesLeftOut(book.CellPicturesLeftOut));
             var pages = progress is null ? null : new Progress<double>(p => progress.Report(0.2 + 0.8 * p));
-            var pdf = SheetPrinter.ToPdf(book, SheetPrintSource.Of(step.OriginalSourcePath ?? step.InputPath), cancellationToken, pages,
-                pdfA: step.Preset.Document.PdfA);
-            var target = step.Output.Allocate("pdf");
-            if (target is null)
-                return [];
-            File.WriteAllBytes(target, pdf);
-            progress?.Report(1);
-            return [target];
+            return SheetPrinter.ToPdf(book, SheetPrintSource.Of(step.OriginalSourcePath ?? step.InputPath), cancellationToken, pages,
+                pdfA: step.Preset.Document.PdfA, leftOut: what => undrawn = what);
         }, cancellationToken);
-        if (leftOut is not null && outputs.Count > 0)
+        // A rule can also turn out not to be workable on the way (its formula asks for something Filee doesn't know).
+        if (undrawn.Any && Fallback?.Invoke(step, progress, cancellationToken) is { } late)
+            return await late;
+        if (step.Output.Allocate("pdf") is not { } target)
+            return [];
+        await File.WriteAllBytesAsync(target, pdf, cancellationToken);
+        progress?.Report(1);
+        if (SpreadsheetConverter.LeftOut(book.CellPicturesLeftOut, undrawn, hint: true) is { } notice)
+            step.LeftOut?.Invoke(notice);
+        if (leftOut is not null)
             step.Notice?.Invoke(LeftOutNotice);
-        return outputs;
+        return [target];
     }
 }

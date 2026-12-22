@@ -15,6 +15,8 @@
 //  * ODS: the reader takes charts OdfChartReader draws (with their frames' replacement pictures) and the pictures and
 //    shapes OdsDrawing draws; other charts and embedded objects, and what OdsDrawing leaves out (arcs, connectors, form
 //    controls, SVG pictures, hatch fills, ...) of a visible table are named.
+//  * Conditional formats and sparklines are found in the workbook once it is read (LeftOut), so the sheets aren't
+//    parsed twice: rules ConditionalFormatting can't apply and sparklines, where they reach cells that print.
 // The parts are read within DocumentLimits; a file that can't be read gets no answer here (null), and the printer
 // then refuses it with the reader's own reason.
 
@@ -69,6 +71,30 @@ internal static partial class SheetCapabilities
             return null;
         }
     }
+
+    /// <summary>What the printer won't draw of the cells of <paramref name="book"/>: conditional formats and sparklines.</summary>
+    public static SheetLeftOut LeftOut(Workbook book)
+    {
+        var result = default(SheetLeftOut);
+        foreach (var sheet in book.Sheets.Where(s => s.ConditionalFormats.Count > 0 || s.Sparklines.Count > 0))
+        {
+            // The printed cells before the pages are laid out: the print area, else the used range.
+            if (sheet.PrintArea.Count > 0)
+            {
+                result += LeftOut(sheet, new CellRange(sheet.PrintArea.Min(a => a.Top), sheet.PrintArea.Min(a => a.Left),
+                    sheet.PrintArea.Max(a => a.Bottom), sheet.PrintArea.Max(a => a.Right)));
+            }
+            else if (sheet.UsedRange() is { } used)
+            {
+                result += LeftOut(sheet, used);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>What the printer won't draw of the cells of <paramref name="area"/>.</summary>
+    public static SheetLeftOut LeftOut(Worksheet sheet, CellRange area) =>
+        new(ConditionalFormatting.CountLeftOut(sheet, area), sheet.Sparklines.Count(s => area.Contains(s.Row, s.Column)));
 
     private static bool IsZip(string path)
     {

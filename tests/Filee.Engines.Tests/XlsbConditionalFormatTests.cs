@@ -117,8 +117,10 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
         sheet.ExtraRecords.Add(RecordWriter.Encode(464, []));
         var (xlsb, _) = Save(book);
         var read = XlsbReader.Read(xlsb).Sheets[0];
-        // Only the blank-cells rule of a known type stands, without a style (its index is past the list).
-        var rule = Assert.Single(read.ConditionalFormats);
+        // The first two can't be read and are kept to be named as left out; the blank-cells rule of a known type stands,
+        // without a style (its index is past the list).
+        Assert.Equal([ConditionalFormat.Unread, ConditionalFormat.Unread, "containsBlanks"], read.ConditionalFormats.Select(r => r.Type));
+        var rule = read.ConditionalFormats[2];
         Assert.Equal("containsBlanks", rule.Type);
         Assert.Null(rule.Style);
         Assert.Equal(new CellRange(0, 0, 0, 0), Assert.Single(rule.Ranges));

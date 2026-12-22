@@ -26,18 +26,99 @@ internal sealed record DifferentialStyle
 }
 
 /// <summary>One point of a colour scale: cfvo type ("min", "max", "num", "percent", "percentile"), its value and colour.</summary>
-internal readonly record struct ScalePoint(string Type, double Value, string Color);
+internal readonly record struct ScalePoint(string Type, double Value, string Color)
+{
+    /// <summary>The threshold as a formula (cfvo type "formula", or a value that isn't a number), or null.</summary>
+    public string? Formula { get; init; }
+}
+
+/// <summary>Where a data bar ends or an icon begins: a cfvo.</summary>
+/// <param name="Type">min, max, num, percent, percentile, formula, and for data bars autoMin and autoMax.</param>
+internal readonly record struct Threshold(string Type, double Value)
+{
+    /// <summary>The value as a formula (type "formula", or a value that isn't a number), or null.</summary>
+    public string? Formula { get; init; }
+
+    /// <summary>An icon's value itself still belongs to the icon (cfvo gte).</summary>
+    public bool OrEqual { get; init; } = true;
+}
+
+/// <summary>The bars a data bar rule draws in its cells. The defaults are those of Excel 2007's rules.</summary>
+internal sealed record DataBar(Threshold Low, Threshold High, string Color)
+{
+    /// <summary>The shortest and the longest bar, in percent of the cell.</summary>
+    public double MinLength { get; init; } = 10;
+    public double MaxLength { get; init; } = 90;
+    public bool Gradient { get; init; } = true;
+    public string? Border { get; init; }
+
+    /// <summary>The colour of bars below zero, or null for the same as above it.</summary>
+    public string? Negative { get; init; }
+    public string? NegativeBorder { get; init; }
+
+    /// <summary>Where the axis between negative and positive bars is; None draws every bar from the same side.</summary>
+    public DataBarAxis Axis { get; init; } = DataBarAxis.None;
+    public string? AxisColor { get; init; }
+
+    /// <summary>Bars run from right to left (true), from left to right (false), or as the sheet's columns do (null).</summary>
+    public bool? RightToLeft { get; init; }
+
+    /// <summary>False prints the bar without the cell's value.</summary>
+    public bool ShowValue { get; init; } = true;
+}
+
+internal enum DataBarAxis
+{
+    None,
+
+    /// <summary>Where zero falls between the lowest and the highest value; none without negative values.</summary>
+    Automatic,
+    Middle,
+}
+
+/// <summary>The icons an icon set rule draws in its cells: one per threshold, lowest first.</summary>
+/// <param name="Name">3Arrows, 3TrafficLights1, 4Rating, 5Quarters, ...</param>
+internal sealed record IconSet(string Name, IReadOnlyList<Threshold> Thresholds)
+{
+    /// <summary>Icons of other sets by position (set, index), of a set put together by hand; "NoIcons" shows none.</summary>
+    public IReadOnlyList<(string Set, int Index)>? Custom { get; init; }
+    public bool Reverse { get; init; }
+
+    /// <summary>False prints the icon without the cell's value.</summary>
+    public bool ShowValue { get; init; } = true;
+}
+
+/// <summary>A sparkline (a small chart inside a cell) by the cell it is drawn in.</summary>
+internal sealed record Sparkline(int Row, int Column);
+
+/// <summary>What a printed workbook lost: rules not applied and sparklines not drawn on the printed cells.</summary>
+internal readonly record struct SheetLeftOut(int ConditionalFormats, int Sparklines)
+{
+    public bool Any => ConditionalFormats > 0 || Sparklines > 0;
+
+    public static SheetLeftOut operator +(SheetLeftOut a, SheetLeftOut b) => new(a.ConditionalFormats + b.ConditionalFormats, a.Sparklines + b.Sparklines);
+}
 
 /// <summary>A rule and the ranges it applies to.</summary>
 /// <param name="Type">cellIs, containsText, notContainsText, beginsWith, endsWith, containsBlanks, notContainsBlanks,
-/// containsErrors, notContainsErrors, top10, aboveAverage, duplicateValues, uniqueValues, colorScale.</param>
+/// containsErrors, notContainsErrors, top10, aboveAverage, duplicateValues, uniqueValues, colorScale; and, named as left
+/// out, expression, timePeriod, dataBar, iconSet and <see cref="Unread"/>.</param>
 internal sealed record ConditionalFormat(IReadOnlyList<CellRange> Ranges, string Type, int Priority)
 {
+    /// <summary>The type of a rule the reader found and couldn't read: never applied, always named as left out.</summary>
+    public const string Unread = "unread";
+
     public string? Operator { get; init; }
 
-    /// <summary>The constants a cellIs rule compares with (numbers, or text in quotes).</summary>
+    /// <summary>
+    /// What a cellIs rule compares with, an expression rule's condition, or the condition Excel writes with text and
+    /// time rules: Excel formulas without "=".
+    /// </summary>
     public IReadOnlyList<string> Formulas { get; init; } = [];
     public string? Text { get; init; }
+
+    /// <summary>A timePeriod rule's period: today, yesterday, last7Days, lastWeek, thisMonth, ...</summary>
+    public string? Period { get; init; }
     public int Rank { get; init; } = 10;
     public bool Percent { get; init; }
     public bool Bottom { get; init; }
@@ -47,6 +128,11 @@ internal sealed record ConditionalFormat(IReadOnlyList<CellRange> Ranges, string
     public bool StopIfTrue { get; init; }
     public DifferentialStyle? Style { get; init; }
     public IReadOnlyList<ScalePoint> Scale { get; init; } = [];
+    public DataBar? Bar { get; init; }
+    public IconSet? Icons { get; init; }
+
+    /// <summary>The cell the formulas' relative references are written for: the top-left one of all ranges.</summary>
+    public (int Row, int Column) Base { get; } = (Ranges.Min(r => r.Top), Ranges.Min(r => r.Left));
 }
 
 internal static class ConditionalFormatting
@@ -59,6 +145,27 @@ internal static class ConditionalFormatting
     /// otherwise walk the sheet a million times); past it the remaining rules aren't evaluated.
     /// </summary>
     private const long MaxRowVisits = 20_000_000;
+
+    /// <summary>Whether the rule can be applied; one that can't is named as left out, never guessed.</summary>
+    public static bool CanApply(ConditionalFormat rule) => rule.Type switch
+    {
+        "cellIs" => rule.Formulas.Count >= (rule.Operator is "between" or "notBetween" ? 2 : 1) && rule.Formulas.All(f => Constant(f) is not null),
+        "containsText" or "notContainsText" or "beginsWith" or "endsWith" => rule.Text is not null,
+        "containsBlanks" or "notContainsBlanks" or "containsErrors" or "notContainsErrors" or "top10" or "aboveAverage"
+            or "duplicateValues" or "uniqueValues" => true,
+        "colorScale" => rule.Scale.Count >= 2 && rule.Scale.All(p => p.Formula is null),
+        _ => false,
+    };
+
+    /// <summary>
+    /// The rules whose ranges reach the cells of <paramref name="area"/> and that can't be applied. A rule without a
+    /// look of its own changes nothing and isn't counted.
+    /// </summary>
+    public static int CountLeftOut(Worksheet sheet, CellRange area) =>
+        sheet.ConditionalFormats.Count(rule => !CanApply(rule) && Shows(rule) && rule.Ranges.Any(range => range.Overlaps(area)));
+
+    private static bool Shows(ConditionalFormat rule) =>
+        rule.Type is "dataBar" or "iconSet" or "colorScale" or ConditionalFormat.Unread || rule.Style is not null;
 
     /// <summary>The look of every cell a rule changes, by (row, column); the cell's own style with the rules applied.</summary>
     /// <param name="area">The cells that are printed: rules aren't evaluated outside (blank cells especially).</param>
@@ -74,6 +181,8 @@ internal static class ConditionalFormatting
         var visits = MaxRowVisits;
         foreach (var rule in sheet.ConditionalFormats.OrderBy(r => r.Priority))
         {
+            if (!CanApply(rule))
+                continue;
             var cells = Cells(index, rule, area, ref budget, ref visits);
             if (cells.Count == 0)
                 continue;

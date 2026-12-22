@@ -9,8 +9,8 @@
 // sheets take the cells' values; they keep their place among the other drawings), pictures and shapes (OdsDrawing),
 // and the notes on cells (office:annotation: their text, and the box of a shown one) with the page style's print
 // option, for the printer: "annotations" lists them after the sheet, else the shown ones print in their boxes with the
-// drawings (as Calc prints a shown note with the drawing layer; not checked against Calc). Other objects and
-// conditional formats are not read.
+// drawings (as Calc prints a shown note with the drawing layer; not checked against Calc). Conditional
+// formats and where sparklines are: OdsConditionalFormats. Other objects are not read.
 //
 // A small file can stand for a huge sheet (repeats of rows, cells and spaces): the cells the repeats expand to, the
 // characters of all cells as repeated, and the merged areas are counted, and a file past a limit is refused.
@@ -65,6 +65,7 @@ internal sealed class OdsReader
     private readonly Dictionary<string, int> _frozenRows = [];
     private readonly NumberFormatter _formatter = new();
     private readonly Dictionary<string, XElement> _masterPages = [];
+    private readonly OdsConditionalFormats _conditional;
 
     /// <summary>Cells the repeats of all tables expand to at most.</summary>
     private const long MaxCells = 20_000_000;
@@ -102,6 +103,8 @@ internal sealed class OdsReader
 
     /// <summary>The document's language for dates without a data style ("en-US"), once asked for.</summary>
     private string? _language;
+
+    private OdsReader() => _conditional = new OdsConditionalFormats(name => Find("table-cell", name));
 
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
     public static Workbook Read(string path)
@@ -655,7 +658,7 @@ internal sealed class OdsReader
                 lastHeaderRow = r + count - 1;
             }
 
-            var cells = Cells(row, columns);
+            var cells = Cells(row, columns, r, count);
             Drawings(row, r, sheet, drawings);
             Notes(row, r, sheet, drawings);
             var hasText = cells.Any(run => run.Cell is { Text.Length: > 0 } || run.ColumnSpan > 1 || run.RowSpan > 1);
@@ -736,6 +739,7 @@ internal sealed class OdsReader
                 sheet.AutoRowHeights[i] = Math.Round(height, 2);
         }
         sheet.Drawings.AddRange(drawings.Drawings);
+        _conditional.Finish(table, sheet);
         sheet.FrozenRows = _frozenRows.TryGetValue(name, out var frozen) ? frozen : headerRows;
         if (firstHeaderRow is { } firstRow && lastHeaderRow is { } lastRow)
             sheet.TitleRows = (firstRow, lastRow);
@@ -892,7 +896,7 @@ internal sealed class OdsReader
     private static bool IsCollapsed(XElement element) => (string?)element.Attribute(Table + "visibility") is "collapse" or "filter";
 
     /// <summary>The cells of one row element as runs of repeated cells; covered cells (inside a merge) stay empty.</summary>
-    private List<CellRun> Cells(XElement row, List<Span> columns)
+    private List<CellRun> Cells(XElement row, List<Span> columns, int rowIndex, int rows)
     {
         var runs = new List<CellRun>();
         var rowDefault = (string?)row.Attribute(Table + "default-cell-style-name");
@@ -908,6 +912,7 @@ internal sealed class OdsReader
             if (!covered)
             {
                 var styleName = (string?)element.Attribute(Table + "style-name") ?? rowDefault ?? ColumnAt(columns, c)?.DefaultStyle;
+                _conditional.Cells(styleName, rowIndex, rows, c, count);
                 var cell = Cell(element, styleName);
                 if (cell is { HasContent: false } || cell is { Text.Length: 0 } && count > MaxStyledRepeat)
                     cell = null;

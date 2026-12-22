@@ -10,14 +10,13 @@
 // cells, frozen rows, right-to-left sheets, manual page breaks, the page setup, margins, print options, headers and
 // footers (with their pictures), each sheet's drawing (pictures, shapes and charts; drawings are DrawingML XML in XLSB
 // too) and chart sheets (their page setup and the chart of their drawing, with what is placed over it).
-// Conditional formats are read as the XLSX reader reads them (BrtBeginConditionalFormatting, BrtBeginCFRule with its
-// differential format from styles.bin's BrtDXF, colour scales' BrtCFVO and BrtColor). Tables are read as the XLSX
+// Conditional formats and where sparklines are are read as the XLSX reader reads them (XlsbReader.ConditionalFormats.cs,
+// with their differential formats from styles.bin's BrtDXF and BrtDXF14). Tables are read as the XLSX
 // reader reads them (BrtBeginListParts / BrtListPart → the table part's BrtBeginList with its formats and the cell
 // styles it names, BrtBeginListCol and BrtTableStyleClient; the workbook's own styles from BrtBeginTableStyle /
 // BrtTableStyleElement, cell styles by name from BrtStyle), PivotTables from their parts (ReadPivot), and the notes on
 // cells (the comments part's BrtCommentAuthor, BrtBeginComment and BrtCommentText; shown or not from the
-// BrtLegacyDrawing VML; threaded comments from the same XML parts as in XLSX) with BrtPageSetup's fNotes / fEndNotes. Left out, as by the XLSX reader: data validation, rules with formulas of their own, data bars and
-// icon sets.
+// BrtLegacyDrawing VML; threaded comments from the same XML parts as in XLSX) with BrtPageSetup's fNotes / fEndNotes. Left out, as by the XLSX reader: data validation.
 //
 // The input is untrusted: the package is read within DocumentLimits (part and total sizes counted while unpacking,
 // inflate ratio), records count against MaxXmlElements like XML elements do, a record the reader takes apart may hold
@@ -33,7 +32,7 @@ using Filee.Engines.Office.Ooxml;
 
 namespace Filee.Engines.Office.Sheets;
 
-internal sealed class XlsbReader
+internal sealed partial class XlsbReader
 {
     public const string Format = "xlsb";
 
@@ -76,17 +75,9 @@ internal sealed class XlsbReader
     private const int WbProp = 153;
     private const int BundleSh = 156;
     private const int MergeCell = 176;
-    private const int BeginConditionalFormatting = 461;
-    private const int EndConditionalFormatting = 462;
-    private const int BeginCFRule = 463;
-    private const int EndCFRule = 464;
-    private const int BeginColorScale = 469;
-    private const int EndColorScale = 470;
-    private const int CFVO = 471;
     private const int BeginDXFs = 505;
     private const int EndDXFs = 506;
     private const int DXF = 507;
-    private const int ColorRecord = 564;
     private const int BeginList = 343;
     private const int BeginListCol = 347;
     private const int TableStyleRecord = 512;
@@ -534,6 +525,12 @@ internal sealed class XlsbReader
                 case EndCellStyleXfs:
                     inStyleXfs = false;
                     break;
+                case Dxf14:
+                    // An FRTBlank, then the same as a BrtDXF.
+                    var later = records.Fields();
+                    later.U32();
+                    _dxfs14.Add(ReadDifferential(later, out _));
+                    break;
                 case BeginDXFs:
                     inDxfs = true;
                     break;
@@ -912,52 +909,14 @@ internal sealed class XlsbReader
         var inListParts = false;
         var tableParts = new List<string>();
 
-        List<CellRange>? formatRanges = null;
-        ConditionalFormat? rule = null;
-        var inScale = false;
-        var points = new List<(string Type, double Value)>();
-        var colors = new List<string>();
+        var formats = new SheetFormats(this, sheet);
         var records = new Records(stream, partPath, this);
         while (records.Next())
         {
+            if (formats.Read(records))
+                continue;
             switch (records.Type)
             {
-                case BeginConditionalFormatting:
-                    formatRanges = FormatRanges(records.Fields());
-                    break;
-                case EndConditionalFormatting:
-                    formatRanges = null;
-                    break;
-                case BeginCFRule when formatRanges is { Count: > 0 }:
-                    rule = ReadRule(records.Fields(), formatRanges);
-                    points.Clear();
-                    colors.Clear();
-                    break;
-                case BeginColorScale:
-                    inScale = true;
-                    break;
-                case EndColorScale:
-                    inScale = false;
-                    break;
-                case CFVO when inScale && rule is not null:
-                    var cfvo = records.Fields();
-                    var kind = cfvo.U32();
-                    var number = cfvo.F64();
-                    points.Add((kind switch { 2 => "min", 3 => "max", 4 => "percent", 5 => "percentile", _ => "num" }, double.IsFinite(number) ? number : 0));
-                    break;
-                case ColorRecord when inScale && rule is not null:
-                    var colorFields = records.Fields();
-                    colors.Add(Color(ref colorFields) ?? "#FFFFFF");
-                    break;
-                case EndCFRule:
-                    if (rule is not null && (rule.Type != "colorScale" || points.Count >= 2 && colors.Count >= 2))
-                    {
-                        sheet.ConditionalFormats.Add(rule.Type == "colorScale"
-                            ? rule with { Scale = [.. points.Zip(colors, (point, color) => new ScalePoint(point.Type, point.Value, color)).Take(3)] }
-                            : rule);
-                    }
-                    rule = null;
-                    break;
                 case RowHdr:
                     row = ReadRow(records.Fields(), sheet);
                     break;
@@ -1369,152 +1328,6 @@ internal sealed class XlsbReader
         // BrtBeginCsView keeps no "sized with window" flag: a chart clearly smaller than the page keeps its size.
         return XlsxReader.ChartSheetOf(_package, drawingPart, name, PageSetupOf(page, margins, null, false, headerFooter, partPath, headerPictures),
             fillsPage: false, _theme?.Root, _charts);
-    }
-
-    /// <summary>The ranges of a BrtBeginConditionalFormatting (ccf, fPivot, then an UncheckedSqRfX).</summary>
-    private static List<CellRange> FormatRanges(Fields fields)
-    {
-        fields.U32(); // ccf
-        fields.U32(); // fPivot
-        var count = fields.U32();
-        var ranges = new List<CellRange>();
-        for (var i = 0u; i < count && fields.Left >= 16; i++)
-        {
-            var (top, bottom, left, right) = (fields.U32(), fields.U32(), fields.U32(), fields.U32());
-            if (top <= bottom && left <= right && bottom <= SheetPagination.MaxRow && right <= SheetPagination.MaxColumn)
-                ranges.Add(new CellRange((int)top, (int)left, (int)bottom, (int)right));
-        }
-        return ranges;
-    }
-
-    /// <summary>
-    /// A BrtBeginCFRule as the rule the XLSX reader makes of a cfRule: comparisons with constants, text, blanks,
-    /// errors, top / bottom N, averages, duplicates and colour scales (their points follow). Rules with formulas of their
-    /// own, time periods, data bars and icon sets are not evaluated (null), as for XLSX.
-    /// </summary>
-    private ConditionalFormat? ReadRule(Fields fields, List<CellRange> ranges)
-    {
-        var type = fields.U32();
-        var template = fields.U32();
-        var dxf = fields.U32();
-        var priority = fields.I32();
-        var parameter = fields.U32();
-        fields.Skip(8); // reserved1, reserved2
-        var flags = fields.U16();
-        var first = fields.U32();
-        var second = fields.U32();
-        fields.U32(); // cbFmla3
-        var text = fields.String(nullable: true);
-        var formulas = new List<string>();
-        foreach (var length in new[] { first, second })
-        {
-            if (length == 0)
-                break;
-            // A CFParsedFormula: cce, rgce, cb, rgcb.
-            var cce = fields.U32();
-            if (cce > fields.Left)
-                return null;
-            var constant = Constant(fields.Bytes((int)cce));
-            var cb = fields.U32();
-            if (cb > fields.Left)
-                return null;
-            fields.Skip((int)cb);
-            if (constant is null)
-                return null; // a reference or a formula: not evaluated
-            formulas.Add(constant);
-        }
-        var name = (type, template) switch
-        {
-            (1, _) => "cellIs",
-            (3, _) => "colorScale",
-            (5, _) => "top10",
-            (2, 7) => "uniqueValues",
-            (2, 8) => parameter switch { 0 => "containsText", 1 => "notContainsText", 2 => "beginsWith", 3 => "endsWith", _ => null },
-            (2, 9) => "containsBlanks",
-            (2, 10) => "notContainsBlanks",
-            (2, 11) => "containsErrors",
-            (2, 12) => "notContainsErrors",
-            (2, 25 or 26 or 29 or 30) => "aboveAverage",
-            (2, 27) => "duplicateValues",
-            _ => null,
-        };
-        if (name is null)
-            return null;
-        return new ConditionalFormat(ranges, name, priority)
-        {
-            Operator = type != 1 ? null : parameter switch
-            {
-                1 => "between",
-                2 => "notBetween",
-                3 => "equal",
-                4 => "notEqual",
-                5 => "greaterThan",
-                6 => "lessThan",
-                7 => "greaterThanOrEqual",
-                8 => "lessThanOrEqual",
-                _ => null,
-            },
-            Formulas = formulas,
-            Text = text,
-            Rank = type == 5 ? (int)Math.Min(parameter, 1000) : 10,
-            Percent = (flags & 0x10) != 0,
-            Bottom = (flags & 0x08) != 0,
-            AboveAverage = template is not (26 or 30),
-            EqualAverage = template is 29 or 30,
-            StdDev = template is 25 or 26 ? (int)Math.Min(parameter, 3) : 0,
-            StopIfTrue = (flags & 0x02) != 0,
-            Style = type == 3 || dxf >= _dxfs.Count ? null : _dxfs[(int)dxf],
-        };
-    }
-
-    /// <summary>
-    /// A rule's formula as the XLSX reader keeps it, when it is a constant: a number (PtgInt, PtgNum, perhaps negated by
-    /// PtgUminus), text in quotes (PtgStr) or a boolean (PtgBool, as 1 or 0); null for anything else.
-    /// </summary>
-    internal static string? Constant(ReadOnlySpan<byte> rgce)
-    {
-        var negate = false;
-        string? value = null;
-        var at = 0;
-        while (at < rgce.Length)
-        {
-            var ptg = rgce[at++];
-            switch (ptg)
-            {
-                case 0x1E when at + 2 <= rgce.Length && value is null: // PtgInt
-                    value = BinaryPrimitives.ReadUInt16LittleEndian(rgce[at..]).ToString(CultureInfo.InvariantCulture);
-                    at += 2;
-                    break;
-                case 0x1F when at + 8 <= rgce.Length && value is null: // PtgNum
-                    var number = BinaryPrimitives.ReadDoubleLittleEndian(rgce[at..]);
-                    if (!double.IsFinite(number))
-                        return null;
-                    value = number.ToString("R", CultureInfo.InvariantCulture);
-                    at += 8;
-                    break;
-                case 0x1D when at + 1 <= rgce.Length && value is null: // PtgBool
-                    value = rgce[at++] != 0 ? "1" : "0";
-                    break;
-                case 0x17 when at + 2 <= rgce.Length && value is null: // PtgStr: cch, then UTF-16
-                    var count = BinaryPrimitives.ReadUInt16LittleEndian(rgce[at..]);
-                    at += 2;
-                    if (at + count * 2 > rgce.Length)
-                        return null;
-                    value = '"' + Encoding.Unicode.GetString(rgce.Slice(at, count * 2)).Replace("\"", "\"\"", StringComparison.Ordinal) + '"';
-                    at += count * 2;
-                    break;
-                case 0x13 when value is not null && value[0] != '"': // PtgUminus, after its operand
-                    negate = !negate;
-                    break;
-                case 0x12 or 0x15: // PtgUplus, PtgParen
-                    break;
-                default:
-                    return null;
-            }
-        }
-        if (value is null || !negate)
-            return value;
-        return value.StartsWith('-') ? value[1..] : "-" + value;
     }
 
     /// <summary>A BrtRowHdr: the row's height and visibility; returns the row (or -1 for one beyond the sheet).</summary>

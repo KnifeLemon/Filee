@@ -68,6 +68,9 @@ internal static class XlsLayout
         /// <summary>The sheet shows (BOUNDSHEET hsState visible).</summary>
         public bool Visible { get; set; } = true;
 
+        /// <summary>The conditional formats (BiffConditionalFormats; BIFF8 only).</summary>
+        public List<ConditionalFormat> ConditionalFormats { get; } = [];
+
         /// <summary>The embedded charts BiffChartReader draws, placed by their anchors.</summary>
         public List<SheetChart> Charts { get; } = [];
 
@@ -214,6 +217,8 @@ internal static class XlsLayout
         {
             var sheet = ReadSheet(stream, offsets[i], biff8, charts);
             sheet.Visible = visible[i];
+            if (biff8)
+                sheet.ConditionalFormats.AddRange(BiffConditionalFormats.Read(Records(stream, offsets[i])));
             book.Sheets.Add(sheet);
         }
         foreach (var (offset, before, shows, name) in chartSheets)

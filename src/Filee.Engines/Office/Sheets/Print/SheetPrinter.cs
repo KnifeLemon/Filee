@@ -27,11 +27,15 @@ internal static class SheetPrinter
     /// <param name="progress">Pages drawn and written, as a fraction.</param>
     /// <param name="fonts">The fonts to draw with; the installed ones when null.</param>
     /// <param name="pdfA">Write it as PDF/A-2b.</param>
+    /// <param name="leftOut">Told what of the printed cells wasn't drawn, when there is something.</param>
     public static byte[] ToPdf(Workbook book, SheetPrintSource source, CancellationToken cancellationToken = default,
-        IProgress<double>? progress = null, DocumentLimits? limits = null, DateTime? now = null, FontResolver? fonts = null, bool pdfA = false)
+        IProgress<double>? progress = null, DocumentLimits? limits = null, DateTime? now = null, FontResolver? fonts = null, bool pdfA = false,
+        Action<SheetLeftOut>? leftOut = null)
     {
         using var printed = Print(book, source, limits ?? DocumentLimits.Default, now ?? DateTime.Now,
             progress is null ? null : new Progress<double>(p => progress.Report(p * 0.5)), cancellationToken, fonts);
+        if (printed.LeftOut.Any)
+            leftOut?.Invoke(printed.LeftOut);
         using var output = new MemoryStream();
         PdfPageWriter.Write(output, printed.Pages, new PdfDocumentInfo { Outline = printed.Outline, PdfA = pdfA },
             progress is null ? null : new Progress<double>(p => progress.Report(0.5 + p * 0.5)), cancellationToken);
@@ -45,6 +49,9 @@ internal static class SheetPrinter
         public List<OutlineEntry> Outline { get; } = [];
         public List<SKImage> Images { get; } = [];
         public SheetFonts? Fonts { get; set; }
+
+        /// <summary>The conditional formats not applied to printed cells and the sparklines not drawn in them.</summary>
+        public SheetLeftOut LeftOut { get; set; }
 
         public void Dispose()
         {
@@ -93,6 +100,8 @@ internal static class SheetPrinter
             foreach (var (sheet, index, plan, notes) in sheets)
             {
                 var conditional = plan.Pages.Count > 0 && sheet.Chart is null ? ConditionalFormatting.Apply(sheet, Bounds(plan.Pages), index) : [];
+                if (plan.Pages.Count > 0 && sheet.Chart is null)
+                    printed.LeftOut += SheetCapabilities.LeftOut(sheet, Bounds(plan.Pages));
                 var drawings = Drawings(sheet, printed.Images);
                 var headerPictures = HeaderPictures(sheet, printed.Images);
                 var renderer = new SheetPageRenderer(book, plan, index, fonts, conditional, drawings, CellImage);
