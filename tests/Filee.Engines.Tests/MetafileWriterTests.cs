@@ -407,7 +407,7 @@ public sealed class MetafileWriterTests : IDisposable
     public void Drawings_reach_emf_and_wmf_below_libreoffice_and_a_checked_off_svg_keeps_its_route()
     {
         var edges = new DrawingConverter().Edges.Where(e => e.To is "emf" or "wmf").ToList();
-        Assert.Equal(["vsd", "odg", "otg", "fodg", "iwb", "notebook", "svg", "svgz", "mm", "xmind"], edges.Select(e => e.From).Distinct());
+        Assert.Equal(["vsd", "odg", "otg", "fodg", "sxd", "iwb", "notebook", "svg", "svgz", "mm", "xmind"], edges.Select(e => e.From).Distinct());
         Assert.All(edges, e => Assert.True(e.Cost < 25 && e.DirectOnly, $"{e.From} → {e.To}"));
         Assert.All(edges.Where(e => e.From is "svg" or "svgz" or "vsd" or "odg"), e => Assert.True(e.Checked, $"{e.From} → {e.To}"));
         Assert.False(new DrawingConverter().Transforms("svg", "emf"));
