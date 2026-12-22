@@ -42,7 +42,7 @@ internal sealed partial class XlsbReader
     ];
 
     /// <summary>The comparisons of a cellIs rule by number (CFOper).</summary>
-    private static readonly string?[] CellOperators =
+    internal static readonly string?[] CellOperators =
         [null, "between", "notBetween", "equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual"];
 
     /// <summary>The differential formats of the 14 rules (styles.bin's BrtDXF14).</summary>
@@ -385,25 +385,7 @@ internal sealed partial class XlsbReader
         }
         var origin = (ranges.Min(r => r.Top), ranges.Min(r => r.Left));
         var formulas = parsed.Take(3).Select(f => FormulaText(f.Rgce, origin)).ToList();
-        var name = (type, template) switch
-        {
-            (1, _) => "cellIs",
-            (3, _) => "colorScale",
-            (4, _) => "dataBar",
-            (5, _) => "top10",
-            (6, _) => "iconSet",
-            (2, 1) => "expression",
-            (2, 7) => "uniqueValues",
-            (2, 8) => parameter switch { 0 => "containsText", 1 => "notContainsText", 2 => "beginsWith", 3 => "endsWith", _ => null },
-            (2, 9) => "containsBlanks",
-            (2, 10) => "notContainsBlanks",
-            (2, 11) => "containsErrors",
-            (2, 12) => "notContainsErrors",
-            (2, >= 15 and <= 24) => "timePeriod",
-            (2, 25 or 26 or 29 or 30) => "aboveAverage",
-            (2, 27) => "duplicateValues",
-            _ => null,
-        };
+        var name = RuleName(type, template, parameter);
         if (name is null || !whole || name is "cellIs" or "expression" && formulas.Contains(null))
             name = ConditionalFormat.Unread;
         var styles = future ? _dxfs14 : _dxfs;
@@ -424,8 +406,29 @@ internal sealed partial class XlsbReader
         };
     }
 
+    /// <summary>What XLSX calls a rule by its CFType and CFTemp (the same numbers in XLS), and for text rules the kind of comparison; null for others.</summary>
+    internal static string? RuleName(uint type, uint template, uint parameter) => (type, template) switch
+    {
+        (1, _) => "cellIs",
+        (3, _) => "colorScale",
+        (4, _) => "dataBar",
+        (5, _) => "top10",
+        (6, _) => "iconSet",
+        (2, 1) => "expression",
+        (2, 7) => "uniqueValues",
+        (2, 8) => parameter switch { 0 => "containsText", 1 => "notContainsText", 2 => "beginsWith", 3 => "endsWith", _ => null },
+        (2, 9) => "containsBlanks",
+        (2, 10) => "notContainsBlanks",
+        (2, 11) => "containsErrors",
+        (2, 12) => "notContainsErrors",
+        (2, >= 15 and <= 24) => "timePeriod",
+        (2, 25 or 26 or 29 or 30) => "aboveAverage",
+        (2, 27) => "duplicateValues",
+        _ => null,
+    };
+
     /// <summary>The time periods by template (CFTemp) from 15 on.</summary>
-    private static readonly string[] TimePeriods =
+    internal static readonly string[] TimePeriods =
         ["today", "tomorrow", "yesterday", "last7Days", "lastMonth", "nextMonth", "thisWeek", "nextWeek", "lastWeek", "thisMonth"];
 
     /// <summary>What the workbook part holds, for the sheets and names formulas point to.</summary>

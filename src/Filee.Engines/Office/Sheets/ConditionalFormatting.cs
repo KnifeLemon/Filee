@@ -61,6 +61,9 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
     private CellFormulaEvaluator? _evaluator;
     private readonly double _today = Math.Floor(NumberFormatter.ToSerial(now));
 
+    /// <summary>The cells one of the rules of a group (<see cref="ConditionalFormat.Group"/>) held for.</summary>
+    private readonly Dictionary<int, HashSet<(int, int)>> _groups = [];
+
     private int _cells = MaxCells;
     private int _tests = MaxTests;
     private long _rows = MaxRowVisits;
@@ -257,9 +260,12 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
         {
             return false;
         }
+        HashSet<(int, int)>? taken = null;
+        if (rule.Group != 0 && !_groups.TryGetValue(rule.Group, out taken))
+            _groups[rule.Group] = taken = [];
         foreach (var (position, color) in matches)
         {
-            if (!Reaches(position))
+            if (!Reaches(position) || taken?.Add(position) == false)
                 continue;
             ref var state = ref CollectionsMarshal.GetValueRefOrAddDefault(decided, position, out _);
             state.Apply(rule.Style, color);
@@ -416,6 +422,9 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
     private static (double First, double Last)? InPeriod(string? period, double today)
     {
         var week = today - (today + 6) % 7;
+        var year = NumberFormatter.FromSerial(today).Year;
+        (double, double) Year(int years) =>
+            (NumberFormatter.ToSerial(new DateTime(year + years, 1, 1)), NumberFormatter.ToSerial(new DateTime(year + years + 1, 1, 1)) - 1);
         (double, double) Month(int months)
         {
             var first = NumberFormatter.FromSerial(today);
@@ -434,6 +443,9 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
             "thisMonth" => Month(0),
             "lastMonth" => Month(-1),
             "nextMonth" => Month(1),
+            "thisYear" => Year(0),
+            "lastYear" => Year(-1),
+            "nextYear" => Year(1),
             _ => null,
         };
     }

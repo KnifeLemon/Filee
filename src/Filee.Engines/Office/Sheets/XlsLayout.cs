@@ -218,7 +218,7 @@ internal static class XlsLayout
             var sheet = ReadSheet(stream, offsets[i], biff8, charts);
             sheet.Visible = visible[i];
             if (biff8)
-                sheet.ConditionalFormats.AddRange(BiffConditionalFormats.Read(Records(stream, offsets[i])));
+                sheet.ConditionalFormats.AddRange(new BiffConditionalFormats(Color, Format).Read(Records(stream, offsets[i])));
             book.Sheets.Add(sheet);
         }
         foreach (var (offset, before, shows, name) in chartSheets)
@@ -598,7 +598,7 @@ internal static class XlsLayout
         };
     }
 
-    private static readonly string[] BorderStyles =
+    internal static readonly string[] BorderStyles =
     [
         "none", "thin", "medium", "dashed", "dotted", "thick", "double", "hair", "mediumDashed", "dashDot", "mediumDashDot",
         "dashDotDot", "mediumDashDotDot", "slantDashDot",

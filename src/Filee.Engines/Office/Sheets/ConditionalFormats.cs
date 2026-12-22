@@ -133,6 +133,12 @@ internal sealed record ConditionalFormat(IReadOnlyList<CellRange> Ranges, string
     public DataBar? Bar { get; init; }
     public IconSet? Icons { get; init; }
 
-    /// <summary>The cell the formulas' relative references are written for: the top-left one of all ranges.</summary>
-    public (int Row, int Column) Base { get; } = (Ranges.Min(r => r.Top), Ranges.Min(r => r.Left));
+    /// <summary>
+    /// Rules of the same number (not 0) are one list of conditions, of which only the first that holds for a cell gives
+    /// its look (OpenDocument). Excel's rules add to each other.
+    /// </summary>
+    public int Group { get; init; }
+
+    /// <summary>The cell the formulas' relative references are written for: the top-left one of all ranges, unless the file says.</summary>
+    public (int Row, int Column) Base { get; init; } = (Ranges.Min(r => r.Top), Ranges.Min(r => r.Left));
 }

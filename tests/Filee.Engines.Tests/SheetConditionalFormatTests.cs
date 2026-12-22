@@ -131,13 +131,15 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public void Conditions_of_open_document_and_excel_97_files_are_found()
     {
-        const string map = "<style:style style:name=\"ce1\" style:family=\"table-cell\"><style:map style:condition=\"cell-content()&gt;3\" style:apply-style-name=\"Bad\"/></style:style>";
+        const string map = "<style:style style:name=\"ce1\" style:family=\"table-cell\"><style:map style:condition=\"cell-content()&gt;VLOOKUP([.A1];[.A1:.B5];2)\" style:apply-style-name=\"Bad\"/></style:style>";
         Assert.Equal(new SheetLeftOut(1, 0), Check(Ods(map)));
         Assert.Equal(new SheetLeftOut(2, 1), Check(Ods(map,
-            "<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\"><calcext:condition calcext:apply-style-name=\"Bad\" calcext:value=\"&gt;3\" calcext:base-cell-address=\"Data.A1\"/>" +
+            "<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\"><calcext:condition calcext:apply-style-name=\"Bad\" calcext:value=\"some-new-thing(3)\" calcext:base-cell-address=\"Data.A1\"/>" +
             "<calcext:data-bar/></calcext:conditional-format></calcext:conditional-formats>" +
             "<calcext:sparkline-groups><calcext:sparkline-group><calcext:sparklines><calcext:sparkline calcext:cell-address=\"Data.A5\" calcext:data-range=\"Data.A1:Data.A4\"/></calcext:sparklines></calcext:sparkline-group></calcext:sparkline-groups>")));
+        // A record cut short; one out of the printed cells.
         Assert.Equal(new SheetLeftOut(1, 0), Check(Xls(CondFmt(1, 0, 0, 4, 0), (0x01B1, new byte[12]))));
+        Assert.Equal(new SheetLeftOut(1, 0), Check(Xls(CondFmt(1, 0, 0, 4, 0), (0x01B1, Cf(1, 5, RedFill, [0x1E, 3, 0])[..^1]))));
         Assert.Equal(default, Check(Xls(CondFmt(1, 50, 0, 60, 0), (0x01B1, new byte[12]))));
     }
 
@@ -454,5 +456,146 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
     {
         var look = Look(Values(Formatting(Rule("type=\"expression\"", "$A1=2"), "A1:XFD1048576"), 1, 2, 3));
         Assert.Equal((6, 0), (look.Styles.Count, look.LeftOut));
+    }
+
+    // ───────────────────────── OpenDocument ─────────────────────────
+
+    private ConditionalLook OdsLook(string automaticStyles, string extensions = "") => Look(OdsReader.Read(Ods(automaticStyles, extensions)));
+
+    private static string Map(string condition, string style = "Bad") =>
+        $"<style:map style:condition=\"{OpcWriter.Escape(condition)}\" style:apply-style-name=\"{style}\" style:base-cell-address=\"Data.A1\"/>";
+
+    private static string Cell(params string[] maps) =>
+        "<style:style style:name=\"Good\" style:family=\"table-cell\"><style:table-cell-properties fo:background-color=\"#00b050\"/><style:text-properties fo:font-weight=\"bold\"/></style:style>" +
+        $"<style:style style:name=\"ce1\" style:family=\"table-cell\">{string.Concat(maps)}</style:style>";
+
+    [Theory]
+    [InlineData("cell-content()>3", "A4 A5")]
+    [InlineData("of:cell-content()<=[.$A$2]", "A1 A2")]
+    [InlineData("cell-content()!=3", "A1 A2 A4 A5")]
+    [InlineData("cell-content-is-between(2,4)", "A2 A3 A4")]
+    [InlineData("cell-content-is-not-between(2;4)", "A1 A5")]
+    [InlineData("is-true-formula(MOD([.A1];2)=0)", "A2 A4")]
+    [InlineData("is-true-formula(of:=SUM([.A$1:.A1])>[$Data.$A$5])", "A3 A4 A5")]
+    public void Conditions_in_open_document_styles_are_applied(string condition, string cells)
+    {
+        var look = OdsLook(Cell(Map(condition)));
+        Assert.Equal((cells, 0), (Rows(look), look.LeftOut));
+        Assert.All(look.Styles.Values, s => Assert.Equal("#FF0000", s.Fill));
+    }
+
+    [Fact]
+    public void Only_the_first_condition_that_holds_gives_an_open_document_cell_its_style()
+    {
+        var look = OdsLook(Cell(Map("cell-content()>4"), Map("cell-content()>3", "Good")));
+        Assert.Equal([("#00B050", true), ("#FF0000", false)], look.Styles.OrderBy(s => s.Key).Select(s => (s.Value.Fill!, s.Value.Bold)));
+    }
+
+    [Theory]
+    [InlineData(">3", "A4 A5")]
+    [InlineData("between(2,4)", "A2 A3 A4")]
+    [InlineData("not-between(2,4)", "A1 A5")]
+    [InlineData("formula-is([.A1]=[.$A$5])", "A5")]
+    [InlineData("top-elements(2)", "A4 A5")]
+    [InlineData("bottom-percent(20)", "A1")]
+    [InlineData("above-average", "A4 A5")]
+    [InlineData("below-equal-average", "A1 A2 A3")]
+    [InlineData("unique", "A1 A2 A3 A4 A5")]
+    [InlineData("duplicate", "")]
+    [InlineData("contains-text(\"4\")", "A4")]
+    [InlineData("is-error", "")]
+    public void Conditions_calc_writes_are_applied(string condition, string cells)
+    {
+        var look = OdsLook(Cell(Map("cell-content()>0")), "<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\">" +
+            $"<calcext:condition calcext:apply-style-name=\"Good\" calcext:value=\"{OpcWriter.Escape(condition)}\" calcext:base-cell-address=\"Data.A1\"/></calcext:conditional-format></calcext:conditional-formats>");
+        // The styles' own maps say the same for other programs: they aren't applied again.
+        Assert.Equal((cells, 0), (Rows(look), look.LeftOut));
+        Assert.All(look.Styles.Values, s => Assert.True(s.Bold));
+    }
+
+    [Fact]
+    public void Scales_bars_icons_and_days_calc_writes_are_applied()
+    {
+        static string Entry(string type, string value) => $"<calcext:formatting-entry calcext:value=\"{value}\" calcext:type=\"{type}\"/>";
+        var look = OdsLook("", "<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\">" +
+            "<calcext:color-scale><calcext:color-scale-entry calcext:value=\"0\" calcext:type=\"minimum\" calcext:color=\"#ffffff\"/><calcext:color-scale-entry calcext:value=\"[.$A$5]\" calcext:type=\"formula\" calcext:color=\"#0000ff\"/></calcext:color-scale></calcext:conditional-format>" +
+            "<calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A4\"><calcext:data-bar calcext:max-length=\"80\" calcext:negative-color=\"#ff0000\" calcext:positive-color=\"#00b050\" calcext:axis-color=\"#000000\">" +
+            Entry("number", "0") + Entry("maximum", "0") + "</calcext:data-bar></calcext:conditional-format>" +
+            "<calcext:conditional-format calcext:target-range-address=\"Data.A3:Data.A5\"><calcext:icon-set calcext:icon-set-type=\"3Flags\" calcext:show-value=\"false\">" +
+            Entry("percent", "0") + Entry("number", "4") + Entry("number", "5") + "</calcext:icon-set></calcext:conditional-format>" +
+            "<calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\"><calcext:date-is calcext:style=\"Bad\" calcext:date=\"last-7-days\"/></calcext:conditional-format></calcext:conditional-formats>");
+        Assert.Equal(0, look.LeftOut);
+        Assert.Equal(["#FFFFFF", "#BFBFFF", "#8080FF", "#4040FF", "#0000FF"], look.Styles.OrderBy(s => s.Key).Select(s => s.Value.Fill!));
+        Assert.Equal("0>0.2 0>0.4 0>0.6 0>0.8", Ends(look));
+        Assert.Equal("0 1 2", Shown(look));
+        Assert.Equal(3, look.WithoutValue.Count);
+    }
+
+    // ───────────────────────── Excel 97–2003 ─────────────────────────
+
+    /// <summary>A DXFN with a red background and nothing else: palette colour 10.</summary>
+    private static readonly byte[] RedFill = [.. XlsBuilder.U32(1 << 29 | 3 << 16), .. XlsBuilder.U16(0), .. XlsBuilder.U32(10 << 23)];
+
+    /// <summary>A DXFN with a number format, a bold blue font and a thin top border.</summary>
+    private static readonly byte[] Blue =
+    [
+        .. XlsBuilder.U32(1 << 25 | 1 << 26 | 1 << 28 | 0x2C00), .. XlsBuilder.U16(1), .. XlsBuilder.U16(9), .. XlsBuilder.U16(4), 0, .. "0.00"u8,
+        .. new byte[64], .. XlsBuilder.U32(-1), .. XlsBuilder.U32(0), .. XlsBuilder.U16(700), .. XlsBuilder.U16(0xFFFF), 0xFF, 0, 0, 0, .. XlsBuilder.U32(12),
+        .. XlsBuilder.U32(0), .. XlsBuilder.U32(0x82), .. XlsBuilder.U32(1), .. XlsBuilder.U32(1), .. new byte[18],
+        .. XlsBuilder.U32(0x0100), .. XlsBuilder.U32(10),
+    ];
+
+    private static byte[] Cf(byte type, byte op, byte[] look, byte[] first, byte[]? second = null) =>
+        [type, op, .. XlsBuilder.U16(first.Length), .. XlsBuilder.U16(second?.Length ?? 0), .. look, .. first, .. second ?? []];
+
+    /// <summary>A CF12 record without a look: <paramref name="rest"/> is what its type has at the end.</summary>
+    private static (int, byte[]) Cf12(byte type, int priority, params byte[] rest) =>
+        (0x087A, [.. new byte[12], type, 0, .. new byte[4], .. new byte[6], .. XlsBuilder.U16(0), 0, .. XlsBuilder.U16(priority), .. XlsBuilder.U16(type - 1), 16, .. new byte[16], .. rest]);
+
+    [Fact]
+    public void Conditions_of_excel_97_files_are_applied()
+    {
+        // Greater than 3: red; an even row (A1 as an offset from the range's first cell): bold and blue.
+        var book = SpreadsheetConverter.Read(Xls(CondFmt(2, 0, 0, 4, 0), (0x01B1, Cf(1, 5, RedFill, [0x1E, 3, 0])),
+            (0x01B1, Cf(2, 0, Blue, [0x4C, 0, 0, 0, 0xC0, 0x1E, 2, 0, 0x41, 39, 0, 0x1E, 0, 0, 0x0B]))), "xls");
+        Assert.Equal(["cellIs", "expression"], book.Sheets[0].ConditionalFormats.Select(r => r.Type));
+        Assert.Equal("MOD(A1,2)=0", Assert.Single(book.Sheets[0].ConditionalFormats[1].Formulas));
+        var look = Look(book);
+        Assert.Equal(("A2 A4 A5", 0), (Rows(look), look.LeftOut));
+        // The first condition that holds is the only one, as in Excel 2003.
+        Assert.Equal(("#FF0000", false), (look.Styles[(3, 0)].Fill, look.Styles[(3, 0)].Bold));
+        var second = look.Styles[(1, 0)];
+        Assert.Equal((null, true, "#0000FF", "thin", "#FF0000"), (second.Fill, second.Bold, second.Color, second.Top.Style, second.Top.Color));
+        Assert.Equal("2.00", look.Cells[(1, 0)].Text);
+        Assert.Equal((false, false, false), (second.Italic, second.Strike, second.Underline));
+    }
+
+    [Fact]
+    public void What_excel_2007_adds_to_excel_97_files_is_read()
+    {
+        static byte[] Value(byte kind, double number) => [kind, 0, 0, .. kind is 2 or 3 ? [] : BitConverter.GetBytes(number)];
+        static byte[] Rgb(byte r, byte g, byte b) => [.. XlsBuilder.U32(2), r, g, b, 0xFF, .. new byte[8]];
+        byte[] fmla = [0x1E, 0, 0]; // what older versions get
+        // A rule for unique values made of a formula, not stopping, with a later colour (theme colour 9 is accent 6).
+        byte[] green = [.. XlsBuilder.U32(RedFill.Length + 8 + 20), .. RedFill, 0, 0, 0xFF, 0xFF, 0, 0, 1, 0, 5, 0, 20, 0, 3, 0, 0, 0, 9, 0, 0, 0, .. new byte[8]];
+        var extended = (0x087B, (byte[])[.. new byte[12], .. XlsBuilder.U32(0), .. XlsBuilder.U16(1), 0, 0, 0, 7, .. XlsBuilder.U16(4), 1, 1, .. green, 16, .. new byte[16]]);
+        // One more rule for the ranges of that CONDFMT: icons in reverse, 3 itself not in the second.
+        var more = (0x087B, (byte[])[.. new byte[12], .. XlsBuilder.U32(1), .. XlsBuilder.U16(1)]);
+        var icons = Cf12(6, 3, [0, 0, 0, 3, 2, 0x05, .. Value(4, 0), 1, 0, 0, 0, 0, .. Value(1, 3), 0, 0, 0, 0, 0, .. Value(5, 100), 1, 0, 0, 0, 0]);
+        var bar = Cf12(4, 1, [0, 0, 0, 0x02, 0, 100, .. Rgb(0x63, 0x8E, 0xC6), .. Value(1, 0), .. Value(3, 0)]);
+        var scale = Cf12(3, 2, [0, 0, 0, 2, 2, 3, .. Value(2, 0), .. new byte[8], .. Value(3, 0), .. new byte[8], .. new byte[8], .. Rgb(0xFF, 0, 0), .. new byte[8], .. Rgb(0, 0xFF, 0)]);
+        var ranges = (0x0879, (byte[])[.. new byte[12], .. CondFmt(2, 0, 0, 3, 0).Item2]);
+        var book = SpreadsheetConverter.Read(Xls(CondFmt(1, 0, 0, 4, 0), (0x01B1, Cf(2, 0, RedFill, fmla)), ranges, bar, scale, extended, more, icons), "xls");
+
+        var rules = book.Sheets[0].ConditionalFormats;
+        Assert.Equal(["uniqueValues", "dataBar", "colorScale", "iconSet"], rules.Select(r => r.Type));
+        Assert.Equal([4, 1, 2, 3], rules.Select(r => r.Priority));
+        Assert.Equal(("#70AD47", false), (rules[0].Style!.Fill, rules[0].StopIfTrue));
+        var look = Look(book);
+        Assert.Equal(0, look.LeftOut);
+        Assert.Equal("0>0.25 0>0.5 0>0.75 0>1", Ends(look));
+        Assert.Equal("2 2 2 1 0", Shown(look));
+        Assert.Equal(5, look.WithoutValue.Count);
+        Assert.Equal(["#FF0000", "#00FF00", "#70AD47"], new[] { 0, 3, 4 }.Select(r => look.Styles[(r, 0)].Fill!));
     }
 }
