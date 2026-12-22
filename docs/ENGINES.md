@@ -14,17 +14,17 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | PDFium | built in (library) | PDF → images (multi-page TIFF/GIF supported); CMYK pages → CMYK JPG/TIFF through Ghostscript when it is installed |
 | **HWP text** | built in | **HWP/HWPX → TXT, Markdown, HTML** with the [HWP](#hwp-reader) and [HWPX readers](#hwpx-reader) (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML); **RTF, Word (DOCX + DOCM/DOTX/DOTM, DOC + DOT, WPS Office WPS) and ODT → TXT** a line per paragraph, as a word processor saves plain text, **and → Markdown** (equations as TeX math) (see [HWP text, Markdown and HTML](#hwp-text-markdown-and-html)) |
 | Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX → UTF-8 TXT**, preserving source text without running scripts (and → PDF through the Filee renderer, → DOCX through the DOCX writer) |
-| **Markup languages** | built in | **Jupyter notebooks (IPYNB), OPML, Textile, MediaWiki, reStructuredText, Org, DocBook 5 → Markdown, HTML, TXT and each other**; every document the built-in readers read → each of them; each → DOCX, ODT, HWPX, PDF through the document writers (see [Lightweight markup languages](#lightweight-markup-languages)); **FreeMind / Freeplane (MM) and XMind mind maps → Markdown, HTML, TXT, OPML** as outlines (see [Mind maps](#mind-maps)) |
+| **Markup languages** | built in | **Jupyter notebooks (IPYNB), OPML, Textile, MediaWiki, reStructuredText, Org, DocBook 5 → Markdown, HTML, TXT and each other**; every document the built-in readers read → each of them; each → DOCX, ODT, HWPX, PDF through the document writers (see [Lightweight markup languages](#lightweight-markup-languages)); **FreeMind / Freeplane (MM), XMind and MindManager (MMAP) mind maps → Markdown, HTML, TXT, OPML** as outlines (see [Mind maps](#mind-maps)) |
 | Spreadsheets (ExcelDataReader for XLS and XLSB) | built in (library) | **XLSX, XLSB, XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, OMV (jamovi, read only) → XLSX, XLS, XLT, ODS, CSV, TSV** (one CSV / TSV per sheet; OTS and FODS out through the next engine) |
 | **Spreadsheet printing** | built in | **XLSX (+ XLSM/XLTX), XLSB, XLS (+ XLT), ODS (+ OTS, FODS) → PDF** printed the way Excel prints them: page setup, print areas and titles, scaling and fit to pages, page breaks, headers and footers (see [Spreadsheet printing](#spreadsheet-printing)) |
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX** (macros removed for macro-free types) |
 | **OpenDocument templates and flat files** | built in | **ODT ↔ OTT ↔ FODT, ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG, SXW → ODT, SXC → ODS, SXI → ODP, SXD → ODG** ([StarOffice files](#staroffice-and-openofficeorg-1x-files)) without reading the document into a model, so nothing is lost (see [OpenDocument templates and flat files](#opendocument-templates-and-flat-files)); after the ODT writer and the spreadsheet engine, every document → OTT / FODT and every workbook → OTS / FODS |
 | Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) and TTC / OTC collections → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
-| **HWPX writer** | built in | **HWP, DOCX (+ DOCM/DOTX/DOTM), DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), XLSX (+ XLSM/XLTX), XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, PPTX (+ PPTM/POTX/POTM/PPSX/PPSM), PPT, ODP (+ OTP, FODP), PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2, CHM, PDB, PML, TCR, RB, SNB, OEB, HWPX, TXT, Markdown, RTF, mind maps (MM, XMind) → HWPX** (and with rhwp → PDF and images); reStructuredText, LaTeX → HWPX with Pandoc |
-| **DOCX writer** | built in | **DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, RTF, XLSX, XLS, XLSB, ODS (+ OTS, FODS), CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind) → DOCX** |
-| **RTF writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT, HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind) → RTF** (Rich Text Format, see [RTF writer](#rtf-writer)) |
-| **UYAP writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), RTF, HWPX, HWP, PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind) → UDF** (the UYAP Document Editor's file, see [UYAP writer](#uyap-writer)) |
-| **ODT writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind) → ODT** (OpenDocument text, LibreOffice Writer) |
+| **HWPX writer** | built in | **HWP, DOCX (+ DOCM/DOTX/DOTM), DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), XLSX (+ XLSM/XLTX), XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, PPTX (+ PPTM/POTX/POTM/PPSX/PPSM), PPT, ODP (+ OTP, FODP), PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2, CHM, PDB, PML, TCR, RB, SNB, OEB, HWPX, TXT, Markdown, RTF, mind maps (MM, XMind, MMAP) → HWPX** (and with rhwp → PDF and images); reStructuredText, LaTeX → HWPX with Pandoc |
+| **DOCX writer** | built in | **DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, RTF, XLSX, XLS, XLSB, ODS (+ OTS, FODS), CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → DOCX** |
+| **RTF writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT, HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → RTF** (Rich Text Format, see [RTF writer](#rtf-writer)) |
+| **UYAP writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), RTF, HWPX, HWP, PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → UDF** (the UYAP Document Editor's file, see [UYAP writer](#uyap-writer)) |
+| **ODT writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → ODT** (OpenDocument text, LibreOffice Writer) |
 | **PPTX writer** | built in | **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV → PPTX slides** (a slide per heading, Pandoc's rules; Pandoc's markup languages too when Pandoc is installed); **PPT → PPTX** as the [PPT reader](#ppt-reader) translates it |
 | **ODP writer** | built in | **PPTX (+ PPTM/POTX/POTM/PPSX), PPT → ODP, OTP, FODP** with masters, shapes, pictures, tables, lists and speaker notes; **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS, CSV → ODP slides** laid out as the PPTX writer lays them out (see [ODP writer](#odp-writer)); a deck with what the slide model leaves out (charts without a picture, effects, 3D) keeps LibreOffice's route |
 | PDF text | built in (PdfPig) | **PDF → TXT, Markdown** (reading order, also two columns; Markdown keeps headings, emphasis, links and the pictures; no OCR) |
@@ -37,7 +37,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
 | Final Cut Pro XML | built in | **Final Cut Pro X timelines (`.fcpxml`, 1.6–1.11) → Final Cut Pro 7 XML (`.xml`, `<xmeml version="4">`)** for Adobe Premiere Pro and DaVinci Resolve: sequence frame rate and timecode, spine clips, gaps, connected clips on higher video / extra audio tracks, synchronized clips (`sync-clip`) with their video and separate sound trimmed to the sync clip's window, disabled clips, stereo audio tracks linked to picture; clips with only their picture or only their sound on (`srcEnable`), the picked clip of an audition; transitions become cuts, speed changes stay normal speed, and the first project sequence is converted. Titles, generators and multicam (`mc-clip`) are left out, with a notice; clips connected to a title or a multicam clip are kept |
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ, CHM, PDB, PML, TCR, RB, SNB, OEB → EPUB, AZW3, MOBI, PDB, PML, TCR, RB, SNB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/AZW3/MOBI/PDB/PML/TCR/RB/SNB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
-| **Drawings** | built in | **Visio VSDX, ODG, OTG, FODG → PDF, SVG, PNG** with the slide renderer (a page per drawing page; see [Drawings](#drawings-visio-odg)); **XPS, OpenXPS → PDF, SVG, PNG** with Filee's own XPS reader ([XPS reader](#xps-and-openxps-reader)); **OFD → PDF, SVG, PNG**, every page as the file places it ([OFD pages](#ofd-pages-pdf-and-pictures)); **Excel chart templates (CRTX) → PDF, SVG, PNG** with the [chart drawer](#charts); **interactive whiteboards (IWB) and SMART Notebook → PDF, SVG, PNG, ODP, PPTX** ([Interactive whiteboards](#interactive-whiteboards-iwb-smart-notebook)); **mind maps (FreeMind / Freeplane MM, XMind) → PDF, SVG, PNG** drawn as maps, a page per sheet ([Mind maps](#mind-maps)); **SVG, EMF, WMF, VSDX, PDF, slide decks, whiteboards and mind maps → ODG, OTG, FODG** ([ODG output](#odg-output)); **SVG, VSDX, ODG, whiteboards and mind maps → EMF, WMF** with Filee's own metafile writers ([EMF / WMF output](#emf--wmf-output)); a binary `.vsd` and a drawing with what the readers don't draw yet (charts, OLE objects, 3D) keep LibreOffice's route |
+| **Drawings** | built in | **Visio VSDX, ODG, OTG, FODG → PDF, SVG, PNG** with the slide renderer (a page per drawing page; see [Drawings](#drawings-visio-odg)); **XPS, OpenXPS → PDF, SVG, PNG** with Filee's own XPS reader ([XPS reader](#xps-and-openxps-reader)); **OFD → PDF, SVG, PNG**, every page as the file places it ([OFD pages](#ofd-pages-pdf-and-pictures)); **Excel chart templates (CRTX) → PDF, SVG, PNG** with the [chart drawer](#charts); **interactive whiteboards (IWB) and SMART Notebook → PDF, SVG, PNG, ODP, PPTX** ([Interactive whiteboards](#interactive-whiteboards-iwb-smart-notebook)); **mind maps (FreeMind / Freeplane MM, XMind, MindManager MMAP) → PDF, SVG, PNG** drawn as maps, a page per sheet ([Mind maps](#mind-maps)); **SVG, EMF, WMF, VSDX, PDF, slide decks, whiteboards and mind maps → ODG, OTG, FODG** ([ODG output](#odg-output)); **SVG, VSDX, ODG, whiteboards and mind maps → EMF, WMF** with Filee's own metafile writers ([EMF / WMF output](#emf--wmf-output)); a binary `.vsd` and a drawing with what the readers don't draw yet (charts, OLE objects, 3D) keep LibreOffice's route |
 | **DjVu** | built in | **DjVu (.djvu, .djv; one page, bundled or indirect; standalone IW44 pictures .iw4, .iw44) → PDF** (the layers kept: background JPEG, 1-bit JBIG2 / G4 masks, one shared JBIG2 dictionary per DjVu dictionary; the hidden text searchable; links, bookmarks, initial zoom and metadata) and **PNG, JPG, TIFF** pictures of the pages (#346; see [DjVu](#djvu)) |
 | HLS playlists | built in | **M3U8 → TS or MP4** (local, unencrypted HLS playlists whose MPEG-TS or fragmented MP4 segments sit in the same folder), joined by byte-concatenation without FFmpeg, then converted on through FFmpeg's video/audio routes |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
@@ -62,7 +62,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
 | ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it |
-| 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, NTFS, APFS and HFSX volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
+| 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, classic HFS and sealed APFS volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
 in-process (and VSDX and ODG drawings → PDF, SVG and PNG, see [Drawings](#drawings-visio-odg)).
@@ -634,30 +634,42 @@ so a separate ARM64 one would break their updates.
   it, ImageMagick or the HEIC writer only encode that frame (see *Making Live / Motion Photos* there).
 - **Camera RAW** (DNG, CR2, CR3, NEF, ARW, …, and `.raw`) is decoded by LibRaw to sRGB, by default with the camera's
   white balance and AHD demosaicing, and turned upright (EXIF orientation). LibRaw gives no EXIF, only the RAW file's
-  XMP, and ImageMagick's own `dng:*` values are rounded (#1545). So with ExifTool installed and "Keep metadata (EXIF)"
-  on, ExifTool copies the RAW's EXIF (`ExifTool.ExifBlockAsync`) while LibRaw decodes, and it is attached to the picture
-  as a JPEG's EXIF is: it goes wherever a JPEG's goes (JPG, PNG, WebP, AVIF, JPEG XL, HEIC, APNG, MNG, an upscaled
-  picture; not TIFF, JPEG 2000 or PSD, which don't get a JPEG's either) and is counted in the size limit; with "Keep
-  metadata" off nothing is copied. The maker notes and the embedded previews are left out, and Orientation is 1, as the
-  picture is upright. The values are copied as they are, not as ExifTool prints them. What describes the RAW rather than
-  the decoded picture is left out or set: no resolution (ImageMagick would write it as 0 dpi), no gamma, no Panasonic
-  IFD0 CFA pattern (a number, not an EXIF table), ColorSpace sRGB. The picture's width and height in the EXIF are its
-  own, in a HEIC too. The EXIF is copied only for those targets, when the picture is the conversion's output (not a picture
-  on its way to another engine, nor a page or frame joined into a PDF, a multi-page TIFF, a video or merged images). A
-  RAW with no EXIF (Canon CRW, old Sigma X3F, Kyocera `.raw`) has nothing to copy; one ExifTool can't read at all is
-  told apart from it by ExifTool's own error and counts as a failure. ImageMagick leaves an EXIF block longer than a
-  JPEG's segment holds (64 KB) out of a JPEG. Without ExifTool the picture converts as before, without the EXIF; when
-  ExifTool fails, too, and the file says the EXIF couldn't be copied (the reason is logged).
+  XMP, and ImageMagick's own `dng:*` values are rounded (#1545). So with "Keep metadata (EXIF)" on Filee reads the
+  RAW's EXIF itself (`Metadata/CameraExif`, next paragraph) and attaches it to the picture as a JPEG's EXIF is: it goes
+  wherever a JPEG's goes (JPG, PNG, WebP, AVIF, JPEG XL, HEIC, APNG, MNG, an upscaled picture; not TIFF, JPEG 2000 or
+  PSD, which don't get a JPEG's either) and is counted in the size limit; with "Keep metadata" off nothing is copied. The
+  maker notes and the embedded previews are left out, and Orientation is 1, as the picture is upright. The values are
+  copied as they are: a fraction keeps its two numbers. What describes the RAW rather than the decoded picture is left
+  out or set: no resolution (ImageMagick would write it as 0 dpi), no gamma, not how the camera's JPEG is coded,
+  ColorSpace sRGB. The picture's width and height in the EXIF are its own, in a HEIC too. The place (GPS) and the body's
+  and lens's serial numbers are EXIF fields and stay, as in a JPEG from the camera; those in the maker notes don't. The
+  EXIF is copied only for those targets, when the picture is the conversion's output (not a picture on its way to another
+  engine, nor a page or frame joined into a PDF, a multi-page TIFF, a video or merged images). ImageMagick leaves an EXIF
+  block longer than a JPEG's segment holds (64 KB) out of a JPEG.
+  `CameraExif` tells the container by its first bytes: **TIFF** (DNG, CR2, NEF, NRW, ARW, SR2, SRF, PEF, SRW, 3FR, FFF,
+  IIQ, ERF, MEF, MOS, DCR, KDC), **ORF**, **RW2** and **RWL** (TIFF under a number of their own; a Panasonic's embedded
+  JPEG fills in what its directories lack), **CR3** (Canon's box in `moov`), **RAF** (its JPEG's EXIF), **MRW** (its TTW
+  block) and **X3F** (a JPEG preview's EXIF, which older Sigmas don't have). It reads headers, directories and the values
+  it takes, never the whole file, a value of at most 1 MB and 4 MB together. `ExifBlock` writes a new block from a list of
+  the EXIF standard's fields, so nothing else a RAW holds can get in, and brings a value of another type to the field's
+  own or leaves it out. The files it was made with are built in the tests from the formats' public descriptions, not
+  camera files. A file in which it finds none of the camera's fields (Canon CRW, old Sigma X3F and Kyocera `.raw` have no
+  EXIF; a DNG that is a BigTIFF isn't read) goes to ExifTool when it is installed (`ExifTool.ExifBlockAsync`); without it
+  the picture converts without the EXIF, and when ExifTool fails, too, and the file says the EXIF couldn't be copied (the
+  reason is logged; a RAW ExifTool can't read at all is told apart from one without EXIF by its own error).
   A preset that makes pictures has **Camera RAW settings** (#1551, `ImageOptions.Raw`, the preset editor's Camera RAW
   card): the picture is either the RAW data developed or the **camera's JPEG**, the largest JPEG LibRaw finds in the
   file (`CameraJpeg`), used when its longer side is at least 0.9 of the picture's, given the RAW's orientation and XMP
   (and its EXIF, as above) and not changed further; otherwise the RAW data is developed, and the conversion says so
   (merged pictures can't say it). A camera set to Adobe RGB writes its JPEG in Adobe RGB with no profile and says so
-  only in the RAW's EXIF or maker notes (a DNG in its preview's colour space): ExifTool reads them, whenever the
+  only in the RAW's EXIF or maker notes (a DNG in its preview's colour space): `CameraExif` reads them, whenever the
   camera's JPEG is read (Keep metadata on or off, the Develop RAW window too), and that JPEG is turned into sRGB, which
-  is what viewers take a picture without a profile for and what the copied EXIF says. Without ExifTool, or when it can't
-  read the file, the JPEG is used as it is and looks less colourful. LibRaw is told the white balance (as shot or auto)
-  and the demosaicing (AHD, modified AHD, DHT, DCB, PPG, VNG or linear); the other settings are applied to the decoded
+  is what viewers take a picture without a profile for and what the copied EXIF says. In this order: the DNG's
+  PreviewColorSpace; the EXIF's ColorSpace, sRGB or (outside the standard) 2; "Uncalibrated" with the interoperability
+  index R03; the colour space in a Canon's, Nikon's (type 3) or Pentax's maker note. Where none of them says (another
+  maker's note, "Uncalibrated" alone), ExifTool is asked when it is installed; without it, or when it can't read the
+  file, the JPEG is used as it is and looks less colourful if it was Adobe RGB. LibRaw is told the white balance (as
+  shot or auto) and the demosaicing (AHD, modified AHD, DHT, DCB, PPG, VNG or linear); the other settings are applied to the decoded
   picture after its sRGB curve (`RawDevelop`): exposure and the temperature and tint fine-tuning in linear light, the
   tone sliders (highlights, shadows, whites, blacks) and contrast as curves that never turn back, saturation around the
   Rec. 709 luma, then wavelet noise reduction and an unsharp mask. Their curves and strengths are Filee's own, not a
@@ -923,7 +935,7 @@ those shapes, which `Read` leaves out as before; it also takes an OLE object as 
   - page size, orientation and margins per section; columns, also when they change mid-page;
   - headers and footers (odd/even pages, hidden on the first page) with page numbers and page counts;
   - paragraph formatting (alignment, indents, spacing, line spacing, tab stops, keep with next);
-  - character formatting (fonts incl. theme fonts, size, colour, highlight and shading, bold/italic/underline/strike, super/subscript, spacing);
+  - character formatting (fonts incl. theme fonts, the East Asian ones by the document's theme language (`w:themeFontLang`, else the default text's), also for Latin letters where a run asks (`w:asciiTheme="minorEastAsia"`), size, colour, highlight and shading, bold/italic/underline/strike, super/subscript, spacing);
   - lists with Word's numbering formats (1., 가., ①, i., bullets);
   - symbols of Wingdings, Wingdings 2, Wingdings 3, Webdings and Symbol (Insert → Symbol, bullets, text typed in
     those fonts) as the Unicode characters they show: check boxes ☐ ☑ ☒, check marks and crosses, arrows, stars,
@@ -1763,7 +1775,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     measured on the PDFs WPS made of the reporters' documents (#280, #1823, #2452): every line of the four long
     documents without MathType objects but one breaks where WPS breaks it. Without the setting nothing is compressed. The value is kept in DOCX, and read from DOC. Japanese kana keep their width.
   - Word's document grid (`ParagraphLayout.WordLines.cs`): a line is the multiple of the grid's pitch, or the whole grid
-    lines its text or picture needs, with the content in the middle; a paragraph's space before stays at the top of a page
+    lines its text or picture needs (less than single spacing: that share of them, at least one; #1313), with the content in the middle; a paragraph's space before stays at the top of a page
     that a section or a page break starts; a table's horizontal borders take room in its rows. With these #280's two
     test documents, #2176 and #2452 have WPS's (or Word's) page counts, their lines within 0.5 pt.
   - Next to the text (`ParagraphLayout.AlignObjects`): `w:position` of a picture or an embedded object, and
@@ -4861,7 +4873,7 @@ Filee's download in `engines/7zip` (`7z.exe` on Windows, `7zz` elsewhere), never
 `7z.dll`, the licence and the readme on Windows, and 7-Zip's own `tar.xz` builds on Linux and macOS, pinned in
 `engines.json`. When it is there, 7-Zip is asked again when an in-process reader meets something it lacks (an
 unknown 7z or RAR method, a GNU sparse file, a Quantum CAB, an LHA method or ARJ volume
-Filee doesn't read, an NTFS or APFS volume) or damage it can't get past, and 7z archives with a method Filee doesn't
+Filee doesn't read, a classic HFS volume) or damage it can't get past, and 7z archives with a method Filee doesn't
 decode (PPMd, RISC-V, …; see below) go to it first. Without it, such an archive is refused with
 `error.archive_needs_7zip` ("Install 7-Zip in Settings → Engines", with the missing feature as the detail; the
 command line adds `"needsEngines": ["7zip"]`); damage stays a "damaged" error. Deliberate refusals (password,
@@ -4898,8 +4910,8 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
 | VPK (Valve pak) | Filee: versions 1 and 2, `_dir.vpk` with its `_000.vpk` … parts, CRCs checked; a PS Vita `.vpk` (a ZIP) like any ZIP | — |
 | MSI (Windows Installer) | Filee reads the package's tables (real names and folders) and its CABs (`CabReader`); nothing is run | — |
 | EXE made with NSIS (setup programs, #1369) | Filee (`NsisReader`, see [NSIS installers](#nsis-installers)), to a folder, ZIP, 7Z or a TAR; any other program is refused with `error.exe_not_installer`; nothing is run | — |
-| IMG (raw disk images) | Filee (`DiskImageReader`): GPT, Apple partition map or MBR with extended partitions (`DiskImagePartitions`), a folder `<number> <label>` per volume when there are several; FAT12/16/32 by Filee's own reader (`DiskImageFat`: long names and the lowercase flags), exFAT by Filee's own reader (`DiskImageExFat`), ext2/3/4 by Filee's own reader (`DiskImageExt`: extent trees, block maps, holes and unwritten extents, inline data, hashed folders; the journal is not replayed), UDF and HFS+ by DiscUtils; a CD or DVD image named .img goes to the disc readers; NTFS, APFS, HFSX and classic HFS volumes and ext volumes with features Filee doesn't read (compression) send the image to 7-Zip; BitLocker and LUKS volumes are refused as encrypted | — |
-| DMG | Filee: `UdifDisk` reads the UDIF blocks (raw, zero fill and ignore, ADC, zlib, bzip2, LZFSE, LZMA as .xz) once `UdifCheck` has checked the trailer and block tables, then the disk inside as for IMG (HFS+ by DiscUtils.HfsPlus); APFS volumes by 7-Zip; encrypted DMGs are refused | — |
+| IMG (raw disk images) | Filee (`DiskImageReader`): GPT, Apple partition map or MBR with extended partitions (`DiskImagePartitions`), a folder `<number> <label>` per volume when there are several; FAT12/16/32 by Filee's own reader (`DiskImageFat`: long names and the lowercase flags), exFAT by Filee's own reader (`DiskImageExFat`), ext2/3/4 by Filee's own reader (`DiskImageExt`: extent trees, block maps, holes and unwritten extents, inline data, hashed folders; the journal is not replayed), NTFS, HFS+ / HFSX and APFS by Filee's own readers (`DiskImageNtfs`, `DiskImageHfsPlus`, `DiskImageApfs`, see [Disk images](#disk-images)), UDF by DiscUtils; a CD or DVD image named .img goes to the disc readers; classic HFS volumes and volumes with features Filee doesn't read (ext compression, NTFS files packed by CompactOS or deduplication, sealed APFS volumes and Fusion drives) send the image to 7-Zip; BitLocker, LUKS and encrypted APFS volumes and NTFS volumes with an encrypted (EFS) file are refused as encrypted | — |
+| DMG | Filee: `UdifDisk` reads the UDIF blocks (raw, zero fill and ignore, ADC, zlib, bzip2, LZFSE, LZMA as .xz) once `UdifCheck` has checked the trailer and block tables, then the disk inside as for IMG (HFS+ and APFS by Filee's own readers); encrypted DMGs are refused | — |
 
 - **Extract** (target `folder`): the archive is unpacked into a hidden folder next to the result and moved into place
   when complete. When the archive holds exactly one top folder, its content becomes the result folder (`photos.zip`
@@ -5002,7 +5014,9 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   levels, chunk buffers over 64 MB and runs outside the file or their table are refused before a block is read, a
   chunk never unpacks past its run, and DiscUtils itself only reads through
   a window with a budget per call (256 MB, plus the file being copied) and a stack check, so structures that lead in
-  circles end as damage instead of running on.
+  circles end as damage instead of running on. NTFS, HFS+ and APFS volumes: records, nodes, run lists and extents are
+  checked against the volume; at most 8,000,000 NTFS file records and 4 GB of HFS+ catalog are read; folders deeper than
+  128, folders that loop and trees whose nodes come back are damage.
 - **Single compressed streams** (GZ, BZ2, XZ, LZMA, Z, ZST, and the first stage of TAR.GZ, TAR.BZ2, TAR.XZ, TAR.Z, TAR.ZST) state
   no size (bzip2) or one their author chose (gzip, modulo 4 GiB), so the listing can't be trusted: the in-process
   decoders stop once one passes the room on the drive less a tenth of the free space (`ArchiveSafety.StreamLimit`,
@@ -5019,7 +5033,7 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   7-Zip"), pull requests into builtin-engines included; the other legs fetch 7-Zip for the interop tests.
 - **Not supported**: encrypted ARJ, ALZ and EGG archives and disk images (nor does 7-Zip), split (multi-volume) ALZ and EGG, solid EGG, EGG entries compressed with
   ESTsoft's own AZO method, LZO / TAR.LZO (lzop; 7-Zip has no reader either), and writing RAR, ALZ or EGG. Without
-  7-Zip installed also (refused with the "install 7-Zip" error): NTFS, APFS, HFSX and HFS volumes in disk images, DMGs with only a resource fork (no XML block list), UDF discs
+  7-Zip installed also (refused with the "install 7-Zip" error): classic HFS volumes in disk images, NTFS volumes with files packed by CompactOS or deduplication, sealed APFS volumes (the macOS system volume), DMGs with only a resource fork (no XML block list), UDF discs
   that use what DiscUtils.Udf lacks (virtual and sparable partitions, extended allocation descriptors), Quantum CABs,
   PKWARE's strong ZIP encryption, encrypted RARs older than 2.9 and RAR 4 with a password of 28 characters or more, LHA
   methods other than -lh0-, -lz4- and -lh4- to -lh7-, multi-volume ARJ, GNU sparse files in TARs, the El Torito boot image of an ISO (7-Zip
@@ -5034,10 +5048,12 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   code by `ArchiveFormatBuilders.cs` — 7z, xz, RAR 4 / 5 with stored entries, ISO, cpio, ar, RPM, .Z — and the hostile
   inputs: traversal, links, passwords, bombs with lowered limits, entry floods, ISO loops, damaged data),
   `DiskImageTests.cs` (FAT, exFAT, ext2/3/4, UDF, partition tables and DMGs built in code by `DiskImageBuilders.cs` and
-  DiscUtils.Fat, compared with 7-Zip (not exFAT); UDF discs written by Windows' IMAPI2 and HFS+ DMGs by macOS' hdiutil (zlib, bzip2, LZFSE, LZMA and raw) where those exist; loops,
-  bombs, damaged tables, encrypted volumes), `LzfseTests.cs` (LZFSE streams of every block kind written by
+  DiscUtils.Fat, compared with 7-Zip (not exFAT); UDF discs written by Windows' IMAPI2 and HFS+ and APFS DMGs by macOS' hdiutil (zlib, bzip2, LZFSE, LZMA and raw) where those exist; loops,
+  bombs, damaged tables, encrypted volumes), `NtfsTests.cs`, `HfsPlusTests.cs` and `ApfsTests.cs` (volumes built in code by
+  `NtfsBuilder.cs`, `HfsPlusBuilder.cs` and `ApfsBuilder.cs`, compared with 7-Zip where it reads them, times included; one
+  damaged field at a time), `LzfseTests.cs` (LZFSE streams of every block kind written by
   `LzfseBuilders.cs`, damaged ones, ADC chunks), `ArchiveFuzzTests.cs` (`Category=Fuzz`: mutated ar, cpio, RPM, ISO, .Z,
-  lzip, ALZ, EGG, 7z, xz, LZMA, LZFSE, CAB, LHA, ARJ, FAT / exFAT / ext / MBR / GPT images, UDF discs and DMGs must unpack or be refused
+  lzip, ALZ, EGG, 7z, xz, LZMA, LZFSE, CAB, LHA, ARJ, FAT / exFAT / NTFS / HFS+ / APFS / ext / MBR / GPT images, UDF discs and DMGs must unpack or be refused
   with `InvalidDataException`) and `ArchiveSpeedTests.cs` (`Category=Benchmark`, only with
   `FILEE_ARCHIVE_BENCHMARK=1`: the in-process readers next to 7-Zip).
 
@@ -5152,9 +5168,9 @@ still faster, but it is no longer needed for speed. SharpCompress remains only f
 
 ### Disk images
 
-UDF and HFS+ come from LTRData's DiscUtils (`LTRData.DiscUtils.Udf`, `.HfsPlus` 1.0.90, MIT, the same packages as
-the `LTRData.DiscUtils.Iso9660` and `.Udf` that write ISOs; the original DiscUtils 0.16.13 packages ship the same
-assembly names, so the two can't be mixed). The UDIF block layer of DMG is Filee's own (`DiskImageUdif.cs`): raw,
+UDF comes from LTRData's DiscUtils (`LTRData.DiscUtils.Udf`, MIT, the same packages as the `LTRData.DiscUtils.Iso9660`
+and `.Udf` that write ISOs; the original DiscUtils 0.16.13 packages ship the same assembly names, so the two can't be
+mixed). The UDIF block layer of DMG is Filee's own (`DiskImageUdif.cs`): raw,
 zero fill (type 0, which hdiutil writes into its HFS+ disks beside type 2, "ignore") and ignore runs, ADC (Filee's
 own), zlib (.NET), bzip2 (Filee's decoder; SharpCompress for randomised blocks), LZMA (Apple's tools write .xz
 streams; Filee's XzReader) and LZFSE (`LzfseDecoder.cs`, Filee's own, written from the format of Apple's open-source
@@ -5165,10 +5181,27 @@ Filee's own (`Archives/DiskImageFat.cs`, from Microsoft's FAT specification) bec
 names in capitals; the tests use `DiscUtils.Fat` as an independent FAT writer. The partition tables
 (`DiskImagePartitions.cs`: MBR and EBRs, GPT from the UEFI specification, Apple partition map) and the checks of the DMG
 trailer and block tables (`DiskImageGuards.cs`) are Filee's own too, so nothing reaches DiscUtils unchecked.
-`DiscUtils.HfsPlus` 0.16.13 read the BSD file mode two bytes early, so its attributes never mark a symbolic link
-and opening one follows it; `HfsPlusLinks` asks its directory entry instead (the Finder type "slnk"). NTFS
-stays on 7-Zip: `DiscUtils.Ntfs` walks its index blocks recursively from a cache, where an index pointing back at
-itself would overflow the stack without any read Filee could stop.
+
+NTFS, HFS+ and APFS are Filee's own readers too, written from the formats' public descriptions (Microsoft's file table
+structures, [MS-FSCC] and [MS-XCA]; Apple's TN1150 and Apple File System Reference). Each reads its volume's table or tree
+once in order (NTFS and HFS+ build the folders from every file's own parent, so no folder index is trusted); runs and
+extents are looked up as a file is read. None replays a journal, and none reads snapshots.
+
+- **NTFS** (`DiskImageNtfs.cs`, `Lznt1.cs`): resident files, runs, holes, valid lengths, LZNT1 compression, attribute lists
+  (the file table's own too), hard links as files, long names (the 8.3 one only when there is no other), the changed time.
+  Left out: the system's own files, deleted records, alternate data streams, symbolic links, junctions, app links and
+  sockets, and cloud files that are not on the disk. A file whose folder is gone goes to `found.000`. An encrypted (EFS)
+  file refuses the image; files packed by CompactOS or deduplication leave it to 7-Zip.
+- **HFS+ and HFSX** (`DiskImageHfsPlus.cs`): extents past a fork's eighth, hard links and folder links (inside the volume
+  only), names composed (NFC). Left out: symbolic links, devices, resource forks, the journal and the hidden link folders.
+  `LTRData.DiscUtils.HfsPlus`, which read HFS+ before, is still referenced until the DMGs hdiutil writes have been read by
+  the new reader on macOS; nothing but a test uses it.
+- **APFS** (`DiskImageApfs.cs`): the newest valid checkpoint, every volume (a folder each when there are several), hashed
+  and plain names, holes, cloned files, hard links. Left out: symbolic links, devices, the system's private files, and files
+  whose content is only in iCloud. Encrypted volumes are refused; sealed system volumes, Fusion drives and disks of macOS
+  10.12 are left to 7-Zip.
+- **Files macOS keeps compressed** (`DiskImageDecmpfs.cs`, on both): zlib, LZVN, LZFSE and stored, in the extended attribute
+  or in 64 KB chunks in the resource fork.
 
 ## ISO images
 
@@ -5476,11 +5509,11 @@ back as the same equations; `MarkupWriterLimitTests` puts the four writers throu
 
 ### Mind maps
 
-`MindMapReader` (#1543, #1004) reads FreeMind / Freeplane (`.mm`) and XMind (`.xmind`) maps. **→ PDF, SVG, PNG** the
-map is drawn (`MindMaps/`, through the drawing converter, below); everywhere else it is an **outline**: its topics
+`MindMapReader` (#1543, #1004, #2375) reads FreeMind / Freeplane (`.mm`), XMind (`.xmind`) and MindManager (`.mmap`,
+templates `.mmat`) maps. **→ PDF, SVG, PNG** the map is drawn (`MindMaps/`, through the drawing converter, below); everywhere else it is an **outline**: its topics
 become the document's structure, so every document writer takes it (DOCX, ODT, HWPX, slides) and `MarkupConverter`
-writes it as Markdown, HTML, TXT and OPML. Both are read only (`Writable: false`, rule 5 of
-[FORMAT-RULES](FORMAT-RULES.md)) and sit on the documents donut (settings v155).
+writes it as Markdown, HTML, TXT and OPML. All are read only (`Writable: false`, rule 5 of
+[FORMAT-RULES](FORMAT-RULES.md)) and sit on the documents donut (settings v155, MindManager v165).
 
 - The central topic is heading 1 and the document's title, its main topics heading 2, their subtopics heading 3;
   deeper topics are bulleted lists, a level deeper per topic (past nine levels they stay at the ninth). Into OPML every
@@ -5503,6 +5536,16 @@ writes it as Markdown, HTML, TXT and OPML. Both are read only (`Writable: false`
   manifest) is refused with `error.xmind_password`, one that isn't an XMind map (not a ZIP, no content, content that
   can't be read, a JSON string escaping half a surrogate pair) with `error.xmind_not_xmind`, and a map with nothing to
   draw with `error.xmind_empty`, as 2.x refused them.
+- MindManager (`Markup/MindMapReader.MindManager.cs`, `MindMaps/MindManagerStyles.cs`): the package's `Document.xml`
+  (`ap:Map`; its schema travels in the file's own `xsd/` folder). Floating topics (`ap:FloatingTopics` of the central
+  topic) follow the branches in the order of their arrows, from the ones no arrow points to on; a flowchart is a map of
+  floating topics whose central topic is empty, which is left out, so each of them is a heading 1. Every arrow is a line
+  under its topic (`→ Pay (Yes)`), as are dates, resources, properties, a topic's table (`a | b`), attachments' names and
+  the names of icons without a symbol; notes (XHTML) and comments follow as notes, tags as `Labels: a, b`, what shapes
+  behind the topics say comes last. Refused: a package whose `Document.xml` is encrypted
+  (`error.mindmanager_password`), a file that isn't a map or can't be read (`error.mindmanager_not_map`, whose text names
+  a password too: how MindManager protects a file isn't known here) and a map without topics
+  (`error.mindmanager_empty`). Not read: pictures in notes, charts, slides and formulas.
 - Freeplane's external pictures (`hook NAME="ExternalObject"`) follow their topic too, read only from inside the
   map's folder (`DocumentFiles`). Not in the outline: the map's layout, colours, relationships, boundaries, arrow links
   and clouds (the drawing has them); not read at all: XMind's audio notes.
@@ -5540,6 +5583,25 @@ pages of its text laid out by the Filee renderer):
   (dashed, tinted, the title in a tab), summaries (a brace and the summary topic beyond it), floating topics where the
   file puts them or in rows below the map when that would cover it; FreeMind / Freeplane clouds behind a branch. Room
   is kept in the bands for clouds and boundaries.
+- MindManager maps (`MindMapDrawing.Places.cs`) keep more of the file's own drawing, so a **flowchart** looks as it does
+  in the app (checked against a reporter's screenshot of MindManager 26, #2375):
+  - Floating topics stand at their `ap:Offset` (millimetres from the central topic's centre to the topic's), never moved
+    for each other; one that would cover a branch Filee laid out itself goes straight up or down until it is free.
+  - Boxes are sized as MindManager does: the text wraps at the topic's width (a word is never broken for it), margins and
+    padding from the file, a diamond 1.3 times as wide as high around its content, a capsule its height wider, or the
+    file's fixed size. Shapes include the flowchart ones (data, database, predefined process, document, octagon, circle).
+  - Look: the topic's own values, its named style, then the defaults of its place (central, main, subtopics by level,
+    floating, callout, sticky note, org chart).
+  - Icons before the text (`MindMapIcons.cs`): progress, priorities 1 to 9 and 37 stock icons drawn by Filee, the map's
+    own ones from their files (`.ico` as PNG); any other stock icon is written under the topic by name. Dates, resources,
+    properties and table rows stand there too, a picture on the side of the text the file names.
+  - Arrows between floating topics leave and reach the side their handle names, in right angles, straight, angled or
+    curved, with the file's heads, dash, width and colour and the topics on them at the middle of the line; arrows to the
+    branches of an ordinary map take the drawing's own curve.
+  - `ap:BackgroundObjects` lie behind: boxes, circles, dividers, texts, pictures, swimlanes and tables with their titles,
+    arrows, stars and the like. Their `ap:Position` is taken as the centre, as a topic's is; no file with one was seen.
+  - Vertical growth is an org chart, `Left` / `Right` growth one side, a main topic's offset names its side otherwise.
+  - Not drawn: line jumps, automatic routing around topics, shadows, 3D looks and background pictures.
 - Untrusted input: the reader's limits, then at most 20,000 topics and 20,000 relationships, boundaries and summaries
   drawn (`DocumentLimits`' error; relationships past that are refused while reading); the tree is walked with stacks
   of its own; numbers in styles are kept to 0–400 pt and colours to `#rgb` / `#rrggbb` / `#rrggbbaa`.
@@ -5552,6 +5614,9 @@ pages of its text laid out by the Filee renderer):
 links, bookmarks, symbols, pictures and sheets, the routes, the conversions to DOCX / HWPX / HTML / Markdown / PDF /
 TXT / OPML without Pandoc and the hostile inputs (DTDs, a hundred thousand levels of nesting in XML and JSON, too
 many topics, an oversized part, a ZIP bomb); `MindMapFuzzTests` mutates the map, the packages and `content.json`.
+`MindManagerTests` (maps written by `MindManagerMaps`) checks the flowchart's places, sizes, icons and arrows, an ordinary
+map with notes, tags, tables, a boundary, a summary and swimlanes, both outlines, the routes (the same as XMind's) and the
+refusals.
 `MindMapDrawingTests` builds styled Freeplane, XMind Zen and XMind 8 maps and checks the layout (sides, no overlaps,
 wrapping, folding, the page size and its cap), the colours and shapes, clouds, arrow links, relationships, boundaries,
 summaries, floating topics, pictures and equations, the routes and the PDF / PNG / SVG conversions, and the hostile maps

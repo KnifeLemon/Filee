@@ -21,7 +21,7 @@ internal static class HeicWriter
     private sealed record Picture(string Png, int Width, int Height, byte[]? IccProfile, byte[]? Exif);
 
     /// <param name="locateExifTool">
-    /// Finds the ExifTool that copies a camera RAW file's EXIF (<see cref="Metadata.RawExif"/>).
+    /// Finds the ExifTool asked for a camera RAW's EXIF when Filee finds none (<see cref="Metadata.RawExif"/>).
     /// </param>
     /// <param name="log">Where a failed copy of the EXIF is logged.</param>
     public static async Task<IReadOnlyList<string>> ConvertAsync(string ffmpeg, ConversionStep step, IProgress<double>? progress,

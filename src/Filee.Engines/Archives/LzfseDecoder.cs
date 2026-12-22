@@ -141,6 +141,12 @@ internal sealed class LzfseDecoder
         }
     }
 
+    /// <summary>
+    /// Decodes LZVN opcodes without a block around them (files macOS keeps compressed) into the whole of
+    /// <paramref name="destination"/>; bytes behind the end opcode are ignored.
+    /// </summary>
+    public static void DecodeLzvn(ReadOnlySpan<byte> source, Span<byte> destination) => Lzvn(source, destination, 0, destination.Length, bare: true);
+
     private static InvalidDataException Damaged(string detail) => new("damaged LZFSE data: " + detail);
 
     private static int Field(ReadOnlySpan<byte> source, int at)
@@ -481,7 +487,8 @@ internal sealed class LzfseDecoder
     /// </list>
     /// The opcode layout leaves L 1 with M up to 8, L 2 with M up to 6 and L 3 with M up to 4.
     /// </summary>
-    private static void Lzvn(ReadOnlySpan<byte> source, Span<byte> destination, int at, int end)
+    /// <param name="bare">Not in a block, whose size says where the opcodes end.</param>
+    private static void Lzvn(ReadOnlySpan<byte> source, Span<byte> destination, int at, int end, bool bare = false)
     {
         var p = 0;
         var distance = 0;
@@ -494,7 +501,7 @@ internal sealed class LzfseDecoder
             var size = 1;
             if (op == 0x06)
             {
-                if (source.Length - p != 8 || at != end)
+                if (source.Length - p != 8 && !bare || at != end)
                     throw Damaged("an LZVN block's size doesn't match its contents");
                 return;
             }

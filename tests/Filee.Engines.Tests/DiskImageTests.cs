@@ -4,7 +4,8 @@
 // zero, ADC, zlib, bzip2, LZFSE, LZMA). Images are built in code (DiskImageBuilders, and DiscUtils.Fat as an
 // independent FAT writer); 7-Zip, where present, reads the same images (not exFAT, which it doesn't open), and the
 // tools of the PC write real ones where there are any: Windows' IMAPI2 (UDF 1.02 / 2.01 / 2.50 with an ISO 9660
-// bridge) and macOS' hdiutil (HFS+ DMGs, on the CI's macOS jobs). Then the hostile and damaged inputs, and what is
+// bridge) and macOS' hdiutil (HFS+ and APFS DMGs, on the CI's macOS jobs). NTFS, HFS+ and APFS volumes built in code are
+// NtfsTests', HfsPlusTests' and ApfsTests'. Then the hostile and damaged inputs, and what is
 // left to 7-Zip.
 
 using System.Buffers.Binary;
@@ -627,16 +628,10 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     /// <summary>
-    /// HFS+ DMGs made by macOS' hdiutil: zlib, bzip2, LZFSE (ULFO, macOS 10.11 on), LZMA (ULMO, macOS 10.15 on) and
-    /// uncompressed, with a symbolic link left out. Only on macOS (the CI's macOS jobs); skipped elsewhere.
+    /// HFS+ and APFS DMGs made by macOS' hdiutil: zlib, bzip2, LZFSE (ULFO, macOS 10.11 on), LZMA (ULMO, macOS 10.15 on)
+    /// and uncompressed, with a symbolic link left out. Only on macOS (the CI's macOS jobs); skipped elsewhere.
     /// </summary>
-    [Theory]
-    [InlineData("UDZO")]
-    [InlineData("UDBZ")]
-    [InlineData("ULFO")]
-    [InlineData("ULMO")]
-    [InlineData("UDRO")]
-    public async Task Hfs_plus_dmgs_made_by_hdiutil_read_back_byte_for_byte(string format)
+    private async Task AssertHdiutilImageUnpacksAsync(string fileSystem, string format)
     {
         Assert.SkipUnless(OperatingSystem.IsMacOS() && File.Exists("/usr/bin/hdiutil"), "hdiutil is a macOS tool");
         var source = fx.NewFolder();
@@ -655,7 +650,7 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
         File.CreateSymbolicLink(Path.Combine(source, "link"), "/etc/hosts");
         var image = Path.Combine(fx.NewFolder(), "mac.dmg");
-        await RunAsync("/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", source, "-fs", "HFS+", "-format", format, "-volname", "Filee", image);
+        await CreateWithHdiutilAsync("create", "-ov", "-srcfolder", source, "-fs", fileSystem, "-format", format, "-volname", "Filee", image);
         // hdiutil adds its own folders (.fseventsd and the like) at the top: compare what the test wrote.
         var folder = await UnpackAsync(image, "dmg");
         var snapshot = Snapshot(folder);
@@ -664,15 +659,34 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.False(File.Exists(Path.Combine(folder, "link")));
     }
 
-    [Fact]
-    public async Task Apfs_dmgs_made_by_hdiutil_are_left_to_7zip()
+    [Theory]
+    [InlineData("UDZO")]
+    [InlineData("UDBZ")]
+    [InlineData("ULFO")]
+    [InlineData("ULMO")]
+    [InlineData("UDRO")]
+    public Task Hfs_plus_dmgs_made_by_hdiutil_read_back_byte_for_byte(string format) => AssertHdiutilImageUnpacksAsync("HFS+", format);
+
+    [Theory]
+    [InlineData("UDZO")]
+    [InlineData("ULFO")]
+    public Task Apfs_dmgs_made_by_hdiutil_read_back_byte_for_byte(string format) => AssertHdiutilImageUnpacksAsync("APFS", format);
+
+    /// <summary>hdiutil now and then fails on a busy computer ("Resource busy"): it gets three tries.</summary>
+    private static async Task CreateWithHdiutilAsync(params string[] args)
     {
-        Assert.SkipUnless(OperatingSystem.IsMacOS() && File.Exists("/usr/bin/hdiutil"), "hdiutil is a macOS tool");
-        var source = fx.NewFolder();
-        File.WriteAllText(Path.Combine(source, "a.txt"), "apfs");
-        var image = Path.Combine(fx.NewFolder(), "apfs.dmg");
-        await RunAsync("/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", source, "-fs", "APFS", "-format", "UDZO", image);
-        Assert.Contains("APFS", await NeedsSevenZipAsync(image, "dmg"));
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await RunAsync("/usr/bin/hdiutil", args);
+                return;
+            }
+            catch (Xunit.Sdk.XunitException) when (attempt < 3)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5 * attempt), Ct);
+            }
+        }
     }
 
     private static async Task RunAsync(string tool, params string[] args)
@@ -693,18 +707,8 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task File_systems_filee_does_not_read_are_named_for_7zip()
     {
         var volume = new byte[1 << 20];
-        foreach (var (kind, patch) in new (string, Action<byte[]>)[]
-                 {
-                     ("NTFS", v => { v[0] = 0xEB; "NTFS    "u8.CopyTo(v.AsSpan(3)); v[510] = 0x55; v[511] = 0xAA; }),
-                     ("APFS", v => "NXSB"u8.CopyTo(v.AsSpan(32))),
-                     ("HFSX", v => "HX"u8.CopyTo(v.AsSpan(1024))),
-                 })
-        {
-            var copy = (byte[])volume.Clone();
-            patch(copy);
-            var reason = await NeedsSevenZipAsync(Write(kind.Replace('/', '-') + ".img", Gpt(("data", Fat(Entries(), 12)), ("other", copy))), "img");
-            Assert.Contains(kind, reason);
-        }
+        "BD"u8.CopyTo(volume.AsSpan(1024)); // HFS, before HFS+
+        Assert.Contains("HFS", await NeedsSevenZipAsync(Write("hfs.img", Gpt(("data", Fat(Entries(), 12)), ("other", volume))), "img"));
         await NeedsSevenZipAsync(Write("blank.img", new byte[1 << 20]), "img");
         // LZMA runs that aren't .xz streams (the only kind Apple's tools write), and block tables that overlap.
         var dmg = Dmg(Fat(Entries(), 12), [DmgRun.Raw], chunkSectors: 64);
@@ -727,13 +731,12 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var sevenZip = Filee.Engines.Archives.SevenZip.Locate();
         Assert.SkipUnless(sevenZip is not null, "The test is what 7-Zip does with what Filee leaves out (optional engine, not installed)");
-        // A disk with an NTFS volume: unpacked by 7-Zip as a whole (it shows the volumes as files) instead of in
+        // A disk with a classic HFS volume: unpacked by 7-Zip as a whole (it shows the volumes as files) instead of in
         // part by Filee.
-        var ntfs = new byte[1 << 20];
-        ntfs[0] = 0xEB;
-        "NTFS    "u8.CopyTo(ntfs.AsSpan(3));
-        var path = Write("ntfs.img", Gpt(("data", Fat(Entries(ascii: true), 12)), ("windows", ntfs)));
-        Assert.Contains("NTFS", await NeedsSevenZipAsync(path, "img"));
+        var hfs = new byte[1 << 20];
+        "BD"u8.CopyTo(hfs.AsSpan(1024));
+        var path = Write("hfs.img", Gpt(("data", Fat(Entries(ascii: true), 12)), ("old mac", hfs)));
+        Assert.Contains("HFS", await NeedsSevenZipAsync(path, "img"));
         var scratch = Directory.CreateDirectory(Path.Combine(fx.NewFolder(), "scratch")).FullName;
         var folder = await new ArchiveExtractor(sevenZip).ExtractAsync(path, "img", scratch, Ct);
         Assert.NotEmpty(Directory.GetFiles(folder, "*", SearchOption.AllDirectories));

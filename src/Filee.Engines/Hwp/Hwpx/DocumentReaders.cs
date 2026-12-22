@@ -113,6 +113,7 @@ internal static class DocumentReaders
         // Mind maps, read as an outline (Markup/MindMapReader).
         [MindMapReader.FreeMind] = MindMapReader.ReadFreeMind,
         [MindMapReader.XMind] = MindMapReader.ReadXMind,
+        [MindMapReader.MindManager] = MindMapReader.ReadMindManager,
     };
 
     /// <summary>

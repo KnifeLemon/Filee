@@ -378,8 +378,16 @@ internal sealed partial class DocxReader
         }
     }
 
-    private void LoadTheme(Part? part)
+    /// <summary>
+    /// The theme's fonts. Its East Asian ones are usually named by script only (an empty a:ea, then a:font script="Hans",
+    /// "Jpan", ...): the document's East Asian theme language (settings, w:themeFontLang) picks the script, else
+    /// that of its default text (w:docDefaults' w:lang), else Korean.
+    /// </summary>
+    private void LoadTheme(Part? part, XElement? settings, XElement? styles)
     {
+        var script = Script(Attr(settings?.Element(W + "themeFontLang"), "eastAsia"))
+                     ?? Script(Attr(styles?.Element(W + "docDefaults")?.Element(W + "rPrDefault")?.Element(W + "rPr")?.Element(W + "lang"), "eastAsia"))
+                     ?? "Hang";
         var fonts = part?.Xml.Descendants(A + "fontScheme").FirstOrDefault();
         (string?, string?) Read(string name)
         {
@@ -387,7 +395,7 @@ internal sealed partial class DocxReader
             var latin = Attr(font?.Element(A + "latin"), "typeface");
             var eastAsian = Attr(font?.Element(A + "ea"), "typeface");
             if (string.IsNullOrEmpty(eastAsian))
-                eastAsian = Attr(font?.Elements(A + "font").FirstOrDefault(f => Attr(f, "script") == "Hang"), "typeface");
+                eastAsian = Attr(font?.Elements(A + "font").FirstOrDefault(f => Attr(f, "script") == script), "typeface");
             return (NullIfEmpty(latin), NullIfEmpty(eastAsian));
         }
         _minorFont = Read("minorFont");
@@ -395,6 +403,17 @@ internal sealed partial class DocxReader
         _minorComplexFont = NullIfEmpty(Attr(fonts?.Element(A + "minorFont")?.Element(A + "cs"), "typeface"));
         _majorComplexFont = NullIfEmpty(Attr(fonts?.Element(A + "majorFont")?.Element(A + "cs"), "typeface"));
     }
+
+    /// <summary>The script a theme names its East Asian fonts by for language <paramref name="tag"/>; null for another language.</summary>
+    private static string? Script(string? tag) => tag?.ToLowerInvariant() switch
+    {
+        null => null,
+        "zh-tw" or "zh-hk" or "zh-mo" => "Hant",
+        var zh when zh.StartsWith("zh", StringComparison.Ordinal) => zh.Contains("hant", StringComparison.Ordinal) ? "Hant" : "Hans",
+        var ja when ja.StartsWith("ja", StringComparison.Ordinal) => "Jpan",
+        var ko when ko.StartsWith("ko", StringComparison.Ordinal) => "Hang",
+        _ => null,
+    };
 
     private void LoadNumbering(Part? part)
     {
@@ -750,8 +769,15 @@ internal sealed partial class DocxReader
     /// <summary>Word's four run fonts, theme references resolved.</summary>
     private HWordFonts WordFonts(RunProps r)
     {
-        string? Latin(string? theme, string? name) => theme is null ? name
-            : theme.StartsWith("major", StringComparison.Ordinal) ? _majorFont.Latin ?? name : _minorFont.Latin ?? name;
+        string? Latin(string? theme, string? name)
+        {
+            if (theme is null)
+                return name;
+            var major = theme.StartsWith("major", StringComparison.Ordinal);
+            var (latin, eastAsia) = major ? _majorFont : _minorFont;
+            // Latin letters and digits may take the theme's East Asian font too (w:asciiTheme="minorEastAsia").
+            return (theme.EndsWith("EastAsia", StringComparison.Ordinal) ? eastAsia ?? latin : latin) ?? name;
+        }
         var complex = r.ComplexScriptTheme is { } theme
             ? (theme.StartsWith("major", StringComparison.Ordinal) ? _majorComplexFont : _minorComplexFont) ?? r.ComplexScript
             : r.ComplexScript;

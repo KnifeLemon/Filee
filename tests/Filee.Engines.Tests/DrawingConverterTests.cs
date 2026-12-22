@@ -116,7 +116,7 @@ public sealed class DrawingConverterTests : IDisposable
         var engine = Assert.Single(EngineRegistry.CreateAll(new Infrastructure.EngineEnvironment(_folder)).OfType<DrawingConverter>());
         Assert.Equal("drawing", engine.Id);
         // The drawing formats, then the other sources of ODG output (OdgWriterTests).
-        Assert.Equal(["vsd", "odg", "otg", "fodg", "sxd", "xps", "dwfx", "ofd", "crtx", "iwb", "notebook", "mm", "xmind",
+        Assert.Equal(["vsd", "odg", "otg", "fodg", "sxd", "xps", "dwfx", "ofd", "crtx", "iwb", "notebook", "mm", "xmind", "mmap",
             "svg", "svgz", "emf", "wmf", "pptx", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt", "odp", "otp", "fodp", "sxi", "pdf"], engine.Edges.Select(e => e.From).Distinct());
         Assert.True(engine.GetStatus().IsAvailable);
         Assert.Null(engine.FirstUnsupported(Path.Combine(_folder, "a.odg"), "odg"));

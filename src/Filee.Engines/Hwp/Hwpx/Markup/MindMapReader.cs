@@ -13,6 +13,7 @@
 //    A file saved with a password (encryption-data or encryptionData in the manifest) is refused with
 //    error.xmind_password; a file that isn't an XMind map with error.xmind_not_xmind, and one with no sheet to draw
 //    with error.xmind_empty, as 2.x refused them.
+//  * MindManager (.mmap, .mmat): a ZIP with the map in Document.xml, read in MindMapReader.MindManager.cs.
 // The central topic and the two levels below it are headings 1 to 3; deeper topics are bulleted lists nested a level
 // per topic (past nine levels they stay at the ninth). Into OPML every topic is a heading (one level per topic, past 9
 // at 9), so the outline keeps its whole tree there (MarkupConverter). Notes follow their topic, a list item's as its
@@ -38,8 +39,8 @@ using SkiaSharp;
 
 namespace Filee.Engines.Hwp.Hwpx.Markup;
 
-/// <summary>Reads FreeMind / Freeplane and XMind mind maps into the document model as an outline.</summary>
-internal sealed class MindMapReader
+/// <summary>Reads FreeMind / Freeplane, XMind and MindManager mind maps into the document model as an outline.</summary>
+internal sealed partial class MindMapReader
 {
     /// <summary>FreeMind and Freeplane maps.</summary>
     public const string FreeMind = "mm";
@@ -48,7 +49,7 @@ internal sealed class MindMapReader
     public const string XMind = "xmind";
 
     /// <summary>The formats this reader reads.</summary>
-    public static readonly string[] Formats = [FreeMind, XMind];
+    public static readonly string[] Formats = [FreeMind, XMind, MindManager];
 
     /// <summary>The refusal of an XMind file saved with a password.</summary>
     public const string PasswordKey = "error.xmind_password";
@@ -80,6 +81,9 @@ internal sealed class MindMapReader
     private HNumbering? _list;
     private bool _pageBreak;
     private int _pictures;
+
+    /// <summary>The first topic is one of several beside each other, not the map's title.</summary>
+    private bool _untitled;
     private readonly List<Sheet> _sheets = [];
 
     /// <summary>Read for the drawing: the sheets are kept, with their themes and relationships.</summary>
@@ -134,6 +138,23 @@ internal sealed class MindMapReader
 
         /// <summary>FreeMind / Freeplane arrow links from this topic.</summary>
         public readonly List<MindLink> Links = [];
+
+        // MindManager only.
+
+        /// <summary>Icons drawn beside the text; the outline has <see cref="Symbols"/> instead.</summary>
+        public readonly List<MindIcon> Icons = [];
+
+        /// <summary>Lines after the topic (dates, resources, ...); those marked are also drawn under its text.</summary>
+        public readonly List<(string Text, bool Drawn)> Info = [];
+
+        /// <summary>Parts of <see cref="Text"/> with a format of their own, in order.</summary>
+        public readonly List<(int Start, int End, HCharFormat Format)> Runs = [];
+
+        /// <summary>An empty central topic (a flowchart's): it isn't drawn and has no line.</summary>
+        public bool Absent;
+
+        /// <summary>Its subtopics go below it (an org chart) rather than beside it.</summary>
+        public bool Down;
     }
 
     /// <summary>Where a topic hangs off its parent.</summary>
@@ -165,6 +186,15 @@ internal sealed class MindMapReader
 
         public List<MindLink> Relationships { get; } = [];
 
+        /// <summary>
+        /// The file's own places count (MindManager): floating topics stay where it puts them, unless that covers the
+        /// central topic's branches.
+        /// </summary>
+        public bool KeepPlaces { get; init; }
+
+        /// <summary>What is drawn behind the topics, the last on top.</summary>
+        public List<MindBackdrop> Backdrops { get; } = [];
+
         /// <summary>Colours of the main topics' branches in turn (XMind multi-line-colors); empty = the drawing's.</summary>
         public List<SKColor> BranchColors { get; } = [];
     }
@@ -195,12 +225,14 @@ internal sealed class MindMapReader
 
     // ───────────────────────── Entry points ─────────────────────────
 
-    /// <summary>Reads a map of <paramref name="format"/> (<see cref="FreeMind"/> or <see cref="XMind"/>).</summary>
+    /// <summary>Reads a map of <paramref name="format"/> (<see cref="FreeMind"/>, <see cref="XMind"/> or <see cref="MindManager"/>).</summary>
     /// <param name="headingsOnly">Every topic a heading (for OPML), instead of lists below <see cref="HeadingLevels"/>.</param>
     public static HDocument Read(string path, string format, string media, bool headingsOnly = false) =>
         string.Equals(format, XMind, StringComparison.OrdinalIgnoreCase)
             ? ReadXMind(path, media, headingsOnly)
-            : ReadFreeMind(path, media, headingsOnly);
+            : string.Equals(format, MindManager, StringComparison.OrdinalIgnoreCase)
+                ? ReadMindManager(path, media, headingsOnly)
+                : ReadFreeMind(path, media, headingsOnly);
 
     public static HDocument ReadFreeMind(string path, string media) => ReadFreeMind(path, media, headingsOnly: false);
 
@@ -250,6 +282,8 @@ internal sealed class MindMapReader
             }
             return drawn.Sheets.Count > 0 ? drawn : throw new ConversionRefusedException(EmptyKey);
         }
+        if (string.Equals(format, MindManager, StringComparison.OrdinalIgnoreCase))
+            return MindManagerFile(path, stream => DrawMindManager(stream, Folder(path), media, limits));
         if (new FileInfo(path).Length > limits.MaxPartBytes)
             throw DocumentLimits.TooLarge($"The mind map is larger than {DocumentLimits.Megabytes(limits.MaxPartBytes)}.");
         return DrawFreeMind(File.ReadAllBytes(path), Folder(path), media, limits);
@@ -1137,7 +1171,7 @@ internal sealed class MindMapReader
         if (section.Blocks.FirstOrDefault() is HParagraph first)
             first.PageBreakBefore = false;
         // The central topic (of the first sheet) is the title.
-        var title = roots.Count == 0 ? ""
+        var title = roots.Count == 0 || _untitled ? ""
             : roots[0].Html is null ? Plain(roots[0].Text)
             : string.Join(' ', TitleInlines(roots[0]).Inlines.OfType<HText>().Select(t => t.Text.Trim()).Where(t => t.Length > 0));
         var document = new HDocument { Title = title.Length > 0 ? title : null };
@@ -1197,6 +1231,8 @@ internal sealed class MindMapReader
             Line("Labels: " + string.Join(", ", topic.Labels), below);
         foreach (var (name, value) in topic.Attributes)
             Line(value.Length > 0 ? $"{name}: {value}" : name, below);
+        foreach (var (text, _) in topic.Info)
+            Line(text, below);
         foreach (var note in topic.Notes)
             NoteBlocks(note, below);
     }
@@ -1249,6 +1285,8 @@ internal sealed class MindMapReader
             }
             return (inlines, pictures);
         }
+        if (topic.Runs.Count > 0)
+            return (Formatted(topic), pictures);
         var lines = MarkupBlocks.Lines(topic.Text).Split('\n').Select(l => l.Trim()).ToList();
         while (lines.Count > 0 && lines[^1].Length == 0)
             lines.RemoveAt(lines.Count - 1);

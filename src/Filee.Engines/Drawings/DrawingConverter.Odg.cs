@@ -41,7 +41,7 @@ public sealed partial class DrawingConverter
     internal const int OdgCost = OdpWriterConverter.Cost;
 
     /// <summary>Formats written as an ODG through readers of their own here: SVG, the metafiles and mind maps.</summary>
-    private static readonly string[] VectorSources = ["svg", "svgz", "emf", "wmf", MindMapReader.FreeMind, MindMapReader.XMind];
+    private static readonly string[] VectorSources = ["svg", "svgz", "emf", "wmf", MindMapReader.FreeMind, MindMapReader.XMind, MindMapReader.MindManager];
 
     /// <summary>The edges to ODG: of the slide-model formats among <paramref name="formats"/>, and with <paramref name="others"/> of the other sources too.</summary>
     private static IEnumerable<ConversionEdge> OdgEdges(IReadOnlyList<DrawingFormat> formats, bool others)
@@ -111,7 +111,7 @@ public sealed partial class DrawingConverter
         {
             "svg" or "svgz" => SvgDrawingReader.Read(step.InputPath, cancellationToken: cancellationToken),
             "emf" or "wmf" => MetafilePage(step.InputPath),
-            MindMapReader.FreeMind or MindMapReader.XMind => MindMap(step.InputPath, step.From, cancellationToken),
+            MindMapReader.FreeMind or MindMapReader.XMind or MindMapReader.MindManager => MindMap(step.InputPath, step.From, cancellationToken),
             "pdf" => PdfPages(step, progress, cancellationToken),
             _ when SlideFormats.Decks.Contains(step.From, StringComparer.OrdinalIgnoreCase) => SlideFormats.Read(step.InputPath, step.From, cancellationToken),
             _ => throw new NotSupportedException($"The drawing converter doesn't write {step.From} as ODG."),

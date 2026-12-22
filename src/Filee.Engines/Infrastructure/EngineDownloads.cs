@@ -76,7 +76,7 @@ public static class EngineDownloads
         // The Metadata tool reads with it and its conversions write with it (Filee.Engines.Metadata).
         new("exiftool", ["exiftool"], 30_000_000, ["exiftool"]),
         // The long tail of archives: Filee reads and writes every common format itself, and the archive engine asks
-        // 7-Zip for the rare variants its readers leave out (PPMd 7z, Quantum CABs, NTFS or APFS images …). It adds no
+        // 7-Zip for the rare variants its readers leave out (PPMd 7z, Quantum CABs, classic HFS images …). It adds no
         // route, so it names no engine. On Windows it also unpacks Tesseract's installer (EngineInstaller).
         // On disk: 7z.exe and 7z.dll on Windows; 7-Zip's whole Linux / macOS archive (7zz, 7zzs, the manual) elsewhere.
         new("7zip", ["7zip"], OperatingSystem.IsWindows() ? 2_600_000 : 6_500_000, []),

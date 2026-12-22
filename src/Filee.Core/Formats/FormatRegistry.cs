@@ -166,6 +166,8 @@ public static class FormatRegistry
         // map isn't drawn). A .mm that isn't XML is Objective-C++ source, read as plain text.
         new("mm", "FreeMind / Freeplane (MM)", FormatCategory.Document, ["mm"], Writable: false),
         new("xmind", "XMind", FormatCategory.Document, ["xmind"], Writable: false),
+        // MindManager maps and templates (#2375): the same package, flowcharts of free topics included.
+        new("mmap", "MindManager", FormatCategory.Document, ["mmap", "mmat"], Writable: false),
         new("wpd", "WPD", FormatCategory.Document, ["wpd"], Writable: false),
         new("lwp", "LWP", FormatCategory.Document, ["lwp"], Writable: false),
         new("abw", "ABW", FormatCategory.Document, ["abw", "zabw"], Writable: false),

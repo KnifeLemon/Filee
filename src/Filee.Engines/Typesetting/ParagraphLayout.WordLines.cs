@@ -38,7 +38,9 @@
 //   lines, not one and a half times those). A picture's line takes whole grid lines too: a 73.2 pt picture 78 pt. The
 //   content stands in the middle of the line, also of a multiple's. Measured on the PDFs WPS made of reporters' documents
 //   (#280: cover, contents and headings, within 0.2 pt; #2452: 16 pictures, within 0.5 pt); a form Word saved as one page
-//   (#2176) fits its page that way only.
+//   (#2176) fits its page that way only. Less than single spacing (0.9 lines) takes that share of the grid lines but at
+//   least one: read off a form Word saved (#1313, no PDF of Word's), whose frame and rule, placed by hand between lines,
+//   fall between them that way only, with the 34 rows after them on the first page.
 //
 // The grid sets the lines per page of the section's text
 // (ECMA-376 17.6.5 docGrid, 17.3.1.32 snapToGrid), so only the body's lines snap: headers, footers, notes and text
@@ -204,8 +206,8 @@ internal sealed partial class ParagraphLayouter
         var lines = Math.Max(1, MathF.Ceiling(content / pitch - GridTolerance));
         if (rule.Value >= 240)
             return Math.Max(lines, rule.Value / 240f) * pitch;
-        // Less than single spacing isn't measured: that share of the grid lines.
-        var height = lines * pitch * rule.Value / 240f;
+        // Less than single spacing: that share of the grid lines, but never less than one.
+        var height = Math.Max(pitch, lines * pitch * rule.Value / 240f);
         return objects ? Math.Max(content, height) : height;
     }
 }

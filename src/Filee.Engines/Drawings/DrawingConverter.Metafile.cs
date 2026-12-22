@@ -22,7 +22,7 @@ public sealed partial class DrawingConverter
     internal static readonly string[] MetafileTargets = ["emf", "wmf"];
 
     /// <summary>Sources written as metafiles besides the drawing formats with a slide-model reader.</summary>
-    private static readonly string[] MetafileSources = ["svg", "svgz", MindMapReader.FreeMind, MindMapReader.XMind];
+    private static readonly string[] MetafileSources = ["svg", "svgz", MindMapReader.FreeMind, MindMapReader.XMind, MindMapReader.MindManager];
 
     /// <summary>The edges to EMF and WMF of the slide-model formats among <paramref name="formats"/> and of the other sources.</summary>
     private static IEnumerable<ConversionEdge> MetafileEdges(IReadOnlyList<DrawingFormat> formats)

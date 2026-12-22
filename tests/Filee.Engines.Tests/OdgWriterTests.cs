@@ -278,7 +278,7 @@ public sealed class OdgWriterTests(EngineFixture fx) : IClassFixture<EngineFixtu
         string[] Engines(string from, string to, bool withoutChecked = false) =>
             [.. planner.Plan(from, to, withoutChecked: withoutChecked)!.Steps.Select(s => s.Converter.Id)];
 
-        foreach (var from in new[] { "vsd", "svg", "svgz", "emf", "wmf", "mm", "xmind", "pptx", "ppt", "odp", "fodp", "iwb", "notebook", "pdf" })
+        foreach (var from in new[] { "vsd", "svg", "svgz", "emf", "wmf", "mm", "xmind", "mmap", "pptx", "ppt", "odp", "fodp", "iwb", "notebook", "pdf" })
             Assert.Equal(["drawing"], Engines(from, "odg"));
         foreach (var to in new[] { "otg", "fodg" })
         {

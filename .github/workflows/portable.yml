@@ -185,9 +185,20 @@ jobs:
             ./build/fetch-magick-native.ps1 -Runtime osx-x64 -Destination $builds
           }
           $projects = @('Filee.Core.Tests', 'Filee.Platform.Tests', 'Filee.Engines.Tests', 'Filee.Cli.Tests', 'Filee.App.Tests')
-          foreach ($project in $projects) {
-            $testArguments = @('test', "tests/$project/$project.csproj", '--no-build', '-c', 'Release', '--logger', 'trx', '--results-directory', "TestResults/${{ matrix.rid }}",
-              '--filter', 'FullyQualifiedName!=Filee.App.Tests.ExplorerMenuTests.Every_native_import_exists_in_the_dll_it_names&FullyQualifiedName!=Filee.App.Tests.ExplorerMenuTests.Reading_the_registered_package_never_throws')
+          # DonutCenterReadabilityTests switch the language for each of their 400 cases. In one process with the other UI
+          # tests, every switch also reaches what those left open, and the end of the run crawls at ten tests a minute:
+          # they get a process of their own, as on Windows (build.yml).
+          foreach ($run in $projects + 'donut') {
+            $project = $run -eq 'donut' ? 'Filee.App.Tests' : $run
+            $filter = switch ($run) {
+              'donut' { 'FullyQualifiedName~DonutCenterReadabilityTests' }
+              'Filee.App.Tests' { 'FullyQualifiedName!=Filee.App.Tests.ExplorerMenuTests.Every_native_import_exists_in_the_dll_it_names&FullyQualifiedName!=Filee.App.Tests.ExplorerMenuTests.Reading_the_registered_package_never_throws&FullyQualifiedName!~DonutCenterReadabilityTests' }
+              default { '' }
+            }
+            $testArguments = @('test', "tests/$project/$project.csproj", '--no-build', '-c', 'Release', '--logger', 'trx', '--results-directory', "TestResults/${{ matrix.rid }}")
+            if ($filter) {
+              $testArguments += @('--filter', $filter)
+            }
             # As on Windows, capture the running UI test and a dump if it stalls. A job timeout alone loses both.
             if ($project -eq 'Filee.App.Tests') {
               $testArguments += @('--blame-crash', '--blame-hang-timeout', '5m', '--logger', 'console;verbosity=normal')

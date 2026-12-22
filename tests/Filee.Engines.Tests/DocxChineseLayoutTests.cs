@@ -184,4 +184,38 @@ public class DocxChineseLayoutTests(EngineFixture fx) : IClassFixture<EngineFixt
         // A Korean font: rhwp has its widths.
         Assert.Null(RhwpInput.Prepare(hwpx, dir, _ => new InstalledFont(true, _ => true, _ => 1.0)));
     }
+
+    /// <summary>The fonts of Office's theme: the East Asian ones named by script only.</summary>
+    private const string OfficeThemeFonts =
+        "<a:majorFont><a:latin typeface=\"Calibri Light\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/><a:font script=\"Jpan\" typeface=\"ＭＳ ゴシック\"/><a:font script=\"Hang\" typeface=\"맑은 고딕\"/>" +
+        "<a:font script=\"Hans\" typeface=\"黑体\"/><a:font script=\"Hant\" typeface=\"新細明體\"/></a:majorFont>" +
+        "<a:minorFont><a:latin typeface=\"Calibri\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/><a:font script=\"Jpan\" typeface=\"ＭＳ 明朝\"/><a:font script=\"Hang\" typeface=\"맑은 고딕\"/>" +
+        "<a:font script=\"Hans\" typeface=\"宋体\"/><a:font script=\"Hant\" typeface=\"新細明體\"/></a:minorFont>";
+
+    [Theory]
+    [InlineData("zh-CN", null, "宋体")]
+    [InlineData("zh-TW", null, "新細明體")]
+    [InlineData("zh-Hant-HK", null, "新細明體")]
+    [InlineData("ja-JP", null, "ＭＳ 明朝")]
+    [InlineData("ko-KR", null, "맑은 고딕")]
+    [InlineData(null, "zh-CN", "宋体")] // the default text's language where the settings name none
+    [InlineData("ko-KR", "zh-CN", "맑은 고딕")]
+    [InlineData(null, null, "맑은 고딕")]
+    public void The_theme_gives_its_East_Asian_font_for_the_documents_language(string? theme, string? text, string font)
+    {
+        var language = text is null ? "" : $"<w:lang w:val=\"en-US\" w:eastAsia=\"{text}\"/>";
+        var document = Read(new DocxBuilder
+        {
+            ThemeFonts = OfficeThemeFonts,
+            Settings = theme is null ? null : $"<w:themeFontLang w:val=\"en-US\" w:eastAsia=\"{theme}\"/>",
+            Styles = $"<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\" w:eastAsia=\"SimHei\"/>{language}</w:rPr></w:rPrDefault></w:docDefaults>",
+        }.Paragraph(P(R("2026年", "<w:rFonts w:asciiTheme=\"minorEastAsia\" w:hAnsiTheme=\"minorEastAsia\" w:eastAsiaTheme=\"minorEastAsia\"/>") + R("Text", "<w:rFonts w:asciiTheme=\"minorHAnsi\" w:hAnsiTheme=\"minorHAnsi\"/>"))));
+
+        // #1313's form: the theme's font for the digits too, where they were Calibri and the Chinese text a Korean font.
+        var runs = Paragraphs(document)[0].Inlines.OfType<HText>().ToList();
+        var date = runs[0].Format;
+        Assert.Equal((font, font), (date.Font, date.EastAsianFont));
+        Assert.Equal((font, font, font), (date.Layout!.WordFonts!.Ascii, date.Layout.WordFonts.HighAnsi, date.Layout.WordFonts.EastAsia));
+        Assert.Equal("Calibri", runs[1].Format.Layout!.WordFonts!.Ascii);
+    }
 }
