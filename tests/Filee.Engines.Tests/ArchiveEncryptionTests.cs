@@ -17,6 +17,9 @@ public class ArchiveEncryptionTests(EngineFixture fx) : IClassFixture<EngineFixt
 {
     private const string Password = "test pässword 열쇠";
 
+    /// <summary>For ZIPs 7-Zip opens: it reads their passwords in the system's code page, which may lack the letters above.</summary>
+    private const string PlainPassword = "test password";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static readonly List<TestEntry> Files =
@@ -77,10 +80,10 @@ public class ArchiveEncryptionTests(EngineFixture fx) : IClassFixture<EngineFixt
         (await Assert.ThrowsAsync<InvalidDataException>(() => UnpackAsync(archive, format, password))).Message;
 
     /// <summary>7-Zip, where it is installed, reads the archive with the password: the builder is right about the format.</summary>
-    private static async Task SevenZipAgreesAsync(string archive)
+    private static async Task SevenZipAgreesAsync(string archive, string password = Password)
     {
         if (SevenZipExe is not null)
-            await Run7zAsync("t", "-sccUTF-8", "-p" + Password, archive);
+            await Run7zAsync("t", "-sccUTF-8", "-p" + password, archive);
     }
 
     // ───────── The primitives, against published vectors ─────────
@@ -133,7 +136,7 @@ public class ArchiveEncryptionTests(EngineFixture fx) : IClassFixture<EngineFixt
     {
         var zip = Write("locked.zip", EncryptedArchiveBuilders.Zip(Mixed(locked, method), Password));
         if ((locked, method) != (ZipLock.ZipCryptoStreamed, 14)) // 7-Zip wants an end marker in LZMA with a descriptor
-            await SevenZipAgreesAsync(zip);
+            await SevenZipAgreesAsync(Write("plain-password.zip", EncryptedArchiveBuilders.Zip(Mixed(locked, method), PlainPassword)), PlainPassword);
         await AssertUnpacksAsync(zip, "zip", Password, Files);
         await AssertAsksAsync(zip, "zip");
     }
@@ -159,9 +162,12 @@ public class ArchiveEncryptionTests(EngineFixture fx) : IClassFixture<EngineFixt
         var (start, end) = EncryptedArchiveBuilders.ZipVolumes(bytes, second: 3);
         var last = Write("volumes.zip", end);
         await File.WriteAllBytesAsync(Path.ChangeExtension(last, ".z01"), start, Ct);
-        await SevenZipAgreesAsync(last);
         await AssertUnpacksAsync(last, "zip", Password, Files);
         await AssertAsksAsync(last, "zip");
+        (start, end) = EncryptedArchiveBuilders.ZipVolumes(EncryptedArchiveBuilders.Zip(Mixed(ZipLock.Aes256, 8), PlainPassword), second: 3);
+        last = Write("plain-password.zip", end);
+        await File.WriteAllBytesAsync(Path.ChangeExtension(last, ".z01"), start, Ct);
+        await SevenZipAgreesAsync(last, PlainPassword);
         // Not encrypted, the same way.
         (start, end) = EncryptedArchiveBuilders.ZipVolumes(EncryptedArchiveBuilders.Zip(Mixed(ZipLock.None, 8), ""), second: 5);
         last = Write("plain.zip", end);
