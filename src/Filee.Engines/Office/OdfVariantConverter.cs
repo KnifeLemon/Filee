@@ -1,5 +1,6 @@
 // The forms of one OpenDocument type to each other without LibreOffice (Odf/OdfVariants): ODT ↔ OTT ↔ FODT,
-// ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG. Nothing is read into a model or written again: a template
+// ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG, and the StarOffice / OpenOffice.org 1.x files they grew out of
+// into them (SXW, SXC, SXI, SXD, by Odf/StarOfficePackage). Nothing is read into a model or written again: a template
 // is the package with another media type, a flat file the package's parts in one XML document (Odf/OdfFlat), so the
 // document comes out as it went in.
 //
@@ -26,14 +27,14 @@ public sealed class OdfVariantConverter : IConverter
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
     [
-        .. from source in OdfVariants.All
+        .. from source in OdfVariants.All.Concat(OdfVariants.Old)
            from target in OdfVariants.All
            where source.Family == target.Family && source.Form != target.Form
            select new ConversionEdge(source.Format, target.Format, Cost),
     ];
 
     public EngineStatus GetStatus() =>
-        EngineStatus.Available("ODT ↔ OTT ↔ FODT, ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG", EngineVersions.BuiltIn);
+        EngineStatus.Available("ODT ↔ OTT ↔ FODT, ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG, SXW → ODT, SXC → ODS, SXI → ODP, SXD → ODG", EngineVersions.BuiltIn);
 
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {

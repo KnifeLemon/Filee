@@ -54,7 +54,7 @@ public sealed class HwpTextConverter : IConverter, ICapabilityCheck
     /// Word processor documents, whose TXT is a line per paragraph (<see cref="PlainTextWriter.WriteLines"/>) as the
     /// word processor itself saves plain text.
     /// </summary>
-    internal static readonly string[] LineFormats = ["rtf", "docx", "docm", "dotx", "dotm", "doc", "dot", "wps", "odt"];
+    internal static readonly string[] LineFormats = ["rtf", "docx", "docm", "dotx", "dotm", "doc", "dot", "wps", "odt", "sxw"];
 
     /// <summary>The cost of RTF, Word and ODT → TXT: below LibreOffice's fallback (25) with any engine order's penalty (0 to 9).</summary>
     internal const int LineCost = 15;

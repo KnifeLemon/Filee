@@ -268,6 +268,7 @@
   "error.nov_no_video": "This export holds no camera recording",
   "error.exe_unreadable": "This isn't a Windows program or library Filee can read, or it is damaged",
   "error.exe_no_icon": "This file has no icon of its own (Windows shows a standard one for it)",
+  "error.exe_not_installer": "This program isn't an installer Filee can unpack. Filee unpacks setup files made with NSIS (Nullsoft Install System).",
   "error.comic_no_pictures": "This archive holds no pictures, so it can't become a comic (CBZ or CBR)",
   "error.comic_password": "This archive is protected with a password, so comic readers can't open it",
   "error.raster_not_geotiff": "This TIFF isn't a GeoTIFF raster, so it can't get a colour preview",

@@ -262,6 +262,7 @@
   "error.nov_no_video": "Dieser Export enthält keine Kameraaufnahme",
   "error.exe_unreadable": "Das ist kein Windows-Programm und keine Bibliothek, die Filee lesen kann, oder die Datei ist beschädigt",
   "error.exe_no_icon": "Diese Datei hat kein eigenes Symbol (Windows zeigt für sie ein Standardsymbol)",
+  "error.exe_not_installer": "Dieses Programm ist kein Installationsprogramm, das Filee entpacken kann. Filee entpackt Setup-Dateien, die mit NSIS (Nullsoft Install System) erstellt wurden.",
   "error.comic_no_pictures": "Dieses Archiv enthält keine Bilder und kann daher kein Comic (CBZ oder CBR) werden",
   "error.comic_password": "Dieses Archiv ist mit einem Passwort geschützt, daher können Comic-Reader es nicht öffnen",
   "error.raster_not_geotiff": "Diese TIFF-Datei ist kein GeoTIFF-Raster und kann daher keine Farbvorschau erhalten",

@@ -217,7 +217,7 @@ public class OdfVariantTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void A_flat_file_that_says_it_is_a_template_is_read_as_a_template()
     {
         var flat = Flat("<text:p>template text</text:p>", "application/vnd.oasis.opendocument.text-template", "template.fodt");
-        using (var package = OdfVariants.AsPackage(flat, "fodt", fx.NewFolder()))
+        using (var package = OdfVariants.AsPackage(flat, "fodt", fx.NewFolder(), cancellationToken: Token))
         {
             Assert.Equal("application/vnd.oasis.opendocument.text-template", Mimetype(package.Path));
             Assert.Contains("template text", Text(OdtReader.Read(package.Path, Media())), StringComparison.Ordinal);
@@ -226,7 +226,7 @@ public class OdfVariantTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("application/vnd.oasis.opendocument.text", Mimetype(Convert(flat, "fodt", "odt")));
         Assert.Equal("application/vnd.oasis.opendocument.text-template", Mimetype(Convert(flat, "fodt", "ott")));
         // A plain flat file stays a document.
-        using var plain = OdfVariants.AsPackage(Flat("<text:p>x</text:p>"), "fodt", fx.NewFolder());
+        using var plain = OdfVariants.AsPackage(Flat("<text:p>x</text:p>"), "fodt", fx.NewFolder(), cancellationToken: Token);
         Assert.Equal("application/vnd.oasis.opendocument.text", Mimetype(plain.Path));
     }
 
@@ -477,9 +477,9 @@ public sealed class OdfVariantRouteTests(EngineFixture fx) : IClassFixture<Engin
         Assert.Equal(["spreadsheet"], Engines("fods", "xlsx"));
         Assert.Equal(["drawing"], Engines("otg", "pdf"));
 
-        // The forms of one type only, never one flat file to another.
+        // The forms of one type only, never one flat file to another; an OpenOffice.org 1.x file into each form.
         var variants = fx.Converters.Single(c => c.Id == "odf-variants");
-        Assert.Equal(24, variants.Edges.Count);
+        Assert.Equal(24 + 12, variants.Edges.Count);
         Assert.All(variants.Edges, e => Assert.Equal(OdfVariants.Find(e.From)!.Family, OdfVariants.Find(e.To)!.Family));
         Assert.All(variants.Edges, e => Assert.True(Core.Formats.FormatRegistry.Get(e.To).Writable, e.To));
     }

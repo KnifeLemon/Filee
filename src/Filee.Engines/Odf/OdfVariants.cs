@@ -5,9 +5,12 @@
 // "mimetype" and the manifest, a flat file is the package's parts put together or taken apart. Everything else in the
 // file (macros, settings, thumbnails, objects) stays as it is.
 //
+// StarOffice 6 / 7 and OpenOffice.org 1.x files (.sxw, .sxc, .sxi, .sxd), the format OpenDocument grew out of, are a
+// form that is only read: StarOfficePackage translates them into the package.
+//
 // The readers of the package form read the other forms through AsPackage: a template as it is (they take the template
 // media type), a flat file as the package it splits into, in a temporary file beside the job's pictures (a template
-// package when the flat file says it is a template). Converting a flat file to another form writes the form asked for,
+// package when the flat file says it is a template), an old one as the package it translates into. Converting a flat file to another form writes the form asked for,
 // whatever media type the flat file declares of its type.
 
 using System.IO.Compression;
@@ -25,6 +28,9 @@ internal enum OdfForm
     Package,
     Template,
     Flat,
+
+    /// <summary>StarOffice / OpenOffice.org 1.x XML, read only.</summary>
+    StarOffice,
 }
 
 /// <summary>One form of an OpenDocument type: its format id, the format id of its package form, and its media type.</summary>
@@ -52,9 +58,21 @@ internal static class OdfVariants
         new("fodg", "odg", OdfForm.Flat, OdfNames.GraphicsMimeType, "an OpenDocument drawing"),
     ];
 
+    /// <summary>
+    /// The StarOffice / OpenOffice.org 1.x files (a template has the format id of its documents), which are only read;
+    /// the media type is the one they become.
+    /// </summary>
+    public static IReadOnlyList<OdfVariant> Old { get; } =
+    [
+        new("sxw", "odt", OdfForm.StarOffice, OdfNames.MimeType, "a StarOffice or OpenOffice.org 1.x text"),
+        new("sxc", "ods", OdfForm.StarOffice, SpreadsheetMimeType, "a StarOffice or OpenOffice.org 1.x spreadsheet"),
+        new("sxi", "odp", OdfForm.StarOffice, OdfNames.PresentationMimeType, "a StarOffice or OpenOffice.org 1.x presentation"),
+        new("sxd", "odg", OdfForm.StarOffice, OdfNames.GraphicsMimeType, "a StarOffice or OpenOffice.org 1.x drawing"),
+    ];
+
     /// <summary>The form of format id <paramref name="format"/>, or null for a format that is none.</summary>
     public static OdfVariant? Find(string format) =>
-        All.FirstOrDefault(v => string.Equals(v.Format, format, StringComparison.OrdinalIgnoreCase));
+        All.Concat(Old).FirstOrDefault(v => string.Equals(v.Format, format, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The media types a file of the type of <paramref name="variant"/> may say it has (document and template).</summary>
     private static IEnumerable<string> MimeTypes(OdfVariant variant) => All.Where(v => v.Family == variant.Family).Select(v => v.MimeType);
@@ -70,8 +88,13 @@ internal static class OdfVariants
         limits ??= DocumentLimits.Default;
         var source = Find(from) ?? throw new ArgumentException($"{from} is no OpenDocument format.", nameof(from));
         var target = Find(to) ?? throw new ArgumentException($"{to} is no OpenDocument format.", nameof(to));
-        if (source.Family != target.Family || source.Form == target.Form)
+        if (source.Family != target.Family || source.Form == target.Form || target.Form == OdfForm.StarOffice)
             throw new ArgumentException($"{from} doesn't become {to}.", nameof(to));
+        if (source.Form == OdfForm.StarOffice)
+        {
+            FromStarOffice(input, source, output, target, limits, cancellationToken);
+            return;
+        }
         if (source.Form == OdfForm.Flat)
         {
             OdfFlat.ToPackage(input, output, target.MimeType, [.. MimeTypes(source)], source.Kind, limits, cancellationToken);
@@ -83,22 +106,41 @@ internal static class OdfVariants
             Retype(input, output, target.MimeType, [.. MimeTypes(source)], source.Kind, limits, cancellationToken);
     }
 
+    private static void FromStarOffice(string input, OdfVariant source, string output, OdfVariant target, DocumentLimits limits, CancellationToken cancellationToken)
+    {
+        if (target.Form != OdfForm.Flat && StarOfficePackage.ToOpenDocument(input, output, source, target.MimeType, limits, cancellationToken))
+            return;
+        // A flat file is made from the package; so is anything from a file that is OpenDocument inside already.
+        using var package = AsPackage(input, source.Format, Path.GetTempPath(), limits, cancellationToken);
+        if (target.Form == OdfForm.Flat)
+            OdfFlat.ToFlat(package.Path, output, target.MimeType, [.. MimeTypes(target)], source.Kind, limits, cancellationToken);
+        else
+            Retype(package.Path, output, target.MimeType, [.. MimeTypes(target)], source.Kind, limits, cancellationToken);
+    }
+
     /// <summary>
     /// The package a reader of the package form reads for <paramref name="path"/>: the file itself for a package or a
-    /// template, a new package in <paramref name="folder"/> for a flat file (removed when the result is disposed).
+    /// template, a new package in <paramref name="folder"/> for a flat file or an old one (removed when the result is
+    /// disposed).
     /// </summary>
-    public static PackageFile AsPackage(string path, string format, string folder, DocumentLimits? limits = null)
+    public static PackageFile AsPackage(string path, string format, string folder, DocumentLimits? limits = null, CancellationToken cancellationToken = default)
     {
         var variant = Find(format) ?? throw new ArgumentException($"{format} is no OpenDocument format.", nameof(format));
-        if (variant.Form != OdfForm.Flat)
+        if (variant.Form is not (OdfForm.Flat or OdfForm.StarOffice))
             return new PackageFile(path, temporary: false);
         Directory.CreateDirectory(folder);
         var package = Path.Combine(folder, $"flat-{Guid.NewGuid():N}.{variant.Family}");
         try
         {
+            if (variant.Form == OdfForm.StarOffice)
+            {
+                return StarOfficePackage.ToOpenDocument(path, package, variant, mimeType: null, limits ?? DocumentLimits.Default, cancellationToken)
+                    ? new PackageFile(package, temporary: true)
+                    : new PackageFile(path, temporary: false);
+            }
             // A flat file that says it is a template is read as one (the readers take both media types).
             var template = All.First(v => v.Family == variant.Family && v.Form == OdfForm.Template).MimeType;
-            OdfFlat.ToPackage(path, package, variant.MimeType, [.. MimeTypes(variant)], variant.Kind, limits ?? DocumentLimits.Default, CancellationToken.None,
+            OdfFlat.ToPackage(path, package, variant.MimeType, [.. MimeTypes(variant)], variant.Kind, limits ?? DocumentLimits.Default, cancellationToken,
                 template);
         }
         catch
@@ -110,9 +152,9 @@ internal static class OdfVariants
     }
 
     /// <summary>Reads <paramref name="path"/> with <paramref name="read"/>, a reader of the package form.</summary>
-    public static T Read<T>(string path, string format, string folder, Func<string, T> read)
+    public static T Read<T>(string path, string format, string folder, Func<string, T> read, CancellationToken cancellationToken = default)
     {
-        using var package = AsPackage(path, format, folder);
+        using var package = AsPackage(path, format, folder, cancellationToken: cancellationToken);
         return read(package.Path);
     }
 

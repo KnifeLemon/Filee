@@ -268,6 +268,7 @@
   "error.nov_no_video": "Cet export ne contient aucun enregistrement de caméra",
   "error.exe_unreadable": "Ce n'est pas un programme ni une bibliothèque Windows que Filee peut lire, ou le fichier est endommagé",
   "error.exe_no_icon": "Ce fichier n'a pas d'icône propre (Windows lui affiche une icône standard)",
+  "error.exe_not_installer": "Ce programme n'est pas un installateur que Filee peut extraire. Filee extrait les fichiers d'installation créés avec NSIS (Nullsoft Install System).",
   "error.comic_no_pictures": "Cette archive ne contient aucune image, elle ne peut donc pas devenir une BD (CBZ ou CBR)",
   "error.comic_password": "Cette archive est protégée par un mot de passe, les lecteurs de BD ne peuvent donc pas l'ouvrir",
   "error.raster_not_geotiff": "Ce fichier TIFF n'est pas un raster GeoTIFF, il ne peut donc pas avoir d'aperçu en couleur",

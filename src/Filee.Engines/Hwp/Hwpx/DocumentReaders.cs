@@ -47,9 +47,11 @@ internal static class DocumentReaders
         // splits into (Odf/OdfVariants), beside the pictures.
         ["ott"] = OdtReader.Read,
         ["fodt"] = (path, media) => OdfVariants.Read(path, "fodt", MediaParent(media), package => OdtReader.Read(package, media)),
+        // StarOffice / OpenOffice.org 1.x (#2057): read as the OpenDocument package their XML translates into (Odf/StarOfficeXml).
+        ["sxw"] = (path, media) => OdfVariants.Read(path, "sxw", MediaParent(media), package => OdtReader.Read(package, media)),
         ["txt"] = (path, _) => TextDocument(File.ReadAllBytes(path)),
         ["rtf"] = RtfReader.Read,
-        ["md"] = (path, _) => MarkdownReader.Read(DecodeText(File.ReadAllBytes(path)), Path.GetDirectoryName(Path.GetFullPath(path))!),
+        ["md"] = (path, media) => ReadMarkdown(path, media),
         ["xlsx"] = (path, media) => SheetDocument.Build(XlsxReader.Read(path), media),
         ["xlsm"] = (path, media) => SheetDocument.Build(XlsxReader.Read(path), media),
         ["xltx"] = (path, media) => SheetDocument.Build(XlsxReader.Read(path), media),
@@ -61,6 +63,7 @@ internal static class DocumentReaders
         ["ods"] = (path, media) => SheetDocument.Build(SpreadsheetConverter.Read(path, "ods"), media),
         ["ots"] = (path, media) => SheetDocument.Build(SpreadsheetConverter.Read(path, "ots"), media),
         ["fods"] = (path, media) => SheetDocument.Build(SpreadsheetConverter.Read(path, "fods"), media),
+        ["sxc"] = (path, media) => SheetDocument.Build(SpreadsheetConverter.Read(path, "sxc"), media),
         ["pptx"] = PptxReader.Read,
         ["pptm"] = PptxReader.Read,
         ["potx"] = PptxReader.Read,
@@ -73,6 +76,7 @@ internal static class DocumentReaders
         ["odp"] = ReadSlides,
         ["otp"] = ReadSlides,
         ["fodp"] = ReadSlides,
+        ["sxi"] = ReadSlides,
         ["pdf"] = PdfDocumentReader.Read,
         ["ofd"] = OfdReader.Read,
         // UYAP documents (Turkish courts); a .udf disc image is refused here and unpacks with Extract instead.
@@ -166,10 +170,13 @@ internal static class DocumentReaders
     /// <summary>Reads <paramref name="path"/> (of format <paramref name="format"/>) into the document model.</summary>
     /// <param name="workDirectory">Scratch folder of the job: extracted pictures go into a new folder inside it.</param>
     /// <param name="ocrLayer">A PDF's OCR layer is its text (<see cref="PdfDocumentReader.ReadWithOcrLayer"/>).</param>
+    /// <param name="diagrams">Markdown's Mermaid flowcharts are drawn; off, they stay code (for markup that knows them too).</param>
     public static async Task<HDocument> ReadAsync(string path, string format, string workDirectory, CancellationToken cancellationToken,
-        bool ocrLayer = false)
+        bool ocrLayer = false, bool diagrams = true)
     {
         var media = Path.Combine(workDirectory, $"media-{Guid.NewGuid():N}");
+        if (!diagrams && format == "md")
+            return await Task.Run(() => ReadMarkdown(path, diagramFolder: null), cancellationToken);
         if (ocrLayer && format == "pdf")
             return await Task.Run(() => PdfDocumentReader.ReadWithOcrLayer(path, media), cancellationToken);
         if (BuiltIn.TryGetValue(format, out var reader))
@@ -181,6 +188,9 @@ internal static class DocumentReaders
 
     /// <summary>The job's scratch folder the media folder is in, for files a reader makes on the way.</summary>
     private static string MediaParent(string mediaFolder) => Path.GetDirectoryName(Path.GetFullPath(mediaFolder)) ?? Path.GetTempPath();
+
+    private static HDocument ReadMarkdown(string path, string? diagramFolder) =>
+        MarkdownReader.Read(DecodeText(File.ReadAllBytes(path)), Path.GetDirectoryName(Path.GetFullPath(path))!, null, null, diagramFolder: diagramFolder);
 
     private static HDocument ReadSlides(string path, string mediaFolder) => SlideDeckText.Build(OdfDrawReader.Read(path), mediaFolder);
 

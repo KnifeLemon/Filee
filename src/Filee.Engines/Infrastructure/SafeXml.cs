@@ -20,6 +20,10 @@ namespace Filee.Engines.Infrastructure;
 /// <param name="CheckCharacters">Refuse characters XML 1.0 does not allow.</param>
 /// <param name="ElementsBefore">Elements read before this file that count against <paramref name="MaxElements"/> (other parts of one package).</param>
 /// <param name="SkipTooDeep">Leave out the elements deeper than <paramref name="MaxDepth"/> (and what they hold) instead of refusing the file.</param>
+/// <param name="IgnoreDtd">
+/// Pass over a DTD instead of refusing the file, for formats that always have one (StarOffice XML): nothing in it is
+/// read, so an entity it declares is an error where it is used.
+/// </param>
 internal readonly record struct XmlLimits(
     int MaxDepth,
     int MaxElements,
@@ -28,7 +32,8 @@ internal readonly record struct XmlLimits(
     bool KeepNamespaceDeclarations = true,
     bool CheckCharacters = true,
     int ElementsBefore = 0,
-    bool SkipTooDeep = false);
+    bool SkipTooDeep = false,
+    bool IgnoreDtd = false);
 
 /// <summary>Parses untrusted XML into an <see cref="XDocument"/> within <see cref="XmlLimits"/>.</summary>
 internal static class SafeXml
@@ -37,7 +42,7 @@ internal static class SafeXml
 
     /// <summary>
     /// The document in <paramref name="stream"/>. Comments and processing instructions are left out. Throws
-    /// <see cref="XmlException"/> for XML that is not well formed or has a DTD.
+    /// <see cref="XmlException"/> for XML that is not well formed or has a DTD (unless <see cref="XmlLimits.IgnoreDtd"/>).
     /// </summary>
     /// <param name="limitExceeded">Makes the exception for a limit of the structure that was passed (depth, elements)
     /// from a message saying which (<see cref="InvalidDataException"/> when null).</param>
@@ -54,7 +59,7 @@ internal static class SafeXml
         sizeExceeded ??= limitExceeded;
         var settings = new XmlReaderSettings
         {
-            DtdProcessing = DtdProcessing.Prohibit,
+            DtdProcessing = limits.IgnoreDtd ? DtdProcessing.Ignore : DtdProcessing.Prohibit,
             XmlResolver = null,
             MaxCharactersFromEntities = 0,
             MaxCharactersInDocument = limits.MaxCharacters,

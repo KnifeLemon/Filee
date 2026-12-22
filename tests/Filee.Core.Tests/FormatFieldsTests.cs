@@ -34,7 +34,7 @@ public class FormatFieldsTests
         "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "nex", "nov", "nupkg", "obj", "oeb", "omv",
         "org", "osm", "otf", "pal", "pam", "pcd", "pcx", "pdb", "pdn", "pes", "pfm", "phy", "plist", "plt", "ply", "pml", "ppm", "prc", "ps", "psb", "psd",
         "psw", "qoi", "ras", "raw", "rb", "rm", "rpm", "rst", "rtz", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
-        "ssa", "stl", "sub", "sup", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
+        "ssa", "stl", "sub", "sup", "swf", "sxc", "sxd", "sxi", "sxw", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
         "tta", "ttc", "ttf", "ttml", "txtz", "txz", "typ", "tz", "tzst", "usm", "vob", "voc", "vpk", "vtf", "w64", "wbmp", "wmf", "woff", "woff2",
         "wpd", "wtv", "wv", "xbm", "xcf", "xlt", "xm", "xpm", "xz", "yaml", "z", "zst", "zxp"
     ];
@@ -61,7 +61,7 @@ public class FormatFieldsTests
         { "legacy", [
                 "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cwk", "dot", "flv", "ifo", "lha", "lit", "lrf",
                 "lwp", "mcw", "mng", "mobi", "mod", "oeb", "pcx", "pdb", "pml", "prc", "psw", "ras", "rb", "rm",
-                "sda", "sdc", "sdw", "sgi", "snb", "spx", "sub", "swf", "tcr", "tz", "vob", "voc", "wbmp", "wmf",
+                "sda", "sdc", "sdw", "sgi", "snb", "spx", "sub", "swf", "sxc", "sxd", "sxi", "sxw", "tcr", "tz", "vob", "voc", "wbmp", "wmf",
                 "wpd", "wtv", "xlt", "z"
             ] },
     };
@@ -88,7 +88,7 @@ public class FormatFieldsTests
         { "legacy", [
                 "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cal", "cwk", "dot", "eot", "flc", "flv", "fon", "ifo", "ilbm", "lha",
                 "lit", "lrf", "lwp", "mcw", "mng", "mobi", "mod", "mpc", "oeb", "pcd", "pcx", "pdb", "pml", "prc",
-                "psw", "ras", "rb", "rm", "s3m", "sda", "sdc", "sdw", "sgi", "snb", "spx", "sub", "swf", "tcr", "tz",
+                "psw", "ras", "rb", "rm", "s3m", "sda", "sdc", "sdw", "sgi", "snb", "spx", "sub", "swf", "sxc", "sxd", "sxi", "sxw", "tcr", "tz",
                 "vob", "voc", "wbmp", "wmf", "wpd", "wtv", "xlt", "z"
             ] },
     };
@@ -146,7 +146,7 @@ public class FormatFieldsTests
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 114,
                 [FormatGrade.Specialist] = 165,
-                [FormatGrade.Legacy] = 55,
+                [FormatGrade.Legacy] = 59,
             },
             counts);
     }

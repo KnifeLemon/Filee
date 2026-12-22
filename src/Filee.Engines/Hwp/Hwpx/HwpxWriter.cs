@@ -12,10 +12,6 @@ using System.IO.Compression;
 using System.Security;
 using System.Text;
 using System.Xml.Linq;
-using Filee.Core.Presets;
-using Filee.Engines.Magick;
-using Filee.Engines.Metafiles;
-using ImageMagick;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -146,18 +142,10 @@ internal sealed partial class HwpxWriter
                         using var source = File.OpenRead(path);
                         source.CopyTo(target);
                     }
-                    else if (Metafile.IsMetafile(path))
-                    {
-                        // EMF / WMF → PNG with Filee's own metafile renderer, on every platform (ImageMagick reads them only
-                        // through GDI+ on Windows).
-                        using var frames = ImageReader.Read(path, Metafile.Detect(Head(path)) == MetafileFormat.Emf ? "emf" : "wmf", new Preset(),
-                            cancellationToken);
-                        frames[0].Write(target, MagickFormat.Png);
-                    }
                     else
                     {
-                        // WEBP, TIFF, SVG ... → PNG, which 한글 always displays; a grey box when Magick can't decode it.
-                        PicturePng.Write(path, target, logger);
+                        // WEBP, TIFF, SVG, EMF, WMF ... → PNG, which 한글 always displays; a grey box when it can't be decoded.
+                        PicturePng.Write(path, target, logger, cancellationToken);
                     }
                 }
             }
@@ -169,14 +157,6 @@ internal sealed partial class HwpxWriter
             if (File.Exists(temp))
                 File.Delete(temp);
         }
-    }
-
-    /// <summary>The first bytes of a file, enough to tell EMF from WMF.</summary>
-    private static byte[] Head(string path)
-    {
-        var head = new byte[44];
-        using var stream = File.OpenRead(path);
-        return head[..stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false)];
     }
 
     /// <summary>Opening tag of a section part, declaring the same namespaces as header.xml (as 한글 does).</summary>

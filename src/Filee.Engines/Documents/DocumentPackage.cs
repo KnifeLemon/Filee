@@ -126,12 +126,13 @@ internal sealed class DocumentPackage : IDisposable
     /// An XML part read by <see cref="SafeXml"/>; its elements count against the package's. Throws
     /// <see cref="XmlException"/> for a part that is not well-formed XML (callers say which part of which format).
     /// </summary>
-    public XDocument LoadXml(ZipArchiveEntry entry, bool preserveWhitespace = true, bool skipTooDeep = false)
+    /// <param name="ignoreDtd">Pass over a DTD (<see cref="XmlLimits.IgnoreDtd"/>) instead of refusing the part.</param>
+    public XDocument LoadXml(ZipArchiveEntry entry, bool preserveWhitespace = true, bool skipTooDeep = false, bool ignoreDtd = false)
     {
         using var stream = Open(entry);
         try
         {
-            var document = SafeXml.Load(stream, Limits.Xml(_elements, preserveWhitespace, skipTooDeep),
+            var document = SafeXml.Load(stream, Limits.Xml(_elements, preserveWhitespace, skipTooDeep) with { IgnoreDtd = ignoreDtd },
                 message => DocumentLimits.Exceeded($"{entry.FullName}: {message}"), out var elements,
                 message => DocumentLimits.TooLarge($"{entry.FullName}: {message}"));
             _elements += elements;

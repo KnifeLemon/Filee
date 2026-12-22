@@ -18,7 +18,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Spreadsheets (ExcelDataReader for XLS and XLSB) | built in (library) | **XLSX, XLSB, XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, OMV (jamovi, read only) → XLSX, XLS, XLT, ODS, CSV, TSV** (one CSV / TSV per sheet; OTS and FODS out through the next engine) |
 | **Spreadsheet printing** | built in | **XLSX (+ XLSM/XLTX), XLSB, XLS (+ XLT), ODS (+ OTS, FODS) → PDF** printed the way Excel prints them: page setup, print areas and titles, scaling and fit to pages, page breaks, headers and footers (see [Spreadsheet printing](#spreadsheet-printing)) |
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX** (macros removed for macro-free types) |
-| **OpenDocument templates and flat files** | built in | **ODT ↔ OTT ↔ FODT, ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG** without reading the document into a model, so nothing is lost (see [OpenDocument templates and flat files](#opendocument-templates-and-flat-files)); after the ODT writer and the spreadsheet engine, every document → OTT / FODT and every workbook → OTS / FODS |
+| **OpenDocument templates and flat files** | built in | **ODT ↔ OTT ↔ FODT, ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG, SXW → ODT, SXC → ODS, SXI → ODP, SXD → ODG** ([StarOffice files](#staroffice-and-openofficeorg-1x-files)) without reading the document into a model, so nothing is lost (see [OpenDocument templates and flat files](#opendocument-templates-and-flat-files)); after the ODT writer and the spreadsheet engine, every document → OTT / FODT and every workbook → OTS / FODS |
 | Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) and TTC / OTC collections → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
 | **HWPX writer** | built in | **HWP, DOCX (+ DOCM/DOTX/DOTM), DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), XLSX (+ XLSM/XLTX), XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, PPTX (+ PPTM/POTX/POTM/PPSX/PPSM), PPT, ODP (+ OTP, FODP), PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2, CHM, PDB, PML, TCR, RB, SNB, OEB, HWPX, TXT, Markdown, RTF, mind maps (MM, XMind) → HWPX** (and with rhwp → PDF and images); reStructuredText, LaTeX → HWPX with Pandoc |
 | **DOCX writer** | built in | **DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, RTF, XLSX, XLS, XLSB, ODS (+ OTS, FODS), CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind) → DOCX** |
@@ -207,9 +207,9 @@ they can be installed or removed later in Settings → *Engines*. A conversion t
 ### NSIS installers
 
 `Archives/NsisReader.cs` reads NSIS installers (Tesseract's Windows build) without running them. It is Filee's own,
-written from the format description; the engine installer is its only user (`EngineInstaller.UnpackNsisAsync`, with
-`NsisScope.InstallDir`: only what goes into `$INSTDIR`; `NsisScope.Everything` also writes `$PLUGINSDIR\…`, as 7-Zip
-does).
+written from the format description. Its users: the engine installer (`EngineInstaller.UnpackNsisAsync`, with
+`NsisScope.InstallDir`: only what goes into `$INSTDIR`) and the archive engine, which unpacks setup programs (#1369,
+below; `NsisScope.Everything` also writes `$PLUGINSDIR\…`, as 7-Zip does).
 
 - The first header is looked for at every 512-byte boundary; its flags and the CRC-32 (from offset 512 to the end of
   the data, unless flag 4 turns it off) are checked.
@@ -763,8 +763,9 @@ and the drawing is recorded into an `SKPicture` that is replayed for each output
   picture of any format that can't be read.
 - Pandoc's Markdown / HTML results get PNGs of their EMF / WMF pictures on every platform.
 - **Pictures in HWPX written by the HWPX writer** (DOCX, ODT, PDF, … → HWPX): an EMF or WMF picture is stored as a PNG
-  rendered here (`ImageReader`, at least 150 dpi), on every platform, and sized from its header's frame when the
-  document gives no size.
+  rendered here (`Hwp/Hwpx/PicturePng`, at least 150 dpi), on every platform, and sized from its header's frame when the
+  document gives no size. DOCX keeps EMF and WMF as they are; one under another name (told by its bytes) becomes a PNG
+  the same way. What the renderer can't draw is tried with ImageMagick, then becomes a grey box (#1923).
 
 What is drawn:
 
@@ -3362,6 +3363,68 @@ FODT and template edges stay for the formats only it reads.
 Converting a flat file that says it is a template writes the form asked for (`.odt` a document, `.ott` a template).
 Checked against Filee's own readers; not yet opened in LibreOffice by the tests.
 
+## Mermaid flowcharts in Markdown
+
+Code blocks marked `mermaid` that hold a flowchart are drawn by Filee itself (#2206, #1309; `Diagrams/`): no JavaScript, no
+browser, nothing from the web.
+
+- **Where**: Markdown → PDF (and pictures of its pages), DOCX, HWPX, ODT, RTF, PPTX, ODP, UDF and EPUB
+  (`DocumentReaders.ReadAsync`), and → HTML (`MarkdownConverter`). The Filee renderer draws the chart's vectors with its text as
+  text (`HImage.Drawing`, as SmartArt); the writers get a PNG of it at 220 dpi; the HTML page an inline `<svg>` of paths and
+  `<text>`. It keeps its size, smaller only to fit 150 × 210 mm. Markup languages and TXT keep the code, and so do
+  notebooks, translation and speaker notes.
+- **Read** (`FlowchartParser`, after Mermaid's documentation of the syntax): `graph` / `flowchart` in all four directions; every
+  bracket shape and `id@{ shape, label }`; chains and `A & B --> C & D`; solid, thick, dotted and invisible lines of any
+  length, with arrow, circle, cross or no ends; labels in both ways; nested subgraphs, with a direction of their own and as
+  the end of an edge; `classDef`, `class`, `:::`, `style`, `linkStyle`; `<br>`, bold, italic, underline and strikethrough, Markdown
+  strings, entity codes; comments, directives and the front matter's title. Links (`click`), icons, themes and curve
+  settings are passed over; the colours are Filee's unless the text sets them.
+- **Laid out** (`FlowchartLayout`) in ranks, each subgraph on its own and then as one box: edges that close a circle turned
+  round, places in every rank an edge passes (one as large as its label), sweeps and swaps against crossings, places by
+  least squares, long edges pulled straight. Lines turn only in the gaps between ranks, so they never cross a node.
+- **Stays the code block it was**: every other kind of diagram, a chart that isn't read to its end, more than 50,000
+  characters, 500 nodes, 1,000 edges, 12 subgraphs inside each other or 20,000 parts, more than 10 seconds for one chart, and
+  what comes after 200 charts or 30 seconds in one file.
+- Tests: `MermaidFlowchartTests` (each piece of the syntax; no two boxes touch and no line crosses a node, on 150 random charts
+  too; PDF, Word, HWPX, ODT, PPTX, EPUB and HTML; large, hostile and mutated charts). Compared with Mermaid's own pictures only
+  by eye from its documentation: the same boxes and lines, not the same places.
+
+## StarOffice and OpenOffice.org 1.x files
+
+`.sxw` / `.stw` (text), `.sxc` / `.stc` (sheets), `.sxi` / `.sti` (presentations) and `.sxd` / `.std` (drawings), #2057:
+what StarOffice 6 / 7 and OpenOffice.org 1.x saved before OpenDocument, which grew out of this XML. Four read-only
+formats (`sxw`, `sxc`, `sxi`, `sxd`; a template has its document's format id) of the *Older formats* field, on the donuts
+of ODT, ODS, ODP and ODG (settings v164). Neither LibreOffice nor Pandoc has an edge from them.
+
+`Odf/StarOfficePackage.cs` turns the ZIP into the OpenDocument package it became and `Odf/StarOfficeXml.cs` its XML parts
+into OpenDocument XML; Filee's OpenDocument readers read the result like the package of a flat file
+(`OdfVariants.AsPackage`, the form `StarOffice`; the ODP / ODG reader tells such a package itself). So SXW goes wherever ODT
+goes: PDF through the Filee renderer, DOCX, HWPX, RTF, PPTX, TXT, Markdown, HTML, EPUB, tables; SXC wherever ODS goes (sheet
+printing, XLSX, CSV), SXI and SXD as ODP and ODG. `OdfVariantConverter` writes the translated package itself as ODT / OTT /
+FODT, ODS / OTS / FODS and so on.
+
+What the translation does, after the *OpenOffice.org XML File Format 1.0* reference and OpenDocument 1.3:
+
+- **Namespaces** `http://openoffice.org/2000/…`, XSL-FO's and SVG's become OpenDocument's; lengths in `inch` become `in`.
+- **`style:properties`**, one element with every property, is taken apart by the style's family (or by what holds it: a page
+  master, a header, a list level) into `style:text-properties`, `-paragraph-`, `-table-cell-`, `-graphic-` … . Margins of a
+  shape are its frame's in a text and its paragraphs' in a presentation, drawing or sheet. Underlines and strikethrough
+  in one word (`bold-dot-dash`) become style, type and width; transparency becomes opacity; a page master a page layout; a
+  tab's leader character a leader style; `break-inside`, `keep-with-next` and `vertical-align` take their new names and values.
+- **Body**: the root's `office:class` names the element OpenDocument has inside `office:body`.
+- **Text**: heading levels, ordered and unordered lists, footnotes and endnotes, tab stops, field values, a comment's or a
+  change's author and date. **Tables**: cell values, formulas' prefix, `table:sub-table` (a table in a cell).
+- **Frames**: a text box, picture or object with its own place and size gets a `draw:frame` around it; links to parts lose
+  their `#`. **Charts** in objects: class, axis and legend names.
+- Left out: macros and events, form controls, `settings.xml`, thumbnails. A chained text box isn't chained.
+- **Untrusted input**: `DocumentPackage`'s limits; the parts' DTD line is passed over without being read
+  (`XmlLimits.IgnoreDtd`: an entity it declares is an error where it is used); the tree is rebuilt with a stack of its own.
+  Encrypted files, other media types and a sheet named `.sxw` are refused with the reason; a file that is OpenDocument
+  inside is read as it is.
+- Tests: `StarOfficeTests` (files built in code by `StarOfficeBuilder` with the XML OpenOffice.org 1.1 wrote, read back,
+  drawn and converted, hostile and mutated ones). Not checked against files saved by the old programs, and embedded
+  charts only by the names in the reference.
+
 ## Slides → Markdown (reveal.js)
 
 The slides engine (`Office/Slides/SlidesMarkdownConverter.cs`, id `slides-md`, #1702) writes a PowerPoint file (PPTX,
@@ -3490,8 +3553,8 @@ implements `IEnvelopeOpener` with edges `wbk → docx` and `wbk → doc`:
   `error.wbk_not_word`.
 - **The route**: `JobQueue` asks `InnerFormat` before planning and `RoutePlanner.PlanThrough` prepends the copy step
   (`wbk → docx` or `wbk → doc`, written unchanged via a temp file and move) to the normal `docx` or `doc` route. DOCX
-  backups work out of the box through all built-in and optional DOCX engines; DOC backups convert through LibreOffice
-  (and report the missing `doc` route when LibreOffice is not installed).
+  backups work out of the box through all built-in and optional DOCX engines, DOC backups through the built-in
+  [DOC reader](#doc-reader). A Word 6 / 95 document inside is left to LibreOffice, as a `.doc` of its kind is.
 - **Names**: `.wbk` is not in `FormatRegistry.Envelopes`, so `Backup of Report.wbk` becomes `Backup of Report.docx` (or
   `.pdf`, etc.).
 
@@ -4834,6 +4897,7 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
 | BSP (Source engine map), its packed files | Filee copies the pakfile lump (a ZIP) out and unpacks it like any ZIP | — |
 | VPK (Valve pak) | Filee: versions 1 and 2, `_dir.vpk` with its `_000.vpk` … parts, CRCs checked; a PS Vita `.vpk` (a ZIP) like any ZIP | — |
 | MSI (Windows Installer) | Filee reads the package's tables (real names and folders) and its CABs (`CabReader`); nothing is run | — |
+| EXE made with NSIS (setup programs, #1369) | Filee (`NsisReader`, see [NSIS installers](#nsis-installers)), to a folder, ZIP, 7Z or a TAR; any other program is refused with `error.exe_not_installer`; nothing is run | — |
 | IMG (raw disk images) | Filee (`DiskImageReader`): GPT, Apple partition map or MBR with extended partitions (`DiskImagePartitions`), a folder `<number> <label>` per volume when there are several; FAT12/16/32 by Filee's own reader (`DiskImageFat`: long names and the lowercase flags), exFAT by Filee's own reader (`DiskImageExFat`), ext2/3/4 by Filee's own reader (`DiskImageExt`: extent trees, block maps, holes and unwritten extents, inline data, hashed folders; the journal is not replayed), UDF and HFS+ by DiscUtils; a CD or DVD image named .img goes to the disc readers; NTFS, APFS, HFSX and classic HFS volumes and ext volumes with features Filee doesn't read (compression) send the image to 7-Zip; BitLocker and LUKS volumes are refused as encrypted | — |
 | DMG | Filee: `UdifDisk` reads the UDIF blocks (raw, zero fill and ignore, ADC, zlib, bzip2, LZFSE, LZMA as .xz) once `UdifCheck` has checked the trailer and block tables, then the disk inside as for IMG (HFS+ by DiscUtils.HfsPlus); APFS volumes by 7-Zip; encrypted DMGs are refused | — |
 
@@ -4843,6 +4907,12 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   (files are merged into the existing folder; refused before anything moves when that folder, or any folder in it that
   would receive files, is a link or junction) or skip. Inside one archive, names that clash on Windows ("A.txt" and
   "a.txt") become `a_1.txt`, as 7-Zip names them.
+- **Setup programs** (`.exe`, #1369): the format `exe` stays an image format read as the program's icon, on the images
+  donut; the archive engine adds direct edges to a folder, ZIP, 7Z and the TARs. An NSIS installer is told by its
+  first header (`NsisReader.IsInstaller`), whatever its stub is. Files for the program folder are at the top of the
+  result, the others in a folder named after their variable (`$PLUGINSDIR`, `$SYSDIR`, `$APPDATA`), so a driver or a
+  colour profile meant for a Windows folder is there too. A name that leaves the folder (`..`, a drive, a share) stops
+  the whole installer. Inno Setup, InstallShield, WiX bundles and self-extracting archives are not read.
 - **Archive → archive** unpacks into the job's temp folder and packs everything into the target. `Preset.Archive.Level`
   maps to Store / Fastest / Optimal / SmallestSize for ZIP and GZ, and to the levels of Filee's own 7Z, XZ and BZ2
   encoders (bzip2 has no stored blocks: Store packs as Fast).
@@ -5455,7 +5525,8 @@ pages of its text laid out by the Filee renderer):
   joined by elbows, as 2.x drew them.
 - Topics: the text (rich text keeps its formatting) wrapped at 260 / 220 / 200 pt by level, markers' symbols before
   it, an XMind equation (an extension whose provider names math; its TeX through `LatexMath`) under it, then its
-  labels and its web link (clickable in a PDF) on smaller lines, the picture above it. Shapes: rounded, rectangle, ellipse, diamond, hexagon, parallelogram, stadium, underline (FreeMind's fork)
+  labels and its web link (clickable in a PDF) on smaller lines, the picture above it, and a small sheet beside it when
+  the topic has a note (as the apps and 2.7.0 mark it; the note's text is in the outline). Shapes: rounded, rectangle, ellipse, diamond, hexagon, parallelogram, stadium, underline (FreeMind's fork)
   or none. The file's look: XMind's topic styles and the sheet's theme (`content.json` `style.properties` / `theme`,
   `content.xml` with `styles.xml`, its theme's default styles), fill, text colour, border, font, size, bold, italic,
   shape, line colour, width and kind (curve, straight, elbow), `multi-line-colors`; FreeMind's `COLOR`,

@@ -1,4 +1,4 @@
-// OpenDocument presentations (.odp, .otp, .fodp) and drawings (.odg, .otg, .fodg) → the slide model (Slides/SlideModel.cs),
+// OpenDocument presentations (.odp, .otp, .fodp, and .sxi before them) and drawings (.odg, .otg, .fodg, .sxd) → the slide model (Slides/SlideModel.cs),
 // read straight from the package or flat file per OpenDocument 1.3 Part 3, for pictures of each page drawn by the slide
 // renderer (presentations through FileeRendererConverter, drawings through DrawingConverter) without LibreOffice.
 //
@@ -50,10 +50,10 @@ namespace Filee.Engines.Odf.Draw;
 internal sealed partial class OdfDrawReader
 {
     /// <summary>Presentation formats (decks through the slide renderer).</summary>
-    public static readonly string[] Presentations = ["odp", "otp", "fodp"];
+    public static readonly string[] Presentations = ["odp", "otp", "fodp", "sxi"];
 
     /// <summary>Drawing formats (pages through the drawing converter).</summary>
-    public static readonly string[] Drawings = ["odg", "otg", "fodg"];
+    public static readonly string[] Drawings = ["odg", "otg", "fodg", "sxd"];
 
     /// <summary>Path commands and points of all shapes of a deck at most, every use counting again.</summary>
     private const int MaxDeckCommands = 2_000_000;

@@ -14,7 +14,7 @@ namespace Filee.Engines.Office;
 /// <summary>Converts between spreadsheet formats in-process.</summary>
 public sealed class SpreadsheetConverter : IConverter
 {
-    private static readonly string[] Sources = ["xlsx", "xlsm", "xltx", "xlsb", "xls", "xlt", "ods", "ots", "fods", "csv", "tsv", "omv"];
+    private static readonly string[] Sources = ["xlsx", "xlsm", "xltx", "xlsb", "xls", "xlt", "ods", "ots", "fods", "sxc", "csv", "tsv", "omv"];
     private static readonly string[] Targets = ["xlsx", "xls", "xlt", "ods", "csv", "tsv"];
 
     public string Id => "spreadsheet";
@@ -24,7 +24,7 @@ public sealed class SpreadsheetConverter : IConverter
     public IReadOnlyList<ConversionEdge> Edges { get; } =
         // XLSM / XLTX → XLSX is left to the ooxml engine, which keeps the whole package instead of rewriting the sheets,
         // and OTS / FODS → ODS to the OpenDocument forms engine, which keeps the whole document.
-        [.. Sources.SelectMany(from => Targets.Where(to => to != from && !(to == "xlsx" && from is "xlsm" or "xltx") && !(to == "ods" && from is "ots" or "fods"))
+        [.. Sources.SelectMany(from => Targets.Where(to => to != from && !(to == "xlsx" && from is "xlsm" or "xltx") && !(to == "ods" && from is "ots" or "fods" or "sxc"))
             .Select(to => new ConversionEdge(from, to)))];
 
     public EngineStatus GetStatus() =>
@@ -102,7 +102,9 @@ public sealed class SpreadsheetConverter : IConverter
         XlsbReader.Format => XlsbReader.Read(path),
         // An OpenDocument template is the package with another media type; a flat file is read as the package it splits into.
         "ods" or "ots" => OdsReader.Read(path),
-        "fods" => Odf.OdfVariants.Read(path, "fods", Path.GetTempPath(), OdsReader.Read),
+        "fods" => Odf.OdfVariants.Read(path, "fods", Path.GetTempPath(), OdsReader.Read, cancellationToken),
+        // OpenOffice.org 1.x: the package its XML translates into.
+        "sxc" => Odf.OdfVariants.Read(path, "sxc", Path.GetTempPath(), OdsReader.Read, cancellationToken),
         "csv" => CsvFormat.Read(path),
         "tsv" => CsvFormat.ReadTsv(path),
         "omv" => OmvReader.Read(path, cancellationToken),

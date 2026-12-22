@@ -11,7 +11,8 @@ public static class FormatRegistry
     public const string Folder = "folder";
 
     /// <summary>
-    /// Windows programs and libraries (.exe, .dll), read as the icon Explorer shows for them (#1188). They are never run.
+    /// Windows programs and libraries (.exe, .dll), read as the icon Explorer shows for them (#1188); a setup
+    /// program made with NSIS also unpacks into the files it installs (#1369). They are never run.
     /// </summary>
     public const string Program = "exe";
 
@@ -85,8 +86,9 @@ public static class FormatRegistry
         new("aseprite", "Aseprite", FormatCategory.Image, ["aseprite"], Writable: false),
         // iPhone Live Photo as one ZIP (iCloud downloads): the photo, or its video with FFmpeg.
         new("livp", "Live Photo (LIVP)", FormatCategory.Image, ["livp"], Writable: false),
-        // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file.
-        new(Program, "Windows program icon (EXE, DLL)", FormatCategory.Image, ["exe", "dll"], Writable: false),
+        // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file. The archive
+        // engine unpacks it when it is an NSIS installer (#1369).
+        new(Program, "Windows program (EXE, DLL)", FormatCategory.Image, ["exe", "dll"], Writable: false),
         new("raw", "RAW", FormatCategory.Image,
             ["dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "dcr", "kdc",
              "erf", "mos", "mrw", "x3f", "3fr", "fff", "iiq", "mef", "rwl", "srw", "raw"], Writable: false),
@@ -122,6 +124,7 @@ public static class FormatRegistry
         // SVG (then PNG, PDF and other images from there).
         new("drawio", "draw.io diagram", FormatCategory.Vector, ["drawio", "dio"], Writable: false),
         new("fodg", "FODG", FormatCategory.Vector, ["fodg"]),
+        new("sxd", "SXD (OpenOffice 1.x)", FormatCategory.Vector, ["sxd", "std"], Writable: false),
         // Excel chart templates (#1354): the chart drawn by the drawing engine (PDF, SVG, PNG), sample values where the
         // template holds none, as Excel's template preview shows it.
         new("crtx", "CRTX", FormatCategory.Vector, ["crtx"], Writable: false),
@@ -142,6 +145,9 @@ public static class FormatRegistry
         new("odt", "ODT", FormatCategory.Document, ["odt"]),
         new("fodt", "FODT", FormatCategory.Document, ["fodt"]),
         new("ott", "OTT", FormatCategory.Document, ["ott"]),
+        // StarOffice 6 / 7 and OpenOffice.org 1.x (#2057), the XML OpenDocument grew out of, and their templates: read by
+        // Filee's OpenDocument readers.
+        new("sxw", "SXW (OpenOffice 1.x)", FormatCategory.Document, ["sxw", "stw"], Writable: false),
         new("rtf", "RTF", FormatCategory.Document, ["rtf"]),
         new("wps", "WPS", FormatCategory.Document, ["wps"], Writable: false),
         // The Chinese fixed-layout standard (GB/T 33190): e-invoices, official documents; read by the built-in OFD reader.
@@ -196,6 +202,7 @@ public static class FormatRegistry
         new("ods", "ODS", FormatCategory.Spreadsheet, ["ods"]),
         new("ots", "OTS", FormatCategory.Spreadsheet, ["ots"]),
         new("fods", "FODS", FormatCategory.Spreadsheet, ["fods"]),
+        new("sxc", "SXC (OpenOffice 1.x)", FormatCategory.Spreadsheet, ["sxc", "stc"], Writable: false),
         new("csv", "CSV", FormatCategory.Spreadsheet, ["csv"]),
         new("tsv", "TSV", FormatCategory.Spreadsheet, ["tsv", "tab"]),
         new("et", "ET", FormatCategory.Spreadsheet, ["et"], Writable: false),
@@ -215,6 +222,7 @@ public static class FormatRegistry
         new("odp", "ODP", FormatCategory.Presentation, ["odp"]),
         new("otp", "OTP", FormatCategory.Presentation, ["otp"]),
         new("fodp", "FODP", FormatCategory.Presentation, ["fodp"]),
+        new("sxi", "SXI (OpenOffice 1.x)", FormatCategory.Presentation, ["sxi", "sti"], Writable: false),
         new("key", "Keynote", FormatCategory.Presentation, ["key"], Writable: false),
         new("dps", "DPS", FormatCategory.Presentation, ["dps"], Writable: false),
         new("sda", "SDA", FormatCategory.Presentation, ["sda", "sdd"], Writable: false),

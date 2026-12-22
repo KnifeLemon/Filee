@@ -268,6 +268,7 @@
   "error.nov_no_video": "Bản xuất này không có bản ghi camera nào",
   "error.exe_unreadable": "Đây không phải chương trình hay thư viện Windows mà Filee đọc được, hoặc tệp bị hỏng",
   "error.exe_no_icon": "Tệp này không có biểu tượng riêng (Windows hiển thị biểu tượng mặc định cho nó)",
+  "error.exe_not_installer": "Chương trình này không phải là bộ cài đặt mà Filee giải nén được. Filee giải nén các tệp cài đặt tạo bằng NSIS (Nullsoft Install System).",
   "error.comic_no_pictures": "Tệp nén này không có hình ảnh nào nên không thể thành truyện tranh (CBZ hoặc CBR)",
   "error.comic_password": "Tệp nén này được bảo vệ bằng mật khẩu nên trình đọc truyện tranh không mở được",
   "error.raster_not_geotiff": "Tệp TIFF này không phải raster GeoTIFF nên không thể tạo bản xem trước màu",

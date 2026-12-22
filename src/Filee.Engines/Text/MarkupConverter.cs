@@ -88,7 +88,7 @@ public sealed class MarkupConverter : IConverter
         var document = step.To == "opml" && MindMapReader.Formats.Contains(step.From, StringComparer.OrdinalIgnoreCase)
             ? await Task.Run(() => MindMapReader.Read(step.InputPath, step.From, Path.Combine(step.WorkDirectory, $"media-{Guid.NewGuid():N}"),
                 headingsOnly: true), cancellationToken)
-            : await DocumentReaders.ReadAsync(step.InputPath, step.From, step.WorkDirectory, cancellationToken, ocrLayer: step.Preset.Pdf.Ocr);
+            : await DocumentReaders.ReadAsync(step.InputPath, step.From, step.WorkDirectory, cancellationToken, ocrLayer: step.Preset.Pdf.Ocr, diagrams: false);
         progress?.Report(0.6);
         cancellationToken.ThrowIfCancellationRequested();
 

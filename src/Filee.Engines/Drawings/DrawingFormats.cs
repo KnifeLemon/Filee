@@ -79,6 +79,7 @@ internal static class DrawingFormats
         new("odg", (path, token) => OdfDrawReader.Read(path, cancellationToken: token), path => OdfDrawReader.FirstUnsupported(path)),
         new("otg", (path, token) => OdfDrawReader.Read(path, cancellationToken: token), path => OdfDrawReader.FirstUnsupported(path)),
         new("fodg", (path, token) => OdfDrawReader.Read(path, cancellationToken: token), path => OdfDrawReader.FirstUnsupported(path)),
+        new("sxd", (path, token) => OdfDrawReader.Read(path, cancellationToken: token), path => OdfDrawReader.FirstUnsupported(path)),
         // XPS and OpenXPS documents (.xps, .oxps): Filee's own reader draws every page.
         new("xps", null) { ReadPages = (path, token) => XpsDocument.Open(path, token) },
         // Autodesk DWFx (#999): an XPS package whose 2D sheets are FixedPages (the fixedrepresentation relationship);

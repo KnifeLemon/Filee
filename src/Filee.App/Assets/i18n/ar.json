@@ -262,6 +262,7 @@
   "error.nov_no_video": "لا يحتوي هذا التصدير على أي تسجيل من الكاميرا",
   "error.exe_unreadable": "هذا ليس برنامج Windows أو مكتبة يستطيع Filee قراءتها، أو أن الملف تالف",
   "error.exe_no_icon": "لا يحتوي هذا الملف على أيقونة خاصة به (يعرض Windows له أيقونة قياسية)",
+  "error.exe_not_installer": "هذا البرنامج ليس مثبّتًا يستطيع Filee استخراجه. يستخرج Filee ملفات التثبيت المنشأة باستخدام NSIS (Nullsoft Install System).",
   "error.comic_no_pictures": "لا يحتوي هذا الأرشيف على صور، لذا لا يمكن أن يصبح قصة مصورة (CBZ أو CBR)",
   "error.comic_password": "هذا الأرشيف محمي بكلمة مرور، لذا لا تستطيع برامج قراءة القصص المصورة فتحه",
   "error.raster_not_geotiff": "ملف TIFF هذا ليس راستر GeoTIFF، لذا لا يمكن إنشاء معاينة ملونة له",

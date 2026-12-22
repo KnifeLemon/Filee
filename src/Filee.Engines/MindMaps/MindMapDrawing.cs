@@ -10,7 +10,8 @@
 //   of its own so no two topics overlap. XMind's org charts go down instead: each topic over the row of its subtopics,
 //   joined by elbows, as 2.x drew them.
 // - Topics: their text (rich text keeps its formatting) wrapped at a width per level, markers' symbols before it, an
-//   XMind equation below it, a picture above it (XMind images, Freeplane external pictures); boxes rounded, rectangular,
+//   XMind equation below it, a picture above it (XMind images, Freeplane external pictures), a small sheet beside it
+//   when the topic has a note, as the apps mark it (the note itself is in the outline routes); boxes rounded, rectangular,
 //   elliptic, diamond, hexagon, parallelogram, stadium, underlined (FreeMind's fork) or none, as the file says.
 //   Colours, fonts, line kinds and widths come from the file (topic styles and the sheet's theme in XMind, node
 //   attributes, font and edge in FreeMind); what it leaves out is the drawing's: a colour per main branch, a tint of it
@@ -164,6 +165,10 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
     private const float BoundaryTitle = 15;
     private const float MaxPicture = 180;
 
+    /// <summary>The mark of a topic with a note: a sheet of paper this size, this far from the topic's content.</summary>
+    private static readonly SKSize NoteMark = new(9, 11);
+    private const float NoteGap = 5;
+
     /// <summary>In an org chart, the space between a topic and the row of its subtopics, and between subtrees in a row.</summary>
     private const float RowGap = 36;
     private const float ColumnGap = 16;
@@ -228,6 +233,12 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         public SKSize TextSize { get; set; }
         public SlideImage? Picture { get; set; }
         public SKSize PictureSize { get; set; }
+
+        /// <summary>It has a note, not only details shown under it: marked beside the text.</summary>
+        public bool HasNote => Topic.Notes.Count > Topic.Details;
+
+        /// <summary>The width its note's mark takes beside the content.</summary>
+        public float NoteWidth => HasNote ? NoteGap + NoteMark.Width : 0;
         public SKSize Size { get; set; }
         public SKPoint Pad { get; set; }
 
@@ -585,7 +596,7 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         var text = node.Text is null ? SKSize.Empty : node.TextSize;
         var lineHeight = size * 1.2f;
         var inner = new SKSize(
-            Math.Max(Math.Max(text.Width, node.PictureSize.Width), node.Text is null && node.Picture is null ? size * 3 : 4),
+            Math.Max(Math.Max(text.Width, node.PictureSize.Width), node.Text is null && node.Picture is null ? size * 3 : 4) + node.NoteWidth,
             Math.Max(text.Height + node.PictureSize.Height + (node.Text is not null && node.Picture is not null ? pad.Y : 0), lineHeight));
         var w = inner.Width + 2 * pad.X;
         var h = inner.Height + 2 * pad.Y;
@@ -1185,13 +1196,14 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         var content = new SKSize(Math.Max(node.TextSize.Width, node.PictureSize.Width),
             node.TextSize.Height + node.PictureSize.Height + (node.Text is not null && node.Picture is not null ? node.Pad.Y : 0));
         var top = (h - content.Height) / 2;
+        var middle = (w - node.NoteWidth) / 2;
         SlideTextFrame? frame = null;
         if (node.Text is { } text)
         {
             var textTop = top + content.Height - node.TextSize.Height;
             frame = new SlideTextFrame
             {
-                Area = SKRect.Create((w - node.TextSize.Width) / 2, textTop, node.TextSize.Width, node.TextSize.Height),
+                Area = SKRect.Create(middle - node.TextSize.Width / 2, textTop, node.TextSize.Width, node.TextSize.Height),
                 InsetLeft = 0,
                 InsetTop = 0,
                 InsetRight = 0,
@@ -1210,7 +1222,7 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         });
         if (node.Picture is { } picture)
         {
-            var area = SKRect.Create(box.Left + (w - node.PictureSize.Width) / 2, box.Top + top, node.PictureSize.Width, node.PictureSize.Height);
+            var area = SKRect.Create(box.Left + middle - node.PictureSize.Width / 2, box.Top + top, node.PictureSize.Width, node.PictureSize.Height);
             var rect = new SKPath();
             rect.AddRect(new SKRect(0, 0, area.Width, area.Height));
             add(new SlideShape
@@ -1221,6 +1233,8 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
                 IsPicture = true,
             });
         }
+        if (node.HasNote)
+            add(NoteSheet(new SKPoint(box.Left + middle + content.Width / 2 + NoteGap, box.Top + Math.Max(0, top + Math.Min(2, (content.Height - NoteMark.Height) / 2))), node.TextColor));
         if (node.Hidden > 0)
         {
             const float radius = 7.5f;
@@ -1242,6 +1256,25 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
                 Text = frameCount,
             });
         }
+    }
+
+    /// <summary>The mark of a topic with a note: a small sheet with three lines of writing.</summary>
+    private static SlideShape NoteSheet(SKPoint at, SKColor color)
+    {
+        var (w, h) = (NoteMark.Width, NoteMark.Height);
+        var sheet = new SKPath();
+        sheet.AddRoundRect(new SKRect(0, 0, w, h), 1.5f, 1.5f);
+        for (var line = 1; line <= 3; line++)
+        {
+            sheet.MoveTo(2, h * line / 4);
+            sheet.LineTo(line == 3 ? w * 0.6f : w - 2, h * line / 4);
+        }
+        return new SlideShape
+        {
+            Bounds = SKRect.Create(at.X, at.Y, w, h),
+            Paths = [new SlidePath(sheet, PathFill.None)],
+            Line = new SlideLine(new SolidFill(color.WithAlpha(0xC0)), 0.9f, Cap: SKStrokeCap.Round, Join: SKStrokeJoin.Round),
+        };
     }
 
     /// <summary>A topic's outline in its box's own coordinates.</summary>
