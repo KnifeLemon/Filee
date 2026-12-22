@@ -1,11 +1,11 @@
 // Unpacks every archive format Filee reads into a folder, in-process: Filee's own readers (7z, xz, LZMA, ALZ, EGG,
-// lzip, Unix compress, ar / DEB, cpio, RPM, ISO 9660, CAB, LHA, ARJ, FAT disk images and DMG blocks, Garry's Mod addons
-// (GMA), Valve paks (VPK)), SharpCompress (ZIP, RAR), DiscUtils (UDF discs, HFS+ volumes; see DiskImageReader), .NET's
+// lzip, Unix compress, ar / DEB, cpio, RPM, ISO 9660, CAB, LHA, ARJ, disk images and DMG blocks, Garry's Mod addons
+// (GMA), Valve paks (VPK)), SharpCompress (ZIP, RAR), DiscUtils (UDF discs; see DiskImageReader), .NET's
 // TAR reader and gzip / bzip2 / zstd decoders. The files packed into a Source engine map (BSP) are a ZIP that Filee
 // copies out and unpacks like any ZIP. A setup program (.exe) made with NSIS is unpacked by NsisReader. 7-Zip is an
 // optional engine (Settings → Engines) for the long tail: when it is installed it reads 7z archives with a method Filee does not decode (PPMd, RISC-V …, see
 // SevenZipReader.NeedsOtherDecoder) and is asked again when an in-process reader meets a feature it lacks (Quantum
-// CABs, other LHA methods, multi-volume ARJ; NTFS or APFS in disk images) or damage it
+// CABs, other LHA methods, multi-volume ARJ; classic HFS in disk images) or damage it
 // can't read past. Without it such an archive is refused with error.archive_needs_7zip, which suggests installing it; a
 // bridge disc whose UDF part fails is read by its ISO 9660 part first. Deliberate refusals (paths leaving the folder,
 // bombs) are final. An encrypted ZIP, 7z or RAR is decrypted in-process with the password the app asks for (#1791).

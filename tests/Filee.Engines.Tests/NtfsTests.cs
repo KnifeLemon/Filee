@@ -185,7 +185,7 @@ public class NtfsTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<Eng
             foreach (var nth in new[] { 0, 1 })
             {
                 var parent = record.AsSpan(NtfsLayout.Find(record, 0x30, nth) + 24);
-                BinaryPrimitives.WriteUInt64LittleEndian(parent, (ulong)inside | (ulong)BinaryPrimitives.ReadUInt16LittleEndian(layout.Records[inside].AsSpan(0x10)) << 48);
+                BinaryPrimitives.WriteUInt64LittleEndian(parent, (uint)inside | (ulong)BinaryPrimitives.ReadUInt16LittleEndian(layout.Records[inside].AsSpan(0x10)) << 48);
             }
         });
         Assert.Contains("loop", await RefusedAsync(image));
@@ -195,7 +195,7 @@ public class NtfsTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<Eng
         {
             var record = layout["Documents/"];
             var name = record.AsSpan(NtfsLayout.Find(record, 0x30, 1) + 24);
-            BinaryPrimitives.WriteUInt64LittleEndian(name, (ulong)layout.Numbers["Documents/"] | (ulong)BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(0x10)) << 48);
+            BinaryPrimitives.WriteUInt64LittleEndian(name, (uint)layout.Numbers["Documents/"] | (ulong)BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(0x10)) << 48);
             name[65] = 1;
         });
         Assert.Contains("loop", await RefusedAsync(twice));

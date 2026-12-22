@@ -99,7 +99,7 @@ internal static class NtfsBuilder
         var user = 24;
         int NewRecord() => user++;
         ushort SequenceOf(int number) => (ushort)(number < 16 ? Math.Max(1, number) : 1 + number % 7);
-        ulong Reference(int number) => (ulong)number | (ulong)SequenceOf(number) << 48;
+        ulong Reference(int number) => (uint)number | (ulong)SequenceOf(number) << 48;
 
         // ───── The data attribute(s) of a file ─────
         // Returns the attributes to place: one, or parts of o.Lists runs each.

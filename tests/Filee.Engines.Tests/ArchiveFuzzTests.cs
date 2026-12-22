@@ -1,5 +1,5 @@
 // Mutation fuzzing of Filee's own archive readers (ar / DEB, cpio, RPM, ISO 9660, Unix compress, lzip, ALZ, EGG, 7z,
-// CAB, LHA, ARJ, encrypted ZIP, 7z and RAR, disk images with FAT, exFAT, NTFS, HFS+, ext2/3/4, UDF and DMG, the LZFSE decoder, and the LZMA / LZMA2 / .xz
+// CAB, LHA, ARJ, encrypted ZIP, 7z and RAR, disk images with FAT, exFAT, NTFS, HFS+, APFS, ext2/3/4, UDF and DMG, the LZFSE decoder, and the LZMA / LZMA2 / .xz
 // decoder) and of TAR (System.Formats.Tar behind Filee's header walk): seeds are built in code, bytes are flipped,
 // overwritten, cut and repeated, and every input must unpack or be refused with InvalidDataException, in time. The loop
 // is FuzzHarness's: a short fixed run normally, FILEE_FUZZ_SECONDS for a longer random one, FILEE_FUZZ_SEED to repeat,
@@ -133,6 +133,30 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
             HfsPlusBuilder.Build(entries, new HfsPlusOptions(BlockSize: 512, Compression: MacCompression.Lzvn)),
             HfsPlusBuilder.Build(entries, new HfsPlusOptions(BlockSize: 512, Compression: MacCompression.Lzfse)),
         ], mutateFrom: 1024);
+    }
+
+    /// <summary>
+    /// APFS containers (DiskImageApfs): files in pieces, holes, links, compressed files. The checksums are made right
+    /// again after the changes, or none would get past them (damaged ones are ApfsTests').
+    /// </summary>
+    [Fact]
+    public void Apfs_reader_unpacks_or_refuses_every_mutated_volume()
+    {
+        List<TestEntry> entries = [.. Seed(), new("large.txt", Words(20_000)), new("gaps.bin", [.. Words(1_500), .. new byte[12_000], .. Noise(1_000, 2)])];
+        Fuzz("img", [
+            ApfsBuilder.Build(entries, new ApfsOptions(Fragment: true, Sparse: true, Links: true, HardLinks: [("폴더/link.bin", "b.bin")])),
+            ApfsBuilder.Build(entries, new ApfsOptions(PlainNames: true, Older: true, Compression: MacCompression.Zlib)),
+        ], repair: input =>
+        {
+            var bytes = File.ReadAllBytes(input);
+            for (var at = 0; at + 4096 <= bytes.Length; at += 4096)
+            {
+                // Objects by their type; not the superblock in block 6, which was never written whole.
+                if (bytes[at + 24] is > 0 and < 32 && bytes[at + 25] == 0 && bytes[at + 26] == 0 && at != 6 * 4096)
+                    ApfsBuilder.Seal(bytes.AsSpan(at, 4096));
+            }
+            File.WriteAllBytes(input, bytes);
+        });
     }
 
     /// <summary>LZNT1 data (Lznt1, the units of compressed NTFS files), decoded into a fixed buffer.</summary>
@@ -351,7 +375,8 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     /// <param name="read">Reads the input file (path, scratch folder); the archive extractor for <paramref name="format"/> when null.</param>
-    private void Fuzz(string format, List<byte[]> seeds, int mutateFrom = 0, Action<string, string>? read = null)
+    /// <param name="repair">Changes the input file before it is read (checksums).</param>
+    private void Fuzz(string format, List<byte[]> seeds, int mutateFrom = 0, Action<string, string>? read = null, Action<string>? repair = null)
     {
         var folder = fx.NewFolder();
         new FuzzHarness(fx, QuickIterations, 20261101).Files("archive-" + format, format, seeds,
@@ -361,6 +386,7 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 Directory.CreateDirectory(scratch);
                 try
                 {
+                    repair?.Invoke(input);
                     if (read is not null)
                         read(input, scratch);
                     else

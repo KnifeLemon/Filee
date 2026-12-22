@@ -27,7 +27,7 @@ internal sealed class DiskImageDecmpfs : Stream
     public const string AttributeName = "com.apple.decmpfs";
 
     /// <summary>The most an attribute that holds its content may take: far over the 3,802 bytes macOS allows.</summary>
-    public const int MaxAttribute = 1 << 20;
+    public const int MaxAttribute = 1 << 16;
 
     private const int HeaderSize = 16;
     private const int ChunkSize = 65536;

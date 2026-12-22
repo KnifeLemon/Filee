@@ -1,5 +1,5 @@
-// What stands between a hostile disk image and the readers of its volumes (UDF and HFS+ through DiscUtils, whose
-// behaviour on bad input Filee does not control; DMG blocks by UdifDisk):
+// What stands between a hostile disk image and the readers of its volumes (UDF through DiscUtils, whose behaviour on bad
+// input Filee does not control; the others are Filee's own; DMG blocks by UdifDisk):
 //
 //   DiskImageStream: the only way a volume is read. One window of the image (a partition), read-only. Every read checks
 //     cancellation and the stack (a B-tree whose nodes point back at themselves recurses once per read: it ends in
