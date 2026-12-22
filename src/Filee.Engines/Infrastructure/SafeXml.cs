@@ -19,6 +19,7 @@ namespace Filee.Engines.Infrastructure;
 /// <param name="KeepNamespaceDeclarations">Keep xmlns attributes, so prefixes can be looked up as after XDocument.Load.</param>
 /// <param name="CheckCharacters">Refuse characters XML 1.0 does not allow.</param>
 /// <param name="ElementsBefore">Elements read before this file that count against <paramref name="MaxElements"/> (other parts of one package).</param>
+/// <param name="SkipTooDeep">Leave out the elements deeper than <paramref name="MaxDepth"/> (and what they hold) instead of refusing the file.</param>
 internal readonly record struct XmlLimits(
     int MaxDepth,
     int MaxElements,
@@ -26,7 +27,8 @@ internal readonly record struct XmlLimits(
     bool PreserveWhitespace = true,
     bool KeepNamespaceDeclarations = true,
     bool CheckCharacters = true,
-    int ElementsBefore = 0);
+    int ElementsBefore = 0,
+    bool SkipTooDeep = false);
 
 /// <summary>Parses untrusted XML into an <see cref="XDocument"/> within <see cref="XmlLimits"/>.</summary>
 internal static class SafeXml
@@ -73,10 +75,18 @@ internal static class SafeXml
         var text = new StringBuilder();
         try
         {
-            while (reader.Read())
+            // After a skipped element the reader already stands on the node that follows it.
+            var skipped = false;
+            while (skipped || reader.Read())
             {
+                skipped = false;
                 switch (reader.NodeType)
                 {
+                    case XmlNodeType.Element when limits.SkipTooDeep && depth >= limits.MaxDepth:
+                        // Read to its end without keeping it (XmlReader.Skip loops; it doesn't recurse).
+                        reader.Skip();
+                        skipped = true;
+                        break;
                     case XmlNodeType.Element:
                         AddText();
                         if (++depth > limits.MaxDepth)

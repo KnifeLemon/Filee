@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Text;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
+using Filee.Engines.Documents;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Office;
 using Filee.Engines.Office.Sheets;
@@ -29,7 +30,12 @@ public class DocumentTablesTests(EngineFixture fx) : IClassFixture<EngineFixture
         $"<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/></w:tblPr><w:tblGrid>" +
         string.Concat(grid.Select(w => $"<w:gridCol w:w=\"{w}\"/>")) + $"</w:tblGrid>{rows}</w:tbl>";
 
-    private async Task<Workbook> ConvertAsync(string path, MergedCells merged = MergedCells.Keep) => XlsxReader.Read(await OutputAsync(path, "xlsx", merged));
+    /// <summary>
+    /// The XLSX written, read back. A sheet of tens of MB of one repeated letter unpacks to more than DocumentLimits'
+    /// inflate ratio allows a file Filee didn't write; this one Filee wrote, so only the size limits apply.
+    /// </summary>
+    private async Task<Workbook> ConvertAsync(string path, MergedCells merged = MergedCells.Keep) =>
+        XlsxReader.Read(await OutputAsync(path, "xlsx", merged), DocumentLimits.Default with { InflateRatioFloor = DocumentLimits.Default.MaxPartBytes });
 
     /// <summary>The one file a conversion of <paramref name="path"/> to <paramref name="target"/> writes.</summary>
     private async Task<string> OutputAsync(string path, string target, MergedCells merged = MergedCells.Keep)

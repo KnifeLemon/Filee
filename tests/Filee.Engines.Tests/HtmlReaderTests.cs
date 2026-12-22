@@ -581,10 +581,11 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         {
             var text = await File.ReadAllTextAsync(await Convert(source, target), TestContext.Current.CancellationToken);
 
-            // The nested table stays in its outer cell, on that cell's line: cells by a space, rows by " / ".
+            // The nested table stays in its outer cell, on that cell's line: cells by a space, rows by " / ". In
+            // Markdown a cell's paragraphs are <br>, as #391's tables have them.
             var row = text.Split('\n').Single(line => line.Contains("개요", StringComparison.Ordinal));
             Assert.Contains("일정", row, StringComparison.Ordinal);
-            Assert.Contains("개요 1일차 개막식 / 2일차 현장 견학", row, StringComparison.Ordinal);
+            Assert.Contains(target == "md" ? "개요<br>1일차 개막식 / 2일차 현장 견학" : "개요 1일차 개막식 / 2일차 현장 견학", row, StringComparison.Ordinal);
         }
     }
 }

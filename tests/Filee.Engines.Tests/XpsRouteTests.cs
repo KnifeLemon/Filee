@@ -220,19 +220,27 @@ public class XpsRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task What_cant_be_drawn_is_an_outline_and_a_notice()
+    public async Task What_cant_be_drawn_is_left_out_with_a_notice()
     {
+        // Visual brushes and opacity masks are drawn now (XpsTests); a picture part that can't be read is what is left
+        // out, and the notice names it and how many.
         var file = Package(fx.NewFolder(), "visual.xps", false, Page(XpsNamespace, """
             <Path Data="M 80,80 L 380,80 L 380,280 L 80,280 Z">
               <Path.Fill><VisualBrush Viewbox="0,0,1,1" Viewport="0,0,1,1"/></Path.Fill>
+            </Path>
+            <Path Data="M 80,400 L 380,400 L 380,600 L 80,600 Z">
+              <Path.Fill><ImageBrush ImageSource="/Resources/missing.wdp" Viewbox="0,0,1,1" Viewport="80,400,300,200" ViewportUnits="Absolute"/></Path.Fill>
             </Path>
             """));
 
         var job = await fx.ConvertAsync([file], new Preset { TargetFormat = "pdf" });
 
         Assert.Equal(JobState.Completed, job.State);
-        Assert.Equal("notice.xps_left_out", job.Files.Single().NoticeKey);
-        Near(SKColors.White, ColourAt(job.Outputs.Single(), 0, 230, 180)); // not filled, only outlined
+        var notice = job.Files.Single().LeftOut;
+        Assert.NotNull(notice);
+        Assert.Equal("notice.renderer_left_out", notice.Key);
+        Assert.Equal(new LeftOutPart("notice.renderer_left_out.pictures", 1), Assert.Single(notice.Parts));
+        Near(SKColors.White, ColourAt(job.Outputs.Single(), 0, 230, 180)); // an empty visual brush paints nothing
     }
 
     [Fact]

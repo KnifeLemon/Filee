@@ -3,6 +3,7 @@
 // booleans, errors, merged cells, hidden sheets and empty sheets, converting to XLSX / CSV / HWPX / PDF, complex
 // script detection, error handling for encrypted or invalid files, and format / MIME / content detection.
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
 using Filee.Core.Conversion;
@@ -20,6 +21,20 @@ namespace Filee.Engines.Tests;
 
 public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
+    /// <summary>
+    /// US English with the short date yyyy-mm-dd, the date 2.x showed for format 14 on every PC: format 14 now follows
+    /// the PC's short date, as Excel shows it (#1315). Built here: no culture has that short date on every system.
+    /// </summary>
+    private static CultureInfo IsoShortDate
+    {
+        get
+        {
+            var culture = (CultureInfo)CultureInfo.GetCultureInfo("en-US").Clone();
+            culture.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd";
+            return culture;
+        }
+    }
+
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     /// <summary>1 October 2026 as an Excel serial date.</summary>
@@ -60,6 +75,7 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void Xlsb_reader_reads_sheets_types_dates_merges_and_skips_hidden_sheets()
     {
+        using var culture = new CultureScope(IsoShortDate); // dates as 2.x showed them
         var book = XlsbReader.Read(SampleXlsb(fx.NewFolder()));
 
         Assert.Equal(["Sales", "Notes", "Empty"], book.Sheets.Select(s => s.Name));
@@ -90,6 +106,7 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Xlsb_to_xlsx_preserves_sheets_values_dates_and_merges()
     {
+        using var culture = new CultureScope(IsoShortDate); // dates as 2.x showed them
         var xlsx = Assert.Single(await ConvertAsync(SampleXlsb(fx.NewFolder()), "xlsx"));
 
         using (var zip = ZipFile.OpenRead(xlsx))
@@ -115,6 +132,7 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Xlsb_to_csv_writes_one_file_per_non_empty_sheet()
     {
+        using var culture = new CultureScope(IsoShortDate); // dates as 2.x showed them
         var outputs = await ConvertAsync(SampleXlsb(fx.NewFolder()), "csv");
 
         Assert.Equal(["report_Sales.csv", "report_Notes.csv"], outputs.Select(Path.GetFileName));
@@ -129,6 +147,7 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Xlsb_to_hwpx_and_docx_produce_non_empty_documents()
     {
+        using var culture = new CultureScope(IsoShortDate); // dates as 2.x showed them
         var xlsb = SampleXlsb(fx.NewFolder());
 
         var hwpx = Assert.Single(await ConvertAsync(xlsb, "hwpx"));
@@ -170,7 +189,8 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["spreadsheet"], BuiltInPlanner("rhwp").Plan("xlsb", "xlsx")!.Steps.Select(s => s.Converter.Id));
         Assert.Equal(["hwpx-writer"], BuiltInPlanner("rhwp").Plan("xlsb", "hwpx")!.Steps.Select(s => s.Converter.Id));
         Assert.Equal(["docx-writer"], BuiltInPlanner("rhwp").Plan("xlsb", "docx")!.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(["hwpx-writer", "rhwp"], BuiltInPlanner("rhwp").Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
+        // Printed by the built-in sheet printer, which keeps each sheet's page setup (2.x went through the HWPX writer and rhwp).
+        Assert.Equal(["sheet-print"], BuiltInPlanner("rhwp").Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
         Assert.DoesNotContain(fx.Catalog.CreatePlanner(["libreoffice", "rhwp"]).Plan("xlsb", "pdf")!.Steps, s => s.Converter.Id == "libreoffice");
     }
 
@@ -190,6 +210,7 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Xls_renamed_to_xlsb_converts_via_xls_reader()
     {
+        using var culture = new CultureScope(IsoShortDate); // dates as 2.x showed them
         var dir = fx.NewFolder();
         var xls = new XlsBuilder();
         xls.Sheet("Sales")
@@ -220,7 +241,9 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         Assert.Equal(["sheet-print"], WithLibreOffice(sheets: false).Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
         Assert.Equal(["libreoffice"], WithLibreOffice(sheets: true).Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(["libreoffice"], WithLibreOffice(sheets: false).Plan("xlsb", "pdf", shaping: true)!.Steps.Select(s => s.Converter.Id));
+        // Text that needs shaping no longer needs LibreOffice: the sheet printer shapes it (2.x's rhwp didn't).
+        Assert.Equal(["sheet-print"], WithLibreOffice(sheets: false).Plan("xlsb", "pdf", shaping: true)!.Steps.Select(s => s.Converter.Id));
+        Assert.DoesNotContain(fx.Converters.Single(c => c.Id == "sheet-print").Edges, e => e.Unshaped);
     }
 
     [Fact]

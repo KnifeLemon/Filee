@@ -77,9 +77,12 @@ internal sealed class XlsxReader
     private XlsxReader(OpcPackage package) => _package = package;
 
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
-    public static Workbook Read(string path)
+    public static Workbook Read(string path) => Read(path, DocumentLimits.Default);
+
+    /// <summary>Reads every visible sheet of <paramref name="path"/> within <paramref name="limits"/>.</summary>
+    internal static Workbook Read(string path, DocumentLimits limits)
     {
-        using var package = new OpcPackage(path, DocumentLimits.Default);
+        using var package = new OpcPackage(path, limits);
         return new XlsxReader(package).ReadWorkbook();
     }
 

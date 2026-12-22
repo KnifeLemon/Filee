@@ -1,7 +1,8 @@
 // The OPC package of an XPS or OpenXPS document (Microsoft XPS 1.0, ECMA-388), read defensively through
 // DocumentPackage: part names are looked up inside the package and never used for files, references are resolved
 // against the referring part and can't leave the package, and every read counts against DocumentLimits (part and
-// package sizes counted while unpacking, the inflate ratio, XML without DTDs, depth and element limits).
+// package sizes counted while unpacking, the inflate ratio, XML without DTDs, depth and element limits). What a part
+// nests deeper than the depth limit is left out and the rest drawn, as 2.x did; the element limit still refuses.
 //
 // Part names are URIs: "%20" in a reference names the part "a b", and ZIP items may store either form. A part may be
 // split into interleaved pieces ("a.fpage/[0].piece" … "a.fpage/[3].last.piece"), which are joined in order; a part
@@ -152,9 +153,9 @@ internal sealed partial class XpsPackage : IDisposable
         try
         {
             if (entries.Length == 1)
-                return _package.LoadXml(entries[0], preserveWhitespace: false).Root;
+                return _package.LoadXml(entries[0], preserveWhitespace: false, skipTooDeep: true).Root;
             var bytes = Join(entries, Limits.MaxPartBytes) ?? throw PartTooLarge(name);
-            var limits = Limits.Xml(_package.ElementsRead + _pieceElements, preserveWhitespace: false);
+            var limits = Limits.Xml(_package.ElementsRead + _pieceElements, preserveWhitespace: false, skipTooDeep: true);
             var document = SafeXml.Load(new MemoryStream(bytes, writable: false), limits,
                 message => DocumentLimits.Exceeded($"{name}: {message}"), out var elements,
                 message => DocumentLimits.TooLarge($"{name}: {message}"));
