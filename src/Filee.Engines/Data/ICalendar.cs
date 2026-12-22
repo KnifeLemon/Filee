@@ -447,17 +447,17 @@ internal static partial class ICalendar
         if (!TryCsvDate(text, out var instant, out var date))
             return "";
         if (date)
-            return $"{name};VALUE=DATE:{instant:yyyyMMdd}";
+            return string.Create(CultureInfo.InvariantCulture, $"{name};VALUE=DATE:{instant:yyyyMMdd}");
         var raw = DateTime.ParseExact(text[..19], "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
         if (systemZone is not null && zone.Length > 0)
         {
             var local = text.Length == 19 || (!text.EndsWith('Z') && instant.Offset == systemZone.GetUtcOffset(raw))
                 ? raw : TimeZoneInfo.ConvertTime(instant, systemZone).DateTime;
-            return $"{name};TZID={zone}:{local:yyyyMMdd'T'HHmmss}";
+            return string.Create(CultureInfo.InvariantCulture, $"{name};TZID={zone}:{local:yyyyMMdd'T'HHmmss}");
         }
         if (text.Length == 19)
-            return $"{name}:{raw:yyyyMMdd'T'HHmmss}";
-        return $"{name}:{instant.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}";
+            return string.Create(CultureInfo.InvariantCulture, $"{name}:{raw:yyyyMMdd'T'HHmmss}");
+        return string.Create(CultureInfo.InvariantCulture, $"{name}:{instant.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}");
     }
 
     private static string PersonLine(string name, string cell)
