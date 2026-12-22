@@ -284,4 +284,29 @@ public sealed class CellFormulaTests
         Assert.Null(Tokens(false, [0x1E, 1, 0, 0x42, 5, .. U16(36)]));
         Assert.Null(Tokens(false, [0x20, .. new byte[14]]));
     }
+
+    /// <summary>
+    /// Long text costs what it takes to go through it: with every part of a formula counted as one, a few cells of
+    /// Excel's longest text kept these busy for minutes before the limit on work stopped them.
+    /// </summary>
+    [Theory]
+    [InlineData("LEN(UPPER(LOWER(UPPER(LOWER(A1)))))")]
+    [InlineData("LEN(LEFT(A1,16000)&RIGHT(A1,16000))")]
+    [InlineData("EXACT(TRIM(A1),A1)")]
+    [InlineData("A1=A1")]
+    public void Long_text_uses_up_the_work_of_a_rule(string formula)
+    {
+        var sheet = new Worksheet("Data");
+        sheet.Set(0, 0, new SheetCell(new string('a', 32_767), CellStyle.Default));
+        var evaluator = new CellFormulaEvaluator(sheet, new Lazy<SheetIndex>(() => new SheetIndex(sheet)), _ => null, new DateTime(2026, 11, 21), TestContext.Current.CancellationToken);
+        var node = CellFormula.Parse(formula, (0, 0), _ => null)!;
+
+        var times = 0;
+        Assert.Throws<FormulaNotWorkedOutException>(() =>
+        {
+            for (; times < 10_000; times++)
+                evaluator.Evaluate(node, 0, 0);
+        });
+        Assert.InRange(times, 100, 10_000);
+    }
 }

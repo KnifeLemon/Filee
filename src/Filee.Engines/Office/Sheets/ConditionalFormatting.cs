@@ -46,7 +46,7 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
     /// <summary>Cells one sheet's rules compare with each other or change in all; the rules past it aren't applied.</summary>
     private const int MaxCells = 2_000_000;
 
-    /// <summary>Cells one sheet's rules test one by one in all, empty ones too.</summary>
+    /// <summary>Cells one sheet's rules test one by one in all, empty ones too; one with long text counts as several.</summary>
     private const int MaxTests = 20_000_000;
 
     /// <summary>
@@ -334,7 +334,10 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
                         cancellationToken.ThrowIfCancellationRequested();
                     for (var c = left; c <= right; c++)
                     {
-                        if (!holds(r, c, _index.Value.Get(r, c)) || seen?.Add((r, c)) == false)
+                        var cell = _index.Value.Get(r, c);
+                        if ((_tests -= (cell?.Text.Length ?? 0) / 256) < 0)
+                            return null;
+                        if (!holds(r, c, cell) || seen?.Add((r, c)) == false)
                             continue;
                         if (--_cells < 0)
                             return null;
@@ -347,7 +350,7 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
                 return null;
             foreach (var (r, c, cell) in _index.Value.Cells(top, bottom, left, right))
             {
-                if (--_tests < 0)
+                if ((_tests -= 1 + cell.Text.Length / 256) < 0)
                     return null;
                 if (cell.Text.Length == 0 && cell.Value is null || !holds(r, c, cell) || seen?.Add((r, c)) == false)
                     continue;

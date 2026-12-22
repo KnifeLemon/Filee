@@ -80,7 +80,10 @@ internal readonly record struct CellValue(CellValueKind Kind, double Number, str
 /// <param name="now">What TODAY and NOW give.</param>
 internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> index, Func<string, Worksheet?> others, DateTime now, CancellationToken cancellationToken)
 {
-    /// <summary>What the formulas of one sheet may cost in all: a part worked out or a cell looked at counts one.</summary>
+    /// <summary>
+    /// What the formulas of one sheet may cost in all: a part worked out or a cell looked at counts one, and long text
+    /// more (<see cref="TextWork"/>).
+    /// </summary>
     private const long MaxWork = 60_000_000;
 
     /// <summary>What the formulas of one rule may cost, so that a dear one doesn't leave the rules after it nothing.</summary>
@@ -170,11 +173,21 @@ internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> ind
             cancellationToken.ThrowIfCancellationRequested();
     }
 
+    /// <summary>What copying, comparing or looking through a text costs: Excel's longest one as much as 2,000 cells.</summary>
+    private static int TextWork(CellValue value) => value.Text is { } text ? text.Length / 16 : 0;
+
     /// <summary>The formula's value for a cell.</summary>
     /// <exception cref="FormulaNotWorkedOutException">It can't be worked out for this cell.</exception>
     public CellValue Evaluate(FormulaNode node, int row, int column)
     {
-        Charge(1);
+        // Whatever takes the value as text goes through all of it, so its length is charged here, once for every part.
+        var value = Part(node, row, column);
+        Charge(1 + TextWork(value));
+        return value;
+    }
+
+    private CellValue Part(FormulaNode node, int row, int column)
+    {
         switch (node)
         {
             case NumberNode number:
@@ -717,6 +730,7 @@ internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> ind
 
     private bool Meets(Criterion criterion, CellValue value)
     {
+        Charge(Math.Min(TextWork(criterion.Value), TextWork(value)));
         if (criterion.Blank)
             return value.Kind == CellValueKind.Blank || value is { Kind: CellValueKind.Text, Text: "" } ? criterion.Operator == "=" : criterion.Operator == "<>";
         if (criterion.Operator is "=" or "<>")
