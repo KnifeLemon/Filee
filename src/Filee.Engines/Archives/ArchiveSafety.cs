@@ -73,12 +73,20 @@ internal static class ArchiveSafety
     public static bool IsTooDeep(string entryPath) => Depth(entryPath) > MaxPathDepth;
 
     /// <summary>
-    /// Refuses a 7-Zip listing with encrypted entries, entries or hard links pointing outside the target folder,
-    /// too many entries, more data than the drive of <paramref name="targetDirectory"/> can hold, or a bomb.
+    /// Refuses a 7-Zip listing with encrypted entries (unless their password was given), entries or hard links pointing
+    /// outside the target folder, too many entries, more data than the drive of <paramref name="targetDirectory"/> can
+    /// hold, or a bomb.
     /// </summary>
-    public static void CheckListing(IReadOnlyList<SevenZipEntry> entries, string archiveName, long archiveLength, string targetDirectory) =>
-        CheckListing([.. entries.Select(e => new ArchiveItem(e.Path, e.IsFolder, e.Size, e.IsEncrypted, e.IsSymbolicLink, e.HardLink))],
+    /// <param name="hasPassword">A password was given for it (#1791): encrypted entries are unpacked with it.</param>
+    public static void CheckListing(IReadOnlyList<SevenZipEntry> entries, string archiveName, long archiveLength, string targetDirectory,
+        bool hasPassword = false)
+    {
+        // Without a password the app asks for one (ArchivePasswordException) instead of refusing the archive.
+        if (!hasPassword && entries.Any(e => e.IsEncrypted))
+            throw PasswordNeeded(archiveName, wrongPassword: false);
+        CheckListing([.. entries.Select(e => new ArchiveItem(e.Path, e.IsFolder, e.Size, false, e.IsSymbolicLink, e.HardLink))],
             archiveName, archiveLength, targetDirectory);
+    }
 
     /// <summary>
     /// The same checks for a listing made in-process. Symbolic links pass: they are left out, never followed. A hard
@@ -271,12 +279,33 @@ internal static class ArchiveSafety
     }
 
     private const string RefusalKey = "Filee.ArchiveRefusal";
+    private const string EncryptedKey = "Filee.ArchiveEncrypted";
 
     /// <summary>True for the exceptions of <see cref="Refusal"/>.</summary>
     public static bool IsRefusal(Exception exception) => exception.Data.Contains(RefusalKey);
 
-    public static Exception Encrypted(string archiveName) =>
-        Refusal($"{archiveName} is password-protected. Filee cannot unpack encrypted archives.");
+    /// <summary>
+    /// True for <see cref="Encrypted"/>: Filee's own readers can't decrypt, but 7-Zip can with the password the app asks
+    /// for (#1791), so the archive goes to 7-Zip when it is installed.
+    /// </summary>
+    public static bool IsEncrypted(Exception exception) => exception.Data.Contains(EncryptedKey);
+
+    /// <summary>An encrypted archive Filee's own readers can't open, even with a password.</summary>
+    public static Exception Encrypted(string archiveName)
+    {
+        var exception = Refusal($"{archiveName} is password-protected. Filee cannot unpack encrypted archives.");
+        exception.Data[EncryptedKey] = true;
+        return exception;
+    }
+
+    /// <summary>
+    /// An archive 7-Zip opens with its password (#1791): none was given, or <paramref name="wrongPassword"/>. The app
+    /// asks for one; elsewhere the file fails with the message, which never holds the password.
+    /// </summary>
+    public static Exception PasswordNeeded(string archiveName, bool wrongPassword) =>
+        new Filee.Core.Conversion.ArchivePasswordException(wrongPassword
+            ? $"{archiveName} could not be unpacked: the password is wrong."
+            : $"{archiveName} is password-protected. Filee cannot unpack encrypted archives without its password.", wrongPassword);
 
     public static Exception Unsafe(string archiveName, string entry) =>
         Refusal($"{archiveName} was not unpacked: the entry \"{entry}\" points outside the target folder.");

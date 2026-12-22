@@ -41,7 +41,7 @@ internal static class DdsChannelOrder
         if (!readsSwapped)
             return;
         var (read, written) = image.HasAlpha ? (PixelMapping.RGBA, PixelMapping.BGRA) : (PixelMapping.RGB, PixelMapping.BGR);
-        var pixels = image.GetPixels().ToByteArray(read)!;
+        var pixels = PixelBytes.Read(image, read)!;
         image.ImportPixels(pixels, new PixelImportSettings(image.Width, image.Height, StorageType.Char, written));
     }
 
@@ -113,7 +113,8 @@ internal static class DdsChannelOrder
         try
         {
             using var image = new MagickImage(data, new MagickReadSettings { Format = MagickFormat.Dds });
-            var color = image.GetPixels().GetPixel(0, 0).ToColor()!;
+            using var pixels = image.GetPixels();
+            var color = pixels.GetPixel(0, 0).ToColor()!;
             return color.B > color.R;
         }
         catch (MagickException)

@@ -27,8 +27,39 @@ on:
 permissions:
   contents: write
 
+# One run per tag: a tag pushed again waits for the run before it instead of racing it to the draft.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  # Stops a release before hours of builds when the tag and the source disagree: the tag must match <Version> in
+  # Directory.Build.props (a pre-release suffix aside), and CHANGELOG.md must have a section for it, which becomes the
+  # release notes.
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag, version and CHANGELOG agree
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          props=$(grep -oP '(?<=<Version>)[^<]+' Directory.Build.props | head -1)
+          if [ "${version%%[-+]*}" != "${props%%[-+]*}" ]; then
+            echo "::error::Tag $TAG does not match <Version>$props</Version> in Directory.Build.props"; exit 1
+          fi
+          # grep reads the file itself: in a pipe, -q ends at the first match and pipefail reports the cut-off writer.
+          heading="## ${version%%[-+]*}"
+          if ! grep -qE "^${heading//./\\.}[[:space:]]*$" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## ${version%%[-+]*}' section"; exit 1
+          fi
+
   portable:
+    needs: check
     uses: ./.github/workflows/portable.yml
     with:
       version: ${{ github.ref_name }}
@@ -36,6 +67,7 @@ jobs:
   windows:
     needs: portable
     runs-on: windows-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
 
@@ -55,7 +87,7 @@ jobs:
         run: ./build/fetch-fonts.ps1
 
       - name: Restore Zig toolchain
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: build/.cache/zig-x86_64-windows-0.16.0
           key: zig-0.16.0-x86_64-windows
@@ -77,7 +109,12 @@ jobs:
         run: dotnet build Filee.slnx -c Release
 
       - name: Test UI on its own
-        run: dotnet test tests/Filee.App.Tests --no-build -c Release --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName!~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+
+      # These switch the language for each of their 400 cases. In one process with the rest, every switch also reaches
+      # what the tests before them left open: 45 minutes instead of one, and the job ran into its time limit.
+      - name: Test UI, the donut's center text
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app-center
 
       - name: Test
         run: dotnet test Filee.slnx --no-build -c Release --filter "FullyQualifiedName!~Filee.App.Tests"
@@ -152,7 +189,7 @@ jobs:
 
       # The x64 Zig toolchain CI's build job saves; it cross-compiles the ARM64 DLL under x64 emulation.
       - name: Restore Zig toolchain
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: build/.cache/zig-x86_64-windows-0.16.0
           key: zig-0.16.0-x86_64-windows
@@ -162,7 +199,11 @@ jobs:
         run: ./build/build-explorer-menu.ps1 -Architecture arm64 -Version ${{ steps.version.outputs.value }}
 
       - name: Test UI on its own
-        run: dotnet test tests/Filee.App.Tests --no-build -c Release --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName!~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+
+      # On their own for the time they take, as above.
+      - name: Test UI, the donut's center text
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app-center
 
       - name: Test
         run: dotnet test Filee.slnx --no-build -c Release --filter "FullyQualifiedName!~Filee.App.Tests" --logger "trx" --results-directory TestResults
@@ -200,6 +241,11 @@ jobs:
   draft:
     needs: [portable, windows, windows-arm64]
     runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write      # build provenance
+      attestations: write  # build provenance
     steps:
       - uses: actions/checkout@v7
 
@@ -216,6 +262,16 @@ jobs:
           pattern: portable-*
           merge-multiple: true
           path: Releases
+
+      # Signed provenance for the Linux and macOS packages: `gh attestation verify <file> -R KnifeLemon/Filee` shows
+      # they were built by this workflow from this tag. The Windows files are attested nowhere yet: they are signed
+      # later, on another PC, which changes their bytes.
+      - name: Attest the Linux and macOS packages
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            Releases/*.tar.gz
+            Releases/*.dmg
 
       - name: Draft the GitHub release
         shell: pwsh
@@ -253,4 +309,7 @@ jobs:
           if ($tail) { $parts += $tail }
           $notesFile = Join-Path $env:RUNNER_TEMP 'notes.md'
           Set-Content $notesFile ($parts -join "`n`n") -Encoding utf8
-          gh release create '${{ github.ref_name }}' --draft --title "Filee $version" --notes-file $notesFile --verify-tag @files
+          # A test version ("3.0.0-beta.1") is drafted as a pre-release: /releases/latest, which Filee's update check
+          # reads, never returns one, and the app also refuses suffixed tags (UpdateService.IsPreRelease).
+          $preRelease = if (($version -split '\+')[0] -match '-') { @('--prerelease') } else { @() }
+          gh release create '${{ github.ref_name }}' --draft @preRelease --title "Filee $version" --notes-file $notesFile --verify-tag @files

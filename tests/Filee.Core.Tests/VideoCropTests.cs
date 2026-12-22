@@ -40,6 +40,76 @@ public class VideoCropTests
         Assert.Contains("5:4", VideoCrop.Ratios);
     }
 
+    [Theory]
+    [InlineData("", true, 0.5, 0.5)]
+    [InlineData("top", true, 0.5, 0)]
+    [InlineData("bottom", true, 0.5, 1)]
+    [InlineData("left", true, 0, 0.5)]
+    [InlineData("right", true, 1, 0.5)]
+    [InlineData("top-left", true, 0, 0)]
+    [InlineData("top-right", true, 1, 0)]
+    [InlineData("bottom-left", true, 0, 1)]
+    [InlineData("bottom-right", true, 1, 1)]
+    [InlineData("Left", false, 0.5, 0.5)]
+    [InlineData("middle", false, 0.5, 0.5)]
+    [InlineData("left-top", false, 0.5, 0.5)]
+    [InlineData(null, false, 0.5, 0.5)]
+    public void Positions_read_as_shares_of_the_spare_room_and_junk_is_the_centre(string? position, bool ok, double fx, double fy)
+    {
+        Assert.Equal(ok, VideoCrop.TryParsePosition(position, out var x, out var y));
+        Assert.Equal((fx, fy), (x, y));
+    }
+
+    [Fact]
+    public void Every_offered_position_reads_and_the_centre_is_first()
+    {
+        Assert.Equal(9, VideoCrop.Positions.Count);
+        Assert.Equal("", VideoCrop.Positions[0]);
+        Assert.All(VideoCrop.Positions, p => Assert.True(VideoCrop.TryParsePosition(p, out _, out _), p));
+        Assert.Equal(VideoCrop.Positions.Count, VideoCrop.Positions.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(840, 0, 0)]
+    [InlineData(840, 0.5, 420)]
+    [InlineData(840, 1, 840)]
+    [InlineData(841, 0.5, 420)]
+    [InlineData(841, 1, 840)]
+    [InlineData(3, 1, 2)]
+    [InlineData(0, 1, 0)]
+    [InlineData(-4, 1, 0)]
+    public void A_box_starts_a_share_of_the_spare_room_in_even_pixels(int room, double fraction, int offset)
+    {
+        Assert.Equal(offset, VideoCrop.Offset(room, fraction));
+    }
+
+    [Theory]
+    [InlineData(1920, 1080, 864, 1080)] // 16:9 to 4:5: only across
+    [InlineData(1080, 1920, 1080, 864)] // portrait to 5:4: only down
+    [InlineData(1921, 1081, 1080, 1080)]
+    public void A_box_in_every_position_stays_inside_the_frame(int frameW, int frameH, int boxW, int boxH)
+    {
+        foreach (var position in VideoCrop.Positions)
+        {
+            Assert.True(VideoCrop.TryParsePosition(position, out var fx, out var fy));
+            var (x, y) = (VideoCrop.Offset(frameW - boxW, fx), VideoCrop.Offset(frameH - boxH, fy));
+            Assert.True(x % 2 == 0 && y % 2 == 0, position);
+            Assert.InRange(x, 0, frameW - boxW);
+            Assert.InRange(y, 0, frameH - boxH);
+        }
+        // The corners are the extremes of the room.
+        Assert.Equal(0, VideoCrop.Offset(frameW - boxW, 0));
+        Assert.Equal((frameW - boxW) & ~1, VideoCrop.Offset(frameW - boxW, 1));
+    }
+
+    [Fact]
+    public void The_position_is_off_by_default_and_a_clone_keeps_it()
+    {
+        Assert.Equal("", new Preset().Media.CropPosition);
+        var preset = new Preset { Media = { CropFrame = "4:5", CropPosition = "left" } };
+        Assert.Equal("left", preset.Clone().Media.CropPosition);
+    }
+
     [Fact]
     public void A_crop_of_a_vob_or_dv_video_is_saved_as_mp4()
     {

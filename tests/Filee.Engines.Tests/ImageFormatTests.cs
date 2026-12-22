@@ -345,4 +345,62 @@ public class ImageFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
         ImageEncoder.ApplyOptions(high, new ImageOptions(), "tiff");
         Assert.Equal(8u, high.Depth);
     }
+
+    /// <summary>
+    /// #1601: the preset's resampling filter is the one the resize uses. A 2 x 2 checkerboard enlarged 4x stays pure
+    /// black and white with nearest neighbour, and Automatic (ImageMagick's own choice) blends the edges into greys.
+    /// </summary>
+    [Theory]
+    [InlineData(ResizeFilter.Nearest, 2)]
+    [InlineData(ResizeFilter.Auto, 3)]
+    public void ApplyOptions_resizes_with_the_chosen_filter(ResizeFilter filter, int minColours)
+    {
+        using var checker = new MagickImage(MagickColors.White, 2, 2);
+        checker.GetPixels().SetPixel(0, 0, [0, 0, 0]);
+        checker.GetPixels().SetPixel(1, 1, [0, 0, 0]);
+        ImageEncoder.ApplyOptions(checker, new ImageOptions { Resize = ResizeMode.Percent, ResizePercent = 400, ResizeFilter = filter }, "png");
+
+        Assert.Equal(8u, checker.Width);
+        var colours = checker.Histogram().Count;
+        if (filter == ResizeFilter.Nearest)
+            Assert.Equal(minColours, colours);
+        else
+            Assert.True(colours >= minColours, $"{filter} gave {colours} colours");
+    }
+
+    /// <summary>
+    /// #2045: JPEG XL honours <see cref="ImageOptions.Quality"/> (1-100): lower quality shrinks the file, and 100
+    /// encodes losslessly (distance 0), decoding back to identical pixels.
+    /// </summary>
+    [Fact]
+    public async Task Jxl_quality_controls_size_and_100_is_lossless()
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "gradient.png");
+        byte[] originalRgb;
+        using (var img = new MagickImage("gradient:#C04020-#2060C0", 160, 120))
+        {
+            img.AddNoise(NoiseType.Gaussian, 0.4);
+            img.Write(source, MagickFormat.Png);
+            using var reloaded = new MagickImage(source);
+            originalRgb = reloaded.GetPixels().ToByteArray(PixelMapping.RGB)!;
+        }
+
+        var low = await fx.ConvertAsync([source], new Preset { TargetFormat = "jxl", Image = { Quality = 40 }, Output = { FileNamePattern = "{name}_40" } });
+        var lossless = await fx.ConvertAsync([source], new Preset { TargetFormat = "jxl", Image = { Quality = 100 }, Output = { FileNamePattern = "{name}_100" } });
+
+        AssertDone(low);
+        AssertDone(lossless);
+        var lowPath = low.Outputs.Single();
+        var losslessPath = lossless.Outputs.Single();
+        Assert.True(new FileInfo(lowPath).Length < new FileInfo(losslessPath).Length,
+            $"q40 ({new FileInfo(lowPath).Length}) should be smaller than q100 ({new FileInfo(losslessPath).Length})");
+
+        using var decodedLossless = new MagickImage(losslessPath);
+        Assert.Equal(MagickFormat.Jxl, decodedLossless.Format);
+        Assert.Equal(originalRgb, decodedLossless.GetPixels().ToByteArray(PixelMapping.RGB));
+
+        using var decodedLow = new MagickImage(lowPath);
+        Assert.NotEqual(originalRgb, decodedLow.GetPixels().ToByteArray(PixelMapping.RGB));
+    }
 }

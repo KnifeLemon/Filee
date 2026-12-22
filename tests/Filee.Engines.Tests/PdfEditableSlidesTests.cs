@@ -278,7 +278,7 @@ public class PdfEditableSlidesTests(EngineFixture fx) : IClassFixture<EngineFixt
     [Fact]
     public async Task Slides_as_pictures_is_still_there_as_an_option()
     {
-        var pptx = await ConvertAsync(MakeDeckPdf(fx.NewFolder()), new Preset { TargetFormat = "pptx", Pdf = { SlidePictures = true } });
+        var pptx = await ConvertAsync(MakeDeckPdf(fx.NewFolder()), new Preset { TargetFormat = "pptx", Pdf = { EditableSlides = false } });
 
         var (tree, _) = Assert.Single(Slides(pptx));
         Assert.Single(tree.Descendants(P + "pic"));

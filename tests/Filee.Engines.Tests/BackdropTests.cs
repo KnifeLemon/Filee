@@ -519,6 +519,26 @@ public class BackdropTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_JPEG_XL_picture_can_be_put_behind()
+    {
+        // JPEG XL was read everywhere else in Filee, but the picker didn't offer it and the reader refused it (#2166).
+        Assert.Contains("*.jxl", BackdropComposer.PictureBehindPatterns);
+        var folder = fx.NewFolder();
+        var path = Path.Combine(folder, "behind.jxl");
+        using (var source = new MagickImage(MagickColors.Red, 64, 48))
+            source.Write(path, MagickFormat.Jxl);
+        using var read = BackdropComposer.ReadPictureBehind(path);
+        Assert.NotNull(read);
+        Assert.Equal(64u, read.Width);
+        Assert.Equal(48u, read.Height);
+        // Saved under another picture's extension, it is still read by its first bytes.
+        var renamed = Path.Combine(folder, "behind.png");
+        File.Copy(path, renamed);
+        using var sniffed = BackdropComposer.ReadPictureBehind(renamed);
+        Assert.NotNull(sniffed);
+    }
+
+    [Fact]
     public void A_wide_pictures_corners_are_as_smooth_as_a_small_ones()
     {
         // Skia's clip gave up smoothing once the canvas was some 8,000 px wide: a phone photo's corners were steps.

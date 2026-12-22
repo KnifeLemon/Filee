@@ -107,11 +107,15 @@ public sealed class ConversionJob
     public ConversionJob(IReadOnlyList<string> sources, Preset preset, string presetDisplayName, ISourceFetcher? fetcher = null,
         IReadOnlySet<string>? folderSources = null)
     {
-        // A Shapefile's .dbf, .shx, .prj, ... dropped with its .shp are part of it, not files to convert on their own.
+        // A Shapefile's .dbf, .shx, .prj, ... dropped with its .shp are part of it, not files to convert on their own;
+        // multiple IFOs (and sibling VOBs/BUPs) of one VIDEO_TS folder collapse to one IFO so the disc converts once. An
+        // archive target takes the files as they are, in one archive or one each, so every file chosen stays.
         if (!preset.IsCopyToFolder)
         {
-            var mainFiles = Formats.CompanionFiles.WithoutCompanions(sources.Where(s => folderSources?.Contains(s) != true).ToList())
-                .ToHashSet(Platform.FileSystemPaths.Comparer);
+            var nonFolders = Formats.CompanionFiles.WithoutCompanions(sources.Where(s => folderSources?.Contains(s) != true).ToList());
+            if (Formats.FormatRegistry.FindById(preset.TargetFormat)?.Category != Formats.FormatCategory.Archive)
+                nonFolders = Formats.DvdVideoFolders.Collapse(nonFolders);
+            var mainFiles = nonFolders.ToHashSet(Platform.FileSystemPaths.Comparer);
             sources = sources.Where(s => folderSources?.Contains(s) == true || mainFiles.Contains(s)).ToList();
         }
         Preset = preset.Clone(); // later edits of the preset must not affect a running job
@@ -130,6 +134,24 @@ public sealed class ConversionJob
     public ISourceFetcher? Fetcher { get; }
     public Preset Preset { get; }
     public string PresetDisplayName { get; }
+
+    /// <summary>
+    /// Asks for the password of an encrypted archive while the job runs (#1791); null (or an empty answer) gives up and
+    /// the file fails as before. Null for a job nobody can be asked about (the command line, watched folders).
+    /// </summary>
+    public Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? AskArchivePassword { get; init; }
+
+    /// <summary>
+    /// The archive password tried first: the one given beforehand (<c>filee --password</c>), then the last one that
+    /// opened an archive of this job, so a batch with one password asks once. In memory only.
+    /// </summary>
+    public ArchivePassword? ArchivePassword { get; set; }
+
+    /// <summary>Lets one archive of the job at a time ask for its password and try it.</summary>
+    internal SemaphoreSlim ArchivePasswordGate { get; } = new(1, 1);
+
+    /// <summary>Set to 1 once this batch logs that ImageMagick waited for free physical memory.</summary>
+    internal int MemoryWaitLogged;
     public IReadOnlyList<FileResult> Files { get; }
     public JobState State { get; internal set; } = JobState.Queued;
 

@@ -51,6 +51,7 @@ public static class AppHost
         services.AddSingleton(_ => new EngineEnvironment(dataDir));
         services.AddSingleton(sp => EngineRegistry.CreateAll(sp.GetRequiredService<EngineEnvironment>(), sp.GetRequiredService<ILoggerFactory>()));
         services.AddSingleton(sp => new ConverterCatalog(sp.GetRequiredService<IReadOnlyList<IConverter>>()));
+        services.AddSingleton(sp => new ImageMemoryGate(sp.GetRequiredService<IPlatformServices>().ReadPhysicalMemory));
         services.AddSingleton(sp => new JobQueue(
             sp.GetRequiredService<ConverterCatalog>(),
             EngineRegistry.FindPdfMerger(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
@@ -58,7 +59,8 @@ public static class AppHost
             EngineRegistry.FindFileCombiner(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
             EngineRegistry.FindTiffMerger(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
             EngineRegistry.FindMediaJoiner(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
-            sp.GetRequiredService<IPlatformServices>().MoveToTrash));
+            sp.GetRequiredService<IPlatformServices>().MoveToTrash,
+            sp.GetRequiredService<ImageMemoryGate>()));
 
         // Files dragged from a browser with only an address are downloaded without the browser's cookies.
         services.AddSingleton(_ => new WebDownloader(userAgent: $"Filee/{typeof(AppHost).Assembly.GetName().Version?.ToString(3)}"));
@@ -66,8 +68,12 @@ public static class AppHost
         services.AddSingleton<PresetAvailability>();
         services.AddSingleton<RadialViewModel>();
         services.AddSingleton<ConversionService>();
-        // "Mark this frame": the frames on their way to Annotate, deleted once marked (and when Filee quits).
-        services.AddSingleton(sp => new MarkedFrames(JobQueue.DefaultWorkRoot, sp.GetRequiredService<JobQueue>()));
+        // "Mark this frame": the frames on their way to Annotate, deleted once marked (and when Filee quits); the
+        // folders their copies went to, remembered for Cut a clip's tray; an earlier copy of a frame marked again to
+        // the Trash.
+        services.AddSingleton(sp => new MarkedFrames(JobQueue.DefaultWorkRoot, sp.GetRequiredService<JobQueue>(),
+            sp.GetRequiredService<UserDataStore>().Directory, sp.GetRequiredService<IPlatformServices>().MoveToTrash,
+            sp.GetService<ILogger<MarkedFrames>>()));
         services.AddSingleton<SpreadsheetPrintService>();
         services.AddSingleton<WatchFolderService>();
         services.AddSingleton<Filee.App.Services.Connect.SharedFolderManager>();
@@ -77,6 +83,8 @@ public static class AppHost
         services.AddSingleton<StagedFiles>();
         services.AddSingleton<TrayService>();
         services.AddSingleton<UpdateService>();
+        services.AddSingleton(sp => new QuietNotices(sp.GetRequiredService<IPlatformServices>().IsUserBusy,
+            sp.GetRequiredService<ILogger<QuietNotices>>()));
         services.AddSingleton<MemoryTrimmer>();
         services.AddSingleton<WindowService>();
         services.AddSingleton<WhatsNewService>();

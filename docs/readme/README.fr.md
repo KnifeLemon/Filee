@@ -11,6 +11,8 @@
   <a href="https://filee.sh"><b>Site web</b></a> ·
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>Télécharger</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>LinkedIn</b></a> ·
+  <a href="https://www.instagram.com/filee.sh/"><b>Instagram</b></a> ·
+  <a href="https://www.youtube.com/@filee-sh"><b>YouTube</b></a> ·
   <a href="#installation">Installation</a> ·
   <a href="#ligne-de-commande">Ligne de commande</a> ·
   <a href="#développement">Développement</a>
@@ -143,7 +145,7 @@ Pour annuler, supprimez ces entrées dans Sécurité Windows → Contrôle des a
 - **Des dossiers surveillés** convertissent chaque fichier qui y arrive.
 - **Conversions récentes** dans l'Accueil, chacune avec sa miniature : ouvrez le résultat, ou ouvrez-le avec une autre application.
 - **D'autres points d'entrée** : le menu contextuel, un raccourci clavier, la zone de dépôt et la [commande `filee`](#ligne-de-commande).
-- Thèmes clair et sombre avec votre propre couleur d'accentuation et l'opacité du menu circulaire, en English, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, Русский, العربية (de droite à gauche), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, বাংলা, فارسی et Монгол.
+- Thèmes clair et sombre avec votre propre couleur d'accentuation et l'opacité du menu circulaire, en English, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, Русский, العربية (de droite à gauche), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, বাংলা, فارسی, Монгол et Українська.
 
 ## Captures d'écran
 
@@ -166,8 +168,8 @@ Pour annuler, supprimez ces entrées dans Sécurité Windows → Contrôle des a
 | **Vectoriel** : SVG, SVGZ, EMF, WMF, AI<br>EPS, PS¹<br>CDR, VSD, CGM, ODG, FODG² | PDF (vectoriel), PNG et autres images,<br>SVG ↔ SVGZ, SVG → DXF/DWG, PDF → EPS/PS, SVG → EMF, WMF, ODG² |
 | **PDF** | DOCX, HWPX, TXT, PNG, JPG, TIFF, CBZ, PPTX (une image par page), SVG² ;<br>fusionner (dans l'ordre que vous choisissez d'abord), diviser, plages de pages, compresser (PDF plus légers) |
 | **Documents** : DOCX, DOCM, DOTX, DOC, DOT, ODT, EML, Outlook MSG ;<br>OFD (factures électroniques et documents officiels chinois) en lecture<br>FODT, OTT, RTF, WPS, WPD, Pages, ClarisWorks, MacWrite, T602, …² | PDF, DOCX, HWPX, EPUB, TXT, HTML ;<br>MSG → EML<br>ODT, FODT, OTT² |
-| **Feuilles de calcul** : XLSX, XLSM, XLS, XLT, ODS, CSV, TSV<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
-| **Présentations** : PPTX, PPTM, POTX, POTM, PPSX<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
+| **Feuilles de calcul** : XLSX, XLSM, XLS, XLT, ODS, CSV, TSV ;<br>OMV (jamovi) en lecture<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
+| **Présentations** : PPTX, PPTM, POTX, POTM, PPSX, PPSM<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
 | **HWP** : HWP, HWPX | PDF, PNG, DOCX, HWPX ↔ HWP, TXT, Markdown, HTML |
 | **Texte** : TXT, LOG, code source de scripts (PY, PAC, BAT, COMMAND ; lus, jamais exécutés), Markdown, HTML ;<br>MHTML (pages web enregistrées) en lecture<br>Jupyter, reStructuredText, Org, MediaWiki, DocBook, Textile, OPML<br>LaTeX, AsciiDoc, Typst, man³ | TXT UTF-8, PDF, DOCX, HWPX, EPUB<br>entre eux, diapositives PPTX³ |
 | **Livres numériques** : EPUB, KEPUB, MOBI, AZW3, AZW, AZW4, FB2, CBZ, CBR, CB7, HTMLZ, TXTZ, CHM, PDB, PML, TCR, RB, SNB, OEB<br>LIT, LRF⁴ | PDF, EPUB, KEPUB (Kobo), DOCX, TXT, HTML, HWPX<br>MOBI, AZW3 |
@@ -176,7 +178,7 @@ Pour annuler, supprimez ces entrées dans Sécurité Windows → Contrôle des a
 | **Sous-titres** : SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD, SCC | entre eux, en UTF-8 (les fichiers coréens en CP949 sont lus correctement) |
 | **Archives** : ZIP, ANSYS Workbench (WBPZ), 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, ISO, CAB, DMG, ALZ, EGG, … | extraire, ZIP, 7Z, TAR, TAR.GZ ;<br>n'importe quels fichiers → un seul ZIP |
 | **CAO** : DWG, DXF | PDF, SVG, PNG, DWG ↔ DXF |
-| **Polices** : TTF, OTF, WOFF, WOFF2, EOT ;<br>FON (polices bitmap Windows) en lecture | conversion entre elles ;<br>FON → un fichier par taille |
+| **Polices** : TTF, OTF, WOFF, WOFF2, EOT ;<br>TTC, FON (polices bitmap Windows) en lecture | conversion entre elles ;<br>FON → un fichier par taille |
 | **Données** : JSON, JSON Lines, YAML, TOML, XML<br>vCard, iCalendar | entre eux, CSV et XLSX (tableaux) ;<br>vCard, iCalendar ↔ CSV |
 | **Modèles 3D** : GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ;<br>FBX en lecture | entre eux, aperçu PNG |
 | **Données géospatiales vectorielles** : Shapefile, GeoJSON, KML, KMZ, GPX<br>CSV avec coordonnées ;<br>Garmin FIT en lecture | entre eux et CSV / XLSX / JSON ;<br>les données projetées (UTM, Web Mercator, Lambert, Albers) sortent en longitude / latitude WGS 84 |

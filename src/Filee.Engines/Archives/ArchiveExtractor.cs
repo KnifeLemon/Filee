@@ -18,6 +18,7 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Platform;
 using Filee.Engines.Uyap;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Archives;
 
@@ -27,7 +28,12 @@ namespace Filee.Engines.Archives;
 /// sets a small one.
 /// </param>
 /// <param name="sevenZip">The optional 7-Zip (<see cref="SevenZip.Locate"/>), or null when it isn't installed.</param>
-internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? streamLimit = null)
+/// <param name="logger">Notes what an MSI package's tables leave out (MsiPackage).</param>
+/// <param name="password">
+/// The password of an encrypted archive (#1791); null when none was given. Only 7-Zip decrypts: Filee's own readers
+/// refuse encrypted entries, and such an archive goes to 7-Zip when it is installed.
+/// </param>
+internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? streamLimit = null, ILogger? logger = null, string? password = null)
 {
     /// <summary>
     /// The refusal of an archive only 7-Zip unpacks (a method or feature Filee's readers lack) while it isn't
@@ -40,7 +46,7 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
     [
         "zip", "jar", "zxp", "nupkg", "apks", "aab", "msix", "7z", "rar", "tar", "tgz", "tbz2", "txz", "tar7z", "tz", "tlz",
         "tzst", "gz", "bz2", "xz", "lzma", "z", "lz", "zst", "cpio", "deb", "rpm", "iso", "alz", "egg", "split", "cab", "lha", "arj", "dmg",
-        "img", "gma", "vpk", "bsp",
+        "img", "gma", "vpk", "bsp", "msi",
         "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack",
     ];
 
@@ -123,6 +129,18 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
                     PassOnMark(archive, folder);
                     return;
                 }
+            // A Windows Installer package (#1960): its files by their real names from the tables, the embedded cabinets
+            // unpacked by 7-Zip.
+            case "msi":
+                await MsiPackage.ExtractAsync(archive, folder, sevenZip, scratchRoot, streamLimit, logger, cancellationToken);
+                PassOnMark(archive, folder);
+                return;
+        }
+        // The password of an encrypted archive was given (#1791): only 7-Zip decrypts.
+        if (password is not null && sevenZip is not null && SevenZipAlsoReads.Contains(format))
+        {
+            await WithSevenZipAsync(sevenZip, archive, format, folder, scratchRoot, cancellationToken);
+            return;
         }
         if (sevenZip is not null && format is "7z" or "tar7z" && SevenZipReader.NeedsOtherDecoder(archive))
         {
@@ -134,6 +152,13 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
             var limit = (streamLimit ?? ArchiveSafety.StreamLimit)(folder);
             await Task.Run(() => ExtractInProcess(archive, format, folder, cancellationToken, limit), cancellationToken);
             PassOnMark(archive, folder);
+        }
+        catch (Exception ex) when (ArchiveSafety.IsEncrypted(ex) && SevenZipAlsoReads.Contains(format) && sevenZip is not null)
+        {
+            // Encrypted entries: 7-Zip asks for the password (ArchivePasswordException, #1791) and decrypts with it.
+            ArchiveFiles.TryDeleteFolder(folder);
+            Directory.CreateDirectory(folder);
+            await WithSevenZipAsync(sevenZip, archive, format, folder, scratchRoot, cancellationToken);
         }
         catch (Exception ex) when (MayRetry(ex) && SevenZipAlsoReads.Contains(format) && sevenZip is not null)
         {
@@ -264,8 +289,8 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
     private async Task WithSevenZipAsync(SevenZip tool, string archive, string format, string folder, string scratchRoot,
         CancellationToken cancellationToken)
     {
-        var entries = await tool.ListAsync(archive, cancellationToken);
-        ArchiveSafety.CheckListing(entries, Path.GetFileName(archive), new FileInfo(archive).Length, folder);
+        var entries = await tool.ListAsync(archive, cancellationToken, password);
+        ArchiveSafety.CheckListing(entries, Path.GetFileName(archive), new FileInfo(archive).Length, folder, hasPassword: password is not null);
         // 7-Zip lists no name for some (.bz2, .xz), and never more than one file.
         if (SingleStream.Contains(format) && entries.Count(e => !e.IsFolder) <= 1)
         {
@@ -274,7 +299,7 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
             return;
         }
         var links = entries.Where(e => e.IsSymbolicLink).Select(e => e.Path).ToList();
-        await tool.ExtractAsync(archive, folder, links, scratchRoot, cancellationToken);
+        await tool.ExtractAsync(archive, folder, links, scratchRoot, cancellationToken, password);
         PassOnMark(archive, folder);
     }
 

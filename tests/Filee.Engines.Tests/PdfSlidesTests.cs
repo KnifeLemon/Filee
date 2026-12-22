@@ -1,4 +1,4 @@
-// PDF → PPTX with a picture of each page on its own slide (PdfOptions.SlidePictures; the editable slides have
+// PDF → PPTX with a picture of each page on its own slide (PdfOptions.EditableSlides off; the editable slides have
 // PdfEditableSlidesTests): slide count and size, pictures fitted and centred, the page range, the speaker notes, the
 // Open XML SDK validator, Filee's own PPTX reader as a second reader, clear failures, and routes: the PDF slides are
 // reached from a PDF only and are never a step towards another format.
@@ -39,7 +39,7 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     private async Task<ConversionJob> RunAsync(string input, Preset? preset = null) =>
-        await fx.ConvertAsync([input], preset ?? new Preset { TargetFormat = "pptx", Pdf = { SlidePictures = true } });
+        await fx.ConvertAsync([input], preset ?? new Preset { TargetFormat = "pptx", Pdf = { EditableSlides = false } });
 
     private async Task<string> ConvertAsync(string input, Preset? preset = null)
     {
@@ -176,7 +176,7 @@ public class PdfSlidesTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task The_page_range_picks_the_slides_and_the_resolution_is_at_least_150_dpi()
     {
         var path = MakePdf(fx.NewFolder(), (A4Width, A4Height), (A4Width, A4Height), (A4Width, A4Height), (A4Width, A4Height));
-        var preset = new Preset { TargetFormat = "pptx", Pdf = { PageRange = "2-3", RenderDpi = 72, SlidePictures = true } };
+        var preset = new Preset { TargetFormat = "pptx", Pdf = { PageRange = "2-3", RenderDpi = 72, EditableSlides = false } };
 
         var pptx = await ConvertAsync(path, preset);
 

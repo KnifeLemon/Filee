@@ -4,6 +4,7 @@
 
 using System.Collections.Concurrent;
 using Filee.Engines.Typesetting;
+using Filee.Engines.Fonts;
 using SkiaSharp;
 
 namespace Filee.Engines.Cad;
@@ -178,7 +179,7 @@ internal static class CadFonts
             foreach (var family in CjkFamilies)
                 if (Find(family, bold, false) is { } face && face.ContainsGlyph(key.CodePoint))
                     return face;
-            return SKFontManager.Default.MatchCharacter(null, Style(bold, false), ["ko", "zh", "ja"], key.CodePoint);
+            return GlyphFallback.Match(key.CodePoint, Style(bold, false), ["ko", "zh", "ja"]);
         }) ?? primary;
 
     private static SKTypeface? Find(string family, bool bold, bool italic) =>

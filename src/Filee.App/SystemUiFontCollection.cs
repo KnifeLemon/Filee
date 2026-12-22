@@ -84,7 +84,11 @@ internal sealed class SystemUiFontCollection : IFontCollection
     internal static bool Installed(string familyName, out string name)
     {
         name = Unaliased(familyName);
+#if FILEE_SETUP
+        return true; // Setup runs on Windows, which lists every family it can be asked for.
+#else
         return Filee.Engines.Typesetting.SystemFonts.Asks(name);
+#endif
     }
 
     public IEnumerator<FontFamily> GetEnumerator() => Enumerable.Empty<FontFamily>().GetEnumerator();

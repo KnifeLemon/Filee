@@ -31,6 +31,7 @@ internal static class PdfCmykContent
     {
         try
         {
+            PdfPreflight.Check(path, forPdfPig: true);
             using var pdf = PdfDocument.Open(path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
             var cmyk = pages.Where(p => p >= 0 && p < pdf.NumberOfPages).Take(MaxPages).Any(p => UsesCmyk(pdf, pdf.GetPage(p + 1)));
             return new Findings(cmyk, cmyk ? OutputProfile(pdf) : null);

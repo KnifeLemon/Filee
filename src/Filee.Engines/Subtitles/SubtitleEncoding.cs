@@ -5,6 +5,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Subtitles;
 
@@ -76,7 +77,7 @@ internal static partial class SubtitleEncoding
             return null;
         try
         {
-            var encoding = Encoding.GetEncoding(match.Groups["name"].Value);
+            var encoding = DeclaredEncoding.Get(match.Groups["name"].Value);
             // A file claiming UTF-8 that isn't valid UTF-8 was saved by a program that lied: guess instead.
             return encoding.CodePage is 65001 or 1200 or 1201 ? null : encoding;
         }

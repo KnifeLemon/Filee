@@ -24,7 +24,7 @@ Each component remains under its own license.
 | LTRData.Extensions 1.0.23 (dependency of LTRData.DiscUtils.Streams on .NET 10) | MIT | https://github.com/LTRData/Library |
 | QRCoder | MIT | https://github.com/codebude/QRCoder |
 | Markdig | BSD-2-Clause | https://github.com/xoofx/markdig |
-| ExifTool (optional engine, downloaded on request: the Metadata tool reads and writes with it) | Perl's licence (Artistic or GPL), separate program | https://exiftool.org |
+| ExifTool (optional engine, downloaded on request: the Metadata tool reads and writes with it, and it copies a camera RAW file's EXIF into converted pictures) | Perl's licence (Artistic or GPL), separate program | https://exiftool.org |
 | ExcelNumberFormat | MIT | https://github.com/andersnm/ExcelNumberFormat |
 | ExcelDataReader | MIT | https://github.com/ExcelDataReader/ExcelDataReader |
 | PdfPig (PDF text, layout and pictures) | Apache-2.0 | https://github.com/UglyToad/PdfPig |
@@ -92,6 +92,7 @@ Downloaded from their official release pages when the user chooses to install th
 | NMKD Superscale (`4x_NMKD-Superscale-SP_178000_G`, nmkd) | WTFPL | https://github.com/upscayl/custom-models |
 | RealESRGAN General (`RealESRGAN_General_x4_v3`, Xintao Wang) | BSD-3-Clause | https://github.com/xinntao/Real-ESRGAN |
 | RealESRGAN General WDN (`RealESRGAN_General_WDN_x4_v3`, Xintao Wang) | BSD-3-Clause | https://github.com/xinntao/Real-ESRGAN |
+| RealESRGAN Anime Video v3 (`realesr-animevideov3-x4`, Xintao Wang) | BSD-3-Clause | https://github.com/xinntao/Real-ESRGAN |
 | 4xLSDIR (`4xLSDIR`, Philip Hofmann / Phhofm) | CC-BY-4.0 | https://github.com/upscayl/custom-models, https://openmodeldb.info/models/4x-LSDIR |
 | 4xLSDIRplusC (`4xLSDIRplusC`, Philip Hofmann / Phhofm) | CC-BY-4.0 | https://github.com/upscayl/custom-models, https://openmodeldb.info/models/4x-LSDIRplusC |
 | 4xLSDIRCompactC3 (`4xLSDIRCompactC3`, Philip Hofmann / Phhofm) | CC-BY-4.0 | https://github.com/upscayl/custom-models, https://openmodeldb.info/models/4x-LSDIRCompactC3 |
@@ -137,6 +138,13 @@ East_Asian_Width tables that `build/generate-unicode-tables.ps1` generates from 
 (`icu4c/source/data/brkitr/dictionaries`), re-encoded by `build/generate-word-dictionaries.ps1` (Unicode License v3,
 Copyright © 2016 and later Unicode, Inc. and others; Copyright © 2006-2015 International Business Machines Corporation,
 Apple Inc., and others, https://github.com/unicode-org/icu/blob/main/LICENSE).
+## Data from other projects
+
+| Component | License | Project |
+|---|---|---|
+| Janome thread chart (the 78 thread colours in `Filee.Engines/Vector/JefEmbroidery.cs`, from `EmbThreadJef.py`), from pyembroidery | MIT | https://github.com/EmbroidePy/pyembroidery |
+| Brother PEC thread chart (the 64 thread colours in `Filee.Engines/Vector/PesEmbroidery.cs`, from `EmbThreadPec.py`), from pyembroidery | MIT | https://github.com/EmbroidePy/pyembroidery |
+| Janome JEF and Brother PES/PEC writers (hoop sizes and PEC header layout in `Filee.Engines/Vector/JefWriter.cs` and `PesWriter.cs`, from `JefWriter.py` and `PecWriter.py`), adapted from pyembroidery | MIT | https://github.com/EmbroidePy/pyembroidery |
 
 ## Fonts and icons
 
@@ -145,6 +153,7 @@ Apple Inc., and others, https://github.com/unicode-org/icu/blob/main/LICENSE).
 | Noto Sans, Noto Sans Arabic, Noto Sans JP, Noto Sans KR, Noto Sans SC, Noto Sans Devanagari, Noto Sans Thai, Noto Sans Bengali | SIL Open Font License 1.1 | https://github.com/notofonts |
 | Test fonts in `tests/Filee.Engines.Tests/Fonts` (subsets of Noto Sans and Noto Sans KR; not shipped) | SIL Open Font License 1.1 | see `OFL.txt` in that folder |
 | Material Design Icons (Pictogrammers) | Apache-2.0 | https://pictogrammers.com |
+| Lucide (the System, Light and Dark icons on the Theme page) | ISC | https://lucide.dev |
 | Simple Icons 16.35.0 (GitHub Sponsors, Patreon, Ko-fi and PayPal logos in the Sponsor window) | CC0-1.0 | https://simpleicons.org |
 
 The GitHub Sponsors, Patreon, Ko-fi and PayPal names and logos are trademarks of their owners and are used only to link

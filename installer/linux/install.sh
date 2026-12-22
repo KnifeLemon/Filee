@@ -45,6 +45,8 @@ done
 
 source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 data_dir=${XDG_DATA_HOME:-"$HOME/.local/share"}
+# A relative XDG_DATA_HOME is invalid (XDG spec); Filee ignores it too (#2125).
+case $data_dir in /*) ;; *) data_dir="$HOME/.local/share" ;; esac
 install_dir="$data_dir/filee/application"
 bin_dir="$HOME/.local/bin"
 desktop_file="$data_dir/applications/com.filee.app.desktop"
@@ -356,7 +358,8 @@ desktop.write_text(
     'Comment=Convert files with Filee\n'
     f'Exec={quoted_exec(str(app / "Filee"))} --convert %F\n'
     f'Icon={desktop_value(app / "filee.png")}\n'
-    'Terminal=false\nCategories=Utility;\nX-Filee-Managed=true\n', encoding='utf-8')
+    # StartupWMClass matches Avalonia's X11 WM_CLASS (the entry assembly name), so the taskbar shows this icon.
+    'Terminal=false\nCategories=Utility;\nStartupWMClass=Filee\nX-Filee-Managed=true\n', encoding='utf-8')
 PY
 
 if command -v update-desktop-database >/dev/null 2>&1; then

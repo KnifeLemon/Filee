@@ -114,11 +114,11 @@ public class OoxmlVariantTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void Variants_are_converted_by_the_ooxml_engine_and_read_directly()
     {
         var planner = fx.Catalog.CreatePlanner();
-        foreach (var (from, to) in new[] { ("docm", "docx"), ("dotx", "docx"), ("docx", "dotm"), ("xlsm", "xlsx"), ("xlsx", "xltx"), ("pptm", "pptx"), ("potx", "pptx"), ("potm", "pptx"), ("pptm", "potm"), ("ppsx", "pptx"), ("pptx", "ppsx") })
+        foreach (var (from, to) in new[] { ("docm", "docx"), ("dotx", "docx"), ("docx", "dotm"), ("xlsm", "xlsx"), ("xlsx", "xltx"), ("pptm", "pptx"), ("potx", "pptx"), ("potm", "pptx"), ("pptm", "potm"), ("ppsx", "pptx"), ("pptx", "ppsx"), ("ppsm", "pptx"), ("pptm", "ppsm") })
             Assert.Equal("ooxml", Assert.Single(planner.Plan(from, to)!.Steps).Converter.Id);
         // Families never mix.
         Assert.DoesNotContain(fx.Converters.Single(c => c.Id == "ooxml").Edges, e => OoxmlConverter.Variants[e.From].Family != OoxmlConverter.Variants[e.To].Family);
-        foreach (var from in new[] { "docm", "dotx", "dotm", "xlsm", "xltx", "pptm", "potx", "potm", "ppsx" })
+        foreach (var from in new[] { "docm", "dotx", "dotm", "xlsm", "xltx", "pptm", "potx", "potm", "ppsx", "ppsm" })
             Assert.Equal("hwpx-writer", Assert.Single(planner.Plan(from, "hwpx")!.Steps).Converter.Id);
         Assert.Equal("spreadsheet", Assert.Single(planner.Plan("xlsm", "csv")!.Steps).Converter.Id);
         Assert.Equal("spreadsheet", Assert.Single(planner.Plan("xltx", "csv")!.Steps).Converter.Id);
@@ -249,5 +249,48 @@ public class OoxmlVariantTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         DocxAssert.ValidPackage(await ConvertAsync(potm, "docx"));
         HwpxAssert.ValidPackage(await ConvertAsync(potm, "hwpx"));
+    }
+
+    [Fact]
+    public async Task Macro_enabled_slideshows_strip_macros_for_pptx_and_keep_them_for_pptm()
+    {
+        var dir = fx.NewFolder();
+        var pptx = new PptxBuilder();
+        pptx.Slide(pptx.Title("매크로 슬라이드 쇼"));
+        var source = pptx.Save(Path.Combine(dir, "쇼.pptx"));
+        var ppsm = AddMacros(source, "ppsm", dir);
+        File.Delete(source);
+
+        var fromShow = await ConvertAsync(ppsm, "pptx");
+        AssertNoMacros(fromShow);
+        Assert.Equal(OoxmlConverter.Variants["pptx"].ContentType, MainContentType(fromShow));
+        using (var presentation = PresentationDocument.Open(fromShow, false))
+        {
+            Assert.Equal(PresentationDocumentType.Presentation, presentation.DocumentType);
+            var errors = new DocumentFormat.OpenXml.Validation.OpenXmlValidator(FileFormatVersions.Microsoft365).Validate(presentation, TestContext.Current.CancellationToken);
+            Assert.DoesNotContain(errors, e => e.Description.Contains("vba", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Macro-enabled to macro-enabled keeps macros.
+        var pptm = await ConvertAsync(ppsm, "pptm");
+        Assert.Equal(".pptm", Path.GetExtension(pptm));
+        using (var presentation = PresentationDocument.Open(pptm, false))
+            Assert.Equal(PresentationDocumentType.MacroEnabledPresentation, presentation.DocumentType);
+        using (var zip = ZipFile.OpenRead(pptm))
+            Assert.NotNull(zip.GetEntry("ppt/vbaProject.bin"));
+
+        File.Delete(ppsm);
+        var backToShow = await ConvertAsync(pptm, "ppsm");
+        Assert.Equal(".ppsm", Path.GetExtension(backToShow));
+        Assert.Equal(OoxmlConverter.Variants["ppsm"].ContentType, MainContentType(backToShow));
+        using (var show = PresentationDocument.Open(backToShow, false))
+            Assert.Equal(PresentationDocumentType.MacroEnabledSlideshow, show.DocumentType);
+        using (var zip = ZipFile.OpenRead(backToShow))
+            Assert.NotNull(zip.GetEntry("ppt/vbaProject.bin"));
+
+        DocxAssert.ValidPackage(await ConvertAsync(backToShow, "docx"));
+        HwpxAssert.ValidPackage(await ConvertAsync(backToShow, "hwpx"));
+        var md = await ConvertAsync(backToShow, "md");
+        Assert.Contains("매크로 슬라이드 쇼", await File.ReadAllTextAsync(md, TestContext.Current.CancellationToken));
     }
 }

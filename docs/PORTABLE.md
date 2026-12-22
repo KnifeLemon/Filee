@@ -15,7 +15,9 @@ Installer packages keep using the normal user profile. A distribution package ma
 leave out `filee.portable` and any `data` folder (`installer/linux/INSTALL.txt` says so for packagers), or every user
 of it gets portable mode in a folder they can't write to. When the data folder can't be written, Filee shows the
 error in the UI language's fonts and writes it to stderr too, with the cause, since the log would be in that folder.
-Update a marked copy by replacing its application files while keeping `filee.portable` and `data`.
+On Windows and Linux, use the update option in Filee to update a marked copy in place. Filee keeps
+`filee.portable` and `data` and removes the backup after restarting. On macOS, replace the application
+bundle manually and keep `filee.portable` and `data` beside it.
 
 ### Bringing existing data along
 
@@ -39,11 +41,12 @@ import, so declining import does not hide obsolete integration. Declining cleanu
 A failed cleanup can be retried in the dialog. Closing the dialog also remembers a declined cleanup.
 `--uninstall-cleanup` removes only this copy's entries, regardless of the remembered choice.
 
-On Linux, cleanup checks autostart, Thunar actions and shortcuts, and the Thunar, Nautilus, Nemo, KDE and Flea file-manager
-entries. On macOS, it checks the LaunchAgent and legacy Automator Quick Action. The shared Finder service preference
-is left alone because it does not identify a specific executable. Cleanup recognizes the command formats Filee
-generated; malformed or unrecognized entries and linked files are preserved. Removing a macOS LaunchAgent prevents
-future login starts; it does not terminate an already running copy.
+On Linux, cleanup checks autostart, Thunar actions and shortcuts, the Thunar, Nautilus, Nemo, KDE and Flea file-manager
+entries, and Favnyr's "Open with" command (other commands in its `openers.toml` are kept). On macOS, it checks the
+LaunchAgent and legacy Automator Quick Action. The shared Finder service preference is left alone because it does not
+identify a specific executable. Cleanup recognizes the command formats Filee generated; malformed or unrecognized
+entries and linked files are preserved. Removing a macOS LaunchAgent prevents future login starts; it does not
+terminate an already running copy.
 
 ### macOS quarantine
 

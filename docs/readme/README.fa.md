@@ -11,6 +11,8 @@
   <a href="https://filee.sh"><b>وب‌سایت</b></a> ·
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>دانلود</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>لینکدین</b></a> ·
+  <a href="https://www.instagram.com/filee.sh/"><b>اینستاگرام</b></a> ·
+  <a href="https://www.youtube.com/@filee-sh"><b>یوتیوب</b></a> ·
   <a href="#نصب">نصب</a> ·
   <a href="#خط-فرمان">خط فرمان</a> ·
   <a href="#توسعه">توسعه</a>
@@ -171,8 +173,8 @@ Set-ProcessMitigation -Name filee-cli.exe -Disable UserShadowStack
 | **وکتور**: SVG، SVGZ، EMF، WMF، AI<br>EPS، PS¹<br>CDR، VSD، CGM، ODG، FODG² | PDF (وکتور)، PNG و سایر تصاویر،<br>SVG ↔ SVGZ، SVG → DXF/DWG، PDF → EPS/PS، SVG → EMF، WMF، ODG² |
 | **PDF** | DOCX، HWPX، TXT، PNG، JPG، TIFF، CBZ، PPTX (تصویر هر صفحه)، SVG²؛<br>ادغام (با انتخاب ترتیب)، تقسیم، محدوده صفحات، فشرده‌سازی (کاهش حجم PDF) |
 | **اسناد**: DOCX، DOCM، DOTX، EML، پیام Outlook MSG؛<br>خواندن OFD (فاکتورهای الکترونیکی و اسناد رسمی چینی)<br>DOC، ODT، FODT، OTT، RTF، WPS، WPD، Pages، ClarisWorks، MacWrite، T602، …² | PDF، DOCX، HWPX، EPUB، TXT، HTML؛<br>MSG → EML<br>ODT، FODT، OTT² |
-| **صفحات گسترده**: XLSX، XLSM، XLS، XLT، ODS، CSV، TSV<br>OTS، FODS، Numbers، ET² | PDF، XLSX، ODS، CSV، TSV، JSON، HWPX، HTML<br>XLT، OTS² |
-| **ارائه‌ها**: PPTX، PPTM، POTX، POTM، PPSX<br>PPT، ODP، OTP، FODP، Keynote² | PDF، PNG، JPG، DOCX، HWPX<br>OTP² |
+| **صفحات گسترده**: XLSX، XLSM، XLS، XLT، ODS، CSV، TSV؛<br>خواندن OMV (jamovi)<br>OTS، FODS، Numbers، ET² | PDF، XLSX، ODS، CSV، TSV، JSON، HWPX، HTML<br>XLT، OTS² |
+| **ارائه‌ها**: PPTX، PPTM، POTX، POTM، PPSX، PPSM<br>PPT، ODP، OTP، FODP، Keynote² | PDF، PNG، JPG، DOCX، HWPX<br>OTP² |
 | **HWP**: HWP، HWPX | PDF، PNG، DOCX، HWPX ↔ HWP، TXT، Markdown، HTML |
 | **متن**: TXT، LOG، کدهای اسکریپت (PY، PAC، BAT، COMMAND؛ فقط خواندن، هرگز اجرا نمی‌شود)، Markdown، HTML؛<br>خواندن MHTML (صفحات وب ذخیره‌شده)<br>reStructuredText، LaTeX، Org، AsciiDoc، Typst، MediaWiki، DocBook، Jupyter، Textile، man، OPML³ | UTF-8 TXT، PDF، DOCX، HWPX، EPUB<br>تبدیل به یکدیگر، اسلایدهای PPTX³ |
 | **کتاب‌های الکترونیکی**: EPUB، KEPUB، MOBI، AZW3، AZW، AZW4، FB2، CBZ، CBR، CB7، HTMLZ، TXTZ<br>LIT، LRF، CHM، PDB، …⁴ | PDF، EPUB، KEPUB (Kobo)، DOCX، TXT، HTML، HWPX<br>MOBI، AZW3⁴ |
@@ -181,7 +183,7 @@ Set-ProcessMitigation -Name filee-cli.exe -Disable UserShadowStack
 | **زیرنویس**: SRT، ASS/SSA، WebVTT، SAMI (SMI)، LRC، TTML، MicroDVD، SCC | تبدیل به یکدیگر در قالب UTF-8 (فایل‌های CP949 کره‌ای به درستی خوانده می‌شوند) |
 | **آرشیوها**: ZIP، ANSYS Workbench (WBPZ)، 7Z، RAR، TAR، TAR.GZ، TAR.BZ2، TAR.XZ، GZ، ISO، CAB، DMG، ALZ، EGG، … | استخراج، ZIP، 7Z، TAR، TAR.GZ؛<br>هر فایلی → یک فایل ZIP |
 | **CAD**: DWG، DXF | PDF، SVG، PNG، DWG ↔ DXF |
-| **فونت‌ها**: TTF، OTF، WOFF، WOFF2، EOT؛<br>خواندن FON (فونت‌های بیت‌مپ ویندوز) | تبدیل به یکدیگر؛<br>FON → یک فونت برای هر اندازه |
+| **فونت‌ها**: TTF، OTF، WOFF، WOFF2، EOT؛<br>خواندن TTC، FON (فونت‌های بیت‌مپ ویندوز) | تبدیل به یکدیگر؛<br>FON → یک فونت برای هر اندازه |
 | **داده‌ها**: JSON، JSON Lines، YAML، TOML، XML<br>vCard، iCalendar | تبدیل به یکدیگر، CSV و XLSX (جداول)؛<br>vCard، iCalendar ↔ CSV |
 | **مدل‌های سه‌بعدی**: GLB، glTF، STL، OBJ (+ MTL)، 3MF، PLY؛<br>خواندن FBX | تبدیل به یکدیگر، پیش‌نمایش PNG |
 | **وکتورهای مکانی**: Shapefile، GeoJSON، KML، KMZ، GPX<br>CSV با مختصات؛ خواندن Garmin FIT | تبدیل به یکدیگر و CSV / XLSX / JSON؛<br>داده‌های پیش‌افکنده (UTM، Web Mercator، Lambert، Albers) به صورت طول و عرض جغرافیایی WGS 84 تبدیل می‌شوند |

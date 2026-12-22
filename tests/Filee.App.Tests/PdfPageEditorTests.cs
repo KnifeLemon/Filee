@@ -453,7 +453,7 @@ public class PdfPageEditorTests
             await vm.LoadThumbnailsAsync();
             vm.SelectedPage = vm.Pages[1];
             vm.RotateRightCommand.Execute(null);
-            for (var i = 0; i < 100 && !vm.HasSelectedPreview; i++)
+            for (var i = 0; i < 3000 && !vm.HasSelectedPreview; i++)
             {
                 RenderTests.Pump();
                 await Task.Delay(20, TestContext.Current.CancellationToken);

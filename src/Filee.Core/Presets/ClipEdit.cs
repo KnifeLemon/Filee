@@ -59,7 +59,19 @@ public sealed class ClipPart
     public ClipPart Clone() => (ClipPart)MemberwiseClone();
 }
 
-/// <summary>Music (or any sound) from another file played under a clip, its own track.</summary>
+/// <summary>One song in the music played under a clip (<see cref="ClipMusic.Songs"/>).</summary>
+public sealed class ClipSong
+{
+    /// <summary>The file the song comes from (any audio, or the sound of a video).</summary>
+    public string Path { get; set; } = "";
+
+    /// <summary>How long the file is, in seconds.</summary>
+    public double Length { get; set; }
+
+    public ClipSong Clone() => (ClipSong)MemberwiseClone();
+}
+
+/// <summary>Music (or any sound) from one or more files played back to back under a clip, its own track.</summary>
 public sealed class ClipMusic
 {
     /// <summary>How loud the music is to start with: under the clip's own sound, not over it.</summary>
@@ -68,16 +80,19 @@ public sealed class ClipMusic
     /// <summary>Seconds the music fades in and out at its ends, so it doesn't start or stop with a jump.</summary>
     public const double FadeSeconds = 1;
 
-    /// <summary>The file the music comes from (any audio, or the sound of a video).</summary>
+    /// <summary>
+    /// The first song's file (any audio, or the sound of a video). Kept in sync with <see cref="Songs"/> and read on
+    /// its own for clips saved before playlists existed (<see cref="Playlist"/>).
+    /// </summary>
     public string Path { get; set; } = "";
 
     /// <summary>How far into the clip the music starts, in seconds.</summary>
     public double Offset { get; set; }
 
-    /// <summary>Where in the file it starts playing, in seconds.</summary>
+    /// <summary>Where in the music (playlist) it starts playing, in seconds.</summary>
     public double From { get; set; }
 
-    /// <summary>How long the file is, in seconds.</summary>
+    /// <summary>How long the music is, in seconds (total of <see cref="Songs"/>, or of <see cref="Path"/> on older clips).</summary>
     public double Length { get; set; }
 
     /// <summary>How loud, 1 as recorded (0 to 2).</summary>
@@ -87,15 +102,54 @@ public sealed class ClipMusic
     public bool Fade { get; set; } = true;
 
     /// <summary>
-    /// Plays again from the file's start each time it ends, until the clip ends (#1432). The first time it plays from
-    /// <see cref="From"/>, so where it is in its file <c>t</c> seconds later is (<see cref="From"/> + t) mod
-    /// <see cref="Length"/>. Needs a known <see cref="Length"/>.
+    /// Plays again from the start of the list each time it ends, until the clip ends (#1432). The first time it plays
+    /// from <see cref="From"/>, so where it is <c>t</c> seconds later is (<see cref="From"/> + t) mod
+    /// <see cref="TotalLength"/>. Needs every song's length to be known.
     /// </summary>
     public bool Loop { get; set; }
 
-    /// <summary><see cref="Loop"/>, for a file whose length is known.</summary>
+    /// <summary>
+    /// The songs, in the order they play back to back (#1432). Empty on clips saved before playlists: <see cref="Path"/>
+    /// and <see cref="Length"/> are then the one song (<see cref="Playlist"/>).
+    /// </summary>
+    public List<ClipSong> Songs { get; set; } = [];
+
+    /// <summary>
+    /// The songs to play, in order: <see cref="Songs"/> when present, else the single song in <see cref="Path"/> and
+    /// <see cref="Length"/> (clips saved before playlists and single-song callers).
+    /// </summary>
     [JsonIgnore]
-    public bool Repeats => Loop && double.IsFinite(Length) && Length >= ClipRange.MinLength;
+    public IReadOnlyList<ClipSong> Playlist =>
+        Songs.Count > 0 ? Songs
+        : Path.Length > 0 ? [new ClipSong { Path = Path, Length = Length }]
+        : [];
+
+    /// <summary>
+    /// How long every song in <see cref="Playlist"/> plays together, in seconds; 0 when any song's length is unknown.
+    /// </summary>
+    [JsonIgnore]
+    public double TotalLength
+    {
+        get
+        {
+            if (Songs.Count > 0)
+            {
+                var total = 0.0;
+                foreach (var song in Songs)
+                {
+                    if (!double.IsFinite(song.Length) || song.Length <= 0)
+                        return 0;
+                    total += song.Length;
+                }
+                return total;
+            }
+            return double.IsFinite(Length) && Length > 0 ? Length : 0;
+        }
+    }
+
+    /// <summary><see cref="Loop"/>, when every song's length is known.</summary>
+    [JsonIgnore]
+    public bool Repeats => Loop && double.IsFinite(TotalLength) && TotalLength >= ClipRange.MinLength;
 
     /// <summary><see cref="Volume"/> as written: 0 to 2, the default for a value that makes no sense.</summary>
     [JsonIgnore]
@@ -106,9 +160,23 @@ public sealed class ClipMusic
     /// the clip ends when it <see cref="Repeats"/>.
     /// </summary>
     public double PlayLength(double clipLength) =>
-        Math.Max(0, Repeats ? clipLength - Offset : Math.Min(Length - From, clipLength - Offset));
+        Math.Max(0, Repeats ? clipLength - Offset : Math.Min(TotalLength - From, clipLength - Offset));
 
-    public ClipMusic Clone() => (ClipMusic)MemberwiseClone();
+    /// <summary>Keeps <see cref="Path"/> and <see cref="Length"/> in sync with <see cref="Songs"/>.</summary>
+    internal void SyncSummary()
+    {
+        if (Songs.Count == 0 && Path.Length > 0)
+            Songs = [new ClipSong { Path = Path, Length = Length }];
+        Path = Songs.Count > 0 ? Songs[0].Path : "";
+        Length = TotalLength;
+    }
+
+    public ClipMusic Clone()
+    {
+        var copy = (ClipMusic)MemberwiseClone();
+        copy.Songs = Songs.Select(s => s.Clone()).ToList();
+        return copy;
+    }
 }
 
 /// <summary>A clip of a video: its parts in the order they play, music under them, and how it fades in and out.</summary>
@@ -205,15 +273,24 @@ public sealed class ClipEdit
         var half = clip.Length / 2;
         clip.FadeIn = Math.Min(Fade(FadeIn), half);
         clip.FadeOut = Math.Min(Fade(FadeOut), half);
-        // Music only where it plays: from 0 into the clip, from a place in its file, for some time.
-        if (Music is { Path.Length: > 0 } music && double.IsFinite(music.Offset) && double.IsFinite(music.From) && double.IsFinite(music.Length))
+        // Music only where it plays: from 0 into the clip, from a place in its list, for some time.
+        if (Music is { } music && double.IsFinite(music.Offset) && double.IsFinite(music.From))
         {
-            var kept = music.Clone();
-            kept.Offset = Math.Max(0, kept.Offset);
-            kept.From = Math.Clamp(kept.From, 0, Math.Max(0, kept.Length));
-            kept.Volume = kept.PlayVolume;
-            if (kept.PlayLength(clip.Length) >= ClipRange.MinLength)
-                clip.Music = kept;
+            var songs = music.Playlist
+                .Where(s => s.Path.Length > 0 && double.IsFinite(s.Length) && s.Length >= ClipRange.MinLength)
+                .Select(s => s.Clone())
+                .ToList();
+            if (songs.Count > 0)
+            {
+                var kept = music.Clone();
+                kept.Songs = songs;
+                kept.SyncSummary();
+                kept.Offset = Math.Max(0, kept.Offset);
+                kept.From = Math.Clamp(kept.From, 0, Math.Max(0, kept.TotalLength));
+                kept.Volume = kept.PlayVolume;
+                if (kept.PlayLength(clip.Length) >= ClipRange.MinLength)
+                    clip.Music = kept;
+            }
         }
         return clip;
     }
@@ -231,7 +308,7 @@ public sealed class ClipEdit
             var played = Math.Max(0, seconds - music.Offset);
             music.From += played;
             if (music.Repeats)
-                music.From %= music.Length;
+                music.From %= music.TotalLength;
             music.Offset = Math.Max(0, music.Offset - Math.Max(0, seconds));
             rest.Music = music;
         }

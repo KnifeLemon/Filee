@@ -103,6 +103,7 @@ internal sealed partial class HwpxReader
         private readonly HListRef? _list;
         private readonly bool _keepLayoutRuns;
         private bool _afterTable;
+        private List<HBlock>? _objectCaptions;
 
         /// <summary>What the paragraph holds so far in 한글's text positions, with where each thing starts in the model.</summary>
         private readonly List<Anchor> _anchors = [];
@@ -300,11 +301,16 @@ internal sealed partial class HwpxReader
             _afterTable = true;
         }
 
+        /// <summary>Keep captions in reading order after the anchor paragraph, even when more text follows the object.</summary>
+        public void AddObjectCaption(List<HBlock> blocks) => (_objectCaptions ??= []).AddRange(blocks);
+
         public void Finish()
         {
             Settle();
             if (!_afterTable || HasContent)
                 Emit();
+            if (_objectCaptions is not null)
+                _output.AddRange(_objectCaptions);
         }
 
         private bool HasContent => Current.Inlines.Any(i => i is not HLink { Content.Count: 0 });

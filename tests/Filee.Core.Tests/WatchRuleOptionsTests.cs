@@ -50,6 +50,21 @@ public class WatchRuleOptionsTests
         Assert.True(FileNameFilter.Of(["/IMG_(/"]).Matches("anything.jpg"));
     }
 
+    /// <summary>
+    /// A filter can be pasted with a line break in it. Joining the patterns with a line break gives [<c>*.jpg\n*.png</c>]
+    /// and [<c>*.jpg</c>, <c>*.png</c>] the same cache key, and the second list then behaves like the first one.
+    /// </summary>
+    [Fact]
+    public void Two_pattern_lists_that_join_to_the_same_text_are_different_filters()
+    {
+        var pasted = FileNameFilter.Of(["*.jpg\n*.png"]);
+        var twoPatterns = FileNameFilter.Of(["*.jpg", "*.png"]);
+
+        Assert.False(pasted.Matches("photo.jpg"));
+        Assert.True(twoPatterns.Matches("photo.jpg"));
+        Assert.True(twoPatterns.Matches("photo.png"));
+    }
+
     [Fact]
     public void Files_the_patterns_leave_out_are_not_converted()
     {
@@ -60,6 +75,20 @@ public class WatchRuleOptionsTests
 
         Assert.False(FolderWatcher.ShouldIgnore(heic, rule));
         Assert.True(FolderWatcher.ShouldIgnore(jpg, rule));
+    }
+
+    [Theory]
+    [InlineData("*.bak", false)]
+    [InlineData("/^plan\\.BAK$/", false)]
+    [InlineData("plan*", true)] // meant for plan.dwg, whose output the backup would replace
+    [InlineData("*.dwg", true)]
+    [InlineData("other*.bak", true)]
+    public void A_backup_is_converted_only_when_a_pattern_names_bak(string pattern, bool ignored)
+    {
+        using var dir = new TempDir();
+        var rule = new WatchRule { Folder = dir.Path, Include = [pattern] };
+
+        Assert.Equal(ignored, FolderWatcher.ShouldIgnore(dir.File("plan.bak"), rule));
     }
 
     [Fact]

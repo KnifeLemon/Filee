@@ -7,6 +7,7 @@ using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
 using Filee.Engines.Media;
 using ImageMagick;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Heic;
 
@@ -19,10 +20,14 @@ internal static class HeicWriter
     /// <summary>A prepared picture: an 8-bit RGB PNG in the work folder and the metadata that goes next to it.</summary>
     private sealed record Picture(string Png, int Width, int Height, byte[]? IccProfile, byte[]? Exif);
 
+    /// <param name="locateExifTool">
+    /// Finds the ExifTool that copies a camera RAW file's EXIF (<see cref="Metadata.RawExif"/>).
+    /// </param>
+    /// <param name="log">Where a failed copy of the EXIF is logged.</param>
     public static async Task<IReadOnlyList<string>> ConvertAsync(string ffmpeg, ConversionStep step, IProgress<double>? progress,
-        CancellationToken cancellationToken)
+        Func<string?> locateExifTool, ILogger? log, CancellationToken cancellationToken)
     {
-        var pictures = await Task.Run(() => Prepare(step, cancellationToken), cancellationToken);
+        var pictures = await Task.Run(() => Prepare(step, locateExifTool, log, cancellationToken), cancellationToken);
         progress?.Report(0.15);
 
         var written = new List<string>();
@@ -70,9 +75,12 @@ internal static class HeicWriter
     /// animation) as a PNG, after the preset's orientation, resize and metadata options. HEIC is written without
     /// alpha, so transparency is flattened onto the preset's background colour.
     /// </summary>
-    private static List<Picture> Prepare(ConversionStep step, CancellationToken cancellationToken)
+    private static List<Picture> Prepare(ConversionStep step, Func<string?> locateExifTool, ILogger? log, CancellationToken cancellationToken)
     {
-        using var images = ImageReader.Read(step.InputPath, step.From, step.Preset, cancellationToken);
+        // On a thread of its own (Task.Run), which waits for the EXIF.
+        using var images = Metadata.RawExif.ReadImagesAsync(step.InputPath, step.From, step.WritesOutput ? "heic" : null, step.Preset, locateExifTool, log, step.Notice,
+            cancellationToken)
+            .GetAwaiter().GetResult();
         var pictures = new List<Picture>();
         foreach (var frame in ImageEncoder.SelectFrames(images, AvifSequence.SourceFormat(step.From, step.InputPath), "heic"))
         {
@@ -85,6 +93,12 @@ internal static class HeicWriter
                 // The pixels are upright now (AutoOrient), and an old thumbnail would show them as they were.
                 profile.SetValue(ExifTag.Orientation, (ushort)1);
                 profile.RemoveThumbnail();
+                // The picture's own size, as ImageMagick writes it into the other formats (a camera RAW's EXIF can
+                // give another, such as the size before the RAW is turned upright).
+                if (profile.GetValue(ExifTag.PixelXDimension) is not null)
+                    profile.SetValue(ExifTag.PixelXDimension, new Number((uint)frame.Width));
+                if (profile.GetValue(ExifTag.PixelYDimension) is not null)
+                    profile.SetValue(ExifTag.PixelYDimension, new Number((uint)frame.Height));
                 exif = profile.ToByteArray();
             }
 

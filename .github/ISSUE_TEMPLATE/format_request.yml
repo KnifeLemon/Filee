@@ -16,6 +16,11 @@ body:
         > - files locked with a password you don't have
         >
         > If the app that made the file can export or save it in a common format, that is the way to go.
+  - type: markdown
+    attributes:
+      value: |
+        > [!NOTE]
+        > You can write in any language. If you can, please add English too. A machine translation (DeepL, Google Translate) is fine, so more people can follow along. We'll reply in your language.
   - type: input
     id: extension
     attributes:

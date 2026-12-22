@@ -2,9 +2,11 @@
 // the files), the buttons that open a result, and Undo (#553).
 
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.VisualTree;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.App.ViewModels.Pages;
@@ -103,6 +105,8 @@ public class RecentConversionTests
             Assert.True(HistoryThumbnails.CanShow(@"C:\a\movie.MKV"));
             Assert.True(HistoryThumbnails.CanShow(@"C:\a\sample.webm"));
             Assert.True(HistoryThumbnails.CanShow(@"C:\a\phone.MOV"));
+            // A playlist Filee refused is in the history too: FFmpeg would open the files it names, unchecked (#689).
+            Assert.False(HistoryThumbnails.CanShow(@"C:\a\index.m3u8"));
             Assert.False(HistoryThumbnails.CanShow(@"C:\a\report.pdf"));
             Assert.False(HistoryThumbnails.CanShow(@"C:\a\folder"));
         }
@@ -333,10 +337,92 @@ public class RecentConversionTests
         }
     }
 
+    [AvaloniaFact]
+    public void A_card_can_be_removed_from_the_history_leaving_its_files()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var store = AppHost.Get<UserDataStore>();
+        var folder = Directory.CreateTempSubdirectory("filee-remove-").FullName;
+        store.ClearHistory();
+        try
+        {
+            var keep = Path.Combine(folder, "keep.png");
+            var gone = Path.Combine(folder, "gone.png");
+            File.WriteAllBytes(keep, [1]);
+            File.WriteAllBytes(gone, [2]);
+            store.AddHistory(Entry([keep], "PNG", [Path.Combine(folder, "keep.heic")]));
+            store.AddHistory(Entry([gone], "PNG", [Path.Combine(folder, "gone.heic")]));
+            Assert.Equal(2, store.History.Count);
+            var goneEntry = store.History[0]; // the newest, listed first
+
+            // The card's X forgets that entry only, and the file it made stays where it is.
+            var item = new HistoryItemViewModel(goneEntry, loc, new OpeningPlatform(false), store: store);
+            item.RemoveFromHistoryCommand.Execute(null);
+            Assert.DoesNotContain(goneEntry, store.History);
+            Assert.Single(store.History);
+            Assert.True(File.Exists(gone));
+
+            // It is saved: the next application loads it without that entry.
+            var reloaded = new UserDataStore(store.Directory);
+            reloaded.Load();
+            Assert.Single(reloaded.History);
+            Assert.DoesNotContain(goneEntry, reloaded.History);
+        }
+        finally
+        {
+            store.ClearHistory();
+            Directory.Delete(folder, true);
+        }
+    }
+
     private static HistoryOutput Stamp(string path)
     {
         var info = new FileInfo(path);
         return new HistoryOutput { Path = path, Length = info.Length, WrittenUtc = info.LastWriteTimeUtc };
+    }
+
+    [AvaloniaFact]
+    public void A_long_source_name_ends_before_the_buttons_and_keeps_the_time_in_sight()
+    {
+        TestServices.EnsureInitialized("en");
+        var store = AppHost.Get<UserDataStore>();
+        var folder = Directory.CreateTempSubdirectory("filee-long-name-").FullName;
+        store.ClearHistory();
+        try
+        {
+            var result = Path.Combine(folder, "song.mp3");
+            File.WriteAllBytes(result, [0]);
+            var longName = "a very long video name that goes on " + new string('p', 80) + " - Copy.mp4";
+            store.AddHistory(Entry([result], "MP3", [Path.Combine(folder, longName)]));
+
+            var vm = new MainWindowViewModel(AppHost.Services, AppHost.Get<ILocalizer>(), AppHost.Get<UpdateService>(), AppHost.Get<UserDataStore>());
+            vm.Navigate("home");
+            var window = new MainWindow { DataContext = vm, Width = 900, Height = 700 };
+            window.Show();
+            var page = (HomePageViewModel)vm.CurrentPage;
+            Assert.True(page.ThumbnailsLoaded.Wait(TimeSpan.FromSeconds(20)));
+            RenderTests.Pump();
+
+            var item = Assert.Single(page.History);
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().ToList();
+            var name = texts.Single(t => t.Text == item.Subtitle);
+            var time = texts.Single(t => t.Text == item.Time);
+            var openFile = texts.Single(t => t.Text == "Open file").FindAncestorOfType<Button>()!;
+
+            // The name is cut short with an ellipsis, and the time after it ends before the first button with room
+            // to spare: a horizontal StackPanel gave the name all the width it asked for, under the buttons.
+            Assert.True(name.TextLayout.TextLines[0].HasCollapsed, "the long name should end in an ellipsis");
+            var timeRight = time.TranslatePoint(new Point(time.Bounds.Width, 0), window)!.Value.X;
+            var buttonLeft = openFile.TranslatePoint(new Point(0, 0), window)!.Value.X;
+            Assert.True(timeRight + 8 <= buttonLeft, $"the time ends at {timeRight}, the first button starts at {buttonLeft}");
+            window.Close();
+        }
+        finally
+        {
+            store.ClearHistory();
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
     }
 
     [AvaloniaTheory]

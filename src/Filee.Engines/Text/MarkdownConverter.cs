@@ -3,13 +3,20 @@
 // The HTML also serves as an intermediate step (Markdown → HTML → PDF / DOCX through LibreOffice), so local images
 // get absolute file URIs whenever the page is written away from the Markdown file.
 
+using System.Globalization;
 using System.Net;
 using System.Text;
 using Filee.Core.Conversion;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
 using Markdig;
+using Markdig.Extensions.Alerts;
+using Markdig.Extensions.DefinitionLists;
+using Markdig.Extensions.Figures;
+using Markdig.Extensions.Footnotes;
+using Markdig.Extensions.Tables;
 using Markdig.Renderers;
+using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
@@ -38,12 +45,212 @@ public sealed class MarkdownConverter : IConverter
         var content = step.To switch
         {
             "html" => ToHtml(markdown, Path.GetFullPath(step.InputPath), output),
-            "txt" => step.From == "txt" ? markdown : Markdown.ToPlainText(markdown, MarkdownReader.Pipeline),
+            "txt" => step.From == "txt" ? markdown : ToPlainText(markdown),
             _ => throw new NotSupportedException(step.To),
         };
         await File.WriteAllTextAsync(output, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: step.To == "txt"), cancellationToken);
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary>
+    /// The text of the Markdown, as Markdig's plain-text rendering gives it. That rendering turns HTML off for the core
+    /// blocks, but the renderers of definition lists, figures and GitHub alerts write their tags regardless, so a TXT
+    /// held <c>&lt;dl&gt;&lt;dt&gt;…</c>, <c>&lt;figure&gt;&lt;figcaption&gt;…</c> and an alert's title with its SVG
+    /// icon. Those three are written here as lines of text: each term and definition, the figure's content and caption,
+    /// and the alert's title ("Note") before its text. Tables are written a row per line, and the items of an ordered
+    /// list keep their numbers. Footnotes keep their numbers too: a reference is written as "[1]" and each footnote
+    /// starts with the same "[1] ", where the HTML-off rendering dropped the reference and left the footnote text
+    /// unnumbered at the end.
+    /// </summary>
+    internal static string ToPlainText(string markdown)
+    {
+        var document = Markdown.Parse(markdown, MarkdownReader.Pipeline);
+        using var writer = new StringWriter();
+        PlainRenderer(writer).Render(document);
+        writer.Flush();
+        return writer.ToString();
+    }
+
+    private static HtmlRenderer PlainRenderer(TextWriter writer)
+    {
+        var renderer = new HtmlRenderer(writer) { EnableHtmlForBlock = false, EnableHtmlForInline = false, EnableHtmlEscape = false };
+        MarkdownReader.Pipeline.Setup(renderer);
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlDefinitionListRenderer>(new PlainDefinitionListRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureRenderer>(new PlainFigureRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlFigureCaptionRenderer>(new PlainFigureCaptionRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<AlertBlockRenderer>(new PlainAlertRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<ListRenderer>(new PlainListRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlTableRenderer>(new PlainTableRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlFootnoteLinkRenderer>(new PlainFootnoteLinkRenderer());
+        renderer.ObjectRenderers.ReplaceOrAdd<HtmlFootnoteGroupRenderer>(new PlainFootnoteGroupRenderer());
+        return renderer;
+    }
+
+    /// <summary>
+    /// A table as one line per row with the cells separated by tabs, as e-books → TXT write tables
+    /// (<see cref="PlainTextWriter"/>); Markdig's plain rendering ran every cell of the table into a single line.
+    /// </summary>
+    private sealed class PlainTableRenderer : HtmlObjectRenderer<Table>
+    {
+        protected override void Write(HtmlRenderer renderer, Table table)
+        {
+            renderer.EnsureLine();
+            foreach (var row in table.OfType<TableRow>())
+            {
+                renderer.Write(string.Join('\t', row.OfType<TableCell>().Select(CellText)));
+                renderer.WriteLine();
+            }
+        }
+
+        private static string CellText(TableCell cell)
+        {
+            using var writer = new StringWriter();
+            PlainRenderer(writer).WriteChildren(cell);
+            return string.Join(' ', writer.ToString().Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+    }
+
+    private sealed class PlainDefinitionListRenderer : HtmlObjectRenderer<DefinitionList>
+    {
+        protected override void Write(HtmlRenderer renderer, DefinitionList list)
+        {
+            foreach (var item in list.OfType<DefinitionItem>())
+            {
+                foreach (var block in item)
+                {
+                    if (block is DefinitionTerm term)
+                    {
+                        renderer.WriteLeafInline(term);
+                        renderer.EnsureLine();
+                    }
+                    else
+                    {
+                        renderer.Write(block);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A list as Markdig's HTML list renderer writes it with HTML off, except that each item of an ordered list starts
+    /// with its number ("3. "), counted from the list's start number. Without HTML the number is otherwise lost, and a
+    /// numbered procedure in the TXT can no longer be followed or referred to ("see step 3"). The number is written in
+    /// the list's own style and with its own delimiter, as in the source: "b) ", "C. ", "ii. ".
+    /// </summary>
+    private sealed class PlainListRenderer : HtmlObjectRenderer<ListBlock>
+    {
+        protected override void Write(HtmlRenderer renderer, ListBlock list)
+        {
+            renderer.EnsureLine();
+            var number = list.IsOrdered && int.TryParse(list.OrderedStart, out var start) ? start : 1;
+            var delimiter = list.OrderedDelimiter == ')' ? ")" : ".";
+            foreach (var item in list.OfType<ListItemBlock>())
+            {
+                var implicitParagraph = renderer.ImplicitParagraph;
+                renderer.ImplicitParagraph = !list.IsLoose;
+                renderer.EnsureLine();
+                if (list.IsOrdered)
+                    renderer.Write(ListMarker(number++, list.BulletType)).Write(delimiter).Write(" ");
+                renderer.WriteChildren(item);
+                renderer.EnsureLine();
+                renderer.ImplicitParagraph = implicitParagraph;
+            }
+            renderer.EnsureLine();
+        }
+
+        /// <summary>The item number in the list's style: 1, a, A, i or I (Markdig's list extras).</summary>
+        private static string ListMarker(int number, char style)
+        {
+            if (number < 1)
+                return number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return style switch
+            {
+                'a' => Letters(number),
+                'A' => Letters(number).ToUpperInvariant(),
+                'i' => Roman(number).ToLowerInvariant(),
+                'I' => Roman(number),
+                _ => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            };
+        }
+
+        /// <summary>1 → a, 26 → z, 27 → aa, as browsers count lower-alpha lists.</summary>
+        private static string Letters(int number)
+        {
+            var letters = "";
+            for (; number > 0; number = (number - 1) / 26)
+                letters = (char)('a' + (number - 1) % 26) + letters;
+            return letters;
+        }
+
+        private static string Roman(int number)
+        {
+            if (number >= 4000)
+                return number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            ReadOnlySpan<(int Value, string Symbol)> numerals =
+                [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"),
+                 (9, "IX"), (5, "V"), (4, "IV"), (1, "I")];
+            var roman = new System.Text.StringBuilder();
+            foreach (var (value, symbol) in numerals)
+            {
+                for (; number >= value; number -= value)
+                    roman.Append(symbol);
+            }
+            return roman.ToString();
+        }
+    }
+
+    private sealed class PlainFigureRenderer : HtmlObjectRenderer<Figure>
+    {
+        protected override void Write(HtmlRenderer renderer, Figure figure) => renderer.WriteChildren(figure);
+    }
+
+    private sealed class PlainFigureCaptionRenderer : HtmlObjectRenderer<FigureCaption>
+    {
+        protected override void Write(HtmlRenderer renderer, FigureCaption caption)
+        {
+            renderer.WriteLeafInline(caption);
+            renderer.EnsureLine();
+        }
+    }
+
+    private sealed class PlainAlertRenderer : HtmlObjectRenderer<AlertBlock>
+    {
+        protected override void Write(HtmlRenderer renderer, AlertBlock alert)
+        {
+            var kind = alert.Kind.ToString();
+            if (kind.Length > 0)
+            {
+                renderer.Write(char.ToUpperInvariant(kind[0]) + kind[1..].ToLowerInvariant());
+                renderer.EnsureLine();
+            }
+            renderer.WriteChildren(alert);
+        }
+    }
+
+    private sealed class PlainFootnoteLinkRenderer : HtmlObjectRenderer<FootnoteLink>
+    {
+        protected override void Write(HtmlRenderer renderer, FootnoteLink link)
+        {
+            // The back link at the end of a footnote only points back to the text; it has nothing to say in a TXT.
+            if (!link.IsBackLink)
+                renderer.Write("[").Write(link.Footnote.Order.ToString(CultureInfo.InvariantCulture)).Write("]");
+        }
+    }
+
+    private sealed class PlainFootnoteGroupRenderer : HtmlObjectRenderer<FootnoteGroup>
+    {
+        protected override void Write(HtmlRenderer renderer, FootnoteGroup group)
+        {
+            foreach (var footnote in group.OfType<Footnote>())
+            {
+                renderer.EnsureLine();
+                renderer.Write("[").Write(footnote.Order.ToString(CultureInfo.InvariantCulture)).Write("] ");
+                renderer.WriteChildren(footnote);
+                renderer.EnsureLine();
+            }
+        }
     }
 
     /// <summary>A complete HTML page for the Markdown file at <paramref name="inputPath"/>, written to <paramref name="outputPath"/>.</summary>

@@ -300,7 +300,7 @@ public class ConversionBudgetTests(EngineFixture fx) : IClassFixture<EngineFixtu
         // Metafiles go through GDI+ and ImageMagick has their coders on Windows only, as Filee offers them.
         var formats = ImageEncoder.Readable.Concat(ImageEncoder.Writable)
             .Concat(OperatingSystem.IsWindows() ? ImageEncoder.Metafiles : [])
-            .Where(f => f is not ("fits" or "ani")) // read by Filee itself
+            .Where(f => f is not ("fits" or "ani" or "hgt" or "ilbm" or "aseprite")) // read by Filee itself
             .Distinct();
         foreach (var format in formats)
         {
@@ -310,6 +310,7 @@ public class ConversionBudgetTests(EngineFixture fx) : IClassFixture<EngineFixtu
                 "xcf" => MagickFormat.Xcf,
                 "emf" => MagickFormat.Emf,
                 "wmf" => MagickFormat.Wmf,
+                "cal" => MagickFormat.Tiff, // Filee reads the header and hands ImageMagick a TIFF
                 _ => ImageEncoder.ToMagickFormat(format),
             };
             var module = MagickFormatInfo.Create(magick)!.ModuleFormat.ToString().ToUpperInvariant();

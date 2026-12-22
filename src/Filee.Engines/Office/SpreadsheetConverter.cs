@@ -1,6 +1,6 @@
 // Spreadsheets between XLSX, XLS, ODS, CSV and TSV without Excel or LibreOffice. XLS and its template XLT are written
-// by XlsWriter (BIFF8); XLSB, the XLSM / XLTX variants and the OpenDocument template and flat file, OTS / FODS, are
-// read, not written (OTS and FODS come from the ODS through OdfVariantConverter). The edges cost less than
+// by XlsWriter (BIFF8); XLSB, jamovi OMV, the XLSM / XLTX variants and the OpenDocument template and flat file, OTS /
+// FODS, are read, not written (OTS and FODS come from the ODS through OdfVariantConverter). The edges cost less than
 // LibreOffice's (25), which is left the formats only it reads.
 // XLSX / XLS / ODS → PDF are printed by SheetPrintConverter; CSV / TSV → PDF and every sheet → HWPX and HTML go
 // through the HWPX writer (sheets become 한글 tables), see HwpxConverter and SheetDocument.
@@ -14,7 +14,7 @@ namespace Filee.Engines.Office;
 /// <summary>Converts between spreadsheet formats in-process.</summary>
 public sealed class SpreadsheetConverter : IConverter
 {
-    private static readonly string[] Sources = ["xlsx", "xlsm", "xltx", "xlsb", "xls", "xlt", "ods", "ots", "fods", "csv", "tsv"];
+    private static readonly string[] Sources = ["xlsx", "xlsm", "xltx", "xlsb", "xls", "xlt", "ods", "ots", "fods", "csv", "tsv", "omv"];
     private static readonly string[] Targets = ["xlsx", "xls", "xlt", "ods", "csv", "tsv"];
 
     public string Id => "spreadsheet";
@@ -28,14 +28,14 @@ public sealed class SpreadsheetConverter : IConverter
             .Select(to => new ConversionEdge(from, to)))];
 
     public EngineStatus GetStatus() =>
-        EngineStatus.Available("XLSX, XLSB, XLS, ODS, OTS, FODS, CSV, TSV → XLSX, XLS, XLT, ODS, CSV, TSV",
+        EngineStatus.Available("XLSX, XLSB, XLS, ODS, OTS, FODS, CSV, TSV, OMV (jamovi) → XLSX, XLS, XLT, ODS, CSV, TSV",
             $"{EngineVersions.BuiltIn} · {EngineVersions.Library("ExcelDataReader", typeof(ExcelDataReader.ExcelReaderFactory))}");
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(() =>
         {
             progress?.Report(0.1);
-            var book = Read(step.InputPath, step.From);
+            var book = Read(step.InputPath, step.From, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.6);
 
@@ -88,7 +88,7 @@ public sealed class SpreadsheetConverter : IConverter
     }
 
     /// <summary>Reads a spreadsheet of a format id this engine accepts.</summary>
-    internal static Workbook Read(string path, string format) => format switch
+    internal static Workbook Read(string path, string format, CancellationToken cancellationToken = default) => format switch
     {
         "xls" or "xlt" => XlsReader.Read(path),
         XlsbReader.Format => XlsbReader.Read(path),
@@ -97,6 +97,7 @@ public sealed class SpreadsheetConverter : IConverter
         "fods" => Odf.OdfVariants.Read(path, "fods", Path.GetTempPath(), OdsReader.Read),
         "csv" => CsvFormat.Read(path),
         "tsv" => CsvFormat.ReadTsv(path),
+        "omv" => OmvReader.Read(path, cancellationToken),
         _ => XlsxReader.Read(path),
     };
 

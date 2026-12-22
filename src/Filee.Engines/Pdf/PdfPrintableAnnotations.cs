@@ -94,7 +94,7 @@ internal static class PdfPrintableAnnotations
             if (!document.Info.Elements.ContainsKey("/Creator"))
                 document.Info.Elements["/Creator"] = new PdfString("");
             cancellationToken.ThrowIfCancellationRequested();
-            document.Save(target);
+            PdfSharpConverter.SaveDated(document, target);
             return new(target, hasFormFields, withoutAppearance);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -168,6 +168,7 @@ internal static class PdfPrintableAnnotations
     /// </summary>
     private static bool PageTreeIsSafe(string input, CancellationToken cancellationToken)
     {
+        PdfPreflight.Check(input, cancellationToken);
         using var document = PdfObjectNesting.Open(input, PdfDocumentOpenMode.Import, cancellationToken);
         if (PdfCompressor.Resolve(document.Internals.Catalog.Elements["/Pages"]) is not PdfDictionary root)
             return false;

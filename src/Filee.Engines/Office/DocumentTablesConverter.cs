@@ -22,6 +22,7 @@
 //   FirstUnsupported, as on the other routes from DOC (the edges are Checked).
 
 using Filee.Core.Conversion;
+using Filee.Core.Presets;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office.Sheets;
@@ -64,7 +65,7 @@ public sealed class DocumentTablesConverter : IConverter, ICapabilityCheck
             : await DocumentReaders.ReadAsync(step.InputPath, step.From, step.WorkDirectory, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(0.7);
-        var book = Build(document, cancellationToken);
+        var book = Build(document, step.Preset.Document.MergedCells, cancellationToken);
         if (book.Sheets.Count == 0)
             throw new ConversionRefusedException("error.document_no_tables");
         // As the spreadsheet engine writes: CSV gets one file per sheet.
@@ -98,7 +99,8 @@ public sealed class DocumentTablesConverter : IConverter, ICapabilityCheck
     /// before anything is written, so a span over thousands of rows and columns is refused at once. Rows and columns
     /// past the sheet's edge are left out (<see cref="TableSheets.Place"/>), as Excel loads a sheet too large for it.
     /// </exception>
-    internal static Workbook Build(HDocument document, CancellationToken cancellationToken = default)
+    /// <param name="merged">Which merged cells stay merged (DocumentOptions.MergedCells); the rest are filled.</param>
+    internal static Workbook Build(HDocument document, MergedCells merged, CancellationToken cancellationToken = default)
     {
         var tables = new List<HTable>();
         var boxes = new List<HTable>();
@@ -128,7 +130,7 @@ public sealed class DocumentTablesConverter : IConverter, ICapabilityCheck
             cancellationToken.ThrowIfCancellationRequested();
             var sheet = new Worksheet($"Table {book.Sheets.Count + 1}");
             TableSheets.SetColumnWidths(sheet, table);
-            TableSheets.Place(sheet, table, 0, 0, drawn: false);
+            TableSheets.Place(sheet, table, 0, 0, drawn: false, merged);
             // Header rows stay in view, unless the whole table is header (nothing would scroll under them).
             var headers = table.Rows.TakeWhile(r => r.Header).Count();
             if (headers < table.Rows.Count)
@@ -146,13 +148,17 @@ public sealed class DocumentTablesConverter : IConverter, ICapabilityCheck
                 TableSheets.SetColumnWidths(sized, box);
                 if (sized.ColumnWidths.TryGetValue(0, out var width) && width > sheet.ColumnWidths.GetValueOrDefault(0))
                     sheet.ColumnWidths[0] = width;
-                row = TableSheets.Place(sheet, box, row, 0, drawn: false);
+                row = TableSheets.Place(sheet, box, row, 0, drawn: false, merged);
             }
             book.Sheets.Add(sheet);
         }
         TableSheets.FitMergedRows(book, cancellationToken);
         return book;
     }
+
+    /// <summary>The same with every merged cell kept merged.</summary>
+    internal static Workbook Build(HDocument document, CancellationToken cancellationToken = default) =>
+        Build(document, MergedCells.Keep, cancellationToken);
 
     /// <summary>A table of one cell: a box drawn around text rather than rows of data.</summary>
     private static bool IsBox(HTable table) => table.Rows.Sum(r => r.Cells.Count) == 1;

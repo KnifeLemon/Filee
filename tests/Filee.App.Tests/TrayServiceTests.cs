@@ -1,5 +1,4 @@
-// Tray visibility, the template icon and the tooltip follow the macOS menu bar preferences without changing other
-// platforms.
+// Tray visibility follows ShowMenuBarIcon on every platform; the template icon and tooltip stay macOS-only.
 
 using Avalonia;
 using Avalonia.Controls;
@@ -14,7 +13,7 @@ namespace Filee.App.Tests;
 public sealed class TrayServiceTests
 {
     [AvaloniaFact]
-    public void Mac_tray_visibility_follows_preference_and_non_mac_tray_stays_visible()
+    public void Tray_visibility_follows_preference_on_mac_and_other_platforms()
     {
         TestServices.EnsureInitialized("en");
         var app = Application.Current!;
@@ -52,7 +51,16 @@ public sealed class TrayServiceTests
             try
             {
                 nonMacService.Create(app);
-                Assert.True(Assert.Single(TrayIcon.GetIcons(app)!).IsVisible);
+                var nonMacIcon = Assert.Single(TrayIcon.GetIcons(app)!);
+                Assert.False(nonMacIcon.IsVisible);
+
+                nonMacStore.Settings.ShowMenuBarIcon = true;
+                nonMacStore.SaveSettings();
+                Assert.True(nonMacIcon.IsVisible);
+
+                nonMacStore.Settings.ShowMenuBarIcon = false;
+                nonMacStore.SaveSettings();
+                Assert.False(nonMacIcon.IsVisible);
             }
             finally
             {

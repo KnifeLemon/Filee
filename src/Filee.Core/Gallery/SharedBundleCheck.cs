@@ -18,10 +18,10 @@ public static class SharedBundleCheck
     public const string FileName = "preset.json";
 
     /// <summary>
-    /// The lowest Filee that can install a shared preset: the first with the gallery. A field added to the allow-list
-    /// later raises it for the presets that use it.
+    /// The lowest Filee that can install a shared preset: the first with the gallery. A field, format or extension
+    /// added later raises it for the presets that use it (<see cref="SharedPresetVersions"/>).
     /// </summary>
-    public const string BaselineVersion = "2.5.0";
+    public const string BaselineVersion = SharedPresetVersions.First;
 
     /// <summary>Largest preset.json, in bytes.</summary>
     public const int MaxBytes = SharedPresetRules.MaxBundleBytes;
@@ -60,6 +60,7 @@ public static class SharedBundleCheck
             return result;
         }
 
+        Version fieldsVersion;
         using (document)
         {
             var root = document.RootElement;
@@ -82,6 +83,7 @@ public static class SharedBundleCheck
                 result.Add("bundle.no_presets", FileName, "presets", "has no presets");
             if (!result.Ok)
                 return result;
+            fieldsVersion = SharedPresetVersions.OfFields(root);
         }
 
         PresetBundle bundle;
@@ -99,7 +101,7 @@ public static class SharedBundleCheck
         CheckPresets(bundle, result);
         if (result.Ok)
             result.Bundle = bundle;
-        result.Derived = Derive(bundle, sha256);
+        result.Derived = Derive(bundle, sha256, fieldsVersion);
         return result;
     }
 
@@ -177,7 +179,7 @@ public static class SharedBundleCheck
     }
 
     /// <summary>What the bundle is, for meta.json (see <see cref="PresetCheckDerived"/>).</summary>
-    private static PresetCheckDerived Derive(PresetBundle bundle, string sha256)
+    private static PresetCheckDerived Derive(PresetBundle bundle, string sha256, Version fieldsVersion)
     {
         var kinds = new List<string>();
         if (bundle.Presets.Any(p => p.Kind is PresetKind.Convert or PresetKind.Group))
@@ -191,7 +193,8 @@ public static class SharedBundleCheck
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         var to = bundle.Presets.Where(p => p.Kind == PresetKind.Convert && p.TargetFormat != BuiltInData.SameAsSource)
             .Select(p => p.TargetFormat).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        return new PresetCheckDerived(kinds, from, to, BaselineVersion, bundle.Presets.Count, bundle.Profiles.Count, sha256)
+        var minVersion = SharedPresetVersions.Of(bundle, fieldsVersion);
+        return new PresetCheckDerived(kinds, from, to, minVersion, bundle.Presets.Count, bundle.Profiles.Count, sha256)
         {
             Warnings = SharedPresetWarnings.Of(bundle.Presets),
         };

@@ -11,6 +11,8 @@
   <a href="https://filee.sh"><b>Website</b></a> ·
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>Download</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>LinkedIn</b></a> ·
+  <a href="https://www.instagram.com/filee.sh/"><b>Instagram</b></a> ·
+  <a href="https://www.youtube.com/@filee-sh"><b>YouTube</b></a> ·
   <a href="#install">Install</a> ·
   <a href="#command-line">Command line</a> ·
   <a href="#development">Development</a>
@@ -106,7 +108,9 @@ winget install KnifeLemon.Filee
 
 Portable releases keep their data beside the app; see [portable mode](docs/PORTABLE.md).
 
-Filee shows new releases in its menu and updates itself, keeping your settings and engines.
+Rolling Filee out at work? [For IT admins](docs/FOR-IT-ADMINS.md) shows how to turn the AI features off for every PC with Group Policy, and how to install the optional engines without internet.
+
+Filee shows new releases in its menu and updates itself (Windows Setup installs, `install.sh` installs on Linux and macOS, and portable copies on Windows and Linux), keeping your settings and engines.
 After an update, a few slides show what's new.
 
 **Windows: Filee doesn't start (no window, no error)?**
@@ -137,11 +141,17 @@ To undo it, remove the entries in Windows Security → App & browser control →
   - PDF pages and compression
   - video and audio
   - output folder and file names
+- The built-in **GIF** preset for video targets 12 fps and caps the width at 480 px while keeping the aspect ratio.
+  The preset editor lets you change *Playback speed*. Frame rate and resolution are set automatically.
+  See [FFmpeg encoding settings](docs/ENGINES.md#ffmpeg).
 - **A preset gallery**: *Settings → Presets → Preset gallery* installs presets other people shared on [filee.sh/presets](https://filee.sh/presets), next to yours.
   *Export for the gallery…* shares your own.
 - **Two sides to every donut**: press <kbd>Tab</kbd> or turn the mouse wheel while it is open to flip it over to less common formats and tools.
 - **Crop before converting**: the Crop slice opens pictures one by one.
   Drag the frame, pick a ratio, and only that part is saved.
+- **Develop camera RAW**: white balance, exposure, shadows and more, with the photo before and after side by side.
+- **Clean** covers e-mail addresses, phone and card numbers on a picture and removes its metadata. The text is read on your computer.
+- **Sign PDF** puts a drawn, typed or photographed signature on a copy of a PDF (a picture, not a digital signature with a certificate).
 - **Many files at once**, in parallel.
   Routes with several steps (HWP → HWPX → DOCX) are found automatically.
 - **Watch folders** convert every file that lands in them.
@@ -150,7 +160,7 @@ To undo it, remove the entries in Windows Security → App & browser control →
   Drag the cards or use Alt+↑ / Alt+↓ to set the order, Delete to remove one, and *Choose action* to open the donut for the list in that order.
   The list empties when that conversion completes.
 - **Other ways in**: the right-click menu, a keyboard shortcut, the drop zone and the [`filee` command](#command-line).
-- Light and dark themes with your own accent colour and donut opacity, in English, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, Русский, العربية (right to left), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, বাংলা, فارسی (right to left) and Монгол.
+- Light and dark themes with your own accent colour and donut opacity, in English, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, Русский, العربية (right to left), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, বাংলা, فارسی (right to left), Монгол and Українська.
 
 ## Screenshots
 
@@ -169,24 +179,24 @@ To undo it, remove the entries in Windows Security → App & browser control →
 
 | From | To |
 |---|---|
-| **Images**: JPG, PNG, WEBP, AVIF, TIFF, BMP, GIF, APNG, ICO, ICNS, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, HEIC, QOI, DDS, PCX, MNG, CUR, …;<br>camera RAW (CR2, CR3, NEF, ARW, DNG, …), DICOM, OpenEXR, HDR, FITS, JPEG XR (Windows), iPhone Live Photo (LIVP), Insta360 INSP, Windows program icons (EXE, DLL), Valve Texture VTF (Source engine, Garry's Mod), animated cursor (ANI) read;<br>GIMP XCF and Paint.NET PDN (layers kept between XCF, PDN and PSD) | any of these (HEIC⁵), GIMP XCF, Paint.NET PDN, VTF, PDF, SVG (traced), resized, grayscale;<br>Live/Motion Photos (iPhone, Android) → their video (MP4, MOV⁵), and a video → Live Photo (iPhone) or Motion Photo (Android)⁵, experimental |
-| **Vector**: SVG, SVGZ, EMF, WMF, AI, Visio VSDX, ODG, OTG, FODG<br>EPS, PS¹<br>CDR, binary Visio VSD, CGM²<br>Obsidian Canvas (JSON Canvas) and Excel chart templates (CRTX) read | PDF (vector), PNG and other images,<br>SVG ↔ SVGZ, SVG → DXF/DWG, PDF → EPS/PS, ODG ↔ OTG ↔ FODG, SVG → EMF, WMF²;<br>SVG, EMF, WMF, Visio VSDX, PDF, slides, whiteboards and mind maps → ODG, OTG, FODG;<br>Obsidian Canvas → its text as Markdown |
-| **PDF** | DOCX, XLSX (tables), HWPX, TXT, PNG, JPG, TIFF, CBZ, PPTX (editable slides, or a picture of each page), SVG², PDF/A¹;<br>merge (in an order you choose first), split (by pages, every N pages or into equal parts), page ranges, compress (smaller PDFs) |
-| **Documents**: DOCX, DOCM, DOTX, DOC, DOT, ODT, OTT, FODT, EML, Outlook MSG;<br>OFD (Chinese e-invoices, official documents), UYAP UDF (Turkish court documents), XPS / OpenXPS, DjVu (scanned books) and FreeMind / Freeplane / XMind mind maps (as outlines) read<br>RTF, WPS, WPD, Pages, ClarisWorks, MacWrite, T602, …² | PDF, DOCX, ODT, OTT, FODT, HWPX, EPUB, TXT, HTML, PPTX and ODP slides;<br>DOCX, HTML tables → XLSX, ODS, CSV;<br>MSG → EML |
-| **Spreadsheets**: XLSX, XLSM, XLSB, XLS, XLT, ODS, OTS, FODS, CSV, TSV<br>Numbers, ET² | PDF, XLSX, ODS, OTS, FODS, CSV, TSV, JSON, HWPX, HTML<br>XLT² |
-| **Presentations**: PPTX, PPTM, POTX, POTM, PPSX, PPT, ODP, OTP, FODP;<br>interactive whiteboards (IWB) and SMART Notebook read<br>PowerPoint 95 PPT, Keynote² | PDF, PNG, JPG, ODP, OTP, FODP, DOCX, HWPX; PPT, IWB, SMART Notebook → PPTX |
+| **Images**: JPG, PNG, WEBP, AVIF, TIFF, BMP, GIF, APNG, ICO, ICNS, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, HEIC, QOI, DDS, PCX, MNG, CUR, …;<br>camera RAW (CR2, CR3, NEF, ARW, DNG, …), DICOM, OpenEXR, HDR, FITS, SRTM elevation tiles (HGT), CALS raster (CAL, CALS), JPEG XR (Windows), iPhone Live Photo (LIVP), Insta360 INSP, Windows program icons (EXE, DLL), Valve Texture VTF (Source engine, Garry's Mod), Blizzard Texture BLP (Warcraft III, World of Warcraft), IFF ILBM / PBM (Deluxe Paint: LBM, ILBM, IFF), Aseprite sprites (ASEPRITE), animated cursor (ANI) read;<br>GIMP XCF and Paint.NET PDN (layers kept between XCF, PDN and PSD) | any of these (HEIC⁵), GIMP XCF, Paint.NET PDN, VTF, PDF, SVG (traced), resized, grayscale;<br>numbered image sequences → MP4, MOV, MKV, WEBM⁵;<br>Live/Motion Photos (iPhone, Android) → their video (MP4, MOV⁵), and a video → Live Photo (iPhone) or Motion Photo (Android)⁵, experimental |
+| **Vector**: SVG, SVGZ, EMF, WMF, AI/AIT, Visio VSDX, ODG, OTG, FODG<br>EPS, PS¹<br>CDR, binary Visio VSD, CGM²<br>Obsidian Canvas (JSON Canvas), draw.io diagrams (`.drawio`, `.dio`), MOL chemical structures (V2000), embroidery designs (Tajima DST, Janome JEF, Brother PES) and Excel chart templates (CRTX) read | PDF (vector), PNG and other images,<br>SVG ↔ SVGZ, SVG → DXF/DWG, PDF → EPS/PS, ODG ↔ OTG ↔ FODG, SVG → EMF, WMF²;<br>SVG, EMF, WMF, Visio VSDX, PDF, slides, whiteboards and mind maps → ODG, OTG, FODG;<br>Obsidian Canvas → its text as Markdown;<br>embroidery designs: DST ↔ JEF ↔ PES |
+| **PDF** | DOCX, XLSX (tables), HWPX, TXT, PNG, JPG, TIFF, CBZ, PPTX (editable slides: text boxes and pictures, or a picture of each page), SVG², PDF/A¹, grayscale¹;<br>merge (in an order you choose first), split (by pages, every N pages, into equal parts or one file per range), page ranges (also odd, even and reverse), flatten, sign, compress (smaller PDFs) |
+| **Documents**: DOCX, DOCM, DOTX, DOC, DOT, ODT, OTT, FODT, EML, Outlook MSG, Outlook PST, XPS, OXPS;<br>OFD (Chinese e-invoices, official documents), UYAP UDF (Turkish court documents), DjVu (scanned books), FreeMind / Freeplane / XMind mind maps (as outlines), Word backup (WBK: DOCX built in, DOC²), generic backup (BAK, detected from its first bytes) read<br>RTF, WPS, WPD, Pages, ClarisWorks, MacWrite, T602, …² | PDF, DOCX, ODT, OTT, FODT, HWPX, EPUB, TXT, HTML, PPTX and ODP slides;<br>DOCX, HTML tables → XLSX, ODS, CSV;<br>MSG → EML; PST → ZIP or folder of EMLs |
+| **Spreadsheets**: XLSX, XLSM, XLSB, XLS, XLT, ODS, OTS, FODS, CSV, TSV;<br>OMV (jamovi) read<br>Numbers, ET² | PDF, XLSX, ODS, OTS, FODS, CSV, TSV, JSON, HWPX, HTML<br>XLT² |
+| **Presentations**: PPTX, PPTM, POTX, POTM, PPSX, PPSM, PPT, ODP, OTP, FODP;<br>interactive whiteboards (IWB) and SMART Notebook read<br>PowerPoint 95 PPT, Keynote² | PDF, PNG, JPG, ODP, OTP, FODP, DOCX, HWPX, Markdown (a section per slide, for reveal.js); PPT, IWB, SMART Notebook → PPTX |
 | **HWP**: HWP, HWPX | PDF, PNG, DOCX, HWPX ↔ HWP, TXT, Markdown, HTML, PPTX and ODP slides |
-| **Text**: TXT, LOG, script source (PY, PAC, BAT, COMMAND; read, never run), Arduino and Processing sketches (INO, PDE), Markdown, HTML;<br>MHTML (saved web pages) read<br>Jupyter, reStructuredText, Org, MediaWiki, DocBook, Textile, OPML<br>LaTeX, AsciiDoc, Typst, man³ | UTF-8 TXT, PDF, DOCX, HWPX, EPUB, PPTX and ODP slides (a slide per heading)<br>each other, PPTX and ODP slides³ |
+| **Text**: TXT, LOG (also CrossOver .cxlog), script source (PY, PAC, BAT, COMMAND, JSP; read, never run), Arduino and Processing sketches (INO, PDE), Markdown, HTML;<br>MHTML (saved web pages) read<br>Jupyter, reStructuredText, Org, MediaWiki, DocBook, Textile, OPML<br>LaTeX, AsciiDoc, Typst, man³ | UTF-8 TXT, PDF, DOCX, HWPX, EPUB, PPTX and ODP slides (a slide per heading)<br>each other, PPTX and ODP slides³ |
 | **E-books**: EPUB, KEPUB, MOBI, AZW3, AZW, AZW4, FB2, CBZ, CBR, CB7, HTMLZ, TXTZ, CHM, PDB, PML, TCR, RB, SNB, OEB<br>LIT, LRF⁴ | PDF, EPUB, KEPUB (Kobo), DOCX, TXT, HTML, HWPX<br>MOBI, AZW3, PDB, PML, TCR, RB, SNB |
-| **Video**⁵: MP4, MOV, MKV, WEBM, AVI, WMV, FLV, MPEG, Video CD (DAT), TS, M2TS, 3GP, OGV, VOB, …;<br>Wisenet WAVE / Nx Witness exports (NOV) read | MP4 (H.264, HEVC, AV1), WEBM, MOV, MKV, AVI, GIF, APNG, WEBP, MP3, M4A, 720p, split into parts;<br>subtitle tracks kept (MKV, MP4, MOV, WebM);<br>subtitles (SRT, ASS, WebVTT) |
-| **Audio**⁵: MP3, M4A, AAC, WAV, FLAC, OGG, OPUS, WMA, AIFF, AMR, APE, WavPack, TTA, DSD (DSF, DFF), DTS, AC3, E-AC3, …;<br>tracker modules (XM, IT, S3M) read | MP3, M4A (AAC, ALAC), M4R (iPhone ringtone), WAV, FLAC, OGG, OPUS, AAC, WavPack, TTA, W64, AC3, E-AC3 |
-| **Subtitles**: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KRC, TTML, MicroDVD, SCC | each other as UTF-8 (Korean CP949 files read correctly) |
-| **Archives**: ZIP, ANSYS Workbench (WBPZ), 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, XZ, ZST, ISO, UDF, IMG, DMG, CAB, LHA, ARJ, ALZ, EGG, Garry's Mod addon (GMA), Valve pak (VPK), files packed into a Source map (BSP), …;<br>JAR, NuGet (NUPKG), Android packages (APKS, XAPK, APKM, AAB), Adobe extensions (ZXP) read | extract, ZIP, 7Z, TAR, TAR.GZ, TAR.XZ, XZ, GMA;<br>any files → one ZIP; folders → ZIP, ISO (Joliet or UDF 2.01), GMA |
-| **CAD**: DWG, DXF<br>Gerber PCB layers (GBR, GTL, GBL, GTO, …) read;<br>G-code of 3D printers and CNC machines (GCODE, GCO, NGC) read | PDF, SVG, PNG, DWG ↔ DXF;<br>G-code → toolpath (from above or isometric) or the slicer's preview |
-| **Fonts**: TTF, OTF, WOFF, WOFF2, EOT;<br>FON (Windows bitmap fonts) read | each other;<br>FON → one font per size |
-| **Data**: JSON, JSON Lines, YAML, TOML, XML<br>vCard, iCalendar | each other, CSV and XLSX (tables);<br>vCard, iCalendar ↔ CSV |
-| **3D models**: GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY, studiomdl data (SMD);<br>FBX, Source engine model (MDL, with its VTF textures) read | each other, PNG preview;<br>MDL → QC + SMDs (decompiled, with physics and animations) |
-| **Geospatial vectors**: Shapefile, GeoJSON, KML, KMZ, GPX<br>CSV with coordinates; Garmin FIT, OpenStreetMap (.osm) read | each other and CSV / XLSX / JSON;<br>projected data (UTM, Web Mercator, Lambert, Albers) comes out as WGS 84 longitude / latitude |
+| **Video**⁵: MP4, MOV, MKV, WEBM, AVI, WMV, FLV, MPEG, Video CD (DAT), TS, M2TS, 3GP, OGV, VOB, …;<br>local HLS playlists (M3U8, unencrypted TS/fMP4 segments in the same folder), Wisenet WAVE / Nx Witness exports (NOV), DVD-Video disc images, folders and discs in the drive (ISO, IFO / VIDEO_TS, the drive itself: choose the title, audio and subtitle tracks) read | MP4 (H.264, HEVC, AV1), WEBM, MOV (H.264, HEVC, HAP), MKV, AVI, GIF, APNG, WEBP, MP3, M4A, the sound track as it is, 720p, split into parts;<br>subtitle tracks kept (MKV, MP4, MOV, WebM; Blu-ray and DVD picture subtitles read as text into MP4, MOV and WebM, with OCR);<br>subtitles (SRT, ASS, WebVTT) |
+| **Audio**⁵: MP3, M4A, AAC, WAV, FLAC, OGG, OPUS, WMA, AIFF, AMR, APE, WavPack, TTA, DSD (DSF, DFF), DTS, AC3, E-AC3, …;<br>tracker modules (XM, IT, S3M) read;<br>Standard MIDI files (MID, MIDI) read (built in) | MP3, M4A (AAC, ALAC), M4R (iPhone ringtone), WAV, FLAC, OGG, OPUS, AAC, WavPack, TTA, W64, AC3, E-AC3;<br>MIDI → MusicXML sheet music (built in) |
+| **Subtitles**: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KRC, TTML, MicroDVD, SCC;<br>Blu-ray picture subtitles (SUP) and a DVD image's or folder's (ISO, IFO / VIDEO_TS) read (with OCR) | each other as UTF-8 (Korean CP949 files read correctly);<br>SUP and DVD (ISO, IFO) subtitles, and a video's Blu-ray or DVD subtitles (MKV, TS …), → SRT, ASS, WebVTT and the other text formats (with OCR) |
+| **Archives**: ZIP, ANSYS Workbench (WBPZ), AI agent skills (SKILL), 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, XZ, ZST, ISO, UDF, IMG, DMG, CAB, LHA, ARJ, ALZ, EGG, Garry's Mod addon (GMA), Valve pak (VPK), files packed into a Source map (BSP), …;<br>JAR, NuGet (NUPKG), Android packages (APKS, XAPK, APKM, AAB), Adobe extensions (ZXP), Windows app packages (MSIX, APPX), Windows Installer packages (MSI), BIN/CUE (one data track) read | extract, ZIP, 7Z, TAR, TAR.GZ, TAR.XZ, XZ, GMA;<br>any files → one ZIP; folders → ZIP, ISO (Joliet or UDF 2.01), GMA; BIN/CUE → ISO;<br>a ZIP of pictures → CBZ, a RAR → CBR, as they are |
+| **CAD**: DWG, DXF<br>DWFx (Autodesk sheets, to PDF and pictures) read;<br>Gerber PCB layers (GBR, GTL, GBL, GTO, …) read;<br>G-code of 3D printers and CNC machines (GCODE, GCO, NGC) read | PDF, SVG, PNG, DWG ↔ DXF;<br>G-code → toolpath (from above or isometric) or the slicer's preview |
+| **Fonts**: TTF, OTF, WOFF, WOFF2, EOT;<br>TTC, FON (Windows bitmap fonts) read | each other;<br>FON → one font per size |
+| **Data**: JSON, JSON Lines, YAML, TOML, XML<br>Access database (Jet 4 `.mdb`) read<br>Sogou Pinyin dictionaries (`.scel`) read<br>vCard, iCalendar<br>Color palettes: GIMP (GPL), Adobe Color Table (ACT);<br>PAL (raw, JASC, RIFF) read<br>NEXUS, FASTA, PHYLIP (sequence alignments)<br>SnapGene DNA (`.dna`) read<br>Final Cut Pro X timelines (FCPXML 1.6–1.11) read | each other, CSV and XLSX (tables);<br>MDB → JSON (one object keyed by table name);<br>Sogou dictionaries → word list (TXT), Rime dictionary (YAML);<br>vCard, iCalendar ↔ CSV;<br>palettes → GPL, ACT, HEX list (TXT, JSON), swatch picture (PNG, SVG, PDF, …);<br>NEXUS, FASTA, PHYLIP ↔ each other;<br>SnapGene DNA → FASTA, GenBank (`.gb`);<br>FCPXML → Final Cut Pro 7 XML (.xml for Premiere Pro / DaVinci Resolve) |
+| **3D models**: GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY, studiomdl data (SMD);<br>FBX, 3DS, Source engine model (MDL, with its VTF textures) read | each other, PNG preview;<br>MDL → QC + SMDs (decompiled, with physics and animations) |
+| **Geospatial vectors**: Shapefile, GeoJSON, KML, KMZ, GPX, RTZ (ECDIS)<br>CSV with coordinates; Garmin FIT, OpenStreetMap (.osm), GeoPackage (.gpkg) read | each other and CSV / XLSX / JSON;<br>projected data (UTM, Web Mercator, Lambert, Albers) comes out as WGS 84 longitude / latitude |
 
 Unmarked formats work out of the box, without Office, Hancom Office or LibreOffice.
 Marked ones need an optional engine, downloaded only when needed: ¹ Ghostscript, ² LibreOffice, ³ Pandoc, ⁴ calibre, ⁵ FFmpeg ([details](docs/ENGINES.md)).
@@ -202,6 +212,9 @@ filee watch D:\Inbox --to pdf --move-originals
 ```
 
 Every command and option: [filee.sh/cli](https://filee.sh/cli/) or `filee help`.
+
+Community project, not made by the Filee authors: [Remold](https://github.com/lBRAHIM8323/Remold), a VS Code extension that runs
+the `filee` command from the editor.
 
 ## Development
 
@@ -242,6 +255,8 @@ It connects to the internet only:
 - to download an update when you press Update, from GitHub or, on Windows when GitHub doesn't answer, the same file
   from Filee's download server (`dl.filee.sh`).
 - to download the conversion engines you choose to install, from the official locations pinned in [`engines.json`](src/Filee.Engines/Infrastructure/engines.json), and the text recognition (OCR) languages a preset uses, pinned in [`ocr-languages.json`](src/Filee.Engines/Infrastructure/ocr-languages.json).
+- to load the preset gallery from filee.sh (or GitHub when filee.sh can't be reached), while its window is open.
+- to download a link you drag onto Filee from a browser.
 - when you click a link, which opens your web browser.
 
 ## Sponsor

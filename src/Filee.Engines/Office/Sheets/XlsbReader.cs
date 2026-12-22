@@ -690,7 +690,7 @@ internal sealed class XlsbReader
                 DiagonalUp = border.Up,
                 DiagonalDown = border.Down,
             };
-            _cellFormats.Add((style, formats.GetValueOrDefault(formatId) ?? NumberFormatter.BuiltIn(formatId) ?? "General"));
+            _cellFormats.Add((style, formats.GetValueOrDefault(formatId) ?? NumberFormatter.Standard(formatId) ?? "General"));
         }
     }
 

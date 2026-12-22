@@ -64,6 +64,7 @@ public class LibreOfficeRouteTests(EngineFixture fx) : IClassFixture<EngineFixtu
     [InlineData("xlsx", "sheet-print")]
     [InlineData("xls", "sheet-print")]
     [InlineData("ods", "sheet-print")]
+    [InlineData("xlsb", "sheet-print")]
     public void Word_and_excel_go_the_built_in_way_unless_libreoffice_is_chosen(string from, string builtIn)
     {
         // Issue #66 (Chinese punctuation in DOCX) and #67 (Excel print setup): a choice in Settings → Engines.
@@ -114,6 +115,19 @@ public class LibreOfficeRouteTests(EngineFixture fx) : IClassFixture<EngineFixtu
         // The print engine shapes text with HarfBuzz: Arabic or Gujarati in a sheet needs no LibreOffice.
         Assert.Equal("sheet-print", Assert.Single(Planner(slides: false).Plan(from, "pdf", shaping: true)!.Steps).Converter.Id);
         Assert.Equal("libreoffice", Assert.Single(Planner(slides: false, sheets: true).Plan(from, "pdf", shaping: true)!.Steps).Converter.Id);
+    }
+
+    [Fact]
+    public void Html_that_needs_shaping_reaches_libreoffice_as_docx()
+    {
+        // Issue #1957: LibreOffice's own HTML import printed hidden text and cut tables off at the page edge.
+        foreach (var planner in new[] { Planner(slides: false), Planner(slides: false, documents: true) })
+        {
+            var route = planner.Plan("html", "pdf", shaping: true)!;
+            Assert.Equal(["docx-writer", "libreoffice"], route.Steps.Select(s => s.Converter.Id));
+            Assert.DoesNotContain(route.Steps, s => s.From == "html" && s.Converter.Id == "libreoffice");
+        }
+        Assert.DoesNotContain(LibreOfficeConverter.BuildEdges(slides: true, documents: true, sheets: true), e => e.From == "html" && e.To == "pdf");
     }
 
     [Fact]

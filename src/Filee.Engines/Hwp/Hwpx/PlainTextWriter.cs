@@ -143,7 +143,11 @@ internal static class PlainTextWriter
                         previous = paragraph;
                         break;
                     }
-                case HTable { Rows.Count: > 0 } table:
+                case HTable table:
+                    // A table's caption (an HTML <caption>, an HWPX table caption) comes before it, as in the HTML output.
+                    Blocks(table.Caption, sb, state, numbers);
+                    if (table.Rows.Count == 0)
+                        break;
                     if (sb.Length > 0)
                         sb.AppendLine().AppendLine();
                     sb.AppendJoin(Environment.NewLine, table.Rows.Select(row => string.Join('\t', row.Cells.Select(c => Cell(c, state)))));
@@ -177,8 +181,18 @@ internal static class PlainTextWriter
     private static bool IsCode(HParagraph paragraph) =>
         paragraph.Inlines.Count > 0 && paragraph.Inlines.All(i => i is HText { Format.Shade: HtmlReader.CodeShade });
 
-    /// <summary>A cell's text on one line: its paragraphs, and the cells of a table inside it, separated by a space.</summary>
+    /// <summary>
+    /// A cell's text on one line: its paragraphs separated by a space. A table nested in the cell keeps its text in
+    /// reading order: its cells separated by a space and its rows by " / ", since a tab or a line break would break the
+    /// outer table's row.
+    /// </summary>
     private static string Cell(HCell cell, State state) => string.Join(" ", CellTexts(cell.Blocks, state));
+
+    /// <summary>A table nested in a cell or a text box on one line: cells by a space, rows by " / ".</summary>
+    private static string NestedTable(HTable table, State state) =>
+        string.Join(" / ", table.Rows
+            .Select(row => string.Join(" ", row.Cells.SelectMany(c => CellTexts(c.Blocks, state))))
+            .Where(t => t.Length > 0));
 
     private static IEnumerable<string> CellTexts(List<HBlock> blocks, State state)
     {
@@ -188,7 +202,7 @@ internal static class PlainTextWriter
             {
                 HParagraph p => [Inlines(p.Inlines, state).Replace('\n', ' ').Replace('\t', ' ')],
                 // A table in the cell (Word, ODT and RTF nest them); Nesting.Limit bounds how deep this goes.
-                HTable table => table.Rows.SelectMany(r => r.Cells).SelectMany(c => CellTexts(c.Blocks, state)),
+                HTable table => [NestedTable(table, state)],
                 _ => [],
             };
             foreach (var text in texts)
@@ -237,7 +251,10 @@ internal static class PlainTextWriter
                 case HTextBox box:
                     {
                         // A text box is text of its own: on its own lines, apart from the paragraph it is anchored in.
-                        var lines = box.Blocks.OfType<HParagraph>().Select(p => Inlines(p.Inlines, state)).Where(t => t.Length > 0).ToList();
+                        // A table in the box keeps its text the way a table nested in a cell does (NestedTable).
+                        var lines = box.Blocks.Where(b => b is HParagraph or HTable)
+                            .Select(b => b is HParagraph p ? Inlines(p.Inlines, state) : NestedTable((HTable)b, state))
+                            .Where(t => t.Length > 0).ToList();
                         if (lines.Count == 0)
                             break;
                         if (sb.Length > 0 && sb[^1] != '\n')

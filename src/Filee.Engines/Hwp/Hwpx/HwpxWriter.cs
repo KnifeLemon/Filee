@@ -16,6 +16,8 @@ using Filee.Core.Presets;
 using Filee.Engines.Magick;
 using Filee.Engines.Metafiles;
 using ImageMagick;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.Engines.Hwp.Hwpx;
 
@@ -56,8 +58,9 @@ internal sealed partial class HwpxWriter
     /// <param name="template">Reference HWPX supplying styles and the default page; the built-in blank.hwpx when null.</param>
     /// <param name="rhwpPdf">rhwp draws this HWPX into a PDF next: room under bottom rules is kept in the flow.</param>
     /// <param name="cancellationToken">Stops the pictures written (an EMF / WMF is drawn record by record).</param>
+    /// <param name="logger">Names the pictures that can't be decoded and became grey boxes.</param>
     public static void Write(HDocument document, string outputPath, Stream? template = null, bool rhwpPdf = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, ILogger? logger = null)
     {
         Nesting.Limit(document); // the writer recurses per table, text box and note level
         using var templateStream = template ?? OpenBuiltInTemplate();
@@ -81,7 +84,7 @@ internal sealed partial class HwpxWriter
         {
             writer._equationLayout?.Shaper.Dispose();
         }
-        writer.WritePackage(reference, outputPath, sectionXml, document.Title, cancellationToken);
+        writer.WritePackage(reference, outputPath, sectionXml, document.Title, logger ?? NullLogger.Instance, cancellationToken);
     }
 
     internal static Stream OpenBuiltInTemplate() =>
@@ -90,7 +93,8 @@ internal sealed partial class HwpxWriter
 
     // ───────────────────────── Package ─────────────────────────
 
-    private void WritePackage(ZipArchive reference, string outputPath, List<string> sections, string? title, CancellationToken cancellationToken)
+    private void WritePackage(ZipArchive reference, string outputPath, List<string> sections, string? title, ILogger logger,
+        CancellationToken cancellationToken)
     {
         var header = SerializeHeader(sections.Count);
         var temp = outputPath + ".tmp";
@@ -152,10 +156,8 @@ internal sealed partial class HwpxWriter
                     }
                     else
                     {
-                        // WEBP, TIFF, SVG ... → PNG, which 한글 always displays.
-                        using var image = new MagickImage(path);
-                        DdsChannelOrder.Correct(path, image);
-                        image.Write(target, MagickFormat.Png);
+                        // WEBP, TIFF, SVG ... → PNG, which 한글 always displays; a grey box when Magick can't decode it.
+                        PicturePng.Write(path, target, logger);
                     }
                 }
             }

@@ -29,6 +29,7 @@ Look at two lists in the result:
 
 - `targets`: formats Filee can make right now.
 - `withEngines`: formats Filee can make once the user gets an extra engine in the app.
+- `needsEngines`: for each target in `withEngines`, the engines it needs, for example `{ "pptx": [ "pandoc" ] }`. If the user wants one of those targets, tell them which engine to get in Settings → Engines.
 
 If the target is in neither list, Filee can't do this conversion. Say so instead of trying.
 
@@ -54,8 +55,16 @@ Exit code 0 doesn't mean every file was converted. It means no file failed or wa
 |---|---|---|
 | 0 | No file failed or was cancelled | Check `converted` and each file's `state`. A `skipped` file was not converted. |
 | 1 | Some files failed or were cancelled | Read `error` (and `needsEngines`, if any) on each file whose `state` is `failed` or `cancelled`. |
-| 2 | Wrong arguments or a missing input | Fix the command. No JSON; the reason is on stderr. |
-| 3 | Nothing to convert | Check the input paths. No JSON; the reason is on stderr. |
+| 2 | Wrong arguments or a missing input | Fix the command. Read `error` and `errorKey` in the JSON on stdout. |
+| 3 | Nothing to convert | Check the input paths. The JSON on stdout has `errorKey` `cli.no_files`. |
+
+With exit code 2 or 3 the JSON is only `error` (the message, in English) and `errorKey`:
+
+- `cli.usage`: the command itself is wrong (an unknown option, a missing value, a target that can't be written). Fix it from `error`.
+- `cli.not_found`: an input doesn't exist. `paths` lists every missing one. Check them with the user.
+- `cli.no_files`: the inputs hold no files to convert.
+- `cli.unknown_format`, `cli.unknown_preset`, `cli.unknown_engine`: the name is wrong. Pick one from `filee formats --json`, `filee presets --json` or `filee engines --json`.
+- `cli.watch_failed`: `filee watch` couldn't watch the folder. In `watch --json` every error is an `{"event":"error", …}` line with the same fields.
 
 In the JSON:
 

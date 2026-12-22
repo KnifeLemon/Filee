@@ -500,7 +500,7 @@ internal static partial class ComplexScripts
         {
             "docx" or "docm" or "dotx" or "dotm" or "doc" or "dot" or "wps" => Xml("word/", "document") || Xml("word/", "header") || Xml("word/", "footer")
                                                      || Xml("word/", "footnotes") || Xml("word/", "endnotes"),
-            "pptx" or "pptm" or "potx" or "potm" or "ppsx" => Xml("ppt/slides/", "slide"),
+            "pptx" or "pptm" or "potx" or "potm" or "ppsx" or "ppsm" => Xml("ppt/slides/", "slide"),
             "xlsx" or "xlsm" or "xltx" => Xml("xl/", "sharedStrings") || Xml("xl/worksheets/", "sheet"),
             "hwpx" => Xml("Contents/", "section"),
             "odt" or "ott" or "ods" or "ots" or "odp" or "otp" or "odg" or "otg" or "udf" => name.Equals("content.xml", StringComparison.OrdinalIgnoreCase),
@@ -545,7 +545,7 @@ internal static partial class ComplexScripts
         return format switch
         {
             "xlsx" or "xlsm" or "xltx" when NumberFormatsHaveLetters(zip) => FindInCells(XlsxReader.Read(path), classifier, skipBelow),
-            "pptx" or "pptm" or "potx" or "potm" or "ppsx" => FindInDecorations(zip, classifier, skipBelow),
+            "pptx" or "pptm" or "potx" or "potm" or "ppsx" or "ppsm" => FindInDecorations(zip, classifier, skipBelow),
             _ => null,
         };
     }

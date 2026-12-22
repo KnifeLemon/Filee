@@ -3,6 +3,7 @@ using Filee.Core.Presets;
 using Filee.Engines.Magick;
 using Filee.Engines.Upscale;
 using ImageMagick;
+using ImageMagick.Drawing;
 using Xunit;
 
 namespace Filee.Engines.Tests;
@@ -72,6 +73,44 @@ public class UpscalerTests
         Assert.Equal("jpg", UpscaleTool.TargetFor("jpg", BuiltInData.SameAsSource));
         Assert.Equal("webp", UpscaleTool.TargetFor("png", "webp"));
         Assert.Equal("jpg", UpscaleTool.TargetFor("png", "jpg"));
+        // #1956: JPEG XL pictures stay JPEG XL.
+        Assert.Equal("jxl", UpscaleTool.TargetFor("jxl", BuiltInData.SameAsSource));
+        Assert.Equal("jxl", UpscaleTool.TargetFor("png", "jxl"));
+    }
+
+    [Fact]
+    public void An_upscaled_picture_with_transparency_keeps_it_as_jpeg_xl()
+    {
+        // #1956: what the upscaler hands back is written like the other targets, alpha included.
+        var dir = Path.Combine(Path.GetTempPath(), $"test-upscale-jxl-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using var upscaled = new MagickImage(MagickColors.Transparent, 32, 32);
+            upscaled.Draw(new Drawables().FillColor(MagickColors.Red).Rectangle(8, 8, 23, 23));
+            var preset = BuiltInData.UpscalePresets().Single();
+            UpscalerEngine.FinishImage(upscaled, preset, "jxl", null, null);
+            var output = Path.Combine(dir, "out.jxl");
+
+            var written = ImageEncoder.Write([upscaled], "jxl", new SinglePath(output), preset.Image);
+
+            Assert.Equal(output, Assert.Single(written));
+            using var back = new MagickImage(output);
+            Assert.Equal(MagickFormat.Jxl, back.Format);
+            Assert.Equal(32u, back.Width);
+            Assert.True(back.HasAlpha);
+            Assert.True(back.GetPixels().GetPixel(0, 0).GetChannel(3) < 10); // a transparent corner
+            Assert.True(back.GetPixels().GetPixel(16, 16).GetChannel(3) > 245); // the opaque square
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private sealed class SinglePath(string path) : Filee.Core.Conversion.IOutputAllocator
+    {
+        public string? Allocate(string extension, string? suffix = null) => path;
     }
 
     [Fact]
@@ -81,7 +120,6 @@ public class UpscalerTests
         Assert.Equal("png", UpscaleTool.TargetFor("gif", BuiltInData.SameAsSource));
         Assert.Equal("png", UpscaleTool.TargetFor("psd", BuiltInData.SameAsSource));
         Assert.Equal("png", UpscaleTool.TargetFor("heic", BuiltInData.SameAsSource));
-        Assert.Equal("png", UpscaleTool.TargetFor("jxl", BuiltInData.SameAsSource));
         Assert.Equal("png", UpscaleTool.TargetFor("tga", BuiltInData.SameAsSource));
         Assert.Equal("png", UpscaleTool.TargetFor("jp2", BuiltInData.SameAsSource));
 
@@ -173,9 +211,55 @@ public class UpscalerTests
     [InlineData(1, "vkCreateInstance failed", true)]
     [InlineData(1, "failed to create instance", true)]
     [InlineData(1, "some random io error", false)]
+    [InlineData(-1073741819, "[0 AMD Radeon(TM) 660M]  queueC=1[1]  queueG=0[1]  queueT=2[1]\nvkAllocateMemory failed -2", false)]
     public void IsVulkanRefusal_detects_exit_codes_and_errors(int exitCode, string stderr, bool expected)
     {
         Assert.Equal(expected, UpscalerEngine.IsVulkanRefusal(exitCode, stderr));
+    }
+
+    [Theory]
+    [InlineData(-1073741819, "[0 AMD Radeon(TM) 660M]  queueC=1[1]  queueG=0[1]  queueT=2[1]\nvkAllocateMemory failed -2", true)]
+    [InlineData(0, "vkAllocateMemory failed -2", true)]
+    [InlineData(1, "vkAllocateMemory failed -1", true)]
+    [InlineData(1, "VKALLOCATEMEMORY FAILED -2", true)]
+    [InlineData(1, "VK_ERROR_OUT_OF_DEVICE_MEMORY", true)]
+    [InlineData(0, "vk_error_out_of_host_memory", true)]
+    [InlineData(1, "some random io error", false)]
+    [InlineData(0, "", false)]
+    [InlineData(1, "Invalid GPU Device", false)]
+    [InlineData(1, "no gpu device found", false)]
+    [InlineData(1, "vkCreateInstance failed", false)]
+    [InlineData(1, "failed to create instance", false)]
+    [InlineData(1, "vulkan driver loaded", false)]
+    public void IsOutOfGraphicsMemory_detects_ncnn_and_vulkan_memory_errors(int exitCode, string stderr, bool expected)
+    {
+        Assert.Equal(expected, UpscalerEngine.IsOutOfGraphicsMemory(exitCode, stderr));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    [InlineData(-5)]
+    public void OutOfGraphicsMemoryRefusal_uses_automatic_tile_key_when_no_tile_was_chosen(int tileSize)
+    {
+        var refusal = UpscalerEngine.OutOfGraphicsMemoryRefusal(tileSize);
+
+        Assert.Equal("error.upscale_out_of_gpu_memory", refusal.ErrorKey);
+        Assert.Null(refusal.Detail);
+    }
+
+    [Theory]
+    [InlineData(512, "512")]
+    [InlineData(256, "256")]
+    [InlineData(128, "128")]
+    [InlineData(64, "64")]
+    [InlineData(32, "32")]
+    public void OutOfGraphicsMemoryRefusal_uses_tile_key_and_number_detail_when_tile_was_chosen(int tileSize, string expectedDetail)
+    {
+        var refusal = UpscalerEngine.OutOfGraphicsMemoryRefusal(tileSize);
+
+        Assert.Equal("error.upscale_out_of_gpu_memory_tile", refusal.ErrorKey);
+        Assert.Equal(expectedDetail, refusal.Detail);
     }
 
     [Fact]
@@ -204,6 +288,40 @@ public class UpscalerTests
         Assert.True(preset.Upscale.Enabled);
         Assert.Equal("4xLSDIRCompactC3", preset.Upscale.Model);
         Assert.Equal(4, preset.Upscale.Scale);
+        Assert.Equal(0, preset.Upscale.TileSize);
+
+        var tiled = UpscaleTool.ConversionOf(tool, "png", "4xLSDIRCompactC3", 4, 256);
+        Assert.Equal(256, tiled.Upscale.TileSize);
+
+        var invalidTile = UpscaleTool.ConversionOf(tool, "png", "4xLSDIRCompactC3", 4, 100);
+        Assert.Equal(0, invalidTile.Upscale.TileSize);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    [InlineData(-5)]
+    public void Arguments_omits_tile_flag_for_automatic_or_unsupported_tile_size(int tileSize)
+    {
+        var args = UpscalerEngine.Arguments("in.png", "out.png", "models", "4xLSDIRCompactC3", 4, tileSize);
+
+        Assert.DoesNotContain("-t", args);
+        Assert.Equal(["-i", "in.png", "-o", "out.png", "-m", "models", "-n", "4xLSDIRCompactC3", "-s", "4", "-f", "png", "-v"], args);
+    }
+
+    [Theory]
+    [InlineData(512)]
+    [InlineData(256)]
+    [InlineData(128)]
+    [InlineData(64)]
+    [InlineData(32)]
+    public void Arguments_passes_tile_flag_for_supported_tile_sizes(int tileSize)
+    {
+        var args = UpscalerEngine.Arguments("in.png", "out.png", "models", "4xLSDIRCompactC3", 4, tileSize);
+
+        var index = args.IndexOf("-t");
+        Assert.True(index >= 0);
+        Assert.Equal(tileSize.ToString(System.Globalization.CultureInfo.InvariantCulture), args[index + 1]);
     }
 
     [Fact]
@@ -215,7 +333,7 @@ public class UpscalerTests
         Assert.Equal(1, converter.MaxParallelism);
         Assert.NotEmpty(converter.Edges);
 
-        // Edges exist for common readable formats to all 7 targets
+        // Edges exist for common readable formats to every target
         foreach (var target in UpscaleTool.Targets)
         {
             Assert.Contains(converter.Edges, e => e.From == "png" && e.To == target && e.Upscale);
@@ -302,6 +420,7 @@ public class UpscalerTests
                 "png",
                 installed[0].Id,
                 2,
+                tool.Upscale.TileSize,
                 workDir,
                 tool,
                 progress,

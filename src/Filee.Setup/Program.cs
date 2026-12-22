@@ -2,16 +2,19 @@
 // the same program without one). SetupStart tells them apart, and from a Setup.exe whose download didn't finish.
 //
 // Rights: the program starts without administrator rights (asInvoker). An install for all users starts itself again
-// with them (one UAC prompt) and waits; the elevated copy writes what to start at the end into a file, and this
-// unelevated one starts Filee as the signed-in user: Filee must not run elevated (Windows blocks drag and drop from
-// Explorer into elevated windows). The uninstaller first copies itself out of the install folder and runs from there,
-// so the install folder can be deleted. One for all users asks for administrator rights before that, from the install
-// folder, and the elevated one makes the copy where standard users can't change it (see CopyUninstaller).
+// with them (one UAC prompt) and waits: from a copy in a folder only administrators can change when Setup.exe is in one
+// the user can change, like Downloads or %TEMP% (see ElevatedCopy). The elevated one writes what to start at the end
+// into a file, and this unelevated one starts Filee as the signed-in user: Filee must not run elevated (Windows blocks
+// drag and drop from Explorer into elevated windows). The uninstaller first copies itself out of the install folder
+// and runs from there, so the install folder can be deleted. One for all users asks for administrator rights before
+// that, from the install folder, and the elevated one makes the copy where standard users can't change it (see
+// CopyUninstaller).
 
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia;
+using Filee.App;
 using Filee.Setup.Installation;
 using Filee.Setup.Payload;
 using Filee.Setup.Platform;
@@ -95,6 +98,8 @@ internal static class Program
         {
             payload?.Dispose();
             NativeLibraries.RemoveAfterExit(log);
+            if (sandbox is null && NativeMethods.IsElevated() && ElevatedCopy.IsCopy(exe, ElevatedCopy.Parents(paths)))
+                ElevatedCopy.RemoveAfterExit(exe, log);
         }
     }
 
@@ -110,7 +115,7 @@ internal static class Program
         if (!options.Portable && sandbox is null && scope == InstallScope.Machine && !NativeMethods.IsElevated())
         {
             payload.Dispose();
-            return RunElevated(exe, args, log, launchFile: Path.Combine(Path.GetTempPath(), $"Filee-Setup-{Guid.NewGuid():N}.launch"));
+            return RunElevated(exe, args, paths, log, launchFile: Path.Combine(Path.GetTempPath(), $"Filee-Setup-{Guid.NewGuid():N}.launch"));
         }
 
         var context = CreateContext(sandbox, paths, log);
@@ -132,7 +137,9 @@ internal static class Program
             tasks = tasks with { ModernMenu = false };
         var marker = payload.Manifest.EngineMarker;
         var engines = previous is null
-            ? payload.Manifest.Engines.Select(e => (e, EngineInstalled(e, paths, marker))).ToList()
+            // Not the AI engines while an administrator's policy turns AI off (#1592).
+            ? payload.Manifest.Engines.Where(e => !(Filee.Core.Platform.AiPolicy.DisablesAi && Filee.Core.Platform.AiPolicy.PackageIds.Contains(e.Id)))
+                .Select(e => (e, EngineInstalled(e, paths, marker))).ToList()
             : [];
         var choices = new InstallChoices(folder, scope, tasks,
             engines.Where(e => e.e.Suggested && !e.Item2).Select(e => e.e.Id).ToList(),
@@ -222,7 +229,7 @@ internal static class Program
             // the prompt is never answered for a file another program of this user has put there. The elevated one
             // makes the copy, and its copy waits for this one to end too: both run from the uninstall.exe it deletes.
             if (needsAdmin)
-                return RunElevated(exe, [.. args.Where(a => !HasName(a, "/FIRSTPHASE")), $"/FIRSTPHASE={Environment.ProcessId}"], log, launchFile: null);
+                return RunElevated(exe, [.. args.Where(a => !HasName(a, "/FIRSTPHASE")), $"/FIRSTPHASE={Environment.ProcessId}"], paths, log, launchFile: null);
             var copy = CopyUninstaller(exe, paths, NativeMethods.IsElevated());
             var temp = Path.GetDirectoryName(copy)!;
             log.Info($"Continuing from {copy}");
@@ -239,7 +246,7 @@ internal static class Program
             return code;
         }
         if (needsAdmin)
-            return RunElevated(exe, args, log, launchFile: null);
+            return RunElevated(exe, args, paths, log, launchFile: null);
 
         // Phase 2: from the copy.
         var fromTemp = Path.GetFileName(exeFolder).StartsWith(CopyFolderPrefix, StringComparison.OrdinalIgnoreCase);
@@ -390,7 +397,8 @@ internal static class Program
     /// <summary>
     /// Also used by the XAML previewer (the tests have their own, headless, builder). Software rendering: Setup's one
     /// small window doesn't need the GPU, and without ANGLE there is no av_libglesv2.dll to carry (see
-    /// NativeLibraries). The redirection surface keeps the window's transparency.
+    /// NativeLibraries). The redirection surface keeps the window's transparency. Windows' fonts come through
+    /// SystemUiFontCollection, so Han takes the UI language's font (SoftPalette.SystemFontFamilies).
     /// </summary>
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
@@ -400,19 +408,26 @@ internal static class Program
                 RenderingMode = [Win32RenderingMode.Software],
                 CompositionMode = [Win32CompositionMode.RedirectionSurface],
             })
+            .ConfigureFonts(fonts => fonts.AddFontCollection(new SystemUiFontCollection()))
             .LogToTrace();
 
     /// <summary>
     /// Starts this program again with administrator rights and waits. With <paramref name="launchFile"/>, starts what
-    /// the elevated copy wrote into it afterwards, as the signed-in user.
+    /// the elevated copy wrote into it afterwards, as the signed-in user. From a folder the signed-in user can change
+    /// (Downloads, %TEMP%) it is a copy in a folder only administrators can change that starts (see ElevatedCopy).
     /// </summary>
-    private static int RunElevated(string exe, string[] args, SetupLog log, string? launchFile)
+    /// <exception cref="InvalidOperationException">There is no place for such a copy.</exception>
+    private static int RunElevated(string exe, string[] args, SetupPaths paths, SetupLog log, string? launchFile)
     {
         var childArgs = args.Where(a => !HasName(a, "/LAUNCHFILE") && !HasName(a, "/LOG"))
             .Concat(launchFile is null ? [] : [$"/LAUNCHFILE={launchFile}"])
             .Append($"/LOG={log.File}");
-        log.Info("Asking for administrator rights");
-        var code = RunAndWait(exe, childArgs, elevated: true, log);
+        int code;
+        using (var copy = ElevatedCopy.InChangeableFolder(exe) ? ElevatedCopy.Make(exe, ElevatedCopy.Parents(paths), log) : null)
+        {
+            log.Info("Asking for administrator rights");
+            code = RunAndWait(copy?.Exe ?? exe, childArgs, elevated: true, log);
+        }
         if (launchFile is not null && File.Exists(launchFile))
         {
             try

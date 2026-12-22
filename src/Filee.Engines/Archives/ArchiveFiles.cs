@@ -8,6 +8,12 @@ namespace Filee.Engines.Archives;
 /// <summary>Copy, naming and folder-moving helpers.</summary>
 internal static class ArchiveFiles
 {
+    /// <summary>
+    /// macOS's <c>.DS_Store</c>: how Finder shows a folder, of no use to anyone who unpacks it. Left out of every archive
+    /// made from a folder or another archive; one the user picked by itself still goes in (#2266).
+    /// </summary>
+    public static bool IsFinderFile(string path) => Path.GetFileName(path) == ".DS_Store" && File.Exists(path);
+
     /// <summary>Copies a stream, failing when it holds more than <paramref name="maxBytes"/> (a lying or damaged header).</summary>
     /// <param name="budget">Counts the bytes towards the extraction's bomb and free-space checks.</param>
     /// <param name="tooLarge">The error for more than <paramref name="maxBytes"/>, when it isn't a lying header.</param>
@@ -40,6 +46,25 @@ internal static class ArchiveFiles
 
     /// <summary>True when nothing is at <paramref name="path"/>.</summary>
     internal static bool IsFree(string path) => !File.Exists(path) && !Directory.Exists(path);
+
+    /// <summary>
+    /// <paramref name="path"/> if it is free, else "name_1.ext", "name_2.ext" … (as 7-Zip names clashing entries), so
+    /// entries that differ only in case both survive on Windows (MsiPackage).
+    /// </summary>
+    public static string UniquePath(string path)
+    {
+        if (IsFree(path))
+            return path;
+        var dir = Path.GetDirectoryName(path)!;
+        var stem = Path.GetFileNameWithoutExtension(path);
+        var ext = Path.GetExtension(path);
+        for (var n = 1; ; n++)
+        {
+            var candidate = Path.Combine(dir, $"{stem}_{n}{ext}");
+            if (IsFree(candidate))
+                return candidate;
+        }
+    }
 
     /// <summary>
     /// The folder whose content forms the result of "Extract": the unpacked folder itself, or its only entry when that

@@ -11,6 +11,8 @@
   <a href="https://filee.sh"><b>Situs Web</b></a> ·
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>Unduh</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>LinkedIn</b></a> ·
+  <a href="https://www.instagram.com/filee.sh/"><b>Instagram</b></a> ·
+  <a href="https://www.youtube.com/@filee-sh"><b>YouTube</b></a> ·
   <a href="#instalasi">Instalasi</a> ·
   <a href="#baris-perintah-cli">Baris Perintah</a> ·
   <a href="#pengembangan">Pengembangan</a>
@@ -136,7 +138,7 @@ Untuk mengembalikannya ke awal, hapus entri tersebut melalui: **Windows Security
 - **Watch Folders**: Pantau folder tertentu untuk mengonversi setiap file yang baru masuk secara otomatis.
 - **Riwayat Konversi Terkini** di halaman Utama, lengkap dengan *thumbnail*: buka file langsung atau jalankan dengan aplikasi lain.
 - **Berbagai Cara Akses**: Menu klik kanan, pintasan keyboard, area *drop zone*, dan [baris perintah `filee`](#baris-perintah-cli).
-- **Tema Terang & Gelap** dengan warna aksen kustom serta pengaturan transparansi menu donut, tersedia dalam bahasa English, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, Русский, العربية (RTL), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, বাংলা, فارسی, dan Монгол.
+- **Tema Terang & Gelap** dengan warna aksen kustom serta pengaturan transparansi menu donut, tersedia dalam bahasa English, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, Русский, العربية (RTL), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, বাংলা, فارسی, Монгол, dan Українська.
 
 ## Tangkapan Layar
 
@@ -159,8 +161,8 @@ Untuk mengembalikannya ke awal, hapus entri tersebut melalui: **Windows Security
 | **Vektor**: SVG, SVGZ, EMF, WMF, AI<br>EPS, PS¹<br>CDR, VSD, CGM, ODG, FODG² | PDF (vektor), PNG dan format gambar lain,<br>SVG ↔ SVGZ, SVG → DXF/DWG, PDF → EPS/PS, SVG → EMF, WMF, ODG² |
 | **PDF** | DOCX, HWPX, TXT, PNG, JPG, TIFF, CBZ, PPTX (gambar per halaman), SVG²;<br>Penggabungan/merge (sesuai urutan pilihan), pemisahan/split, rentang halaman, kompresi (ukuran PDF lebih kecil) |
 | **Dokumen**: DOCX, DOCM, DOTX, DOC, DOT, EML, Outlook MSG;<br>OFD (faktur elektronik Tiongkok, dokumen resmi) baca<br>ODT, FODT, OTT, RTF, WPS, WPD, Pages, ClarisWorks, MacWrite, T602, …² | PDF, DOCX, HWPX, EPUB, TXT, HTML;<br>MSG → EML<br>ODT, FODT, OTT² |
-| **Spreadsheet**: XLSX, XLSM, XLS, XLT, ODS, CSV, TSV<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
-| **Presentasi**: PPTX, PPTM, POTX, POTM, PPSX<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
+| **Spreadsheet**: XLSX, XLSM, XLS, XLT, ODS, CSV, TSV;<br>OMV (jamovi) baca<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
+| **Presentasi**: PPTX, PPTM, POTX, POTM, PPSX, PPSM<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
 | **HWP**: HWP, HWPX | PDF, PNG, DOCX, HWPX ↔ HWP, TXT, Markdown, HTML |
 | **Teks**: TXT, LOG, kode skrip sumber (PY, PAC, BAT, COMMAND; hanya baca, tidak pernah dieksekusi), Markdown, HTML;<br>MHTML (halaman web tersimpan) baca<br>Jupyter, reStructuredText, Org, MediaWiki, DocBook, Textile, OPML<br>LaTeX, AsciiDoc, Typst, man³ | UTF-8 TXT, PDF, DOCX, HWPX, EPUB<br>saling silang format, slide PPTX³ |
 | **E-book**: EPUB, KEPUB, MOBI, AZW3, AZW, AZW4, FB2, CBZ, CBR, CB7, HTMLZ, TXTZ, CHM, PDB, PML, TCR, RB, SNB, OEB<br>LIT, LRF⁴ | PDF, EPUB, KEPUB (Kobo), DOCX, TXT, HTML, HWPX<br>MOBI, AZW3 |
@@ -169,7 +171,7 @@ Untuk mengembalikannya ke awal, hapus entri tersebut melalui: **Windows Security
 | **Subtitle**: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD, SCC | Saling konversi ke encoding UTF-8 (file Korea CP949 terbaca dengan benar) |
 | **Arsip**: ZIP, ANSYS Workbench (WBPZ), 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, ISO, CAB, DMG, ALZ, EGG, … | Ekstrak arsip, ZIP, 7Z, TAR, TAR.GZ;<br>kumpulan file apa saja → satu ZIP |
 | **CAD**: DWG, DXF | PDF, SVG, PNG, DWG ↔ DXF |
-| **Font**: TTF, OTF, WOFF, WOFF2, EOT;<br>FON (Windows bitmap font) baca | Saling konversi;<br>FON → satu font untuk setiap ukuran |
+| **Font**: TTF, OTF, WOFF, WOFF2, EOT;<br>TTC, FON (Windows bitmap font) baca | Saling konversi;<br>FON → satu font untuk setiap ukuran |
 | **Data**: JSON, JSON Lines, YAML, TOML, XML<br>vCard, iCalendar | Saling konversi, CSV dan XLSX (tabel);<br>vCard, iCalendar ↔ CSV |
 | **Model 3D**: GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY;<br>FBX baca | Saling konversi, pratinjau gambar PNG |
 | **Vektor Geospasial**: Shapefile, GeoJSON, KML, KMZ, GPX<br>CSV berkoordinat; Garmin FIT baca | Saling konversi serta ekspor ke CSV / XLSX / JSON;<br>data terproyeksi (UTM, Web Mercator, Lambert, Albers) otomatis dikonversi ke garis bujur/lintang WGS 84 |

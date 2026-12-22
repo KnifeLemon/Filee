@@ -77,6 +77,9 @@ internal static class DrawingFormats
         new("fodg", (path, token) => OdfDrawReader.Read(path, cancellationToken: token), path => OdfDrawReader.FirstUnsupported(path)),
         // XPS and OpenXPS documents (.xps, .oxps): Filee's own reader draws every page.
         new("xps", null) { ReadPages = (path, token) => XpsDocument.Open(path, token) },
+        // Autodesk DWFx (#999): an XPS package whose 2D sheets are FixedPages (the fixedrepresentation relationship);
+        // the DWF parts beside them and 3D models are not read.
+        new("dwfx", null) { ReadPages = (path, token) => XpsDocument.Open(path, token) },
         // Excel chart templates (.crtx): the chart on one page, with sample values where the template has none.
         new("crtx", null) { ReadPages = (path, token) => ChartTemplate.Open(path, token) },
         // Interactive whiteboard files (.iwb, IEC 62874, #1665) and SMART Notebook files: a slide per page of their SVG.

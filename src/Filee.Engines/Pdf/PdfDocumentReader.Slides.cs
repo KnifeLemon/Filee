@@ -214,6 +214,7 @@ internal sealed partial class PdfDocumentReader
     public static void ReadSlides(string path, Func<int, IReadOnlyList<int>> pagesOf, string mediaFolder, int dpi, Action<PdfSlidePage> slide,
         CancellationToken cancellationToken = default)
     {
+        PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
         var reader = new PdfDocumentReader(path, mediaFolder, textOnly: false) { _slides = true };
         var budget = new DocumentBudget(DocumentLimits.Default);
         PdfDocument pdf;

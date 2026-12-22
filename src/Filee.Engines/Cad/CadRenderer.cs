@@ -158,7 +158,8 @@ internal static class CadRenderer
     /// drawing and viewport frames; inside each frame model space is drawn at the viewport's scale, clipped to it,
     /// under the layout's own drawing (title block, notes).
     /// </summary>
-    public static void WritePdf(IReadOnlyList<LayoutSheet> sheets, CadScene model, PdfOptions options, CadPalette palette, string title, Stream output)
+    public static void WritePdf(IReadOnlyList<LayoutSheet> sheets, CadScene model, PdfOptions options, CadPalette palette, string title, Stream output,
+        CancellationToken cancellationToken)
     {
         var metadata = new SKDocumentPdfMetadata
         {
@@ -172,6 +173,8 @@ internal static class CadRenderer
         using var document = SKDocument.CreatePdf(output, metadata);
         foreach (var sheet in sheets)
         {
+            // Every page draws the whole model again, so a large drawing takes a while.
+            cancellationToken.ThrowIfCancellationRequested();
             var page = PageLayout.ForPdf(sheet.Extents, options);
             var canvas = document.BeginPage(page.Width, page.Height);
             foreach (var view in sheet.Viewports)

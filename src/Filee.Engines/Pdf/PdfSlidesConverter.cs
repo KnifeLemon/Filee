@@ -5,7 +5,7 @@
 // tables as tables, and one picture of the graphics that are no simple shapes; PictureDeckWriter writes them
 // (PdfSlideXml). PdfPig reads the pages, so a PDF it can't read fails as PDF → DOCX does.
 //
-// Picture slides (PdfOptions.SlidePictures): each slide shows its page as a picture, so the slides look exactly like
+// Picture slides (PdfOptions.EditableSlides off): each slide shows its page as a picture, so the slides look exactly like
 // the PDF (they are not editable). Pages are rendered with PDFium (via PDFtoImage) at the preset's resolution and
 // written by PictureDeckWriter; the text of each page (PdfPig, reading order, like PDF → TXT) goes into the slide's
 // speaker notes, so it can still be searched and copied.
@@ -52,7 +52,7 @@ public sealed class PdfSlidesConverter : IConverter
         EngineStatus.Available("PDF → PPTX", $"{EngineVersions.BuiltIn} · {EngineVersions.Library("PDFtoImage", typeof(Conversion))}");
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
-        Task.Run(() => step.Preset.Pdf.SlidePictures ? Pictures(step, progress, cancellationToken) : Editable(step, progress, cancellationToken), cancellationToken);
+        Task.Run(() => !step.Preset.Pdf.EditableSlides ? Pictures(step, progress, cancellationToken) : Editable(step, progress, cancellationToken), cancellationToken);
 
     /// <summary>Each page rebuilt as text boxes, pictures, shapes and tables.</summary>
     private static IReadOnlyList<string> Editable(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
@@ -107,7 +107,7 @@ public sealed class PdfSlidesConverter : IConverter
     /// <summary>Each page as a picture, its text in the speaker notes.</summary>
     private static IReadOnlyList<string> Pictures(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        var pdf = File.ReadAllBytes(step.InputPath);
+        var pdf = PdfPreflight.Checked(File.ReadAllBytes(step.InputPath), cancellationToken);
         int pageCount;
         IList<System.Drawing.SizeF> sizes;
         try

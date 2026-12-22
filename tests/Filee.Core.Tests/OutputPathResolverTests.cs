@@ -21,6 +21,19 @@ public class OutputPathResolverTests
     }
 
     [Fact]
+    public void Dots_before_the_extension_stay_in_the_name()
+    {
+        var source = Path.Combine("C:", "x", "test..........m4a");
+
+        // #2051: the default {name} pattern dropped them ("test.wav").
+        Assert.Equal("test..........wav",
+            Path.GetFileName(OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "wav", _ => false)));
+        // A folder name can't end in a dot, and a name of dots only is no name.
+        Assert.Equal("test", Path.GetFileName(OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "", _ => false)));
+        Assert.Equal("fallback", OutputPathResolver.Sanitize("...", "fallback", keepEndDots: true));
+    }
+
+    [Fact]
     public void A_krita_backup_is_named_after_the_drawing()
     {
         using var dir = new TempDir();
@@ -87,6 +100,24 @@ public class OutputPathResolverTests
         var path = OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "png", File.Exists);
 
         Assert.Equal(Path.Combine(dir.Path, "photo (2).png"), path);
+    }
+
+    [Fact]
+    public void Numbered_output_skips_taken_names_and_preserves_unicode()
+    {
+        using var dir = new TempDir();
+        var source = dir.File("旅行 photo.jpg", "original");
+        dir.File("旅行 photo.png", "first");
+        dir.File("旅行 photo (2).png", "second");
+        dir.File("旅行 photo (3).png", "third");
+
+        var path = OutputPathResolver.Resolve(new OutputRule(), Tokens(source), "png", File.Exists);
+
+        Assert.Equal(Path.Combine(dir.Path, "旅行 photo (4).png"), path);
+        Assert.Equal("original", File.ReadAllText(source));
+        Assert.Equal("first", File.ReadAllText(Path.Combine(dir.Path, "旅行 photo.png")));
+        Assert.Equal("second", File.ReadAllText(Path.Combine(dir.Path, "旅行 photo (2).png")));
+        Assert.Equal("third", File.ReadAllText(Path.Combine(dir.Path, "旅行 photo (3).png")));
     }
 
     [Fact]

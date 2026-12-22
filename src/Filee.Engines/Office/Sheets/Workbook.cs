@@ -401,10 +401,10 @@ internal sealed record SheetShape(string Preset, int Row, int Column, double Off
     /// An outline of the shape's own (a freeform shape) instead of the preset: the paths for a box of the given width
     /// and height in points, in the box's coordinates, and the text area; null for the preset's.
     /// </summary>
-    public Func<double, double, Slides.GeometryResult>? Geometry { get; init; }
+    public Func<double, double, Engines.Slides.GeometryResult>? Geometry { get; init; }
 
     /// <summary>A gradient fill instead of <see cref="Fill"/> (which then holds a colour standing for it), or null.</summary>
-    public Slides.GradientFill? Gradient { get; init; }
+    public Engines.Slides.GradientFill? Gradient { get; init; }
 
     /// <summary>The shape's text, or null.</summary>
     public ShapeText? Text { get; init; }

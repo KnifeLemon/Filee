@@ -224,7 +224,7 @@ public class UiZoomTests
     {
         TestServices.EnsureInitialized("en");
         UiZoom.Configure(1, save: null);
-        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<ILocalizer>());
+        var vm = new EngineSetupViewModel(AppHost.Get<EngineDownloadService>(), AppHost.Get<ILocalizer>(), AppHost.Get<UserDataStore>());
         var window = new EngineSetupWindow { DataContext = vm };
         try
         {

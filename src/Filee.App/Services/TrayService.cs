@@ -37,7 +37,7 @@ public sealed class TrayService(UserDataStore store, ILocalizer loc, IPlatformSe
             // Set before the icon is attached: on macOS Avalonia passes the tooltip to native code, which can't take null.
             ToolTipText = platform.SupportsDockVisibility ? "" : "Filee",
             Menu = new NativeMenu { Items = { _open, _pause, new NativeMenuItemSeparator(), _quit } },
-            IsVisible = platform.SupportsDockVisibility ? store.Settings.ShowMenuBarIcon : true,
+            IsVisible = store.Settings.ShowMenuBarIcon,
         };
         ApplyIcon();
         _tray.Clicked += (_, _) => windows.ShowMain();
@@ -57,7 +57,7 @@ public sealed class TrayService(UserDataStore store, ILocalizer loc, IPlatformSe
     {
         if (_tray?.Menu is not { } menu)
             return;
-        _tray.IsVisible = platform.SupportsDockVisibility ? store.Settings.ShowMenuBarIcon : true;
+        _tray.IsVisible = store.Settings.ShowMenuBarIcon;
         ApplyIcon();
         // "Update to x.y.z" sits at the top of the menu while a newer release is out ("Downloading… 42%" meanwhile).
         if (updates.LatestVersion is { } latest)

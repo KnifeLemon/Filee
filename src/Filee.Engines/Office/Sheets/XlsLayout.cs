@@ -198,7 +198,7 @@ internal static class XlsLayout
             book.Styles.Add(Style(xf, Font(BinaryPrimitives.ReadUInt16LittleEndian(xf)), Color));
 
         // Charts are read from BIFF8 only (BIFF5's chart records differ).
-        string? Format(int id) => formats.TryGetValue(id, out var code) ? code : NumberFormatter.BuiltIn(id);
+        string? Format(int id) => formats.TryGetValue(id, out var code) ? code : NumberFormatter.Standard(id);
         var charts = !biff8 ? null : new ChartRecords(new BiffChartBook
         {
             Font = index => Font(index) is { } font ? new BiffFont(font.Name, font.Size, font.Bold, font.Italic, font.Color) : null,

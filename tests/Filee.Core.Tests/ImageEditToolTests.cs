@@ -110,6 +110,7 @@ public class ImageEditToolTests
 
         Assert.Equal(BuiltInData.SameAsSource, ImageEditTool.TargetFor("png", BuiltInData.SameAsSource, planner));
         Assert.Equal(BuiltInData.SameAsSource, ImageEditTool.TargetFor("jpg", BuiltInData.SameAsSource, planner));
+        Assert.Contains("jxl", ImageEditTool.LossyTargets);
         Assert.Equal("png", ImageEditTool.TargetFor("dcm", BuiltInData.SameAsSource, planner)); // DICOM is only read
         Assert.Equal("webp", ImageEditTool.TargetFor("png", "webp", planner));
         Assert.True(ImageEditTool.CanEdit("png"));

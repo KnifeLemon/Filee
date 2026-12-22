@@ -18,6 +18,114 @@ public class PageRangeTests
     [InlineData("x, 2", 5, new[] { 1 })]
     public void Parses_ranges(string expression, int pages, int[] expected) =>
         Assert.Equal(expected, PageRange.Parse(expression, pages));
+
+    // What Parse has always returned, kept as it is now that one file per range (#1832) reads the same parts.
+    [Theory]
+    [InlineData("   ", 4, new[] { 0, 1, 2, 3 })]
+    [InlineData("5-", 7, new[] { 4, 5, 6 })]
+    [InlineData("-5", 7, new[] { 0, 1, 2, 3, 4 })]
+    [InlineData("0", 3, new[] { 0, 1, 2 })] // no page 0 → everything
+    [InlineData("3-1", 5, new[] { 0, 1, 2 })]
+    [InlineData("4-9", 5, new[] { 3, 4 })]
+    [InlineData("2, 6-9", 5, new[] { 1 })]
+    [InlineData("3, 1-4, 3, 2-3", 5, new[] { 0, 1, 2, 3 })]
+    [InlineData("abc, 2, 4-x, 1--3, 5", 5, new[] { 1, 4 })]
+    [InlineData("abc, x-y", 3, new[] { 0, 1, 2 })]
+    [InlineData("1-3", 0, new int[0])]
+    public void Parse_reads_as_it_always_has(string expression, int pages, int[] expected) =>
+        Assert.Equal(expected, PageRange.Parse(expression, pages));
+
+    [Fact]
+    public void Parse_costs_only_the_pages_chosen() =>
+        Assert.Equal([0], PageRange.Parse("1", int.MaxValue));
+
+    // #2298: odd, even and reverse, the same words in every language.
+    [Theory]
+    [InlineData("odd", 5, new[] { 0, 2, 4 })]
+    [InlineData("even", 5, new[] { 1, 3 })]
+    [InlineData("EVEN", 6, new[] { 1, 3, 5 })]
+    [InlineData("2-5 odd", 6, new[] { 2, 4 })] // the odd pages of the span: 3 and 5
+    [InlineData("odd 2-5", 6, new[] { 2, 4 })]
+    [InlineData("1-4 even, 6", 7, new[] { 1, 3, 5 })]
+    [InlineData("odd even", 3, new[] { 0, 1, 2 })]
+    [InlineData("reverse", 3, new[] { 0, 1, 2 })] // Parse keeps page order; Ordered turns it round
+    [InlineData("2-3 reverse", 5, new[] { 1, 2 })]
+    [InlineData("odd, banana", 3, new[] { 0, 2 })] // another word is ignored, like any invalid part
+    [InlineData("even", 1, new[] { 0 })] // no even page: every page, like any range that picks nothing
+    public void Parses_page_words(string expression, int pages, int[] expected) =>
+        Assert.Equal(expected, PageRange.Parse(expression, pages));
+
+    [Theory]
+    [InlineData("reverse", 4, new[] { 3, 2, 1, 0 })]
+    [InlineData("1-10 reverse", 4, new[] { 3, 2, 1, 0 })]
+    [InlineData("2-3, reverse", 5, new[] { 2, 1 })] // a part of its own turns the whole range
+    [InlineData("odd reverse", 5, new[] { 4, 2, 0 })]
+    [InlineData("Reverse even", 6, new[] { 5, 3, 1 })]
+    [InlineData("2-3", 5, new[] { 1, 2 })]
+    [InlineData("", 3, new[] { 0, 1, 2 })]
+    public void Orders_reversed_ranges_last_page_first(string expression, int pages, int[] expected) =>
+        Assert.Equal(expected, PageRange.Ordered(expression, pages));
+
+    [Theory]
+    [InlineData("1-6 odd, 7-10", 10, "0 2 4|6 7 8 9")]
+    [InlineData("odd, even", 5, "0 2 4|1 3")]
+    [InlineData("2 odd, 3", 5, "2")] // no odd page in the first part: no file of it
+    [InlineData("1-3, 4-5 reverse", 5, "2 1 0|4 3")] // one reverse turns every file
+    [InlineData("1-3, reverse", 5, "2 1 0")]
+    [InlineData("reverse", 3, "2 1 0")]
+    public void One_file_per_range_takes_page_words(string expression, int pages, string files) =>
+        Assert.Equal(files, string.Join('|', PageRange.Parts(expression, pages).Select(part => string.Join(' ', part))));
+
+    // A preset saves the range as typed, so Parse reads what Check accepts, not only ASCII.
+    [Theory]
+    [InlineData("١-٣", 5, "0 1 2")] // Arabic-Indic digits
+    [InlineData("1，3", 5, "0|2")] // full-width comma
+    [InlineData("२–४ odd", 5, "2")] // Devanagari digits, en dash: the odd page of 2-4
+    [InlineData("1-2、 ٤ reverse", 5, "1 0|3")] // ideographic comma; reverse turns each part
+    [InlineData("１—３، 5", 5, "0 1 2|4")] // full-width digits, em dash, Arabic comma
+    public void Reads_the_digits_dashes_and_commas_Check_accepts(string expression, int pages, string files)
+    {
+        Assert.Equal(files, string.Join('|', PageRange.Parts(expression, pages).Select(part => string.Join(' ', part))));
+        Assert.Equal(files.Replace('|', ' ').Split(' ').Select(int.Parse).Order(), PageRange.Parse(expression, pages));
+    }
+
+    [Fact]
+    public void Ordered_reads_native_digits_too() =>
+        Assert.Equal([2, 1, 0], PageRange.Ordered("١-٣ reverse", 5));
+
+    [Fact]
+    public void Split_parts_of_a_reversed_range_start_at_the_last_page() =>
+        Assert.Equal([[4, 3], [2, 1], [0]], PageGroups.Of("reverse", 5, new Presets.PdfOptions { SplitPages = true, SplitEvery = 2 }));
+
+    [Theory]
+    [InlineData("odd", 5, 3)]
+    [InlineData("even", 5, 2)]
+    [InlineData("reverse", 5, 5)]
+    [InlineData("1-4 odd, 9", 10, 3)]
+    [InlineData("１－４ even", 10, 2)] // full-width digits and dash
+    public void Checks_page_words(string expression, int pages, int count)
+    {
+        var check = PageRange.Check(expression, pages);
+        Assert.True(check.IsValid, expression);
+        Assert.Equal(count, check.Pages);
+    }
+
+    [Theory]
+    [InlineData("odds")]
+    [InlineData("impair")] // the words stay English in every UI language
+    [InlineData("1-3 banana")]
+    [InlineData("odd, x")]
+    public void Refuses_other_words(string expression) =>
+        Assert.Equal(PageRangeProblem.Invalid, PageRange.Check(expression, 10).Problem);
+
+    [Theory]
+    [InlineData("odd", true)]
+    [InlineData("1-3 Reverse", true)]
+    [InlineData("1-3, 5", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Knows_a_range_with_words(string? expression, bool words) =>
+        Assert.Equal(words, PageRange.UsesWords(expression));
 }
 
 public class FormatRegistryTests
@@ -36,6 +144,9 @@ public class FormatRegistryTests
     [InlineData("archive.zip.001", "split")]
     [InlineData("archive.tar.001", "split")]
     [InlineData("sketch.kra~", "kra")] // Krita's backup of the previous save
+    [InlineData("template.ait", "ai")] // Adobe Illustrator template
+    [InlineData("my-skill.skill", "zip")] // AI agent skill package
+    [InlineData("MY-SKILL.SKILL", "zip")]
     public void Detects_formats(string path, string id) => Assert.Equal(id, FormatRegistry.Detect(path)?.Id);
 
     [Fact]
@@ -44,8 +155,8 @@ public class FormatRegistryTests
     [Fact]
     public void Extensions_are_unique() =>
         Assert.Equal(
-            FormatRegistry.Known.SelectMany(f => f.Extensions).Count(),
-            FormatRegistry.Known.SelectMany(f => f.Extensions).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            FormatRegistry.Known.Where(f => f.Readable).SelectMany(f => f.Extensions).Count(),
+            FormatRegistry.Known.Where(f => f.Readable).SelectMany(f => f.Extensions).Distinct(StringComparer.OrdinalIgnoreCase).Count());
 }
 
 public class BuiltInDataTests
@@ -127,6 +238,8 @@ public class BuiltInDataTests
         {
             if (preset.IsGroup)
                 Assert.Equal(Preset.GroupTarget, preset.TargetFormat); // none an older Filee could run it with
+            else if (preset.IsCopyToFolder)
+                Assert.Equal(Preset.CopyTarget, preset.TargetFormat);
             else
                 Assert.True(preset.TargetFormat == BuiltInData.SameAsSource || FormatRegistry.FindById(preset.TargetFormat) is not null, preset.Id);
         }

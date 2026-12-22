@@ -61,7 +61,8 @@ internal static class SafeXml
             IgnoreComments = true,
             IgnoreProcessingInstructions = true,
         };
-        using var reader = XmlReader.Create(stream, settings);
+        // An XML declaration naming EUC-KR is read as CP949, as browsers do (DeclaredEncoding).
+        using var reader = DeclaredEncoding.CreateXmlReader(stream, settings);
         var document = new XDocument();
         XContainer current = document;
         var depth = 0;
