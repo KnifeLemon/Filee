@@ -4,6 +4,7 @@
 // do not all show (BMP, TIFF, WEBP, ...) are converted to PNG or JPEG. Fixed-layout books (comics) have one page
 // per picture, sized like the picture.
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Filee.Engines.Hwp.Hwpx;
@@ -212,7 +213,7 @@ internal sealed class EpubPackage(string title, string language, BookMetadata me
             sb.Append($"<dc:publisher>{E(publisher)}</dc:publisher>\n");
         if (metadata.Description is { } description)
             sb.Append($"<dc:description>{E(description)}</dc:description>\n");
-        sb.Append($"<meta property=\"dcterms:modified\">{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}</meta>\n");
+        sb.Append(CultureInfo.InvariantCulture, $"<meta property=\"dcterms:modified\">{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}</meta>\n");
         if (_images.FindIndex(i => i.Cover) is var cover and >= 0)
             sb.Append($"<meta name=\"cover\" content=\"img{cover + 1}\"/>\n"); // EPUB 2 readers (and Kindle converters)
         if (fixedLayout)
