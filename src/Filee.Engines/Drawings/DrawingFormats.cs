@@ -2,16 +2,17 @@
 // into the slide model (one slide per page, the page's size as the slide's) and, when the reader draws only part of
 // what the format can hold, a check that names the first thing it can't draw (once the converter's edges are Checked,
 // see DrawingConverter, such a file keeps the route it would take without the converter, LibreOffice Draw). The
-// readers add their line here: VSDX (Visio/), ODG / OTG / FODG (Odf/Draw), XPS / OpenXPS (Xps/), chart templates (Charts/),
+// readers add their line here: VSDX (Visio/), ODG / OTG / FODG (Odf/Draw), XPS / OpenXPS (Xps/), OFD (Ofd/), chart templates (Charts/),
 // interactive whiteboards (Whiteboard/), mind maps (MindMaps/).
 //
-// Fixed-layout documents (XPS), chart templates and mind maps are not slides: their reader draws pages straight into the page model (IFixedPages).
+// Fixed-layout documents (XPS, OFD), chart templates and mind maps are not slides: their reader draws pages straight into the page model (IFixedPages).
 
 using Filee.Core.Conversion;
 using Filee.Engines.Charts;
 using Filee.Engines.Hwp.Hwpx.Markup;
 using Filee.Engines.MindMaps;
 using Filee.Engines.Odf.Draw;
+using Filee.Engines.Ofd;
 using Filee.Engines.Rendering;
 using Filee.Engines.Slides;
 using Filee.Engines.Visio;
@@ -60,6 +61,9 @@ internal interface IFixedPages : IDisposable
 
     /// <summary>What the pages drawn so far left out (pictures that can't be decoded), for the file's result.</summary>
     IReadOnlyList<LeftOutPart> LeftOut { get; }
+
+    /// <summary>The document's bookmarks, for PDF.</summary>
+    IReadOnlyList<OutlineEntry> Outline => [];
 }
 
 internal static class DrawingFormats
@@ -80,6 +84,9 @@ internal static class DrawingFormats
         // Autodesk DWFx (#999): an XPS package whose 2D sheets are FixedPages (the fixedrepresentation relationship);
         // the DWF parts beside them and 3D models are not read.
         new("dwfx", null) { ReadPages = (path, token) => XpsDocument.Open(path, token) },
+        // OFD (GB/T 33190, Chinese e-invoices and official documents): every page as the file places it. Cost 0, below the
+        // Filee renderer's (1); DOCX, HWPX and the other editable targets still take the reader that rebuilds paragraphs.
+        new("ofd", null) { ReadPages = (path, token) => OfdDocument.Open(path, token), Cost = 0 },
         // Excel chart templates (.crtx): the chart on one page, with sample values where the template has none.
         new("crtx", null) { ReadPages = (path, token) => ChartTemplate.Open(path, token) },
         // Interactive whiteboard files (.iwb, IEC 62874, #1665) and SMART Notebook files: a slide per page of their SVG.

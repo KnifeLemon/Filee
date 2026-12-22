@@ -95,6 +95,9 @@ internal sealed class XpsGlyphs : XpsNode
 
     public bool Italic { get; init; }
 
+    /// <summary>The skew of an italic run; other formats drawn through this model set <see cref="GlyphRun.SyntheticSlant"/>.</summary>
+    public float ItalicSkew { get; init; } = ItalicSlant;
+
     /// <summary>
     /// IsSideways: each glyph turned 90° counter-clockwise about its top centre. <see cref="Positions"/> are then in
     /// the turned frame: <see cref="SidewaysTurn"/> maps them (and the glyphs drawn there) to the element's coordinates.
@@ -115,7 +118,7 @@ internal sealed class XpsGlyphs : XpsNode
     public const float ItalicSlant = -0.36397023f;
 
     /// <summary>The skew the run's glyphs are drawn with (SkewX), 0 without an italic simulation.</summary>
-    public float Slant => Italic ? ItalicSlant : 0;
+    public float Slant => Italic ? ItalicSkew : 0;
 
     /// <summary>A Skia font of the run as PageContent draws it (unhinted, subpixel positions).</summary>
     public SKFont SkiaFont(SKTypeface typeface) => new(typeface, Size)
@@ -172,6 +175,9 @@ internal sealed class XpsGradientBrush : XpsBrush
 
     /// <summary>Radial gradients only: RadiusX and RadiusY; null for a linear gradient.</summary>
     public SKSize? Radius { get; init; }
+
+    /// <summary>Radial gradients only: the radius of the circle about <see cref="Start"/> the gradient begins on (0 in XPS).</summary>
+    public float StartRadius { get; init; }
 }
 
 /// <summary>A tile (an image or a visual) placed by its Viewbox into its Viewport.</summary>

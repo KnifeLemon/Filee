@@ -5,11 +5,11 @@
 // not checked: what is shown is the picture the file carries, not a verified seal.
 //
 // The DER is walked with bounds and a budget (lengths are checked against what is left, nesting and the number of
-// elements are capped); a seal OFD is opened from memory with its own small limit and drawn with SkiaSharp: text with
-// each character at its place and rotation (CTM), paths (lines, curves, arcs) stroked and filled, pictures.
+// elements are capped); a seal OFD is opened from memory with its own small limit and drawn as OFD pages are
+// (OfdDocument), on a transparent picture.
 
 using System.Xml.Linq;
-using Filee.Engines.Cad;
+using Filee.Engines.Xps;
 using SkiaSharp;
 
 namespace Filee.Engines.Ofd;
@@ -22,14 +22,8 @@ internal sealed partial class OfdReader
     /// <summary>Largest SignedValue read (a signature with its certificates is a few KB).</summary>
     private const long MaxSignedValueBytes = 4L * 1024 * 1024;
 
-    /// <summary>What a seal OFD may unpack to.</summary>
-    private const long MaxSealPackageBytes = 16L * 1024 * 1024;
-
     /// <summary>Seal drawing resolution (pixels per millimetre, about 300 dpi) and largest seal side (mm).</summary>
     private const float SealScale = 12, MaxSealSize = 200;
-
-    /// <summary>Drawing objects drawn per seal.</summary>
-    private const int MaxSealObjects = 20_000;
 
     /// <summary>
     /// Adds the seal of each signature (OFD.xml → Signatures.xml → Signature.xml) as a picture at its StampAnnot's
@@ -99,7 +93,7 @@ internal sealed partial class OfdReader
     /// The picture data of a seal (SES_ESPictrueInfo: SEQUENCE { type IA5String, data OCTET STRING, width, height }),
     /// the first such sequence in the signature whose type is a picture format; null when there is none.
     /// </summary>
-    private static byte[]? SealPicture(byte[] der)
+    internal static byte[]? SealPicture(byte[] der)
     {
         var budget = 20_000;
         return Find(0, der.Length, 0);
@@ -110,7 +104,8 @@ internal sealed partial class OfdReader
             {
                 if (!Header(pos, end, out var tag, out var body, out var length))
                     return null;
-                if (tag is 0x30 or 0xA0 or 0xA1 or 0xA2 or 0xA3)
+                // Sequences, sets, tagged fields, and an octet string that holds DER again (a signed message around the seal).
+                if (tag is 0x30 or 0x31 or 0xA0 or 0xA1 or 0xA2 or 0xA3 || (tag == 0x04 && length > 2 && der[body] == 0x30))
                 {
                     if (tag == 0x30 && PictureInfo(body, body + length) is { } found)
                         return found;
@@ -170,33 +165,17 @@ internal sealed partial class OfdReader
     /// <summary>The first page of a seal OFD drawn on a transparent PNG at its own size; null when it has none.</summary>
     private string? DrawSeal(byte[] zip)
     {
-        using var package = new OfdPackage(zip, MaxSealPackageBytes);
-        var reader = new OfdReader(package, _mediaFolder);
-        var ofd = package.LoadXml("OFD.xml")?.Root;
-        var docPath = OfdPackage.Resolve("", Child(Child(ofd, "DocBody"), "DocRoot")?.Value);
-        if (ofd is null || package.LoadXml(docPath)?.Root is not { } document)
-            return null;
-        var docDir = OfdPackage.DirName(docPath!);
-        var common = Child(document, "CommonData");
-        var res = new Resources(null);
-        foreach (var name in Children(common, "PublicRes").Concat(Children(common, "DocumentRes")))
-            reader.LoadRes(res, OfdPackage.Resolve(docDir, name.Value), docDir);
-        var pagePath = PagePath(docDir, Attr(Child(Child(document, "Pages"), "Page"), "BaseLoc"));
-        if (package.LoadXml(pagePath)?.Root is not { } page)
-            return null;
-        var pageRes = reader.PageResources(page, pagePath!, docDir, res);
-        var (width, height) = PageArea(Child(page, "Area")) ?? PageArea(Child(common, "PageArea")) ?? (0, 0);
+        using var seal = OfdDocument.OpenSeal(zip, new OfdSession(XpsLimits.Default));
+        var page = seal.Page(0);
+        var (width, height) = (page.Width / OfdDocument.PointsPerUnit, page.Height / OfdDocument.PointsPerUnit);
         if (width is < 1 or > MaxSealSize || height is < 1 or > MaxSealSize)
             return null;
-
-        using var surface = SKSurface.Create(new SKImageInfo((int)Math.Ceiling(width * SealScale), (int)Math.Ceiling(height * SealScale), SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var surface = SKSurface.Create(new SKImageInfo((int)Math.Ceiling(Math.Round(width * SealScale, 2)), (int)Math.Ceiling(Math.Round(height * SealScale, 2)), SKColorType.Rgba8888, SKAlphaType.Premul));
         if (surface is null)
             return null;
-        var canvas = surface.Canvas;
-        canvas.Clear(SKColors.Transparent);
-        canvas.Scale(SealScale);
-        var objects = 0;
-        reader.DrawContent(canvas, Child(page, "Content"), pageRes, null, 0, ref objects);
+        surface.Canvas.Clear(SKColors.Transparent);
+        surface.Canvas.Scale(SealScale / OfdDocument.PointsPerUnit);
+        page.Draw(surface.Canvas);
 
         using var image = surface.Snapshot();
         using var png = image.Encode(SKEncodedImageFormat.Png, 100);
@@ -205,155 +184,5 @@ internal sealed partial class OfdReader
         using (var stream = File.Create(file))
             png.SaveTo(stream);
         return file;
-    }
-
-    private void DrawContent(SKCanvas canvas, XElement? container, Resources res, string? layerDraw, int depth, ref int objects)
-    {
-        if (container is null || depth > MaxDepth)
-            return;
-        foreach (var element in container.Elements())
-        {
-            if (Attr(element, "Visible") == "false" || ++objects > MaxSealObjects)
-                continue;
-            switch (element.Name.LocalName)
-            {
-                case "Layer":
-                    DrawContent(canvas, element, res, Attr(element, "DrawParam") ?? layerDraw, depth + 1, ref objects);
-                    break;
-                case "PageBlock":
-                    DrawContent(canvas, element, res, layerDraw, depth + 1, ref objects);
-                    break;
-                case "TextObject":
-                    DrawText(canvas, element, res, layerDraw);
-                    break;
-                case "PathObject":
-                    DrawPath(canvas, element, res, layerDraw);
-                    break;
-                case "ImageObject":
-                    DrawImage(canvas, element, res);
-                    break;
-            }
-        }
-    }
-
-    /// <summary>Moves the canvas into an object's space: its boundary's corner, then its CTM.</summary>
-    private static void Enter(SKCanvas canvas, XElement element)
-    {
-        var box = Box(Attr(element, "Boundary")) ?? default;
-        var ctm = Matrix.Parse(Attr(element, "CTM"));
-        canvas.Save();
-        canvas.Translate((float)box.X, (float)box.Y);
-        var matrix = new SKMatrix((float)ctm.A, (float)ctm.C, (float)ctm.E, (float)ctm.B, (float)ctm.D, (float)ctm.F, 0, 0, 1);
-        canvas.Concat(in matrix);
-    }
-
-    private static SKColor? SkColor(string? hex) => hex is null ? null : SKColor.TryParse(hex, out var color) ? color : null;
-
-    private static void DrawText(SKCanvas canvas, XElement element, Resources res, string? layerDraw)
-    {
-        var size = Number(Attr(element, "Size")) is { } s and > 0 and < 1000 ? s : DefaultSize;
-        var info = Attr(element, "Font") is { } fontId ? res.Font(fontId) : null;
-        var own = res.Draw(Attr(element, "DrawParam"));
-        var layer = res.Draw(layerDraw);
-        var color = SkColor(Color(Attr(element, "FillColor")) ?? ColorOf(Child(element, "FillColor")) ?? own.Fill ?? layer.Fill) ?? SKColors.Black;
-        var primary = CadFonts.Resolve(FontFamily(info?.Name), Number(Attr(element, "Weight")) >= 600 || info?.Bold == true, info?.Italic == true);
-        using var paint = new SKPaint { Color = color, IsAntialias = true };
-
-        Enter(canvas, element);
-        double penX = 0, penY = 0;
-        foreach (var code in Children(element, "TextCode"))
-        {
-            if (Glyphs(code, size, ref penX, ref penY) is not { } glyphs)
-                continue;
-            var (text, xs, ys, _) = glyphs;
-            for (var i = 0; i < text.Length; i++)
-            {
-                if (char.IsWhiteSpace(text[i]) || char.IsSurrogate(text[i]))
-                    continue;
-                var typeface = CadFonts.Layout(text[i].ToString(), primary) is [var run, ..] ? run.Typeface : primary;
-                using var font = CadFonts.CreateFont(typeface, (float)size);
-                canvas.DrawText(text[i].ToString(), (float)xs[i], (float)ys[i], font, paint);
-            }
-        }
-        canvas.Restore();
-    }
-
-    private static void DrawPath(SKCanvas canvas, XElement element, Resources res, string? layerDraw)
-    {
-        if (Child(element, "AbbreviatedData")?.Value is not { Length: > 0 and < 1_000_000 } data)
-            return;
-        var own = res.Draw(Attr(element, "DrawParam"));
-        var layer = res.Draw(layerDraw);
-        var stroke = Attr(element, "Stroke") != "false" ? SkColor(ColorOf(Child(element, "StrokeColor")) ?? own.Stroke ?? layer.Stroke) ?? SKColors.Black : (SKColor?)null;
-        var fill = Attr(element, "Fill") == "true" ? SkColor(ColorOf(Child(element, "FillColor")) ?? own.Fill ?? layer.Fill) ?? SKColors.Black : (SKColor?)null;
-        var lineWidth = Number(Attr(element, "LineWidth")) ?? own.LineWidth ?? layer.LineWidth ?? 0.353;
-
-        using var path = new SKPath();
-        var tokens = data.Split([' ', '\t', '\r', '\n', ','], StringSplitOptions.RemoveEmptyEntries);
-        float At(int i) => i < tokens.Length ? (float)(Number(tokens[i]) ?? 0) : 0;
-        for (var i = 0; i < tokens.Length;)
-        {
-            switch (tokens[i])
-            {
-                case "S" or "M":
-                    path.MoveTo(At(i + 1), At(i + 2));
-                    i += 3;
-                    break;
-                case "L":
-                    path.LineTo(At(i + 1), At(i + 2));
-                    i += 3;
-                    break;
-                case "Q":
-                    path.QuadTo(At(i + 1), At(i + 2), At(i + 3), At(i + 4));
-                    i += 5;
-                    break;
-                case "B":
-                    path.CubicTo(At(i + 1), At(i + 2), At(i + 3), At(i + 4), At(i + 5), At(i + 6));
-                    i += 7;
-                    break;
-                case "A":
-                    path.ArcTo(At(i + 1), At(i + 2), At(i + 3), At(i + 4) != 0 ? SKPathArcSize.Large : SKPathArcSize.Small,
-                        At(i + 5) != 0 ? SKPathDirection.Clockwise : SKPathDirection.CounterClockwise, At(i + 6), At(i + 7));
-                    i += 8;
-                    break;
-                case "C":
-                    path.Close();
-                    i++;
-                    break;
-                default:
-                    i++;
-                    break;
-            }
-        }
-
-        Enter(canvas, element);
-        if (fill is { } fillColor)
-        {
-            using var paint = new SKPaint { Color = fillColor, IsAntialias = true, Style = SKPaintStyle.Fill };
-            canvas.DrawPath(path, paint);
-        }
-        if (stroke is { } strokeColor)
-        {
-            using var paint = new SKPaint { Color = strokeColor, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = (float)Math.Clamp(lineWidth, 0.05, 20) };
-            canvas.DrawPath(path, paint);
-        }
-        canvas.Restore();
-    }
-
-    /// <summary>A picture of the seal (PNG, JPEG, GIF, BMP), filling its unit square in the object's space.</summary>
-    private void DrawImage(SKCanvas canvas, XElement element, Resources res)
-    {
-        if (Attr(element, "ResourceID") is not { } id || res.Media(id) is not { } part
-            || _package.Read(part, OfdPackage.MaxPictureBytes) is not { } bytes)
-            return;
-        using var codec = SKCodec.Create(new MemoryStream(bytes));
-        if (codec is null || (long)codec.Info.Width * codec.Info.Height > MaxPicturePixels)
-            return;
-        using var bitmap = SKBitmap.Decode(codec);
-        if (bitmap is null)
-            return;
-        Enter(canvas, element);
-        canvas.DrawBitmap(bitmap, new SKRect(0, 0, 1, 1));
-        canvas.Restore();
     }
 }

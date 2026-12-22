@@ -10,7 +10,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, **EMF / WMF → PDF (vector)** ([metafile renderer](#emf--wmf-renderer)), SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
 | XPS reader | built in (SkiaSharp) | **XPS and OpenXPS → PDF** (vector, text kept as text; → images through PDFium), see [below](#xps-reader) |
-| PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
+| PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), **gray PDFs** ([Grayscale PDFs](#grayscale-pdfs)), PDFs without their metadata |
 | PDFium | built in (library) | PDF → images (multi-page TIFF/GIF supported); CMYK pages → CMYK JPG/TIFF through Ghostscript when it is installed |
 | **HWP text** | built in | **HWP/HWPX → TXT, Markdown, HTML** with the [HWP](#hwp-reader) and [HWPX readers](#hwpx-reader) (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML); **RTF, Word (DOCX + DOCM/DOTX/DOTM, DOC + DOT, WPS Office WPS) and ODT → TXT** a line per paragraph, as a word processor saves plain text, **and → Markdown** (equations as TeX math) (see [HWP text, Markdown and HTML](#hwp-text-markdown-and-html)) |
 | Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX → UTF-8 TXT**, preserving source text without running scripts (and → PDF through the Filee renderer, → DOCX through the DOCX writer) |
@@ -37,7 +37,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
 | Final Cut Pro XML | built in | **Final Cut Pro X timelines (`.fcpxml`, 1.6–1.11) → Final Cut Pro 7 XML (`.xml`, `<xmeml version="4">`)** for Adobe Premiere Pro and DaVinci Resolve: sequence frame rate and timecode, spine clips, gaps, connected clips on higher video / extra audio tracks, synchronized clips (`sync-clip`) with their video and separate sound trimmed to the sync clip's window, disabled clips, stereo audio tracks linked to picture; clips with only their picture or only their sound on (`srcEnable`), the picked clip of an audition; transitions become cuts, speed changes stay normal speed, and the first project sequence is converted. Titles, generators and multicam (`mc-clip`) are left out, with a notice; clips connected to a title or a multicam clip are kept |
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ, CHM, PDB, PML, TCR, RB, SNB, OEB → EPUB, AZW3, MOBI, PDB, PML, TCR, RB, SNB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/AZW3/MOBI/PDB/PML/TCR/RB/SNB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
-| **Drawings** | built in | **Visio VSDX, ODG, OTG, FODG → PDF, SVG, PNG** with the slide renderer (a page per drawing page; see [Drawings](#drawings-visio-odg)); **XPS, OpenXPS → PDF, SVG, PNG** with Filee's own XPS reader ([XPS reader](#xps-and-openxps-reader)); **Excel chart templates (CRTX) → PDF, SVG, PNG** with the [chart drawer](#charts); **interactive whiteboards (IWB) and SMART Notebook → PDF, SVG, PNG, ODP, PPTX** ([Interactive whiteboards](#interactive-whiteboards-iwb-smart-notebook)); **mind maps (FreeMind / Freeplane MM, XMind) → PDF, SVG, PNG** drawn as maps, a page per sheet ([Mind maps](#mind-maps)); **SVG, EMF, WMF, VSDX, PDF, slide decks, whiteboards and mind maps → ODG, OTG, FODG** ([ODG output](#odg-output)); **SVG, VSDX, ODG, whiteboards and mind maps → EMF, WMF** with Filee's own metafile writers ([EMF / WMF output](#emf--wmf-output)); a binary `.vsd` and a drawing with what the readers don't draw yet (charts, OLE objects, 3D) keep LibreOffice's route |
+| **Drawings** | built in | **Visio VSDX, ODG, OTG, FODG → PDF, SVG, PNG** with the slide renderer (a page per drawing page; see [Drawings](#drawings-visio-odg)); **XPS, OpenXPS → PDF, SVG, PNG** with Filee's own XPS reader ([XPS reader](#xps-and-openxps-reader)); **OFD → PDF, SVG, PNG**, every page as the file places it ([OFD pages](#ofd-pages-pdf-and-pictures)); **Excel chart templates (CRTX) → PDF, SVG, PNG** with the [chart drawer](#charts); **interactive whiteboards (IWB) and SMART Notebook → PDF, SVG, PNG, ODP, PPTX** ([Interactive whiteboards](#interactive-whiteboards-iwb-smart-notebook)); **mind maps (FreeMind / Freeplane MM, XMind) → PDF, SVG, PNG** drawn as maps, a page per sheet ([Mind maps](#mind-maps)); **SVG, EMF, WMF, VSDX, PDF, slide decks, whiteboards and mind maps → ODG, OTG, FODG** ([ODG output](#odg-output)); **SVG, VSDX, ODG, whiteboards and mind maps → EMF, WMF** with Filee's own metafile writers ([EMF / WMF output](#emf--wmf-output)); a binary `.vsd` and a drawing with what the readers don't draw yet (charts, OLE objects, 3D) keep LibreOffice's route |
 | **DjVu** | built in | **DjVu (.djvu, .djv; one page, bundled or indirect; standalone IW44 pictures .iw4, .iw44) → PDF** (the layers kept: background JPEG, 1-bit JBIG2 / G4 masks, one shared JBIG2 dictionary per DjVu dictionary; the hidden text searchable; links, bookmarks, initial zoom and metadata) and **PNG, JPG, TIFF** pictures of the pages (#346; see [DjVu](#djvu)) |
 | HLS playlists | built in | **M3U8 → TS or MP4** (local, unencrypted HLS playlists whose MPEG-TS or fragmented MP4 segments sit in the same folder), joined by byte-concatenation without FFmpeg, then converted on through FFmpeg's video/audio routes |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
@@ -48,12 +48,12 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
-| **Filee renderer** | built in, on by default (Settings → Engines → *Use the Filee renderer*) | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, OFD, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet take the HWPX writer and rhwp (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
+| **Filee renderer** | built in, on by default (Settings → Engines → *Use the Filee renderer*) | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet take the HWPX writer and rhwp (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
 | rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF when the Filee renderer is off or can't draw a file yet, **HWPX → HWP** (HWP → HWPX too, ranked below the built-in HWP reader) |
 | Archives | built in (SharpCompress, DiscUtils, .NET and Filee's own readers and writers); 7-Zip optional (Settings → *Engines*, ~2 MB download) | **in-process**: ZIP (including ANSYS Workbench WBPZ and Adobe ZXP, and Windows app packages MSIX / APPX), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), 7Z (solid ones too), RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ/ZST), GZ, BZ2, XZ, LZMA, Z, ZST, lzip, CPIO, DEB, RPM, ISO (UDF discs too), IMG and DMG disk images, split (.001), ALZ, EGG, CAB, LHA, ARJ; **7-Zip, when installed**: the rare variants the in-process readers leave to it (see [Archives](#archives)) **→ folder, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, BZ2, XZ, the packs, GMA** (in-process); "Compress into one archive" for any files |
 | LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats only: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (OpenDocument presentations themselves, Keynote, decks with charts, effects or 3D); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (LaTeX, AsciiDoc, Typst, man; and RTF / EPUB from the built-in ones) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT); their AST feeds the built-in PPTX writer (Pandoc's own slides only where Filee assumes a Pandoc that isn't installed) |
-| Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PostScript-based AI/AIT → PDF (images through PDF and PDFium), EPS/PS → PNG; PDF → EPS/PS only when moved above the built-in PostScript writer; smaller PDFs when a preset asks for it; PDF/A-2b for what the built-in PDF/A writer refuses; gray PDFs for the Grayscale preset; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
+| Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PostScript-based AI/AIT → PDF (images through PDF and PDFium), EPS/PS → PNG; PDF → EPS/PS only when moved above the built-in PostScript writer; smaller PDFs when a preset asks for it; PDF/A-2b for what the built-in PDF/A writer refuses; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
 | Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
 | Windows text recognition | part of Windows 10 and 11 (Windows only) | **text with word boxes for Clean** (Windows.Media.Ocr, the languages of the user's profile, no download; pictures only; see *Clean tool* in ARCHITECTURE.md) |
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
@@ -1294,8 +1294,7 @@ test turns it on.
 - **What it takes:** HWPX and HWP (read with 한글's stored line layout; HWP through the [HWP reader](#hwp-reader)),
   Word documents (DOCX, DOCM, DOTX, DOTM, and DOC, DOT, WPS through the [DOC reader](#doc-reader)), ODT, RTF, text,
   Markdown, HTML and MHTML, EPUB, KEPUB, MOBI / AZW3 / AZW / PRC, FB2, HTMLZ, TXTZ, the other e-book and markup
-  formats Filee reads, CSV and TSV (one table each: sheet print needs a page setup), OFD (the pages the
-  [OFD reader](#ofd-reader) rebuilds, tables and seals included), UYAP documents (the [UYAP reader](#uyap-reader)), and Pandoc's formats when Pandoc is installed, to
+  formats Filee reads, CSV and TSV (one table each: sheet print needs a page setup), UYAP documents (the [UYAP reader](#uyap-reader)), and Pandoc's formats when Pandoc is installed, to
   PDF. Pictures of the pages go on from its PDF through PDFium, which applies the image options.
 - **Slide decks** (`Slides/SlideFormats.cs`): PPTX, PPTM, POTX, POTM and PPSX, PPT through the PPTX package the
   [PPT reader](#ppt-reader) translates it to, and ODP, OTP and FODP through the [ODP / ODG reader](#odp--odg-reader)
@@ -2517,8 +2516,8 @@ Lua filter drops the pictures, figures keep their captions).
 
 OFD (GB/T 33190-2016) is China's fixed-layout format: fully digitalized e-invoices (数电票), contracts and official
 documents. `Ofd/OfdReader*.cs` reads it into the document model with no external engine, so OFD → DOCX and HWPX are
-one step, → PDF one through the Filee renderer (two, HWPX writer and rhwp, with it off), and TXT, Markdown, HTML, EPUB
-follow from there. OFD is read only (`Writable: false`) and
+one step, TXT too (`HwpTextConverter`), and Markdown, HTML, EPUB follow from there. PDF and pictures don't come from
+this model: they are drawn from the pages themselves ([OFD pages](#ofd-pages-pdf-and-pictures)). OFD is read only (`Writable: false`) and
 sits on the office donut (settings schema 27 teaches existing donuts `.ofd`).
 
 - **Package** (`Ofd/OfdPackage.cs`): OFD.xml → the first document (Document.xml) → its pages, template pages and
@@ -2551,10 +2550,9 @@ sits on the office donut (settings schema 27 teaches existing donuts `.ofd`).
 - **Seals** (`OfdReader.Seals.cs`): an e-invoice's or a contract's seal is stored in its signature
   (`Signs/Sign_n/SignedValue.dat`, GM/T 0031 SES_Signature). The seal picture in it is shown where the signature's
   StampAnnot puts it, floating in front of the text. PNG, JPEG, GIF and BMP are kept; a seal that is a small OFD
-  package of its own (the red oval of 全国统一发票监制章 with its characters set round the edge) is drawn with
-  SkiaSharp at 12 pixels per mm on a transparent PNG: text per character with its CTM rotation, stroked and filled
-  paths (lines, Béziers, arcs) and pictures. The DER is walked with every length checked against what is left,
-  nesting and the element count capped; a SignedValue is read up to 4 MB, a seal package unpacks to 16 MB, at most
+  package of its own (the red oval of 全国统一发票监制章 with its characters set round the edge) is drawn
+  like an OFD page (below) at 12 pixels per mm on a transparent PNG. The DER is walked with every length checked against what is left,
+  nesting and the element count capped; a SignedValue is read up to 4 MB, a seal package unpacks to 32 MB, at most
   64 signatures with 16 stamps each. The signature is not verified: what shows is the picture the file carries.
 - **Layout** (`OfdReader.Layout.cs`): fragments on one baseline form a line, in reading order top to bottom and
   left to right; a line that ran to the right edge from at least half the measure continues in the next one
@@ -2596,6 +2594,49 @@ in tabbed rows), clipping. Two text blocks side by side without rules share thei
 differently inside an exact line (Word and LibreOffice at its foot, 한글 and rhwp at its head), so in the rhwp PDF
 text sits up to 0.2 sizes higher than on the page. LibreOffice adds cell borders to row heights: the DOCX of a
 full 140 mm invoice opened there puts its last line on a second page (rhwp's PDF keeps it on one).
+
+
+## OFD pages: PDF and pictures
+
+OFD is a fixed-layout format, so OFD → PDF, PNG and SVG (and the other pictures through PNG) draw each page where the
+file puts everything instead of laying it out again (#2176). `Ofd/OfdDocument*.cs` and `Ofd/OfdPageReader*.cs`,
+written from GB/T 33190-2016, read a page into the fixed-page model of the [XPS reader](#xps-and-openxps-reader)
+(`Xps/XpsModel.cs`), and the [drawing engine](#drawings-visio-odg) writes it (cost 0, below the Filee renderer, which
+no longer takes OFD). Text stays text in the PDF, with subset fonts; the title and the bookmarks (`Outlines`) are kept,
+and objects that open a web address are links.
+
+- **Page**: its size is the page's Area, else its template's, else the document's. Templates and layers are drawn by
+  their Z order (background, body, foreground; in each the templates first), then the annotations' appearances, then
+  the seals. All documents of a package follow one another. Objects with `Visible="false"` are left out.
+- **Text**: every character at its place (X, Y, DeltaX, DeltaY with "g n d" steps, CTM), turned by CharDirection and
+  widened by HScale; without DeltaX the font's own advances along ReadDirection. Glyphs come from the embedded font
+  (TrueType, OpenType, bare CFF; missing cmap, name, OS/2 and post tables are written, `Fonts/PartialFont.cs`) by
+  CGTransform's glyph numbers, else by its cmap. Characters it lacks, fonts that aren't embedded and damaged ones are
+  drawn with installed fonts of that name or script. Fill and outline, bold (Weight ≥ 600) and italic when the font
+  has no such face. Text that is not to be seen (Alpha 0, no fill and no line: the text layer of a scan) goes under
+  the page in white, so a PDF can still be searched.
+- **Paths, pictures, vector graphics**: AbbreviatedData with both fill rules, line width, cap, join, miter limit and
+  dashes; pictures through their CTM (their Boundary without one) with ImageMask (white shows, black hides) and
+  Border, PNG, JPEG, GIF, BMP, TIFF, JPEG XR, JPEG 2000 and JBIG2; composite objects with their own resources. Clips
+  (areas joined, clips intersected) and Alpha apply to all. Paths, pictures and composites are cut at their Boundary,
+  with half the line width let through; text isn't, as writers often give it a Boundary that is too small.
+- **Colours**: grey, RGB and CMYK (through the colour space's ICC profile when it names one), other bit depths,
+  palettes, the document's default colour space; axial and radial shadings (Extend, Repeat, Reflect, eccentricity),
+  patterns (tiles, mirrored ones, relative to the page or the object) and Gouraud shadings (as a picture of their
+  triangles). What an object leaves out comes from its DrawParam, the ones that is `Relative` to, the layer's, then the
+  standard's defaults.
+- **Seals** (`OfdDocument.Seals.cs`): from the signed value, else the seal file (`Seal/BaseLoc`), at each StampAnnot
+  with its Clip (a seal split over the edges of several pages). A seal that is an OFD is drawn as vectors; an opaque
+  picture is laid on like ink, its white clear, so the text under it stays readable. Signatures aren't verified.
+- **Limits**: the package as above; `XpsLimits` for pages, objects, nesting (64), points and path data; a composite
+  inside itself isn't drawn again, a seal inside a seal isn't read; cancelling is checked per object. Pictures and seals
+  that can't be drawn and embedded fonts that can't be used are named in the file's result.
+
+Not drawn: links that lead to another page, colour spaces other than the three, video and sound, and shaping of Arabic
+or Indic text whose glyphs the file doesn't give. Two points of the standard are read as other formats have them, since
+no file at hand settles them: which side of an ImageMask shows, and CharDirection turning a character clockwise about its
+own origin. Tests: `OfdPagesTests` (packages written in code, drawn by Filee and, from the PDF, by PDFium, compared by
+colour and position; damaged packages at random).
 
 ## UYAP reader
 
@@ -2954,6 +2995,39 @@ which comes with Filee.
 - **What goes**: hidden notes, popups and links. The page keeps no annotations.
 - It runs before the other options of the preset (grayscale, page range, compression). Presets that merge files into one PDF
   don't offer it: PDFs are merged as they are.
+
+## Grayscale PDFs
+
+A *Grayscale* preset turns a PDF gray and leaves it a PDF (#1930). `Pdf/PdfGrayscale.cs` does it on PDFsharp's objects;
+nothing has to be installed (it was Ghostscript's pdfwrite before). It runs before the other PDF options (pages, sheets,
+metadata, compression, password, PDF/A), so all of them work on the gray file, and after *Flatten*.
+
+- **Which gray**: the one as light as the colour (`PdfGray`): the luminance of sRGB, written through sRGB's curve. That is
+  what a colour-managed conversion to a gray profile with sRGB's curve gives, which is how Ghostscript's documentation
+  describes its default, so files should look as they did before. ISO 32000's formula (0.3 R + 0.59 G + 0.11 B) would
+  make blue nearly black. CMYK is as light as the inks print: the lightness of the solid SWOP inks and their overprints,
+  mixed by coverage; within 7 of 255 levels of PDFium's own CMYK for mixes without black. Black ink keeps its value, so
+  100 % black text is black, not a press profile's dark gray. ICC-based colours are read as gray, RGB or CMYK by their
+  number of components, without their profile.
+- **Content** (`PdfGrayContent`): the colour operators of pages, forms, tiling patterns, Type 3 glyphs, annotation
+  appearances and default appearances become `g` / `G`, from device, calibrated, ICC-based, Lab, Indexed, Separation and
+  DeviceN spaces; every other byte is copied, so text, tags and layers stay. Damaged content is stepped over.
+- **Shadings** (`PdfGrayShadings`): the function becomes one to gray (stitched pieces stay pieces, so sharp steps stay
+  sharp), and meshes without a function get gray vertices. Between a mesh's vertices viewers then mix grays, not colours.
+- **Pictures** (`PdfGrayPictures`): palettes and few-bit spot colours get a gray palette and keep their data; others are
+  written with 8 bits of gray, JPEG and JPEG 2000 as JPEG (the JPEG's own quality, 75–95), the rest deflated. Soft and
+  explicit masks stay, a colour key becomes a stencil. Gray, black-and-white, JBIG2 and fax pictures aren't touched.
+  A picture that can't be decoded keeps its colours, and the result says so (`notice.pdf_pictures_in_colour`).
+- **Stays**: links, bookmarks (their colours too in gray), form fields and their values, tags, attachments, page sizes,
+  rotation, and the groups soft masks are drawn from. A certificate signature is taken out of its field, as the changed
+  file would show it as broken; its look stays. An XFA copy of a form goes.
+- **Limits**: PDFs open through the checked opens (`PdfObjectNesting`, `PdfStreamLimits`); at most 2,000,000 objects; one
+  content stream unpacks to at most 256 MB and all to 1 GB; pictures up to `DocumentLimits.MaxPicturePixels`.
+
+Not done: merged PDFs (the merge doesn't go through this step), blend modes worked out in colour first (they blend grays
+now), JPEGs whose `/ColorTransform` contradicts their own marker. Tests: `PdfGrayContentTests` (PDFs written object by
+object, drawn by PDFium before and after, every pixel gray and as light as its colour), `PdfGrayscaleTests` (the preset
+with the other options).
 
 ## PDF compression
 
@@ -4317,7 +4391,7 @@ HWP 5.0 readers and the layout engine share `Documents/DocumentLimits.cs`; a doc
 - layout (`Documents/LayoutGuard.cs`, for the layout engine): at most 20,000 pages, 64 empty pages in a row, ten minutes;
   cancellation and the time are checked per paragraph, and an object larger than the page is clipped and placed.
 
-Embedded fonts (DOCX `word/fonts`, HWPX and OFD font files) are not read; a reader that uses them must pass them
+Embedded fonts (DOCX `word/fonts`, HWPX font files) are not read, OFD's only for its [pages](#ofd-pages-pdf-and-pictures); a reader that uses them must pass them
 through Filee's SFNT parser (`Fonts/SfntFont.cs`) first. `DocumentHostileInputTests` holds ZIP bombs, deep nesting,
 DTDs and huge pictures; `DocumentFuzzTests` changes packages written in code at random (attributes set to extreme
 values, elements removed, repeated, renamed or nested, text and bytes damaged) and allows a reader only to read a

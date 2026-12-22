@@ -46,6 +46,8 @@ public sealed class HwpTextConverter : IConverter, ICapabilityCheck
         // RTF, Word and ODT → Markdown in one step, at the same cost: through the HWPX writer (the route before) the
         // equations came back as 한글 equation script, while the document model keeps them as math for $…$.
         .. LineFormats.Select(f => new ConversionEdge(f, "md", LineCost, DirectOnly: true, Checked: DocumentReaders.Checked(f))),
+        // OFD → TXT from the paragraphs and tables its reader rebuilds, not from the text of the PDF its pages become.
+        new("ofd", "txt", LineCost, DirectOnly: true),
     ];
 
     /// <summary>
@@ -57,7 +59,7 @@ public sealed class HwpTextConverter : IConverter, ICapabilityCheck
     /// <summary>The cost of RTF, Word and ODT → TXT: below LibreOffice's fallback (25) with any engine order's penalty (0 to 9).</summary>
     internal const int LineCost = 15;
 
-    public EngineStatus GetStatus() => EngineStatus.Available("HWP, HWPX → TXT, Markdown, HTML; Word, ODT, RTF → TXT, Markdown", EngineVersions.BuiltIn);
+    public EngineStatus GetStatus() => EngineStatus.Available("HWP, HWPX → TXT, Markdown, HTML; Word, ODT, RTF → TXT, Markdown; OFD → TXT", EngineVersions.BuiltIn);
 
     /// <summary>A Word 6.0 / 95 or Works file with a .doc or .wps name, which the DOC reader doesn't read.</summary>
     public string? FirstUnsupported(string sourcePath, string sourceFormat) => DocumentReaders.Unsupported(sourcePath, sourceFormat);

@@ -1,6 +1,6 @@
 // Filee's own document renderer as an engine (id "layout", "Filee renderer"): HWPX, HWP (through the HWPX package its
 // records become, Hwp/Binary) and the documents Filee reads into its document model (Word, ODT, RTF, text, Markdown,
-// HTML, e-books, CSV / TSV tables, OFD, and Pandoc's formats when Pandoc is there) → PDF in one step, read, laid out and
+// HTML, e-books, CSV / TSV tables, and Pandoc's formats when Pandoc is there) → PDF in one step, read, laid out and
 // written in-process. The default document → PDF engine; turned off in Settings → Engines, the engine is unavailable and
 // those files go through the HWPX writer and rhwp again.
 // Slide decks (SlideFormats: PPTX, PPTM, POTX, POTM, PPSX, PPT through the PPTX package it translates to, and ODP,
@@ -54,13 +54,13 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
 
     /// <summary>
     /// Built-in readers of documents (not of workbooks, which sheet print takes, slides, or PDF). CSV and TSV have no
-    /// page setup for sheet print and are laid out as one table each; OFD as the pages its reader rebuilds.
+    /// page setup for sheet print and are laid out as one table each. Not OFD, whose pages the drawing engine draws as they are.
     /// </summary>
     private static readonly string[] Documents =
     [
         "hwpx", "hwp", "docx", "docm", "dotx", "dotm", "doc", "dot", "wps", "odt", "ott", "fodt", "rtf", "txt", "md", "html", "mhtml",
         "epub", "kepub", "mobi", "azw3", "azw", "prc", "fb2", "htmlz", "txtz", "chm", "pdb", "pml", "tcr", "rb", "snb", "oeb",
-        "ipynb", "opml", "textile", "mediawiki", "rst", "org", "dbk", "csv", "tsv", "ofd", "udf", "mm", "xmind",
+        "ipynb", "opml", "textile", "mediawiki", "rst", "org", "dbk", "csv", "tsv", "udf", "mm", "xmind",
     ];
 
     /// <summary>
@@ -136,7 +136,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         _pandoc = PandocConverter.Locate() is not null;
         _libreOffice = _findLibreOffice();
         return EngineEnvironment.FileeRenderer
-            ? EngineStatus.Available("HWP, HWPX, Word, ODT, RTF, OFD, e-books, PPTX, PPT, ODP → PDF", EngineVersions.BuiltIn)
+            ? EngineStatus.Available("HWP, HWPX, Word, ODT, RTF, e-books, PPTX, PPT, ODP → PDF", EngineVersions.BuiltIn)
             : EngineStatus.Unavailable("engine.reason.preview_off");
     }
 

@@ -251,17 +251,17 @@ internal static class XpsPainter
                     }
                     else
                     {
-                        if (radius.Width <= 0 || radius.Height <= 0)
+                        if ((radius.Width <= 0 || radius.Height <= 0) && gradient.StartRadius <= 0)
                             return new SKPaint { Color = colors[^1], IsAntialias = antialias };
                         // An ellipse is a circle of RadiusX squeezed vertically about the centre.
                         var center = gradient.End;
-                        var squeeze = radius.Height / radius.Width;
+                        var squeeze = radius.Width > 0 ? radius.Height / radius.Width : 1;
                         var origin = new SKPoint(gradient.Start.X, center.Y + (gradient.Start.Y - center.Y) / squeeze);
                         var matrix = gradient.Transform
                             .PreConcat(SKMatrix.CreateTranslation(center.X, center.Y))
                             .PreConcat(SKMatrix.CreateScale(1, squeeze))
                             .PreConcat(SKMatrix.CreateTranslation(-center.X, -center.Y));
-                        shader = SKShader.CreateTwoPointConicalGradient(origin, 0, center, radius.Width, colors, gradient.Offsets, gradient.Spread, matrix);
+                        shader = SKShader.CreateTwoPointConicalGradient(origin, gradient.StartRadius, center, radius.Width, colors, gradient.Offsets, gradient.Spread, matrix);
                     }
                     return new SKPaint { Shader = shader, IsAntialias = antialias };
                 }
