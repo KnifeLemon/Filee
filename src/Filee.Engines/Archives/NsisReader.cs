@@ -94,6 +94,16 @@ internal static class NsisReader
     /// <summary>The largest header block read: installers of tens of thousands of files stay below a few megabytes.</summary>
     public const int MaxHeaderBytes = 64 << 20;
 
+    /// <summary>
+    /// Whether <paramref name="program"/> is an NSIS installer: it has the first header, wherever its stub ends. Whether
+    /// the rest of it can be read is another matter (<see cref="List"/>).
+    /// </summary>
+    public static bool IsInstaller(string program, CancellationToken cancellationToken)
+    {
+        using var file = new FileStream(program, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+        return Image.Locate(file, cancellationToken) is not null;
+    }
+
     /// <summary>Reads the script of <paramref name="installer"/>: the files it writes.</summary>
     public static NsisListing List(string installer, CancellationToken cancellationToken)
     {
@@ -194,10 +204,9 @@ internal static class NsisReader
         }
 
         /// <summary>
-        /// Finds the first header (at a multiple of 512 bytes, as NSIS itself looks for it), checks the sizes and the
-        /// CRC, and returns where the data lies and the size of the header block.
+        /// Finds the first header, at a multiple of 512 bytes, as NSIS itself looks for it: where it starts and its bytes.
         /// </summary>
-        private static (long DataStart, long DataEnd, int HeaderLength) FindFirstHeader(FileStream file, string name, CancellationToken cancellationToken)
+        public static (long Start, byte[] Header)? Locate(FileStream file, CancellationToken cancellationToken)
         {
             var buffer = new byte[1 << 20];
             for (long chunk = 0; chunk < file.Length; chunk += buffer.Length)
@@ -208,27 +217,36 @@ internal static class NsisReader
                 for (var at = 0; at + FirstHeaderSize <= read; at += Alignment)
                 {
                     var header = buffer.AsSpan(at, FirstHeaderSize);
-                    if (U32(header, 4) != Signature || !header.Slice(8, 12).SequenceEqual("NullsoftInst"u8))
-                        continue;
-                    var start = chunk + at;
-                    var flags = U32(header, 0);
-                    var headerLength = U32(header, 20);
-                    long total = U32(header, 24);
-                    if (headerLength > MaxHeaderBytes)
-                        throw ArchiveSafety.Oversized(name,
-                            $"its NSIS header unpacks to {ArchiveSafety.FormatSize(headerLength)}, more than the {ArchiveSafety.FormatSize(MaxHeaderBytes)} Filee reads");
-                    if (headerLength < MinHeaderBytes || total < FirstHeaderSize + 4)
-                        throw ArchiveSafety.Damaged(name, "the NSIS first header is invalid");
-                    if (start + total > file.Length)
-                        throw ArchiveSafety.Damaged(name, "the installer is cut short");
-                    var end = start + total;
-                    if ((flags & FlagNoCrc) != 0 || start < CrcStart)
-                        return (start + FirstHeaderSize, end, (int)headerLength);
-                    CheckCrc(file, CrcStart, end - 4, name, cancellationToken);
-                    return (start + FirstHeaderSize, end - 4, (int)headerLength);
+                    if (U32(header, 4) == Signature && header.Slice(8, 12).SequenceEqual("NullsoftInst"u8))
+                        return (chunk + at, header.ToArray());
                 }
             }
-            throw ArchiveSafety.NotAnArchive(name);
+            return null;
+        }
+
+        /// <summary>
+        /// Finds the first header, checks the sizes and the CRC, and returns where the data lies and the size of the
+        /// header block.
+        /// </summary>
+        private static (long DataStart, long DataEnd, int HeaderLength) FindFirstHeader(FileStream file, string name, CancellationToken cancellationToken)
+        {
+            if (Locate(file, cancellationToken) is not var (start, header))
+                throw ArchiveSafety.NotAnArchive(name);
+            var flags = U32(header, 0);
+            var headerLength = U32(header, 20);
+            long total = U32(header, 24);
+            if (headerLength > MaxHeaderBytes)
+                throw ArchiveSafety.Oversized(name,
+                    $"its NSIS header unpacks to {ArchiveSafety.FormatSize(headerLength)}, more than the {ArchiveSafety.FormatSize(MaxHeaderBytes)} Filee reads");
+            if (headerLength < MinHeaderBytes || total < FirstHeaderSize + 4)
+                throw ArchiveSafety.Damaged(name, "the NSIS first header is invalid");
+            if (start + total > file.Length)
+                throw ArchiveSafety.Damaged(name, "the installer is cut short");
+            var end = start + total;
+            if ((flags & FlagNoCrc) != 0 || start < CrcStart)
+                return (start + FirstHeaderSize, end, (int)headerLength);
+            CheckCrc(file, CrcStart, end - 4, name, cancellationToken);
+            return (start + FirstHeaderSize, end - 4, (int)headerLength);
         }
 
         private static void CheckCrc(FileStream file, long from, long to, string name, CancellationToken cancellationToken)

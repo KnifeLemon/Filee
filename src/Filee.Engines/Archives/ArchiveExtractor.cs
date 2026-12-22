@@ -2,8 +2,8 @@
 // lzip, Unix compress, ar / DEB, cpio, RPM, ISO 9660, CAB, LHA, ARJ, FAT disk images and DMG blocks, Garry's Mod addons
 // (GMA), Valve paks (VPK)), SharpCompress (ZIP, RAR), DiscUtils (UDF discs, HFS+ volumes; see DiskImageReader), .NET's
 // TAR reader and gzip / bzip2 / zstd decoders. The files packed into a Source engine map (BSP) are a ZIP that Filee
-// copies out and unpacks like any ZIP. 7-Zip is an optional engine (Settings → Engines) for the long tail: when it is
-// installed it reads 7z archives with a method Filee does not decode (PPMd, RISC-V …, see
+// copies out and unpacks like any ZIP. A setup program (.exe) made with NSIS is unpacked by NsisReader. 7-Zip is an
+// optional engine (Settings → Engines) for the long tail: when it is installed it reads 7z archives with a method Filee does not decode (PPMd, RISC-V …, see
 // SevenZipReader.NeedsOtherDecoder) and is asked again when an in-process reader meets a feature it lacks (Quantum
 // CABs, other LHA methods, multi-volume ARJ; NTFS or APFS in disk images) or damage it
 // can't read past. Without it such an archive is refused with error.archive_needs_7zip, which suggests installing it; a
@@ -40,6 +40,9 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
     /// installed; the message suggests installing it in Settings → Engines.
     /// </summary>
     public const string NeedsSevenZip = "error.archive_needs_7zip";
+
+    /// <summary>The refusal of a Windows program that isn't an NSIS installer, or one that installs no files.</summary>
+    public const string NotAnInstaller = "error.exe_not_installer";
 
     /// <summary>Formats Filee reads (all in-process; 7-Zip, when installed, only as a fallback).</summary>
     public static readonly IReadOnlyList<string> BuiltInFormats =
@@ -134,6 +137,11 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
                 await MsiPackage.ExtractAsync(archive, folder, sevenZip, scratchRoot, streamLimit, logger, cancellationToken);
                 PassOnMark(archive, folder);
                 return;
+            // A setup program (#1369): the files its script installs, out of its data. Nothing in it is run.
+            case FormatRegistry.Program:
+                await Task.Run(() => ExtractInstaller(archive, folder, cancellationToken), cancellationToken);
+                PassOnMark(archive, folder);
+                return;
         }
         if (sevenZip is not null && format is "7z" or "tar7z"
             && await Task.Run(() => SevenZipReader.NeedsOtherDecoder(archive, password, cancellationToken), cancellationToken))
@@ -180,6 +188,27 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
         {
             throw Explain(ex, Path.GetFileName(archive), SevenZipAlsoReads.Contains(format));
         }
+    }
+
+    /// <summary>
+    /// Every file an NSIS installer writes: those for its program folder at the top, the others under their variable
+    /// ("$PLUGINSDIR", "$SYSDIR"), so nothing that was in it is missing.
+    /// </summary>
+    private static void ExtractInstaller(string program, string folder, CancellationToken cancellationToken)
+    {
+        if (!NsisReader.IsInstaller(program, cancellationToken))
+            throw new ConversionRefusedException(NotAnInstaller);
+        NsisListing listing;
+        try
+        {
+            listing = NsisReader.Extract(program, folder, NsisScope.Everything, cancellationToken);
+        }
+        catch (Exception ex) when (ArchiveSafety.IsDamage(ex))
+        {
+            throw Explain(ex, Path.GetFileName(program), sevenZipWouldTry: false);
+        }
+        if (listing.Files.Count == 0)
+            throw new ConversionRefusedException(NotAnInstaller);
     }
 
     /// <summary>

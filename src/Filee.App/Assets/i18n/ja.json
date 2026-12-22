@@ -262,6 +262,7 @@
   "error.nov_no_video": "このエクスポートにはカメラの録画が含まれていません",
   "error.exe_unreadable": "Filee で読み込める Windows のプログラムやライブラリではないか、ファイルが壊れています",
   "error.exe_no_icon": "このファイルには独自のアイコンがありません（Windows では標準のアイコンが表示されます）",
+  "error.exe_not_installer": "このプログラムは Filee で展開できるインストーラーではありません。Filee は NSIS（Nullsoft Install System）で作られたセットアップファイルを展開できます。",
   "error.comic_no_pictures": "このアーカイブには画像が入っていないため、コミック（CBZ または CBR）にできません",
   "error.comic_password": "このアーカイブはパスワードで保護されているため、コミックリーダーで開けません",
   "error.raster_not_geotiff": "この TIFF は GeoTIFF ラスターではないため、カラープレビューを作成できません",

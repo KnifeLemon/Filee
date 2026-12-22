@@ -84,6 +84,10 @@ public sealed class ArchiveConverter(ILogger<ArchiveConverter>? logger = null) :
             // either, the disc as a disc (ArchiveExtractor). Only from the file itself: a document written as UDF on
             // the way would otherwise unpack.
             new ConversionEdge(UyapReader.Format, FormatRegistry.Folder, DirectOnly: true),
+            // A setup .exe made with NSIS (#1369), told apart from other programs by content. Otherwise a program is
+            // read as its icon.
+            .. folderTargets.Where(target => target != "gma").Append(FormatRegistry.Folder)
+                .Select(target => new ConversionEdge(FormatRegistry.Program, target, DirectOnly: true)),
         ];
     }
 

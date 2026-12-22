@@ -261,6 +261,7 @@
   "error.nov_no_video": "Энэ экспортод камерын бичлэг алга",
   "error.exe_unreadable": "Энэ нь Filee уншиж чадах Windows програм эсвэл сан биш, эсвэл гэмтсэн байна",
   "error.exe_no_icon": "Энэ файлд өөрийн дүрс (icon) байхгүй байна (Windows түүнд стандарт дүрс харуулдаг)",
+  "error.exe_not_installer": "Энэ програм нь Filee задалж чадах суулгагч биш байна. Filee нь NSIS (Nullsoft Install System)-ээр хийсэн суулгах файлуудыг задалдаг.",
   "error.comic_no_pictures": "Энэ архивт зураг байхгүй тул комик (CBZ эсвэл CBR) болгох боломжгүй",
   "error.comic_password": "Энэ архив нууц үгээр хамгаалагдсан тул комик уншигч үүнийг нээж чадахгүй",
   "error.raster_not_geotiff": "Энэ TIFF нь GeoTIFF растер биш тул өнгөт урьдчилсан зураг үүсгэх боломжгүй",

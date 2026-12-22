@@ -262,6 +262,7 @@
   "error.nov_no_video": "Ekspor ini tidak berisi rekaman kamera",
   "error.exe_unreadable": "Ini bukan program atau pustaka Windows yang dapat dibaca Filee, atau file rusak",
   "error.exe_no_icon": "File ini tidak punya ikon sendiri (Windows menampilkan ikon standar untuknya)",
+  "error.exe_not_installer": "Program ini bukan penginstal yang dapat diekstrak Filee. Filee mengekstrak file instalasi yang dibuat dengan NSIS (Nullsoft Install System).",
   "error.comic_no_pictures": "Arsip ini tidak berisi gambar, jadi tidak bisa menjadi komik (CBZ atau CBR)",
   "error.comic_password": "Arsip ini dilindungi kata sandi, jadi pembaca komik tidak bisa membukanya",
   "error.raster_not_geotiff": "TIFF ini bukan raster GeoTIFF, jadi tidak bisa dibuat pratinjau warnanya",

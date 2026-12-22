@@ -261,6 +261,7 @@
 "error.nov_no_video": "Questa esportazione non contiene registrazioni di telecamere",
 "error.exe_unreadable": "Non è un programma o una libreria di Windows che Filee può leggere, oppure il file è danneggiato",
 "error.exe_no_icon": "Questo file non ha un'icona propria (Windows gli mostra un'icona standard)",
+"error.exe_not_installer": "Questo programma non è un programma di installazione che Filee può estrarre. Filee estrae i file di installazione creati con NSIS (Nullsoft Install System).",
 "error.comic_no_pictures": "Questo archivio non contiene immagini, quindi non può diventare un fumetto (CBZ o CBR)",
 "error.comic_password": "Questo archivio è protetto da password, quindi i lettori di fumetti non possono aprirlo",
 "error.raster_not_geotiff": "Questo TIFF non è un raster GeoTIFF, quindi non può avere un'anteprima a colori",

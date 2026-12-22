@@ -11,7 +11,8 @@ public static class FormatRegistry
     public const string Folder = "folder";
 
     /// <summary>
-    /// Windows programs and libraries (.exe, .dll), read as the icon Explorer shows for them (#1188). They are never run.
+    /// Windows programs and libraries (.exe, .dll), read as the icon Explorer shows for them (#1188); a setup
+    /// program made with NSIS also unpacks into the files it installs (#1369). They are never run.
     /// </summary>
     public const string Program = "exe";
 
@@ -85,8 +86,9 @@ public static class FormatRegistry
         new("aseprite", "Aseprite", FormatCategory.Image, ["aseprite"], Writable: false),
         // iPhone Live Photo as one ZIP (iCloud downloads): the photo, or its video with FFmpeg.
         new("livp", "Live Photo (LIVP)", FormatCategory.Image, ["livp"], Writable: false),
-        // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file.
-        new(Program, "Windows program icon (EXE, DLL)", FormatCategory.Image, ["exe", "dll"], Writable: false),
+        // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file. The archive
+        // engine unpacks it when it is an NSIS installer (#1369).
+        new(Program, "Windows program (EXE, DLL)", FormatCategory.Image, ["exe", "dll"], Writable: false),
         new("raw", "RAW", FormatCategory.Image,
             ["dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "dcr", "kdc",
              "erf", "mos", "mrw", "x3f", "3fr", "fff", "iiq", "mef", "rwl", "srw", "raw"], Writable: false),

@@ -262,6 +262,7 @@
   "error.nov_no_video": "इस एक्सपोर्ट में कैमरे की कोई रिकॉर्डिंग नहीं है",
   "error.exe_unreadable": "यह कोई ऐसा Windows प्रोग्राम या लाइब्रेरी नहीं है जिसे Filee पढ़ सके, या फ़ाइल खराब है",
   "error.exe_no_icon": "इस फ़ाइल का अपना कोई आइकन नहीं है (Windows इसके लिए एक मानक आइकन दिखाता है)",
+  "error.exe_not_installer": "यह प्रोग्राम ऐसा इंस्टॉलर नहीं है जिसे Filee खोल सके। Filee, NSIS (Nullsoft Install System) से बनी सेटअप फ़ाइलें खोलता है।",
   "error.comic_no_pictures": "इस आर्काइव में कोई चित्र नहीं है, इसलिए यह कॉमिक (CBZ या CBR) नहीं बन सकता",
   "error.comic_password": "यह आर्काइव पासवर्ड से सुरक्षित है, इसलिए कॉमिक रीडर इसे नहीं खोल सकते",
   "error.raster_not_geotiff": "यह TIFF कोई GeoTIFF रास्टर नहीं है, इसलिए इसका रंगीन प्रीव्यू नहीं बन सकता",

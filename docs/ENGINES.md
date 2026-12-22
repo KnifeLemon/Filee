@@ -207,9 +207,9 @@ they can be installed or removed later in Settings → *Engines*. A conversion t
 ### NSIS installers
 
 `Archives/NsisReader.cs` reads NSIS installers (Tesseract's Windows build) without running them. It is Filee's own,
-written from the format description; the engine installer is its only user (`EngineInstaller.UnpackNsisAsync`, with
-`NsisScope.InstallDir`: only what goes into `$INSTDIR`; `NsisScope.Everything` also writes `$PLUGINSDIR\…`, as 7-Zip
-does).
+written from the format description. Its users: the engine installer (`EngineInstaller.UnpackNsisAsync`, with
+`NsisScope.InstallDir`: only what goes into `$INSTDIR`) and the archive engine, which unpacks setup programs (#1369,
+below; `NsisScope.Everything` also writes `$PLUGINSDIR\…`, as 7-Zip does).
 
 - The first header is looked for at every 512-byte boundary; its flags and the CRC-32 (from offset 512 to the end of
   the data, unless flag 4 turns it off) are checked.
@@ -4835,6 +4835,7 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
 | BSP (Source engine map), its packed files | Filee copies the pakfile lump (a ZIP) out and unpacks it like any ZIP | — |
 | VPK (Valve pak) | Filee: versions 1 and 2, `_dir.vpk` with its `_000.vpk` … parts, CRCs checked; a PS Vita `.vpk` (a ZIP) like any ZIP | — |
 | MSI (Windows Installer) | Filee reads the package's tables (real names and folders) and its CABs (`CabReader`); nothing is run | — |
+| EXE made with NSIS (setup programs, #1369) | Filee (`NsisReader`, see [NSIS installers](#nsis-installers)), to a folder, ZIP, 7Z or a TAR; any other program is refused with `error.exe_not_installer`; nothing is run | — |
 | IMG (raw disk images) | Filee (`DiskImageReader`): GPT, Apple partition map or MBR with extended partitions (`DiskImagePartitions`), a folder `<number> <label>` per volume when there are several; FAT12/16/32 by Filee's own reader (`DiskImageFat`: long names and the lowercase flags), exFAT by Filee's own reader (`DiskImageExFat`), ext2/3/4 by Filee's own reader (`DiskImageExt`: extent trees, block maps, holes and unwritten extents, inline data, hashed folders; the journal is not replayed), UDF and HFS+ by DiscUtils; a CD or DVD image named .img goes to the disc readers; NTFS, APFS, HFSX and classic HFS volumes and ext volumes with features Filee doesn't read (compression) send the image to 7-Zip; BitLocker and LUKS volumes are refused as encrypted | — |
 | DMG | Filee: `UdifDisk` reads the UDIF blocks (raw, zero fill and ignore, ADC, zlib, bzip2, LZFSE, LZMA as .xz) once `UdifCheck` has checked the trailer and block tables, then the disk inside as for IMG (HFS+ by DiscUtils.HfsPlus); APFS volumes by 7-Zip; encrypted DMGs are refused | — |
 
@@ -4844,6 +4845,12 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   (files are merged into the existing folder; refused before anything moves when that folder, or any folder in it that
   would receive files, is a link or junction) or skip. Inside one archive, names that clash on Windows ("A.txt" and
   "a.txt") become `a_1.txt`, as 7-Zip names them.
+- **Setup programs** (`.exe`, #1369): the format `exe` stays an image format read as the program's icon, on the images
+  donut; the archive engine adds direct edges to a folder, ZIP, 7Z and the TARs. An NSIS installer is told by its
+  first header (`NsisReader.IsInstaller`), whatever its stub is. Files for the program folder are at the top of the
+  result, the others in a folder named after their variable (`$PLUGINSDIR`, `$SYSDIR`, `$APPDATA`), so a driver or a
+  colour profile meant for a Windows folder is there too. A name that leaves the folder (`..`, a drive, a share) stops
+  the whole installer. Inno Setup, InstallShield, WiX bundles and self-extracting archives are not read.
 - **Archive → archive** unpacks into the job's temp folder and packs everything into the target. `Preset.Archive.Level`
   maps to Store / Fastest / Optimal / SmallestSize for ZIP and GZ, and to the levels of Filee's own 7Z, XZ and BZ2
   encoders (bzip2 has no stored blocks: Store packs as Fast).

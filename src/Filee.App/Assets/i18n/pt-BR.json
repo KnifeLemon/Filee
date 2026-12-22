@@ -268,6 +268,7 @@
   "error.nov_no_video": "Esta exportação não contém nenhuma gravação de câmera",
   "error.exe_unreadable": "Não é um programa ou biblioteca do Windows que o Filee consiga ler, ou o arquivo está danificado",
   "error.exe_no_icon": "Este arquivo não tem ícone próprio (o Windows mostra um ícone padrão para ele)",
+  "error.exe_not_installer": "Este programa não é um instalador que o Filee consiga extrair. O Filee extrai arquivos de instalação criados com NSIS (Nullsoft Install System).",
   "error.comic_no_pictures": "Este arquivo compactado não tem imagens, então não pode virar um quadrinho (CBZ ou CBR)",
   "error.comic_password": "Este arquivo compactado é protegido por senha, então os leitores de quadrinhos não conseguem abri-lo",
   "error.raster_not_geotiff": "Este TIFF não é um raster GeoTIFF, então não pode receber uma prévia colorida",

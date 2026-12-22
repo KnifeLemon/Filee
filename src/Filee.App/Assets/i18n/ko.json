@@ -268,6 +268,7 @@
   "error.nov_no_video": "이 내보내기 파일에는 카메라 녹화가 없어요",
   "error.exe_unreadable": "Filee가 읽을 수 있는 Windows 프로그램이나 라이브러리가 아니거나 파일이 손상되었어요",
   "error.exe_no_icon": "이 파일에는 자체 아이콘이 없어요 (Windows가 기본 아이콘을 보여 줘요)",
+  "error.exe_not_installer": "Filee가 풀 수 있는 설치 파일이 아니에요. Filee는 NSIS(Nullsoft Install System)로 만든 설치 파일을 풀 수 있어요.",
   "error.comic_no_pictures": "이 압축 파일에는 그림이 없어서 만화(CBZ, CBR)로 만들 수 없어요",
   "error.comic_password": "이 압축 파일은 비밀번호로 보호되어 있어서 만화 뷰어에서 열 수 없어요",
   "error.raster_not_geotiff": "이 TIFF는 GeoTIFF 래스터가 아니라서 색상 미리보기를 만들 수 없어요",

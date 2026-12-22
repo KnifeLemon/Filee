@@ -262,6 +262,7 @@
   "error.nov_no_video": "Bu dışa aktarmada kamera kaydı yok",
   "error.exe_unreadable": "Bu, Filee'nin okuyabildiği bir Windows programı veya kitaplığı değil ya da dosya bozuk",
   "error.exe_no_icon": "Bu dosyanın kendi simgesi yok (Windows onun için standart bir simge gösterir)",
+  "error.exe_not_installer": "Bu program, Filee'nin açabileceği bir yükleyici değil. Filee, NSIS (Nullsoft Install System) ile yapılmış kurulum dosyalarını açar.",
   "error.comic_no_pictures": "Bu arşivde resim yok, bu yüzden çizgi romana (CBZ veya CBR) dönüştürülemez",
   "error.comic_password": "Bu arşiv parolayla korunuyor, bu yüzden çizgi roman okuyucuları onu açamaz",
   "error.raster_not_geotiff": "Bu TIFF bir GeoTIFF rasterı değil, bu yüzden renkli önizleme oluşturulamaz",
