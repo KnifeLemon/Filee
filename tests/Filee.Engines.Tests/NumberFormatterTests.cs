@@ -38,6 +38,24 @@ public class NumberFormatterTests(EngineFixture fx) : IClassFixture<EngineFixtur
         Assert.True(formatter.IsDate("[$-F800]dddd, mmmm dd, yyyy"));
     }
 
+    [Theory]
+    // Not the user's own culture: .NET's patterns come from the CLDR, which ends the Chinese and Japanese ones with the
+    // day of the week. Windows and Excel have it in the Korean and English ones only.
+    [InlineData("zh-CN", "2026年11月23日")]
+    [InlineData("zh-TW", "2026年11月23日")]
+    [InlineData("ja-JP", "2026年11月23日")]
+    [InlineData("ko-KR", "2026년 11월 23일 월요일")]
+    public void System_long_date_has_the_day_of_the_week_where_Windows_has_it(string culture, string expected) =>
+        Assert.Equal(expected, new NumberFormatter(culture: CultureInfo.GetCultureInfo(culture)).Format(Evening, "[$-F800]dddd, mmmm dd, yyyy"));
+
+    [Fact]
+    public void A_long_date_the_user_set_with_the_day_of_the_week_keeps_it()
+    {
+        var culture = (CultureInfo)CultureInfo.GetCultureInfo("zh-CN").Clone();
+        culture.DateTimeFormat.LongDatePattern = "yyyy'年'M'月'd'日' dddd";
+        Assert.Equal("2026年11月23日 星期一", new NumberFormatter(culture: culture).Format(Evening, "[$-F800]dddd, mmmm dd, yyyy"));
+    }
+
     [Fact]
     public void System_long_time_follows_the_system_culture()
     {

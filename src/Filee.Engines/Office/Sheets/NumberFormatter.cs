@@ -257,12 +257,26 @@ internal sealed class NumberFormatter(bool date1904 = false, CultureInfo? cultur
         var info = culture.DateTimeFormat;
         try
         {
-            return when.ToString(date ? info.LongDatePattern : info.LongTimePattern, info);
+            return when.ToString(date ? LongDatePattern(culture) : info.LongTimePattern, info);
         }
         catch (ArgumentOutOfRangeException)
         {
             return null; // outside the culture's calendar
         }
+    }
+
+    /// <summary>
+    /// The culture's long date as Windows has it. .NET takes the pattern from the PC's settings for the user's own culture on
+    /// Windows, else from the Unicode CLDR, whose Chinese and Japanese long dates end with the day of the week. Windows'
+    /// (and Excel's) don't, and the column is set for the shorter text (#1795: 2026年11月24日).
+    /// </summary>
+    private static string LongDatePattern(CultureInfo culture)
+    {
+        var pattern = culture.DateTimeFormat.LongDatePattern;
+        return culture.TwoLetterISOLanguageName is "zh" or "ja" && pattern.EndsWith("dddd", StringComparison.Ordinal)
+            && pattern == CultureInfo.GetCultureInfo(culture.Name).DateTimeFormat.LongDatePattern
+            ? pattern[..^4].TrimEnd()
+            : pattern;
     }
 
     /// <summary>The date and time of a serial, rounded to the second as Excel shows it; null outside 1900–9999.</summary>

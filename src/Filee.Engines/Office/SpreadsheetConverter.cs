@@ -40,9 +40,17 @@ public sealed class SpreadsheetConverter : IConverter
             progress?.Report(0.6);
 
             var outputs = Write(book, step);
+            // XLS, CSV and TSV are written without the pictures that are cells' values.
+            var pictures = book.CellPicturesLeftOut + (step.To is "xlsx" or "ods" ? 0 : book.Sheets.Sum(s => s.Pictures().Count()));
+            if (outputs.Count > 0 && pictures > 0)
+                step.LeftOut?.Invoke(PicturesLeftOut(pictures));
             progress?.Report(1);
             return outputs;
         }, cancellationToken);
+
+    /// <summary>The note that <paramref name="count"/> pictures of a workbook's cells aren't in the output.</summary>
+    internal static LeftOutNotice PicturesLeftOut(int count) =>
+        new("notice.renderer_left_out", [new LeftOutPart("notice.renderer_left_out.pictures", count)]);
 
     /// <summary>Writes a workbook as the step's XLSX, XLS, XLT, ODS, CSV or TSV (also the output of PdfTablesConverter and DocumentTablesConverter).</summary>
     internal static List<string> Write(Workbook book, ConversionStep step)

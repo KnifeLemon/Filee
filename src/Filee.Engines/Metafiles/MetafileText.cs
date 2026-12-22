@@ -43,8 +43,6 @@ internal sealed class MetafileText : IDisposable
     /// <summary>Size the glyph outlines are read at; they are scaled from there.</summary>
     private const float OutlineSize = 256;
 
-    private static readonly Lazy<FontResolver> SharedResolver = new(() => new FontResolver(), LazyThreadSafetyMode.ExecutionAndPublication);
-
     private readonly FontResolver _resolver;
     private readonly Shaper _shaper = new();
     private readonly Dictionary<GdiFont, Face?> _faces = new(ReferenceEqualityComparer.Instance);
@@ -54,7 +52,7 @@ internal sealed class MetafileText : IDisposable
     static MetafileText() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     /// <param name="resolver">The fonts to use; the installed ones when null.</param>
-    public MetafileText(FontResolver? resolver = null) => _resolver = resolver ?? SharedResolver.Value;
+    public MetafileText(FontResolver? resolver = null) => _resolver = resolver ?? SystemFonts.Instance.Resolver;
 
     /// <summary>The font chosen for a LOGFONT.</summary>
     /// <param name="Exact">The face name itself is installed (glyph indices of the record only mean something then).</param>

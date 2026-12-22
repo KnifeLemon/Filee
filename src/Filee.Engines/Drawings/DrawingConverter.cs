@@ -25,6 +25,7 @@ using Filee.Engines.Office;
 using Filee.Engines.Pdf;
 using Filee.Engines.Rendering;
 using Filee.Engines.Slides;
+using Filee.Engines.Typesetting;
 using ImageMagick;
 using SkiaSharp;
 
@@ -83,6 +84,7 @@ public sealed partial class DrawingConverter : IConverter, IImageTransformer, IC
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(() =>
         {
+            using var fonts = SystemFonts.Hold();
             if (IsOdg(step.To))
                 return WriteOdg(step, progress, cancellationToken);
             if (IsMetafile(step.To))

@@ -1117,14 +1117,15 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   Indic and Thai sheets are shaped. Pictures of the pages go on from its PDF through PDFium.
 - **Units** (`SheetPagination`, `SheetRowHeights`, `SheetText`). Excel measures at 96 dpi (0.75 pt a pixel) with
   the Normal style's font at a whole pixel size. A column of width *w* (characters, as files store it) is
-  Truncate(((256 × *w* + Truncate(128 / mdw)) / 256) × mdw) pixels, mdw the font's widest digit (Calibri 11 → 15 px →
-  7 px). Columns without a width use the file's default width, else baseColWidth (8) digits + 5 px rounded up to a
+  Truncate(((256 × *w* + Truncate(128 / mdw)) / 256) × mdw) pixels, mdw the font's widest digit as GDI
+  draws it, from the font's `hdmx` table or rounded (Calibri 11 → 15 px → 7 px; 宋体, 等线, 맑은 고딕 and 游ゴシック 11
+  → 8 px). Columns without a width use the file's default width, else baseColWidth (8) digits + 5 px rounded up to a
   multiple of 8 px: 64 px (48 pt) for Calibri 11, 72 px for 맑은 고딕 11. ODS widths are points. A row's height is the
   file's (custom, or the autofit Excel and Calc store), else Excel's autofit: one line of a font is its rounded win
   ascent + descent + 2 px (Calibri 11: 14 + 4 + 2 = 20 px = 15 pt; Arial 10: 17 px; 맑은 고딕 11: 22 px), wrapped
   text a line per line in its column's width, rotated text its extent, at least the sheet's default height; merged
-  cells don't count. When the Normal font isn't installed, the metrics of Calibri, Arial and Times New Roman are
-  known, so the page breaks don't depend on the PC.
+  cells don't count. When the Normal font isn't installed, the metrics of Calibri, Arial, Times New
+  Roman and the default fonts of Chinese, Japanese and Korean Excel are known, so the page breaks don't depend on the PC.
 - **What prints.** Every visible sheet with something on it (Excel's *Print Entire Workbook*), each with its own page
   setup: its print area (several ranges each start on a new page; whole columns or rows are cut to the used range),
   else its used range — the cells with text, a fill or borders, merged areas and pictures, from the first of them
@@ -1175,6 +1176,16 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   place among them. A date without a data style takes the
   standard short date (or date and time) of the document's language, as Calc does (`m/d/yy` for en-US, `dd.mm.yy`
   for de-DE, ...; ISO 8601 for languages Filee has no table for).
+- **Pictures in cells** (`CellPictures.cs`, #2408; XLSX, XLSM and XLTX). Excel's *Place in Cell* and the picture it saved for
+  `IMAGE()` are rich values ([MS-XLSX]): the cell's `vm` → a `valueMetadata` record → the `XLRICHVALUE` future metadata →
+  `rdrichvalue.xml`, whose structure `_localImage` points into `richValueRel.xml` and `_webimage` into
+  `rdRichValueWebImage.xml`. WPS names a picture of `cellimages.xml` in the formula `DISPIMG("ID_…",1)`. The cell shows
+  the picture instead of `#VALUE!` or the formula: as large as the cell or merged area allows with its proportions kept
+  (`IMAGE()` sizes 1 to 3: stretched, its own size, the size given; cut off at the cell), on the side a left, right or
+  top alignment names, else in the middle. XLSX and ODS output place it over its cell, HWPX, DOCX, HTML and the other
+  document formats put it into the table cell; XLS, CSV and TSV leave it out with a note. A picture the file doesn't
+  hold, or in a format Skia doesn't read (EMF, WMF, TIFF, SVG), leaves the cell empty with the same note. Not read:
+  XLSB's binary metadata, and WPS's crop of such a picture.
 - **Hostile input.** Packages are read within `DocumentLimits` (a malformed part is `InvalidDataException`, a bomb
   `error.document_too_large`); column ranges expand at most 4,000,000 times per workbook, merged areas fill at
   most 10,000,000 index entries, pictures up to 64 MB and `MaxPicturePixels`, header codes up to 4,096 characters.
@@ -1454,6 +1465,11 @@ font manager, HarfBuzzSharp and .NET.
   isn't made. A grapheme cluster takes the slot of its first character, so marks stay with their base.
 - **Font resolver** (`FontResolver.cs`, `FontNames.cs`, `SystemFonts.cs`): installed fonts through `SKFontManager`
   (DirectWrite, CoreText, fontconfig); nothing is downloaded or shipped.
+  - Fonts installed while Filee runs (#2041): Skia's own font manager lists the fonts once per process. Each document,
+    sheet, slide or drawing conversion starts with `SystemFonts.Hold`, which compares the dates of the font folders
+    (`FontFolders.cs`, well under a millisecond on Windows) and lists the fonts again only when one changed; a document that
+    names a missing font lists them again too (`DocumentFonts`). The conversion keeps the fonts it started with, also
+    when another one lists them again meanwhile, and the lookups are kept when the list comes out the same.
   - Names: a family is found by its name, by its name without trailing style words ("Pretendard Medium" is weight
     500), and by other names: Korean ↔ English names (함초롬바탕 ↔ HCR Batang, 맑은 고딕 ↔ Malgun Gothic, the HY
     fonts, Nanum fonts; checked against the fonts' name tables), the fonts built into 한글 (한양신명조, 한양중고딕, ...)
@@ -1468,7 +1484,9 @@ font manager, HarfBuzzSharp and .NET.
   - Per-cluster fallback: a run is split into pieces each drawn by one font. A grapheme cluster keeps the run's font
     when it has every character of it, else takes a font already used in the run, a font for its script (a list per
     script: Nirmala UI, Leelawadee UI, Noto, Lohit, ... ; Han by the text's language), then the platform's own
-    fallback (`SKFontManager.MatchCharacter`). Punctuation and spaces stay with the font of the text around them.
+    fallback (`SKFontManager.MatchCharacter`). On Linux that fallback can name a bitmap font without the character
+    (Misc Fixed Wide, #2412): it only counts when it has the character and outlines, else the installed fonts are looked
+    through, sans-serif first. Punctuation and spaces stay with the font of the text around them.
   - Variable fonts are used at their default instance: HarfBuzzSharp 8.3 has no binding for variation coordinates, the
     PDF subset is the default instance, and Filee has no instancer. DirectWrite's named instances of one variable
     font count as one face, with the weight the font's own OS/2 table gives; a heavier weight is synthetic bold.
@@ -1542,7 +1560,9 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     "글꼴에 어울리는 줄 높이" from the fonts' OS/2 win ascent and descent.
   - Characters: size, ratio, letter spacing, baseline shift, super- and subscript, colour, shade, underline,
     strike-through, links and bookmarks; synthetic bold and italic (`GlyphRun.Embolden` / `SkewX`) for faces a family
-    lacks.
+    lacks. Synthetic bold (documents, sheets and slides) grows each stroke by 3.1 % of the font size, Skia's own
+    amount. Measured for #2346: WPS's PDFs have an outline of 2.9 %, LibreOffice's 3.3 %, DirectWrite's bold simulation
+    grows by 2 %, rhwp's outline is 2 %, which `RhwpBold` makes 4 %. Word itself wasn't there to compare with.
   - Direction: a simplified bidirectional algorithm (strong letters and numbers set the levels, neutrals take the
     direction around them, rule L2 reorders). The runs stay in logical order in the page, so the PDF's text reads as
     it was written. Explicit embeddings, isolates and brackets come with the bidi milestone.

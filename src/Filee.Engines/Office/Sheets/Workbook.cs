@@ -34,6 +34,9 @@ internal sealed class Workbook
 
     /// <summary>Size of the Normal style's font in points.</summary>
     public double DefaultFontSize { get; set; } = 11;
+
+    /// <summary>Cells whose picture (<see cref="SheetCell.Picture"/>) the file doesn't hold or in a format that isn't drawn.</summary>
+    public int CellPicturesLeftOut { get; set; }
 }
 
 internal sealed class Worksheet(string name)
@@ -141,6 +144,10 @@ internal sealed class Worksheet(string name)
             Rows[row] = cells = [];
         cells[column] = cell;
     }
+
+    /// <summary>The cells whose value is a picture.</summary>
+    public IEnumerable<(int Row, int Column, SheetCell Cell)> Pictures() =>
+        Rows.SelectMany(row => row.Value.Where(cell => cell.Value.Picture is not null).Select(cell => (row.Key, cell.Key, cell.Value)));
 
     public SheetCell? Get(int row, int column) =>
         Rows.TryGetValue(row, out var cells) && cells.TryGetValue(column, out var cell) ? cell : null;
@@ -523,8 +530,11 @@ internal sealed record SheetCell(string Text, CellStyle Style, bool IsNumber = f
     /// <summary>Rich text: the pieces of <see cref="Text"/> in their own fonts, or null.</summary>
     public IReadOnlyList<CellRun>? Runs { get; init; }
 
+    /// <summary>A picture that is the cell's value (Excel's Place in Cell and IMAGE(), WPS's DISPIMG); <see cref="Text"/> is empty then.</summary>
+    public CellPicture? Picture { get; init; }
+
     /// <summary>
-    /// Text, a fill or borders; or an empty cell centred across with the cell before it (it belongs to that text).
+    /// Text, a picture, a fill or borders; or an empty cell centred across with the cell before it (it belongs to that text).
     /// </summary>
-    public bool HasContent => Text.Length > 0 || Style.Fill is not null || Style.HasBorders || Style.SpecialAlign == CellSpecialAlign.CenterAcross;
+    public bool HasContent => Text.Length > 0 || Picture is not null || Style.Fill is not null || Style.HasBorders || Style.SpecialAlign == CellSpecialAlign.CenterAcross;
 }

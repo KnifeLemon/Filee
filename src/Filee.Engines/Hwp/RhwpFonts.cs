@@ -76,9 +76,10 @@ internal static class RhwpFonts
     {
         if (_refreshedAt is { } last && nowMs - last >= 0 && nowMs - last < RefreshIntervalMs)
             return false;
-        Volatile.Write(ref _list, new FontList(SKFontManager.CreateDefault(), new(StringComparer.OrdinalIgnoreCase)));
-        // macOS: the list of installed families SystemFonts.Asks checks is made again on the next lookup.
-        SystemFonts.ForgetInstalled();
+        var manager = SKFontManager.CreateDefault();
+        // First: Asks (macOS) must know the installed families again before a lookup with the new manager.
+        SystemFonts.Renew(manager);
+        Volatile.Write(ref _list, new FontList(manager, new(StringComparer.OrdinalIgnoreCase)));
         _refreshedAt = nowMs;
         return true;
     }
