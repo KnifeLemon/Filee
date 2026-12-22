@@ -1610,6 +1610,22 @@ public sealed class PdfOptions
     /// </summary>
     public bool Flatten { get; set; }
 
+    /// <summary>
+    /// "Clean up PDF" (#2091): every PDF this preset writes loses what isn't drawn on its pages: the document information
+    /// and XMP, attachments, JavaScript and other actions (jumps inside the document stay), links, comments, form values
+    /// (the fields stay, empty) and earlier saved versions. The file is read back before it is handed over and refused
+    /// when any of it is left. A signed PDF is refused unless <see cref="RemoveSignatures"/> says otherwise.
+    /// </summary>
+    public bool CleanUp { get; set; }
+
+    /// <summary>
+    /// With <see cref="CleanUp"/>: the user agreed, for this conversion only, that a signed PDF loses its signatures
+    /// (cleaning changes the file, which breaks them). Never saved: watch folders and the command line can't ask, so a
+    /// signed PDF is refused there.
+    /// </summary>
+    [JsonIgnore]
+    public bool RemoveSignatures { get; set; }
+
     /// <summary>Text written large and faint across every page of a PDF ("DRAFT", "CONFIDENTIAL"); empty for none.</summary>
     public string Watermark { get; set; } = "";
 
@@ -1628,9 +1644,12 @@ public sealed class PdfOptions
     /// </summary>
     public bool PasswordLeftOut { get; set; }
 
-    /// <summary>A PDF this preset writes gets a watermark, page numbers or a password (<see cref="Conversion.IPdfFinisher"/>).</summary>
+    /// <summary>
+    /// A PDF this preset writes is cleaned up, or gets a watermark, page numbers or a password
+    /// (<see cref="Conversion.IPdfFinisher"/>).
+    /// </summary>
     [JsonIgnore]
-    public bool FinishesPdf => !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || Password.Length > 0 || PasswordLeftOut;
+    public bool FinishesPdf => CleanUp || !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || Password.Length > 0 || PasswordLeftOut;
 
     /// <summary>Formats text read from scans can go into (<see cref="Ocr"/>): those Filee writes from a PDF's text itself.</summary>
     public static readonly IReadOnlyList<string> OcrTargets = ["pdf", "docx", "txt", "md", "hwpx"];

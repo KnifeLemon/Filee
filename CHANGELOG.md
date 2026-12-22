@@ -42,6 +42,15 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
   to the ones you have. Folders, the proxy, window places and anything else tied to one PC stay out of the file.
   (#2367)
 
+- **Clean up PDF** (by @sharaj-shreyas, #2091). A new built-in **Clean up PDF** preset, in the library and the palette
+  (on no donut), takes out what a PDF holds that isn't drawn on its pages: author, title and the rest of its document
+  information, XMP, attachments, JavaScript and other actions, links, comments, form values and earlier saved
+  versions. Form fields stay, empty, and bookmarks that jump inside the document stay. Filee then reads the copy back,
+  and if any of it is still there, nothing is written and the file says so. Cleaning breaks a digital signature, so
+  Filee asks before it cleans a signed PDF; watch folders and the command line refuse one. A PDF locked against
+  changes is cleaned, and the file says the copy isn't locked any more. It doesn't cover hidden layers, or text
+  hidden on the page itself.
+
 ### New formats
 
 - **SnapGene `.dna` to FASTA and GenBank** (by @YusufMntm, #2259). FASTA holds the sequence. GenBank (`.gb`) also holds

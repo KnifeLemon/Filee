@@ -62,6 +62,7 @@ internal static class SharedPresetVersions
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
         ["presets[].pdf.insertBlankPageBetweenFiles"] = "2.7.0",
         ["presets[].pdf.flatten"] = "2.7.0",
+        ["presets[].pdf.cleanUp"] = "2.8.0",
         ["presets[].media.frameSequence"] = "2.6.0",
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
         ["presets[].media.cropPosition"] = "2.7.0",

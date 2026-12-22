@@ -1231,6 +1231,36 @@ which comes with Filee.
 - It runs before the other options of the preset (grayscale, page range, compression). Presets that merge files into one PDF
   don't offer it: PDFs are merged as they are.
 
+## Cleaning up a PDF
+
+"Clean up PDF" (#2091, `PdfOptions.CleanUp`) takes out what a PDF holds that isn't drawn on its pages.
+`Pdf/PdfCleanUp.cs` does it with PDFsharp, as the first part of the PDF finishing (`PdfFinishing`), so it runs on every
+PDF the preset writes, whichever engine made it, and once on a merged PDF. PDF → PDF with nothing else to do opens the
+whole document (as *Remove metadata* does), so the form and bookmarks are still there to be cleaned.
+
+- **What goes**: the document information and every XMP packet (`StripMetadata`), attachments (the `EmbeddedFiles` name
+  tree, associated files `/AF`, file attachment notes, portfolios), JavaScript and every action (document, page, field
+  and annotation actions, `/AA`), links and comments (every annotation that isn't a form field's widget), form values
+  (`/V`, `/RV`, `/DV`, `/I`, XFA), page thumbnails, article threads and the apps' private data (`/PieceInfo`). PDFsharp
+  writes the file again whole with only the objects still referred to, so earlier saved versions (incremental updates)
+  go too, and its own name is blanked (`PdfScrub`).
+- **What stays**: the pages, form fields (empty: check boxes and radio buttons off, text and list fields without the
+  drawing of their value and `/NeedAppearances` set) and bookmarks and an opening view that jump to a place in the
+  document (`/GoTo`); a bookmark's link out of the document goes.
+- **The check** (`PdfCleanUp.Leftover`): the saved copy is read again, every object in it, before it replaces the
+  output. One `startxref` only, no document information but the time of the save, none of the catalog and page entries
+  above, no annotation but widgets, no action but jumps, no attachment, signature or field value. Anything found refuses
+  the file (`error.pdf_clean_leftover`, with what was found), and the job writes nothing.
+- **Signed PDFs**: cleaning breaks a signature, so the donut asks first (`AskedSignatures`,
+  `clean_up_pdf.signed_warning`); yes sets `PdfOptions.RemoveSignatures` for that conversion only (never saved), no
+  leaves the signed files out. Watch folders and the command line can't ask: a signed PDF is refused there
+  (`error.pdf_clean_signed`).
+- **Locked PDFs**: one locked against changes (an owner password; it opens without one) can only be copied page by page,
+  without the lock: it is cleaned and the file says so (`notice.pdf_clean_unlocked`). One that needs a password to open
+  fails as other PDF conversions do.
+- Not covered: hidden layers (optional content), text drawn off the page or in white, and what the pages themselves
+  show; that is the Black box's (#2091).
+
 ## PDF compression
 
 "Compress PDF" (and any PDF → PDF preset with *Compress* set, also with a page range or split into files) makes a

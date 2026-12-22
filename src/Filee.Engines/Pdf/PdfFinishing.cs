@@ -18,11 +18,21 @@ internal static class PdfFinishing
     /// <summary>The most UTF-8 bytes of a password readers use (AES-256, revision 6): longer ones can't be opened.</summary>
     public const int MaxPasswordBytes = 127;
 
-    /// <summary>Rewrites <paramref name="path"/> with the watermark, page numbers and password <paramref name="options"/> ask for.</summary>
+    /// <summary>
+    /// Rewrites <paramref name="path"/> cleaned up (PdfCleanUp), then with the watermark, page numbers and password
+    /// <paramref name="options"/> ask for.
+    /// </summary>
     public static void Finish(string path, PdfOptions options, CancellationToken ct)
     {
         if (System.Text.Encoding.UTF8.GetByteCount(options.Password) > MaxPasswordBytes)
             throw new ArgumentException($"The PDF password is longer than {MaxPasswordBytes} bytes, so PDF readers couldn't open the file with it.");
+        // First, and checked on its own: the stamps and the password add nothing that isn't on the pages.
+        if (options.CleanUp)
+        {
+            PdfCleanUp.Clean(path, options.RemoveSignatures, ct);
+            if (string.IsNullOrWhiteSpace(options.Watermark) && !options.PageNumbers && options.Password.Length == 0)
+                return;
+        }
         var finished = path + ".finished";
         try
         {
@@ -43,6 +53,10 @@ internal static class PdfFinishing
                 }
                 PdfSharpConverter.SaveDated(document, finished);
             }
+            // Saved again by PDFsharp, which names itself again. An encrypted file's strings can't be blanked in place:
+            // its producer stays, encrypted.
+            if (options.CleanUp && options.Password.Length == 0)
+                PdfScrub.BlankProducer(finished);
             File.Move(finished, path, overwrite: true);
         }
         finally

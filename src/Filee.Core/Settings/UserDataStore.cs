@@ -1462,6 +1462,9 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-gb");
             changed |= LearnExtensions(profiles, out _, ["dna"]);
         }
+        // v143: "Clean up PDF" (#2091), after "Flatten PDF" as in a new library, on no donut.
+        if (from < 143 && presets.All(p => p.Id != BuiltInData.CleanUpPdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CleanUpPdfId);
         return changed;
     }
 
