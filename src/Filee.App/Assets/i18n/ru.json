@@ -752,6 +752,7 @@
   "preset.searchable_pdf": "PDF с поиском",
   "preset.clean_scan": "Чистый скан",
   "preset.flatten_pdf": "Сведение PDF",
+  "preset.rasterize_pdf": "Rasterize PDF",
   "preset.pdf_a": "PDF/A (для архива)",
   "preset.long_image": "Длинная картинка",
   "preset.pdf_slides": "PPTX (слайды)",

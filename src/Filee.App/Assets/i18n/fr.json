@@ -752,6 +752,7 @@
   "preset.searchable_pdf": "PDF consultable",
   "preset.clean_scan": "Scan propre",
   "preset.flatten_pdf": "Aplatir le PDF",
+  "preset.rasterize_pdf": "Rasterize PDF",
   "preset.pdf_a": "PDF/A (archivage)",
   "preset.long_image": "Image longue",
   "preset.pdf_slides": "PPTX (diapos)",

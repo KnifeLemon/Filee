@@ -738,6 +738,7 @@
   "preset.searchable_pdf": "PDF ที่ค้นหาได้",
   "preset.clean_scan": "สแกนสะอาด",
   "preset.flatten_pdf": "ทำ PDF ให้แบน",
+  "preset.rasterize_pdf": "Rasterize PDF",
   "preset.pdf_a": "PDF/A (สำหรับการจัดเก็บถาวร)",
   "preset.long_image": "รูปภาพขนาดยาว",
   "preset.pdf_slides": "PPTX (สไลด์)",

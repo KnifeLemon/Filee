@@ -742,6 +742,7 @@
   "preset.searchable_pdf": "検索可能なPDF",
   "preset.clean_scan": "きれいなスキャン",
   "preset.flatten_pdf": "PDF をフラット化",
+  "preset.rasterize_pdf": "Rasterize PDF",
   "preset.pdf_a": "PDF/A（長期保存用）",
   "preset.long_image": "縦連結",
   "preset.pdf_slides": "PPTX (画像)",

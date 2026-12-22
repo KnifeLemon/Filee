@@ -752,6 +752,7 @@
   "preset.searchable_pdf": "অনুসন্ধানযোগ্য পিডিএফ",
   "preset.clean_scan": "পরিষ্কার স্ক্যান",
   "preset.flatten_pdf": "PDF ফ্ল্যাটেন",
+  "preset.rasterize_pdf": "Rasterize PDF",
   "preset.pdf_a": "পিডিএফ/A (সংরক্ষণাগার উপযোগী)",
   "preset.long_image": "লম্বা ছবি",
   "preset.pdf_slides": "PPTX (স্লাইড)",

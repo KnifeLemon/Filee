@@ -748,6 +748,7 @@
   "preset.searchable_pdf": "可搜索的 PDF",
   "preset.clean_scan": "清晰扫描",
   "preset.flatten_pdf": "扁平化 PDF",
+  "preset.rasterize_pdf": "Rasterize PDF",
   "preset.pdf_a": "PDF/A（长期存档）",
   "preset.long_image": "长图",
   "preset.pdf_slides": "PPTX（幻灯片）",

@@ -1610,6 +1610,13 @@ public sealed class PdfOptions
     /// </summary>
     public bool Flatten { get; set; }
 
+    /// <summary>
+    /// "Rasterize PDF" (#2417): every page rendered into a picture and the pictures written into a new PDF. The text
+    /// layer, the annotations and the form fields aren't carried over; annotations and form fields are drawn into the
+    /// pictures as the page shows them.
+    /// </summary>
+    public bool Rasterize { get; set; }
+
     /// <summary>Text written large and faint across every page of a PDF ("DRAFT", "CONFIDENTIAL"); empty for none.</summary>
     public string Watermark { get; set; } = "";
 

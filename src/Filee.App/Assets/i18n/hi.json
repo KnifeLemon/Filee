@@ -742,6 +742,7 @@
   "preset.searchable_pdf": "खोजने योग्य PDF",
   "preset.clean_scan": "साफ़ स्कैन",
   "preset.flatten_pdf": "PDF फ़्लैटन करें",
+  "preset.rasterize_pdf": "Rasterize PDF",
   "preset.pdf_a": "PDF/A (अभिलेखीय)",
   "preset.long_image": "लंबी इमेज",
   "preset.pdf_slides": "PPTX (स्लाइड)",

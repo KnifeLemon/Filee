@@ -737,6 +737,7 @@
   "preset.searchable_pdf": "Хайлт хийх боломжтой PDF",
   "preset.clean_scan": "Цэвэр скан",
   "preset.flatten_pdf": "PDF хавтгайруулах",
+  "preset.rasterize_pdf": "Rasterize PDF",
   "preset.pdf_a": "PDF/A (архивын)",
   "preset.long_image": "Урт зураг",
   "preset.pdf_slides": "PPTX (слайд)",

@@ -742,6 +742,7 @@
   "preset.searchable_pdf": "PDF dapat dicari (OCR)",
   "preset.clean_scan": "Pindaian bersih",
   "preset.flatten_pdf": "Ratakan PDF",
+  "preset.rasterize_pdf": "Rasterize PDF",
   "preset.pdf_a": "PDF/A (standar arsip)",
   "preset.long_image": "Gambar panjang",
   "preset.pdf_slides": "PPTX (slide)",
