@@ -99,9 +99,23 @@ public abstract class VolumeTestBase(EngineFixture fx)
             else
                 File.Delete(system);
         }
+        AssertSameAsSevenZip(entries, target, what);
+        AssertTimes(target, entries, tolerance);
+    }
+
+    /// <summary>
+    /// What 7-Zip unpacked into <paramref name="target"/> is what the test wrote. Outside Windows it writes the extended
+    /// attributes and named streams, which Filee leaves out, as files called "name:stream": those don't count.
+    /// </summary>
+    private protected static void AssertSameAsSevenZip(IReadOnlyList<TestEntry> entries, string target, string what)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            foreach (var stream in Directory.GetFiles(target, "*:*", SearchOption.AllDirectories))
+                File.Delete(stream);
+        }
         var (expected, got) = (Expected(entries), Snapshot(target));
         Assert.True(expected.SequenceEqual(got), $"7-Zip unpacks {what} differently: {string.Join(", ", got.Except(expected).Concat(expected.Except(got)).Select(e => e.Key))}");
-        AssertTimes(target, entries, tolerance);
     }
 
     protected async Task<string> RefusedAsync(byte[] image)

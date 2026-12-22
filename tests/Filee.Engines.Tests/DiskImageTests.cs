@@ -650,7 +650,7 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
         File.CreateSymbolicLink(Path.Combine(source, "link"), "/etc/hosts");
         var image = Path.Combine(fx.NewFolder(), "mac.dmg");
-        await RunAsync("/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", source, "-fs", fileSystem, "-format", format, "-volname", "Filee", image);
+        await CreateWithHdiutilAsync("create", "-ov", "-srcfolder", source, "-fs", fileSystem, "-format", format, "-volname", "Filee", image);
         // hdiutil adds its own folders (.fseventsd and the like) at the top: compare what the test wrote.
         var folder = await UnpackAsync(image, "dmg");
         var snapshot = Snapshot(folder);
@@ -671,6 +671,23 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("UDZO")]
     [InlineData("ULFO")]
     public Task Apfs_dmgs_made_by_hdiutil_read_back_byte_for_byte(string format) => AssertHdiutilImageUnpacksAsync("APFS", format);
+
+    /// <summary>hdiutil now and then fails on a busy computer ("Resource busy"): it gets three tries.</summary>
+    private static async Task CreateWithHdiutilAsync(params string[] args)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await RunAsync("/usr/bin/hdiutil", args);
+                return;
+            }
+            catch (Xunit.Sdk.XunitException) when (attempt < 3)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5 * attempt), Ct);
+            }
+        }
+    }
 
     private static async Task RunAsync(string tool, params string[] args)
     {

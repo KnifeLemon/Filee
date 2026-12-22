@@ -34,8 +34,8 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
     }
 
     /// <summary>
-    /// <see cref="CameraRaw"/> whose EXIF directory isn't where the file says, so Filee finds none of the camera's fields
-    /// and asks ExifTool.
+    /// <see cref="CameraRaw"/> without the pointer to its EXIF directory (its tag is an unknown one), so Filee finds none
+    /// of the camera's fields and asks ExifTool. The picture still reads.
     /// </summary>
     private string RawWithoutExif()
     {
@@ -43,7 +43,7 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
         var bytes = File.ReadAllBytes(path);
         var pointer = bytes.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x69, 0x87, 4, 0, 1, 0, 0, 0]);
         Assert.True(pointer > 0);
-        bytes.AsSpan(pointer + 8, 4).Clear();
+        bytes[pointer]++;
         File.WriteAllBytes(path, bytes);
         return path;
     }
@@ -323,6 +323,16 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
         var fields = await FieldsAsync(exifTool, job.Outputs.Single());
         Assert.DoesNotContain(fields, f => f.Family is "EXIF" or "XMP" || f.Group == "GPS");
         Assert.Equal(0, asked);
+    }
+
+    /// <summary>The file the tests below use reads as a picture; needs no ExifTool.</summary>
+    [Fact]
+    public async Task Raw_without_exif_converts()
+    {
+        var job = await fx.ConvertAsync([RawWithoutExif()], new Preset { TargetFormat = "jpg" }, With(() => null));
+
+        AssertDone(job);
+        Assert.Null(job.Files.Single().NoticeKey);
     }
 
     [Fact]

@@ -333,7 +333,8 @@ public class MindManagerTests(EngineFixture fx) : IClassFixture<EngineFixture>
             var page = pdf.GetPage(1);
             Assert.Equal(1, pdf.NumberOfPages);
             Assert.True(page.Width > 290 * Mm, "the page is as wide as the map");
-            Assert.Contains("Holiday booked", page.Text.Replace('\u00A0', ' '), StringComparison.Ordinal);
+            // Without its spaces: where a line breaks depends on the computer's fonts.
+            Assert.Contains("Holidaybooked", string.Concat(page.Text.Where(c => !char.IsWhiteSpace(c))), StringComparison.Ordinal);
         }
         using (var png = SKBitmap.Decode(await ConvertAsync(catalog, source, "png")))
             Assert.True(png.Width > png.Height * 2);
