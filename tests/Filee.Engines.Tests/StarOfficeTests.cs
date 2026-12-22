@@ -303,8 +303,8 @@ public class StarOfficeTests(EngineFixture fx) : IClassFixture<EngineFixture>
         foreach (var id in new[] { "sxw", "sxc", "sxi", "sxd" })
         {
             Assert.False(FormatRegistry.Get(id).Writable);
-            Assert.Empty(fx.Converters.Where(c => c is not IEnvelopeOpener).SelectMany(c => c.Edges).Where(e => e.To == id));
-            Assert.Empty(fx.Converters.Where(c => c.Id is "libreoffice" or "pandoc").SelectMany(c => c.Edges).Where(e => e.From == id));
+            Assert.DoesNotContain(fx.Converters.Where(c => c is not IEnvelopeOpener).SelectMany(c => c.Edges), e => e.To == id);
+            Assert.DoesNotContain(fx.Converters.Where(c => c.Id is "libreoffice" or "pandoc").SelectMany(c => c.Edges), e => e.From == id);
         }
         Assert.Equal(["odf-variants"], planner.Plan("sxw", "odt")!.Steps.Select(s => s.Converter.Id));
         Assert.Equal(["odf-variants"], planner.Plan("sxc", "ods")!.Steps.Select(s => s.Converter.Id));

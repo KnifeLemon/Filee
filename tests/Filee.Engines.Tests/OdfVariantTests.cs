@@ -217,7 +217,7 @@ public class OdfVariantTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void A_flat_file_that_says_it_is_a_template_is_read_as_a_template()
     {
         var flat = Flat("<text:p>template text</text:p>", "application/vnd.oasis.opendocument.text-template", "template.fodt");
-        using (var package = OdfVariants.AsPackage(flat, "fodt", fx.NewFolder()))
+        using (var package = OdfVariants.AsPackage(flat, "fodt", fx.NewFolder(), cancellationToken: Token))
         {
             Assert.Equal("application/vnd.oasis.opendocument.text-template", Mimetype(package.Path));
             Assert.Contains("template text", Text(OdtReader.Read(package.Path, Media())), StringComparison.Ordinal);
@@ -226,7 +226,7 @@ public class OdfVariantTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("application/vnd.oasis.opendocument.text", Mimetype(Convert(flat, "fodt", "odt")));
         Assert.Equal("application/vnd.oasis.opendocument.text-template", Mimetype(Convert(flat, "fodt", "ott")));
         // A plain flat file stays a document.
-        using var plain = OdfVariants.AsPackage(Flat("<text:p>x</text:p>"), "fodt", fx.NewFolder());
+        using var plain = OdfVariants.AsPackage(Flat("<text:p>x</text:p>"), "fodt", fx.NewFolder(), cancellationToken: Token);
         Assert.Equal("application/vnd.oasis.opendocument.text", Mimetype(plain.Path));
     }
 

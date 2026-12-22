@@ -119,7 +119,7 @@ public class UnreadablePictureTests(EngineFixture fx) : IClassFixture<EngineFixt
         using var target = new MemoryStream();
 
         Assert.Throws<FileNotFoundException>(() =>
-            PicturePng.Write(missing, target, new HardwareEncodingTests.ListLogger()));
+            PicturePng.Write(missing, target, new HardwareEncodingTests.ListLogger(), TestContext.Current.CancellationToken));
     }
 
     private static byte[] Bytes(ZipArchive zip, string name)
