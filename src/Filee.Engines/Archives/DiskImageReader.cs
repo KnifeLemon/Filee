@@ -17,10 +17,7 @@
 // may still read). The listing goes through ArchiveSafety.CheckListing and the writing through EntryWriter like every
 // other in-process reader; symbolic links, devices and NTFS reparse points that lead elsewhere are left out.
 
-using System.Reflection;
-using System.Runtime.ExceptionServices;
 using DiscUtils;
-using DiscUtils.HfsPlus;
 using DiscUtils.Udf;
 
 namespace Filee.Engines.Archives;
@@ -207,12 +204,10 @@ internal static class DiskImageReader
                 else
                 {
                     guard.Allow(DiskImageGuard.StructureBudget);
-                    DiscFileSystem fs = kind == Kind.Udf
-                        ? Library(name, () => new UdfReader(stream))
-                        : Library(name, () => new HfsPlusFileSystem(stream));
+                    var fs = Library(name, () => new UdfReader(stream));
                     opened.Add(fs);
-                    Walk(fs, kind == Kind.HfsPlus, nodes, names, guard, cancellationToken);
-                    label = Library(name, () => fs.VolumeLabel) is { Length: > 0 } l ? l : volume.Name ?? (kind == Kind.Udf ? "UDF" : "HFS+");
+                    Walk(fs, nodes, names, guard, cancellationToken);
+                    label = Library(name, () => fs.VolumeLabel) is { Length: > 0 } l ? l : volume.Name ?? "UDF";
                 }
                 if (volumes.Count > 1)
                 {
@@ -254,8 +249,7 @@ internal static class DiskImageReader
     /// Lists a DiscUtils file system. Its paths use "\" ("\folder\file"), on Linux and macOS LTRData's DiscUtils
     /// uses "/" ("/folder/file"); each call may read up to <see cref="DiskImageGuard.StructureBudget"/>.
     /// </summary>
-    /// <param name="decomposed">HFS+: names are stored decomposed (NFD) and are composed for the files written.</param>
-    private static void Walk(DiscFileSystem fs, bool decomposed, List<DiskImageNode> nodes, NameTally names, DiskImageGuard guard,
+    private static void Walk(DiscFileSystem fs, List<DiskImageNode> nodes, NameTally names, DiskImageGuard guard,
         CancellationToken cancellationToken)
     {
         var name = guard.ArchiveName;
@@ -273,20 +267,16 @@ internal static class DiskImageReader
                 var leaf = entry[(entry.LastIndexOfAny(Separators) + 1)..];
                 if (leaf.Length == 0 || leaf is "." or "..")
                     continue;
-                if (decomposed)
-                    leaf = leaf.Normalize(System.Text.NormalizationForm.FormC);
                 var path = (item.Path.Length == 0 ? "" : item.Path + "/") + leaf.Replace('/', '_');
                 names.Add(path);
                 guard.Allow(DiskImageGuard.StructureBudget);
                 var attributes = Library(name, () => fs.GetAttributes(entry));
                 var modified = Library(name, () => Time(fs.GetLastWriteTimeUtc(entry)));
-                if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0
-                    || decomposed && Library(name, () => HfsPlusLinks.IsSymbolicLink(fs, entry)))
+                if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
                 {
                     nodes.Add(new DiskImageNode(path, false, true, 0, modified, null));
                     continue;
                 }
-                // The record type decides, not the attributes: HFS+ folders made without Unix permissions have none.
                 if (Library(name, () => fs.DirectoryExists(entry)))
                 {
                     if (item.Depth >= MaxDepth)
@@ -365,43 +355,5 @@ internal static class DiskImageReader
                 inner.Dispose();
             base.Dispose(disposing);
         }
-    }
-}
-
-/// <summary>
-/// Tells HFS+ symbolic links from files. DiscUtils.HfsPlus 0.16.13 read a record's BSD file mode two bytes early
-/// (offset 8 of HFSPlusBSDInfo, the admin and owner flags, instead of 10), so its attributes never said "link" or
-/// "device"; and opening a link follows it (to another file of the volume, or to nothing: a NullReferenceException).
-/// Its directory entries do know a link, by the Finder type "slnk" every HFS+ link carries, but only through the
-/// file system's protected GetDirectoryEntry, reached here by reflection (LTRData's 1.0.90 has the same members). The
-/// package version is pinned; should that member not be found, the volume is left to 7-Zip rather than unpacked with
-/// links followed.
-/// <para>
-/// DiskImageHfsPlus reads HFS+ now. This and the DiscUtils.HfsPlus package go once the DMGs hdiutil writes have been
-/// read by it on macOS (DiskImageTests).
-/// </para>
-/// </summary>
-internal static class HfsPlusLinks
-{
-    private static readonly FieldInfo? Wrapped =
-        typeof(DiscUtils.Vfs.VfsFileSystemFacade).GetField("_wrapped", BindingFlags.Instance | BindingFlags.NonPublic);
-
-    public static bool IsSymbolicLink(DiscFileSystem fs, string path)
-    {
-        var inner = Wrapped?.GetValue(fs);
-        var lookup = inner?.GetType().GetMethod("GetDirectoryEntry", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(string)]);
-        if (lookup is null)
-            throw new NotSupportedException("HFS+ volumes with this DiscUtils (its symbolic links can't be told apart)");
-        object? entry;
-        try
-        {
-            entry = lookup.Invoke(inner, [path]);
-        }
-        catch (TargetInvocationException ex) when (ex.InnerException is { } cause)
-        {
-            ExceptionDispatchInfo.Throw(cause);
-            throw;
-        }
-        return entry is DiscUtils.Vfs.VfsDirEntry { IsSymlink: true };
     }
 }

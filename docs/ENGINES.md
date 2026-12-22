@@ -5280,8 +5280,7 @@ extents are looked up as a file is read. None replays a journal, and none reads 
   file refuses the image; files packed by CompactOS or deduplication leave it to 7-Zip.
 - **HFS+ and HFSX** (`DiskImageHfsPlus.cs`): extents past a fork's eighth, hard links and folder links (inside the volume
   only), names composed (NFC). Left out: symbolic links, devices, resource forks, the journal and the hidden link folders.
-  `LTRData.DiscUtils.HfsPlus`, which read HFS+ before, is still referenced until the DMGs hdiutil writes have been read by
-  the new reader on macOS; nothing but a test uses it.
+  The tests use `DiscUtils.HfsPlus` as an independent reader.
 - **APFS** (`DiskImageApfs.cs`): the newest valid checkpoint, every volume (a folder each when there are several), hashed
   and plain names, holes, cloned files, hard links. Left out: symbolic links, devices, the system's private files, and files
   whose content is only in iCloud. Encrypted volumes are refused; sealed system volumes, Fusion drives and disks of macOS

@@ -20,7 +20,7 @@ Each component remains under its own license.
 | Svg.Skia (incl. Svg, ShimSkiaSharp, ExCSS; text shaping in `Filee.Engines/Vector/OutlinedTextPlayback.cs` adapted from it) | MIT | https://github.com/wieslawsoltes/Svg.Skia |
 | HarfBuzzSharp | MIT | https://github.com/mono/SkiaSharp |
 | SharpCompress (in-process ZIP, 7z and RAR unpacking; bzip2, xz, LZMA and zstd decompression, also for engine downloads; RAR, 7z and TAR comics) | MIT | https://github.com/adamhathcock/sharpcompress |
-| LTRData.DiscUtils.Iso9660, LTRData.DiscUtils.Udf and LTRData.DiscUtils.HfsPlus (including Core and Streams; Joliet and UDF 2.01 image creation, reading UDF discs and HFS+ volumes) | MIT | https://github.com/LTRData/DiscUtils |
+| LTRData.DiscUtils.Iso9660 and LTRData.DiscUtils.Udf (including Core and Streams; Joliet and UDF 2.01 image creation, reading UDF discs) | MIT | https://github.com/LTRData/DiscUtils |
 | LTRData.Extensions 1.0.23 (dependency of LTRData.DiscUtils.Streams on .NET 10) | MIT | https://github.com/LTRData/Library |
 | QRCoder | MIT | https://github.com/codebude/QRCoder |
 | Markdig | BSD-2-Clause | https://github.com/xoofx/markdig |

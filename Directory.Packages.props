@@ -16,6 +16,7 @@
     <PackageVersion Include="LTRData.DiscUtils.Udf" Version="1.0.93" />
     <!-- Tests only: Filee reads FAT itself (DiscUtils.Fat reads 8.3 names only). -->
     <PackageVersion Include="LTRData.DiscUtils.Fat" Version="1.0.93" />
+    <!-- Tests only too: Filee reads HFS+ itself. -->
     <PackageVersion Include="LTRData.DiscUtils.HfsPlus" Version="1.0.93" />
   </ItemGroup>
   <ItemGroup Label="UI">
