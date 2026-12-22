@@ -72,6 +72,9 @@ internal sealed class DocBuilder
 
     public bool FacingPages { get; set; }
 
+    /// <summary>iJustification of the document properties: 1 compresses punctuation, 2 kana too.</summary>
+    public int PunctuationCompression { get; set; }
+
     public string? Title { get; set; }
 
     public ushort NFib { get; set; } = 0x00C1;
@@ -355,6 +358,7 @@ internal sealed class DocBuilder
         Put(23, _bookmarks.Count == 0 ? [] : Plex([.. _bookmarks.Select(b => b.End), _main.Length], [], _bookmarks.Count));
         var dop = new byte[500];
         dop[0] = (byte)(FacingPages ? 1 : 0);
+        dop[90] = (byte)(1 | PunctuationCompression << 1);
         Put(31, dop);
         Put(33, PieceTable(pieces));
         Put(40, Plex([.. _anchors.Select(a => _main.Runs.First(r => ReferenceEquals(r.Chpx, a.Chpx)).Start), _main.Length], _anchors.Select(a => HwpBuilder.Bytes(a.Spid, a.Left, a.Top, a.Right, a.Bottom, a.Flags, 0)).ToList(), _anchors.Count));

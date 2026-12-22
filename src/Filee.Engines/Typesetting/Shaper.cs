@@ -281,6 +281,15 @@ internal sealed class Shaper : IDisposable
             Get(OpenTypeMetricsTag.SubScriptEmYOffset), Get(OpenTypeMetricsTag.SubScriptEmYSize), hb.EastAsian, hb.Math, hb.ExternalLeading);
     }
 
+    /// <summary>The blank on either side of a glyph's outline within its advance, in font units; zeros for a glyph without one.</summary>
+    public (int Left, int Right) Sides(PageFont font, ushort glyph)
+    {
+        var hb = For(font);
+        if (!hb.Font.TryGetGlyphExtents(glyph, out var extents) || extents.Width == 0)
+            return (0, 0);
+        return (extents.XBearing, hb.Font.GetHorizontalGlyphAdvance(glyph) - extents.XBearing - extents.Width);
+    }
+
     private static ShapedRun Run(HarfBuzzFont hb, ShapeKey key, IReadOnlyList<FontFeature>? features)
     {
         using var buffer = new Buffer();

@@ -118,12 +118,32 @@ internal sealed class PageComposer
         _layouter.DefaultTabStop = document.DefaultTabStop;
         _layouter.DefaultTabFromIndent = document.DefaultTabStopFromIndent;
         _layouter.WordLineHeights = document.WordLineHeights;
+        _layouter.PunctuationCompression = document.PunctuationCompression;
+        _layouter.ShrinkSpaces = document.ShrinkSpaces;
+        _layouter.UnderlineEndSpaces = document.UnderlineEndSpaces;
+        _layouter.LoosePunctuationPairs = document.LoosePunctuationPairs;
         _collapseSpacing = document.CollapseParagraphSpacing;
+        FitBoxes(document);
         // The body's total pages fields need the count first: a first pass finds it.
         int? total = null;
         if (document.Sections.Any(s => Fields(s.Blocks).Any(f => f.Kind == HFieldKind.TotalPages)))
             total = new Run(this, document, null, cancellationToken).Compose().Pages.Count;
         return new Run(this, document, total, cancellationToken).Compose();
+    }
+
+    /// <summary>Gives the text boxes as wide as their text (HTextBox.FitWidth) its width; page numbers count as one digit.</summary>
+    private void FitBoxes(HDocument document)
+    {
+        IEnumerable<List<HBlock>> lists = document.Sections.SelectMany(s =>
+            s.Headers.Concat(s.Footers).Select(h => h.Blocks).Concat([s.Blocks, s.FirstPageHeader ?? [], s.FirstPageFooter ?? []]));
+        foreach (var box in lists.SelectMany(HDocumentWalker.Inlines).OfType<HTextBox>())
+        {
+            if (!box.FitWidth || !box.Blocks.All(b => b is HParagraph))
+                continue;
+            var text = box.Blocks.OfType<HParagraph>().Select(p => _layouter.ContentWidths(Resolve(p), null, _ => "0").Max).DefaultIfEmpty(0).Max();
+            if (text > 0)
+                box.Width = (int)MathF.Ceiling(text * 100) + 1 + box.Padding.Left + box.Padding.Right;
+        }
     }
 
     /// <summary>The page geometry of a section, in points.</summary>
@@ -237,6 +257,15 @@ internal sealed class PageComposer
         private HColumns _columns = HColumns.Single;
         private int _column;
         private bool _columnEmpty = true;
+
+        /// <summary>
+        /// The column starts where the document says so in a Word document (a section, a page or column break): its first
+        /// paragraph keeps its space before, which Word leaves out only where a page is full.
+        /// </summary>
+        private bool _keepSpaceBefore;
+
+        /// <summary>At the top of a column, where a paragraph's space before is left out.</summary>
+        private bool WithoutSpaceBefore => _columnEmpty && !_keepSpaceBefore || _skipSpaceBefore;
         private float _regionTop;
         private readonly List<Placed> _placed = [];
 
@@ -307,6 +336,7 @@ internal sealed class PageComposer
             _columnBroken = false;
             _column = 0;
             _columnEmpty = true;
+            _keepSpaceBefore = false;
             _regionTop = _y;
         }
 
@@ -551,6 +581,7 @@ internal sealed class PageComposer
                 _column++;
                 _y = _regionTop;
                 _columnEmpty = true;
+                _keepSpaceBefore = false;
                 FloatParts();
             }
             else
@@ -585,6 +616,7 @@ internal sealed class PageComposer
                 if (section.StartPageNumber is { } start)
                     _number = start - 1;
                 HangulPage(firstOfSection: true, section.Columns);
+                _keepSpaceBefore = document.WordLineHeights;
                 Body(section.Blocks);
                 // A floating table split across pages goes on onto pages of its own after the section's text.
                 while (_floatRests.Count > 0)
@@ -733,9 +765,13 @@ internal sealed class PageComposer
                 {
                     EndRegion(balance: true);
                     StartRegion(change);
+                    _keepSpaceBefore = document.WordLineHeights;
                 }
                 if (paragraph.PageBreakBefore && !_empty)
+                {
                     HangulPage();
+                    _keepSpaceBefore = document.WordLineHeights;
+                }
                 else if (paragraph.ColumnBreakBefore && !_columnEmpty)
                 {
                     _columnBroken = true;
@@ -743,6 +779,7 @@ internal sealed class PageComposer
                     NextColumn();
                     _hangulStart = (_pages.Count, _column);
                     _inStep = true;
+                    _keepSpaceBefore = document.WordLineHeights;
                 }
                 var box = next as ParagraphBox ?? Layout(paragraph, ColumnWidth);
                 next = null;
@@ -1031,7 +1068,7 @@ internal sealed class PageComposer
             if (lines.Count == 0)
                 Anchor(paragraph, _y);
             var widowOrphan = paragraph.Format.WidowOrphan == true;
-            if (!_columnEmpty && !_skipSpaceBefore)
+            if (!WithoutSpaceBefore)
                 _y += box.SpaceBefore;
             _skipSpaceBefore = false;
             // In columns, 한글's stored places start over (a smaller one than the last) where 한글 started the next
@@ -1300,7 +1337,7 @@ internal sealed class PageComposer
         /// </summary>
         private ParagraphBox? Wrapped(HParagraph paragraph, ParagraphBox box)
         {
-            var top = _y + (_columnEmpty || _skipSpaceBefore ? 0 : box.SpaceBefore);
+            var top = _y + (WithoutSpaceBefore ? 0 : box.SpaceBefore);
             if (FloatingObjects.Of(paragraph).Any(o => o.Anchor.Wrap is "SQUARE" or "TOP_AND_BOTTOM"))
                 _anchored[paragraph] = Anchor(paragraph, top);
             var objects = InTheWay();
@@ -1487,7 +1524,7 @@ internal sealed class PageComposer
             SKRect area;
             while (true)
             {
-                var top = _y + (_columnEmpty || following is null ? 0 : following.SpaceBefore);
+                var top = _y + (WithoutSpaceBefore || following is null ? 0 : following.SpaceBefore);
                 area = FloatingObjects.Place(anchor, width, height, Frame(top, paragraph));
                 if (withText)
                 {

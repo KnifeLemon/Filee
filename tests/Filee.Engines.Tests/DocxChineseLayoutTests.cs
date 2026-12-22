@@ -62,12 +62,14 @@ public class DocxChineseLayoutTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public void Indents_in_characters_use_the_paragraph_font_size()
+    public void Indents_in_characters_use_the_font_size_of_the_text_or_the_default_style()
     {
         var docx = new DocxBuilder { Styles = ChineseStyles };
         docx.Paragraph(P(R("左缩进"), "<w:ind w:leftChars=\"200\"/><w:rPr><w:sz w:val=\"21\"/></w:rPr>"))
-            .Paragraph(P(R("首行"), "<w:ind w:firstLineChars=\"200\"/><w:rPr><w:sz w:val=\"24\"/></w:rPr>"))
+            .Paragraph(P(R("首行", "<w:sz w:val=\"24\"/>"), "<w:ind w:firstLineChars=\"200\"/>"))
             .Paragraph(P(R("悬挂"), "<w:ind w:left=\"840\" w:hangingChars=\"100\"/>"))
+            .Paragraph(P(R("图注", "<w:sz w:val=\"18\"/>"), "<w:ind w:left=\"480\" w:leftChars=\"200\" w:firstLineChars=\"200\"/><w:rPr><w:sz w:val=\"18\"/></w:rPr>"))
+            .Paragraph(P("", "<w:ind w:firstLineChars=\"200\"/><w:rPr><w:sz w:val=\"30\"/></w:rPr>"))
             .Paragraph(P(R("厘米"), "<w:ind w:left=\"720\" w:leftChars=\"0\" w:firstLine=\"0\" w:firstLineChars=\"0\"/>"));
 
         var formats = Paragraphs(Read(docx)).Select(p => p.Format).ToList();
@@ -75,8 +77,12 @@ public class DocxChineseLayoutTests(EngineFixture fx) : IClassFixture<EngineFixt
         Assert.Equal((HwpxUnits.FromTwips(420), HwpxUnits.FromTwips(420)), (formats[0].Left, formats[0].FirstLine));
         Assert.Equal((0, HwpxUnits.FromTwips(480)), (formats[1].Left, formats[1].FirstLine));
         Assert.Equal((HwpxUnits.FromTwips(840), -HwpxUnits.FromTwips(210)), (formats[2].Left, formats[2].FirstLine));
+        // The left indent is in characters of the default style (10.5 pt), the first line's in the text's (#280, #1823);
+        // an empty paragraph has its mark's.
+        Assert.Equal((HwpxUnits.FromTwips(420), HwpxUnits.FromTwips(360)), (formats[3].Left, formats[3].FirstLine));
+        Assert.Equal(HwpxUnits.FromTwips(600), formats[4].FirstLine);
         // leftChars="0" means the twips value counts.
-        Assert.Equal((HwpxUnits.FromTwips(720), 0), (formats[3].Left, formats[3].FirstLine));
+        Assert.Equal((HwpxUnits.FromTwips(720), 0), (formats[5].Left, formats[5].FirstLine));
     }
 
     [Fact]

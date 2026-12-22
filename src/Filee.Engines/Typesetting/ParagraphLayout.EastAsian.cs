@@ -4,7 +4,9 @@
 //   bopomofo or Hangul character touches a Latin, Greek or Cyrillic letter (DE, eAsianEng) or a digit (DN, eAsianNum),
 //   a quarter of the East Asian character's size goes between the two, whichever side the letter is on. It counts in the
 //   line's width when lines are broken, and a line that breaks there leaves it out. Full-width letters and digits are
-//   East Asian text and get none; nor does punctuation on either side. 한글's stored lines are drawn as 한글 laid them
+//   East Asian text and get none; nor does punctuation on either side. A Word equation in the text that starts or ends
+//   with a letter or a digit is Latin text at that side (#2452's exam: "则 a + b 的", but "于−3" and "|b|，"), one that starts
+//   or ends with anything else none. 한글's stored lines are drawn as 한글 laid them
 //   out, without it. In vertical text a number set across (ParagraphLayout.Vertical.cs) gets none either.
 // - Justification of Word's paragraphs: a justified line spreads its room over its spaces and over the gaps beside each
 //   Chinese or Japanese character (Han, kana, bopomofo, full-width punctuation), each the same share, so a Chinese line
@@ -36,7 +38,7 @@ internal sealed partial class ParagraphLayouter
     /// it off or has nowhere to put it. In vertical text (<paramref name="vertical"/>) a number set across takes none on
     /// either side.
     /// </summary>
-    private static float[]? AutoSpace(ParagraphText source, List<Item> items, bool[] starts, HLineBreaking? breaking, bool vertical = false)
+    private float[]? AutoSpace(ParagraphText source, List<Item> items, bool[] starts, HLineBreaking? breaking, bool vertical = false)
     {
         var (latin, digits) = (breaking?.AutoSpaceLatin == true, breaking?.AutoSpaceDigits == true);
         if (!latin && !digits)
@@ -47,7 +49,9 @@ internal sealed partial class ParagraphLayouter
         {
             for (var i = item.Start; i < item.End; i++)
             {
-                if (starts[i])
+                // The marks that keep an equation's pieces in order (ParagraphText) and other invisible controls don't
+                // stand between two characters.
+                if (starts[i] && !(item.Kind == ItemKind.Text && char.GetUnicodeCategory(text[i]) == System.Globalization.UnicodeCategory.Format))
                     clusters.Add((i, item));
             }
         }
@@ -57,9 +61,9 @@ internal sealed partial class ParagraphLayouter
         {
             var (a, first) = clusters[k];
             var (b, second) = clusters[k + 1];
-            if (first.Kind != ItemKind.Text || second.Kind != ItemKind.Text || vertical && (first.Style.Across || second.Style.Across))
+            if (!Counts(a, first) || !Counts(b, second) || vertical && (first.Style.Across || second.Style.Across))
                 continue;
-            var (left, right) = (SideOf(text, a), SideOf(text, b));
+            var (left, right) = (Side(a, first, end: true), Side(b, second, end: false));
             bool Applies(AutoSpaceSide side) => side == AutoSpaceSide.Letter ? latin : side == AutoSpaceSide.Digit && digits;
             var size = (left, right) switch
             {
@@ -73,7 +77,23 @@ internal sealed partial class ParagraphLayouter
             result[a] = size * AutoSpaceShare;
         }
         return result;
+
+        bool Counts(int index, Item item) => item.Kind == ItemKind.Text
+            || item.Kind == ItemKind.Object && WordEquations && source.Objects.GetValueOrDefault(index) is HEquation { Display: false };
+
+        AutoSpaceSide Side(int index, Item item, bool end) => item.Kind == ItemKind.Object
+            ? SideOf(((HEquation)source.Objects[index]).Math, end) : SideOf(text, index);
     }
+
+    /// <summary>What an equation is at its start or <paramref name="end"/>: a letter, a digit or neither.</summary>
+    private static AutoSpaceSide SideOf(MathNode math, bool end) => math switch
+    {
+        MathRow { Items.Count: > 0 } row => SideOf(end ? row.Items[^1] : row.Items[0], end),
+        MathStyled styled => SideOf(styled.Body, end),
+        MathNumber => AutoSpaceSide.Digit,
+        MathText { Text.Length: > 0 } text => SideOf(text.Text, end ? text.Text.Length - 1 : 0) is AutoSpaceSide.Letter ? AutoSpaceSide.Letter : AutoSpaceSide.None,
+        _ => AutoSpaceSide.None,
+    };
 
     private static AutoSpaceSide SideOf(string text, int index)
     {

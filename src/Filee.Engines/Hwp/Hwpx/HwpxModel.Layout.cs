@@ -18,7 +18,7 @@ namespace Filee.Engines.Hwp.Hwpx;
 /// <param name="Position">Word baseline shift (w:position): positive raises the text.</param>
 /// <param name="FontSpace">
 /// 한글 "글꼴에 어울리는 빈칸" (useFontSpace): a space is as wide as the font's own; off, it is half the font size.
-/// Null where the source has no such setting (the font's own width).
+/// Null where the source has no such setting (the font's own width). Off too for the half-wide spaces of WPS's documents.
 /// </param>
 /// <param name="Kerning">한글 "커닝" (useKerning): the font's kerning applies; null = it does (as in Word).</param>
 /// <param name="RightToLeft">
@@ -182,12 +182,14 @@ internal sealed record HWordFonts(string? Ascii, string? HighAnsi, string? EastA
 /// <param name="Border">Border and background; <see cref="HParaBorder.None"/> = none, null = left to the style.</param>
 /// <param name="SnapToGrid">Lines follow the section's line grid (한글 "줄 격자 사용", Word w:snapToGrid).</param>
 /// <param name="FontLineHeight">한글 "글꼴에 어울리는 줄 높이": line height from the font's own metrics.</param>
+/// <param name="TextAlignment">Where pictures stand on a line next to its text (Word w:textAlignment).</param>
 internal sealed record HParaLayout(
     HLineHeight? LineHeight = null,
     HParaBorder? Border = null,
     HLineBreaking? Breaking = null,
     bool? SnapToGrid = null,
-    bool? FontLineHeight = null)
+    bool? FontLineHeight = null,
+    HTextAlignment? TextAlignment = null)
 {
     /// <summary>This layout with the members it leaves open taken from <paramref name="baseline"/>.</summary>
     public HParaLayout Over(HParaLayout? baseline) => baseline is null ? this : new HParaLayout(
@@ -195,7 +197,18 @@ internal sealed record HParaLayout(
         Border ?? baseline.Border,
         Breaking is null ? baseline.Breaking : Breaking.Over(baseline.Breaking),
         SnapToGrid ?? baseline.SnapToGrid,
-        FontLineHeight ?? baseline.FontLineHeight);
+        FontLineHeight ?? baseline.FontLineHeight,
+        TextAlignment ?? baseline.TextAlignment);
+}
+
+/// <summary>How the characters of a line, pictures laid out like one included, line up (Word ST_TextAlignment).</summary>
+internal enum HTextAlignment
+{
+    /// <summary>On the baseline (Word's auto and baseline).</summary>
+    Baseline,
+    Top,
+    Center,
+    Bottom,
 }
 
 internal enum HLineHeightRule

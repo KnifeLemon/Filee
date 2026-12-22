@@ -336,6 +336,9 @@ internal sealed partial class DocxWriter
             });
         }
 
+        if (format.Layout?.TextAlignment is { } level and not HTextAlignment.Baseline)
+            sb.Append($"<w:textAlignment w:val=\"{level.ToString().ToLowerInvariant()}\"/>");
+
         var mark = RunProperties(paragraph.MarkFormat, context);
         if (mark.Length > 0)
             sb.Append("<w:rPr>").Append(mark).Append("</w:rPr>");
