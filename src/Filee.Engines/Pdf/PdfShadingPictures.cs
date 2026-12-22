@@ -327,7 +327,12 @@ internal static class PdfShadingPictures
             bounds = SKRect.Union(bounds, SKRect.Create(p, SKSize.Empty));
         bounds.Intersect(area);
         var colors = triangles.Colors.ToArray();
-        var (picture, paints) = Raster(bounds, (canvas, paint) => canvas.DrawVertices(SKVertexMode.Triangles, points, colors, paint));
+        // Held here until it is drawn: the overload that takes the arrays makes vertices of its own that nothing holds, so
+        // a garbage collection during the native call freed them and Filee ended with an access violation.
+        using var vertices = SKVertices.CreateCopy(SKVertexMode.Triangles, points, colors);
+        if (vertices is null)
+            return (null, null);
+        var (picture, paints) = Raster(bounds, (canvas, paint) => canvas.DrawVertices(vertices, SKBlendMode.Modulate, paint));
         if (picture is null)
             return (null, null);
 
