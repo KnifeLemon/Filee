@@ -149,9 +149,14 @@ internal sealed class ExifForm(Func<ExifValue, Printed?> print, Func<string, boo
             return null;
         var end = text.IndexOf((byte)0);
         return Decoded((end < 0 ? text : text[..end]).TrimEnd((byte)' '));
-    }, (text, big) => text.Contains('\0') ? null
-        : ExifValue.Raw(ExifValue.Undefined, text.All(char.IsAscii) ? [.. "ASCII\0\0\0"u8, .. Encoding.ASCII.GetBytes(text)]
-            : [.. "UNICODE\0"u8, .. (big ? Encoding.BigEndianUnicode : Encoding.Unicode).GetBytes(text)]) with { Big = big });
+    }, (text, big) =>
+    {
+        if (text.Contains('\0'))
+            return null;
+        byte[] data = text.All(char.IsAscii) ? [.. "ASCII\0\0\0"u8, .. Encoding.ASCII.GetBytes(text)]
+            : [.. "UNICODE\0"u8, .. (big ? Encoding.BigEndianUnicode : Encoding.Unicode).GetBytes(text)];
+        return ExifValue.Raw(ExifValue.Undefined, data) with { Big = big };
+    });
 
     /// <summary>Windows' title, comment, author, keywords and subject: UTF-16, whatever the block's byte order.</summary>
     public static ExifForm Windows { get; } = Of(v => v.Type is ExifValue.Byte or ExifValue.Undefined ? Encoding.Unicode.GetString(v.Data).TrimEnd('\0') : null,
