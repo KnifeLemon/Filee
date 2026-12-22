@@ -2,9 +2,13 @@
 // for the drawn map (MindMapDrawing): every value optional, the drawing's defaults (MindMapDrawing.Defaults) filling
 // what the file leaves out. XMind keeps these as style properties ("svg:fill", "fo:color", "shape-class",
 // "line-color", ...: content.json's style.properties and theme, content.xml's styles.xml); FreeMind and Freeplane as
-// node attributes (COLOR, BACKGROUND_COLOR, STYLE) and child elements (font, edge, cloud, arrowlink).
+// node attributes (COLOR, BACKGROUND_COLOR, STYLE) and child elements (font, edge, cloud, arrowlink); MindManager as
+// elements of the topic over the defaults of its place in the map (MindManagerStyles), with the topic's size, its icons
+// and the routes of its arrows too (MindBox, MindIcon, MindRoute).
 
 using System.Globalization;
+using Filee.Engines.Hwp.Hwpx;
+using Filee.Engines.Hwp.Hwpx.Markup;
 using Filee.Engines.Slides;
 using SkiaSharp;
 
@@ -22,6 +26,13 @@ internal enum TopicShape
     Parallelogram,
     Hexagon,
     Stadium,
+    Circle,
+    Octagon,
+
+    /// <summary>MindManager's flowchart shapes: a database (a can), a predefined process (a box with double sides), a document (a wavy lower edge).</summary>
+    Database,
+    PredefinedProcess,
+    Document,
 
     /// <summary>A line under the text (FreeMind's fork, XMind's underline), the branch line running into it.</summary>
     Underline,
@@ -54,6 +65,11 @@ internal sealed record MindStyle
     public bool? Bold { get; init; }
     public bool? Italic { get; init; }
     public string? Font { get; init; }
+    public bool? Underlined { get; init; }
+    public bool? Strike { get; init; }
+
+    /// <summary>How the topic's box is sized around its content (MindManager); null = the drawing's sizes.</summary>
+    public MindBox? Box { get; init; }
 
     /// <summary>The line into the topic and, unless they say otherwise, its subtopics' lines.</summary>
     public SKColor? LineColor { get; init; }
@@ -79,6 +95,9 @@ internal sealed record MindStyle
         Bold = Bold ?? under.Bold,
         Italic = Italic ?? under.Italic,
         Font = Font ?? under.Font,
+        Underlined = Underlined ?? under.Underlined,
+        Strike = Strike ?? under.Strike,
+        Box = Box ?? under.Box,
         LineColor = LineColor ?? under.LineColor,
         LineWidth = LineWidth ?? under.LineWidth,
         Line = Line != BranchLine.Default ? Line : under.Line,
@@ -221,7 +240,35 @@ internal sealed record MindStyle
 /// An arrow between two topics (ids): an XMind relationship or a FreeMind / Freeplane arrow link. The control points the
 /// files keep belong to the app's own layout and aren't read: the drawing lays the map out anew.
 /// </summary>
-internal sealed record MindLink(string From, string To, string? Title, MindStyle Style);
+internal sealed record MindLink(string From, string To, string? Title, MindStyle Style)
+{
+    /// <summary>Where the line leaves and reaches its topics and how it runs (MindManager); null = the drawing's curve.</summary>
+    public MindRoute? Route { get; init; }
+}
+
+/// <summary>How a MindManager relationship runs between its ends.</summary>
+internal enum MindRouteShape
+{
+    Straight,
+
+    /// <summary>Horizontal and vertical pieces.</summary>
+    RightAngle,
+
+    /// <summary>Straight pieces through the two handles.</summary>
+    Angled,
+
+    /// <summary>A curve pulled by the two handles.</summary>
+    Curve,
+}
+
+/// <summary>
+/// An end of a MindManager relationship, in points: where it is on the topic, from the topic's centre
+/// (<see cref="SKPoint.Empty"/>: the middle of the side <paramref name="Handle"/> points to), and the line's handle from there.
+/// </summary>
+internal readonly record struct MindRouteEnd(SKPoint At, SKPoint Handle);
+
+/// <summary>The route of a MindManager relationship, and the topics written on it.</summary>
+internal sealed record MindRoute(MindRouteShape Shape, MindRouteEnd From, MindRouteEnd To, IReadOnlyList<MindMapReader.Topic> Labels);
 
 /// <summary>
 /// An XMind boundary around subtopics <paramref name="Start"/> to <paramref name="End"/> of a topic (attached ones, from
@@ -234,3 +281,56 @@ internal sealed record MindSummary(int Start, int End, string? TopicId);
 
 /// <summary>A FreeMind / Freeplane cloud around a topic and its subtopics.</summary>
 internal sealed record MindCloud(SKColor? Color);
+
+/// <summary>Which side of a topic's text its picture is on.</summary>
+internal enum PicturePlace
+{
+    Above,
+    Below,
+    Left,
+    Right,
+}
+
+/// <summary>How MindManager sizes a topic's box, in points.</summary>
+/// <param name="TextWidth">The width its text wraps at; null = one line however long.</param>
+/// <param name="Exact">The content is <paramref name="TextWidth"/> wide even when the text is narrower.</param>
+/// <param name="Margins">Between the content and the box, padding included.</param>
+/// <param name="Fixed">The box's own size (flowchart cards, sticky notes); null = the content's.</param>
+internal sealed record MindBox(float? TextWidth, bool Exact, SKRect Margins, float MinHeight, SKSize? Fixed, HAlign Align, PicturePlace Picture);
+
+/// <summary>What an icon beside a topic's text shows (MindMapIcons draws them).</summary>
+internal enum MindIconKind
+{
+    /// <summary>A task's progress: Value 0 to 100.</summary>
+    Progress,
+
+    /// <summary>A priority: Value 1 to 9.</summary>
+    Priority,
+
+    /// <summary>One of MindManager's own icons, by Name.</summary>
+    Stock,
+
+    /// <summary>A picture file: Name its path.</summary>
+    Picture,
+}
+
+/// <summary>An icon beside a topic's text.</summary>
+internal readonly record struct MindIcon(MindIconKind Kind, int Value = 0, string? Name = null);
+
+/// <summary>A shape behind the topics (MindManager's background objects: boxes, swimlanes, tables, arrows, pictures), in points from the central topic's centre.</summary>
+internal sealed record MindBackdrop(string Kind, SKRect Bounds, MindStyle Style)
+{
+    public string? Text { get; init; }
+    public float Rotation { get; init; }
+    public bool FlipHorizontal { get; init; }
+    public bool FlipVertical { get; init; }
+    public float Radius { get; init; }
+    public string? Picture { get; init; }
+
+    /// <summary>The heights of its rows and widths of its columns (swimlanes, tables) as shares of the whole; empty = one.</summary>
+    public IReadOnlyList<float> Rows { get; init; } = [];
+    public IReadOnlyList<float> Columns { get; init; } = [];
+
+    /// <summary>Its swimlanes' or cells' titles, by row and column.</summary>
+    public IReadOnlyList<(int Row, int Column, string Text)> Titles { get; init; } = [];
+}

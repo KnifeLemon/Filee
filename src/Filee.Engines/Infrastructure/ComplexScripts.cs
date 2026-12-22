@@ -505,6 +505,7 @@ internal static partial class ComplexScripts
             "hwpx" => Xml("Contents/", "section"),
             "odt" or "ott" or "ods" or "ots" or "odp" or "otp" or "odg" or "otg" or "sxw" or "sxc" or "sxi" or "sxd" or "udf" => name.Equals("content.xml", StringComparison.OrdinalIgnoreCase),
             "xmind" => name.Equals("content.json", StringComparison.OrdinalIgnoreCase) || name.Equals("content.xml", StringComparison.OrdinalIgnoreCase),
+            "mmap" => name.Equals("Document.xml", StringComparison.OrdinalIgnoreCase),
             // OFD: the pages and templates (Doc_0/Pages/Page_0/Content.xml, Doc_0/Tpls/Tpl_0/Content.xml).
             "ofd" => name.EndsWith("/Content.xml", StringComparison.OrdinalIgnoreCase),
             // EPUB, HTMLZ, TXTZ, ...: the chapters.

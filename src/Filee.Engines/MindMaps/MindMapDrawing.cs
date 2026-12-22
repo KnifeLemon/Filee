@@ -1,4 +1,4 @@
-// Mind maps drawn (#1543, #1004): FreeMind / Freeplane (.mm) and XMind (.xmind) maps read by MindMapReader
+// Mind maps drawn (#1543, #1004, #2375): FreeMind / Freeplane (.mm), XMind (.xmind) and MindManager (.mmap) maps read by MindMapReader
 // (ReadForDrawing) and laid out here as the apps show them, a page per sheet sized to its map, for the drawing converter
 // (Drawings/DrawingFormats: PDF, SVG, PNG). The outline routes (DOCX, Markdown, ...) keep MindMapReader's outline.
 // A .mm that isn't XML is Objective-C++ source (the same extension): its text is laid out by the Filee renderer.
@@ -24,6 +24,10 @@
 //   a brace beside their range and the summary topic beyond it; clouds (FreeMind / Freeplane) around a topic and its
 //   subtopics; floating topics (XMind detached) where the file puts them, or in a row below the map when that
 //   would cover it.
+// - MindManager maps (Sheet.KeepPlaces) keep more of the file's own drawing (MindMapDrawing.Places.cs): floating topics
+//   stay where it puts them at the size its text widths and margins give, icons beside the text, arrows take its route,
+//   and shapes and swimlanes lie behind the topics; so a flowchart looks as it does in the app. The branches of
+//   an ordinary map are laid out as above.
 // - The page is the map's size plus a margin; a map wider or taller than PDF's 200 inches is scaled down to fit.
 //
 // Hostile input: MindMapReader's limits (XML / JSON depth and size, packages), then at most MaxTopics topics and
@@ -77,7 +81,7 @@ internal sealed class MindMapPages : IFixedPages
 
     public IReadOnlyList<LeftOutPart> LeftOut => [];
 
-    /// <summary>Opens mind map <paramref name="path"/> of <paramref name="format"/> (mm or xmind).</summary>
+    /// <summary>Opens mind map <paramref name="path"/> of <paramref name="format"/> (mm, xmind or mmap).</summary>
     /// <exception cref="InvalidDataException">The file isn't a mind map.</exception>
     /// <exception cref="ConversionRefusedException">The map is too large, or saved with a password.</exception>
     public static MindMapPages Open(string path, string format, CancellationToken cancellationToken = default)
@@ -147,7 +151,7 @@ internal sealed class MindMapPages : IFixedPages
 }
 
 /// <summary>Lays out the sheets of a mind map and draws each into the slide model.</summary>
-internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapReader.Drawn map, CancellationToken cancellationToken)
+internal sealed partial class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapReader.Drawn map, CancellationToken cancellationToken)
 {
     /// <summary>Topics drawn at most, over all sheets.</summary>
     public const int MaxTopics = 20_000;
@@ -184,7 +188,7 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
     private static readonly SKColor DarkText = new(0x22, 0x22, 0x22);
     private static readonly SKColor Grey = new(0x7A, 0x7A, 0x7A);
 
-    private static readonly HParaFormat Centered = new(Align: HAlign.Center, Before: 0, After: 0,
+    internal static readonly HParaFormat Centered = new(Align: HAlign.Center, Before: 0, After: 0,
         LineSpacing: new HLineSpacing(HLineSpacingKind.Percent, 120), Layout: new HParaLayout(LineHeight: new HLineHeight(HLineHeightRule.Multiple, 240)));
 
     private readonly ParagraphLayouter _layouter = new(fonts, shaper, storedLines: false);
@@ -240,7 +244,14 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         /// <summary>The width its note's mark takes beside the content.</summary>
         public float NoteWidth => HasNote ? NoteGap + NoteMark.Width : 0;
         public SKSize Size { get; set; }
-        public SKPoint Pad { get; set; }
+
+        /// <summary>The size of the icons, text and picture together, and where each is in it.</summary>
+        public SKSize Content { get; set; }
+        public SKPoint TextAt { get; set; }
+        public SKPoint PictureAt { get; set; }
+
+        /// <summary>Where its icons (MindManager) start, on the text's first line.</summary>
+        public SKPoint IconsAt { get; set; }
 
         // Layout.
         public float Band { get; set; }
@@ -288,7 +299,7 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         root.Box = Centred(root.Size, SKPoint.Empty);
         root.Placed = true;
         var main = root.Children;
-        if (OrgChart(sheet))
+        if (OrgChart(sheet) || root.Topic.Down)
         {
             PlaceDown(root);
         }
@@ -303,7 +314,7 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         }
         Subtrees(all);
         var braces = Summaries(all);
-        Floating(root, floating, all);
+        Floating(root, floating, all, sheet.KeepPlaces);
         // The floating topics' own summaries, now that they are in place.
         Subtrees(all);
         braces.AddRange(Summaries(all));
@@ -317,7 +328,9 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
             bounds = bounds.IsEmpty ? element.Bounds : SKRect.Union(bounds, element.Bounds);
         }
 
-        var placed = all.Where(n => n.Placed).ToList();
+        foreach (var backdrop in sheet.Backdrops)
+            Backdrop(backdrop, Add);
+        var placed = all.Where(n => n.Placed && !n.Topic.Absent).ToList();
         foreach (var node in placed.Where(n => n.Topic.Cloud is not null))
             Add(Cloud(node));
         var titles = new List<SlideElement>();
@@ -524,18 +537,23 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
     private void Measure(Node node)
     {
         var topic = node.Topic;
+        if (topic.Absent)
+            return;
         var style = node.Topic.Style;
+        var room = style.Box;
         var size = Math.Clamp(style.FontSize ?? DefaultSize(node.Role), 4, 120);
         var format = new HCharFormat(
             Bold: style.Bold ?? (node.Role is Role.Central or Role.Main ? true : null),
             Italic: style.Italic,
+            Underline: style.Underlined,
+            Strike: style.Strike,
             Size: (int)Math.Round(size * 100),
             Font: style.Font,
             Color: Hex(node.TextColor));
 
         var (inlines, pictures) = map.Text(topic);
-        var paragraph = new HParagraph { Format = Centered, MarkFormat = format };
-        if (topic.Symbols.Count > 0)
+        var paragraph = new HParagraph { Format = room is null ? Centered : Centered with { Align = room.Align }, MarkFormat = format };
+        if (topic.Symbols.Count > 0 && topic.Icons.Count == 0 && room is null)
             paragraph.Inlines.Add(new HText(string.Concat(topic.Symbols) + (inlines.Count > 0 ? " " : ""), format));
         foreach (var inline in inlines)
             paragraph.Inlines.Add(Styled(inline, format));
@@ -553,6 +571,12 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
                 paragraph.Inlines.Add(new HLineBreak(small));
             paragraph.Inlines.Add(new HText(string.Join(" \u00B7 ", topic.Labels.Select(PlainLine)), small));
         }
+        foreach (var (line, _) in topic.Info.Where(i => i.Drawn).Take(MaxInfoLines))
+        {
+            if (paragraph.Inlines.Count > 0)
+                paragraph.Inlines.Add(new HLineBreak(small));
+            paragraph.Inlines.Add(new HText(PlainLine(line), small));
+        }
         if (topic.Link is { } target && !target.StartsWith('#') && !inlines.Any(i => i is HLink))
         {
             if (paragraph.Inlines.Count > 0)
@@ -565,7 +589,9 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         {
             var box = _layouter.Layout(paragraph, Unbounded);
             var width = box.Lines.Count == 0 ? 0 : box.Lines.Max(l => l.Width);
-            var max = MaxTextWidth(node.Role);
+            var max = room is null ? MaxTextWidth(node.Role) : WrapWidth(room, node);
+            if (width > max && room is { Fixed: null })
+                max = Math.Max(max, Math.Min(LongestWord(topic.Text, format), width));
             if (width > max)
             {
                 box = _layouter.Layout(paragraph, max);
@@ -575,11 +601,14 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
             {
                 width += 2;
             }
+            if (room is { Exact: true, TextWidth: { } exact })
+                width = Math.Max(width, exact);
             node.Text = paragraph;
             node.TextSize = new SKSize(width, box.Lines.Sum(l => l.Height));
         }
 
-        if (topic.Pictures.Concat(pictures).FirstOrDefault(File.Exists) is { } picture && Picture(picture, topic.PictureSize) is (var image, var pictureSize))
+        if (topic.Pictures.Concat(pictures).FirstOrDefault(File.Exists) is { } picture
+            && Picture(picture, topic.PictureSize, room is null ? MaxPicture : MaxFilePicture) is (var image, var pictureSize))
         {
             node.Picture = image;
             node.PictureSize = pictureSize;
@@ -592,9 +621,18 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
             _ when node.Shape is TopicShape.Underline or TopicShape.None => new SKPoint(4, 3),
             _ => new SKPoint(9, 5),
         };
-        node.Pad = pad;
+        if (room is not null)
+        {
+            Arrange(node, room, size);
+            return;
+        }
         var text = node.Text is null ? SKSize.Empty : node.TextSize;
         var lineHeight = size * 1.2f;
+        // The picture above the text, both centred.
+        node.Content = new SKSize(Math.Max(text.Width, node.PictureSize.Width),
+            text.Height + node.PictureSize.Height + (node.Text is not null && node.Picture is not null ? pad.Y : 0));
+        node.TextAt = new SKPoint((node.Content.Width - text.Width) / 2, node.Content.Height - text.Height);
+        node.PictureAt = new SKPoint((node.Content.Width - node.PictureSize.Width) / 2, 0);
         var inner = new SKSize(
             Math.Max(Math.Max(text.Width, node.PictureSize.Width), node.Text is null && node.Picture is null ? size * 3 : 4) + node.NoteWidth,
             Math.Max(text.Height + node.PictureSize.Height + (node.Text is not null && node.Picture is not null ? pad.Y : 0), lineHeight));
@@ -643,8 +681,8 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         Color = own.Color ?? topic.Color,
     };
 
-    /// <summary>A topic's picture and the size it is drawn at (the file's, else its own at 96 dpi, at most MaxPicture).</summary>
-    private static (SlideImage Image, SKSize Size)? Picture(string path, SKSize? wanted)
+    /// <summary>A topic's picture and the size it is drawn at (the file's, else its own at 96 dpi, its sides at most <paramref name="most"/>).</summary>
+    private static (SlideImage Image, SKSize Size)? Picture(string path, SKSize? wanted, float most)
     {
         try
         {
@@ -652,7 +690,7 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
                 || (long)pixels.Width * pixels.Height > DocumentLimits.Default.MaxPicturePixels || pixels.Width <= 0 || pixels.Height <= 0)
                 return null;
             var size = wanted is { Width: > 0, Height: > 0 } given ? given : new SKSize(pixels.Width * 0.75f, pixels.Height * 0.75f);
-            var fit = Math.Min(1, Math.Min(MaxPicture / size.Width, MaxPicture / size.Height));
+            var fit = Math.Min(1, Math.Min(most / size.Width, most / size.Height));
             return (new SlideImage(File.ReadAllBytes(path)), new SKSize(Math.Max(2, size.Width * fit), Math.Max(2, size.Height * fit)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -693,13 +731,21 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
             if (structure?.Contains("anticlockwise", StringComparison.Ordinal) == true)
                 main.ForEach(n => n.Side = -n.Side);
         }
-        var stack = new Stack<Node>(main);
+        foreach (var node in main)
+            SetSide(node, node.Side);
+    }
+
+    /// <summary>Puts a topic's branch on one side of what it hangs from.</summary>
+    private static void SetSide(Node top, int side)
+    {
+        top.Side = side;
+        var stack = new Stack<Node>([top]);
         while (stack.Count > 0)
         {
             var node = stack.Pop();
             foreach (var child in node.Children.Concat(node.SummaryTopics.Values))
             {
-                child.Side = node.Side;
+                child.Side = side;
                 stack.Push(child);
             }
         }
@@ -911,28 +957,45 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
     /// Floating topics with their subtopics: where the file puts them (from the central topic's centre) when that
     /// covers nothing placed, else in rows below everything, each row centred under the central topic.
     /// </summary>
-    private static void Floating(Node root, List<Node> floating, List<Node> all)
+    /// <param name="keep">The file's places count: a topic is only moved off the branches it would cover, never for another floating one.</param>
+    private static void Floating(Node root, List<Node> floating, List<Node> all, bool keep)
     {
         if (floating.Count == 0)
             return;
         Subtrees(all);
-        var map = all.Where(n => n.Placed && n.Role != Role.Floating).Select(n => n.Box).Aggregate(root.Box, SKRect.Union);
-        map.Inflate(CloudPad + BoundaryPad, CloudPad + BoundaryPad + BoundaryTitle);
+        var branches = all.Where(n => n.Placed && !n.Topic.Absent && n.Role != Role.Floating).Select(n => n.Box).ToList();
+        var map = branches.Aggregate(root.Box, SKRect.Union);
+        if (!root.Topic.Absent)
+            map.Inflate(CloudPad + BoundaryPad, CloudPad + BoundaryPad + BoundaryTitle);
         var taken = new List<SKRect> { map };
         var rest = new List<(List<Node> Nodes, SKRect Bounds)>();
         foreach (var tree in floating)
         {
             tree.Box = Centred(tree.Size, SKPoint.Empty);
             tree.Placed = true;
-            if (tree.Children.Count > 0)
+            if (tree.Topic.Down)
+                PlaceDown(tree);
+            else if (tree.Children.Count > 0)
+            {
+                if (tree.Topic.Side < 0)
+                    SetSide(tree, -1);
                 PlaceChildren(tree, 0, tree.Children);
+            }
             var nodes = Under(tree);
             var bounds = nodes.Select(n => n.Box).Aggregate(SKRect.Union);
-            if (tree.Topic.Position is { } position && Math.Abs(position.X) < 50_000 && Math.Abs(position.Y) < 50_000)
+            if (tree.Topic.Position is { } position && (keep || Math.Abs(position.X) < 50_000 && Math.Abs(position.Y) < 50_000))
             {
                 var shift = new SKPoint(root.Box.MidX + position.X, root.Box.MidY + position.Y);
                 var moved = bounds;
                 moved.Offset(shift);
+                if (keep)
+                {
+                    shift += OffBranches(moved, branches, floating.Count);
+                    Move(nodes, shift);
+                    bounds.Offset(shift);
+                    taken.Add(bounds);
+                    continue;
+                }
                 if (!taken.Any(t => t.IntersectsWith(moved)))
                 {
                     Move(nodes, shift);
@@ -1180,30 +1243,30 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         var outline = node.Shape switch
         {
             TopicShape.Underline or TopicShape.None => null,
-            _ => ShapePath(node.Shape, w, h),
+            _ => Outline(node.Shape, w, h),
         };
         SlideFill? fill = node.Fill.Alpha > 0 ? new SolidFill(node.Fill) : null;
         if (outline is null && fill is not null)
         {
-            outline = new SKPath();
-            outline.AddRoundRect(new SKRect(0, 0, w, h), 3, 3);
+            var tab = new SKPath();
+            tab.AddRoundRect(new SKRect(0, 0, w, h), 3, 3);
+            outline = [new SlidePath(tab)];
         }
         var border = outline is not null && node.Shape is not (TopicShape.Underline or TopicShape.None) && node.Border is { Alpha: > 0 } color && node.BorderWidth > 0
             ? new SlideLine(new SolidFill(color), node.BorderWidth)
             : null;
 
-        // The picture above the text, both centred in the box.
-        var content = new SKSize(Math.Max(node.TextSize.Width, node.PictureSize.Width),
-            node.TextSize.Height + node.PictureSize.Height + (node.Text is not null && node.Picture is not null ? node.Pad.Y : 0));
+        // The content centred in the box, the note's mark beside it.
+        var content = node.Content;
         var top = (h - content.Height) / 2;
         var middle = (w - node.NoteWidth) / 2;
+        var left = middle - content.Width / 2;
         SlideTextFrame? frame = null;
         if (node.Text is { } text)
         {
-            var textTop = top + content.Height - node.TextSize.Height;
             frame = new SlideTextFrame
             {
-                Area = SKRect.Create(middle - node.TextSize.Width / 2, textTop, node.TextSize.Width, node.TextSize.Height),
+                Area = SKRect.Create(left + node.TextAt.X, top + node.TextAt.Y, node.TextSize.Width, node.TextSize.Height),
                 InsetLeft = 0,
                 InsetTop = 0,
                 InsetRight = 0,
@@ -1215,14 +1278,14 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         add(new SlideShape
         {
             Bounds = box,
-            Paths = outline is null ? [] : [new SlidePath(outline, fill is null ? PathFill.None : PathFill.Normal)],
+            Paths = outline is null ? [] : fill is not null ? outline : [.. outline.Select(o => o with { Fill = PathFill.None })],
             Fill = fill,
             Line = border,
             Text = frame,
         });
         if (node.Picture is { } picture)
         {
-            var area = SKRect.Create(box.Left + middle - node.PictureSize.Width / 2, box.Top + top, node.PictureSize.Width, node.PictureSize.Height);
+            var area = SKRect.Create(box.Left + left + node.PictureAt.X, box.Top + top + node.PictureAt.Y, node.PictureSize.Width, node.PictureSize.Height);
             var rect = new SKPath();
             rect.AddRect(new SKRect(0, 0, area.Width, area.Height));
             add(new SlideShape
@@ -1232,6 +1295,11 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
                 Fill = new PictureFill(picture, SKRect.Empty, SKRect.Empty),
                 IsPicture = true,
             });
+        }
+        for (var i = 0; i < Math.Min(node.Topic.Icons.Count, MaxIcons); i++)
+        {
+            if (MindMapIcons.Draw(node.Topic.Icons[i], SKRect.Create(box.Left + left + node.IconsAt.X + i * (IconSide + IconGap), box.Top + top + node.IconsAt.Y, IconSide, IconSide)) is { } icon)
+                add(icon);
         }
         if (node.HasNote)
             add(NoteSheet(new SKPoint(box.Left + middle + content.Width / 2 + NoteGap, box.Top + Math.Max(0, top + Math.Min(2, (content.Height - NoteMark.Height) / 2))), node.TextColor));
@@ -1277,6 +1345,19 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         };
     }
 
+    /// <summary>A topic's outline in its box's own coordinates; flowchart shapes with lines inside have more than one path.</summary>
+    private static IReadOnlyList<SlidePath> Outline(TopicShape shape, float w, float h) => shape switch
+    {
+        TopicShape.Octagon => Preset("octagon", w, h),
+        TopicShape.Database => Preset("can", w, h),
+        TopicShape.PredefinedProcess => Preset("flowChartPredefinedProcess", w, h),
+        TopicShape.Document => Preset("flowChartDocument", w, h),
+        _ => [new SlidePath(ShapePath(shape, w, h))],
+    };
+
+    private static IReadOnlyList<SlidePath> Preset(string name, float w, float h) =>
+        ShapeGeometry.Evaluate(PresetShapes.Find(name)!, w, h, null, 1).Paths;
+
     /// <summary>A topic's outline in its box's own coordinates.</summary>
     private static SKPath ShapePath(TopicShape shape, float w, float h)
     {
@@ -1287,7 +1368,7 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
             case TopicShape.Rect:
                 path.AddRect(box);
                 break;
-            case TopicShape.Ellipse:
+            case TopicShape.Ellipse or TopicShape.Circle:
                 path.AddOval(box);
                 break;
             case TopicShape.Diamond:
@@ -1365,12 +1446,18 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         var boxes = all.Where(n => n.Placed).Select(n => n.Box).ToList();
         foreach (var (from, link) in links)
         {
-            if (!ids.TryGetValue(link.To, out var to) || ReferenceEquals(from, to) || !from.Placed || !to.Placed)
+            if (!ids.TryGetValue(link.To, out var to) || ReferenceEquals(from, to) || !from.Placed || !to.Placed || from.Topic.Absent || to.Topic.Absent)
                 continue;
             Mark();
             var style = link.Style.Over(theme);
             var color = style.LineColor is { Alpha: > 0 } c ? c : Grey;
             var width = Math.Clamp(style.LineWidth ?? 1.25f, 0.25f, 12);
+            if (link.Route is { } route && Free(from) && Free(to))
+            {
+                using var way = Route(route, from, to, style, color, width, add);
+                WriteOn(way, sheet, route.Labels, boxes, links.Count, labels);
+                continue;
+            }
             var a = new SKPoint(from.Box.MidX, from.Box.MidY);
             var b = new SKPoint(to.Box.MidX, to.Box.MidY);
             var d = b - a;
@@ -1392,7 +1479,10 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
             path.CubicTo(c1, c2, p3);
             var line = new SlideLine(new SolidFill(color), width, Dash: (style.Dashed ?? xmind) ? [4, 3] : null, Cap: SKStrokeCap.Round,
                 Head: new LineEnd(style.ArrowStart ?? LineEndKind.None), Tail: new LineEnd(style.ArrowEnd ?? LineEndKind.Triangle));
+            using var written = link.Route is { Labels.Count: > 0 } ? new SKPath(path) : null;
             add(Stroke(path, line));
+            if (written is not null)
+                WriteOn(written, sheet, link.Route!.Labels, boxes, links.Count, labels);
             if (link.Title is { } title && PlainLine(title) is { Length: > 0 })
             {
                 // On the curve, at its middle or the nearest place that covers no topic (while that is quick to find).

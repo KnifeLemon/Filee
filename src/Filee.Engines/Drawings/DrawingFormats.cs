@@ -93,10 +93,11 @@ internal static class DrawingFormats
         // Interactive whiteboard files (.iwb, IEC 62874, #1665) and SMART Notebook files: a slide per page of their SVG.
         new(IwbReader.Format, (path, token) => IwbReader.Read(path, cancellationToken: token)) { Slides = true },
         new(SmartNotebookReader.Format, (path, token) => SmartNotebookReader.Read(path, cancellationToken: token)) { Slides = true },
-        // Mind maps (.mm, .xmind) drawn as maps, a page per sheet (MindMaps/; a .mm of Objective-C++ source as its text).
+        // Mind maps (.mm, .xmind, .mmap) drawn as maps, a page per sheet (MindMaps/; a .mm of Objective-C++ source as its text).
         // Cost 0: below the Filee renderer's outline → PDF (1).
         new(MindMapReader.FreeMind, null) { ReadPages = (path, token) => MindMapPages.Open(path, MindMapReader.FreeMind, token), Cost = 0 },
         new(MindMapReader.XMind, null) { ReadPages = (path, token) => MindMapPages.Open(path, MindMapReader.XMind, token), Cost = 0 },
+        new(MindMapReader.MindManager, null) { ReadPages = (path, token) => MindMapPages.Open(path, MindMapReader.MindManager, token), Cost = 0 },
     ];
 
     /// <summary>What every drawing format is converted to.</summary>
