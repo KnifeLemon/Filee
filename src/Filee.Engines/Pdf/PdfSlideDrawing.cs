@@ -61,6 +61,16 @@ internal sealed class PdfClip(SKPath path, bool rectangular)
     /// <summary>The path is an upright rectangle: its <see cref="Bounds"/>.</summary>
     public bool Rectangular { get; } = rectangular;
 
+    /// <summary>Glyphs are part of the path (text rendering modes 4 to 7): what is painted through it is drawn.</summary>
+    public bool Text { get; init; }
+
+    /// <summary>Points of a path looked into point by point at most; a longer one is taken by its box.</summary>
+    private const int MaxExactPoints = 2_000;
+
+    /// <summary>Whether a point (slide coordinates) lies inside: by the box alone for a rectangle or a long path.</summary>
+    public bool Contains(float x, float y) =>
+        Bounds.Contains(x, y) && (Rectangular || Path.PointCount > MaxExactPoints || Path.Contains(x, y));
+
     public SKRect Bounds { get; } = path.Bounds;
 }
 
@@ -199,7 +209,46 @@ internal sealed record PdfType3Glyph(IReadOnlyList<PdfPaint> Paints, bool Inked)
 /// Where a glyph starts (PdfPig's coordinates: y up, as its letters' StartBaseLine) and when it is drawn;
 /// <paramref name="Turned"/>: its baseline doesn't run left to right.
 /// </summary>
-internal readonly record struct PdfGlyphOrder(double X, double Y, int Order, bool Turned = false);
+internal readonly record struct PdfGlyphOrder(double X, double Y, int Order, bool Turned = false)
+{
+    /// <summary>Whether a text box can show the glyph (<see cref="PdfGlyphFate"/>).</summary>
+    public PdfGlyphFate Fate { get; init; }
+
+    /// <summary>The middle of the glyph's em box in slide coordinates: what covers it covers the glyph.</summary>
+    public SKPoint Center { get; init; }
+
+    /// <summary>The optional content layer it is painted on (<see cref="PdfSlideDrawing.Layers"/>); -1 for none.</summary>
+    public int Layer { get; init; }
+
+    /// <summary>
+    /// The font says nothing about the glyph's character (no Unicode map, codes that are only glyph numbers): PdfPig
+    /// then takes the code for the character, which reads as other letters.
+    /// </summary>
+    public bool NoCharacter { get; init; }
+}
+
+/// <summary>What becomes of a glyph on an editable slide.</summary>
+internal enum PdfGlyphFate
+{
+    /// <summary>Text of a text box.</summary>
+    Shown,
+
+    /// <summary>Hidden in the PDF: outside its clipping path, or text that only clips (rendering mode 7).</summary>
+    Hidden,
+
+    /// <summary>
+    /// Painted in a way a text box can't show: drawn into the slide's picture of the graphics where the PDF has it (a
+    /// faint watermark, text filled with a pattern or under a soft mask, text that also clips, a glyph without a
+    /// character).
+    /// </summary>
+    Drawn,
+}
+
+/// <summary>
+/// An optional content group or membership dictionary (BDC /OC) the page paints on; <paramref name="Parent"/>: the
+/// layer it lies in (-1 for none), which hides it too when it is off.
+/// </summary>
+internal sealed record PdfLayer(UglyToad.PdfPig.Tokens.DictionaryToken Properties, int Parent);
 
 /// <summary>
 /// A glyph's text (painted or not) and where it starts and ends on its baseline, in slide coordinates, with its size in
@@ -243,6 +292,36 @@ internal sealed class PdfSlideDrawing : IDisposable
 
     /// <summary>The page's glyphs as text, when the processor records it (at most <see cref="PdfSlideDrawingProcessor.MaxGlyphs"/>).</summary>
     public List<PdfGlyphText> Texts { get; } = [];
+
+    /// <summary>The optional content layers the page paints on (at most <see cref="PdfSlideDrawingProcessor.MaxLayers"/>).</summary>
+    public List<PdfLayer> Layers { get; } = [];
+
+    /// <summary>
+    /// From which paint order on which layer is painted on (-1: none), in order: the layer of a paint is that of the
+    /// last run starting at or before it.
+    /// </summary>
+    public List<(int From, int Layer)> LayerRuns { get; } = [];
+
+    /// <summary>
+    /// The page shows text in a font PdfPig can't load: those glyphs are neither text nor drawn, so the page is shown
+    /// as a picture to keep them.
+    /// </summary>
+    public bool UnreadText { get; set; }
+
+    /// <summary>The layer the paint with this order is painted on; -1 for none.</summary>
+    public int LayerOf(int order)
+    {
+        int from = 0, to = LayerRuns.Count;
+        while (from < to)
+        {
+            var middle = (from + to) / 2;
+            if (LayerRuns[middle].From <= order)
+                from = middle + 1;
+            else
+                to = middle;
+        }
+        return from == 0 ? -1 : LayerRuns[from - 1].Layer;
+    }
 
     /// <summary>Paths and pictures to dispose with the drawing.</summary>
     internal List<IDisposable> Owned { get; } = [];
@@ -352,6 +431,26 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
     }
     private readonly Dictionary<Shading, List<PdfShadingFill>> _fills = new(ReferenceEqualityComparer.Instance);
     private int _order;
+
+    /// <summary>Optional content layers on one page at most; text and paints in more are taken as shown.</summary>
+    internal const int MaxLayers = 1_000;
+
+    /// <summary>Glyphs whose outlines clip on one page at most (text rendering modes 4 to 7); further ones clip by their em box.</summary>
+    private const int MaxClipGlyphs = 5_000;
+
+    /// <summary>Text painted fainter than this would look wrong as a text box, which is opaque: it is drawn.</summary>
+    internal const double Faint = 0.5;
+
+    /// <summary>The outlines of the glyphs of the current text object that clip, which "ET" adds to the clipping path.</summary>
+    private SKPath? _textClip;
+
+    private int _clipGlyphs;
+
+    /// <summary>The outlines of the glyphs that clipped (text space), each read once.</summary>
+    private readonly Dictionary<(IFont Font, int Code, string Unicode), SKPath?> _glyphOutlines = [];
+
+    /// <summary>The layer of each marked-content sequence open (-1: none), innermost on top.</summary>
+    private readonly Stack<int> _marked = new();
 
     public PdfSlideDrawingProcessor(int pageNumber, IResourceStore resourceStore, IPdfTokenScanner pdfScanner, IPageContentParser pageContentParser,
         ILookupFilterProvider filterProvider, CropBox cropBox, UserSpaceUnit userSpaceUnit, PageRotationDegrees rotation,
@@ -594,7 +693,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         Intersect(path, SKPathFillType.Winding, 4);
     }
 
-    private void Intersect(SKPath path, SKPathFillType fillType, int segments)
+    private void Intersect(SKPath path, SKPathFillType fillType, int segments, bool text = false)
     {
         SKPath next;
         bool rectangular;
@@ -642,7 +741,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             }
         }
         _drawing.Owned.Add(next);
-        _clip = new PdfClip(next, rectangular);
+        _clip = new PdfClip(next, rectangular) { Text = text || (_clip?.Text ?? false) };
     }
 
     // ───────────────────────── Colours, patterns, masks ─────────────────────────
@@ -1141,12 +1240,23 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         long currentOffset, in TransformationMatrix renderingMatrix, in TransformationMatrix textMatrix, in TransformationMatrix transformationMatrix,
         CharacterBoundingBox characterBoundingBox)
     {
+        var mode = currentState.FontState.TextRenderingMode;
+        if (mode is TextRenderingMode.FillClip or TextRenderingMode.StrokeClip or TextRenderingMode.FillThenStrokeClip or TextRenderingMode.NeitherClip)
+            AddToTextClip(font, code, unicode, ToSlide(renderingMatrix.Multiply(textMatrix).Multiply(transformationMatrix)), characterBoundingBox);
         if (_depth == 0 && _drawing.Glyphs.Count < MaxGlyphs)
         {
             var origin = transformationMatrix.Transform(textMatrix.Transform(renderingMatrix.Transform(new PdfPoint(0, 0))));
             var along = transformationMatrix.Transform(textMatrix.Transform(renderingMatrix.Transform(new PdfPoint(1, 0))));
             var (dx, dy) = (along.X - origin.X, along.Y - origin.Y);
-            _drawing.Glyphs.Add(new PdfGlyphOrder(origin.X, origin.Y, _order, dx <= 0 || Math.Abs(dy) > 0.02 * dx));
+            var glyphAdvance = characterBoundingBox.Width is var advanceWidth && double.IsFinite(advanceWidth) && Math.Abs(advanceWidth) < 100 ? (float)advanceWidth : 0;
+            var center = ToSlide(renderingMatrix.Multiply(textMatrix).Multiply(transformationMatrix)).MapPoint(glyphAdvance / 2, 0.3f);
+            _drawing.Glyphs.Add(new PdfGlyphOrder(origin.X, origin.Y, _order, dx <= 0 || Math.Abs(dy) > 0.02 * dx)
+            {
+                Fate = Fate(currentState, center),
+                Center = center,
+                Layer = Layer,
+                NoCharacter = NoCharacter(font, code),
+            });
             if (RecordsText)
             {
                 // Invisible text too (an OCR layer): where it starts and ends on its baseline, as PdfPig's letters.
@@ -1259,12 +1369,156 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         return _type3[key] = glyph;
     }
 
+    /// <summary>
+    /// Whether a text box can show a glyph painted now with its middle at <paramref name="center"/> (slide
+    /// coordinates): not when the clipping path leaves it out or it only clips, nor when it is faint (a watermark),
+    /// filled with a pattern, under a soft mask other than a constant alpha, or also clips (a picture seen through it).
+    /// Invisible text (an OCR layer) is left to the reader, which reads it only when asked.
+    /// </summary>
+    private PdfGlyphFate Fate(CurrentGraphicsState state, SKPoint center)
+    {
+        var mode = state.FontState.TextRenderingMode;
+        if (mode == TextRenderingMode.NeitherClip)
+            return PdfGlyphFate.Hidden;
+        if (mode == TextRenderingMode.Neither)
+            return PdfGlyphFate.Shown;
+        if (_clip is { } clip && !clip.Contains(center.X, center.Y))
+            return PdfGlyphFate.Hidden;
+        if (mode is TextRenderingMode.FillClip or TextRenderingMode.StrokeClip or TextRenderingMode.FillThenStrokeClip)
+            return PdfGlyphFate.Drawn;
+        var stroked = mode == TextRenderingMode.Stroke;
+        if ((stroked ? state.CurrentStrokingColor : state.CurrentNonStrokingColor) is PatternColor)
+            return PdfGlyphFate.Drawn;
+        var alpha = stroked ? state.AlphaConstantStroking : state.AlphaConstantNonStroking;
+        alpha = Math.Clamp(double.IsFinite(alpha) ? alpha : 1, 0, 1);
+        if (Mask(state) is { } mask)
+        {
+            if (!mask.IsConstant)
+                return PdfGlyphFate.Drawn;
+            alpha *= mask.Alpha;
+        }
+        return alpha < Faint ? PdfGlyphFate.Drawn : PdfGlyphFate.Shown;
+    }
+
+    /// <summary>Whether <paramref name="font"/> has no character for <paramref name="code"/> (PdfGlyphOrder.NoCharacter).</summary>
+    private static bool NoCharacter(IFont font, int code)
+    {
+        try
+        {
+            return !font.TryGetUnicode(code, out var value) || string.IsNullOrEmpty(value);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>Adds a glyph's outline (<paramref name="matrix"/>: its text space → the slide) to the clip "ET" sets.</summary>
+    private void AddToTextClip(IFont font, int code, string unicode, SKMatrix matrix, CharacterBoundingBox box)
+    {
+        _textClip ??= new SKPath { FillType = SKPathFillType.Winding };
+        var advance = box.Width is var w && double.IsFinite(w) && Math.Abs(w) < 100 ? (float)w : 1;
+        SKPath? shape = null;
+        if (_clipGlyphs++ < MaxClipGlyphs)
+        {
+            var key = (font, code, unicode);
+            if (!_glyphOutlines.TryGetValue(key, out shape))
+            {
+                shape = PdfRasterCache.Shape(new PdfPaintedGlyph(_order, null, null, font, code, unicode, matrix, new PdfPaintColor(SKColors.Black, 1), false, 0));
+                if (shape is not null)
+                    _drawing.Owned.Add(shape);
+                _glyphOutlines[key] = shape;
+            }
+        }
+        using var outline = shape is not null ? new SKPath(shape) : new SKPath();
+        if (shape is null)
+            outline.AddRect(new SKRect(0, -0.2f, Math.Max(advance, 0.1f), 0.8f)); // no outline (or too many): the glyph's em box
+        outline.Transform(matrix);
+        _textClip.AddPath(outline);
+    }
+
+    public override void BeginText()
+    {
+        base.BeginText();
+        _textClip?.Dispose();
+        _textClip = null;
+    }
+
+    public override void EndText()
+    {
+        base.EndText();
+        if (_textClip is not { } clip)
+            return;
+        _textClip = null;
+        using (clip)
+            Intersect(clip, SKPathFillType.Winding, clip.PointCount, text: true);
+    }
+
+    public override void SetFontAndSize(NameToken font, double size)
+    {
+        base.SetFontAndSize(font, size);
+        if (_depth != 0 || _glyphProcedure || _drawing.UnreadText)
+            return;
+        IFont? loaded;
+        try
+        {
+            loaded = ResourceStore.GetFont(font);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            loaded = null;
+        }
+        // PdfPig skips the text of a font it can't load (ParsingOptions.SkipMissingFonts): it would be lost.
+        if (loaded is null)
+            _drawing.UnreadText = true;
+    }
+
+    /// <summary>The optional content layer painted on now; -1 for none.</summary>
+    private int Layer => _marked.Count > 0 ? _marked.Peek() : -1;
+
     public override void BeginMarkedContent(NameToken name, NameToken? propertyDictionaryName, DictionaryToken? properties)
     {
+        var layer = Layer;
+        if (name.Data == "OC" && _depth == 0 && _drawing.Layers.Count < MaxLayers)
+        {
+            var group = properties;
+            if (group is null && propertyDictionaryName is not null)
+            {
+                try
+                {
+                    group = ResourceStore.GetMarkedContentPropertiesDictionary(propertyDictionaryName);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+                {
+                    group = null; // a layer that can't be read is shown
+                }
+            }
+            if (group is not null)
+            {
+                _drawing.Layers.Add(new PdfLayer(group, layer));
+                layer = _drawing.Layers.Count - 1;
+            }
+        }
+        _marked.Push(layer);
+        NoteLayer();
     }
 
     public override void EndMarkedContent()
     {
+        if (_marked.Count > 0)
+            _marked.Pop();
+        NoteLayer();
+    }
+
+    /// <summary>Records from which paint on the current layer is painted on, when it changed.</summary>
+    private void NoteLayer()
+    {
+        if (_depth != 0)
+            return;
+        var layer = Layer;
+        var runs = _drawing.LayerRuns;
+        if (runs.Count == 0 ? layer != -1 : runs[^1].Layer != layer)
+            runs.Add((_order, layer));
     }
 }
 

@@ -46,7 +46,8 @@ internal sealed partial class PdfDocumentReader
     /// span them): control characters, and the dotted circles an engine draws before marks it can't attach (rhwp maps
     /// them to U+0002 or to a vowel sign, and draws them wider than any mark).
     /// </summary>
-    private static List<Letter> ContentLetters(Page page)
+    /// <param name="leftOut">Letters to leave out (an editable slide's text it hides or draws instead).</param>
+    private static List<Letter> ContentLetters(Page page, IReadOnlySet<Letter>? leftOut = null)
     {
         var spans = ActualTextSpans(page);
         var letters = page.Letters;
@@ -55,6 +56,8 @@ internal sealed partial class PdfDocumentReader
         for (var i = 0; i < letters.Count; i++)
         {
             var letter = letters[i];
+            if (leftOut?.Contains(letter) == true)
+                continue;
             if (spans is not null && spans.TryGetValue(letter, out var span))
             {
                 if (done.Add(span.Element) && span.Text.Length > 0)

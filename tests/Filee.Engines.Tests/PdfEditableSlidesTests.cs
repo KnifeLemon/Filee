@@ -724,7 +724,8 @@ public class PdfEditableSlidesTests(EngineFixture fx) : IClassFixture<EngineFixt
     public async Task Text_shapes_and_pictures_stack_in_the_pdfs_paint_order()
     {
         var content =
-            "BT /F1 18 Tf 100 395 Td (Under the bar) Tj ET\n" +
+            // Its glyphs reach above the bar: text an opaque fill covers is hidden in the PDF, and no text box.
+            "BT /F1 18 Tf 100 418 Td (Under the bar) Tj ET\n" +
             "q 0.9 0.2 0.2 rg 90 380 300 40 re f Q\n" +
             "BT /F1 10 Tf 1 g 260 384 Td (On the bar) Tj ET\n" +
             // A curve between two rectangles, the second over it: drawn pictures split around what covers them.

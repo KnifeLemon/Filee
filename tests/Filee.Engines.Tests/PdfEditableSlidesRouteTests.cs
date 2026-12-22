@@ -136,7 +136,8 @@ public class PdfEditableSlidesRouteTests(EngineFixture fx) : IClassFixture<Engin
         var presentation = document.PresentationPart!;
         var id = presentation.Presentation!.SlideIdList!.Elements<P.SlideId>().ElementAt(slide);
         var part = (SlidePart)presentation.GetPartById(id.RelationshipId!.Value!);
-        var texts = part.Slide!.Descendants<P.Shape>().Select(shape =>
+        // Text boxes only: rectangles and lines are shapes too.
+        var texts = part.Slide!.Descendants<P.Shape>().Where(shape => shape.NonVisualShapeProperties?.NonVisualShapeDrawingProperties?.TextBox?.Value == true).Select(shape =>
         {
             var xfrm = shape.ShapeProperties!.Transform2D!;
             return new Box(xfrm.Offset!.X!.Value, xfrm.Offset.Y!.Value, xfrm.Extents!.Cx!.Value, xfrm.Extents.Cy!.Value,
@@ -146,6 +147,24 @@ public class PdfEditableSlidesRouteTests(EngineFixture fx) : IClassFixture<Engin
     }
 
     private static double Points(long emu) => emu / 12700.0;
+
+    /// <summary>The slide's shapes that are no text boxes (rectangles, lines), with their box in points and their fill.</summary>
+    private static List<(double X, double Y, double Width, double Height, string? Fill)> Graphics(SlidePart part) =>
+        [.. part.Slide!.Descendants<P.Shape>().Where(shape => shape.NonVisualShapeProperties?.NonVisualShapeDrawingProperties?.TextBox?.Value != true).Select(shape =>
+        {
+            var xfrm = shape.ShapeProperties!.Transform2D!;
+            var fill = shape.ShapeProperties.GetFirstChild<DocumentFormat.OpenXml.Drawing.SolidFill>()?.RgbColorModelHex?.Val?.Value;
+            return (Points(xfrm.Offset!.X!.Value), Points(xfrm.Offset.Y!.Value), Points(xfrm.Extents!.Cx!.Value), Points(xfrm.Extents.Cy!.Value), fill);
+        })];
+
+    /// <summary>Where an element stands among the shapes of the slide, back to front.</summary>
+    private static int Stacked(SlidePart part, OpenXmlElement element) =>
+        part.Slide!.CommonSlideData!.ShapeTree!.ChildElements.ToList().IndexOf(element);
+
+    /// <summary>Where the rectangle at (<paramref name="x"/>, <paramref name="y"/>) stands among the shapes of the slide.</summary>
+    private static int StackedRectangle(SlidePart part, double x, double y) =>
+        part.Slide!.CommonSlideData!.ShapeTree!.ChildElements.ToList().FindIndex(e => e is P.Shape shape
+            && shape.ShapeProperties?.Transform2D is { } xfrm && Math.Abs(Points(xfrm.Offset!.X!.Value) - x) < 1 && Math.Abs(Points(xfrm.Offset.Y!.Value) - y) < 1);
 
     [Fact]
     public async Task Text_becomes_text_boxes_and_pictures_stay_pictures_over_the_page_without_them()
@@ -166,14 +185,12 @@ public class PdfEditableSlidesRouteTests(EngineFixture fx) : IClassFixture<Engin
         using var document = PresentationDocument.Open(pptx, false);
         var (pictures, texts, part) = Shapes(pptx, document);
 
-        // The page without its text and pictures, then the photo at its place and size.
-        Assert.Equal(2, pictures.Count);
-        Assert.Equal("Page 1", pictures[0].NonVisualPictureProperties!.NonVisualDrawingProperties!.Name!.Value);
-        var photo = pictures[1].ShapeProperties!.Transform2D!;
+        // The photo at its place and size, and no picture of the page: the slide is rebuilt (the bar is a shape, below).
+        var photo = Assert.Single(pictures).ShapeProperties!.Transform2D!;
         Assert.Equal(300, Points(photo.Offset!.X!.Value), 0);
         Assert.Equal(400, Points(photo.Offset.Y!.Value), 0);
         Assert.Equal((200, 120), (Math.Round(Points(photo.Extents!.Cx!.Value)), Math.Round(Points(photo.Extents.Cy!.Value))));
-        Assert.Equal("image/jpeg", part.GetPartById(pictures[1].BlipFill!.Blip!.Embed!.Value!).ContentType);
+        Assert.Equal("image/jpeg", part.GetPartById(pictures[0].BlipFill!.Blip!.Embed!.Value!).ContentType);
 
         // One text box per paragraph, with the PDF's formatting.
         var title = Assert.Single(texts, t => t.Text == "Editable title");
@@ -198,19 +215,9 @@ public class PdfEditableSlidesRouteTests(EngineFixture fx) : IClassFixture<Engin
         Assert.Equal(new Uri("https://example.com/filee"), Assert.Single(part.HyperlinkRelationships).Uri);
         Assert.Null(part.NotesSlidePart); // the text is on the slide
 
-        // The background: white where the title was, the blue bar still there.
-        var image = (ImagePart)part.GetPartById(pictures[0].BlipFill!.Blip!.Embed!.Value!);
-        using var stream = image.GetStream();
-        using var background = new MagickImage(stream);
-        var scale = background.Width / A4Width;
-        double Mean(double x, double y, double width, double height)
-        {
-            using var crop = background.CloneArea((int)(x * scale), (int)(y * scale), (uint)(width * scale), (uint)(height * scale));
-            return crop.Statistics().GetChannel(PixelChannel.Red)!.Mean / Quantum.Max;
-        }
-        Assert.True(Mean(40, 40, 170, 22) > 0.97, "the title is still drawn in the background");
-        Assert.True(Mean(300, 400, 200, 120) > 0.97, "the photo is still drawn in the background");
-        Assert.True(Mean(45, 322, 190, 16) < 0.2, "the bar is gone from the background");
+        // The blue bar still there, as a rectangle; the title and the photo are drawn nowhere else.
+        var bar = Assert.Single(Graphics(part));
+        Assert.Equal((40, 320, 200, 20, "0044AA"), (Math.Round(bar.X), Math.Round(bar.Y), Math.Round(bar.Width), Math.Round(bar.Height), bar.Fill));
     }
 
     [Fact]
@@ -260,8 +267,10 @@ public class PdfEditableSlidesRouteTests(EngineFixture fx) : IClassFixture<Engin
         using var document = PresentationDocument.Open(pptx, false);
         var (pictures, texts, _) = Shapes(pptx, document);
         Assert.Empty(texts);
-        Assert.Equal(2, pictures.Count); // the (white) page, and the scan over all of it
-        Assert.Equal((0L, 0L), (pictures[1].ShapeProperties!.Transform2D!.Offset!.X!.Value, pictures[1].ShapeProperties!.Transform2D!.Offset!.Y!.Value));
+        // The scan over all of the (white) slide, a picture of its own.
+        var scan = Assert.Single(pictures).ShapeProperties!.Transform2D!;
+        Assert.Equal((0L, 0L), (scan.Offset!.X!.Value, scan.Offset.Y!.Value));
+        Assert.Equal((A4Width, A4Height), (Math.Round(Points(scan.Extents!.Cx!.Value)), Math.Round(Points(scan.Extents.Cy!.Value))));
     }
 
     [Fact]
@@ -279,18 +288,16 @@ public class PdfEditableSlidesRouteTests(EngineFixture fx) : IClassFixture<Engin
         using var document = PresentationDocument.Open(pptx, false);
         var (pictures, texts, part) = Shapes(pptx, document);
         Assert.Contains(texts, t => t.Text == "Title on the photo");
-        // The photo stays under the bar, in the page without its text; the small photo, which nothing covers, moves.
+        // The photo stays under the bar, over all of the slide; the small photo, which nothing covers, moves.
         Assert.Equal(2, pictures.Count);
+        var backdrop = pictures[0].ShapeProperties!.Transform2D!;
+        Assert.Equal((0.0, 0.0, A4Width, A4Height), (Math.Round(Points(backdrop.Offset!.X!.Value)), Math.Round(Points(backdrop.Offset.Y!.Value)),
+            Math.Round(Points(backdrop.Extents!.Cx!.Value)), Math.Round(Points(backdrop.Extents.Cy!.Value))));
         var small = pictures[1].ShapeProperties!.Transform2D!;
         Assert.Equal((300, 600), (Math.Round(Points(small.Offset!.X!.Value)), Math.Round(Points(small.Offset.Y!.Value))));
-        var background = pictures[0];
-        using var stream = ((ImagePart)part.GetPartById(background.BlipFill!.Blip!.Embed!.Value!)).GetStream();
-        using var image = new MagickImage(stream);
-        var scale = image.Width / A4Width;
-        using var bar = image.CloneArea((int)(45 * scale), (int)(302 * scale), (uint)(190 * scale), (uint)(16 * scale));
-        Assert.True(bar.Statistics().GetChannel(PixelChannel.Blue)!.Mean / Quantum.Max > 0.5, "the bar is drawn over the photo");
-        using var photo = image.CloneArea((int)(300 * scale), (int)(500 * scale), (uint)(200 * scale), (uint)(200 * scale));
-        Assert.True(photo.Statistics().GetChannel(PixelChannel.Red)!.Mean / Quantum.Max < 0.97, "the photo is in the background");
+        var bar = StackedRectangle(part, 40, 300);
+        Assert.True(bar > Stacked(part, pictures[0]), "the bar is drawn over the photo");
+        Assert.Contains(Graphics(part), g => Math.Round(g.X) == 40 && Math.Round(g.Y) == 300 && g.Fill == "0044AA");
     }
 
     [Fact]
@@ -323,7 +330,7 @@ public class PdfEditableSlidesRouteTests(EngineFixture fx) : IClassFixture<Engin
 
         using var document = PresentationDocument.Open(pptx, false);
         var (pictures, texts, _) = Shapes(pptx, document);
-        Assert.Equal(2, pictures.Count); // the page, and the scan that can be moved
+        Assert.Single(pictures); // the scan, which can be moved
         Assert.DoesNotContain(texts, t => t.Text.Contains("Hidden", StringComparison.Ordinal));
         Assert.Contains(texts, t => t.Text == "Printed on the scan");
     }
@@ -458,13 +465,25 @@ public class PdfEditableSlidesRouteTests(EngineFixture fx) : IClassFixture<Engin
         resources.Elements["/ExtGState"] = states;
     }
 
-    /// <summary>The darkest the background picture of a slide is in a part of the page (points from its top-left corner), 0 to 1, in one channel.</summary>
+    /// <summary>
+    /// The darkest a picture of a slide shows a part of the page (points from its top-left corner), 0 to 1, in one
+    /// channel: the picture over white where it lies on the slide (its place and size), white where it doesn't reach.
+    /// </summary>
     private static double Darkest(SlidePart part, P.Picture background, double x, double y, double width, double height, PixelChannel channel = PixelChannel.Red)
     {
         using var stream = ((ImagePart)part.GetPartById(background.BlipFill!.Blip!.Embed!.Value!)).GetStream();
-        using var image = new MagickImage(stream);
-        var scale = image.Width / A4Width;
-        using var crop = image.CloneArea((int)(x * scale), (int)(y * scale), (uint)(width * scale), (uint)(height * scale));
+        using var picture = new MagickImage(stream);
+        using var image = new MagickImage(MagickColors.White, picture.Width, picture.Height);
+        image.Composite(picture, CompositeOperator.Over);
+        var xfrm = background.ShapeProperties!.Transform2D!;
+        var (left, top) = (Points(xfrm.Offset!.X!.Value), Points(xfrm.Offset.Y!.Value));
+        var (scaleX, scaleY) = (image.Width / Points(xfrm.Extents!.Cx!.Value), image.Height / Points(xfrm.Extents.Cy!.Value));
+        var (from, to) = (Math.Max(x, left), Math.Min(x + width, left + image.Width / scaleX));
+        var (fromY, toY) = (Math.Max(y, top), Math.Min(y + height, top + image.Height / scaleY));
+        if (to <= from || toY <= fromY)
+            return 1; // the picture doesn't reach there: the white slide
+        using var crop = image.CloneArea((int)((from - left) * scaleX), (int)((fromY - top) * scaleY),
+            (uint)Math.Max(1, (to - from) * scaleX), (uint)Math.Max(1, (toY - fromY) * scaleY));
         return crop.Statistics().GetChannel(channel)!.Minimum / Quantum.Max;
     }
 
@@ -545,11 +564,15 @@ public class PdfEditableSlidesRouteTests(EngineFixture fx) : IClassFixture<Engin
         using var document = PresentationDocument.Open(pptx, false);
         var (pictures, texts, part) = Shapes(pptx, document);
         Assert.Equal("Readable body text", Assert.Single(texts).Text);
-        // The page, with the first picture under the watermark, and the second picture over it.
-        Assert.Equal(2, pictures.Count);
+        // The two pictures, which can be moved, and the watermark drawn over the first one only.
+        Assert.Equal(3, pictures.Count);
+        Assert.Equal(40, Points(pictures[0].ShapeProperties!.Transform2D!.Offset!.X!.Value), 0);
         Assert.Equal(300, Points(pictures[1].ShapeProperties!.Transform2D!.Offset!.X!.Value), 0);
         Assert.InRange(Darkest(part, pictures[0], 60, 505, 150, 30), 0.4, 0.6);
-        Assert.True(Darkest(part, pictures[0], 310, 400, 180, 130) > 0.97, "the second picture is gone from the background");
+        var watermark = pictures[2];
+        Assert.True(Stacked(part, watermark) > Stacked(part, pictures[0]), "the watermark is over the first picture");
+        Assert.True(Darkest(part, watermark, 55, 450, 150, 40) < 0.95, "the watermark is drawn over the first picture");
+        Assert.True(Darkest(part, watermark, 310, 400, 180, 130) > 0.97, "the watermark leaves the second picture alone");
     }
 
     [Fact]
@@ -563,10 +586,11 @@ public class PdfEditableSlidesRouteTests(EngineFixture fx) : IClassFixture<Engin
         ValidPackage(pptx);
         using var document = PresentationDocument.Open(pptx, false);
         Assert.Equal("Body one", Assert.Single(Shapes(pptx, document, 0).Texts).Text);
-        var (pictures, texts, part) = Shapes(pptx, document, 1);
-        Assert.Equal("Body two", Assert.Single(texts).Text);
-        // The form is erased once: the header stays in the second page's background too, and isn't lost.
-        Assert.True(Darkest(part, Assert.Single(pictures), 40, 30, 100, 14) < 0.5, "the header is drawn in the background");
+        var (_, texts, _) = Shapes(pptx, document, 1);
+        // Where the second page draws the form as it is, its header isn't lost: it is text there.
+        Assert.Equal(["Body two", "Running header"], texts.Select(t => t.Text).Order(StringComparer.Ordinal));
+        var (firstPictures, _, firstPart) = Shapes(pptx, document, 0);
+        Assert.True(Darkest(firstPart, Assert.Single(firstPictures), 40, 30, 100, 14) < 0.95, "the faint header is drawn on the first page");
     }
 
     [Fact]

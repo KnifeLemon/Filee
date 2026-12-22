@@ -118,10 +118,11 @@ internal sealed partial class PdfDocumentReader
 
     /// <summary>Read for editable slides (PdfDocumentReader.Slides): pictures as large as the page are content too.</summary>
     private bool _slides;
+
+    /// <summary>Letters the page being read for a slide leaves out of its text: hidden in the PDF, or drawn (Slides).</summary>
+    private HashSet<Letter>? _leftOut;
     private byte[]? _pdfBytes;
 
-    /// <summary>What pictures PdfPig can't decode are cut out of instead of the PDF itself (the slides' PDF without its text).</summary>
-    private Func<byte[]>? _renderSource;
     private int _pictures;
 
     private PdfDocumentReader(string path, string mediaFolder, bool textOnly, bool ocrLayer = false)
@@ -352,7 +353,7 @@ internal sealed partial class PdfDocumentReader
         var content = new PageContent(page.Number - 1, page.Width, page.Height);
         NoteEmbeddedStyles(page);
 
-        var pageLetters = Levelled(ContentLetters(page), new PdfPoint(page.Width / 2, page.Height / 2));
+        var pageLetters = Levelled(ContentLetters(page, _leftOut), new PdfPoint(page.Width / 2, page.Height / 2));
         var words = TextWords(pageLetters, Links(page));
 
         // On a slide a page of pictures and drawings keeps them as they are, and sideways text is rebuilt (Slides).
@@ -368,7 +369,8 @@ internal sealed partial class PdfDocumentReader
 
         // Plain text (TXT, page texts for slides) keeps table cells as paragraphs in reading order.
         var tables = _textOnly ? [] : RuledTables(page, words);
-        if (!_textOnly)
+        // On a slide the band behind light text is there too (Slides): it keeps its colour.
+        if (!_textOnly && !_slides)
         {
             DarkenLightText(words);
             // A cell without a fill is as white as the page (its table lay on a band or a page-wide background).
@@ -614,7 +616,6 @@ internal sealed partial class PdfDocumentReader
         return sb.ToString();
     }
 
-    /// <summary>The blocks of Alphabetic and Arabic Presentation Forms, without the noncharacters in them.</summary>
     /// <summary><see cref="TextWord.Start"/> of a word made of <paramref name="letters"/>, left to right.</summary>
     private static double StartWidth(List<Letter> letters, PdfRectangle box)
     {
@@ -627,6 +628,7 @@ internal sealed partial class PdfDocumentReader
         return box.Right - box.Left;
     }
 
+    /// <summary>The blocks of Alphabetic and Arabic Presentation Forms, without the noncharacters in them.</summary>
     private static bool IsPresentationForm(char ch) => ch is >= 'ﬀ' and <= 'ﬆ' or >= 'יִ' and <= '﷏' or >= 'ﷰ' and <= '﷿' or >= 'ﹰ' and <= 'ﻼ';
 
     // ───────────────────────── Pictures ─────────────────────────
@@ -704,7 +706,7 @@ internal sealed partial class PdfDocumentReader
 
     private SKBitmap Render(int pageIndex)
     {
-        _pdfBytes ??= PdfPreflight.Checked(_renderSource?.Invoke() ?? File.ReadAllBytes(_path));
+        _pdfBytes ??= PdfPreflight.Checked(File.ReadAllBytes(_path));
         return Conversion.ToImage(_pdfBytes, pageIndex, null,
             new RenderOptions(Dpi: RenderDpi, WithAnnotations: true, WithFormFill: true, BackgroundColor: SKColors.White));
     }

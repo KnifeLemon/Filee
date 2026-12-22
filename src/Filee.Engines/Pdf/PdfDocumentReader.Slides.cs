@@ -45,6 +45,8 @@
 // writing. Blends past the page's backdrop budget (MaxBackdropPaints earlier paints drawn under them, MaxBackdropArea of
 // their area) see only their own picture's graphics.
 
+using System.Text.RegularExpressions;
+using Filee.Core.Conversion;
 using Filee.Engines.Documents;
 using Filee.Engines.Hwp.Hwpx;
 using SkiaSharp;
@@ -59,6 +61,7 @@ using UglyToad.PdfPig.Graphics.Colors;
 using UglyToad.PdfPig.Graphics.Operations;
 using UglyToad.PdfPig.Graphics.Operations.PathPainting;
 using UglyToad.PdfPig.Graphics.Operations.SpecialGraphicsState;
+using UglyToad.PdfPig.Tokenization.Scanner;
 using UglyToad.PdfPig.Tokens;
 
 namespace Filee.Engines.Pdf;
@@ -66,7 +69,17 @@ namespace Filee.Engines.Pdf;
 /// <summary>A PDF page as the content of one editable slide: its size (points) and what goes on it, back to front.</summary>
 /// <param name="Background">"#RRGGBB" of a rectangle filling the page; null = white.</param>
 /// <param name="Notes">The slide's speaker notes (lines separated by LF); null for none.</param>
-internal sealed record PdfSlidePage(double Width, double Height, string? Background, IReadOnlyList<PdfSlideItem> Items, string? Notes = null);
+internal sealed record PdfSlidePage(double Width, double Height, string? Background, IReadOnlyList<PdfSlideItem> Items, string? Notes = null)
+{
+    /// <summary>
+    /// The page can't be rebuilt without losing some of it (text in a font PdfPig can't load, a page it can't read):
+    /// it is shown as a picture of the page instead, its text in the speaker notes (PdfSlidesConverter).
+    /// </summary>
+    public bool AsPicture { get; init; }
+
+    /// <summary>A page shown as a picture (<see cref="AsPicture"/>).</summary>
+    public static PdfSlidePage Picture { get; } = new(0, 0, null, []) { AsPicture = true };
+}
 
 /// <summary>Something on a slide in its box: points from the page's top-left corner, y downwards.</summary>
 internal abstract record PdfSlideItem(SKRect Bounds)
@@ -228,36 +241,62 @@ internal sealed partial class PdfDocumentReader
         {
             throw PasswordProtected();
         }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            throw new PdfUnreadableException(ex);
+        }
 
         using (pdf)
         {
             pdf.AddPageFactory<PdfSlideDrawing, PdfSlideDrawingFactory>();
+            reader._layers = PdfLayerDefaults.Read(pdf);
             var pages = pagesOf(pdf.NumberOfPages);
             if (pages.Count > budget.Limits.MaxPages)
                 throw DocumentLimits.TooLarge($"The PDF has more than {DocumentLimits.Count(budget.Limits.MaxPages)} pages to put on slides.");
             foreach (var index in pages)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                Page page;
-                PdfSlideDrawing drawing;
+                PdfSlidePage content;
                 try
                 {
-                    page = pdf.GetPage(index + 1);
-                    drawing = pdf.GetPage<PdfSlideDrawing>(index + 1);
+                    var page = pdf.GetPage(index + 1);
+                    using var drawing = pdf.GetPage<PdfSlideDrawing>(index + 1);
+                    content = reader.SlidePage(page, drawing, dpi, budget, cancellationToken);
                 }
                 catch (PdfDocumentEncryptedException)
                 {
                     throw PasswordProtected();
                 }
-                using (drawing)
-                    slide(reader.SlidePage(page, drawing, dpi, budget, cancellationToken));
+                catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException and not ConversionRefusedException)
+                {
+                    // A page PdfPig can't read is shown as a picture of it: the rest of the PDF stays editable.
+                    content = PdfSlidePage.Picture;
+                }
+                slide(content);
             }
         }
     }
 
     private PdfSlidePage SlidePage(Page page, PdfSlideDrawing drawing, int dpi, DocumentBudget budget, CancellationToken cancellationToken)
     {
-        var content = ReadPage(page);
+        // Text PdfPig can't read would be lost on a rebuilt slide: the page is shown as it is.
+        if (drawing.UnreadText)
+            return PdfSlidePage.Picture;
+        var hidden = Hidden(drawing);
+        _hiddenPictures = [.. drawing.Paints.OfType<PdfPaintedImage>().Where(i => hidden(i.Order))];
+        drawing.Paints.RemoveAll(p => p is not PdfPaintedImage && hidden(p.Order));
+        drawing.Letters.RemoveAll(l => hidden(l.Order));
+        var (leftOut, drawnGlyphs) = GlyphFates(page, drawing, hidden);
+        _leftOut = leftOut;
+        PageContent content;
+        try
+        {
+            content = ReadPage(page);
+        }
+        finally
+        {
+            _leftOut = null;
+        }
         _tileFiles.Clear();
         var (width, height) = (content.Width, content.Height);
         var notes = Notes(page);
@@ -290,6 +329,9 @@ internal sealed partial class PdfDocumentReader
         }
         var pictures = ordered.Where(i => i.IsPicture).Concat(tables.SelectMany(t => t.Table!.Cells.SelectMany(c => c.Pictures))).ToList();
         entries.AddRange(SlidePictures(pictures, drawing, width, height, budget));
+        drawing.Paints.RemoveAll(_hiddenPictures.Contains);
+        _hiddenPictures.Clear();
+        entries.AddRange(DrawnText(drawing, drawnGlyphs, width, height));
         foreach (var text in texts)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -297,12 +339,235 @@ internal sealed partial class PdfDocumentReader
             budget.Paragraph();
             entries.Add(new Entry(glyphs.Order(text) ?? int.MaxValue, TextBox(text, height, lineRatio), null, default));
         }
-        entries.AddRange(TurnedTexts(page, drawing, height, lineRatio, budget, cancellationToken));
+        _leftOut = leftOut;
+        try
+        {
+            entries.AddRange(TurnedTexts(page, drawing, height, lineRatio, budget, cancellationToken));
+        }
+        finally
+        {
+            _leftOut = null;
+        }
         Blended(entries);
 
         var backdrop = background is null ? SKColors.White : SKColor.Parse(background);
         items.AddRange(Stacked(entries.OrderBy(e => e.Order).ToList(), drawing, width, height, dpi, backdrop, budget, cancellationToken));
         return new PdfSlidePage(width, height, background, items, notes);
+    }
+
+    // ───────────────────────── Text the PDF hides or a text box can't show ─────────────────────────
+
+    /// <summary>Which layers of the PDF are off where it opens (PdfLayerDefaults); null when it has none.</summary>
+    private PdfLayerDefaults? _layers;
+
+    /// <summary>The page's pictures on layers that are off: they stay hidden.</summary>
+    private HashSet<PdfPaint> _hiddenPictures = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Opaque pictures and fills a page's text is looked for under, at most; text under further ones is read.</summary>
+    internal const int MaxCovers = 5_000;
+
+    /// <summary>Glyphs looked at under covers on one page at most, all covers together.</summary>
+    private const int MaxCoverChecks = 5_000_000;
+
+    /// <summary>Points of a fill's outline looked into at most; a fill with a longer one covers nothing.</summary>
+    private const int MaxCoverPoints = 2_000;
+
+    /// <summary>Symbol fonts that come with Windows and Office, whose characters are in the private use area.</summary>
+    internal static readonly Regex SymbolFont = new("Symbol|Wingdings|Webdings|Marlett", RegexOptions.CultureInvariant);
+
+    /// <summary>Whether the paint with this order is on a layer that is off where the PDF opens.</summary>
+    private Func<int, bool> Hidden(PdfSlideDrawing drawing)
+    {
+        if (_layers is not { } defaults || drawing.Layers.Count == 0)
+            return _ => false;
+        var off = new bool[drawing.Layers.Count];
+        for (var i = 0; i < off.Length; i++)
+        {
+            var layer = drawing.Layers[i];
+            off[i] = (layer.Parent >= 0 && off[layer.Parent]) || defaults.IsOff(layer.Properties);
+        }
+        return order => drawing.LayerOf(order) is >= 0 and var layer && off[layer];
+    }
+
+    /// <summary>
+    /// The page's letters that are no text of the slide, and the paint order of the glyphs to draw instead. Hidden in
+    /// the PDF: outside the clipping path (or only clipping), on a layer that is off, or painted before an opaque
+    /// picture or fill over them (the text layer some OCR tools put behind a scan, a correction painted over a price).
+    /// Drawn (PdfGlyphFate.Drawn): faint text such as a watermark, text filled with a pattern or that also clips, and
+    /// glyphs without a character (a font whose codes say nothing about its characters), unless the page has text
+    /// that needs shaping, whose glyphs may have none of their own.
+    /// </summary>
+    private (HashSet<Letter> LeftOut, HashSet<int> Drawn) GlyphFates(Page page, PdfSlideDrawing drawing, Func<int, bool> hidden)
+    {
+        var leftOut = new HashSet<Letter>(ReferenceEqualityComparer.Instance);
+        var drawn = new HashSet<int>();
+        var letters = page.Letters;
+        var glyphs = drawing.Glyphs;
+        if (glyphs.Count == 0 || letters.Count == 0)
+            return (leftOut, drawn);
+        var covered = Covered(drawing, hidden);
+        var shaped = HasComplexText([.. letters]);
+        var spans = ActualTextSpans(page);
+
+        // PdfPig's letters and the drawing's glyphs come from the same content stream, one for one; where they don't
+        // (past the drawing's limits), by where they start.
+        Dictionary<(long, long), Queue<PdfGlyphOrder>>? byPlace = null;
+        if (glyphs.Count != letters.Count)
+        {
+            byPlace = [];
+            foreach (var glyph in glyphs)
+            {
+                var key = (Place(glyph.X), Place(glyph.Y));
+                if (!byPlace.TryGetValue(key, out var queue))
+                    byPlace[key] = queue = new Queue<PdfGlyphOrder>();
+                queue.Enqueue(glyph);
+            }
+        }
+        for (var i = 0; i < letters.Count; i++)
+        {
+            var letter = letters[i];
+            PdfGlyphOrder glyph;
+            if (byPlace is null)
+            {
+                glyph = glyphs[i];
+                if (Math.Abs(glyph.X - letter.StartBaseLine.X) > 0.5 || Math.Abs(glyph.Y - letter.StartBaseLine.Y) > 0.5)
+                    continue;
+            }
+            else if (!byPlace.TryGetValue((Place(letter.StartBaseLine.X), Place(letter.StartBaseLine.Y)), out var queue) || !queue.TryDequeue(out glyph))
+            {
+                continue;
+            }
+            var fate = glyph.Fate;
+            if (fate != PdfGlyphFate.Hidden && (hidden(glyph.Order) || covered.Contains(glyph.Order)))
+                fate = PdfGlyphFate.Hidden;
+            if (fate == PdfGlyphFate.Shown && !shaped && letter.RenderingMode != TextRenderingMode.Neither && spans?.ContainsKey(letter) != true
+                && (glyph.NoCharacter || HasNoCharacter(letter)))
+                fate = PdfGlyphFate.Drawn;
+            if (fate == PdfGlyphFate.Shown)
+                continue;
+            leftOut.Add(letter);
+            if (fate == PdfGlyphFate.Drawn)
+                drawn.Add(glyph.Order);
+        }
+        return (leftOut, drawn);
+    }
+
+    private static long Place(double value) => (long)Math.Round(value * 10);
+
+    /// <summary>
+    /// A letter with no character for it: none at all, or one for private use in a font that other computers don't have
+    /// (an icon font). A glyph as wide as a letter but without height is a space its font's Unicode map leaves out.
+    /// </summary>
+    private static bool HasNoCharacter(Letter letter)
+    {
+        if (letter.Value.Any(c => c is >= '\uE000' and <= '\uF8FF'))
+            return !SymbolFont.IsMatch(letter.FontName ?? "");
+        if (letter.Value.Length == 0 && letter.BoundingBox is { Width: > 0.01, Height: <= 0.01 })
+            return false;
+        return letter.Value.Length == 0 || letter.Value.Any(c => c == '\uFFFD' || (char.IsControl(c) && c is not ('\t' or '\n' or '\r')));
+    }
+
+    /// <summary>
+    /// The paint order of the glyphs an opaque picture or solid fill painted after them covers (the middle of the
+    /// glyph lies under it and inside its clipping path), for up to <see cref="MaxCovers"/> of them.
+    /// </summary>
+    private HashSet<int> Covered(PdfSlideDrawing drawing, Func<int, bool> hidden)
+    {
+        var covered = new HashSet<int>();
+        const float Cell = 48;
+        var grid = new Dictionary<(int, int), List<PdfGlyphOrder>>();
+        var extent = SKRect.Empty;
+        foreach (var glyph in drawing.Glyphs)
+        {
+            if (!float.IsFinite(glyph.Center.X) || !float.IsFinite(glyph.Center.Y) || Math.Abs(glyph.Center.X) > 1e6 || Math.Abs(glyph.Center.Y) > 1e6)
+                continue;
+            var at = SKRect.Inflate(new SKRect(glyph.Center.X, glyph.Center.Y, glyph.Center.X, glyph.Center.Y), 1, 1);
+            extent = extent.IsEmpty ? at : SKRect.Union(extent, at);
+            var key = ((int)Math.Floor(glyph.Center.X / Cell), (int)Math.Floor(glyph.Center.Y / Cell));
+            if (!grid.TryGetValue(key, out var list))
+                grid[key] = list = [];
+            list.Add(glyph);
+        }
+        var (covers, checks) = (0, 0L);
+        foreach (var paint in drawing.Paints)
+        {
+            if (covers >= MaxCovers || checks >= MaxCoverChecks)
+                break;
+            SKPath? outline = null;
+            var owned = false;
+            switch (paint)
+            {
+                case PdfPaintedImage image when !image.IsMask && image.Alpha >= 0.999 && image.Mask is null && image.Blend == SKBlendMode.SrcOver
+                                                && !_hiddenPictures.Contains(image) && !HasOwnMask(image):
+                    outline = new SKPath();
+                    outline.AddPoly([image.Matrix.MapPoint(0, 0), image.Matrix.MapPoint(1, 0), image.Matrix.MapPoint(1, 1), image.Matrix.MapPoint(0, 1)]);
+                    owned = true;
+                    break;
+                case PdfPaintedPath { Fill: { IsSolid: true, Alpha: >= 0.999 } fill, Mask: null, Blend: SKBlendMode.SrcOver } path
+                    when fill.Color.Alpha == 255 && path.Outline.PointCount <= MaxCoverPoints:
+                    outline = path.Outline;
+                    break;
+            }
+            if (outline is null)
+                continue;
+            try
+            {
+                var box = outline.Bounds;
+                if (paint.Clip is { } clip)
+                    box.Intersect(clip.Bounds);
+                box.Intersect(extent); // only where glyphs are
+                if (box.Width <= 0 || box.Height <= 0)
+                    continue;
+                covers++;
+                for (var x = (int)Math.Floor(box.Left / Cell); x <= (int)Math.Floor(box.Right / Cell); x++)
+                {
+                    for (var y = (int)Math.Floor(box.Top / Cell); y <= (int)Math.Floor(box.Bottom / Cell); y++)
+                    {
+                        if (!grid.TryGetValue((x, y), out var list))
+                            continue;
+                        checks += list.Count;
+                        // A glyph covered once is covered: it leaves the cell.
+                        list.RemoveAll(glyph =>
+                        {
+                            var (gx, gy) = (glyph.Center.X, glyph.Center.Y);
+                            if (glyph.Order >= paint.Order || !box.Contains(gx, gy) || !outline.Contains(gx, gy) || paint.Clip?.Contains(gx, gy) == false)
+                                return false;
+                            covered.Add(glyph.Order);
+                            return true;
+                        });
+                    }
+                }
+            }
+            finally
+            {
+                if (owned)
+                    outline.Dispose();
+            }
+        }
+        return covered;
+    }
+
+    /// <summary>The picture lets what is under it show through: a soft mask or a colour-key or stencil mask of its own.</summary>
+    private static bool HasOwnMask(PdfPaintedImage image) =>
+        image.Image is { } source && (source.ImageDictionary.ContainsKey(NameToken.Create("SMask")) || source.ImageDictionary.ContainsKey(NameToken.Mask));
+
+    /// <summary>The glyphs a text box can't show (<paramref name="drawn"/>, by paint order), as paints for the slide's pictures.</summary>
+    private static IEnumerable<Entry> DrawnText(PdfSlideDrawing drawing, HashSet<int> drawn, double width, double height)
+    {
+        if (drawn.Count == 0)
+            yield break;
+        var page = new SKRect(0, 0, (float)width, (float)height);
+        foreach (var letter in drawing.Letters)
+        {
+            if (!drawn.Contains(letter.Order))
+                continue;
+            var area = letter.Area;
+            if (letter.Clip is { } clip)
+                area.Intersect(clip.Bounds);
+            area.Intersect(page);
+            if (area.Width > 0 && area.Height > 0)
+                yield return new Entry(letter.Order, null, letter, area);
+        }
     }
 
     /// <summary>
@@ -736,7 +1001,7 @@ internal sealed partial class PdfDocumentReader
     {
         var entries = new List<Entry>();
         var turned = page.Letters
-            .Where(l => l.TextOrientation != TextOrientation.Horizontal && !string.IsNullOrWhiteSpace(l.Value)
+            .Where(l => l.TextOrientation != TextOrientation.Horizontal && !string.IsNullOrWhiteSpace(l.Value) && _leftOut?.Contains(l) != true
                         && (l.RenderingMode != TextRenderingMode.Neither || _ocrLayer))
             .Select(l => (Letter: l, Angle: Angle(l)))
             .Where(l => l.Angle is not null)
@@ -882,6 +1147,8 @@ internal sealed partial class PdfDocumentReader
             var shown = image.Matrix.MapRect(SKRect.Create(0, 0, 1, 1));
             if (image.Image is { IsImageMask: true })
             {
+                if (_hiddenPictures.Contains(image))
+                    continue;
                 if (shown.Width < 1 || shown.Height < 1 || !shown.IntersectsWith(page) || _pictures >= 200)
                     continue;
                 if (Stencil(image) is { } stencil && Placed(Masked(stencil, image), image, true) is { } placed)
@@ -917,6 +1184,16 @@ internal sealed partial class PdfDocumentReader
             if (match < 0)
                 continue;
             used[match] = true;
+            if (_hiddenPictures.Contains(image))
+                continue; // on a layer that is off
+            if (image.Clip is { Text: true } textClip)
+            {
+                // Seen through letters: drawn, the glyphs' outlines cutting it.
+                var area = SKRect.Intersect(shown, textClip.Bounds);
+                if (area.Width > 0 && area.Height > 0)
+                    entries.Add(new Entry(image.Order, null, image, area));
+                continue;
+            }
             var path = pictures[match].PicturePath!;
             var natural = image.Image is { } source && PictureSize(path) is { } size && size == (source.WidthInSamples, source.HeightInSamples);
             // A picture cut out of the rendered page is the part of the page it shows, upright.
@@ -1117,6 +1394,13 @@ internal sealed partial class PdfDocumentReader
                             area.Intersect(clip.Bounds);
                         if (area.Width <= 0 || area.Height <= 0 || !area.IntersectsWith(page))
                             continue; // clipped away, or off the page
+                        if (path.Clip is { Text: true })
+                        {
+                            // Seen through letters: drawn, the glyphs' outlines cutting it.
+                            first = false;
+                            entries.Add(new Entry(path.Order, null, path, area));
+                            continue;
+                        }
                         var cut = path.Clip is { } c && Cuts(c, path.Outline, half, path.Stroke is not null);
                         if (first)
                         {
@@ -1150,7 +1434,7 @@ internal sealed partial class PdfDocumentReader
                         if (area.Width <= 0 || area.Height <= 0)
                             continue;
                         first = false;
-                        if (ShadingShape(shading, page) is { } shape)
+                        if (shading.Clip is not { Text: true } && ShadingShape(shading, page) is { } shape)
                         {
                             budget.Object();
                             entries.Add(new Entry(shading.Order, shape, shading, area));
@@ -1709,3 +1993,87 @@ internal sealed partial class PdfDocumentReader
         };
     }
 }
+
+/// <summary>
+/// Which optional content groups (layers) a PDF shows where it opens: its default configuration (/OCProperties /D),
+/// /OFF and /ON over /BaseState. A membership dictionary (OCMD) is off as its policy (/P) says of its groups; visibility
+/// expressions (/VE) and usage settings (print or view only) are not followed: such content is shown.
+/// </summary>
+internal sealed class PdfLayerDefaults
+{
+    /// <summary>Groups looked at in /OFF and /ON, and in a membership dictionary, at most.</summary>
+    private const int MaxGroups = 10_000;
+
+    private readonly List<DictionaryToken> _off;
+    private readonly List<DictionaryToken> _on;
+    private readonly bool _baseOff;
+    private readonly IPdfTokenScanner _scanner;
+
+    private PdfLayerDefaults(List<DictionaryToken> off, List<DictionaryToken> on, bool baseOff, IPdfTokenScanner scanner) =>
+        (_off, _on, _baseOff, _scanner) = (off, on, baseOff, scanner);
+
+    /// <summary>The defaults of <paramref name="pdf"/>; null when it has no layers or they can't be read (all shown).</summary>
+    public static PdfLayerDefaults? Read(PdfDocument pdf)
+    {
+        try
+        {
+            var scanner = pdf.Structure.TokenScanner;
+            if (Resolve(Get(pdf.Structure.Catalog.CatalogDictionary, "OCProperties"), scanner) is not DictionaryToken properties
+                || Resolve(Get(properties, "D"), scanner) is not DictionaryToken configuration)
+                return null;
+            List<DictionaryToken> Groups(string key) =>
+                Resolve(Get(configuration, key), scanner) is ArrayToken array
+                    ? [.. array.Data.Take(MaxGroups).Select(t => Resolve(t, scanner)).OfType<DictionaryToken>()]
+                    : [];
+            var baseOff = Resolve(Get(configuration, "BaseState"), scanner) is NameToken { Data: "OFF" };
+            return new PdfLayerDefaults(Groups("OFF"), Groups("ON"), baseOff, scanner);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Whether content marked with <paramref name="properties"/> (BDC /OC) is hidden where the PDF opens.</summary>
+    public bool IsOff(DictionaryToken properties)
+    {
+        try
+        {
+            if (Resolve(Get(properties, "Type"), _scanner) is NameToken { Data: "OCMD" })
+            {
+                var groups = Resolve(Get(properties, "OCGs"), _scanner) switch
+                {
+                    DictionaryToken one => [one],
+                    ArrayToken array => array.Data.Take(MaxGroups).Select(t => Resolve(t, _scanner)).OfType<DictionaryToken>().ToList(),
+                    _ => [],
+                };
+                if (groups.Count == 0)
+                    return false;
+                var on = groups.Count(g => !GroupOff(g));
+                return (Resolve(Get(properties, "P"), _scanner) as NameToken)?.Data switch
+                {
+                    "AllOn" => on < groups.Count,
+                    "AnyOff" => on == groups.Count,
+                    "AllOff" => on > 0,
+                    _ => on == 0, // AnyOn
+                };
+            }
+            return GroupOff(properties);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            return false;
+        }
+    }
+
+    private bool GroupOff(DictionaryToken group) => _baseOff ? !_on.Any(group.Equals) : _off.Any(group.Equals);
+
+    private static IToken? Get(DictionaryToken dictionary, string key) =>
+        dictionary.TryGet(NameToken.Create(key), out var token) ? token : null;
+
+    private static IToken? Resolve(IToken? token, IPdfTokenScanner scanner) =>
+        token is IndirectReferenceToken reference ? scanner.Get(reference.Data)?.Data : token;
+}
+
+/// <summary>PdfPig can't open the PDF at all (ReadSlides): its pages can still be shown as pictures (PdfSlidesConverter).</summary>
+internal sealed class PdfUnreadableException(Exception inner) : Exception("PdfPig can't read the PDF.", inner);
