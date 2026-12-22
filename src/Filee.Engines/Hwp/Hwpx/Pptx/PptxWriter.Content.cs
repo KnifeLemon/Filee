@@ -416,7 +416,7 @@ internal sealed partial class PptxWriter
                                        || font.Contains("Mono", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>An absolute web or mail address for a hyperlink relationship, or null (bookmarks, broken addresses).</summary>
-    private static string? Hyperlink(string target)
+    internal static string? Hyperlink(string target)
     {
         if (target.StartsWith('#') || !Uri.TryCreate(target.Trim(), UriKind.Absolute, out var uri))
             return null;

@@ -61,7 +61,7 @@ internal sealed partial class PptxWriter
     }
 
     /// <summary>Content that needs Office 2010's drawing extensions (a14), and what readers without them show.</summary>
-    private static string Alternate(string choice, string fallback) =>
+    internal static string Alternate(string choice, string fallback) =>
         $"<mc:AlternateContent xmlns:mc=\"{McNamespace}\" xmlns:m=\"{MathNamespace}\">" +
         $"<mc:Choice xmlns:a14=\"{A14Namespace}\" Requires=\"a14\">{choice}</mc:Choice>" +
         $"<mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>";

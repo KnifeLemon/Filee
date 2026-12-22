@@ -23,7 +23,7 @@ internal sealed partial class OdpWriter
     private const int ListLevels = 10;
 
     /// <summary>A paragraph's bullet or number: the label, its format, and whether a tab (else a space) follows it.</summary>
-    private sealed record Label(string Text, HCharFormat Format, bool Tab, string? NumberFormat = null, string Prefix = "", string Suffix = "", int Value = 0);
+    internal sealed record Label(string Text, HCharFormat Format, bool Tab, string? NumberFormat = null, string Prefix = "", string Suffix = "", int Value = 0);
 
     private void Paragraphs(StringBuilder sb, List<HParagraph> paragraphs)
     {
@@ -64,7 +64,7 @@ internal sealed partial class OdpWriter
     // ───────────────────────── Lists ─────────────────────────
 
     /// <summary>The bullet or number a paragraph starts with in the model, or null.</summary>
-    private static Label? FindLabel(HParagraph paragraph)
+    internal static Label? FindLabel(HParagraph paragraph)
     {
         var inlines = paragraph.Inlines;
         if (inlines.Count < 3 || inlines[0] is not HText first || first.GetType() != typeof(HText) || first.Text.Length is 0 or > 12)
@@ -105,7 +105,7 @@ internal sealed partial class OdpWriter
     }
 
     /// <summary>A label of letters as letters or Roman numerals, whichever continues the level's numbering.</summary>
-    private static Label Numbered(Label label, (string Format, int Value)? before)
+    internal static Label Numbered(Label label, (string Format, int Value)? before)
     {
         if (label.NumberFormat is not ("a" or "A"))
             return label;

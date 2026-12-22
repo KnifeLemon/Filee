@@ -410,7 +410,7 @@ internal sealed partial class OdpWriter
     }
 
     /// <summary>The pictures of the package, each stored once under Pictures/.</summary>
-    private sealed class Media
+    internal sealed class Media
     {
         private readonly Dictionary<string, string> _paths = new(StringComparer.Ordinal);
         private readonly Dictionary<byte[], string?> _stored = new(ReferenceEqualityComparer.Instance);
@@ -461,7 +461,7 @@ internal sealed partial class OdpWriter
         }
 
         /// <summary>The formats stored as they are, by their signature.</summary>
-        private static (string Extension, string MediaType)? Kind(byte[] data)
+        internal static (string Extension, string MediaType)? Kind(byte[] data)
         {
             var span = data.AsSpan();
             if (span.Length < 8)
