@@ -24,11 +24,14 @@ internal sealed class ZstdReader : Stream
     public ZstdReader(Stream input, string name)
     {
         _name = name;
-        Span<byte> magic = stackalloc byte[4];
-        var start = input.Position;
-        if (input.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false) < magic.Length || !IsFrameStart(magic))
-            throw ArchiveSafety.NotAnArchive(name);
-        input.Position = start;
+        if (input.CanSeek) // the data of an encrypted ZIP entry can't
+        {
+            Span<byte> magic = stackalloc byte[4];
+            var start = input.Position;
+            if (input.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false) < magic.Length || !IsFrameStart(magic))
+                throw ArchiveSafety.NotAnArchive(name);
+            input.Position = start;
+        }
         _decoder = new DecompressionStream(new NonClosingStream(input), leaveOpen: false);
     }
 

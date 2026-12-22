@@ -279,27 +279,30 @@ internal static class ArchiveSafety
     }
 
     private const string RefusalKey = "Filee.ArchiveRefusal";
-    private const string EncryptedKey = "Filee.ArchiveEncrypted";
 
     /// <summary>True for the exceptions of <see cref="Refusal"/>.</summary>
     public static bool IsRefusal(Exception exception) => exception.Data.Contains(RefusalKey);
 
     /// <summary>
-    /// True for <see cref="Encrypted"/>: Filee's own readers can't decrypt, but 7-Zip can with the password the app asks
-    /// for (#1791), so the archive goes to 7-Zip when it is installed.
+    /// True for failures that come from the archive's data, or from what a reader lacks: not for refusals, password
+    /// errors, cancellation or a full or unwritable disk.
     /// </summary>
-    public static bool IsEncrypted(Exception exception) => exception.Data.Contains(EncryptedKey);
-
-    /// <summary>An encrypted archive Filee's own readers can't open, even with a password.</summary>
-    public static Exception Encrypted(string archiveName)
+    public static bool IsDamage(Exception exception) => !IsRefusal(exception) && exception switch
     {
-        var exception = Refusal($"{archiveName} is password-protected. Filee cannot unpack encrypted archives.");
-        exception.Data[EncryptedKey] = true;
-        return exception;
-    }
+        OperationCanceledException or UnauthorizedAccessException or OutOfMemoryException => false,
+        EndOfStreamException => true,
+        IOException => false,
+        _ => true,
+    };
 
     /// <summary>
-    /// An archive 7-Zip opens with its password (#1791): none was given, or <paramref name="wrongPassword"/>. The app
+    /// An encrypted archive or disk image of a kind nothing here opens, even with its password (ARJ, ALZ, EGG, DMG …).
+    /// </summary>
+    public static Exception Encrypted(string archiveName) =>
+        Refusal($"{archiveName} is password-protected. Filee cannot unpack this kind of encrypted archive.");
+
+    /// <summary>
+    /// An archive that opens with its password (#1791): none was given, or <paramref name="wrongPassword"/>. The app
     /// asks for one; elsewhere the file fails with the message, which never holds the password.
     /// </summary>
     public static Exception PasswordNeeded(string archiveName, bool wrongPassword) =>

@@ -49,13 +49,25 @@ internal static class ArchiveFormatBuilders
     /// <paramref name="encrypted"/> declares an AES coder in front (the data is then garbage, as without the key);
     /// <paramref name="declaredSize"/> replaces the sizes the header states (for bomb tests); <paramref name="method"/>
     /// names another one-byte coder in place of copy (the data stays as it is, for methods no reader should decode).
+    /// With a <paramref name="password"/> the AES coder is real (2^<paramref name="cycles"/> rounds of SHA-256, or the
+    /// password itself as the key for 63), and <paramref name="lockNames"/> encrypts the header as well.
     /// </summary>
     public static byte[] SevenZip(IReadOnlyList<TestEntry> entries, bool lzma = true, bool encrypted = false, long? declaredSize = null,
-        byte method = 0x00)
+        byte method = 0x00, string? password = null, bool lockNames = false, int cycles = 10, byte[]? salt = null)
     {
+        salt ??= [];
+        encrypted |= password is not null;
+        var iv = Noise(16, 5);
+        byte[] aesProperties = password is null
+            ? [0x03, 0x00]
+            : [(byte)(cycles | 0x40 | (salt.Length > 0 ? 0x80 : 0)), (byte)(Math.Max(0, salt.Length - 1) << 4 | 0x0F), .. salt, .. iv];
+        byte[] Lock(byte[] data) => EncryptedArchiveBuilders.Cbc(data, SevenZipKey(password!, cycles, salt), iv);
         var files = entries.Where(e => !e.IsFolder && e.Data!.Length > 0).ToList();
         var joined = files.SelectMany(f => f.Data!).ToArray();
         var packed = lzma ? RawLzma(joined, endMarker: false) : joined;
+        var plainLength = packed.Length; // what the AES coder unpacks to, without the zeros up to a whole block
+        if (password is not null)
+            packed = Lock(packed);
 
         var header = new MemoryStream();
         void Byte(int b) => header.WriteByte((byte)b);
@@ -110,8 +122,8 @@ internal static class ArchiveFormatBuilders
             {
                 Byte(0x24); // AES-256 + SHA-256, id size 4, has properties
                 header.Write([0x06, 0xF1, 0x07, 0x01]);
-                Number(2);
-                header.Write([0x03, 0x00]);
+                Number((ulong)aesProperties.Length);
+                header.Write(aesProperties);
                 // Bind pair: the first coder's input is the AES coder's output.
                 Number(0);
                 Number(1);
@@ -120,7 +132,7 @@ internal static class ArchiveFormatBuilders
             var total = (ulong)(declaredSize ?? joined.Length);
             Number(total);
             if (encrypted)
-                Number((ulong)packed.Length);
+                Number((ulong)plainLength);
             Byte(0x00);
 
             Byte(0x08); // SubStreamsInfo
@@ -177,6 +189,27 @@ internal static class ArchiveFormatBuilders
         Byte(0x00);
 
         var headerBytes = header.ToArray();
+        if (lockNames)
+        {
+            // An encoded header: one more packed stream after the data, its folder a lone AES coder with the header's CRC.
+            var locked = Lock(headerBytes);
+            header = new MemoryStream();
+            header.Write([0x17, 0x06]);
+            Number((ulong)packed.Length);
+            Number(1);
+            Byte(0x09);
+            Number((ulong)locked.Length);
+            header.Write([0x00, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x24, 0x06, 0xF1, 0x07, 0x01]);
+            Number((ulong)aesProperties.Length);
+            header.Write(aesProperties);
+            Byte(0x0C);
+            Number((ulong)headerBytes.Length);
+            header.Write([0x0A, 0x01]);
+            header.Write(BitConverter.GetBytes(Crc32.Compute(headerBytes)));
+            header.Write([0x00, 0x00]);
+            packed = [.. packed, .. locked];
+            headerBytes = header.ToArray();
+        }
         var start = new byte[20];
         BinaryPrimitives.WriteUInt64LittleEndian(start, (ulong)packed.Length);
         BinaryPrimitives.WriteUInt64LittleEndian(start.AsSpan(8), (ulong)headerBytes.Length);
@@ -188,6 +221,21 @@ internal static class ArchiveFormatBuilders
         output.Write(packed);
         output.Write(headerBytes);
         return output.ToArray();
+    }
+
+    /// <summary>The AES-256 key of a 7z: SHA-256 over 2^cycles times salt, UTF-16 password and a 64-bit round number.</summary>
+    private static byte[] SevenZipKey(string password, int cycles, byte[] salt)
+    {
+        byte[] seed = [.. salt, .. Encoding.Unicode.GetBytes(password)];
+        if (cycles == 63)
+            return [.. seed.Concat(new byte[32]).Take(32)];
+        var message = new MemoryStream();
+        for (long i = 0; i < 1L << cycles; i++)
+        {
+            message.Write(seed);
+            message.Write(BitConverter.GetBytes(i));
+        }
+        return System.Security.Cryptography.SHA256.HashData(message.ToArray());
     }
 
     private static byte[] BitVector(bool[] bits)
@@ -1003,6 +1051,96 @@ internal static class ArchiveFormatBuilders
         return output.ToArray();
     }
 
+    /// <summary>
+    /// A cabinet set, "set1.cab", "set2.cab" …: one folder that goes on from cabinet to cabinet, cut after
+    /// <c>Bytes</c> bytes of its data block number <c>Block</c> (0: before that block). A file is listed in every cabinet
+    /// that has a block of it.
+    /// </summary>
+    public static byte[][] CabSet(IReadOnlyList<TestEntry> entries, CabCompression compression, params (int Block, int Bytes)[] cuts)
+    {
+        var files = entries.Where(e => !e.IsFolder).ToList();
+        var blocks = CabBlocks([.. files.SelectMany(f => f.Data!)], compression);
+        var starts = new List<long> { 0 }; // of every block, unpacked
+        foreach (var block in blocks)
+            starts.Add(starts[^1] + block.Unpacked);
+        var count = cuts.Length + 1;
+        // The unpacked range of the blocks each cabinet has data of.
+        (long From, long To) Range(int cabinet) => (cabinet == 0 ? 0 : starts[cuts[cabinet - 1].Block],
+            cabinet == count - 1 ? starts[^1] : starts[cuts[cabinet].Block + (cuts[cabinet].Bytes > 0 ? 1 : 0)]);
+
+        var set = new byte[count][];
+        for (var c = 0; c < count; c++)
+        {
+            var data = new MemoryStream();
+            var records = 0;
+            var (firstBlock, firstByte) = c == 0 ? (0, 0) : cuts[c - 1];
+            var (lastBlock, lastBytes) = c == count - 1 ? (blocks.Count, 0) : cuts[c];
+            for (var b = firstBlock; b < blocks.Count && (b < lastBlock || b == lastBlock && lastBytes > 0); b++, records++)
+            {
+                var from = b == firstBlock ? firstByte : 0;
+                var part = blocks[b].Packed[from..(b == lastBlock ? lastBytes : blocks[b].Packed.Length)];
+                var header = new byte[8];
+                BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(4), (ushort)part.Length);
+                BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(6), (ushort)(b == lastBlock ? 0 : blocks[b].Unpacked)); // 0: goes on
+                BinaryPrimitives.WriteUInt32LittleEndian(header, CabReader.Checksum(header.AsSpan(4), CabReader.Checksum(part, 0)));
+                data.Write(header);
+                data.Write(part);
+            }
+
+            var listed = new MemoryStream();
+            var listedCount = 0;
+            long offset = 0;
+            bool Has(int cabinet, long start, long end) =>
+                cabinet >= 0 && cabinet < count && start < Range(cabinet).To && Math.Max(end, start + 1) > Range(cabinet).From;
+            foreach (var file in files)
+            {
+                var (start, end) = (offset, offset + file.Data!.Length);
+                offset = end;
+                if (!Has(c, start, end) && !(start == end && start == starts[^1] && c == count - 1))
+                    continue;
+                var fields = new byte[16];
+                BinaryPrimitives.WriteUInt32LittleEndian(fields, (uint)file.Data.Length);
+                BinaryPrimitives.WriteUInt32LittleEndian(fields.AsSpan(4), (uint)start);
+                BinaryPrimitives.WriteUInt16LittleEndian(fields.AsSpan(8), (Has(c - 1, start, end), Has(c + 1, start, end)) switch
+                {
+                    (true, true) => 0xFFFF,
+                    (true, false) => 0xFFFD,
+                    (false, true) => 0xFFFE,
+                    _ => 0,
+                });
+                var dos = DosTime(file.Time);
+                BinaryPrimitives.WriteUInt16LittleEndian(fields.AsSpan(10), (ushort)(dos >> 16));
+                BinaryPrimitives.WriteUInt16LittleEndian(fields.AsSpan(12), (ushort)dos);
+                BinaryPrimitives.WriteUInt16LittleEndian(fields.AsSpan(14), 0xA0);
+                listed.Write(fields);
+                listed.Write(Encoding.UTF8.GetBytes(file.Name.Replace('/', '\\') + "\0"));
+                listedCount++;
+            }
+
+            var names = (c > 0 ? $"set{c}.cab\0Disk {c}\0" : "") + (c < count - 1 ? $"set{c + 2}.cab\0Disk {c + 2}\0" : "");
+            var head = new byte[36 + names.Length + 8];
+            var filesOffset = head.Length;
+            var dataOffset = filesOffset + (int)listed.Length;
+            "MSCF"u8.CopyTo(head);
+            BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(8), dataOffset + (int)data.Length);
+            BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(16), filesOffset);
+            head[24] = 3;
+            head[25] = 1;
+            head[26] = 1;
+            BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(28), (ushort)listedCount);
+            head[30] = (byte)((c > 0 ? 1 : 0) | (c < count - 1 ? 2 : 0));
+            head[32] = 0x77; // set id
+            head[34] = (byte)c;
+            Encoding.ASCII.GetBytes(names).CopyTo(head, 36);
+            BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(36 + names.Length), dataOffset);
+            BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(40 + names.Length), (ushort)records);
+            head[42 + names.Length] = (byte)(compression == CabCompression.LzxStored ? 3 : compression == CabCompression.None ? 0 : 1);
+            head[43 + names.Length] = (byte)(compression == CabCompression.LzxStored ? 16 : 0);
+            set[c] = [.. head, .. listed.ToArray(), .. data.ToArray()];
+        }
+        return set;
+    }
+
     /// <summary>The CFDATA payloads (and unpacked sizes) of one folder's data.</summary>
     private static List<(byte[] Packed, int Unpacked)> CabBlocks(byte[] joined, CabCompression compression)
     {
@@ -1637,6 +1775,6 @@ internal static class ArchiveFormatBuilders
         }
     }
 
-    private static uint DosTime(DateTime t) =>
+    internal static uint DosTime(DateTime t) =>
         (uint)((t.Year - 1980) << 25 | t.Month << 21 | t.Day << 16 | t.Hour << 11 | t.Minute << 5 | t.Second / 2);
 }

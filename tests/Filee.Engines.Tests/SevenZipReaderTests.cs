@@ -6,6 +6,7 @@
 
 using System.Buffers.Binary;
 using System.Text;
+using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Archives;
 using Filee.Engines.Archives.Lzma;
@@ -118,7 +119,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         var tree = MakeSourceTree(dir);
         var output = Path.Combine(dir, "out.7z");
         await new ArchivePacker().PackAsync([new PackItem(tree, "자료 🚀")], output, "7z", level, dir, null, Ct);
-        Assert.False(SevenZipReader.NeedsOtherDecoder(output));
+        Assert.False(SevenZipReader.NeedsOtherDecoder(output, cancellationToken: Ct));
 
         foreach (var unpacked in new[] { ReadOwn(output, dir), await UnpackAsync(output, dir) })
         {
@@ -185,7 +186,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         // And with 7-Zip there: still Filee's reader (no hand-off), still no "password" refusal.
         if (SevenZipExe is not null)
         {
-            Assert.False(SevenZipReader.NeedsOtherDecoder(archives[^1]));
+            Assert.False(SevenZipReader.NeedsOtherDecoder(archives[^1], cancellationToken: Ct));
             var target = Directory.CreateDirectory(Path.Combine(dir, "with7z")).FullName;
             var unpacked = await new ArchiveExtractor(Archives.SevenZip.Locate()).ExtractAsync(archives[^1], "7z", target, Ct);
             Assert.True(File.Exists(Path.Combine(unpacked, "top", "inner", "zero.txt")));
@@ -255,7 +256,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         var output = Path.Combine(dir, "theirs.7z");
         await Run7zAsync(["a", "-t7z", .. switches.Split(' '), output, tree]);
         TestContext.Current.TestOutputHelper?.WriteLine($"{switches}: {Methods(output)}");
-        Assert.False(SevenZipReader.NeedsOtherDecoder(output));
+        Assert.False(SevenZipReader.NeedsOtherDecoder(output, cancellationToken: Ct));
 
         var root = Path.Combine(ReadOwn(output, dir), "자료 🚀");
         Assert.Equal(Snapshot(tree), Snapshot(root));
@@ -485,7 +486,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         var packed = Path.Combine(dir, filter + ".7z");
         await Run7zAsync("a", "-t7z", "-mf=" + filter, "-mx1", packed, source);
         Assert.Contains(filter, Methods(packed));
-        Assert.False(SevenZipReader.NeedsOtherDecoder(packed));
+        Assert.False(SevenZipReader.NeedsOtherDecoder(packed, cancellationToken: Ct));
         Assert.Equal(Snapshot(source), Snapshot(Path.Combine(ReadOwn(packed, dir), "code")));
 
         // Stored after the filter, the packed stream is the filtered data: it shows the filter did convert.
@@ -532,7 +533,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         var methods = Methods(output);
         Assert.Contains("ARM64", methods);
         Assert.Contains("ARMT", methods);
-        Assert.False(SevenZipReader.NeedsOtherDecoder(output));
+        Assert.False(SevenZipReader.NeedsOtherDecoder(output, cancellationToken: Ct));
         Assert.Equal(Snapshot(source), Snapshot(Path.Combine(ReadOwn(output, dir), "apps")));
         Assert.Equal(Snapshot(source), Snapshot(Path.Combine(await UnpackAsync(output, dir), "apps")));
     }
@@ -545,7 +546,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         var tree = MakeSourceTree(dir);
         var output = Path.Combine(dir, "ppmd.7z");
         await Run7zAsync("a", "-t7z", "-m0=PPMd", output, tree);
-        Assert.True(SevenZipReader.NeedsOtherDecoder(output));
+        Assert.True(SevenZipReader.NeedsOtherDecoder(output, cancellationToken: Ct));
         await using (var file = File.OpenRead(output))
             Assert.Equal("the 7z method PPMd", Assert.Throws<SevenZipUnsupportedException>(() => SevenZipReader.Extract(file, "ppmd.7z", dir, Ct)).Message);
 
@@ -555,7 +556,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
     }
 
     [Fact]
-    public async Task Password_protected_7z_is_refused_with_or_without_encrypted_names()
+    public async Task Password_protected_7z_asks_for_it_with_or_without_encrypted_names()
     {
         Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads (optional engine, not installed)");
         var dir = fx.NewFolder();
@@ -565,24 +566,24 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         {
             var output = Path.Combine(dir, $"locked{switches}.7z");
             await Run7zAsync("a", "-t7z", "-pfilee", switches, output, secret);
-            Assert.False(SevenZipReader.NeedsOtherDecoder(output));
+            Assert.False(SevenZipReader.NeedsOtherDecoder(output, cancellationToken: Ct));
             await using (var file = File.OpenRead(output))
-                Assert.Contains("password-protected", Assert.Throws<InvalidDataException>(() => SevenZipReader.Extract(file, "locked.7z", dir, Ct)).Message);
+                Assert.Contains("password-protected", Assert.Throws<ArchivePasswordException>(() => SevenZipReader.Extract(file, "locked.7z", dir, Ct)).Message);
             foreach (var extractor in new[] { new ArchiveExtractor(null), new ArchiveExtractor(Archives.SevenZip.Locate()) })
             {
                 var target = Directory.CreateDirectory(Path.Combine(dir, "t-" + Guid.NewGuid().ToString("N")[..6])).FullName;
-                var error = await Assert.ThrowsAsync<InvalidDataException>(() => extractor.ExtractAsync(output, "7z", target, Ct));
+                var error = await Assert.ThrowsAsync<ArchivePasswordException>(() => extractor.ExtractAsync(output, "7z", target, Ct));
                 Assert.Contains("password-protected", error.Message);
             }
         }
     }
 
     [Fact]
-    public async Task The_builders_encrypted_7z_is_refused()
+    public async Task The_builders_encrypted_7z_asks_for_a_password()
     {
         var dir = fx.NewFolder();
         var locked = Write(dir, "locked.7z", SevenZip([new("secret.txt", Words(1000)), new("empty.txt", [])], encrypted: true));
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => UnpackAsync(locked, dir));
+        var error = await Assert.ThrowsAsync<ArchivePasswordException>(() => UnpackAsync(locked, dir));
         Assert.Contains("password-protected", error.Message);
     }
 

@@ -53,6 +53,27 @@ internal sealed class SplitVolumes : Stream
         }
     }
 
+    /// <summary>The volumes <paramref name="paths"/> joined in this order.</summary>
+    public static SplitVolumes Join(IEnumerable<string> paths)
+    {
+        var parts = new List<FileStream>();
+        try
+        {
+            foreach (var path in paths)
+                parts.Add(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16));
+            return new SplitVolumes([.. parts]);
+        }
+        catch
+        {
+            foreach (var part in parts)
+                part.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Where each volume starts in the joined stream.</summary>
+    public IReadOnlyList<long> Starts => _starts;
+
     /// <summary>Number of volumes found.</summary>
     public int Count => _parts.Length;
 

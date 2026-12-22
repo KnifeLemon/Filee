@@ -1,5 +1,5 @@
 // Mutation fuzzing of Filee's own archive readers (ar / DEB, cpio, RPM, ISO 9660, Unix compress, lzip, ALZ, EGG, 7z,
-// CAB, LHA, ARJ, disk images with FAT, exFAT, ext2/3/4, UDF and DMG, the LZFSE decoder, and the LZMA / LZMA2 / .xz
+// CAB, LHA, ARJ, encrypted ZIP, 7z and RAR, disk images with FAT, exFAT, ext2/3/4, UDF and DMG, the LZFSE decoder, and the LZMA / LZMA2 / .xz
 // decoder) and of TAR (System.Formats.Tar behind Filee's header walk): seeds are built in code, bytes are flipped,
 // overwritten, cut and repeated, and every input must unpack or be refused with InvalidDataException, in time. The loop
 // is FuzzHarness's: a short fixed run normally, FILEE_FUZZ_SECONDS for a longer random one, FILEE_FUZZ_SEED to repeat,
@@ -7,6 +7,7 @@
 
 using System.Buffers.Binary;
 using System.Formats.Tar;
+using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Archives;
 using Filee.Engines.Archives.Lzma;
@@ -146,6 +147,66 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Cab(files, CabCompression.MszipHistory, 2, checksums: false), Cab(files, CabCompression.LzxStored, checksums: false)]);
     }
 
+    /// <summary>A set of two cabinets with a block cut between them, one mutated and the other whole.</summary>
+    [Fact]
+    public void Cab_reader_unpacks_or_refuses_every_mutated_cabinet_set()
+    {
+        List<TestEntry> files = [new("a.txt", Words(30_000)), new("b.bin", Noise(9_000, 4)), new("c.txt", Words(500))];
+        foreach (var compression in new[] { CabCompression.Mszip, CabCompression.LzxStored })
+        {
+            var set = CabSet(files, compression, (0, 900));
+            for (var mutated = 0; mutated < 2; mutated++)
+            {
+                var other = 1 - mutated;
+                Fuzz("cabset", [set[mutated]], read: (input, scratch) =>
+                {
+                    var set1 = Path.Combine(scratch, "set1.cab");
+                    File.Copy(input, other == 0 ? Path.Combine(scratch, "set2.cab") : set1);
+                    File.WriteAllBytes(other == 0 ? set1 : Path.Combine(scratch, "set2.cab"), set[other]);
+                    try
+                    {
+                        CabReader.Extract(set1, Directory.CreateDirectory(Path.Combine(scratch, "out")).FullName, CancellationToken.None);
+                    }
+                    catch (NotSupportedException ex)
+                    {
+                        throw new InvalidDataException(ex.Message, ex);
+                    }
+                });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Password-protected ZIP, 7z (its header checksums put right again) and RAR archives, read with their password: what
+    /// a change makes of them must unpack, be damaged, or count as a wrong password.
+    /// </summary>
+    [Fact]
+    public void Encrypted_archives_unpack_or_are_refused_however_they_are_mutated()
+    {
+        const string password = "fuzz";
+        var entries = Seed();
+        List<ZipLockedEntry> Locked(params ZipLock[] kinds) => [.. entries.Select((e, i) => new ZipLockedEntry(e, e.IsFolder ? ZipLock.None : kinds[i % kinds.Length]))];
+        Read("zip", [EncryptedArchiveBuilders.Zip(Locked(ZipLock.ZipCrypto), password), EncryptedArchiveBuilders.Zip(Locked(ZipLock.Aes256, ZipLock.Aes128), password)]);
+        Read("7z", [SevenZip(entries, password: password, cycles: 4), SevenZip(entries, lzma: false, password: password, cycles: 4, lockNames: true)], mutateFrom: 32, fixCrcs: true);
+        Read("rar", [EncryptedArchiveBuilders.Rar5(entries, password, kdf: 1), EncryptedArchiveBuilders.Rar5(entries, password, names: true, kdf: 1),
+            EncryptedArchiveBuilders.Rar4(entries, password)]);
+
+        void Read(string format, List<byte[]> seeds, int mutateFrom = 0, bool fixCrcs = false) =>
+            Fuzz(format, seeds, mutateFrom, (input, scratch) =>
+            {
+                if (fixCrcs)
+                    Fix7zCrcs(input);
+                try
+                {
+                    new ArchiveExtractor(null, password: password).ExtractAsync(input, format, scratch, CancellationToken.None).GetAwaiter().GetResult();
+                }
+                catch (Exception ex) when (ex is ArchivePasswordException or ConversionRefusedException)
+                {
+                    throw new InvalidDataException(ex.Message, ex);
+                }
+            });
+    }
+
     /// <summary>LHA: every header level, stored and the static Huffman methods; ARJ: stored, methods 1 and 4.</summary>
     [Fact]
     public void Lha_and_arj_readers_unpack_or_refuse_every_mutated_archive()
@@ -224,18 +285,7 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
     private static void Read7z(string input, string scratch, bool fixCrcs)
     {
         if (fixCrcs)
-        {
-            var bytes = File.ReadAllBytes(input);
-            if (bytes.Length >= 32)
-            {
-                var offset = BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(12));
-                var size = BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(20));
-                if (offset <= (ulong)bytes.Length - 32 && size <= (ulong)bytes.Length - 32 - offset)
-                    BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(28), Crc32.Compute(bytes.AsSpan(32 + (int)offset, (int)size)));
-                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8), Crc32.Compute(bytes.AsSpan(12, 20)));
-                File.WriteAllBytes(input, bytes);
-            }
-        }
+            Fix7zCrcs(input);
         using var file = File.OpenRead(input);
         try
         {
@@ -245,6 +295,20 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
         {
             throw new InvalidDataException(ex.Message, ex);
         }
+    }
+
+    /// <summary>Makes the checksums of a 7z's header and start header fit what is there now.</summary>
+    private static void Fix7zCrcs(string input)
+    {
+        var bytes = File.ReadAllBytes(input);
+        if (bytes.Length < 32)
+            return;
+        var offset = BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(12));
+        var size = BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(20));
+        if (offset <= (ulong)bytes.Length - 32 && size <= (ulong)bytes.Length - 32 - offset)
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(28), Crc32.Compute(bytes.AsSpan(32 + (int)offset, (int)size)));
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8), Crc32.Compute(bytes.AsSpan(12, 20)));
+        File.WriteAllBytes(input, bytes);
     }
 
     private static void DecodeXz(string input, string scratch)

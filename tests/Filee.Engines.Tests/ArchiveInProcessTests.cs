@@ -442,15 +442,19 @@ public class ArchiveInProcessTests(EngineFixture fx) : IClassFixture<EngineFixtu
     }
 
     [Fact]
-    public async Task Encrypted_zip_and_7z_are_refused_in_process()
+    public async Task Encrypted_zip_and_7z_ask_for_a_password_in_process()
     {
         var zip = ZipOf([new("secret.txt", Words(1000))]);
         // General purpose flag bit 0 (encrypted) in the local and the central header.
         zip[6] |= 1;
         var central = zip.AsSpan().LastIndexOf("PK\x01\x02"u8);
         zip[central + 8] |= 1;
-        Assert.Contains("password-protected", await RefusedAsync(Write("locked.zip", zip), "zip"));
-        Assert.Contains("password-protected", await RefusedAsync(Write("locked.7z", SevenZip([new("secret.txt", Words(1000))], encrypted: true)), "7z"));
+        foreach (var (archive, format) in new[] { (Write("locked.zip", zip), "zip"), (Write("locked.7z", SevenZip([new("secret.txt", Words(1000))], encrypted: true)), "7z") })
+        {
+            var error = await Assert.ThrowsAsync<ArchivePasswordException>(() => UnpackAsync(archive, format));
+            Assert.Contains("password-protected", error.Message);
+            Assert.False(error.WrongPassword);
+        }
     }
 
     [Fact]
