@@ -5,6 +5,7 @@
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Pdf;
+using Filee.Engines.Typesetting;
 using ImageMagick;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
@@ -18,6 +19,9 @@ namespace Filee.Engines.Tests;
 public class PdfGrayscaleTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private const string Sentence = "Coloured report";
+
+    /// <summary>Fonts PDF/A embeds for the page's Helvetica; the Linux ARM test machines have none of them.</summary>
+    private static readonly string[] HelveticaStandIns = ["Arial", "Liberation Sans"];
 
     /// <summary>Red text, a blue bar, an RGB photo and a red note annotation on one page.</summary>
     private static string ColourPdf(string folder)
@@ -103,9 +107,12 @@ public class PdfGrayscaleTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task A_gray_pdf_a_still_looks_gray()
     {
+        Assert.SkipUnless(HelveticaStandIns.Any(f => SystemFonts.Instance.Family(f).Count > 0),
+            $"None of {string.Join(", ", HelveticaStandIns)} is installed, so the text can't be embedded for PDF/A");
         var dir = fx.NewFolder();
         var job = await fx.ConvertAsync([ColourPdf(dir)], Gray(p => p.Document.PdfA = true));
         AssertDone(job);
+        Assert.Null(job.Files.Single().NoticeKey);
 
         var png = await fx.ConvertAsync([job.Outputs.Single()], new Preset { TargetFormat = "png" });
         AssertDone(png);
