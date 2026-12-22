@@ -252,7 +252,8 @@ public class MindMapDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.Equal(2, zen.Count);
         Assert.Contains(Elements(zen, 1).OfType<SlideShape>(), s => ShapeText(s) == "Second map topic");
         using var xmind8 = XMind(MindMapTests.XMind8());
-        Assert.Contains(Elements(xmind8).OfType<SlideShape>(), s => ShapeText(s) == "③ Research");
+        // Its label and its web link on lines below its title, as 2.x drew them.
+        Assert.Contains(Elements(xmind8).OfType<SlideShape>(), s => ShapeText(s) == "③ Research\nurgent\nhttps://filee.sh/");
         Assert.Single(Elements(xmind8).OfType<SlideShape>(), s => s.IsPicture);
     }
 

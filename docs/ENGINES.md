@@ -7,7 +7,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 |---|---|---|
 | ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), **CALS raster (`.cal`, `.cals`)** (Filee's own Type 1 reader wrapping CCITT Group 4 into TIFF), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (drawn by Filee's [metafile renderer](#emf--wmf-renderer)), the photo of an iPhone LIVP, the merged picture of a Krita KRA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), a **Blizzard Texture BLP** (Filee's own reader, for Warcraft III and World of Warcraft), **IFF ILBM / PBM** (`.lbm`, `.ilbm`, `.iff`; Filee's own reader, for Deluxe Paint on Amiga and MS-DOS), **Aseprite sprites (`.aseprite`)** (Filee's own reader: RGBA, grayscale or indexed pixels; layers and groups with their blend modes and opacity; cels clipped to the canvas; frame durations kept for GIF and other animated formats), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
 | Windows Imaging Component | part of Windows (Windows only) | **JPEG XR** (JXR, WDP, HDP; HDR screenshots of Windows) → the images ImageMagick writes, and PDF, ICNS, HEIC and SVG through PNG; HDR tone-mapped to SDR |
-| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, **EMF / WMF → PDF (vector)** ([metafile renderer](#emf--wmf-renderer)), SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
+| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, **EMF / WMF → PDF (vector)** ([metafile renderer](#emf--wmf-renderer)), SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
 | XPS reader | built in (SkiaSharp) | **XPS and OpenXPS → PDF** (vector, text kept as text; → images through PDFium), see [below](#xps-reader) |
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
@@ -706,17 +706,15 @@ so a separate ARM64 one would break their updates.
   (`M  ISO` or atom-block mass difference); carbon skeleton vertices stay unlabelled and bond lines stop cleanly
   outside label boxes. Files are bounded before allocation (16 MB, 4096 bytes/line, 100,000 lines, 10,000 atoms,
   10,000 bonds); V3000 files are refused with their own error (`error.mol_v3000_unsupported`).
-- **XMind mind maps** (`.xmind`, #1004, read only; `Vector/XMind/`) are read and laid out by Filee itself — both
-  XMind Zen / 2020+ (`content.json`) and XMind 8 (`content.xml`, with optional `styles.xml`) — and rendered as **SVG**
-  (all sheets stacked top to bottom under their sheet titles; PNG, JPG, DXF and other images follow from there; bundled
-  thumbnails are not copied) and **PDF** (one vector page per sheet). When both `content.json` and `content.xml` are
-  present, `content.json` wins. Balanced mind maps, logic charts (right/left) and top-down org charts are laid out with
-  wrapped CJK/Latin titles, curved branch connectors, detached (floating) topics below the map, dashed relationship
-  curves with labels, topic labels, note indicators, plain-text hyperlinks, image placeholders and plain `#RRGGBB`
-  colours; markers, summaries, callouts and embedded image bitmaps are left out. Encrypted archives (`encryptionData`
-  in manifest) are refused (`error.xmind_encrypted`), XML DTDs/entities are prohibited, and ZIP entries (100,000),
-  decompressed content size (64 MB), sheets (50), topics (20,000), nesting depth (64), relationships (5,000) and
-  canvas size (200,000 px) are bounded.
+- **XMind mind maps** (`.xmind`, #1004, read only) are drawn by the drawing converter with the other mind maps — see
+  [Mind maps](#mind-maps) (`MindMaps/MindMapDrawing.cs`): **PDF, SVG and PNG**, a page (or picture) per sheet, from
+  XMind Zen / 2020+ (`content.json`, which wins when `content.xml` is there too) and XMind 8 (`content.xml` with
+  `styles.xml`). Balanced maps, logic and tree charts (right / left) and top-down org charts; topics with their labels
+  and web links below the title, pictures, markers, equations, relationships, boundaries, summaries and floating
+  topics. Refused as 2.x refused them: a file that isn't an XMind map or has damaged text (`error.xmind_not_xmind`), a
+  map with nothing to draw (`error.xmind_empty`) and one saved with a password (`encryptionData` / `encryption-data` in
+  the manifest, `error.xmind_password`); DTDs are never read, and the package, depth, topic and relationship limits
+  are DocumentLimits' and the drawing's.
 - **draw.io diagrams** (`.drawio`, `.dio`, #1220, read only; `Vector/DrawIo/`) are read by Filee itself — both plain
   `<mxGraphModel>` XML and `<mxfile>` pages whose diagram text is base64 + raw DEFLATE + URL-encoded XML — and drawn as
   **SVG** (the first page with something on it; PNG, JPG, DXF and other formats follow from there) and **PDF** (one vector page per non-empty
@@ -5320,8 +5318,10 @@ writes it as Markdown, HTML, TXT and OPML. Both are read only (`Writable: false`
   callout, `notes.realHTML` or `notes.plain`, `href`, `labels`, `markers`, `image`) wins over `content.xml` (XMind 8
   and before, which newer files keep only as a stub saying to update XMind). A topic's picture (`xap:resources/…`,
   `xap:attachments/…`) is unpacked and follows the topic. Each sheet after the first starts a new page; an untitled
-  central topic takes the sheet's title. A file saved with a password (`encryption-data` in its manifest) is refused
-  with `error.xmind_password`.
+  central topic takes the sheet's title. A file saved with a password (`encryption-data` or `encryptionData` in its
+  manifest) is refused with `error.xmind_password`, one that isn't an XMind map (not a ZIP, no content, content that
+  can't be read, a JSON string escaping half a surrogate pair) with `error.xmind_not_xmind`, and a map with nothing to
+  draw with `error.xmind_empty`, as 2.x refused them.
 - Freeplane's external pictures (`hook NAME="ExternalObject"`) follow their topic too, read only from inside the
   map's folder (`DocumentFiles`). Not in the outline: the map's layout, colours, relationships, boundaries, arrow links
   and clouds (the drawing has them); not read at all: XMind's audio notes.
@@ -5337,12 +5337,14 @@ pages of its text laid out by the Filee renderer):
 - A page per sheet, sized to its map with a 30 pt margin; a map wider or taller than PDF's 200 inches (14,400 pt) is
   scaled down to fit. Pictures go on from the page (resolution lowered past 200 million pixels), SVG as outlines.
 - Layout: the central topic in the middle; main topics half on the right (the first ones) and half on the left
-  (XMind's map structures, bottom to top on the left for the clockwise one; FreeMind's `POSITION` where set), all on
-  the right for XMind's logic, tree and org structures (all left for the `.left` ones). Each topic's subtopics are
-  stacked beside it and centred on it, every subtree in a band of its own, so no two topics overlap.
+  (XMind's map structures and any structure Filee doesn't know, bottom to top on the left for the clockwise one;
+  FreeMind's `POSITION` where set), all on the right for XMind's logic, tree, fishbone and timeline structures (all
+  left for the `.left` ones). Each topic's subtopics are stacked beside it and centred on it, every subtree in a band of
+  its own, so no two topics overlap. XMind's org charts go down: each topic centred over the row of its subtopics,
+  joined by elbows, as 2.x drew them.
 - Topics: the text (rich text keeps its formatting) wrapped at 260 / 220 / 200 pt by level, markers' symbols before
-  it, an XMind equation (an extension whose provider names math; its TeX through `LatexMath`) under it, the picture
-  above it. Shapes: rounded, rectangle, ellipse, diamond, hexagon, parallelogram, stadium, underline (FreeMind's fork)
+  it, an XMind equation (an extension whose provider names math; its TeX through `LatexMath`) under it, then its
+  labels and its web link (clickable in a PDF) on smaller lines, the picture above it. Shapes: rounded, rectangle, ellipse, diamond, hexagon, parallelogram, stadium, underline (FreeMind's fork)
   or none. The file's look: XMind's topic styles and the sheet's theme (`content.json` `style.properties` / `theme`,
   `content.xml` with `styles.xml`, its theme's default styles), fill, text colour, border, font, size, bold, italic,
   shape, line colour, width and kind (curve, straight, elbow), `multi-line-colors`; FreeMind's `COLOR`,
@@ -5360,7 +5362,8 @@ pages of its text laid out by the Filee renderer):
   drawn (`DocumentLimits`' error; relationships past that are refused while reading); the tree is walked with stacks
   of its own; numbers in styles are kept to 0–400 pt and colours to `#rgb` / `#rrggbb` / `#rrggbbaa`.
 - Not drawn yet: Freeplane's map styles (`MapStyle` hook, `STYLE_REF`), XMind's fishbone, timeline and matrix
-  structures (drawn as logic to the right), tapered branches, labels, notes and audio notes, and XMind's own control
+  structures (drawn as logic to the right), tapered branches, notes (2.x put a small mark on a topic with notes) and
+  audio notes, and XMind's own control
   points.
 
 `MindMapTests` builds a Freeplane map, an XMind Zen and an XMind 8 package in code and checks the outline, notes,

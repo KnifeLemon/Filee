@@ -5,8 +5,10 @@
 //
 // - Layout: the central topic in the middle, its main topics on both sides (XMind's map structures and FreeMind's
 //   POSITION; half on the right top to bottom, the rest on the left, bottom to top for XMind's clockwise map), all on
-//   the right for XMind's logic / tree / org structures (left for the ".left" ones). Each topic's subtopics are stacked
-//   beside it, centred on it, every subtree in a band of its own so no two topics overlap.
+//   the right for XMind's logic / tree / fishbone / timeline structures (left for the ".left" ones), both sides for a
+//   structure Filee doesn't know. Each topic's subtopics are stacked beside it, centred on it, every subtree in a band
+//   of its own so no two topics overlap. XMind's org charts go down instead: each topic over the row of its subtopics,
+//   joined by elbows, as 2.x drew them.
 // - Topics: their text (rich text keeps its formatting) wrapped at a width per level, markers' symbols before it, an
 //   XMind equation below it, a picture above it (XMind images, Freeplane external pictures); boxes rounded, rectangular,
 //   elliptic, diamond, hexagon, parallelogram, stadium, underlined (FreeMind's fork) or none, as the file says.
@@ -162,6 +164,10 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
     private const float BoundaryTitle = 15;
     private const float MaxPicture = 180;
 
+    /// <summary>In an org chart, the space between a topic and the row of its subtopics, and between subtrees in a row.</summary>
+    private const float RowGap = 36;
+    private const float ColumnGap = 16;
+
     /// <summary>Branch colours when the file gives none.</summary>
     private static readonly SKColor[] Palette =
     [
@@ -242,6 +248,12 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
 
         /// <summary>Its place in its parent's Children; -1 for summary and floating topics.</summary>
         public int Index { get; set; } = -1;
+
+        /// <summary>Placed in an org chart: below its parent, its subtopics in a row below it.</summary>
+        public bool Down { get; set; }
+
+        /// <summary>In an org chart, the width of the topic and its subtopics' rows.</summary>
+        public float Width { get; set; }
     }
 
     // ───────────────────────── A sheet ─────────────────────────
@@ -265,12 +277,19 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         root.Box = Centred(root.Size, SKPoint.Empty);
         root.Placed = true;
         var main = root.Children;
-        PlaceChildren(root, 0, [.. main.Where(c => c.Side > 0)]);
-        var left = main.Where(c => c.Side < 0).ToList();
-        if (sheet.Structure?.Contains("clockwise", StringComparison.OrdinalIgnoreCase) == true
-            && sheet.Structure.Contains("anticlockwise", StringComparison.OrdinalIgnoreCase) == false)
-            left.Reverse();
-        PlaceChildren(root, 0, left);
+        if (OrgChart(sheet))
+        {
+            PlaceDown(root);
+        }
+        else
+        {
+            PlaceChildren(root, 0, [.. main.Where(c => c.Side > 0)]);
+            var left = main.Where(c => c.Side < 0).ToList();
+            if (sheet.Structure?.Contains("clockwise", StringComparison.OrdinalIgnoreCase) == true
+                && sheet.Structure.Contains("anticlockwise", StringComparison.OrdinalIgnoreCase) == false)
+                left.Reverse();
+            PlaceChildren(root, 0, left);
+        }
         Subtrees(all);
         var braces = Summaries(all);
         Floating(root, floating, all);
@@ -515,6 +534,22 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
                 paragraph.Inlines.Add(new HLineBreak(format));
             paragraph.Inlines.Add(new HEquation(math, format, tex) { Tex = tex });
         }
+        // Its labels and its web link on smaller lines below, as 2.x drew them; the link can be clicked in a PDF.
+        var small = format with { Bold = null, Italic = null, Size = (int)Math.Round(size * 75) };
+        if (topic.Labels.Count > 0)
+        {
+            if (paragraph.Inlines.Count > 0)
+                paragraph.Inlines.Add(new HLineBreak(small));
+            paragraph.Inlines.Add(new HText(string.Join(" \u00B7 ", topic.Labels.Select(PlainLine)), small));
+        }
+        if (topic.Link is { } target && !target.StartsWith('#') && !inlines.Any(i => i is HLink))
+        {
+            if (paragraph.Inlines.Count > 0)
+                paragraph.Inlines.Add(new HLineBreak(small));
+            var link = new HLink(target);
+            link.Content.Add(new HText(target.Length > 60 ? target[..59] + "\u2026" : target, small with { Underline = true }));
+            paragraph.Inlines.Add(link);
+        }
         if (paragraph.Inlines.Count > 0)
         {
             var box = _layouter.Layout(paragraph, Unbounded);
@@ -630,7 +665,7 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
     {
         var structure = sheet.Structure?.ToLowerInvariant();
         var main = root.Children;
-        if (structure is not null && !structure.Contains(".map", StringComparison.Ordinal))
+        if (structure is not null && OneSided.Any(s => structure.Contains(s, StringComparison.Ordinal)))
         {
             var side = structure.Contains(".left", StringComparison.Ordinal) ? -1 : 1;
             main.ForEach(n => n.Side = side);
@@ -658,6 +693,54 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
             }
         }
     }
+
+    /// <summary>XMind structures that grow to one side; any other (a map, or one Filee doesn't know) grows to both.</summary>
+    private static readonly string[] OneSided = [".logic.", ".tree.", "org-chart", "fishbone", "timeline", "brace", "spreadsheet", "matrix"];
+
+    /// <summary>XMind's org charts (org-chart.down, and .up drawn down too, as 2.x did).</summary>
+    private static bool OrgChart(MindMapReader.Sheet sheet) => sheet.Structure?.Contains("org-chart", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// Places the tree under <paramref name="root"/> top-down: each topic centred over the row of its subtopics, each
+    /// subtree as wide as the topic or its row, whichever is wider.
+    /// </summary>
+    private static void PlaceDown(Node root)
+    {
+        var order = new List<Node>();
+        var walk = new Stack<Node>([root]);
+        while (walk.Count > 0)
+        {
+            var node = walk.Pop();
+            order.Add(node);
+            foreach (var child in node.Children)
+                walk.Push(child);
+        }
+        // Children before their parents: the list is in pre-order.
+        for (var i = order.Count - 1; i >= 0; i--)
+        {
+            var node = order[i];
+            node.Width = Math.Max(node.Size.Width, RowWidth(node));
+        }
+
+        var stack = new Stack<(Node Node, float Left, float Top)>();
+        stack.Push((root, -root.Width / 2, -root.Size.Height / 2));
+        while (stack.Count > 0)
+        {
+            var (node, left, top) = stack.Pop();
+            node.Box = SKRect.Create(left + (node.Width - node.Size.Width) / 2, top, node.Size.Width, node.Size.Height);
+            node.Placed = true;
+            node.Down = true;
+            node.Side = 1;
+            var x = left + (node.Width - RowWidth(node)) / 2;
+            foreach (var child in node.Children)
+            {
+                stack.Push((child, x, node.Box.Bottom + RowGap));
+                x += child.Width + ColumnGap;
+            }
+        }
+    }
+
+    private static float RowWidth(Node node) => node.Children.Sum(c => c.Width) + Math.Max(0, node.Children.Count - 1) * ColumnGap;
 
     private static float HorizontalGap(Node parent) => parent.Role switch
     {
@@ -1010,7 +1093,23 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
     private static void Branches(Node node, Action<SlideElement> add)
     {
         var line = new SlideLine(new SolidFill(node.Branch), node.LineWidth, Cap: SKStrokeCap.Round, Join: SKStrokeJoin.Round);
-        if (node.Parent is { } parent && node.Role is not (Role.Summary or Role.Floating) && node.Line != BranchLine.None)
+        if (node.Down && node.Parent is { Down: true } above && node.Line != BranchLine.None)
+        {
+            // An org chart: down from the topic above, across, and down to this one.
+            var top = new SKPoint(above.Box.MidX, above.Box.Bottom);
+            var bottom = new SKPoint(node.Box.MidX, node.Box.Top);
+            var elbow = new SKPath();
+            elbow.MoveTo(top);
+            if (node.Line != BranchLine.Straight)
+            {
+                var middle = (top.Y + bottom.Y) / 2;
+                elbow.LineTo(top.X, middle);
+                elbow.LineTo(bottom.X, middle);
+            }
+            elbow.LineTo(bottom);
+            add(Stroke(elbow, line));
+        }
+        else if (node.Parent is { } parent && node.Role is not (Role.Summary or Role.Floating) && node.Line != BranchLine.None)
         {
             var start = parent.Role == Role.Central ? new SKPoint(parent.Box.MidX, parent.Box.MidY) : Outer(parent, node.Side);
             var end = Inner(node);
@@ -1043,10 +1142,13 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         }
         if (node.Hidden > 0)
         {
-            var from = Outer(node, node.Side);
+            var from = node.Down ? new SKPoint(node.Box.MidX, node.Box.Bottom) : Outer(node, node.Side);
             var stub = new SKPath();
             stub.MoveTo(from);
-            stub.LineTo(from.X + node.Side * 4, from.Y);
+            if (node.Down)
+                stub.LineTo(from.X, from.Y + 4);
+            else
+                stub.LineTo(from.X + node.Side * 4, from.Y);
             add(Stroke(stub, line with { Width = Math.Max(1, node.LineWidth) }));
         }
     }
@@ -1121,9 +1223,10 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
         }
         if (node.Hidden > 0)
         {
-            var from = Outer(node, node.Side);
-            var marker = new SKPath();
             const float radius = 7.5f;
+            // Beside the topic, or below it in an org chart.
+            var from = node.Down ? new SKPoint(node.Box.MidX, node.Box.Bottom + 4 + radius) : Outer(node, node.Side);
+            var marker = new SKPath();
             marker.AddCircle(radius, radius, radius);
             var count = new HParagraph { Format = Centered };
             var format = new HCharFormat(Bold: true, Size: 650, Color: Hex(node.Branch));
@@ -1132,7 +1235,7 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
             frameCount.Paragraphs.Add(count);
             add(new SlideShape
             {
-                Bounds = SKRect.Create(from.X + node.Side * (4 + radius) - radius, from.Y - radius, 2 * radius, 2 * radius),
+                Bounds = SKRect.Create((node.Down ? from.X : from.X + node.Side * (4 + radius)) - radius, from.Y - radius, 2 * radius, 2 * radius),
                 Paths = [new SlidePath(marker)],
                 Fill = new SolidFill(SKColors.White),
                 Line = new SlideLine(new SolidFill(node.Branch), 1.25f),
@@ -1213,7 +1316,7 @@ internal sealed class MindMapDrawing(FontResolver fonts, Shaper shaper, MindMapR
     private void Links(MindMapReader.Sheet sheet, Node root, Dictionary<string, Node> ids, List<Node> all, List<(Node From, MindLink Link)> hidden,
         Action<SlideElement> add)
     {
-        var xmind = sheet.Theme.Count > 0 || sheet.Structure is not null;
+        var xmind = map.XMind || sheet.Theme.Count > 0 || sheet.Structure is not null;
         var links = new List<(Node From, MindLink Link)>();
         foreach (var relationship in sheet.Relationships)
         {

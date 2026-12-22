@@ -1,16 +1,23 @@
-// XMind mind map (.xmind, #1004) reader, layout and conversion tests: XMind Zen/2020+ (content.json), XMind 8
-// (content.xml + styles.xml), precedence when both exist, multi-sheet stacking, structure variants, CJK & long-title
-// wrapping/truncation, security/budget caps (topics, depth, sheets, relationships, zip bomb, DTD, encryption, corrupt
-// files) and atomic output preservation on failure. Every input is built in memory here.
+// XMind mind maps (.xmind, #1004) through the built-in mind-map drawing (MindMaps/MindMapDrawing, the drawing
+// converter): XMind Zen/2020+ (content.json), XMind 8 (content.xml + styles.xml), content.json first when both exist,
+// a page per sheet, structures, CJK and long titles, labels and links, limits (topics, depth, relationships, ZIP
+// bomb, DTD), the refusals 2.x gave (not an XMind map, empty, saved with a password, damaged text) and existing output
+// kept when a conversion fails. Every input is built in memory here; MindMapTests and MindMapDrawingTests hold the
+// outline routes and the drawing's details.
 
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
-using Filee.Engines.Vector.XMind;
+using Filee.Engines.Documents;
+using Filee.Engines.Hwp.Hwpx.Markup;
+using Filee.Engines.MindMaps;
+using Filee.Engines.Slides;
 using ImageMagick;
 using PdfSharp.Pdf.IO;
+using static Filee.Engines.Tests.MarkupTestKit;
+using PigDocument = UglyToad.PdfPig.PdfDocument;
 
 namespace Filee.Engines.Tests;
 
@@ -37,14 +44,14 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
     private string WriteXmlXMind(string xml, string name = "legacy.xmind", params (string EntryName, byte[] Content)[] extra) =>
         WriteZip(name, [("content.xml", Encoding.UTF8.GetBytes(xml)), .. extra]);
 
-    private async Task<string> ConvertAsync(string input, string target, Preset? preset = null)
+    private async Task<IReadOnlyList<string>> OutputsAsync(string input, string target)
     {
-        var p = preset ?? new Preset { TargetFormat = target };
-        p.TargetFormat = target;
-        var job = await fx.ConvertAsync([input], p);
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = target });
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
-        return job.Outputs.Single();
+        return [.. job.Outputs];
     }
+
+    private async Task<string> ConvertAsync(string input, string target) => Assert.Single(await OutputsAsync(input, target));
 
     private async Task<FileResult> FailAsync(string input, string target = "pdf")
     {
@@ -52,6 +59,23 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.NotEqual(JobState.Completed, job.State);
         return job.Files.Single();
     }
+
+    /// <summary>The map as the drawing converter draws it, a deck per sheet.</summary>
+    private static MindMapPages Draw(string path) => MindMapPages.Open(path, MindMapReader.XMind, Ct);
+
+    private static List<SlideShape> Shapes(MindMapPages pages, int sheet = 0) =>
+        [.. ((SlideGroup)pages.Decks[sheet].Slides[0].Elements.Single()).Children.OfType<SlideShape>()];
+
+    private static string ShapeText(SlideShape shape) =>
+        shape.Text is { } frame ? string.Join("\n", frame.Paragraphs.Select(p => InlineText(p.Inlines))) : "";
+
+    /// <summary>The topic whose first line is <paramref name="title"/>.</summary>
+    private static SlideShape Topic(MindMapPages pages, string title, int sheet = 0) =>
+        Shapes(pages, sheet).First(s => ShapeText(s).Split('\n')[0] == title);
+
+    private static string Texts(MindMapPages pages, int sheet = 0) => string.Join("\n", Shapes(pages, sheet).Select(ShapeText));
+
+    private static ConversionRefusedException Refused(string path) => Assert.Throws<ConversionRefusedException>(() => Draw(path).Dispose());
 
     private static string MakeRichContentJson() =>
         """
@@ -216,65 +240,65 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
         </xmap-styles>
         """;
 
-    // ───────────────────────── Core rendering: JSON & XML ─────────────────────────
+    // ───────────────────────── Drawing: JSON & XML ─────────────────────────
 
     [Fact]
-    public async Task Content_json_renders_to_svg_pdf_and_png_with_escaped_titles_and_extras()
+    public async Task Content_json_draws_its_titles_labels_link_relationship_and_floating_topics_to_pdf_png_and_svg()
     {
         var input = WriteJsonXMind(MakeRichContentJson());
 
-        var svg = XMindSvg.RenderFile(input, Ct);
-        Assert.StartsWith("<svg ", svg);
-        Assert.Contains("Product Plan &lt;2026&gt; &amp; Beyond", svg);
-        Assert.Contains("Research &amp; Discovery", svg);
-        Assert.Contains("Depth Three Leaf", svg);
-        Assert.Contains("Engineering &lt;Core&gt;", svg);
-        Assert.Contains("Floating Reminder", svg);
-        Assert.Contains("Detached Child", svg);
-        Assert.Contains("informs &lt;design&gt;", svg);
-        Assert.DoesNotContain(">skipped<", svg); // relationship with missing endpoint is skipped
-        Assert.Contains("Q1", svg);
-        Assert.Contains("priority", svg);
-        Assert.Contains("https://example.invalid/spec", svg);
-        Assert.Contains("#1D4ED8", svg);
-        Assert.Contains("#FEF3C7", svg);
-        Assert.Contains("#B45309", svg);
-        Assert.Contains("stroke-dasharray=\"6 4\"", svg); // relationship arc
+        using (var pages = Draw(input))
+        {
+            var texts = Texts(pages);
+            foreach (var title in new[]
+                     {
+                         "Product Plan <2026> & Beyond", "Research & Discovery", "Depth Three Leaf", "Engineering <Core>", "Floating Reminder",
+                         "Detached Child", "informs <design>", "Q1 \u00B7 priority", "https://example.invalid/spec",
+                     })
+                Assert.Contains(title, texts, StringComparison.Ordinal);
+            Assert.DoesNotContain("skipped", texts, StringComparison.Ordinal); // its other end isn't there
+            var research = Topic(pages, "Research & Discovery");
+            Assert.Equal("https://example.invalid/spec",
+                research.Text!.Paragraphs[0].Inlines.OfType<Filee.Engines.Hwp.Hwpx.HLink>().Single().Target);
+            Assert.Equal(new SkiaSharp.SKColor(0x1D, 0x4E, 0xD8), ((SolidFill)Topic(pages, "Product Plan <2026> & Beyond").Fill!).Color);
+            Assert.Equal(new SkiaSharp.SKColor(0xFE, 0xF3, 0xC7), ((SolidFill)Topic(pages, "Engineering <Core>").Fill!).Color);
+            Assert.Contains(Shapes(pages), s => s.Line is { Dash: not null } && s.Fill is null); // the relationship
+        }
 
         var pdfPath = await ConvertAsync(input, "pdf");
-        var pdfBytes = await File.ReadAllBytesAsync(pdfPath, Ct);
-        Assert.True(pdfBytes.Length > 500, "PDF should be non-empty");
-        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdfBytes, 0, 5));
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString((await File.ReadAllBytesAsync(pdfPath, Ct))[..5]));
+        using (var pdf = PigDocument.Open(pdfPath))
+            Assert.Contains("Interviews", pdf.GetPage(1).Text, StringComparison.Ordinal);
 
-        var pngPath = await ConvertAsync(input, "png");
-        using var png = new MagickImage(pngPath);
-        Assert.Equal(MagickFormat.Png, png.Format);
-        Assert.True(png.Width >= 200 && png.Height >= 150, $"Unexpected PNG size {png.Width}x{png.Height}");
+        using (var png = new MagickImage(await ConvertAsync(input, "png")))
+        {
+            Assert.Equal(MagickFormat.Png, png.Format);
+            Assert.True(png.Width >= 200 && png.Height >= 150, $"Unexpected PNG size {png.Width}x{png.Height}");
+        }
+        Assert.StartsWith("<?xml", await File.ReadAllTextAsync(await ConvertAsync(input, "svg"), Ct), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Xmind8_content_xml_renders_same_titles_to_svg_pdf_and_png()
+    public async Task Xmind8_content_xml_draws_the_same_titles_and_its_styles()
     {
         var input = WriteXmlXMind(MakeRichContentXml(), "xmind8.xmind",
             ("styles.xml", Encoding.UTF8.GetBytes(MakeStylesXml())));
 
-        var svg = XMindSvg.RenderFile(input, Ct);
-        Assert.Contains("Product Plan &lt;2026&gt; &amp; Beyond", svg);
-        Assert.Contains("Research &amp; Discovery", svg);
-        Assert.Contains("Depth Three Leaf", svg);
-        Assert.Contains("Engineering &lt;Core&gt;", svg);
-        Assert.Contains("Floating Reminder", svg);
-        Assert.Contains("Detached Child", svg);
-        Assert.Contains("informs &lt;design&gt;", svg);
-        Assert.Contains("Q1", svg);
-        Assert.Contains("https://example.invalid/spec", svg);
-        Assert.Contains("#1D4ED8", svg);
+        using (var pages = Draw(input))
+        {
+            var texts = Texts(pages);
+            foreach (var title in new[]
+                     {
+                         "Product Plan <2026> & Beyond", "Research & Discovery", "Depth Three Leaf", "Engineering <Core>", "Floating Reminder",
+                         "Detached Child", "informs <design>", "Q1 \u00B7 priority", "https://example.invalid/spec",
+                     })
+                Assert.Contains(title, texts, StringComparison.Ordinal);
+            Assert.Equal(new SkiaSharp.SKColor(0x1D, 0x4E, 0xD8), ((SolidFill)Topic(pages, "Product Plan <2026> & Beyond").Fill!).Color);
+        }
 
         var pdfPath = await ConvertAsync(input, "pdf");
         Assert.Equal("%PDF-", Encoding.ASCII.GetString((await File.ReadAllBytesAsync(pdfPath, Ct))[..5]));
-
-        var pngPath = await ConvertAsync(input, "png");
-        using var png = new MagickImage(pngPath);
+        using var png = new MagickImage(await ConvertAsync(input, "png"));
         Assert.Equal(MagickFormat.Png, png.Format);
         Assert.True(png.Width >= 200 && png.Height >= 150);
     }
@@ -292,127 +316,71 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
             ("content.json", Encoding.UTF8.GetBytes(json)),
             ("content.xml", Encoding.UTF8.GetBytes(xml)));
 
-        var svg = XMindSvg.RenderFile(input, Ct);
-        Assert.Contains("Modern Zen Topic", svg);
-        Assert.DoesNotContain("Please open with newer XMind", svg);
+        using var pages = Draw(input);
+        Assert.Contains("Modern Zen Topic", Texts(pages), StringComparison.Ordinal);
+        Assert.DoesNotContain("Please open with newer XMind", Texts(pages), StringComparison.Ordinal);
     }
 
+    // ───────────────────────── Sheets ─────────────────────────
+
     [Fact]
-    public async Task Multi_sheet_workbook_stacks_sheets_top_to_bottom_under_sheet_titles()
+    public async Task Each_sheet_of_a_workbook_is_a_page_of_its_own()
     {
         var json = """
             [
-              {
-                "id": "s1",
-                "title": "First Sheet Title",
-                "rootTopic": {
-                  "id": "r1",
-                  "title": "Alpha Root",
-                  "children": { "attached": [ { "id": "a1", "title": "Alpha Child" } ] }
-                }
-              },
-              {
-                "id": "s2",
-                "title": "Second Sheet Title",
-                "rootTopic": {
-                  "id": "r2",
-                  "title": "Beta Root",
-                  "children": { "attached": [ { "id": "b1", "title": "Beta Child" } ] }
-                }
-              }
+              { "id": "s1", "title": "Sheet One", "rootTopic": { "id": "r1", "title": "Alpha Root",
+                "children": { "attached": [ { "id": "a1", "title": "Alpha Child" } ] } } },
+              { "id": "s2", "title": "Sheet Two", "rootTopic": { "id": "r2", "title": "Beta Root",
+                "children": { "attached": [ { "id": "b1", "title": "Beta Child" } ] } } },
+              { "id": "s3", "title": "Sheet Three", "rootTopic": { "id": "r3", "title": "Gamma Root",
+                "children": { "attached": [ { "id": "g1", "title": "Gamma Child" } ] } } }
             ]
             """;
-        var input = WriteJsonXMind(json, "multi.xmind");
-        var workbook = XMindFile.Read(input, Ct);
-        var layout = XMindLayout.Build(workbook, Ct);
+        var input = WriteJsonXMind(json, "three-sheets.xmind");
+        using (var pages = Draw(input))
+        {
+            Assert.Equal(3, pages.Count);
+            Assert.Contains("Alpha Root", Texts(pages, 0), StringComparison.Ordinal);
+            Assert.Contains("Beta Root", Texts(pages, 1), StringComparison.Ordinal);
+            Assert.Contains("Gamma Child", Texts(pages, 2), StringComparison.Ordinal);
+            Assert.DoesNotContain("Beta Root", Texts(pages, 0), StringComparison.Ordinal);
+        }
 
-        Assert.Equal(2, layout.Sheets.Count);
-        Assert.True(layout.Sheets[1].OffsetY > layout.Sheets[0].OffsetY + layout.Sheets[0].Sheet.Height,
-            "Second sheet should be stacked below the first sheet with a gap");
-
-        var svg = XMindSvg.Render(workbook, Ct);
-        Assert.Contains("First Sheet Title", svg);
-        Assert.Contains("Second Sheet Title", svg);
-        Assert.Contains("Alpha Root", svg);
-        Assert.Contains("Beta Root", svg);
-
-        var pngPath = await ConvertAsync(input, "png");
-        using var png = new MagickImage(pngPath);
-        Assert.True(png.Width > 100 && png.Height > 100);
-    }
-
-    [Fact]
-    public void Route_planner_uses_direct_edge_for_pdf_and_svg_for_png()
-    {
-        var planner = fx.Catalog.CreatePlanner();
-        Assert.Equal(["pdf"], planner.Plan("xmind", "pdf")!.Steps.Select(s => s.To));
-        Assert.Equal(["svg", "png"], planner.Plan("xmind", "png")!.Steps.Select(s => s.To));
-    }
-
-    [Fact]
-    public async Task Multi_sheet_workbook_converts_to_one_pdf_page_per_sheet()
-    {
-        var threeSheetJson = """
-            [
-              {
-                "id": "s1",
-                "title": "Sheet One",
-                "rootTopic": {
-                  "id": "r1",
-                  "title": "Alpha Root",
-                  "children": { "attached": [ { "id": "a1", "title": "Alpha Child" } ] }
-                }
-              },
-              {
-                "id": "s2",
-                "title": "Sheet Two",
-                "rootTopic": {
-                  "id": "r2",
-                  "title": "Beta Root",
-                  "children": { "attached": [ { "id": "b1", "title": "Beta Child" } ] }
-                }
-              },
-              {
-                "id": "s3",
-                "title": "Sheet Three",
-                "rootTopic": {
-                  "id": "r3",
-                  "title": "Gamma Root",
-                  "children": { "attached": [ { "id": "g1", "title": "Gamma Child" } ] }
-                }
-              }
-            ]
-            """;
-        var threeSheetInput = WriteJsonXMind(threeSheetJson, "three-sheets.xmind");
-        var threePagePdf = await ConvertAsync(threeSheetInput, "pdf");
-        using (var pdf = PdfReader.Open(threePagePdf, PdfDocumentOpenMode.Import))
+        using (var pdf = PdfReader.Open(await ConvertAsync(input, "pdf"), PdfDocumentOpenMode.Import))
             Assert.Equal(3, pdf.PageCount);
 
-        // SVG output stays unchanged: all three sheets stacked into one drawing.
-        var svgPath = await ConvertAsync(threeSheetInput, "svg");
-        var svg = await File.ReadAllTextAsync(svgPath, Ct);
-        Assert.Contains("Sheet One", svg);
-        Assert.Contains("Sheet Two", svg);
-        Assert.Contains("Sheet Three", svg);
-        Assert.Contains("Alpha Root", svg);
-        Assert.Contains("Beta Root", svg);
-        Assert.Contains("Gamma Root", svg);
+        // Pictures and SVG: a file per sheet (2.x stacked the sheets into one picture).
+        Assert.Equal(3, (await OutputsAsync(input, "svg")).Count);
+        var pngs = await OutputsAsync(input, "png");
+        Assert.Equal(3, pngs.Count);
+        foreach (var path in pngs)
+        {
+            using var png = new MagickImage(path);
+            Assert.True(png.Width > 100 && png.Height > 40);
+        }
 
-        // A one-sheet workbook produces a one-page PDF.
-        var oneSheetInput = WriteJsonXMind(MakeRichContentJson(), "one-sheet.xmind");
-        var onePagePdf = await ConvertAsync(oneSheetInput, "pdf");
-        using (var pdf = PdfReader.Open(onePagePdf, PdfDocumentOpenMode.Import))
+        // A one-sheet workbook is one page.
+        using (var pdf = PdfReader.Open(await ConvertAsync(WriteJsonXMind(MakeRichContentJson(), "one-sheet.xmind"), "pdf"), PdfDocumentOpenMode.Import))
             Assert.Equal(1, pdf.PageCount);
     }
 
-    [Theory]
-    [InlineData("org.xmind.ui.logic.right", "LogicRight")]
-    [InlineData("org.xmind.ui.logic.left", "LogicLeft")]
-    [InlineData("org.xmind.ui.org-chart.down", "OrgChartDown")]
-    [InlineData("org.xmind.ui.unknown.future", "BalancedMap")]
-    public void Structure_variants_lay_out_in_expected_directions(string structureClass, string expectedName)
+    [Fact]
+    public void Xmind_takes_the_drawing_straight_to_pdf_png_and_svg()
     {
-        var expected = Enum.Parse<XMindStructure>(expectedName);
+        var planner = fx.Catalog.CreatePlanner();
+        foreach (var to in new[] { "pdf", "png", "svg" })
+            Assert.Equal("drawing", Assert.Single(planner.Plan("xmind", to)!.Steps).Converter.Id);
+    }
+
+    // ───────────────────────── Structures ─────────────────────────
+
+    [Theory]
+    [InlineData("org.xmind.ui.logic.right", "right")]
+    [InlineData("org.xmind.ui.logic.left", "left")]
+    [InlineData("org.xmind.ui.org-chart.down", "down")]
+    [InlineData("org.xmind.ui.unknown.future", "both")]
+    public void Structures_lay_out_in_their_directions(string structureClass, string expected)
+    {
         var json = $$"""
             [{
               "id": "s1",
@@ -421,49 +389,41 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 "id": "r",
                 "title": "Root",
                 "structureClass": "{{structureClass}}",
-                "children": {
-                  "attached": [
-                    { "id": "c1", "title": "One" },
-                    { "id": "c2", "title": "Two" }
-                  ]
-                }
+                "children": { "attached": [ { "id": "c1", "title": "One" }, { "id": "c2", "title": "Two" } ] }
               }
             }]
             """;
-        var input = WriteJsonXMind(json, "struct.xmind");
-        var workbook = XMindFile.Read(input, Ct);
-        Assert.Equal(expected, workbook.Sheets[0].Structure);
-
-        var layout = XMindLayout.Build(workbook, Ct);
-        var topics = layout.Sheets[0].Sheet.Topics;
-        var root = topics.Single(t => t.Id == "r");
-        var c1 = topics.Single(t => t.Id == "c1");
-        var c2 = topics.Single(t => t.Id == "c2");
+        using var pages = Draw(WriteJsonXMind(json, "struct.xmind"));
+        var root = Topic(pages, "Root").Bounds;
+        var one = Topic(pages, "One").Bounds;
+        var two = Topic(pages, "Two").Bounds;
 
         switch (expected)
         {
-            case XMindStructure.LogicRight:
-                Assert.True(c1.X > root.Right && c2.X > root.Right);
+            case "right":
+                Assert.True(one.Left > root.Right && two.Left > root.Right);
                 break;
-            case XMindStructure.LogicLeft:
-                Assert.True(c1.Right < root.X && c2.Right < root.X);
+            case "left":
+                Assert.True(one.Right < root.Left && two.Right < root.Left);
                 break;
-            case XMindStructure.OrgChartDown:
-                Assert.True(c1.Y > root.Bottom && c2.Y > root.Bottom);
+            case "down":
+                Assert.True(one.Top > root.Bottom && two.Top > root.Bottom);
+                Assert.True(one.Right < two.Left, "the subtopics stand in a row");
+                Assert.InRange(root.MidX, one.MidX, two.MidX);
                 break;
-            case XMindStructure.BalancedMap:
-                Assert.True((c1.X > root.Right && c2.Right < root.X) || (c2.X > root.Right && c1.Right < root.X));
+            default:
+                Assert.True((one.Left > root.Right && two.Right < root.Left) || (two.Left > root.Right && one.Right < root.Left));
                 break;
         }
     }
 
-    // ───────────────────────── Text wrapping & truncation ─────────────────────────
+    // ───────────────────────── Long titles ─────────────────────────
 
     [Fact]
-    public void Cjk_and_long_titles_wrap_and_titles_past_cap_are_cut_with_ellipsis()
+    public void Cjk_and_long_titles_wrap_within_their_topic()
     {
         var cjkTitle = "한국어 마인드맵 제목이 아주 길어서 여러 줄로 자연스럽게 줄바꿈이 되어야 합니다 日本語と中文のテスト";
-        var longWordTitle = new string('A', XMindFile.MaxTitleLength + 200);
+        var longWordTitle = new string('A', 700);
         var obj = new JsonArray
         {
             new JsonObject
@@ -480,39 +440,80 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
                         {
                             new JsonObject { ["id"] = "cjk", ["title"] = cjkTitle },
                             new JsonObject { ["id"] = "long", ["title"] = longWordTitle },
-                        }
-                    }
-                }
-            }
+                        },
+                    },
+                },
+            },
         };
 
-        var input = WriteJsonXMind(obj.ToJsonString(), "wrap.xmind");
-        var workbook = XMindFile.Read(input, Ct);
-        var longTopic = workbook.Sheets[0].Root.Children[1];
-        Assert.Equal(XMindFile.MaxTitleLength + 1, longTopic.Title.Length);
-        Assert.EndsWith("\u2026", longTopic.Title);
-
-        var layout = XMindLayout.Build(workbook, Ct);
-        var cjkPlaced = layout.Sheets[0].Sheet.Topics.Single(t => t.Id == "cjk");
-        var longPlaced = layout.Sheets[0].Sheet.Topics.Single(t => t.Id == "long");
-        Assert.True(cjkPlaced.TitleLines.Count >= 2, $"Expected CJK title to wrap, got {cjkPlaced.TitleLines.Count} line(s)");
-        Assert.True(longPlaced.TitleLines.Count >= 2, $"Expected long title to wrap, got {longPlaced.TitleLines.Count} line(s)");
-        Assert.True(longPlaced.TitleLines.Count <= 8, "Wrapped lines should stay capped");
-
-        var svg = XMindSvg.Render(workbook, Ct);
-        Assert.Contains("한국어", svg);
-        Assert.Contains("\u2026", svg);
+        using var pages = Draw(WriteJsonXMind(obj.ToJsonString(), "wrap.xmind"));
+        var root = Topic(pages, "Root");
+        var cjk = Shapes(pages).Single(s => ShapeText(s).StartsWith("한국어", StringComparison.Ordinal));
+        var longTopic = Shapes(pages).Single(s => ShapeText(s).StartsWith("AAAA", StringComparison.Ordinal));
+        Assert.True(cjk.Bounds.Height > 2 * root.Bounds.Height / 1.5f, $"the CJK title wraps ({cjk.Bounds})");
+        Assert.True(longTopic.Bounds.Width < 400 && longTopic.Bounds.Height > cjk.Bounds.Height, $"the long word wraps ({longTopic.Bounds})");
+        Assert.True(longTopic.Text!.Area!.Value.Width <= longTopic.Bounds.Width, "the text stays inside its topic");
     }
 
-    // ───────────────────────── Caps & hostile input refusals ─────────────────────────
+    // ───────────────────────── Limits & hostile input ─────────────────────────
 
     [Fact]
-    public void Too_many_topics_is_refused()
+    public void Too_many_topics_over_all_sheets_are_refused()
     {
         var children = new JsonArray();
-        for (var i = 0; i < XMindFile.MaxTopics; i++)
+        for (var i = 0; i < MindMapDrawing.MaxTopics; i++)
             children.Add(new JsonObject { ["id"] = $"t{i}", ["title"] = "x" });
-        // +1 for rootTopic => MaxTopics + 1 topics
+        var json = new JsonArray
+        {
+            new JsonObject
+            {
+                ["id"] = "s1",
+                ["rootTopic"] = new JsonObject { ["id"] = "r", ["title"] = "Root", ["children"] = new JsonObject { ["attached"] = children } },
+            },
+        }.ToJsonString();
+        Assert.Equal(DocumentLimits.ErrorKey, Refused(WriteJsonXMind(json, "many-topics.xmind")).ErrorKey);
+
+        // The same count spread over sheets.
+        var sheets = new JsonArray();
+        for (var s = 0; s < 4; s++)
+        {
+            var kids = new JsonArray();
+            for (var i = 0; i < MindMapDrawing.MaxTopics / 4; i++)
+                kids.Add(new JsonObject { ["id"] = $"t{s}-{i}", ["title"] = "x" });
+            sheets.Add(new JsonObject { ["id"] = $"s{s}", ["rootTopic"] = new JsonObject { ["id"] = $"r{s}", ["title"] = "R", ["children"] = new JsonObject { ["attached"] = kids } } });
+        }
+        Assert.Equal(DocumentLimits.ErrorKey, Refused(WriteJsonXMind(sheets.ToJsonString(), "many-sheets.xmind")).ErrorKey);
+    }
+
+    [Fact]
+    public void Too_deep_json_and_xml_trees_are_refused()
+    {
+        // Topics nested a level deeper than the XML depth limit (2.x stopped at 64; the drawing reaches 512).
+        var depth = DocumentLimits.Default.MaxXmlDepth + 1;
+        var json = new StringBuilder("""[{"id":"s1","rootTopic":""");
+        for (var d = 0; d <= depth; d++)
+            json.Append($$"""{"id":"n{{d}}","title":"L{{d}}","children":{"attached":[""");
+        json.Append("""{"id":"leaf","title":"Deep"}""");
+        for (var d = 0; d <= depth; d++)
+            json.Append("]}}");
+        json.Append("}]");
+        Assert.Equal(DocumentLimits.ErrorKey, Refused(WriteJsonXMind(json.ToString(), "deep-json.xmind")).ErrorKey);
+
+        var sb = new StringBuilder("""<xmap-content xmlns="urn:xmind:xmap:xmlns:content:2.0"><sheet id="s1">""");
+        for (var d = 0; d <= depth; d++)
+            sb.Append($"""<topic id="t{d}"><title>L{d}</title><children><topics type="attached">""");
+        for (var d = 0; d <= depth; d++)
+            sb.Append("</topics></children></topic>");
+        sb.Append("</sheet></xmap-content>");
+        Assert.Equal(DocumentLimits.ErrorKey, Refused(WriteXmlXMind(sb.ToString(), "deep-xml.xmind")).ErrorKey);
+    }
+
+    [Fact]
+    public void Too_many_relationships_are_refused()
+    {
+        var rels = new JsonArray();
+        for (var i = 0; i <= MindMapDrawing.MaxMarks; i++)
+            rels.Add(new JsonObject { ["id"] = $"rel{i}", ["end1Id"] = "a", ["end2Id"] = "b" });
         var json = new JsonArray
         {
             new JsonObject
@@ -520,82 +521,19 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 ["id"] = "s1",
                 ["rootTopic"] = new JsonObject
                 {
-                    ["id"] = "r",
-                    ["title"] = "Root",
-                    ["children"] = new JsonObject { ["attached"] = children }
-                }
-            }
+                    ["id"] = "a", ["title"] = "A",
+                    ["children"] = new JsonObject { ["attached"] = new JsonArray { new JsonObject { ["id"] = "b", ["title"] = "B" } } },
+                },
+                ["relationships"] = rels,
+            },
         }.ToJsonString();
-
-        var input = WriteJsonXMind(json, "many-topics.xmind");
-        var ex = Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(input, Ct));
-        Assert.Equal("error.document_too_large", ex.ErrorKey);
-    }
-
-    [Fact]
-    public void Too_deep_json_and_xml_trees_are_refused()
-    {
-        // Build depth 65 (MaxTopicDepth is 64) in JSON.
-        var leaf = new JsonObject { ["id"] = "leaf", ["title"] = "Deep" };
-        var current = leaf;
-        for (var d = XMindFile.MaxTopicDepth; d >= 0; d--)
-        {
-            current = new JsonObject
-            {
-                ["id"] = $"n{d}",
-                ["title"] = $"L{d}",
-                ["children"] = new JsonObject { ["attached"] = new JsonArray { current } }
-            };
-        }
-        var json = new JsonArray { new JsonObject { ["id"] = "s1", ["rootTopic"] = current } }.ToJsonString();
-        var jsonInput = WriteJsonXMind(json, "deep-json.xmind");
-        Assert.Equal("error.document_too_large",
-            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(jsonInput, Ct)).ErrorKey);
-
-        // Same in content.xml.
-        var sb = new StringBuilder();
-        sb.Append("""<xmap-content xmlns="urn:xmind:xmap:xmlns:content:2.0"><sheet id="s1">""");
-        for (var d = 0; d <= XMindFile.MaxTopicDepth + 1; d++)
-            sb.Append($"""<topic id="t{d}"><title>L{d}</title><children><topics type="attached">""");
-        for (var d = 0; d <= XMindFile.MaxTopicDepth + 1; d++)
-            sb.Append("</topics></children></topic>");
-        sb.Append("</sheet></xmap-content>");
-        var xmlInput = WriteXmlXMind(sb.ToString(), "deep-xml.xmind");
-        Assert.Equal("error.document_too_large",
-            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(xmlInput, Ct)).ErrorKey);
-    }
-
-    [Fact]
-    public void Too_many_sheets_and_too_many_relationships_are_refused()
-    {
-        var sheets = new JsonArray();
-        for (var i = 0; i <= XMindFile.MaxSheets; i++)
-            sheets.Add(new JsonObject { ["id"] = $"s{i}", ["rootTopic"] = new JsonObject { ["id"] = $"r{i}", ["title"] = "x" } });
-        var sheetsInput = WriteJsonXMind(sheets.ToJsonString(), "many-sheets.xmind");
-        Assert.Equal("error.document_too_large",
-            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(sheetsInput, Ct)).ErrorKey);
-
-        var rels = new JsonArray();
-        for (var i = 0; i <= XMindFile.MaxRelationships; i++)
-            rels.Add(new JsonObject { ["id"] = $"rel{i}", ["end1Id"] = "a", ["end2Id"] = "b" });
-        var relJson = new JsonArray
-        {
-            new JsonObject
-            {
-                ["id"] = "s1",
-                ["rootTopic"] = new JsonObject { ["id"] = "a", ["title"] = "A" },
-                ["relationships"] = rels
-            }
-        }.ToJsonString();
-        var relInput = WriteJsonXMind(relJson, "many-rels.xmind");
-        Assert.Equal("error.document_too_large",
-            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(relInput, Ct)).ErrorKey);
+        Assert.Equal(DocumentLimits.ErrorKey, Refused(WriteJsonXMind(json, "many-rels.xmind")).ErrorKey);
     }
 
     [Fact]
     public void Oversized_decompressed_zip_entry_is_refused()
     {
-        // 65 MB of spaces compresses down to ~65 KB inside the ZIP, triggering the 64 MB content cap.
+        // 65 MB of spaces packs into some 65 KB, past both the part limit and the inflate ratio.
         var path = Path.Combine(fx.NewFolder(), "bomb.xmind");
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
         {
@@ -607,8 +545,7 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 stream.Write(chunk);
         }
 
-        Assert.Equal("error.document_too_large",
-            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(path, Ct)).ErrorKey);
+        Assert.Equal(DocumentLimits.TooLargeKey, Refused(path).ErrorKey);
     }
 
     [Fact]
@@ -616,52 +553,43 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var notZip = Path.Combine(fx.NewFolder(), "plain.xmind");
         await File.WriteAllTextAsync(notZip, "not a zip file at all", Ct);
-        Assert.Equal("error.xmind_not_xmind", (await FailAsync(notZip)).ErrorKey);
+        Assert.Equal(MindMapReader.NotXMindKey, (await FailAsync(notZip)).ErrorKey);
 
         // Even when Thumbnails/thumbnail.png exists, missing content.json / content.xml is refused (never copied).
         var onlyThumb = WriteZip("thumb-only.xmind",
             ("Thumbnails/thumbnail.png", EbookBuilders.Png(64, 64, MagickColors.SteelBlue)));
-        Assert.Equal("error.xmind_not_xmind", (await FailAsync(onlyThumb, "png")).ErrorKey);
+        Assert.Equal(MindMapReader.NotXMindKey, (await FailAsync(onlyThumb, "png")).ErrorKey);
 
         var brokenJson = WriteJsonXMind("{ not valid json !!!", "broken.xmind");
-        Assert.Equal("error.xmind_not_xmind", (await FailAsync(brokenJson)).ErrorKey);
+        Assert.Equal(MindMapReader.NotXMindKey, (await FailAsync(brokenJson)).ErrorKey);
 
         var emptyJson = WriteJsonXMind("[]", "empty.xmind");
-        Assert.Equal("error.xmind_empty", (await FailAsync(emptyJson)).ErrorKey);
+        Assert.Equal(MindMapReader.EmptyKey, (await FailAsync(emptyJson)).ErrorKey);
     }
 
     [Fact]
     public async Task Lone_surrogate_in_content_json_is_refused_as_damaged()
     {
-        var sheetTitleSurrogate = WriteJsonXMind(
-            """[{"id":"s1","title":"Bad \ud800 Sheet","rootTopic":{"id":"r","title":"Root"}}]""",
-            "surrogate-sheet.xmind");
-        Assert.Equal("error.xmind_not_xmind",
-            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(sheetTitleSurrogate, Ct)).ErrorKey);
-        Assert.Equal("error.xmind_not_xmind", (await FailAsync(sheetTitleSurrogate)).ErrorKey);
+        foreach (var (json, name) in new[]
+                 {
+                     ("""[{"id":"s1","title":"Bad \ud800 Sheet","rootTopic":{"id":"r","title":"Root"}}]""", "surrogate-sheet.xmind"),
+                     ("""[{"id":"s1","title":"Sheet","rootTopic":{"id":"r","title":"Bad \ud800 Topic"}}]""", "surrogate-topic.xmind"),
+                     ("""[{"id":"s1","title":"Sheet","rootTopic":{"id":"r","title":"Root","labels":"Bad \ud800"}}]""", "surrogate-label-single.xmind"),
+                     ("""[{"id":"s1","title":"Sheet","rootTopic":{"id":"r","title":"Root","labels":["ok","Bad \udc00"]}}]""", "surrogate-label-array.xmind"),
+                 })
+        {
+            var input = WriteJsonXMind(json, name);
+            Assert.Equal(MindMapReader.NotXMindKey, Refused(input).ErrorKey);
+            Assert.Equal(MindMapReader.NotXMindKey, (await FailAsync(input)).ErrorKey);
+        }
 
-        var topicTitleSurrogate = WriteJsonXMind(
-            """[{"id":"s1","title":"Sheet","rootTopic":{"id":"r","title":"Bad \ud800 Topic"}}]""",
-            "surrogate-topic.xmind");
-        Assert.Equal("error.xmind_not_xmind",
-            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(topicTitleSurrogate, Ct)).ErrorKey);
-        Assert.Equal("error.xmind_not_xmind", (await FailAsync(topicTitleSurrogate)).ErrorKey);
-
-        var singleLabelSurrogate = WriteJsonXMind(
-            """[{"id":"s1","title":"Sheet","rootTopic":{"id":"r","title":"Root","labels":"Bad \ud800"}}]""",
-            "surrogate-label-single.xmind");
-        Assert.Equal("error.xmind_not_xmind",
-            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(singleLabelSurrogate, Ct)).ErrorKey);
-
-        var arrayLabelSurrogate = WriteJsonXMind(
-            """[{"id":"s1","title":"Sheet","rootTopic":{"id":"r","title":"Root","labels":["ok","Bad \ud800"]}}]""",
-            "surrogate-label-array.xmind");
-        Assert.Equal("error.xmind_not_xmind",
-            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(arrayLabelSurrogate, Ct)).ErrorKey);
+        // A whole pair, and an escaped backslash before a u, are text.
+        Assert.False(MindMapReader.LoneSurrogate("""["\ud83d\ude00 smile", "\\ud800 is a name"]"""u8));
+        Assert.True(MindMapReader.LoneSurrogate("""["\ud83d"]"""u8));
     }
 
     [Fact]
-    public async Task Encrypted_xmind_archives_are_refused_honestly()
+    public async Task Password_protected_xmind_archives_are_refused_with_the_reason()
     {
         var zenEncrypted = WriteZip("enc-zen.xmind",
             ("manifest.json", Encoding.UTF8.GetBytes("""
@@ -674,7 +602,7 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 }
                 """)),
             ("content.json", [0x01, 0x02, 0x03, 0x04]));
-        Assert.Equal("error.xmind_encrypted", (await FailAsync(zenEncrypted)).ErrorKey);
+        Assert.Equal(MindMapReader.PasswordKey, (await FailAsync(zenEncrypted)).ErrorKey);
 
         var legacyEncrypted = WriteZip("enc-legacy.xmind",
             ("META-INF/manifest.xml", Encoding.UTF8.GetBytes("""
@@ -685,7 +613,7 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 </manifest>
                 """)),
             ("content.xml", [0x01, 0x02, 0x03, 0x04]));
-        Assert.Equal("error.xmind_encrypted", (await FailAsync(legacyEncrypted)).ErrorKey);
+        Assert.Equal(MindMapReader.PasswordKey, (await FailAsync(legacyEncrypted)).ErrorKey);
     }
 
     [Fact]
@@ -700,17 +628,14 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
               <sheet id="s1"><topic id="r"><title>&xxe;</title></topic></sheet>
             </xmap-content>
             """;
-        var input = WriteXmlXMind(dtdXml, "dtd.xmind");
-        Assert.Equal("error.xmind_not_xmind",
-            Assert.Throws<ConversionRefusedException>(() => XMindFile.Read(input, Ct)).ErrorKey);
+        Assert.Equal(MindMapReader.NotXMindKey, Refused(WriteXmlXMind(dtdXml, "dtd.xmind")).ErrorKey);
     }
 
-    // ───────────────────────── Atomic output preservation ─────────────────────────
+    // ───────────────────────── Existing output ─────────────────────────
 
     [Fact]
-    public async Task Failed_conversion_and_mid_write_failure_leave_existing_output_untouched()
+    public async Task A_failed_conversion_leaves_existing_output_untouched()
     {
-        // 1. End-to-end conversion failure with Overwrite conflict policy leaves existing SVG intact.
         var folder = fx.NewFolder();
         var broken = Path.Combine(folder, "diagram.xmind");
         await File.WriteAllTextAsync(broken, "corrupt", Ct);
@@ -725,15 +650,6 @@ public class XMindTests(EngineFixture fx) : IClassFixture<EngineFixture>
         };
         var job = await fx.ConvertAsync([broken], preset);
         Assert.NotEqual(JobState.Completed, job.State);
-        Assert.Equal(sentinel, await File.ReadAllTextAsync(existingSvg, Ct));
-
-        // 2. Direct failure inside WriteAtomically (temp-then-move) leaves existing file untouched and cleans up .tmp.
-        Assert.Throws<IOException>(() => XMindSvg.WriteAtomically(existingSvg, stream =>
-        {
-            stream.Write("<svg>partial"u8);
-            throw new IOException("simulated disk failure");
-        }, Ct));
-
         Assert.Equal(sentinel, await File.ReadAllTextAsync(existingSvg, Ct));
         Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
     }
