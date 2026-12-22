@@ -801,7 +801,10 @@ public class RemovedMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
     [
         .. fields.Where(f => f.Editable && f.Family != "File" && !ExifTool.NotInTheFile.Contains(f.Group)
                              && f.Group != "XMP-geo" && f.Tag is not ("HasExtendedXMP" or "ColorSpace"))
-            .Select(f => $"{f.Key} = {f.Value}").Distinct().Order(StringComparer.Ordinal),
+            // An orientation of 0 means nothing: ExifTool keeps it, Filee writes 1, the picture as it is. ImageMagick writes 0
+            // into an AVIF on some systems.
+            .Select(f => f.Key == "IFD0:Orientation" && f.Value == "Unknown (0)" ? $"{f.Key} = Horizontal (normal)" : $"{f.Key} = {f.Value}")
+            .Distinct().Order(StringComparer.Ordinal),
     ];
 
     [Theory]

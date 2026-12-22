@@ -3243,7 +3243,7 @@ nothing more to take out, no place, the same picture bytes and the same orientat
   colour profile, a JPEG's Adobe marker (and JFIF's where its colours depend on it), a PNG's `gAMA`, `sRGB`, `cHRM`,
   `cICP`, HDR and `sBIT` chunks (and `pHYs` for pixels that aren't square) and how an animation repeats. Comments and
   application segments between the scans of a progressive JPEG go too. A HEIC or AVIF keeps its items and its size, with
-  the EXIF emptied down to the orientation and the XMP emptied; XMP of a depth or gain map loses only its place.
+  the EXIF emptied down to the orientation (1 where it had none, or one outside 1 to 8: an EXIF must hold a field) and the XMP emptied; XMP of a depth or gain map loses only its place.
 - **What stays**, as with ExifTool: a place in the maker notes, a C2PA manifest and other data only its maker can read,
   and in free text (Remove everything takes those); the video of a Motion Photo and other data after the picture (both
   leave them: the window says so and doesn't offer Remove everything; a conversion started without the window gets
