@@ -10,12 +10,12 @@
 // Fixed-layout documents (XPS, OFD: DrawingFormat.ReadPages) draw their own pages into the page model; the same outputs
 // are written from those pages. What a reader left out is named in the file's result (ConversionStep.LeftOut).
 //
-// Slides no other engine reads (DrawingFormat.Slides: interactive whiteboards) also become ODP (OdpWriter) and PPTX
-// (their PDF, rebuilt as editable slides by PdfSlidesConverter), routes of their own (DirectOnly) at the ODP writer's
+// Slides no other engine reads (DrawingFormat.ReadSlides: interactive whiteboards) also become ODP (OdpWriter) and
+// PPTX, PPSX, POTX and their macro-enabled kinds (PptxDeckWriter), routes of their own (DirectOnly) at the ODP writer's
 // cost.
 //
 // ODG, OTG and FODG output (from these drawings, SVG, metafiles, decks and PDF): DrawingConverter.Odg.cs.
-// EMF and WMF output (from these drawings, SVG and mind maps): DrawingConverter.Metafile.cs.
+// EMF and WMF output (from these drawings, SVG, mind maps and each other): DrawingConverter.Metafile.cs.
 
 using Filee.Core.Conversion;
 using Filee.Engines.Infrastructure;
@@ -58,7 +58,7 @@ public sealed partial class DrawingConverter : IConverter, IImageTransformer, IC
                from target in DrawingFormats.Targets
                select new ConversionEdge(format.Id, target, format.Cost, Checked: format.FirstUnsupported is not null),
             .. from format in formats
-               where format.Slides
+               where format.ReadSlides is not null
                from target in DrawingFormats.SlideTargets
                select new ConversionEdge(format.Id, target, OdpWriterConverter.Cost, DirectOnly: true, Checked: format.FirstUnsupported is not null),
             .. odg ? OdgEdges(formats, others: true) : [],
@@ -73,7 +73,7 @@ public sealed partial class DrawingConverter : IConverter, IImageTransformer, IC
     public IReadOnlyList<ConversionEdge> Edges { get; }
 
     /// <summary>Pictures of pages are drawn here, with the image options (turn, mirror, size) applied.</summary>
-    public bool Transforms(string from, string to) => to is not ("pdf" or "svg" or "odp" or "pptx" or "odg" or "otg" or "fodg" or "emf" or "wmf");
+    public bool Transforms(string from, string to) => !(to is "pdf" or "svg" || DrawingFormats.SlideTargets.Contains(to) || IsOdg(to) || IsMetafile(to));
 
     public EngineStatus GetStatus() => EngineStatus.Available(version: EngineVersions.BuiltIn);
 
@@ -98,14 +98,25 @@ public sealed partial class DrawingConverter : IConverter, IImageTransformer, IC
                     step.LeftOut?.Invoke(new LeftOutNotice("notice.renderer_left_out", document.LeftOut));
                 return written;
             }
-            var deck = format.Read!(step.InputPath, cancellationToken);
+            // PowerPoint's kinds are written from the deck read to be edited; the ODP writer takes one read for drawing.
+            var pptx = PptxDeckWriter.Targets.Contains(step.To);
+            var deck = (pptx ? format.ReadSlides! : format.Read!)(step.InputPath, cancellationToken);
             if (deck.Slides.Count == 0)
                 throw new InvalidDataException("The drawing has no pages.");
             if (deck.LeftOut.Count > 0)
                 step.LeftOut?.Invoke(new LeftOutNotice("notice.renderer_left_out", deck.LeftOut));
             progress?.Report(0.2);
-            if (step.To is "odp" or "pptx")
-                return WriteSlides(step, deck, progress, cancellationToken);
+            if (pptx || step.To == "odp")
+            {
+                if (step.Output.Allocate(step.To) is not { } slides)
+                    return [];
+                if (pptx)
+                    PptxDeckWriter.Write(deck, slides, step.To, cancellationToken: cancellationToken);
+                else
+                    OdpWriter.Write(deck, slides, cancellationToken: cancellationToken);
+                progress?.Report(1);
+                return [slides];
+            }
             if (step.To == "pdf")
             {
                 var pdf = SlideOutput.ToPdf(deck, progress is null ? null : new Progress<double>(p => progress.Report(0.2 + 0.8 * p)), cancellationToken,
@@ -121,38 +132,6 @@ public sealed partial class DrawingConverter : IConverter, IImageTransformer, IC
         }, cancellationToken);
 
     private DrawingFormat? Find(string format) => _formats.FirstOrDefault(f => f.Id == format);
-
-    /// <summary>A deck as ODP, or as PPTX through its PDF.</summary>
-    private static List<string> WriteSlides(ConversionStep step, SlideDeck deck, IProgress<double>? progress, CancellationToken cancellationToken)
-    {
-        if (step.To == "odp")
-        {
-            if (step.Output.Allocate("odp") is not { } odp)
-                return [];
-            OdpWriter.Write(deck, odp, cancellationToken: cancellationToken);
-            progress?.Report(1);
-            return [odp];
-        }
-        var pdf = Path.Combine(step.WorkDirectory, $"slides-{Guid.NewGuid():N}.pdf");
-        try
-        {
-            File.WriteAllBytes(pdf, SlideOutput.ToPdf(deck, progress is null ? null : new Progress<double>(p => progress.Report(0.2 + 0.3 * p)), cancellationToken));
-            PdfSlides.Wait(cancellationToken);
-            try
-            {
-                return [.. new PdfSlidesConverter().ConvertAsync(step with { InputPath = pdf, From = "pdf" },
-                    progress is null ? null : new Progress<double>(p => progress.Report(0.5 + 0.5 * p)), cancellationToken).GetAwaiter().GetResult()];
-            }
-            finally
-            {
-                PdfSlides.Release();
-            }
-        }
-        finally
-        {
-            File.Delete(pdf);
-        }
-    }
 
     /// <summary>A fixed-layout document's pages as a PDF, SVG files or pictures.</summary>
     private static List<string> WriteFixed(ConversionStep step, IFixedPages document, IProgress<double>? progress, CancellationToken cancellationToken)

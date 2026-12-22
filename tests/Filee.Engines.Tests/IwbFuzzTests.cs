@@ -43,5 +43,7 @@ public class IwbFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
             SlideOutput.ToPdf(deck);
             Directory.CreateDirectory(media);
             OdpWriter.Write(deck, Path.Combine(media, "out.odp"));
+            PptxDeckWriter.Write(IwbReader.Read(path, cancellationToken: CancellationToken.None, editable: true), Path.Combine(media, "out.pptx"));
+            PptxWriterTests.Valid(Path.Combine(media, "out.pptx"));
         });
 }
