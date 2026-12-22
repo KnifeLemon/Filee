@@ -172,6 +172,9 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   Filee keep one processor core busy after a Ctrl+drag that brought no files.
 
 - **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
+- **DWG to DXF keeps pictures and says what it left out** (by @cre8ive-marketing, #2387). A picture stays a link to its file, with its
+  path as it was, also where the DWG lacked the parts ACadSharp needs to write it. An OLE object of a DWG can't be
+  written back as it was, so it is left out, and the notice names what was left out and how many ("OLE objects (1)").
 
 - **HWP to TXT keeps the blank lines** (by @cre8ive-marketing, #2384). Empty paragraphs between text were lost in text
   from an HWP: they come out as blank lines now, as many as there were, as in text from an HWPX. In both, the empty
