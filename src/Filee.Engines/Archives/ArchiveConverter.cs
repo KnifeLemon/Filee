@@ -5,7 +5,7 @@
 // written in-process: ZIP (and the packs), 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, BZ2, XZ and GMA (7Z and XZ with Filee's
 // own LZMA2 encoder, BZ2 with its own bzip2 encoder, see SevenZipWriter, XzWriter and Bzip2Writer). 7-Zip is an
 // optional engine (Settings → Engines, LGPL, separate process) that adds no route: when it is installed it unpacks the
-// rare variants Filee's readers leave out (PPMd 7z, Quantum CABs, NTFS or APFS disk images …); without it those are
+// rare variants Filee's readers leave out (PPMd 7z, Quantum CABs, classic HFS disk images …); without it those are
 // refused with a message that suggests installing it.
 // See docs/ENGINES.md.
 

@@ -4,18 +4,18 @@
 //     passed its trailer and block tables; a .img is the disk itself. A .img that is really a CD or DVD image (ISO
 //     9660 or UDF at sector 16) goes to the disc readers.
 //   Partitions: GPT, Apple partition map or MBR (DiskImagePartitions), or one volume over the whole disk.
-//   File systems: FAT12/16/32 by Filee's own reader (DiskImageFat: long names), exFAT (DiskImageExFat) and ext2/3/4
-//     (DiskImageExt) by Filee's own readers, UDF through DiscUtils.Udf (UDF 1.02 to 2.60, plain and metadata
-//     partitions), HFS+ through DiscUtils.HfsPlus. A volume of another known kind (NTFS, APFS, HFSX, classic HFS, ISO
-//     9660 inside a partition, ext volumes with features Filee doesn't read) sends the whole image to 7-Zip, so nothing is left out
-//     quietly; encrypted volumes (BitLocker, LUKS, FileVault DMGs) are refused. Unknown partitions (swap,
+//   File systems: FAT12/16/32 (DiskImageFat: long names), exFAT (DiskImageExFat), NTFS (DiskImageNtfs), ext2/3/4
+//     (DiskImageExt), HFS+ and HFSX (DiskImageHfsPlus) and APFS (DiskImageApfs) by Filee's own readers, UDF through
+//     DiscUtils.Udf (UDF 1.02 to 2.60, plain and metadata partitions). A volume of another known kind (classic HFS, ISO
+//     9660 inside a partition) or with features Filee doesn't read sends the whole image to 7-Zip, so nothing is left
+//     out quietly; encrypted volumes (BitLocker, LUKS, FileVault DMGs, APFS) are refused. Unknown partitions (swap,
 //     Microsoft reserved, empty ones) are skipped. With more than one volume to unpack each gets its own folder,
 //     "<number> <label>".
 //
-// The libraries only ever read through a DiskImageStream, with a budget per call, and all their exceptions become
-// Filee's messages (damage, or NotSupportedException for what 7-Zip may still read). The listing goes through
-// ArchiveSafety.CheckListing and the writing through EntryWriter like every other in-process reader; symbolic links,
-// devices and NTFS-style reparse points are left out.
+// Filee's own readers bound themselves (each file says how); a library only ever reads through a DiskImageStream, with
+// a budget per call, and all its exceptions become Filee's messages (damage, or NotSupportedException for what 7-Zip
+// may still read). The listing goes through ArchiveSafety.CheckListing and the writing through EntryWriter like every
+// other in-process reader; symbolic links, devices and NTFS reparse points that lead elsewhere are left out.
 
 using System.Reflection;
 using System.Runtime.ExceptionServices;
@@ -39,9 +39,11 @@ internal static class DiskImageReader
         Unknown,
         Fat,
         ExFat,
+        Ntfs,
         Ext,
         Udf,
         HfsPlus,
+        Apfs,
     }
 
     /// <summary>Unpacks a .img or .dmg file.</summary>
@@ -128,24 +130,18 @@ internal static class DiskImageReader
         var oem = head.AsSpan(3, 8);
         if (oem.SequenceEqual("-FVE-FS-"u8) || head.AsSpan(0, 6).SequenceEqual((ReadOnlySpan<byte>)[0x4C, 0x55, 0x4B, 0x53, 0xBA, 0xBE]))
             throw ArchiveSafety.Encrypted(name);
-        if (oem.SequenceEqual("NTFS    "u8))
-            return (Kind.Unknown, "NTFS");
+        if (DiskImageNtfs.Detect(head))
+            return (Kind.Ntfs, null);
         if (DiskImageExFat.Detect(head))
             return (Kind.ExFat, null);
         if (DiskImageFat.Detect(head))
             return (Kind.Fat, null);
-        if (head.Length >= 1026)
-        {
-            var signature = head.AsSpan(1024, 2);
-            if (signature.SequenceEqual("H+"u8))
-                return (Kind.HfsPlus, null);
-            if (signature.SequenceEqual("HX"u8))
-                return (Kind.Unknown, "HFSX");
-            if (signature.SequenceEqual("BD"u8))
-                return (Kind.Unknown, "HFS");
-        }
-        if (head.Length >= 36 && head.AsSpan(32, 4).SequenceEqual("NXSB"u8))
-            return (Kind.Unknown, "APFS");
+        if (DiskImageHfsPlus.Detect(head))
+            return (Kind.HfsPlus, null);
+        if (head.Length >= 1026 && head.AsSpan(1024, 2).SequenceEqual("BD"u8))
+            return (Kind.Unknown, "HFS");
+        if (DiskImageApfs.Detect(head))
+            return (Kind.Apfs, null);
         if (DiskImageExt.Detect(head))
             return (Kind.Ext, null);
         if (Disc(volume, name) is { } disc)
@@ -180,12 +176,33 @@ internal static class DiskImageReader
                     exfat.Walk("", nodes, names, cancellationToken);
                     label = exfat.Label ?? volume.Name ?? "exFAT";
                 }
+                else if (kind == Kind.Ntfs)
+                {
+                    guard.Allow(long.MaxValue); // Filee's own reader bounds itself
+                    var ntfs = new DiskImageNtfs(stream, name);
+                    ntfs.Walk("", nodes, names, cancellationToken);
+                    label = ntfs.Label ?? volume.Name ?? "NTFS";
+                }
                 else if (kind == Kind.Ext)
                 {
                     guard.Allow(long.MaxValue); // Filee's own reader bounds itself
                     var ext = new DiskImageExt(stream, name);
                     ext.Walk("", nodes, names, cancellationToken);
                     label = ext.Label ?? volume.Name ?? ext.Type;
+                }
+                else if (kind == Kind.HfsPlus)
+                {
+                    guard.Allow(long.MaxValue); // Filee's own reader bounds itself
+                    var hfs = new DiskImageHfsPlus(stream, name);
+                    hfs.Walk("", nodes, names, cancellationToken);
+                    label = hfs.Label ?? volume.Name ?? "HFS+";
+                }
+                else if (kind == Kind.Apfs)
+                {
+                    guard.Allow(long.MaxValue); // Filee's own reader bounds itself
+                    var apfs = new DiskImageApfs(stream, name);
+                    apfs.Walk("", nodes, names, cancellationToken);
+                    label = apfs.Label ?? volume.Name ?? "APFS";
                 }
                 else
                 {
@@ -359,6 +376,10 @@ internal static class DiskImageReader
 /// file system's protected GetDirectoryEntry, reached here by reflection (LTRData's 1.0.90 has the same members). The
 /// package version is pinned; should that member not be found, the volume is left to 7-Zip rather than unpacked with
 /// links followed.
+/// <para>
+/// DiskImageHfsPlus reads HFS+ now. This and the DiscUtils.HfsPlus package go once the DMGs hdiutil writes have been
+/// read by it on macOS (DiskImageTests).
+/// </para>
 /// </summary>
 internal static class HfsPlusLinks
 {

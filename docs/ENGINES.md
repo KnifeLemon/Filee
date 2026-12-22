@@ -62,7 +62,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
 | ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it |
-| 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, NTFS, APFS and HFSX volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
+| 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, classic HFS and sealed APFS volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
 in-process (and VSDX and ODG drawings → PDF, SVG and PNG, see [Drawings](#drawings-visio-odg)).
@@ -4873,7 +4873,7 @@ Filee's download in `engines/7zip` (`7z.exe` on Windows, `7zz` elsewhere), never
 `7z.dll`, the licence and the readme on Windows, and 7-Zip's own `tar.xz` builds on Linux and macOS, pinned in
 `engines.json`. When it is there, 7-Zip is asked again when an in-process reader meets something it lacks (an
 unknown 7z or RAR method, a GNU sparse file, a Quantum CAB, an LHA method or ARJ volume
-Filee doesn't read, an NTFS or APFS volume) or damage it can't get past, and 7z archives with a method Filee doesn't
+Filee doesn't read, a classic HFS volume) or damage it can't get past, and 7z archives with a method Filee doesn't
 decode (PPMd, RISC-V, …; see below) go to it first. Without it, such an archive is refused with
 `error.archive_needs_7zip` ("Install 7-Zip in Settings → Engines", with the missing feature as the detail; the
 command line adds `"needsEngines": ["7zip"]`); damage stays a "damaged" error. Deliberate refusals (password,
@@ -4910,8 +4910,8 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
 | VPK (Valve pak) | Filee: versions 1 and 2, `_dir.vpk` with its `_000.vpk` … parts, CRCs checked; a PS Vita `.vpk` (a ZIP) like any ZIP | — |
 | MSI (Windows Installer) | Filee reads the package's tables (real names and folders) and its CABs (`CabReader`); nothing is run | — |
 | EXE made with NSIS (setup programs, #1369) | Filee (`NsisReader`, see [NSIS installers](#nsis-installers)), to a folder, ZIP, 7Z or a TAR; any other program is refused with `error.exe_not_installer`; nothing is run | — |
-| IMG (raw disk images) | Filee (`DiskImageReader`): GPT, Apple partition map or MBR with extended partitions (`DiskImagePartitions`), a folder `<number> <label>` per volume when there are several; FAT12/16/32 by Filee's own reader (`DiskImageFat`: long names and the lowercase flags), exFAT by Filee's own reader (`DiskImageExFat`), ext2/3/4 by Filee's own reader (`DiskImageExt`: extent trees, block maps, holes and unwritten extents, inline data, hashed folders; the journal is not replayed), UDF and HFS+ by DiscUtils; a CD or DVD image named .img goes to the disc readers; NTFS, APFS, HFSX and classic HFS volumes and ext volumes with features Filee doesn't read (compression) send the image to 7-Zip; BitLocker and LUKS volumes are refused as encrypted | — |
-| DMG | Filee: `UdifDisk` reads the UDIF blocks (raw, zero fill and ignore, ADC, zlib, bzip2, LZFSE, LZMA as .xz) once `UdifCheck` has checked the trailer and block tables, then the disk inside as for IMG (HFS+ by DiscUtils.HfsPlus); APFS volumes by 7-Zip; encrypted DMGs are refused | — |
+| IMG (raw disk images) | Filee (`DiskImageReader`): GPT, Apple partition map or MBR with extended partitions (`DiskImagePartitions`), a folder `<number> <label>` per volume when there are several; FAT12/16/32 by Filee's own reader (`DiskImageFat`: long names and the lowercase flags), exFAT by Filee's own reader (`DiskImageExFat`), ext2/3/4 by Filee's own reader (`DiskImageExt`: extent trees, block maps, holes and unwritten extents, inline data, hashed folders; the journal is not replayed), NTFS, HFS+ / HFSX and APFS by Filee's own readers (`DiskImageNtfs`, `DiskImageHfsPlus`, `DiskImageApfs`, see [Disk images](#disk-images)), UDF by DiscUtils; a CD or DVD image named .img goes to the disc readers; classic HFS volumes and volumes with features Filee doesn't read (ext compression, NTFS files packed by CompactOS or deduplication, sealed APFS volumes and Fusion drives) send the image to 7-Zip; BitLocker, LUKS and encrypted APFS volumes and NTFS volumes with an encrypted (EFS) file are refused as encrypted | — |
+| DMG | Filee: `UdifDisk` reads the UDIF blocks (raw, zero fill and ignore, ADC, zlib, bzip2, LZFSE, LZMA as .xz) once `UdifCheck` has checked the trailer and block tables, then the disk inside as for IMG (HFS+ and APFS by Filee's own readers); encrypted DMGs are refused | — |
 
 - **Extract** (target `folder`): the archive is unpacked into a hidden folder next to the result and moved into place
   when complete. When the archive holds exactly one top folder, its content becomes the result folder (`photos.zip`
@@ -5014,7 +5014,9 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   levels, chunk buffers over 64 MB and runs outside the file or their table are refused before a block is read, a
   chunk never unpacks past its run, and DiscUtils itself only reads through
   a window with a budget per call (256 MB, plus the file being copied) and a stack check, so structures that lead in
-  circles end as damage instead of running on.
+  circles end as damage instead of running on. NTFS, HFS+ and APFS volumes: records, nodes, run lists and extents are
+  checked against the volume; at most 8,000,000 NTFS file records and 4 GB of HFS+ catalog are read; folders deeper than
+  128, folders that loop and trees whose nodes come back are damage.
 - **Single compressed streams** (GZ, BZ2, XZ, LZMA, Z, ZST, and the first stage of TAR.GZ, TAR.BZ2, TAR.XZ, TAR.Z, TAR.ZST) state
   no size (bzip2) or one their author chose (gzip, modulo 4 GiB), so the listing can't be trusted: the in-process
   decoders stop once one passes the room on the drive less a tenth of the free space (`ArchiveSafety.StreamLimit`,
@@ -5031,7 +5033,7 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   7-Zip"), pull requests into builtin-engines included; the other legs fetch 7-Zip for the interop tests.
 - **Not supported**: encrypted ARJ, ALZ and EGG archives and disk images (nor does 7-Zip), split (multi-volume) ALZ and EGG, solid EGG, EGG entries compressed with
   ESTsoft's own AZO method, LZO / TAR.LZO (lzop; 7-Zip has no reader either), and writing RAR, ALZ or EGG. Without
-  7-Zip installed also (refused with the "install 7-Zip" error): NTFS, APFS, HFSX and HFS volumes in disk images, DMGs with only a resource fork (no XML block list), UDF discs
+  7-Zip installed also (refused with the "install 7-Zip" error): classic HFS volumes in disk images, NTFS volumes with files packed by CompactOS or deduplication, sealed APFS volumes (the macOS system volume), DMGs with only a resource fork (no XML block list), UDF discs
   that use what DiscUtils.Udf lacks (virtual and sparable partitions, extended allocation descriptors), Quantum CABs,
   PKWARE's strong ZIP encryption, encrypted RARs older than 2.9 and RAR 4 with a password of 28 characters or more, LHA
   methods other than -lh0-, -lz4- and -lh4- to -lh7-, multi-volume ARJ, GNU sparse files in TARs, the El Torito boot image of an ISO (7-Zip
@@ -5046,10 +5048,12 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   code by `ArchiveFormatBuilders.cs` — 7z, xz, RAR 4 / 5 with stored entries, ISO, cpio, ar, RPM, .Z — and the hostile
   inputs: traversal, links, passwords, bombs with lowered limits, entry floods, ISO loops, damaged data),
   `DiskImageTests.cs` (FAT, exFAT, ext2/3/4, UDF, partition tables and DMGs built in code by `DiskImageBuilders.cs` and
-  DiscUtils.Fat, compared with 7-Zip (not exFAT); UDF discs written by Windows' IMAPI2 and HFS+ DMGs by macOS' hdiutil (zlib, bzip2, LZFSE, LZMA and raw) where those exist; loops,
-  bombs, damaged tables, encrypted volumes), `LzfseTests.cs` (LZFSE streams of every block kind written by
+  DiscUtils.Fat, compared with 7-Zip (not exFAT); UDF discs written by Windows' IMAPI2 and HFS+ and APFS DMGs by macOS' hdiutil (zlib, bzip2, LZFSE, LZMA and raw) where those exist; loops,
+  bombs, damaged tables, encrypted volumes), `NtfsTests.cs`, `HfsPlusTests.cs` and `ApfsTests.cs` (volumes built in code by
+  `NtfsBuilder.cs`, `HfsPlusBuilder.cs` and `ApfsBuilder.cs`, compared with 7-Zip where it reads them, times included; one
+  damaged field at a time), `LzfseTests.cs` (LZFSE streams of every block kind written by
   `LzfseBuilders.cs`, damaged ones, ADC chunks), `ArchiveFuzzTests.cs` (`Category=Fuzz`: mutated ar, cpio, RPM, ISO, .Z,
-  lzip, ALZ, EGG, 7z, xz, LZMA, LZFSE, CAB, LHA, ARJ, FAT / exFAT / ext / MBR / GPT images, UDF discs and DMGs must unpack or be refused
+  lzip, ALZ, EGG, 7z, xz, LZMA, LZFSE, CAB, LHA, ARJ, FAT / exFAT / NTFS / HFS+ / APFS / ext / MBR / GPT images, UDF discs and DMGs must unpack or be refused
   with `InvalidDataException`) and `ArchiveSpeedTests.cs` (`Category=Benchmark`, only with
   `FILEE_ARCHIVE_BENCHMARK=1`: the in-process readers next to 7-Zip).
 
@@ -5164,9 +5168,9 @@ still faster, but it is no longer needed for speed. SharpCompress remains only f
 
 ### Disk images
 
-UDF and HFS+ come from LTRData's DiscUtils (`LTRData.DiscUtils.Udf`, `.HfsPlus` 1.0.90, MIT, the same packages as
-the `LTRData.DiscUtils.Iso9660` and `.Udf` that write ISOs; the original DiscUtils 0.16.13 packages ship the same
-assembly names, so the two can't be mixed). The UDIF block layer of DMG is Filee's own (`DiskImageUdif.cs`): raw,
+UDF comes from LTRData's DiscUtils (`LTRData.DiscUtils.Udf`, MIT, the same packages as the `LTRData.DiscUtils.Iso9660`
+and `.Udf` that write ISOs; the original DiscUtils 0.16.13 packages ship the same assembly names, so the two can't be
+mixed). The UDIF block layer of DMG is Filee's own (`DiskImageUdif.cs`): raw,
 zero fill (type 0, which hdiutil writes into its HFS+ disks beside type 2, "ignore") and ignore runs, ADC (Filee's
 own), zlib (.NET), bzip2 (Filee's decoder; SharpCompress for randomised blocks), LZMA (Apple's tools write .xz
 streams; Filee's XzReader) and LZFSE (`LzfseDecoder.cs`, Filee's own, written from the format of Apple's open-source
@@ -5177,10 +5181,27 @@ Filee's own (`Archives/DiskImageFat.cs`, from Microsoft's FAT specification) bec
 names in capitals; the tests use `DiscUtils.Fat` as an independent FAT writer. The partition tables
 (`DiskImagePartitions.cs`: MBR and EBRs, GPT from the UEFI specification, Apple partition map) and the checks of the DMG
 trailer and block tables (`DiskImageGuards.cs`) are Filee's own too, so nothing reaches DiscUtils unchecked.
-`DiscUtils.HfsPlus` 0.16.13 read the BSD file mode two bytes early, so its attributes never mark a symbolic link
-and opening one follows it; `HfsPlusLinks` asks its directory entry instead (the Finder type "slnk"). NTFS
-stays on 7-Zip: `DiscUtils.Ntfs` walks its index blocks recursively from a cache, where an index pointing back at
-itself would overflow the stack without any read Filee could stop.
+
+NTFS, HFS+ and APFS are Filee's own readers too, written from the formats' public descriptions (Microsoft's file table
+structures, [MS-FSCC] and [MS-XCA]; Apple's TN1150 and Apple File System Reference). Each reads its volume's table or tree
+once in order (NTFS and HFS+ build the folders from every file's own parent, so no folder index is trusted); runs and
+extents are looked up as a file is read. None replays a journal, and none reads snapshots.
+
+- **NTFS** (`DiskImageNtfs.cs`, `Lznt1.cs`): resident files, runs, holes, valid lengths, LZNT1 compression, attribute lists
+  (the file table's own too), hard links as files, long names (the 8.3 one only when there is no other), the changed time.
+  Left out: the system's own files, deleted records, alternate data streams, symbolic links, junctions, app links and
+  sockets, and cloud files that are not on the disk. A file whose folder is gone goes to `found.000`. An encrypted (EFS)
+  file refuses the image; files packed by CompactOS or deduplication leave it to 7-Zip.
+- **HFS+ and HFSX** (`DiskImageHfsPlus.cs`): extents past a fork's eighth, hard links and folder links (inside the volume
+  only), names composed (NFC). Left out: symbolic links, devices, resource forks, the journal and the hidden link folders.
+  `LTRData.DiscUtils.HfsPlus`, which read HFS+ before, is still referenced until the DMGs hdiutil writes have been read by
+  the new reader on macOS; nothing but a test uses it.
+- **APFS** (`DiskImageApfs.cs`): the newest valid checkpoint, every volume (a folder each when there are several), hashed
+  and plain names, holes, cloned files, hard links. Left out: symbolic links, devices, the system's private files, and files
+  whose content is only in iCloud. Encrypted volumes are refused; sealed system volumes, Fusion drives and disks of macOS
+  10.12 are left to 7-Zip.
+- **Files macOS keeps compressed** (`DiskImageDecmpfs.cs`, on both): zlib, LZVN, LZFSE and stored, in the extended attribute
+  or in 64 KB chunks in the resource fork.
 
 ## ISO images
 
