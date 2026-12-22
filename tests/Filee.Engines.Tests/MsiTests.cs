@@ -1,5 +1,6 @@
 // Windows Installer (.msi, #1960): reads the package's database tables and extracts embedded or neighbouring CABs
-// under their real file names and folder layout without invoking Windows Installer.
+// under their real file names and folder layout without invoking Windows Installer. The cabinets are read by Filee's
+// own CabReader: 7-Zip is hidden.
 
 using System.Buffers.Binary;
 using System.IO.Compression;
@@ -16,14 +17,9 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private void SkipWithout7Zip()
-    {
-        var engine = fx.Converters.Single(c => c.Id == "archive");
-        Assert.SkipUnless(fx.Catalog.StatusOf(engine).IsAvailable, "7-Zip not found (pwsh build/fetch-engines.ps1 -Only 7zip)");
-    }
-
     private async Task<string> ConvertOkAsync(string source, string presetId)
     {
+        using var hidden = SevenZip.Hide();
         var job = await fx.ConvertAsync([source], BuiltInData.CreatePresets().Single(p => p.Id == presetId));
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         return Assert.Single(job.Outputs);
@@ -88,7 +84,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Embedded_cab_extracts_nested_real_names_and_converts_to_zip()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var appBytes = "Contoso executable payload\n"u8.ToArray();
         var readmeBytes = "Root readme text\n"u8.ToArray();
@@ -135,7 +130,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task External_cab_beside_msi_is_used_and_traversal_cab_is_ignored()
     {
-        SkipWithout7Zip();
         var root = fx.NewFolder();
         var sub = Directory.CreateDirectory(Path.Combine(root, "pkg")).FullName;
 
@@ -169,7 +163,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Two_media_rows_map_files_by_sequence()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var firstData = "disk one content"u8.ToArray();
         var secondData = "disk two content"u8.ToArray();
@@ -214,7 +207,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Three_byte_string_references_are_read()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var payload = "three byte refs work"u8.ToArray();
         var cab = MsiBuilder.BuildCab(("F_LongPool", payload));
@@ -246,7 +238,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("BadDir", "normal.txt", "..")]
     public async Task Unsafe_file_or_directory_names_cannot_escape_output(string componentDir, string fileName, string badDirDefault)
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var inner = Directory.CreateDirectory(Path.Combine(dir, "in")).FullName;
         var cab = MsiBuilder.BuildCab(("F_Evil", "owned"u8.ToArray()));
@@ -273,7 +264,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Msi_without_file_table_fails_with_error_msi_no_files()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var msi = Path.Combine(dir, "settings-only.msi");
         MsiBuilder.WriteMsi(
@@ -291,7 +281,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Uncompressed_files_beside_msi_are_copied()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var expected = "loose uncompressed file"u8.ToArray();
         Directory.CreateDirectory(Path.Combine(dir, "LooseDir"));
@@ -321,7 +310,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task A_file_meant_to_come_from_a_cabinet_is_never_taken_from_beside_the_msi()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var packed = "packed in the cabinet"u8.ToArray();
         File.WriteAllBytes(Path.Combine(dir, "notes.txt"), "an unrelated file of the user's"u8.ToArray());
@@ -348,7 +336,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Strings_after_an_extended_length_string_keep_their_ids()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var appBytes = "app payload after 70 KB string"u8.ToArray();
         var notesBytes = "release notes payload"u8.ToArray();
@@ -446,7 +433,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Multiple_media_rows_referencing_the_same_cabinet_extract_all_files()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var firstData = "first slice"u8.ToArray();
         var secondData = "second slice"u8.ToArray();
@@ -507,7 +493,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Loose_file_behind_linked_folder_beside_msi_is_skipped()
     {
-        SkipWithout7Zip();
         var root = fx.NewFolder();
         var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
         File.WriteAllBytes(Path.Combine(outside, "secret.txt"), "do not copy"u8.ToArray());
@@ -548,6 +533,98 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
             if (Directory.Exists(linkedDir))
                 Directory.Delete(linkedDir, recursive: false);
         }
+    }
+
+    // ───────── Cabinets by CabReader ─────────
+
+    private static readonly List<TestEntry> SetFiles =
+    [
+        new("F_First", Words(40_000)),
+        new("F_Large", [.. Words(60_000), .. Noise(90_000, 5)]),
+        new("F_Last", Words(3_000)),
+    ];
+
+    /// <summary>An MSI of <see cref="SetFiles"/> whose three media rows name the cabinets of one set, "#…" for embedded ones.</summary>
+    private static void WriteSetMsi(string path, string prefix, IReadOnlyList<(string, byte[])> embedded) =>
+        MsiBuilder.WriteMsi(
+            path,
+            directories: [new("TARGETDIR", null, "SourceDir"), new("App", "TARGETDIR", "APP|My App")],
+            components: [new("C1", "App")],
+            files: [.. SetFiles.Select((f, i) => new MsiFileRow(f.Name, "C1", $"F{i}~1.BIN|{f.Name} long name.bin", f.Data!.Length, i + 1))],
+            media: [new(1, 1, prefix + "set1.cab"), new(2, 2, prefix + "set2.cab"), new(3, 3, prefix + "set3.cab")],
+            embeddedCabs: embedded);
+
+    [Theory]
+    [InlineData(CabCompression.Mszip, false)]
+    [InlineData(CabCompression.Mszip, true)]
+    [InlineData(CabCompression.LzxStored, false)]
+    [InlineData(CabCompression.LzxStored, true)]
+    public async Task Files_that_go_on_in_the_next_cabinet_are_joined(CabCompression compression, bool embedded)
+    {
+        var dir = fx.NewFolder();
+        var set = ArchiveFormatBuilders.CabSet(SetFiles, compression, (1, 700), (3, 100)).Select((bytes, i) => ($"set{i + 1}.cab", bytes)).ToList();
+        if (!embedded)
+            foreach (var (name, bytes) in set)
+                File.WriteAllBytes(Path.Combine(dir, name), bytes);
+        var msi = Path.Combine(dir, "set.msi");
+        WriteSetMsi(msi, embedded ? "#" : "", embedded ? set : []);
+
+        var folder = await ConvertOkAsync(msi, "extract");
+        foreach (var file in SetFiles)
+            Assert.True(File.ReadAllBytes(Directory.GetFiles(folder, file.Name + " long name.bin", SearchOption.AllDirectories).Single()).AsSpan().SequenceEqual(file.Data), file.Name);
+    }
+
+    [Fact]
+    public async Task A_missing_cabinet_of_a_set_fails_the_file_that_needs_it()
+    {
+        var dir = fx.NewFolder();
+        var set = ArchiveFormatBuilders.CabSet(SetFiles, CabCompression.Mszip, (1, 700), (3, 100));
+        File.WriteAllBytes(Path.Combine(dir, "set1.cab"), set[0]);
+        var msi = Path.Combine(dir, "set.msi");
+        WriteSetMsi(msi, "", []);
+
+        using var hidden = SevenZip.Hide();
+        var scratch = Directory.CreateDirectory(Path.Combine(dir, "scratch")).FullName;
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => new ArchiveExtractor(null).ExtractAsync(msi, "msi", scratch, Ct));
+        Assert.Contains("set2.cab of its set is missing", error.Message);
+    }
+
+    [Fact]
+    public async Task File_keys_that_differ_only_in_case_are_different_files()
+    {
+        var dir = fx.NewFolder();
+        var cab = MsiBuilder.BuildCab(("readme", "lower"u8.ToArray()), ("README", "upper"u8.ToArray()), ("con.", "device"u8.ToArray()));
+        var msi = Path.Combine(dir, "case.msi");
+        MsiBuilder.WriteMsi(
+            msi,
+            directories: [new("TARGETDIR", null, "SourceDir")],
+            components: [new("C1", "TARGETDIR")],
+            files: [new("README", "C1", "one.txt", 5, 1), new("readme", "C1", "two.txt", 5, 2), new("con.", "C1", "three.txt", 6, 3)],
+            media: [new(1, 3, "#data.cab")],
+            embeddedCabs: [("data.cab", cab)]);
+
+        var folder = await ConvertOkAsync(msi, "extract");
+        Assert.Equal(["upper", "lower", "device"], new[] { "one.txt", "two.txt", "three.txt" }.Select(name => File.ReadAllText(Path.Combine(folder, name))));
+    }
+
+    [Fact]
+    public async Task Only_a_quantum_cabinet_asks_for_7zip()
+    {
+        var dir = fx.NewFolder();
+        var cab = ArchiveFormatBuilders.Cab([new("F_App", Words(1_000))], CabCompression.Quantum);
+        var msi = Path.Combine(dir, "quantum.msi");
+        MsiBuilder.WriteMsi(
+            msi,
+            directories: [new("TARGETDIR", null, "SourceDir")],
+            components: [new("C1", "TARGETDIR")],
+            files: [new("F_App", "C1", "app.exe", 1_000, 1)],
+            media: [new(1, 1, "#data.cab")],
+            embeddedCabs: [("data.cab", cab)]);
+
+        var scratch = Directory.CreateDirectory(Path.Combine(dir, "scratch")).FullName;
+        var error = await Assert.ThrowsAsync<ConversionRefusedException>(() => new ArchiveExtractor(null).ExtractAsync(msi, "msi", scratch, Ct));
+        Assert.Equal(ArchiveExtractor.NeedsSevenZip, error.ErrorKey);
+        Assert.Contains("Quantum", error.Detail);
     }
 
     private static void LinkFolder(string link, string target)

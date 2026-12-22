@@ -14,9 +14,13 @@
 //
 // A folder is one compressed stream cut into CFDATA blocks; its files lie end to end in the unpacked data. MSZIP blocks
 // start with "CK" and hold deflate data (RFC 1951) whose matches may reach 32 KB back into the blocks before. LZX is
-// decoded by the CHM reader's LzxDecoder, every block but the last unpacking to one 32 KB frame. Quantum and cabinets
-// that span several files are left to 7-Zip. The checksum (an XOR of the data as 32-bit words, then of the size
-// fields and the reserved bytes) is checked where present.
+// decoded by the CHM reader's LzxDecoder, every block but the last unpacking to one 32 KB frame. Quantum is left to
+// 7-Zip. The checksum (an XOR of the data as 32-bit words, then of the size fields and the reserved bytes) is checked
+// where present.
+//
+// Cabinets of one set (the same set id, numbered in a row) name their neighbours, which are looked for beside the
+// cabinet. The last folder of one may go on as the first of the next: its files are listed in both, and a block cut in
+// two is a CFDATA with an unpacked size of 0 and, in the next cabinet, one with the rest of the data and the real size.
 
 using System.Buffers.Binary;
 using System.Globalization;
@@ -25,7 +29,7 @@ using Filee.Engines.Ebooks;
 
 namespace Filee.Engines.Archives;
 
-/// <summary>Unpacks cabinet files (stored, MSZIP and LZX folders).</summary>
+/// <summary>Unpacks cabinet files (stored, MSZIP and LZX folders), alone or as a set.</summary>
 internal static class CabReader
 {
     private const int BlockSize = 32768;
@@ -36,8 +40,44 @@ internal static class CabReader
     private const int MethodQuantum = 2;
     private const int MethodLzx = 3;
 
-    /// <summary>One CFFOLDER.</summary>
-    private sealed record Folder(long Start, int Blocks, int Method, int WindowBits);
+    // CFFILE folder indexes of files that go over the edge of a cabinet.
+    private const int FromPrevious = 0xFFFD;
+    private const int ToNext = 0xFFFE;
+    private const int FromPreviousToNext = 0xFFFF;
+
+    /// <summary>One cabinet file: its folders and files as it lists them, and its place in a set.</summary>
+    private sealed class Cabinet(FileStream stream) : IDisposable
+    {
+        public FileStream Stream { get; } = stream;
+        public int DataReserve { get; set; }
+        public int SetId { get; set; }
+        public int Number { get; set; }
+
+        /// <summary>The names of the cabinets before and after it; null at the ends of the set.</summary>
+        public string? Previous { get; set; }
+        public string? Next { get; set; }
+        public List<FolderPart> Folders { get; } = [];
+        public List<Entry> Entries { get; } = [];
+
+        public void Dispose() => Stream.Dispose();
+    }
+
+    /// <summary>One CFFOLDER: a folder's data in one cabinet.</summary>
+    private sealed record FolderPart(Cabinet Cabinet, long Start, int Blocks, int Type);
+
+    /// <summary>A folder with its parts in every cabinet it reaches into.</summary>
+    private sealed class Folder(FolderPart first)
+    {
+        public List<FolderPart> Parts { get; } = [first];
+        public int Method => Parts[0].Type & 0x0F;
+        public int WindowBits => Parts[0].Type >> 8 & 0x1F;
+
+        /// <summary>The cabinet with the folder's start isn't there; then nothing in it can be unpacked.</summary>
+        public bool StartMissing { get; init; }
+
+        /// <summary>The folder goes on in a cabinet that isn't there.</summary>
+        public bool EndMissing { get; set; }
+    }
 
     /// <summary>One CFFILE; <see cref="Path"/> is set once its output file has been created.</summary>
     private sealed class Entry(string name, long size, long offset, int folder, DateTime? modified)
@@ -45,74 +85,256 @@ internal static class CabReader
         public string Name { get; } = name;
         public long Size { get; } = size;
         public long Offset { get; } = offset;
-        public int Folder { get; } = folder;
+
+        /// <summary>The folder's index: in its cabinet as listed, then in the whole set.</summary>
+        public int Folder { get; set; } = folder;
         public DateTime? Modified { get; } = modified;
+
+        /// <summary>Part of the file is in a cabinet that isn't there.</summary>
+        public bool Incomplete { get; set; }
         public string Path { get; set; } = "";
         public long End => Offset + Size;
     }
 
-    /// <summary>One CFDATA: where its data lies in the file, its sizes and checksum.</summary>
-    private readonly record struct Block(long DataOffset, int Packed, int Unpacked, uint Checksum, long HeaderOffset);
+    /// <summary>One CFDATA record: where its data lies in its cabinet, and its checksum.</summary>
+    private readonly record struct Piece(Cabinet Cabinet, long HeaderOffset, int Packed, uint Checksum)
+    {
+        public long DataOffset => HeaderOffset + 8 + Cabinet.DataReserve;
+    }
 
+    /// <summary>One data block; a block cut at the end of a cabinet has more than one piece.</summary>
+    private readonly record struct Block(Piece First, Piece[] More, int Packed, int Unpacked)
+    {
+        public IEnumerable<Piece> Pieces => More.Prepend(First);
+    }
+
+    /// <summary>
+    /// Unpacks the cabinet <paramref name="archive"/>, with the others of its set beside it, into
+    /// <paramref name="folder"/>.
+    /// </summary>
     public static void Extract(string archive, string folder, CancellationToken cancellationToken)
     {
-        var name = Path.GetFileName(archive);
-        using var stream = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
-        var (folders, entries, dataReserve) = ReadCabinet(stream, name);
-        ArchiveSafety.CheckListing([.. entries.Select(e => new ArchiveItem(e.Name, false, e.Size))], name, stream.Length, folder);
+        var directory = Path.GetDirectoryName(Path.GetFullPath(archive))!;
+        Extract(archive, Path.GetFileName(archive), folder, name => FindBeside(directory, name), wanted: null, cancellationToken);
+    }
 
-        // Methods and the block headers are checked before a file is written: what Filee can't decode goes to 7-Zip.
-        var used = entries.Where(e => e.Size > 0).GroupBy(e => e.Folder).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Offset).ToList());
-        long walked = 0, work = 0;
-        foreach (var (index, files) in used)
+    /// <summary>
+    /// Unpacks the files <paramref name="wanted"/> picks by their names (null: all of them, and then no cabinet of the
+    /// set may be missing); returns them with the paths they were written to.
+    /// </summary>
+    /// <param name="archiveName">The name error messages give.</param>
+    /// <param name="findCabinet">The path of another cabinet of the set by the name the cabinets give it, or null.</param>
+    public static IReadOnlyList<(string Name, string Path)> Extract(string archive, string archiveName, string folder,
+        Func<string, string?> findCabinet, Func<string, bool>? wanted, CancellationToken cancellationToken)
+    {
+        var name = archiveName;
+        var cabinets = new List<Cabinet>();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var info = folders[index];
-            if (info.Method == MethodQuantum)
-                throw new NotSupportedException("Quantum-compressed cabinets");
-            if (info.Method > MethodLzx)
-                throw new NotSupportedException($"the CAB compression type {info.Method}");
-            // Folders may share data blocks only as far as there are bytes for their headers.
-            walked += info.Blocks;
-            if (walked * 8 > stream.Length)
-                throw ArchiveSafety.Damaged(name, "CAB data blocks overlap");
-            var blocks = Blocks(stream, info, dataReserve, name);
-            // LZX frames are 32 KB and every block but the last holds one.
-            if (info.Method == MethodLzx && blocks.SkipLast(1).Any(b => b.Unpacked != BlockSize))
-                throw new NotSupportedException("LZX blocks of other than 32 KB");
-            var size = blocks.Sum(b => (long)b.Unpacked);
-            var end = files.Max(e => e.End);
-            if (end > size)
-                throw ArchiveSafety.Damaged(name, $"{files.First(e => e.End > size).Name} lies past the end of its folder's data");
-            work += end;
+            var missing = OpenSet(cabinets, archive, name, findCabinet, cancellationToken);
+            if (wanted is null && missing is not null)
+                throw MissingCabinet(name, missing);
+            var (folders, all) = Join(cabinets, name);
+            var length = cabinets.Sum(c => c.Stream.Length);
+            ArchiveSafety.CheckListing([.. all.Select(e => new ArchiveItem(e.Name, false, e.Size))], name, length, folder);
+            var entries = wanted is null ? all : [.. all.Where(e => wanted(e.Name))];
+            if (entries.Any(e => e.Incomplete || folders[e.Folder].StartMissing))
+                throw MissingCabinet(name, missing);
+
+            // Methods and the block headers are checked before a file is written: what Filee can't decode goes to 7-Zip.
+            var used = entries.Where(e => e.Size > 0).GroupBy(e => e.Folder).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Offset).ToList());
+            long walked = 0, work = 0;
+            foreach (var (index, files) in used)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var info = folders[index];
+                if (info.Method == MethodQuantum)
+                    throw new NotSupportedException("Quantum-compressed cabinets");
+                if (info.Method > MethodLzx)
+                    throw new NotSupportedException($"the CAB compression type {info.Method}");
+                // Folders may share data blocks only as far as there are bytes for their headers.
+                walked += info.Parts.Sum(p => (long)p.Blocks);
+                if (walked * 8 > length)
+                    throw ArchiveSafety.Damaged(name, "CAB data blocks overlap");
+                var blocks = Blocks(info, name);
+                // LZX frames are 32 KB and every block but the last holds one.
+                if (info.Method == MethodLzx && blocks.SkipLast(1).Any(b => b.Unpacked != BlockSize))
+                    throw new NotSupportedException("LZX blocks of other than 32 KB");
+                var size = blocks.Sum(b => (long)b.Unpacked);
+                var end = files.Max(e => e.End);
+                if (end > size)
+                    throw ArchiveSafety.Damaged(name, $"{files.First(e => e.End > size).Name} lies past the end of its folder's data");
+                work += end;
+            }
+            // Folders are unpacked up to their last file: overlapping files or folders must not multiply that.
+            ArchiveSafety.CheckRatio(work, length, name);
+
+            // Output names in the cabinet's order, so clashing names are numbered as 7-Zip numbers them.
+            var unique = new UniquePaths();
+            foreach (var entry in entries)
+            {
+                var path = ArchiveSafety.ResolveEntryPath(folder, entry.Name, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                entry.Path = unique.Get(path);
+                new FileStream(entry.Path, FileMode.CreateNew, FileAccess.Write, FileShare.None).Dispose();
+                if (entry.Size == 0)
+                    SetTime(entry.Path, entry.Modified);
+            }
+
+            var budget = new UnpackBudget(name, length, folder);
+            foreach (var (index, files) in used.OrderBy(pair => pair.Key))
+            {
+                using var sink = new FolderSink(files, budget, cancellationToken);
+                Unpack(folders[index], name, sink, files.Max(e => e.End), cancellationToken);
+                sink.Finish();
+            }
+            return [.. entries.Select(e => (e.Name, e.Path))];
         }
-        // Folders are unpacked up to their last file: overlapping files or folders must not multiply that.
-        ArchiveSafety.CheckRatio(work, stream.Length, name);
-
-        // Output names in the cabinet's order, so clashing names are numbered as 7-Zip numbers them.
-        var unique = new UniquePaths();
-        foreach (var entry in entries)
+        finally
         {
-            var path = ArchiveSafety.ResolveEntryPath(folder, entry.Name, name);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            entry.Path = unique.Get(path);
-            new FileStream(entry.Path, FileMode.CreateNew, FileAccess.Write, FileShare.None).Dispose();
-            if (entry.Size == 0)
-                SetTime(entry.Path, entry.Modified);
-        }
-
-        var budget = new UnpackBudget(name, stream.Length, folder);
-        foreach (var (index, files) in used.OrderBy(pair => folders[pair.Key].Start))
-        {
-            using var sink = new FolderSink(files, budget, cancellationToken);
-            Unpack(stream, folders[index], dataReserve, name, sink, files.Max(e => e.End), cancellationToken);
-            sink.Finish();
+            foreach (var cabinet in cabinets)
+                cabinet.Dispose();
         }
     }
 
-    /// <summary>Reads the header, the folders and the files.</summary>
-    private static (List<Folder> Folders, List<Entry> Entries, int DataReserve) ReadCabinet(FileStream stream, string archiveName)
+    // ───────── Cabinet sets ─────────
+
+    /// <summary>
+    /// The path of the cabinet <paramref name="cabinet"/> in <paramref name="directory"/>, or null when it isn't there:
+    /// only a bare file name counts, nothing with separators or "..", and no link.
+    /// </summary>
+    internal static string? FindBeside(string directory, string cabinet)
     {
+        if (cabinet.Length == 0
+            || cabinet is "." or ".."
+            || cabinet.IndexOfAny(['/', '\\', ':', '\0']) >= 0
+            || !string.Equals(Path.GetFileName(cabinet), cabinet, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var fullDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        var candidate = Path.GetFullPath(Path.Combine(fullDir, cabinet));
+        if (!candidate.StartsWith(Path.EndsInDirectorySeparator(fullDir) ? fullDir : fullDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            return null;
+        return File.Exists(candidate) && !File.GetAttributes(candidate).HasFlag(FileAttributes.ReparsePoint) ? candidate : null;
+    }
+
+    private static Exception MissingCabinet(string archiveName, string? cabinet) =>
+        ArchiveSafety.Damaged(archiveName, cabinet is null ? "a cabinet of its set is missing" : $"the cabinet {cabinet} of its set is missing");
+
+    /// <summary>
+    /// Opens <paramref name="archive"/> and the cabinets before and after it, in order; returns the name of the first one
+    /// that isn't there (or isn't of this set), or null when the set is whole.
+    /// </summary>
+    private static string? OpenSet(List<Cabinet> cabinets, string archive, string archiveName, Func<string, string?> findCabinet,
+        CancellationToken cancellationToken)
+    {
+        cabinets.Add(ReadCabinet(archive, archiveName));
+        string? missing = null;
+        // Each cabinet must have the number next to its neighbour's, so names that lead in a circle end.
+        while (cabinets[0].Previous is { } previous)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (OpenNeighbour(previous, cabinets[0], -1) is not { } cabinet)
+            {
+                missing = previous;
+                break;
+            }
+            cabinets.Insert(0, cabinet);
+        }
+        while (cabinets[^1].Next is { } next)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (OpenNeighbour(next, cabinets[^1], 1) is not { } cabinet)
+            {
+                missing ??= next;
+                break;
+            }
+            cabinets.Add(cabinet);
+        }
+        return missing;
+
+        Cabinet? OpenNeighbour(string name, Cabinet from, int step)
+        {
+            if (findCabinet(name) is not { } path)
+                return null;
+            Cabinet cabinet;
+            try
+            {
+                cabinet = ReadCabinet(path, archiveName);
+            }
+            catch (InvalidDataException)
+            {
+                return null;
+            }
+            if (cabinet.SetId == from.SetId && cabinet.Number == from.Number + step)
+                return cabinet;
+            cabinet.Dispose();
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The folders and files of the whole set: a folder that goes on in the next cabinet becomes one, and a file listed
+    /// in every cabinet it reaches into counts once.
+    /// </summary>
+    private static (List<Folder> Folders, List<Entry> Entries) Join(List<Cabinet> cabinets, string archiveName)
+    {
+        var folders = new List<Folder>();
+        var entries = new List<Entry>();
+        for (var i = 0; i < cabinets.Count; i++)
+        {
+            var cabinet = cabinets[i];
+            var continues = cabinet.Entries.Any(e => e.Folder is FromPrevious or FromPreviousToNext);
+            if (cabinet.Folders.Count == 0 && cabinet.Entries.Count > 0)
+                throw ArchiveSafety.Damaged(archiveName, "a CAB file names a folder that does not exist");
+            var joined = continues && i > 0 && folders.Count > 0;
+            var first = joined ? folders.Count - 1 : folders.Count;
+            for (var k = 0; k < cabinet.Folders.Count; k++)
+            {
+                var part = cabinet.Folders[k];
+                if (k == 0 && joined)
+                {
+                    if (folders[^1].Parts[0].Type != part.Type)
+                        throw ArchiveSafety.Damaged(archiveName, "a CAB folder changes its compression in the next cabinet");
+                    folders[^1].Parts.Add(part);
+                }
+                else
+                {
+                    folders.Add(new Folder(part) { StartMissing = k == 0 && continues });
+                }
+            }
+
+            var listed = joined ? entries.Where(e => e.Folder == first).Select(e => (e.Name, e.Offset, e.Size)).ToHashSet() : [];
+            foreach (var entry in cabinet.Entries)
+            {
+                var place = entry.Folder;
+                entry.Folder = place switch
+                {
+                    FromPrevious or FromPreviousToNext => first,
+                    ToNext => folders.Count - 1,
+                    _ => first + place,
+                };
+                if (place is ToNext or FromPreviousToNext && i == cabinets.Count - 1)
+                    entry.Incomplete = folders[entry.Folder].EndMissing = true;
+                if (place is FromPrevious or FromPreviousToNext && listed.Contains((entry.Name, entry.Offset, entry.Size)))
+                {
+                    if (entry.Incomplete)
+                        entries.Last(e => e.Folder == first && e.Offset == entry.Offset && e.Name == entry.Name).Incomplete = true;
+                    continue;
+                }
+                entries.Add(entry);
+            }
+        }
+        return (folders, entries);
+    }
+
+    /// <summary>Reads the header, the folders and the files of one cabinet.</summary>
+    private static Cabinet ReadCabinet(string path, string archiveName)
+    {
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+        var cabinet = new Cabinet(stream);
         try
         {
             var header = new byte[36];
@@ -124,120 +346,149 @@ internal static class CabReader
             int folderCount = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(26));
             int fileCount = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(28));
             var flags = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(30));
-            if ((flags & 3) != 0)
-                throw new NotSupportedException("cabinets that span several files");
+            cabinet.SetId = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(32));
+            cabinet.Number = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(34));
 
-            int folderReserve = 0, dataReserve = 0;
+            var folderReserve = 0;
             if ((flags & 4) != 0)
             {
                 Span<byte> reserve = stackalloc byte[4];
                 stream.ReadExactly(reserve);
                 var headerReserve = BinaryPrimitives.ReadUInt16LittleEndian(reserve);
                 folderReserve = reserve[2];
-                dataReserve = reserve[3];
+                cabinet.DataReserve = reserve[3];
                 stream.Seek(headerReserve, SeekOrigin.Current);
             }
+            // The neighbours' names, each with the label of its disk.
+            var nameBytes = new byte[MaxNameBytes + 1];
+            if ((flags & 1) != 0)
+            {
+                cabinet.Previous = DecodeName(ReadName());
+                ReadName();
+            }
+            if ((flags & 2) != 0)
+            {
+                cabinet.Next = DecodeName(ReadName());
+                ReadName();
+            }
 
-            var folders = new List<Folder>(folderCount);
             var record = new byte[8 + folderReserve];
             for (var i = 0; i < folderCount; i++)
             {
                 stream.ReadExactly(record);
-                var type = BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(6));
-                var method = type & 0x0F;
+                int type = BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(6));
                 var window = (type >> 8) & 0x1F;
-                if (method == MethodLzx && window is < 15 or > 21)
+                if ((type & 0x0F) == MethodLzx && window is < 15 or > 21)
                     throw ArchiveSafety.Damaged(archiveName, $"invalid LZX window size 2^{window}");
-                folders.Add(new Folder(BinaryPrimitives.ReadUInt32LittleEndian(record), BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(4)), method, window));
+                cabinet.Folders.Add(new FolderPart(cabinet, BinaryPrimitives.ReadUInt32LittleEndian(record),
+                    BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(4)), type));
             }
 
             if (filesOffset >= stream.Length)
                 throw ArchiveSafety.Damaged(archiveName, "the archive ends too early");
             stream.Position = filesOffset;
-            var entries = new List<Entry>(fileCount);
             var fields = new byte[16];
-            var nameBytes = new byte[MaxNameBytes + 1];
             for (var i = 0; i < fileCount; i++)
             {
                 stream.ReadExactly(fields);
-                var length = 0;
-                while (true)
+                var bytes = ReadName();
+                int folderIndex = BinaryPrimitives.ReadUInt16LittleEndian(fields.AsSpan(8));
+                if (folderIndex >= folderCount && folderIndex < FromPrevious)
+                    throw ArchiveSafety.Damaged(archiveName, "a CAB file names a folder that does not exist");
+                var date = BinaryPrimitives.ReadUInt16LittleEndian(fields.AsSpan(10));
+                var time = BinaryPrimitives.ReadUInt16LittleEndian(fields.AsSpan(12));
+                var attributes = BinaryPrimitives.ReadUInt16LittleEndian(fields.AsSpan(14));
+                var entryName = (attributes & 0x80) != 0 ? Encoding.UTF8.GetString(bytes) : DecodeName(bytes);
+                if (entryName.Trim('\\', '/').Length == 0)
+                    throw ArchiveSafety.Damaged(archiveName, "an entry has no name");
+                cabinet.Entries.Add(new Entry(entryName, BinaryPrimitives.ReadUInt32LittleEndian(fields), BinaryPrimitives.ReadUInt32LittleEndian(fields.AsSpan(4)),
+                    folderIndex, AlzReader.FromDosTime((uint)date << 16 | time)));
+            }
+            return cabinet;
+
+            ReadOnlySpan<byte> ReadName()
+            {
+                for (var length = 0; ; length++)
                 {
                     var b = stream.ReadByte();
                     if (b < 0)
                         throw new EndOfStreamException();
                     if (b == 0)
-                        break;
+                        return nameBytes.AsSpan(0, length);
                     if (length == MaxNameBytes)
                         throw ArchiveSafety.Damaged(archiveName, "a CAB file name is too long");
-                    nameBytes[length++] = (byte)b;
+                    nameBytes[length] = (byte)b;
                 }
-                int folderIndex = BinaryPrimitives.ReadUInt16LittleEndian(fields.AsSpan(8));
-                if (folderIndex >= 0xFFFD)
-                    throw new NotSupportedException("cabinets that span several files");
-                if (folderIndex >= folderCount)
-                    throw ArchiveSafety.Damaged(archiveName, "a CAB file names a folder that does not exist");
-                var date = BinaryPrimitives.ReadUInt16LittleEndian(fields.AsSpan(10));
-                var time = BinaryPrimitives.ReadUInt16LittleEndian(fields.AsSpan(12));
-                var attributes = BinaryPrimitives.ReadUInt16LittleEndian(fields.AsSpan(14));
-                var bytes = nameBytes.AsSpan(0, length);
-                var entryName = (attributes & 0x80) != 0 ? Encoding.UTF8.GetString(bytes) : DecodeName(bytes);
-                if (entryName.Trim('\\', '/').Length == 0)
-                    throw ArchiveSafety.Damaged(archiveName, "an entry has no name");
-                entries.Add(new Entry(entryName, BinaryPrimitives.ReadUInt32LittleEndian(fields), BinaryPrimitives.ReadUInt32LittleEndian(fields.AsSpan(4)),
-                    folderIndex, AlzReader.FromDosTime((uint)date << 16 | time)));
             }
-            return (folders, entries, dataReserve);
         }
         catch (EndOfStreamException)
         {
+            cabinet.Dispose();
             throw ArchiveSafety.Damaged(archiveName, "the archive ends too early");
+        }
+        catch
+        {
+            cabinet.Dispose();
+            throw;
         }
     }
 
-    /// <summary>The CFDATA blocks of a folder, read from their headers.</summary>
-    private static List<Block> Blocks(FileStream stream, Folder folder, int dataReserve, string archiveName)
+    /// <summary>
+    /// The data blocks of a folder, read from their CFDATA headers. The last record of a cabinet may hold the first part
+    /// of a block (an unpacked size of 0 says so) whose rest is the next cabinet's first record.
+    /// </summary>
+    private static List<Block> Blocks(Folder folder, string archiveName)
     {
-        var blocks = new List<Block>(folder.Blocks);
-        var position = folder.Start;
+        var blocks = new List<Block>();
+        var cut = new List<Piece>();
         Span<byte> header = stackalloc byte[8];
-        for (var i = 0; i < folder.Blocks; i++)
+        foreach (var part in folder.Parts)
         {
-            stream.Position = position;
-            if (stream.ReadAtLeast(header, 8, throwOnEndOfStream: false) < 8)
-                throw ArchiveSafety.Damaged(archiveName, "the archive ends too early");
-            int packed = BinaryPrimitives.ReadUInt16LittleEndian(header[4..]);
-            int unpacked = BinaryPrimitives.ReadUInt16LittleEndian(header[6..]);
-            if (unpacked is 0 or > BlockSize || folder.Method == MethodNone && packed != unpacked)
-                throw ArchiveSafety.Damaged(archiveName, "invalid CAB data block");
-            var data = position + 8 + dataReserve;
-            if (data + packed > stream.Length)
-                throw ArchiveSafety.Damaged(archiveName, "the archive ends too early");
-            blocks.Add(new Block(data, packed, unpacked, BinaryPrimitives.ReadUInt32LittleEndian(header), position));
-            position = data + packed;
+            var stream = part.Cabinet.Stream;
+            var position = part.Start;
+            for (var i = 0; i < part.Blocks; i++)
+            {
+                stream.Position = position;
+                if (stream.ReadAtLeast(header, 8, throwOnEndOfStream: false) < 8)
+                    throw ArchiveSafety.Damaged(archiveName, "the archive ends too early");
+                var piece = new Piece(part.Cabinet, position, BinaryPrimitives.ReadUInt16LittleEndian(header[4..]), BinaryPrimitives.ReadUInt32LittleEndian(header));
+                int unpacked = BinaryPrimitives.ReadUInt16LittleEndian(header[6..]);
+                position = piece.DataOffset + piece.Packed;
+                if (position > stream.Length)
+                    throw ArchiveSafety.Damaged(archiveName, "the archive ends too early");
+                if (unpacked == 0 && i == part.Blocks - 1 && (part != folder.Parts[^1] || folder.EndMissing))
+                {
+                    cut.Add(piece);
+                    continue;
+                }
+                var packed = piece.Packed + cut.Sum(p => p.Packed);
+                if (unpacked is 0 or > BlockSize || packed > ushort.MaxValue || folder.Method == MethodNone && packed != unpacked)
+                    throw ArchiveSafety.Damaged(archiveName, "invalid CAB data block");
+                blocks.Add(cut.Count == 0 ? new Block(piece, [], packed, unpacked) : new Block(cut[0], [.. cut.Skip(1), piece], packed, unpacked));
+                cut.Clear();
+            }
         }
         return blocks;
     }
 
     /// <summary>Unpacks a folder's data into <paramref name="sink"/> up to <paramref name="end"/> bytes.</summary>
-    private static void Unpack(FileStream stream, Folder folder, int dataReserve, string archiveName, FolderSink sink, long end,
-        CancellationToken cancellationToken)
+    private static void Unpack(Folder folder, string archiveName, FolderSink sink, long end, CancellationToken cancellationToken)
     {
-        var blocks = Blocks(stream, folder, dataReserve, archiveName);
-        var data = new byte[ushort.MaxValue + 8 + dataReserve];
+        var blocks = Blocks(folder, archiveName);
+        var data = new byte[ushort.MaxValue];
         if (folder.Method == MethodLzx)
         {
             long packed = 0, unpacked = 0;
             foreach (var block in blocks)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ReadBlock(stream, block, dataReserve, data, archiveName); // the checksums
+                ReadBlock(block, data, archiveName); // the checksums
                 packed += block.Packed;
                 unpacked += block.Unpacked;
             }
             // Whole frames: the Intel E8 translation of a frame looks at all of it.
             var length = Math.Min(unpacked, (end + BlockSize - 1) / BlockSize * BlockSize);
-            var input = new LzxInput(new BlockStream(stream, blocks, packed), 0, packed);
+            var input = new LzxInput(new BlockStream([.. blocks.SelectMany(b => b.Pieces)], packed), 0, packed);
             new LzxDecoder(input, folder.WindowBits, 0).Decompress(sink, length, cancellationToken);
             return;
         }
@@ -248,27 +499,38 @@ internal static class CabReader
             if (sink.Position >= end)
                 break;
             cancellationToken.ThrowIfCancellationRequested();
-            var payload = ReadBlock(stream, block, dataReserve, data, archiveName);
+            var payload = ReadBlock(block, data, archiveName);
             sink.Write(inflater is null ? payload : inflater.Inflate(payload, block.Unpacked));
         }
     }
 
-    /// <summary>Reads one block's data and checks its checksum.</summary>
-    private static ReadOnlySpan<byte> ReadBlock(FileStream stream, Block block, int dataReserve, byte[] buffer, string archiveName)
+    /// <summary>Reads one block's data, the pieces joined, and checks their checksums.</summary>
+    private static ReadOnlySpan<byte> ReadBlock(Block block, byte[] buffer, string archiveName)
     {
-        stream.Position = block.HeaderOffset + 4;
-        var all = buffer.AsSpan(0, 4 + dataReserve + block.Packed);
-        stream.ReadExactly(all);
-        var payload = all[(4 + dataReserve)..];
-        if (block.Checksum != 0)
+        var length = Append(block.First, 0);
+        foreach (var piece in block.More)
+            length = Append(piece, length);
+        return buffer.AsSpan(0, length);
+
+        int Append(Piece piece, int at)
         {
-            var sum = Checksum(payload, 0);
-            // The checksum covers the reserved bytes too ([MS-CAB]; 7-Zip checks it so). Writers that left them out are
-            // accepted as well: the reserved bytes are zeros in practice, so both sums agree.
-            if (Checksum(all[..4], sum) != block.Checksum && Checksum(all[..(4 + dataReserve)], sum) != block.Checksum)
-                throw ArchiveSafety.Damaged(archiveName, "CAB checksum error");
+            // The sizes and the reserved bytes, which the checksum covers as well.
+            Span<byte> head = stackalloc byte[4 + byte.MaxValue];
+            head = head[..(4 + piece.Cabinet.DataReserve)];
+            piece.Cabinet.Stream.Position = piece.HeaderOffset + 4;
+            piece.Cabinet.Stream.ReadExactly(head);
+            var payload = buffer.AsSpan(at, piece.Packed);
+            piece.Cabinet.Stream.ReadExactly(payload);
+            if (piece.Checksum != 0)
+            {
+                var sum = Checksum(payload, 0);
+                // [MS-CAB] has the reserved bytes in the checksum; 7-Zip checks it so. Writers that left them out are
+                // accepted as well: the reserved bytes are zeros in practice, so both sums agree.
+                if (Checksum(head[..4], sum) != piece.Checksum && Checksum(head, sum) != piece.Checksum)
+                    throw ArchiveSafety.Damaged(archiveName, "CAB checksum error");
+            }
+            return at + piece.Packed;
         }
-        return payload;
     }
 
     /// <summary>The CFDATA checksum: 32-bit little-endian words XORed together, the 1-3 bytes left over as one more.</summary>
@@ -401,19 +663,19 @@ internal static class CabReader
     }
 
     /// <summary>The data of a folder's blocks as one seekable stream, for the LZX decoder.</summary>
-    private sealed class BlockStream(FileStream file, List<Block> blocks, long length) : Stream
+    private sealed class BlockStream(List<Piece> pieces, long length) : Stream
     {
-        private readonly long[] _starts = Starts(blocks);
+        private readonly long[] _starts = Starts(pieces);
         private long _position;
 
-        private static long[] Starts(List<Block> blocks)
+        private static long[] Starts(List<Piece> pieces)
         {
-            var starts = new long[blocks.Count];
+            var starts = new long[pieces.Count];
             long total = 0;
-            for (var i = 0; i < blocks.Count; i++)
+            for (var i = 0; i < pieces.Count; i++)
             {
                 starts[i] = total;
-                total += blocks[i].Packed;
+                total += pieces[i].Packed;
             }
             return starts;
         }
@@ -427,11 +689,12 @@ internal static class CabReader
             var index = Array.BinarySearch(_starts, _position);
             if (index < 0)
                 index = ~index - 1;
-            while (blocks[index].Packed == 0)
-                index++; // empty blocks share their start with the next one
+            while (pieces[index].Packed == 0)
+                index++; // empty pieces share their start with the next one
             var within = _position - _starts[index];
-            var count = (int)Math.Min(buffer.Length, blocks[index].Packed - within);
-            file.Position = blocks[index].DataOffset + within;
+            var count = (int)Math.Min(buffer.Length, pieces[index].Packed - within);
+            var file = pieces[index].Cabinet.Stream;
+            file.Position = pieces[index].DataOffset + within;
             file.ReadExactly(buffer[..count]);
             _position += count;
             return count;

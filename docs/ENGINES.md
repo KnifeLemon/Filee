@@ -62,7 +62,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
 | ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it |
-| 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs and cabinet sets, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, NTFS, APFS and HFSX volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
+| 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, NTFS, APFS and HFSX volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
 in-process (and VSDX and ODG drawings → PDF, SVG and PNG, see [Drawings](#drawings-visio-odg)).
@@ -4698,10 +4698,10 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
 
 | Format | Read | Write |
 |---|---|---|
-| ZIP, JAR, WBPZ, ZXP, NUPKG, SNUPKG, APKS, XAPK, APKM, AAB | .NET (System.IO.Compression) when every entry is stored or Deflate, else SharpCompress (MIT: Deflate64, BZip2, LZMA, PPMd and the old methods); names without the UTF-8 flag as UTF-8 when valid, else the system's OEM code page (CP949 on Korean Windows), as 7-Zip does | in-process (System.IO.Compression): UTF-8 names with the language-encoding flag, times, empty folders |
+| ZIP, JAR, WBPZ, SKILL, ZXP, NUPKG, SNUPKG, APKS, XAPK, APKM, AAB | .NET (System.IO.Compression) when every entry is stored or Deflate, else SharpCompress (MIT: Deflate64, BZip2, LZMA, PPMd and the old methods); encrypted ones by Filee (`ZipEncrypted`: ZipCrypto and WinZip AES); names without the UTF-8 flag as UTF-8 when valid, else the system's OEM code page (CP949 on Korean Windows), as 7-Zip does | in-process (System.IO.Compression): UTF-8 names with the language-encoding flag, times, empty folders |
 | Minecraft MCPACK, MCADDON, MCWORLD, MCTEMPLATE; Modrinth MRPACK | as ZIP (they are ZIPs) | ZIP in-process, with the marker file at the top (see below) |
-| 7Z | Filee (`SevenZipReader`: Copy, LZMA, LZMA2, BCJ, BCJ2, ARM64, ARM, ARMT, PPC, SPARC, IA64, Delta, Deflate, BZip2; solid blocks decoded once, see below); other methods (PPMd, RISC-V …) by 7-Zip when it is installed, else SharpCompress, else the method is named in the "install 7-Zip" error | in-process (Filee's `SevenZipWriter`, LZMA2): UTF-16 names, times, attributes, empty folders |
-| RAR 4 / 5 | SharpCompress (only unpacks, under the unRAR terms, see THIRD-PARTY-NOTICES), with the other volumes (`.part2.rar`, `.r00`) | — |
+| 7Z | Filee (`SevenZipReader`: Copy, LZMA, LZMA2, BCJ, BCJ2, ARM64, ARM, ARMT, PPC, SPARC, IA64, Delta, Deflate, BZip2, AES; solid blocks decoded once, see below); other methods (PPMd, RISC-V …) by 7-Zip when it is installed, else SharpCompress, else the method is named in the "install 7-Zip" error | in-process (Filee's `SevenZipWriter`, LZMA2): UTF-16 names, times, attributes, empty folders |
+| RAR 4 / 5 | SharpCompress (only unpacks, under the unRAR terms, see THIRD-PARTY-NOTICES), with the other volumes (`.part2.rar`, `.r00`); encrypted ones decrypted by Filee first (`RarLocks`) | — |
 | TAR | .NET's System.Formats.Tar (ustar, PAX, GNU, V7): tells symbolic from hard links | in-process (System.Formats.Tar, PAX: UTF-8 names, times) |
 | TAR.GZ, TAR.BZ2, TAR.XZ, TAR.Z, TAR.LZ, TAR.ZST, TAR.7Z | in two stages: the outer layer as below, then the TAR | TAR.GZ, TAR.BZ2 and TAR.XZ in-process |
 | GZ | .NET's gzip decoder (CRC-32 checked) | in-process (GZipStream); one file only |
@@ -4716,16 +4716,15 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
 | RPM | Filee (`RpmReader`): the payload (gzip, bzip2, xz, LZMA, zstd or plain) becomes `<name>.cpio`, unpacked in the next stage | — |
 | ISO | Filee (`IsoReader`: ISO 9660 with Rock Ridge names, else Joliet, else the plain names; multi-extent files); discs with UDF (Windows install discs, DVD and Blu-ray data discs, UDF 1.02 to 2.60) by DiscUtils.Udf through `DiskImageReader`, and when that fails by 7-Zip, or without 7-Zip by the ISO 9660 part of a bridge disc; a disc image named `.udf` too (Extract only; a `.udf` that is a ZIP is a UYAP document, see [UYAP reader](#uyap-reader)) | — |
 | Split archives (.001, .7z.001, .zip.001, .tar.001) | the volumes read as one stream (`SplitVolumes`): 7z by Filee's reader, ZIP and RAR by SharpCompress, TAR by .NET | — |
-| ZIP, JAR, WBPZ, SKILL, ZXP, NUPKG, SNUPKG, APKS, XAPK, APKM, AAB | 7-Zip | ZIP in-process (System.IO.Compression): UTF-8 names with the language-encoding flag, times, empty folders |
 | ALZ (ALZip) | Filee: store, deflate and ALZip's bzip2 variant | — |
 | EGG (ALZip) | Filee: store, deflate, bzip2, LZMA (SharpCompress's decoder); several blocks per file | — |
-| CAB | Filee (`CabReader`: stored, MSZIP, LZX); Quantum and cabinet sets by 7-Zip | — |
+| CAB | Filee (`CabReader`: stored, MSZIP, LZX; cabinet sets, from any of their cabinets); Quantum by 7-Zip | — |
 | LHA / LZH | Filee (`LhaReader`: -lh0-, -lz4-, -lh4- to -lh7-); other methods by 7-Zip | — |
 | ARJ | Filee (`ArjReader`: methods 0–4); multi-volume archives and other methods by 7-Zip | — |
 | GMA (Garry's Mod addon) | Filee: versions 1–3, CRCs checked, an `addon.json` written beside the files | Filee, as gmad does (see below) |
 | BSP (Source engine map), its packed files | Filee copies the pakfile lump (a ZIP) out and unpacks it like any ZIP | — |
 | VPK (Valve pak) | Filee: versions 1 and 2, `_dir.vpk` with its `_000.vpk` … parts, CRCs checked; a PS Vita `.vpk` (a ZIP) like any ZIP | — |
-| MSI (Windows Installer) | Filee reads the package's tables (real names and folders), 7-Zip unpacks its CABs; nothing is run | — |
+| MSI (Windows Installer) | Filee reads the package's tables (real names and folders) and its CABs (`CabReader`); nothing is run | — |
 | IMG (raw disk images) | Filee (`DiskImageReader`): GPT, Apple partition map or MBR with extended partitions (`DiskImagePartitions`), a folder `<number> <label>` per volume when there are several; FAT12/16/32 by Filee's own reader (`DiskImageFat`: long names and the lowercase flags), exFAT by Filee's own reader (`DiskImageExFat`), ext2/3/4 by Filee's own reader (`DiskImageExt`: extent trees, block maps, holes and unwritten extents, inline data, hashed folders; the journal is not replayed), UDF and HFS+ by DiscUtils; a CD or DVD image named .img goes to the disc readers; NTFS, APFS, HFSX and classic HFS volumes and ext volumes with features Filee doesn't read (compression) send the image to 7-Zip; BitLocker and LUKS volumes are refused as encrypted | — |
 | DMG | Filee: `UdifDisk` reads the UDIF blocks (raw, zero fill and ignore, ADC, zlib, bzip2, LZFSE, LZMA as .xz) once `UdifCheck` has checked the trailer and block tables, then the disk inside as for IMG (HFS+ by DiscUtils.HfsPlus); APFS volumes by 7-Zip; encrypted DMGs are refused | — |
 
@@ -4792,27 +4791,21 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   packages. Extract them or convert them to archive formats; packages inside a bundle remain files. The extracted
   contents are not an installer. Encrypted `.emsix` and `.eappx` packages are not supported.
 - **Windows Installer packages** (`.msi`, #1960, read only): Filee reads the compound file's database tables to recover
-  real file names and folder layout, and unpacks embedded or neighbouring CAB archives through 7-Zip. Nothing is run.
+  real file names and folder layout, and unpacks embedded or neighbouring CAB archives with its own `CabReader`, sets
+  whose files go on in the next cabinet too. Only a Quantum cabinet needs 7-Zip. Nothing is run.
 - **Compress into one archive** (`Archive.CombineIntoOne`, the "One ZIP" preset): `JobQueue` hands all dropped files,
   of any type and unconverted, to `IFileCombiner` (implemented by this engine). The archive is named after the first
   file with the output pattern; files with the same name become `name (2).ext`. No target needs 7-Zip.
-- **Passwords** (#1791): an encrypted archive 7-Zip reads (ZIP, 7Z, RAR, …) throws `ArchivePasswordException`. In a
+- **Passwords** (#1791): an encrypted ZIP, 7Z or RAR throws `ArchivePasswordException`. In a
   job the user started, the app asks for the password (`WindowService.AskArchivePasswordAsync`, one window at a time)
   and tries again, asking again while it is wrong; Cancel fails the file as before, cancelling the job while it asks
   cancels the file. The folder name a failed try took is freed, so the retry unpacks into `name`, not `name (2)`, and
   Skip doesn't skip it. The password that worked is kept on the job (`ConversionJob.ArchivePassword`) and tried first
   on its next archives, then cleared when the job ends: never on the
-  preset, in history, a message or the log. 7-Zip reads it from its standard input, not the command line, where other
-  programs could see it. Watched folders don't ask. The CLI takes `--password <password>` (`--password -` reads it
-  from the input). Filee's own readers don't decrypt: an encrypted archive goes to 7-Zip when it is installed (ALZ and EGG, which only Filee reads, still refuse encrypted archives).
-  (or hard links) with `..`, a drive or a leading slash stop the job ("points outside the target folder", nothing is
-  written); symbolic links are never unpacked and any link left afterwards is deleted; archives with more than
-  1,000,000 entries or more data than the drive has free are refused (a listing without sizes still needs the 64 MB
-  reserve); Filee's own readers also stop when data unpacks to more than the entry declares, and check CRCs.
-- **Single compressed streams** (GZ, BZ2, XZ, LZMA, Z, ZST, and the first stage of TAR.GZ, TAR.BZ2, TAR.XZ, TAR.Z,
-  TAR.ZST) state no size (bzip2) or one their author chose (gzip, modulo 4 GiB), so the listing can't be trusted: 7-Zip writes them
-  to its standard output (`x -so`) and Filee writes the file, stopping 7-Zip and deleting what was written once it
-  passes the room on the drive less a tenth of the free space ("unpacks to more than …, but only … is free").
+  preset, in history, a message or the log. Watched folders don't ask. The CLI takes `--password <password>`
+  (`--password -` reads it from the input). Filee decrypts in-process, without 7-Zip (see
+  [Encrypted archives](#encrypted-archives)); when the optional 7-Zip gets such an archive for another reason, it reads
+  the password from its standard input, not the command line, where other programs could see it.
 - **Safety** (`Archives/ArchiveSafety.cs`, the same for every reader): every archive is listed first and checked
   before anything is written. Encrypted entries or archives stop with "password-protected" unless a password opens them (above); entries (or hard links)
   with `..`, a drive or a leading slash stop the job ("points outside the target folder", nothing is written);
@@ -4845,12 +4838,12 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   runs the archive tests that way; only those that need 7-Zip itself skip (it makes their input or is the
   independent reader they compare with). CI runs them so on Linux x64 (`portable.yml`, "Archive tests without
   7-Zip"), pull requests into builtin-engines included; the other legs fetch 7-Zip for the interop tests.
-- **Not supported**: encrypted archives, split (multi-volume) ALZ and EGG, solid EGG, EGG entries compressed with
+- **Not supported**: encrypted ARJ, ALZ and EGG archives and disk images (nor does 7-Zip), split (multi-volume) ALZ and EGG, solid EGG, EGG entries compressed with
   ESTsoft's own AZO method, LZO / TAR.LZO (lzop; 7-Zip has no reader either), and writing RAR, ALZ or EGG. Without
   7-Zip installed also (refused with the "install 7-Zip" error): NTFS, APFS, HFSX and HFS volumes in disk images, DMGs with only a resource fork (no XML block list), UDF discs
-  that use what DiscUtils.Udf lacks (virtual and sparable partitions, extended allocation descriptors), Quantum CABs
-  and cabinet sets, LHA methods other than -lh0-, -lz4- and -lh4- to
-  -lh7-, multi-volume ARJ, GNU sparse files in TARs, the El Torito boot image of an ISO (7-Zip
+  that use what DiscUtils.Udf lacks (virtual and sparable partitions, extended allocation descriptors), Quantum CABs,
+  PKWARE's strong ZIP encryption, encrypted RARs older than 2.9 and RAR 4 with a password of 28 characters or more, LHA
+  methods other than -lh0-, -lz4- and -lh4- to -lh7-, multi-volume ARJ, GNU sparse files in TARs, the El Torito boot image of an ISO (7-Zip
   shows it as `[BOOT]`; Filee's ISO reader leaves it out).
 - The ALZ and EGG readers are Filee's own code, written from the format descriptions of unalz (zlib licence), the
   `unalz` Rust crate, EggDotNet and unegg (MIT). ALZip's bzip2 has no `BZh` header, starts every block with `DLZ\x01`
@@ -4880,8 +4873,8 @@ bzip2 format, [MS-CAB], the LHA and ARJ header layouts), not from other projects
   BCJ, BCJ2, the branch filters for ARM64, ARM, ARM Thumb, PowerPC, SPARC and IA-64 (7-Zip picks ARM64 or ARMT
   itself for programs built for those processors) and Delta (written there), Deflate (.NET) and BZip2
   (SharpCompress). File and folder CRCs are checked and
-  every coder's output must have the size the header names. AES (an encrypted folder or header) is refused as
-  password-protected. A method Filee doesn't decode (PPMd, the RISC-V filter, Deflate64, Swap) is found
+  every coder's output must have the size the header names. AES (an encrypted folder or header) needs the password
+  ([below](#encrypted-archives)). A method Filee doesn't decode (PPMd, the RISC-V filter, Deflate64, Swap) is found
   before anything is written (`NeedsOtherDecoder`): 7-Zip unpacks such an archive when it is there, else SharpCompress
   does (slowly for a solid one: it decodes the block again for every file). Headers over 512 MiB, more files than the
   entry limit, counts the header has no room for, packed streams outside the file, dictionaries over 1.5 GiB and
@@ -4909,7 +4902,9 @@ bzip2 format, [MS-CAB], the LHA and ARJ header layouts), not from other projects
   decoder, SharpCompress and 7-Zip (`Bzip2WriterTests`, with a round-trip fuzz target).
 - **CAB** (`CabReader.cs`): folders and data blocks with their reserve areas and checksums; stored, MSZIP (Filee's
   inflater, keeping the 32 KB history from block to block) and LZX (the CHM reader's decoder, windows 2^15–2^21);
-  a folder is decoded once and shared out to its files. Quantum, cabinet sets spanning several files and LZX blocks of
+  a folder is decoded once and shared out to its files. A cabinet of a set is read with the others beside it (by the
+  names in their headers, a bare file name only, with the same set id and the next number): a folder that goes on in the
+  next cabinet is one, its cut data block joined. A set with a cabinet missing is refused. Quantum and LZX blocks of
   other sizes go to 7-Zip.
 - **LHA / LZH** (`LhaReader.cs`): header levels 0–3 with the extended headers for names, folders, Windows and Unix
   times, 64-bit sizes and Unix modes, header sums and the data's CRC-16; methods -lh0- and -lz4- (stored) and -lh4- to
@@ -4920,9 +4915,37 @@ bzip2 format, [MS-CAB], the LHA and ARJ header layouts), not from other projects
 - Every reader lists and checks the whole archive first (`ArchiveSafety.CheckListing`) and writes through the same
   entry paths and `UnpackBudget` as the others. Tests: `SevenZipReaderTests` (also 7-Zip's own archives with every
   coder chain, when 7-Zip is there), `SevenZipWriterTests`, `Bzip2WriterTests`, `LzmaTests` (also `xz` and 7-Zip on Filee's files, when
-  installed), `ArchiveLongTailTests` (CAB, LHA and ARJ built in code by `ArchiveFormatBuilders`, cross-checked with
+  installed), `ArchiveLongTailTests` (CAB, cabinet sets, LHA and ARJ built in code by `ArchiveFormatBuilders`, cross-checked with
   7-Zip, Windows `makecab` and Bandizip where they are installed) and the 7z, xz, LZMA, CAB, LHA and ARJ targets of
   `ArchiveFuzzTests`.
+
+### Encrypted archives
+
+Filee's own code, written from the formats' descriptions (APPNOTE.TXT, WinZip's AES description, 7zFormat.txt, the
+RAR 5.0 technical note), on .NET's AES, SHA, HMAC and PBKDF2. `ArchiveLock` holds the password while an archive is
+unpacked:
+
+- **ZIP** (`ZipEncrypted.cs`): ZipCrypto and WinZip AES (AE-1 and AE-2; 128, 192 and 256 bits; the authentication code is
+  checked), over stored, Deflate, Deflate64, BZip2, LZMA, PPMd, zstd and xz data, beside plain entries, in ZIP64 and
+  split ZIPs (`.z01`, `.zip.001`). The password is tried as UTF-8, then in the system's code pages (CP949 on Korean
+  Windows).
+- **7Z** (`SevenZipAes.cs`): AES-256 before any other coder, encrypted names (`-mhe`) too. With PPMd or another method
+  Filee doesn't decode, 7-Zip or SharpCompress gets the password.
+- **RAR 4 and 5** (`RarLocks.cs`): files and names, volumes, RAR 5's keyed checksums. SharpCompress unpacks, but sees a
+  plain archive: Filee rewrites the headers and decrypts the data while it is read. SharpCompress's own decryption isn't
+  used: it corrupts stored files whose size is no multiple of 16, takes only ASCII passwords for RAR 4, and unpacks
+  garbage for a wrong RAR 4 password. RAR 4 hashes passwords of 28 characters and more in its own way, and RAR before 2.9
+  has other ciphers: these go to 7-Zip.
+- **Wrong or damaged**: ZIP AES and RAR 5 check the password itself, ZipCrypto one byte of it, 7Z and RAR 4 nothing. The
+  password counts as wrong when data doesn't unpack or match its checksum, until something encrypted did; from then on
+  that is damage. When 7-Zip, asked again about damage, says "wrong password", the damage stays the error.
+- **Limits**: a key takes at most 2^24 rounds, the keys of one archive 2^30 together; more is refused before any is made.
+  Making a key can be cancelled. Codes and check values are compared in constant time.
+- ARJ, ALZ and EGG archives and disk images that are encrypted are refused without asking: neither Filee nor 7-Zip
+  opens them. Filee writes no encrypted archives.
+- Tests: `ArchiveEncryptionTests` (archives built by `EncryptedArchiveBuilders`, which 7-Zip checks where it is
+  installed; what 7-Zip encrypts with every method; FIPS 180 and SP 800-38A vectors), `ArchivePasswordTests` (the
+  queue), and encrypted ZIP, 7Z and RAR targets in `ArchiveFuzzTests`.
 
 ### Speed next to 7-Zip
 
