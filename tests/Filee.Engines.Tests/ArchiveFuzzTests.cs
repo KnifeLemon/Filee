@@ -1,5 +1,5 @@
 // Mutation fuzzing of Filee's own archive readers (ar / DEB, cpio, RPM, ISO 9660, Unix compress, lzip, ALZ, EGG, 7z,
-// CAB, LHA, ARJ, encrypted ZIP, 7z and RAR, disk images with FAT, exFAT, NTFS, ext2/3/4, UDF and DMG, the LZFSE decoder, and the LZMA / LZMA2 / .xz
+// CAB, LHA, ARJ, encrypted ZIP, 7z and RAR, disk images with FAT, exFAT, NTFS, HFS+, ext2/3/4, UDF and DMG, the LZFSE decoder, and the LZMA / LZMA2 / .xz
 // decoder) and of TAR (System.Formats.Tar behind Filee's header walk): seeds are built in code, bytes are flipped,
 // overwritten, cut and repeated, and every input must unpack or be refused with InvalidDataException, in time. The loop
 // is FuzzHarness's: a short fixed run normally, FILEE_FUZZ_SECONDS for a longer random one, FILEE_FUZZ_SEED to repeat,
@@ -120,6 +120,19 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
             NtfsBuilder.Build(entries, new NtfsOptions(ClusterSize: 512, Compress: true, HardLinks: [("폴더/link.bin", "b.bin")])),
             NtfsBuilder.Build(entries, new NtfsOptions(ClusterSize: 512, Fragment: true, Lists: 2, ListInClusters: true, Unwritten: true)),
         ]);
+    }
+
+    /// <summary>HFS+ and HFSX volumes (DiskImageHfsPlus): extents in the overflow file, hard and folder links, compressed files.</summary>
+    [Fact]
+    public void Hfs_plus_reader_unpacks_or_refuses_every_mutated_volume()
+    {
+        List<TestEntry> entries = [.. Seed(), new("large.txt", Words(20_000)), new("noise.bin", Noise(9_000, 2))];
+        Fuzz("img", [
+            HfsPlusBuilder.Build(entries, new HfsPlusOptions(BlockSize: 512, OverflowNodeSize: 512, Fragment: true, Links: true, Shared: [("폴더/link.bin", "b.bin"), ("again/", "폴더/")])),
+            HfsPlusBuilder.Build(entries, new HfsPlusOptions(BlockSize: 512, CaseSensitive: true, Compression: MacCompression.Zlib)),
+            HfsPlusBuilder.Build(entries, new HfsPlusOptions(BlockSize: 512, Compression: MacCompression.Lzvn)),
+            HfsPlusBuilder.Build(entries, new HfsPlusOptions(BlockSize: 512, Compression: MacCompression.Lzfse)),
+        ], mutateFrom: 1024);
     }
 
     /// <summary>LZNT1 data (Lznt1, the units of compressed NTFS files), decoded into a fixed buffer.</summary>

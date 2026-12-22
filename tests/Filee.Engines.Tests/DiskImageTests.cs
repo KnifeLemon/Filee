@@ -696,7 +696,7 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         foreach (var (kind, patch) in new (string, Action<byte[]>)[]
                  {
                      ("APFS", v => "NXSB"u8.CopyTo(v.AsSpan(32))),
-                     ("HFSX", v => "HX"u8.CopyTo(v.AsSpan(1024))),
+                     ("HFS", v => "BD"u8.CopyTo(v.AsSpan(1024))),
                  })
         {
             var copy = (byte[])volume.Clone();

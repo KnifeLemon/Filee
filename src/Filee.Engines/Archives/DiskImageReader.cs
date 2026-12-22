@@ -135,16 +135,10 @@ internal static class DiskImageReader
             return (Kind.ExFat, null);
         if (DiskImageFat.Detect(head))
             return (Kind.Fat, null);
-        if (head.Length >= 1026)
-        {
-            var signature = head.AsSpan(1024, 2);
-            if (signature.SequenceEqual("H+"u8))
-                return (Kind.HfsPlus, null);
-            if (signature.SequenceEqual("HX"u8))
-                return (Kind.Unknown, "HFSX");
-            if (signature.SequenceEqual("BD"u8))
-                return (Kind.Unknown, "HFS");
-        }
+        if (DiskImageHfsPlus.Detect(head))
+            return (Kind.HfsPlus, null);
+        if (head.Length >= 1026 && head.AsSpan(1024, 2).SequenceEqual("BD"u8))
+            return (Kind.Unknown, "HFS");
         if (head.Length >= 36 && head.AsSpan(32, 4).SequenceEqual("NXSB"u8))
             return (Kind.Unknown, "APFS");
         if (DiskImageExt.Detect(head))
@@ -194,6 +188,13 @@ internal static class DiskImageReader
                     var ext = new DiskImageExt(stream, name);
                     ext.Walk("", nodes, names, cancellationToken);
                     label = ext.Label ?? volume.Name ?? ext.Type;
+                }
+                else if (kind == Kind.HfsPlus)
+                {
+                    guard.Allow(long.MaxValue); // Filee's own reader bounds itself
+                    var hfs = new DiskImageHfsPlus(stream, name);
+                    hfs.Walk("", nodes, names, cancellationToken);
+                    label = hfs.Label ?? volume.Name ?? "HFS+";
                 }
                 else
                 {

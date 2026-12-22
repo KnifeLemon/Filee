@@ -84,10 +84,14 @@ public abstract class VolumeTestBase(EngineFixture fx)
     /// 7-Zip unpacks the image to the same files, names and times as the test wrote (and so as Filee, which the caller
     /// checked): it follows the format, not just Filee's reader. Its folders for system files are dropped.
     /// </summary>
-    private protected async Task AssertSevenZipAgreesAsync(byte[] image, IReadOnlyList<TestEntry> entries, string what, double tolerance = 0.001)
+    /// <param name="label">The folder 7-Zip puts everything in, if it does.</param>
+    private protected async Task AssertSevenZipAgreesAsync(byte[] image, IReadOnlyList<TestEntry> entries, string what, double tolerance = 0.001,
+        string? label = null)
     {
         var target = fx.NewFolder();
         await Run7zAsync("x", "-y", "-o" + target, Write("volume.img", image));
+        if (label is not null)
+            target = Path.Combine(target, label);
         foreach (var system in Directory.GetFileSystemEntries(target).Where(p => Path.GetFileName(p).StartsWith('[') || Path.GetFileName(p).StartsWith('$')))
         {
             if (Directory.Exists(system))
