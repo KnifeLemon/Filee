@@ -16,7 +16,7 @@ namespace Filee.Engines.Metadata;
 
 internal static class PngClean
 {
-    private const string XmpKeyword = "XML:com.adobe.xmp", RawProfile = "Raw profile type ";
+    internal const string XmpKeyword = "XML:com.adobe.xmp", RawProfile = "Raw profile type ";
 
     /// <summary>A keyword is at most 79 letters, and a nought ends it.</summary>
     private const int KeywordLength = 80;
@@ -33,10 +33,10 @@ internal static class PngClean
     /// <summary>Chunks with nothing in them that could be a place.</summary>
     private static readonly HashSet<string> PlainChunks = ["iCCP", "pHYs", "tIME", "oFFs", "pCAL", "sCAL", "sTER", "iDOT", "gIFg", "vpAg"];
 
-    private static readonly HashSet<string> TextChunks = ["tEXt", "zTXt", "iTXt"];
+    internal static readonly HashSet<string> TextChunks = ["tEXt", "zTXt", "iTXt"];
 
     /// <summary>A chunk, or a run of <see cref="PictureChunks"/> one after another.</summary>
-    private readonly record struct Chunk(string Type, long Start, long End)
+    internal readonly record struct Chunk(string Type, long Start, long End)
     {
         public bool IsPicture => Type.Length == 0;
         public long Data => Start + 8;
@@ -58,7 +58,7 @@ internal static class PngClean
     }
 
     /// <summary>The file's chunks up to IEND, the picture's own joined, a new run at the first IDAT.</summary>
-    private static List<Chunk> Chunks(CleanPlan plan, out long end)
+    internal static List<Chunk> Chunks(CleanPlan plan, out long end)
     {
         var chunks = new List<Chunk>();
         Span<byte> header = stackalloc byte[8];
@@ -144,7 +144,7 @@ internal static class PngClean
         }
     }
 
-    private static string KeywordOf(CleanPlan plan, Chunk chunk)
+    internal static string KeywordOf(CleanPlan plan, Chunk chunk)
     {
         var start = new byte[Math.Min(KeywordLength, chunk.Length)];
         plan.Fill(chunk.Data, start);
@@ -272,7 +272,7 @@ internal static class PngClean
 
     // ───────── Chunks ─────────
 
-    private static byte[] Made(string type, byte[] data)
+    internal static byte[] Made(string type, byte[] data)
     {
         var chunk = new byte[data.Length + 12];
         BinaryPrimitives.WriteInt32BigEndian(chunk, data.Length);
@@ -301,9 +301,18 @@ internal static class PngClean
 
     /// <summary>A text chunk that holds XMP, or another block in hexadecimal.</summary>
     /// <param name="head">What is before the text: the keyword, and in iTXt the language.</param>
-    private sealed class Text(byte[] head, bool packed, byte[] text, bool isXmp)
+    internal sealed class Text(byte[] head, bool packed, byte[] text, bool isXmp)
     {
         private byte[] _text = text;
+
+        /// <summary>The text, unpacked.</summary>
+        public byte[] Bytes => _text;
+
+        /// <summary>The block kept in it in hexadecimal.</summary>
+        public byte[] Block => Unhexed(out _, out _);
+
+        /// <summary>The language an international text is in, or none.</summary>
+        public string Language { get; private init; } = "";
 
         public static Text Read(CleanPlan plan, Chunk chunk)
         {
@@ -313,6 +322,7 @@ internal static class PngClean
                 throw Unreadable();
             var at = keyword + 1;
             var packed = false;
+            var language = "";
             if (chunk.Type == "zTXt")
             {
                 packed = true;
@@ -330,13 +340,18 @@ internal static class PngClean
                     var end = Array.IndexOf(data, (byte)0, at);
                     if (end < 0)
                         throw Unreadable();
+                    if (i == 0)
+                        language = Encoding.Latin1.GetString(data, at, end - at);
                     at = end + 1;
                 }
             }
             if (at > data.Length || packed && data[chunk.Type == "zTXt" ? at - 1 : keyword + 2] != 0)
                 throw Unreadable();
             return new Text(data[..at], packed, packed ? Unpacked(data.AsSpan(at).ToArray(), plan) : data[at..],
-                Encoding.Latin1.GetString(data, 0, keyword).Equals(XmpKeyword, StringComparison.OrdinalIgnoreCase));
+                Encoding.Latin1.GetString(data, 0, keyword).Equals(XmpKeyword, StringComparison.OrdinalIgnoreCase))
+            {
+                Language = language,
+            };
         }
 
         public byte[] Write()
@@ -437,7 +452,8 @@ internal static class PngClean
             _text = [.. _text.AsSpan(0, from), .. Encoding.Latin1.GetBytes(hex.ToString()), .. _text.AsSpan(to)];
         }
 
-        private static byte[] Unpacked(byte[] data, CleanPlan plan)
+        /// <summary>Unpacks <paramref name="data"/>, up to the limits of a block.</summary>
+        public static byte[] Unpacked(byte[] data, CleanPlan plan)
         {
             using var text = new MemoryStream();
             var buffer = new byte[64 * 1024];

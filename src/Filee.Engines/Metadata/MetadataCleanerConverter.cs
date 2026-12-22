@@ -1,7 +1,8 @@
-// "Remove location" and "Remove everything" of the Metadata tool, for the formats Filee cleans itself
-// (MetadataCleaner), with or without ExifTool. Its edges take only a conversion that asks for nothing else
-// (ConversionEdge.RemovesOnly); one that changes a field goes to ExifTool, which then takes the location out as well. A
-// file Filee refuses (its EXIF, segments or boxes don't add up) goes to ExifTool too, when there is one.
+// The Metadata tool's changes in Filee's own code. "Remove location" and "Remove everything" are its work with or without
+// ExifTool, for the formats it cleans (MetadataCleaner): those edges take only a conversion that asks for nothing else
+// (ConversionEdge.RemovesOnly). One that changes a field goes to ExifTool, which knows far more of them and takes the
+// location out as well; without it the common fields of a JPEG, PNG or WebP are changed here (MetadataWriter), by edges
+// that cost more. A file Filee refuses (its EXIF, segments or boxes don't add up) goes to ExifTool, when there is one.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -12,7 +13,7 @@ namespace Filee.Engines.Metadata;
 public sealed class MetadataCleanerConverter : IConverter
 {
     public string Id => "metadata";
-    public string DisplayName => "Metadata removal";
+    public string DisplayName => "Metadata";
 
     /// <summary>Each write copies the whole file: two at a time keep the disk busy enough.</summary>
     public int MaxParallelism => 2;
@@ -23,15 +24,21 @@ public sealed class MetadataCleanerConverter : IConverter
     /// <summary>Writes such a file's copy: ExifTool, source, target, changes.</summary>
     internal Func<string, string, string, MetadataEdits, CancellationToken, IProgress<double>?, Task> WriteWithExifTool { get; init; } = ExifTool.WriteAsync;
 
+    /// <summary>More than ExifTool's edges cost, whatever the order the user gave the engines.</summary>
+    private const int FieldsCost = 50;
+
     public IReadOnlyList<ConversionEdge> Edges { get; } =
-        [.. MetadataCleaner.Formats.Select(f => new ConversionEdge(f, f, Metadata: true, RemovesOnly: true))];
+    [
+        .. MetadataCleaner.Formats.Select(f => new ConversionEdge(f, f, Metadata: true, RemovesOnly: true)),
+        .. MetadataWriter.Formats.Select(f => new ConversionEdge(f, f, FieldsCost, Metadata: true)),
+    ];
 
     public EngineStatus GetStatus() => EngineStatus.Available("JPG, PNG, APNG, WEBP, GIF, HEIC, AVIF", EngineVersions.BuiltIn);
 
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        if (step.Preset.Metadata is not { RemovesOnly: true } edits)
-            throw new InvalidOperationException("No location or metadata to remove, or other changes with it.");
+        if (step.Preset.Metadata is not { IsEmpty: false } edits)
+            throw new InvalidOperationException("No metadata changes to write.");
         // The file's own extension (".jpeg" stays ".jpeg"): the copy is the same file but for its metadata.
         var extension = Path.GetExtension(step.InputPath).TrimStart('.');
         // Null: a file is there already and the output rule skips it.
@@ -39,9 +46,10 @@ public sealed class MetadataCleanerConverter : IConverter
             return [];
         try
         {
-            var left = await MetadataCleaner.CleanAsync(step.InputPath, output, edits.RemoveAll, cancellationToken, progress);
+            var left = edits.RemovesOnly ? await MetadataCleaner.CleanAsync(step.InputPath, output, edits.RemoveAll, cancellationToken, progress)
+                : await MetadataWriter.WriteAsync(step.InputPath, output, edits, cancellationToken, progress);
             // The window says it beforehand, but a preset can start the conversion without it.
-            if (left.HoldsMore)
+            if (left is { HoldsMore: true })
                 step.Notice?.Invoke("notice.metadata_holds_more");
         }
         catch (MetadataRefusedException ex)

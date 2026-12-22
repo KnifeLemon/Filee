@@ -214,20 +214,7 @@ internal static class HeifClean
         if (meta.Length < 4)
             throw Unreadable();
         var boxes = Boxes(plan, new FileRange(meta.Data + 4, meta.Length - 4), atTop: false, out _);
-        Box? One(string type)
-        {
-            var found = boxes.Where(b => b.Type == type).ToList();
-            return found.Count switch { 0 => null, 1 => found[0], _ => throw Unreadable() };
-        }
-        var items = new Dictionary<uint, Item>();
-        var data = One("idat") is { } held ? new FileRange(held.Data, held.Length) : default;
-        if (One("iinf") is { } names)
-            ReadNames(plan, names, items);
-        if (One("iloc") is { } places)
-            ReadPlaces(plan, places, data, items);
-        if (One("iref") is { } links)
-            ReadLinks(plan, links, items);
-        var primary = One("pitm") is { } first ? ReadPrimary(plan, first) : (uint?)null;
+        var items = ReadItems(plan, boxes, out var data, out var primary);
         foreach (var box in boxes)
         {
             if (box.Type == "iprp" && plan.Everything)
@@ -264,6 +251,44 @@ internal static class HeifClean
             else
                 RemoveFromXmp(plan, block);
         }
+    }
+
+    /// <summary>The items of a meta box's <paramref name="boxes"/>, by their number.</summary>
+    /// <param name="data">Where the box for the items' data is, if there is one.</param>
+    /// <param name="primary">The picture the file shows.</param>
+    private static Dictionary<uint, Item> ReadItems(CleanPlan plan, List<Box> boxes, out FileRange data, out uint? primary)
+    {
+        var items = new Dictionary<uint, Item>();
+        data = One("idat") is { } held ? new FileRange(held.Data, held.Length) : default;
+        if (One("iinf") is { } names)
+            ReadNames(plan, names, items);
+        if (One("iloc") is { } places)
+            ReadPlaces(plan, places, data, items);
+        if (One("iref") is { } links)
+            ReadLinks(plan, links, items);
+        primary = One("pitm") is { } first ? ReadPrimary(plan, first) : null;
+        return items;
+
+        Box? One(string type)
+        {
+            var found = boxes.Where(b => b.Type == type).ToList();
+            return found.Count switch { 0 => null, 1 => found[0], _ => throw Unreadable() };
+        }
+    }
+
+    /// <summary>The EXIF and XMP of the picture the file shows, not of another in it, to read.</summary>
+    public static List<(bool IsExif, BlockInFile Block)> Metadata(CleanPlan plan)
+    {
+        var metas = Boxes(plan, new FileRange(0, plan.File.Length), atTop: true, out _).Where(b => b.Type == "meta").ToList();
+        if (metas is not [{ Length: >= 4 } meta])
+            throw Unreadable();
+        var items = ReadItems(plan, Boxes(plan, new FileRange(meta.Data + 4, meta.Length - 4), atTop: false, out _), out _, out var primary);
+        return
+        [
+            .. items.Values.Where(i => (i.IsExif || i.IsXmp) && i.Readable && i.Ranges.Count > 0
+                                       && (i.Describes.Count == 0 || primary is { } shown && i.Describes.Contains(shown)))
+                .Select(i => (i.IsExif, new BlockInFile(i.Ranges))),
+        ];
     }
 
     /// <summary>

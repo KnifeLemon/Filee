@@ -684,11 +684,11 @@ public class RemovedMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
         MetadataTool.ConversionOf(BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.MetadataId), edits, replaceOriginal: false);
 
     [Fact]
-    public void Only_a_conversion_that_removes_the_location_or_everything_takes_Filees_own_code()
+    public void A_conversion_that_only_removes_takes_Filees_own_code_and_one_that_changes_a_field_ExifTool_when_there_is_one()
     {
         var own = fx.Converters.OfType<MetadataCleanerConverter>().Single();
         Assert.True(own.GetStatus().IsAvailable);
-        Assert.All(own.Edges, e => Assert.True(e is { Metadata: true, RemovesOnly: true } && e.From == e.To && FormatRegistry.FindById(e.From) is not null));
+        Assert.All(own.Edges, e => Assert.True(e is { Metadata: true } && e.From == e.To && FormatRegistry.FindById(e.From) is not null));
         var exifTool = fx.Converters.OfType<ExifToolConverter>().Single();
         foreach (var planner in new[] { new RoutePlanner(fx.Converters), new RoutePlanner(fx.Converters.Reverse()) })
         {
@@ -700,7 +700,10 @@ public class RemovedMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
             }
             Assert.Same(exifTool, planner.Plan("mp4", "mp4", metadata: true, removesOnly: true)!.Steps.Single().Converter);
         }
-        Assert.Null(new RoutePlanner([own]).Plan("jpg", "jpg", metadata: true));
+        // Without ExifTool the pictures whose fields Filee changes itself, and no other.
+        var alone = new RoutePlanner([own]);
+        Assert.All(MetadataWriter.Formats, format => Assert.Same(own, alone.Plan(format, format, metadata: true)!.Steps.Single().Converter));
+        Assert.All(["gif", "heic", "avif", "tiff", "mp4"], format => Assert.Null(alone.Plan(format, format, metadata: true)));
 
         Assert.True(new MetadataEdits { RemoveAll = true }.RemovesOnly);
         Assert.True(new MetadataEdits { RemoveLocation = true }.RemovesOnly);

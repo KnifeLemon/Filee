@@ -59,10 +59,15 @@ public static class MetadataCleaner
     /// <returns>What the copy still holds.</returns>
     public static Task<MetadataLook> CleanAsync(string source, string target, bool everything, CancellationToken cancellationToken = default,
         IProgress<double>? progress = null) =>
-        Task.Run(() => Clean(Path.GetFullPath(source), Path.GetFullPath(target), everything, progress, cancellationToken), cancellationToken);
+        Task.Run(() => InWorkFolder(source, target, (from, copy, _) => Clean(from, copy, everything, progress, cancellationToken)), cancellationToken);
 
-    private static MetadataLook Clean(string source, string target, bool everything, IProgress<double>? progress, CancellationToken cancellationToken)
+    /// <summary>
+    /// Lets <paramref name="write"/> make the copy of <paramref name="source"/> (its path, the copy's, the folder for
+    /// whatever else it needs) and puts it at <paramref name="target"/>, or leaves nothing when it throws.
+    /// </summary>
+    internal static T InWorkFolder<T>(string source, string target, Func<string, string, string, T> write)
     {
+        (source, target) = (Path.GetFullPath(source), Path.GetFullPath(target));
         // Beside the target, on its disk: the finished copy is only moved. The watchers pass over such a folder.
         var work = Path.Combine(Path.GetDirectoryName(target)!, FolderCopy.WorkName("metadata"));
         // Private from the start: the copy in it gets the original's mode only when it is done.
@@ -73,20 +78,12 @@ public static class MetadataCleaner
         try
         {
             var copy = Path.Combine(work, "copy" + Path.GetExtension(target));
-            var mode = everything ? RemovalMode.Everything : RemovalMode.Location;
-            MetadataLook look;
-            using (var file = File.OpenRead(source))
-            {
-                var plan = Planned(file, mode, cancellationToken);
-                using (var output = File.Create(copy))
-                    plan.WriteTo(output, progress is null ? null : new Writing(progress));
-                look = Checked(plan, copy, mode, cancellationToken);
-            }
+            var result = write(source, copy, work);
             // Private stays private: a copy made here gets the folder's defaults.
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(copy, File.GetUnixFileMode(source));
             File.Move(copy, target, overwrite: true);
-            return look;
+            return result;
         }
         finally
         {
@@ -96,6 +93,17 @@ public static class MetadataCleaner
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>Writes the cleaned copy to <paramref name="copy"/> and checks it.</summary>
+    internal static MetadataLook Clean(string source, string copy, bool everything, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        var mode = everything ? RemovalMode.Everything : RemovalMode.Location;
+        using var file = File.OpenRead(source);
+        var plan = Planned(file, mode, cancellationToken);
+        using (var output = File.Create(copy))
+            plan.WriteTo(output, progress is null ? null : new Writing(progress));
+        return Checked(plan, copy, mode, cancellationToken);
     }
 
     /// <summary>

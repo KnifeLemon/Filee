@@ -18,7 +18,7 @@ namespace Filee.Engines.Metadata;
 
 internal static class JpegClean
 {
-    private const byte StartOfImage = 0xD8, EndOfImage = 0xD9, StartOfScan = 0xDA, Comment = 0xFE, App0 = 0xE0, App1 = 0xE1, App2 = 0xE2, App13 = 0xED, App14 = 0xEE, App15 = 0xEF;
+    internal const byte StartOfImage = 0xD8, EndOfImage = 0xD9, StartOfScan = 0xDA, Comment = 0xFE, App0 = 0xE0, App1 = 0xE1, App2 = 0xE2, App13 = 0xED, App14 = 0xEE, App15 = 0xEF;
 
     /// <summary>The most segments read: a colour profile and extended XMP take some hundred at most.</summary>
     private const int MaxSegments = 100_000;
@@ -31,19 +31,19 @@ internal static class JpegClean
     private const int GuidLength = 32;
 
     /// <summary>Six bytes, of which the last is a nought too; not every camera writes it so.</summary>
-    private static ReadOnlySpan<byte> ExifName => "Exif\0\0"u8;
+    internal static ReadOnlySpan<byte> ExifName => "Exif\0\0"u8;
 
-    private static ReadOnlySpan<byte> XmpName => "http://ns.adobe.com/xap/1.0/\0"u8;
+    internal static ReadOnlySpan<byte> XmpName => "http://ns.adobe.com/xap/1.0/\0"u8;
     private static ReadOnlySpan<byte> ExtendedName => "http://ns.adobe.com/xmp/extension/\0"u8;
-    private static ReadOnlySpan<byte> PhotoshopName => "Photoshop 3.0\0"u8;
+    internal static ReadOnlySpan<byte> PhotoshopName => "Photoshop 3.0\0"u8;
     private static ReadOnlySpan<byte> ProfileName => "ICC_PROFILE\0"u8;
-    private static ReadOnlySpan<byte> MpfName => "MPF\0"u8;
+    internal static ReadOnlySpan<byte> MpfName => "MPF\0"u8;
     private static ReadOnlySpan<byte> AdobeName => "Adobe"u8;
 
     /// <summary>
     /// A marker with what belongs to it: its payload after the length, and for a scan the coded data behind that.
     /// </summary>
-    private readonly record struct Segment(byte Marker, long Start, long Payload, int Length, long End)
+    internal readonly record struct Segment(byte Marker, long Start, long Payload, int Length, long End)
     {
         public bool IsMetadata => Marker is >= App0 and <= App15 or Comment;
 
@@ -52,7 +52,7 @@ internal static class JpegClean
     }
 
     /// <summary>What an application segment holds, told by the name it starts with.</summary>
-    private enum Kind
+    internal enum Kind
     {
         Other,
         Harmless,
@@ -99,7 +99,7 @@ internal static class JpegClean
     /// still has its metadata). Refuses one that isn't segment after segment.
     /// </summary>
     /// <param name="end">After the picture.</param>
-    private static List<Segment> Segments(CleanPlan plan, long start, long limit, out long end)
+    internal static List<Segment> Segments(CleanPlan plan, long start, long limit, out long end)
     {
         Span<byte> bytes = stackalloc byte[4];
         plan.Fill(start, bytes[..2]);
@@ -234,7 +234,7 @@ internal static class JpegClean
         return bytes[0] == 0xFF;
     }
 
-    private static Kind[] Kinds(CleanPlan plan, List<Segment> segments)
+    internal static Kind[] Kinds(CleanPlan plan, List<Segment> segments)
     {
         var kinds = new Kind[segments.Count];
         Span<byte> start = stackalloc byte[128];
@@ -272,13 +272,13 @@ internal static class JpegClean
             || Encoding.Latin1.GetString(start).Contains("exif", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static FileRange After(Segment segment, int name) => new(segment.Payload + name, segment.Length - name);
+    internal static FileRange After(Segment segment, int name) => new(segment.Payload + name, segment.Length - name);
 
     /// <summary>
     /// The EXIF blocks: one a segment, or, longer than a segment, one over several in a row, of which only the first has
     /// a TIFF header.
     /// </summary>
-    private static List<BlockInFile> ExifBlocks(CleanPlan plan, List<Segment> segments, Kind[] kinds)
+    internal static List<BlockInFile> ExifBlocks(CleanPlan plan, List<Segment> segments, Kind[] kinds)
     {
         var blocks = new List<List<FileRange>>();
         Span<byte> header = stackalloc byte[4];
@@ -303,7 +303,7 @@ internal static class JpegClean
     }
 
     /// <summary>Where the packet is in an XMP segment: after Adobe's name, or (another name) from its first mark.</summary>
-    private static FileRange Packet(CleanPlan plan, Segment segment)
+    internal static FileRange Packet(CleanPlan plan, Segment segment)
     {
         var name = new byte[Math.Min(128, segment.Length)];
         plan.Fill(segment.Payload, name);
@@ -368,8 +368,31 @@ internal static class JpegClean
     private static List<(byte[] Old, byte[] New)> RemoveFromExtended(CleanPlan plan, List<Segment> segments, Kind[] kinds)
     {
         var renamed = new List<(byte[], byte[])>();
+        foreach (var (name, ordered) in Extended(plan, segments, kinds))
+        {
+            var block = new BlockInFile([.. ordered.Select(p => p.Range)]);
+            var packet = block.Read(plan);
+            if (!XmpPlaces.Remove(packet, plan))
+                continue;
+            plan.FoundPlace = true;
+            block.Overwrite(plan, packet);
+            var digest = Encoding.ASCII.GetBytes(Convert.ToHexString(MD5.HashData(packet)));
+            foreach (var part in ordered)
+                plan.Overwrite(part.Segment.Payload + ExtendedName.Length, digest);
+            renamed.Add((Encoding.Latin1.GetBytes(name), digest));
+        }
+        return renamed;
+    }
+
+    /// <summary>A part of extended XMP: where it is in the whole, and in the file.</summary>
+    internal readonly record struct ExtendedPart(string Name, uint Total, uint Offset, FileRange Range, Segment Segment);
+
+    /// <summary>The extended XMP packets by the digest that names them, each in its parts' order; refuses one that isn't whole.</summary>
+    internal static List<(string Name, List<ExtendedPart> Parts)> Extended(CleanPlan plan, List<Segment> segments, Kind[] kinds)
+    {
+        var packets = new List<(string, List<ExtendedPart>)>();
         var header = ExtendedName.Length + GuidLength + 8;
-        var parts = new List<(string Name, uint Total, uint Offset, FileRange Range, Segment Segment)>();
+        var parts = new List<ExtendedPart>();
         var bytes = new byte[header];
         for (var i = 0; i < kinds.Length; i++)
         {
@@ -379,7 +402,7 @@ internal static class JpegClean
                 throw NotWhole();
             plan.Fill(segments[i].Payload, bytes);
             var numbers = bytes.AsSpan(ExtendedName.Length + GuidLength);
-            parts.Add((Encoding.Latin1.GetString(bytes, ExtendedName.Length, GuidLength), BinaryPrimitives.ReadUInt32BigEndian(numbers),
+            parts.Add(new ExtendedPart(Encoding.Latin1.GetString(bytes, ExtendedName.Length, GuidLength), BinaryPrimitives.ReadUInt32BigEndian(numbers),
                 BinaryPrimitives.ReadUInt32BigEndian(numbers[4..]), After(segments[i], header), segments[i]));
         }
         foreach (var group in parts.GroupBy(p => p.Name))
@@ -394,18 +417,9 @@ internal static class JpegClean
             }
             if (at != ordered[0].Total)
                 throw NotWhole();
-            var block = new BlockInFile([.. ordered.Select(p => p.Range)]);
-            var packet = block.Read(plan);
-            if (!XmpPlaces.Remove(packet, plan))
-                continue;
-            plan.FoundPlace = true;
-            block.Overwrite(plan, packet);
-            var digest = Encoding.ASCII.GetBytes(Convert.ToHexString(MD5.HashData(packet)));
-            foreach (var part in ordered)
-                plan.Overwrite(part.Segment.Payload + ExtendedName.Length, digest);
-            renamed.Add((Encoding.Latin1.GetBytes(group.Key), digest));
+            packets.Add((group.Key, ordered));
         }
-        return renamed;
+        return packets;
 
         static MetadataRefusedException NotWhole() => new("The file's extended XMP isn't whole.");
     }
@@ -475,7 +489,7 @@ internal static class JpegClean
         return name.SequenceEqual(AdobeName);
     }
 
-    private static byte[] AppSegment(byte marker, ReadOnlySpan<byte> name, byte[] content)
+    internal static byte[] AppSegment(byte marker, ReadOnlySpan<byte> name, byte[] content)
     {
         var length = 2 + name.Length + content.Length;
         return [0xFF, marker, (byte)(length >> 8), (byte)length, .. name, .. content];
@@ -485,7 +499,7 @@ internal static class JpegClean
     /// The profile's segments are all there, each once, and hold a profile; otherwise it is no profile a viewer could
     /// use, and may be anything.
     /// </summary>
-    private static bool WholeProfile(CleanPlan plan, List<Segment> segments, Kind[] kinds)
+    internal static bool WholeProfile(CleanPlan plan, List<Segment> segments, Kind[] kinds)
     {
         var parts = Enumerable.Range(0, kinds.Length).Where(i => kinds[i] == Kind.Profile).Select(i => segments[i]).ToList();
         if (parts.Count is 0 or > 255)

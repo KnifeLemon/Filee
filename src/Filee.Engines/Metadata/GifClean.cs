@@ -13,9 +13,9 @@ internal static class GifClean
     private const byte Control = 0xF9, Comment = 0xFE, Application = 0xFF, PlainText = 0x01;
 
     /// <summary>The application's name and code, and the length byte before them.</summary>
-    private const int NameLength = 12;
+    internal const int NameLength = 12, HeaderLength = 13;
 
-    private enum Kind
+    internal enum Kind
     {
         /// <summary>Pictures, the text drawn over them, and how they are shown: joined when one follows another.</summary>
         Picture,
@@ -25,7 +25,7 @@ internal static class GifClean
         Other,
     }
 
-    private readonly record struct Block(Kind Kind, long Start, long End);
+    internal readonly record struct Block(Kind Kind, long Start, long End);
 
     /// <summary>1, 255 down to 0, and the 0 that ends the extension's blocks.</summary>
     private static readonly byte[] Magic = [1, .. Enumerable.Range(0, 256).Select(i => (byte)(255 - i)), 0];
@@ -34,9 +34,8 @@ internal static class GifClean
 
     public static void Plan(CleanPlan plan)
     {
-        const int headerLength = 13;
-        var header = plan.Read(0, headerLength);
-        var pictures = headerLength + ColourTable(header[10]);
+        var header = plan.Read(0, HeaderLength);
+        var pictures = HeaderLength + ColourTable(header[10]);
         var blocks = Blocks(plan, pictures, out var end);
         foreach (var block in blocks)
         {
@@ -71,7 +70,7 @@ internal static class GifClean
     }
 
     /// <summary>The packet in an XMP extension, or null when it isn't written as XMP says.</summary>
-    private static byte[]? Packet(CleanPlan plan, Block block)
+    internal static byte[]? Packet(CleanPlan plan, Block block)
     {
         var start = block.Start + 2 + NameLength;
         var length = block.End - start - Magic.Length;
@@ -82,10 +81,10 @@ internal static class GifClean
         return magic.AsSpan().SequenceEqual(Magic) ? plan.Read(start, length) : null;
     }
 
-    private static int ColourTable(byte packed) => (packed & 0x80) == 0 ? 0 : 3 << (packed & 7) + 1;
+    internal static int ColourTable(byte packed) => (packed & 0x80) == 0 ? 0 : 3 << (packed & 7) + 1;
 
     /// <param name="end">After the file's end mark, or where a file without one ends.</param>
-    private static List<Block> Blocks(CleanPlan plan, long at, out long end)
+    internal static List<Block> Blocks(CleanPlan plan, long at, out long end)
     {
         var blocks = new List<Block>();
         Span<byte> bytes = stackalloc byte[10];

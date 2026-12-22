@@ -16,9 +16,9 @@ internal static class XmpPlaces
 {
     private const int MaxDepth = 200;
 
-    private const string Rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    internal const string Rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
     private const string Tiff = "http://ns.adobe.com/tiff/1.0/";
-    private const string Meta = "adobe:ns:meta/";
+    internal const string Meta = "adobe:ns:meta/";
     private const string GainMap = "http://ns.adobe.com/hdr-gain-map/1.0/";
     private const string GoogleCamera = "http://ns.google.com/photos/1.0/camera/";
     private const string GoogleContainer = "http://ns.google.com/photos/1.0/container/";
@@ -84,7 +84,7 @@ internal static class XmpPlaces
         + $"<rdf:Description rdf:about=\"\" xmlns:tiff=\"{Tiff}\" tiff:Orientation=\"{orientation}\"/></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>");
 
     /// <summary>The packet's XML, or null when there is nothing but white space and padding.</summary>
-    private static XDocument? Load(byte[] packet, CleanPlan plan, bool ignoreWhitespace = false)
+    internal static XDocument? Load(byte[] packet, CleanPlan plan, bool ignoreWhitespace = false)
     {
         var first = packet.AsSpan().IndexOfAnyExcept(" \t\r\n\0"u8);
         if (first < 0)
@@ -125,7 +125,7 @@ internal static class XmpPlaces
         MaxCharactersInDocument = CleanPlan.MaxBlock,
     };
 
-    private static byte[] Write(XDocument document)
+    internal static byte[] Write(XDocument document)
     {
         using var output = new MemoryStream();
         try
@@ -159,7 +159,7 @@ internal static class XmpPlaces
     /// <summary>
     /// Fills <paramref name="packet"/> with <paramref name="text"/>, the white space before its closing mark.
     /// </summary>
-    private static void Pad(byte[] text, byte[] packet)
+    internal static void Pad(byte[] text, byte[] packet)
     {
         var end = text.AsSpan().LastIndexOf("<?xpacket end"u8);
         if (end < 0)

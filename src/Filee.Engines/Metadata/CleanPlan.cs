@@ -74,6 +74,8 @@ internal sealed class CleanPlan(ByteWindow file, RemovalMode mode, CancellationT
     /// <summary>The same in XMP, kept there.</summary>
     public int? XmpOrientation { get; set; }
 
+    public CancellationToken Cancellation => cancellationToken;
+
     public void Check() => cancellationToken.ThrowIfCancellationRequested();
 
     /// <summary>

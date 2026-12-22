@@ -124,7 +124,7 @@ internal static class IptcPlaces
     }
 
     /// <summary>Photoshop's own mark, and those other programs of its family used.</summary>
-    private static bool IsResource(ReadOnlySpan<byte> at) =>
+    internal static bool IsResource(ReadOnlySpan<byte> at) =>
         at.StartsWith("8BIM"u8) || at.StartsWith("PHUT"u8) || at.StartsWith("AgHg"u8) || at.StartsWith("DCSR"u8) || at.StartsWith("MeSa"u8);
 
     private static MetadataRefusedException Unreadable() => new("The file's IPTC can't be read.");
