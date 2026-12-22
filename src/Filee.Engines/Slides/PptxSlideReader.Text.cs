@@ -214,7 +214,12 @@ internal sealed partial class PptxSlideReader
                     spacing == HLineHeightRule.Exact ? spacingValue : spacingValue * 120 / 240),
                 Tabs: Tabs(Child("tabLst")),
                 RightToLeft: rightToLeft ? true : null,
-                Layout: new HParaLayout(LineHeight: new HLineHeight(spacing, spacingValue))),
+                // PowerPoint puts no space between Chinese text and Latin letters or digits (no auto-spacing here: #2337); a
+                // justified line spreads its room between its Chinese characters, not over the few spaces it has, and with
+                // hangingPunct a comma or full stop that doesn't fit hangs past the line's end.
+                Layout: new HParaLayout(LineHeight: new HLineHeight(spacing, spacingValue),
+                    Breaking: new HLineBreaking(Kinsoku: Attribute("eaLnBrk") is not ("0" or "false"),
+                        OverflowPunctuation: Attribute("hangingPunct") is "1" or "true", SpreadEastAsian: true))),
             MarkFormat = markFormat,
         };
 
