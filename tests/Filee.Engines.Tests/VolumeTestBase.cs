@@ -109,12 +109,10 @@ public abstract class VolumeTestBase(EngineFixture fx)
     /// </summary>
     private protected static void AssertSameAsSevenZip(IReadOnlyList<TestEntry> entries, string target, string what)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            foreach (var stream in Directory.GetFiles(target, "*:*", SearchOption.AllDirectories))
-                File.Delete(stream);
-        }
         var (expected, got) = (Expected(entries), Snapshot(target));
+        // Left on the disk: deleting them would change their folders' times, which are compared next.
+        foreach (var stream in got.Keys.Where(name => !OperatingSystem.IsWindows() && name.Contains(':')).ToList())
+            got.Remove(stream);
         Assert.True(expected.SequenceEqual(got), $"7-Zip unpacks {what} differently: {string.Join(", ", got.Except(expected).Concat(expected.Except(got)).Select(e => e.Key))}");
     }
 
