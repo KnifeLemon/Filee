@@ -21,9 +21,10 @@ public sealed class SystemFontsRefreshTests
         {
             var held = SystemFonts.Instance;
             // Another conversion finds a new font.
+            Task renewed;
             using (ExecutionContext.SuppressFlow())
-                Task.Run(static () => SystemFonts.Renew(SKFontManager.CreateDefault(), static (_, _) => false), TestContext.Current.CancellationToken)
-                    .Wait(TestContext.Current.CancellationToken);
+                renewed = Task.Run(static () => SystemFonts.Renew(SKFontManager.CreateDefault(), static (_, _) => false), TestContext.Current.CancellationToken);
+            await renewed;
 
             Assert.Same(held, SystemFonts.Instance);
             using (SystemFonts.Hold())

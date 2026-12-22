@@ -10,6 +10,8 @@ using Filee.Engines.Slides;
 using Filee.Engines.Typesetting;
 using SkiaSharp;
 
+#pragma warning disable CA1416 // PDFtoImage runs on Windows, Linux and macOS, the platforms the tests run on
+
 namespace Filee.Engines.Tests;
 
 public sealed class ImitatedBoldTests(EngineFixture fx) : IClassFixture<EngineFixture>
