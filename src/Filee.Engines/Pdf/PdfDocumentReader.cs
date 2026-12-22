@@ -328,7 +328,7 @@ internal sealed partial class PdfDocumentReader
             foreach (var page in source.Pages)
                 copy.AddPage(page);
             using var stream = new MemoryStream();
-            copy.Save(stream);
+            PdfSharpConverter.SaveDated(copy, stream, closeStream: false);
             return stream.ToArray();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
