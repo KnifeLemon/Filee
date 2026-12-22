@@ -1,6 +1,7 @@
 // What the "Metadata" window changes in a file's metadata, on the conversion it starts (Preset.Metadata): fields given
 // a value or removed, the location or everything taken out at once. Only an engine that writes metadata and nothing
-// else (ExifTool, ConversionEdge.Metadata) applies it.
+// else (ConversionEdge.Metadata) applies it: Filee's own code when all that is asked is to take out the location or
+// everything (RemovesOnly) and it knows the format, otherwise ExifTool.
 
 using System.Text.RegularExpressions;
 
@@ -45,6 +46,13 @@ public sealed partial class MetadataEdits
     /// <summary>Nothing to change.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsEmpty => Set.Count == 0 && Remove.Count == 0 && !RemoveLocation && !RemoveAll;
+
+    /// <summary>
+    /// Only the location or everything is taken out, no single field changed or removed: what an engine that does
+    /// nothing else can write (<see cref="Conversion.ConversionEdge.RemovesOnly"/>).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool RemovesOnly => (RemoveLocation || RemoveAll) && Set.Count == 0 && Remove.Count == 0;
 
     /// <summary>
     /// True for one field named by its group and its name ("XMP-dc:Title"), and nothing else: no option, no wildcard,

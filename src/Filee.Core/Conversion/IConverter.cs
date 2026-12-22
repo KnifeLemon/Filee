@@ -61,8 +61,13 @@ namespace Filee.Core.Conversion;
 /// </param>
 /// <param name="Metadata">
 /// The edge writes a file's metadata changes into a copy of it in its own format, the picture, sound or document itself
-/// left as it is (<see cref="Presets.Preset.Metadata"/>, ExifTool). It is never part of an ordinary route, and with
+/// left as it is (<see cref="Presets.Preset.Metadata"/>). It is never part of an ordinary route, and with
 /// <see cref="RoutePlanner.Plan"/> asking for it it is the whole route.
+/// </param>
+/// <param name="RemovesOnly">
+/// With <paramref name="Metadata"/>: the edge takes the location or everything out and changes no single field
+/// (Filee's own code). It is used, before any other, for changes that ask for nothing else
+/// (<see cref="Presets.MetadataEdits.RemovesOnly"/>).
 /// </param>
 /// <param name="Checked">
 /// The engine draws only some of what a source can hold, and checks each file first (<see cref="ICapabilityCheck"/>):
@@ -79,7 +84,7 @@ public readonly record struct ConversionEdge(
     string From, string To, int Cost = 10, bool ImageSourcesOnly = false, bool NotForImageSources = false,
     bool DirectOnly = false, bool FrameSequence = false, bool Unshaped = false, bool MotionPhoto = false, bool LivePhoto = false,
     bool Ocr = false, bool Caption = false, bool Translate = false, bool Metadata = false, bool Upscale = false,
-    bool Checked = false, IReadOnlyList<string>? Sources = null);
+    bool Checked = false, IReadOnlyList<string>? Sources = null, bool RemovesOnly = false);
 
 /// <summary>
 /// A conversion an engine refuses with a reason the user can act on, shown in their language (the file's

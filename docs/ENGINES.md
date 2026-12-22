@@ -61,7 +61,8 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF → EPUB (CHM, PDB, PML, RB, SNB, TCR, OEB too, below the built-in readers); EPUB → LIT, LRF (MOBI, AZW3, PDB, PML, RB, SNB, TCR too, below the built-in writers); e-books → PDF (ranked above the HWPX writer with the Filee renderer off, see below) |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
-| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it |
+| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows no field and offers it |
+| **Metadata removal** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)) |
 | 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, classic HFS and sealed APFS volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
@@ -3218,6 +3219,40 @@ in the preset library only). Video and audio need FFmpeg.
   XMP packet (`PdfSharpConverter.StripMetadata`); PDFsharp writes a new one with its own name and the save date, and
   that name (as producer, creator and in a comment) is blanked in place (`PdfScrub`). Pages, links, bookmarks and form
   fields stay.
+
+## Removing the location or all metadata
+
+The Metadata tool's *Remove location* and *Remove everything* are Filee's own code for JPEG, PNG, APNG, WebP, GIF, HEIC
+and AVIF (`Metadata/MetadataCleaner`; edges with `RemovesOnly`), whether ExifTool is there or not. Other formats, and any
+save that also changes a field, are ExifTool's. The file is told by its first bytes. A `CleanPlan` lists the parts of the
+file the copy keeps and what goes between or over them; the copy is streamed from it, then planned again: it must have
+nothing more to take out, no place, the same picture bytes and the same orientation, or there is no copy
+(`error.metadata_refused`).
+
+- **Remove location** overwrites blocks at their own length, so nothing in the file moves and whatever counts from a
+  place in it stays right (MPF, a Motion Photo's video, a gain map, HEIF items, maker notes); only a PNG's text chunks
+  are written anew. It takes
+  - EXIF: the GPS directory with its values (zeros take their place) and SubjectLocation, in every directory of the
+    block, also in XMP, IPTC and Photoshop resources kept inside it, and in an EXIF over several JPEG segments;
+  - XMP: every property `PlaceNames` knows by name, whatever its namespace (GPS…, …Location…, …Altitude…, City, State,
+    Country, CountryCode), a structure whole, and W3C's `geo:`; also in extended XMP, which gets its new digest;
+  - IPTC: city, sub-location, province or state, country code and name, content location, with Photoshop's digest;
+  - PNG: the same blocks in `eXIf`, `iTXt` and "Raw profile type …" texts, and a text whose own keyword names a place;
+  - the second pictures of a JPEG (MPF, a gain map), cleaned as JPEGs of their own.
+- **Remove everything** keeps the picture and, of the rest, the orientation (in EXIF, XMP or both, where it was), a whole
+  colour profile, a JPEG's Adobe marker (and JFIF's where its colours depend on it), a PNG's `gAMA`, `sRGB`, `cHRM`,
+  `cICP`, HDR and `sBIT` chunks (and `pHYs` for pixels that aren't square) and how an animation repeats. Comments and
+  application segments between the scans of a progressive JPEG go too. A HEIC or AVIF keeps its items and its size, with
+  the EXIF emptied down to the orientation and the XMP emptied; XMP of a depth or gain map loses only its place.
+- **What stays**, as with ExifTool: a place in the maker notes, a C2PA manifest and other data only its maker can read,
+  and in free text (Remove everything takes those); the video of a Motion Photo and other data after the picture (both
+  leave them: the window says so and doesn't offer Remove everything; a conversion started without the window gets
+  `notice.metadata_holds_more`). Bytes of an EXIF block that no directory points at, a thumbnail's own metadata and a
+  picture kept as text in XMP aren't looked at by Remove location.
+- **Refused**: segments, chunks, blocks or boxes that don't add up; for Remove location, EXIF, XMP or IPTC that can't be
+  read to its end (Remove everything drops it), extended XMP with a part missing, GPS fields sharing bytes with others;
+  for Remove everything, a critical PNG chunk or a HEIF box or item Filee doesn't know. Limits: 16 MB a block, packed or
+  unpacked, 128 MB altogether, 200 levels of XML and no DTD.
 
 ## Page range words
 

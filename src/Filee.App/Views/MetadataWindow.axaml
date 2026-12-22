@@ -1,7 +1,7 @@
 <!-- "Metadata": every field of a file, grouped by where it lives, searchable. With ExifTool, for a kind of file it
      writes, a value is edited by choosing it (click, or Enter on it), removed with × and put back with the arrow; Remove
      location and Remove everything clear many at once. Otherwise a notice says why the fields are read-only (and offers
-     ExifTool when it would help). After the last file, a summary when one could not be opened or saved. -->
+     ExifTool when it would help); for the pictures Filee cleans itself those two are there without ExifTool. After the last file, a summary when one could not be opened or saved. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Filee.App.ViewModels"
@@ -84,7 +84,7 @@
                      IsVisible="{Binding LocationNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           <!-- Two rows, so translated names never push a button out: what to clear (and where it goes), then save or
                leave. -->
-          <DockPanel IsVisible="{Binding CanEdit}">
+          <DockPanel IsVisible="{Binding CanClear}">
             <CheckBox x:Name="ReplaceBox" DockPanel.Dock="Right" Content="{DynamicResource metadata.replace}" IsChecked="{Binding ReplaceOriginal}"
                       ToolTip.Tip="{DynamicResource metadata.replace_hint}" VerticalAlignment="Center" Margin="12,0,0,0" />
             <WrapPanel>
@@ -98,7 +98,7 @@
               <Button Content="{DynamicResource crop.skip}" Command="{Binding SkipCommand}" IsVisible="{Binding HasMultipleFiles}" />
               <Button x:Name="CloseButton" Content="{DynamicResource common.close}" Command="{Binding CloseCommand}" />
               <Button x:Name="SaveButton" Classes="accent" Content="{Binding SaveText}" Command="{Binding SaveCommand}"
-                      IsVisible="{Binding CanEdit}" />
+                      IsVisible="{Binding CanClear}" />
             </StackPanel>
             <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="999" Padding="10,3" VerticalAlignment="Center"
                     HorizontalAlignment="Left" IsVisible="{Binding HasChanges}">

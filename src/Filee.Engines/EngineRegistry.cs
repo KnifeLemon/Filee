@@ -95,6 +95,7 @@ public static class EngineRegistry
         new Music.MidiConverter(),
         new WicImageConverter(),
         new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),
+        new MetadataCleanerConverter(),
         new ExifToolConverter(),
         new Upscale.UpscalerConverter(loggers?.CreateLogger<Upscale.UpscalerConverter>()),
         new FfmpegConverter(loggers?.CreateLogger<FfmpegConverter>()),
