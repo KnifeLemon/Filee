@@ -514,7 +514,7 @@
   "engine.weasyprint.description": "Crée les PDF des pages HTML, du Markdown et des e-mails comme un navigateur les imprime : titres, tableaux, gras et textes arabes ou hindis sont corrects.\nIl ne charge que les images à côté du document, rien depuis Internet.",
   "engine.libreoffice.description": "Lit les formats anciens et moins courants : DOC de Word 6.0/95, PPT de PowerPoint 95, Pages, Keynote, Numbers, WordPerfect, ClarisWorks, Publisher, Visio binaire (VSD)…\nConvertit aussi les fichiers ODP et ODG contenant des graphiques, des objets incorporés ou de la 3D, et enregistre en DOC, XLS, PPT, ODT, modèles OpenDocument et EMF.",
   "engine.translator.description": "Traduit les documents et livres électroniques localement à l'aide de modèles Ollama hors ligne.\nTraduit aussi les sous-titres SRT et WebVTT : seul le texte des répliques est envoyé au modèle, les numéros et les horodatages sont conservés.",
-  "engine.exiftool.description": "Lit tous les champs de métadonnées des images, PDF, vidéos et sons, et les modifie dans la plupart des types de fichiers sans toucher au contenu.\nUtilisé par l'outil Métadonnées ; sans lui, les champs sont en lecture seule.\nAvec « Conserver les métadonnées (EXIF) » activé, copie aussi les données EXIF d'une photo RAW dans les images JPG, PNG, WebP, AVIF, JPEG XL et HEIC qui en sont converties.",
+  "engine.exiftool.description": "Lit tous les champs de métadonnées des images, PDF, vidéos et sons, et les modifie dans la plupart des types de fichiers sans toucher au contenu.\nUtilisé par l'outil Métadonnées ; sans lui, les champs sont en lecture seule.",
 
   "profile.images": "Images",
   "profile.pdf": "PDF",
@@ -1798,7 +1798,7 @@
   "engines.package.tesseract.name": "Tesseract (reconnaissance de texte, OCR)",
   "engines.package.tesseract.description": "Lit le texte des PDF numérisés et des images : PDF consultable, DOCX, TXT.\nChaque langue est téléchargée à sa première utilisation.",
   "engines.package.exiftool.name": "ExifTool (métadonnées)",
-  "engines.package.exiftool.description": "Lit tous les champs de métadonnées des images, PDF, vidéos et sons, et les modifie dans la plupart des types de fichiers sans toucher au contenu.\nUtilisé par l'outil Métadonnées ; sans lui, les champs sont en lecture seule.\nAvec « Conserver les métadonnées (EXIF) » activé, copie aussi les données EXIF d'une photo RAW dans les images JPG, PNG, WebP, AVIF, JPEG XL et HEIC qui en sont converties.",
+  "engines.package.exiftool.description": "Lit tous les champs de métadonnées des images, PDF, vidéos et sons, et les modifie dans la plupart des types de fichiers sans toucher au contenu.\nUtilisé par l'outil Métadonnées ; sans lui, les champs sont en lecture seule.",
   "engines.package.ffmpeg.name": "FFmpeg (vidéo et audio)",
   "engines.package.ffmpeg.description": "Ajoute la conversion vidéo et audio, vidéo → GIF ou image fixe, le son des vidéos et GIF → MP4.\nNécessaire uniquement pour la vidéo et l'audio.",
   "engines.package.whisper.name": "Whisper (sous-titres IA)",

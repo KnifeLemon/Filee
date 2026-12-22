@@ -514,7 +514,7 @@
   "engine.weasyprint.description": "像瀏覽器列印那樣把 HTML 頁面、Markdown 和電子郵件製作成 PDF：標題、表格、粗體以及阿拉伯文或印地文文字都能正確顯示。\n只載入文件旁邊的圖片，不從網際網路載入任何內容。",
   "engine.libreoffice.description": "讀取較舊或少見的格式，如 Word 6.0/95 的 DOC、PowerPoint 95 的 PPT、Pages、Keynote、Numbers、WordPerfect、ClarisWorks、Publisher、二進位 Visio（VSD）。\n也能轉換含圖表、內嵌物件或 3D 的 ODP 和 ODG 檔案，並儲存為 DOC、XLS、PPT、ODT、OpenDocument 範本或 EMF。",
   "engine.translator.description": "使用離線 Ollama 模型在本地翻譯文件與電子書。\n也能翻譯 SRT 和 WebVTT 字幕：只將字幕文字傳送給模型，字幕序號和時間軸保持不變。",
-  "engine.exiftool.description": "讀取圖片、PDF、影片和音訊的所有中繼資料欄位，並在大多數類型的檔案中編輯它們，不更動檔案內容。\n供「中繼資料」工具使用；沒有它時，欄位只能檢視。\n開啟「保留中繼資料 (EXIF)」時，也會把相機 RAW 照片的 EXIF 複製到由它轉換出的 JPG、PNG、WebP、AVIF、JPEG XL 和 HEIC 圖片中。",
+  "engine.exiftool.description": "讀取圖片、PDF、影片和音訊的所有中繼資料欄位，並在大多數類型的檔案中編輯它們，不更動檔案內容。\n供「中繼資料」工具使用；沒有它時，欄位只能檢視。",
 
   "profile.images": "圖片",
   "profile.pdf": "PDF",
@@ -1798,7 +1798,7 @@
   "engines.package.tesseract.name": "Tesseract（文字辨識，OCR）",
   "engines.package.tesseract.description": "讀取掃描 PDF 和圖片中的文字：可搜尋的 PDF、DOCX、TXT。\n每種語言在第一次使用時下載。",
   "engines.package.exiftool.name": "ExifTool（中繼資料）",
-  "engines.package.exiftool.description": "讀取圖片、PDF、影片和音訊的所有中繼資料欄位，並在大多數類型的檔案中編輯它們，不更動檔案內容。\n供「中繼資料」工具使用；沒有它時，欄位只能檢視。\n開啟「保留中繼資料 (EXIF)」時，也會把相機 RAW 照片的 EXIF 複製到由它轉換出的 JPG、PNG、WebP、AVIF、JPEG XL 和 HEIC 圖片中。",
+  "engines.package.exiftool.description": "讀取圖片、PDF、影片和音訊的所有中繼資料欄位，並在大多數類型的檔案中編輯它們，不更動檔案內容。\n供「中繼資料」工具使用；沒有它時，欄位只能檢視。",
   "engines.package.ffmpeg.name": "FFmpeg（影片和音訊）",
   "engines.package.ffmpeg.description": "增加影片和音訊轉換、影片 → GIF 或靜態圖片、擷取聲音以及 GIF → MP4。\n僅影片和音訊轉換需要它。",
   "engines.package.whisper.name": "Whisper (AI字幕)",

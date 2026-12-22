@@ -514,7 +514,7 @@
   "engine.weasyprint.description": "Makes PDFs of HTML pages, Markdown and e-mails as a browser prints them: headings, tables, bold and Arabic or Hindi text come out right.\nIt loads only the pictures beside the document, nothing from the internet.",
   "engine.libreoffice.description": "Reads older and less common formats: Word 6.0/95 DOC, PowerPoint 95 PPT, Pages, Keynote, Numbers, WordPerfect, ClarisWorks, Publisher, binary Visio (VSD)…\nAlso converts ODP and ODG files with charts, embedded objects or 3D, and saves as DOC, XLS, PPT, ODT, OpenDocument templates and EMF.",
   "engine.translator.description": "Translates documents and e-books locally using offline Ollama models.\nAlso translates SRT and WebVTT subtitles: only the cue text is sent to the model, cue numbers and timestamps are kept.",
-  "engine.exiftool.description": "Reads every metadata field of pictures, PDFs, video and sound, and edits them in most kinds of file without touching the file's content.\nUsed by the Metadata tool; without it the fields are shown read-only.\nWith Keep metadata (EXIF) on, also copies a camera RAW photo's EXIF into the JPG, PNG, WebP, AVIF, JPEG XL and HEIC pictures converted from it.",
+  "engine.exiftool.description": "Reads every metadata field of pictures, PDFs, video and sound, and edits them in most kinds of file without touching the file's content.\nUsed by the Metadata tool; without it the fields are shown read-only.",
 
   "profile.images": "Images",
   "profile.pdf": "PDF",
@@ -1798,7 +1798,7 @@
   "engines.package.tesseract.name": "Tesseract (text recognition, OCR)",
   "engines.package.tesseract.description": "Reads the text of scanned PDFs and pictures: searchable PDF, DOCX, TXT.\nEach language downloads the first time it is used.",
   "engines.package.exiftool.name": "ExifTool (metadata)",
-  "engines.package.exiftool.description": "Reads every metadata field of pictures, PDFs, video and sound, and edits them in most kinds of file without touching the file's content.\nUsed by the Metadata tool; without it the fields are shown read-only.\nWith Keep metadata (EXIF) on, also copies a camera RAW photo's EXIF into the JPG, PNG, WebP, AVIF, JPEG XL and HEIC pictures converted from it.",
+  "engines.package.exiftool.description": "Reads every metadata field of pictures, PDFs, video and sound, and edits them in most kinds of file without touching the file's content.\nUsed by the Metadata tool; without it the fields are shown read-only.",
   "engines.package.ffmpeg.name": "FFmpeg (video and audio)",
   "engines.package.ffmpeg.description": "Adds video and audio conversion, video → GIF or still image, sound from videos and GIF → MP4.\nOnly needed for video and audio.",
   "engines.package.whisper.name": "Whisper (AI Captions)",
