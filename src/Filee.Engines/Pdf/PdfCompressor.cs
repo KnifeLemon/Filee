@@ -477,7 +477,7 @@ internal static class PdfCompressor
     }
 
     /// <summary>PNG-predicts rows (/Predictor 15), each with the filter that leaves the smallest values.</summary>
-    private static byte[] PngPredict(byte[] raw, int stride, int rows, int bpp)
+    internal static byte[] PngPredict(byte[] raw, int stride, int rows, int bpp)
     {
         var output = new byte[(stride + 1) * rows];
         var candidates = new byte[5][];
@@ -522,7 +522,7 @@ internal static class PdfCompressor
     }
 
     /// <summary>Width, height and components of a JPEG's frame header, or null.</summary>
-    private static (int Width, int Height, int Components)? JpegFrame(byte[] jpeg)
+    internal static (int Width, int Height, int Components)? JpegFrame(byte[] jpeg)
     {
         var i = 2;
         while (i + 9 < jpeg.Length)

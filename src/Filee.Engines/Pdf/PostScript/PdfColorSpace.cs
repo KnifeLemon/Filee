@@ -75,6 +75,9 @@ internal abstract class PdfColorSpace
 
     public abstract DeviceColor ToDevice(ReadOnlySpan<double> components);
 
+    /// <summary>The gray (0 black, 1 white) as light as the colour (<see cref="PdfGray"/>).</summary>
+    public virtual double ToGray(ReadOnlySpan<double> components) => PdfGray.Of(ToDevice(components));
+
     public static readonly PdfColorSpace Gray = new DeviceSpace(DeviceKind.Gray);
     public static readonly PdfColorSpace Rgb = new DeviceSpace(DeviceKind.Rgb);
     public static readonly PdfColorSpace Cmyk = new DeviceSpace(DeviceKind.Cmyk);
@@ -253,6 +256,13 @@ internal abstract class PdfColorSpace
             static double Gamma(double v) => v <= 0.0031308 ? 12.92 * v : 1.055 * Math.Pow(Math.Max(v, 0), 1 / 2.4) - 0.055;
             return new(DeviceKind.Rgb, Math.Clamp(Gamma(r), 0, 1), Math.Clamp(Gamma(g), 0, 1), Math.Clamp(Gamma(bl), 0, 1));
         }
+
+        /// <summary>L* says how light a colour is, whatever its hue and the white point.</summary>
+        public override double ToGray(ReadOnlySpan<double> c)
+        {
+            var l = Math.Clamp(c.Length > 0 ? c[0] : 0, 0, 100);
+            return PdfGray.Encode(l > 8 ? Math.Pow((l + 16) / 116, 3) : l * 27 / 24389);
+        }
     }
 
     /// <summary>A palette of up to 256 colours of a base space.</summary>
@@ -292,6 +302,9 @@ internal abstract class PdfColorSpace
             return Base.ToDevice(Entry(index));
         }
 
+        public override double ToGray(ReadOnlySpan<double> c) =>
+            Base.ToGray(Entry(Math.Clamp((int)Math.Round(c.Length > 0 ? c[0] : 0), 0, High)));
+
         /// <summary>The base-space components of entry <paramref name="index"/>.</summary>
         public double[] Entry(int index)
         {
@@ -324,6 +337,15 @@ internal abstract class PdfColorSpace
             tint.Evaluate(c, output);
             return alternate.ToDevice(output[..alternate.Components]);
         }
+
+        public override double ToGray(ReadOnlySpan<double> c)
+        {
+            if (tint is null)
+                return none ? 1 : 1 - At(c, 0);
+            Span<double> output = stackalloc double[Math.Max(alternate.Components, tint.Outputs)];
+            tint.Evaluate(c, output);
+            return alternate.ToGray(output[..alternate.Components]);
+        }
     }
 
     /// <summary>The Pattern space; uncolored patterns take their colour in <see cref="Underlying"/>.</summary>
@@ -334,5 +356,7 @@ internal abstract class PdfColorSpace
         public override int Components => Underlying?.Components ?? 0;
 
         public override DeviceColor ToDevice(ReadOnlySpan<double> c) => Underlying?.ToDevice(c) ?? DeviceColor.Black;
+
+        public override double ToGray(ReadOnlySpan<double> c) => Underlying?.ToGray(c) ?? 0;
     }
 }

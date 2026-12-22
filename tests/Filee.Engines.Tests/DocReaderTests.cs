@@ -45,6 +45,18 @@ public class DocReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return XDocument.Load(stream);
     }
 
+    [Theory]
+    [InlineData(0, nameof(HPunctuationCompression.None))]
+    [InlineData(1, nameof(HPunctuationCompression.Punctuation))]
+    [InlineData(2, nameof(HPunctuationCompression.PunctuationAndKana))]
+    public void Reads_the_punctuation_compression(int justification, string expected)
+    {
+        var builder = new DocBuilder { PunctuationCompression = justification };
+        builder.Paragraph(0, [], R("附件1："));
+
+        Assert.Equal(expected, Read(Write(builder)).PunctuationCompression.ToString());
+    }
+
     [Fact]
     public void Reads_paragraphs_with_character_and_paragraph_properties()
     {

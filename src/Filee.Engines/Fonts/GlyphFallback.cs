@@ -23,22 +23,33 @@ internal static class GlyphFallback
         Found.GetOrAdd((codePoint, style.Weight, style.Slant, bcp47 is null ? "" : string.Join(',', bcp47)), _ =>
         {
             var face = SKFontManager.Default.MatchCharacter(null, style, bcp47, codePoint);
-            if (face is not null && face.ContainsGlyph(codePoint))
-                return face;
             // On Windows and macOS the system has looked through every font already.
-            return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-                ? face
-                : InstalledFaces(style).FirstOrDefault(candidate => candidate.ContainsGlyph(codePoint)) ?? face;
+            var search = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? (Func<SKTypeface[]>?)null : () => InstalledFaces(style);
+            return Choose(face, codePoint, _ => true, search) ?? face;
         });
+
+    /// <summary>
+    /// <paramref name="named"/>, the face the font manager gives for the letter, when it has it; else the first of
+    /// <paramref name="installed"/> that does, or null.
+    /// </summary>
+    /// <param name="usable">Whether the caller can draw with a face.</param>
+    /// <param name="installed">The faces to look through; null when the font manager has done that itself.</param>
+    internal static SKTypeface? Choose(SKTypeface? named, int codePoint, Func<SKTypeface, bool> usable, Func<SKTypeface[]>? installed)
+    {
+        bool Draws(SKTypeface face) => face.ContainsGlyph(codePoint) && usable(face);
+        return named is not null && Draws(named) ? named : installed?.Invoke().FirstOrDefault(Draws);
+    }
 
     /// <summary>Opens the installed families now, so the first letter looked for doesn't wait for them.</summary>
     internal static void Warm(SKFontStyle style) => _ = InstalledFaces(style);
 
     /// <summary>The installed families' faces in the style, sans-serif first: opened once, not for every letter looked for.</summary>
     private static SKTypeface[] InstalledFaces(SKFontStyle style) =>
-        Installed.GetOrAdd((style.Weight, style.Slant), _ => new Lazy<SKTypeface[]>(() =>
-            [.. SKFontManager.Default.FontFamilies.OrderBy(IsSerifOrMono).Select(family => SKFontManager.Default.MatchFamily(family, style))
-                .OfType<SKTypeface>()])).Value;
+        Installed.GetOrAdd((style.Weight, style.Slant), _ => new Lazy<SKTypeface[]>(() => Faces(SKFontManager.Default, style))).Value;
+
+    /// <summary>Every family of <paramref name="manager"/> in the style, sans-serif first.</summary>
+    internal static SKTypeface[] Faces(SKFontManager manager, SKFontStyle style) =>
+        [.. manager.FontFamilies.OrderBy(IsSerifOrMono).Select(family => manager.MatchFamily(family, style)).OfType<SKTypeface>()];
 
     internal static bool IsSerifOrMono(string family) =>
         (family.Contains("Serif", StringComparison.OrdinalIgnoreCase) && !family.Contains("Sans", StringComparison.OrdinalIgnoreCase))

@@ -30,7 +30,7 @@ using SkiaSharp;
 
 namespace Filee.Engines.Xps;
 
-internal sealed class XpsDocument : IFixedPages
+internal sealed class XpsDocument : IFixedPages, IXpsPageOwner
 {
     /// <summary>XPS units (1/96 inch) → points.</summary>
     public const float PointsPerUnit = 72f / 96f;
@@ -46,7 +46,7 @@ internal sealed class XpsDocument : IFixedPages
     private readonly Dictionary<string, XpsImage?> _images = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, XElement?> _dictionaries = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<IDisposable> _owned = [];
-    private readonly Dictionary<PageFont, HashSet<int>> _subsettable = new(ReferenceEqualityComparer.Instance);
+    private readonly XpsSubsetCheck _subsets = new();
     private readonly Dictionary<string, XpsColorProfile?> _profiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _fontsReplaced = new(StringComparer.OrdinalIgnoreCase);
     private PageFont? _fallback;
@@ -62,6 +62,8 @@ internal sealed class XpsDocument : IFixedPages
     }
 
     public XpsBudget Budget { get; }
+
+    float IXpsPageOwner.PointsPerPageUnit => PointsPerUnit;
 
     public int Count => _pages.Count;
 
@@ -161,7 +163,7 @@ internal sealed class XpsDocument : IFixedPages
     }
 
     /// <summary>True the first time a link target is placed (a PDF destination is defined once).</summary>
-    internal bool PlaceDestination(string name) => _targets.Contains(name) && _destinations.Add(name);
+    public bool PlaceDestination(string name) => _targets.Contains(name) && _destinations.Add(name);
 
     public IReadOnlyList<LeftOutPart> LeftOut
     {
@@ -179,7 +181,7 @@ internal sealed class XpsDocument : IFixedPages
     // ───────────────────────── Resources ─────────────────────────
 
     /// <summary>Keeps <paramref name="owned"/> until the document is disposed (the pages draw with it).</summary>
-    internal T Track<T>(T owned) where T : IDisposable
+    public T Track<T>(T owned) where T : IDisposable
     {
         _owned.Add(owned);
         return owned;
@@ -223,33 +225,8 @@ internal sealed class XpsDocument : IFixedPages
         return font;
     }
 
-    /// <summary>
-    /// True when the PDF writer can subset <paramref name="font"/> with <paramref name="glyphs"/>: a font whose outlines,
-    /// metrics or cmap are damaged where these glyphs need them would fail the whole PDF, so such a run is drawn with
-    /// the fallback font instead. Each glyph is tried once; a font the subsetter doesn't take is embedded whole.
-    /// </summary>
-    internal bool CanSubset(PageFont font, ushort[] glyphs)
-    {
-        if (!_subsettable.TryGetValue(font, out var known))
-        {
-            if (!FontSubsetter.CanSubset(font.Sfnt, out _))
-                return true;
-            _subsettable[font] = known = [];
-        }
-        var fresh = glyphs.Select(g => (int)g).Where(g => !known.Contains(g)).Distinct().ToList();
-        if (fresh.Count == 0)
-            return true;
-        try
-        {
-            _ = FontSubsetter.Subset(font.Sfnt, fresh).Write();
-        }
-        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException or OverflowException or NotSupportedException)
-        {
-            return false;
-        }
-        known.UnionWith(fresh);
-        return true;
-    }
+    /// <summary>True when the PDF writer can subset <paramref name="font"/> with <paramref name="glyphs"/>.</summary>
+    internal bool CanSubset(PageFont font, ushort[] glyphs) => _subsets.CanSubset(font, glyphs);
 
     /// <summary>Notes that runs of the font part <paramref name="part"/> were drawn with the fallback font.</summary>
     internal void FontReplaced(string part) => _fontsReplaced.Add(part);
@@ -311,7 +288,7 @@ internal sealed class XpsDocument : IFixedPages
         if (_images.TryGetValue(key, out var image))
             return image;
         var icc = profile is null ? null : _package.Bytes(profile, Budget.Limits.MaxProfileBytes);
-        image = Decode(_package.Bytes(part, Budget.Limits.Document.MaxPartBytes), icc);
+        image = Decode(_package.Bytes(part, Budget.Limits.Document.MaxPartBytes), icc, Budget.Limits.Document.MaxPicturePixels);
         if (image is null)
             _picturesLeftOut++;
         else
@@ -320,11 +297,14 @@ internal sealed class XpsDocument : IFixedPages
         return image;
     }
 
-    private XpsImage? Decode(byte[]? bytes, byte[]? icc)
+    /// <summary>
+    /// A picture file (PNG, JPEG, GIF, BMP, TIFF, JPEG XR) of at most <paramref name="maxPixels"/> pixels in sRGB; null when
+    /// it can't be drawn.
+    /// </summary>
+    internal static XpsImage? Decode(byte[]? bytes, byte[]? icc, long maxPixels)
     {
         if (bytes is null or { Length: < 8 })
             return null;
-        var maxPixels = Budget.Limits.Document.MaxPicturePixels;
         try
         {
             if (JpegXrDecoder.IsJpegXr(bytes))

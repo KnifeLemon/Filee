@@ -16,8 +16,8 @@
 //                      entry (a loop is damage), streams count against MaxPartBytes / MaxPackageBytes and, deflated,
 //                      the inflate ratio; HWP records against MaxXmlElements.
 //
-// Embedded fonts are not read by any reader (DOCX odttf parts, HWPX and OFD font files keep only their names). A
-// reader that ever uses them must pass them through Filee's own SFNT parser (Fonts/SfntFont) before Skia or HarfBuzz.
+// Embedded fonts are not read by these readers (DOCX odttf parts, HWPX and OFD font files keep only their names). A
+// reader that uses them (XPS, OFD pages) passes them through Filee's own SFNT parser (Fonts/SfntFont) before Skia or HarfBuzz.
 
 using System.Globalization;
 using Filee.Core.Conversion;

@@ -30,6 +30,7 @@ internal sealed class SheetPageRenderer
     private readonly Dictionary<int, List<(int Column, CellStyle Style)>> _blanks = [];
     private readonly IReadOnlyList<(SheetDrawing Drawing, SKImage? Image)> _drawings;
     private readonly float _scale;
+    private readonly Func<CellPicture, SKImage?> _cellPicture;
     private ChartFonts? _charts;
 
     /// <summary>Characters "fill" alignment repeats a cell's text to at most (Excel's limit for a cell's text).</summary>
@@ -38,9 +39,11 @@ internal sealed class SheetPageRenderer
     /// <summary>Rows and columns narrower than this on the page get no heading label (it couldn't be read).</summary>
     private const float MinHeadingLabel = 1f;
 
+    /// <param name="cellPicture">The image of a picture in a cell, or null when it can't be decoded.</param>
     public SheetPageRenderer(Workbook book, SheetPrintPlan plan, SheetIndex index, SheetFonts fonts,
-        IReadOnlyDictionary<(int, int), CellStyle> conditional, IReadOnlyList<(SheetDrawing, SKImage?)> drawings)
+        IReadOnlyDictionary<(int, int), CellStyle> conditional, IReadOnlyList<(SheetDrawing, SKImage?)> drawings, Func<CellPicture, SKImage?> cellPicture)
     {
+        _cellPicture = cellPicture;
         _book = book;
         _plan = plan;
         _index = index;
@@ -140,6 +143,7 @@ internal sealed class SheetPageRenderer
                 DrawGridLines(content, columns, rows, blocks);
             DrawBorders(content, blocks, columns, rows, columnAt, rowAt);
             DrawTexts(content, blocks, columns, rows, columnAt, rowAt, gridArea);
+            DrawCellPictures(content, blocks, columns, rows, columnAt, rowAt);
             DrawDrawings(content, columns, rows, gridArea);
         }
         if (setup.PrintHeadings)
@@ -861,6 +865,55 @@ internal sealed class SheetPageRenderer
         }
         if (placed.Count > 0)
             DrawPlaced(page, placed, printable, (place.ScaleX + place.ScaleY) / 2);
+    }
+
+    // ───────────────────────── Pictures in cells ─────────────────────────
+
+    /// <summary>The pictures that are cells' values, each in its cell or merged area, a pixel off the gridlines.</summary>
+    private void DrawCellPictures(PageContent page, List<(int Top, int Bottom, int Left, int Right)> blocks, List<Placed> columns, List<Placed> rows,
+        Dictionary<int, Placed> columnAt, Dictionary<int, Placed> rowAt)
+    {
+        const float Pixel = 0.75f;
+        var pictures = new List<(SKImage Image, SKRect Box, SKRect Shown)>();
+        void Add(CellPicture picture, CellStyle style, SKRect whole, SKRect shown)
+        {
+            var inset = Math.Min(Pixel * _scale, Math.Min(whole.Width, whole.Height) / 4);
+            var inner = SKRect.Inflate(whole, -inset, -inset);
+            if (inner.Width <= 0 || inner.Height <= 0 || _cellPicture(picture) is not { } image)
+                return;
+            var box = picture.Place(inner.Width, inner.Height, style, _scale);
+            box.Offset(inner.Left, inner.Top);
+            var clip = SKRect.Intersect(inner, shown);
+            if (!clip.IsEmpty)
+                pictures.Add((image, box, clip));
+        }
+        var mergesDone = new HashSet<CellRange>();
+        foreach (var (top, bottom, left, right) in blocks)
+        {
+            foreach (var (row, column, cell) in _index.Cells(top, bottom, left, right))
+            {
+                if (cell.Picture is { } picture && _index.Merge(row, column) is null && columnAt.TryGetValue(column, out var c) && rowAt.TryGetValue(row, out var r))
+                    Add(picture, StyleAt(row, column, cell), CellRect(c, r), CellRect(c, r));
+            }
+            foreach (var merge in _index.Merges(top, bottom, left, right))
+            {
+                if (_index.Get(merge.Top, merge.Left) is { Picture: { } picture } anchor && mergesDone.Add(merge) && MergeRect(merge, columns, rows) is { } area)
+                    Add(picture, StyleAt(merge.Top, merge.Left, anchor), area.Whole, area.Shown);
+            }
+        }
+        if (pictures.Count == 0)
+            return;
+        page.Draw(canvas =>
+        {
+            using var paint = new SKPaint { IsAntialias = true };
+            foreach (var (image, box, shown) in pictures)
+            {
+                canvas.Save();
+                canvas.ClipRect(shown);
+                canvas.DrawImage(image, box, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), paint);
+                canvas.Restore();
+            }
+        });
     }
 
     // ───────────────────────── Pictures and shapes ─────────────────────────

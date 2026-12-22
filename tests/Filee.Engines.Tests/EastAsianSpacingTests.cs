@@ -2,7 +2,8 @@
 // of Chinese and Japanese lines between their characters, Korean justified at its spaces, and the auto-spacing between
 // East Asian text and Latin letters (w:autoSpaceDE) or digits (w:autoSpaceDN). Word documents are built here and laid out
 // as the renderer lays them out (PageComposer with the template's styles); 한글's paragraphs go through the paragraph
-// layout directly. The Noto fonts of build/fetch-fonts.ps1 draw them; without them the tests skip.
+// layout directly. Word's punctuation compression (w:characterSpacingControl, issues #2176 and #2452,
+// Typesetting/ParagraphLayout.Punctuation.cs) is checked the same way. The Noto fonts of build/fetch-fonts.ps1 draw them; without them the tests skip.
 
 using Filee.Engines.Documents;
 using Filee.Engines.Hwp.Hwpx;
@@ -208,6 +209,117 @@ public sealed class EastAsianSpacingTests(EngineFixture fx) : IClassFixture<Engi
         Assert.Equal(3, spaces.Count);
         Assert.All(spaces, p => Assert.Equal(p.First.Advance, p.Second.X - p.First.X, Tolerance));
         Assert.All(spaces, p => Assert.InRange(p.First.Advance, 2, 3.5f));
+    }
+
+    // ───────────────────────── Punctuation compression ─────────────────────────
+
+    private const string Compress = "<w:characterSpacingControl w:val=\"compressPunctuation\"/>";
+
+    /// <summary>A right indent that leaves <paramref name="characters"/> characters of 10.5 pt in the body.</summary>
+    private static string Room(double characters) => $"<w:ind w:right=\"{(int)Math.Round(9026 - characters * 210)}\"/>";
+
+    private List<List<Glyph>> Compressed(string text, double characters, string? settings, string paragraph = "")
+    {
+        var builder = Word(RepositoryFonts.Chinese, 21);
+        builder.Settings = settings;
+        builder.Paragraph(P(R(text), paragraph + Room(characters)));
+        return Lines(Compose(builder));
+    }
+
+    private static string Text(List<Glyph> line) => string.Concat(line.Select(g => g.Char));
+
+    [Theory]
+    [InlineData(Compress, 1)]
+    [InlineData("<w:characterSpacingControl w:val=\"compressPunctuationAndJapaneseKana\"/>", 1)]
+    [InlineData("<w:characterSpacingControl w:val=\"doNotCompress\"/>", 2)]
+    [InlineData(null, 2)]
+    public void A_line_gives_up_the_blank_of_its_punctuation_for_one_more_character(string? settings, int count)
+    {
+        // Eleven characters in the room of 10.6 (#2176: a title whose last character went to a second line).
+        var lines = Compressed("申报表，工程类别确认单", 10.6, settings);
+
+        Assert.Equal(count, lines.Count);
+        if (count == 1)
+        {
+            Assert.Equal(-0.4f * 10.5f, Gap(lines[0], '，', '工'), Tolerance);
+            Assert.Equal(0, Gap(lines[0], '工', '程'), Tolerance);
+        }
+        else
+        {
+            Assert.Equal(0, Gap(lines[0], '，', '工'), Tolerance);
+        }
+    }
+
+    [Fact]
+    public void The_blanks_of_a_line_shrink_by_the_same_share_and_an_opening_mark_gives_the_one_before_it()
+    {
+        var line = Assert.Single(Compressed("申报，工程（类别）确认单据", 12.55, Compress));
+
+        Assert.All([Gap(line, '，', '工'), Gap(line, '程', '（'), Gap(line, '）', '确')], gap => Assert.Equal(-0.45f / 3 * 10.5f, gap, 0.1f));
+        Assert.Equal(0, Gap(line, '（', '类'), Tolerance);
+    }
+
+    [Fact]
+    public void A_mark_ending_the_line_stands_over_its_end_with_its_blank()
+    {
+        var line = Assert.Single(Compressed("申报表工程类别确认单。", 10.5, Compress));
+
+        Assert.Equal("申报表工程类别确认单。", Text(line));
+        Assert.All(Gaps(line, (_, _) => true), gap => Assert.Equal(0, gap, Tolerance));
+    }
+
+    [Theory]
+    // 0.7 of a character more than fits, 0.3 left without it: a ragged line leaves it out, and so does a justified one.
+    [InlineData("", 10.3, "申报表，工程，类别确")]
+    [InlineData(Justify, 10.2, "申报表，工程，类别确")]
+    // 0.6 more, 0.4 left: a justified line closes up for it.
+    [InlineData("", 10.4, "申报表，工程，类别确")]
+    [InlineData(Justify, 10.4, "申报表，工程，类别确认")]
+    public void A_line_closes_up_only_when_that_changes_it_less(string align, double room, string first)
+    {
+        // Two commas could give up a whole character.
+        var lines = Compressed("申报表，工程，类别确认单据表格", room, Compress, align);
+
+        Assert.Equal(first, Text(lines[0]));
+        if (align.Length > 0)
+            Assert.Equal(BodyLeft + (float)room * 10.5f, Right(lines[0]), 0.2f);
+    }
+
+    [Theory]
+    [InlineData(Compress, -0.5f)]
+    [InlineData(Compress + "<w:compat><w:doNotUseEastAsianBreakRules/></w:compat>", 0)]
+    [InlineData(null, 0)]
+    public void Two_marks_in_a_row_are_set_close_everywhere(string? settings, float share)
+    {
+        var line = Assert.Single(Compressed("（单位：百帕），图中", 30, settings));
+
+        Assert.Equal(share * 10.5f, Gap(line, '）', '，'), Tolerance);
+        Assert.Equal(0, Gap(line, '，', '图'), Tolerance);
+        Assert.Equal(0, Gap(line, '：', '百'), Tolerance);
+    }
+
+    [Theory]
+    [InlineData(Word2013Settings, Justify, 1)]
+    // Only in justified lines, and not in the older layout.
+    [InlineData(Word2013Settings, "", 2)]
+    [InlineData(null, Justify, 2)]
+    public void The_spaces_of_a_justified_line_shrink_in_word_2013_layout(string? settings, string align, int count)
+    {
+        // "约 2.2 秒": spaces of 0.26 em; the line lacks 0.1 em (#280).
+        const string text = "上电后约 2 秒的开机动画";
+        var whole = Right(Assert.Single(Compressed(text, 30, settings))) - BodyLeft;
+        var lines = Compressed(text, whole / 10.5 - 0.1, settings, align);
+
+        Assert.Equal(count, lines.Count);
+        if (count == 1)
+            Assert.Equal(-0.05f * 10.5f, Gap(lines[0], ' ', '2'), 0.1f);
+    }
+
+    [Fact]
+    public void Latin_quotes_and_vertical_text_are_not_compressed()
+    {
+        // The quotes come from the Latin font, narrow; nothing on the line has a blank to give.
+        Assert.Equal(2, Compressed("申报表“工程”类别确认单据", 10, Compress).Count);
     }
 
     // ───────────────────────── Helpers ─────────────────────────

@@ -68,7 +68,8 @@ internal sealed partial class DocxWriter
             $"<pic:blipFill><a:blip r:embed=\"{relationship}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
             $"<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{Number(Emu(w))}\" cy=\"{Number(Emu(h))}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
             "</pic:pic></a:graphicData></a:graphic>";
-        return $"<w:r><w:drawing>{Frame(image.Anchor, w, h, id, name, graphic, "<a:graphicFrameLocks noChangeAspect=\"1\"/>")}</w:drawing></w:r>";
+        var position = image.Anchor is null && image.Raise != 0 ? $"<w:rPr><w:position w:val=\"{Number(image.Raise / 50)}\"/></w:rPr>" : "";
+        return $"<w:r>{position}<w:drawing>{Frame(image.Anchor, w, h, id, name, graphic, "<a:graphicFrameLocks noChangeAspect=\"1\"/>")}</w:drawing></w:r>";
     }
 
     /// <summary>

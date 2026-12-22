@@ -1,5 +1,5 @@
 // Tokens of PDF content streams (pages, forms, patterns, Type 3 glyphs, annotation appearances), shared by
-// PdfFontUses (which codes each font draws) and the PostScript writer. Strings are kept as their bytes: PDFsharp's
+// PdfFontUses (which codes each font draws), the PostScript writer and PdfGrayContent. Strings are kept as their bytes: PDFsharp's
 // ContentReader turns hex strings that start with FE FF into UTF-16 text and so loses the codes of a two-byte font.
 
 using System.Text;
@@ -24,6 +24,15 @@ internal sealed class PdfContentLexer(byte[] data)
 
     private int _at;
 
+    /// <summary>Where the token <see cref="Next"/> read last starts.</summary>
+    public int Start { get; private set; }
+
+    /// <summary>The first byte behind what was read.</summary>
+    public int End => _at;
+
+    /// <summary>After <see cref="Next"/> threw: goes on behind the byte its token started with.</summary>
+    public void SkipDamage() => _at = Start + 1;
+
     public object? Next()
     {
         while (true)
@@ -31,6 +40,7 @@ internal sealed class PdfContentLexer(byte[] data)
             SkipSpace();
             if (_at >= data.Length)
                 return null;
+            Start = _at;
             var token = Token(0);
             if (token is not ArrayEnd and not DictEnd)
                 return token;

@@ -1,7 +1,7 @@
 // Workbook → ODS (OpenDocument spreadsheet) without LibreOffice: one table per sheet with typed cells (numbers,
 // percentages, currencies, dates and times keep their value and number format as a data style, the shown text is
 // the cached text:p), booleans, text with line breaks and repeated spaces, cell styles (font, colour, fill,
-// borders, alignment), merged cells, column widths, row heights, hidden rows and columns, and frozen rows. Opens in
+// borders, alignment), pictures that are cells' values in frames of their cells, merged cells, column widths, row heights, hidden rows and columns, and frozen rows. Opens in
 // LibreOffice, Excel and Google Sheets.
 
 using System.Globalization;
@@ -23,7 +23,10 @@ internal static class OdsWriter
         "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" " +
         "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" " +
         "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" " +
-        "xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\"";
+        "xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" " +
+        "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" " +
+        "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" " +
+        "xmlns:xlink=\"http://www.w3.org/1999/xlink\"";
 
     /// <summary>Columns written per sheet: LibreOffice before 7.4 stops at 1024 and warns about anything beyond.</summary>
     private const int SheetColumns = 1024;
@@ -42,9 +45,10 @@ internal static class OdsWriter
         var sheets = book.Sheets.Count > 0 ? book.Sheets : [new Worksheet("Sheet1")];
         var names = XlsxWriter.UniqueNames(sheets.Select(s => s.Name));
         var styles = new AutomaticStyles();
+        var pictures = new CellPictureFiles();
         var body = new StringBuilder();
         for (var i = 0; i < sheets.Count; i++)
-            Table(body, sheets[i], names[i], styles);
+            Table(body, sheets[i], names[i], styles, pictures);
 
         var content = Declaration +
                       $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}</office:automatic-styles>" +
@@ -58,16 +62,22 @@ internal static class OdsWriter
         Add(zip, "styles.xml", StylesXml);
         if (frozen.Count > 0)
             Add(zip, "settings.xml", Settings(frozen));
+        foreach (var (name, data) in pictures.Files)
+        {
+            using var stream = zip.CreateEntry("Pictures/" + name, CompressionLevel.NoCompression).Open();
+            stream.Write(data);
+        }
         Add(zip, "META-INF/manifest.xml", Declaration +
             $"<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"{Version}\">" +
             $"<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"{Version}\" manifest:media-type=\"{MimeType}\"/>" +
             "<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>" +
             "<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>" +
             (frozen.Count > 0 ? "<manifest:file-entry manifest:full-path=\"settings.xml\" manifest:media-type=\"text/xml\"/>" : "") +
+            string.Concat(pictures.Files.Select(f => $"<manifest:file-entry manifest:full-path=\"Pictures/{f.Name}\" manifest:media-type=\"{CellPictureFiles.MediaType(f.Name)}\"/>")) +
             "</manifest:manifest>");
     }
 
-    private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles)
+    private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles, CellPictureFiles pictures)
     {
         var range = sheet.UsedRange();
         var right = range?.Right ?? 0;
@@ -133,7 +143,8 @@ internal static class OdsWriter
                     c += count;
                     continue;
                 }
-                Cell(sb, cell, anchors.TryGetValue((r, c), out var merge) ? merge : null, styles);
+                var frame = cell?.Picture is { } picture ? Frame(picture.PlaceIn(sheet, r, c, cell.Style), pictures.Name(picture)) : "";
+                Cell(sb, cell, anchors.TryGetValue((r, c), out var merge) ? merge : null, styles, frame);
                 c++;
             }
             sb.Append("</table:table-row>");
@@ -145,7 +156,12 @@ internal static class OdsWriter
     private static bool IsEmptyRow(Worksheet sheet, int row, int right, HashSet<(int, int)> covered) =>
         !sheet.Rows.ContainsKey(row) && !Enumerable.Range(0, right + 1).Any(c => covered.Contains((row, c)));
 
-    private static void Cell(StringBuilder sb, SheetCell? cell, CellRange? merge, AutomaticStyles styles)
+    /// <summary>A picture anchored to its cell, <paramref name="box"/> in points from the cell's corner.</summary>
+    private static string Frame(SkiaSharp.SKRect box, string file) => string.Create(CultureInfo.InvariantCulture,
+        $"<draw:frame svg:x=\"{box.Left:0.##}pt\" svg:y=\"{box.Top:0.##}pt\" svg:width=\"{box.Width:0.##}pt\" svg:height=\"{box.Height:0.##}pt\"><draw:image xlink:href=\"Pictures/{file}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
+
+    /// <param name="frame">The picture that is the cell's value, or "".</param>
+    private static void Cell(StringBuilder sb, SheetCell? cell, CellRange? merge, AutomaticStyles styles, string frame)
     {
         sb.Append("<table:table-cell");
         if (merge is { } m)
@@ -180,13 +196,14 @@ internal static class OdsWriter
         if (styles.Cell(cell.Style, dataStyle) is { } styleName)
             sb.Append(CultureInfo.InvariantCulture, $" table:style-name=\"{styleName}\"");
 
-        if (cell.Text.Length == 0)
+        if (cell.Text.Length == 0 && frame.Length == 0)
         {
             sb.Append("/>");
             return;
         }
-        sb.Append('>');
-        Paragraphs(sb, cell.Text);
+        sb.Append('>').Append(frame);
+        if (cell.Text.Length > 0)
+            Paragraphs(sb, cell.Text);
         sb.Append("</table:table-cell>");
     }
 

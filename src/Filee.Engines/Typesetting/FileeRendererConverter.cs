@@ -1,6 +1,6 @@
 // Filee's own document renderer as an engine (id "layout", "Filee renderer"): HWPX, HWP (through the HWPX package its
 // records become, Hwp/Binary) and the documents Filee reads into its document model (Word, ODT, RTF, text, Markdown,
-// HTML, e-books, CSV / TSV tables, OFD, and Pandoc's formats when Pandoc is there) → PDF in one step, read, laid out and
+// HTML, e-books, CSV / TSV tables, and Pandoc's formats when Pandoc is there) → PDF in one step, read, laid out and
 // written in-process. The default document → PDF engine; turned off in Settings → Engines, the engine is unavailable and
 // those files go through the HWPX writer and rhwp again.
 // Slide decks (SlideFormats: PPTX, PPTM, POTX, POTM, PPSX, PPT through the PPTX package it translates to, and ODP,
@@ -11,7 +11,7 @@
 // presentations or spreadsheets, the engine leaves those files to it (its edge would win on cost otherwise).
 //
 // Its edges are Checked: before a file is converted, FirstUnsupported looks through it for what the layout engine
-// doesn't draw yet (OLE objects other than an HWP / HWPX object with a picture or a DrawingML chart part ChartReader
+// doesn't draw yet (OLE objects other than a Word equation (MathType, Equation.3) with its picture, an HWP / HWPX object with a picture or a DrawingML chart part ChartReader
 // draws, charts other than the DrawingML ones ChartReader draws, form controls it doesn't draw
 // (ActiveX controls, ODF form controls, 한글's list boxes and scroll bars), SmartArt without the drawing Word saves with
 // it), and such a file takes the route
@@ -54,13 +54,13 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
 
     /// <summary>
     /// Built-in readers of documents (not of workbooks, which sheet print takes, slides, or PDF). CSV and TSV have no
-    /// page setup for sheet print and are laid out as one table each; OFD as the pages its reader rebuilds.
+    /// page setup for sheet print and are laid out as one table each. Not OFD, whose pages the drawing engine draws as they are.
     /// </summary>
     private static readonly string[] Documents =
     [
         "hwpx", "hwp", "docx", "docm", "dotx", "dotm", "doc", "dot", "wps", "odt", "ott", "fodt", "rtf", "txt", "md", "html", "mhtml",
         "epub", "kepub", "mobi", "azw3", "azw", "prc", "fb2", "htmlz", "txtz", "chm", "pdb", "pml", "tcr", "rb", "snb", "oeb",
-        "ipynb", "opml", "textile", "mediawiki", "rst", "org", "dbk", "csv", "tsv", "ofd", "udf", "mm", "xmind",
+        "ipynb", "opml", "textile", "mediawiki", "rst", "org", "dbk", "csv", "tsv", "udf", "mm", "xmind",
     ];
 
     /// <summary>
@@ -136,7 +136,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         _pandoc = PandocConverter.Locate() is not null;
         _libreOffice = _findLibreOffice();
         return EngineEnvironment.FileeRenderer
-            ? EngineStatus.Available("HWP, HWPX, Word, ODT, RTF, OFD, e-books, PPTX, PPT, ODP → PDF", EngineVersions.BuiltIn)
+            ? EngineStatus.Available("HWP, HWPX, Word, ODT, RTF, e-books, PPTX, PPT, ODP → PDF", EngineVersions.BuiltIn)
             : EngineStatus.Unavailable("engine.reason.preview_off");
     }
 
@@ -197,7 +197,8 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
                 {
                     // ODT objects are drawn when each is a chart OdfChartReader draws, HWPX charts when ChartReader draws their part.
                     if (pattern.IsMatch(xml) && !(ReferenceEquals(pattern, OdtObject()) && OdtChartsOnly(package, xml))
-                        && !(ReferenceEquals(pattern, HwpxOle()) && HwpxChartsOnly(package, xml)))
+                        && !(ReferenceEquals(pattern, HwpxOle()) && HwpxChartsOnly(package, xml))
+                        && !(ReferenceEquals(pattern, WordOle()) && WordEquationsOnly(package, name, xml)))
                         return feature;
                 }
                 referencesCharts |= markers == WordMarkers && WordChart().IsMatch(xml);
@@ -211,6 +212,26 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Whether every embedded object of Word part <paramref name="part"/> is an equation (MathType, Word's old equation
+    /// editor, WPS) with the picture Word draws of it.
+    /// </summary>
+    private static bool WordEquationsOnly(DocumentPackage package, string part, string xml)
+    {
+        var equations = WordObject().Matches(xml).Select(m => m.Value).Where(o => WordOle().IsMatch(o)).ToList();
+        if (equations.Count == 0 || equations.Count != WordOle().Count(xml))
+            return false;
+        var slash = part.LastIndexOf('/') + 1;
+        if (package.GetEntry($"{part[..slash]}_rels/{part[slash..]}.rels") is not { } entry || Loaded(package, entry) is not { } relationships)
+            return false;
+        var pictures = relationships.Elements().Where(r => (string?)r.Attribute("TargetMode") != "External")
+            .Where(r => (string?)r.Attribute("Target") is { Length: > 0 } target
+                        && package.GetEntry(target.StartsWith('/') ? target[1..] : part[..slash] + target) is not null)
+            .Select(r => (string?)r.Attribute("Id")).ToHashSet();
+        return equations.All(o => Hwp.Hwpx.Docx.DocxReader.IsEquation(WordOleProgram().Match(o) is { Success: true } program ? program.Groups[1].Value : null)
+                                  && WordObjectPicture().Match(o) is { Success: true } picture && pictures.Contains(picture.Groups[1].Value));
     }
 
     /// <summary>An object's or chart's part; null when it isn't well-formed XML (the object is then not drawn).</summary>
@@ -424,6 +445,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     {
         if (DocumentFonts.Missing(step.OriginalSourcePath ?? step.InputPath) is [_, ..] missing)
             step.MissingFonts?.Invoke(missing);
+        using var fonts = SystemFonts.Hold();
         if (Slides.Contains(step.From))
             return await ConvertSlidesAsync(step, progress, cancellationToken);
         HDocument document;
@@ -592,6 +614,18 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
 
     [GeneratedRegex(@"<o:OLEObject\b")]
     private static partial Regex WordOle();
+
+    /// <summary>An embedded object with its picture and its o:OLEObject.</summary>
+    [GeneratedRegex(@"<w:object\b[^>]*>.*?</w:object>", RegexOptions.Singleline)]
+    private static partial Regex WordObject();
+
+    /// <summary>The program an o:OLEObject belongs to.</summary>
+    [GeneratedRegex(@"<o:OLEObject\b[^>]*?\sProgID=""([^""]*)""")]
+    private static partial Regex WordOleProgram();
+
+    /// <summary>The relationship of an object's picture.</summary>
+    [GeneratedRegex(@"<v:imagedata\b[^>]*?\sr:id=""([^""]*)""")]
+    private static partial Regex WordObjectPicture();
 
     [GeneratedRegex(@"<c:chart\b")]
     private static partial Regex WordChart();

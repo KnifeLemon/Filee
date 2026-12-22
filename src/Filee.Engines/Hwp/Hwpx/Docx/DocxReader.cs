@@ -270,6 +270,16 @@ internal sealed partial class DocxReader
 
         var document = new HDocument { Title = Title(), LeftOut = _leftOut, WordLineHeights = true, CollapseParagraphSpacing = _collapseSpacing };
         Kinsoku(settings, document);
+        document.PunctuationCompression = Val(settings?.Element(W + "characterSpacingControl")) switch
+        {
+            "compressPunctuation" => HPunctuationCompression.Punctuation,
+            "compressPunctuationAndJapaneseKana" => HPunctuationCompression.PunctuationAndKana,
+            _ => HPunctuationCompression.None,
+        };
+        document.ShrinkSpaces = _compatibilityMode >= 15;
+        document.LoosePunctuationPairs = Compat(settings, "doNotUseEastAsianBreakRules");
+        document.UnderlineEndSpaces = Compat(settings, "ulTrailSpace");
+        _halfSpaces = Compat(settings, "balanceSingleByteDoubleByteWidth") && MadeByWps();
         FontAlternates(RelatedPart(main, "/fontTable")?.Xml.Root, document);
         _fontAlternates = document.FontAlternates;
         // Word's default tab stops: every half inch unless the settings say otherwise.
@@ -307,6 +317,21 @@ internal sealed partial class DocxReader
         AddSection(document, blocks, body.Element(W + "sectPr"), headers, footers);
         return document;
     }
+
+    /// <summary>A compatibility switch of the settings (w:compat).</summary>
+    private static bool Compat(XElement? settings, string name) =>
+        settings?.Element(W + "compat")?.Element(W + name) is { } flag && Val(flag) is not ("0" or "false" or "off");
+
+    /// <summary>
+    /// The spaces of a document WPS made with w:balanceSingleByteDoubleByteWidth are half an em wide, whatever the font
+    /// (its PDFs of #1823 and #2452); Word keeps the font's own (#280).
+    /// </summary>
+    private bool _halfSpaces;
+
+    /// <summary>Whether WPS saved the document last (docProps/app.xml: "WPS Office_12.1…").</summary>
+    private bool MadeByWps() =>
+        _package.GetEntry("docProps/app.xml") is { } app && LoadXml(app, preserveWhitespace: false).Root?.Elements()
+            .FirstOrDefault(e => e.Name.LocalName == "Application")?.Value.StartsWith("WPS", StringComparison.OrdinalIgnoreCase) == true;
 
     private string? Title()
     {
@@ -484,7 +509,8 @@ internal sealed partial class DocxReader
 
     /// <summary>
     /// Word's document grid ("lines") puts every line on a multiple of the grid pitch: a single-spaced 10 pt line
-    /// with an 18 pt grid is 18 pt high. 한글 has no such grid for body text, so the paragraph gets an "at least"
+    /// with an 18 pt grid is 18 pt high. A multiple is of the pitch: 1.5 lines are 27 pt, or the whole grid lines the
+    /// text needs when they are more (ParagraphLayout.WordLines.cs). 한글 has no such grid for body text, so the paragraph gets an "at least"
     /// line spacing of the snapped height (larger content such as pictures can still grow the line). The layout gets the
     /// pitch (HLineHeight.GridPitch) for the body's paragraphs, in table cells only where the settings say so
     /// (w:adjustLineHeightInTable): headers, footers, notes and text boxes keep their lines.
@@ -503,7 +529,7 @@ internal sealed partial class DocxReader
         var layout = paragraph.Format.Layout ?? new HParaLayout();
         paragraph.Format = paragraph.Format with
         {
-            LineSpacing = new HLineSpacing(HLineSpacingKind.AtLeast, (int)Math.Round(lines * cell * multiple)),
+            LineSpacing = new HLineSpacing(HLineSpacingKind.AtLeast, (int)Math.Round(multiple < 1 ? lines * cell * multiple : Math.Max(lines, multiple) * cell)),
             Layout = layout with
             {
                 LineHeight = (layout.LineHeight ?? new HLineHeight(HLineHeightRule.Multiple, props.Line ?? 240)) with
@@ -977,12 +1003,12 @@ internal sealed partial class DocxReader
         private bool _pageBroken;
         private readonly Stack<List<HInline>> _sinks = new();
 
-        public ParagraphBuilder(DocxReader reader, List<HBlock> output, ParaProps props, RunProps mark, XElement? pPr)
+        public ParagraphBuilder(DocxReader reader, List<HBlock> output, ParaProps props, RunProps mark, XElement? pPr, int? textSize)
         {
             _reader = reader;
             _props = props;
             _output = output;
-            _format = reader.ParaFormat(props, mark.Size);
+            _format = reader.ParaFormat(props, textSize ?? mark.Size);
             _mark = reader.CharFormat(mark);
             _heading = reader.HeadingLevel(props, pPr);
             var ilvl = Math.Clamp(props.Ilvl ?? 0, 0, 8);
@@ -1045,6 +1071,8 @@ internal sealed partial class DocxReader
                 Current = NewParagraph(_list is null ? null : _list with { Numbered = false });
                 _sinks.Clear();
             }
+            // It goes on in the middle of the paragraph: no space before it at the top of the page.
+            Current.Format = Current.Format with { Before = 0 };
             if (page)
                 Current.PageBreakBefore = _pageBroken = true;
             else
@@ -1102,9 +1130,10 @@ internal sealed partial class DocxReader
         _budget.Paragraph();
         var pPr = p.Element(W + "pPr");
         var (props, mark) = ParagraphProperties(pPr);
-        var builder = new ParagraphBuilder(this, output, props, mark, pPr);
         // Run formatting starts from the paragraph style, not from the paragraph mark's direct formatting.
         var styleRun = ParagraphStyle(Val(pPr?.Element(W + "pStyle")) ?? _defaultParagraphStyle).Run;
+        var first = p.Elements(W + "r").FirstOrDefault(r => r.Element(W + "t") is not null);
+        var builder = new ParagraphBuilder(this, output, props, mark, pPr, first is null ? null : RunProperties(first.Element(W + "rPr"), styleRun).Size);
         ParagraphContent(p.Elements(), builder, styleRun);
         builder.Finish(endsSection: pPr?.Element(W + "sectPr") is not null);
     }
@@ -1207,13 +1236,15 @@ internal sealed partial class DocxReader
 
         foreach (var child in r.Elements())
         {
-            if (child.Name == Mc + "AlternateContent")
+            var before = builder.Sink.Count;
+            foreach (var chosen in child.Name == Mc + "AlternateContent" ? ChooseAlternative(child) : [child])
+                RunChild(chosen, builder, format);
+            // The run's w:position moves its pictures and objects too, half points up or down.
+            if (props.Position is { } shift and not 0 && child.Name.LocalName is "drawing" or "pict" or "object" or "AlternateContent")
             {
-                foreach (var chosen in ChooseAlternative(child))
-                    RunChild(chosen, builder, format);
-                continue;
+                foreach (var item in builder.Sink.Skip(before).OfType<HObject>())
+                    item.Raise = shift * 50;
             }
-            RunChild(child, builder, format);
         }
     }
 
@@ -1309,7 +1340,8 @@ internal sealed partial class DocxReader
                         pictured |= inline is HImage;
                         builder.Add(inline);
                     }
-                    if (child.Element(O + "OLEObject") is not null)
+                    // Equations of MathType and Word's old editor are their pictures: Word draws nothing else either.
+                    if (child.Element(O + "OLEObject") is { } ole && !(pictured && IsEquation((string?)ole.Attribute("ProgID"))))
                         _leftOut.Add(pictured ? HLeftOutKind.ObjectPictured : HLeftOutKind.ObjectLeftOut);
                     // An ActiveX control (w:control): only the picture Word saved of it is drawn.
                     else if (child.Element(W + "control") is not null)
@@ -1333,6 +1365,13 @@ internal sealed partial class DocxReader
                 break; // separator, lastRenderedPageBreak, delText ...
         }
     }
+
+    /// <summary>
+    /// Whether an object's ProgID is an equation's: Equation.3 (Word's old equation editor), Equation.DSMT4 and the like
+    /// (MathType), Equation.KSEE3 (WPS).
+    /// </summary>
+    internal static bool IsEquation(string? progId) =>
+        progId is not null && (progId.StartsWith("Equation.", StringComparison.OrdinalIgnoreCase) || progId.StartsWith("MathType", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>How the document's display equations break into lines (m:mathPr); null for Word's defaults.</summary>
     private HMathWrap? _mathWrap;

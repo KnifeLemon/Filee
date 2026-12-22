@@ -1,10 +1,11 @@
-// PDF → PDF with "Grayscale" (#1930): Ghostscript rewrites the file in gray before every PDF option, so text stays
-// text, the picture becomes gray, and a coloured annotation stays an annotation. The PDF is built in the test.
+// PDF → PDF with "Grayscale" (#1930): the file is made gray before every PDF option, with no engine installed; text stays
+// text, the picture becomes gray, and a coloured annotation stays an annotation. The PDF is built in the test. What
+// happens inside the file is in PdfGrayContentTests.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Pdf;
-using Filee.Engines.Vector;
+using Filee.Engines.Typesetting;
 using ImageMagick;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
@@ -18,9 +19,9 @@ namespace Filee.Engines.Tests;
 public class PdfGrayscaleTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private const string Sentence = "Coloured report";
-    private const string NoGhostscript = "Ghostscript is not installed (pwsh build/fetch-engines.ps1 -Only ghostscript).";
 
-    private static bool GhostscriptInstalled => GhostscriptConverter.Locate() is not null;
+    /// <summary>Fonts PDF/A embeds for the page's Helvetica; the Linux ARM test machines have none of them.</summary>
+    private static readonly string[] HelveticaStandIns = ["Arial", "Liberation Sans"];
 
     /// <summary>Red text, a blue bar, an RGB photo and a red note annotation on one page.</summary>
     private static string ColourPdf(string folder)
@@ -81,7 +82,6 @@ public class PdfGrayscaleTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task A_pdf_comes_out_gray_with_its_text_and_annotation()
     {
-        Assert.SkipUnless(GhostscriptInstalled, NoGhostscript);
         var dir = fx.NewFolder();
         var job = await fx.ConvertAsync([ColourPdf(dir)], Gray());
 
@@ -93,7 +93,6 @@ public class PdfGrayscaleTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task A_compressed_pdf_is_gray_too()
     {
-        Assert.SkipUnless(GhostscriptInstalled, NoGhostscript);
         var dir = fx.NewFolder();
         var job = await fx.ConvertAsync([ColourPdf(dir)], Gray(p => p.Pdf.Compression = PdfCompression.Ebook));
 
@@ -108,10 +107,12 @@ public class PdfGrayscaleTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task A_gray_pdf_a_still_looks_gray()
     {
-        Assert.SkipUnless(GhostscriptInstalled, NoGhostscript);
+        Assert.SkipUnless(HelveticaStandIns.Any(f => SystemFonts.Instance.Family(f).Count > 0),
+            $"None of {string.Join(", ", HelveticaStandIns)} is installed, so the text can't be embedded for PDF/A");
         var dir = fx.NewFolder();
         var job = await fx.ConvertAsync([ColourPdf(dir)], Gray(p => p.Document.PdfA = true));
         AssertDone(job);
+        Assert.Null(job.Files.Single().NoticeKey);
 
         var png = await fx.ConvertAsync([job.Outputs.Single()], new Preset { TargetFormat = "png" });
         AssertDone(png);
@@ -124,7 +125,7 @@ public class PdfGrayscaleTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(worst <= 3, $"a pixel is {worst} levels away from gray");
     }
 
-    /// <summary>A locked PDF keeps the clear "password-protected" message, with Ghostscript or without.</summary>
+    /// <summary>A locked PDF keeps the clear "password-protected" message, as for every PDF option.</summary>
     [Fact]
     public async Task A_locked_pdf_says_it_is_password_protected()
     {
@@ -142,15 +143,5 @@ public class PdfGrayscaleTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var file = Assert.Single(job.Files);
         Assert.Equal(FileState.Failed, file.State);
         Assert.Contains(PdfDocumentReader.PasswordProtected().Message, file.ErrorDetail);
-    }
-
-    [Fact]
-    public async Task Without_ghostscript_the_file_fails_instead_of_staying_in_colour()
-    {
-        Assert.SkipWhen(GhostscriptInstalled, "Ghostscript is installed here.");
-        var dir = fx.NewFolder();
-        var job = await fx.ConvertAsync([ColourPdf(dir)], Gray());
-
-        Assert.Equal("error.grayscale_needs_ghostscript", Assert.Single(job.Files).ErrorKey);
     }
 }

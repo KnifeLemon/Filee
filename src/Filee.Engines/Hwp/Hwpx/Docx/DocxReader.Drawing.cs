@@ -530,6 +530,8 @@ internal sealed partial class DocxReader
             box.TextArt = new HTextArt(warp is not (null or "textNoShape"), TextOpacity(content));
         // Text written top to bottom (turned, or East Asian vertical) is turned into the box.
         box.TextFlow = DrawingTextFlow(Attr(bodyPr, "vert"));
+        // Its text doesn't wrap and the shape is resized to it: the stored width is only where Word (or WPS, 144 pt) began.
+        box.FitWidth = box.TextArt is null && box.TextFlow == HTextFlow.Horizontal && Attr(bodyPr, "wrap") == "none" && bodyPr?.Element(A + "spAutoFit") is not null;
         ReadTextBoxContent(content, box.Blocks);
         return box;
     }

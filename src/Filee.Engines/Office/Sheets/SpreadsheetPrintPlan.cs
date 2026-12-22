@@ -9,6 +9,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office.Ooxml;
+using Filee.Engines.Typesetting;
 
 namespace Filee.Engines.Office.Sheets;
 
@@ -699,6 +700,7 @@ public static class SpreadsheetPrintBinary
     {
         if (!SpreadsheetPrintInspector.IsValidRange(region.Range))
             throw new ArgumentException("The print area is not a valid A1 cell range.", nameof(region));
+        using var fonts = SystemFonts.Hold();
         var (book, entries) = XlsbReader.ReadAll(workbook.Path);
         var at = entries.FindIndex(entry => entry.Index == region.Sheet.Index);
         if (at < 0)

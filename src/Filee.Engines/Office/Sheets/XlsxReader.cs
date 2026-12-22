@@ -9,7 +9,8 @@
 // table style (SheetTables: built-in styles and the workbook's own tableStyles), the cell styles they name and their
 // own formats (the table's and its columns' dxf ids), PivotTables with the look of their PivotTable style
 // (SheetPivots), and the notes on cells (comments parts, shown or not and their boxes from the legacy VML
-// drawing, and threaded comments with their replies: SheetComments) with pageSetup cellComments.
+// drawing, and threaded comments with their replies: SheetComments) with pageSetup cellComments, and the pictures that
+// are cells' values (CellPictures).
 // The package is read within DocumentLimits; the charts' points within ChartBudget.
 
 using System.Globalization;
@@ -73,8 +74,13 @@ internal sealed class XlsxReader
     private bool _date1904;
     private int _columnEntries;
     private readonly ChartBudget _charts = new();
+    private readonly CellPictures _cellPictures;
 
-    private XlsxReader(OpcPackage package) => _package = package;
+    private XlsxReader(OpcPackage package)
+    {
+        _package = package;
+        _cellPictures = new CellPictures(package, package.MainPartPath ?? "xl/workbook.xml");
+    }
 
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
     public static Workbook Read(string path) => Read(path, DocumentLimits.Default);
@@ -147,6 +153,7 @@ internal sealed class XlsxReader
             result.Sheets.Add(read);
         }
         XlsxDrawing.LinkTexts(result);
+        result.CellPicturesLeftOut = _cellPictures.LeftOut;
         return result;
     }
 
@@ -619,7 +626,10 @@ internal sealed class XlsxReader
                     continue;
                 nextColumn = c + 1;
                 var (style, numberFormat) = Index(cell, "s") is var s && s < _cellFormats.Count ? _cellFormats[s] : (CellStyle.Default, "General");
-                var value = Value(cell, style, numberFormat);
+                var value = _cellPictures.Apply(cell, Value(cell, style, numberFormat));
+                // A height Excel stored without marking it as set: nothing would measure it again for a picture.
+                if (value.Picture is not null && sheet.AutoRowHeights.TryGetValue(r, out var stored))
+                    sheet.RowHeights[r] = stored;
                 if (value.HasContent)
                     sheet.Set(r, c, value);
             }

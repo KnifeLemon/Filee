@@ -151,7 +151,7 @@ internal sealed partial class DocxWriter
         var parts = new List<Part> { _document };
         parts.AddRange(_parts);
         parts.Add(new Part("word/styles.xml", ContentTypeBase + "styles+xml") { Xml = Styles() });
-        parts.Add(new Part("word/settings.xml", ContentTypeBase + "settings+xml") { Xml = Settings() });
+        parts.Add(new Part("word/settings.xml", ContentTypeBase + "settings+xml") { Xml = Settings(document) });
         if (_numberings.Count > 0)
             parts.Add(new Part("word/numbering.xml", ContentTypeBase + "numbering+xml") { Xml = Numbering() });
         if (_footnotesPart is not null)
@@ -301,20 +301,31 @@ internal sealed partial class DocxWriter
     }
 
     /// <summary>settings.xml; children follow the CT_Settings sequence.</summary>
-    private string Settings()
+    private string Settings(HDocument document)
     {
         var sb = new StringBuilder($"<w:settings {Namespaces}>");
         sb.Append("<w:zoom w:percent=\"100\"/>");
         sb.Append("<w:defaultTabStop w:val=\"800\"/>");
         if (_evenAndOddHeaders)
             sb.Append("<w:evenAndOddHeaders/>");
-        sb.Append("<w:characterSpacingControl w:val=\"doNotCompress\"/>");
+        var compression = document.PunctuationCompression switch
+        {
+            HPunctuationCompression.Punctuation => "compressPunctuation",
+            HPunctuationCompression.PunctuationAndKana => "compressPunctuationAndJapaneseKana",
+            _ => "doNotCompress",
+        };
+        sb.Append($"<w:characterSpacingControl w:val=\"{compression}\"/>");
         if (_footnotes.Count > 0)
             sb.Append("<w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr>");
         if (_endnotes.Count > 0)
             sb.Append("<w:endnotePr><w:endnote w:id=\"-1\"/><w:endnote w:id=\"0\"/></w:endnotePr>");
         // Word 2013+ layout; without it Word opens the file in compatibility mode.
-        sb.Append("<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>");
+        sb.Append("<w:compat>");
+        if (document.UnderlineEndSpaces)
+            sb.Append("<w:ulTrailSpace/>");
+        if (document.LoosePunctuationPairs)
+            sb.Append("<w:doNotUseEastAsianBreakRules/>");
+        sb.Append("<w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>");
         return sb.Append("</w:settings>").ToString();
     }
 

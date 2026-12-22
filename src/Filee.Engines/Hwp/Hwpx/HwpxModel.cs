@@ -61,6 +61,30 @@ internal sealed class HDocument
     public bool WordLineHeights { get; set; }
 
     /// <summary>
+    /// What happens to the blank halves of full-width punctuation (Word w:characterSpacingControl). Only the layout engine
+    /// and the DOCX writer use it.
+    /// </summary>
+    public HPunctuationCompression PunctuationCompression { get; set; }
+
+    /// <summary>
+    /// Two full-width marks in a row are set close only to make a line fit, not everywhere (Word
+    /// w:doNotUseEastAsianBreakRules). Only the layout engine and the DOCX writer use it.
+    /// </summary>
+    public bool LoosePunctuationPairs { get; set; }
+
+    /// <summary>
+    /// The spaces of a justified line and the space between East Asian text and Latin letters or digits shrink a little
+    /// when more text fits that way (Word from compatibility mode 15, Word 2013, on). Only the layout engine uses it.
+    /// </summary>
+    public bool ShrinkSpaces { get; set; }
+
+    /// <summary>
+    /// Underlined spaces at the end of a line are underlined too (Word w:ulTrailSpace). Only the layout engine and the DOCX
+    /// writer use it.
+    /// </summary>
+    public bool UnderlineEndSpaces { get; set; }
+
+    /// <summary>
     /// Neighbouring paragraphs keep the larger of the first one's space after and the next one's space before between
     /// them, not both (Word's rule, as in HTML, measured on Word's own PDF of #1152: 6 pt after and 12 pt before give
     /// 12 pt; DOCX without w:doNotUseHTMLParagraphAutoSpacing, where they add up). The paragraphs keep
@@ -80,6 +104,19 @@ internal sealed class HDocument
             return paragraph.After;
         return (nextFormat ?? next.Format).Before is { } before && before > 0 ? Math.Max(0, after - before) : after;
     }
+}
+
+/// <summary>How full-width punctuation is compressed (Word ST_CharacterSpacing).</summary>
+internal enum HPunctuationCompression
+{
+    /// <summary>Every mark keeps its full width (doNotCompress, and Word without the setting).</summary>
+    None,
+
+    /// <summary>compressPunctuation.</summary>
+    Punctuation,
+
+    /// <summary>compressPunctuationAndJapaneseKana.</summary>
+    PunctuationAndKana,
 }
 
 /// <summary>A run of pages sharing page setup, headers and footers (한글 "구역").</summary>
@@ -678,6 +715,13 @@ internal abstract class HObject : HInline
     /// </summary>
     public int? BaseLine { get; set; }
 
+    /// <summary>
+    /// Laid out like a character, how far above the baseline it stands in HWPUNIT (Word's w:position of its run; below it
+    /// when negative, as Word sets an embedded equation level with the text). Only the layout engine and the DOCX writer
+    /// use it.
+    /// </summary>
+    public int Raise { get; set; }
+
     /// <summary>The object's caption (한글 캡션); read for layout only.</summary>
     public HCaption? Caption { get; set; }
 }
@@ -1007,6 +1051,12 @@ internal sealed class HTextBox : HObject
 
     /// <summary>How the box's text runs (wps:bodyPr vert, VML layout-flow, 한글 textDirection). Read for layout only.</summary>
     public HTextFlow TextFlow { get; set; }
+
+    /// <summary>
+    /// The box is as wide as its longest line, not <see cref="Width"/> (Word's text that doesn't wrap in a shape resized to
+    /// fit it: the page number boxes of WPS's footers). Read for layout only.
+    /// </summary>
+    public bool FitWidth { get; set; }
     public List<HBlock> Blocks { get; } = [];
 
     /// <summary>The box is WordArt (a Word watermark ...): how its text is drawn; null = as paragraphs. Read for layout only.</summary>

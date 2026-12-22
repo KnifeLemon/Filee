@@ -10,13 +10,30 @@ using SkiaSharp;
 
 namespace Filee.Engines.Xps;
 
+/// <summary>The document a page belongs to (XPS, or OFD, whose pages use the same model).</summary>
+internal interface IXpsPageOwner
+{
+    /// <summary>Points per unit of its pages' coordinates.</summary>
+    float PointsPerPageUnit { get; }
+
+    /// <summary>The names links can point to.</summary>
+    IReadOnlySet<string> Targets { get; }
+
+    /// <summary>Keeps <paramref name="owned"/> until the document is disposed (the pages draw with it).</summary>
+    T Track<T>(T owned) where T : IDisposable;
+
+    /// <summary>True the first time a link target is placed (a PDF destination is defined once).</summary>
+    bool PlaceDestination(string name);
+}
+
 internal static class XpsPageWriter
 {
-    /// <summary>The page <paramref name="root"/> of <paramref name="size"/> (1/96 inch) as page content in points.</summary>
-    public static PageContent Write(XpsCanvas root, SKSize size, XpsDocument document)
+    /// <summary>The page <paramref name="root"/> of <paramref name="size"/> (the document's units) as page content in points.</summary>
+    public static PageContent Write(XpsCanvas root, SKSize size, IXpsPageOwner document)
     {
-        var page = new PageContent(size.Width * XpsDocument.PointsPerUnit, size.Height * XpsDocument.PointsPerUnit);
-        var toPage = SKMatrix.CreateScale(XpsDocument.PointsPerUnit, XpsDocument.PointsPerUnit);
+        var scale = document.PointsPerPageUnit;
+        var page = new PageContent(size.Width * scale, size.Height * scale);
+        var toPage = SKMatrix.CreateScale(scale, scale);
         foreach (var child in root.Children)
             Emit(page, child, toPage, [], document);
         return page;
@@ -24,7 +41,7 @@ internal static class XpsPageWriter
 
     /// <param name="parent">The node's parent's coordinates → page points.</param>
     /// <param name="clips">Clips of the node's ancestors, in page points.</param>
-    private static void Emit(PageContent page, XpsNode node, SKMatrix parent, IReadOnlyList<SKPath> clips, XpsDocument document)
+    private static void Emit(PageContent page, XpsNode node, SKMatrix parent, IReadOnlyList<SKPath> clips, IXpsPageOwner document)
     {
         Links(page, node, parent, document);
         var matrix = parent.PreConcat(node.Transform);
@@ -64,7 +81,7 @@ internal static class XpsPageWriter
     /// A plain glyph run as a glyph item (<paramref name="run"/> null when nothing of it shows); false when it needs
     /// the painter (a brush other than a solid colour, a mask, a clip that isn't a rectangle).
     /// </summary>
-    private static bool TryRun(XpsGlyphs glyphs, SKMatrix matrix, IReadOnlyList<SKPath> clips, XpsDocument document, out GlyphRun? run)
+    private static bool TryRun(XpsGlyphs glyphs, SKMatrix matrix, IReadOnlyList<SKPath> clips, IXpsPageOwner document, out GlyphRun? run)
     {
         run = null;
         if (glyphs.Fill is not XpsSolidBrush solid || glyphs.OpacityMask is not null)
@@ -94,7 +111,7 @@ internal static class XpsPageWriter
 
     // ───────────────────────── Links ─────────────────────────
 
-    private static void Links(PageContent page, XpsNode node, SKMatrix parent, XpsDocument document)
+    private static void Links(PageContent page, XpsNode node, SKMatrix parent, IXpsPageOwner document)
     {
         if (node.Name is { Length: > 0 } name && document.PlaceDestination(name))
         {

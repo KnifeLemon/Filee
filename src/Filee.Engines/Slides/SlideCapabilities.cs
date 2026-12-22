@@ -81,6 +81,8 @@ internal static class SlideCapabilities
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var themes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // The placeholders of layouts and masters whose text formatting some slide's text takes.
+        var inherited = new HashSet<(string Part, string Placeholder)>();
         foreach (var id in presentation.Element(P + "sldIdLst")?.Elements(P + "sldId") ?? [])
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -95,6 +97,8 @@ internal static class SlideCapabilities
             {
                 if (part is not null && seen.Add(part))
                     parts.Add(part);
+                if (part is not null)
+                    inherited.UnionWith(Inheriting(root).Select(placeholder => (part.ToUpperInvariant(), placeholder)));
             }
             if (master is not null && package.TargetOfType(master, "/theme") is { } theme)
                 themes.Add(theme);
@@ -117,7 +121,9 @@ internal static class SlideCapabilities
         {
             if (package.Part(part) is not { } root)
                 continue;
-            var feature = Part(package, part, root, themedEffects, leftOut, cancellationToken, forOdp);
+            var own = listed.Contains(part);
+            var feature = Part(package, part, root, themedEffects, own ? null : placeholder => inherited.Contains((part.ToUpperInvariant(), placeholder)),
+                leftOut, cancellationToken, forOdp);
             first ??= feature;
             if (first is not null && leftOut is null)
                 return first;
@@ -166,7 +172,33 @@ internal static class SlideCapabilities
     /// </summary>
     private readonly record struct Finding(string? Feature, string? Kind);
 
-    private static string? Part(SlidePackage package, string part, XElement root, HashSet<int> themedEffects, SlideLeftOut? leftOut,
+    /// <summary>
+    /// The placeholders of a slide with text that names no effects of its own (an empty a:effectLst names none), so it has
+    /// those of the layout's and the master's placeholder.
+    /// </summary>
+    private static IEnumerable<string> Inheriting(XElement slide) => slide.Descendants(P + "sp")
+        .Where(shape => shape.Descendants(A + "t").Any(t => t.Value.Length > 0 && t.Parent?.Element(A + "rPr")?.Element(A + "effectLst") is null))
+        .Select(Placeholder).OfType<string>();
+
+    /// <summary>What kind of placeholder a shape is: "title", "body" (text and content) or its own type; null for none.</summary>
+    private static string? Placeholder(XElement shape)
+    {
+        if (shape.Elements().FirstOrDefault(e => e.Name.LocalName == "nvSpPr")?.Descendants(P + "ph").FirstOrDefault() is not { } holder)
+            return null;
+        return (string?)holder.Attribute("type") switch
+        {
+            "title" or "ctrTitle" => "title",
+            null or "body" or "subTitle" or "obj" => "body",
+            var other => other,
+        };
+    }
+
+    /// <summary>Whether text formatting stands in a placeholder of a layout or master no slide's text takes it from: its prompt isn't drawn.</summary>
+    private static bool Unused(XElement format, Func<string, bool>? inherited) =>
+        inherited is not null && format.Ancestors(P + "sp").FirstOrDefault() is { } shape && Placeholder(shape) is { } holder && !inherited(holder);
+
+    /// <param name="inherited">For a layout or master, whether a slide's text takes the formatting of its placeholder of that kind.</param>
+    private static string? Part(SlidePackage package, string part, XElement root, HashSet<int> themedEffects, Func<string, bool>? inherited, SlideLeftOut? leftOut,
         CancellationToken cancellationToken, bool forOdp)
     {
         var count = 0;
@@ -179,7 +211,8 @@ internal static class SlideCapabilities
             {
                 "graphicData" => Graphic(package, part, element),
                 "contentPart" => new Finding("ink", "ink"),
-                "effectLst" when element.Elements().Any(e => (OnText(element) ? AllEffects : Effects).Contains(e.Name.LocalName)) =>
+                "effectLst" when element.Elements().Any(e => (OnText(element) ? AllEffects : Effects).Contains(e.Name.LocalName))
+                                 && !(OnText(element) && Unused(element, inherited)) =>
                     new Finding("shadows and effects", "effects"),
                 "effectDag" => new Finding("shadows and effects", "effects"),
                 "effectRef" when int.TryParse((string?)element.Attribute("idx"), out var index) && themedEffects.Contains(index) =>
