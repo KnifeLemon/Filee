@@ -268,6 +268,7 @@ internal static class SharedPresetRules
             ("removeMetadata", Flag),
             ("compressWithGhostscript", Flag),
             ("flatten", Flag),
+            ("rasterize", Flag),
             ("watermark", new StringRule(100)),
             ("pageNumbers", Flag),
             ("password", new LeftOutRule("a password is never shared")),
