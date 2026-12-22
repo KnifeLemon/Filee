@@ -178,6 +178,16 @@ public sealed class UserDataStore
         LibraryChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// A copy of <see cref="History"/> to walk on another thread: a conversion that finishes adds to the list itself
+    /// while the window lists it.
+    /// </summary>
+    public List<HistoryEntry> HistorySnapshot()
+    {
+        lock (_saveLock)
+            return [.. History];
+    }
+
     /// <summary>Records a finished conversion, unless the user turned the history off (<see cref="AppSettings.KeepHistory"/>).</summary>
     public void AddHistory(HistoryEntry entry)
     {
