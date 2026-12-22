@@ -245,13 +245,14 @@ internal sealed partial class DocxReader
     private HDocument ReadDocument()
     {
         var main = _part;
-        LoadStyles(RelatedPart(main, "/styles"));
+        var styles = RelatedPart(main, "/styles");
+        LoadStyles(styles);
         DefaultFonts();
+        var settings = RelatedPart(main, "/settings")?.Xml.Root;
         var theme = RelatedPart(main, "/theme");
-        LoadTheme(theme);
+        LoadTheme(theme, settings, styles?.Xml.Root);
         LoadThemeColors(theme);
         LoadNumbering(RelatedPart(main, "/numbering"));
-        var settings = RelatedPart(main, "/settings")?.Xml.Root;
         _evenAndOddHeaders = settings?.Element(W + "evenAndOddHeaders") is { } evenOdd && Val(evenOdd) is not ("0" or "false");
         _bordersAroundHeader = !(settings?.Element(W + "bordersDoNotSurroundHeader") is { } noHeader && Val(noHeader) is not ("0" or "false"));
         _bordersAroundFooter = !(settings?.Element(W + "bordersDoNotSurroundFooter") is { } noFooter && Val(noFooter) is not ("0" or "false"));
@@ -510,7 +511,7 @@ internal sealed partial class DocxReader
     /// <summary>
     /// Word's document grid ("lines") puts every line on a multiple of the grid pitch: a single-spaced 10 pt line
     /// with an 18 pt grid is 18 pt high. A multiple is of the pitch: 1.5 lines are 27 pt, or the whole grid lines the
-    /// text needs when they are more (ParagraphLayout.WordLines.cs). 한글 has no such grid for body text, so the paragraph gets an "at least"
+    /// text needs when they are more; less than one is that share of them, but at least one (ParagraphLayout.WordLines.cs). 한글 has no such grid for body text, so the paragraph gets an "at least"
     /// line spacing of the snapped height (larger content such as pictures can still grow the line). The layout gets the
     /// pitch (HLineHeight.GridPitch) for the body's paragraphs, in table cells only where the settings say so
     /// (w:adjustLineHeightInTable): headers, footers, notes and text boxes keep their lines.
@@ -529,7 +530,7 @@ internal sealed partial class DocxReader
         var layout = paragraph.Format.Layout ?? new HParaLayout();
         paragraph.Format = paragraph.Format with
         {
-            LineSpacing = new HLineSpacing(HLineSpacingKind.AtLeast, (int)Math.Round(multiple < 1 ? lines * cell * multiple : Math.Max(lines, multiple) * cell)),
+            LineSpacing = new HLineSpacing(HLineSpacingKind.AtLeast, (int)Math.Round(multiple < 1 ? Math.Max(1, lines * multiple) * cell : Math.Max(lines, multiple) * cell)),
             Layout = layout with
             {
                 LineHeight = (layout.LineHeight ?? new HLineHeight(HLineHeightRule.Multiple, props.Line ?? 240)) with

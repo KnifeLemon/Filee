@@ -120,6 +120,9 @@ public sealed class WordLineHeightLayoutTests(EngineFixture fx) : IClassFixture<
     [InlineData(30, 360, 36)]
     [InlineData(30, 600, 45)]
     [InlineData(60, 360, 54)]
+    // Less than single spacing is that share of the grid lines, but at least one (#1313).
+    [InlineData(20, 216, 18)]
+    [InlineData(30, 216, 32.4f)]
     public async Task A_multiple_in_the_grid_is_of_its_pitch_or_the_lines_the_text_needs(int halfPoints, int line, float expected)
     {
         NeedFonts(RepositoryFonts.Latin);

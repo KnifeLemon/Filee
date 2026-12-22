@@ -923,7 +923,7 @@ those shapes, which `Read` leaves out as before; it also takes an OLE object as 
   - page size, orientation and margins per section; columns, also when they change mid-page;
   - headers and footers (odd/even pages, hidden on the first page) with page numbers and page counts;
   - paragraph formatting (alignment, indents, spacing, line spacing, tab stops, keep with next);
-  - character formatting (fonts incl. theme fonts, size, colour, highlight and shading, bold/italic/underline/strike, super/subscript, spacing);
+  - character formatting (fonts incl. theme fonts, the East Asian ones by the document's theme language (`w:themeFontLang`, else the default text's), also for Latin letters where a run asks (`w:asciiTheme="minorEastAsia"`), size, colour, highlight and shading, bold/italic/underline/strike, super/subscript, spacing);
   - lists with Word's numbering formats (1., 가., ①, i., bullets);
   - symbols of Wingdings, Wingdings 2, Wingdings 3, Webdings and Symbol (Insert → Symbol, bullets, text typed in
     those fonts) as the Unicode characters they show: check boxes ☐ ☑ ☒, check marks and crosses, arrows, stars,
@@ -1763,7 +1763,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     measured on the PDFs WPS made of the reporters' documents (#280, #1823, #2452): every line of the four long
     documents without MathType objects but one breaks where WPS breaks it. Without the setting nothing is compressed. The value is kept in DOCX, and read from DOC. Japanese kana keep their width.
   - Word's document grid (`ParagraphLayout.WordLines.cs`): a line is the multiple of the grid's pitch, or the whole grid
-    lines its text or picture needs, with the content in the middle; a paragraph's space before stays at the top of a page
+    lines its text or picture needs (less than single spacing: that share of them, at least one; #1313), with the content in the middle; a paragraph's space before stays at the top of a page
     that a section or a page break starts; a table's horizontal borders take room in its rows. With these #280's two
     test documents, #2176 and #2452 have WPS's (or Word's) page counts, their lines within 0.5 pt.
   - Next to the text (`ParagraphLayout.AlignObjects`): `w:position` of a picture or an embedded object, and

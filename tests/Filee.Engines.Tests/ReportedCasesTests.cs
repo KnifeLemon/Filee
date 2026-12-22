@@ -673,6 +673,46 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
         Assert.True(check.Y > code[0].Y && check.Y < 720 + 98, $"second line at {check.Y}");
     }
 
+    [Fact]
+    public async Task Issue1313_a_frame_and_a_rule_drawn_between_lines_stay_between_them()
+    {
+        // The form's introduction: a title, six lines at 0.9 lines and two single ones in a 15.6 pt grid, a dotted frame
+        // 28.75 to 139.05 pt below the title's top and a rule 16.3 pt below the first line's, then a floating table. The
+        // frame ran through the table's first row.
+        const string Tight = "<w:spacing w:line=\"216\" w:lineRule=\"auto\"/>";
+        const string Grid = DefaultPage + "<w:docGrid w:type=\"lines\" w:linePitch=\"312\"/>";
+        const string Floating = "<w:tblpPr w:leftFromText=\"180\" w:rightFromText=\"180\" w:vertAnchor=\"text\" w:horzAnchor=\"page\" w:tblpX=\"1440\" w:tblpY=\"66\"/>";
+        var body = P(R("Title", "<w:sz w:val=\"28\"/>"), Tight) + P(R("Reason"), Tight) + P(R("Rules"), Tight) + P(R("First"), Tight)
+                   + P(R("Second"), Tight) + P(R("Third"), Tight) + P(R("Fourth")) + P(R("Fifth")) + OneCellTable("Cell", Floating) + P(R("After"));
+
+        var page = Single(await DocxAsync(Docx(body, Grid)));
+
+        var lines = Lines(page).ToDictionary(l => l.Text, l => l.Y);
+        const float Top = 72;
+        var title = 15.6f * 2 * 0.9f;
+        Assert.True(lines["Title"] + 14 * 0.3f < Top + 28.75f, "the frame starts below the title");
+        Assert.True(lines["Reason"] < Top + title + 16.3f && lines["Rules"] - 10 * 0.75f > Top + title + 16.3f, "the rule is between the first two lines");
+        Assert.True(lines["Fifth"] + 10 * 0.3f < Top + 28.75f + 110.3f, "the frame ends below the introduction");
+        Assert.True(lines["Cell"] - 10 * 1.069f > Top + 28.75f + 110.3f, "the table starts below the frame");
+        // One grid line each, however little less than one the spacing asks for.
+        Assert.Equal(15.6f, lines["Rules"] - lines["Reason"], 0.1f);
+    }
+
+    [Fact]
+    public async Task Issue1313_the_characters_of_a_date_do_not_overlap()
+    {
+        // The form's date: digits and 年, 月, 日 in runs of their own at a right tab, on a line with a tall exact height.
+        var runs = string.Concat(new[] { "2026", "年", "11", "月", "2", "日" }.Select(t => R(t)));
+        var page = Single(await DocxAsync(Docx(P(R("Sign:") + "<w:r><w:tab/></w:r>" + runs, "<w:tabs><w:tab w:val=\"right\" w:pos=\"8000\"/></w:tabs><w:spacing w:before=\"280\" w:line=\"1229\" w:lineRule=\"exact\"/>"))));
+        NeedFonts(RepositoryFonts.Latin, RepositoryFonts.Korean);
+
+        var date = Glyphs(page).Where(g => g.Text.Length > 0 && (char.IsAsciiDigit(g.Char) || g.Char > 0x2E80)).OrderBy(g => g.X).ToList();
+        Assert.Equal("2026年11月2日", string.Concat(date.Select(g => g.Text)));
+        for (var i = 1; i < date.Count; i++)
+            Assert.True(date[i].X - date[i - 1].X >= (date[i - 1].Char > 0x2E80 ? 9 : 5), $"{date[i - 1].Text} at {date[i - 1].X}, {date[i].Text} at {date[i].X}");
+        Assert.Equal(72 + 400, date[^1].X + 10, 1.5f);
+    }
+
     // ───────────────────────── Word: floating tables and paragraph spacing (#1194, #1152) ─────────────────────────
 
     /// <summary>A one-cell table (Table Grid) 2 inches wide holding <paramref name="text"/>, with <paramref name="position"/> in its properties.</summary>

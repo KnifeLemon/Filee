@@ -110,6 +110,9 @@ public class DocxLineHeightTests(EngineFixture fx) : IClassFixture<EngineFixture
     [InlineData(28, 360, 624)]
     [InlineData(24, 360, 468)]
     [InlineData(28, 720, 936)]
+    // Less than single spacing: that share of 14 pt SimSun's two grid lines, but one whole line for 10.5 pt (#1313).
+    [InlineData(28, 200, 520)]
+    [InlineData(21, 216, 312)]
     public void A_multiple_in_the_document_grid_is_of_its_pitch(int halfPoints, int line, int twips)
     {
         var docx = new DocxBuilder { SectionProperties = DefaultPage + "<w:docGrid w:type=\"lines\" w:linePitch=\"312\"/>" };

@@ -49,6 +49,9 @@ internal sealed class DocxBuilder
     public string? Numbering { get; set; }
     public string? Settings { get; set; }
 
+    /// <summary>The theme's fonts (a:majorFont and a:minorFont, word/theme1.xml), or null for no theme.</summary>
+    public string? ThemeFonts { get; set; }
+
     /// <summary>Settings of a document Word 2013 or later saved (compatibility mode 15), for <see cref="Settings"/>.</summary>
     public const string Word2013Settings =
         "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>";
@@ -103,6 +106,9 @@ internal sealed class DocxBuilder
             Part("numbering", $"<w:numbering {Namespaces}>{Numbering}</w:numbering>");
         if (Settings is not null)
             Part("settings", $"<w:settings {Namespaces}>{Settings}</w:settings>");
+        if (ThemeFonts is not null)
+            Part("theme", "<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Office\"><a:themeElements><a:fontScheme name=\"Office\">"
+                + ThemeFonts + "</a:fontScheme></a:themeElements></a:theme>");
         if (FontTable is not null)
             Part("fontTable", $"<w:fonts {Namespaces}>{FontTable}</w:fonts>");
         Part("styles", $"<w:styles {Namespaces}>{Styles}</w:styles>");
@@ -165,6 +171,7 @@ internal sealed class DocxBuilder
         "numbering.xml" => "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml",
         "settings.xml" => "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
         "fontTable.xml" => "application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml",
+        "theme.xml" => "application/vnd.openxmlformats-officedocument.theme+xml",
         "footnotes.xml" => "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
         "endnotes.xml" => "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml",
         _ when part.StartsWith("header", StringComparison.Ordinal) => "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
