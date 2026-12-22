@@ -99,9 +99,13 @@ internal static class SheetPrinter
             var number = 1;
             foreach (var (sheet, index, plan, notes) in sheets)
             {
-                var conditional = plan.Pages.Count > 0 && sheet.Chart is null ? ConditionalFormatting.Apply(sheet, Bounds(plan.Pages), index) : [];
+                var conditional = new ConditionalLook();
                 if (plan.Pages.Count > 0 && sheet.Chart is null)
-                    printed.LeftOut += SheetCapabilities.LeftOut(sheet, Bounds(plan.Pages));
+                {
+                    var bounds = Bounds(plan.Pages);
+                    conditional = ConditionalFormatting.Evaluate(sheet, bounds, index, cancellationToken);
+                    printed.LeftOut += SheetCapabilities.LeftOut(sheet, bounds) with { ConditionalFormats = conditional.LeftOut };
+                }
                 var drawings = Drawings(sheet, printed.Images);
                 var headerPictures = HeaderPictures(sheet, printed.Images);
                 var renderer = new SheetPageRenderer(book, plan, index, fonts, conditional, drawings, CellImage);

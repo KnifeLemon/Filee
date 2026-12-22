@@ -80,6 +80,71 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
     }
 
     [Fact]
+    public void Data_bars_and_icon_sets_are_read()
+    {
+        var book = new XlsbBuilder();
+        var sheet = book.Sheet("Data");
+        for (var r = 0; r < 4; r++)
+            sheet.Number(r, 0, r * 2 - 2);
+        void Add(int type, params byte[] data) => sheet.ExtraRecords.Add(RecordWriter.Encode(type, data));
+        void Rule(uint type, uint template, int priority) => Add(463, [.. U32(type), .. U32(template), .. U32(0xFFFFFFFF), .. U32((uint)priority), .. U32(0), .. U32(0), .. U32(0),
+            .. U16(0), .. U32(0), .. U32(0), .. U32(0), .. NullString()]);
+        void Limit(uint kind, double value, bool orEqual = true) => Add(471, [.. U32(kind), .. F64(value), .. U32(1), .. U32(orEqual ? 1u : 0), .. U32(0)]);
+        var id = new Guid("A1B2C3D4-0000-4000-8000-000000000001").ToByteArray();
+
+        // A 2007 data bar, and an icon set in reverse without values.
+        Add(461, [.. U32(2), .. U32(0), .. U32(1), .. U32(0), .. U32(3), .. U32(0), .. U32(0)]);
+        Rule(4, 3, 1);
+        Add(467, 10, 90, 1);
+        Limit(2, 0);
+        Limit(3, 0);
+        Add(564, XlsbColor.Rgb(0x638EC6).Bytes());
+        Add(468);
+        Add(1146, [.. U32(0), .. id]);
+        Add(464);
+        Rule(6, 4, 2);
+        Add(465, [.. U32(3), .. U16(0x06)]);
+        Limit(1, 0);
+        Limit(1, 0);
+        Limit(1, 2, orEqual: false);
+        Add(466);
+        Add(464);
+        Add(462);
+        // What the data bar has since 2010: solid, with a border, red below zero, a green axis, ends found by themselves.
+        Add(1046, [.. U32(2), .. U32(1), .. U32(0), .. U32(1), .. U32(0), .. U32(3), .. U32(0), .. U32(0)]);
+        Add(1048, [.. U32(0), .. U32(4), .. U32(3), .. U32(0xFFFFFFFF), .. U32(0xFFFFFFFF), .. U32(0), .. U32(0), .. U32(0), .. U16(0), .. U32(0), .. U32(0), .. U32(0),
+            .. U32(0), .. id, .. U32(1), .. NullString()]);
+        Add(1051, [.. U32(0), 0, 100, 1, 0, 0, .. U16(0x05)]);
+        foreach (var kind in new uint[] { 8, 9 })
+            Add(1050, [.. U32(0), .. U32(kind), .. F64(0), .. U32(1), .. U32(1), .. U32(0)]);
+        foreach (var color in new[] { 0x0000FF, 0xFF0000, 0x00FF00 })
+            Add(1055, [.. U32(0), .. XlsbColor.Rgb(color).Bytes()]);
+        Add(1049);
+        Add(1047);
+
+        var read = XlsbReader.Read(book.SaveXlsb(Path.Combine(fx.NewFolder(), "bars.xlsb"))).Sheets[0];
+
+        Assert.Equal(["dataBar", "iconSet"], read.ConditionalFormats.Select(r => r.Type));
+        Assert.Equal(new DataBar(new Threshold("autoMin", 0), new Threshold("autoMax", 0), "#638EC6")
+        {
+            MinLength = 0,
+            MaxLength = 100,
+            Gradient = false,
+            Border = "#0000FF",
+            Negative = "#FF0000",
+            Axis = DataBarAxis.Automatic,
+            AxisColor = "#00FF00",
+        }, read.ConditionalFormats[0].Bar);
+        var look = ConditionalFormatting.Evaluate(read, new CellRange(0, 0, 3, 0));
+        Assert.Equal(0, look.LeftOut);
+        Assert.Equal([(1d / 3, 0), (1d / 3, 1d / 3), (1d / 3, 2d / 3), (1d / 3, 1)], look.Bars.OrderBy(b => b.Key).Select(b => (Math.Round(b.Value.From, 9), Math.Round(b.Value.To, 9))),
+            (a, b) => Math.Abs(a.Item1 - b.Item1) < 1e-6 && Math.Abs(a.Item2 - b.Item2) < 1e-6);
+        // Lowest icon last in reverse; 2 itself doesn't reach "over 2".
+        Assert.Equal([new CellIcon("3TrafficLights1", 2), new("3TrafficLights1", 1), new("3TrafficLights1", 1), new("3TrafficLights1", 0)], look.Icons.OrderBy(i => i.Key).Select(i => i.Value));
+        Assert.Equal(4, look.WithoutValue.Count);
+    }
+
+    [Fact]
     public void Rule_formulas_are_read_when_they_are_constants()
     {
         Assert.Equal("7", XlsbReader.Constant([0x1E, 7, 0]));
