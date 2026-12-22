@@ -37,8 +37,15 @@ public sealed class MacOSPlatformServices : IPlatformServices
 
     public string? ShortcutTarget(string path) => NativeMethods.AliasTarget(path);
 
-    public bool IsFileManagerAt(int x, int y) =>
-        string.Equals(ProcessNameAt(x, y), "Finder", StringComparison.OrdinalIgnoreCase);
+    public bool IsFileManagerAt(int x, int y) => IsFileManager(ProcessNameAt(x, y));
+
+    // Window owner names (kCGWindowOwnerName) of file managers a drag gesture starts over: Finder, and QSpace / QSpace Pro
+    // (com.jinghaoshe.qspace, com.jinghaoshe.qspace.pro), which drag files out as public.file-url like Finder (#2463).
+    private static readonly HashSet<string> FileManagers = new(StringComparer.OrdinalIgnoreCase) { "Finder", "QSpace", "QSpace Pro" };
+
+    /// <summary>True for a recognized macOS file manager's window owner name.</summary>
+    public static bool IsFileManager(string? processName) =>
+        processName is not null && FileManagers.Contains(processName);
 
     public string? ProcessNameAt(int x, int y) => NativeMethods.ProcessNameAt(x, y);
 
