@@ -1,4 +1,4 @@
-// Mutation fuzzing of Filee's EMF / WMF renderer (Metafiles/): seeds written in code (shapes, pens and brushes, a mono
+// Mutation fuzzing of Filee's EMF / WMF renderer and EMF ↔ WMF (Metafiles/): seeds written in code (shapes, pens and brushes, a mono
 // pattern brush, clip rectangles and a clip path, a bitmap, text; triangle gradients; a WMF with a clip rectangle), changed by
 // BinaryFuzzer. Every input must be drawn and rasterized, or refused with InvalidDataException,
 // ConversionRefusedException or NotSupportedException (EMF+ only), within the time limit and on a 1 MB stack. Run
@@ -68,6 +68,9 @@ public class MetafileFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
             using var drawing = Metafile.Draw(data, 96f / 72, cancellationToken: CancellationToken.None);
             if (drawing.Width * drawing.Height < 1_000_000)
                 Metafile.Rasterize(drawing, 96f / 72).Dispose();
+            // Replayed into the other format: what is written draws, or the file is refused.
+            var other = Metafile.Detect(data) == MetafileFormat.Emf ? MetafileFormat.Wmf : MetafileFormat.Emf;
+            Metafile.Draw(MetafileReplay.Convert(data, other, new MetafileLimits { MaxFileBytes = 32 * 1024 * 1024 }, CancellationToken.None), cancellationToken: CancellationToken.None).Dispose();
         }
         catch (NotSupportedException ex)
         {

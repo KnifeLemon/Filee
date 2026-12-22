@@ -73,10 +73,10 @@ public sealed class OdpWriterTests(EngineFixture fx) : IClassFixture<EngineFixtu
 
     private static SlideDeck ReadPptx(string path) => PptxSlideReader.Read(path, cancellationToken: Token);
 
-    private static string Write(SlideDeck deck, string folder, IReadOnlyList<IReadOnlyList<string>>? notes = null)
+    private static string Write(SlideDeck deck, string folder)
     {
         var path = Path.Combine(folder, $"deck-{Guid.NewGuid():N}.odp");
-        OdpWriter.Write(deck, path, notes, cancellationToken: Token);
+        OdpWriter.Write(deck, path, cancellationToken: Token);
         return path;
     }
 
@@ -301,12 +301,13 @@ public sealed class OdpWriterTests(EngineFixture fx) : IClassFixture<EngineFixtu
         b.Slide(b.TextBox(40, 40, 400, 100, SlideDeckBuilder.Paragraph("Without")));
         var pptx = Save(b);
 
-        var notes = PptxNotes.Read(pptx, cancellationToken: Token);
-        Assert.Equal(2, notes.Count);
+        var deck = PptxSlideReader.Read(pptx, cancellationToken: Token, editable: true);
+        var notes = deck.Slides.Select(s => s.Notes).ToList();
+        Assert.Equal(3, notes.Count); // the hidden slide's too
         Assert.Equal(["Say hello", "then  wave", "Thank them"], notes[0]);
         Assert.Empty(notes[1]);
 
-        var odp = Write(ReadPptx(pptx), fx.NewFolder(), notes);
+        var odp = Write(deck, fx.NewFolder());
         var pages = Part(odp, "content.xml").Descendants(Draw + "page").ToList();
         var first = pages[0].Element(Presentation + "notes")!;
         Assert.Equal(1, (int?)first.Element(Draw + "page-thumbnail")!.Attribute(Draw + "page-number"));
@@ -316,6 +317,113 @@ public sealed class OdpWriterTests(EngineFixture fx) : IClassFixture<EngineFixtu
         Assert.Equal(["Say hello", "then wave", "Thank them"], frame.Descendants(Text + "p").Select(p => p.Value));
         Assert.Single(frame.Descendants(Text + "s"));
         Assert.Equal("true", (string?)pages[1].Element(Presentation + "notes")!.Element(Draw + "frame")!.Attribute(Presentation + "placeholder"));
+    }
+
+    /// <summary>A deck with a hidden slide (animated, with notes), named shapes and links, a video and a transition.</summary>
+    private static SlideDeckBuilder Talk()
+    {
+        var b = new SlideDeckBuilder();
+        const string Notes = "<p:notes xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree>" +
+                             "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"n\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:spPr/>" +
+                             "<p:txBody><a:bodyPr/><a:p><a:r><a:t>Only if asked</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>";
+        b.Part("ppt/notesSlides/notesSlide1.xml", Notes, "presentationml.notesSlide");
+        string Linked(string id, double x, string attributes = "") => b.Shape("rect", x, 300, 100, 50, SlideDeckBuilder.Solid("#336699"))
+            .Replace("<p:cNvPr ", $"<p:cNvPr descr=\"Button {id}\" ", StringComparison.Ordinal)
+            .Replace("/><p:cNvSpPr", $"><a:hlinkClick r:id=\"{id}\"{attributes}/></p:cNvPr><p:cNvSpPr", StringComparison.Ordinal);
+        b.Slide(b.TextBox(40, 40, 400, 100, SlideDeckBuilder.Paragraph("Bad", rPr: "<a:rPr lang=\"en-US\"><a:hlinkClick r:id=\"rId7\"/></a:rPr>")) +
+                Linked("rId8", 40) + Linked("rId9", 200, " action=\"ppaction://hlinksldjump\"") + Linked("rId7", 360),
+            relationships: [("rId7", "hyperlink", "file:///C:/x.exe"), ("rId8", "hyperlink", "https://example.com/plan"), ("rId9", "slide", "slide2.xml")]);
+        b.Slide(b.TextBox(40, 40, 400, 100, SlideDeckBuilder.Paragraph("Spare")), hidden: true, relationships: [("rId9", "notesSlide", "../notesSlides/notesSlide1.xml")]);
+        b.Slide(b.TextBox(40, 40, 400, 100, SlideDeckBuilder.Paragraph("Last")));
+        return b;
+    }
+
+    /// <summary>The package of <paramref name="pptx"/> with a part's text changed.</summary>
+    private static string Changed(string pptx, string part, string from, string to)
+    {
+        using var zip = ZipFile.Open(pptx, ZipArchiveMode.Update);
+        string text;
+        using (var reader = new StreamReader(zip.GetEntry(part)!.Open()))
+            text = reader.ReadToEnd();
+        Assert.Contains(from, text, StringComparison.Ordinal);
+        zip.GetEntry(part)!.Delete();
+        using var writer = new StreamWriter(zip.CreateEntry(part).Open());
+        writer.Write(text.Replace(from, to, StringComparison.Ordinal));
+        return pptx;
+    }
+
+    [Fact]
+    public async Task Hidden_slides_names_notes_and_links_reach_the_presentation()
+    {
+        var pptx = Talk().Save(Path.Combine(fx.NewFolder(), "talk.pptx"));
+        // The web address is an external relationship, as PowerPoint writes one.
+        foreach (var address in new[] { "file:///C:/x.exe", "https://example.com/plan" })
+            Changed(pptx, "ppt/slides/_rels/slide1.xml.rels", $"Target=\"{address}\"", $"Target=\"{address}\" TargetMode=\"External\"");
+        var job = await fx.ConvertAsync([pptx], new Preset { TargetFormat = "odp" });
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        Assert.Null(job.Files.Single().LeftOut);
+        var odp = job.Outputs.Single();
+
+        var back = OdfDrawReader.Read(odp, cancellationToken: Token, editable: true);
+        Assert.Equal([false, true, false], back.Slides.Select(s => s.Hidden));
+        Assert.Equal(["page1", "page2", "page3"], back.Slides.Select(s => s.Name));
+        Assert.Equal(["Only if asked"], back.Slides[1].Notes);
+        Assert.Equal(2, OdfDrawReader.Read(odp, cancellationToken: Token).Slides.Count);
+
+        var buttons = back.Slides[0].Elements.Where(e => e.Description is not null).ToList();
+        Assert.Equal([("Button rId8", "https://example.com/plan"), ("Button rId9", "#page2"), ("Button rId7", null)], buttons.Select(e => (e.Description!, e.Link)));
+        Assert.All(buttons, e => Assert.False(string.IsNullOrEmpty(e.Name)));
+        Assert.DoesNotContain("x.exe", Part(odp, "content.xml").ToString(), StringComparison.Ordinal);
+        Assert.Contains("Bad", Part(odp, "content.xml").Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task What_a_presentation_leaves_out_is_said_with_the_file()
+    {
+        var pptx = Talk().Save(Path.Combine(fx.NewFolder(), "talk.pptx"));
+        const string End = "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>";
+        // An empty timeline, as PowerPoint writes one, and a plain cut do nothing.
+        Changed(pptx, "ppt/slides/slide3.xml", End, End + "<p:transition/><p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" nodeType=\"tmRoot\"/></p:par></p:tnLst></p:timing>");
+        Assert.Empty(PptxSlideReader.Read(pptx, cancellationToken: Token, leftOut: true, editable: true).LeftOut);
+        // On the hidden slide.
+        Changed(pptx, "ppt/slides/slide2.xml", End, End + "<p:transition><p:fade/></p:transition>");
+        Changed(pptx, "ppt/slides/slide1.xml", "<p:cNvSpPr txBox=\"1\"/><p:nvPr/>", "<p:cNvSpPr txBox=\"1\"/><p:nvPr><a:videoFile r:link=\"rId7\"/></p:nvPr>");
+        foreach (var libreOffice in new[] { false, true })
+        {
+            var job = await fx.ConvertAsync([pptx], new Preset { TargetFormat = "odp" }, new ConverterCatalog([new OdpWriterConverter(() => libreOffice)]));
+            var notice = job.Files.Single().LeftOut!;
+            // LibreOffice wouldn't get such a deck, so it isn't recommended.
+            Assert.Equal("notice.renderer_left_out", notice.Key);
+            Assert.Equal([new LeftOutPart("notice.renderer_left_out.videos", 1), new LeftOutPart("notice.renderer_left_out.animations", 0)], notice.Parts);
+        }
+        // A picture of the slides loses neither.
+        Assert.Empty(PptxSlideReader.Read(pptx, cancellationToken: Token, leftOut: true).LeftOut);
+
+        // What the check leaves to LibreOffice, on a hidden slide too.
+        Changed(pptx, "ppt/slides/slide2.xml", "<a:bodyPr wrap=\"square\" rtlCol=\"0\"><a:noAutofit/></a:bodyPr>", "<a:bodyPr><a:prstTxWarp prst=\"textWave1\"><a:avLst/></a:prstTxWarp></a:bodyPr>");
+        Assert.Equal("WordArt text warp", new OdpWriterConverter().FirstUnsupported(pptx, "pptx"));
+        Assert.Null(SlideFormats.FirstUnsupported(pptx, "pptx", Token, forOdp: true));
+        var warped = await fx.ConvertAsync([pptx], new Preset { TargetFormat = "odp" }, new ConverterCatalog([new OdpWriterConverter(() => false)]));
+        Assert.Equal("notice.renderer_left_out_libreoffice", warped.Files.Single().LeftOut!.Key);
+    }
+
+    [Fact]
+    public async Task A_powerpoint_97_presentation_keeps_its_hidden_slides_and_names_its_transitions()
+    {
+        var ppt = new PptBuilder { Slides = { new PptBuilder.Sheet { Notes = "First" }, new PptBuilder.Sheet { Hidden = true, Transition = 6 } } };
+        var source = Path.Combine(fx.NewFolder(), "old.ppt");
+        File.WriteAllBytes(source, ppt.Build());
+        foreach (var target in new[] { "odp", "pptx" })
+        {
+            var job = await fx.ConvertAsync([source], new Preset { TargetFormat = target });
+            Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+            Assert.Equal([new LeftOutPart("notice.renderer_left_out.animations", 0)], job.Files.Single().LeftOut!.Parts);
+            var back = target == "odp" ? OdfDrawReader.Read(job.Outputs.Single(), cancellationToken: Token, editable: true)
+                : PptxSlideReader.Read(job.Outputs.Single(), cancellationToken: Token, editable: true);
+            Assert.Equal([false, true], back.Slides.Select(s => s.Hidden));
+            Assert.Equal(["First"], back.Slides[0].Notes);
+        }
+        Assert.Empty(PptxSlideReader.Read(source, cancellationToken: Token, leftOut: true).LeftOut);
     }
 
     // ───────────────────────── Fills and lines ─────────────────────────

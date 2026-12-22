@@ -14,6 +14,7 @@ using System.Text;
 using Filee.Engines.Documents;
 using Filee.Engines.Hwp.Hwpx.Pptx;
 using Filee.Engines.Office.OfficeArt;
+using Filee.Engines.Slides;
 
 namespace Filee.Engines.Office.Ppt;
 
@@ -205,6 +206,11 @@ internal sealed partial class PptToPptx
         OfficeArtRecords.Child(_file.Stream, container, PptRecords.SlideShowSlideInfoAtom) is { Length: >= 12 } info
         && (PptRecords.U16(_file.Stream, info.Start + 10) & 0x4) != 0;
 
+    /// <summary>The slide comes on with a transition other than a plain cut (SlideShowSlideInfoAtom effectDirection, effectType).</summary>
+    private bool Transition(OfficeArtRecord container) =>
+        OfficeArtRecords.Child(_file.Stream, container, PptRecords.SlideShowSlideInfoAtom) is { Length: >= 12 } info
+        && PptRecords.U16(_file.Stream, info.Start + 8) != 0;
+
     // ───────────────────────── Writing ─────────────────────────
 
     private void WriteMaster(Variant variant)
@@ -269,6 +275,8 @@ internal sealed partial class PptToPptx
         sheet.Relationship("slideLayout", slide.Layout.Part);
         var tree = new StringBuilder(PresentationPackage.TreeStart);
         var background = WriteDrawing(tree, slide.Container, sheet);
+        if (Transition(slide.Container))
+            Count(SlideLeftOut.Animations);
         var xml = new StringBuilder($"<p:sld {Namespaces}");
         if (slide.Hidden)
             xml.Append(" show=\"0\"");

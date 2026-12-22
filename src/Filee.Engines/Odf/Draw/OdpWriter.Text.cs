@@ -353,8 +353,8 @@ internal sealed partial class OdpWriter
                     Span(sb, tab.Format, state, () => sb.Append("<text:tab/>"));
                     state.Space = false;
                     break;
-                case HLink link when !inLink:
-                    sb.Append($"<text:a xlink:type=\"simple\" xlink:href=\"{OdfXml.Escape(link.Target)}\">");
+                case HLink link when !inLink && Address(link.Target) is { } address:
+                    sb.Append($"<text:a xlink:type=\"simple\" xlink:href=\"{OdfXml.Escape(address)}\">");
                     Inlines(sb, link.Content, state, inLink: true);
                     sb.Append("</text:a>");
                     break;
@@ -370,6 +370,10 @@ internal sealed partial class OdpWriter
             }
         }
     }
+
+    /// <summary>A link's address as the file may hold it: a web or mail address, or a page of the deck ("#name"); null for any other.</summary>
+    private string? Address(string target) =>
+        target.StartsWith('#') ? _knownPages.Contains(target[1..]) ? target : null : Filee.Engines.Hwp.Hwpx.Pptx.PptxWriter.Hyperlink(target);
 
     /// <summary>Writes <paramref name="content"/> in a text:span when <paramref name="format"/> is not the paragraph's own.</summary>
     private void Span(StringBuilder sb, HCharFormat format, TextState state, Action content)

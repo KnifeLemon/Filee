@@ -18,6 +18,9 @@
 // its slides; the most common background of the group becomes the master's and a slide with another one keeps its own.
 // Each master also gets Impress's title and outline placeholders, so slides added later in Impress have them.
 //
+// Of a deck read to be edited, hidden slides are hidden, slides and shapes keep their names, shapes their descriptions
+// and links. Links lead to web and mail addresses or to a slide of the deck; any other is dropped and its text stays.
+//
 // Drawings (.odg, WriteDrawing) are the same pages in office:drawing with the drawing media type: no notes pages,
 // no presentation placeholders or styles, the pages showing no footer fields (LibreOffice Draw has none).
 //
@@ -42,6 +45,7 @@ internal sealed partial class OdpWriter : IDisposable
     private const string Namespaces =
         OdfNames.Namespaces + " " +
         "xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\" " +
+        "xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" " +
         "xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" " +
         "xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"";
 
@@ -52,7 +56,7 @@ internal sealed partial class OdpWriter : IDisposable
     private const float NotesWidth = 595.28f, NotesHeight = 841.89f;
 
     private readonly SlideDeck _deck;
-    private readonly IReadOnlyList<IReadOnlyList<string>>? _notes;
+    private readonly HashSet<string> _knownPages;
     private readonly CancellationToken _token;
     private readonly DocumentLimits _limits;
     private readonly StyleSet _contentStyles = new("");
@@ -63,10 +67,17 @@ internal sealed partial class OdpWriter : IDisposable
     private StyleSet _styles;
     private long _characters;
 
-    private OdpWriter(SlideDeck deck, IReadOnlyList<IReadOnlyList<string>>? notes, DocumentLimits limits, CancellationToken token, bool drawing = false)
+    /// <summary>The names of the pages, no two alike, in order.</summary>
+    private readonly List<string> _pageNames = [];
+
+    private OdpWriter(SlideDeck deck, DocumentLimits limits, CancellationToken token, bool drawing = false)
     {
         _deck = deck;
-        _notes = notes;
+        // "page3" is only ever the third page's name, whoever else has it.
+        _knownPages = [.. Enumerable.Range(1, deck.Slides.Count).Select(i => $"page{N(i)}")];
+        for (var i = 0; i < deck.Slides.Count; i++)
+            _pageNames.Add(deck.Slides[i].Name is { } own && _knownPages.Add(own) ? own : $"page{N(i + 1)}");
+        _knownPages.IntersectWith(_pageNames);
         _drawing = drawing;
         _limits = limits;
         _token = token;
@@ -75,14 +86,10 @@ internal sealed partial class OdpWriter : IDisposable
 
     public void Dispose() => _images.Dispose();
 
-    /// <summary>
-    /// Writes <paramref name="deck"/> as an .odp file (replaced atomically); <paramref name="notes"/> holds the
-    /// speaker notes of each slide as paragraphs of text.
-    /// </summary>
-    public static void Write(SlideDeck deck, string outputPath, IReadOnlyList<IReadOnlyList<string>>? notes = null,
-        DocumentLimits? limits = null, CancellationToken cancellationToken = default)
+    /// <summary>Writes <paramref name="deck"/> as an .odp file (replaced atomically), with its slides' speaker notes.</summary>
+    public static void Write(SlideDeck deck, string outputPath, DocumentLimits? limits = null, CancellationToken cancellationToken = default)
     {
-        using var writer = new OdpWriter(deck, notes, limits ?? DocumentLimits.Default, cancellationToken);
+        using var writer = new OdpWriter(deck, limits ?? DocumentLimits.Default, cancellationToken);
         var parts = writer.Parts();
         OdfPackageWriter.Write(outputPath, OdfNames.PresentationMimeType, Version, parts, cancellationToken);
     }
@@ -90,7 +97,7 @@ internal sealed partial class OdpWriter : IDisposable
     /// <summary>Writes <paramref name="deck"/> as an OpenDocument drawing (.odg), a page per slide (replaced atomically).</summary>
     public static void WriteDrawing(SlideDeck deck, string outputPath, DocumentLimits? limits = null, CancellationToken cancellationToken = default)
     {
-        using var writer = new OdpWriter(deck, null, limits ?? DocumentLimits.Default, cancellationToken, drawing: true);
+        using var writer = new OdpWriter(deck, limits ?? DocumentLimits.Default, cancellationToken, drawing: true);
         var parts = writer.Parts();
         OdfPackageWriter.Write(outputPath, OdfNames.GraphicsMimeType, Version, parts, cancellationToken);
     }
@@ -225,10 +232,11 @@ internal sealed partial class OdpWriter : IDisposable
             var fill = own == master.BackgroundKey ? "" : own;
             var pageProperties = _drawing
                 ? fill
-                : " presentation:display-footer=\"false\" presentation:display-page-number=\"false\" presentation:display-date-time=\"false\"" + fill;
+                : " presentation:display-footer=\"false\" presentation:display-page-number=\"false\" presentation:display-date-time=\"false\"" +
+                  (slide.Hidden ? " presentation:visibility=\"hidden\"" : "") + fill;
             var pageStyle = _contentStyles.Add("drawing-page", "dp", "", $"<style:drawing-page-properties{pageProperties}/>");
             var start = pages.Length;
-            pages.Append($"<draw:page draw:name=\"page{N(i + 1)}\" draw:style-name=\"{pageStyle}\" draw:master-page-name=\"{OdfXml.Escape(master.Name)}\">");
+            pages.Append($"<draw:page draw:name=\"{OdfXml.Escape(_pageNames[i])}\" draw:style-name=\"{pageStyle}\" draw:master-page-name=\"{OdfXml.Escape(master.Name)}\">");
             for (var e = skip[i]; e < slide.Elements.Count; e++)
                 Element(pages, slide.Elements[e], SKMatrix.Identity, 0, onMaster: false);
             if (!_drawing)
@@ -353,7 +361,7 @@ internal sealed partial class OdpWriter : IDisposable
     /// <summary>A page's speaker notes: the notes page with the slide's picture and the text.</summary>
     private string Notes(int index, string master)
     {
-        var lines = _notes is not null && index < _notes.Count ? _notes[index] : [];
+        var lines = _deck.Slides[index].Notes;
         var sb = new StringBuilder("<presentation:notes>").Append(NotesThumbnail(index + 1));
         sb.Append($"<draw:frame presentation:style-name=\"{OdfXml.Escape(master)}-notes\" {NotesBox} presentation:class=\"notes\"");
         if (lines.Count == 0)

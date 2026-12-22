@@ -66,6 +66,7 @@ public sealed partial class DrawingConverter
     private static string? FirstUnsupportedForOdg(string sourcePath, string sourceFormat) => sourceFormat switch
     {
         "svg" or "svgz" => SvgDrawingReader.FirstUnsupported(sourcePath),
+        "emf" => Metafile.IsEmfPlusOnly(sourcePath) ? "EMF+ records without EMF ones" : null,
         _ when SlideFormats.Decks.Contains(sourceFormat, StringComparer.OrdinalIgnoreCase) => SlideFormats.FirstUnsupported(sourcePath, sourceFormat, forOdp: true),
         _ => null,
     };
@@ -122,10 +123,7 @@ public sealed partial class DrawingConverter
     internal static SlideDeck MetafilePage(string path, MetafileLimits? limits = null)
     {
         limits ??= MetafileLimits.Default;
-        var length = new FileInfo(path).Length;
-        if (length > limits.MaxFileBytes)
-            throw MetafileLimits.TooLarge($"The metafile is {Documents.DocumentLimits.Megabytes(length)}, more than {Documents.DocumentLimits.Megabytes(limits.MaxFileBytes)}.");
-        var data = File.ReadAllBytes(path);
+        var data = Metafile.Bytes(path, limits);
         if (Metafile.Detect(data) is null)
             throw new InvalidDataException("The file is neither an EMF nor a WMF metafile.");
         if (Metafile.Size(data) is not var (width, height) || !(width > 0 && height > 0 && float.IsFinite(width) && float.IsFinite(height)))

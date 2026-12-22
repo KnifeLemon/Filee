@@ -18,6 +18,9 @@
 //   a paragraph's runs, are drawn as equations rather than from the fallback's picture of them).
 // - Fills: solid, gradient (linear, circle, rectangle; group fill), picture, pattern. Lines: width, dash, cap, join,
 //   compound, arrowheads.
+// - Read to be written as another deck (editable, for the ODP writer), what a picture doesn't need too: hidden slides,
+//   speaker notes, slide names, and shapes' names, descriptions and links (web addresses and other slides). Masters'
+//   shapes stay among each slide's, as for drawing.
 // - Effects (outer shadow, glow, soft edges, reflection) and 3D (camera turn, extrusion): PptxSlideReader.Effects.cs.
 // Inner and preset shadows, blur, bevels and WordArt warps are left out; the capability check (SlideCapabilities)
 // names them, and its pass run to the end is the deck's note when the renderer draws the deck anyway (SlideDeck.LeftOut).
@@ -33,6 +36,7 @@ using System.Globalization;
 using System.Xml.Linq;
 using Filee.Engines.Charts;
 using Filee.Engines.Documents;
+using Filee.Engines.Odf.Draw;
 using SkiaSharp;
 
 namespace Filee.Engines.Slides;
@@ -90,8 +94,17 @@ internal sealed partial class PptxSlideReader
     /// <summary>The SmartArt drawings being drawn, from the outermost in.</summary>
     private readonly HashSet<string> _drawings = new(StringComparer.OrdinalIgnoreCase);
 
-    private PptxSlideReader(SlidePackage package, CancellationToken cancellationToken)
+    private readonly bool _editable;
+
+    /// <summary>The names of the deck's slides by part, for links to them (editable decks only).</summary>
+    private readonly Dictionary<string, string> _slideNames = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Characters of a name, description or link kept.</summary>
+    private const int MaxDescription = 4096;
+
+    private PptxSlideReader(SlidePackage package, CancellationToken cancellationToken, bool editable = false)
     {
+        _editable = editable;
         _package = package;
         _budget = new DocumentBudget(package.Limits);
         _cancellationToken = cancellationToken;
@@ -100,14 +113,16 @@ internal sealed partial class PptxSlideReader
 
     /// <summary>Reads the deck at <paramref name="path"/>.</summary>
     /// <param name="leftOut">Also count what the renderer leaves out or draws another way, for the deck's note (<see cref="SlideDeck.LeftOut"/>).</param>
-    public static SlideDeck Read(string path, DocumentLimits? limits = null, CancellationToken cancellationToken = default, bool leftOut = false)
+    /// <param name="editable">Read to be written as another deck, not to be drawn: with hidden slides, notes, names and links.</param>
+    public static SlideDeck Read(string path, DocumentLimits? limits = null, CancellationToken cancellationToken = default, bool leftOut = false,
+        bool editable = false)
     {
         using var package = SlidePackage.Open(path, limits);
-        var deck = new PptxSlideReader(package, cancellationToken).ReadDeck();
+        var deck = new PptxSlideReader(package, cancellationToken, editable).ReadDeck();
         if (leftOut)
         {
             var counted = new SlideLeftOut();
-            SlideCapabilities.Count(package, counted, cancellationToken);
+            SlideCapabilities.Count(package, counted, cancellationToken, editable);
             deck.LeftOut.AddRange(counted.Parts);
         }
         return deck;
@@ -174,21 +189,71 @@ internal sealed partial class PptxSlideReader
         var height = Number(size?.Attribute("cy")) is >= 914400 / 10 and <= 51206400 and var cy ? cy : 6858000;
         var deck = new SlideDeck { Width = Points(width), Height = Points(height) };
 
-        var number = 0;
         // A slide listed again (a damaged or hostile list) is read once.
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var slides = new List<(string Part, XElement Slide, bool Hidden)>();
         foreach (var id in presentation.Element(P + "sldIdLst")?.Elements(P + "sldId") ?? [])
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var slidePart = _package.Target(presentationPart, (string?)id.Attribute(R + "id"));
             if (slidePart is null || !listed.Add(slidePart) || _package.Part(slidePart) is not { } slide || slide.Name != P + "sld")
                 continue;
-            number++;
-            if (!Flag(slide.Attribute("show"), true))
+            slides.Add((slidePart, slide, !Flag(slide.Attribute("show"), true)));
+        }
+        if (_editable)
+            NameSlides(slides);
+        long notes = 0;
+        for (var i = 0; i < slides.Count; i++)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var (slidePart, slide, hidden) = slides[i];
+            if (hidden && !_editable)
                 continue;
-            deck.Slides.Add(ReadSlide(slidePart!, slide, number));
+            var read = ReadSlide(slidePart, slide, i + 1);
+            if (_editable)
+            {
+                read.Hidden = hidden;
+                read.Name = _slideNames[slidePart];
+                read.Notes = PptxNotes.Read(_package, slidePart, ref notes);
+            }
+            deck.Slides.Add(read);
         }
         return deck;
+    }
+
+    /// <summary>A name of its own for each slide: the file's, else Impress's "page1", "page2", ... by its place.</summary>
+    private void NameSlides(List<(string Part, XElement Slide, bool Hidden)> slides)
+    {
+        var taken = new HashSet<string>(Enumerable.Range(1, slides.Count).Select(PageName), StringComparer.Ordinal);
+        for (var i = 0; i < slides.Count; i++)
+        {
+            var name = Cut((string?)slides[i].Slide.Element(P + "cSld")?.Attribute("name"));
+            _slideNames[slides[i].Part] = name is not null && taken.Add(name) ? name : PageName(i + 1);
+        }
+
+        static string PageName(int number) => "page" + number.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string? Cut(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? null : text.Length > MaxDescription ? text[..MaxDescription] : text;
+
+    /// <summary>An element's name, description and link (its p:cNvPr), for a deck to edit.</summary>
+    private void Describe(SlideElement element, string part, XElement item)
+    {
+        if (item.Elements().FirstOrDefault(e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal))?.Element(P + "cNvPr") is not { } properties)
+            return;
+        element.Name = Cut((string?)properties.Attribute("name"));
+        element.Description = Cut((string?)properties.Attribute("descr"));
+        element.Link = Cut(Link(part, properties.Element(A + "hlinkClick")));
+    }
+
+    /// <summary>Where a click leads: a web address, or "#" and the name of a slide; null for none and for other actions.</summary>
+    private string? Link(string part, XElement? click)
+    {
+        var id = (string?)click?.Attribute(R + "id");
+        if (_package.ExternalTarget(part, id) is { } address)
+            return address;
+        return _package.Target(part, id) is { } slide && _slideNames.TryGetValue(slide, out var name) ? "#" + name : null;
     }
 
     /// <summary>What a slide's parts share: its layout, master and theme, colours, fonts and theme styles.</summary>
@@ -296,6 +361,8 @@ internal sealed partial class PptxSlideReader
             if (read is not null)
             {
                 _budget.Object();
+                if (_editable)
+                    Describe(read, part, item);
                 output.Add(read);
             }
         }

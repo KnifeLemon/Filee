@@ -98,7 +98,12 @@ public sealed class PptxWriterConverter : IConverter, ICapabilityCheck
         {
             if (step.Output.Allocate("pptx") is not { } package)
                 return [];
-            await Task.Run(() => PptReader.ToPptx(step.InputPath, package, cancellationToken: cancellationToken), cancellationToken);
+            var kinds = await Task.Run(() => PptReader.ToPptx(step.InputPath, package, cancellationToken: cancellationToken), cancellationToken);
+            var leftOut = new SlideLeftOut();
+            foreach (var (kind, count) in kinds)
+                leftOut.Add(kind, count);
+            if (!leftOut.IsEmpty)
+                step.LeftOut?.Invoke(new LeftOutNotice("notice.renderer_left_out", leftOut.Parts));
             progress?.Report(1);
             return [package];
         }

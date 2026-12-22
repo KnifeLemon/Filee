@@ -12,6 +12,7 @@
 // - Tables are table:table in a draw:frame, with column widths, row heights, spans and covered cells, cell fills,
 //   borders, insets and anchoring.
 // - Groups are draw:g; their children are written in page coordinates, as ODF has them.
+// - Names are draw:name, descriptions svg:desc, links a click's presentation:event-listener.
 
 using System.Globalization;
 using System.Text;
@@ -58,7 +59,7 @@ internal sealed partial class OdpWriter
                         Element(children, item, inner, depth + 1, onMaster);
                     _layer = onMaster ? " draw:layer=\"backgroundobjects\"" : "";
                     if (children.Length > 0)
-                        sb.Append($"<draw:g{_layer}>").Append(children).Append("</draw:g>");
+                        sb.Append($"<draw:g{Name(element)}{_layer}>").Append(Description(element)).Append(Events(element)).Append(children).Append("</draw:g>");
                     break;
                 }
             case SlideShape shape:
@@ -69,6 +70,17 @@ internal sealed partial class OdpWriter
                 break;
         }
     }
+
+    /// <summary>An element's draw:name; empty for none.</summary>
+    private static string Name(SlideElement element) => element.Name is { } name ? $" draw:name=\"{OdfXml.Escape(name)}\"" : "";
+
+    private static string Description(SlideElement element) => element.Description is { } text ? $"<svg:desc>{OdfXml.Escape(text)}</svg:desc>" : "";
+
+    /// <summary>Where a click on an element leads, as office:event-listeners; empty for none (drawings have no such events).</summary>
+    private string Events(SlideElement element) => !_drawing && element.Link is { } link && Address(link) is { } address
+        ? "<office:event-listeners><presentation:event-listener script:event-name=\"dom:click\" presentation:action=\"show\" " +
+          $"xlink:href=\"{OdfXml.Escape(address)}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onRequest\"/></office:event-listeners>"
+        : "";
 
     /// <summary>The element's own coordinates (its box from 0, 0) → its parent's, as SlideRenderer has them.</summary>
     private static SKMatrix Local(SlideElement element)
@@ -144,7 +156,7 @@ internal sealed partial class OdpWriter
             if (float.IsFinite(p1.X) && float.IsFinite(p1.Y) && float.IsFinite(p2.X) && float.IsFinite(p2.Y))
             {
                 var lineStyle = Graphic(" draw:fill=\"none\"" + Stroke(shape.Line) + effects);
-                sb.Append($"<draw:line draw:style-name=\"{lineStyle}\"{_layer} svg:x1=\"{Pt(p1.X)}\" svg:y1=\"{Pt(p1.Y)}\" svg:x2=\"{Pt(p2.X)}\" svg:y2=\"{Pt(p2.Y)}\"/>");
+                sb.Append($"<draw:line{Name(shape)} draw:style-name=\"{lineStyle}\"{_layer} svg:x1=\"{Pt(p1.X)}\" svg:y1=\"{Pt(p1.Y)}\" svg:x2=\"{Pt(p2.X)}\" svg:y2=\"{Pt(p2.Y)}\">").Append(Description(shape)).Append(Events(shape)).Append("</draw:line>");
                 return;
             }
         }
@@ -166,9 +178,9 @@ internal sealed partial class OdpWriter
                     place = place with { Mirrored = false };
                 var frameStyle = Graphic(" draw:fill=\"none\"" + Stroke(shape.Line) + effects + (place.Mirrored ? " style:mirror=\"vertical\"" : "") +
                                          " draw:auto-grow-height=\"false\" draw:auto-grow-width=\"false\"");
-                sb.Append($"<draw:frame draw:style-name=\"{frameStyle}\"{_layer} {Placement(place)}>")
+                sb.Append($"<draw:frame{Name(shape)} draw:style-name=\"{frameStyle}\"{_layer} {Placement(place)}>")
                   .Append($"<draw:image xlink:href=\"{OdfXml.Escape(media.Path)}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>")
-                  .Append("</draw:frame>");
+                  .Append(Events(shape)).Append(Description(shape)).Append("</draw:frame>");
                 return;
             }
         }
@@ -179,7 +191,7 @@ internal sealed partial class OdpWriter
         var viewWidth = Math.Max(1, (long)Math.Round(w * PathScale));
         var viewHeight = Math.Max(1, (long)Math.Round(h * PathScale));
         var style = Graphic(Faded(Fill(shape.Fill, w, h), fade) + Stroke(shape.Line) + TextFrame(text) + effects + ExtrusionColor(three), Columns(text));
-        sb.Append($"<draw:custom-shape draw:style-name=\"{style}\"{_layer} {Placement(place)}>");
+        sb.Append($"<draw:custom-shape{Name(shape)} draw:style-name=\"{style}\"{_layer} {Placement(place)}>").Append(Description(shape)).Append(Events(shape));
         if (text is not null)
             Paragraphs(sb, text.Paragraphs);
         sb.Append($"<draw:enhanced-geometry svg:viewBox=\"0 0 {viewWidth.ToString(CultureInfo.InvariantCulture)} {viewHeight.ToString(CultureInfo.InvariantCulture)}\"")
@@ -330,7 +342,7 @@ internal sealed partial class OdpWriter
         var scaleX = table.Bounds.Width > 0 ? place.Width / table.Bounds.Width : 1;
         var scaleY = table.Bounds.Height > 0 ? place.Height / table.Bounds.Height : 1;
         var frameStyle = Graphic(" draw:fill=\"none\" draw:stroke=\"none\"");
-        sb.Append($"<draw:frame draw:style-name=\"{frameStyle}\"{_layer} {Placement(place)}><table:table>");
+        sb.Append($"<draw:frame{Name(table)} draw:style-name=\"{frameStyle}\"{_layer} {Placement(place)}><table:table>");
         foreach (var width in table.Columns)
         {
             var column = _styles.Add("table-column", "co", "", $"<style:table-column-properties style:column-width=\"{Pt(Math.Max(0, width) * scaleX)}\"/>");
@@ -368,7 +380,7 @@ internal sealed partial class OdpWriter
             }
             sb.Append("</table:table-row>");
         }
-        sb.Append("</table:table></draw:frame>");
+        sb.Append("</table:table>").Append(Events(table)).Append(Description(table)).Append("</draw:frame>");
     }
 
     /// <summary>A cell border as fo:border writes it ("0.75pt solid #000000"), or none.</summary>

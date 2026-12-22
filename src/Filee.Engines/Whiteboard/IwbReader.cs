@@ -12,6 +12,8 @@
 //   every page first, as SVG 1.2 shows it. Without a pageSet the svg is one page. Every slide has the svg's size
 //   (width and height, else its viewBox; pixels at 96 dpi), its viewBox mapped onto it; a page with a viewBox of its
 //   own is fitted onto that size. A page's viewport-fill (else the svg's) is its background.
+// - Read to be written as another deck (editable, for the PPTX writer), what is on every page and the svg's background
+//   are the deck's master, and a page's id is its slide's name, so links to pages lead there.
 // - The SVG is read by SvgSlideReader; videos and sounds, and what it can't draw, are left out and counted
 //   (SlideDeck.LeftOut, the renderer's left-out notice).
 //
@@ -38,7 +40,8 @@ internal static class IwbReader
     /// <summary>Points of a slide side at most (PDF's 200 inches).</summary>
     private const float MaxSide = 14_400;
 
-    public static SlideDeck Read(string path, DocumentLimits? limits = null, CancellationToken cancellationToken = default)
+    /// <param name="editable">Read to be written as another deck, not to be drawn (see SlideModel.cs).</param>
+    public static SlideDeck Read(string path, DocumentLimits? limits = null, CancellationToken cancellationToken = default, bool editable = false)
     {
         limits ??= DocumentLimits.Default;
         using var package = DocumentPackage.Open(path, limits,
@@ -65,7 +68,7 @@ internal static class IwbReader
         // Elements the whiteboard hides (iwb:element invisible="true").
         var hidden = root.Elements().Where(e => e.Name.LocalName == "element" && SvgSlideReader.Attr(e, "invisible") == "true")
             .Select(e => SvgSlideReader.Attr(e, "ref")).OfType<string>().ToList();
-        reader = new SvgSlideReader(files.Read, limits, reader.XmlElements, hidden, cancellationToken);
+        reader = new SvgSlideReader(files.Read, limits, reader.XmlElements, hidden, cancellationToken, editable);
 
         var (pixels, toPoints) = SvgSlideReader.Viewport(svg, DefaultPixels);
         var width = Math.Min(pixels.Width * SvgSlideReader.PointsPerPixel, MaxSide);
@@ -86,6 +89,12 @@ internal static class IwbReader
         var background = SvgSlideReader.ViewportFill(svg);
         // The svg's own properties (fill, font, ...) reach every page.
         var rootStyle = SvgStyle.Initial.Apply(svg) with { Opacity = 1, Hidden = false };
+        SlideMaster? master = null;
+        if (editable && pages.Count > 0)
+        {
+            master = new SlideMaster { Background = background };
+            reader.Draw(common, document, toPoints, rootStyle, master.Elements);
+        }
         if (pages.Count == 0)
         {
             var slide = new Slide { Background = background };
@@ -95,8 +104,9 @@ internal static class IwbReader
         foreach (var page in pages)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var slide = new Slide { Background = SvgSlideReader.ViewportFill(page) ?? background };
-            reader.Draw(common, document, toPoints, rootStyle, slide.Elements);
+            var slide = new Slide { Background = SvgSlideReader.ViewportFill(page) ?? background, Master = master, Name = editable ? SvgSlideReader.Attr(page, "id") : null };
+            if (master is null)
+                reader.Draw(common, document, toPoints, rootStyle, slide.Elements);
             // A page with a viewBox of its own fills the drawing's size in place of the svg's viewBox.
             var matrix = toPoints;
             if (SvgSlideReader.ViewBox(page) is { } box)

@@ -26,7 +26,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **UYAP writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), RTF, HWPX, HWP, PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → UDF** (the UYAP Document Editor's file, see [UYAP writer](#uyap-writer)) |
 | **ODT writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → ODT** (OpenDocument text, LibreOffice Writer) |
 | **PPTX writer** | built in | **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV → PPTX slides** (a slide per heading, Pandoc's rules; Pandoc's markup languages too when Pandoc is installed); **PPT → PPTX** as the [PPT reader](#ppt-reader) translates it; **ODP, OTP, FODP, SXI → PPTX, PPSX, POTX (+ PPTM, PPSM, POTM)** slide for slide, with masters, layouts, charts and notes (see [Decks as PPTX](#decks-as-pptx)); a deck with animations, videos or form controls keeps LibreOffice's route where it is installed |
-| **ODP writer** | built in | **PPTX (+ PPTM/POTX/POTM/PPSX), PPT → ODP, OTP, FODP** with masters, shapes, pictures, tables, lists and speaker notes; **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS, CSV → ODP slides** laid out as the PPTX writer lays them out (see [ODP writer](#odp-writer)); a deck with what the slide model leaves out (charts without a picture, effects, 3D) keeps LibreOffice's route |
+| **ODP writer** | built in | **PPTX (+ PPTM/POTX/POTM/PPSX), PPT → ODP, OTP, FODP** with masters, shapes, pictures, tables, lists, speaker notes and hidden slides; **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS, CSV → ODP slides** laid out as the PPTX writer lays them out (see [ODP writer](#odp-writer)); a deck with what the slide model leaves out (charts without a picture, effects, 3D) keeps LibreOffice's route |
 | PDF text | built in (PdfPig) | **PDF → TXT, Markdown** (reading order, also two columns; Markdown keeps headings, emphasis, links and the pictures; no OCR) |
 | PDF slides | built in (PdfPig, PDFium) | **PDF → PPTX**: each page rebuilt as an editable slide (text boxes with the PDF's fonts, pictures, shapes, ruled tables); or, as a preset option, a picture of each page with its text in the speaker notes |
 | PDF tables | built in (PdfPig) | **PDF → XLSX, ODS, CSV** (#267): each table drawn with lines on its own sheet, numbers and dates as real values, merged cells and column widths kept |
@@ -37,7 +37,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
 | Final Cut Pro XML | built in | **Final Cut Pro X timelines (`.fcpxml`, 1.6–1.11) → Final Cut Pro 7 XML (`.xml`, `<xmeml version="4">`)** for Adobe Premiere Pro and DaVinci Resolve: sequence frame rate and timecode, spine clips, gaps, connected clips on higher video / extra audio tracks, synchronized clips (`sync-clip`) with their video and separate sound trimmed to the sync clip's window, disabled clips, stereo audio tracks linked to picture; clips with only their picture or only their sound on (`srcEnable`), the picked clip of an audition; transitions become cuts, speed changes stay normal speed, and the first project sequence is converted. Titles, generators and multicam (`mc-clip`) are left out, with a notice; clips connected to a title or a multicam clip are kept |
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ, CHM, PDB, PML, TCR, RB, SNB, OEB → EPUB, AZW3, MOBI, PDB, PML, TCR, RB, SNB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/AZW3/MOBI/PDB/PML/TCR/RB/SNB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
-| **Drawings** | built in | **Visio VSDX, ODG, OTG, FODG → PDF, SVG, PNG** with the slide renderer (a page per drawing page; see [Drawings](#drawings-visio-odg)); **XPS, OpenXPS → PDF, SVG, PNG** with Filee's own XPS reader ([XPS reader](#xps-and-openxps-reader)); **OFD → PDF, SVG, PNG**, every page as the file places it ([OFD pages](#ofd-pages-pdf-and-pictures)); **Excel chart templates (CRTX) → PDF, SVG, PNG** with the [chart drawer](#charts); **interactive whiteboards (IWB) and SMART Notebook → PDF, SVG, PNG, ODP, PPTX** ([Interactive whiteboards](#interactive-whiteboards-iwb-smart-notebook)); **mind maps (FreeMind / Freeplane MM, XMind, MindManager MMAP) → PDF, SVG, PNG** drawn as maps, a page per sheet ([Mind maps](#mind-maps)); **SVG, EMF, WMF, VSDX, PDF, slide decks, whiteboards and mind maps → ODG, OTG, FODG** ([ODG output](#odg-output)); **SVG, VSDX, ODG, whiteboards and mind maps → EMF, WMF** with Filee's own metafile writers ([EMF / WMF output](#emf--wmf-output)); a binary `.vsd` and a drawing with what the readers don't draw yet (charts, OLE objects, 3D) keep LibreOffice's route |
+| **Drawings** | built in | **Visio VSDX, ODG, OTG, FODG → PDF, SVG, PNG** with the slide renderer (a page per drawing page; see [Drawings](#drawings-visio-odg)); **XPS, OpenXPS → PDF, SVG, PNG** with Filee's own XPS reader ([XPS reader](#xps-and-openxps-reader)); **OFD → PDF, SVG, PNG**, every page as the file places it ([OFD pages](#ofd-pages-pdf-and-pictures)); **Excel chart templates (CRTX) → PDF, SVG, PNG** with the [chart drawer](#charts); **interactive whiteboards (IWB) and SMART Notebook → PDF, SVG, PNG, ODP, PPTX (+ PPSX, POTX, PPTM, PPSM, POTM)** ([Interactive whiteboards](#interactive-whiteboards-iwb-smart-notebook)); **mind maps (FreeMind / Freeplane MM, XMind, MindManager MMAP) → PDF, SVG, PNG** drawn as maps, a page per sheet ([Mind maps](#mind-maps)); **SVG, EMF, WMF, VSDX, PDF, slide decks, whiteboards and mind maps → ODG, OTG, FODG** ([ODG output](#odg-output)); **SVG, VSDX, ODG, whiteboards and mind maps → EMF, WMF**, and **EMF ↔ WMF**, with Filee's own metafile writers ([EMF / WMF output](#emf--wmf-output)); a binary `.vsd` and a drawing with what the readers don't draw yet (charts, OLE objects, 3D) keep LibreOffice's route |
 | **DjVu** | built in | **DjVu (.djvu, .djv; one page, bundled or indirect; standalone IW44 pictures .iw4, .iw44) → PDF** (the layers kept: background JPEG, 1-bit JBIG2 / G4 masks, one shared JBIG2 dictionary per DjVu dictionary; the hidden text searchable; links, bookmarks, initial zoom and metadata) and **PNG, JPG, TIFF** pictures of the pages (#346; see [DjVu](#djvu)) |
 | HLS playlists | built in | **M3U8 → TS or MP4** (local, unencrypted HLS playlists whose MPEG-TS or fragmented MP4 segments sit in the same folder), joined by byte-concatenation without FFmpeg, then converted on through FFmpeg's video/audio routes |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
@@ -51,7 +51,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **Filee renderer** | built in, on by default (Settings → Engines → *Use the Filee renderer*) | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet take the HWPX writer and rhwp (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
 | rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF when the Filee renderer is off or can't draw a file yet, **HWPX → HWP** (HWP → HWPX too, ranked below the built-in HWP reader) |
 | Archives | built in (SharpCompress, DiscUtils, .NET and Filee's own readers and writers); 7-Zip optional (Settings → *Engines*, ~2 MB download) | **in-process**: ZIP (including ANSYS Workbench WBPZ and Adobe ZXP, and Windows app packages MSIX / APPX), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), 7Z (solid ones too), RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ/ZST), GZ, BZ2, XZ, LZMA, Z, ZST, lzip, CPIO, DEB, RPM, ISO (UDF discs too), IMG and DMG disk images, split (.001), ALZ, EGG, CAB, LHA, ARJ; **7-Zip, when installed**: the rare variants the in-process readers leave to it (see [Archives](#archives)) **→ folder, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, BZ2, XZ, the packs, GMA** (in-process); "Compress into one archive" for any files |
-| LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats only: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (Keynote, decks with charts, effects or 3D), PPTX for OpenDocument presentations with what the [PPTX writer](#decks-as-pptx) leaves out (animations, videos, form controls); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off |
+| LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats only: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (Keynote, decks with charts, effects or 3D), PPTX for OpenDocument presentations with what the [PPTX writer](#decks-as-pptx) leaves out (animations, videos, form controls); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off, and EMF+ only files |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (LaTeX, AsciiDoc, Typst, man; and RTF / EPUB from the built-in ones) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT); their AST feeds the built-in PPTX writer (Pandoc's own slides only where Filee assumes a Pandoc that isn't installed) |
 | Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PostScript-based AI/AIT → PDF (images through PDF and PDFium), EPS/PS → PNG; PDF → EPS/PS only when moved above the built-in PostScript writer; smaller PDFs when a preset asks for it; PDF/A-2b for what the built-in PDF/A writer refuses; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
 | Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
@@ -2417,7 +2417,7 @@ look from.
 ### Decks as PPTX
 
 `Slides/PptxDeckWriter*.cs` writes PresentationML from the slide model, so OpenDocument presentations (ODP, OTP, FODP, and
-SXI / STI) become PPTX, PPSX, POTX and the macro-enabled kind of each (without macros) as slides to edit, without
+SXI / STI) and [whiteboards](#interactive-whiteboards-iwb-smart-notebook) become PPTX, PPSX, POTX and the macro-enabled kind of each (without macros) as slides to edit, without
 LibreOffice. The counterpart of `PptxSlideReader`: a written file reads back into the same model, which the tests check
 shape by shape and as pictures. The package is the other PPTX writers' (`PresentationPackage.cs`).
 
@@ -2503,9 +2503,17 @@ same model, which the tests check shape by shape and as pictures.
   `text:bullet-relative-size`, its colour and font the level's, the number the item's `text:start-value`; levels are
   the frame's distinct indents. Frames: insets, anchoring, horizontal centring, wrapping, vertical text (`tb-rl`),
   columns and turned text (`draw:text-rotate-angle`).
+- **What a picture of the slides doesn't show.** PowerPoint decks are read to be edited (`PptxSlideReader`, `editable`):
+  hidden slides stay, hidden; slides and shapes keep their names, shapes their descriptions and what a click on them
+  opens. Links, in text too, lead to web and mail addresses or to a slide of the deck; any other is dropped and its text
+  stays.
+- **Left out**, named in the file's result: animations and slide transitions, videos and sounds (their picture stays),
+  form controls, and what the slide renderer's note names (`SlideCapabilities.Count`), on hidden slides too. A PowerPoint
+  97–2003 deck's transitions and animated shapes are named as well, in PPT → PPTX too. LibreOffice is only recommended for
+  what the check would leave to it. Not named: comments, custom shows.
 - **Routes.** Its edges cost 8, as the PPTX writer's, below LibreOffice's fallback (25), and are `DirectOnly`. Deck
-  edges are checked with the renderer's capability check (charts without a picture, effects, 3D, WordArt, …), so such
-  a deck keeps LibreOffice's route where it is installed. Every source also goes to OTP and FODP: the writer
+  edges are checked with the renderer's capability check (charts without a picture, effects, WordArt, …), so such
+  a deck keeps LibreOffice's route where it is installed; animations and videos alone don't send it there. Every source also goes to OTP and FODP: the writer
   writes the ODP and turns it into the template or the flat file (`Odf/OdfVariants.cs`), since a `DirectOnly`
   edge can't lead on. OpenDocument presentations (ODP, OTP, FODP) are not sources: they become each other through
   the [forms engine](#opendocument-templates-and-flat-files), and PPTX through [its writer](#decks-as-pptx).
@@ -4017,6 +4025,27 @@ slide-model drawing formats with their checks (VSDX, ODG / OTG / FODG, whiteboar
   against the slide renderer's picture, record-level checks of headers, sizes, end record and object tables, text and
   its fallbacks, routes, limits). Windows' own GDI (`PlayEnhMetaFile`) and GDI+ play the files.
 
+#### EMF ↔ WMF
+
+`Metafiles/MetafileReplay.cs` plays one metafile's records ([renderer](#emf--wmf-renderer)) into the other format's
+writer: `GdiPlayer` hands it each drawing instead of drawing on a canvas.
+
+- **As it is:** fills, lines, gradient rectangles, clip regions, bitmaps with their pixels, and text in the font the file
+  names (installed here or not), each character where the file puts it. A window, viewport or world transform is worked
+  into the coordinates. A mask ANDed in and the picture ORed or XORed over it (how WMF draws a picture with transparent
+  parts) is one picture with alpha in an EMF.
+- **As pictures, at 288 dpi:** hatched and pattern brushes, gradient triangles, blits through a brush. An operation on what
+  is under it (XOR pens, inverting, other ANDs and ORs) is a picture of the page after it, over the area it touches.
+- **As outlines:** glyph numbers (`ETO_GLYPH_INDEX`), and the text the writers don't take (above).
+- **Lost:** in a WMF, curves (polygons), Unicode text no code page holds (outlines) and translucency (mixed with white); in
+  both, EMF+ records, comments and palettes. An EMF with only EMF+ records is checked off to LibreOffice Draw, and refused
+  without it.
+- **Hostile input:** `MetafileLimits` for what is read and for what is written. Path operations in a WMF (it has no clip
+  paths) take 100 points and a million in squares per file; what is past that goes as a picture. Clips that are rectangles
+  are cut in linear time.
+- Tests: `MetafileReplayTests` (metafiles built record by record, both files drawn and compared) and `MetafileFuzzTests`.
+  Not played by Windows' own GDI in these tests.
+
 Its edges are `Checked` (`ICapabilityCheck`): a format's check names what its reader doesn't draw, and such a file
 takes the route it would take without this engine, LibreOffice Draw. That is a binary `.vsd` (Visio 2003–2010, a
 compound file: "binary Visio (VSD)") and an ODG with what the ODF reader names (charts, OLE objects, 3D, …). Without
@@ -4042,10 +4071,18 @@ page's size. Checked against drawings built from the specification, not against 
 ## Interactive whiteboards (IWB, SMART Notebook)
 
 Built in (#1665), in `Whiteboard/`, read by the drawing engine (`DrawingFormats`, a slide per page) into the slide
-model, so they become **PDF, SVG and PNG** (JPG and the other pictures from PNG) like the other drawings, and, as
-`DrawingFormat.Slides`, **ODP** (OdpWriter, shapes and text stay editable) and **PPTX** (the deck's PDF rebuilt as
-editable slides by the [PDF slides engine](#pdf--pptx), one deck at a time). The ODP and PPTX edges are DirectOnly at
-the ODP writer's cost (8). Presentations donut; settings v162 teaches existing libraries `.iwb` and `.notebook`.
+model, so they become **PDF, SVG and PNG** (JPG and the other pictures from PNG) like the other drawings, and, through
+`DrawingFormat.ReadSlides`, **ODP** (OdpWriter) and **PPTX, PPSX, POTX** and their macro-enabled kinds
+([PptxDeckWriter](#decks-as-pptx)), shapes and text to edit in both. These edges are DirectOnly at the ODP writer's cost
+(8). Presentations donut; settings v162 teaches existing libraries `.iwb` and `.notebook`.
+
+For PowerPoint's formats the pages are read to be edited (`editable`): what an IWB file shows on every page and its
+background are the slide master; a turned rectangle, ellipse, polygon or path is that shape and a turn, a rounded
+rectangle or an ellipse PowerPoint's preset; the lines of one text element, each a `tspan` of its own set under the last,
+are the paragraphs of one text box, as far apart as the board has them; links (`a`) to web and mail addresses and to other
+pages of an IWB file, and an element's `desc` or `title` as its description, stay. The text is not a title or outline
+placeholder: a whiteboard doesn't say which it is.
+
 
 - **IWB** (`.iwb`, format id `iwb`; the Interactive Whiteboard Common File Format, IEC 62874, first published by
   Becta; SMART Notebook, ActivInspire and OpenBoard export it), `IwbReader`: a ZIP whose `content.xml` holds an `iwb`
@@ -4080,8 +4117,9 @@ the ODP writer's cost (8). Presentations donut; settings v162 teaches existing l
   most 256 deep, 50,000 uses followed, 2 million visited (each use expansion again), 10 million outline points, the document budget's
   objects and paragraphs, pages up to `MaxPages`; numbers clamped and finite, boxes beyond 1,000,000 pt dropped;
   pictures within `MaxPartBytes` and `MaxPicturePixels`; cancellation checked per element. Refusals are
-  `error.document_too_complex`, or `error.document_too_large` for pages and sizes. `IwbFuzzTests` fuzzes the reader with the renderer, the PDF and the ODP writer.
-- Tests: `IwbTests` (files built in code by `IwbBuilder`, checked as model values and as pixels at 96 dpi),
+  `error.document_too_complex`, or `error.document_too_large` for pages and sizes. `IwbFuzzTests` fuzzes the reader with the renderer, the PDF, the ODP writer and the PPTX writer.
+- Tests: `IwbTests` (files built in code by `IwbBuilder`, checked as model values and as pixels at 96 dpi; PPTX validated with the Open XML
+  SDK and compared with the board as pictures),
   `IwbSettingsTests`. **No real IWB or SMART Notebook file was tried** (#1665 has none attached).
 
 ## XPS and OpenXPS reader
@@ -5390,6 +5428,36 @@ reader. CHD and CSO are not supported.
 
 ## LibreOffice
 
+### Where it is still picked
+
+With LibreOffice installed, the Filee renderer on and no other optional engine (Pandoc takes some of these when it is
+installed). `LibreOfficeTableTests` works this out from the edges of every format and fails when it changes;
+`FILEE_LIBREOFFICE_TABLE` names a file to write the whole table to (every pair of formats with its routes).
+
+| Conversion | Built-in route | Why LibreOffice |
+|---|---|---|
+| Pages, Numbers, Keynote, WordPerfect, Lotus Word Pro, AbiWord, StarWriter / StarCalc / StarImpress / StarDraw, ClarisWorks, MacWrite, T602, Pocket Word, WPS Spreadsheets and Presentation, Publisher, CorelDRAW, CGM → anything | none | Filee has no reader |
+| Word 6.0 / 95 and Works (`.doc`, `.dot`, `.wps`), PowerPoint 95 (`.ppt`), binary Visio (`.vsd`) → anything | none: the check finds them in the file | Filee has no reader |
+| anything → DOC, PPT | none | no writer |
+| pages of documents, sheets, decks, PDFs and pictures → EMF, WMF | none: the metafile writers take a drawing, not the PDF another step made | drawn from the PDF's ODG |
+| PLT, embroidery, palettes, Gerber, Canvas → EMF, WMF, OTG, FODG; PDF, comics, Canvas → ODP, OTP | none | a step further than the built-in edges lead (they are direct only) |
+| EML, MSG, data files, maps → pictures, SVG, EPS, slides | none (PDF has one) | too many steps through HTML |
+| Word, ODT, RTF, sheets, data and maps → HTML | HWPX writer, then HTML | costs less than the two steps |
+| EMF, WMF → SVG, SVGZ, DXF; PLT, embroidery, palettes, Gerber, Canvas → ODG | through a PDF | costs less than the way through a PDF, which draws the text as outlines |
+| ODP → PPTX, PPTX and PPT → ODP, drawings and SVG → ODG, EMF, WMF, PDF: only a file the check names something in | yes; it names what it leaves out | content the built-in route would lose |
+| XLSX, XLSB, XLS, ODS → PDF: only a workbook `SheetCapabilities` names something in | yes, with a notice | the same |
+
+**The switches** (Settings → Engines → *When LibreOffice is installed*: presentations, Word documents, spreadsheets → PDF)
+stay, although Filee writes a PDF of every format they are about:
+
+- A Word document or a deck the Filee renderer checks off (OLE objects, ActiveX controls, SmartArt without its drawing,
+  WordArt warps, ...) takes the HWPX writer and rhwp, which cost less than LibreOffice's fallback and keep less. Only the
+  switch sends it to LibreOffice.
+- The sheet printer doesn't draw data bars, icon sets, sparklines, conditional formats with formulas, or any conditional
+  format of XLS and ODS, and neither its check nor its notice says so. LibreOffice Calc draws them.
+
+### How it is run
+
 - Each parallel worker gets its own profile under `%APPDATA%\Filee\libreoffice-profiles` (LibreOffice silently
   fails when two conversions share a profile).
 - LibreOffice doesn't open HWP or HWPX: Filee reads them itself ([HWP reader](#hwp-reader), [HWPX
@@ -5428,8 +5496,8 @@ reader. CHD and CSO are not supported.
   CorelDRAW and Visio open in Draw, CGM in Impress, and "SDA" files in Draw (.sda) or Impress (.sdd). ClarisWorks
   files can also be spreadsheets or drawings; Filee treats them as text documents, the common case. SVG, PNG, EMF
   and WMF export the first page.
-- Written only by LibreOffice: XLT (`MS Excel 97 Vorlage/Template`), read by the built-in spreadsheet engine like
-  XLS. Its FODT and template filters (`OpenDocument Text Flat XML`, `writer8_template`, `calc8_template`,
+- XLS and XLT (`MS Excel 97 Vorlage/Template`) are written by the built-in spreadsheet engine; LibreOffice writes them
+  from what only it reads. Its FODT and template filters (`OpenDocument Text Flat XML`, `writer8_template`, `calc8_template`,
   `impress8_template`) stay as edges, but the [forms engine](#opendocument-templates-and-flat-files) costs less.
 - SVG opens in Draw only for EMF and WMF, and for ODG when the [drawing engine](#odg-output) checks it off; the vector
   engine keeps SVG → PDF and images. PDF opens in Draw

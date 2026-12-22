@@ -20,6 +20,10 @@
 //   none); an SVG picture is read as more of the drawing (in its own folder, nested at most 8 deep, loops cut).
 // - Left out and counted (LeftOut): video, audio, animation and foreignObject without text, pictures that can't be
 //   decoded or aren't in the package. Not drawn: filters, masks, clip paths, markers, patterns, CSS style sheets.
+// - Read to be written as another deck (editable, for the PPTX writer), the same drawing in fewer and simpler shapes: a
+//   turned rectangle, ellipse, polygon or path keeps its upright outline and is turned as a shape; the lines of one
+//   text element, each a tspan of its own, are one text box; web links around elements and their desc or title are
+//   the shapes' link and description.
 //
 // Hostile input: XML through SafeXml within DocumentLimits (no DTD; a DOCTYPE without an internal subset is dropped
 // first, as SVG editors write one), nesting (MaxDepth), uses followed, elements visited (use expansions included),
@@ -94,13 +98,19 @@ internal sealed partial class SvgSlideReader
     private long _points;
     private int _depth;
     private int _groups;
+    private readonly bool _editable;
+
+    /// <summary>Characters of an element's description or link kept.</summary>
+    private const int MaxDescription = 4096;
 
     /// <param name="files">A file of the package by the folder of the SVG naming it and its href; null when it isn't there.</param>
     /// <param name="elementsBefore">XML elements the package's other parts held (they count against the limit).</param>
     /// <param name="hidden">Ids of elements not drawn.</param>
+    /// <param name="editable">Read to be written as another deck, not to be drawn.</param>
     public SvgSlideReader(Func<string, string, SvgFile?> files, DocumentLimits limits, int elementsBefore, IEnumerable<string>? hidden,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool editable = false)
     {
+        _editable = editable;
         _files = files;
         _limits = limits;
         _budget = new DocumentBudget(limits);
@@ -300,6 +310,7 @@ internal sealed partial class SvgSlideReader
         if (!IsFinite(matrix))
             return;
         opacity *= style.Opacity;
+        var before = output.Count;
         _depth++;
         try
         {
@@ -348,6 +359,25 @@ internal sealed partial class SvgSlideReader
         {
             _depth--;
         }
+        if (_editable)
+            Describe(element, name, output, before);
+    }
+
+    /// <summary>What an element says about what it drew: the address an a leads to, and its desc or title.</summary>
+    private static void Describe(XElement element, string name, List<SlideElement> output, int from)
+    {
+        if (from == output.Count)
+            return;
+        if (name == "a" && Cut(Href(element)) is { } link)
+        {
+            for (var i = from; i < output.Count; i++)
+                output[i].Link ??= link;
+        }
+        if (output.Count == from + 1 && name != "use")
+            output[from].Description ??= Cut(Child("desc")) ?? Cut(Child("title"));
+
+        string? Child(string kind) => element.Elements().FirstOrDefault(e => e.Name.LocalName == kind)?.Value.Trim();
+        static string? Cut(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Length > MaxDescription ? text[..MaxDescription] : text;
     }
 
     private static void Add(List<SlideElement> output, SlideElement? element)
@@ -436,6 +466,7 @@ internal sealed partial class SvgSlideReader
         float L(string attribute, float fallback = 0) => Length(Attr(element, attribute), 0, style.FontSize) ?? fallback;
         var path = new SKPath();
         var filled = name != "line";
+        SlidePreset? preset = null;
         switch (name)
         {
             case "rect":
@@ -447,7 +478,11 @@ internal sealed partial class SvgSlideReader
                 var ry = Length(Attr(element, "ry"), 0, style.FontSize);
                 var (cornerX, cornerY) = (Math.Clamp(rx ?? ry ?? 0, 0, w / 2), Math.Clamp(ry ?? rx ?? 0, 0, h / 2));
                 if (cornerX > 0 && cornerY > 0)
+                {
                     path.AddRoundRect(rect, cornerX, cornerY);
+                    // The preset's corners are a share of the shorter side, in 100 000ths; the writer compares the outlines.
+                    preset = new SlidePreset("roundRect", new Dictionary<string, double> { ["adj"] = Math.Round(100_000.0 * cornerX / Math.Min(w, h)) });
+                }
                 else
                     path.AddRect(rect);
                 break;
@@ -456,12 +491,14 @@ internal sealed partial class SvgSlideReader
                 if (r <= 0)
                     return null;
                 path.AddCircle(L("cx"), L("cy"), r);
+                preset = new SlidePreset("ellipse");
                 break;
             case "ellipse":
                 var (erx, ery) = (L("rx"), L("ry"));
                 if (erx <= 0 || ery <= 0)
                     return null;
                 path.AddOval(SKRect.Create(L("cx") - erx, L("cy") - ery, erx * 2, ery * 2));
+                preset = new SlidePreset("ellipse");
                 break;
             case "line":
                 path.MoveTo(L("x1"), L("y1"));
@@ -492,6 +529,14 @@ internal sealed partial class SvgSlideReader
         if (style.EvenOdd)
             path.FillType = SKPathFillType.EvenOdd;
         var local = path.TightBounds;
+        // To edit, a turned shape is its upright outline and a turn; what the turn is about doesn't move.
+        var turn = 0f;
+        if (_editable && name is not ("line" or "polyline") && Upright(matrix) is { } degrees)
+        {
+            var center = matrix.MapPoint(local.MidX, local.MidY);
+            turn = degrees;
+            matrix = SKMatrix.CreateRotationDegrees(-turn, center.X, center.Y).PreConcat(matrix) with { SkewX = 0, SkewY = 0 };
+        }
         path.Transform(matrix);
         var bounds = path.TightBounds;
         if (path.IsEmpty || !IsFinite(bounds))
@@ -505,10 +550,23 @@ internal sealed partial class SvgSlideReader
         return new SlideShape
         {
             Bounds = bounds,
-            Paths = [new SlidePath(path, fill is null ? PathFill.None : PathFill.Normal)],
+            Rotation = turn,
+            Preset = preset,
+            // A preset without a fill still has an inside; PresetMatch compares that too.
+            Paths = [new SlidePath(path, fill is null && !(_editable && filled) ? PathFill.None : PathFill.Normal)],
             Fill = fill,
             Line = line,
         };
+    }
+
+    /// <summary>The turn of a matrix that only turns, scales and mirrors, in degrees (0–360); null for an upright or skewed one.</summary>
+    private static float? Upright(SKMatrix matrix)
+    {
+        var (x, y) = (matrix.MapVector(1, 0), matrix.MapVector(0, 1));
+        if (matrix is { SkewX: 0, SkewY: 0 } || !(x.Length > 0 && y.Length > 0) || Math.Abs(x.X * y.X + x.Y * y.Y) > 1e-4f * x.Length * y.Length)
+            return null;
+        var degrees = MathF.Atan2(x.Y, x.X) * 180 / MathF.PI;
+        return degrees < 0 ? degrees + 360 : degrees;
     }
 
     private SlideLine? Line(SvgStyle style, float opacity, SvgDocument document, SKMatrix matrix, SKRect local)
@@ -638,13 +696,21 @@ internal sealed partial class SvgSlideReader
         var y = Numbers(Attr(text, "y")) is [var top, ..] ? top : 0;
         var chunks = new List<Chunk> { new(x, y, style.TextAnchor) };
         Gather(text, style, chunks, positioned: true);
-        foreach (var chunk in chunks)
+        var lines = chunks.Select(chunk => (Chunk: chunk, Runs: Trim(chunk.Lines[0]))).Where(line => line.Runs.Count > 0).ToList();
+        for (var i = 0; i < lines.Count; i++)
         {
-            var runs = Trim(chunk.Lines[0]);
-            if (runs.Count == 0)
-                continue;
+            var (chunk, runs) = lines[i];
             var size = runs[0].Style.FontSize;
-            var width = runs.Sum(r => r.Text.Length * r.Style.FontSize * CharWidth);
+            // To edit, the lines set under this one are more paragraphs of the same box, as far apart as they are set.
+            var paragraphs = new List<List<Run>> { runs };
+            var pitches = new List<float>();
+            while (_editable && i + 1 < lines.Count && Below(lines[i].Chunk, lines[i + 1].Chunk, lines[i + 1].Runs[0].Style.FontSize) is { } pitch)
+            {
+                i++;
+                paragraphs.Add(lines[i].Runs);
+                pitches.Add(pitch);
+            }
+            var width = paragraphs.Max(p => p.Sum(r => r.Text.Length * r.Style.FontSize * CharWidth));
             var left = chunk.Anchor switch
             {
                 "middle" => chunk.X - width / 2,
@@ -657,10 +723,15 @@ internal sealed partial class SvgSlideReader
                 "end" => HAlign.Right,
                 _ => HAlign.Left,
             };
-            var local = SKRect.Create(left, chunk.Y - size * Ascent, Math.Max(width, 1), size * 1.25f);
-            Add(output, TextBox(matrix, local, [runs], align, wrap: false, TextAnchor.Top, opacity));
+            var local = SKRect.Create(left, chunk.Y - size * Ascent, Math.Max(width, 1), size * 1.25f + pitches.Sum());
+            Add(output, TextBox(matrix, local, paragraphs, align, wrap: false, TextAnchor.Top, opacity, pitches));
         }
     }
+
+    /// <summary>How far <paramref name="next"/> is set under <paramref name="line"/> when it is its next line: at the same place, by a line's height.</summary>
+    /// <param name="size">The next line's font size.</param>
+    private static float? Below(Chunk line, Chunk next, float size) =>
+        next.Anchor == line.Anchor && Math.Abs(next.X - line.X) <= size * 0.02f && next.Y - line.Y is var pitch && pitch >= size * 0.8f && pitch <= size * 3 ? pitch : null;
 
     private void TextArea(XElement area, SKMatrix matrix, SvgStyle style, float opacity, List<SlideElement> output)
     {
@@ -784,7 +855,9 @@ internal sealed partial class SvgSlideReader
     }
 
     /// <summary>A text box over <paramref name="local"/> (user units), turned and scaled with <paramref name="matrix"/>.</summary>
-    private SlideShape? TextBox(SKMatrix matrix, SKRect local, List<List<Run>> lines, HAlign align, bool wrap, TextAnchor anchor, float opacity)
+    /// <param name="pitches">How far the baselines of the second line and the ones after it are under the line before (user units); null for single-spaced lines.</param>
+    private SlideShape? TextBox(SKMatrix matrix, SKRect local, List<List<Run>> lines, HAlign align, bool wrap, TextAnchor anchor, float opacity,
+        List<float>? pitches = null)
     {
         if (Place(matrix, local) is not var (bounds, rotation, _))
             return null;
@@ -798,11 +871,15 @@ internal sealed partial class SvgSlideReader
             Wrap = wrap,
             Anchor = anchor,
         };
-        foreach (var line in lines)
+        for (var i = 0; i < lines.Count; i++)
         {
+            var line = lines[i];
             _budget.Paragraph();
             var mark = line.Count > 0 ? Format(line[0].Style, scale, opacity) : default;
-            var paragraph = new HParagraph { Format = Single with { Align = align }, MarkFormat = mark };
+            var spacing = Single with { Align = align };
+            if (i > 0 && i <= pitches?.Count)
+                spacing = spacing with { Layout = new HParaLayout(LineHeight: new HLineHeight(HLineHeightRule.Exact, (int)Math.Clamp(Math.Round(pitches[i - 1] * scale * 100), 1, 158_400))) };
+            var paragraph = new HParagraph { Format = spacing, MarkFormat = mark };
             foreach (var run in line)
             {
                 if (Format(run.Style, scale, opacity) is var format && format.Color is not null)

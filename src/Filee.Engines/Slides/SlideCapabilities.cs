@@ -9,7 +9,9 @@
 // preset shapes not in PresetShapes, and pictures Skia can't decode (TIFF, JPEG XR).
 //
 // The ODP writer asks the same check for the decks it writes (forOdp): there 3D is no reason, since it keeps a shape's
-// turn and extrusion as ODF extrusion attributes (bevels and materials left out).
+// turn and extrusion as ODF extrusion attributes (bevels and materials left out). For a deck written as another one
+// (editable) hidden slides are looked at too, and its note also counts what a picture of the slides doesn't show:
+// animations and transitions, videos and sounds (their picture stays) and form controls.
 //
 // A PowerPoint 97–2003 deck is looked through as the PPTX package it translates to, after what the translation leaves
 // out (Office/Ppt: freeforms, WordArt, ...); a PowerPoint 95 file is named as such.
@@ -41,14 +43,15 @@ internal static class SlideCapabilities
 
     /// <summary>The first thing in the deck the renderer doesn't draw; null when it draws everything (or the file can't be read).</summary>
     /// <param name="forOdp">For the ODP writer, which keeps 3D.</param>
-    public static string? FirstUnsupported(string path, CancellationToken cancellationToken = default, bool forOdp = false)
+    /// <param name="editable">For a deck written as another one, its hidden slides too.</param>
+    public static string? FirstUnsupported(string path, CancellationToken cancellationToken = default, bool forOdp = false, bool editable = false)
     {
         try
         {
             if (PptReader.Unsupported(path) is { } old)
                 return old;
             using var package = SlidePackage.Open(path);
-            return package.Dropped ?? Scan(package, null, cancellationToken, forOdp);
+            return package.Dropped ?? Scan(package, null, cancellationToken, forOdp, editable);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or Core.Conversion.ConversionRefusedException)
         {
@@ -62,15 +65,16 @@ internal static class SlideCapabilities
     /// for the deck's note: what a PowerPoint 97–2003 translation left out, everything the check would name, and
     /// embedded objects and charts drawn from the picture stored for them. The check's pass, to the end.
     /// </summary>
-    public static void Count(SlidePackage package, SlideLeftOut leftOut, CancellationToken cancellationToken = default)
+    /// <param name="editable">For the ODP writer: the deck written as another one, not drawn.</param>
+    public static void Count(SlidePackage package, SlideLeftOut leftOut, CancellationToken cancellationToken = default, bool editable = false)
     {
-        foreach (var (kind, count) in package.DroppedKinds)
+        foreach (var (kind, count) in package.DroppedKinds.Where(k => editable || k.Key != SlideLeftOut.Animations))
             leftOut.Add(kind, count);
-        Scan(package, leftOut, cancellationToken, forOdp: false);
+        Scan(package, leftOut, cancellationToken, forOdp: editable, editable);
     }
 
     /// <summary>The first feature named; with <paramref name="leftOut"/>, every element is looked at and counted.</summary>
-    private static string? Scan(SlidePackage package, SlideLeftOut? leftOut, CancellationToken cancellationToken, bool forOdp)
+    private static string? Scan(SlidePackage package, SlideLeftOut? leftOut, CancellationToken cancellationToken, bool forOdp, bool editable)
     {
         var presentationPart = package.MainPart ?? "ppt/presentation.xml";
         var presentation = package.Part(presentationPart);
@@ -87,8 +91,10 @@ internal static class SlideCapabilities
         {
             cancellationToken.ThrowIfCancellationRequested();
             var slide = package.Target(presentationPart, (string?)id.Attribute(R + "id"));
-            if (slide is null || !listed.Add(slide) || package.Part(slide) is not { } root || (string?)root.Attribute("show") is "0" or "false")
+            if (slide is null || !listed.Add(slide) || package.Part(slide) is not { } root || !editable && (string?)root.Attribute("show") is "0" or "false")
                 continue;
+            if (editable && Moves(root))
+                leftOut?.Add(SlideLeftOut.Animations);
             if (seen.Add(slide))
                 parts.Add(slide);
             var layout = package.TargetOfType(slide, "/slideLayout");
@@ -123,12 +129,23 @@ internal static class SlideCapabilities
                 continue;
             var own = listed.Contains(part);
             var feature = Part(package, part, root, themedEffects, own ? null : placeholder => inherited.Contains((part.ToUpperInvariant(), placeholder)),
-                leftOut, cancellationToken, forOdp);
+                leftOut, cancellationToken, forOdp, editable);
             first ??= feature;
             if (first is not null && leftOut is null)
                 return first;
         }
         return first;
+    }
+
+    /// <summary>Elements of a slide's timing that animate something (PowerPoint also writes an empty timing root).</summary>
+    private static readonly HashSet<string> Animating = ["anim", "animClr", "animEffect", "animMotion", "animRot", "animScale", "set"];
+
+    /// <summary>Whether a slide has a transition (or goes on by itself) or animations.</summary>
+    private static bool Moves(XElement slide)
+    {
+        var own = slide.Elements().SelectMany(e => e.Name.LocalName == "AlternateContent" ? e.Elements().Elements() : [e]).ToList();
+        return own.Any(e => e.Name.LocalName == "transition" && (e.HasElements || e.Attribute("advTm") is not null))
+               || own.Where(e => e.Name.LocalName == "timing").Any(e => e.Descendants().Any(d => d.Name.Namespace == P && Animating.Contains(d.Name.LocalName)));
     }
 
     /// <summary>
@@ -199,7 +216,7 @@ internal static class SlideCapabilities
 
     /// <param name="inherited">For a layout or master, whether a slide's text takes the formatting of its placeholder of that kind.</param>
     private static string? Part(SlidePackage package, string part, XElement root, HashSet<int> themedEffects, Func<string, bool>? inherited, SlideLeftOut? leftOut,
-        CancellationToken cancellationToken, bool forOdp)
+        CancellationToken cancellationToken, bool forOdp, bool editable)
     {
         var count = 0;
         string? first = null;
@@ -225,6 +242,9 @@ internal static class SlideCapabilities
                 "prstGeom" when (string?)element.Attribute("prst") is { } preset && !PresetShapes.Known(preset) =>
                     new Finding($"the preset shape {preset}", "shapes"),
                 "blip" => Picture(package, part, element),
+                "videoFile" or "quickTimeFile" when editable => new Finding(null, "videos"),
+                "audioFile" or "wavAudioFile" or "audioCd" when editable => new Finding(null, "objects"),
+                "control" when editable && element.Name.Namespace == P => new Finding(null, "form_controls"),
                 _ => default,
             };
             if (finding.Kind is { } kind)
