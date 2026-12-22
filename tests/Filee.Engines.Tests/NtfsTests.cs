@@ -76,7 +76,7 @@ public class NtfsTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<Eng
                 // 7-Zip writes an empty file for what isn't one, a folder for the junction, and a stream to NTFS only.
                 var target = Fixture.NewFolder();
                 await Run7zAsync("x", "-y", "-o" + target, "-x!link", "-x!junction", "-x!app.exe", "-x!socket", "-x!online only.bin", "-x!*:*", "-x![SYSTEM]", Write("volume.img", image));
-                Assert.Equal(Expected(all), Snapshot(target));
+                AssertSameAsSevenZip(all, target, "hard links");
             }
         }
     }

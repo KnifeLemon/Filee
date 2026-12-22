@@ -105,7 +105,8 @@ internal sealed class FuzzHarness(EngineFixture fx, int quickIterations, int qui
         // Every seed itself reads without trouble.
         foreach (var bytes in seeds)
         {
-            var outcome = DocumentFuzzer.Run(load(bytes), Timeout);
+            // The first read also loads the code and the computer's fonts, which can take long on a busy test machine.
+            var outcome = DocumentFuzzer.Run(load(bytes), Timeout * 4);
             if (SeedsMustRead)
                 Assert.Equal(DocumentFuzzer.Outcome.Read, outcome);
         }
