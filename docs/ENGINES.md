@@ -1106,7 +1106,7 @@ the region from what the XLSB reader reads, with the same settings put on the sh
 ## Spreadsheet printing
 
 `SheetPrintConverter` (engine id `sheet-print`) prints XLSX (and XLSM / XLTX), XLSB, XLS (and XLT) and ODS to PDF the way
-Excel prints a whole workbook, without Excel or LibreOffice (GitHub Project 4, item *Spreadsheet print layout →
+Excel prints a whole workbook, without Excel or LibreOffice (the built-in engines board, item *Spreadsheet print layout →
 PDF*). The readers above keep each sheet's page setup; `Office/Sheets/Print` lays the pages out with Excel's page logic
 and draws them with the Filee renderer's PDF writer (`Rendering/PdfPageWriter`, fonts subset by Filee) and its text
 services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line breaker).
@@ -1276,7 +1276,7 @@ rendered glyph with its source bitmap.
 
 ## Filee renderer: PDF output
 
-Groundwork for Filee's own document renderer (GitHub Project 4, "Filee: built-in engines", item *Layout engine: PDF
+Groundwork for Filee's own document renderer (the built-in engines board, item *Layout engine: PDF
 backend and font subsetting spike*). The layout engine's page model is drawn through it; the engine itself is the
 default document → PDF engine (below).
 
@@ -1443,7 +1443,7 @@ at 100 dpi) with thresholds kept in `tests/Filee.Engines.Tests/RenderQuality/ren
 
 ## Filee renderer: fonts, shaping and Unicode tables
 
-The text services of Filee's own document renderer (GitHub Project 4, item *Layout engine: font resolver, HarfBuzz
+The text services of Filee's own document renderer (the built-in engines board, item *Layout engine: font resolver, HarfBuzz
 shaper and Unicode tables*), in `src/Filee.Engines/Typesetting`. No converter uses them yet; paragraph layout, CJK
 typography and the bidirectional algorithm build on them. They use only what Filee already runs in-process: SkiaSharp's
 font manager, HarfBuzzSharp and .NET.
@@ -1510,7 +1510,7 @@ into precomposed syllables, a dotted circle only for a broken cluster).
 document, whose license asks for this notice in the product's interface, manuals, help and source; it is also in
 THIRD-PARTY-NOTICES.md, which the About page shows.)
 
-Paragraph layout of Filee's own renderer (GitHub Project 4, item *Layout engine: paragraph layout and line breaking*),
+Paragraph layout of Filee's own renderer (the built-in engines board, item *Layout engine: paragraph layout and line breaking*),
 in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality harness measures it against rhwp.
 
 - **Line breaking** (`LineBreaker.cs`): UAX #14 at Unicode 16.0, rules LB1–LB31; it passes all 16,672 cases of
@@ -1549,7 +1549,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
   - Direction: a simplified bidirectional algorithm (strong letters and numbers set the levels, neutrals take the
     direction around them, rule L2 reorders). The runs stay in logical order in the page, so the PDF's text reads as
     it was written. Explicit embeddings, isolates and brackets come with the bidi milestone.
-- **한글's stored lines** (GitHub Project 4, item *Layout engine: honor stored HWP/HWPX line layout*): an HWPX that
+- **한글's stored lines** (the built-in engines board, item *Layout engine: honor stored HWP/HWPX line layout*): an HWPX that
   한글 saved stores each line's start, height and baseline (`hp:linesegarray`), and 한글 draws from them when it opens
   the file rather than breaking the lines again (checked with 한글: a paragraph whose stored line no longer fits is
   squeezed into it; without the stored lines 한글 breaks it like Filee).
@@ -1567,7 +1567,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
   - On the HWPX files attached to Filee's issues, 768 of 769 stored paragraphs convert. The body text of the one
     single-column document breaks exactly where 한글's own PDF of it does; the rest of the pages differ where tables,
     columns and equations are, which later items lay out.
-- **Page composer** (`PageComposer.cs`, GitHub Project 4 item *Layout engine: page composer*; `FileeRenderer.cs`
+- **Page composer** (`PageComposer.cs`, built-in engines board item *Layout engine: page composer*; `FileeRenderer.cs`
   writes its pages as a PDF):
   - Pages: each section starts a page with its paper, margins and gutter; the body runs from the top margin and header
     area to the footer area; a page break before a paragraph starts a page, a column break the next column (a page in
@@ -1614,7 +1614,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     from the paper's edges (offsetFrom="page") or out from the text and around the header and footer areas, on all
     pages, the first or all but the first (w:display); line styles it doesn't draw become a single or double line,
     picture borders a single line. Word draws its page border over the text and objects unless w:zOrder="back".
-- **Columns, footnotes and endnotes** (`PageComposer.cs`, GitHub Project 4 item *Layout engine: multi-column layout,
+- **Columns, footnotes and endnotes** (`PageComposer.cs`, built-in engines board item *Layout engine: multi-column layout,
   footnotes and endnotes*):
   - Columns: a section's newspaper columns at their gap, with a separator line between them when the section has one;
     text fills a column, then the next, then the next page. A column break starts the next column; 한글's stored lines
@@ -1642,7 +1642,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     0.8 pt; hwpxlib's three-column sample has every line as 한글's, on two pages, in the same columns.
   - Not yet: footnotes go across the text width also in columns (한글 puts them under each column); the separator line is solid; a note's own number is not
     raised where the section asks for it.
-- **Tables** (`TableLayout.cs`, GitHub Project 4 item *Layout engine: tables*):
+- **Tables** (`TableLayout.cs`, built-in engines board item *Layout engine: tables*):
   - Grid: cells take their column (or the next free one past cells spanning down from above) and their row and column
     spans. Columns take the table's absolute widths, else its relative ones (columns without one share the rest), else
     equal shares; tables of other formats (a spreadsheet's columns) are scaled down to the text width when wider, 한글's
@@ -1679,7 +1679,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     한글's; the other form (강사카드) now takes one page like 한글's, 97% of its lines the same.
   - Measured: those formats compose without losing text (read back from the PDF), and some 650 pages of Korean text
     compose in about 6 seconds (the item asks for 640 pages in 30 s; rhwp took some 48 minutes, #127).
-- **Floating objects** (`FloatingObjects.cs`, GitHub Project 4 item *Layout engine: floating objects*):
+- **Floating objects** (`FloatingObjects.cs`, built-in engines board item *Layout engine: floating objects*):
   - Placement as 한글 places objects, measured on 한글's PDFs of written test files: across, against the paper, the text
     area between the margins (PAGE), the column or the paragraph within its indents; LEFT from the left edge, RIGHT the
     offset in from the right edge, CENTER from the centre; INSIDE and OUTSIDE by the page's side. Down, against the
@@ -1705,7 +1705,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     a share of the column or not grown to the text.
   - Not yet: pictures' effects (shadow, glow, soft edge, reflection), objects' captions, text in a text box turned
     with it, text on both sides of an object, and the distance objects keep from text (outer margins).
-- **Equations** (`MathLayout.cs`, `Hwp/Hwpx/EquationParser.cs`, GitHub Project 4 item *Layout engine: equations*):
+- **Equations** (`MathLayout.cs`, `Hwp/Hwpx/EquationParser.cs`, built-in engines board item *Layout engine: equations*):
   - 한글's equation script is read into the equation tree Word math is read into, the way 한글 reads it: command words
     split off the start of a run of letters ("rmA" → rm A, "cupB" → cup B, "itn" → it n), the letters left one
     variable; over and atop between neighbours, sqrt and root … of, LEFT … RIGHT (a missing side empty), matrices,
@@ -1726,7 +1726,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     page as 한글's (the first paper takes 11 pages to 한글's 10); hwplib's 수식 and hwpxlib's SimpleEquation samples
     drawn as 한글 draws them. Filee's equations come out a median 9% wider than 한글's boxes, so they are narrowed.
   - Not yet: 한글's own character widths for equations, equation captions, colour and font changes inside an equation.
-- **CJK typography** (GitHub Project 4 item *Layout engine: CJK typography*):
+- **CJK typography** (built-in engines board item *Layout engine: CJK typography*):
   - No overlapping glyphs in Chinese, Japanese and Korean paragraphs with curly and corner quotes, brackets, book title
     marks and Latin in between: glyphs take the advances HarfBuzz gives with the font that draws them, and with Word's
     `w:hint="eastAsia"` ambiguous characters (curly quotes, dashes, ellipsis) take the East Asian font (`FontSlots`).
@@ -1741,7 +1741,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
   - Not yet: punctuation compression (Word's and 한글's 문장 부호 압축), Word's choice of the East Asian font for
     ambiguous characters by the run's language without a hint, and Word's document grid (lines on #280's grid follow
     the reader's estimate; without Word to check against it is left as it is).
-- **Bidirectional text and complex scripts** (GitHub Project 4 item *Layout engine: bidirectional text and
+- **Bidirectional text and complex scripts** (built-in engines board item *Layout engine: bidirectional text and
   complex-script line breaking*):
   - The Unicode Bidirectional Algorithm in full (`BidiAlgorithm.cs`, UAX #9 of Unicode 16): the paragraph's direction
     from its first strong character outside isolates, explicit embeddings, overrides and isolates, isolating run
@@ -1782,7 +1782,7 @@ line, which 한글 keeps on one line.
 
 ## Filee renderer: slides
 
-Filee's own slide renderer (GitHub Project 4, item *Built-in slide renderer (PPTX → PDF / PNG)*), in
+Filee's own slide renderer (the built-in engines board, item *Built-in slide renderer (PPTX → PDF / PNG)*), in
 `src/Filee.Engines/Slides`: a deck read into a slide model and drawn with the layout engine's text services onto the
 page record PDF and pictures are written from, without LibreOffice. It is part of the Filee renderer: with
 *Use the Filee renderer* on (the default), PPTX, PPTM, POTX, POTM and PPSX → PDF, PNG and JPG take it, and PPT

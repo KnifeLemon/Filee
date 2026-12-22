@@ -26,7 +26,7 @@ jobs:
   # - macos: the macOS packages and tests. macOS runners are few and queue, so a pull request runs them only when it
   #   touches macOS files, code that branches on macOS, the projects, packages or build scripts, or carries the
   #   `macos` label (add it, then re-run the workflow). Pushes to main always run them.
-  # - full: false for a pull request into builtin-engines (Project 4), which then runs Windows x64 and Linux x64 only:
+  # - full: false for a pull request into builtin-engines (the built-in engines branch), which then runs Windows x64 and Linux x64 only:
   #   no macOS and no Windows ARM64. The engine work lands there in many waves, and the whole matrix for each would
   #   take hours. Add the `full-ci` label (then re-run) for everything; the branch's merge into main runs it anyway.
   changes:

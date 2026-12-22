@@ -1,4 +1,4 @@
-// Equations for the layout engine (GitHub Project 4 item "Layout engine: equations"): the equation tree (MathNode,
+// Equations for the layout engine (built-in engines board item "Layout engine: equations"): the equation tree (MathNode,
 // read from 한글's equation script by Hwp/Hwpx/EquationParser or from Word math by Docx/OmmlReader) laid out into a
 // box with its width, height above the baseline and depth below it, drawn with the document's fonts.
 //

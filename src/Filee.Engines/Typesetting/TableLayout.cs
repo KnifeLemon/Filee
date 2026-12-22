@@ -1,4 +1,4 @@
-// Lays out tables (GitHub Project 4, item "Layout engine: tables") for the page composer, and stacks the blocks of
+// Lays out tables (the built-in engines board, item "Layout engine: tables") for the page composer, and stacks the blocks of
 // any paragraph list (a cell, a header or footer) into pieces the composer and cells draw.
 //
 // - Grid: cells take their column (or the next free one, skipping cells that span down from above), their column and
