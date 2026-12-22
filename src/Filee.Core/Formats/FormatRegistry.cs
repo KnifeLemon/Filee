@@ -193,7 +193,6 @@ public static class FormatRegistry
         new("xlsb", "XLSB", FormatCategory.Spreadsheet, ["xlsb"], Writable: false),
         new("xls", "XLS", FormatCategory.Spreadsheet, ["xls"]),
         new("xlt", "XLT", FormatCategory.Spreadsheet, ["xlt"]),
-        new("xlsb", "XLSB", FormatCategory.Spreadsheet, ["xlsb"], Writable: false),
         new("ods", "ODS", FormatCategory.Spreadsheet, ["ods"]),
         new("ots", "OTS", FormatCategory.Spreadsheet, ["ots"]),
         new("fods", "FODS", FormatCategory.Spreadsheet, ["fods"]),
