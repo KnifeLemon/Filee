@@ -4,12 +4,15 @@
 // - Sources: SVG and SVGZ (SvgDrawingReader; a file with what that reader doesn't draw, such as filters, masks or CSS,
 //   is checked off to LibreOffice Draw, whose SVG import draws more), the drawing formats read into the slide model
 //   (DrawingFormats: Visio, ODG / OTG / FODG, whiteboards; each with its check) and mind maps.
+// - EMF ↔ WMF: one metafile's records written as the other's (Metafiles/MetafileReplay). An EMF that holds its drawing
+//   only as EMF+ records, which Filee doesn't draw, is checked off.
 // - A metafile holds one picture: a drawing of several pages becomes a file per page (_p1, _p2, ...), the PDF
 //   options' page range choosing them, as SVG and PNG output do.
 // - Costs: the ODP writer's (8), below LibreOffice's fallback (25) whatever the engine order adds; direct only.
 
 using Filee.Core.Conversion;
 using Filee.Engines.Hwp.Hwpx.Markup;
+using Filee.Engines.Metafiles;
 using Filee.Engines.Pdf;
 using Filee.Engines.Slides;
 using Filee.Engines.Typesetting;
@@ -33,6 +36,8 @@ public sealed partial class DrawingConverter
         foreach (var from in MetafileSources)
             foreach (var to in MetafileTargets)
                 yield return new ConversionEdge(from, to, OdgCost, DirectOnly: true, Checked: from is "svg" or "svgz");
+        yield return new ConversionEdge("emf", "wmf", OdgCost, DirectOnly: true, Checked: true);
+        yield return new ConversionEdge("wmf", "emf", OdgCost, DirectOnly: true);
     }
 
     private static bool IsMetafile(string format) => MetafileTargets.Contains(format, StringComparer.OrdinalIgnoreCase);
@@ -40,6 +45,16 @@ public sealed partial class DrawingConverter
     /// <summary>The source's pages in the page range, each written as an EMF or a WMF.</summary>
     private List<string> WriteMetafiles(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
+        if (IsMetafile(step.From))
+        {
+            var limits = MetafileLimits.Default;
+            var other = MetafileReplay.Convert(Metafile.Bytes(step.InputPath, limits), step.To == "wmf" ? MetafileFormat.Wmf : MetafileFormat.Emf, limits, cancellationToken);
+            if (step.Output.Allocate(step.To) is not { } target)
+                return [];
+            File.WriteAllBytes(target, other);
+            progress?.Report(1);
+            return [target];
+        }
         var deck = ReadForOdg(step, progress, cancellationToken);
         if (deck.Slides.Count == 0)
             throw new InvalidDataException("The drawing has no pages.");

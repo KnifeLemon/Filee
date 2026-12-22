@@ -1,6 +1,6 @@
 // Filee's own EMF and WMF writers: what is drawn in page points (y downwards, the page model's coordinates) becomes
 // metafile records. EmfWriter writes [MS-EMF], WmfWriter a placeable [MS-WMF]; both are written from Microsoft's
-// specifications. Drawings/DrawingMetafile walks the slide model into these calls.
+// specifications. Drawings/DrawingMetafile walks the slide model into these calls, MetafileReplay another metafile.
 //
 // What each call becomes (the formats differ in what they can hold):
 // - Paths (lines, Béziers, closed figures): EMF path brackets with curves kept; WMF has no curves or paths, so its
@@ -372,7 +372,8 @@ internal abstract class MetafileWriter
     // ───────────────────────── Text ─────────────────────────
 
     /// <summary>A glyph run: as text where the format can hold it (<see cref="TryText"/>), else as its glyphs' outlines.</summary>
-    public void Text(GlyphRun run)
+    /// <param name="face">The face name to write; empty for the run's own font's.</param>
+    public void Text(GlyphRun run, string face = "")
     {
         if (run.Glyphs.Length == 0)
             return;
@@ -386,7 +387,7 @@ internal abstract class MetafileWriter
                 area.Transform(frame);
             Clip(area);
         }
-        if (Segments(run) is not { } segments || !TryText(run, Face(run), segments))
+        if (Segments(run) is not { } segments || !TryText(run, face.Length > 0 ? Face(run) with { Name = face } : Face(run), segments))
         {
             using var outlines = Outlines(run);
             if (!outlines.IsEmpty)
@@ -499,6 +500,17 @@ internal abstract class MetafileWriter
                 or '‌' or '‍')
             return true;
         return char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+    }
+
+    /// <summary>The scale of a transform that keeps shapes' form (turns, mirrors, one scale), or null for a squeeze or skew.</summary>
+    internal static float? Similarity(SKMatrix m)
+    {
+        var (a, b, c, d) = (m.ScaleX, m.SkewY, m.SkewX, m.ScaleY);
+        var x = MathF.Sqrt(a * a + b * b);
+        var y = MathF.Sqrt(c * c + d * d);
+        if (x <= 0 || Math.Abs(x - y) > 1e-3f * Math.Max(x, y) || Math.Abs(a * c + b * d) > 1e-3f * x * y)
+            return null;
+        return x;
     }
 
     // ───────────────────────── Limits ─────────────────────────

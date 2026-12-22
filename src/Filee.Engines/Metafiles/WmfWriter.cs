@@ -8,8 +8,9 @@
 //   box, which is how Word, PowerPoint and LibreOffice place a WMF.
 // - No curves, paths or world transforms: outlines are flattened into polygons (a tenth of a logical unit off at most)
 //   in page coordinates.
-// - No clip paths: clips are applied to the geometry itself (path intersections), so a clipped fill is the part
-//   inside; a clipped picture keeps only its pixels inside (masked, see below).
+// - No clip paths: clips are applied to the geometry itself (its outlines cut at a rectangle's sides, path
+//   intersections for other clips), so a clipped fill is the part inside; a clipped picture keeps only its pixels
+//   inside (masked, see below).
 // - Pens: GDI draws wide WMF pens with round caps and joins and no dashes, so only such lines are pens; other lines
 //   (dashes, butt or square caps, miter or bevel joins, clipped lines) are filled as their outlines, which keeps
 //   their exact form.
@@ -213,7 +214,17 @@ internal sealed class WmfWriter : MetafileWriter
 
     public override void Clip(SKPath path)
     {
-        var next = _clip is null ? new SKPath(path) : _clip.Op(path, SKPathOp.Intersect) ?? new SKPath();
+        SKPath next;
+        if (_clip is { IsRect: true } && path.IsRect)
+        {
+            next = new SKPath();
+            if (_clip.Bounds.IntersectsWith(path.Bounds))
+                next.AddRect(SKRect.Intersect(_clip.Bounds, path.Bounds));
+        }
+        else
+        {
+            next = _clip is null ? new SKPath(path) : _clip.Op(path, SKPathOp.Intersect) ?? new SKPath();
+        }
         _clip?.Dispose();
         _clip = next;
     }
@@ -225,6 +236,8 @@ internal sealed class WmfWriter : MetafileWriter
             return true;
         if (_clip.IsEmpty)
             return false;
+        if (_clip.IsRect)
+            return _clip.Bounds.Contains(area);
         using var box = new SKPath();
         box.AddRect(area);
         using var outside = box.Op(_clip, SKPathOp.Difference);
@@ -237,11 +250,14 @@ internal sealed class WmfWriter : MetafileWriter
     {
         if (color.Alpha == 0 || path.IsEmpty)
             return;
-        using var clipped = _clip is null ? null : path.Op(_clip, SKPathOp.Intersect);
-        var shape = _clip is null ? path : clipped;
+        if (_clip is { IsEmpty: true })
+            return;
+        SKRect? within = _clip is { IsRect: true } ? _clip.Bounds : null;
+        using var clipped = _clip is null || within is not null ? null : path.Op(_clip, SKPathOp.Intersect);
+        var shape = _clip is null || within is not null ? path : clipped;
         if (shape is null || shape.IsEmpty)
             return;
-        var polygons = Polygons(shape);
+        var polygons = Polygons(shape, within);
         if (polygons.Count == 0)
             return;
         SolidBrush(color);
@@ -346,26 +362,59 @@ internal sealed class WmfWriter : MetafileWriter
         }
     }
 
-    /// <summary>The path's outlines in logical units (open ones taken as closed, as a fill closes them).</summary>
-    private List<List<(short X, short Y)>> Polygons(SKPath path) => [.. Figures(path).Select(f => f.Points)];
+    /// <summary>The path's outlines in logical units (open ones taken as closed, as a fill closes them), cut at the sides of <paramref name="within"/>.</summary>
+    private List<List<(short X, short Y)>> Polygons(SKPath path, SKRect? within) =>
+        [.. Figures(path, within is { } box && !box.Contains(path.Bounds) ? box : null).Select(f => f.Points)];
+
+    /// <summary>
+    /// An outline's part inside a rectangle, cut at one side after the other; where it leaves and comes back it runs along
+    /// the side, which fills nothing.
+    /// </summary>
+    private static List<SKPoint> Cut(List<SKPoint> outline, SKRect box)
+    {
+        for (var side = 0; side < 4 && outline.Count > 0; side++)
+        {
+            // How far inside the side a point is.
+            float Inside(SKPoint p) => side switch { 0 => p.X - box.Left, 1 => box.Right - p.X, 2 => p.Y - box.Top, _ => box.Bottom - p.Y };
+            var kept = new List<SKPoint>(outline.Count + 4);
+            var (last, was) = (outline[^1], Inside(outline[^1]));
+            foreach (var point in outline)
+            {
+                var now = Inside(point);
+                if (now >= 0 != was >= 0)
+                {
+                    var t = was / (was - now);
+                    kept.Add(new SKPoint(last.X + (point.X - last.X) * t, last.Y + (point.Y - last.Y) * t));
+                }
+                if (now >= 0)
+                    kept.Add(point);
+                (last, was) = (point, now);
+            }
+            outline = kept;
+        }
+        return outline;
+    }
 
     /// <summary>The path's figures flattened into logical units, and whether each was closed.</summary>
-    private List<(List<(short X, short Y)> Points, bool Closed)> Figures(SKPath path)
+    /// <param name="within">Only their part inside this rectangle, as closed figures; null for all.</param>
+    private List<(List<(short X, short Y)> Points, bool Closed)> Figures(SKPath path, SKRect? within = null)
     {
         var figures = new List<(List<(short X, short Y)> Points, bool Closed)>();
-        List<(short X, short Y)>? current = null;
-        void Add(SKPoint point)
-        {
-            current ??= [];
-            var p = (X(point.X), X(point.Y));
-            if (current.Count == 0 || current[^1] != p)
-                current.Add(p);
-        }
+        var current = new List<SKPoint>();
+        void Add(SKPoint point) => current.Add(point);
         void Finish(bool closed)
         {
-            if (current is { Count: > 0 })
-                figures.Add((current, closed));
-            current = null;
+            var outline = within is { } box ? Cut(current, box) : current;
+            var points = new List<(short X, short Y)>(outline.Count);
+            foreach (var point in outline)
+            {
+                var p = (X(point.X), X(point.Y));
+                if (points.Count == 0 || points[^1] != p)
+                    points.Add(p);
+            }
+            if (points.Count > 0)
+                figures.Add((points, closed || within is not null));
+            current = [];
         }
         var tolerance = Flatness / _scale;
         using var iterator = path.CreateRawIterator();

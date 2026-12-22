@@ -297,7 +297,7 @@ internal sealed class DrawingMetafile
         var dash = line.Dash is { Length: >= 2 } pattern
             ? (pattern.Length % 2 == 0 ? pattern : [.. pattern, .. pattern]).Select((d, i) => Math.Max(0.01f, d * width + (i % 2 == 0 ? -capped : capped))).ToArray()
             : null;
-        var scale = Similarity(matrix);
+        var scale = MetafileWriter.Similarity(matrix);
         var color = SlidePaint.Representative(line.Fill);
         var asPen = scale is not null && line.Compound == LineCompound.Single && line.Fill is not GradientFill;
         var (head, tail) = (line.Head, line.Tail);
@@ -348,17 +348,6 @@ internal sealed class DrawingMetafile
             shape.Transform(matrix);
             _writer.Fill(shape, color);
         }
-    }
-
-    /// <summary>The scale of a transform that keeps shapes' form (turns, mirrors, one scale), or null for a squeeze or skew.</summary>
-    private static float? Similarity(SKMatrix m)
-    {
-        var (a, b, c, d) = (m.ScaleX, m.SkewY, m.SkewX, m.ScaleY);
-        var x = MathF.Sqrt(a * a + b * b);
-        var y = MathF.Sqrt(c * c + d * d);
-        if (x <= 0 || Math.Abs(x - y) > 1e-3f * Math.Max(x, y) || Math.Abs(a * c + b * d) > 1e-3f * x * y)
-            return null;
-        return x;
     }
 
     // ───────────────────────── Rendered by the slide renderer ─────────────────────────

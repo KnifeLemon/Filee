@@ -28,14 +28,16 @@ namespace Filee.Engines.Metafiles;
 /// <param name="Em">The font size (em height).</param>
 /// <param name="ScaleX">Horizontal scale of the glyphs.</param>
 /// <param name="Skew">Slant of italic the font lacks (Skia's skew), 0 for upright.</param>
+/// <param name="Text">The characters laid out; empty for glyph numbers.</param>
+/// <param name="Font">The font the record's one became (glyphs it doesn't have are in others).</param>
 internal sealed record TextLine(SKPath Path, float Width, float Ascent, float Descent, bool Bold, float BoldWidth,
-    SKRect? Underline, SKRect? StrikeOut, IReadOnlyList<TextGlyph> Glyphs, float Em, float ScaleX, float Skew) : IDisposable
+    SKRect? Underline, SKRect? StrikeOut, IReadOnlyList<TextGlyph> Glyphs, float Em, float ScaleX, float Skew, string Text, PageFont Font) : IDisposable
 {
     public void Dispose() => Path.Dispose();
 }
 
-/// <summary>A glyph of a laid-out line and its pen position in text space.</summary>
-internal readonly record struct TextGlyph(PageFont Font, ushort Glyph, float X, float Y);
+/// <summary>A glyph of a laid-out line, its pen position in text space and the character its cluster starts at.</summary>
+internal readonly record struct TextGlyph(PageFont Font, ushort Glyph, float X, float Y, int Cluster);
 
 /// <summary>Lays out metafile text with installed fonts; one per metafile (not thread-safe).</summary>
 internal sealed class MetafileText : IDisposable
@@ -138,7 +140,7 @@ internal sealed class MetafileText : IDisposable
             {
                 x[i + 1] = x[i] + (dx is not null && i < dx.Length ? dx[i] : widths[i] * scaleX + charExtra);
                 y[i + 1] = y[i] + (dy is not null && i < dy.Length ? dy[i] : 0);
-                glyphs.Add(new TextGlyph(face.Font.Font, ids[i], x[i], y[i]));
+                glyphs.Add(new TextGlyph(face.Font.Font, ids[i], x[i], y[i], 0));
             }
         }
         else
@@ -180,7 +182,7 @@ internal sealed class MetafileText : IDisposable
 
         var path = new SKPath();
         var skew = face.Font.SyntheticItalic || (font.Italic && !face.Font.Face.Italic) ? GlyphRun.SyntheticSlant : 0;
-        foreach (var (pageFont, glyph, gx, gy) in glyphs)
+        foreach (var (pageFont, glyph, gx, gy, _) in glyphs)
         {
             if (Outline(pageFont, glyph) is not { } outline)
                 continue;
@@ -204,7 +206,7 @@ internal sealed class MetafileText : IDisposable
         return new TextLine(path, width, cellAscent, cellDescent, face.Font.SyntheticBold || (font.Weight >= 600 && face.Font.Face.Weight < 600),
             em / 32, font.Underline ? Line(metrics.UnderlinePosition, metrics.UnderlineThickness, -unitsPerEm / 10f) : null,
             font.StrikeOut ? Line(metrics.StrikeoutPosition, metrics.StrikeoutThickness, unitsPerEm / 4f) : null,
-            glyphs, em, scaleX, skew);
+            glyphs, em, scaleX, skew, glyphIndices ? "" : text, face.Font.Font);
     }
 
     /// <summary>
@@ -224,7 +226,7 @@ internal sealed class MetafileText : IDisposable
             for (var g = 0; g < shape.Glyphs.Length; g++)
             {
                 glyphs.Add(new TextGlyph(run.Font.Font, shape.Glyphs[g], pen + shape.XOffsets[g] * scale * scaleX * factor,
-                    y[run.Start] - shape.YOffsets[g] * scale));
+                    y[run.Start] - shape.YOffsets[g] * scale, run.Start + Math.Clamp(shape.Clusters[g], 0, run.Length - 1)));
                 pen += shape.XAdvances[g] * scale * scaleX * factor;
             }
             return;
@@ -239,7 +241,7 @@ internal sealed class MetafileText : IDisposable
                 cluster = c;
                 inCluster = 0;
             }
-            glyphs.Add(new TextGlyph(run.Font.Font, shape.Glyphs[g], x[c] + inCluster + shape.XOffsets[g] * scale * scaleX, y[c] - shape.YOffsets[g] * scale));
+            glyphs.Add(new TextGlyph(run.Font.Font, shape.Glyphs[g], x[c] + inCluster + shape.XOffsets[g] * scale * scaleX, y[c] - shape.YOffsets[g] * scale, c));
             inCluster += shape.XAdvances[g] * scale * scaleX;
         }
     }
