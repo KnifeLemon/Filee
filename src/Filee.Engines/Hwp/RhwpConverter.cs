@@ -17,6 +17,7 @@ using Filee.Engines.Ebooks;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office;
+using Filee.Engines.Pdf;
 using UglyToad.PdfPig;
 
 namespace Filee.Engines.Hwp;
@@ -124,7 +125,7 @@ public sealed class RhwpConverter : IConverter, ITextShapingCheck
             if (!Written(temp))
                 throw new InvalidOperationException($"rhwp failed (exit {result.ExitCode}). {result.StandardError.Trim()}");
             if (step.To == "pdf")
-                RhwpBold.Widen(temp);
+                RhwpBold.Widen(temp, cancellationToken);
         }
         catch (TimeoutException ex)
         {
@@ -148,6 +149,7 @@ public sealed class RhwpConverter : IConverter, ITextShapingCheck
             return false;
         try
         {
+            PdfPreflight.Check(pdf, forPdfPig: true); // what rhwp wrote holds the document's pictures and fonts
             using var document = PdfDocument.Open(pdf, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
             long drawn = 0;
             foreach (var page in document.GetPages())

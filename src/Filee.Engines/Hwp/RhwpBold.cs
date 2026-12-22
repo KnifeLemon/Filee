@@ -28,14 +28,15 @@ internal static partial class RhwpBold
 
     /// <summary>
     /// Widens the outlines in <paramref name="path"/>. The file stays as it is when it has none, or when PDFsharp can't
-    /// read or write it: a faint bold is better than no PDF.
+    /// read or write it, or the check of the file refuses it: a faint bold is better than no PDF.
     /// </summary>
-    public static void Widen(string path)
+    public static void Widen(string path, CancellationToken cancellationToken = default)
     {
         var temp = path + ".bold";
         try
         {
-            using (var document = PdfReader.Open(path, PdfDocumentOpenMode.Modify))
+            // rhwp writes what the document holds (its pictures, its fonts): checked like any PDF Filee didn't write.
+            using (var document = PdfObjectNesting.Open(path, PdfDocumentOpenMode.Modify, cancellationToken))
             {
                 var changed = false;
                 // rhwp draws a page's text in a form XObject, which the page's own content only places.

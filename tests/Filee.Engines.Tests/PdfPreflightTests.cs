@@ -1,7 +1,8 @@
 // PDFs whose structure the PDF libraries can't take, built in code: arrays and dictionaries a million levels deep (in an
 // object, the trailer, an object stream, and in places a reading from front to back would miss), page trees that are
 // too deep, contain themselves, multiply into millions of pages or claim them, and streams that unpack to gigabytes.
-// Each must be refused with error.document_too_large before PDFsharp, PdfPig or PDFium reads it, on a small stack (a
+// Each must be refused before PDFsharp, PdfPig or PDFium reads it, with error.document_too_complex for its structure
+// (nesting, a tree too deep or that contains itself) and error.document_too_large for its size, on a small stack (a
 // regression overflows it and ends the test run), and files built as real ones still open.
 
 using System.Globalization;
@@ -18,6 +19,9 @@ public class PdfPreflightTests(EngineFixture fx) : IClassFixture<EngineFixture>
     private const int Deep = 1_000_000;
 
     private const string TooLarge = "error.document_too_large";
+
+    /// <summary>The refusal of a file for its structure; its message says it is nested too deeply.</summary>
+    private const string TooComplex = "error.document_too_complex";
 
     // ───────────────────────── Helpers ─────────────────────────
 
@@ -161,12 +165,14 @@ public class PdfPreflightTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return error;
     }
 
-    private static ConversionRefusedException Refused(Action action)
+    private static ConversionRefusedException Refused(Action action, string key = TooLarge)
     {
         var refusal = Assert.IsType<ConversionRefusedException>(OnSmallStack(action));
-        Assert.Equal(TooLarge, refusal.ErrorKey);
+        Assert.Equal(key, refusal.ErrorKey);
         return refusal;
     }
+
+    private static ConversionRefusedException RefusedTooComplex(Action action) => Refused(action, TooComplex);
 
     private string Save(byte[] pdf, string name = "crafted.pdf")
     {
@@ -205,7 +211,7 @@ public class PdfPreflightTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void Nesting_too_deep_for_PDFsharp_is_refused_before_it_parses_the_file(string where)
     {
         var path = Save(DeeplyNested(where));
-        var refusal = Refused(() => PdfSharpConverter.Open(path, PdfDocumentOpenMode.Import, TestContext.Current.CancellationToken).Dispose());
+        var refusal = RefusedTooComplex(() => PdfSharpConverter.Open(path, PdfDocumentOpenMode.Import, TestContext.Current.CancellationToken).Dispose());
         Assert.Contains("nests", refusal.Message, StringComparison.Ordinal);
     }
 
@@ -234,9 +240,9 @@ public class PdfPreflightTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var ct = TestContext.Current.CancellationToken;
         // About 3,000 levels overflowed a 1 MB stack in PDFsharp, about 10,000 in PdfPig.
         var deep = Save(Chain(20_000), "deep.pdf");
-        Assert.Contains("page tree", Refused(() => PdfPageTools.PageCount(deep)).Message, StringComparison.Ordinal);
-        Refused(() => PdfDocumentReader.PageTexts(deep, [0], ct));
-        Refused(() => PdfPreflight.Check(Chain(PdfPreflight.MaxPageTreeDepth + 1), ct));
+        Assert.Contains("page tree", RefusedTooComplex(() => PdfPageTools.PageCount(deep)).Message, StringComparison.Ordinal);
+        RefusedTooComplex(() => PdfDocumentReader.PageTexts(deep, [0], ct));
+        RefusedTooComplex(() => PdfPreflight.Check(Chain(PdfPreflight.MaxPageTreeDepth + 1), ct));
 
         var limit = Save(Chain(PdfPreflight.MaxPageTreeDepth), "limit.pdf");
         Assert.Null(OnSmallStack(() => Assert.Equal(1, PdfPageTools.PageCount(limit))));
@@ -247,7 +253,7 @@ public class PdfPreflightTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void A_page_tree_that_contains_itself_is_refused()
     {
         var path = Save(Pdf([Catalog, "<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>", Page(), "<</Type/Pages/Parent 2 0 R/Kids[2 0 R]/Count 1>>"]));
-        Assert.Contains("contains itself", Refused(() => PdfPageTools.PageCount(path)).Message, StringComparison.Ordinal);
+        Assert.Contains("contains itself", RefusedTooComplex(() => PdfPageTools.PageCount(path)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -300,12 +306,12 @@ public class PdfPreflightTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var cycle = Save(Pdf(["<</Type/Catalog/Pages 2 0 R/Names<</Dests 4 0 R>>>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", Page(), "<</Kids[4 0 R]>>"]), "cycle.pdf");
-        Assert.Contains("name tree contains itself", Refused(() => PdfDocumentReader.PageTexts(cycle, [0], ct)).Message, StringComparison.Ordinal);
+        Assert.Contains("name tree contains itself", RefusedTooComplex(() => PdfDocumentReader.PageTexts(cycle, [0], ct)).Message, StringComparison.Ordinal);
         // PDFsharp doesn't read name trees when it opens a file, and merging drops a broken one (PdfMergeStructure).
         Assert.Null(OnSmallStack(() => PdfSharpConverter.Open(cycle, PdfDocumentOpenMode.Import, ct).Dispose()));
 
         // About 20,000 levels overflowed a 1 MB stack in PdfPig.
-        Refused(() => PdfDocumentReader.PageTexts(Save(NameChain(20_000), "deep.pdf"), [0], ct));
+        RefusedTooComplex(() => PdfDocumentReader.PageTexts(Save(NameChain(20_000), "deep.pdf"), [0], ct));
         var limit = Save(NameChain(PdfPreflight.MaxDepth), "limit.pdf");
         Assert.Null(OnSmallStack(() => Assert.Single(PdfDocumentReader.PageTexts(limit, [0], ct))));
     }
@@ -319,7 +325,7 @@ public class PdfPreflightTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.False(File.Exists(claims + ".flat.pdf"));
 
         var cycle = Save(Pdf(["<</Type/Catalog/Pages 2 0 R/Names<</Dests 4 0 R>>>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", Page(), "<</Kids[4 0 R]>>"]), "slides.pdf");
-        Refused(() => PdfDocumentReader.ReadSlides(cycle, _ => [0], cycle + ".media", 150, _ => { }, ct));
+        RefusedTooComplex(() => PdfDocumentReader.ReadSlides(cycle, _ => [0], cycle + ".media", 150, _ => { }, ct));
     }
 
     // ───────────────────────── Streams ─────────────────────────

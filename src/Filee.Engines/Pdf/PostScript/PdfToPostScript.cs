@@ -55,7 +55,8 @@ internal sealed class PdfToPostScript
     public PdfToPostScript(string inputPath, int renderDpi, ILogger? logger, CancellationToken cancellationToken)
     {
         _inputPath = inputPath;
-        _pdf = File.ReadAllBytes(inputPath);
+        // Checked once for every reader: PDFsharp (which checks again), and PDFium for the pages drawn as pictures.
+        _pdf = PdfPreflight.Checked(File.ReadAllBytes(inputPath), cancellationToken);
         _logger = logger;
         _cancellationToken = cancellationToken;
         _rasterDpi = Math.Clamp(renderDpi, MinRasterDpi, MaxRasterDpi);

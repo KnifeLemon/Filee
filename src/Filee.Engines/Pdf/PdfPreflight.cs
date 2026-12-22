@@ -13,8 +13,8 @@
 // - Object, cross-reference and content streams are unpacked with no limit: a few kilobytes of deflated data unpack to
 //   gigabytes, which the libraries then hold and parse.
 //
-// The check reads the file the way PDFsharp's parser does and refuses it with error.document_too_large (the message
-// that says a document unpacks to too much data or nests too deeply) when:
+// The check reads the file the way PDFsharp's parser does and refuses it with error.document_too_complex (nested too
+// deeply) for its structure and error.document_too_large (unpacks to too much data, too many pages) for its size when:
 // - arrays and dictionaries nest more than MaxDepth deep in any object, the trailer, or an object in an object stream;
 // - the page tree (followed from the catalog's /Pages) is deeper than MaxPageTreeDepth, names a node inside itself,
 //   makes more than MaxPages pages once every /Kids entry is followed, or a /Count says more than MaxPages;
@@ -112,8 +112,11 @@ internal static class PdfPreflight
 
     private static ConversionRefusedException Refused(string reason) => new(ErrorKey, reason);
 
+    /// <summary>A file refused for its structure (nesting, a tree that contains itself) rather than its size.</summary>
+    private static ConversionRefusedException TooComplex(string reason) => new(Documents.DocumentLimits.ErrorKey, reason);
+
     private static ConversionRefusedException TooDeep() =>
-        Refused($"the PDF nests arrays or dictionaries more than {MaxDepth} deep");
+        TooComplex($"the PDF nests arrays or dictionaries more than {MaxDepth} deep");
 
     // ───────────────────────── The check ─────────────────────────
 
@@ -307,7 +310,7 @@ internal static class PdfPreflight
             cancellationToken.ThrowIfCancellationRequested();
             _read += bytes;
             if (_read > _allowed)
-                throw Refused("the PDF's objects overlap each other too often to be checked safely");
+                throw TooComplex("the PDF's objects overlap each other too often to be checked safely");
         }
 
         /// <summary>One value read from <paramref name="at"/> in <paramref name="source"/>, its bytes counted as read.</summary>
@@ -583,7 +586,7 @@ internal static class PdfPreflight
                         if ((node.Kid & 0xFFF) == 0)
                             cancellationToken.ThrowIfCancellationRequested();
                         if (path.Contains(kid))
-                            throw Refused($"the PDF's {what} contains itself");
+                            throw TooComplex($"the PDF's {what} contains itself");
                         if (done.TryGetValue(kid, out var made))
                         {
                             Count(node, made.Leaves, made.Depth);
@@ -591,7 +594,7 @@ internal static class PdfPreflight
                         else if (KidsOf(kid, pages, maxLeaves, what) is { } grandchildren)
                         {
                             if (stack.Count >= maxDepth)
-                                throw Refused($"the PDF's {what} is more than {maxDepth} levels deep");
+                                throw TooComplex($"the PDF's {what} is more than {maxDepth} levels deep");
                             stack.Push(new Node(kid, grandchildren));
                             path.Add(kid);
                         }
@@ -624,10 +627,10 @@ internal static class PdfPreflight
             {
                 node.Leaves += leaves;
                 if (node.Leaves > maxLeaves)
-                    throw Refused(pages ? $"the PDF's page tree makes more than {MaxPages:N0} pages" : $"the PDF's {what} has more than {maxLeaves:N0} entries");
+                    throw pages ? Refused($"the PDF's page tree makes more than {MaxPages:N0} pages") : TooComplex($"the PDF's {what} has more than {maxLeaves:N0} entries");
                 node.Depth = Math.Max(node.Depth, depth);
                 if (node.Depth >= maxDepth)
-                    throw Refused($"the PDF's {what} is more than {maxDepth} levels deep");
+                    throw TooComplex($"the PDF's {what} is more than {maxDepth} levels deep");
             }
         }
 
@@ -889,8 +892,8 @@ internal static class PdfPreflight
     /// <summary>The stream filters, each refusing data that unpacks to more than its cap.</summary>
     internal static class Decoders
     {
-        private static ConversionRefusedException TooLarge() =>
-            Refused("the PDF's streams unpack to too much data");
+        private static ConversionRefusedException TooLarge(long cap) =>
+            Refused($"the PDF's streams unpack to more than {BoundedXml.Size(cap)}");
 
         /// <summary>Deflated data, after a zlib header when there is one; damage ends it (as in the libraries).</summary>
         public static byte[] Inflate(byte[] data, long cap)
@@ -906,7 +909,7 @@ internal static class PdfPreflight
                 while ((count = inflate.Read(buffer)) > 0)
                 {
                     if (output.Length + count > cap)
-                        throw TooLarge();
+                        throw TooLarge(cap);
                     output.Write(buffer, 0, count);
                 }
             }
@@ -1015,7 +1018,7 @@ internal static class PdfPreflight
             void Write(ReadOnlySpan<byte> bytes)
             {
                 if (output.Length + bytes.Length > cap)
-                    throw TooLarge();
+                    throw TooLarge(cap);
                 output.Write(bytes);
             }
         }
@@ -1031,7 +1034,7 @@ internal static class PdfPreflight
                 if (c == '~')
                     break;
                 if (output.Length + 4 > cap)
-                    throw TooLarge();
+                    throw TooLarge(cap);
                 if (c == 'z' && count == 0)
                 {
                     output.Write([0, 0, 0, 0]);
@@ -1174,7 +1177,7 @@ internal static class PdfPreflight
         private static void CheckLength(long length, long cap)
         {
             if (length > cap)
-                throw TooLarge();
+                throw TooLarge(cap);
         }
     }
 

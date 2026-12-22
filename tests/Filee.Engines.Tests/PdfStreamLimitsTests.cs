@@ -235,8 +235,9 @@ public class PdfStreamLimitsTests(EngineFixture fx) : IClassFixture<EngineFixtur
         Assert.True(pdf.Length < 400_000, $"{pdf.Length} bytes");
         var path = Save(pdf);
         var ct = TestContext.Current.CancellationToken;
+        // PdfPreflight unpacks the streams first, within the file's budget, and names it.
         var refusal = RefusedTooLarge(() => PdfSharpConverter.Open(path, PdfDocumentOpenMode.Import, ct).Dispose());
-        Assert.Contains("256 MB", refusal.Message, StringComparison.Ordinal);
+        Assert.Matches(@"unpack to more than \d+ MB", refusal.Message);
         // PDFsharp's own open, without the check before it.
         RefusedTooLarge(() => PdfStreamLimits.Open(() => PdfReader.Open(path, PdfDocumentOpenMode.Import), ct).Dispose());
         RefusedTooLarge(() => PdfObjectNesting.Open(pdf, PdfDocumentOpenMode.Modify, ct).Dispose());

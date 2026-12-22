@@ -169,6 +169,7 @@ internal static class PdfSvgWriter
         IProgress<double>? progress = null, CancellationToken cancellationToken = default, DocumentLimits? limits = null)
     {
         limits ??= DocumentLimits.Default;
+        PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
         PdfDocument pdf;
         try
         {
