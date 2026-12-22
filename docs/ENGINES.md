@@ -1454,6 +1454,11 @@ font manager, HarfBuzzSharp and .NET.
   isn't made. A grapheme cluster takes the slot of its first character, so marks stay with their base.
 - **Font resolver** (`FontResolver.cs`, `FontNames.cs`, `SystemFonts.cs`): installed fonts through `SKFontManager`
   (DirectWrite, CoreText, fontconfig); nothing is downloaded or shipped.
+  - Fonts installed while Filee runs (#2041): Skia's own font manager lists the fonts once per process. Each document,
+    sheet, slide or drawing conversion starts with `SystemFonts.Hold`, which compares the dates of the font folders
+    (`FontFolders.cs`, well under a millisecond on Windows) and lists the fonts again only when one changed; a document that
+    names a missing font lists them again too (`DocumentFonts`). The conversion keeps the fonts it started with, also
+    when another one lists them again meanwhile, and the lookups are kept when the list comes out the same.
   - Names: a family is found by its name, by its name without trailing style words ("Pretendard Medium" is weight
     500), and by other names: Korean ↔ English names (함초롬바탕 ↔ HCR Batang, 맑은 고딕 ↔ Malgun Gothic, the HY
     fonts, Nanum fonts; checked against the fonts' name tables), the fonts built into 한글 (한양신명조, 한양중고딕, ...)
@@ -1468,7 +1473,9 @@ font manager, HarfBuzzSharp and .NET.
   - Per-cluster fallback: a run is split into pieces each drawn by one font. A grapheme cluster keeps the run's font
     when it has every character of it, else takes a font already used in the run, a font for its script (a list per
     script: Nirmala UI, Leelawadee UI, Noto, Lohit, ... ; Han by the text's language), then the platform's own
-    fallback (`SKFontManager.MatchCharacter`). Punctuation and spaces stay with the font of the text around them.
+    fallback (`SKFontManager.MatchCharacter`). On Linux that fallback can name a bitmap font without the character
+    (Misc Fixed Wide, #2412): it only counts when it has the character and outlines, else the installed fonts are looked
+    through, sans-serif first. Punctuation and spaces stay with the font of the text around them.
   - Variable fonts are used at their default instance: HarfBuzzSharp 8.3 has no binding for variation coordinates, the
     PDF subset is the default instance, and Filee has no instancer. DirectWrite's named instances of one variable
     font count as one face, with the weight the font's own OS/2 table gives; a heavier weight is synthetic bold.

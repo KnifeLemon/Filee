@@ -12,6 +12,7 @@
 using Filee.Core.Conversion;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office.Sheets;
+using Filee.Engines.Typesetting;
 
 namespace Filee.Engines.Office;
 
@@ -65,6 +66,7 @@ public sealed class SheetPrintConverter : IConverter
         {
             if (DocumentFonts.Missing(step.OriginalSourcePath ?? step.InputPath) is [_, ..] missing)
                 step.MissingFonts?.Invoke(missing);
+            using var fonts = SystemFonts.Hold();
             progress?.Report(0.05);
             var book = SpreadsheetConverter.Read(step.InputPath, step.From);
             cancellationToken.ThrowIfCancellationRequested();

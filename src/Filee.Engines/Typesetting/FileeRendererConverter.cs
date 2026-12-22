@@ -445,6 +445,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     {
         if (DocumentFonts.Missing(step.OriginalSourcePath ?? step.InputPath) is [_, ..] missing)
             step.MissingFonts?.Invoke(missing);
+        using var fonts = SystemFonts.Hold();
         if (Slides.Contains(step.From))
             return await ConvertSlidesAsync(step, progress, cancellationToken);
         HDocument document;
