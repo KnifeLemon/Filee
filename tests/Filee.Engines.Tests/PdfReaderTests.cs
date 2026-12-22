@@ -412,6 +412,111 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal((59500, 84200), (scan.Width, scan.Height));
     }
 
+    /// <summary>
+    /// A designed résumé: white text on a dark band drawn as vectors. A text page never keeps its vector background,
+    /// so the white text would come out invisible on the white paper: it is written in the automatic colour instead,
+    /// as text that can be read and edited (plain text reads it as before).
+    /// </summary>
+    [Fact]
+    public async Task Light_text_that_needs_its_background_is_written_in_the_automatic_colour()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Bar(0, 0, 595, 120, (52, 58, 75));
+        pdf.Line("Jane Doe", 20, pdf.Font(bold: true), 50, 60, (255, 255, 255));
+        pdf.Line("jane@example.com | 555-1234", 11, pdf.Font(), 50, 90, (255, 255, 255));
+        pdf.Line("Experience", 14, pdf.Font(bold: true), 50, 160);
+        var path = pdf.Save(Path.Combine(dir, "resume.pdf"));
+
+        var docx = await ConvertAsync(path, "docx");
+
+        ValidPackage(docx);
+        var section = Assert.Single(ReadBack(docx).Sections);
+        Assert.DoesNotContain(section.Blocks, b => b is HParagraph p && p.Inlines.OfType<HImage>().Any());
+        var paragraphs = Paragraphs(section.Blocks).ToList();
+        Assert.Equal(["Jane Doe", "jane@example.com | 555-1234", "Experience"], paragraphs.Select(p => TextOf(p).Trim()));
+        // White words are no longer white (Word's automatic colour, read back as black); dark words keep theirs.
+        Assert.All(paragraphs.Take(2).SelectMany(p => p.Inlines.OfType<HText>()), t => Assert.True(t.Format.Color is null or "#000000", t.Format.Color));
+        Assert.Equal("#000000", paragraphs[2].Inlines.OfType<HText>().First().Format.Color);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken);
+        Assert.Contains("Jane Doe", text);
+    }
+
+    /// <summary>
+    /// A ruled table on a dark page background: its cells have no fill of their own and the background isn't kept, so
+    /// their white words would be invisible on the white paper.
+    /// </summary>
+    [Fact]
+    public async Task White_text_in_cells_without_a_fill_is_written_in_the_automatic_colour()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Bar(0, 0, 595, 842, (30, 34, 45));
+        double[] xs = [50, 200, 350];
+        double[] ys = [110, 130, 150];
+        foreach (var y in ys)
+            pdf.Rule(xs[0], y, xs[^1], y);
+        foreach (var x in xs)
+            pdf.Rule(x, ys[0], x, ys[^1]);
+        string[][] cells = [["Name", "Format"], ["Report", "PDF"]];
+        for (var r = 0; r < 2; r++)
+        {
+            for (var c = 0; c < 2; c++)
+                pdf.Line(cells[r][c], 10, pdf.Font(), xs[c] + 4, ys[r] + 14, (255, 255, 255));
+        }
+        pdf.Line("Everything was converted on this computer; nothing was uploaded anywhere.", 11, pdf.Font(), 50, 200, (255, 255, 255));
+        var path = pdf.Save(Path.Combine(dir, "dark.pdf"));
+
+        var docx = await ConvertAsync(path, "docx");
+
+        var table = Assert.Single(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        Assert.Equal(cells, table.Rows.Select(r => r.Cells.Select(c => string.Concat(Paragraphs(c.Blocks).Select(TextOf)).Trim()).ToArray()));
+        var texts = table.Rows.SelectMany(r => r.Cells).Where(c => c.Fill is null).SelectMany(c => Paragraphs(c.Blocks)).SelectMany(p => p.Inlines.OfType<HText>()).ToList();
+        Assert.NotEmpty(texts);
+        Assert.All(texts, t => Assert.True(t.Format.Color is null or "#000000", t.Format.Color));
+    }
+
+    /// <summary>
+    /// The white words of a shaded table header sit on a fill the table keeps, so they are left alone: the table
+    /// stays a table (not a page picture) and its header keeps its fill.
+    /// </summary>
+    [Fact]
+    public async Task White_header_text_of_a_ruled_table_keeps_its_colour_and_fill()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        double[] xs = [50, 200, 350, 545];
+        double[] ys = [110, 130, 150, 170];
+        pdf.Bar(xs[0], ys[0], xs[^1] - xs[0], ys[1] - ys[0], (31, 78, 121));
+        foreach (var y in ys)
+            pdf.Rule(xs[0], y, xs[^1], y);
+        foreach (var x in xs)
+            pdf.Rule(x, ys[0], x, ys[^1]);
+        string[][] cells = [["Name", "Format", "Size"], ["Report", "PDF", "120 KB"], ["Photo", "JPEG", "2.4 MB"]];
+        for (var r = 0; r < 3; r++)
+        {
+            for (var c = 0; c < 3; c++)
+                pdf.Line(cells[r][c], 10, pdf.Font(bold: r == 0), xs[c] + 4, ys[r] + 14, r == 0 ? (255, 255, 255) : null);
+        }
+        pdf.Line("Everything was converted on this computer; nothing was uploaded anywhere.", 11, body, 50, 200);
+        var path = pdf.Save(Path.Combine(dir, "table.pdf"));
+
+        var docx = await ConvertAsync(path, "docx");
+
+        ValidPackage(docx);
+        var blocks = ReadBack(docx).Sections.SelectMany(s => s.Blocks).Where(b => b is HTable || (b is HParagraph p && TextOf(p).Trim().Length > 0)).ToList();
+        Assert.Equal(2, blocks.Count);
+        var table = Assert.IsType<HTable>(blocks[0]);
+        Assert.StartsWith("Everything was converted", TextOf(Assert.IsType<HParagraph>(blocks[1])).Trim());
+        Assert.Equal(cells, table.Rows.Select(r => r.Cells.Select(c => string.Concat(Paragraphs(c.Blocks).Select(TextOf)).Trim()).ToArray()));
+        var header = Paragraphs(table.Rows[0].Cells[0].Blocks).Single().Inlines.OfType<HText>().First();
+        Assert.Equal((true, "#FFFFFF"), (header.Format.Bold, header.Format.Color));
+        Assert.All(table.Rows[0].Cells, c => Assert.Equal("#1F4E79", c.Fill));
+        Assert.All(table.Rows.Skip(1).SelectMany(r => r.Cells), c => Assert.Null(c.Fill));
+    }
+
     [Fact]
     public async Task Pdf_to_hwpx_goes_through_the_document_model()
     {
@@ -561,12 +666,90 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("password", job.Files.Single().ErrorDetail, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Chinese has no spaces: a whole line is one word, and a form's gaps are those between its columns. The rows of the
+    /// form and the numbered notes still stay apart, and a wrapped line still joins (#1311).
+    /// </summary>
+    [Fact]
+    public async Task Chinese_form_rows_and_numbered_notes_stay_apart()
+    {
+        var font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf");
+        Assert.SkipUnless(File.Exists(font), "no font with Han characters (Malgun Gothic) on this system");
+        var pdf = new PdfBuilder().NewPage();
+        var han = pdf.TrueType(await File.ReadAllBytesAsync(font, TestContext.Current.CancellationToken));
+        foreach (var (y, values) in new[] { (100, new[] { "大同公司", "金一", "1234" }), (122, ["東方大學", "李三", "5678"]) })
+        {
+            foreach (var (x, text) in new[] { 50, 170, 300 }.Zip(["甲方", "姓名", "電話"]))
+                pdf.Line(text, 10, han, x, y);
+            foreach (var (x, text) in new[] { 95, 215, 345 }.Zip(values))
+                pdf.Line(text, 10, han, x, y);
+        }
+        // Lines of 40 characters wrap; the last line of each note is short.
+        var full = string.Concat(Enumerable.Repeat("一二三四五六七八九十", 4));
+        pdf.Line("注意", 10, han, 50, 170);
+        pdf.Line("1." + full, 10, han, 50, 184);
+        pdf.Line("大小中", 10, han, 50, 198);
+        pdf.Line("2." + full, 10, han, 50, 212);
+        pdf.Line("東西南北", 10, han, 50, 226);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "form.pdf"));
+
+        var text1 = await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+        [
+            "甲方\t大同公司\t姓名\t金一\t電話\t1234", "甲方\t東方大學\t姓名\t李三\t電話\t5678",
+            "注意", "1." + full + "大小中", "2." + full + "東西南北",
+        ], text1.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>TCPDF names the plain font it embeds "…,Italic" when a style is asked for: the page shows upright text (#1311).</summary>
+    [Theory]
+    [InlineData(0, 0, false, false)]
+    [InlineData(3, 0, true, true)]
+    [InlineData(0, 0.2, false, true)] // slanted by the program
+    public async Task The_embedded_font_decides_about_bold_and_italic(int macStyle, double slant, bool bold, bool italic)
+    {
+        var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
+        Assert.SkipUnless(File.Exists(file), "no Arial on this system");
+        var path = Path.Combine(fx.NewFolder(), "named.pdf");
+        var builder = new PdfBuilder().NewPage();
+        builder.Line("Upright text", 20, builder.TrueType(await File.ReadAllBytesAsync(file, TestContext.Current.CancellationToken)), 50, 100);
+        builder.Save(path);
+        using (var document = PdfSharp.Pdf.IO.PdfReader.Open(path, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Modify))
+        {
+            foreach (var item in document.Internals.GetAllObjects().OfType<PdfSharp.Pdf.PdfDictionary>().ToList())
+            {
+                if (item.Elements.ContainsKey("/BaseFont"))
+                    item.Elements.SetName("/BaseFont", "/AAAAAC+Arial,BoldItalic");
+                if (item.Elements.GetObject("/FontFile2") is PdfSharp.Pdf.PdfDictionary embedded)
+                {
+                    var font = embedded.Stream.UnfilteredValue;
+                    var head = Enumerable.Range(0, font[5]).Select(t => 12 + t * 16).Single(r => font.AsSpan(r, 4).SequenceEqual("head"u8));
+                    font[System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(font.AsSpan(head + 8)) + 45] = (byte)macStyle;
+                    embedded.Stream.Value = font;
+                    embedded.Elements.Remove("/Filter");
+                    embedded.Elements.SetInteger("/Length", font.Length);
+                }
+            }
+            if (slant > 0)
+                document.Pages[0].Contents.PrependContent().CreateStream(System.Text.Encoding.ASCII.GetBytes(
+                    string.Create(System.Globalization.CultureInfo.InvariantCulture, $"1 0 {slant} 1 0 0 cm\n")));
+            document.Save(path);
+        }
+
+        var docx = ReadBack(await ConvertAsync(path, "docx"));
+
+        var run = Paragraphs(docx.Sections.SelectMany(s => s.Blocks)).SelectMany(p => p.Inlines).OfType<HText>().First(t => t.Text.Contains("Upright"));
+        Assert.Equal((bold, italic), (run.Format.Bold == true, run.Format.Italic == true));
+    }
+
     [Theory]
     [InlineData("ABCDEF+TimesNewRomanPS-BoldMT", "Times New Roman")]
     [InlineData("Arial-BoldMT", "Arial")]
     [InlineData("Helvetica-Oblique", "Arial")]
     [InlineData("QWERTY+MalgunGothic,Bold", "Malgun Gothic")]
     [InlineData("NanumGothic", "NanumGothic")]
+    [InlineData("AAAAAC+MicrosoftYaHei,Italic", "Microsoft YaHei")]
     [InlineData("TGNRPS+ArialUnicodeMS", "Arial Unicode MS")]
     [InlineData("RESVUN+NirmalaUI-Bold", "Nirmala UI")]
     [InlineData("BAAAAA+ArialMT", "Arial")]

@@ -9,9 +9,10 @@
         xmlns:vm="using:Filee.App.ViewModels"
         xmlns:c="using:Filee.App.Controls"
         xmlns:p="using:Filee.Core.Presets"
+        xmlns:s="using:Filee.Core.Shrink"
         x:Class="Filee.App.Views.HideWindow"
         x:DataType="vm:HideWindowViewModel"
-        Title="{DynamicResource preset.hide}"
+        Title="{Binding WindowTitle}"
         Icon="avares://Filee/Assets/Icons/filee.ico"
         Width="1040" Height="720" MinWidth="680" MinHeight="500"
         WindowDecorations="None"
@@ -296,6 +297,69 @@
           </StackPanel>
         </Border>
       </Grid>
+
+      <!-- "Clean": auto or manual, what was found (each a switch), the blur warning and the size to shrink to -->
+      <Border x:Name="CleanPanel" Classes="float" Padding="12" Width="300" HorizontalAlignment="Right" VerticalAlignment="Top"
+              Margin="14,62,14,0" CornerRadius="{DynamicResource SoftRadius}">
+        <Border.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="IsClean" />
+            <Binding Path="IsEditing" />
+          </MultiBinding>
+        </Border.IsVisible>
+        <StackPanel Spacing="9">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <RadioButton GroupName="CleanMode" IsChecked="{Binding IsAutoMode}" Content="{DynamicResource clean.mode_auto}"
+                         ToolTip.Tip="{DynamicResource clean.mode_auto_hint}" />
+            <RadioButton GroupName="CleanMode" IsChecked="{Binding IsManualMode}" Content="{DynamicResource clean.mode_manual}"
+                         ToolTip.Tip="{DynamicResource clean.mode_manual_hint}" />
+          </StackPanel>
+          <Button Classes="tool" Command="{Binding FindCommand}" IsVisible="{Binding CanFind}" HorizontalAlignment="Left"
+                  AutomationProperties.Name="{DynamicResource clean.find}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Search}" Foreground="{DynamicResource AccentBrush}" />
+              <TextBlock Classes="major" Text="{DynamicResource clean.find}" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <TextBlock Text="{Binding FindStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                     IsVisible="{Binding FindStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <ScrollViewer MaxHeight="200" IsVisible="{Binding HasFindings}" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Findings}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CleanFinding">
+                  <CheckBox IsChecked="{Binding IsOn}" Margin="0,1">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Kind}" FontSize="12" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Text}" FontSize="11.5" TextTrimming="CharacterEllipsis" MaxWidth="230"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                  </CheckBox>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding ShowBlurWarning}">
+            <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Alert}" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Top" />
+            <TextBlock Text="{DynamicResource clean.blur_warning}" FontSize="11.5" TextWrapping="Wrap" MaxWidth="250"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+          <Border Height="1" Background="{DynamicResource SubtleBorderBrush}" Margin="0,2" />
+          <TextBlock Text="{DynamicResource clean.shrink_to}" FontSize="12" FontWeight="SemiBold" />
+          <ComboBox ItemsSource="{Binding SizePresets}" SelectedItem="{Binding PickedSizePreset}" HorizontalAlignment="Stretch"
+                    PlaceholderText="{DynamicResource clean.size_preset}" AutomationProperties.Name="{DynamicResource clean.size_preset}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="s:SizePreset">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBox Text="{Binding TargetSize}" PlaceholderText="{DynamicResource clean.size_placeholder}"
+                   AutomationProperties.Name="{DynamicResource clean.shrink_to}" />
+          <TextBlock Text="{Binding SizeHint}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBlock Text="{DynamicResource clean.metadata_note}" FontSize="11.5" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+        </StackPanel>
+      </Border>
 
       <!-- Bottom: the toolbar pill and the keys -->
       <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="16,0,16,12" Spacing="7" IsVisible="{Binding IsEditing}">

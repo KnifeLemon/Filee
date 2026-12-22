@@ -1,4 +1,4 @@
-// Paragraph borders and backgrounds (GitHub Project 4, "Draw paragraph borders and backgrounds"): the box a paragraph
+// Paragraph borders and backgrounds (built-in engines board, "Draw paragraph borders and backgrounds"): the box a paragraph
 // draws around its lines, as Word (w:pBdr, w:shd) and 한글 (문단 테두리/배경) draw it.
 //
 // - Where the box goes: Word puts each line its distance (w:space) outside the text, so the text keeps its place and

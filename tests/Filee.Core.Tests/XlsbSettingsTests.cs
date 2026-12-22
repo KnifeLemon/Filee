@@ -13,7 +13,7 @@ public class XlsbSettingsTests
     [Fact]
     public void An_excel_binary_workbook_finds_the_sheet_studio_on_the_back_of_its_donut()
     {
-        // The studio is on the spreadsheets donut's back (since schema 42), and XLSB is on that donut (since 106):
+        // The studio is on the spreadsheets donut's back (since schema 42), and XLSB is on that donut (since 119):
         // no step of its own is needed, in a new library or after the migrations.
         var donut = ProfileSelector.Select(BuiltInData.CreateProfiles(), ["Budget.xlsb"]);
         Assert.Contains("tool-sheet-studio", donut!.BackPresetIds!);
@@ -31,20 +31,20 @@ public class XlsbSettingsTests
     }
 
     [Fact]
-    public void Version_108_donuts_learn_xlsb_without_taking_custom_claims()
+    public void Version_153_donuts_learn_xlsb_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         var donut = profiles.Single(p => p.Id == "spreadsheets").Extensions;
         donut.Remove("xlsb");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(107, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(152, presets, profiles));
         Assert.Contains("xlsb", donut);
-        Assert.False(SettingsMigrations.ApplyToLibrary(107, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(152, presets, profiles));
 
         donut.Remove("xlsb");
         profiles.Insert(0, new ToolbarProfile { Id = "my-sheets", Name = "Binary sheets", Extensions = ["XLSB"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(107, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(152, presets, profiles));
         Assert.DoesNotContain("xlsb", donut); // the user's own donut has it
     }
 }

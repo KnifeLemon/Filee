@@ -170,7 +170,7 @@ internal sealed class PdfRasterCache : IDisposable
     /// </summary>
     private static SKPath? Installed(PdfPaintedGlyph glyph)
     {
-        if (string.IsNullOrEmpty(glyph.Unicode) || string.IsNullOrWhiteSpace(glyph.Unicode))
+        if (string.IsNullOrEmpty(glyph.Unicode) || string.IsNullOrWhiteSpace(glyph.Unicode) || glyph.Unicode.All(char.IsControl))
             return null;
         if (glyph.Unicode.Length > 32)
             return null; // not one glyph's text

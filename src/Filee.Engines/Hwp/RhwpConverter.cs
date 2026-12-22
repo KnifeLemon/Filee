@@ -17,6 +17,7 @@ using Filee.Engines.Ebooks;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office;
+using Filee.Engines.Pdf;
 using UglyToad.PdfPig;
 
 namespace Filee.Engines.Hwp;
@@ -123,6 +124,8 @@ public sealed class RhwpConverter : IConverter, ITextShapingCheck
                 result = await ProcessRunner.RunAsync(exe, arguments, TimeLimit(text), cancellationToken);
             if (!Written(temp))
                 throw new InvalidOperationException($"rhwp failed (exit {result.ExitCode}). {result.StandardError.Trim()}");
+            if (step.To == "pdf")
+                RhwpBold.Widen(temp, cancellationToken);
         }
         catch (TimeoutException ex)
         {
@@ -146,6 +149,7 @@ public sealed class RhwpConverter : IConverter, ITextShapingCheck
             return false;
         try
         {
+            PdfPreflight.Check(pdf, forPdfPig: true); // what rhwp wrote holds the document's pictures and fonts
             using var document = PdfDocument.Open(pdf, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
             long drawn = 0;
             foreach (var page in document.GetPages())
@@ -191,12 +195,19 @@ public sealed class RhwpConverter : IConverter, ITextShapingCheck
         var hwpx = step.InputPath;
         if (step.From == "hwp")
         {
-            hwpx = Path.Combine(step.WorkDirectory, $"rhwp-{Guid.NewGuid():N}.hwpx");
-            await ProcessRunner.RunAsync(exe, ["export-hwpx", step.InputPath, hwpx], TimeLimit(TextSize(step.InputPath)), cancellationToken);
-            if (!File.Exists(hwpx) || new FileInfo(hwpx).Length == 0)
+            if (await ExportHwpxAsync(exe, step.InputPath, step.WorkDirectory, cancellationToken) is not { } exported)
                 return step.InputPath;
+            hwpx = exported;
         }
         return RhwpInput.Prepare(hwpx, step.WorkDirectory) ?? step.InputPath;
+    }
+
+    /// <summary>An HWPX copy of the HWP at <paramref name="hwp"/>, written by rhwp into <paramref name="workDirectory"/>; null when rhwp writes none.</summary>
+    internal static async Task<string?> ExportHwpxAsync(string exe, string hwp, string workDirectory, CancellationToken cancellationToken)
+    {
+        var hwpx = Path.Combine(workDirectory, $"rhwp-{Guid.NewGuid():N}.hwpx");
+        await ProcessRunner.RunAsync(exe, ["export-hwpx", hwp, hwpx], TimeLimit(TextSize(hwp)), cancellationToken);
+        return File.Exists(hwpx) && new FileInfo(hwpx).Length > 0 ? hwpx : null;
     }
 
     /// <summary>How long one rhwp run on a document with <paramref name="textBytes"/> of text may take.</summary>

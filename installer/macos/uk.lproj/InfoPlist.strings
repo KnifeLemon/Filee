@@ -1,0 +1,3 @@
+/* macOS permission explanations; the operating system chooses the bundle localization. */
+"NSAppleEventsUsageDescription" = "Filee читає файли, вибрані у Finder, коли ви використовуєте сполучення клавіш для конвертації.";
+"NSInputMonitoringUsageDescription" = "Filee розпізнає ваше сполучення клавіш і жест перетягування для конвертації, щоб показати меню конвертації.";

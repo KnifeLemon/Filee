@@ -11,6 +11,8 @@
   <a href="https://filee.sh"><b>ওয়েবসাইট</b></a> ·
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>ডাউনলোড</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>LinkedIn</b></a> ·
+  <a href="https://www.instagram.com/filee.sh/"><b>Instagram</b></a> ·
+  <a href="https://www.youtube.com/@filee-sh"><b>YouTube</b></a> ·
   <a href="#ইনস্টল">ইনস্টল</a> ·
   <a href="#কমান্ড-লাইন">কমান্ড লাইন</a> ·
   <a href="#ডেভেলপমেন্ট">ডেভেলপমেন্ট</a>
@@ -146,7 +148,7 @@ Setup-এর ফাইলের নামের ক্ষেত্রেও এ�
   কার্ড টেনে এনে বা Alt+↑ / Alt+↓ চেপে ক্রম ঠিক করুন, মুছে ফেলতে Delete চাপুন, এবং সেই ক্রম অনুযায়ী তালিকার জন্য ডোনাট খুলতে *অ্যাকশন নির্বাচন করুন* চাপুন।
   রূপান্তর শেষ হলে তালিকাটি খালি হয়ে যায়।
 - **ব্যবহারের অন্যান্য উপায়**: রাইট-ক্লিক মেনু, কীবোর্ড শর্টকাট, ড্রপ জোন এবং [`filee` কমান্ড](#কমান্ড-লাইন)।
-- নিজস্ব অ্যাকসেন্ট রঙ এবং ডোনাট স্বচ্ছতাসহ লাইট ও ডার্ক থিম; English, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, বাংলা, Русский, العربية (ডান থেকে বাম), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, فارسی এবং Монгол ভাষায় উপলব্ধ।
+- নিজস্ব অ্যাকসেন্ট রঙ এবং ডোনাট স্বচ্ছতাসহ লাইট ও ডার্ক থিম; English, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, বাংলা, Русский, العربية (ডান থেকে বাম), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, فارسی, Монгол এবং Українська ভাষায় উপলব্ধ।
 
 ## স্ক্রিনশট
 
@@ -169,8 +171,8 @@ Setup-এর ফাইলের নামের ক্ষেত্রেও এ�
 | **ভেক্টর**: SVG, SVGZ, EMF, WMF, AI<br>EPS, PS¹<br>CDR, VSD, CGM, ODG, FODG² | PDF (ভেক্টর), PNG এবং অন্যান্য ছবি,<br>SVG ↔ SVGZ, SVG → DXF/DWG, PDF → EPS/PS, SVG → EMF, WMF, ODG² |
 | **PDF** | DOCX, HWPX, TXT, PNG, JPG, TIFF, CBZ, PPTX (প্রতি পৃষ্ঠার একটি ছবি), SVG²;<br>একত্রিত (আপনার বাছাই করা ক্রমে), বিভক্ত, পৃষ্ঠার পরিসর, সংকোচন (ছোট আকারের PDF) |
 | **নথি**: DOCX, DOCM, DOTX, EML, Outlook MSG;<br>OFD (চীনা ই-চালান, সরকারি নথি) পাঠযোগ্য<br>DOC, ODT, FODT, OTT, RTF, WPS, WPD, Pages, ClarisWorks, MacWrite, T602, …² | PDF, DOCX, HWPX, EPUB, TXT, HTML;<br>MSG → EML<br>ODT, FODT, OTT² |
-| **স্প্রেডশিট**: XLSX, XLSM, XLS, XLT, ODS, CSV, TSV<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
-| **উপস্থাপনা**: PPTX, PPTM, POTX, POTM, PPSX<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
+| **স্প্রেডশিট**: XLSX, XLSM, XLS, XLT, ODS, CSV, TSV;<br>OMV (jamovi) পাঠযোগ্য<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
+| **উপস্থাপনা**: PPTX, PPTM, POTX, POTM, PPSX, PPSM<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
 | **HWP**: HWP, HWPX | PDF, PNG, DOCX, HWPX ↔ HWP, TXT, Markdown, HTML |
 | **টেক্সট**: TXT, LOG, স্ক্রিপ্ট সোর্স (PY, PAC, BAT, COMMAND; পাঠযোগ্য, কখনো চালানো হয় না), Markdown, HTML;<br>MHTML (সংরক্ষিত ওয়েব পেজ) পাঠযোগ্য<br>reStructuredText, LaTeX, Org, AsciiDoc, Typst, MediaWiki, DocBook, Jupyter, Textile, man, OPML³ | UTF-8 TXT, PDF, DOCX, HWPX, EPUB<br>একে অপরে রূপান্তর, PPTX স্লাইড³ |
 | **ই-বুক**: EPUB, KEPUB, MOBI, AZW3, AZW, AZW4, FB2, CBZ, CBR, CB7, HTMLZ, TXTZ<br>LIT, LRF, CHM, PDB, …⁴ | PDF, EPUB, KEPUB (Kobo), DOCX, TXT, HTML, HWPX<br>MOBI, AZW3⁴ |
@@ -179,7 +181,7 @@ Setup-এর ফাইলের নামের ক্ষেত্রেও এ�
 | **সাবটাইটেল**: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD, SCC | UTF-8 হিসেবে একে অপরে রূপান্তর (কোরিয়ান CP949 ফাইল সঠিকভাবে পড়ে) |
 | **আর্কাইভ**: ZIP, ANSYS Workbench (WBPZ), 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, ISO, CAB, DMG, ALZ, EGG, … | আনপ্যাক, ZIP, 7Z, TAR, TAR.GZ;<br>যেকোনো ফাইল → একটি একক ZIP |
 | **CAD**: DWG, DXF | PDF, SVG, PNG, DWG ↔ DXF |
-| **ফন্ট**: TTF, OTF, WOFF, WOFF2, EOT;<br>FON (Windows বিটম্যাপ ফন্ট) পাঠযোগ্য | একে অপরে রূপান্তর;<br>FON → আকার প্রতি একটি ফন্ট |
+| **ফন্ট**: TTF, OTF, WOFF, WOFF2, EOT;<br>TTC, FON (Windows বিটম্যাপ ফন্ট) পাঠযোগ্য | একে অপরে রূপান্তর;<br>FON → আকার প্রতি একটি ফন্ট |
 | **উপাত্ত**: JSON, JSON Lines, YAML, TOML, XML<br>vCard, iCalendar | একে অপরে রূপান্তর, CSV এবং XLSX (সারণি);<br>vCard, iCalendar ↔ CSV |
 | **3D মডেল**: GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY;<br>FBX পাঠযোগ্য | একে অপরে রূপান্তর, PNG প্রিভিউ |
 | **ভৌগোলিক ভেক্টর**: Shapefile, GeoJSON, KML, KMZ, GPX<br>স্থানাঙ্কসহ CSV; Garmin FIT পাঠযোগ্য | একে অপরে রূপান্তর এবং CSV / XLSX / JSON;<br>প্রজেক্টেড উপাত্ত (UTM, Web Mercator, Lambert, Albers) WGS 84 দ্রাঘিমাংশ / অক্ষাংশ হিসেবে তৈরি হয় |

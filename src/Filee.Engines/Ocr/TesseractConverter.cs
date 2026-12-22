@@ -14,8 +14,10 @@
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
+using Filee.Engines.Media;
 using Filee.Engines.Pdf;
 using ImageMagick;
+using Microsoft.Extensions.Logging;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
@@ -29,8 +31,8 @@ using UglyToad.PdfPig.Exceptions;
 
 namespace Filee.Engines.Ocr;
 
-/// <summary>Scans and pictures → searchable PDF through Tesseract.</summary>
-public sealed class TesseractConverter : IConverter
+/// <summary>Scans and pictures → searchable PDF, and Blu-ray (.sup) and DVD (.iso) picture subtitles → SRT / TXT, through Tesseract.</summary>
+public sealed class TesseractConverter(ILogger? logger = null) : IConverter
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
@@ -67,7 +69,20 @@ public sealed class TesseractConverter : IConverter
     public int MaxParallelism => 1;
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
-        [.. ImageSources.Select(f => new ConversionEdge(f, "pdf", Ocr: true)), new("pdf", "pdf", Ocr: true)];
+    [
+        .. ImageSources.Select(f => new ConversionEdge(f, "pdf", Ocr: true)),
+        new("pdf", "pdf", Ocr: true),
+        // Blu-ray picture subtitles (.sup) always need OCR, so these are ordinary edges (not gated by PdfOptions.Ocr).
+        new("sup", "srt"),
+        new("sup", "txt", DirectOnly: true),
+        // The subtitles of a DVD title, pictures as on a Blu-ray (SubtitleOcr.ConvertDvdAsync, through FFmpeg), from a
+        // disc image or a DVD folder's IFO. Only for the image or IFO that was dropped: BIN/CUE becomes an ISO too, and a
+        // .cue isn't a subtitle source.
+        new(DvdVideoIso.Format, "srt", Sources: [DvdVideoIso.Format]),
+        new(DvdVideoIso.Format, "txt", DirectOnly: true),
+        new(DvdVideoIso.IfoFormat, "srt", Sources: [DvdVideoIso.IfoFormat]),
+        new(DvdVideoIso.IfoFormat, "txt", DirectOnly: true),
+    ];
 
     public EngineStatus GetStatus()
     {
@@ -85,12 +100,22 @@ public sealed class TesseractConverter : IConverter
     {
         var tesseract = _executable ?? Locate() ?? throw new InvalidOperationException("Tesseract is not installed.");
         var languages = OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage);
+        if (step.From == "sup")
+        {
+            var dataFiles = await LanguageDataAsync(languages, OcrLanguages.EnsureAsync, cancellationToken);
+            var joinedCodes = OcrLanguages.Join(languages.Select(l => l.Code));
+            return await SubtitleOcr.ConvertSupAsync(step, (supScratch, names, onDone, ct) =>
+            {
+                CopyTessdata(supScratch, dataFiles);
+                return SubtitleOcr.RecognizeWithTesseractAsync(tesseract, supScratch, joinedCodes, names, onDone, ct);
+            }, progress, cancellationToken, logger);
+        }
+        if (DvdVideoIso.IsFormat(step.From))
+            return await SubtitleOcr.ConvertDvdAsync(step, TrackRecognizers(tesseract, languages), progress, cancellationToken, logger);
+
         var data = await LanguageDataAsync(languages, OcrLanguages.EnsureAsync, cancellationToken);
         var scratch = Path.Combine(step.WorkDirectory, "ocr-" + Guid.NewGuid().ToString("N")[..8]);
-        var tessdata = Path.Combine(scratch, "tessdata");
-        Directory.CreateDirectory(tessdata);
-        foreach (var file in data)
-            File.Copy(file, Path.Combine(tessdata, Path.GetFileName(file)));
+        var tessdata = CopyTessdata(scratch, data);
         CopyPdfFont(tessdata, PdfFontFolders(tesseract, System.Environment.GetEnvironmentVariable("TESSDATA_PREFIX")));
         var ocr = new Run(tesseract, scratch, OcrLanguages.Join(languages.Select(l => l.Code)));
         progress?.Report(0.05);
@@ -123,6 +148,23 @@ public sealed class TesseractConverter : IConverter
         progress?.Report(1);
         return [output];
     }
+
+    /// <summary>
+    /// The recognizer for a picture subtitle track (a DVD's, a video's), from the track's language as the disc or video
+    /// gives it (<c>fre</c>): that language when Tesseract has it, else <paramref name="languages"/> (the preset's).
+    /// </summary>
+    internal static Func<string?, CancellationToken, Task<Recognizer>> TrackRecognizers(string tesseract, IReadOnlyList<OcrLanguage> languages) =>
+        async (track, cancellationToken) =>
+        {
+            IReadOnlyList<OcrLanguage> read = DvdSubtitles.OcrLanguageOf(track) is { } code ? [OcrLanguages.Find(code)!] : languages;
+            var dataFiles = await LanguageDataAsync(read, OcrLanguages.EnsureAsync, cancellationToken);
+            var joinedCodes = OcrLanguages.Join(read.Select(l => l.Code));
+            return (scratch, names, onDone, token) =>
+            {
+                CopyTessdata(scratch, dataFiles);
+                return SubtitleOcr.RecognizeWithTesseractAsync(tesseract, scratch, joinedCodes, names, onDone, token);
+            };
+        };
 
     /// <summary>
     /// The data file of each language, one after the other as <paramref name="ensure"/> downloads what is missing
@@ -252,7 +294,7 @@ public sealed class TesseractConverter : IConverter
     internal static async Task RecognizePdfAsync(ConversionStep step, string scratch, string output, int parallel,
         Func<string, string, CancellationToken, Task> recognize, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        var bytes = await File.ReadAllBytesAsync(step.InputPath, cancellationToken);
+        var bytes = PdfPreflight.Checked(await File.ReadAllBytesAsync(step.InputPath, cancellationToken), cancellationToken, forPdfPig: true);
         var hasText = PagesWithText(step.InputPath);
         var pages = PageRange.Parse(step.Preset.Pdf.PageRange, hasText.Count);
         var scans = pages.Where(p => !hasText[p]).ToList();
@@ -313,8 +355,7 @@ public sealed class TesseractConverter : IConverter
         }
         await Task.WhenAll(runs);
 
-        // A new document: the pages and the document information come along (not when the preset removes metadata),
-        // bookmarks and form fields don't.
+        // Rebuild the PDF and carry the bookmarks over once all replacement pages are known.
         using var source = PdfSharpConverter.Open(step.InputPath, PdfDocumentOpenMode.Import);
         using var result = new PdfDocument();
         if (!step.Preset.Pdf.RemoveMetadata)
@@ -325,20 +366,27 @@ public sealed class TesseractConverter : IConverter
             result.Info.Keywords = source.Info.Keywords;
         }
         var recognized = new List<PdfDocument>();
+        // A page tree may list one page twice: bookmarks go to its first copy.
+        var outputPages = new Dictionary<PdfObjectID, PdfPage>();
         try
         {
             foreach (var page in pages)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                var original = source.Pages[page];
                 if (hasText[page])
                 {
-                    result.AddPage(source.Pages[page]);
+                    outputPages.TryAdd(original.Reference!.ObjectID, result.AddPage(original));
                     continue;
                 }
                 var scan = PdfReader.Open(Path.Combine(scratch, $"p{page}.pdf"), PdfDocumentOpenMode.Import);
                 recognized.Add(scan);
-                result.AddPage(scan.Pages[0]);
+                outputPages.TryAdd(original.Reference!.ObjectID, result.AddPage(scan.Pages[0]));
             }
-            result.Save(output);
+            var structure = new PdfMergeStructure(result, new());
+            structure.CarryBookmarks(source, outputPages, cancellationToken, partial: pages.Count < source.PageCount);
+            structure.Write(cancellationToken);
+            PdfSharpConverter.SaveDated(result, output);
         }
         finally
         {
@@ -504,8 +552,23 @@ public sealed class TesseractConverter : IConverter
             gfx.DrawImage(image, 0, 0, width, height);
             gfx.DrawImage(text, 0, 0, width, height);
         }
-        document.Save(output);
+        PdfSharpConverter.SaveDated(document, output);
     }
+
+    /// <summary>Copies the pinned language files into <c>{scratch}/tessdata</c> and returns that folder.</summary>
+    private static string CopyTessdata(string scratch, IReadOnlyList<string> dataFiles)
+    {
+        var tessdata = Path.Combine(scratch, "tessdata");
+        Directory.CreateDirectory(tessdata);
+        foreach (var file in dataFiles)
+            File.Copy(file, Path.Combine(tessdata, Path.GetFileName(file)));
+        return tessdata;
+    }
+
+    /// <summary>Runs Tesseract inside <paramref name="folder"/> with Filee's shared timeout and environment.</summary>
+    internal static Task<ProcessResult> RunTesseractAsync(string executable, string folder, IEnumerable<string> args,
+        CancellationToken cancellationToken) =>
+        ProcessRunner.RunAsync(executable, args, Timeout, cancellationToken, workingDirectory: folder, environment: Environment);
 
     /// <summary>
     /// One Tesseract reading <paramref name="Languages"/> (joined as its <c>-l</c> takes them), working in
@@ -527,7 +590,7 @@ public sealed class TesseractConverter : IConverter
                 args.AddRange(["-c", "textonly_pdf=1"]);
             if (dpi is { } value)
                 args.AddRange(["--dpi", value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-            var result = await ProcessRunner.RunAsync(Executable, args, Timeout, cancellationToken, workingDirectory: Folder, environment: Environment);
+            var result = await RunTesseractAsync(Executable, Folder, args, cancellationToken);
             if (result.ExitCode != 0 || !File.Exists(Path.Combine(Folder, outputBase + ".pdf")))
                 throw new InvalidOperationException($"Tesseract failed (exit {result.ExitCode}). {result.StandardError.Trim()}");
         }

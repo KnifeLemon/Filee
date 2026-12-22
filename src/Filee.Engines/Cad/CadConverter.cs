@@ -64,8 +64,17 @@ public sealed class CadConverter(ILogger? logger = null) : IConverter, IImageTra
             {
                 if (step.Output.Allocate(step.To) is not { } path)
                     return [];
-                if (CadFile.Write(document, path, step.To, step.Preset.Cad.Version, message => _logger.LogDebug("{File}: {Message}", path, message)) > 0)
+                var unwritten = new List<NoticeCount>();
+                var newer = CadFile.Write(document, path, step.To, step.Preset.Cad.Version, message => _logger.LogDebug("{File}: {Message}", path, message), unwritten);
+                if (newer > 0 && unwritten.Count == 0)
                     step.Notice?.Invoke("notice.cad_newer_left_out");
+                else if (unwritten.Count > 0)
+                {
+                    // Both kinds in one list, so a drawing that loses a mesh and an OLE object names both.
+                    if (newer > 0)
+                        unwritten.Insert(0, new NoticeCount("notice.cad_count.newer", newer));
+                    step.CountedNotice?.Invoke("notice.cad_left_out", unwritten);
+                }
                 progress?.Report(1);
                 return [path];
             }
@@ -76,6 +85,14 @@ public sealed class CadConverter(ILogger? logger = null) : IConverter, IImageTra
             var sheets = step.To == "pdf" ? CadSceneBuilder.BuildLayouts(document, cancellationToken) : [];
             if (sheets.Count > 0)
                 _logger.LogInformation("{File}: {Count} layout(s), one PDF page each", step.InputPath, sheets.Count);
+            // Without layouts of its own, sheet frames side by side in model space are a page each (#535).
+            else if (step.To == "pdf" && scene.Space == "model"
+                     && CadSceneBuilder.BuildFrames(document, cancellationToken) is { Count: > 0 } frames
+                     && CadSceneBuilder.FramesHoldTheDrawing(frames, scene, cancellationToken))
+            {
+                sheets = frames;
+                _logger.LogInformation("{File}: {Count} sheet frames in model space, one PDF page each", step.InputPath, sheets.Count);
+            }
             if (scene.Items.Count == 0 && sheets.Count == 0)
                 throw new InvalidDataException(scene.Skipped.Count > 0
                     ? $"The drawing only contains objects Filee cannot draw ({string.Join(", ", scene.Skipped.Keys)})."
@@ -96,7 +113,7 @@ public sealed class CadConverter(ILogger? logger = null) : IConverter, IImageTra
                         // through the viewports.
                         if (sheets.Count > 0)
                             CadRenderer.WritePdf(sheets, scene.Space == "model" ? scene : new CadScene(), step.Preset.Pdf, palette,
-                                Path.GetFileNameWithoutExtension(step.InputPath), stream);
+                                Path.GetFileNameWithoutExtension(step.InputPath), stream, cancellationToken);
                         else
                             CadRenderer.WritePdf(scene, step.Preset.Pdf, palette, Path.GetFileNameWithoutExtension(step.InputPath), stream);
                     }

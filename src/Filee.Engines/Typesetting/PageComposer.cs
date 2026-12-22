@@ -1,4 +1,4 @@
-// Flows a document onto pages (GitHub Project 4, item "Layout engine: page composer"): each section's pages with its
+// Flows a document onto pages (the built-in engines board, item "Layout engine: page composer"): each section's pages with its
 // paper size, margins and gutter, its body filled with laid out paragraphs, and its headers and footers.
 //
 // - Pages: a section starts a page; the body runs from the top margin and header area down to the footer area. A

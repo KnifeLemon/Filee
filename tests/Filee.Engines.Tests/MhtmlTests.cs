@@ -320,7 +320,10 @@ public class MhtmlTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("<p>첫 문단에 한글이 있습니다.</p>", html);
         Assert.Contains($"src=\"data:image/png;base64,{Convert.ToBase64String(Photo)}\"", html);
         Assert.DoesNotContain("cid:", html);
-        Assert.DoesNotContain("svg", html);
+        // The svg picture is left out: neither its type nor its data stays. Not "svg" alone, which the photo's base64
+        // can hold.
+        Assert.DoesNotContain("image/svg", html);
+        Assert.DoesNotContain("PHN2Zz48L3N2Zz4=", html);
 
         var docx = await ConvertAsync(path, "docx");
         DocxAssert.ValidPackage(docx);
@@ -330,6 +333,27 @@ public class MhtmlTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("첫 문단에 한글이 있습니다.", paragraphs);
         using var zip = ZipFile.OpenRead(docx);
         Assert.Single(zip.Entries, e => e.FullName.StartsWith("word/media/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_page_part_labelled_euc_kr_keeps_the_syllables_only_cp949_has()
+    {
+        // Korean pages saved as CP949 but labelled euc-kr; 똠 and 뷁 are not in strict EUC-KR.
+        var path = await WriteAsync("cp949.mht", string.Join("\r\n",
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/related; type=\"text/html\"; boundary=\"b1\"",
+            "",
+            "--b1",
+            "Content-Type: text/html; charset=euc-kr",
+            "Content-Transfer-Encoding: base64",
+            "",
+            Base64Lines(Encoding.GetEncoding(949).GetBytes("<html><body><p>똠방각하 뷁</p></body></html>")),
+            "--b1--",
+            ""));
+
+        var html = await File.ReadAllTextAsync(await ConvertAsync(path, "html"), TestContext.Current.CancellationToken);
+
+        Assert.Contains("<p>똠방각하 뷁</p>", html);
     }
 
     [Fact]

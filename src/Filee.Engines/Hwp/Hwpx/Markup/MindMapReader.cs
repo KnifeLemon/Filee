@@ -10,7 +10,9 @@
 //    attached / detached / summary / callout, title, notes plain or realHTML, href, labels, markers, image); XMind 8
 //    and before in content.xml (sheet, topic, title, children/topics, notes, xlink:href, labels, marker-refs,
 //    xhtml:img). Newer files also have a content.xml that only says to open them in a newer XMind: content.json wins.
-//    A file saved with a password (encryption-data in the manifest) is refused with error.xmind_password.
+//    A file saved with a password (encryption-data or encryptionData in the manifest) is refused with
+//    error.xmind_password; a file that isn't an XMind map with error.xmind_not_xmind, and one with no sheet to draw
+//    with error.xmind_empty, as 2.x refused them.
 // The central topic and the two levels below it are headings 1 to 3; deeper topics are bulleted lists nested a level
 // per topic (past nine levels they stay at the ninth). Into OPML every topic is a heading (one level per topic, past 9
 // at 9), so the outline keeps its whole tree there (MarkupConverter). Notes follow their topic, a list item's as its
@@ -50,6 +52,12 @@ internal sealed class MindMapReader
 
     /// <summary>The refusal of an XMind file saved with a password.</summary>
     public const string PasswordKey = "error.xmind_password";
+
+    /// <summary>The refusal of a .xmind file that isn't an XMind map (not a ZIP, no content, content that can't be read).</summary>
+    public const string NotXMindKey = "error.xmind_not_xmind";
+
+    /// <summary>The refusal of an XMind map with no sheet or topic to draw.</summary>
+    public const string EmptyKey = "error.xmind_empty";
 
     /// <summary>Levels of topics written as headings: the central topic, its main topics and their subtopics.</summary>
     public const int HeadingLevels = 3;
@@ -166,6 +174,9 @@ internal sealed class MindMapReader
     {
         public List<Sheet> Sheets { get; } = sheets;
 
+        /// <summary>Read from an XMind file (its relationships are dashed unless their style says otherwise).</summary>
+        public bool XMind { get; init; }
+
         /// <summary>The topic's text (rich text with its formatting, lines with line breaks) and the pictures its rich text holds.</summary>
         public (List<HInline> Inlines, List<string> Pictures) Text(Topic topic) => reader.TitleInlines(topic);
 
@@ -206,7 +217,14 @@ internal sealed class MindMapReader
     private static HDocument ReadXMind(string path, string media, bool headingsOnly)
     {
         using var stream = File.OpenRead(path);
-        return ReadXMind(stream, Folder(path), media, DocumentLimits.Default, headingsOnly);
+        try
+        {
+            return ReadXMind(stream, Folder(path), media, DocumentLimits.Default, headingsOnly);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new ConversionRefusedException(NotXMindKey, ex.Message);
+        }
     }
 
     private static string Folder(string path) => Path.GetDirectoryName(Path.GetFullPath(path))!;
@@ -221,7 +239,16 @@ internal sealed class MindMapReader
         if (string.Equals(format, XMind, StringComparison.OrdinalIgnoreCase))
         {
             using var stream = File.OpenRead(path);
-            return DrawXMind(stream, Folder(path), media, limits);
+            Drawn drawn;
+            try
+            {
+                drawn = DrawXMind(stream, Folder(path), media, limits);
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new ConversionRefusedException(NotXMindKey, ex.Message);
+            }
+            return drawn.Sheets.Count > 0 ? drawn : throw new ConversionRefusedException(EmptyKey);
         }
         if (new FileInfo(path).Length > limits.MaxPartBytes)
             throw DocumentLimits.TooLarge($"The mind map is larger than {DocumentLimits.Megabytes(limits.MaxPartBytes)}.");
@@ -474,7 +501,7 @@ internal sealed class MindMapReader
     {
         var reader = new MindMapReader(baseFolder, media, limits, headingsOnly: false) { _drawing = true };
         reader.XMindRoots(stream);
-        return new Drawn(reader._sheets, reader);
+        return new Drawn(reader._sheets, reader) { XMind = true };
     }
 
     private List<Topic> XMindRoots(Stream stream)
@@ -483,7 +510,7 @@ internal sealed class MindMapReader
         foreach (var name in new[] { "META-INF/manifest.xml", "manifest.json" })
         {
             if (package.GetEntry(name) is { } manifest && package.ReadBytes(manifest, 4 * 1024 * 1024) is { } bytes
-                && bytes.AsSpan().IndexOf("encryption-data"u8) >= 0)
+                && (bytes.AsSpan().IndexOf("encryption-data"u8) >= 0 || bytes.AsSpan().IndexOf("encryptionData"u8) >= 0))
                 throw new ConversionRefusedException(PasswordKey);
         }
 
@@ -502,6 +529,9 @@ internal sealed class MindMapReader
         // Strings that aren't UTF-8 would fail only when read, as no damage the caller knows.
         if (!System.Text.Unicode.Utf8.IsValid(bytes))
             throw new InvalidDataException("The file is not an XMind mind map (its content.json isn't UTF-8 text).");
+        // Half a surrogate pair escaped alone (\ud800) can't be read as text: damaged, as 2.x refused it.
+        if (LoneSurrogate(bytes))
+            throw new InvalidDataException("The file is not an XMind mind map (its content.json escapes half a surrogate pair).");
         var maxDepth = JsonLevelsPerTopic * limits.MaxXmlDepth + 16;
         if (NestsDeeper(bytes, maxDepth))
             throw DocumentLimits.Exceeded($"The mind map nests topics more than {limits.MaxXmlDepth} levels deep.");
@@ -651,6 +681,65 @@ internal sealed class MindMapReader
     /// True when the arrays and objects of <paramref name="json"/> nest deeper than <paramref name="limit"/> (strings
     /// skipped): told apart from damage before the parser, whose error for either is the same exception.
     /// </summary>
+    /// <summary>Whether a JSON text escapes a UTF-16 surrogate without its other half (System.Text.Json can't read it).</summary>
+    internal static bool LoneSurrogate(ReadOnlySpan<byte> json)
+    {
+        var high = false;
+        for (var i = 0; i < json.Length; i++)
+        {
+            if (json[i] != (byte)'\\')
+            {
+                if (high)
+                    return true;
+                continue;
+            }
+            if (i + 5 < json.Length && json[i + 1] == (byte)'u' && Hex(json.Slice(i + 2, 4)) is { } unit)
+            {
+                if (unit is >= 0xDC00 and <= 0xDFFF)
+                {
+                    if (!high)
+                        return true;
+                    high = false;
+                }
+                else if (high)
+                {
+                    return true;
+                }
+                else
+                {
+                    high = unit is >= 0xD800 and <= 0xDBFF;
+                }
+                i += 5;
+            }
+            else
+            {
+                if (high)
+                    return true;
+                i++; // the escaped character (\\, \", \n, ...)
+            }
+        }
+        return high;
+
+        static int? Hex(ReadOnlySpan<byte> digits)
+        {
+            var value = 0;
+            foreach (var digit in digits)
+            {
+                var nibble = digit switch
+                {
+                    >= (byte)'0' and <= (byte)'9' => digit - '0',
+                    >= (byte)'a' and <= (byte)'f' => digit - 'a' + 10,
+                    >= (byte)'A' and <= (byte)'F' => digit - 'A' + 10,
+                    _ => -1,
+                };
+                if (nibble < 0)
+                    return null;
+                value = value * 16 + nibble;
+            }
+            return value;
+        }
+    }
+
     private static bool NestsDeeper(ReadOnlySpan<byte> json, int limit)
     {
         var depth = 0;

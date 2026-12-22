@@ -3,9 +3,13 @@
 // Editable slides (the default, #1150): each page is rebuilt from the PDF's drawing (PdfDocumentReader.ReadSlides) as
 // text boxes with the PDF's fonts, sizes, colours and bold / italic, picture shapes, rectangles and lines, ruled
 // tables as tables, and one picture of the graphics that are no simple shapes; PictureDeckWriter writes them
-// (PdfSlideXml). PdfPig reads the pages, so a PDF it can't read fails as PDF → DOCX does.
+// (PdfSlideXml). What the PDF hides stays hidden (text outside its clip, under an opaque picture or fill painted over it,
+// or on a layer that is off), and text a text box can't show (a faint watermark, text filled with a pattern or seen
+// through, glyphs without characters) is drawn into the slide's picture of the graphics where the PDF has it. A page
+// whose text PdfPig can't read (a font it can't load) or can't take apart is a picture slide as below, and so is every
+// page of a PDF PdfPig can't open, as PDFium shows it.
 //
-// Picture slides (PdfOptions.SlidePictures): each slide shows its page as a picture, so the slides look exactly like
+// Picture slides (PdfOptions.EditableSlides off): each slide shows its page as a picture, so the slides look exactly like
 // the PDF (they are not editable). Pages are rendered with PDFium (via PDFtoImage) at the preset's resolution and
 // written by PictureDeckWriter; the text of each page (PdfPig, reading order, like PDF → TXT) goes into the slide's
 // speaker notes, so it can still be searched and copied.
@@ -52,7 +56,20 @@ public sealed class PdfSlidesConverter : IConverter
         EngineStatus.Available("PDF → PPTX", $"{EngineVersions.BuiltIn} · {EngineVersions.Library("PDFtoImage", typeof(Conversion))}");
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
-        Task.Run(() => step.Preset.Pdf.SlidePictures ? Pictures(step, progress, cancellationToken) : Editable(step, progress, cancellationToken), cancellationToken);
+        Task.Run(() =>
+        {
+            if (!step.Preset.Pdf.EditableSlides)
+                return Pictures(step, progress, cancellationToken);
+            try
+            {
+                return Editable(step, progress, cancellationToken);
+            }
+            catch (PdfUnreadableException)
+            {
+                // PdfPig can't take the file apart: its pages as pictures, as PDFium shows them.
+                return Pictures(step, progress, cancellationToken);
+            }
+        }, cancellationToken);
 
     /// <summary>Each page rebuilt as text boxes, pictures, shapes and tables.</summary>
     private static IReadOnlyList<string> Editable(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
@@ -62,6 +79,27 @@ public sealed class PdfSlidesConverter : IConverter
         IReadOnlyList<int> pages = [];
         string? output = null;
         PictureDeckWriter? deck = null;
+        byte[]? pdf = null;
+        IList<System.Drawing.SizeF>? sizes = null;
+
+        // A page that can't be rebuilt (PdfSlidePage.AsPicture): a picture of it as PDFium renders it, its text in the notes.
+        void AddPicture(int index)
+        {
+            pdf ??= PdfPreflight.Checked(File.ReadAllBytes(step.InputPath), cancellationToken);
+            sizes ??= Conversion.GetPageSizes(pdf, null);
+            var options = new RenderOptions(Dpi: PageDpi(sizes[index].Width, sizes[index].Height, dpi), WithAnnotations: true, WithFormFill: true,
+                BackgroundColor: SKColors.White);
+            using var bitmap = Conversion.ToImage(pdf, index, null, options);
+            var (width, height) = Shown(sizes[index], bitmap);
+            if (deck is null)
+            {
+                var (slideWidth, slideHeight) = PictureDeckWriter.SlideSize(width, height);
+                deck = new PictureDeckWriter(output!, slideWidth, slideHeight);
+            }
+            using var jpeg = bitmap.Encode(SKEncodedImageFormat.Jpeg, Math.Clamp(step.Preset.Image.Quality, 1, 100));
+            deck.AddSlide(jpeg.AsSpan(), width, height, $"Page {index + 1}", PageTexts(step.InputPath, [index], cancellationToken)?[0]);
+        }
+
         try
         {
             var done = 0;
@@ -74,6 +112,13 @@ public sealed class PdfSlidesConverter : IConverter
                 return output is null ? [] : pages;
             }, media, dpi, page =>
             {
+                if (page.AsPicture)
+                {
+                    AddPicture(pages[done]);
+                    done++;
+                    progress?.Report(0.05 + 0.9 * done / pages.Count);
+                    return;
+                }
                 if (deck is null)
                 {
                     var (slideWidth, slideHeight) = PictureDeckWriter.SlideSize(page.Width, page.Height);
@@ -107,7 +152,7 @@ public sealed class PdfSlidesConverter : IConverter
     /// <summary>Each page as a picture, its text in the speaker notes.</summary>
     private static IReadOnlyList<string> Pictures(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        var pdf = File.ReadAllBytes(step.InputPath);
+        var pdf = PdfPreflight.Checked(File.ReadAllBytes(step.InputPath), cancellationToken);
         int pageCount;
         IList<System.Drawing.SizeF> sizes;
         try

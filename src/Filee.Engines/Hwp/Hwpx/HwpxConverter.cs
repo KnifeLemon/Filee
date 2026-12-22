@@ -4,7 +4,7 @@
 //    text boxes and formatting.
 //  * TXT needs no reader: one paragraph per line. Markdown is parsed with Markdig (MarkdownReader).
 //  * XLSX / XLSM / XLTX and CSV are read directly (Office/Sheets); every sheet becomes a table (SheetDocument).
-//  * PPTX / PPTM / POTX / POTM / PPSX are read directly (Pptx/PptxReader): one page per slide.
+//  * PPTX / PPTM / POTX / POTM / PPSX / PPSM are read directly (Pptx/PptxReader): one page per slide.
 //  * PDF is read with PdfPig (Pdf/PdfDocumentReader): text in reading order, headings, ruled tables, pictures, scans
 //    as images.
 //  * HTML (HtmlReader, AngleSharp), EPUB, MOBI / AZW3, FB2, HTMLZ and TXTZ (Ebooks) and HWPX (HwpxReader) are read
@@ -23,11 +23,13 @@ using Filee.Core.Conversion;
 using Filee.Engines.Hwp.Binary;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Hwp.Hwpx;
 
 /// <summary>Writes HWPX files with the built-in OWPML writer.</summary>
-public sealed class HwpxConverter : IConverter, ICapabilityCheck
+/// <param name="logger">Names the pictures that can't be decoded (EMF outside Windows) and became grey boxes.</param>
+public sealed class HwpxConverter(ILogger? logger = null) : IConverter, ICapabilityCheck
 {
     private bool? _pandoc;
 
@@ -103,7 +105,7 @@ public sealed class HwpxConverter : IConverter, ICapabilityCheck
             return [];
         var rhwpPdf = step.NextConverterId == "rhwp" && step.Preset.TargetFormat == "pdf"
             && step.From is "docx" or "docm" or "dotx" or "dotm";
-        HwpxWriter.Write(document, output, rhwpPdf: rhwpPdf, cancellationToken: cancellationToken);
+        HwpxWriter.Write(document, output, rhwpPdf: rhwpPdf, cancellationToken: cancellationToken, logger: logger);
         progress?.Report(1);
         return [output];
     }

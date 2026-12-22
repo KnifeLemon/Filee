@@ -734,7 +734,7 @@ public class DocumentModelTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
         Assert.Equal(Parts(Write("plain.hwpx", (d, p) => HwpxWriter.Write(d, p, cancellationToken: TestContext.Current.CancellationToken), false)), Parts(Write("detail.hwpx", (d, p) => HwpxWriter.Write(d, p, cancellationToken: TestContext.Current.CancellationToken), true)));
         // DOCX writes the paragraph's box (its lines, distances, line between and background), as RTF does; nothing else.
-        Assert.Equal(Parts(Write("plain.docx", DocxWriter.Write, false)), Parts(Write("detail.docx", DocxWriter.Write, true, box: false)));
+        Assert.Equal(Parts(Write("plain.docx", (d, p) => DocxWriter.Write(d, p), false)), Parts(Write("detail.docx", (d, p) => DocxWriter.Write(d, p), true, box: false)));
         Assert.Equal(PlainTextWriter.Write(Build(false)), PlainTextWriter.Write(Build(true)));
         Assert.Equal(MarkdownWriter.Write(Build(false), _ => null), MarkdownWriter.Write(Build(true), _ => null));
     }

@@ -92,10 +92,24 @@ public sealed class TriggerGesture
     public bool Clipboard { get; set; }
 
     /// <summary>
+    /// <see cref="TriggerKind.KeyChord"/> only: the shortcut opens "Clean" on the files (or, with <see cref="Clipboard"/>,
+    /// on the screenshot on the clipboard, whose cleaned copy goes back on it) instead of the donut. Off by default.
+    /// </summary>
+    public bool OpensClean { get; set; }
+
+    /// <summary>
     /// The face the donut opens on (#195): two gestures with different modifiers open different sets of slices, Ctrl +
     /// drag the front and Ctrl + Shift + drag the back, say. The flip key and the wheel still turn it over from there.
     /// </summary>
     public DonutFace Face { get; set; } = DonutFace.Front;
+
+    /// <summary>
+    /// <see cref="TriggerKind.Drag"/> only: the modifiers may also be pressed after the drag started (in Explorer many
+    /// people start dragging and then press the key). Off, they count only when held as the mouse button goes down, so
+    /// a key pressed during a drag stays the file manager's: Ctrl to copy instead of move, say (#1863). On by default,
+    /// and settings saved before it existed read as on.
+    /// </summary>
+    public bool AllowLateModifier { get; set; } = true;
 
     public TriggerGesture Clone() => (TriggerGesture)MemberwiseClone();
 

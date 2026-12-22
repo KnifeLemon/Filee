@@ -43,6 +43,9 @@ public sealed partial class EnginePackageState : ObservableObject
 
     /// <summary>Whether the package card has a Settings button (LibreOffice: which conversions to PDF it takes over).</summary>
     public bool HasSettings => Package.Id == "libreoffice";
+
+    /// <summary>Whisper's card has a field for extra whisper-cli arguments.</summary>
+    public bool IsWhisper => Package.Id == "whisper";
     public string Description => _loc[$"engines.package.{Package.Id}.description"];
 
     public string Sizes => EngineDownloads.CanDownload(Package)

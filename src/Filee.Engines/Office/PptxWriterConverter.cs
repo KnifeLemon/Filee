@@ -30,7 +30,7 @@ public sealed class PptxWriterConverter : IConverter, ICapabilityCheck
     internal const int StepCost = 25;
 
     /// <summary>Formats that don't become document slides: presentations already, and PDF (its own slides).</summary>
-    private static readonly HashSet<string> NotSources = new(StringComparer.OrdinalIgnoreCase) { "pptx", "pptm", "potx", "potm", "ppsx", "pdf", PptReader.Format };
+    private static readonly HashSet<string> NotSources = new(StringComparer.OrdinalIgnoreCase) { "pptx", "pptm", "potx", "potm", "ppsx", "ppsm", "pdf", PptReader.Format };
 
     private bool? _pandoc;
 

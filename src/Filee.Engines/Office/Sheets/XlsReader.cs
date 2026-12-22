@@ -8,13 +8,24 @@
 using System.Text;
 using ExcelDataReader;
 using ExcelDataReader.Exceptions;
+using Filee.Core.Conversion;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Office.Sheets;
 
 internal static class XlsReader
 {
+    /// <summary>Most non-empty cells a workbook may hold, matching <see cref="OdsReader"/>.</summary>
+    internal const long MaxCells = 10_000_000;
+
+    /// <summary>Total cell text characters across the workbook, matching <see cref="OdsReader"/>.</summary>
+    internal const long MaxTextCharacters = BoundedXml.MaxPartBytes;
+
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
-    public static Workbook Read(string path)
+    public static Workbook Read(string path) => Read(path, MaxCells, MaxTextCharacters);
+
+    /// <summary>Reads every visible sheet of <paramref name="path"/> with explicit cell and text budgets.</summary>
+    internal static Workbook Read(string path, long maxCells, long maxTextCharacters)
     {
         // Web apps often save XLSX with an .xls name; the XLSX reader keeps more of such files (fonts, fills).
         if (StartsWith(path, "PK"u8))
@@ -33,13 +44,16 @@ internal static class XlsReader
                 book.DefaultFontName = fontName;
             if (layout?.DefaultFontSize is { } fontSize)
                 book.DefaultFontSize = fontSize;
+            var cellsLeft = maxCells;
+            var textLeft = maxTextCharacters;
             var index = 0;
             var shown = new List<int>(); // visible worksheets before each worksheet, and in all at the end
             do
             {
                 shown.Add(book.Sheets.Count);
                 if (reader.VisibleState is null or "visible")
-                    book.Sheets.Add(ReadSheet(reader, formatter, layout?.Sheets.ElementAtOrDefault(index), layout?.Styles ?? []));
+                    book.Sheets.Add(ReadSheet(reader, formatter, layout?.Sheets.ElementAtOrDefault(index), layout?.Styles ?? [],
+                        ref cellsLeft, maxCells, ref textLeft, maxTextCharacters));
                 index++;
             }
             while (reader.NextResult());
@@ -78,7 +92,10 @@ internal static class XlsReader
 
     /// <param name="layout">Widths, heights, cell formats and the page setup from the BIFF records; null to use what ExcelDataReader reports.</param>
     /// <param name="styles">Cell formats by XF index (BIFF8).</param>
-    private static Worksheet ReadSheet(IExcelDataReader reader, NumberFormatter formatter, XlsLayout.Sheet? layout, List<CellStyle> styles)
+    /// <param name="cellsLeft">Non-empty cells the workbook may still hold (of <paramref name="maxCells"/>).</param>
+    /// <param name="textLeft">Cell text characters the workbook may still hold (of <paramref name="maxTextCharacters"/>).</param>
+    private static Worksheet ReadSheet(IExcelDataReader reader, NumberFormatter formatter, XlsLayout.Sheet? layout, List<CellStyle> styles,
+        ref long cellsLeft, long maxCells, ref long textLeft, long maxTextCharacters)
     {
         var sheet = new Worksheet(string.IsNullOrEmpty(reader.Name) ? "Sheet" : reader.Name);
         var heights = new Dictionary<int, double>();
@@ -91,7 +108,14 @@ internal static class XlsReader
             {
                 var style = layout is not null && layout.Cells.TryGetValue((row, c), out var xf) && xf < styles.Count ? styles[xf] : null;
                 if (Cell(reader, c, formatter, style) is { HasContent: true } cell)
+                {
+                    if (--cellsLeft < 0)
+                        throw new ConversionRefusedException("error.document_too_large", $"{sheet.Name}: over {maxCells:N0} cells");
+                    textLeft -= cell.Text.Length;
+                    if (textLeft < 0)
+                        throw new ConversionRefusedException("error.document_too_large", $"the cell text is over {maxTextCharacters:N0} characters");
                     sheet.Set(row, c, cell);
+                }
             }
         }
 
@@ -198,10 +222,10 @@ internal static class XlsReader
                 break;
         }
 
-        // Built-in formats the XLSX reader knows (14 is the PC's short date) look the same from XLS; ExcelDataReader's
-        // string is used for the workbook's own formats and localized built-ins.
+        // Built-in formats the XLSX reader knows (dates in ISO order, East Asian ids by locale) look the same from
+        // XLS; ExcelDataReader's string is used for the workbook's own formats and other localized built-ins.
         var index = reader.GetNumberFormatIndex(column);
-        var format = NumberFormatter.BuiltIn(index) ?? reader.GetNumberFormatString(column);
+        var format = formatter.BuiltIn(index) ?? reader.GetNumberFormatString(column);
         return new SheetCell(formatter.Format(number, format), style, IsNumber: true)
         {
             Value = number,
@@ -243,7 +267,7 @@ internal static class XlsReader
         _ => "#GETTING_DATA",
     };
 
-    private static bool StartsWith(string path, ReadOnlySpan<byte> signature)
+    internal static bool StartsWith(string path, ReadOnlySpan<byte> signature)
     {
         Span<byte> head = stackalloc byte[signature.Length];
         using var stream = File.OpenRead(path);

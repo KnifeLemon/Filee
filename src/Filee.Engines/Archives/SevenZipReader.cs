@@ -11,7 +11,8 @@
 // Unpacking goes through the files in order, and so through each folder's files in the order they were packed: a
 // solid block is decoded once, front to back. Coders are in SevenZipCoders. An archive with a method Filee has no
 // decoder for is reported (SevenZipUnsupportedException) before anything is written, so another reader can take it;
-// one with an AES coder is refused as password-protected.
+// one with an AES coder (its files, or the header too) needs the password (SevenZipAes). 7z has no check for it: data
+// that doesn't unpack or match its CRC means a wrong one, until something encrypted did (ArchiveLock).
 //
 // Limits: the header is refused past MaxHeaderSize before it is read or unpacked, every count is checked against
 // what the bytes left in the header can hold (and the entry cap) before anything is allocated, dictionaries against
@@ -61,6 +62,13 @@ internal sealed class SevenZipFolder
             ? SevenZipCoders.NameOf(coder.Method) : null;
 
     public bool IsEncrypted => Coders.Any(c => c.Method == SevenZipCoders.Aes);
+
+    /// <summary>Checks the AES coders' properties: a key that takes too long to make is refused before one is made.</summary>
+    public void CheckEncryption(string name)
+    {
+        foreach (var coder in Coders.Where(c => c.Method == SevenZipCoders.Aes))
+            SevenZipAes.Check(coder, name);
+    }
 }
 
 /// <summary>One entry of a 7z archive.</summary>
@@ -146,14 +154,17 @@ internal static class SevenZipReader
 
     /// <summary>
     /// True for a 7z file whose header can be read and that uses a method Filee does not decode (PPMd, RISC-V …), so the
-    /// 7-Zip should unpack it. False for anything else, damage included: the in-process reader gives the reason.
+    /// 7-Zip should unpack it. False for anything else, damage and a missing or wrong password included: the in-process
+    /// reader gives the reason.
     /// </summary>
-    public static bool NeedsOtherDecoder(string archive)
+    public static bool NeedsOtherDecoder(string archive, string? password = null, CancellationToken cancellationToken = default)
     {
+        var name = Path.GetFileName(archive);
         try
         {
             using var file = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
-            return HasSignature(file) && Read(file, Path.GetFileName(archive), CancellationToken.None).Unsupported is not null;
+            return HasSignature(file)
+                   && Read(file, name, cancellationToken, new ArchiveLock(name, password, cancellationToken)).Unsupported is not null;
         }
         catch (SevenZipUnsupportedException)
         {
@@ -170,9 +181,13 @@ internal static class SevenZipReader
     /// <paramref name="folder"/>. Throws <see cref="SevenZipUnsupportedException"/>, before writing anything, when it
     /// uses a method Filee does not decode.
     /// </summary>
-    public static void Extract(Stream stream, string name, string folder, CancellationToken cancellationToken)
+    /// <param name="password">The password of an encrypted archive (#1791); null when none was given.</param>
+    public static void Extract(Stream stream, string name, string folder, CancellationToken cancellationToken, string? password = null)
     {
-        var listing = Read(stream, name, cancellationToken);
+        var locked = new ArchiveLock(name, password, cancellationToken);
+        var listing = Read(stream, name, cancellationToken, locked);
+        if (listing.Folders.Any(f => f.IsEncrypted))
+            _ = locked.Password;
         if (listing.Unsupported is { } method)
             throw new SevenZipUnsupportedException(method);
         var length = stream.Length;
@@ -180,7 +195,7 @@ internal static class SevenZipReader
             name, length, folder);
 
         using var writer = new EntryWriter(folder, new UnpackBudget(name, length, folder), cancellationToken);
-        using var folders = new FolderSequence(stream, listing, name, cancellationToken);
+        using var folders = new FolderSequence(stream, listing, name, locked, cancellationToken);
         foreach (var item in listing.Items)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -194,11 +209,20 @@ internal static class SevenZipReader
                     writer.AddFile(item.Name, Stream.Null, 0, null, item.Modified);
                 continue;
             }
-            var data = folders.Next(item.Size);
-            if (item.IsLink)
-                Skip(data, cancellationToken);
-            else
-                writer.AddFile(item.Name, data, item.Size, item.Crc, item.Modified);
+            try
+            {
+                var data = folders.Next(item.Size);
+                if (item.IsLink)
+                    Skip(data, cancellationToken);
+                else
+                    writer.AddFile(item.Name, data, item.Size, item.Crc, item.Modified);
+            }
+            catch (Exception ex) when (folders.IsEncrypted && locked.MeansWrong(ex))
+            {
+                throw locked.Wrong();
+            }
+            if (folders.IsEncrypted && !item.IsLink && item.Crc is not null)
+                locked.Proven = true;
         }
         folders.Finish();
         writer.Finish();
@@ -212,11 +236,12 @@ internal static class SevenZipReader
     }
 
     /// <summary>
-    /// Reads the header of the 7z archive in <paramref name="stream"/> (seekable, starting at position 0). An archive
-    /// with an AES coder (or an encrypted header) is refused as password-protected.
+    /// Reads the header of the 7z archive in <paramref name="stream"/> (seekable, starting at position 0). An encrypted
+    /// header needs the password of <paramref name="locked"/>.
     /// </summary>
-    public static SevenZipListing Read(Stream stream, string name, CancellationToken cancellationToken)
+    public static SevenZipListing Read(Stream stream, string name, CancellationToken cancellationToken, ArchiveLock? locked = null)
     {
+        locked ??= new ArchiveLock(name, null, cancellationToken);
         stream.Position = 0;
         Span<byte> start = stackalloc byte[SignatureHeaderSize];
         if (stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) < start.Length || !start[..6].SequenceEqual(Signature))
@@ -242,21 +267,30 @@ internal static class SevenZipReader
         if (Crc32.Compute(header) != nextCrc)
             throw ArchiveSafety.Damaged(name, "the header checksum does not match");
 
-        for (var round = 0; ; round++)
+        var encrypted = false;
+        try
         {
-            var reader = new HeaderReader(header, name);
-            var id = reader.Byte();
-            if (id == IdHeader)
+            for (var round = 0; ; round++)
             {
-                var listing = ReadHeader(reader, name, length);
-                if (listing.Folders.Any(f => f.IsEncrypted))
-                    throw ArchiveSafety.Encrypted(name);
-                return listing;
+                var reader = new HeaderReader(header, name);
+                var id = reader.Byte();
+                if (id == IdHeader)
+                {
+                    var listing = ReadHeader(reader, name, length);
+                    foreach (var folder in listing.Folders)
+                        folder.CheckEncryption(name);
+                    return listing;
+                }
+                if (id != IdEncodedHeader || round == 4)
+                    throw ArchiveSafety.Damaged(name, "the header is not a 7z header");
+                var streams = ReadStreamsInfo(reader, name, length);
+                encrypted |= streams.Folders.Any(f => f.IsEncrypted);
+                header = UnpackHeader(stream, streams, name, length, locked, cancellationToken);
             }
-            if (id != IdEncodedHeader || round == 4)
-                throw ArchiveSafety.Damaged(name, "the header is not a 7z header");
-            var streams = ReadStreamsInfo(reader, name, length);
-            header = UnpackHeader(stream, streams, name, length, cancellationToken);
+        }
+        catch (Exception ex) when (encrypted && locked.MeansWrong(ex))
+        {
+            throw locked.Wrong();
         }
     }
 
@@ -264,23 +298,30 @@ internal static class SevenZipReader
         ArchiveSafety.Oversized(name, $"its header is larger than the {ArchiveSafety.FormatSize(MaxHeaderSize)} Filee reads");
 
     /// <summary>Unpacks an encoded header: the single folder of <paramref name="streams"/>.</summary>
-    private static byte[] UnpackHeader(Stream stream, SevenZipListing streams, string name, long length, CancellationToken cancellationToken)
+    private static byte[] UnpackHeader(Stream stream, SevenZipListing streams, string name, long length, ArchiveLock locked,
+        CancellationToken cancellationToken)
     {
         if (streams.Folders.Length != 1)
             throw ArchiveSafety.Damaged(name, "the packed header is not one folder");
         var folder = streams.Folders[0];
+        folder.CheckEncryption(name);
         if (folder.IsEncrypted)
-            throw ArchiveSafety.Encrypted(name);
+            _ = locked.Password;
         if (folder.Unsupported is { } method)
             throw new SevenZipUnsupportedException(method);
         if (folder.UnpackSize > MaxHeaderSize)
             throw HeaderTooLarge(name);
         ArchiveSafety.CheckRatio(folder.UnpackSize, length, name);
-        using var data = FolderSequence.Open(stream, streams, 0, name, cancellationToken);
+        using var data = FolderSequence.Open(stream, streams, 0, name, locked, cancellationToken);
         var header = new byte[folder.UnpackSize];
         data.ReadExactly(header);
-        if (folder.Crc is { } crc && Crc32.Compute(header) != crc)
-            throw ArchiveSafety.Damaged(name, "the packed header checksum does not match");
+        if (folder.Crc is { } crc)
+        {
+            if (Crc32.Compute(header) != crc)
+                throw ArchiveSafety.Damaged(name, "the packed header checksum does not match");
+            if (folder.IsEncrypted)
+                locked.Proven = true;
+        }
         return header;
     }
 
@@ -666,12 +707,16 @@ internal static class SevenZipReader
         value is 0 or > 2_650_467_743_999_999_999 ? null : DateTime.FromFileTimeUtc((long)value);
 
     /// <summary>Hands out the data of each folder's files in order, decoding every folder once.</summary>
-    private sealed class FolderSequence(Stream stream, SevenZipListing listing, string name, CancellationToken cancellationToken) : IDisposable
+    private sealed class FolderSequence(Stream stream, SevenZipListing listing, string name, ArchiveLock locked, CancellationToken cancellationToken)
+        : IDisposable
     {
         private int _folder = -1;
         private int _left;
         private Stream? _current;
         private CrcReadStream? _check;
+
+        /// <summary>True while the files handed out are in an encrypted folder.</summary>
+        public bool IsEncrypted => _folder >= 0 && _folder < listing.Folders.Length && listing.Folders[_folder].IsEncrypted;
 
         /// <summary>The next file's data: a window of <paramref name="size"/> bytes of its folder's output.</summary>
         public Stream Next(long size)
@@ -695,7 +740,7 @@ internal static class SevenZipReader
         private void OpenFolder()
         {
             var folder = listing.Folders[_folder];
-            var data = Open(stream, listing, _folder, name, cancellationToken);
+            var data = Open(stream, listing, _folder, name, locked, cancellationToken);
             // A folder of several files may carry a CRC of them all (with one file, it is that file's own).
             if (folder.Crc is not null && folder.SubStreams > 1)
                 data = _check = new CrcReadStream(data);
@@ -714,7 +759,7 @@ internal static class SevenZipReader
         public void Dispose() => _current?.Dispose();
 
         /// <summary>The decoded output of folder <paramref name="index"/>: its coders joined as its bind pairs say.</summary>
-        public static Stream Open(Stream stream, SevenZipListing listing, int index, string name, CancellationToken cancellationToken)
+        public static Stream Open(Stream stream, SevenZipListing listing, int index, string name, ArchiveLock locked, CancellationToken cancellationToken)
         {
             var folder = listing.Folders[index];
             var firstIn = new int[folder.Coders.Length];
@@ -769,7 +814,7 @@ internal static class SevenZipReader
                     inputs[j] = new SharedWindowStream(stream, listing.PackOffsets[pack], listing.PackSizes[pack]);
                 }
                 return SevenZipCoders.Create(c, inputs, folder.UnpackSizes[firstOut[coder]], name, cancellationToken,
-                    onePackedStream: folder.PackedStreams.Length == 1);
+                    onePackedStream: folder.PackedStreams.Length == 1, locked: locked);
             }
         }
     }

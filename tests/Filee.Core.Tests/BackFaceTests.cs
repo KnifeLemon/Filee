@@ -141,11 +141,17 @@ public partial class BackFaceTests
 
         foreach (var profile in profiles.Where(p => p != mine && p.Id != "folders"))
         {
+            if (profile.Id == "embroidery")
+            {
+                Assert.Equal(BuiltIn("embroidery").BackPresetIds, profile.BackPresetIds);
+                continue;
+            }
             var expected = Schema58(profile.Id).BackPresetIds!.Where(id => id != "to-gif");
             Assert.Equal(expected, profile.BackPresetIds);
         }
         Assert.Null(mine.BackPresetIds); // the store gives it an empty one (below)
-        Assert.All(profiles.Where(p => p.Id != "folders"), p => Assert.Equal(fronts[p.Id], p.PresetIds));
+        Assert.Equal(BuiltIn("embroidery").PresetIds, profiles.Single(p => p.Id == "embroidery").PresetIds);
+        Assert.All(profiles.Where(p => p.Id is not ("folders" or "embroidery")), p => Assert.Equal(fronts[p.Id], p.PresetIds));
         Assert.False(SettingsMigrations.ApplyToLibrary(29, presets, profiles)); // once only
         Assert.False(SettingsMigrations.ApplyToLibrary(AppSettings.CurrentSchemaVersion, presets, profiles));
     }

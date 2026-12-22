@@ -9,7 +9,7 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
     public string Id => id;
     public string DisplayName => id;
     public IReadOnlyList<ConversionEdge> Edges => edges;
-    public int MaxParallelism => 0;
+    public int MaxParallelism { get; set; }
     public bool Available { get; set; } = true;
 
     /// <summary>Number of output files per input (simulates multi-page outputs).</summary>
@@ -37,6 +37,8 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
 
     /// <summary>What this test engine says it left out of the document (<see cref="ConversionStep.LeftOut"/>), when set.</summary>
     public LeftOutNotice? LeftOut { get; set; }
+    /// <summary>Converts only once this task is done, when set: keeps a job running while a test queues more.</summary>
+    public Task? Gate { get; set; }
 
     /// <summary>Document fonts this test engine reports before writing.</summary>
     public IReadOnlyList<string> FontsToReport { get; set; } = [];
@@ -47,7 +49,17 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
 
     public EngineStatus GetStatus() => Available ? EngineStatus.Available() : EngineStatus.Unavailable("engine.reason.not_installed");
 
-    public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        Gate is { } gate ? ConvertAfterAsync(gate, step, progress, cancellationToken) : Task.FromResult(Convert(step, progress));
+
+    private async Task<IReadOnlyList<string>> ConvertAfterAsync(Task gate, ConversionStep step, IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken);
+        return Convert(step, progress);
+    }
+
+    private IReadOnlyList<string> Convert(ConversionStep step, IProgress<double>? progress)
     {
         OriginalSources.Enqueue(step.OriginalSourcePath);
         Presets.Enqueue(step.Preset);
@@ -86,7 +98,7 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
             }
         }
         progress?.Report(1);
-        return Task.FromResult<IReadOnlyList<string>>(written);
+        return written;
     }
 }
 

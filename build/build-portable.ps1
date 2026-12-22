@@ -73,9 +73,17 @@ $appBundle = Join-Path $package 'Filee.app'
 $publish = if ($Runtime.StartsWith('osx-')) { Join-Path $appBundle 'Contents/MacOS' } else { $package }
 New-Item -ItemType Directory -Force -Path $publish | Out-Null
 
-function Invoke-Checked([string]$name, [scriptblock]$command) {
-    & $command
-    if ($LASTEXITCODE -ne 0) { throw "$name failed with exit code $LASTEXITCODE" }
+# Attempts above 1 retries a command that fails now and then (codesign on the CI runners).
+function Invoke-Checked([string]$name, [scriptblock]$command, [int]$Attempts = 1) {
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        & $command
+        if ($LASTEXITCODE -eq 0) { return }
+        if ($attempt -lt $Attempts) {
+            Write-Warning "$name failed with exit code $LASTEXITCODE (attempt $attempt of $Attempts), trying again"
+            Start-Sleep -Seconds 10
+        }
+    }
+    throw "$name failed with exit code $LASTEXITCODE"
 }
 
 if (-not $SkipFonts) { & (Join-Path $PSScriptRoot 'fetch-fonts.ps1') }
@@ -99,6 +107,14 @@ foreach ($name in @('Filee', 'filee-cli')) {
     $executable = Join-Path $publish $name
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw "Publish did not produce $name" }
     Invoke-Checked 'Executable permissions' { chmod +x $executable }
+}
+# Skia must be the fontconfig build (Directory.Build.targets): the NoDependencies one never finds a font for a letter,
+# so text in a script the chosen font lacks would draw as empty boxes.
+if ($Runtime.StartsWith('linux-')) {
+    $skia = [IO.File]::ReadAllBytes((Join-Path $publish 'libSkiaSharp.so'))
+    if ([Text.Encoding]::ASCII.GetString($skia).IndexOf('libfontconfig.so.1', [StringComparison]::Ordinal) -lt 0) {
+        throw 'libSkiaSharp.so is the build without fontconfig (SkiaSharp.NativeAssets.Linux.NoDependencies)'
+    }
 }
 foreach ($notice in @('LICENSE', 'THIRD-PARTY-NOTICES.md')) {
     if (Test-Path -LiteralPath (Join-Path $root $notice)) {
@@ -153,10 +169,14 @@ if ($Runtime.StartsWith('osx-')) {
     $files = Get-ChildItem -LiteralPath $publish -Recurse -File | Where-Object { $_.FullName -ne $mainExecutable } |
         Sort-Object { $_.FullName.Length } -Descending
     foreach ($file in $files) {
-        Invoke-Checked "Sign $($file.Name)" { codesign @signOptions --entitlements $entitlements $file.FullName }
+        # codesign reads the signature it replaces, and stops when that one's two times don't match: "timestamps differ by
+        # 182 seconds" on the arm64 libclrgc.dylib of .NET 10.0.16, as Microsoft signed it. Gone first, nothing to compare.
+        # An unsigned file has none to remove; the signing below is what's checked.
+        if ($file.Extension -eq '.dylib') { codesign --remove-signature $file.FullName }
+        Invoke-Checked "Sign $($file.Name)" { codesign @signOptions --entitlements $entitlements $file.FullName } -Attempts 3
     }
-    Invoke-Checked 'Sign main executable' { codesign @signOptions --entitlements $entitlements $mainExecutable }
-    Invoke-Checked 'Sign app bundle' { codesign @signOptions --entitlements $entitlements $appBundle }
+    Invoke-Checked 'Sign main executable' { codesign @signOptions --entitlements $entitlements $mainExecutable } -Attempts 3
+    Invoke-Checked 'Sign app bundle' { codesign @signOptions --entitlements $entitlements $appBundle } -Attempts 3
     Invoke-Checked 'Verify app signature' { codesign --verify --deep --strict $appBundle }
     Copy-Item -LiteralPath (Join-Path $root 'installer/macos/install.sh') -Destination $package
     Copy-Item -LiteralPath (Join-Path $root 'installer/macos/uninstall.sh') -Destination $package

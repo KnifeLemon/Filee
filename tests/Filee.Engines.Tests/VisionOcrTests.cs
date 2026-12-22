@@ -2,6 +2,8 @@
 // the converter around a stand-in recognizer run everywhere; AppleVisionTests read real pictures on macOS only.
 
 using System.Collections.Concurrent;
+using System.Text;
+using System.Text.RegularExpressions;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
@@ -312,6 +314,83 @@ public class VisionConverterTests(EngineFixture fx) : IClassFixture<EngineFixtur
         using var result = UglyToad.PdfPig.PdfDocument.Open(output);
         using var original = UglyToad.PdfPig.PdfDocument.Open(scan);
         Assert.Equal(original.GetPage(1).Width, result.GetPage(2).Width, 0); // the page keeps its size
+    }
+
+    [Fact]
+    public async Task Searchable_pdf_keeps_nested_bookmarks_on_scanned_pages()
+    {
+        var folder = fx.NewFolder();
+        var image = VisionFakes.Picture(folder, "scan.png", 600, 800);
+        var pagePdf = (await fx.ConvertAsync([image], new Preset { TargetFormat = "pdf" })).Outputs.Single();
+        var scan = Path.Combine(folder, "bookmarked-scan.pdf");
+        using (var page = PdfReader.Open(pagePdf, PdfDocumentOpenMode.Import))
+        using (var document = new PdfDocument())
+        {
+            var first = document.AddPage(page.Pages[0]);
+            var second = document.AddPage(page.Pages[0]);
+            document.Outlines.Add("Chapter", first).Outlines.Add("Section", second);
+            document.Save(scan);
+        }
+
+        var output = Path.Combine(folder, "searchable.pdf");
+        var recognizer = new VisionFakes.Recognizer();
+        await new VisionConverter(recognizer, new VisionFakes.Tesseract(available: false))
+            .ConvertAsync(Step(scan, "pdf", output, Ocr()), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, recognizer.Calls.Count);
+        Assert.Equal(VisionFakes.Text, PageText(output, 2));
+        using var result = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+        var chapter = Assert.Single(result.Outlines);
+        var section = Assert.Single(chapter.Outlines);
+        Assert.Equal("Chapter", chapter.Title);
+        Assert.Equal("Section", section.Title);
+        Assert.Same(result.Pages[0], chapter.DestinationPage);
+        Assert.Same(result.Pages[1], section.DestinationPage);
+    }
+
+    /// <summary>A page tree may list one page twice; a page range leaves out the bookmarks to the other pages.</summary>
+    [Theory]
+    [InlineData("", "Chapter>1,Section>2")]
+    [InlineData("1", "Chapter>1")]
+    public async Task Searchable_pdf_bookmarks_follow_a_repeated_page_and_a_page_range(string range, string expected)
+    {
+        var folder = fx.NewFolder();
+        var image = VisionFakes.Picture(folder, "scan.png", 600, 800);
+        var pagePdf = (await fx.ConvertAsync([image], new Preset { TargetFormat = "pdf" })).Outputs.Single();
+        var scan = Path.Combine(folder, "repeated-page.pdf");
+        using (var page = PdfReader.Open(pagePdf, PdfDocumentOpenMode.Import))
+        using (var document = new PdfDocument())
+        {
+            var first = document.AddPage(page.Pages[0]);
+            var second = document.AddPage(page.Pages[0]);
+            document.Outlines.Add("Chapter", first);
+            document.Outlines.Add("Section", second);
+            document.AddPage(page.Pages[0]);
+            document.Save(scan);
+        }
+        // Saving writes every page once, so the third one is made the first again in the file, at the same length.
+        var pdf = Encoding.Latin1.GetString(File.ReadAllBytes(scan));
+        var kids = Regex.Match(pdf, @"/Kids\s*\[\s*(\d+) 0 R\s+\d+ 0 R\s+(\d+) 0 R");
+        Assert.True(kids.Success);
+        var third = kids.Groups[2];
+        pdf = pdf[..third.Index] + kids.Groups[1].Value.PadLeft(third.Length) + pdf[(third.Index + third.Length)..];
+        File.WriteAllBytes(scan, Encoding.Latin1.GetBytes(pdf));
+        using (var source = PdfReader.Open(scan, PdfDocumentOpenMode.Import))
+        {
+            Assert.Equal(3, source.PageCount);
+            Assert.Equal(source.Pages[0].Reference!.ObjectID, source.Pages[2].Reference!.ObjectID);
+        }
+
+        var output = Path.Combine(folder, "searchable.pdf");
+        var preset = Ocr();
+        preset.Pdf.PageRange = range;
+        await new VisionConverter(new VisionFakes.Recognizer(), new VisionFakes.Tesseract(available: false))
+            .ConvertAsync(Step(scan, "pdf", output, preset), null, TestContext.Current.CancellationToken);
+
+        using var result = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+        Assert.Equal(range.Length == 0 ? 3 : 1, result.PageCount);
+        Assert.Equal(expected, string.Join(',', result.Outlines.Select(o =>
+            $"{o.Title}>{result.Pages.Cast<PdfPage>().ToList().IndexOf(o.DestinationPage!) + 1}")));
     }
 
     [Fact]

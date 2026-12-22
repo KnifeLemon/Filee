@@ -4,6 +4,8 @@
 // belongs to a field that can be turned off, give it an Overlaps row. A new output format graded specialist or legacy
 // belongs only to fields that can be turned off and are off by default.
 
+using Filee.Core.Presets;
+
 namespace Filee.Core.Formats;
 
 /// <summary>
@@ -64,9 +66,9 @@ public static class FormatFields
         ]),
         (FormatGrade.General,
         [
-            "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg", "otg", "canvas", "crtx",
-            "docm", "dotx", "dotm", "doc", "odt", "ott", "rtf", "wps", "ofd", "udf", "xps", "djvu", "mm", "xmind", "abw", "pages", "pub", "eml", "msg",
-            "p7m", "xlsm", "xltx", "xlsb", "xls", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppt",
+            "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg", "otg", "canvas", "crtx", "drawio",
+            "docm", "dotx", "dotm", "doc", "wbk", "odt", "ott", "rtf", "wps", "ofd", "udf", "xps", "djvu", "mm", "xmind", "abw", "pages", "pub", "eml", "msg", "pst",
+            "p7m", "bak", "xlsm", "xltx", "xlsb", "xls", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt",
             "odp", "otp", "key", "dps", "iwb", "notebook", "md", "html", "mhtml", "opml", "json", "xml", "vcf", "ics", "epub", "kepub",
             "azw3", "fb2", "cbz", "cbr", "cb7", "cbt", "cbc", "m4v", "mkv", "webm", "avi", "wmv", "mpg", "ts",
             "m2ts", "ogv", "m4b", "m4r", "aac", "flac", "ogg", "opus", "wma", "aiff", "weba", "mka", "qta", "7z", "rar",
@@ -76,20 +78,20 @@ public static class FormatFields
         (FormatGrade.Specialist,
         [
             "jp2", "psd", "psb", "ppm", "icns", "qoi", "dds", "cur", "xpm", "xbm", "pam", "pfm", "miff", "dcm",
-            "exr", "hdr", "fits", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "fodg",
-            "fodt", "fods", "fodp", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "htmlz", "txtz", "chm", "dv", "mxf", "cavs", "usm", "m4s", "dav", "nov", "bik",
+            "aseprite", "exr", "hdr", "fits", "hgt", "xcf", "kra", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "jef", "pes", "fodg",
+            "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
+            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
             "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
-            "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp",
-            "nupkg", "apks", "aab", "msix", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
-            "cpio", "deb", "rpm", "dwg", "ttf", "otf", "woff", "woff2", "ass", "ssa", "ttml", "scc", "glb", "gltf",
-            "stl", "obj", "3mf", "ply", "fbx", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "xm", "it", "ani", "vtf", "gma", "vpk", "bsp", "mdl", "smd"
+            "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
+            "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
+            "cpio", "deb", "rpm", "dwg", "dwfx", "ttf", "otf", "ttc", "woff", "woff2", "ass", "ssa", "ttml", "scc", "sup", "glb", "gltf",
+            "stl", "obj", "3mf", "ply", "fbx", "3ds", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
         ]),
         (FormatGrade.Legacy,
         [
-            "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
+            "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "cal", "ilbm", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
             "xlt", "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb",
-            "flv", "3gp", "3g2", "vob", "mod", "rm", "swf", "wtv", "flc", "amr", "au", "voc", "mpc", "spx", "tz", "z",
+            "flv", "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "flc", "amr", "au", "voc", "mpc", "spx", "tz", "z",
             "lha", "arj", "eot", "fon", "sub", "s3m"
         ]),
     ]);
@@ -98,27 +100,42 @@ public static class FormatFields
     private static readonly Dictionary<string, FormatField[]> Overlaps = BuildOverlaps(
     [
         // Layout, print, photo post-production, signs and embroidery.
-        (["psd", "psb", "exr", "hdr", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr", "plt", "dst"], ["design"]),
-        // Game textures and cutscenes, Minecraft packs and modpacks.
-        (["dds", "vtf", "usm", "bik", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd"], ["game"]),
+        (["psd", "psb", "exr", "hdr", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr", "plt", "dst", "jef", "pes"], ["design"]),
+        // Colour palettes: GIMP's and Photoshop's for design work; .pal also from retro games and their mods.
+        (["gpl", "act"], ["design"]),
+        (["pal"], ["design", "game"]),
+        // Game textures and cutscenes, Minecraft packs and modpacks, emulator disc images.
+        (["dds", "vtf", "blp", "usm", "bik", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd", "cue"], ["game"]),
+        // Aseprite and LibreSprite sprites (#2351): pixel art for games and design work.
+        (["aseprite"], ["game", "design"]),
         // Medical imaging and astronomy.
         (["dcm", "fits"], ["science"]),
+        // SRTM elevation tiles: read as images/GeoTIFFs, made for maps and GIS.
+        (["hgt"], ["geo"]),
+        // Sequence alignments and DNA sequences: phylogenetics and bioinformatics.
+        (["nex", "fasta", "phy", "dna", "gb"], ["science"]),
+        // jamovi statistical data sets (statistics).
+        (["omv"], ["science"]),
+        // Chemical structure files (MDL MOL V2000).
+        (["mol"], ["science"]),
         // Software work: raw image formats of graphics tools, app icons and cursors, config and data files, flat XML
-        // ODF for version control, man pages, streaming segments, packages and compressed archives.
+        // ODF for version control, man pages, streaming playlists and segments, packages and compressed archives.
         ([
             "ppm", "icns", "qoi", "cur", "ani", "xpm", "xbm", "pam", "pfm", "miff", "fodg", "fodt", "fods", "fodp", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "m4s", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2",
-            "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks", "aab", "msix", "cab", "cpio", "deb", "rpm"
+            "jsonl", "yaml", "toml", "har", "plist", "mdb", "m4s", "m3u8", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz",
+            "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks", "aab", "msix", "msi", "cab", "cpio", "deb", "rpm"
         ], ["developer"]),
         // Markup sources, papers and outlines, maintenance-doc drawings (CGM), Calibre's ebook formats.
         (["cgm", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "textile", "htmlz", "txtz"], ["writing"]),
-        // Broadcast and editing masters, broadcast audio and captions, fansub and delivery subtitles, CCTV and
-        // raw streams.
+        // Sogou Pinyin cell dictionaries: word lists for Chinese input, made by people who write in Chinese.
+        (["scel"], ["writing"]),
+        // Broadcast and editing masters, editing timelines, broadcast audio and captions, fansub and delivery subtitles,
+        // CCTV and raw streams.
         ([
-            "dv", "mxf", "cavs", "dav", "nov", "h265", "h264", "ac3", "mp2", "eac3", "dts", "ass", "ssa", "ttml", "scc"
+            "dv", "mxf", "cavs", "dav", "nov", "h265", "h264", "fcpxml", "fcp7xml", "ac3", "mp2", "eac3", "dts", "ass", "ssa", "ttml", "scc", "sup"
         ], ["video-pro"]),
-        // Lossless archiving and recorders.
-        (["dss", "wv", "tta", "w64", "ape", "tak", "dsf", "dff"], ["audio-pro"]),
+        // Lossless archiving, recorders and music notation (MIDI, MusicXML).
+        (["dss", "wv", "tta", "w64", "ape", "tak", "dsf", "dff", "mid", "musicxml"], ["audio-pro"]),
         // 3D printing exports from CAD designs (STL, 3MF) and CAD models handed to renderers (OBJ).
         (["stl", "obj", "3mf"], ["model3d", "cad"]),
         // G-code: what slicers make for 3D printers and CAM programs for CNC machines.
@@ -135,13 +152,17 @@ public static class FormatFields
         ([
             "mng", "pcx", "wbmp", "sgi", "ras", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw", "xlt",
             "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb", "flv",
-            "3gp", "3g2", "vob", "mod", "rm", "swf", "wtv", "amr", "au", "voc", "spx", "tz", "z", "lha", "arj",
+            "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "amr", "au", "voc", "spx", "tz", "z", "lha", "arj",
             "sub"
         ], ["legacy"]),
         // Kodak Photo CD.
         (["pcd"], ["legacy", "design"]),
+        // CALS raster (MIL-PRF-28002): archival black-and-white scans of engineering and defence drawings.
+        (["cal"], ["legacy", "cad"]),
         // FLIC: Autodesk Animator's animations, also the cutscenes of DOS games.
         (["flc"], ["legacy", "game"]),
+        // IFF ILBM / PBM: Deluxe Paint pictures on Amiga and MS-DOS, also retro game art.
+        (["ilbm"], ["legacy", "game"]),
         // Musepack, and Scream Tracker 3 modules, which Impulse Tracker's IT replaced.
         (["mpc", "s3m"], ["legacy", "audio-pro"]),
         // Tracker modules: made in trackers (MilkyTracker, OpenMPT) by musicians, also for game soundtracks.
@@ -152,6 +173,8 @@ public static class FormatFields
         (["tga"], ["image", "game"]),
         // Vector tools make it for laser cutting, plotters and CNC, not only CAD.
         (["dxf"], ["cad", "vector"]),
+        // Autodesk sheets: a CAD field, so turning CAD off hides it; its pages still land on the office donut.
+        (["dwfx"], ["cad"]),
         // The video and audio donuts make it (subtitle extraction, AI captions).
         (["srt"], ["subtitle", "video", "audio"]),
         // Excel's chart templates: made in Excel, drawn as vector pictures.
@@ -177,6 +200,22 @@ public static class FormatFields
         if (FormatRegistry.FindById(formatId) is not { } format || format.Id == FormatRegistry.Folder)
             return true;
         return Of(format).Any(field => !field.CanTurnOff || !turnedOff.Contains(field.Id, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Whether a preset is shown when the given fields are turned off: both its target format and any extra field its
+    /// options tie it to (<see cref="Preset.FieldId"/>) must be shown.
+    /// </summary>
+    /// <remarks>A preset that needs AI isn't shown while the administrator policy turns AI off (#1592).</remarks>
+    public static bool IsShown(Preset preset, IReadOnlySet<string> turnedOff)
+    {
+        if (preset.UsesAi && Platform.AiPolicy.DisablesAi)
+            return false;
+        if (!IsShown(preset.TargetFormat, turnedOff))
+            return false;
+        if (preset.FieldId is { } fieldId && FieldsById.TryGetValue(fieldId, out var field))
+            return !field.CanTurnOff || !turnedOff.Contains(field.Id, StringComparer.OrdinalIgnoreCase);
+        return true;
     }
 
     private static Dictionary<string, FormatGrade> BuildGrades((FormatGrade Grade, string[] Ids)[] lists)

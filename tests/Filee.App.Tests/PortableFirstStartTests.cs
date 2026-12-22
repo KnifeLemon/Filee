@@ -38,12 +38,14 @@ public sealed class PortableFirstStartTests
         Assert.False(result.Result);
     }
 
-    [AvaloniaFact]
-    public void Import_confirmation_shows_the_profile_and_portable_destination()
+    [AvaloniaTheory]
+    [InlineData("en")]
+    [InlineData("zh-CN")]
+    public void Import_confirmation_shows_the_profile_and_portable_destination(string language)
     {
-        TestServices.EnsureInitialized("en");
+        TestServices.EnsureInitialized(language);
         Window? window = null;
-        var catalog = LocalizationService.LoadStrings("en");
+        var catalog = LocalizationService.LoadStrings(language);
         var prompt = string.Format(catalog["portable.import_prompt"],
             @"C:\Users\Administrator\AppData\Roaming\Filee", @"D:\Filee\data");
         var result = PortableFirstStart.AskAsync(prompt, _ => Task.CompletedTask,
@@ -55,9 +57,9 @@ public sealed class PortableFirstStartTests
             RenderTests.Pump();
             Assert.Contains(window!.GetVisualDescendants().OfType<SelectableTextBlock>(), text => text.Text == @"D:\Filee\data");
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == catalog["portable.import_next"]);
-            var labels = window.GetVisualDescendants().OfType<Button>().Where(button => button is not CheckBox).Select(button => button.Content?.ToString()).ToArray();
-            Assert.Equal(["Start fresh", "Import existing data"], labels);
-            RenderTests.Save(window, "portable-import-confirmation.png");
+            var labels = window.GetVisualDescendants().OfType<Button>().Where(button => button is not CheckBox).Select(button => button.Content?.ToString() ?? "").ToArray();
+            Assert.Equal([catalog["portable.start_fresh"], catalog["portable.import_existing"]], labels);
+            if (language == "en") RenderTests.Save(window, "portable-import-confirmation.png");
         }
         finally { window?.Close(); }
         Assert.False(result.GetAwaiter().GetResult());

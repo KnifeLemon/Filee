@@ -1,4 +1,4 @@
-// Floating objects for the layout engine (GitHub Project 4 item "Layout engine: floating objects"): pictures, shapes
+// Floating objects for the layout engine (built-in engines board item "Layout engine: floating objects"): pictures, shapes
 // and text boxes that have an anchor (HAnchor) instead of a place on a line. The page composer finds them in the
 // paragraph that holds them (Of), places them where the paragraph starts (Place) and draws them when the page is done,
 // behind the text or in front of it (Draw).

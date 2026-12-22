@@ -1131,7 +1131,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
         var txt = (await File.ReadAllTextAsync(await ConvertAsync(hwpx, "txt"), Token)).ReplaceLineEndings("\n");
         var md = (await File.ReadAllTextAsync(await ConvertAsync(hwpx, "md"), Token)).ReplaceLineEndings("\n");
 
-        Assert.Contains("주소: 서울시\n전화: 02-123-4567\n\n다음 문단", txt);
+        Assert.Contains("주소: 서울시\n전화: 02-123-4567\n다음 문단", txt); // a line per paragraph, as 2.x wrote it
         Assert.Contains("주소: 서울시\\\n전화: 02-123-4567\n\n다음 문단", md);
     }
 

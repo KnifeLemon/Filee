@@ -1,7 +1,8 @@
 // Unpacks the usual ZIP (stored and Deflate entries, nearly every ZIP there is) with .NET's own reader, whose
 // native zlib inflates several times faster than SharpCompress's managed one. An archive with any other method
-// (LZMA, BZip2, PPMd, Deflate64 … from 7-Zip or WinZip) is left to SharpCompress, before anything is written. Names
-// without the UTF-8 flag are read as UTF-8 when valid, else with the system's OEM code page, as in LibraryArchives.
+// (LZMA, BZip2, PPMd, Deflate64 … from 7-Zip or WinZip) is left to SharpCompress, before anything is written; one with
+// encrypted entries goes to ZipEncrypted. Names without the UTF-8 flag are read as UTF-8 when valid, else with the
+// system's OEM code page, as in LibraryArchives.
 
 using System.Buffers.Binary;
 using System.IO.Compression;
@@ -12,6 +13,16 @@ namespace Filee.Engines.Archives;
 /// <summary>ZIP through System.IO.Compression.</summary>
 internal static class ZipReader
 {
+    /// <summary>True when <paramref name="stream"/> starts as a ZIP does: with an entry, the empty directory or a volume's marker.</summary>
+    public static bool StartsAsZip(Stream stream)
+    {
+        Span<byte> head = stackalloc byte[4];
+        stream.Position = 0;
+        var read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        stream.Position = 0;
+        return read == head.Length && head[..2].SequenceEqual("PK"u8) && (head[2], head[3]) is (3, 4) or (5, 6) or (7, 8);
+    }
+
     /// <summary>
     /// True when the ZIP in <paramref name="stream"/> ends with its end-of-central-directory record and the comment
     /// that record declares. A ZIP cut off before its end has no such record there; a search backwards would find the
@@ -41,7 +52,8 @@ internal static class ZipReader
     /// Unpacks the ZIP in <paramref name="stream"/>; false (nothing written) when an entry needs SharpCompress or
     /// .NET cannot read the archive at all.
     /// </summary>
-    public static bool TryExtract(Stream stream, string name, string folder, CancellationToken cancellationToken)
+    /// <param name="password">The password for encrypted entries (#1791); null when none was given.</param>
+    public static bool TryExtract(Stream stream, string name, string folder, CancellationToken cancellationToken, string? password = null)
     {
         ZipArchive zip;
         try
@@ -60,7 +72,10 @@ internal static class ZipReader
             {
                 entries = [.. zip.Entries];
                 if (entries.Any(e => e.IsEncrypted))
-                    throw ArchiveSafety.Encrypted(name);
+                {
+                    ZipEncrypted.Extract(stream, name, folder, password, cancellationToken);
+                    return true;
+                }
                 // Opening an entry reads its local header and tells an unsupported method before any file is written.
                 foreach (var entry in entries.Where(e => !IsFolder(e) && e.Length > 0))
                     entry.Open().Dispose();
@@ -91,8 +106,10 @@ internal static class ZipReader
     private static bool IsFolder(ZipArchiveEntry entry) => entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\');
 
     /// <summary>A Unix symbolic link (mode in the upper 16 bits) or a Windows reparse point.</summary>
-    private static bool IsLink(ZipArchiveEntry entry) =>
-        ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000 || (entry.ExternalAttributes & 0x400) != 0;
+    private static bool IsLink(ZipArchiveEntry entry) => IsLink((uint)entry.ExternalAttributes);
+
+    /// <summary>The same for the external attributes of an entry.</summary>
+    internal static bool IsLink(uint attributes) => (attributes >> 16 & 0xF000) == 0xA000 || (attributes & 0x400) != 0;
 
     /// <summary>UTF-8 when the bytes are valid UTF-8, else the OEM code page (see <see cref="LibraryArchives.DecodeName"/>).</summary>
     private sealed class NameEncoding : Encoding

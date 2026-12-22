@@ -59,6 +59,12 @@ public static class FormatRegistry
         // Astronomy pictures from telescope cameras and stacking software, read by Filee itself (issue #460). ".fit" is
         // left to Garmin's FIT activity files (issue #451).
         new("fits", "FITS", FormatCategory.Image, ["fits", "fts"], Writable: false),
+        // NASA SRTM / DEM elevation tiles (#1793): headerless square grids of big-endian signed 16-bit metres, read by
+        // Filee itself into signed 16-bit GeoTIFFs or stretched grayscale pictures.
+        new("hgt", "SRTM elevation tile", FormatCategory.Image, ["hgt"], Writable: false),
+        // CALS Type 1 raster drawings (MIL-PRF-28002, #2175): 2048-byte ASCII header over CCITT Group 4 black-and-white
+        // image data, read by Filee itself into PDF (embedded directly) or TIFF and other picture formats.
+        new("cal", "CALS raster", FormatCategory.Image, ["cal", "cals"], Writable: false),
         // Read on Windows only, with its own codec (HDR screenshots of Windows are JPEG XR).
         new("jxr", "JPEG XR", FormatCategory.Image, ["jxr", "wdp", "hdp"], Writable: false),
         // GIMP's own file, read and written by Filee: layers merged for other pictures, kept between XCF, PDN and PSD.
@@ -71,6 +77,12 @@ public static class FormatRegistry
         // Valve's texture for the Source engine (Garry's Mod, Counter-Strike: Source, Team Fortress 2), read and written by
         // Filee: DXT1 or DXT5 with every mipmap, the frames of an animated texture.
         new("vtf", "Valve Texture (VTF)", FormatCategory.Image, ["vtf"]),
+        // Blizzard's texture for Warcraft III and World of Warcraft, read by Filee: JPEG, palette and DXT.
+        new("blp", "Blizzard Texture (BLP)", FormatCategory.Image, ["blp"], Writable: false),
+        // Deluxe Paint pictures (Amiga IFF-ILBM and MS-DOS PBM, #2264), read by Filee itself.
+        new("ilbm", "IFF ILBM (Deluxe Paint)", FormatCategory.Image, ["lbm", "ilbm", "iff"], Writable: false),
+        // Aseprite and LibreSprite sprites (#2351), read only by Filee itself: layers, blend modes, frame times.
+        new("aseprite", "Aseprite", FormatCategory.Image, ["aseprite"], Writable: false),
         // iPhone Live Photo as one ZIP (iCloud downloads): the photo, or its video with FFmpeg.
         new("livp", "Live Photo (LIVP)", FormatCategory.Image, ["livp"], Writable: false),
         // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file.
@@ -84,21 +96,31 @@ public static class FormatRegistry
         new("svgz", "SVGZ", FormatCategory.Vector, ["svgz"]),
         new("eps", "EPS", FormatCategory.Vector, ["eps", "epsf", "epsi"]),
         new("ps", "PS", FormatCategory.Vector, ["ps"]),
-        new("ai", "AI", FormatCategory.Vector, ["ai"], Writable: false),
+        // Illustrator templates (.ait, #1726) have the same PDF/PostScript structure as .ai.
+        new("ai", "AI", FormatCategory.Vector, ["ai", "ait"], Writable: false),
         new("emf", "EMF", FormatCategory.Vector, ["emf"]),
         new("wmf", "WMF", FormatCategory.Vector, ["wmf"]),
         new("cdr", "CDR", FormatCategory.Vector, ["cdr"], Writable: false),
         new("cgm", "CGM", FormatCategory.Vector, ["cgm"], Writable: false),
         new("plt", "PLT", FormatCategory.Vector, ["plt", "hpgl", "hpg", "hgl"], Writable: false),
         new("vsd", "VSD", FormatCategory.Vector, ["vsd", "vsdx"], Writable: false),
-        // Tajima embroidery designs: the stitches drawn as lines (issue #397).
-        new("dst", "DST", FormatCategory.Vector, ["dst"], Writable: false),
+        // Tajima embroidery designs: read as stitches drawn as lines (issue #397), written from other designs.
+        new("dst", "DST", FormatCategory.Vector, ["dst"]),
+        // Janome embroidery designs, read and written in their thread colours (issue #1716).
+        new("jef", "JEF", FormatCategory.Vector, ["jef"]),
+        // Brother embroidery designs, read and written in their PEC thread colours (issue #2116).
+        new("pes", "PES", FormatCategory.Vector, ["pes"]),
         new("odg", "ODG", FormatCategory.Vector, ["odg"]),
         // OpenDocument drawing templates: the ODG package with the template media type.
         new("otg", "OTG", FormatCategory.Vector, ["otg"]),
         // Obsidian's visual boards (JSON Canvas 1.0): cards, groups and the lines between them, read by Filee itself and
         // drawn as SVG (then PDF and pictures), or their text as Markdown. A .canvas that isn't one is refused.
         new("canvas", "Obsidian Canvas", FormatCategory.Vector, ["canvas"], Writable: false),
+        // MDL MOL V2000 chemical structures (#954): 2D connection tables read by Filee itself and drawn as PNG / SVG.
+        new("mol", "MOL", FormatCategory.Vector, ["mol"], Writable: false),
+        // draw.io (diagrams.net) XML diagrams (#1220), plain or deflate-compressed: read by Filee itself and drawn as
+        // SVG (then PNG, PDF and other images from there).
+        new("drawio", "draw.io diagram", FormatCategory.Vector, ["drawio", "dio"], Writable: false),
         new("fodg", "FODG", FormatCategory.Vector, ["fodg"]),
         // Excel chart templates (#1354): the chart drawn by the drawing engine (PDF, SVG, PNG), sample values where the
         // template holds none, as Excel's template preview shows it.
@@ -114,6 +136,9 @@ public static class FormatRegistry
         new("dotm", "DOTM", FormatCategory.Document, ["dotm"]),
         new("doc", "DOC", FormatCategory.Document, ["doc"]),
         new("dot", "DOT", FormatCategory.Document, ["dot"], Writable: false),
+        // Word backup copy ("Always create backup copy", #1840): either a DOCX (ZIP) or a Word 97–2003 DOC (OLE),
+        // opened as whichever format is inside (IEnvelopeOpener).
+        new("wbk", "WBK", FormatCategory.Document, ["wbk"], Writable: false),
         new("odt", "ODT", FormatCategory.Document, ["odt"]),
         new("fodt", "FODT", FormatCategory.Document, ["fodt"]),
         new("ott", "OTT", FormatCategory.Document, ["ott"]),
@@ -126,6 +151,9 @@ public static class FormatRegistry
         new("udf", "UYAP (UDF)", FormatCategory.Document, ["udf"]),
         // XPS and OpenXPS (ECMA-388) fixed-layout documents (#613), read by the built-in XPS reader (drawing engine).
         new("xps", "XPS", FormatCategory.Document, ["xps", "oxps"], Writable: false),
+        // Autodesk's drawing sheets, an XPS package whose 2D sheets are XPS pages (#999), read by the same XPS reader;
+        // old binary DWF isn't read.
+        new("dwfx", "DWFx", FormatCategory.Document, ["dwfx"], Writable: false),
         // DjVu scanned books and documents (#346), one page or bundled, read by the built-in DjVu reader.
         new("djvu", "DjVu", FormatCategory.Document, ["djvu", "djv", "iw4", "iw44"], Writable: false),
         // Mind maps (#1543, #1004), read by Filee itself as an outline: topics as headings and lists, notes under them (the
@@ -144,9 +172,14 @@ public static class FormatRegistry
         new("pub", "PUB", FormatCategory.Document, ["pub"], Writable: false),
         new("eml", "EML", FormatCategory.Document, ["eml"]),
         new("msg", "MSG", FormatCategory.Document, ["msg"], Writable: false),
+        // Outlook mailbox (.pst, #1056): exported as one .eml per message in its PST folder tree (ZIP or folder).
+        new("pst", "PST", FormatCategory.Document, ["pst"], Writable: false),
         // A signed envelope (CMS / PKCS #7, CAdES; #1010): Italian e-invoices (invoice.xml.p7m) and signed PDFs. It is
         // converted as the file inside it (IEnvelopeOpener), and named after it: invoice.pdf.p7m → invoice.pdf.
         new("p7m", "P7M", FormatCategory.Document, ["p7m"], Writable: false),
+        // Generic backup copy (#1085): converted as the format recognised from its first bytes (IEnvelopeOpener), and
+        // named after the file inside: report.pdf.bak → report.pdf, photo.bak → photo.png.
+        new("bak", "BAK", FormatCategory.Document, ["bak"], Writable: false),
 
         // Korean word processor (Hancom)
         new("hwpx", "HWPX", FormatCategory.Hwp, ["hwpx"]),
@@ -168,6 +201,8 @@ public static class FormatRegistry
         new("et", "ET", FormatCategory.Spreadsheet, ["et"], Writable: false),
         new("numbers", "Numbers", FormatCategory.Spreadsheet, ["numbers"], Writable: false),
         new("sdc", "SDC", FormatCategory.Spreadsheet, ["sdc"], Writable: false),
+        // jamovi statistical data sets (#1818): data columns read in-process; analyses and results are ignored.
+        new("omv", "OMV", FormatCategory.Spreadsheet, ["omv"], Writable: false),
 
         // Presentations
         new("pptx", "PPTX", FormatCategory.Presentation, ["pptx"]),
@@ -175,6 +210,7 @@ public static class FormatRegistry
         new("potx", "POTX", FormatCategory.Presentation, ["potx"]),
         new("potm", "POTM", FormatCategory.Presentation, ["potm"]),
         new("ppsx", "PPSX", FormatCategory.Presentation, ["ppsx"]),
+        new("ppsm", "PPSM", FormatCategory.Presentation, ["ppsm"]),
         new("ppt", "PPT", FormatCategory.Presentation, ["ppt", "pps", "pot"]),
         new("odp", "ODP", FormatCategory.Presentation, ["odp"]),
         new("otp", "OTP", FormatCategory.Presentation, ["otp"]),
@@ -189,12 +225,14 @@ public static class FormatRegistry
         new("notebook", "SMART Notebook", FormatCategory.Presentation, ["notebook"], Writable: false),
 
         // Plain text / markup
-        // Text logs (CrossOver's .cxlog too), source code (Arduino and Processing sketches too), database schemas (DBML), proxy
-        // scripts, style sheets and settings files are read as plain text, never executed, compiled or translated (issues
-        // #273, #284, #254, #388, #368, #607, #536, #630, #661, #660, #864, #828, #980, #997, #854, #1176, #1383).
+        // Text logs (CrossOver's .cxlog too), source code (Arduino and Processing sketches, JavaServer Pages templates,
+        // React components in JavaScript and TypeScript), database schemas (DBML), proxy scripts, style sheets and
+        // settings files are read as plain text, never executed, compiled or translated (issues #273, #284, #254, #388, #368, #607, #536, #630, #661,
+        // #660, #864, #828, #980, #997, #854, #1176, #1383, #1789, #2233).
         new("txt", "TXT", FormatCategory.Text,
             ["txt", "log", "cxlog", "py", "pac", "bat", "cmd", "command", "lua", "css", "ps1", "sql", "ahk", "ini", "rsc",
-             "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cs", "dart", "hql", "dbml", "java", "ino", "pde"]),
+             "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cs", "dart", "hql", "dbml", "java", "ino", "pde", "jsp",
+             "jsx", "tsx"]),
         new("md", "Markdown", FormatCategory.Text, ["md", "markdown"]),
         new("html", "HTML", FormatCategory.Text, ["html", "htm", "xhtml"]),
         // A web page saved with its pictures in one MIME file (Chrome, Edge, Word); read as the page it holds.
@@ -221,6 +259,12 @@ public static class FormatRegistry
         new("jsonl", "JSON Lines", FormatCategory.Data, ["jsonl", "ndjson"]),
         new("yaml", "YAML", FormatCategory.Data, ["yaml", "yml"]),
         new("toml", "TOML", FormatCategory.Data, ["toml"]),
+        // Colour palettes (#1615), see PaletteConverter: lists of colours, not pictures (a swatch is drawn as SVG). A
+        // .pal is read in its documented layouts (raw 768 bytes, JASC-PAL, RIFF PAL) but never written, since which of
+        // them a program wants is anyone's guess.
+        new("pal", "PAL (color palette)", FormatCategory.Data, ["pal"], Writable: false),
+        new("gpl", "GPL (GIMP palette)", FormatCategory.Data, ["gpl"]),
+        new("act", "ACT (Adobe Color Table)", FormatCategory.Data, ["act"]),
         new("xml", "XML", FormatCategory.Data, ["xml"]),
         new("vcf", "vCard", FormatCategory.Data, ["vcf", "vcard"]),
         // A browser's recorded network requests (HTTP Archive): JSON, read as one table row per request (issue #328).
@@ -228,6 +272,22 @@ public static class FormatRegistry
         new("ics", "iCalendar", FormatCategory.Data, ["ics", "ical"]),
         // The settings and data files of macOS and iOS apps, XML or binary, read into the data tree (issue #1256).
         new("plist", "Property list", FormatCategory.Data, ["plist"], Writable: false),
+        // Microsoft Access Jet 4 databases (Access 2000–2003, issue #1467): user tables read into one JSON file.
+        new("mdb", "Access database (Jet 4)", FormatCategory.Data, ["mdb"], Writable: false),
+        // Sogou Pinyin input-method cell dictionaries, read into a word list (issue #2211).
+        new("scel", "Sogou dictionary", FormatCategory.Data, ["scel"], Writable: false),
+        // Sequence alignments for phylogenetics and bioinformatics (issue #1798).
+        new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
+        new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),
+        new("phy", "PHYLIP", FormatCategory.Data, ["phy", "phylip"]),
+        // SnapGene DNA sequences (.dna, issue #2259): read into FASTA (sequence) or GenBank (.gb, sequence and features).
+        // GenBank is output-only since Filee doesn't read GenBank files.
+        new("dna", "SnapGene DNA", FormatCategory.Data, ["dna"], Writable: false),
+        new("gb", "GenBank", FormatCategory.Data, ["gb", "gbk", "genbank"], Writable: true, Readable: false),
+        // Final Cut Pro X timelines (.fcpxml, #588) converted to Final Cut Pro 7 XML (.xml) for Premiere Pro and DaVinci
+        // Resolve. FCP7 XML is output-only so dropping a plain .xml file still opens as generic XML.
+        new("fcpxml", "Final Cut Pro XML", FormatCategory.Data, ["fcpxml"], Writable: false),
+        new("fcp7xml", "Final Cut Pro 7 XML (Premiere)", FormatCategory.Data, ["xml"], Writable: true, Readable: false),
 
         // E-books
         new("epub", "EPUB", FormatCategory.Ebook, ["epub"]),
@@ -239,7 +299,8 @@ public static class FormatRegistry
         new("prc", "PRC", FormatCategory.Ebook, ["prc"], Writable: false),
         new("fb2", "FB2", FormatCategory.Ebook, ["fb2"]),
         new("cbz", "CBZ", FormatCategory.Ebook, ["cbz"]),
-        new("cbr", "CBR", FormatCategory.Ebook, ["cbr"], Writable: false),
+        // Filee never writes RAR: a CBR comes only from a RAR of pictures, copied as it is under the comic name (#1482).
+        new("cbr", "CBR", FormatCategory.Ebook, ["cbr"]),
         new("cb7", "CB7", FormatCategory.Ebook, ["cb7"], Writable: false),
         new("cbt", "CBT", FormatCategory.Ebook, ["cbt"], Writable: false),
         new("cbc", "CBC", FormatCategory.Ebook, ["cbc"], Writable: false),
@@ -268,12 +329,15 @@ public static class FormatRegistry
         new("flv", "FLV", FormatCategory.Video, ["flv", "f4v"]),
         // Video CD streams use .dat (issue #292). FFmpeg probes the contents; unrelated DAT data is rejected.
         new("mpg", "MPEG", FormatCategory.Video, ["mpg", "mpeg", "mpe", "m1v", "m2v", "dat"]),
-        new("ts", "TS", FormatCategory.Video, ["ts"]),
+        // Satellite receivers record MPEG transport streams as .trp (#1649); FFmpeg reads them like .ts.
+        new("ts", "TS", FormatCategory.Video, ["ts", "trp"]),
         new("m2ts", "M2TS", FormatCategory.Video, ["m2ts", "mts", "m2t"]),
         new("3gp", "3GP", FormatCategory.Video, ["3gp", "3gpp"]),
         new("3g2", "3G2", FormatCategory.Video, ["3g2"]),
         new("ogv", "OGV", FormatCategory.Video, ["ogv"]),
         new("vob", "VOB", FormatCategory.Video, ["vob"]),
+        // DVD-Video folder index (VIDEO_TS.IFO, VTS_nn_0.IFO; #2173): opens the disc's VIDEO_TS folder like an ISO.
+        new("ifo", "DVD-Video folder (IFO)", FormatCategory.Video, ["ifo"], Writable: false),
         new("mod", "MOD", FormatCategory.Video, ["mod", "tod"], Writable: false),
         new("dv", "DV", FormatCategory.Video, ["dv", "dif"]),
         new("mxf", "MXF", FormatCategory.Video, ["mxf"]),
@@ -286,6 +350,9 @@ public static class FormatRegistry
         // Fragmented MP4 (#354): an .m4s with its own moov (ftyp + moov, then styp / sidx / moof / mdat) is read by FFmpeg;
         // a DASH media segment that needs a separate init segment is refused (DashSegment).
         new("m4s", "M4S", FormatCategory.Video, ["m4s"], Writable: false),
+        // Local HLS playlists (.m3u8, #689): joined from unencrypted MPEG-TS or fragmented MP4 segments in the same
+        // folder (IEnvelopeOpener) and converted on as TS or MP4. Online URLs and encrypted playlists are refused.
+        new("m3u8", "M3U8", FormatCategory.Video, ["m3u8"], Writable: false),
         // Dahua and similar DVR / NVR recordings (#594): FFmpeg's dhav demuxer reads them (H.264 / H.265 video, often
         // with G.711 or AAC sound).
         new("dav", "DAV", FormatCategory.Video, ["dav"], Writable: false),
@@ -342,10 +409,14 @@ public static class FormatRegistry
         new("xm", "XM (FastTracker 2 module)", FormatCategory.Audio, ["xm"], Writable: false),
         new("it", "IT (Impulse Tracker module)", FormatCategory.Audio, ["it"], Writable: false),
         new("s3m", "S3M (Scream Tracker 3 module)", FormatCategory.Audio, ["s3m"], Writable: false),
+        // Standard MIDI files (#382): note events read by Filee itself and written as MusicXML notation (no audio synthesis).
+        new("mid", "MIDI", FormatCategory.Audio, ["mid", "midi"], Writable: false, Sound: false),
+        // MusicXML 4.0 partwise sheet music (#382), written from MIDI by Filee itself.
+        new("musicxml", "MusicXML", FormatCategory.Audio, ["musicxml"], Sound: false),
 
         // Archives
-        // ANSYS Workbench project archives use the ZIP container (issue #294).
-        new("zip", "ZIP", FormatCategory.Archive, ["zip", "wbpz"]),
+        // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
+        new("zip", "ZIP", FormatCategory.Archive, ["zip", "wbpz", "skill"]),
         new("7z", "7Z", FormatCategory.Archive, ["7z"]),
         new("rar", "RAR", FormatCategory.Archive, ["rar"], Writable: false),
         new("tar", "TAR", FormatCategory.Archive, ["tar"]),
@@ -377,6 +448,8 @@ public static class FormatRegistry
         new("aab", "AAB (Android App Bundle)", FormatCategory.Archive, ["aab"], Writable: false),
         // Windows app packages and bundles are ZIP-based; signed installers are never written by Filee (#1521).
         new("msix", "MSIX / AppX (Windows app package)", FormatCategory.Archive, ["msix", "appx", "msixbundle", "appxbundle"], Writable: false),
+        // Windows Installer packages (#1960): OLE compound file whose database names the files inside its CABs; never run.
+        new("msi", "MSI (Windows Installer)", FormatCategory.Archive, ["msi"], Writable: false),
         // Minecraft Bedrock packs, add-ons, worlds and world templates, and Modrinth modpacks (#824, #898): ZIP archives
         // under their own extensions, written with their marker file (manifest.json, level.dat, modrinth.index.json) at
         // the top.
@@ -400,6 +473,7 @@ public static class FormatRegistry
         new("dmg", "DMG", FormatCategory.Archive, ["dmg"], Writable: false),
         new("iso", "ISO", FormatCategory.Archive, ["iso"]),
         new("img", "IMG", FormatCategory.Archive, ["img"], Writable: false),
+        new("cue", "CUE (BIN/CUE disc image)", FormatCategory.Archive, ["cue"], Writable: false),
         new("lha", "LHA", FormatCategory.Archive, ["lha", "lzh"], Writable: false),
         new("arj", "ARJ", FormatCategory.Archive, ["arj"], Writable: false),
         new("alz", "ALZ", FormatCategory.Archive, ["alz"], Writable: false),
@@ -426,6 +500,8 @@ public static class FormatRegistry
         new("woff2", "WOFF2", FormatCategory.Font, ["woff2"]),
         new("eot", "EOT", FormatCategory.Font, ["eot"]),
         new("fon", "FON", FormatCategory.Font, ["fon"], Writable: false),
+        // Font collections: several fonts in one file, TrueType (.ttc) or CFF (.otc) outlines. Each font becomes a file.
+        new("ttc", "TTC", FormatCategory.Font, ["ttc", "otc"], Writable: false),
 
         // Subtitles (text)
         new("srt", "SRT", FormatCategory.Subtitle, ["srt"]),
@@ -438,6 +514,8 @@ public static class FormatRegistry
         new("ttml", "TTML", FormatCategory.Subtitle, ["ttml", "dfxp"]),
         new("sub", "MicroDVD", FormatCategory.Subtitle, ["sub"]),
         new("scc", "SCC", FormatCategory.Subtitle, ["scc"], Writable: false),
+        // Blu-ray picture subtitles (PGS, #1872): read by Filee, text recognized with Tesseract or Apple Vision.
+        new("sup", "Blu-ray subtitles (SUP)", FormatCategory.Subtitle, ["sup"], Writable: false),
 
         // 3D models
         new("glb", "GLB", FormatCategory.Model3D, ["glb"]),
@@ -447,6 +525,7 @@ public static class FormatRegistry
         new("3mf", "3MF", FormatCategory.Model3D, ["3mf"]),
         new("ply", "PLY", FormatCategory.Model3D, ["ply"]),
         new("fbx", "FBX", FormatCategory.Model3D, ["fbx"], Writable: false),
+        new("3ds", "3DS", FormatCategory.Model3D, ["3ds"], Writable: false),
         // Source engine models (Garry's Mod and other Source games), read with the .vvd and .vtx beside them and their
         // textures from the "materials" folder above them.
         new("mdl", "Source model (MDL)", FormatCategory.Model3D, ["mdl"], Writable: false),
@@ -463,13 +542,18 @@ public static class FormatRegistry
         new("fit", "Garmin FIT", FormatCategory.Geo, ["fit"], Writable: false),
         // OpenStreetMap XML exports read by the geo engine (issue #713); the binary .osm.pbf is not read.
         new("osm", "OpenStreetMap", FormatCategory.Geo, ["osm"], Writable: false),
+        // OGC GeoPackage vector tables (.gpkg, issue #1007) read by Filee's own SQLite/WKB reader; raster tiles aren't read.
+        new("gpkg", "GeoPackage", FormatCategory.Geo, ["gpkg"], Writable: false),
+        // ECDIS route exchange XML (IEC 61174, issue #1998).
+        new("rtz", "RTZ", FormatCategory.Geo, ["rtz"]),
     ];
 
     private static readonly Dictionary<string, FileFormat> ById =
         Known.ToDictionary(f => f.Id, StringComparer.OrdinalIgnoreCase);
 
     private static readonly Dictionary<string, FileFormat> ByExtension =
-        Known.SelectMany(f => f.Extensions.Where(e => e.Length > 0).Select(e => (e, f)))
+        Known.Where(f => f.Readable)
+             .SelectMany(f => f.Extensions.Where(e => e.Length > 0).Select(e => (e, f)))
              .ToDictionary(x => x.e, x => x.f, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Extensions made of two parts ("tar.gz"), checked before the last part alone.</summary>
@@ -489,6 +573,15 @@ public static class FormatRegistry
 
     /// <summary>Detects the format of a file from its extension, or <c>null</c> if it is not supported.</summary>
     public static FileFormat? Detect(string path) => FindByExtension(ExtensionOf(path));
+
+    /// <summary>
+    /// True when <paramref name="format"/> is a waveform / audio-stream format (<see cref="FileFormat.IsSound"/>),
+    /// excluding symbolic music notation such as MIDI and MusicXML.
+    /// </summary>
+    public static bool IsSound(FileFormat? format) => format?.IsSound == true;
+
+    /// <inheritdoc cref="IsSound(FileFormat?)"/>
+    public static bool IsSound(string formatId) => FindById(formatId)?.IsSound == true;
 
     /// <summary>
     /// True for a Windows program or library (<see cref="Program"/>). Filee reads its icon when the file is dropped or
@@ -514,7 +607,8 @@ public static class FormatRegistry
 
     /// <summary>
     /// The file name without its (possibly two-part) extension: "backup.tar.gz" → "backup". An envelope's name loses
-    /// the extension of the file inside too, when it has one Filee knows: "invoice.pdf.p7m" → "invoice".
+    /// the extension of the file inside too, when it has one Filee knows: "invoice.pdf.p7m" → "invoice",
+    /// "report.pdf.bak" → "report".
     /// </summary>
     public static string NameWithoutExtension(string path)
     {
@@ -526,6 +620,11 @@ public static class FormatRegistry
         return Envelopes.Contains(extension) && Detect(stem) is not null ? NameWithoutExtension(stem) : stem;
     }
 
+    /// <summary>
+    /// Whether a format is an envelope named after the file inside ("invoice.pdf.p7m", "report.pdf.bak").
+    /// </summary>
+    public static bool IsNamedEnvelope(string formatId) => Envelopes.Contains(formatId);
+
     /// <summary>Extensions of envelopes, which are named after the file inside (<see cref="NameWithoutExtension"/>).</summary>
-    private static readonly HashSet<string> Envelopes = new(["p7m"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Envelopes = new(["p7m", "bak"], StringComparer.OrdinalIgnoreCase);
 }

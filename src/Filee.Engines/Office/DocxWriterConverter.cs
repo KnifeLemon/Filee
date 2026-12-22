@@ -6,11 +6,13 @@ using Filee.Core.Conversion;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Docx;
 using Filee.Engines.Infrastructure;
+using Microsoft.Extensions.Logging;
 
 namespace Filee.Engines.Office;
 
 /// <summary>Writes DOCX files with the built-in WordprocessingML writer.</summary>
-public sealed class DocxWriterConverter : IConverter, ICapabilityCheck
+/// <param name="logger">Names the pictures that can't be decoded and became grey boxes.</param>
+public sealed class DocxWriterConverter(ILogger? logger = null) : IConverter, ICapabilityCheck
 {
     /// <summary>Below Pandoc's and LibreOffice's direct edges (10 and more), so the built-in writer wins.</summary>
     private const int Cost = 8;
@@ -42,7 +44,7 @@ public sealed class DocxWriterConverter : IConverter, ICapabilityCheck
         var output = step.Output.Allocate("docx");
         if (output is null)
             return [];
-        await Task.Run(() => DocxWriter.Write(document, output), cancellationToken);
+        await Task.Run(() => DocxWriter.Write(document, output, logger), cancellationToken);
         progress?.Report(1);
         return [output];
     }

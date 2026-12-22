@@ -11,8 +11,8 @@
 //   style that rhwp measures (MeasuredLatin); without one it gets the language font as before.
 // - CFF2: variable fonts with CFF2 outlines (Source Han Serif VF, "思源宋体 VF") fail rhwp's font subsetter and the
 //   page came out blank (issue #61); they are not usable and are always swapped.
-// - The lookup through Skia's font manager (SystemFonts.MatchFamily: on macOS only for installed families), cached per
-//   name for the HWPX copies rhwp gets.
+// - The lookup through Skia's font manager (on macOS only for installed families, SystemFonts.Asks), cached per name
+//   for the HWPX copies rhwp gets; Refresh reads the installed fonts again (#2041).
 
 using System.Collections.Concurrent;
 using Filee.Engines.Typesetting;
@@ -30,13 +30,58 @@ internal static class RhwpFonts
     private static readonly HashSet<string> MeasuredLatin =
         ["Times New Roman", "DejaVu Serif", "Georgia", "Segoe UI", "Tahoma", "Arial", "DejaVu Sans"];
 
-    private static readonly ConcurrentDictionary<string, InstalledFont?> Fonts = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>A font manager and the lookups made with it.</summary>
+    private sealed record FontList(SKFontManager Manager, ConcurrentDictionary<string, InstalledFont?> Fonts);
+
+    // SKFontManager.Default lists the installed fonts once per process, so a font installed while Filee runs is not in
+    // it. Refresh swaps in a manager that lists them again (#2041), together with a cache of its own: a lookup that
+    // started with the old manager can only store its answer in the old cache, never where lookups with the new one
+    // look. The old manager is not disposed: typefaces it made may still be in use (see Find).
+    private static FontList _list = new(SKFontManager.Default, new(StringComparer.OrdinalIgnoreCase));
+
+    private static readonly Lock RefreshLock = new();
+    private static long? _refreshedAt;
+
+    /// <summary>A batch of documents that all name a font that really isn't installed refreshes once in this time.</summary>
+    internal const long RefreshIntervalMs = 3000;
 
     /// <summary>Forgets the fonts looked up so far (<see cref="Infrastructure.EngineCaches.Release"/>).</summary>
-    internal static void ReleaseCache() => Fonts.Clear();
+    internal static void ReleaseCache() => Volatile.Read(ref _list).Fonts.Clear();
 
     /// <summary>Rechecks one family after the user may have installed it during this session.</summary>
-    internal static void Forget(string face) => Fonts.TryRemove(face, out _);
+    internal static void Forget(string face) => Volatile.Read(ref _list).Fonts.TryRemove(face, out _);
+
+    /// <summary>
+    /// Reads the installed fonts again, so a font installed since Filee started (or since the last refresh) is found.
+    /// Costs a new font manager: for when a document's font is missing, not for every lookup, and at most once per
+    /// <see cref="RefreshIntervalMs"/>. False when the list was read too recently to read it again.
+    /// </summary>
+    internal static bool Refresh()
+    {
+        // The time is read inside the lock. Read before it, a conversion that waited for another one's refresh
+        // brought an older time in, saw a negative interval, read the list again and moved _refreshedAt back.
+        lock (RefreshLock)
+            return RefreshLocked(Environment.TickCount64);
+    }
+
+    internal static bool Refresh(long nowMs)
+    {
+        lock (RefreshLock)
+            return RefreshLocked(nowMs);
+    }
+
+    // Two conversions can refresh at once (LibreOffice runs two). Making and publishing the list under one lock
+    // means the list published last is also the one read last, never an older one that was slower to finish.
+    private static bool RefreshLocked(long nowMs)
+    {
+        if (_refreshedAt is { } last && nowMs - last >= 0 && nowMs - last < RefreshIntervalMs)
+            return false;
+        Volatile.Write(ref _list, new FontList(SKFontManager.CreateDefault(), new(StringComparer.OrdinalIgnoreCase)));
+        // macOS: the list of installed families SystemFonts.Asks checks is made again on the next lookup.
+        SystemFonts.ForgetInstalled();
+        _refreshedAt = nowMs;
+        return true;
+    }
 
     /// <summary>Replacements by (slot, face): the language, coverage and CFF2 rules (see <see cref="FontSubstitution.Plan"/>).</summary>
     internal static Dictionary<(string Slot, string Face), string> Plan(
@@ -50,11 +95,21 @@ internal static class RhwpFonts
     /// An installed font by name, or null. "思源宋体 VF Medium" names a style of "思源宋体 VF", so trailing style words
     /// are tried off too.
     /// </summary>
-    internal static InstalledFont? Find(string face) => Fonts.GetOrAdd(face, static name =>
+    internal static InstalledFont? Find(string face)
+    {
+        var list = Volatile.Read(ref _list);
+        return list.Fonts.GetOrAdd(face, static (name, manager) => Lookup(name, manager), list.Manager);
+    }
+
+    private static InstalledFont? Lookup(string name, SKFontManager manager)
     {
         foreach (var (candidate, _) in FontSubstitution.Names(name))
         {
-            var typeface = SystemFonts.MatchFamily(candidate);
+            // macOS: only a family CoreText lists as installed is asked for (SystemFonts.Asks).
+            var typeface = SystemFonts.Asks(candidate) ? manager.MatchFamily(candidate) : null;
+            // SkiaSharp passes only the manager's handle to native code. Once Refresh has replaced it, nothing else may
+            // hold this manager, and its finalizer must not release the handle while the native lookup still uses it.
+            GC.KeepAlive(manager);
             // Windows matches localized names ("思源宋体 VF") and returns nothing for unknown ones; fontconfig always
             // returns some font, so elsewhere only a font with the requested name counts.
             if (typeface is null)
@@ -66,7 +121,7 @@ internal static class RhwpFonts
             // null handle (a native crash on their next call); the finalizer releases it once nobody uses it.
         }
         return null;
-    });
+    }
 
     private static double? Advance(SKTypeface typeface, int codePoint)
     {

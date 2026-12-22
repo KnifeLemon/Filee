@@ -141,7 +141,9 @@ public class MediaJoiningTests
         Assert.Contains("[3:a:1]aresample=48000", graph);
         Assert.Contains("[m0][m1]concat=n=2:v=0:a=1,atrim=duration=12,asetpts=PTS-STARTPTS,volume=0.6[m]", graph);
         Assert.DoesNotContain("afade", graph);
-        Assert.Contains("[va][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]", graph);
+        // The video sound may end before the picture, so the mix runs to the longest input
+        // (the music, already trimmed to the videos) instead of stopping with that sound (#2095).
+        Assert.Contains("[va][m]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[a]", graph);
         Assert.Equal("[a]", args[args.LastIndexOf("-map") + 1]);
         Assert.DoesNotContain("-stream_loop", args);
     }
@@ -285,6 +287,12 @@ public class MediaJoiningTests
             var slides = Enumerable.Range(1, 100).Select(i => $"{i}.jpg").ToList();
             var args = MediaJoining.Slideshow(slides, "out.mp4", new MediaOptions { Slideshow = true }, "libx264", work);
 
+            // Only Windows needs the file; elsewhere an FFmpeg before 7.0 reads the graph from the command line (#2054).
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Contains("[x98][s99]xfade", After(args, "-filter_complex"));
+                return;
+            }
             Assert.DoesNotContain("-filter_complex", args);
             var file = After(args, "-/filter_complex");
             Assert.Contains("[x98][s99]xfade", File.ReadAllText(file));
@@ -297,11 +305,95 @@ public class MediaJoiningTests
     }
 
     [Fact]
+    public void An_ffmpeg_before_7_reads_the_graph_file_with_filter_complex_script()
+    {
+        // #2054: -/filter_complex came in FFmpeg 7.0; -filter_complex_script is gone from FFmpeg 9.
+        List<string> args = ["-i", "in.mp4", "-/filter_complex", "graph.txt", "-map", "[v]", "out.mp4"];
+
+        Assert.Equal(["-i", "in.mp4", "-filter_complex_script", "graph.txt", "-map", "[v]", "out.mp4"],
+            FfmpegRunner.WithOldGraphOption(args));
+        // Without a graph file, no FFmpeg is asked its version.
+        List<string> inline = ["-filter_complex", "[0:v]null[v]"];
+        Assert.Same(inline, FfmpegRunner.ForVersion(Path.Combine("no", "such", "ffmpeg"), inline));
+    }
+
+    [Fact]
     public void Concat_lists_quote_every_path()
     {
         var list = MediaJoining.ConcatList(["it's.mp4"]);
         Assert.StartsWith("file '", list);
         Assert.EndsWith(@"it'\''s.mp4'" + "\n", list);
+    }
+
+    [Fact]
+    public void Frame_sequence_concat_list_writes_durations_escapes_quotes_and_repeats_last_frame()
+    {
+        var list = MediaJoining.FrameSequenceConcatList(["frame_001.png", "it's_002.png"], 25);
+        var lines = list.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal("ffconcat version 1.0", lines[0]);
+        Assert.StartsWith("file '", lines[1]);
+        Assert.Equal("duration 0.04", lines[2]);
+        Assert.Contains(@"it'\''s_002.png'", lines[3]);
+        Assert.Equal("duration 0.04", lines[4]);
+        // Last frame repeated without duration per ffconcat rules.
+        Assert.Equal(lines[3], lines[5]);
+        Assert.Equal(6, lines.Length);
+    }
+
+    [Fact]
+    public void Frame_sequence_arguments_keep_even_first_frame_size_and_target_container()
+    {
+        var options = new MediaOptions { FrameSequence = true, SequenceFrameRate = 24 };
+        var args = MediaJoining.FrameSequence("frames.ffconcat", 30, 641, 481, "out.mov", "mov", options, "libx264");
+
+        Assert.Equal("concat", After(args, "-f"));
+        Assert.Equal("frames.ffconcat", After(args, "-i"));
+        Assert.Equal("30", After(args, "-frames:v"));
+        Assert.Equal("24", After(args, "-r"));
+        Assert.Equal("libx264", After(args, "-c:v"));
+        var vf = After(args, "-vf");
+        // Rounded down to even 640x480, never forced to 1080p.
+        Assert.Contains("scale=640:480:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad=640:480", vf);
+        Assert.DoesNotContain("1920:1080", vf);
+        Assert.Equal("mov", args[^4]);
+        Assert.Equal(TimeSpan.FromSeconds(30.0 / 24), MediaJoining.FrameSequenceDuration(30, options));
+    }
+
+    [Fact]
+    public void Concat_lists_preserve_spaces_quotes_and_unicode()
+    {
+        string[] paths = ["clip 1.mp4", "it's a clip.mp4", "vidéo_日本語.mp4", "my 'clip' 日本語.mp4"];
+        Assert.True(MediaJoining.CanUseConcatList(paths));
+        var list = MediaJoining.ConcatList(paths);
+        var lines = list.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(paths.Length, lines.Length);
+        Assert.All(lines, line =>
+        {
+            Assert.StartsWith("file '", line);
+            Assert.EndsWith("'", line);
+        });
+    }
+
+    [Fact]
+    public void Can_use_concat_list_accepts_safe_urls()
+    {
+        string[] paths = ["clip.mp4", "subfile,,start,0,end,10::/tmp/a.mp4", "concat:/tmp/a.mp4|/tmp/b.mp4"];
+        Assert.True(MediaJoining.CanUseConcatList(paths));
+    }
+
+    [Theory]
+    [InlineData("clip.mp4\nfile '/tmp/other.mp4'")]
+    [InlineData("clip.mp4\rfile '/tmp/other.mp4'")]
+    [InlineData("clip.mp4\r\nfile '/tmp/other.mp4'")]
+    [InlineData("clip\0.mp4")]
+    [InlineData("it's.mp4'\nfile '/tmp/other.mp4")]
+    [InlineData("subfile,,start,0,end,10::/tmp/a.mp4\nfile '/tmp/other.mp4'")]
+    [InlineData("concat:/tmp/a.mp4|/tmp/b.mp4\rfile '/tmp/other.mp4'")]
+    public void Concat_lists_reject_line_breaks_and_null_characters(string unsafePath)
+    {
+        Assert.False(MediaJoining.CanUseConcatList([unsafePath]));
+        Assert.Throws<ArgumentException>(() => MediaJoining.ConcatList([unsafePath]));
     }
 
     [Fact]
@@ -346,5 +438,18 @@ public class MediaJoiningTests
         var audio = MediaEncoding.WithoutMetadata("in.mp3", "out.mp3", "mp3", song);
         Assert.Contains("0:v?", audio); // the album art stays
         Assert.Equal("mp3", After(audio, "-f"));
+
+        // An audio file whose only cover is undecodable must not map 0:v? (stream copy would fail).
+        var brokenCover = new MediaInfo(TimeSpan.FromSeconds(10), null, new AudioStreamInfo(2, 44100, "pcm_s16le"), null,
+            UndecodableCoverStreamIndex: 1);
+        var withoutBroken = MediaEncoding.WithoutMetadata("in.wav", "out.wav", "wav", brokenCover);
+        Assert.DoesNotContain("0:v?", withoutBroken);
+
+        // When both a decodable cover and an undecodable one exist, only the decodable cover stream is mapped.
+        var mixedCover = new MediaInfo(TimeSpan.FromSeconds(10), null, new AudioStreamInfo(2, 44100, "mp3"), 2,
+            UndecodableCoverStreamIndex: 1);
+        var withoutBadOnly = MediaEncoding.WithoutMetadata("in.mp3", "out.mp3", "mp3", mixedCover);
+        Assert.DoesNotContain("0:v?", withoutBadOnly);
+        Assert.Contains("0:2", withoutBadOnly);
     }
 }

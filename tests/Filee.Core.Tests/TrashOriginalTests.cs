@@ -363,7 +363,10 @@ public class TrashOriginalTests
         using var bin = new TempDir();
         var source = dir.File("report.docx");
         var trash = new FakeTrash(bin.Path);
-        await using var queue = new JobQueue(new ConverterCatalog([new FakeConverter("fake", new ConversionEdge("docx", "pdf"))]), moveToTrash: trash.Move);
+        // The first job is held until the second is queued: otherwise it can finish (and trash the source) first.
+        var gate = new TaskCompletionSource();
+        var engine = new FakeConverter("fake", new ConversionEdge("docx", "pdf")) { Gate = gate.Task };
+        await using var queue = new JobQueue(new ConverterCatalog([engine]), moveToTrash: trash.Move);
         var finished = new TaskCompletionSource();
         var count = 0;
         queue.JobFinished += (_, _) =>
@@ -374,8 +377,8 @@ public class TrashOriginalTests
 
         var first = queue.Enqueue([source], Trashing("pdf"), "First");
         var second = queue.Enqueue([source], Trashing("pdf"), "Second");
+        gate.SetResult();
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-
 
         // Both converted. The first left the source for the second, which was the last one to need it.
         Assert.Equal(FileState.Done, first.Files[0].State);

@@ -33,7 +33,7 @@ public static class SizeLimit
         {
             if (string.IsNullOrEmpty(sourcePath) || !File.Exists(sourcePath))
                 throw new ConversionRefusedException("error.over_size_limit");
-            return Bytes(new FileInfo(sourcePath).Length, media.MaxSizePercent);
+            return Bytes(SourceBytes(sourcePath), media.MaxSizePercent);
         }
         if (media.MaxSizeMb > 0)
             return Bytes(media.MaxSizeMb);
@@ -53,7 +53,7 @@ public static class SizeLimit
             {
                 if (string.IsNullOrEmpty(path) || !File.Exists(path))
                     throw new ConversionRefusedException("error.over_size_limit");
-                total += new FileInfo(path).Length;
+                total += SourceBytes(path);
                 any = true;
             }
             if (!any)
@@ -79,19 +79,33 @@ public static class SizeLimit
         return 0;
     }
 
-    /// <summary>The limit for a result of <paramref name="path"/>'s kind: pictures and videos have their own; 0 = none.</summary>
-    public static long For(Preset preset, string path, string? sourcePath = null) => FormatRegistry.Detect(path)?.Category switch
+    /// <summary>
+    /// The size of an original. A DVD folder's IFO is a few KB of index, so the VOB files beside it count too, as a disc
+    /// image counts with everything on it.
+    /// </summary>
+    private static long SourceBytes(string path)
     {
-        FormatCategory.Image when preset.Image.MaxSizeMb > 0 => Bytes(preset.Image.MaxSizeMb),
-        FormatCategory.Video => ForVideo(preset.Media, sourcePath),
+        var file = new FileInfo(path);
+        if (FormatRegistry.Detect(path)?.Id != "ifo" || file.Directory is not { } folder)
+            return file.Length;
+        return file.Length + folder.EnumerateFiles()
+            .Where(f => f.Extension.Equals(".vob", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Length);
+    }
+
+    /// <summary>The limit for a result of <paramref name="path"/>'s kind: pictures and videos have their own; 0 = none.</summary>
+    public static long For(Preset preset, string path, string? sourcePath = null) => FormatRegistry.Detect(path) switch
+    {
+        { Category: FormatCategory.Image } when preset.Image.MaxSizeMb > 0 => Bytes(preset.Image.MaxSizeMb),
+        // HAP has no rate control, so size limits do not apply to it (#2331).
+        { Category: FormatCategory.Video, Id: var id } when !MediaCodecs.IsHap(id, preset.Media.VideoCodec) => ForVideo(preset.Media, sourcePath),
         _ => 0,
     };
 
     /// <summary>The limit for a result of <paramref name="path"/>'s kind: pictures and videos have their own; 0 = none.</summary>
-    public static long For(Preset preset, string path, IEnumerable<string>? sourcePaths) => FormatRegistry.Detect(path)?.Category switch
+    public static long For(Preset preset, string path, IEnumerable<string>? sourcePaths) => FormatRegistry.Detect(path) switch
     {
-        FormatCategory.Image when preset.Image.MaxSizeMb > 0 => Bytes(preset.Image.MaxSizeMb),
-        FormatCategory.Video => ForVideo(preset.Media, sourcePaths),
+        { Category: FormatCategory.Image } when preset.Image.MaxSizeMb > 0 => Bytes(preset.Image.MaxSizeMb),
+        { Category: FormatCategory.Video, Id: var id } when !MediaCodecs.IsHap(id, preset.Media.VideoCodec) => ForVideo(preset.Media, sourcePaths),
         _ => 0,
     };
 

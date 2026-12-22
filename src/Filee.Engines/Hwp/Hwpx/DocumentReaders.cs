@@ -66,6 +66,7 @@ internal static class DocumentReaders
         ["potx"] = PptxReader.Read,
         ["potm"] = PptxReader.Read,
         ["ppsx"] = PptxReader.Read,
+        ["ppsm"] = PptxReader.Read,
         // PowerPoint 97–2003 (.ppt, .pps, .pot): written out as the PPTX package PptxReader reads.
         ["ppt"] = PptReader.Read,
         // OpenDocument presentations: each slide's text and pictures in reading order, a section per slide (SlideDeckText).

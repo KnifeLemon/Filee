@@ -11,5 +11,7 @@ internal sealed class CultureScope : IDisposable
 
     public CultureScope(string name) => CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(name);
 
+    public CultureScope(CultureInfo culture) => CultureInfo.CurrentCulture = culture;
+
     public void Dispose() => CultureInfo.CurrentCulture = _before;
 }

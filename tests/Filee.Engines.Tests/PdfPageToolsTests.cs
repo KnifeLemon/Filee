@@ -55,6 +55,24 @@ public class PdfPageToolsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         labels.Elements["/Nums"] = numbers;
         document.Internals.AddObject(labels);
         document.Internals.Catalog.Elements["/PageLabels"] = labels.Reference;
+        var payload = new PdfDictionary(document);
+        payload.CreateStream("attachment stays"u8.ToArray());
+        document.Internals.AddObject(payload);
+        var ef = new PdfDictionary(document);
+        ef.Elements["/F"] = payload.Reference!;
+        var specification = new PdfDictionary(document);
+        specification.Elements.SetName("/Type", "/Filespec");
+        specification.Elements.SetString("/F", "keep.txt");
+        specification.Elements["/EF"] = ef;
+        document.Internals.AddObject(specification);
+        var pairs = new PdfArray(document, new PdfString("keep"), specification.Reference!);
+        var attachments = new PdfDictionary(document);
+        attachments.Elements["/Names"] = pairs;
+        var names = new PdfDictionary(document);
+        names.Elements["/EmbeddedFiles"] = attachments;
+        document.Internals.Catalog.Elements["/Names"] = names;
+        document.Internals.Catalog.Elements["/AF"] = new PdfArray(document, specification.Reference!);
+        document.Internals.Catalog.Elements.SetName("/PageMode", "/UseAttachments");
         document.Save(path);
         return path;
     }
@@ -69,6 +87,17 @@ public class PdfPageToolsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("Customer", Assert.Single(result.AcroForm.Fields.Names));
         Assert.Equal("labels stay", result.Internals.Catalog.Elements
             .GetDictionary("/PageLabels")!.Elements.GetString("/FileeLabelMarker"));
+        var catalog = result.Internals.Catalog;
+        var pairs = catalog.Elements.GetDictionary("/Names")!.Elements
+            .GetDictionary("/EmbeddedFiles")!.Elements.GetArray("/Names")!;
+        Assert.Equal("keep", Assert.IsType<PdfString>(pairs.Elements[0]).Value);
+        var specification = Assert.IsAssignableFrom<PdfDictionary>(
+            Assert.IsType<PdfSharp.Pdf.Advanced.PdfReference>(pairs.Elements[1]).Value);
+        Assert.Equal("keep.txt", specification.Elements.GetString("/F"));
+        Assert.Equal("attachment stays"u8.ToArray(), specification.Elements.GetDictionary("/EF")!.Elements
+            .GetDictionary("/F")!.Stream!.UnfilteredValue);
+        Assert.Equal(pairs.Elements[1], Assert.Single(catalog.Elements.GetArray("/AF")!.Elements));
+        Assert.Equal("/UseAttachments", catalog.Elements.GetName("/PageMode"));
     }
 
     [Fact]
@@ -145,6 +174,21 @@ public class PdfPageToolsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(2, preview.PageCount);
         Assert.NotEmpty(preview.Preview(0, 100).Png);
         Assert.NotEmpty(preview.Preview(1, 100).Png);
+    }
+
+    [Fact]
+    public void Preview_goes_past_150_dpi_only_when_asked_and_stays_within_its_size()
+    {
+        var folder = fx.NewFolder();
+        var source = MakePdf(folder, "a4.pdf", (595, 842, 0));
+        var preview = PdfPreviewSource.Open(source);
+
+        // By default a page is never sharper than 150 dpi, however large the size allowed.
+        Assert.InRange(preview.Preview(0, 4096).Height, 1750, 1760); // 842 pt at 150 dpi
+        // A zoomed-in page asks for more, and still gets no more than the size allowed.
+        var sharp = preview.Preview(0, 4096, maxDpi: 600);
+        Assert.InRange(sharp.Height, 4000, 4096);
+        Assert.InRange(preview.Preview(0, 2000, maxDpi: 600).Height, 1900, 2000);
     }
 
     [Theory]

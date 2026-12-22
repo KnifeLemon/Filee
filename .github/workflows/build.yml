@@ -18,6 +18,7 @@ jobs:
   build-x64:
     name: build (win-x64)
     runs-on: windows-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
 
@@ -44,7 +45,7 @@ jobs:
       # downloaded once and not on every run. Release builds restore the same cache.
       - name: Restore Zig toolchain
         id: zig
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: build/.cache/zig-x86_64-windows-0.16.0
           key: zig-0.16.0-x86_64-windows
@@ -56,7 +57,7 @@ jobs:
 
       - name: Save Zig toolchain
         if: steps.zig.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: build/.cache/zig-x86_64-windows-0.16.0
           key: zig-0.16.0-x86_64-windows
@@ -67,16 +68,44 @@ jobs:
         shell: pwsh
         run: ./build/fetch-engines.ps1 -Only rhwp,pandoc,7zip,exiftool,weasyprint
 
+      # "Re-run failed jobs" restarts the job from the top. A re-run keeps the run id (a new commit gets a new one), so a
+      # marker saved under it after the tests passed is found on a re-run only, and the tests are skipped then.
+      - name: Check if the tests already passed in this run
+        id: tests-done
+        uses: actions/cache/restore@v6
+        with:
+          path: .tests-passed
+          key: windows-tests-passed-${{ github.run_id }}-win-x64
+
       # The UI tests on their own first, as the release runs them (there they crashed with 0xC0000005): a crash
       # names the test that was running and leaves a dump in TestResults.
       - name: Test UI on its own
-        run: dotnet test tests/Filee.App.Tests --no-build -c Release --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName!~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+
+      # These switch the language for each of their 400 cases. In one process with the rest, every switch also reaches
+      # what the tests before them left open: 45 minutes instead of one, and the job ran into its time limit.
+      - name: Test UI, the donut's center text
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app-center
 
       # FILEE_TEST_EXIFTOOL: the metadata tests write real files, and fail rather than skip if it isn't there.
       - name: Test
+        if: steps.tests-done.outputs.cache-hit != 'true'
         env:
           FILEE_TEST_EXIFTOOL: ${{ github.workspace }}\engines\exiftool\exiftool.exe
         run: dotnet test Filee.slnx --no-build -c Release --filter "FullyQualifiedName!~Filee.App.Tests" --logger "trx" --results-directory TestResults
+
+      - name: Remember that the tests passed
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        run: Set-Content -Path .tests-passed -Value 'ok'
+
+      - name: Save the marker for re-runs
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .tests-passed
+          key: windows-tests-passed-${{ github.run_id }}-win-x64
 
       # Builds Setup (src/Filee.Setup) around a stub app and runs it in a sandbox: install, update and uninstall into a
       # scratch folder with a registry file of its own, without administrator rights.
@@ -149,7 +178,7 @@ jobs:
 
       # The x64 Zig toolchain the build (win-x64) job saves; it cross-compiles the ARM64 DLL under x64 emulation.
       - name: Restore Zig toolchain
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: build/.cache/zig-x86_64-windows-0.16.0
           key: zig-0.16.0-x86_64-windows
@@ -158,11 +187,38 @@ jobs:
         timeout-minutes: 30
         run: ./build/build-explorer-menu.ps1 -Architecture arm64
 
+      # "Re-run failed jobs" restarts the job from the top. A re-run keeps the run id (a new commit gets a new one), so a
+      # marker saved under it after the tests passed is found on a re-run only, and the tests are skipped then.
+      - name: Check if the tests already passed in this run
+        id: tests-done
+        uses: actions/cache/restore@v6
+        with:
+          path: .tests-passed
+          key: windows-tests-passed-${{ github.run_id }}-win-arm64
+
       - name: Test UI on its own
-        run: dotnet test tests/Filee.App.Tests --no-build -c Release --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName!~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app
+
+      # On their own for the time they take, as above.
+      - name: Test UI, the donut's center text
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        run: dotnet test tests/Filee.App.Tests --no-build -c Release --filter "FullyQualifiedName~DonutCenterReadabilityTests" --blame-crash --blame-hang-timeout 5m --logger "console;verbosity=normal" --results-directory TestResults/app-center
 
       - name: Test
+        if: steps.tests-done.outputs.cache-hit != 'true'
         run: dotnet test Filee.slnx --no-build -c Release --filter "FullyQualifiedName!~Filee.App.Tests" --logger "trx" --results-directory TestResults
+
+      - name: Remember that the tests passed
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        run: Set-Content -Path .tests-passed -Value 'ok'
+
+      - name: Save the marker for re-runs
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .tests-passed
+          key: windows-tests-passed-${{ github.run_id }}-win-arm64
 
       - name: Check the installer
         run: ./build/build-installer.ps1 -CheckOnly -Runtime win-arm64

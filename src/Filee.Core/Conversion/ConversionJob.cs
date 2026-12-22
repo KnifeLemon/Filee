@@ -69,6 +69,9 @@ public sealed class FileResult
     /// <summary>The system's own words after <see cref="NoticeReasonKey"/> (not localized), or null.</summary>
     public string? NoticeDetail { get; set; }
 
+    /// <summary>What the notice counted, shown after it while <see cref="NoticeKey"/> is still its key.</summary>
+    public CountedNotice? NoticeCounts { get; set; }
+
     /// <summary>
     /// A picture it became stayed under the preset's minimum size (#662). Apart from <see cref="NoticeKey"/>, which a
     /// later note (the original kept or copied) replaces: both are shown.
@@ -107,11 +110,15 @@ public sealed class ConversionJob
     public ConversionJob(IReadOnlyList<string> sources, Preset preset, string presetDisplayName, ISourceFetcher? fetcher = null,
         IReadOnlySet<string>? folderSources = null)
     {
-        // A Shapefile's .dbf, .shx, .prj, ... dropped with its .shp are part of it, not files to convert on their own.
+        // A Shapefile's .dbf, .shx, .prj, ... dropped with its .shp are part of it, not files to convert on their own;
+        // multiple IFOs (and sibling VOBs/BUPs) of one VIDEO_TS folder collapse to one IFO so the disc converts once. An
+        // archive target takes the files as they are, in one archive or one each, so every file chosen stays.
         if (!preset.IsCopyToFolder)
         {
-            var mainFiles = Formats.CompanionFiles.WithoutCompanions(sources.Where(s => folderSources?.Contains(s) != true).ToList())
-                .ToHashSet(Platform.FileSystemPaths.Comparer);
+            var nonFolders = Formats.CompanionFiles.WithoutCompanions(sources.Where(s => folderSources?.Contains(s) != true).ToList());
+            if (Formats.FormatRegistry.FindById(preset.TargetFormat)?.Category != Formats.FormatCategory.Archive)
+                nonFolders = Formats.DvdVideoFolders.Collapse(nonFolders);
+            var mainFiles = nonFolders.ToHashSet(Platform.FileSystemPaths.Comparer);
             sources = sources.Where(s => folderSources?.Contains(s) == true || mainFiles.Contains(s)).ToList();
         }
         Preset = preset.Clone(); // later edits of the preset must not affect a running job
@@ -130,6 +137,24 @@ public sealed class ConversionJob
     public ISourceFetcher? Fetcher { get; }
     public Preset Preset { get; }
     public string PresetDisplayName { get; }
+
+    /// <summary>
+    /// Asks for the password of an encrypted archive while the job runs (#1791); null (or an empty answer) gives up and
+    /// the file fails as before. Null for a job nobody can be asked about (the command line, watched folders).
+    /// </summary>
+    public Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? AskArchivePassword { get; init; }
+
+    /// <summary>
+    /// The archive password tried first: the one given beforehand (<c>filee --password</c>), then the last one that
+    /// opened an archive of this job, so a batch with one password asks once. In memory only.
+    /// </summary>
+    public ArchivePassword? ArchivePassword { get; set; }
+
+    /// <summary>Lets one archive of the job at a time ask for its password and try it.</summary>
+    internal SemaphoreSlim ArchivePasswordGate { get; } = new(1, 1);
+
+    /// <summary>Set to 1 once this batch logs that ImageMagick waited for free physical memory.</summary>
+    internal int MemoryWaitLogged;
     public IReadOnlyList<FileResult> Files { get; }
     public JobState State { get; internal set; } = JobState.Queued;
 
@@ -197,3 +222,9 @@ public readonly record struct TransferProgress(long Bytes, long? Total)
 /// <param name="Count">Files of the job that are saved first.</param>
 /// <param name="Received">Every byte saved so far, finished files included: it only grows, for the speed.</param>
 public readonly record struct JobTransfer(long Bytes, long? Total, int Saved, int Count, long Received);
+
+/// <summary>A count in a notice: a localization key that takes it as <c>{0}</c> ("tables: {0}"), and the count.</summary>
+public sealed record NoticeCount(string Key, int Count);
+
+/// <summary>The counts of the notice <paramref name="Key"/>.</summary>
+public sealed record CountedNotice(string Key, IReadOnlyList<NoticeCount> Counts);

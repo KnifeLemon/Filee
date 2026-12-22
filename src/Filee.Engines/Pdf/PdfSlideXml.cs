@@ -30,9 +30,6 @@ internal static class PdfSlideXml
 {
     private const string TableUri = "http://schemas.openxmlformats.org/drawingml/2006/table";
 
-    /// <summary>Single line spacing in DrawingML's sense, in ems (PowerPoint's 100 % for most fonts).</summary>
-    internal const double SingleSpacing = 1.2;
-
     /// <summary>Where a page goes on the slide: its top-left corner (EMU) and EMU per point.</summary>
     internal readonly record struct Placement(long X, long Y, double Scale)
     {
@@ -332,13 +329,10 @@ internal static class PdfSlideXml
         if (format.RightToLeft == true)
             sb.Append(" rtl=\"1\"");
         sb.Append('>');
-        // The PDF's distance between baselines as a share of single spacing.
-        if (format.LineSpacing is { Kind: HLineSpacingKind.AtLeast or HLineSpacingKind.Fixed, Value: var pitch } && size > 0)
-        {
-            var share = Math.Clamp(pitch / (size * SingleSpacing), 0.5, 3);
-            if (Math.Abs(share - 1) > 0.03)
-                sb.Append($"<a:lnSpc><a:spcPct val=\"{N((long)Math.Round(share * 100000))}\"/></a:lnSpc>");
-        }
+        // The PDF's distance between baselines, exactly (hundredths of a point, as HWP units are): a share of single
+        // spacing would depend on the font PowerPoint finds.
+        if (format.LineSpacing is { Kind: HLineSpacingKind.AtLeast or HLineSpacingKind.Fixed, Value: > 0 and var pitch } && size > 0)
+            sb.Append($"<a:lnSpc><a:spcPts val=\"{N(Math.Clamp((long)Math.Round((double)pitch), 0, 158400))}\"/></a:lnSpc>");
         sb.Append("<a:spcBef><a:spcPts val=\"0\"/></a:spcBef><a:spcAft><a:spcPts val=\"0\"/></a:spcAft><a:buNone/>");
         if (format.Tabs is { Count: > 0 } tabs)
         {
@@ -362,7 +356,7 @@ internal static class PdfSlideXml
             switch (inline)
             {
                 case HText text when text.Text.Length > 0:
-                    sb.Append("<a:r>").Append(Properties(text.Format, placement, linkId)).Append($"<a:t>{Escape(text.Text)}</a:t></a:r>");
+                    sb.Append("<a:r>").Append(Properties(WithCharacters(text), placement, linkId)).Append($"<a:t>{Escape(text.Text)}</a:t></a:r>");
                     break;
                 case HTab tab:
                     sb.Append("<a:r>").Append(Properties(tab.Format, placement, linkId)).Append("<a:t>\t</a:t></a:r>");
@@ -377,6 +371,15 @@ internal static class PdfSlideXml
             }
         }
     }
+
+    /// <summary>
+    /// The run's format without a symbol font whose characters the PDF gives in Unicode (a bullet is U+2022, the font
+    /// has it at U+F0B7): the font has no glyph there, and shows a box.
+    /// </summary>
+    private static HCharFormat WithCharacters(HText text) =>
+        text.Format.Font is { } font && PdfDocumentReader.SymbolFont.IsMatch(font) && !text.Text.Any(c => c is >= '\uE000' and <= '\uF8FF')
+            ? text.Format with { Font = null, EastAsianFont = null }
+            : text.Format;
 
     private static string Size(int? size, Placement placement) =>
         size is { } value ? $" sz=\"{Math.Clamp(placement.Hundredths(value), 100, 400000).ToString(CultureInfo.InvariantCulture)}\"" : "";

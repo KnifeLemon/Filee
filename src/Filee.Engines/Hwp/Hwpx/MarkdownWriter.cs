@@ -66,6 +66,8 @@ internal sealed class MarkdownWriter
                     Paragraph(paragraph, sb, prefix, i + 1 < blocks.Count ? blocks[i + 1] : null);
                     break;
                 case HTable table:
+                    // A table's caption (an HTML <caption>, an HWPX table caption) comes before it, as in the HTML output.
+                    Blocks(table.Caption, sb, prefix);
                     Table(table, sb, prefix);
                     break;
             }
@@ -170,10 +172,6 @@ internal sealed class MarkdownWriter
         sb.Append('\n');
     }
 
-    /// <summary>
-    /// A cell's paragraphs on one line, joined by &lt;br&gt;: empty ones left out, list items marked "•" or "1." (counted
-    /// within the cell), as a Markdown table can't hold a list.
-    /// </summary>
     /// <summary>There is text (equations aside, links' text included) and all of it is bold.</summary>
     private static bool AllBold(List<HInline> inlines)
     {
@@ -204,12 +202,28 @@ internal sealed class MarkdownWriter
         return copy;
     }
 
-    private string Cell(HCell cell, bool header)
+    /// <summary>
+    /// A cell's paragraphs on one line, joined by &lt;br&gt;: empty ones left out, list items marked "•" or "1." (counted
+    /// within the cell), as a Markdown table can't hold a list. A table nested in the cell keeps its text in reading
+    /// order (<see cref="NestedTable"/>).
+    /// </summary>
+    private string Cell(HCell cell, bool header) => CellText(cell.Blocks, header);
+
+    private string CellText(List<HBlock> blocks, bool header)
     {
         var parts = new List<string>();
         var number = 0;
-        foreach (var paragraph in cell.Blocks.OfType<HParagraph>())
+        foreach (var block in blocks)
         {
+            if (block is HTable nested)
+            {
+                number = 0;
+                if (NestedTable(nested, header) is { Length: > 0 } nestedText)
+                    parts.Add(nestedText);
+                continue;
+            }
+            if (block is not HParagraph paragraph)
+                continue;
             var inlines = header
                 ? paragraph.Inlines.Select(i => i is HText t and not HEquation ? new HText(t.Text, t.Format with { Bold = null }) : i).ToList()
                 : paragraph.Inlines;
@@ -222,6 +236,15 @@ internal sealed class MarkdownWriter
         }
         return string.Join("<br>", parts);
     }
+
+    /// <summary>
+    /// A table nested in a cell or a text box, on one line: its cells separated by a space and its rows by " / ", since
+    /// a pipe table cannot hold a table.
+    /// </summary>
+    private string NestedTable(HTable table, bool header) =>
+        string.Join(" / ", table.Rows
+            .Select(row => string.Join(" ", row.Cells.Select(c => CellText(c.Blocks, header || row.Header)).Where(t => t.Length > 0)))
+            .Where(t => t.Length > 0));
 
     /// <summary>
     /// The alignment each column's cells share, written as the column's delimiter (":---:" centred, "---:" right). Left
@@ -309,7 +332,10 @@ internal sealed class MarkdownWriter
                 case HTextBox box:
                     {
                         // A text box is text of its own: its lines are kept apart from the paragraph it is anchored in.
-                        var lines = box.Blocks.OfType<HParagraph>().Select(p => Inlines(p.Inlines)).Where(t => t.Trim().Length > 0).ToList();
+                        // A table in the box keeps its text the way a table nested in a cell does (NestedTable).
+                        var lines = box.Blocks.Where(b => b is HParagraph or HTable)
+                            .Select(b => b is HParagraph p ? Inlines(p.Inlines) : NestedTable((HTable)b, header: false))
+                            .Where(t => t.Trim().Length > 0).ToList();
                         if (lines.Count == 0)
                             break;
                         if (sb.Length > 0 && !EndsWithBreak(sb))
@@ -356,7 +382,7 @@ internal sealed class MarkdownWriter
         return lead + core + trail;
     }
 
-    private static string Escape(string text)
+    internal static string Escape(string text)
     {
         var sb = new StringBuilder(text.Length);
         foreach (var ch in text)
@@ -381,7 +407,7 @@ internal sealed class MarkdownWriter
     /// Text that would read as a heading, list item, definition or rule (a heading's underline after other lines) at
     /// the start of a line is escaped. Quotes, code fences and HTML are escaped with the text (<see cref="Escape"/>).
     /// </summary>
-    private static string EscapeLineStart(string text)
+    internal static string EscapeLineStart(string text)
     {
         var trimmed = text.TrimStart();
         if (trimmed.StartsWith('#') || trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("+ ", StringComparison.Ordinal)

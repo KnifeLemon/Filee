@@ -11,6 +11,8 @@
   <a href="https://filee.sh"><b>Sito web</b></a> ·
   <a href="https://github.com/KnifeLemon/Filee/releases/latest"><b>Download</b></a> ·
   <a href="https://www.linkedin.com/company/filee-sh/"><b>LinkedIn</b></a> ·
+  <a href="https://www.instagram.com/filee.sh/"><b>Instagram</b></a> ·
+  <a href="https://www.youtube.com/@filee-sh"><b>YouTube</b></a> ·
   <a href="#installazione">Installazione</a> ·
   <a href="#riga-di-comando">Riga di comando</a> ·
   <a href="#sviluppo">Sviluppo</a>
@@ -143,7 +145,7 @@ Per annullare, rimuovi le voci in Sicurezza di Windows → Controllo app e brows
 - **Le cartelle monitorate** convertono ogni file che vi arriva.
 - **Conversioni recenti** nella Home, ognuna con anteprima: apri il risultato, oppure aprilo con un'altra app.
 - **Altri modi per avviarla**: il menu contestuale, una scorciatoia da tastiera, la zona di rilascio e il [comando `filee`](#riga-di-comando).
-- Temi chiaro e scuro con colore d'accento e opacità della donut personalizzabili, in inglese, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, Русский, العربية (da destra a sinistra), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, বাংলা, فارسی e Монгол.
+- Temi chiaro e scuro con colore d'accento e opacità della donut personalizzabili, in inglese, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, Русский, العربية (da destra a sinistra), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, বাংলা, فارسی, Монгол e Українська.
 
 ## Screenshot
 
@@ -166,8 +168,8 @@ Per annullare, rimuovi le voci in Sicurezza di Windows → Controllo app e brows
 | **Vettoriali**: SVG, SVGZ, EMF, WMF, AI<br>EPS, PS¹<br>CDR, VSD, CGM, ODG, FODG² | PDF (vettoriale), PNG e altre immagini,<br>SVG ↔ SVGZ, SVG → DXF/DWG, PDF → EPS/PS, SVG → EMF, WMF, ODG² |
 | **PDF** | DOCX, HWPX, TXT, PNG, JPG, TIFF, CBZ, PPTX (un'immagine per ogni pagina), SVG²;<br>unione (nell'ordine che scegli prima), divisione, intervalli di pagine, compressione (PDF più piccoli) |
 | **Documenti**: DOCX, DOCM, DOTX, EML, Outlook MSG;<br>lettura OFD (fatture elettroniche cinesi, documenti ufficiali)<br>DOC, ODT, FODT, OTT, RTF, WPS, WPD, Pages, ClarisWorks, MacWrite, T602, …² | PDF, DOCX, HWPX, EPUB, TXT, HTML;<br>MSG → EML<br>ODT, FODT, OTT² |
-| **Fogli di calcolo**: XLSX, XLSM, XLS, XLT, ODS, CSV, TSV<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
-| **Presentazioni**: PPTX, PPTM, POTX, POTM, PPSX<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
+| **Fogli di calcolo**: XLSX, XLSM, XLS, XLT, ODS, CSV, TSV;<br>lettura OMV (jamovi)<br>OTS, FODS, Numbers, ET² | PDF, XLSX, ODS, CSV, TSV, JSON, HWPX, HTML<br>XLT, OTS² |
+| **Presentazioni**: PPTX, PPTM, POTX, POTM, PPSX, PPSM<br>PPT, ODP, OTP, FODP, Keynote² | PDF, PNG, JPG, DOCX, HWPX<br>OTP² |
 | **HWP**: HWP, HWPX | PDF, PNG, DOCX, HWPX ↔ HWP, TXT, Markdown, HTML |
 | **Testo**: TXT, LOG, codice sorgente di script (PY, PAC, BAT, COMMAND; solo lettura, mai eseguito), Markdown, HTML;<br>lettura MHTML (pagine web salvate)<br>reStructuredText, LaTeX, Org, AsciiDoc, Typst, MediaWiki, DocBook, Jupyter, Textile, man, OPML³ | TXT UTF-8, PDF, DOCX, HWPX, EPUB<br>ciascuno negli altri, slide PPTX³ |
 | **E-book**: EPUB, KEPUB, MOBI, AZW3, AZW, AZW4, FB2, CBZ, CBR, CB7, HTMLZ, TXTZ<br>LIT, LRF, CHM, PDB, …⁴ | PDF, EPUB, KEPUB (Kobo), DOCX, TXT, HTML, HWPX<br>MOBI, AZW3⁴ |
@@ -176,7 +178,7 @@ Per annullare, rimuovi le voci in Sicurezza di Windows → Controllo app e brows
 | **Sottotitoli**: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD, SCC | ciascuno negli altri in UTF-8 (i file coreani in CP949 vengono letti correttamente) |
 | **Archivi**: ZIP, ANSYS Workbench (WBPZ), 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, ISO, CAB, DMG, ALZ, EGG, … | estrazione, ZIP, 7Z, TAR, TAR.GZ;<br>più file → un unico ZIP |
 | **CAD**: DWG, DXF | PDF, SVG, PNG, DWG ↔ DXF |
-| **Font**: TTF, OTF, WOFF, WOFF2, EOT;<br>lettura FON (font bitmap di Windows) | ciascuno negli altri;<br>FON → un font per ogni dimensione |
+| **Font**: TTF, OTF, WOFF, WOFF2, EOT;<br>lettura TTC, FON (font bitmap di Windows) | ciascuno negli altri;<br>FON → un font per ogni dimensione |
 | **Dati**: JSON, JSON Lines, YAML, TOML, XML<br>vCard, iCalendar | ciascuno negli altri, CSV e XLSX (tabelle);<br>vCard, iCalendar ↔ CSV |
 | **Modelli 3D**: GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY;<br>lettura FBX | ciascuno negli altri, anteprima PNG |
 | **Vettori geospaziali**: Shapefile, GeoJSON, KML, KMZ, GPX<br>CSV con coordinate; lettura Garmin FIT | ciascuno negli altri e CSV / XLSX / JSON;<br>i dati proiettati (UTM, Web Mercator, Lambert, Albers) escono come longitudine/latitudine WGS 84 |

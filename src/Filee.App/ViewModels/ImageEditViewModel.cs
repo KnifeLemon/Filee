@@ -199,7 +199,7 @@ public sealed partial class ImageEditViewModel : ObservableObject
     };
 
     /// <summary>
-    /// JPG, WEBP, AVIF and HEIC; with "Same format", when one of the pictures is one of them (a PNG has no quality).
+    /// JPG, WEBP, AVIF, HEIC and JPEG XL; with "Same format", when one of the pictures is one of them (a PNG has no quality).
     /// </summary>
     public bool ShowQuality => Target.Value == BuiltInData.SameAsSource ? _keepsLossyFormat : ImageEditTool.LossyTargets.Contains(Target.Value);
 

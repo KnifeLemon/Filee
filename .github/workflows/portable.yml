@@ -61,7 +61,7 @@ jobs:
 
       - name: Restore native builds
         id: native-cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/.cache/linux-native/${{ matrix.rid }}
           key: linux-native-${{ matrix.rid }}-ubuntu-22.04-${{ hashFiles('build/build-native.py') }}
@@ -80,7 +80,7 @@ jobs:
 
       - name: Restore cargo downloads
         if: steps.native-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
@@ -135,7 +135,7 @@ jobs:
           global-json-file: global.json
 
       # The disk image's background and window layout (build/build-portable.ps1, installer/macos/dmg).
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         if: runner.os == 'macOS'
         with:
           python-version: '3.13'
@@ -156,12 +156,23 @@ jobs:
         run: ./build/fetch-fonts.ps1
 
       - name: Restore engine downloads
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/.cache/portable-downloads
           key: portable-engines-${{ matrix.rid }}-${{ hashFiles('src/Filee.Engines/Infrastructure/engines.json') }}
 
+      # "Re-run failed jobs" restarts this job from the top, and the build and tests below take close to an hour. A re-run
+      # keeps the run id, a new commit gets a new one: a marker saved under the run id after the tests passed is found
+      # on a re-run only, and the tests are skipped then.
+      - name: Check if the tests already passed in this run
+        id: tests-done
+        uses: actions/cache/restore@v6
+        with:
+          path: .tests-passed
+          key: tests-passed-${{ github.run_id }}-${{ matrix.rid }}
+
       - name: Build and test native projects
+        if: steps.tests-done.outputs.cache-hit != 'true'
         run: |
           # 7-Zip isn't in the packages; the archive tests compare with it.
           ./build/fetch-portable-engines.ps1 -Runtime '${{ matrix.rid }}' -Destination engines -Only rhwp,7zip
@@ -181,9 +192,10 @@ jobs:
             if ($project -eq 'Filee.App.Tests') {
               $testArguments += @('--blame-crash', '--blame-hang-timeout', '5m', '--logger', 'console;verbosity=normal')
             }
-            # A native crash in the engine tests (Skia, HarfBuzz) names the test that was running and leaves a dump.
+            # A native crash in the engine tests (Skia, HarfBuzz) names the test that was running and leaves a dump;
+            # so does a stall, which would otherwise use up the job's three hours without a word.
             if ($project -eq 'Filee.Engines.Tests') {
-              $testArguments += @('--blame-crash')
+              $testArguments += @('--blame-crash', '--blame-hang-timeout', '15m')
             }
             if ($IsLinux) {
               xvfb-run -a env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 dotnet @testArguments
@@ -197,7 +209,7 @@ jobs:
       # must work in-process, and only the tests that need 7-Zip itself skip. Linux x64 only, a few minutes; it runs
       # for pull requests into builtin-engines too (ci.yml keeps the Linux legs there).
       - name: Archive tests without 7-Zip
-        if: matrix.rid == 'linux-x64'
+        if: matrix.rid == 'linux-x64' && steps.tests-done.outputs.cache-hit != 'true'
         env:
           FILEE_HIDE_7ZIP: '1'
         run: |
@@ -205,6 +217,17 @@ jobs:
             --results-directory TestResults/linux-x64-without-7zip `
             --filter 'FullyQualifiedName~Filee.Engines.Tests.Archive|FullyQualifiedName~SevenZip|FullyQualifiedName~DiskImage|FullyQualifiedName~LzmaTests|FullyQualifiedName~Bzip2Writer|FullyQualifiedName~FolderArchives|FullyQualifiedName~FolderIso|FullyQualifiedName~GamePack|FullyQualifiedName~GmaTests|FullyQualifiedName~GmaPackTests|FullyQualifiedName~VpkTests|FullyQualifiedName~BspTests'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Remember that the tests passed
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        run: Set-Content -Path .tests-passed -Value 'ok'
+
+      - name: Save the marker for re-runs
+        if: steps.tests-done.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .tests-passed
+          key: tests-passed-${{ github.run_id }}-${{ matrix.rid }}
 
       # Linux: rhwp from linux-native instead of the download (see the top).
       - name: Build portable package

@@ -218,6 +218,19 @@ public class UpdateServiceTests
         Assert.Equal("Filee-9.9.9-linux-arm64-SHA256SUMS.txt", checksums?.Name);
     }
 
+    [Theory]
+    [InlineData("win-portable", "Filee-9.9.9-win-Portable.zip", "Filee-9.9.9-SHA256SUMS.txt")]
+    [InlineData("win-arm64-portable", "Filee-9.9.9-win-arm64-Portable.zip", "Filee-9.9.9-SHA256SUMS.txt")]
+    public void Windows_portable_takes_portable_zip_and_shared_windows_checksums(string target, string expectedInstaller, string expectedSums)
+    {
+        using var release = ReleaseWithEveryPlatform();
+
+        var (installer, checksums) = UpdateService.FindFiles(release.RootElement, target);
+
+        Assert.Equal(expectedInstaller, installer?.Name);
+        Assert.Equal(expectedSums, checksums?.Name);
+    }
+
     [Fact]
     public void Arm64_windows_does_not_fall_back_to_the_x64_setup_of_an_older_release()
     {
@@ -543,14 +556,104 @@ public class UpdateServiceTests
         Assert.Equal(0, announced); // no second notice while updating
     }
 
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task Every_check_that_finds_the_update_announces_it_so_a_put_off_card_can_come_back()
+    {
+        // Filee runs in the tray for days: the check every few hours finds the same version, and the card's rules
+        // (UpdateNoticeRules) decide whether Later's 3 days are over.
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new LatestRelease("v99.0.0")) { TargetPlatform = "win" };
+        var announced = new List<string>();
+        updates.UpdateFound += (_, version) => announced.Add(version);
+
+        await updates.CheckAsync(TestContext.Current.CancellationToken);
+        await updates.CheckAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["99.0.0", "99.0.0"], announced);
+    }
+
+    [Theory]
+    [InlineData("v3.0.0-beta.1", true)]
+    [InlineData("3.0.0-rc.1", true)]
+    [InlineData("v3.0.0-beta+abc", true)]
+    [InlineData("v2.6.1", false)]
+    [InlineData("v2.6.1+build.5", false)]
+    [InlineData("v2.6.1+build-5", false)] // a hyphen in the build metadata isn't a pre-release
+    [InlineData(null, false)]
+    public void Pre_release_tags_are_told_apart(string? tag, bool preRelease) =>
+        Assert.Equal(preRelease, UpdateService.IsPreRelease(tag));
+
+    /// <summary>The next patch of this build ("2.5.1" on 2.5.0), and the next major's first Beta ("3.0.0-beta.1").</summary>
+    private static (string Stable, string Beta) NextTags()
+    {
+        UpdateService.TryParse(UpdateService.CurrentVersion, out var current);
+        return ($"v{current.Major}.{current.Minor}.{current.Build + 1}", $"v{current.Major + 1}.0.0-beta.1");
+    }
+
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task A_newer_stable_release_is_still_offered()
+    {
+        var (stable, _) = NextTags();
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new LatestRelease(stable)) { TargetPlatform = "win" };
+
+        Assert.True(await updates.RefreshAsync(announce: false));
+
+        Assert.Equal(stable.TrimStart('v'), updates.LatestVersion);
+        Assert.True(updates.IsUpdateAvailable);
+    }
+
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task A_release_flagged_as_pre_release_is_never_offered()
+    {
+        // GitHub leaves these out of /releases/latest; if one comes anyway, it still isn't an update.
+        var (stable, _) = NextTags();
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new LatestRelease(stable, preRelease: true)) { TargetPlatform = "win" };
+        var announced = 0;
+        updates.UpdateFound += (_, _) => announced++;
+
+        Assert.True(await updates.RefreshAsync(announce: true));
+
+        Assert.Null(updates.LatestVersion);
+        Assert.False(updates.IsUpdateAvailable);
+        Assert.Null(updates.Installer);
+        Assert.Equal(0, announced);
+    }
+
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task A_draft_release_is_never_offered()
+    {
+        var (stable, _) = NextTags();
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new LatestRelease(stable, draft: true)) { TargetPlatform = "win" };
+
+        Assert.True(await updates.RefreshAsync(announce: false));
+
+        Assert.Null(updates.LatestVersion);
+    }
+
+    [AvaloniaFact] // the check publishes its answer on the UI thread
+    public async Task A_beta_tag_without_the_pre_release_flag_is_never_offered()
+    {
+        // The 3.0.0 Beta published by mistake without the flag: TryParse alone would read v3.0.0-beta.1 as 3.0.0.
+        var (_, beta) = NextTags();
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new LatestRelease(beta)) { TargetPlatform = "win" };
+        var announced = 0;
+        updates.UpdateFound += (_, _) => announced++;
+
+        Assert.True(await updates.RefreshAsync(announce: true));
+
+        Assert.Null(updates.LatestVersion);
+        Assert.False(updates.IsUpdateAvailable);
+        Assert.Null(updates.Installer);
+        Assert.Equal(0, announced);
+    }
+
     /// <summary>GitHub's "latest release" answer for <paramref name="tag"/>, with its installer and checksums.</summary>
-    private sealed class LatestRelease(string tag) : HttpMessageHandler
+    private sealed class LatestRelease(string tag, bool preRelease = false, bool draft = false) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var version = tag.TrimStart('v');
             var json = $$"""
-                {"tag_name":"{{tag}}","assets":[
+                {"tag_name":"{{tag}}","prerelease":{{(preRelease ? "true" : "false")}},"draft":{{(draft ? "true" : "false")}},"assets":[
                   {"name":"Filee-{{version}}-win-Setup.exe","browser_download_url":"{{Base}}Filee-{{version}}-win-Setup.exe","size":1234},
                   {"name":"Filee-{{version}}-SHA256SUMS.txt","browser_download_url":"{{Base}}Filee-{{version}}-SHA256SUMS.txt","size":100}]}
                 """;
@@ -580,6 +683,19 @@ public class UpdateServiceTests
     public void Architecture_unsupported_throws(Architecture arch) =>
         Assert.Throws<PlatformNotSupportedException>(() => UpdateService.GetLinuxRid(arch));
 
+    [Theory]
+    [InlineData(Architecture.X64, "osx-x64")]
+    [InlineData(Architecture.Arm64, "osx-arm64")]
+    public void Architecture_maps_to_macos_rid(Architecture arch, string expectedRid) =>
+        Assert.Equal(expectedRid, UpdateService.GetMacRid(arch));
+
+    [Theory]
+    [InlineData(Architecture.Arm)]
+    [InlineData(Architecture.S390x)]
+    [InlineData(Architecture.Wasm)]
+    public void Mac_architecture_unsupported_throws(Architecture arch) =>
+        Assert.Throws<PlatformNotSupportedException>(() => UpdateService.GetMacRid(arch));
+
     [Fact]
     public void IsLinuxInstalled_checks_marker_file()
     {
@@ -595,6 +711,17 @@ public class UpdateServiceTests
     }
 
     [Fact]
+    public void IsMacInstalled_accepts_only_standard_applications_locations()
+    {
+        var home = Path.Combine(TempFolder(), "home");
+        var userBundle = Path.Combine(home, "Applications", "Filee.app", "Contents", "MacOS");
+        Assert.True(UpdateService.IsMacInstalled(userBundle, home));
+        Assert.True(UpdateService.IsMacInstalled("/Applications/Filee.app/Contents/MacOS", home));
+        Assert.True(UpdateService.IsMacInstalled(@"C:\Users\Filee\Applications\Filee.app\Contents\MacOS", @"C:\Users\Filee"));
+        Assert.False(UpdateService.IsMacInstalled(Path.Combine(home, "Desktop", "Filee.app", "Contents", "MacOS"), home));
+    }
+
+    [Fact]
     public void FindFiles_selects_linux_assets_for_specific_rid()
     {
         using var release = JsonDocument.Parse($$"""
@@ -604,7 +731,9 @@ public class UpdateServiceTests
               {"name": "Filee-1.2.3-linux-x64.tar.gz", "size": 2000, "browser_download_url": "{{Base}}Filee-1.2.3-linux-x64.tar.gz"},
               {"name": "Filee-1.2.3-linux-x64-SHA256SUMS.txt", "size": 90, "browser_download_url": "{{Base}}Filee-1.2.3-linux-x64-SHA256SUMS.txt"},
               {"name": "Filee-1.2.3-linux-arm64.tar.gz", "size": 1900, "browser_download_url": "{{Base}}Filee-1.2.3-linux-arm64.tar.gz"},
-              {"name": "Filee-1.2.3-linux-arm64-SHA256SUMS.txt", "size": 92, "browser_download_url": "{{Base}}Filee-1.2.3-linux-arm64-SHA256SUMS.txt"}
+              {"name": "Filee-1.2.3-linux-arm64-SHA256SUMS.txt", "size": 92, "browser_download_url": "{{Base}}Filee-1.2.3-linux-arm64-SHA256SUMS.txt"},
+              {"name": "Filee-1.2.3-osx-arm64.tar.gz", "size": 1800, "browser_download_url": "{{Base}}Filee-1.2.3-osx-arm64.tar.gz"},
+              {"name": "Filee-1.2.3-osx-arm64-SHA256SUMS.txt", "size": 88, "browser_download_url": "{{Base}}Filee-1.2.3-osx-arm64-SHA256SUMS.txt"}
             ]}
             """);
 
@@ -619,6 +748,10 @@ public class UpdateServiceTests
         var (installerWin, sumsWin) = UpdateService.FindFiles(release.RootElement, "win");
         Assert.Equal("Filee-1.2.3-win-Setup.exe", installerWin?.Name);
         Assert.Equal("Filee-1.2.3-SHA256SUMS.txt", sumsWin?.Name);
+
+        var (installerMac, sumsMac) = UpdateService.FindFiles(release.RootElement, "osx-arm64");
+        Assert.Equal("Filee-1.2.3-osx-arm64.tar.gz", installerMac?.Name);
+        Assert.Equal("Filee-1.2.3-osx-arm64-SHA256SUMS.txt", sumsMac?.Name);
     }
 
     [Fact]
@@ -628,7 +761,7 @@ public class UpdateServiceTests
         var hash = Sha256(installerData);
         var folder = TempFolder();
 
-        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new FakeLinuxRelease(
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new FakeUnixRelease(
             installerData, hash, sumsArtifact: "Filee-1.2.3-linux-arm64.tar.gz"));
         updates.UseRelease(
             new UpdateService.ReleaseFile("Filee-1.2.3-linux-x64.tar.gz", Base + "Filee-1.2.3-linux-x64.tar.gz", installerData.Length),
@@ -668,6 +801,70 @@ public class UpdateServiceTests
             var fileeMode = File.GetUnixFileMode(fileeExe);
             Assert.True((fileeMode & UnixFileMode.UserExecute) != 0, "Filee must be executable");
         }
+    }
+
+    [Fact]
+    public void ExtractMacArchive_requires_a_filee_application_bundle()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "macOS archives require the system tar extractor.");
+        var folder = TempFolder();
+        var archiveFile = Path.Combine(folder, "package.tar.gz");
+        var destFolder = Path.Combine(folder, "extracted");
+        var root = "Filee-1.0.0-osx-arm64";
+        File.WriteAllBytes(archiveFile, CreateTarGz(writer =>
+        {
+            AddFileEntry(writer, $"{root}/install.sh", "#!/bin/sh\nexit 0\n", UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            AddFileEntry(writer, $"{root}/Filee.app/Contents/MacOS/Filee", "app", UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            AddFileEntry(writer, $"{root}/Filee.app/Contents/Info.plist", MacInfoPlist);
+        }));
+
+        var payloadDir = UpdateService.ExtractMacArchive(archiveFile, destFolder);
+
+        Assert.Equal(Path.Combine(destFolder, root), payloadDir);
+        Assert.True(File.Exists(Path.Combine(payloadDir, "Filee.app", "Contents", "MacOS", "Filee")));
+    }
+
+    [Fact]
+    public void ExtractMacArchive_with_extended_attributes_uses_system_tar()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "macOS extended attributes require the system tar extractor.");
+        if (!OperatingSystem.IsMacOS())
+            return;
+        var folder = TempFolder();
+        var source = Path.Combine(folder, "source");
+        var destFolder = Path.Combine(folder, "extracted");
+        var root = "Filee-1.0.0-osx-arm64";
+        var payload = Path.Combine(source, root);
+        Directory.CreateDirectory(Path.Combine(payload, "Filee.app", "Contents", "MacOS"));
+        File.WriteAllText(Path.Combine(payload, "install.sh"), "#!/bin/sh\nexit 0\n");
+        File.WriteAllText(Path.Combine(payload, "Filee.app", "Contents", "MacOS", "Filee"), "app");
+        File.WriteAllText(Path.Combine(payload, "Filee.app", "Contents", "Info.plist"), MacInfoPlist);
+        File.SetUnixFileMode(Path.Combine(payload, "install.sh"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        File.SetUnixFileMode(Path.Combine(payload, "Filee.app", "Contents", "MacOS", "Filee"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        RunChecked("/usr/bin/xattr", "-w", "com.filee.test", "signed", Path.Combine(payload, "Filee.app", "Contents", "MacOS", "Filee"));
+
+        var archiveFile = Path.Combine(folder, "package.tar.gz");
+        RunChecked("/usr/bin/tar", "-czf", archiveFile, "-C", source, root);
+
+        var extracted = UpdateService.ExtractMacArchive(archiveFile, destFolder);
+        Assert.Equal(Path.Combine(destFolder, root), extracted);
+        var attribute = RunChecked("/usr/bin/xattr", "-p", "com.filee.test", Path.Combine(extracted, "Filee.app", "Contents", "MacOS", "Filee"));
+        Assert.Contains("signed", attribute);
+    }
+
+    [Fact]
+    public void ExtractMacArchive_rejects_an_escaping_symlink()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "macOS archives require the system tar extractor.");
+        var folder = TempFolder();
+        var archiveFile = Path.Combine(folder, "symlink.tar.gz");
+        var destFolder = Path.Combine(folder, "extracted");
+        File.WriteAllBytes(archiveFile, CreateTarGz(writer =>
+        {
+            AddSymlinkEntry(writer, "Filee-1.0.0-osx-arm64/escape", "/tmp/outside");
+        }));
+
+        Assert.Throws<InvalidDataException>(() => UpdateService.ExtractMacArchive(archiveFile, destFolder));
     }
 
     [Fact]
@@ -744,7 +941,7 @@ public class UpdateServiceTests
             AddFileEntry(writer, "Filee-9.9.9-linux-x64/filee.png", "png data");
         });
         var hash = Sha256(tarBytes);
-        var network = new FakeLinuxRelease(tarBytes, hash, "Filee-9.9.9-linux-x64.tar.gz", "9.9.9");
+        var network = new FakeUnixRelease(tarBytes, hash, "Filee-9.9.9-linux-x64.tar.gz", "9.9.9");
 
         var mockInstallDir = TempFolder();
 
@@ -777,17 +974,58 @@ public class UpdateServiceTests
         Assert.Equal("/bin/sh", helperPsi.FileName);
         Assert.Equal("-c", helperPsi.ArgumentList[0]);
         Assert.Contains("kill -0 \"$1\"", helperPsi.ArgumentList[1]);
-        Assert.Contains("\"$2\" --upgrade >> \"$4\" 2>&1", helperPsi.ArgumentList[1]);
-        Assert.Contains("exec \"$3\" --background --whats-new", helperPsi.ArgumentList[1]);
-        Assert.Contains("exec \"$3\" --background", helperPsi.ArgumentList[1]);
-        Assert.Contains("rm -rf \"$5\"", helperPsi.ArgumentList[1]);
+        Assert.Contains("\"$2\" --upgrade >> \"$5\" 2>&1", helperPsi.ArgumentList[1]);
+        Assert.Contains("exec \"$4\" --background --whats-new", helperPsi.ArgumentList[1]);
+        Assert.Contains("exec \"$4\" --background", helperPsi.ArgumentList[1]);
+        Assert.Contains("rm -rf \"$6\"", helperPsi.ArgumentList[1]);
         Assert.Equal(Environment.ProcessId.ToString(), helperPsi.ArgumentList[3]);
         Assert.EndsWith("install.sh", helperPsi.ArgumentList[4]);
-        Assert.Equal(Path.Combine(mockInstallDir, "Filee"), helperPsi.ArgumentList[5]);
-        Assert.EndsWith(".log", helperPsi.ArgumentList[6]);
-        Assert.EndsWith(".update-failed", helperPsi.ArgumentList[8]);
+        Assert.Equal(mockInstallDir, helperPsi.ArgumentList[5]);
+        Assert.Equal(Path.Combine(mockInstallDir, "Filee"), helperPsi.ArgumentList[6]);
+        Assert.EndsWith(".log", helperPsi.ArgumentList[7]);
+        Assert.EndsWith(".update-failed", helperPsi.ArgumentList[9]);
 
         Assert.True(shutdownRequested, "Application shutdown must be requested before file swap");
+    }
+
+    [AvaloniaFact]
+    public async Task UpdateAsync_on_macos_downloads_the_matching_archive_and_delegates_to_the_bundle_upgrader()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "macOS archives require the system tar extractor.");
+        var root = "Filee-9.9.9-osx-arm64";
+        var tarBytes = CreateTarGz(writer =>
+        {
+            AddFileEntry(writer, $"{root}/install.sh", "#!/bin/sh\nexit 0\n", UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            AddFileEntry(writer, $"{root}/Filee.app/Contents/MacOS/Filee", "app", UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            AddFileEntry(writer, $"{root}/Filee.app/Contents/Info.plist", MacInfoPlist);
+        });
+        var hash = Sha256(tarBytes);
+        var network = new FakeUnixRelease(tarBytes, hash, "Filee-9.9.9-osx-arm64.tar.gz", "9.9.9", "osx-arm64");
+        var bundle = Path.Combine(TempFolder(), "Filee.app");
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, network)
+        {
+            InstallsItself = true,
+            TargetPlatform = "osx-arm64",
+            MacInstallDirectoryOverride = bundle,
+        };
+        updates.UseRelease(
+            new UpdateService.ReleaseFile("Filee-9.9.9-osx-arm64.tar.gz", Base + "Filee-9.9.9-osx-arm64.tar.gz", tarBytes.Length),
+            new UpdateService.ReleaseFile("Filee-9.9.9-osx-arm64-SHA256SUMS.txt", Base + "Filee-9.9.9-osx-arm64-SHA256SUMS.txt", 100));
+
+        var processes = new List<ProcessStartInfo>();
+        var shutdownRequested = false;
+        updates.RequestApplicationShutdown = () => shutdownRequested = true;
+        updates.StartProcess = psi => { processes.Add(psi); return null; };
+
+        await updates.UpdateAsync();
+
+        Assert.Equal(UpdateStep.Installing, updates.Step);
+        var helper = Assert.Single(processes);
+        Assert.Equal("/bin/sh", helper.FileName);
+        Assert.Contains("\"$2\" --upgrade \"$3\" >> \"$5\" 2>&1", helper.ArgumentList[1]);
+        Assert.Equal(bundle, helper.ArgumentList[5]);
+        Assert.Equal(Path.Combine(bundle, "Contents", "MacOS", "Filee"), helper.ArgumentList[6]);
+        Assert.True(shutdownRequested, "Application shutdown must be requested before the app bundle is replaced");
     }
 
     [AvaloniaFact]
@@ -800,7 +1038,7 @@ public class UpdateServiceTests
             AddFileEntry(writer, "Filee-9.9.9-linux-x64/filee.png", "png data");
         });
         var hash = Sha256(tarBytes);
-        var network = new FakeLinuxRelease(tarBytes, hash, "Filee-9.9.9-linux-x64.tar.gz", "9.9.9");
+        var network = new FakeUnixRelease(tarBytes, hash, "Filee-9.9.9-linux-x64.tar.gz", "9.9.9");
 
         var mockInstallDir = TempFolder();
 
@@ -829,6 +1067,94 @@ public class UpdateServiceTests
         Assert.Equal(1, failedCount);
         Assert.NotNull(updates.LastError);
         Assert.Contains("Cannot spawn helper process", updates.LastError.Message);
+        Assert.False(shutdownRequested, "Application shutdown must not be requested when helper fails to start");
+    }
+
+    [AvaloniaFact]
+    public async Task UpdateAsync_on_windows_portable_downloads_extracts_and_spawns_swap_helper()
+    {
+        var zipBytes = CreateZip(archive =>
+        {
+            AddZipEntry(archive, "Filee.exe", "exe");
+            AddZipEntry(archive, "filee.portable", "");
+        });
+        var hash = Sha256(zipBytes);
+        var network = new FakeArchiveRelease(zipBytes, hash, "Filee-9.9.9-win-Portable.zip", "Filee-9.9.9-SHA256SUMS.txt");
+
+        var mockInstallDir = TempFolder();
+
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, network)
+        {
+            InstallsItself = true,
+            TargetPlatform = "win-portable",
+            WindowsInstallDirectoryOverride = mockInstallDir,
+        };
+        updates.UseRelease(
+            new UpdateService.ReleaseFile("Filee-9.9.9-win-Portable.zip", Base + "Filee-9.9.9-win-Portable.zip", zipBytes.Length),
+            new UpdateService.ReleaseFile("Filee-9.9.9-SHA256SUMS.txt", Base + "Filee-9.9.9-SHA256SUMS.txt", 100));
+
+        var processes = new List<ProcessStartInfo>();
+        var shutdownRequested = false;
+        updates.RequestApplicationShutdown = () => shutdownRequested = true;
+        updates.StartProcess = psi =>
+        {
+            processes.Add(psi);
+            return null;
+        };
+
+        await updates.UpdateAsync();
+
+        Assert.Equal(UpdateStep.Installing, updates.Step);
+        Assert.Single(processes);
+
+        var helperPsi = processes[0];
+        Assert.EndsWith("Filee.exe", helperPsi.FileName);
+        Assert.Equal("--update-swap", helperPsi.ArgumentList[0]);
+        Assert.Equal(Environment.ProcessId.ToString(), helperPsi.ArgumentList[1]);
+        Assert.Equal(mockInstallDir, helperPsi.ArgumentList[2]);
+        Assert.EndsWith(".log", helperPsi.ArgumentList[3]);
+        Assert.EndsWith(".update-failed", helperPsi.ArgumentList[4]);
+        Assert.EndsWith("payload", helperPsi.ArgumentList[5]);
+        Assert.True(shutdownRequested, "Application shutdown must be requested before portable file swap");
+    }
+
+    [AvaloniaFact]
+    public async Task UpdateAsync_on_windows_portable_handles_helper_start_failure()
+    {
+        var zipBytes = CreateZip(archive =>
+        {
+            AddZipEntry(archive, "Filee.exe", "exe");
+            AddZipEntry(archive, "filee.portable", "");
+        });
+        var hash = Sha256(zipBytes);
+        var network = new FakeArchiveRelease(zipBytes, hash, "Filee-9.9.9-win-Portable.zip", "Filee-9.9.9-SHA256SUMS.txt");
+
+        var mockInstallDir = TempFolder();
+
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, network)
+        {
+            InstallsItself = true,
+            TargetPlatform = "win-portable",
+            WindowsInstallDirectoryOverride = mockInstallDir,
+        };
+        updates.UseRelease(
+            new UpdateService.ReleaseFile("Filee-9.9.9-win-Portable.zip", Base + "Filee-9.9.9-win-Portable.zip", zipBytes.Length),
+            new UpdateService.ReleaseFile("Filee-9.9.9-SHA256SUMS.txt", Base + "Filee-9.9.9-SHA256SUMS.txt", 100));
+
+        var failedCount = 0;
+        updates.UpdateFailed += (_, _) => failedCount++;
+
+        var shutdownRequested = false;
+        updates.RequestApplicationShutdown = () => shutdownRequested = true;
+
+        updates.StartProcess = psi => throw new Win32Exception("Cannot spawn helper");
+
+        await updates.UpdateAsync();
+
+        Assert.Equal(UpdateStep.Failed, updates.Step);
+        Assert.Equal(1, failedCount);
+        Assert.NotNull(updates.LastError);
+        Assert.Contains("Cannot spawn helper", updates.LastError.Message);
         Assert.False(shutdownRequested, "Application shutdown must not be requested when helper fails to start");
     }
 
@@ -874,6 +1200,474 @@ public class UpdateServiceTests
         File.WriteAllBytes(archiveFile, tarBytes);
 
         Assert.Throws<InvalidDataException>(() => UpdateService.ExtractLinuxArchive(archiveFile, destFolder));
+    }
+
+    [Fact]
+    public void ExtractZipArchive_valid_payload_extracts_and_returns_folder()
+    {
+        var folder = TempFolder();
+        var archiveFile = Path.Combine(folder, "package.zip");
+        var destFolder = Path.Combine(folder, "extracted");
+
+        var zipBytes = CreateZip(archive =>
+        {
+            AddZipEntry(archive, "Filee.exe", "fake exe");
+            AddZipEntry(archive, "filee.portable", "");
+            AddZipEntry(archive, "sub/helper.dll", "dll");
+        });
+        File.WriteAllBytes(archiveFile, zipBytes);
+
+        var payloadDir = UpdateService.ExtractZipArchive(archiveFile, destFolder);
+
+        Assert.Equal(destFolder, payloadDir);
+        Assert.True(File.Exists(Path.Combine(payloadDir, "Filee.exe")));
+        Assert.True(File.Exists(Path.Combine(payloadDir, "sub", "helper.dll")));
+    }
+
+    [Fact]
+    public void ExtractZipArchive_nested_payload_extracts_and_returns_nested_folder()
+    {
+        var folder = TempFolder();
+        var archiveFile = Path.Combine(folder, "package.zip");
+        var destFolder = Path.Combine(folder, "extracted");
+
+        var zipBytes = CreateZip(archive =>
+        {
+            AddZipEntry(archive, "Filee-1.0.0-win-Portable/Filee.exe", "fake exe");
+            AddZipEntry(archive, "Filee-1.0.0-win-Portable/filee.portable", "");
+        });
+        File.WriteAllBytes(archiveFile, zipBytes);
+
+        var payloadDir = UpdateService.ExtractZipArchive(archiveFile, destFolder);
+
+        Assert.Equal(Path.Combine(destFolder, "Filee-1.0.0-win-Portable"), payloadDir);
+        Assert.True(File.Exists(Path.Combine(payloadDir, "Filee.exe")));
+    }
+
+    [Fact]
+    public void ExtractZipArchive_rejects_path_traversal()
+    {
+        var folder = TempFolder();
+        var archiveFile = Path.Combine(folder, "traversal.zip");
+        var destFolder = Path.Combine(folder, "extracted");
+
+        var zipBytes = CreateZip(archive =>
+        {
+            AddZipEntry(archive, "../evil.exe", "fake");
+        });
+        File.WriteAllBytes(archiveFile, zipBytes);
+
+        Assert.Throws<InvalidDataException>(() => UpdateService.ExtractZipArchive(archiveFile, destFolder));
+    }
+
+    [Fact]
+    public void ExtractZipArchive_rejects_missing_filee_exe()
+    {
+        var folder = TempFolder();
+        var archiveFile = Path.Combine(folder, "missing.zip");
+        var destFolder = Path.Combine(folder, "extracted");
+
+        var zipBytes = CreateZip(archive =>
+        {
+            AddZipEntry(archive, "other.exe", "fake");
+        });
+        File.WriteAllBytes(archiveFile, zipBytes);
+
+        Assert.Throws<InvalidDataException>(() => UpdateService.ExtractZipArchive(archiveFile, destFolder));
+    }
+
+    [Fact]
+    public void PortableUpdateHelper_Run_performs_clean_swap_and_preserves_data_and_portable_marker()
+    {
+        var targetDir = TempFolder();
+        var stagingDir = TempFolder();
+        var logFile = Path.Combine(TempFolder(), "update.log");
+        var markerFile = Path.Combine(TempFolder(), ".update-failed");
+
+        File.WriteAllText(Path.Combine(targetDir, "Filee.exe"), "old_exe");
+        File.WriteAllText(Path.Combine(targetDir, "old_obsolete.dll"), "obsolete");
+        File.WriteAllText(Path.Combine(targetDir, "user_notes.txt"), "keep_user_file");
+        var userSubDir = Path.Combine(targetDir, "user_folder");
+        Directory.CreateDirectory(userSubDir);
+        File.WriteAllText(Path.Combine(userSubDir, "photo.jpg"), "keep_user_photo");
+        File.WriteAllText(Path.Combine(targetDir, "filee.portable"), "");
+        var dataDir = Path.Combine(targetDir, "data");
+        Directory.CreateDirectory(dataDir);
+        File.WriteAllText(Path.Combine(dataDir, "settings.json"), "{\"keep\": true}");
+
+        File.WriteAllText(Path.Combine(stagingDir, "Filee.exe"), "new_exe");
+        File.WriteAllText(Path.Combine(stagingDir, "new_feature.dll"), "feature");
+        File.WriteAllText(Path.Combine(stagingDir, "filee.portable"), "");
+
+        ProcessStartInfo? startedPsi = null;
+        var exitCode = PortableUpdateHelper.Run(
+            new UpdateSwapOptions(
+                TargetPid: 9999999,
+                TargetDir: targetDir,
+                LogFile: logFile,
+                MarkerFile: markerFile,
+                StagingDir: stagingDir),
+            psi =>
+            {
+                startedPsi = psi;
+                return true;
+            },
+            processPath: Path.Combine(stagingDir, "Filee.exe"));
+
+        var backupDir = Path.Combine(targetDir, ".backup-9999999");
+        Assert.Equal(0, exitCode);
+        Assert.Equal("new_exe", File.ReadAllText(Path.Combine(targetDir, "Filee.exe")));
+        Assert.Equal("feature", File.ReadAllText(Path.Combine(targetDir, "new_feature.dll")));
+        Assert.Equal("obsolete", File.ReadAllText(Path.Combine(targetDir, "old_obsolete.dll")));
+        Assert.Equal("keep_user_file", File.ReadAllText(Path.Combine(targetDir, "user_notes.txt")));
+        Assert.Equal("keep_user_photo", File.ReadAllText(Path.Combine(userSubDir, "photo.jpg")));
+        Assert.True(File.Exists(Path.Combine(targetDir, "filee.portable")));
+        Assert.True(File.Exists(Path.Combine(dataDir, "settings.json")), "User data directory must be untouched");
+        Assert.Equal("{\"keep\": true}", File.ReadAllText(Path.Combine(dataDir, "settings.json")));
+        Assert.True(Directory.Exists(backupDir), "Backup must be kept until the new version starts");
+        Assert.Equal("old_exe", File.ReadAllText(Path.Combine(backupDir, "Filee.exe")));
+        Assert.False(File.Exists(Path.Combine(backupDir, "user_notes.txt")));
+        Assert.False(Directory.Exists(Path.Combine(backupDir, "user_folder")));
+        Assert.False(File.Exists(markerFile));
+        Assert.NotNull(startedPsi);
+        Assert.Equal(Path.Combine(targetDir, "Filee.exe"), startedPsi.FileName);
+        Assert.Equal(["--background", "--whats-new"], startedPsi.ArgumentList);
+    }
+
+    [Fact]
+    public void PortableUpdateHelper_Run_rolls_back_on_error_and_writes_failure_marker()
+    {
+        var targetDir = TempFolder();
+        var stagingDir = TempFolder();
+        var logFile = Path.Combine(TempFolder(), "update.log");
+        var markerFile = Path.Combine(TempFolder(), ".update-failed");
+
+        File.WriteAllText(Path.Combine(targetDir, "Filee.exe"), "original_exe");
+        File.WriteAllText(Path.Combine(targetDir, "original.dll"), "keep_me");
+        File.WriteAllText(Path.Combine(targetDir, "filee.portable"), "");
+        var dataDir = Path.Combine(targetDir, "data");
+        Directory.CreateDirectory(dataDir);
+        File.WriteAllText(Path.Combine(dataDir, "settings.json"), "{\"preserved\": true}");
+
+        File.WriteAllText(Path.Combine(stagingDir, "Filee.exe"), "new_exe");
+
+        ProcessStartInfo? restartedPsi = null;
+        var launchAttempt = 0;
+        var exitCode = PortableUpdateHelper.Run(
+            new UpdateSwapOptions(
+                TargetPid: 9999999,
+                TargetDir: targetDir,
+                LogFile: logFile,
+                MarkerFile: markerFile,
+                StagingDir: stagingDir),
+            psi =>
+            {
+                launchAttempt++;
+                if (launchAttempt == 1)
+                    throw new InvalidOperationException("Failed to start new version");
+                restartedPsi = psi;
+                return true;
+            },
+            processPath: Path.Combine(stagingDir, "Filee.exe"));
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("original_exe", File.ReadAllText(Path.Combine(targetDir, "Filee.exe")));
+        Assert.Equal("keep_me", File.ReadAllText(Path.Combine(targetDir, "original.dll")));
+        Assert.Equal("{\"preserved\": true}", File.ReadAllText(Path.Combine(dataDir, "settings.json")));
+        Assert.Empty(Directory.GetDirectories(targetDir, ".backup-*"));
+        Assert.True(File.Exists(markerFile), "Failure marker must be written on update failure");
+        Assert.Equal(logFile, File.ReadAllText(markerFile).Trim());
+        Assert.True(File.Exists(logFile));
+        Assert.Contains("Update failed:", File.ReadAllText(logFile));
+        Assert.NotNull(restartedPsi);
+        Assert.Equal(Path.Combine(targetDir, "Filee.exe"), restartedPsi.FileName);
+        Assert.Equal(["--background"], restartedPsi.ArgumentList);
+    }
+
+    [Fact]
+    public void PortableUpdateHelper_Run_rejects_helper_outside_staging_directory()
+    {
+        var targetDir = TempFolder();
+        var stagingDir = TempFolder();
+        var outsideDir = TempFolder();
+        var logFile = Path.Combine(TempFolder(), "update.log");
+        var markerFile = Path.Combine(TempFolder(), ".update-failed");
+
+        File.WriteAllText(Path.Combine(targetDir, "Filee.exe"), "original_exe");
+        File.WriteAllText(Path.Combine(targetDir, "filee.portable"), "");
+        File.WriteAllText(Path.Combine(stagingDir, "Filee.exe"), "new_exe");
+
+        var exitCode = PortableUpdateHelper.Run(
+            new UpdateSwapOptions(
+                TargetPid: 9999999,
+                TargetDir: targetDir,
+                LogFile: logFile,
+                MarkerFile: markerFile,
+                StagingDir: stagingDir),
+            _ => true,
+            processPath: Path.Combine(outsideDir, "Filee.exe"));
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("original_exe", File.ReadAllText(Path.Combine(targetDir, "Filee.exe")));
+        Assert.Empty(Directory.GetDirectories(targetDir, ".backup-*"));
+        Assert.False(File.Exists(markerFile));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void PortableUpdateHelper_Run_rejects_target_without_portable_marker_and_exe(bool hasExe, bool hasPortableMarker)
+    {
+        var targetDir = TempFolder();
+        var stagingDir = TempFolder();
+        var logFile = Path.Combine(TempFolder(), "update.log");
+        var markerFile = Path.Combine(TempFolder(), ".update-failed");
+
+        if (hasExe)
+            File.WriteAllText(Path.Combine(targetDir, "Filee.exe"), "original_exe");
+        if (hasPortableMarker)
+            File.WriteAllText(Path.Combine(targetDir, "filee.portable"), "");
+        File.WriteAllText(Path.Combine(targetDir, "unrelated.txt"), "keep_me");
+        File.WriteAllText(Path.Combine(stagingDir, "Filee.exe"), "new_exe");
+
+        var exitCode = PortableUpdateHelper.Run(
+            new UpdateSwapOptions(
+                TargetPid: 9999999,
+                TargetDir: targetDir,
+                LogFile: logFile,
+                MarkerFile: markerFile,
+                StagingDir: stagingDir),
+            _ => true,
+            processPath: Path.Combine(stagingDir, "Filee.exe"));
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("keep_me", File.ReadAllText(Path.Combine(targetDir, "unrelated.txt")));
+        Assert.Empty(Directory.GetDirectories(targetDir, ".backup-*"));
+    }
+
+    [Fact]
+    public void PortableUpdateHelper_Run_partial_move_failure_preserves_unmoved_files()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var targetDir = TempFolder();
+        var stagingDir = TempFolder();
+        var logFile = Path.Combine(TempFolder(), "update.log");
+        var markerFile = Path.Combine(TempFolder(), ".update-failed");
+
+        File.WriteAllText(Path.Combine(targetDir, "Filee.exe"), "original_exe");
+        File.WriteAllText(Path.Combine(targetDir, "filee.portable"), "");
+        var lockedPath = Path.Combine(targetDir, "z_locked.dll");
+        File.WriteAllText(lockedPath, "locked_content");
+        var unmovedSubDir = Path.Combine(targetDir, "z_subdir");
+        Directory.CreateDirectory(unmovedSubDir);
+        File.WriteAllText(Path.Combine(unmovedSubDir, "inside.txt"), "still_here");
+
+        File.WriteAllText(Path.Combine(stagingDir, "Filee.exe"), "new_exe");
+        File.WriteAllText(Path.Combine(stagingDir, "z_locked.dll"), "new_locked");
+        var stagingSubDir = Path.Combine(stagingDir, "z_subdir");
+        Directory.CreateDirectory(stagingSubDir);
+        File.WriteAllText(Path.Combine(stagingSubDir, "inside.txt"), "new_inside");
+
+        using (new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var exitCode = PortableUpdateHelper.Run(
+                new UpdateSwapOptions(
+                    TargetPid: 9999999,
+                    TargetDir: targetDir,
+                    LogFile: logFile,
+                    MarkerFile: markerFile,
+                    StagingDir: stagingDir),
+                _ => true,
+                processPath: Path.Combine(stagingDir, "Filee.exe"));
+
+            Assert.Equal(1, exitCode);
+        }
+
+        Assert.Equal("original_exe", File.ReadAllText(Path.Combine(targetDir, "Filee.exe")));
+        Assert.True(File.Exists(Path.Combine(targetDir, "filee.portable")));
+        Assert.Equal("locked_content", File.ReadAllText(lockedPath));
+        Assert.Equal("still_here", File.ReadAllText(Path.Combine(unmovedSubDir, "inside.txt")));
+        Assert.Empty(Directory.GetDirectories(targetDir, ".backup-*"));
+    }
+
+    [Fact]
+    public void PortableUpdateHelper_Run_partial_copy_failure_removes_only_copied_files_and_restores_backup()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var targetDir = TempFolder();
+        var stagingDir = TempFolder();
+        var logFile = Path.Combine(TempFolder(), "update.log");
+        var markerFile = Path.Combine(TempFolder(), ".update-failed");
+
+        File.WriteAllText(Path.Combine(targetDir, "Filee.exe"), "original_exe");
+        File.WriteAllText(Path.Combine(targetDir, "filee.portable"), "");
+
+        File.WriteAllText(Path.Combine(stagingDir, "Filee.exe"), "new_exe");
+        var newSubDir = Path.Combine(stagingDir, "new_sub");
+        Directory.CreateDirectory(newSubDir);
+        File.WriteAllText(Path.Combine(newSubDir, "a_copied.dll"), "copied");
+        var lockedSource = Path.Combine(stagingDir, "z_locked_source.dll");
+        File.WriteAllText(lockedSource, "cannot_read");
+
+        using (new FileStream(lockedSource, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var exitCode = PortableUpdateHelper.Run(
+                new UpdateSwapOptions(
+                    TargetPid: 9999999,
+                    TargetDir: targetDir,
+                    LogFile: logFile,
+                    MarkerFile: markerFile,
+                    StagingDir: stagingDir),
+                _ => true,
+                processPath: Path.Combine(stagingDir, "Filee.exe"));
+
+            Assert.Equal(1, exitCode);
+        }
+
+        Assert.Equal("original_exe", File.ReadAllText(Path.Combine(targetDir, "Filee.exe")));
+        Assert.True(File.Exists(Path.Combine(targetDir, "filee.portable")));
+        Assert.False(Directory.Exists(Path.Combine(targetDir, "new_sub")));
+        Assert.False(File.Exists(Path.Combine(targetDir, "z_locked_source.dll")));
+        Assert.Empty(Directory.GetDirectories(targetDir, ".backup-*"));
+    }
+
+    [Fact]
+    public void PortableUpdateHelper_Run_rollback_continues_when_one_restore_fails()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var targetDir = TempFolder();
+        var stagingDir = TempFolder();
+        var logFile = Path.Combine(TempFolder(), "update.log");
+        var markerFile = Path.Combine(TempFolder(), ".update-failed");
+
+        File.WriteAllText(Path.Combine(targetDir, "Filee.exe"), "original_exe");
+        File.WriteAllText(Path.Combine(targetDir, "filee.portable"), "");
+        File.WriteAllText(Path.Combine(targetDir, "a_locked_restore.dll"), "orig_a");
+        File.WriteAllText(Path.Combine(targetDir, "b_ok_restore.dll"), "orig_b");
+
+        File.WriteAllText(Path.Combine(stagingDir, "Filee.exe"), "new_exe");
+        File.WriteAllText(Path.Combine(stagingDir, "a_locked_restore.dll"), "new_a");
+        File.WriteAllText(Path.Combine(stagingDir, "b_ok_restore.dll"), "new_b");
+
+        FileStream? lockedStream = null;
+        ProcessStartInfo? restartedPsi = null;
+        var launchAttempt = 0;
+        int exitCode;
+        try
+        {
+            exitCode = PortableUpdateHelper.Run(
+                new UpdateSwapOptions(
+                    TargetPid: 9999999,
+                    TargetDir: targetDir,
+                    LogFile: logFile,
+                    MarkerFile: markerFile,
+                    StagingDir: stagingDir),
+                psi =>
+                {
+                    launchAttempt++;
+                    if (launchAttempt == 1)
+                    {
+                        lockedStream = new FileStream(
+                            Path.Combine(targetDir, "a_locked_restore.dll"),
+                            FileMode.Open,
+                            FileAccess.ReadWrite,
+                            FileShare.None);
+                        throw new InvalidOperationException("Failed to start new version");
+                    }
+
+                    restartedPsi = psi;
+                    return true;
+                },
+                processPath: Path.Combine(stagingDir, "Filee.exe"));
+        }
+        finally
+        {
+            lockedStream?.Dispose();
+        }
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("original_exe", File.ReadAllText(Path.Combine(targetDir, "Filee.exe")));
+        Assert.Equal("orig_b", File.ReadAllText(Path.Combine(targetDir, "b_ok_restore.dll")));
+        Assert.True(File.Exists(markerFile));
+        Assert.Contains("Rollback failed to restore file", File.ReadAllText(logFile));
+        Assert.NotNull(restartedPsi);
+        Assert.Equal(["--background"], restartedPsi.ArgumentList);
+    }
+
+    [Fact]
+    public void TryParseUpdateSwap_does_not_require_existing_directories()
+    {
+        var parsed = CommandLine.TryParseUpdateSwap(
+            ["--update-swap", "42", @"C:\nonexistent\target", @"C:\nonexistent\update.log", @"C:\nonexistent\marker", @"C:\nonexistent\staging"],
+            out var options);
+
+        Assert.True(parsed);
+        Assert.NotNull(options);
+        Assert.Equal(42, options.TargetPid);
+        Assert.Equal(@"C:\nonexistent\target", options.TargetDir);
+        Assert.Equal(@"C:\nonexistent\staging", options.StagingDir);
+    }
+
+    [Fact]
+    public void Program_Main_with_invalid_update_swap_args_logs_and_returns_1_without_starting_app()
+    {
+        var logFile = Path.Combine(TempFolder(), "swap-invalid.log");
+
+        var exitCode = Program.Main(["--update-swap", "not-a-pid", "target", logFile, "marker", "staging"]);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("invalid --update-swap arguments", File.ReadAllText(logFile));
+
+        var missingArgsExit = Program.Main(["--update-swap"]);
+        Assert.Equal(1, missingArgsExit);
+
+        var missingDirsExit = Program.Main(["--update-swap", "42", Path.Combine(TempFolder(), "missing-target"), logFile, "marker", Path.Combine(TempFolder(), "missing-staging")]);
+        Assert.Equal(1, missingDirsExit);
+        Assert.Contains("target or staging directory does not exist", File.ReadAllText(logFile));
+    }
+
+    [Fact]
+    public void CleanupPortableUpdateArtifacts_removes_dead_pid_backup_and_workspace_and_preserves_active()
+    {
+        var installDir = TempFolder();
+        var workspaceRoot = TempFolder();
+        var token1 = "0123456789abcdef0123456789abcdef";
+        var token2 = "abcdef0123456789abcdef0123456789";
+
+        var deadPid = 999999;
+        while (UpdateService.IsProcessAlive(deadPid))
+            deadPid++;
+
+        var deadBackup = Path.Combine(installDir, $".backup-{deadPid}");
+        var activeBackup = Path.Combine(installDir, $".backup-{Environment.ProcessId}");
+        var foreignBackup = Path.Combine(installDir, ".backup-keep");
+        Directory.CreateDirectory(deadBackup);
+        File.WriteAllText(Path.Combine(deadBackup, "old.exe"), "old");
+        Directory.CreateDirectory(activeBackup);
+        Directory.CreateDirectory(foreignBackup);
+
+        var deadWorkspace = Path.Combine(workspaceRoot, $".update-{deadPid}-{token1}");
+        var activeWorkspace = Path.Combine(workspaceRoot, $".update-{Environment.ProcessId}-{token2}");
+        var foreignWorkspace = Path.Combine(workspaceRoot, ".update-custom");
+        Directory.CreateDirectory(deadWorkspace);
+        File.WriteAllText(Path.Combine(deadWorkspace, "payload.zip"), "zip");
+        Directory.CreateDirectory(activeWorkspace);
+        Directory.CreateDirectory(foreignWorkspace);
+
+        UpdateService.CleanupPortableUpdateArtifacts(installDir, workspaceRoot);
+
+        Assert.False(Directory.Exists(deadBackup));
+        Assert.True(Directory.Exists(activeBackup));
+        Assert.True(Directory.Exists(foreignBackup));
+        Assert.False(Directory.Exists(deadWorkspace));
+        Assert.True(Directory.Exists(activeWorkspace));
+        Assert.True(Directory.Exists(foreignWorkspace));
     }
 
     [Fact]
@@ -1239,6 +2033,31 @@ public class UpdateServiceTests
         Assert.Contains("Update aborted: Filee", File.ReadAllText(installLog));
     }
 
+    private const string MacInfoPlist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.filee.app</string></dict></plist>
+        """;
+
+    private static string RunChecked(string fileName, params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo(fileName)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var argument in arguments)
+            startInfo.ArgumentList.Add(argument);
+        using var process = Process.Start(startInfo);
+        Assert.NotNull(process);
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        Assert.True(process.WaitForExit(5000), $"{fileName} timed out.");
+        Assert.True(process.ExitCode == 0, $"{fileName} failed: {error}");
+        return output;
+    }
+
     private static byte[] CreateTarGz(Action<TarWriter> populate)
     {
         using var mem = new MemoryStream();
@@ -1270,7 +2089,29 @@ public class UpdateServiceTests
         writer.WriteEntry(entry);
     }
 
-    private sealed class FakeLinuxRelease(byte[] archive, string hash, string sumsArtifact = "Filee-9.9.9-linux-x64.tar.gz", string version = "9.9.9") : HttpMessageHandler
+    private static byte[] CreateZip(Action<ZipArchive> populate)
+    {
+        using var mem = new MemoryStream();
+        using (var archive = new ZipArchive(mem, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            populate(archive);
+        }
+        return mem.ToArray();
+    }
+
+    private static void AddZipEntry(ZipArchive archive, string name, string content)
+    {
+        var entry = archive.CreateEntry(name);
+        using var writer = new StreamWriter(entry.Open(), Encoding.UTF8);
+        writer.Write(content);
+    }
+
+    private sealed class FakeArchiveRelease(
+        byte[] archive,
+        string hash,
+        string assetName,
+        string sumsFileName,
+        string version = "9.9.9") : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -1279,8 +2120,49 @@ public class UpdateServiceTests
             {
                 var json = $$"""
                     {"tag_name":"v{{version}}","assets":[
-                      {"name":"Filee-{{version}}-linux-x64.tar.gz","browser_download_url":"{{Base}}Filee-{{version}}-linux-x64.tar.gz","size":{{archive.Length}}},
-                      {"name":"Filee-{{version}}-linux-x64-SHA256SUMS.txt","browser_download_url":"{{Base}}Filee-{{version}}-linux-x64-SHA256SUMS.txt","size":100}]}
+                      {"name":"{{assetName}}","browser_download_url":"{{Base}}{{assetName}}","size":{{archive.Length}}},
+                      {"name":"{{sumsFileName}}","browser_download_url":"{{Base}}{{sumsFileName}}","size":100}]}
+                    """;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                });
+            }
+            if (url.Contains("/releases?per_page=", StringComparison.Ordinal) || url.EndsWith("/releases", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("[]", Encoding.UTF8, "application/json"),
+                });
+            }
+            if (url.EndsWith(sumsFileName, StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"{hash}  {assetName}\n", Encoding.ASCII),
+                });
+            }
+            if (url.EndsWith(assetName, StringComparison.Ordinal))
+            {
+                Assert.Contains("application/octet-stream", request.Headers.Accept.ToString());
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive) });
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+
+    private sealed class FakeUnixRelease(byte[] archive, string hash, string sumsArtifact = "Filee-9.9.9-linux-x64.tar.gz",
+        string version = "9.9.9", string target = "linux-x64") : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.EndsWith("/releases/latest", StringComparison.Ordinal))
+            {
+                var json = $$"""
+                    {"tag_name":"v{{version}}","assets":[
+                      {"name":"Filee-{{version}}-{{target}}.tar.gz","browser_download_url":"{{Base}}Filee-{{version}}-{{target}}.tar.gz","size":{{archive.Length}}},
+                      {"name":"Filee-{{version}}-{{target}}-SHA256SUMS.txt","browser_download_url":"{{Base}}Filee-{{version}}-{{target}}-SHA256SUMS.txt","size":100}]}
                     """;
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {

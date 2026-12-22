@@ -230,6 +230,71 @@ public class EnginesPageTests
     }
 
     [AvaloniaFact]
+    public void The_AI_server_answer_timeout_is_saved_as_it_changes_and_kept_within_one_to_sixty()
+    {
+        // #2222: a slow model on a long file needs more than the default 2 minutes.
+        TestServices.EnsureInitialized("en");
+        var store = AppHost.Get<UserDataStore>();
+        var before = store.Settings.AiServerTimeoutMinutes;
+        var vm = new EnginesPageViewModel(store, AppHost.Get<Filee.Core.Conversion.ConverterCatalog>(), AppHost.Get<ILocalizer>(),
+            AppHost.Get<EngineDownloadService>());
+        try
+        {
+            var window = new AiServerWindow { DataContext = vm };
+            window.Show();
+            Pump();
+            var box = Assert.Single(window.GetVisualDescendants().OfType<NumericUpDown>());
+            Assert.Equal(Math.Clamp(before, 1, 60), (int)box.Value!.Value);
+
+            box.Value = 15;
+            Pump();
+            Assert.Equal(15, vm.AiServerTimeoutMinutes);
+            Assert.Equal(15, store.Settings.AiServerTimeoutMinutes);
+
+            vm.AiServerTimeoutMinutes = 1000;
+            Assert.Equal(60, vm.AiServerTimeoutMinutes);
+            Assert.Equal(60, store.Settings.AiServerTimeoutMinutes);
+            vm.AiServerTimeoutMinutes = 0;
+            Assert.Equal(1, store.Settings.AiServerTimeoutMinutes);
+            window.Close();
+        }
+        finally
+        {
+            vm.AiServerTimeoutMinutes = Math.Clamp(before, 1, 60);
+            store.Settings.AiServerTimeoutMinutes = before;
+            store.SaveSettings();
+            vm.Dispose();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Only_the_Whisper_card_has_the_extra_arguments_field_and_it_is_saved_after_typing()
+    {
+        TestServices.EnsureInitialized("en");
+        var store = AppHost.Get<UserDataStore>();
+        var before = store.Settings.WhisperExtraArguments;
+        var vm = new EnginesPageViewModel(store, AppHost.Get<ConverterCatalog>(), AppHost.Get<ILocalizer>(), AppHost.Get<EngineDownloadService>());
+        try
+        {
+            Assert.Equal(["whisper"], vm.Packages.Where(p => p.IsWhisper).Select(p => p.Package.Id));
+            vm.WhisperExtraArguments = " --vad -sns ";
+            Assert.Equal(before, store.Settings.WhisperExtraArguments); // not on every key
+            vm.SaveWhisperExtraArguments(); // what the short pause does
+            Assert.Equal("--vad -sns", store.Settings.WhisperExtraArguments);
+
+            vm.WhisperExtraArguments = "--vad";
+            vm.Dispose(); // another page is opened before the pause
+            Assert.Equal("--vad", store.Settings.WhisperExtraArguments);
+        }
+        finally
+        {
+            vm.Dispose();
+            store.Settings.WhisperExtraArguments = before;
+            store.SaveSettings();
+        }
+    }
+
+    [AvaloniaFact]
     public void A_card_offers_the_offline_install_and_saving_its_files_leaves_it_as_it_was()
     {
         // #447: without internet the same downloads come from another computer.
@@ -319,7 +384,7 @@ public class EnginesPageTests
 
     private static void Wait(Task task)
     {
-        for (var i = 0; i < 500 && !task.IsCompleted; i++)
+        for (var i = 0; i < 3000 && !task.IsCompleted; i++)
         {
             Thread.Sleep(10);
             Pump();

@@ -203,12 +203,25 @@ internal sealed class XlsbReader
             }
             return XlsReader.Read(path);
         }
+        if (!IsZip(path))
+            throw NotXlsb();
         using var package = new OpcPackage(path, limits);
         var workbookPath = package.MainPartPath ?? "xl/workbook.bin";
         // An XLSX saved with an .xlsb name: its workbook part is XML.
         if (workbookPath.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
             return XlsxReader.Read(path);
         return new XlsbReader(package, limits).ReadWorkbook(workbookPath);
+    }
+
+    /// <summary>A file that is neither a ZIP package nor holds a workbook part, in 2.x's words.</summary>
+    private static InvalidDataException NotXlsb() => new("The file is not an Excel binary workbook (XLSB).");
+
+    /// <summary>Whether the file starts as a ZIP package does ("PK").</summary>
+    private static bool IsZip(string path)
+    {
+        Span<byte> head = stackalloc byte[2];
+        using var file = File.OpenRead(path);
+        return file.ReadAtLeast(head, 2, throwOnEndOfStream: false) == 2 && head[0] == (byte)'P' && head[1] == (byte)'K';
     }
 
     // ───────────────────────── Workbook ─────────────────────────
@@ -234,7 +247,7 @@ internal sealed class XlsbReader
     {
         var result = new WorkbookPart();
         using var stream = _package.OpenPart(workbookPath)
-            ?? throw new InvalidDataException("The file is not an Excel binary workbook (no xl/workbook.bin).");
+            ?? throw NotXlsb();
         var records = new Records(stream, workbookPath, this);
         while (records.Next())
         {
@@ -690,7 +703,7 @@ internal sealed class XlsbReader
                 DiagonalUp = border.Up,
                 DiagonalDown = border.Down,
             };
-            _cellFormats.Add((style, formats.GetValueOrDefault(formatId) ?? NumberFormatter.BuiltIn(formatId) ?? "General"));
+            _cellFormats.Add((style, formats.GetValueOrDefault(formatId) ?? NumberFormatter.Standard(formatId) ?? "General"));
         }
     }
 

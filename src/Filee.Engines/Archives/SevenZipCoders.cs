@@ -4,8 +4,8 @@
 // BCJ2, the branch converters for ARM64, ARM, ARM Thumb, PowerPC, SPARC and IA-64 (7-Zip picks ARM64 for ARM64
 // programs by itself) and the Delta filter are written here; Deflate comes from .NET and BZip2 from Filee's own
 // decoder (Bzip2Decoder, on threads of its own), as for the .bz2 files Filee reads; in the rare folder where BZip2
-// shares the archive with other packed streams (read on this thread), from SharpCompress (MIT). Other methods (PPMd,
-// RISC-V …) are reported as unsupported before anything is unpacked.
+// shares the archive with other packed streams (read on this thread), from SharpCompress (MIT). The AES coder is in
+// SevenZipAes. Other methods (PPMd, RISC-V …) are reported as unsupported before anything is unpacked.
 
 using System.Buffers.Binary;
 using System.IO.Compression;
@@ -38,7 +38,7 @@ internal static class SevenZipCoders
     /// <summary>The packed-side streams a method Filee decodes takes; null for methods it does not decode.</summary>
     public static int? InputsOf(ulong method) => method switch
     {
-        Copy or Delta or Lzma2 or Lzma or Bcj or Deflate or Bzip2 => 1,
+        Copy or Delta or Lzma2 or Lzma or Bcj or Deflate or Bzip2 or Aes => 1,
         Ppc or Ia64 or Arm or ArmThumb or Sparc or Arm64 => 1,
         Bcj2 => 4,
         _ => null,
@@ -76,8 +76,9 @@ internal static class SevenZipCoders
     /// True when the folder has a single packed stream: then a decoder may read it on a thread of its own (nothing else
     /// reads the archive meanwhile).
     /// </param>
+    /// <param name="locked">The archive's password, for an AES coder.</param>
     public static Stream Create(SevenZipCoder coder, Stream[] inputs, long size, string name, CancellationToken cancellationToken,
-        bool onePackedStream = false)
+        bool onePackedStream = false, ArchiveLock? locked = null)
     {
         var props = coder.Properties;
         Stream decoder;
@@ -122,11 +123,16 @@ internal static class SevenZipCoders
                 break;
             case Bzip2:
                 // Filee's decoder reads its input on a thread of its own: only where nothing else reads the archive.
-                // SharpCompress also takes over randomised blocks (old encoders), from the start of the packed stream.
-                decoder = onePackedStream && inputs[0] is SharedWindowStream packed
-                    ? Bzip2Decoder.OpenRead(packed, cancellationToken,
-                        () => new BZip2Stream(packed.Restart(), SharpCompressMode.Decompress, decompressConcatenated: false))
+                // SharpCompress also takes over randomised blocks (old encoders), from the start of the packed stream
+                // (encrypted data can't start again).
+                decoder = onePackedStream
+                    ? Bzip2Decoder.OpenRead(inputs[0], cancellationToken, inputs[0] is SharedWindowStream packed
+                        ? () => new BZip2Stream(packed.Restart(), SharpCompressMode.Decompress, decompressConcatenated: false)
+                        : null)
                     : new BZip2Stream(new NonClosingStream(inputs[0]), SharpCompressMode.Decompress, decompressConcatenated: false);
+                break;
+            case Aes:
+                decoder = SevenZipAes.Open(coder, inputs[0], locked ?? new ArchiveLock(name, null, cancellationToken));
                 break;
             default:
                 throw new SevenZipUnsupportedException(NameOf(coder.Method));

@@ -8,6 +8,8 @@
 //   Filee.exe --convert a b ...        open the donut for these files (Explorer context menu / Send To)
 //   Filee.exe --convert-list <file>    same, with one path per line in a UTF-8 file (Windows 11 Explorer menu, for
 //                                      selections too long for a command line); the app deletes the file afterwards
+//   Filee.exe --update-swap <pid> <targetDir> <logFile> <markerFile> <stagingDir>
+//                                      run as detached helper to swap portable files after <pid> exits
 // Used by the installer (src/Filee.Setup, Installer.LaunchArguments):
 //   Filee.exe --install-engines=a,b    download these engine packages (EngineDownloads ids) in the engine window;
 //                                      an empty list means the user chose none, so the first-run choice is skipped
@@ -21,6 +23,9 @@ using System.Text;
 
 namespace Filee.App.Services;
 
+/// <summary>Arguments for in-place portable update file swapping helper.</summary>
+public sealed record UpdateSwapOptions(int TargetPid, string TargetDir, string LogFile, string MarkerFile, string StagingDir);
+
 /// <summary>Parsed command line.</summary>
 /// <param name="ListFile">The <c>--convert-list</c> file, if any (see <see cref="DeleteListFile"/>).</param>
 /// <param name="InstallEngines">Engine packages chosen in the installer; null when the option is absent.</param>
@@ -29,6 +34,7 @@ namespace Filee.App.Services;
 /// <param name="Language">Value of <c>--language</c>; null when absent.</param>
 /// <param name="WhatsNew"><c>--whats-new</c>: due slides show even when starting in the background.</param>
 /// <param name="UpdatedFrom">The value of <c>--whats-new</c>: the version the installer updated from; null when absent.</param>
+/// <param name="Clean"><c>--clean</c>: the files open in "Clean" ("Clean with Filee" in the file manager), not the donut.</param>
 public sealed record CommandLine(
     bool Background,
     bool ShowSettings,
@@ -41,7 +47,8 @@ public sealed record CommandLine(
     bool? ContextMenu = null,
     string? Language = null,
     bool WhatsNew = false,
-    string? UpdatedFrom = null)
+    string? UpdatedFrom = null,
+    bool Clean = false)
 {
     /// <summary>File name prefix of list files written by FileeExplorerMenu.dll (LIST_PREFIX there) into %TEMP%.</summary>
     public const string ListFilePrefix = "Filee-convert-";
@@ -61,6 +68,7 @@ public sealed record CommandLine(
         bool? contextMenu = null;
         string? language = null;
         var whatsNew = false;
+        var clean = false;
         string? updatedFrom = null;
 
         foreach (var arg in args)
@@ -107,6 +115,10 @@ public sealed record CommandLine(
                 case "--convert":
                     collecting = true;
                     break;
+                case "--clean":
+                    collecting = true;
+                    clean = true;
+                    break;
                 case "--convert-list":
                     expectList = true;
                     break;
@@ -117,7 +129,7 @@ public sealed record CommandLine(
                     break;
             }
         }
-        return new CommandLine(background, settings, files, listFile, quit, cleanup, engines, startWithWindows, contextMenu, language, whatsNew, updatedFrom);
+        return new CommandLine(background, settings, files, listFile, quit, cleanup, engines, startWithWindows, contextMenu, language, whatsNew, updatedFrom, clean);
     }
 
     /// <summary>"--Name=Value" → ("--name", "Value"); "--name" → ("--name", null).</summary>
@@ -190,5 +202,19 @@ public sealed record CommandLine(
         {
             return false;
         }
+    }
+
+    /// <summary>Checks whether this launch was invoked as the portable update helper to swap application files.</summary>
+    public static bool TryParseUpdateSwap(IReadOnlyList<string> args, out UpdateSwapOptions? options)
+    {
+        options = null;
+        if (args.Count < 6 || args[0] != "--update-swap")
+            return false;
+
+        if (!int.TryParse(args[1], out var pid) || pid <= 0)
+            return false;
+
+        options = new UpdateSwapOptions(pid, args[2], args[3], args[4], args[5]);
+        return true;
     }
 }

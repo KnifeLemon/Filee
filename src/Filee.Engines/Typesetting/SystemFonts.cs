@@ -51,6 +51,9 @@ internal sealed class SystemFonts : IFontCollection
     /// <summary>macOS: the installed families by name (see the top), made on first use.</summary>
     private static volatile HashSet<string>? _installed;
 
+    /// <summary>macOS: lists the installed families again on the next lookup (a font installed while Filee runs, #2041).</summary>
+    internal static void ForgetInstalled() => _installed = null;
+
     /// <summary>
     /// Whether <see cref="Family"/> asks the font manager for <paramref name="name"/>: always on Windows and Linux; on
     /// macOS only for a family CoreText lists as installed, by its listed name or the name its fonts give.

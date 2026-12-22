@@ -278,12 +278,12 @@ public class OdfVariantTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var ods = Ods();
         var variant = Convert(ods, "ods", form);
 
-        var book = SpreadsheetConverter.Read(variant, form);
+        var book = SpreadsheetConverter.Read(variant, form, TestContext.Current.CancellationToken);
         Assert.Equal("Data", book.Sheets.Single().Name);
         Assert.Equal("Flat cell", book.Sheets[0].Get(0, 0)?.Text);
         Assert.Equal("42", book.Sheets[0].Get(0, 1)?.Text);
         Assert.Null(SheetCapabilities.FirstUnsupported(variant, form));
-        Assert.Equal("Flat cell", SpreadsheetConverter.Read(Convert(variant, form, "ods"), "ods").Sheets[0].Get(0, 0)?.Text);
+        Assert.Equal("Flat cell", SpreadsheetConverter.Read(Convert(variant, form, "ods"), "ods", TestContext.Current.CancellationToken).Sheets[0].Get(0, 0)?.Text);
     }
 
     [Theory]

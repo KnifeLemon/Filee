@@ -12,7 +12,7 @@ public static class UpscaleTool
     public const string FallbackTarget = "png";
 
     /// <summary>The formats the upscale window offers, after "Same format as the source".</summary>
-    public static readonly IReadOnlyList<string> Targets = ["png", "jpg", "webp", "avif", "ico", "bmp", "tiff"];
+    public static readonly IReadOnlyList<string> Targets = ["png", "jpg", "webp", "avif", "jxl", "ico", "bmp", "tiff"];
 
     /// <summary>True when a <paramref name="sourceFormat"/> file is an image the tool can upscale.</summary>
     public static bool CanUpscale(string sourceFormat) =>
@@ -32,7 +32,7 @@ public static class UpscaleTool
     /// <summary>
     /// Creates the conversion preset that writes upscaled pictures as <paramref name="targetFormat"/>.
     /// </summary>
-    public static Preset ConversionOf(Preset tool, string targetFormat, string? model, int scale)
+    public static Preset ConversionOf(Preset tool, string targetFormat, string? model, int scale, int tileSize = 0)
     {
         var preset = tool.Clone();
         preset.Kind = PresetKind.Convert;
@@ -43,6 +43,7 @@ public static class UpscaleTool
             Enabled = true,
             Model = model,
             Scale = scale,
+            TileSize = UpscaleOptions.EffectiveTileSize(tileSize),
         };
         return preset;
     }

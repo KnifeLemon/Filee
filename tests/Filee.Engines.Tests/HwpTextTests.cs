@@ -55,7 +55,7 @@ public class HwpTextTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var hwp = Hwp(fx.NewFolder(), "한글 문서 파일 형식", "두 번째 문단입니다. 文件转换 Hello");
 
         var txt = await ConvertAsync(hwp, "txt");
-        Assert.Equal("한글 문서 파일 형식\n\n두 번째 문단입니다. 文件转换 Hello\n", Read(txt));
+        Assert.Equal("한글 문서 파일 형식\n두 번째 문단입니다. 文件转换 Hello\n", Read(txt)); // a line per paragraph, as 2.x wrote it
         Assert.Equal([0xEF, 0xBB, 0xBF], File.ReadAllBytes(txt)[..3]); // TXT with a byte order mark, as Unhwp wrote it
 
         var md = await ConvertAsync(hwp, "md");
@@ -199,7 +199,7 @@ public class HwpTextTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var text = Read(await ConvertAsync(Code(), "txt"));
 
-        Assert.Equal("import a;\n\nclass X {\n    int y; // # 1\n# not a heading\n}\n\nSecond para.", text.Trim());
+        Assert.Equal("import a;\n\nclass X {\n    int y; // # 1\n# not a heading\n}\nSecond para.", text.Trim());
     }
 
     [Fact]
@@ -281,7 +281,7 @@ public class HwpTextTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var hwpx = WriteHwpx(fx.NewFolder(), Paragraph("One line."), Paragraph("    Indented line."));
 
-        Assert.Equal("One line.\n\n    Indented line.", Read(await ConvertAsync(hwpx, "txt")).Trim());
+        Assert.Equal("One line.\n    Indented line.", Read(await ConvertAsync(hwpx, "txt")).Trim()); // a line per paragraph
         Assert.Equal("One line.\n\n    Indented line.", Read(await ConvertAsync(hwpx, "md")).Trim());
     }
 }

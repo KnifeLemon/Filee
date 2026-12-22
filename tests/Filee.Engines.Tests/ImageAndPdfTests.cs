@@ -1,6 +1,7 @@
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using ImageMagick;
+using ImageMagick.Drawing;
 using PdfSharp.Pdf.IO;
 
 namespace Filee.Engines.Tests;
@@ -293,6 +294,25 @@ public class ImageAndPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Double_size_preset_enlarges_png_to_200_percent()
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "small.png");
+        using (var img = new MagickImage("gradient:#7F77DD-#1D9E75", 10, 6))
+            img.Write(source, MagickFormat.Png);
+
+        var preset = BuiltInData.CreatePresets().Single(p => p.Id == "double-size");
+        var job = await fx.ConvertAsync([source], preset);
+
+        AssertDone(job);
+        var output = Assert.Single(job.Outputs);
+        Assert.Equal("small_200.png", Path.GetFileName(output));
+        using var result = new MagickImage(output);
+        Assert.Equal(MagickFormat.Png, result.Format);
+        Assert.Equal((20u, 12u), (result.Width, result.Height));
+    }
+
+    [Fact]
     public async Task Ico_contains_several_sizes()
     {
         var dir = fx.NewFolder();
@@ -303,6 +323,53 @@ public class ImageAndPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         AssertDone(job);
         using var icons = new MagickImageCollection(job.Outputs.Single());
         Assert.Equal([64u, 32u, 16u], icons.Select(i => i.Width));
+    }
+
+    [Fact]
+    public async Task Ico_stores_its_256_px_size_as_png()
+    {
+        // #1783: a 10 KB PNG became a 362 KB icon, every size an uncompressed bitmap. The 256 px size is a PNG (as Windows
+        // writes it since Vista); the smaller ones stay bitmaps, which every reader opens.
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "logo.png");
+        using (var logo = new MagickImage(MagickColors.Transparent, 256, 256))
+        {
+            new Drawables().FillColor(new MagickColor("#1D9E75")).Ellipse(128, 128, 100, 100, 0, 360).Draw(logo);
+            logo.Write(source, MagickFormat.Png);
+        }
+
+        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "ico" });
+
+        AssertDone(job);
+        var data = File.ReadAllBytes(job.Outputs.Single());
+        var entries = IconEntries(data);
+        Assert.Equal([256, 128, 64, 48, 32, 16], entries.Select(e => e.Side));
+        Assert.True(entries[0].Png, "the 256 px size is not a PNG");
+        Assert.All(entries.Skip(1), e => Assert.False(e.Png, $"the {e.Side} px size is not a bitmap"));
+        // As a bitmap the 256 px size is 73 KB here (a palette of a few colours; 264 KB in full colour), and the icon 174 KB.
+        // As a PNG it is a few KB; the five bitmaps add about 100 KB.
+        Assert.True(entries[0].Length < 20_000, $"256 px: {entries[0].Length} bytes");
+        Assert.True(data.Length < 120_000, $"{data.Length} bytes");
+        using var icons = new MagickImageCollection(job.Outputs.Single());
+        Assert.Equal([256u, 128u, 64u, 48u, 32u, 16u], icons.Select(i => i.Width));
+        Assert.Equal(new MagickColor("#1D9E75"), icons[0].GetPixels().GetPixel(128, 128).ToColor());
+    }
+
+    /// <summary>Each size of an .ico: its side (0 in the directory means 256), its bytes and whether they are a PNG.</summary>
+    private static List<(int Side, int Length, bool Png)> IconEntries(byte[] data)
+    {
+        Assert.Equal(0, BitConverter.ToUInt16(data, 0));
+        Assert.Equal(1, BitConverter.ToUInt16(data, 2));
+        var count = BitConverter.ToUInt16(data, 4);
+        byte[] signature = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        return [.. Enumerable.Range(0, count).Select(i =>
+        {
+            var entry = 6 + i * 16;
+            var offset = (int)BitConverter.ToUInt32(data, entry + 12);
+            var size = (int)BitConverter.ToUInt32(data, entry + 8);
+            Assert.True(offset + size <= data.Length, $"entry {i} runs past the end");
+            return (data[entry] == 0 ? 256 : data[entry], size, data.AsSpan(offset, 8).SequenceEqual(signature));
+        })];
     }
 
     [Fact]
@@ -840,6 +907,35 @@ public class ImageAndPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["pages_p2.pdf", "pages_p3.pdf"], job.Outputs.Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public async Task Page_range_words_pick_and_turn_pdf_pages()
+    {
+        // #2298: "reverse" puts the last page first in the PDF; "odd" and "even" pick pages, also when splitting.
+        var dir = fx.NewFolder();
+        var pdf = NumberedPdf(dir, "pages.pdf", 5);
+
+        var reversed = await fx.ConvertAsync([pdf], new Preset { TargetFormat = "pdf", Pdf = { PageRange = "2-4 reverse" } });
+        AssertDone(reversed);
+        Assert.Equal([103.0, 102.0, 101.0], Widths(reversed.Outputs.Single()));
+
+        var all = await fx.ConvertAsync([pdf], new Preset { TargetFormat = "pdf", Pdf = { PageRange = "reverse" } });
+        AssertDone(all);
+        Assert.Equal([104.0, 103.0, 102.0, 101.0, 100.0], Widths(all.Outputs.Single()));
+
+        var odd = await fx.ConvertAsync([pdf], new Preset { TargetFormat = "pdf", Pdf = { PageRange = "odd" } });
+        AssertDone(odd);
+        Assert.Equal([100.0, 102.0, 104.0], Widths(odd.Outputs.Single()));
+
+        var even = await fx.ConvertAsync([pdf], new Preset
+        {
+            TargetFormat = "pdf",
+            Pdf = { SplitPages = true, PageRange = "even" },
+            Output = { Location = OutputLocation.Subfolder, SubfolderName = "{name}" },
+        });
+        AssertDone(even);
+        Assert.Equal(["pages_p2.pdf", "pages_p4.pdf"], even.Outputs.Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
     /// <summary>A PDF whose page widths (100 + its index, in points) tell its pages apart in the results.</summary>
     private static string NumberedPdf(string dir, string name, int pages)
     {
@@ -890,5 +986,91 @@ public class ImageAndPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal([107d, 108d, 109d], Widths(last));
         using var turned = PdfReader.Open(last, PdfDocumentOpenMode.Import);
         Assert.All(turned.Pages.Cast<PdfSharp.Pdf.PdfPage>(), page => Assert.Equal(90, page.Rotate));
+    }
+
+    /// <summary>
+    /// One file per range (#1832): each range between commas is a file, in the order typed, a page in two ranges in
+    /// both; ranges of the same pages get names of their own, so none overwrites or skips another whatever the
+    /// preset does with names that are taken.
+    /// </summary>
+    [Theory]
+    [InlineData(ConflictPolicy.Rename)]
+    [InlineData(ConflictPolicy.Overwrite)]
+    [InlineData(ConflictPolicy.Skip)]
+    public async Task Split_pdf_one_file_per_range(ConflictPolicy conflict)
+    {
+        var dir = fx.NewFolder();
+        var book = NumberedPdf(dir, "book.pdf", 21);
+        Preset Ranges(string range, string folder) => new()
+        {
+            TargetFormat = "pdf",
+            Pdf = { SplitPages = true, SplitRanges = true, PageRange = range },
+            Output = { Location = OutputLocation.Subfolder, SubfolderName = folder, Conflict = conflict },
+        };
+
+        var three = await fx.ConvertAsync([book], Ranges("1-3,4-10,11-21", "three"));
+        AssertDone(three);
+        var files = three.Outputs.ToList();
+        Assert.Equal(["book_p1-3.pdf", "book_p4-10.pdf", "book_p11-21.pdf"], files.Select(Path.GetFileName));
+        Assert.Equal([3, 7, 11], files.Select(f => Widths(f).Length));
+        var middle = Widths(files[1]);
+        Assert.Equal((103d, 109d), (middle[0], middle[^1]));
+
+        // 15- and 15-21 are the same pages; 12-16 shares two of them; 21-19 counts up; 25-30 is past the end.
+        var overlap = await fx.ConvertAsync([book], Ranges("15-, 12-16, 15-21, 21-19, 25-30", "overlap"));
+        AssertDone(overlap);
+        files = overlap.Outputs.ToList();
+        Assert.Equal(["book_p15-21.pdf", "book_p12-16.pdf", "book_p15-21 (2).pdf", "book_p19-21.pdf"], files.Select(Path.GetFileName));
+        Assert.Equal([7, 5, 7, 3], files.Select(f => Widths(f).Length));
+        Assert.Equal([118d, 119d, 120d], Widths(files[3]));
+        Assert.Equal(4, Directory.GetFiles(Path.Combine(dir, "overlap")).Length);
+    }
+
+    /// <summary>
+    /// The same range twice (#1832) where both its names are taken already: renamed, the files that were there stay and
+    /// two new ones are written; skipped, neither changes; overwritten, both are the page chosen.
+    /// </summary>
+    [Theory]
+    [InlineData(ConflictPolicy.Rename)]
+    [InlineData(ConflictPolicy.Skip)]
+    [InlineData(ConflictPolicy.Overwrite)]
+    public async Task Split_pdf_one_file_per_range_over_files_already_there(ConflictPolicy conflict)
+    {
+        var dir = fx.NewFolder();
+        var book = NumberedPdf(dir, "book.pdf", 10);
+        var folder = Directory.CreateDirectory(Path.Combine(dir, "ranges")).FullName;
+        // Two and three pages, told apart from page 5 alone (104 points wide).
+        var first = NumberedPdf(folder, "book_p5.pdf", 2);
+        var second = NumberedPdf(folder, "book_p5 (2).pdf", 3);
+
+        var job = await fx.ConvertAsync([book], new Preset
+        {
+            TargetFormat = "pdf",
+            Pdf = { SplitPages = true, SplitRanges = true, PageRange = "5,5" },
+            Output = { Location = OutputLocation.Subfolder, SubfolderName = "ranges", Conflict = conflict },
+        });
+
+        var outputs = job.Outputs.Select(Path.GetFileName).ToList();
+        if (conflict == ConflictPolicy.Overwrite)
+        {
+            AssertDone(job);
+            Assert.Equal(["book_p5.pdf", "book_p5 (2).pdf"], outputs);
+            Assert.All([first, second], f => Assert.Equal([104d], Widths(f)));
+            return;
+        }
+        Assert.Equal([100d, 101d, 100d, 101d, 102d], [.. Widths(first), .. Widths(second)]);
+        if (conflict == ConflictPolicy.Skip)
+        {
+            Assert.Equal(FileState.Skipped, Assert.Single(job.Files).State);
+            Assert.Empty(outputs);
+            Assert.Equal(2, Directory.GetFiles(folder).Length);
+            return;
+        }
+        AssertDone(job);
+        Assert.Equal(2, outputs.Distinct().Count());
+        Assert.DoesNotContain("book_p5.pdf", outputs);
+        Assert.DoesNotContain("book_p5 (2).pdf", outputs);
+        Assert.All(job.Outputs, o => Assert.Equal([104d], Widths(o)));
+        Assert.Equal(4, Directory.GetFiles(folder).Length);
     }
 }

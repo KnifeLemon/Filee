@@ -48,6 +48,7 @@ internal static class FfmpegRunner
             arguments = older;
             byFrame = false;
         }
+        arguments = ForVersion(ffmpeg, arguments);
         var psi = new ProcessStartInfo(ffmpeg)
         {
             UseShellExecute = false,
@@ -58,7 +59,7 @@ internal static class FfmpegRunner
             StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = Path.GetDirectoryName(ffmpeg) ?? "",
         };
-        foreach (var argument in arguments)
+        foreach (var argument in MediaInput.Arguments(arguments))
             psi.ArgumentList.Add(argument);
         // SVT-AV1 logs its settings to stderr, where they would bury FFmpeg's error message: errors only.
         psi.Environment["SVT_LOG"] = "1";
@@ -88,8 +89,15 @@ internal static class FfmpegRunner
             }
         };
 
-        if (!process.Start())
-            throw new InvalidOperationException($"Could not start {ffmpeg}.");
+        try
+        {
+            if (!process.Start())
+                throw new InvalidOperationException($"Could not start {ffmpeg}.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (AppLocalRuntime.IsBlockedByWindows(ex))
+        {
+            throw AppLocalRuntime.Blocked(ffmpeg, ex.Message);
+        }
         ProcessRunner.Lower(process);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
@@ -135,7 +143,7 @@ internal static class FfmpegRunner
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (var argument in arguments)
+        foreach (var argument in MediaInput.Arguments(arguments))
             psi.ArgumentList.Add(argument);
 
         using var process = new Process { StartInfo = psi };
@@ -181,6 +189,23 @@ internal static class FfmpegRunner
                 : null;
         return null;
     }
+
+    /// <summary>
+    /// <paramref name="arguments"/> as an FFmpeg before 7.0 takes them: it reads a graph file with
+    /// <c>-filter_complex_script</c>, not <c>-/filter_complex</c> (#2054). FFmpeg 7.0 and later, or one whose version
+    /// can't be told, get them as they are.
+    /// </summary>
+    internal static IReadOnlyList<string> ForVersion(string ffmpeg, IReadOnlyList<string> arguments) =>
+        arguments.Contains(GraphFileOption)
+        && CopyVersions.Installed("ffmpeg", Path.GetDirectoryName(ffmpeg) ?? "") is { Major: < 7 }
+            ? WithOldGraphOption(arguments)
+            : arguments;
+
+    /// <summary><paramref name="arguments"/> with <c>-filter_complex_script</c> for <c>-/filter_complex</c>.</summary>
+    internal static List<string> WithOldGraphOption(IReadOnlyList<string> arguments) =>
+        [.. arguments.Select(a => a == GraphFileOption ? "-filter_complex_script" : a)];
+
+    private const string GraphFileOption = "-/filter_complex";
 
     /// <summary>
     /// <paramref name="arguments"/> without the picture times of <see cref="MediaEncoding.FrameProgress"/>; null when

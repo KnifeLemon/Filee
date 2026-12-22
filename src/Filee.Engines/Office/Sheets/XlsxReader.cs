@@ -77,9 +77,12 @@ internal sealed class XlsxReader
     private XlsxReader(OpcPackage package) => _package = package;
 
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
-    public static Workbook Read(string path)
+    public static Workbook Read(string path) => Read(path, DocumentLimits.Default);
+
+    /// <summary>Reads every visible sheet of <paramref name="path"/> within <paramref name="limits"/>.</summary>
+    internal static Workbook Read(string path, DocumentLimits limits)
     {
-        using var package = new OpcPackage(path, DocumentLimits.Default);
+        using var package = new OpcPackage(path, limits);
         return new XlsxReader(package).ReadWorkbook();
     }
 
@@ -297,6 +300,13 @@ internal sealed class XlsxReader
             ?? [];
 
         var fonts = (root.Element(S + "fonts")?.Elements(S + "font") ?? []).Select(Font).ToList();
+
+        // Chinese, Japanese and Korean Excel add a font with their character set (the phonetic or East Asian font):
+        // the workbook's locale for formats whose meaning depends on it.
+        _formatter.WorkbookCulture = (root.Element(S + "fonts")?.Elements(S + "font") ?? [])
+            .Select(f => int.TryParse((string?)f.Element(S + "charset")?.Attribute("val"), out var charset) ? NumberFormatter.CultureOfCharset(charset) : null)
+            .FirstOrDefault(c => c is not null);
+
         var fills = (root.Element(S + "fills")?.Elements(S + "fill") ?? []).Select(Fill).ToList();
         var borders = (root.Element(S + "borders")?.Elements(S + "border") ?? []).Select(Borders).ToList();
 
@@ -368,7 +378,7 @@ internal sealed class XlsxReader
                 DiagonalDown = border.Down,
             };
             var formatId = Index(xf, "numFmtId");
-            _cellFormats.Add((style, formats.GetValueOrDefault(formatId) ?? NumberFormatter.BuiltIn(formatId) ?? "General"));
+            _cellFormats.Add((style, formats.GetValueOrDefault(formatId) ?? _formatter.BuiltIn(formatId) ?? "General"));
         }
 
         // The cell styles by name, for tables that name one for an area: the font, fill and borders their

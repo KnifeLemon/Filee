@@ -54,7 +54,32 @@ public sealed class LinuxMemoryTests
         Assert.False(NativeHeap.Trim());
         Assert.Null(NativeHeap.Usage());
         Assert.Null(ProcessMemoryUsage.Current());
+        Assert.Null(SystemMemory.ReadPhysicalMemory());
     }
+
+    [Fact]
+    public void Meminfo_gives_available_and_total_physical_memory()
+    {
+        const string meminfo = """
+            MemTotal:       16384000 kB
+            MemFree:         2048000 kB
+            MemAvailable:    6144000 kB
+            Buffers:          512000 kB
+            """;
+
+        var memory = SystemMemory.Parse(meminfo);
+
+        Assert.Equal(6144000L * 1024, memory?.AvailableBytes);
+        Assert.Equal(16384000L * 1024, memory?.TotalBytes);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("MemTotal: 16384000 kB")]
+    [InlineData("MemAvailable: 6144000 kB")]
+    [InlineData("MemTotal: 0 kB\nMemAvailable: 0 kB")]
+    public void Meminfo_without_total_and_available_gives_nothing(string text) =>
+        Assert.Null(SystemMemory.Parse(text));
 
     [Fact]
     public void Trimming_gives_back_what_malloc_kept_on_linux()

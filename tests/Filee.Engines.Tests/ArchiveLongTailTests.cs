@@ -213,6 +213,11 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
         {
             var cab = await MakecabAsync(makecab, source, entries, compression);
             await AssertUnpacksAsync(cab, "cab", entries, MakecabTime);
+            // A set of small cabinets, from its first and from one in the middle.
+            var first = await MakecabAsync(makecab, source, entries, compression, diskSize: 150 * 512);
+            Assert.True(Directory.GetFiles(Path.GetDirectoryName(first)!, "*.cab").Length > 2, compression);
+            await AssertUnpacksAsync(first, "cab", entries, MakecabTime);
+            await AssertUnpacksAsync(first.Replace("out1.cab", "out2.cab"), "cab", entries, MakecabTime);
         }
 
         // Quantum: not decoded in-process; without 7-Zip that is said, with it 7-Zip unpacks it.
@@ -230,16 +235,17 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
 
     /// <summary>
     /// Runs makecab with a directive file over <paramref name="entries"/> (folders through DestinationDir); returns the
-    /// cabinet, or "" when this makecab refuses the compression type.
+    /// cabinet, or "" when this makecab refuses the compression type. With a <paramref name="diskSize"/> it makes a set,
+    /// out1.cab, out2.cab …, and the first is returned.
     /// </summary>
-    private async Task<string> MakecabAsync(string makecab, string source, List<TestEntry> entries, string compression)
+    private async Task<string> MakecabAsync(string makecab, string source, List<TestEntry> entries, string compression, int diskSize = 0)
     {
         var output = fx.NewFolder();
         var parts = compression.Split(' ');
         var directives = new StringBuilder();
-        directives.AppendLine(".Set CabinetNameTemplate=out.cab");
+        directives.AppendLine(".Set CabinetNameTemplate=" + (diskSize > 0 ? "out*.cab" : "out.cab"));
         directives.AppendLine(".Set DiskDirectoryTemplate=" + output);
-        directives.AppendLine(".Set MaxDiskSize=0");
+        directives.AppendLine(".Set MaxDiskSize=" + diskSize);
         if (parts[0] != "NONE")
             directives.AppendLine(".Set CompressionType=" + parts[0]);
         if (parts[0] == "LZX")
@@ -262,7 +268,7 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
         using var process = Process.Start(start)!;
         await process.StandardOutput.ReadToEndAsync(Ct);
         await process.WaitForExitAsync(Ct);
-        var cab = Path.Combine(output, "out.cab");
+        var cab = Path.Combine(output, diskSize > 0 ? "out1.cab" : "out.cab");
         if (parts[0] == "QUANTUM" && (process.ExitCode != 0 || !File.Exists(cab)))
             return "";
         Assert.True(process.ExitCode == 0 && File.Exists(cab), $"makecab failed for {compression}");
@@ -331,9 +337,83 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
         var lzs = Lzh([new("a.txt", Words(100))], "-lh0-", 2);
         "-lzs-"u8.CopyTo(lzs.AsSpan(2));
         Assert.Contains("-lzs-", await NeedsSevenZipAsync(Write("lzs.lzh", FixLevel2Crc(lzs)), "lha"));
-        var set = Cab(Entries(folders: false), CabCompression.None);
-        set[30] |= 2; // "a next cabinet follows"
-        Assert.Contains("several files", await NeedsSevenZipAsync(Write("set.cab", set), "cab"));
+    }
+
+    // ───────── Cabinet sets ─────────
+
+    private static readonly List<TestEntry> SetEntries =
+    [
+        new("a.txt", Words(40_000)),
+        new("docs/large.bin", [.. Words(60_000), .. Noise(90_000, 5)]),
+        new("empty.txt", []),
+        new("끝.txt", Words(3_000)),
+    ];
+
+    private string WriteSet(byte[][] set)
+    {
+        var dir = fx.NewFolder();
+        for (var i = 0; i < set.Length; i++)
+            File.WriteAllBytes(Path.Combine(dir, $"set{i + 1}.cab"), set[i]);
+        return dir;
+    }
+
+    [Theory]
+    [InlineData(CabCompression.None)]
+    [InlineData(CabCompression.Mszip)]
+    [InlineData(CabCompression.MszipHistory)]
+    [InlineData(CabCompression.LzxStored)]
+    public async Task A_cabinet_set_unpacks_from_any_of_its_cabinets(CabCompression compression)
+    {
+        // Cut inside a block, twice inside another (its middle fills a cabinet of its own), and between two.
+        foreach (var cuts in new (int, int)[][] { [(1, 700)], [(1, 700), (1, 1_400)], [(2, 0)], [(0, 1), (3, 0), (4, 90)] })
+        {
+            var dir = WriteSet(CabSet(SetEntries, compression, cuts));
+            if (SevenZipExe is not null)
+                await Run7zAsync("t", Path.Combine(dir, "set1.cab"));
+            for (var i = 1; i <= cuts.Length + 1; i++)
+                await AssertUnpacksAsync(Path.Combine(dir, $"set{i}.cab"), "cab", SetEntries);
+        }
+    }
+
+    [Fact]
+    public async Task A_cabinet_set_with_a_cabinet_missing_or_of_another_set_is_refused()
+    {
+        var set = CabSet(SetEntries, CabCompression.Mszip, (1, 700), (3, 100));
+        var dir = WriteSet(set);
+        File.Delete(Path.Combine(dir, "set3.cab"));
+        Assert.Contains("set3.cab of its set is missing", await RefusedAsync(Path.Combine(dir, "set1.cab"), "cab"));
+        File.WriteAllText(Path.Combine(dir, "set3.cab"), "not a cabinet");
+        Assert.Contains("set3.cab of its set is missing", await RefusedAsync(Path.Combine(dir, "set1.cab"), "cab"));
+        var other = (byte[])set[2].Clone();
+        other[32] ^= 1; // the set id
+        File.WriteAllBytes(Path.Combine(dir, "set3.cab"), other);
+        Assert.Contains("set3.cab of its set is missing", await RefusedAsync(Path.Combine(dir, "set1.cab"), "cab"));
+
+        // Names that lead back: the numbers don't go on, so it ends.
+        var circle = (byte[])set[0].Clone();
+        circle[36 + 3] = (byte)'1'; // set1.cab follows set1.cab
+        dir = WriteSet([circle]);
+        Assert.Contains("set1.cab of its set is missing", await RefusedAsync(Path.Combine(dir, "set1.cab"), "cab"));
+        // And a neighbour is only looked for beside the cabinet.
+        var outside = (byte[])set[0].Clone();
+        "..\\2.cab"u8.CopyTo(outside.AsSpan(36));
+        var parent = WriteSet(set);
+        File.Move(Path.Combine(parent, "set2.cab"), Path.Combine(parent, "2.cab"));
+        var inner = Directory.CreateDirectory(Path.Combine(parent, "inner")).FullName;
+        File.WriteAllBytes(Path.Combine(inner, "set1.cab"), outside);
+        Assert.Contains("is missing", await RefusedAsync(Path.Combine(inner, "set1.cab"), "cab"));
+    }
+
+    [Fact]
+    public async Task A_damaged_cabinet_set_is_refused()
+    {
+        var set = CabSet(SetEntries, CabCompression.Mszip, (1, 700));
+        set[1][^2_000] ^= 1;
+        Assert.Contains("checksum", await RefusedAsync(Path.Combine(WriteSet(set), "set1.cab"), "cab"));
+        // Another method in the next cabinet.
+        set = CabSet(SetEntries, CabCompression.Mszip, (1, 700));
+        set[1][42 + "set1.cab\0Disk 1\0".Length] = 0;
+        Assert.Contains("changes its compression", await RefusedAsync(Path.Combine(WriteSet(set), "set1.cab"), "cab"));
     }
 
     [Fact]

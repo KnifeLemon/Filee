@@ -54,14 +54,29 @@ internal sealed class FuzzHarness(EngineFixture fx, int quickIterations, int qui
         Run(name, extension, seeds, mutator, bytes =>
         {
             File.WriteAllBytes(input, bytes);
-            if (Directory.Exists(media))
-                Directory.Delete(media, recursive: true);
+            Empty(media);
             return () => read(input, media);
         }, timedOut =>
         {
             if (!timedOut)
                 File.Delete(input); // a read that still runs holds it open
         });
+    }
+
+    /// <summary>Deletes the folder; a virus scanner may still hold a picture just written (Windows CI).</summary>
+    private static void Empty(string folder)
+    {
+        for (var attempt = 1; Directory.Exists(folder); attempt++)
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (IOException) when (attempt < 20)
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 
     /// <summary>Fuzzes something that reads bytes in memory: each input goes to <paramref name="read"/>.</summary>

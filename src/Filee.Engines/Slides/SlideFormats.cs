@@ -13,7 +13,7 @@ internal static class SlideFormats
     /// (.ppt, .pps, .pot), read as the PPTX package it translates to (SlidePackage); and OpenDocument presentations and
     /// templates, packaged or flat (Odf/Draw).
     /// </summary>
-    public static readonly string[] Decks = ["pptx", "pptm", "potx", "potm", "ppsx", "ppt", .. OdfDrawReader.Presentations];
+    public static readonly string[] Decks = ["pptx", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt", .. OdfDrawReader.Presentations];
 
     /// <summary>What a deck becomes through the slide renderer.</summary>
     public static readonly string[] Targets = ["pdf", "png", "jpg"];

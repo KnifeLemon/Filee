@@ -210,7 +210,7 @@ internal static partial class PdfPageWriter
             });
             return;
         }
-        document.Save(output, closeStream: false);
+        PdfSharpConverter.SaveDated(document, output, closeStream: false);
     }
 
     /// <summary>Makes the PDF keep the PDF/A-2b rules; false when it can't (it is saved as a plain PDF then).</summary>

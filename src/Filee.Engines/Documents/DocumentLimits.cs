@@ -95,8 +95,8 @@ internal sealed record DocumentLimits
     public TimeSpan LayoutTimeBudget { get; init; } = TimeSpan.FromMinutes(10);
 
     /// <summary>The XML limits of one part, given how many elements the package's other parts held.</summary>
-    internal XmlLimits Xml(int elementsBefore, bool preserveWhitespace) =>
-        new(MaxXmlDepth, MaxXmlElements, MaxPartBytes, preserveWhitespace, ElementsBefore: elementsBefore);
+    internal XmlLimits Xml(int elementsBefore, bool preserveWhitespace, bool skipTooDeep = false) =>
+        new(MaxXmlDepth, MaxXmlElements, MaxPartBytes, preserveWhitespace, ElementsBefore: elementsBefore, SkipTooDeep: skipTooDeep);
 
     /// <summary>The refusal for a document that passes a limit of its structure; <paramref name="detail"/> says which (in English).</summary>
     public static ConversionRefusedException Exceeded(string detail) => new(ErrorKey, detail);

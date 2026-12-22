@@ -311,7 +311,7 @@ internal sealed class ArchivePacker
         yield return new PackFile(folder.FullName, name, true, 0, folder.LastWriteTimeUtc);
         foreach (var info in folder.EnumerateFileSystemInfos().OrderBy(i => i.Name, StringComparer.Ordinal))
         {
-            if (info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (info.Attributes.HasFlag(FileAttributes.ReparsePoint) || ArchiveFiles.IsFinderFile(info.FullName))
                 continue;
             var child = name + "/" + info.Name;
             if (info is DirectoryInfo dir)

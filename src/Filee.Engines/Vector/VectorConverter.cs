@@ -1,8 +1,9 @@
 // Built-in vector graphics: SVG/SVGZ → PDF (vector) and → raster images with Svg.Skia and SkiaSharp, SVG ↔ SVGZ,
 // SVG → DXF (ACadSharp), EMF / WMF → PDF (vector, Filee's metafile renderer; their images come from the image
-// engine), raster images → SVG (tracing), Illustrator files → PDF, and Obsidian's boards (JSON Canvas) → SVG and
-// Markdown; embroidery (DST), plot (HP-GL) and Gerber PCB files are drawn as SVG first. Other vector formats reach PNG,
-// JPG, … through PDF and PDFium.
+// engine), raster images → SVG (tracing), Illustrator files → PDF, Obsidian's boards (JSON Canvas) → SVG and
+// Markdown, and draw.io diagrams → SVG and multi-page PDF; embroidery (DST, JEF, PES), plot (HP-GL) and Gerber PCB
+// files are drawn as SVG first. Other vector formats reach PNG, JPG, … through PDF and PDFium. XMind mind maps are
+// drawn by the drawing engine (Drawings/DrawingFormats, MindMaps/MindMapDrawing).
 
 using System.IO.Compression;
 using System.Text;
@@ -13,6 +14,8 @@ using Filee.Engines.Magick;
 using Filee.Engines.Metafiles;
 using Filee.Engines.Text;
 using Filee.Engines.Vector.Canvas;
+using Filee.Engines.Vector.Chemistry;
+using Filee.Engines.Vector.DrawIo;
 using Filee.Engines.Vector.Tracing;
 
 namespace Filee.Engines.Vector;
@@ -32,8 +35,8 @@ public sealed class VectorConverter : IConverter, IImageTransformer
     public string DisplayName => "Vector graphics (built-in)";
     public int MaxParallelism => 0;
 
-    /// <summary>Only when rendering to an image (not to PDF or between SVG and SVGZ).</summary>
-    public bool Transforms(string from, string to) => ImageEncoder.Writable.Contains(to);
+    /// <summary>Only when rendering SVG/SVGZ to an image (not to PDF, between SVG and SVGZ, or MOL).</summary>
+    public bool Transforms(string from, string to) => from is "svg" or "svgz" && ImageEncoder.Writable.Contains(to);
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
     [
@@ -49,8 +52,10 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         new("wmf", "pdf"),
         // Illustrator files are PDF inside (or PostScript, see ConvertIllustratorAsync).
         new("ai", "pdf"),
-        // Embroidery designs: their stitches as lines (DstEmbroidery), PNG / PDF / ... from there.
+        // Embroidery designs (DST, JEF, PES): their stitches as lines (EmbroiderySvg), PNG / PDF / ... from there.
         new("dst", "svg"),
+        new("jef", "svg"),
+        new("pes", "svg"),
         // HP-GL plot files: their pen moves as lines (HpglPlot), PDF / PNG / ... from there.
         new("plt", "svg"),
         // Gerber PCB layers: drawn in the layer's colour (GerberSvg), PDF / PNG / DXF / ... from there.
@@ -59,6 +64,14 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         // TXT, … from there). Markdown costs more, so PDF and pictures are the board's drawing, not its text.
         new("canvas", "svg"),
         new("canvas", "md", 15),
+        // MDL MOL V2000 chemical structures (#954): rendered directly to PNG or SVG with SkiaSharp (PDF / other images from there).
+        new("mol", "png"),
+        new("mol", "svg"),
+        // draw.io diagrams (.drawio, .dio, #1220): drawn as SVG (first page; PNG, JPG, DXF, … from there), and
+        // directly to vector PDF so multi-page diagrams keep every page (cost 19 keeps direct drawio → pdf cheaper
+        // than drawio → svg → pdf while keeping drawio → svg → png cheaper than drawio → pdf → png via PDFium).
+        new("drawio", "svg"),
+        new("drawio", "pdf", 19),
         // Raster images are traced (other raster formats through PNG, e.g. ICNS; never vector files or documents).
         .. ImageEncoder.Readable.Select(source => new ConversionEdge(source, "svg", TraceCost, ImageSourcesOnly: true)),
     ];
@@ -72,11 +85,17 @@ public sealed class VectorConverter : IConverter, IImageTransformer
             ("ai", "pdf") => await ConvertIllustratorAsync(step, progress, cancellationToken),
             ("svg", "svgz") => await Task.Run(() => Compress(step), cancellationToken),
             ("svgz", "svg") => await Task.Run(() => Decompress(step), cancellationToken),
-            ("dst", "svg") => await Task.Run(() => Embroidery(step), cancellationToken),
+            ("dst", "svg") => await Task.Run(() => Embroidery(step, DstEmbroidery.ToSvg), cancellationToken),
+            ("jef", "svg") => await Task.Run(() => Embroidery(step, JefEmbroidery.ToSvg), cancellationToken),
+            ("pes", "svg") => await Task.Run(() => Embroidery(step, PesEmbroidery.ToSvg), cancellationToken),
             ("plt", "svg") => await Task.Run(() => Plot(step), cancellationToken),
             ("gerber", "svg") => await Task.Run(() => PcbLayer(step, cancellationToken), cancellationToken),
             ("canvas", "svg") => await Task.Run(() => CanvasDrawing(step, cancellationToken), cancellationToken),
             ("canvas", "md") => await Task.Run(() => CanvasText(step, cancellationToken), cancellationToken),
+            ("mol", "png") => await Task.Run(() => Molecule(step, asSvg: false, cancellationToken), cancellationToken),
+            ("mol", "svg") => await Task.Run(() => Molecule(step, asSvg: true, cancellationToken), cancellationToken),
+            ("drawio", "svg") => await Task.Run(() => DrawIoToSvg(step, cancellationToken), cancellationToken),
+            ("drawio", "pdf") => await Task.Run(() => DrawIoToPdf(step, cancellationToken), cancellationToken),
             (_, "svg") => await Task.Run(() => RasterTracing.Run(step, progress, cancellationToken), cancellationToken),
             (_, "dxf") => await Task.Run(() => ToDxf(step, cancellationToken), cancellationToken),
             ("emf" or "wmf", "pdf") => await Task.Run(() => MetafileToPdf(step, cancellationToken), cancellationToken),
@@ -87,9 +106,10 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         return written;
     }
 
-    private static IReadOnlyList<string> Embroidery(ConversionStep step)
+    private static IReadOnlyList<string> Embroidery(ConversionStep step, Func<byte[], bool, string> toSvg)
     {
-        var svg = DstEmbroidery.ToSvg(File.ReadAllBytes(step.InputPath));
+        // CAD gets each run as one line; shaded, every stitch would become a box of its own.
+        var svg = toSvg(File.ReadAllBytes(step.InputPath), step.Preset.TargetFormat is "dxf" or "dwg");
         var output = step.Output.Allocate("svg");
         if (output is null)
             return [];
@@ -142,6 +162,68 @@ public sealed class VectorConverter : IConverter, IImageTransformer
             new MarkdownPictures(output, step.Output, step.WorkDirectory), ct);
         File.WriteAllText(output, markdown, new UTF8Encoding(false));
         return [output];
+    }
+
+    private static IReadOnlyList<string> Molecule(ConversionStep step, bool asSvg, CancellationToken ct)
+    {
+        var mol = MolFile.Read(step.InputPath, ct);
+        var output = step.Output.Allocate(asSvg ? "svg" : "png");
+        if (output is null)
+            return [];
+        if (asSvg)
+            MolDepiction.WriteSvg(mol, output, ct);
+        else
+            MolDepiction.WritePng(mol, output, ct);
+        return [output];
+    }
+
+    private static IReadOnlyList<string> DrawIoToSvg(ConversionStep step, CancellationToken ct)
+    {
+        var diagram = DrawIoFile.Read(step.InputPath, ct);
+        var output = step.Output.Allocate("svg");
+        if (output is null)
+            return [];
+        DrawIoSvg.WriteSvg(diagram, output, ct);
+        if (diagram.Pages.Count > 1)
+            step.Notice?.Invoke("notice.drawio_first_page_only");
+        return [output];
+    }
+
+    private static IReadOnlyList<string> DrawIoToPdf(ConversionStep step, CancellationToken ct)
+    {
+        var diagram = DrawIoFile.Read(step.InputPath, ct);
+        var drawings = new List<SvgRenderer.Drawing>(diagram.Pages.Count);
+        try
+        {
+            foreach (var page in diagram.Pages)
+            {
+                ct.ThrowIfCancellationRequested();
+                string svg;
+                try
+                {
+                    svg = DrawIoSvg.Render(page, ct);
+                }
+                catch (ConversionRefusedException ex) when (ex.ErrorKey == "error.drawio_empty" && diagram.Pages.Count > 1)
+                {
+                    continue;
+                }
+                var bytes = new UTF8Encoding(false).GetBytes(svg);
+                drawings.Add(SvgRenderer.LoadBytes(bytes, step.InputPath));
+            }
+            if (drawings.Count == 0)
+                throw new ConversionRefusedException("error.drawio_empty");
+
+            var output = step.Output.Allocate("pdf");
+            if (output is null)
+                return [];
+            SvgRenderer.WritePdf(drawings, output, FormatRegistry.NameWithoutExtension(step.InputPath), step.Preset.Document.PdfA);
+            return [output];
+        }
+        finally
+        {
+            foreach (var drawing in drawings)
+                drawing.Dispose();
+        }
     }
 
     private static IReadOnlyList<string> ToPdf(ConversionStep step, CancellationToken ct)

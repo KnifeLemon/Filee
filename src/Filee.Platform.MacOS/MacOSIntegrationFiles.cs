@@ -4,13 +4,32 @@ namespace Filee.Platform.MacOS;
 
 internal static class MacOSIntegrationFiles
 {
+    internal const string AgentLabel = "com.filee.app";
+
     internal static string LaunchAgent(string executablePath) => Plist(Dict(
-        ("Label", "com.filee.app"),
-        ("AssociatedBundleIdentifiers", Array("com.filee.app")),
+        ("Label", AgentLabel),
+        ("AssociatedBundleIdentifiers", Array(AgentLabel)),
         ("ProgramArguments", Array(executablePath, "--background")),
         ("LimitLoadToSessionType", "Aqua"),
         ("RunAtLoad", true),
         ("KeepAlive", false)));
+
+    /// <summary><c>SMAppServiceStatusEnabled</c>: the agent runs at sign-in.</summary>
+    internal const long StatusEnabled = 1;
+
+    /// <summary><c>SMAppServiceStatusRequiresApproval</c>: Allow in the Background is off for the agent.</summary>
+    internal const long StatusRequiresApproval = 2;
+
+    /// <summary>
+    /// What an <c>SMAppServiceStatus</c> for the LaunchAgent says about starting at sign-in: on for enabled, off for
+    /// requires approval, and null (the setting stands) for not registered, not found or anything newer.
+    /// </summary>
+    internal static bool? StartsAtSignIn(long status) => status switch
+    {
+        StatusEnabled => true,
+        StatusRequiresApproval => false,
+        _ => null,
+    };
 
     /// <summary>
     /// The service's entry in the pbs NSServicesStatus preferences: "bundle id - menu title - message", quoted for

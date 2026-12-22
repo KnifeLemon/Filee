@@ -83,7 +83,7 @@ internal static partial class PdfAMetadata
         var created = Seconds(info.Created ?? modified);
 
         using var buffer = new MemoryStream();
-        document.Save(buffer, closeStream: false);
+        PdfSharpConverter.SaveDated(document, buffer, closeStream: false);
         var saved = buffer.ToArray();
 
         var metadata = document.Internals.Catalog.Elements.GetReference("/Metadata")
