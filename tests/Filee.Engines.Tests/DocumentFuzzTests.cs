@@ -114,15 +114,32 @@ public class DocumentFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 File.ReadAllBytes(XlsbFuzzTests.PivotsAndShapeText().SaveXlsx(Path.Combine(fx.NewFolder(), "pivots.xlsx")))],
             (path, _) => SheetPrinter.ToPdf(XlsxReader.Read(path), SheetPrintSource.Of(path)));
 
-    /// <summary>
-    /// XLS as Filee's own writer makes it (BIFF8 in a compound file), mutated byte by byte, read and printed. One of
-    /// these inputs keeps ExcelDataReader's row reading busy for 8 s on a fast PC and over 30 s on a slow test machine:
-    /// it gets more time, until Filee reads the cells itself.
-    /// </summary>
+    /// <summary>XLS as Filee's own writer makes it (BIFF8 in a compound file), mutated byte by byte, read and printed.</summary>
     [Fact]
     public void SheetPrinter_prints_or_refuses_every_mutated_xls_from_the_writer() =>
         Fuzz("xls-print", "xls", [XlsSeed(XlsWriterTests.Rich()), XlsSeed(XlsxReader.Read(SheetPrintTests.RichXlsx(fx.NewFolder())))],
-            (path, _) => SheetPrinter.ToPdf(XlsReader.Read(path), SheetPrintSource.Of(path)), FuzzHarness.Bytes, TimeSpan.FromMinutes(2));
+            (path, _) => SheetPrinter.ToPdf(XlsReader.Read(path), SheetPrintSource.Of(path)), FuzzHarness.Bytes);
+
+    /// <summary>The records of every version from Excel 2 on, without a compound file around them that most changes would break.</summary>
+    [Fact]
+    public void XlsReader_reads_or_refuses_every_mutated_stream_of_records() =>
+        Fuzz("xls-records", "xls", [.. ((int[])[2, 3, 4, 5, 8]).Select(version => XlsCases.Records(version).Build()),
+                XlsCases.Build("split strings").Build(), XlsCases.Build("formula texts").Build(), XlsCases.Build("sheets").Build()],
+            (path, _) => XlsReader.Read(path), FuzzHarness.Bytes);
+
+    [Fact]
+    public void XlsReader_reads_or_refuses_every_mutated_encrypted_workbook() =>
+        Fuzz("xls-encrypted", "xls", [XlsCases.Records(2, BiffEncryption.Xor).Build(), XlsCases.Records(8, BiffEncryption.Xor).Build(),
+                XlsCases.Records(8, BiffEncryption.Rc4).Build(), XlsCases.Records(8, BiffEncryption.Rc4CryptoApi).Build(), EncryptedPackage(true), EncryptedPackage(false)],
+            (path, _) => XlsReader.Read(path), FuzzHarness.Bytes);
+
+    private byte[] EncryptedPackage(bool agile)
+    {
+        var folder = fx.NewFolder();
+        var xlsx = Path.Combine(folder, "seed.xlsx");
+        XlsxWriter.Write(XlsWriterTests.Rich(), xlsx);
+        return File.ReadAllBytes(OoxmlEncryption.Save(File.ReadAllBytes(xlsx), BiffBuilder.DefaultPassword, agile, Path.Combine(folder, "seed.xls")));
+    }
 
     private byte[] XlsSeed(Workbook book)
     {
@@ -440,11 +457,6 @@ public class DocumentFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     /// <param name="name">Names the kept inputs.</param>
     /// <param name="mutator">Makes the mutated inputs of one seed; ZIP packages (DocumentFuzzer) when null.</param>
-    /// <param name="timeout">How long one input may take; the harness's own when null.</param>
-    private void Fuzz(string name, string extension, List<byte[]> seeds, Action<string, string> read, Func<byte[], Random, Func<byte[]>>? mutator = null,
-        TimeSpan? timeout = null)
-    {
-        var harness = timeout is { } longer ? new FuzzHarness(fx, QuickIterations, 20261028) { Timeout = longer } : new FuzzHarness(fx, QuickIterations, 20261028);
-        harness.Files(name, extension, seeds, mutator ?? FuzzHarness.Packages, read);
-    }
+    private void Fuzz(string name, string extension, List<byte[]> seeds, Action<string, string> read, Func<byte[], Random, Func<byte[]>>? mutator = null) =>
+        new FuzzHarness(fx, QuickIterations, 20261028).Files(name, extension, seeds, mutator ?? FuzzHarness.Packages, read);
 }
