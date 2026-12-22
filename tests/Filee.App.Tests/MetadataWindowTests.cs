@@ -1,8 +1,8 @@
 // The Metadata window: every field grouped (Location first, File last), searchable, lists one entry per line; with
 // ExifTool, for a kind of file it writes, a value is edited, removed and put back, fields are added, Remove location /
 // Remove everything clear many at once, and Save starts a conversion carrying exactly what changed; for a kind of file
-// it doesn't write, every field is read-only and the window says why; without it nothing is read, whatever the file
-// holds, and it is offered. The keys, the names a screen reader says, the summary of files that failed, the texts in
+// it doesn't write, every field is read-only and the window says why; without it no field is read, whatever the file
+// holds, and it is offered, with Remove location and Remove everything for the pictures Filee cleans itself. The keys, the names a screen reader says, the summary of files that failed, the texts in
 // every language. ExifTool is a stand-in here.
 
 using System.Buffers.Binary;
@@ -65,12 +65,16 @@ public sealed class MetadataWindowTests : IDisposable
         /// <summary>Files ExifTool can't read.</summary>
         public HashSet<string> Unreadable { get; } = [];
 
+        /// <summary>What Filee sees in every file itself; null: it can't read one.</summary>
+        public MetadataLook? Looks { get; init; }
+
         public MetadataEngines Engines => new()
         {
             Locate = () => Installed ? "/fake/exiftool" : null,
             Read = (_, path, _) => Fails || Unreadable.Contains(Path.GetFileName(path))
                 ? Task.FromException<IReadOnlyList<MetadataField>>(new IOException("bad file"))
                 : Task.FromResult<IReadOnlyList<MetadataField>>(Photo),
+            Look = (_, _) => Looks is { } look ? Task.FromResult(look) : Task.FromException<MetadataLook>(new IOException("no picture")),
         };
     }
 
@@ -631,6 +635,101 @@ public sealed class MetadataWindowTests : IDisposable
         Assert.False(vm.NeedsExifTool);
         Assert.Equal("", vm.ReadOnlyNotice);
         Assert.True(Row(vm, "IFD0:Make").CanEdit);
+    }
+
+    /// <summary>The window on pictures Filee cleans itself, without ExifTool.</summary>
+    private (MetadataViewModel Vm, FakeExifTool ExifTool, List<(string Path, Preset Conversion)> Exported) CreateWithout(MetadataLook look, int files = 1,
+        string extension = "jpg")
+    {
+        var tool = Tool();
+        var exifTool = new FakeExifTool { Installed = false, Looks = look };
+        var exported = new List<(string, Preset)>();
+        var vm = new MetadataViewModel(Files([.. Enumerable.Range(1, files).Select(i => $"own{i}.{extension}")]), tool, AppHost.Get<ILocalizer>(),
+            AppHost.Get<UserDataStore>(), exifTool.Engines, (path, conversion) => exported.Add((path, conversion)));
+        Wait(() => !vm.IsBusy);
+        return (vm, exifTool, exported);
+    }
+
+    [AvaloniaFact]
+    public async Task Without_ExifTool_a_picture_still_loses_its_location_or_everything_and_the_window_says_what_needs_it()
+    {
+        var (vm, exifTool, exported) = CreateWithout(new MetadataLook(HasPlace: true, HoldsMore: false, HoldsUnseen: true), files: 2);
+        var loc = AppHost.Get<ILocalizer>();
+
+        Assert.Equal((false, true, true), (vm.CanEdit, vm.CanClear, vm.CanInstall));
+        Assert.Equal(loc["metadata.needs_exiftool"] + " “Remove location” and “Remove everything” work without ExifTool.", vm.ReadOnlyNotice);
+        Assert.Equal([loc["metadata.location_warning"], loc.Format("metadata.location_unseen", "Remove location")], vm.LocationNotice.Split('\n'));
+        Assert.Empty(vm.Groups); // no field, and none to add
+        Assert.DoesNotContain("0 fields", vm.Details, StringComparison.Ordinal);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+
+        // What is pressed is what the window says will change; pressed again, it is taken back.
+        vm.RemoveLocationCommand.Execute(null);
+        Assert.Equal((true, "Remove location"), (vm.HasChanges, vm.ChangesText));
+        vm.RemoveAllCommand.Execute(null);
+        Assert.Equal((true, "Remove everything"), (vm.HasChanges, vm.ChangesText));
+        vm.RemoveAllCommand.Execute(null);
+        Assert.Equal("Remove location", vm.ChangesText);
+        vm.RemoveLocationCommand.Execute(null);
+        Assert.False(vm.HasChanges);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+
+        vm.RemoveLocationCommand.Execute(null);
+        await vm.SaveCommand.ExecuteAsync(null);
+        var edits = Assert.Single(exported).Conversion.Metadata!;
+        Assert.Equal((true, false, true), (edits.RemoveLocation, edits.RemoveAll, edits.RemovesOnly));
+
+        // The next file starts with nothing pressed.
+        Assert.Equal((1, false), (vm.CurrentIndex, vm.HasChanges));
+        vm.RemoveAllCommand.Execute(null);
+        exifTool.Installed = true;
+        await vm.RecheckEngineAsync();
+        Assert.True(vm.CanEdit);
+        Assert.False(vm.HasChanges);
+        Assert.Equal("", vm.ReadOnlyNotice);
+        Assert.NotEmpty(vm.Groups);
+    }
+
+    [AvaloniaFact]
+    public void Without_ExifTool_what_isnt_there_or_cant_be_done_whole_isnt_offered()
+    {
+        var plain = CreateWithout(new MetadataLook(false, false, false)).Vm;
+        Assert.False(plain.RemoveLocationCommand.CanExecute(null));
+        Assert.True(plain.RemoveAllCommand.CanExecute(null));
+        Assert.Equal("", plain.LocationNotice);
+
+        var motion = CreateWithout(new MetadataLook(true, true, false), extension: "heic").Vm;
+        Assert.True(motion.RemoveLocationCommand.CanExecute(null));
+        Assert.False(motion.RemoveAllCommand.CanExecute(null));
+        Assert.NotEqual("", motion.EmbeddedNotice);
+
+        // Another kind of file is ExifTool's alone, whatever is in it.
+        var pdf = CreateWithout(new MetadataLook(true, false, false), extension: "pdf").Vm;
+        Assert.Equal((false, AppHost.Get<ILocalizer>()["metadata.needs_exiftool"]), (pdf.CanClear, pdf.ReadOnlyNotice));
+        Assert.False(pdf.RemoveLocationCommand.CanExecute(null));
+    }
+
+    [AvaloniaFact]
+    public void Without_ExifTool_a_real_picture_is_looked_through_and_the_buttons_show()
+    {
+        // A JPEG's start, an EXIF whose first directory points at an empty GPS directory, a scan of nothing.
+        byte[] exif = [.. "Exif\0\0MM\0*"u8, 0, 0, 0, 8, 0, 1, 0x88, 0x25, 0, 4, 0, 0, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        var path = Path.Combine(_folder, "real.jpg");
+        File.WriteAllBytes(path, [0xFF, 0xD8, 0xFF, 0xE1, 0, (byte)(exif.Length + 2), .. exif, 0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 63, 0, 1, 2, 3, 0xFF, 0xD9]);
+        var vm = new MetadataViewModel([path], Tool(), AppHost.Get<ILocalizer>(), AppHost.Get<UserDataStore>(), new MetadataEngines { Locate = () => null }, (_, _) => { });
+        Wait(() => !vm.IsBusy);
+        var window = Shown(vm);
+
+        var buttons = window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled).Select(b => b.Content as string).ToList();
+        Assert.Contains("Remove location", buttons);
+        Assert.Contains("Remove everything", buttons);
+        Assert.Contains("Install ExifTool", buttons);
+        Assert.False(window.FindControl<Button>("SaveButton")!.IsEffectivelyEnabled);
+        vm.RemoveLocationCommand.Execute(null);
+        RenderTests.Pump();
+        Assert.True(window.FindControl<Button>("SaveButton")!.IsEffectivelyEnabled);
+        RenderTests.Save(window, "metadata-without-exiftool.png");
+        window.Close();
     }
 
     [AvaloniaTheory]
@@ -1458,9 +1557,14 @@ public sealed class MetadataWindowTests : IDisposable
     public void Every_text_of_the_window_shows_whole_in_every_language(string language)
     {
         var rightToLeft = language == "ar" ? Avalonia.Media.FlowDirection.RightToLeft : Avalonia.Media.FlowDirection.LeftToRight;
-        foreach (var installed in new[] { true, false })
+        foreach (var (installed, cleans) in new[] { (true, false), (false, false), (false, true) })
         {
-            var (window, vm, _) = Open(files: 2, installed, direction: rightToLeft);
+            MetadataWindow window;
+            MetadataViewModel vm;
+            if (cleans)
+                (window, vm) = OpenWithout();
+            else
+                (window, vm, _) = Open(files: 2, installed, direction: rightToLeft);
             var languages = AppHost.Get<LocalizationService>();
             try
             {
@@ -1468,6 +1572,8 @@ public sealed class MetadataWindowTests : IDisposable
                 languages.SetLanguage(language);
                 if (installed)
                     Row(vm, "IFD0:Make").RemoveCommand.Execute(null);
+                if (cleans)
+                    vm.RemoveLocationCommand.Execute(null);
                 RenderTests.Pump();
                 if (language != "en")
                     Assert.NotEqual("Remove everything", AppHost.Get<ILocalizer>()["metadata.remove_all"]);
@@ -1490,13 +1596,19 @@ public sealed class MetadataWindowTests : IDisposable
                     var at = new Rect(control.Bounds.Size).TransformToAABB(control.TransformToVisual(window)!.Value);
                     Assert.True(at.Left >= -1 && at.Right <= window.Bounds.Width + 1, $"{language}: {control} runs out of the window");
                 }
-                RenderTests.Save(window, $"metadata-{(installed ? "edit" : "readonly")}-{language}.png");
+                RenderTests.Save(window, $"metadata-{(installed ? "edit" : cleans ? "clean" : "readonly")}-{language}.png");
             }
             finally
             {
                 languages.SetLanguage("en");
                 window.Close();
             }
+        }
+
+        (MetadataWindow, MetadataViewModel) OpenWithout()
+        {
+            var vm = CreateWithout(new MetadataLook(true, true, true), files: 2).Vm;
+            return (Shown(vm, rightToLeft), vm);
         }
     }
 

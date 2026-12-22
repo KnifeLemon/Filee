@@ -197,6 +197,16 @@ public class MetadataToolTests
         Assert.Null(planner.Plan("jpg", "png", metadata: true));
         Assert.True(planner.CanConvert("jpg", "jpg", metadata: true));
         Assert.False(planner.CanConvert("mp4", "mp4", metadata: true));
+        // One that only removes comes first for that, wherever it stands, and never for a field.
+        var cleaner = new FakeEngine("metadata", [new ConversionEdge("jpg", "jpg", 50, Metadata: true, RemovesOnly: true)]);
+        foreach (var both in new[] { new RoutePlanner([exifTool, cleaner]), new RoutePlanner([cleaner, exifTool]) })
+        {
+            Assert.Same(cleaner, both.Plan("jpg", "jpg", metadata: true, removesOnly: true)!.Steps.Single().Converter);
+            Assert.Same(exifTool, both.Plan("jpg", "jpg", metadata: true)!.Steps.Single().Converter);
+        }
+        Assert.Same(exifTool, planner.Plan("jpg", "jpg", metadata: true, removesOnly: true)!.Steps.Single().Converter);
+        Assert.Null(new RoutePlanner([cleaner]).Plan("jpg", "jpg", metadata: true));
+        Assert.Null(new RoutePlanner([cleaner]).Plan("jpg", "jpg"));
         // Never a step of a longer route either.
         Assert.Null(new RoutePlanner([exifTool, new FakeEngine("png", [new ConversionEdge("jpg", "png")])]).Plan("jpg", "png", metadata: true));
         Assert.Same(plain, new RoutePlanner([exifTool, plain]).Plan("jpg", "jpg")!.Steps.Single().Converter);

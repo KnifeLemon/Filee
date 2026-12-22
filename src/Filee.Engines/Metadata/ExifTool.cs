@@ -117,9 +117,7 @@ public static partial class ExifTool
     /// address fields. A field that can't be edited stays, in plain sight (a camera's "FocusLocation" is no place).
     /// </summary>
     public static bool IsLocation(MetadataField field) =>
-        field.Group == "GPS" || field.Tag.StartsWith("GPS", StringComparison.OrdinalIgnoreCase)
-        || field.Tag.Contains("Location", StringComparison.Ordinal) || field.Tag.Contains("Altitude", StringComparison.Ordinal)
-        || field.Tag is "City" or "State" or "Country" or "CountryCode" or "Sub-location" or "Province-State";
+        field.Group == "GPS" || PlaceNames.IsPlace(field.Tag);
 
     /// <summary>
     /// The place fields out of reach of Remove location, each once: a camera's maker notes (Panasonic's City), another

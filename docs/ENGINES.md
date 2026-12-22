@@ -25,7 +25,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **RTF writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT, HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → RTF** (Rich Text Format, see [RTF writer](#rtf-writer)) |
 | **UYAP writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), RTF, HWPX, HWP, PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → UDF** (the UYAP Document Editor's file, see [UYAP writer](#uyap-writer)) |
 | **ODT writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → ODT** (OpenDocument text, LibreOffice Writer) |
-| **PPTX writer** | built in | **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV → PPTX slides** (a slide per heading, Pandoc's rules; Pandoc's markup languages too when Pandoc is installed); **PPT → PPTX** as the [PPT reader](#ppt-reader) translates it |
+| **PPTX writer** | built in | **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV → PPTX slides** (a slide per heading, Pandoc's rules; Pandoc's markup languages too when Pandoc is installed); **PPT → PPTX** as the [PPT reader](#ppt-reader) translates it; **ODP, OTP, FODP, SXI → PPTX, PPSX, POTX (+ PPTM, PPSM, POTM)** slide for slide, with masters, layouts, charts and notes (see [Decks as PPTX](#decks-as-pptx)); a deck with animations, videos or form controls keeps LibreOffice's route where it is installed |
 | **ODP writer** | built in | **PPTX (+ PPTM/POTX/POTM/PPSX), PPT → ODP, OTP, FODP** with masters, shapes, pictures, tables, lists and speaker notes; **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS, CSV → ODP slides** laid out as the PPTX writer lays them out (see [ODP writer](#odp-writer)); a deck with what the slide model leaves out (charts without a picture, effects, 3D) keeps LibreOffice's route |
 | PDF text | built in (PdfPig) | **PDF → TXT, Markdown** (reading order, also two columns; Markdown keeps headings, emphasis, links and the pictures; no OCR) |
 | PDF slides | built in (PdfPig, PDFium) | **PDF → PPTX**: each page rebuilt as an editable slide (text boxes with the PDF's fonts, pictures, shapes, ruled tables); or, as a preset option, a picture of each page with its text in the speaker notes |
@@ -51,7 +51,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **Filee renderer** | built in, on by default (Settings → Engines → *Use the Filee renderer*) | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet take the HWPX writer and rhwp (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
 | rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF when the Filee renderer is off or can't draw a file yet, **HWPX → HWP** (HWP → HWPX too, ranked below the built-in HWP reader) |
 | Archives | built in (SharpCompress, DiscUtils, .NET and Filee's own readers and writers); 7-Zip optional (Settings → *Engines*, ~2 MB download) | **in-process**: ZIP (including ANSYS Workbench WBPZ and Adobe ZXP, and Windows app packages MSIX / APPX), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), 7Z (solid ones too), RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ/ZST), GZ, BZ2, XZ, LZMA, Z, ZST, lzip, CPIO, DEB, RPM, ISO (UDF discs too), IMG and DMG disk images, split (.001), ALZ, EGG, CAB, LHA, ARJ; **7-Zip, when installed**: the rare variants the in-process readers leave to it (see [Archives](#archives)) **→ folder, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, BZ2, XZ, the packs, GMA** (in-process); "Compress into one archive" for any files |
-| LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats only: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (OpenDocument presentations themselves, Keynote, decks with charts, effects or 3D); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off |
+| LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats only: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (Keynote, decks with charts, effects or 3D), PPTX for OpenDocument presentations with what the [PPTX writer](#decks-as-pptx) leaves out (animations, videos, form controls); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (LaTeX, AsciiDoc, Typst, man; and RTF / EPUB from the built-in ones) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT); their AST feeds the built-in PPTX writer (Pandoc's own slides only where Filee assumes a Pandoc that isn't installed) |
 | Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PostScript-based AI/AIT → PDF (images through PDF and PDFium), EPS/PS → PNG; PDF → EPS/PS only when moved above the built-in PostScript writer; smaller PDFs when a preset asks for it; PDF/A-2b for what the built-in PDF/A writer refuses; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
 | Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
@@ -61,7 +61,8 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF → EPUB (CHM, PDB, PML, RB, SNB, TCR, OEB too, below the built-in readers); EPUB → LIT, LRF (MOBI, AZW3, PDB, PML, RB, SNB, TCR too, below the built-in writers); e-books → PDF (ranked above the HWPX writer with the Filee renderer off, see below) |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
-| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it |
+| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows no field and offers it |
+| **Metadata removal** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)) |
 | 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, classic HFS and sealed APFS volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
@@ -2302,8 +2303,8 @@ in-process into the slide model, written from OpenDocument 1.3 Part 3 (`Odf/Draw
 presentations to PDF, PNG and JPG through the [slide renderer](#filee-renderer-slides) (the Filee renderer,
 `Slides/SlideFormats.cs`), drawings to PDF, SVG and PNG through the [drawing engine](#drawings-visio-odg).
 Presentations also reach DOCX, ODT, HWPX and text, a section per slide (`Slides/SlideDeckText.cs`: text frames,
-pictures and table cells in reading order). ODP → PPTX stays with LibreOffice; PowerPoint decks and documents reach
-ODP through the [ODP writer](#odp-writer).
+pictures and table cells in reading order), and PPTX slide for slide ([Decks as PPTX](#decks-as-pptx)); PowerPoint
+decks and documents reach ODP through the [ODP writer](#odp-writer).
 
 - `OdfDrawPackage.cs`: a package through `DocumentPackage`, a flat file through `SafeXml` (up to 256 MB); the mimetype
   must be a presentation or a drawing (or their templates); encrypted packages are refused as for ODT;
@@ -2326,8 +2327,13 @@ ODP through the [ODP writer](#odp-writer).
   graphic or presentation style → the master's outline style → the text style → paragraph → span chain; bulleted and
   numbered lists; padding, anchoring, wrapping, vertical text and columns of text frames; page number, page count,
   footer, header and date fields; tables with spans, covered cells, fills and borders.
+- **Pictures** with their crop (`fo:clip`), mirroring (`style:mirror`), opacity, colour mode, luminance and contrast.
 - **Charts:** chart objects are read by `OdfChartReader` ([Charts](#charts)) and drawn by the slide renderer; the
   ODP writer and the deck's text take a picture of the chart.
+- **To be edited** (`OdfDrawReader.Editable.cs`, for the PPTX writer): hidden slides too, slide names and speaker notes;
+  each master once with its shapes, background and placeholders (box, frame settings, the look of every text level),
+  the pages with their own shapes only; which placeholder a shape is, empty ones too; names, descriptions, links of
+  shapes, the shapes a connector joins; slide numbers as fields. Animations, transitions and videos are counted.
 - **The check** (`FirstUnsupported`, a pass of the reader that draws nothing) names the first chart it doesn't draw,
   OLE or other embedded object, 3D scene or extrusion, Fontwork, shadow, form control, shape type without a preset, or SVG / TIFF
   picture on a shown page, so such a file keeps LibreOffice's route.
@@ -2340,7 +2346,7 @@ ODP through the [ODP writer](#odp-writer).
 - Tests: `OdfDrawTests` (decks and drawings built in code by `OdpBuilder`, checked as model values and as pixels at
   72 dpi) and `OdfDrawRouteTests`.
 
-Not yet: charts `OdfChartReader` doesn't draw, OLE objects, 3D, Fontwork, shadows, form controls (named by the check), notes and animations.
+Not yet: charts `OdfChartReader` doesn't draw, OLE objects, 3D, Fontwork, shadows, form controls (named by the check) and animations.
 
 ## PPTX writer
 
@@ -2408,6 +2414,52 @@ Not yet: two-column layouts (Pandoc's `::: columns`), "Picture with Caption" sli
 contents slide, slide numbers and footers, syntax highlighting of code, and a reference deck (template) to take the
 look from.
 
+### Decks as PPTX
+
+`Slides/PptxDeckWriter*.cs` writes PresentationML from the slide model, so OpenDocument presentations (ODP, OTP, FODP, and
+SXI / STI) become PPTX, PPSX, POTX and the macro-enabled kind of each (without macros) as slides to edit, without
+LibreOffice. The counterpart of `PptxSlideReader`: a written file reads back into the same model, which the tests check
+shape by shape and as pictures. The package is the other PPTX writers' (`PresentationPackage.cs`).
+
+- **Masters and layouts.** Each master page is a slide master with a theme of its own: its background, its shapes and its
+  title, text, footer, date and number placeholders; its presentation styles are the master's text styles, nine levels
+  with their bullets. The layouts are the sets of placeholders the slides have ("Title Slide", "Title and Content",
+  "Two Content", "Title Only", "Blank", ...). A slide's placeholder says only what is different: a title in its place in
+  the master's look is its text. The fonts most text and the titles are in are the theme's, the links' colour its link
+  colour. A slide without the master's shapes hides them, one with a background of its own keeps it, hidden slides stay
+  hidden, notes go on notes pages, slide numbers stay fields.
+- **Shapes** are PowerPoint's presets where these draw the same outline: the reader says which preset a shape's
+  `draw:type` and modifiers may be (`OdfPresets.cs`), `PresetMatch.cs` compares both outlines at the shape's size, and any
+  difference makes it custom geometry, with the text area as shares of the box. Lines and connectors are connectors:
+  straight, or the elbow or curve that runs the same way, joined to the shapes at their ends where the end is at a
+  connection site of a rectangle, rounded rectangle, diamond or ellipse. Groups stay groups; a table in one goes on the
+  slide, since PowerPoint has none in groups. Pictures keep crop, mirroring and recolouring as settings.
+- **Fills, lines, effects:** solid, gradients (an ellipsoid one as a circular one), patterns, pictures stretched or tiled;
+  dashes as the preset or their lengths, caps, joins, compound lines, arrowheads in the nearest of three sizes; shadow,
+  glow, soft edges, reflection, and a turn in space with its extrusion.
+- **Text:** bullets and numbers as `buChar` and `buAutoNum` against the first run's size and colour (`startAt` where the
+  count doesn't go on), indents, spacing, line heights, tabs, right to left, vertical text and columns; links to web and
+  mail addresses, and to other slides by name; anything else a link names is dropped and its text stays. Formula
+  objects are Office Math with a picture for readers without it.
+- **Tables** in the plain table style, each cell with its own fill, borders, margins and spans.
+- **Charts** (`Charts/OoxmlChartWriter.cs`) are chart parts with their workbook: every kind the chart model has but Office
+  2016's, combinations, 3D, trendlines, error bars, data labels, axes and legend. A pie runs clockwise, as Office's always
+  do, whichever way LibreOffice drew it.
+- **Size.** Slides of a size PowerPoint doesn't take (1 to 56 inches a side) are scaled, text and lines with them.
+- **Left out:** animations and slide transitions, videos and sounds, form controls, Fontwork's curve, embedded objects
+  (their picture stays), the actions of shapes other than a link to a slide. The check names them
+  (`OdfDrawReader.FirstUnsupported`, editable), so such a deck takes LibreOffice's route where it is installed. Without
+  LibreOffice the check names nothing, because the next route leads through a Word document and would keep only text and
+  pictures: the deck is written, and its result says what was left out.
+- **Hostile input:** as the ODP writer: 512 million characters of XML, `MaxNestingDepth`, `MaxPackageBytes` of pictures;
+  broken boxes left out, coordinates cut at PowerPoint's 32 bits, names of patterns and presets from a list.
+- Tests: `PptxDeckWriterTests` (every package validated with the Open XML SDK; ODP → PPTX read back, ODP → PPTX → ODP,
+  PPTX → ODP → PPTX, charts with their workbooks) and `PptxDeckWriterFuzzTests` (mutated presentations; what is written must
+  validate).
+
+Not yet: animations and transitions, comments, custom shows, the theme colours newer LibreOffice versions store. Checked with
+the SDK's validator and Filee's own reader; not opened in PowerPoint, Keynote or LibreOffice by the tests.
+
 ## ODP writer
 
 `Odf/Draw/OdpWriter*.cs` writes OpenDocument presentations (ODF 1.3) from the slide model, the one the
@@ -2456,7 +2508,7 @@ same model, which the tests check shape by shape and as pictures.
   a deck keeps LibreOffice's route where it is installed. Every source also goes to OTP and FODP: the writer
   writes the ODP and turns it into the template or the flat file (`Odf/OdfVariants.cs`), since a `DirectOnly`
   edge can't lead on. OpenDocument presentations (ODP, OTP, FODP) are not sources: they become each other through
-  the [forms engine](#opendocument-templates-and-flat-files), and ODP → PPTX stays with LibreOffice.
+  the [forms engine](#opendocument-templates-and-flat-files), and PPTX through [its writer](#decks-as-pptx).
 - **Hostile input:** the model comes from the bounded readers; the writer caps the XML it makes (512 million
   characters), group nesting (`MaxNestingDepth`) and the pictures' bytes (`MaxPackageBytes`), refused with
   `error.document_too_large` (characters, bytes) or `error.document_too_complex` (nesting); non-finite boxes and turns are left out, coordinates cut at ±10 km, characters XML
@@ -3167,6 +3219,40 @@ in the preset library only). Video and audio need FFmpeg.
   XMP packet (`PdfSharpConverter.StripMetadata`); PDFsharp writes a new one with its own name and the save date, and
   that name (as producer, creator and in a comment) is blanked in place (`PdfScrub`). Pages, links, bookmarks and form
   fields stay.
+
+## Removing the location or all metadata
+
+The Metadata tool's *Remove location* and *Remove everything* are Filee's own code for JPEG, PNG, APNG, WebP, GIF, HEIC
+and AVIF (`Metadata/MetadataCleaner`; edges with `RemovesOnly`), whether ExifTool is there or not. Other formats, and any
+save that also changes a field, are ExifTool's. The file is told by its first bytes. A `CleanPlan` lists the parts of the
+file the copy keeps and what goes between or over them; the copy is streamed from it, then planned again: it must have
+nothing more to take out, no place, the same picture bytes and the same orientation, or there is no copy
+(`error.metadata_refused`).
+
+- **Remove location** overwrites blocks at their own length, so nothing in the file moves and whatever counts from a
+  place in it stays right (MPF, a Motion Photo's video, a gain map, HEIF items, maker notes); only a PNG's text chunks
+  are written anew. It takes
+  - EXIF: the GPS directory with its values (zeros take their place) and SubjectLocation, in every directory of the
+    block, also in XMP, IPTC and Photoshop resources kept inside it, and in an EXIF over several JPEG segments;
+  - XMP: every property `PlaceNames` knows by name, whatever its namespace (GPS…, …Location…, …Altitude…, City, State,
+    Country, CountryCode), a structure whole, and W3C's `geo:`; also in extended XMP, which gets its new digest;
+  - IPTC: city, sub-location, province or state, country code and name, content location, with Photoshop's digest;
+  - PNG: the same blocks in `eXIf`, `iTXt` and "Raw profile type …" texts, and a text whose own keyword names a place;
+  - the second pictures of a JPEG (MPF, a gain map), cleaned as JPEGs of their own.
+- **Remove everything** keeps the picture and, of the rest, the orientation (in EXIF, XMP or both, where it was), a whole
+  colour profile, a JPEG's Adobe marker (and JFIF's where its colours depend on it), a PNG's `gAMA`, `sRGB`, `cHRM`,
+  `cICP`, HDR and `sBIT` chunks (and `pHYs` for pixels that aren't square) and how an animation repeats. Comments and
+  application segments between the scans of a progressive JPEG go too. A HEIC or AVIF keeps its items and its size, with
+  the EXIF emptied down to the orientation (1 where it had none, or one outside 1 to 8: an EXIF must hold a field) and the XMP emptied; XMP of a depth or gain map loses only its place.
+- **What stays**, as with ExifTool: a place in the maker notes, a C2PA manifest and other data only its maker can read,
+  and in free text (Remove everything takes those); the video of a Motion Photo and other data after the picture (both
+  leave them: the window says so and doesn't offer Remove everything; a conversion started without the window gets
+  `notice.metadata_holds_more`). Bytes of an EXIF block that no directory points at, a thumbnail's own metadata and a
+  picture kept as text in XMP aren't looked at by Remove location.
+- **Refused** (and then left to ExifTool, when it is installed): segments, chunks, blocks or boxes that don't add up; for Remove location, EXIF, XMP or IPTC that can't be
+  read to its end (Remove everything drops it), extended XMP with a part missing, GPS fields sharing bytes with others;
+  for Remove everything, a critical PNG chunk or a HEIF box or item Filee doesn't know. Limits: 16 MB a block, packed or
+  unpacked, 128 MB altogether, 200 levels of XML and no DTD.
 
 ## Page range words
 
@@ -5194,8 +5280,7 @@ extents are looked up as a file is read. None replays a journal, and none reads 
   file refuses the image; files packed by CompactOS or deduplication leave it to 7-Zip.
 - **HFS+ and HFSX** (`DiskImageHfsPlus.cs`): extents past a fork's eighth, hard links and folder links (inside the volume
   only), names composed (NFC). Left out: symbolic links, devices, resource forks, the journal and the hidden link folders.
-  `LTRData.DiscUtils.HfsPlus`, which read HFS+ before, is still referenced until the DMGs hdiutil writes have been read by
-  the new reader on macOS; nothing but a test uses it.
+  The tests use `DiscUtils.HfsPlus` as an independent reader.
 - **APFS** (`DiskImageApfs.cs`): the newest valid checkpoint, every volume (a folder each when there are several), hashed
   and plain names, holes, cloned files, hard links. Left out: symbolic links, devices, the system's private files, and files
   whose content is only in iCloud. Encrypted volumes are refused; sealed system volumes, Fusion drives and disks of macOS

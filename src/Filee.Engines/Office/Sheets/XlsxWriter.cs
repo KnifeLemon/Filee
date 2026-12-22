@@ -34,6 +34,21 @@ internal static class XlsxWriter
 
     public static void Write(Workbook book, string path)
     {
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        Write(book, zip);
+    }
+
+    /// <summary>The package as bytes, for a workbook inside another file (a chart's data).</summary>
+    public static byte[] ToBytes(Workbook book)
+    {
+        using var output = new MemoryStream();
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+            Write(book, zip);
+        return output.ToArray();
+    }
+
+    private static void Write(Workbook book, ZipArchive zip)
+    {
         var sheets = book.Sheets.Count > 0 ? book.Sheets : [new Worksheet("Sheet1")];
         var names = UniqueNames(sheets.Select(s => s.Name));
         var styles = new StyleTable();
@@ -42,7 +57,6 @@ internal static class XlsxWriter
         var drawings = sheets.Select(s => Drawing(s, pictures)).ToList();
         var extensions = pictures.Files.Select(f => Path.GetExtension(f.Name)).Distinct();
 
-        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
         Add(zip, "[Content_Types].xml",
             """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>""" +
             string.Concat(sheets.Select((_, i) => $"""<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""")) +

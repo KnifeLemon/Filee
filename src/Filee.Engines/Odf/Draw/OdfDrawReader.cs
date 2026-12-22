@@ -24,6 +24,8 @@
 //   drawn from their replacement picture); their points count against a ChartBudget.
 // - Shadows, glow, soft edges and extrusion (OdfDrawReader.Effects.cs); 3D scenes as flat-shaded faces
 //   (OdfDrawReader.Scene3D.cs).
+// - Read to be written as another deck (editable, for the PPTX writer): hidden slides, speaker notes, masters with their
+//   placeholders' text levels, names, links, slide numbers as fields (OdfDrawReader.Editable.cs).
 // Left out: charts and objects without a replacement picture Filee can draw (LibreOffice's own SVM pictures among
 // them), Fontwork, form controls, notes, animations; the capability check (FirstUnsupported, a pass of this reader that
 // draws nothing) names the first of them on a shown page, so such a file can keep LibreOffice's route. Read for
@@ -93,6 +95,7 @@ internal sealed partial class OdfDrawReader
     private readonly DocumentBudget _budget;
     private readonly CancellationToken _cancellationToken;
     private readonly bool _scan;
+    private readonly bool _editable;
     private readonly long _maxVisits;
     private readonly Dictionary<XElement, OdfEnhancedGeometry> _geometries = new(ReferenceEqualityComparer.Instance);
     private readonly ChartBudget _charts = new();
@@ -111,8 +114,9 @@ internal sealed partial class OdfDrawReader
     /// <summary>Elements counted for the note, with the kind: a master's shapes are read again for every page on it.</summary>
     private readonly HashSet<(XElement Element, string Kind)> _counted = [];
 
-    private OdfDrawReader(OdfDrawPackage package, CancellationToken cancellationToken, bool scan)
+    private OdfDrawReader(OdfDrawPackage package, CancellationToken cancellationToken, bool scan, bool editable = false)
     {
+        _editable = editable;
         _package = package;
         _styles = new OdfGraphicStyles(package);
         _budget = new DocumentBudget(package.Limits);
@@ -122,22 +126,27 @@ internal sealed partial class OdfDrawReader
     }
 
     /// <summary>Reads the presentation or drawing at <paramref name="path"/>.</summary>
-    public static SlideDeck Read(string path, DocumentLimits? limits = null, CancellationToken cancellationToken = default)
+    /// <param name="editable">
+    /// Read to be written as another deck, not to be drawn: with hidden slides, notes, masters and placeholders, the
+    /// masters' shapes in the masters only (see SlideModel.cs).
+    /// </param>
+    public static SlideDeck Read(string path, DocumentLimits? limits = null, CancellationToken cancellationToken = default, bool editable = false)
     {
         using var package = OdfDrawPackage.Open(path, limits);
-        return new OdfDrawReader(package, cancellationToken, scan: false).ReadDeck();
+        return new OdfDrawReader(package, cancellationToken, scan: false, editable).ReadDeck();
     }
 
     /// <summary>
     /// The first thing on a shown page the reader doesn't draw (charts and OLE objects without a picture, Fontwork, ...); null when it draws
     /// everything, or when the file can't be read (the conversion then stops with the reader's own reason).
     /// </summary>
-    public static string? FirstUnsupported(string path, CancellationToken cancellationToken = default)
+    /// <param name="editable">For a deck written as another one: also what a picture doesn't show (animations, transitions, videos).</param>
+    public static string? FirstUnsupported(string path, CancellationToken cancellationToken = default, bool editable = false)
     {
         try
         {
             using var package = OdfDrawPackage.Open(path);
-            var reader = new OdfDrawReader(package, cancellationToken, scan: true);
+            var reader = new OdfDrawReader(package, cancellationToken, scan: true, editable);
             reader.ReadDeck();
             return reader._unsupported;
         }
@@ -228,7 +237,8 @@ internal sealed partial class OdfDrawReader
             master ??= _styles.MasterPages.Values.FirstOrDefault();
             masterName = Attr(master, Style + "name") ?? masterName;
             var pageProps = OdfGraphicStyles.Props(_styles.Chain("drawing-page", Attr(page, Draw + "style-name"), OdfScope.Content, false), "drawing-page-properties");
-            if (pageProps[Presentation + "visibility"] == "hidden")
+            var hidden = pageProps[Presentation + "visibility"] == "hidden";
+            if (hidden && !_editable)
                 continue;
             deck ??= NewDeck(master);
             if (deck.Slides.Count >= _package.Limits.MaxPages)
@@ -247,7 +257,9 @@ internal sealed partial class OdfDrawReader
                 ShowPageNumber = pageProps[Presentation + "display-page-number"] == "true",
                 ShowHeader = pageProps[Presentation + "display-header"] == "true",
             };
-            deck.Slides.Add(ReadPage(page, pageProps, context));
+            var slide = _editable ? EditablePage(page, pageProps, context) : ReadPage(page, pageProps, context);
+            slide.Hidden = hidden;
+            deck.Slides.Add(slide);
         }
         deck ??= NewDeck(_styles.MasterPages.Values.FirstOrDefault());
         deck.LeftOut.AddRange(_leftOut.Parts);
@@ -275,7 +287,7 @@ internal sealed partial class OdfDrawReader
             "drawing-page-properties");
         var slide = new Slide();
         // A page fill of its own; without one (or with none) the master's shows through.
-        if (pageProps[Draw + "fill"] is { } fill && fill != "none")
+        if (OwnBackground(pageProps))
             slide.Background = _styles.Fill(pageProps, solid: false);
         else if (pageProps[Presentation + "background-visible"] != "false")
             slide.Background = _styles.Fill(masterProps, solid: false);
@@ -284,6 +296,9 @@ internal sealed partial class OdfDrawReader
         Elements(page.Elements(), slide.Elements, context, OdfScope.Content, onMaster: false);
         return slide;
     }
+
+    /// <summary>A page fill of the page's own; without one (or with none) the master's shows through.</summary>
+    private static bool OwnBackground(OdfProps pageProps) => pageProps[Draw + "fill"] is { } fill && fill != "none";
 
     // ───────────────────────── Elements ─────────────────────────
 
@@ -309,10 +324,19 @@ internal sealed partial class OdfDrawReader
                 if (onMaster && !ShownOnPage(placeholder, context))
                     continue;
                 if (!onMaster && Attr(element, Presentation + "placeholder") == "true")
-                    continue; // an empty placeholder ("click to add text") isn't drawn
+                {
+                    // An empty placeholder ("click to add text") isn't drawn; a deck to edit keeps it.
+                    if (_editable && EmptyPlaceholder(element, placeholder, context) is { } empty)
+                        output.Add(empty);
+                    continue;
+                }
             }
             if (Element(element, context, scope, onMaster) is { } item)
+            {
+                if (_editable)
+                    Describe(item, element);
                 output.Add(item);
+            }
         }
     }
 
@@ -338,7 +362,7 @@ internal sealed partial class OdfDrawReader
                     var group = new SlideGroup();
                     using (_budget.Enter())
                         Elements(element.Elements(), group.Children, context, scope, onMaster);
-                    return Whole(group);
+                    return _editable ? Linked(group, Attr(element, XLink + "href")) : Whole(group);
                 }
             case "frame":
                 return Frame(element, context, scope);
@@ -530,6 +554,7 @@ internal sealed partial class OdfDrawReader
             Commands(geometry.Cost);
             var result = geometry.Evaluate(shape.Bounds.Width, shape.Bounds.Height, shape.Fill is not null, shape.Line is not null);
             shape.Paths = result.Paths;
+            shape.Preset = OdfPresets.Candidate(geometry.Type, geometry.Modifiers, shape.Bounds.Width, shape.Bounds.Height);
             textArea = result.TextRect;
             textRotation = (float)-geometry.TextRotation;
             shape.FlipHorizontal ^= geometry.MirrorHorizontal;
@@ -556,7 +581,9 @@ internal sealed partial class OdfDrawReader
         shape.Effects = Effects(props);
         if (element.Name.LocalName == "rect")
         {
-            shape.Paths = [Rectangle(shape.Bounds, Math.Max(0, Points(Attr(element, Draw + "corner-radius")) ?? 0))];
+            var radius = Math.Max(0, Points(Attr(element, Draw + "corner-radius")) ?? 0);
+            shape.Paths = [Rectangle(shape.Bounds, radius)];
+            shape.Preset = OdfPresets.RoundRectangle(radius, shape.Bounds);
         }
         else
         {
@@ -573,6 +600,7 @@ internal sealed partial class OdfDrawReader
             {
                 path.AddOval(box);
                 shape.Paths = [new SlidePath(path)];
+                shape.Preset = new SlidePreset("ellipse");
             }
             else
             {
@@ -623,7 +651,11 @@ internal sealed partial class OdfDrawReader
         path.Offset(-bounds.Left, -bounds.Top);
         var props = OdfGraphicStyles.Props(StyleChain(element, context, scope), "graphic-properties");
         var shape = new SlideShape { Bounds = bounds, Paths = [new SlidePath(path, PathFill.None)], Line = _styles.Line(props, stroke: true), Effects = Effects(props) };
-        return shape.Line is null ? null : shape;
+        if (shape.Line is null)
+            return null;
+        if (_editable && element.Name.LocalName == "connector")
+            Joins(shape, element);
+        return shape;
     }
 
     /// <summary>draw:polyline, draw:polygon (draw:points) and draw:path (svg:d) in their svg:viewBox, stretched over the box.</summary>
@@ -694,6 +726,8 @@ internal sealed partial class OdfDrawReader
             return null;
         var chain = StyleChain(element, context, scope);
         var props = OdfGraphicStyles.Props(chain, "graphic-properties");
+        if (_editable && element.Element(Draw + "plugin") is not null)
+            Unsupported("videos and sounds", "videos", element);
         var content = element.Elements().FirstOrDefault(e => e.Name == Draw + "text-box" || e.Name == Draw + "image" || e.Name == Draw + "object"
                                                              || e.Name == Draw + "object-ole" || e.Name == Table + "table");
         if (content is null)
@@ -738,8 +772,9 @@ internal sealed partial class OdfDrawReader
         {
             if (_styles.Picture(image) is { } bytes && SlideImages.CanDraw(bytes, _package.Limits))
             {
-                shape.Fill = new PictureFill(new SlideImage(bytes), SKRect.Empty, SKRect.Empty);
+                shape.Fill = PictureOf(bytes, props);
                 shape.IsPicture = true;
+                Mirror(shape, props);
                 if (embedded is not null)
                     LeftOut(embedded == "charts" ? "charts_pictured" : "objects_pictured", element);
                 return shape;

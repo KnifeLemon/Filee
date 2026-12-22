@@ -175,12 +175,13 @@ internal sealed partial class PptxSlideReader
             return null;
         var frame = new SlideTextFrame();
         var counters = new int[10];
+        var starts = new int[10];
         var numbered = new bool[10];
         var first = true;
         foreach (var p in body.Elements(A + "p"))
         {
             _budget.Paragraph();
-            frame.Paragraphs.Add(Paragraph(context, part, p, null, bodies, fontRef, 1, 0, counters, numbered, first));
+            frame.Paragraphs.Add(Paragraph(context, part, p, null, bodies, fontRef, 1, 0, counters, starts, numbered, first));
             first = false;
         }
         return frame;

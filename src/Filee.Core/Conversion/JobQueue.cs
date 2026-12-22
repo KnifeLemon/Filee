@@ -1255,7 +1255,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             && from.Category == FormatCategory.Video && runWith.Media.ReprocessesVideo(target);
         var route = opener is null || metadata
             ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
-                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough)
+                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough, removesOnly: runWith.Metadata is { RemovesOnly: true })
             : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 upscale: upscale, reprocess: reprocess);
         // No translator in the planner (Ollama not running): the captions are still written, untranslated, with a note.
@@ -1264,7 +1264,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             route = opener is null || metadata
                 ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
-                    metadata: metadata, upscale: upscale)
+                    metadata: metadata, upscale: upscale, removesOnly: runWith.Metadata is { RemovesOnly: true })
                 : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption,
                     upscale: upscale, reprocess: reprocess);
             captionsUntranslated = route is not null;
@@ -1275,7 +1275,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             ocr = false;
             route = planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, caption: caption, translate: translate || captionTranslate,
-                metadata: metadata, upscale: upscale);
+                metadata: metadata, upscale: upscale, removesOnly: runWith.Metadata is { RemovesOnly: true });
             scanWithoutText = route is not null;
         }
         if (route is null)

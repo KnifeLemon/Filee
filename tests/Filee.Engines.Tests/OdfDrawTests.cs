@@ -485,8 +485,8 @@ public sealed class OdfDrawTests : IDisposable
     {
         Assert.All(new[] { "odp", "otp", "fodp", "sxi" }, format => Assert.Contains(format, SlideFormats.Decks));
         Assert.Equal(["odg", "otg", "fodg", "sxd"], DrawingFormats.BuiltIn.Select(f => f.Id).Where(OdfDrawReader.Drawings.Contains));
-        // ODP → PPTX stays with LibreOffice: the PPTX writer doesn't take OpenDocument presentations.
-        Assert.DoesNotContain(new PptxWriterConverter().Edges, e => OdfDrawReader.Presentations.Contains(e.From));
+        // ODP → PPTX is a deck written slide for slide, never a document laid out on slides or a step to another format.
+        Assert.All(new PptxWriterConverter().Edges.Where(e => OdfDrawReader.Presentations.Contains(e.From)), e => Assert.True(e is { DirectOnly: true, Checked: true }));
     }
 
     [Fact]

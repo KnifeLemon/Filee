@@ -1,5 +1,6 @@
 // The package of a PowerPoint presentation (PPTX, PresentationML / ECMA-376) as Filee's two deck writers write it by
-// hand: the decks of PDF → PPTX (Pdf/PictureDeckWriter) and the slides of documents (PptxWriter). Parts go
+// hand: the decks of PDF → PPTX (Pdf/PictureDeckWriter), the slides of documents (PptxWriter) and decks of the slide
+// model (Slides/PptxDeckWriter). Parts go
 // into the ZIP as they are written, each with its content type, and [Content_Types].xml lists them when the package
 // is saved; the file appears under its name only then. The parts both writers share are here too: the theme, the
 // notes master and notes slides, the presentation / view / table style properties and the document properties.
@@ -140,14 +141,16 @@ internal sealed class PresentationPackage : IDisposable
     /// The package relationships, document properties and the presentation's property parts (presProps, viewProps,
     /// tableStyles), which every deck has alike.
     /// </summary>
-    public void WriteCommonParts(string? title, IReadOnlyList<string> authors, int slides, int notes)
+    /// <param name="tableStyles">Table styles of the deck's tables (a:tblStyle elements); empty for none.</param>
+    public void WriteCommonParts(string? title, IReadOnlyList<string> authors, int slides, int notes, string tableStyles = "")
     {
         Write("ppt/presProps.xml", $"<p:presentationPr {Namespaces}/>", PresentationTypes + "presProps+xml");
         Write("ppt/viewProps.xml",
             $"<p:viewPr {Namespaces}><p:normalViewPr><p:restoredLeft sz=\"15620\"/><p:restoredTop sz=\"94660\"/></p:normalViewPr>" +
             "<p:gridSpacing cx=\"76200\" cy=\"76200\"/></p:viewPr>", PresentationTypes + "viewProps+xml");
         Write("ppt/tableStyles.xml",
-            "<a:tblStyleLst xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" def=\"{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}\"/>",
+            "<a:tblStyleLst xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" def=\"{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}\"" +
+            (tableStyles.Length == 0 ? "/>" : $">{tableStyles}</a:tblStyleLst>"),
             PresentationTypes + "tableStyles+xml");
 
         var now = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
@@ -226,7 +229,11 @@ internal sealed class PresentationPackage : IDisposable
     }
 
     /// <summary>Office's default colours and fonts; three plain entries in each style list, the least the schema takes.</summary>
-    public static string Theme()
+    /// <param name="major">The font of headings.</param>
+    /// <param name="minor">The font of other text.</param>
+    /// <param name="eastAsian">Its East Asian font; empty to leave it to the language.</param>
+    /// <param name="link">The colour of links (RRGGBB).</param>
+    public static string Theme(string major = "Calibri Light", string minor = "Calibri", string eastAsian = "", string link = "0563C1")
     {
         static string Color(string name, string value) => $"<a:{name}><a:srgbClr val=\"{value}\"/></a:{name}>";
         const string fill = "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>";
@@ -236,10 +243,10 @@ internal sealed class PresentationPackage : IDisposable
                "<a:dk1><a:sysClr val=\"windowText\" lastClr=\"000000\"/></a:dk1><a:lt1><a:sysClr val=\"window\" lastClr=\"FFFFFF\"/></a:lt1>" +
                Color("dk2", "44546A") + Color("lt2", "E7E6E6") + Color("accent1", "4472C4") + Color("accent2", "ED7D31") +
                Color("accent3", "A5A5A5") + Color("accent4", "FFC000") + Color("accent5", "5B9BD5") + Color("accent6", "70AD47") +
-               Color("hlink", "0563C1") + Color("folHlink", "954F72") + "</a:clrScheme>" +
+               Color("hlink", link) + Color("folHlink", "954F72") + "</a:clrScheme>" +
                "<a:fontScheme name=\"Office\">" +
-               "<a:majorFont><a:latin typeface=\"Calibri Light\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont>" +
-               "<a:minorFont><a:latin typeface=\"Calibri\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont></a:fontScheme>" +
+               $"<a:majorFont><a:latin typeface=\"{Escape(major)}\"/><a:ea typeface=\"{Escape(eastAsian)}\"/><a:cs typeface=\"\"/></a:majorFont>" +
+               $"<a:minorFont><a:latin typeface=\"{Escape(minor)}\"/><a:ea typeface=\"{Escape(eastAsian)}\"/><a:cs typeface=\"\"/></a:minorFont></a:fontScheme>" +
                "<a:fmtScheme name=\"Office\">" +
                $"<a:fillStyleLst>{fill}{fill}{fill}</a:fillStyleLst>" +
                $"<a:lnStyleLst>{lines}</a:lnStyleLst>" +

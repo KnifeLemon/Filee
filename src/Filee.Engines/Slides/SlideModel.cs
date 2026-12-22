@@ -13,6 +13,11 @@
 //   text. Masters in ODP (style:master-page) and Visio (master shapes) resolve the same way.
 // - Fills, lines and colours are final values (SKColor with alpha), pictures their encoded bytes.
 //
+// A deck read to be written as another deck (OdfDrawReader's editable mode, for PptxDeckWriter) also says what a picture
+// doesn't need: hidden slides, speaker notes, the master a slide is on with its placeholders' text levels, which
+// placeholder a shape is, names, links and the shapes a connector joins. A slide's Elements are then only its own; its
+// master's shapes are in the master. The renderer and the ODP writer take decks read for drawing.
+//
 // Lengths are points, y downwards, each element's box in its parent's coordinates (the slide, or a group's child space).
 
 using Filee.Engines.Hwp.Hwpx;
@@ -39,7 +44,56 @@ internal sealed class Slide
     public SlideFill? Background { get; set; }
 
     public List<SlideElement> Elements { get; } = [];
+
+    /// <summary>The slide's own name; null for none (editable decks only, as the members below).</summary>
+    public string? Name { get; set; }
+
+    /// <summary>Left out of the slide show.</summary>
+    public bool Hidden { get; set; }
+
+    /// <summary>The speaker notes, a paragraph per line.</summary>
+    public IReadOnlyList<string> Notes { get; set; } = [];
+
+    /// <summary>
+    /// The master the slide is on, whose shapes are then not among <see cref="Elements"/>; a slide that shows the
+    /// master's background has the very same <see cref="Background"/> as it. Null in a deck read for drawing.
+    /// </summary>
+    public SlideMaster? Master { get; set; }
+
+    /// <summary>The master's shapes show behind the slide's.</summary>
+    public bool ShowsMaster { get; set; } = true;
 }
+
+/// <summary>A master of an editable deck: its background, its own shapes and its placeholders.</summary>
+internal sealed class SlideMaster
+{
+    public string? Name { get; init; }
+    public SlideFill? Background { get; init; }
+    public List<SlideElement> Elements { get; } = [];
+    public List<SlidePlaceholder> Placeholders { get; } = [];
+
+    public SlidePlaceholder? Placeholder(PlaceholderKind kind) => Placeholders.FirstOrDefault(p => p.Kind == kind);
+}
+
+/// <summary>What a placeholder holds.</summary>
+internal enum PlaceholderKind
+{
+    Title,
+    Subtitle,
+
+    /// <summary>The outline: text on up to nine levels.</summary>
+    Body,
+    DateTime,
+    Footer,
+    SlideNumber,
+}
+
+/// <summary>A master's placeholder: where it is, its text frame's settings (no paragraphs) and how each level's text looks.</summary>
+/// <param name="Bounds">Its box; null when the master only has its styles.</param>
+internal sealed record SlidePlaceholder(PlaceholderKind Kind, SKRect? Bounds, SlideTextFrame Frame, IReadOnlyList<SlideTextLevel> Levels);
+
+/// <summary>How the text of one outline level looks: a paragraph without text, its bullet or number and a tab when it has one.</summary>
+internal sealed record SlideTextLevel(HParagraph Paragraph);
 
 /// <summary>Something drawn on a slide, in a box of its parent, turned and mirrored about the box's centre.</summary>
 internal abstract class SlideElement
@@ -52,6 +106,14 @@ internal abstract class SlideElement
 
     public bool FlipHorizontal { get; set; }
     public bool FlipVertical { get; set; }
+
+    /// <summary>The element's name and the text that describes it (editable decks only, as <see cref="Link"/>).</summary>
+    public string? Name { get; set; }
+
+    public string? Description { get; set; }
+
+    /// <summary>Where a click on the element leads: an address, or "#" and a slide's name.</summary>
+    public string? Link { get; set; }
 }
 
 /// <summary>A shape: outlines with a fill and a line, and text. A picture is a shape filled with a picture.</summary>
@@ -78,7 +140,25 @@ internal sealed class SlideShape : SlideElement
 
     /// <summary>The shape turned in space and extruded; null for a flat one.</summary>
     public SlideThreeD? ThreeD { get; set; }
+
+    /// <summary>
+    /// The DrawingML preset the outlines may be, as the reader knows it from the file; a hint, since a file's own path
+    /// under a preset's name can be another one: a writer compares the outlines (PresetMatch).
+    /// </summary>
+    public SlidePreset? Preset { get; set; }
+
+    /// <summary>The placeholder the shape is on its slide; null for none (editable decks only).</summary>
+    public PlaceholderKind? Placeholder { get; set; }
+
+    /// <summary>A connector's ends: the shapes it joins (editable decks only); null for any other shape.</summary>
+    public SlideConnection? Connection { get; set; }
 }
+
+/// <summary>A preset shape by its DrawingML name (<see cref="PresetShapes"/>) with the adjust values that aren't its defaults.</summary>
+internal sealed record SlidePreset(string Name, IReadOnlyDictionary<string, double>? Adjust = null);
+
+/// <summary>The shapes a connector starts and ends at; null for a loose end.</summary>
+internal sealed record SlideConnection(SlideShape? Start, SlideShape? End);
 
 /// <summary>
 /// The effects of a shape (DrawingML a:effectLst; ODF draw:shadow and LibreOffice's loext:glow-* and loext:softedge-*),
@@ -213,6 +293,9 @@ internal enum TextDirection
 internal sealed class SlideTextFrame
 {
     public List<HParagraph> Paragraphs { get; } = [];
+
+    /// <summary>The outline level of each paragraph (0 = the top one), when the reader knows them; else empty.</summary>
+    public List<int> Levels { get; } = [];
 
     /// <summary>The geometry's text rectangle in the box's coordinates; null = the whole box.</summary>
     public SKRect? Area { get; set; }

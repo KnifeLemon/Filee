@@ -97,9 +97,14 @@ public sealed class RoutePlanner
     /// <see cref="ConversionEdge.Metadata"/> edge from the format to itself, or none. Without it those edges are never
     /// taken.
     /// </param>
+    /// <param name="removesOnly">
+    /// With <paramref name="metadata"/>: only the location or everything is taken out
+    /// (<see cref="Presets.MetadataEdits.RemovesOnly"/>), so a <see cref="ConversionEdge.RemovesOnly"/> edge will do and
+    /// comes before any other.
+    /// </param>
     public Route? Plan(string from, string to, bool frames = false, bool shaping = false, bool motionPhoto = false, bool livePhoto = false,
         bool ocr = false, bool caption = false, bool translate = false, bool metadata = false, bool upscale = false,
-        bool withoutChecked = false, string? ocrThrough = null)
+        bool withoutChecked = false, string? ocrThrough = null, bool removesOnly = false)
     {
         from = from.ToLowerInvariant();
         to = to.ToLowerInvariant();
@@ -107,7 +112,8 @@ public sealed class RoutePlanner
         // Nothing else may write the file: any other engine would re-encode it, and no other step may come with it.
         if (metadata)
         {
-            var writer = from == to ? EdgesFrom(from).Where(e => e.Edge.To == to && e.Edge.Metadata).OrderBy(e => e.Cost).FirstOrDefault() : default;
+            var writer = from == to ? EdgesFrom(from).Where(e => e.Edge.To == to && e.Edge.Metadata && (removesOnly || !e.Edge.RemovesOnly))
+                .OrderByDescending(e => e.Edge.RemovesOnly).ThenBy(e => e.Cost).FirstOrDefault() : default;
             return writer.Converter is null ? null : new Route([new RouteStep(writer.Converter, from, to, Metadata: true)], writer.Cost);
         }
 

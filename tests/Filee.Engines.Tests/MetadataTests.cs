@@ -1089,7 +1089,9 @@ public class MetadataTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var tool = BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.MetadataId);
         tool.Output.Conflict = ConflictPolicy.Rename;
 
-        var job = await fx.ConvertAsync([path], MetadataTool.ConversionOf(tool, new MetadataEdits { RemoveAll = true }, replaceOriginal: false));
+        // With a field to write, so it is ExifTool's to do: removing everything alone is Filee's own in a PNG.
+        var edits = new MetadataEdits { RemoveAll = true, Set = { ["XMP-dc:Title"] = ["New"] } };
+        var job = await fx.ConvertAsync([path], MetadataTool.ConversionOf(tool, edits, replaceOriginal: false));
 
         var file = Assert.Single(job.Files);
         Assert.Equal((FileState.Failed, "error.metadata_refused"), (file.State, file.ErrorKey));

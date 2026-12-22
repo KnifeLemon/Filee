@@ -319,6 +319,11 @@ without touching the file's content.
 - Only an engine that writes metadata and nothing else takes such a conversion: `ConversionEdge.Metadata`, never part
   of an ordinary route, and with `RoutePlanner.Plan(metadata: true)` the whole route or none. Without one the file
   fails (`error.no_route`, with the route asked for, so `filee` can name the package), never re-encoded instead.
+- There are two: `ExifToolConverter`, and `MetadataCleanerConverter` with Filee's own *Remove location* and *Remove
+  everything* for JPEG, PNG, APNG, WebP, GIF, HEIC and AVIF. The second's edges are `ConversionEdge.RemovesOnly`: they are
+  taken only for changes that ask for one of those two and nothing else (`MetadataEdits.RemovesOnly`), and then before
+  ExifTool's, whether it is installed or not. What goes and what stays is in ENGINES.md, *Removing the location or all
+  metadata*; the points below on ExifTool's writing are about every other save.
 - Remove location takes what ExifTool can write. What it can't reach is said, not hidden: a place kept whole with a
   block (a camera's maker notes, a C2PA manifest; `ExifTool.LocationOutOfReach`) is named in the window, and a video
   always says its tracks can hold location (an action camera's or a drone's route), which ExifTool can't remove.
@@ -350,7 +355,12 @@ without touching the file's content.
   hint says so. A file that holds more than its picture (`ExifTool.HoldsMore`: a Motion Photo's video, an MPF second
   picture, a gain map, a Samsung trailer) doesn't offer it, and the window says why: it would orphan what's there and
   leave that metadata, which no field shows. Camera RAW and DNG don't offer it either.
-- Without ExifTool the window reads nothing and offers Settings → Engines: a metadata library inside Filee can be made
+- Without ExifTool the window shows no field and offers Settings → Engines. For a picture `MetadataCleaner` knows, it asks
+  `MetadataCleaner.LookAsync` (a dry run of Remove location: nothing kept, every block within limits, stopped with the
+  window) whether there is a place, a second picture or a video, or data nobody can look into, says so, and has Remove
+  location, Remove everything and Save; the pill names what was pressed, and pressing it again takes it back. A picture
+  that can't be read offers nothing.
+- Every field is ExifTool's to read: a metadata library inside Filee can be made
   to hang or fill the memory by a small file, and can't be stopped, while ExifTool runs apart under limits of time,
   memory and output: a small file can make it hold and print gigabytes of text, and a file over them goes to the summary
   as holding too much past the output or memory limit, as unreadable past the time limit, or with more than 100,000
