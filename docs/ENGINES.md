@@ -1560,7 +1560,9 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     "글꼴에 어울리는 줄 높이" from the fonts' OS/2 win ascent and descent.
   - Characters: size, ratio, letter spacing, baseline shift, super- and subscript, colour, shade, underline,
     strike-through, links and bookmarks; synthetic bold and italic (`GlyphRun.Embolden` / `SkewX`) for faces a family
-    lacks.
+    lacks. Synthetic bold (documents, sheets and slides) grows each stroke by 3.1 % of the font size, Skia's own
+    amount. Measured for #2346: WPS's PDFs have an outline of 2.9 %, LibreOffice's 3.3 %, DirectWrite's bold simulation
+    grows by 2 %, rhwp's outline is 2 %, which `RhwpBold` makes 4 %. Word itself wasn't there to compare with.
   - Direction: a simplified bidirectional algorithm (strong letters and numbers set the levels, neutrals take the
     direction around them, rule L2 reorders). The runs stay in logical order in the page, so the PDF's text reads as
     it was written. Explicit embeddings, isolates and brackets come with the bidi milestone.
