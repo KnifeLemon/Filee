@@ -4,7 +4,11 @@
 //
 // Excel measures at 96 dpi with the font at a whole pixel size: 11 pt is 15 px, whose digits are 7 px wide in Calibri
 // (columns) and whose ascent and descent round to 14 + 4 px, plus 2 px of padding: the 20 px (15 pt) default row.
+//
+// Digits are as wide as GDI draws them: the font's device width table (hdmx) where it has the size, else the width rounded
+// to a pixel, so SimSun's 7.5 px digits at 11 pt take 8. Checked against GetCharWidth32 for the fonts below at 11 to 27 px.
 
+using System.Buffers.Binary;
 using Filee.Engines.Rendering;
 using Filee.Engines.Typesetting;
 using SkiaSharp;
@@ -21,7 +25,7 @@ internal sealed record TextStyle(string Family, double Size, bool Bold = false, 
 /// <summary>Excel's metrics of a font at a size, in 96 dpi pixels.</summary>
 /// <param name="Ascent">Rounded ascent.</param>
 /// <param name="Descent">Rounded descent.</param>
-/// <param name="DigitWidth">The widest digit, truncated.</param>
+/// <param name="DigitWidth">The widest digit in whole pixels, as GDI draws it.</param>
 internal readonly record struct PixelMetrics(int Ascent, int Descent, int DigitWidth, double SpaceWidth)
 {
     /// <summary>The height of a line of this font in a cell (Excel's row height for it): ascent, descent and 2 px.</summary>
@@ -42,7 +46,65 @@ internal sealed class SheetFonts : IDisposable
         ["Calibri"] = (1038, 463, 1950, 550),
         ["Arial"] = (1139, 569, 1854, 434),
         ["Times New Roman"] = (1024, 512, 1825, 443),
+        // The Normal style of Chinese, Japanese and Korean Excel, by the names workbooks give.
+        ["SimSun"] = (1024, 1024, 1760, 288),
+        ["宋体"] = (1024, 1024, 1760, 288),
+        ["DengXian"] = (1079, 561, 1659, 475),
+        ["等线"] = (1079, 561, 1659, 475),
+        ["MS PGothic"] = (1024, 624, 1760, 288),
+        ["ＭＳ Ｐゴシック"] = (1024, 624, 1760, 288),
+        ["Yu Gothic"] = (1139, 584, 2017, 619),
+        ["游ゴシック"] = (1139, 584, 2017, 619),
+        ["Malgun Gothic"] = (1128, 720, 2229, 495),
+        ["맑은 고딕"] = (1128, 720, 2229, 495),
     };
+
+    private const uint Hdmx = 'h' << 24 | 'd' << 16 | 'm' << 8 | 'x', Eblc = 'E' << 24 | 'B' << 16 | 'L' << 8 | 'C';
+
+    /// <summary>The width in pixels of a digit <paramref name="advance"/> wide per <paramref name="em"/>, in a font without device widths.</summary>
+    private static int Rounded(double advance, double em, double pixelSize) => (int)Math.Round(advance * pixelSize / em, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// The digit width of a font named in <see cref="KnownFonts"/>, rounded, but for the sizes whose hinted digits are a
+    /// pixel narrower (Calibri 11, the default of Western Excel, and some of Times New Roman's).
+    /// </summary>
+    private static int KnownDigit(string family, int digit, double pixelSize)
+    {
+        var narrower = family.Equals("Calibri", StringComparison.OrdinalIgnoreCase) ? pixelSize is 15
+            : family.Equals("Times New Roman", StringComparison.OrdinalIgnoreCase) && pixelSize is 13 or 15 or 19;
+        return Rounded(digit, 2048, pixelSize) - (narrower ? 1 : 0);
+    }
+
+    /// <summary>The widest digit of an installed font: from its device widths, else rounded.</summary>
+    private int InstalledDigit(PageFont font, double em, double pixelSize)
+    {
+        var typeface = font.Typeface;
+        // hdmx: version, number of records, record size; a record is the pixel size, the widest glyph and a byte per glyph.
+        if (typeface.TryGetTableData(Hdmx, out var table) && table.Length >= 8)
+        {
+            var count = BinaryPrimitives.ReadUInt16BigEndian(table.AsSpan(2));
+            var size = BinaryPrimitives.ReadUInt32BigEndian(table.AsSpan(4));
+            for (var i = 0; i < count && size is > 2 and < 1 << 20 && 8 + (i + 1) * (long)size <= table.Length; i++)
+            {
+                var record = table.AsSpan(8 + i * (int)size, (int)size);
+                if (record[0] != pixelSize)
+                    continue;
+                var widest = 0;
+                for (var d = '0'; d <= '9'; d++)
+                {
+                    if (typeface.GetGlyph(d) is > 0 and var glyph && glyph + 2 < record.Length)
+                        widest = Math.Max(widest, record[glyph + 2]);
+                }
+                if (widest > 0)
+                    return widest;
+            }
+        }
+        var advance = 0;
+        for (var d = '0'; d <= '9'; d++)
+            advance = Math.Max(advance, _shaper.Shape(font, d.ToString()).Advance);
+        // Fonts with bitmaps for small sizes (Gulim, Batang) draw proportional digits a little narrower there.
+        return advance * 2 != em && typeface.TryGetTableData(Eblc, out _) ? (int)Math.Floor(advance * pixelSize / em) : Rounded(advance, em, pixelSize);
+    }
 
     public SheetFonts(FontResolver? resolver = null) => _resolver = resolver ?? new FontResolver();
 
@@ -78,7 +140,7 @@ internal sealed class SheetFonts : IDisposable
         if (installed is null && KnownFonts.TryGetValue(family, out var known))
         {
             result = new PixelMetrics((int)Math.Round(known.Ascent * pixelSize / 2048), (int)Math.Round(known.Descent * pixelSize / 2048),
-                (int)Math.Floor(known.Digit * pixelSize / 2048), known.Space * pixelSize / 2048);
+                KnownDigit(family, known.Digit, pixelSize), known.Space * pixelSize / 2048);
         }
         else if ((installed ?? Font(family, bold, italic)) is { } font)
         {
@@ -86,11 +148,11 @@ internal sealed class SheetFonts : IDisposable
             var em = (double)metrics.UnitsPerEm;
             var ascent = metrics.WinAscent > 0 ? metrics.WinAscent : metrics.Ascender;
             var descent = metrics.WinDescent > 0 ? metrics.WinDescent : -metrics.Descender;
-            var digit = 0;
-            for (var d = '0'; d <= '9'; d++)
-                digit = Math.Max(digit, _shaper.Shape(font.Font, d.ToString()).Advance);
+            // A font of the same widths may stand in for a known one (Carlito for Calibri).
+            var digit = !bold && !italic && KnownFonts.TryGetValue(family, out var named) ? KnownDigit(family, named.Digit, pixelSize)
+                : InstalledDigit(font.Font, em, pixelSize);
             result = new PixelMetrics((int)Math.Round(ascent * pixelSize / em), (int)Math.Round(descent * pixelSize / em),
-                (int)Math.Floor(digit * pixelSize / em), _shaper.Shape(font.Font, " ").Advance * pixelSize / em);
+                digit, _shaper.Shape(font.Font, " ").Advance * pixelSize / em);
         }
         else
         {

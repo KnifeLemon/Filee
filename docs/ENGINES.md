@@ -1117,14 +1117,15 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   Indic and Thai sheets are shaped. Pictures of the pages go on from its PDF through PDFium.
 - **Units** (`SheetPagination`, `SheetRowHeights`, `SheetText`). Excel measures at 96 dpi (0.75 pt a pixel) with
   the Normal style's font at a whole pixel size. A column of width *w* (characters, as files store it) is
-  Truncate(((256 × *w* + Truncate(128 / mdw)) / 256) × mdw) pixels, mdw the font's widest digit (Calibri 11 → 15 px →
-  7 px). Columns without a width use the file's default width, else baseColWidth (8) digits + 5 px rounded up to a
+  Truncate(((256 × *w* + Truncate(128 / mdw)) / 256) × mdw) pixels, mdw the font's widest digit as GDI
+  draws it, from the font's `hdmx` table or rounded (Calibri 11 → 15 px → 7 px; 宋体, 等线, 맑은 고딕 and 游ゴシック 11
+  → 8 px). Columns without a width use the file's default width, else baseColWidth (8) digits + 5 px rounded up to a
   multiple of 8 px: 64 px (48 pt) for Calibri 11, 72 px for 맑은 고딕 11. ODS widths are points. A row's height is the
   file's (custom, or the autofit Excel and Calc store), else Excel's autofit: one line of a font is its rounded win
   ascent + descent + 2 px (Calibri 11: 14 + 4 + 2 = 20 px = 15 pt; Arial 10: 17 px; 맑은 고딕 11: 22 px), wrapped
   text a line per line in its column's width, rotated text its extent, at least the sheet's default height; merged
-  cells don't count. When the Normal font isn't installed, the metrics of Calibri, Arial and Times New Roman are
-  known, so the page breaks don't depend on the PC.
+  cells don't count. When the Normal font isn't installed, the metrics of Calibri, Arial, Times New
+  Roman and the default fonts of Chinese, Japanese and Korean Excel are known, so the page breaks don't depend on the PC.
 - **What prints.** Every visible sheet with something on it (Excel's *Print Entire Workbook*), each with its own page
   setup: its print area (several ranges each start on a new page; whole columns or rows are cut to the used range),
   else its used range — the cells with text, a fill or borders, merged areas and pictures, from the first of them
