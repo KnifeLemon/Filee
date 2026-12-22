@@ -61,8 +61,8 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF → EPUB (CHM, PDB, PML, RB, SNB, TCR, OEB too, below the built-in readers); EPUB → LIT, LRF (MOBI, AZW3, PDB, PML, RB, SNB, TCR too, below the built-in writers); e-books → PDF (ranked above the HWPX writer with the Filee renderer off, see below) |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
-| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows no field and offers it |
-| **Metadata removal** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)) |
+| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows the common fields of pictures and offers it |
+| **Metadata** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)); without ExifTool also the **common fields** of these and TIFF, which it changes in **JPG, PNG, APNG and WEBP** (see [The common fields without ExifTool](#the-common-fields-without-exiftool)) |
 | 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, classic HFS and sealed APFS volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
@@ -3224,7 +3224,7 @@ in the preset library only). Video and audio need FFmpeg.
 
 The Metadata tool's *Remove location* and *Remove everything* are Filee's own code for JPEG, PNG, APNG, WebP, GIF, HEIC
 and AVIF (`Metadata/MetadataCleaner`; edges with `RemovesOnly`), whether ExifTool is there or not. Other formats, and any
-save that also changes a field, are ExifTool's. The file is told by its first bytes. A `CleanPlan` lists the parts of the
+save that also changes a field, are ExifTool's (without it, see the next section). The file is told by its first bytes. A `CleanPlan` lists the parts of the
 file the copy keeps and what goes between or over them; the copy is streamed from it, then planned again: it must have
 nothing more to take out, no place, the same picture bytes and the same orientation, or there is no copy
 (`error.metadata_refused`).
@@ -3253,6 +3253,48 @@ nothing more to take out, no place, the same picture bytes and the same orientat
   read to its end (Remove everything drops it), extended XMP with a part missing, GPS fields sharing bytes with others;
   for Remove everything, a critical PNG chunk or a HEIF box or item Filee doesn't know. Limits: 16 MB a block, packed or
   unpacked, 128 MB altogether, 200 levels of XML and no DTD.
+
+## The common fields without ExifTool
+
+When ExifTool is there, it shows and changes the fields: it knows far more of them. Without it the Metadata tool uses
+Filee's own reader and writer (`Metadata/MetadataReader`, `MetadataWriter`), and the window says that the file may hold
+more. Names, groups and printed values are the ones ExifTool gives ("ExifIFD:ExposureTime" "1/120", "GPS:GPSLatitude"
+"45 deg 30' 6.12\""), so a saved preset works with either; `OwnFieldsMetadataTests` compares the two where an ExifTool
+is there (CI's metadata job).
+
+- **Shown**, for JPEG, PNG, APNG, WebP, GIF, HEIC, AVIF and TIFF:
+  - EXIF: the first directory, the Exif and GPS directories, the interoperability index and the other pages' or the
+    thumbnail's directory, by the table in `ExifNames` (Exif 3.0's fields with a printed form, TIFF 6.0's descriptive
+    ones, Windows' title, comment, author, keywords, subject and rating);
+  - XMP, also extended XMP and XMP kept in EXIF, a PNG's texts or Photoshop's resources: the properties in `XmpNames`,
+    any other by the same naming rule but in the namespaces whose values ExifTool prints in words (`exif`, `tiff`, `crs`,
+    …), and the parts of the history, the origin, the locations and the contact info;
+  - IPTC's application record, a PNG's texts and date, a JPEG's or GIF's comment, the first facts of the file (type,
+    size, colours, JFIF) and of its colour profile.
+  - A tag Filee doesn't know, or can't print the same way, is left out, never shown under a made-up name: maker notes, C2PA,
+    MPF, structures of other namespaces, a list of over 1,000 entries, a value over 1 MB, XMP over 4 MB.
+- **Changed**, in JPEG, PNG, APNG and WebP: the fields `ExifTool.IsEditable` allows and Filee has a way back for, in the
+  first, Exif and GPS directories, XMP, IPTC (JPEG only), a PNG's standard texts and date, a JPEG's comment. The others
+  show a lock. Remove location or Remove everything in the same save is done first, by the cleaner. HEIC, AVIF, GIF and TIFF
+  are read-only here.
+  - *EXIF*: nothing that is there moves, as maker notes count from places of their own. A new value goes in the old
+    one's place when it fits, otherwise to the block's end, as does a directory that gets longer; what they leave is
+    overwritten with zeros. Refused: directories that don't add up or are pointed at twice, a value that shares its bytes
+    with another, an EXIF over several segments.
+  - *XMP*: the property is changed where it is, in the form it should have (other languages of a title stay); the packet
+    keeps its length when it fits, otherwise it gets 2 KB of padding. Refused: a property that is there twice, a part of a
+    structure.
+  - *IPTC*: other resources stay byte for byte, the digest is made again where it was right, and text beyond Latin-1
+    turns the block into UTF-8 with its other texts written again.
+  - *The file*: the list of a JPEG's other pictures (MPF) gets their new places. Not changed at all, and shown read-only:
+    a JPEG with maker notes and more pictures or a video behind the first (the notes may count to them), a file with
+    unknown data after its picture, one with the same kind of block twice.
+- **Checked**: the copy is read again. Every change reads as asked, every other field Filee reads is as it was, every
+  EXIF entry (known or not) has the same value in the same place, every other XMP property and IPTC resource is the same,
+  and every part of the file but the changed blocks holds the same bytes. Otherwise there is no copy
+  (`error.metadata_refused`).
+- Differences from ExifTool's writing: a new EXIF gets only the field and the version numbers the standard asks for, not a
+  resolution; a value must be one of the printed words, whole; `XMP-exif` coordinates keep eight decimals of a minute.
 
 ## Page range words
 
