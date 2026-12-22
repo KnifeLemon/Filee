@@ -13,10 +13,11 @@
 //   text. Masters in ODP (style:master-page) and Visio (master shapes) resolve the same way.
 // - Fills, lines and colours are final values (SKColor with alpha), pictures their encoded bytes.
 //
-// A deck read to be written as another deck (OdfDrawReader's editable mode, for PptxDeckWriter) also says what a picture
-// doesn't need: hidden slides, speaker notes, the master a slide is on with its placeholders' text levels, which
-// placeholder a shape is, names, links and the shapes a connector joins. A slide's Elements are then only its own; its
-// master's shapes are in the master. The renderer and the ODP writer take decks read for drawing.
+// A deck read to be written as another deck (a reader's editable mode) also says what a picture doesn't need: hidden
+// slides, speaker notes, names, descriptions and links; and for PptxDeckWriter (OdfDrawReader, the whiteboards) the master
+// a slide is on with its placeholders' text levels, which placeholder a shape is and the shapes a connector joins. The
+// Elements of a slide with a master are only its own; its master's shapes are in the master. The renderer takes decks read
+// for drawing, the ODP writer decks whose slides have no master (PptxSlideReader's).
 //
 // Lengths are points, y downwards, each element's box in its parent's coordinates (the slide, or a group's child space).
 

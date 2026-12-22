@@ -39,20 +39,23 @@ internal static class PptReader
     }
 
     /// <summary>Writes the PPTX package of the presentation at <paramref name="path"/> to <paramref name="output"/>.</summary>
-    public static void ToPptx(string path, string output, DocumentLimits? limits = null, CancellationToken cancellationToken = default)
+    /// <returns>What the translation left out, by the deck note's kind.</returns>
+    public static IReadOnlyDictionary<string, int> ToPptx(string path, string output, DocumentLimits? limits = null, CancellationToken cancellationToken = default)
     {
+        var kinds = new Dictionary<string, int>(StringComparer.Ordinal);
         if (!CompoundFile.HasSignature(path))
         {
             File.Copy(path, output, overwrite: true); // already a package
-            return;
+            return kinds;
         }
         using var file = PptFile.Open(path, limits ?? DocumentLimits.Default);
         var temp = output + $".{Guid.NewGuid():N}.tmp";
         try
         {
             using (var stream = File.Create(temp))
-                PptToPptx.Write(file, stream, cancellationToken);
+                PptToPptx.Write(file, stream, cancellationToken, kinds);
             File.Move(temp, output, overwrite: true);
+            return kinds;
         }
         finally
         {

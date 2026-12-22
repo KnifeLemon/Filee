@@ -2,11 +2,12 @@
 // model.
 //
 // - PowerPoint decks (PPTX, PPTM, POTX, POTM, PPSX, and PowerPoint 97–2003 as the PPTX package it translates to) are
-//   read by the slide renderer's reader (PptxSlideReader) with their speaker notes (PptxNotes): charts become ODF chart
-//   objects, outer shadows, glow and soft edges LibreOffice's shadow, glow and soft edge attributes, reflections a
+//   read by the slide renderer's reader (PptxSlideReader, editable: with hidden slides, speaker notes, names and links):
+//   charts become ODF chart objects, outer shadows, glow and soft edges LibreOffice's shadow, glow and soft edge attributes, reflections a
 //   faded mirror copy, a shape's turn in space and extrusion ODF extrusion attributes. Their edges are checked with the
 //   renderer's capability check for the ODP writer: a deck with charts nothing reads and no picture of, inner shadows,
-//   blur, WordArt or other things the model leaves out takes LibreOffice's route where LibreOffice is installed.
+//   blur, WordArt or other things the model leaves out takes LibreOffice's route where LibreOffice is installed. What is
+//   left out of a deck written here, animations and videos too, is named in the file's result.
 // - Every other format the document readers read (Markdown, the markup languages, Word, ODT, HWP / HWPX, HTML,
 //   spreadsheets, e-books, ...) is laid out on slides by the PPTX writer first (a slide per heading, Pandoc's rules),
 //   then written as the same deck in ODP, so both writers give the same slides.
@@ -43,7 +44,11 @@ public sealed class OdpWriterConverter : IConverter, ICapabilityCheck
     /// <summary>Formats that don't become slides through the PPTX writer: decks (their own slides), PDF (its own slides) and ODF presentations.</summary>
     private static readonly HashSet<string> NotDocuments = new([.. SlideFormats.Decks, "pdf"], StringComparer.OrdinalIgnoreCase);
 
+    private readonly Func<bool> _findLibreOffice;
     private bool? _pandoc;
+
+    /// <param name="libreOfficeInstalled">Whether LibreOffice is there (tests stand one in); <see cref="LibreOfficeConverter.Installed"/> by default.</param>
+    public OdpWriterConverter(Func<bool>? libreOfficeInstalled = null) => _findLibreOffice = libreOfficeInstalled ?? LibreOfficeConverter.Installed;
 
     public string Id => "odp-writer";
     public string DisplayName => "ODP writer (built-in)";
@@ -72,7 +77,7 @@ public sealed class OdpWriterConverter : IConverter, ICapabilityCheck
     /// </summary>
     public string? FirstUnsupported(string sourcePath, string sourceFormat) =>
         Decks.Contains(sourceFormat, StringComparer.OrdinalIgnoreCase)
-            ? SlideFormats.FirstUnsupported(sourcePath, sourceFormat, forOdp: true)
+            ? SlideFormats.FirstUnsupported(sourcePath, sourceFormat, forOdp: true, editable: true)
             : DocumentReaders.Unsupported(sourcePath, sourceFormat);
 
     public EngineStatus GetStatus()
@@ -85,18 +90,9 @@ public sealed class OdpWriterConverter : IConverter, ICapabilityCheck
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         progress?.Report(0.1);
-        string deckPath;
-        if (Decks.Contains(step.From, StringComparer.OrdinalIgnoreCase))
-        {
-            deckPath = step.InputPath;
-            if (step.From == PptReader.Format)
-            {
-                // Translated to PPTX once, for the slides and their notes.
-                deckPath = Path.Combine(step.WorkDirectory, "slides.pptx");
-                await Task.Run(() => PptReader.ToPptx(step.InputPath, deckPath, cancellationToken: cancellationToken), cancellationToken);
-            }
-        }
-        else
+        var deckPath = step.InputPath;
+        var isDeck = Decks.Contains(step.From, StringComparer.OrdinalIgnoreCase);
+        if (!isDeck)
         {
             var document = await DocumentReaders.ReadAsync(step.InputPath, step.From, step.WorkDirectory, cancellationToken);
             progress?.Report(0.4);
@@ -110,18 +106,23 @@ public sealed class OdpWriterConverter : IConverter, ICapabilityCheck
             return [];
         await Task.Run(() =>
         {
-            var deck = PptxSlideReader.Read(deckPath, cancellationToken: cancellationToken);
-            var notes = PptxNotes.Read(deckPath, cancellationToken: cancellationToken);
+            var deck = PptxSlideReader.Read(deckPath, cancellationToken: cancellationToken, leftOut: isDeck, editable: true);
+            if (deck.LeftOut.Count > 0)
+            {
+                // LibreOffice is only worth installing for what the check would leave to it.
+                var hint = !_findLibreOffice() && FirstUnsupported(step.InputPath, step.From) is not null;
+                step.LeftOut?.Invoke(new LeftOutNotice(hint ? "notice.renderer_left_out_libreoffice" : "notice.renderer_left_out", deck.LeftOut));
+            }
             if (step.To == "odp")
             {
-                OdpWriter.Write(deck, output, notes, cancellationToken: cancellationToken);
+                OdpWriter.Write(deck, output, cancellationToken: cancellationToken);
                 return;
             }
             // The template or the flat file: the presentation written first, then turned into it.
             var odp = Path.Combine(step.WorkDirectory, $"deck-{Guid.NewGuid():N}.odp");
             try
             {
-                OdpWriter.Write(deck, odp, notes, cancellationToken: cancellationToken);
+                OdpWriter.Write(deck, odp, cancellationToken: cancellationToken);
                 OdfVariants.Convert(odp, "odp", output, step.To, cancellationToken: cancellationToken);
             }
             finally

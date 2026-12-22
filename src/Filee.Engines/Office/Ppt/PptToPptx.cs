@@ -86,8 +86,11 @@ internal sealed partial class PptToPptx
     private void Drop(string feature, string kind)
     {
         Dropped ??= feature;
-        _droppedKinds[kind] = _droppedKinds.GetValueOrDefault(kind) + 1;
+        Count(kind);
     }
+
+    /// <summary>Counts one <paramref name="kind"/> for the note alone: what a picture of the slide doesn't show.</summary>
+    private void Count(string kind) => _droppedKinds[kind] = _droppedKinds.GetValueOrDefault(kind) + 1;
 
     // ───────────────────────── Package ─────────────────────────
 
