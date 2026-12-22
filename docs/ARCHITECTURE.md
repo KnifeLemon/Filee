@@ -546,6 +546,11 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   between parts. A copy's `-ss` is checked where FFmpeg's own copy lands, since each demuxer seeks its own way (an MP4
   by decode time, a WMV by a key frame a second), and its end is put where no frame shown before its last is missing.
   The file header of `KeyFrames.cs` lists the FFmpeg behaviours, and the versions, that this allows for.
+- An encoded clip reads the video's sound as an input of its own, with the same seek and `-vn` (#2096): FFmpeg learns a
+  stream has ended only at the end of the file, so from one reading it decoded and held every picture to there where the
+  sound ended before a part did. Only with the file's own times (`-copyts`): without them, two inputs put an MPEG-TS's
+  sound up to 1.5 s off its picture, so a file whose start time can't be read is still read once. An MKV or MPEG-TS is
+  read to its end for the sound, without decoding; an MP4's index spares that.
 - Mark this frame (F, under the picture, #1205) writes the frame in the large picture as a full-size PNG
   (`MediaEncoding.StillAt`, found as the picture is, with HDR tone-mapped where FFmpeg has zscale) into a work folder
   of its own (`App/Services/MarkedFrames`) and opens it in Annotate (`WindowService.AnnotateFrame`), or adds it there

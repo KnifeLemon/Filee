@@ -1512,6 +1512,11 @@ public sealed partial class JobQueue : IAsyncDisposable
                                 {
                                     file.LeftOut = leftOut;
                                     Notify(job);
+                                },
+                                CountedNotice: (key, counts) =>
+                                {
+                                    file.NoticeKey = key;
+                                    file.NoticeCounts = new CountedNotice(key, counts);
                                 })
                             {
                                 NextConverterId = isLast ? null : route.Steps[s + 1].Converter.Id,

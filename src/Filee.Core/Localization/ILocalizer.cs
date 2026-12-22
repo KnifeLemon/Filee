@@ -44,6 +44,8 @@ public static class LocalizerExtensions
             if (!string.IsNullOrWhiteSpace(file.NoticeDetail))
                 why = why is null ? file.NoticeDetail : $"{why}: {file.NoticeDetail}";
             notice = why is null ? loc[file.NoticeKey] : $"{loc[file.NoticeKey]} ({why})";
+            if (file.NoticeCounts is { } counted && counted.Key == file.NoticeKey && counted.Counts.Count > 0)
+                notice += ": " + string.Join(", ", counted.Counts.Select(c => loc.Format(c.Key, c.Count)));
         }
         if (file.LeftOut is { } leftOut)
             notice = And(notice, loc.LeftOut(leftOut));
