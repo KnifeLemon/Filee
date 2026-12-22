@@ -11,6 +11,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Xml;
 using System.Xml.Linq;
 using Filee.Engines.Documents;
 using Filee.Engines.Infrastructure;
@@ -105,7 +106,15 @@ internal static class PackageDecryption
 
     private static byte[]? Agile(byte[] xml, ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
     {
-        var root = BoundedXml.Bytes(xml, "EncryptionInfo", LoadOptions.None).Root;
+        XElement? root;
+        try
+        {
+            root = BoundedXml.Bytes(xml, "EncryptionInfo", LoadOptions.None).Root;
+        }
+        catch (XmlException)
+        {
+            throw Unknown();
+        }
         if (root?.Element(E + "keyData") is not { } keyData || root.Descendants(P + "encryptedKey").FirstOrDefault() is not { } password)
             throw Unknown();
         var name = Hash(password);

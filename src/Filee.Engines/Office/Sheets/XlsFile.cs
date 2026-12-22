@@ -81,6 +81,8 @@ internal sealed class XlsFile
     /// <exception cref="InvalidDataException">The file isn't one, is damaged, or needs a password.</exception>
     public static XlsFile Open(string path, CancellationToken cancellationToken = default)
     {
+        if (new FileInfo(path).Length > Limits.MaxPartBytes)
+            throw DocumentLimits.TooLarge($"The workbook is larger than {DocumentLimits.Megabytes(Limits.MaxPartBytes)}.");
         byte[] stream;
         if (CompoundFile.HasSignature(path))
         {
@@ -279,13 +281,14 @@ internal sealed class XlsFile
         var (sectorSize, miniSize) = (1 << shift, 1 << miniShift);
         var sectors = (file.Length - 1) / sectorSize;
 
-        // The allocation table's sectors: 109 in the header, then a chain of lists. No sector counts twice.
-        var tableSectors = new List<int>();
-        var seen = new HashSet<uint>();
+        // The allocation table's sectors: 109 in the header, then a chain of lists; no more than the file's sectors need. One
+        // that isn't there keeps its place, as the table is read by position.
+        var needed = sectors / (sectorSize / 4) + 1;
+        var tableSectors = new List<uint>();
         void AddTable(int at)
         {
-            if (U32(at) is var sector && sector < sectors && seen.Add(sector))
-                tableSectors.Add((int)sector);
+            if (U32(at) is var sector && sector < LastSector && tableSectors.Count < needed)
+                tableSectors.Add(sector);
         }
         for (var i = 0; i < 109; i++)
             AddTable(76 + i * 4);
@@ -301,10 +304,10 @@ internal sealed class XlsFile
         Array.Fill(table, LastSector);
         for (var i = 0; i < tableSectors.Count; i++)
         {
-            if (!Whole((uint)tableSectors[i]))
+            if (!Whole(tableSectors[i]))
                 continue;
             for (var j = 0; j < sectorSize / 4; j++)
-                table[i * (sectorSize / 4) + j] = U32((tableSectors[i] + 1) * sectorSize + j * 4);
+                table[i * (sectorSize / 4) + j] = U32((int)(tableSectors[i] + 1) * sectorSize + j * 4);
         }
 
         bool Whole(uint sector) => (sector + 2L) * sectorSize <= file.Length;
