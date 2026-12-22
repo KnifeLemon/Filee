@@ -1,7 +1,8 @@
 <!-- "Metadata": every field of a file, grouped by where it lives, searchable. With ExifTool, for a kind of file it
      writes, a value is edited by choosing it (click, or Enter on it), removed with × and put back with the arrow; Remove
-     location and Remove everything clear many at once. Otherwise a notice says why the fields are read-only (and offers
-     ExifTool when it would help); for the pictures Filee cleans itself those two are there without ExifTool. After the last file, a summary when one could not be opened or saved. -->
+     location and Remove everything clear many at once. Without ExifTool the same for the common fields of the pictures
+     Filee reads itself. A notice says why fields are read-only or not all there (and offers ExifTool when it would help).
+     After the last file, a summary when one could not be opened or saved. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Filee.App.ViewModels"
@@ -131,9 +132,9 @@
           </StackPanel>
         </DockPanel>
 
-        <!-- Read-only: why, and ExifTool when it would make the fields editable. -->
+        <!-- Read-only, or not every field: why, and ExifTool when it would help. -->
         <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Padding="12,8" Margin="0,0,0,12"
-                IsVisible="{Binding IsReadOnly}">
+                IsVisible="{Binding HasNotice}">
           <DockPanel>
             <Button DockPanel.Dock="Right" Classes="accent" Content="{DynamicResource metadata.install}" Padding="12,4"
                     Command="{Binding InstallCommand}" Margin="12,0,0,0" IsVisible="{Binding CanInstall}" />

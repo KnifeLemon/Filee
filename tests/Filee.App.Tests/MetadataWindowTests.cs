@@ -68,6 +68,9 @@ public sealed class MetadataWindowTests : IDisposable
         /// <summary>What Filee sees in every file itself; null: it can't read one.</summary>
         public MetadataLook? Looks { get; init; }
 
+        /// <summary>The fields Filee reads itself; null: it can't read one.</summary>
+        public OwnFields? Own { get; init; }
+
         public MetadataEngines Engines => new()
         {
             Locate = () => Installed ? "/fake/exiftool" : null,
@@ -75,6 +78,7 @@ public sealed class MetadataWindowTests : IDisposable
                 ? Task.FromException<IReadOnlyList<MetadataField>>(new IOException("bad file"))
                 : Task.FromResult<IReadOnlyList<MetadataField>>(Photo),
             Look = (_, _) => Looks is { } look ? Task.FromResult(look) : Task.FromException<MetadataLook>(new IOException("no picture")),
+            ReadOwn = (_, _) => Own is { } own ? Task.FromResult(own) : Task.FromException<OwnFields>(new IOException("no picture")),
         };
     }
 
@@ -639,10 +643,10 @@ public sealed class MetadataWindowTests : IDisposable
 
     /// <summary>The window on pictures Filee cleans itself, without ExifTool.</summary>
     private (MetadataViewModel Vm, FakeExifTool ExifTool, List<(string Path, Preset Conversion)> Exported) CreateWithout(MetadataLook look, int files = 1,
-        string extension = "jpg")
+        string extension = "jpg", OwnFields? own = null)
     {
         var tool = Tool();
-        var exifTool = new FakeExifTool { Installed = false, Looks = look };
+        var exifTool = new FakeExifTool { Installed = false, Looks = look, Own = own };
         var exported = new List<(string, Preset)>();
         var vm = new MetadataViewModel(Files([.. Enumerable.Range(1, files).Select(i => $"own{i}.{extension}")]), tool, AppHost.Get<ILocalizer>(),
             AppHost.Get<UserDataStore>(), exifTool.Engines, (path, conversion) => exported.Add((path, conversion)));
@@ -688,6 +692,123 @@ public sealed class MetadataWindowTests : IDisposable
         Assert.False(vm.HasChanges);
         Assert.Equal("", vm.ReadOnlyNotice);
         Assert.NotEmpty(vm.Groups);
+    }
+
+    /// <summary>What Filee reads of a photo itself: common fields, one of them its maker's structure.</summary>
+    private static OwnFields Common(bool canWrite = true) => new(
+        [
+            new("File", "File", "FileType", "JPEG", false),
+            new("EXIF", "IFD0", "Make", "Apple", canWrite),
+            new("EXIF", "IFD0", "Model", "iPhone 15 Pro", canWrite),
+            new("EXIF", "IFD0", "Orientation", "Rotate 90 CW", canWrite),
+            new("EXIF", "ExifIFD", "ExposureTime", "1/120", canWrite),
+            new("EXIF", "GPS", "GPSLatitude", "45 deg 30' 6.12\"", canWrite),
+            new("EXIF", "GPS", "GPSLongitude", "73 deg 34' 2.28\"", canWrite),
+            new("XMP", "XMP-dc", "Title", "Old Port at sunset", canWrite),
+            new("XMP", "XMP-iptcExt", "LocationCreatedCity", "Montréal", false),
+        ], canWrite);
+
+    [AvaloniaFact]
+    public async Task Without_ExifTool_the_common_fields_show_and_can_be_changed_and_the_window_says_there_can_be_more()
+    {
+        var (vm, _, exported) = CreateWithout(new MetadataLook(HasPlace: true, HoldsMore: false, HoldsUnseen: false), own: Common());
+        var loc = AppHost.Get<ILocalizer>();
+
+        Assert.Equal((true, true, true, true), (vm.CanEdit, vm.CanClear, vm.CanInstall, vm.HasNotice));
+        Assert.Equal(loc["metadata.common_only"], vm.ReadOnlyNotice);
+        Assert.DoesNotContain("fields", vm.Details, StringComparison.Ordinal); // nobody counted them all
+        Assert.Equal("", vm.LocationNotice); // the GPS group says it
+        Assert.True(Row(vm, "IFD0:Make").CanEdit);
+        Assert.Equal((false, true), (Row(vm, "XMP-iptcExt:LocationCreatedCity").CanEdit, Row(vm, "XMP-iptcExt:LocationCreatedCity").ShowsLock));
+        Assert.Contains(vm.Groups, g => g is { Raw: "IPTC", CanAdd: true });
+
+        Row(vm, "IFD0:Model").Value = "iPhone 16";
+        Row(vm, "XMP-dc:Title").RemoveCommand.Execute(null);
+        Assert.Equal(loc.Format("metadata.changes", 2), vm.ChangesText);
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        var edits = Assert.Single(exported).Conversion.Metadata!;
+        Assert.Equal((false, false), (edits.RemoveLocation, edits.RemoveAll));
+        Assert.Equal(["iPhone 16"], edits.Set["IFD0:Model"]);
+        Assert.Equal(["XMP-dc:Title"], edits.Remove);
+    }
+
+    [AvaloniaFact]
+    public void Without_ExifTool_a_button_strikes_the_fields_it_takes_through_and_pressed_again_puts_them_back()
+    {
+        var (vm, _, _) = CreateWithout(new MetadataLook(HasPlace: true, HoldsMore: false, HoldsUnseen: false), own: Common());
+        string[] Struck() => [.. vm.Groups.SelectMany(g => g.Rows).Where(r => r.IsRemoved).Select(r => r.Field.Key)];
+        string[] places = ["GPS:GPSLatitude", "GPS:GPSLongitude", "XMP-iptcExt:LocationCreatedCity"];
+
+        vm.RemoveLocationCommand.Execute(null);
+        // A locked field goes too, and has no arrow of its own.
+        Assert.Equal(places, Struck());
+        Assert.False(Row(vm, "XMP-iptcExt:LocationCreatedCity").CanUndo);
+        Assert.Equal("Remove location", vm.ChangesText);
+        Assert.Equal((true, true, 0), (vm.Changes().RemoveLocation, vm.Changes().RemovesOnly, vm.Changes().Remove.Count));
+
+        vm.RemoveAllCommand.Execute(null);
+        Assert.Equal("Remove everything", vm.ChangesText);
+        Assert.DoesNotContain("IFD0:Orientation", Struck());
+        Assert.DoesNotContain("File:FileType", Struck());
+        Assert.Contains("IFD0:Make", Struck());
+        vm.RemoveAllCommand.Execute(null);
+        Assert.Equal(places, Struck());
+
+        // One put back: the others go one by one, and the locked one stays.
+        Row(vm, "GPS:GPSLatitude").UndoCommand.Execute(null);
+        Assert.Equal(["GPS:GPSLongitude"], Struck());
+        Assert.Equal((false, "GPS:GPSLongitude"), (vm.Changes().RemoveLocation, string.Join(",", vm.Changes().Remove)));
+        vm.RemoveLocationCommand.Execute(null);
+        Assert.Equal(places, Struck());
+        vm.RemoveLocationCommand.Execute(null);
+        Assert.Empty(Struck());
+        Assert.False(vm.HasChanges);
+
+        // With another change it is one of several, and both are saved.
+        vm.RemoveLocationCommand.Execute(null);
+        Row(vm, "IFD0:Make").Value = "x";
+        Assert.Equal(AppHost.Get<ILocalizer>().Format("metadata.changes", 4), vm.ChangesText);
+        Assert.Equal((true, false), (vm.Changes().RemoveLocation, vm.Changes().RemovesOnly));
+    }
+
+    [AvaloniaFact]
+    public void Without_ExifTool_the_fields_of_a_picture_Filee_doesnt_change_are_shown_and_locked()
+    {
+        var heic = CreateWithout(new MetadataLook(true, false, false), extension: "heic", own: Common(canWrite: false)).Vm;
+        var loc = AppHost.Get<ILocalizer>();
+        Assert.Equal((false, true), (heic.CanEdit, heic.CanClear));
+        Assert.Equal($"{loc["metadata.common_only"]} {loc["metadata.common_locked"]} “Remove location” and “Remove everything” work without ExifTool.", heic.ReadOnlyNotice);
+        Assert.DoesNotContain(heic.Groups.SelectMany(g => g.Rows), r => r.CanEdit || r.ShowsLock);
+        Assert.DoesNotContain(heic.Groups, g => g.CanAdd);
+        heic.RemoveLocationCommand.Execute(null);
+        Assert.True(Row(heic, "GPS:GPSLatitude").IsRemoved);
+        Assert.True(heic.Changes() is { RemovesOnly: true, RemoveLocation: true });
+        heic.RemoveLocationCommand.Execute(null);
+        Assert.False(Row(heic, "GPS:GPSLatitude").IsRemoved);
+
+        // Without Perl it is Perl that's missing.
+        var engines = new FakeExifTool { Looks = new MetadataLook(false, false, false), Own = Common() }.Engines;
+        var vm = new MetadataViewModel(Files("photo.jpg"), Tool(), loc, AppHost.Get<UserDataStore>(),
+            new MetadataEngines { Locate = engines.Locate, Read = engines.Read, Look = engines.Look, ReadOwn = engines.ReadOwn, NeedsPerl = _ => true }, (_, _) => { });
+        Wait(() => !vm.IsBusy);
+        Assert.Equal((loc["metadata.common_only_perl"], false, true), (vm.ReadOnlyNotice, vm.CanInstall, vm.CanEdit));
+    }
+
+    [AvaloniaFact]
+    public async Task ExifTool_installed_while_a_value_was_typed_doesnt_take_it_away()
+    {
+        var (vm, exifTool, exported) = CreateWithout(new MetadataLook(false, false, false), files: 2, own: Common());
+        Row(vm, "IFD0:Make").Value = "Me";
+        exifTool.Installed = true;
+
+        await vm.RecheckEngineAsync();
+        Assert.Equal("Me", Row(vm, "IFD0:Make").Value);
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Me"], Assert.Single(exported).Conversion.Metadata!.Set["IFD0:Make"]);
+        // The next file is ExifTool's.
+        Assert.Equal((false, "", 1), (vm.NeedsExifTool, vm.ReadOnlyNotice, vm.CurrentIndex));
     }
 
     [AvaloniaFact]
@@ -769,7 +890,9 @@ public sealed class MetadataWindowTests : IDisposable
 
         Assert.True(vm.CanInstall);
         Assert.Empty(vm.Problems);
-        Assert.Empty(vm.Groups);
+        // The rest of the file at most: what it says of itself.
+        Assert.All(vm.Groups, g => Assert.Contains(g.Family, new[] { "File", "PNG", "" }));
+        Assert.DoesNotContain(vm.Groups.SelectMany(g => g.Rows), r => r.Field.Tag == "Comment");
         var used = GC.GetTotalAllocatedBytes(true) - allocated;
         Assert.True(used < 500L * 1024 * 1024, $"{used} bytes allocated");
     }
@@ -951,12 +1074,12 @@ public sealed class MetadataWindowTests : IDisposable
     [AvaloniaFact]
     public void A_field_of_a_list_ExifTool_read_only_part_of_says_why_it_cant_be_typed_in_and_can_still_be_removed()
     {
-        var loc = AppHost.Get<ILocalizer>();
         var vm = Reading(
         [
             new MetadataField("XMP", "XMP-xmpMM", "HistorySoftwareAgent", "Camera app 1.0", true) { CutShortList = "XMP-xmpMM:History" },
             new MetadataField("XMP", "XMP-dc", "Title", "Long history", true),
         ], "long-history.png");
+        var loc = AppHost.Get<ILocalizer>();
         Wait(() => !vm.IsBusy);
         var row = Row(vm, "XMP-xmpMM:HistorySoftwareAgent");
 
@@ -1557,12 +1680,12 @@ public sealed class MetadataWindowTests : IDisposable
     public void Every_text_of_the_window_shows_whole_in_every_language(string language)
     {
         var rightToLeft = language == "ar" ? Avalonia.Media.FlowDirection.RightToLeft : Avalonia.Media.FlowDirection.LeftToRight;
-        foreach (var (installed, cleans) in new[] { (true, false), (false, false), (false, true) })
+        foreach (var (installed, cleans, own) in new[] { (true, false, null), (false, false, null), (false, true, null), (false, true, Common()), (false, true, Common(canWrite: false)) })
         {
             MetadataWindow window;
             MetadataViewModel vm;
             if (cleans)
-                (window, vm) = OpenWithout();
+                (window, vm) = OpenWithout(own);
             else
                 (window, vm, _) = Open(files: 2, installed, direction: rightToLeft);
             var languages = AppHost.Get<LocalizationService>();
@@ -1596,7 +1719,7 @@ public sealed class MetadataWindowTests : IDisposable
                     var at = new Rect(control.Bounds.Size).TransformToAABB(control.TransformToVisual(window)!.Value);
                     Assert.True(at.Left >= -1 && at.Right <= window.Bounds.Width + 1, $"{language}: {control} runs out of the window");
                 }
-                RenderTests.Save(window, $"metadata-{(installed ? "edit" : cleans ? "clean" : "readonly")}-{language}.png");
+                RenderTests.Save(window, $"metadata-{(installed ? "edit" : own is not null ? own.CanWrite ? "common" : "common-locked" : cleans ? "clean" : "readonly")}-{language}.png");
             }
             finally
             {
@@ -1605,9 +1728,9 @@ public sealed class MetadataWindowTests : IDisposable
             }
         }
 
-        (MetadataWindow, MetadataViewModel) OpenWithout()
+        (MetadataWindow, MetadataViewModel) OpenWithout(OwnFields? own)
         {
-            var vm = CreateWithout(new MetadataLook(true, true, true), files: 2).Vm;
+            var vm = CreateWithout(new MetadataLook(true, true, true), files: 2, own: own).Vm;
             return (Shown(vm, rightToLeft), vm);
         }
     }

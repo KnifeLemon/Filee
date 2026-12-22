@@ -1,10 +1,11 @@
 // State of the "Metadata" window: one file at a time, every field it carries grouped by where it lives (GPS, IFD0,
 // XMP-dc, a PDF's document info …), searchable; with ExifTool, for a kind of file it writes, each value can be edited,
 // removed or added and Remove location / Remove everything clear many at once. Saving starts an ordinary conversion
-// (MetadataTool) that writes only the metadata, into a copy or in the original's place, shown in the toast. Without
-// ExifTool the window offers it and shows no field: a file can make a reader of every field inside Filee hang or fill
-// the memory, and ExifTool runs apart, under limits, and stops when the window closes. Remove location and Remove
-// everything are there without it for the pictures Filee cleans itself (MetadataCleaner), which it only looks through.
+// (MetadataTool) that writes only the metadata, into a copy or in the original's place, shown in the toast. ExifTool runs
+// apart, under limits, and stops when the window closes, as a file can make a reader hang or fill the memory. Without it
+// the window offers it, and shows the common fields of the pictures Filee reads itself (MetadataReader, under limits of
+// its own), says that the file can hold more, and lets those of a JPEG, PNG or WebP be changed (MetadataWriter). Remove
+// location and Remove everything are there too, for the pictures Filee cleans itself (MetadataCleaner).
 
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
@@ -33,6 +34,9 @@ public sealed class MetadataEngines
     public Func<string, bool> NeedsPerl { get; init; } = ExifTool.NeedsPerl;
 
     public Func<string, string, CancellationToken, Task<IReadOnlyList<MetadataField>>> Read { get; init; } = ExifTool.ReadAsync;
+
+    /// <summary>The common fields Filee reads itself, for people without ExifTool.</summary>
+    public Func<string, CancellationToken, Task<OwnFields>> ReadOwn { get; init; } = MetadataReader.ReadAsync;
 
     /// <summary>What Filee itself sees in a picture it can clean.</summary>
     public Func<string, CancellationToken, Task<MetadataLook>> Look { get; init; } = MetadataCleaner.LookAsync;
@@ -153,7 +157,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _embeddedNotice = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsReadOnly), nameof(ReadOnlyNotice))]
+    [NotifyPropertyChangedFor(nameof(ReadOnlyNotice), nameof(HasNotice))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveLocationCommand), nameof(RemoveAllCommand))]
     private bool _canEdit;
 
@@ -162,7 +166,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     /// the pictures Filee cleans itself.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ReadOnlyNotice))]
+    [NotifyPropertyChangedFor(nameof(ReadOnlyNotice), nameof(HasNotice))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveLocationCommand), nameof(RemoveAllCommand))]
     private bool _canClear;
 
@@ -170,19 +174,24 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     /// ExifTool is there but doesn't write this kind of file (MP3, MKV, BMP …): shown read-only all the same.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ReadOnlyNotice))]
+    [NotifyPropertyChangedFor(nameof(ReadOnlyNotice), nameof(HasNotice))]
     private bool _isUnwritable;
 
     /// <summary>
-    /// No ExifTool, or one that can't run: nothing to show until it is installed.
+    /// No ExifTool, or one that can't run: the common fields at most until it is installed.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ReadOnlyNotice), nameof(CanInstall), nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(ReadOnlyNotice), nameof(HasNotice), nameof(CanInstall), nameof(IsEmpty))]
     private bool _needsExifTool;
+
+    /// <summary>The fields shown are the common ones Filee reads itself; the file can hold more.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReadOnlyNotice), nameof(HasNotice), nameof(IsEmpty))]
+    private bool _isCommonOnly;
 
     /// <summary>ExifTool is there as a Perl script, and no Perl to run it: installing it again wouldn't help.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ReadOnlyNotice), nameof(CanInstall))]
+    [NotifyPropertyChangedFor(nameof(ReadOnlyNotice), nameof(HasNotice), nameof(CanInstall))]
     private bool _lacksPerl;
 
     /// <summary>Location that Remove location leaves in the file; empty when none is known of.</summary>
@@ -245,23 +254,28 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
 
     private bool _restartList;
 
-    public bool IsEmpty => Items.Count == 0 && !NeedsExifTool;
-    public bool IsReadOnly => !CanEdit;
+    public bool IsEmpty => Items.Count == 0 && (!NeedsExifTool || IsCommonOnly);
+    public bool HasNotice => ReadOnlyNotice.Length > 0;
     public bool HasChanges => ChangeCount > 0;
 
-    /// <summary>What is to change; where no field is shown, what was pressed says it.</summary>
-    public string ChangesText => _look is not null ? _loc[RemovesAll ? "metadata.remove_all" : "metadata.remove_location"]
+    /// <summary>What is to change; where Filee does it itself, the button says it when it is all that was pressed.</summary>
+    public string ChangesText => _look is not null && Changes().RemovesOnly ? _loc[RemovesAll ? "metadata.remove_all" : "metadata.remove_location"]
         : ChangeCount == 1 ? _loc["metadata.changes_one"] : _loc.Format("metadata.changes", ChangeCount);
 
     /// <summary>
-    /// Why the fields can't be changed, while they can't: no ExifTool, or a kind of file it doesn't write. And what can
-    /// be done all the same.
+    /// Why the fields can't be changed, while they can't, or aren't all there is: no ExifTool, or a kind of file it
+    /// doesn't write. And what can be done all the same.
     /// </summary>
-    public string ReadOnlyNotice => CanEdit ? ""
-        : _loc[LacksPerl ? "metadata.needs_perl" : NeedsExifTool ? "metadata.needs_exiftool" : "metadata.unwritable"]
-          + (CanClear ? " " + _loc.Format("metadata.clears_without", _loc["metadata.remove_location"], _loc["metadata.remove_all"]) : "");
+    public string ReadOnlyNotice => CanEdit && !IsCommonOnly ? ""
+        : string.Join(" ", new[]
+        {
+            _loc[IsCommonOnly ? LacksPerl ? "metadata.common_only_perl" : "metadata.common_only"
+                : LacksPerl ? "metadata.needs_perl" : NeedsExifTool ? "metadata.needs_exiftool" : "metadata.unwritable"],
+            IsCommonOnly && !CanEdit ? _loc["metadata.common_locked"] : "",
+            CanClear && !CanEdit ? _loc.Format("metadata.clears_without", _loc["metadata.remove_location"], _loc["metadata.remove_all"]) : "",
+        }.Where(sentence => sentence.Length > 0));
 
-    /// <summary>Install ExifTool is offered: it would show the fields.</summary>
+    /// <summary>Install ExifTool is offered: it would show every field.</summary>
     public bool CanInstall => NeedsExifTool && !LacksPerl;
 
     public string SaveText => _loc[ReplaceOriginal ? "metadata.save" : CurrentIndex < _files.Count - 1 ? "metadata.save_next" : "metadata.save_copy"];
@@ -274,6 +288,11 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
 
     /// <summary>What Filee sees in the picture itself, when it can clean it and there is no ExifTool; otherwise null.</summary>
     private MetadataLook? _look;
+
+    /// <summary>
+    /// The rows the two buttons struck through, where Filee does it itself: pressed again, they put them back.
+    /// </summary>
+    private readonly HashSet<MetadataRowViewModel> _struck = [];
 
     private bool _holdsMore;
     private IReadOnlyList<string> _outOfReach = [];
@@ -331,6 +350,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         IsPdf = _formatId == "pdf";
         OnPropertyChanged(nameof(SaveText));
         _removeLocationAsked = _removeAllAsked = false;
+        _struck.Clear();
         SearchText = "";
         // HistoryThumbnails' own, shared with Home: never disposed here.
         Thumbnail = HistoryThumbnails.CanShow(path) ? await Task.Run(() => HistoryThumbnails.Load(path)) : null;
@@ -343,12 +363,12 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
             exifTool = null;
         IReadOnlyList<MetadataField> fields = [];
         _look = exifTool is null ? await LookAsync(path) : null;
+        var own = exifTool is null ? await ReadOwnAsync(path) : null;
         if (_closed)
             return;
         try
         {
-            if (exifTool is not null)
-                fields = await _engines.Read(exifTool, path, _closing.Token);
+            fields = exifTool is not null ? await _engines.Read(exifTool, path, _closing.Token) : own?.Fields ?? [];
             _shownText = fields.Sum(f => (long)Math.Min(f.Items.Sum(item => item.Length), MetadataRowViewModel.LongestShown));
             if (fields.Count > FieldLimit || fields.Any(f => f.Group.Length + 1 + f.Tag.Length > LongestName) || _shownText > ShownTextLimit)
                 throw new MetadataTooLargeException("More than the window opens.");
@@ -368,14 +388,15 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         IsUnwritable = !ExifTool.WritesFile(path);
         NeedsExifTool = exifTool is null;
         LacksPerl = lacksPerl;
+        IsCommonOnly = own is not null;
         _holdsMore = _look?.HoldsMore ?? ExifTool.HoldsMore(fields);
         EmbeddedNotice = _holdsMore ? _loc.Format("metadata.embedded", _loc["preset.remove_metadata"]) : "";
-        CanEdit = exifTool is not null && !IsUnwritable;
+        // A picture Filee can't clean it doesn't change either.
+        CanEdit = exifTool is not null ? !IsUnwritable : own is { CanWrite: true } && _look is not null;
         CanClear = CanEdit || _look is not null;
-        _outOfReach = CanEdit ? ExifTool.LocationOutOfReach(fields) : [];
-        _cutShort = CanEdit ? ExifTool.CutShortLists(fields) : [];
+        _outOfReach = CanEdit && own is null ? ExifTool.LocationOutOfReach(fields) : [];
+        _cutShort = CanEdit && own is null ? ExifTool.CutShortLists(fields) : [];
         _isVideo = CanEdit && FormatRegistry.Detect(path)?.Category == FormatCategory.Video;
-        ShowLocationNotice();
         // A tag comes again and again (on every page of a TIFF): its label is made once.
         var labels = new Dictionary<string, string>(StringComparer.Ordinal);
         Action<MetadataRowViewModel> changed = OnRowChanged;
@@ -385,6 +406,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         _restartList = true;
         Arrange();
         Recount();
+        ShowLocationNotice();
         RemoveLocationCommand.NotifyCanExecuteChanged();
         RemoveAllCommand.NotifyCanExecuteChanged();
         IsBusy = false;
@@ -407,11 +429,28 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>The common fields of a picture Filee reads itself, or null: another kind of file, or one it can't read.</summary>
+    private async Task<OwnFields?> ReadOwnAsync(string path)
+    {
+        if (_closed || !MetadataReader.Handles(_formatId))
+            return null;
+        try
+        {
+            return await _engines.ReadOwn(path, _closing.Token);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!_closed)
+                _log?.LogInformation(ex, "Filee can't read the fields of {File} itself", CurrentFileName);
+            return null;
+        }
+    }
+
     /// <summary>What saving won't take away: a "successful" Remove location must not read as a clean file.</summary>
     private void ShowLocationNotice() => LocationNotice = string.Join("\n", new[]
     {
-        // Without the fields, the only word of it.
-        _look is { HasPlace: true } ? _loc["metadata.location_warning"] : "",
+        // Without the GPS fields in the list, the only word of it.
+        _look is { HasPlace: true } && !_rows.Exists(r => r.Field.Group == "GPS") ? _loc["metadata.location_warning"] : "",
         _look is { HoldsUnseen: true } ? _loc.Format("metadata.location_unseen", _loc["metadata.remove_location"]) : "",
         _outOfReach.Count > 0 ? _loc.Format("metadata.location_kept", string.Join(", ", _outOfReach.Take(NamesInNotice).Select(LabelOf))
                                                                       + (_outOfReach.Count > NamesInNotice ? ", …" : "")) : "",
@@ -427,7 +466,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         Details = string.Join(" · ", new[]
         {
             Path.GetExtension(path).TrimStart('.').ToUpperInvariant(), size, Path.GetFileName(Path.GetDirectoryName(path)) ?? "",
-            // Without ExifTool nobody counted them.
+            // Without ExifTool nobody counted them all.
             NeedsExifTool ? "" : _loc.Format("metadata.fields", _rows.Count(r => !r.IsAdded)),
         }.Where(part => part.Length > 0));
     }
@@ -561,10 +600,17 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
 
     private void Recount()
     {
+        // Rows that can't be changed one by one go with what the buttons take, and only then.
+        if (_look is not null)
+        {
+            var (all, location) = (RemovesAll, RemovesLocation);
+            foreach (var row in _rows.Where(r => !r.CanEdit))
+                row.IsRemoved = all && MetadataReader.IsTaken(row.Field, everything: true) || location && MetadataReader.IsTaken(row.Field, everything: false);
+        }
         // Remove everything may take only what shows no row of its own to strike through.
         ChangeCount = Math.Max(_rows.Count(r => r.IsChanged || r.IsRemoved || r.IsAdded && r.Value.Length > 0),
             RemovesAll || _look is not null && RemovesLocation ? 1 : 0);
-        // Which of the two was pressed can change while it stays one change.
+        // What was pressed can change while the number of changes stays.
         if (_look is not null)
             OnPropertyChanged(nameof(ChangesText));
     }
@@ -579,10 +625,34 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanRemoveLocation))]
     private void RemoveLocation()
     {
-        // With no field to put back, pressing it again takes it back.
-        _removeLocationAsked = _look is null || !_removeLocationAsked;
+        if (_look is not null)
+        {
+            Press(RemovesAll, !RemovesLocation);
+            return;
+        }
+        _removeLocationAsked = true;
         foreach (var row in _rows.Where(r => ExifTool.IsLocation(r.Field) && r.CanEdit).ToList())
             row.MarkRemoved();
+        DropRemovedAdditions();
+        Recount();
+    }
+
+    /// <summary>
+    /// Where Filee takes the two out itself, a button pressed again takes it back: not every field that goes has a row
+    /// to put back, or one that can be. Rows removed one by one stay so.
+    /// </summary>
+    private void Press(bool all, bool location)
+    {
+        foreach (var row in _struck)
+            row.IsRemoved = false;
+        _struck.Clear();
+        (_removeAllAsked, _removeLocationAsked) = (all, location);
+        foreach (var row in _rows.Where(r => r is { CanEdit: true, IsRemoved: false }
+                                             && (all && !ExifTool.KeptByRemoveAll(r.Field) || location && ExifTool.IsLocation(r.Field))).ToList())
+        {
+            row.MarkRemoved();
+            _struck.Add(row);
+        }
         DropRemovedAdditions();
         Recount();
     }
@@ -590,7 +660,12 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanRemoveAll))]
     private void RemoveAll()
     {
-        _removeAllAsked = _look is null || !_removeAllAsked;
+        if (_look is not null)
+        {
+            Press(!RemovesAll, RemovesLocation);
+            return;
+        }
+        _removeAllAsked = true;
         foreach (var row in _rows.Where(r => r.CanEdit && !ExifTool.KeptByRemoveAll(r.Field)).ToList())
             row.MarkRemoved();
         DropRemovedAdditions();
@@ -614,6 +689,9 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         {
             if (row is { IsRemoved: true, IsAdded: false })
             {
+                // Only a button strikes a locked row through.
+                if (!row.CanEdit)
+                    continue;
                 // Taken by Remove location / Remove everything already.
                 if (!(removesAll && !ExifTool.KeptByRemoveAll(row.Field) || removesLocation && ExifTool.IsLocation(row.Field)))
                     changes.Remove.Add(row.Field.Key);
@@ -673,12 +751,13 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
     private void Install() => InstallRequested?.Invoke();
 
     /// <summary>
-    /// ExifTool may have been installed since the window opened (Install ExifTool): the file is read again with it.
+    /// ExifTool may have been installed since the window opened (Install ExifTool): the file is read again with it, unless
+    /// that would lose what was typed. That is then ExifTool's to save.
     /// </summary>
     public async Task RecheckEngineAsync()
     {
         // Without Perl it is read again once, to say so; what it said already, it doesn't say again each time.
-        if (NeedsExifTool && !IsBusy && !IsFinished && _engines.Locate() is { } exifTool && !(LacksPerl && _engines.NeedsPerl(exifTool)))
+        if (NeedsExifTool && !IsBusy && !IsFinished && !_rows.Exists(r => r.IsAdded || r.IsChanged || r.IsEditing) && _engines.Locate() is { } exifTool && !(LacksPerl && _engines.NeedsPerl(exifTool)))
             await LoadFileAsync(CurrentIndex);
     }
 
@@ -885,7 +964,7 @@ public sealed partial class MetadataRowViewModel : ObservableObject
     public bool IsChanged => !IsAdded && Value != _original;
     public bool ShowsValue => !IsEditing;
     public bool CanRemove => CanEdit && !IsRemoved;
-    public bool CanUndo => !IsAdded && (IsRemoved || IsChanged);
+    public bool CanUndo => CanEdit && !IsAdded && (IsRemoved || IsChanged);
 
     /// <summary>
     /// What a screen reader says for the value: the field's name and its value, its entries one after another.
