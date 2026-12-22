@@ -25,7 +25,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **RTF writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT, HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → RTF** (Rich Text Format, see [RTF writer](#rtf-writer)) |
 | **UYAP writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), RTF, HWPX, HWP, PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → UDF** (the UYAP Document Editor's file, see [UYAP writer](#uyap-writer)) |
 | **ODT writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → ODT** (OpenDocument text, LibreOffice Writer) |
-| **PPTX writer** | built in | **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV → PPTX slides** (a slide per heading, Pandoc's rules; Pandoc's markup languages too when Pandoc is installed); **PPT → PPTX** as the [PPT reader](#ppt-reader) translates it |
+| **PPTX writer** | built in | **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS (+ OTS, FODS), CSV → PPTX slides** (a slide per heading, Pandoc's rules; Pandoc's markup languages too when Pandoc is installed); **PPT → PPTX** as the [PPT reader](#ppt-reader) translates it; **ODP, OTP, FODP, SXI → PPTX, PPSX, POTX (+ PPTM, PPSM, POTM)** slide for slide, with masters, layouts, charts and notes (see [Decks as PPTX](#decks-as-pptx)); a deck with animations, videos or form controls keeps LibreOffice's route where it is installed |
 | **ODP writer** | built in | **PPTX (+ PPTM/POTX/POTM/PPSX), PPT → ODP, OTP, FODP** with masters, shapes, pictures, tables, lists and speaker notes; **Markdown, DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), HWPX, HWP, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), TXT, RTF, XLSX, XLS, ODS, CSV → ODP slides** laid out as the PPTX writer lays them out (see [ODP writer](#odp-writer)); a deck with what the slide model leaves out (charts without a picture, effects, 3D) keeps LibreOffice's route |
 | PDF text | built in (PdfPig) | **PDF → TXT, Markdown** (reading order, also two columns; Markdown keeps headings, emphasis, links and the pictures; no OCR) |
 | PDF slides | built in (PdfPig, PDFium) | **PDF → PPTX**: each page rebuilt as an editable slide (text boxes with the PDF's fonts, pictures, shapes, ruled tables); or, as a preset option, a picture of each page with its text in the speaker notes |
@@ -51,7 +51,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **Filee renderer** | built in, on by default (Settings → Engines → *Use the Filee renderer*) | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet take the HWPX writer and rhwp (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
 | rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF when the Filee renderer is off or can't draw a file yet, **HWPX → HWP** (HWP → HWPX too, ranked below the built-in HWP reader) |
 | Archives | built in (SharpCompress, DiscUtils, .NET and Filee's own readers and writers); 7-Zip optional (Settings → *Engines*, ~2 MB download) | **in-process**: ZIP (including ANSYS Workbench WBPZ and Adobe ZXP, and Windows app packages MSIX / APPX), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), 7Z (solid ones too), RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ/ZST), GZ, BZ2, XZ, LZMA, Z, ZST, lzip, CPIO, DEB, RPM, ISO (UDF discs too), IMG and DMG disk images, split (.001), ALZ, EGG, CAB, LHA, ARJ; **7-Zip, when installed**: the rare variants the in-process readers leave to it (see [Archives](#archives)) **→ folder, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, BZ2, XZ, the packs, GMA** (in-process); "Compress into one archive" for any files |
-| LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats only: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (OpenDocument presentations themselves, Keynote, decks with charts, effects or 3D); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off |
+| LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats only: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (Keynote, decks with charts, effects or 3D), PPTX for OpenDocument presentations with what the [PPTX writer](#decks-as-pptx) leaves out (animations, videos, form controls); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (LaTeX, AsciiDoc, Typst, man; and RTF / EPUB from the built-in ones) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT); their AST feeds the built-in PPTX writer (Pandoc's own slides only where Filee assumes a Pandoc that isn't installed) |
 | Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PostScript-based AI/AIT → PDF (images through PDF and PDFium), EPS/PS → PNG; PDF → EPS/PS only when moved above the built-in PostScript writer; smaller PDFs when a preset asks for it; PDF/A-2b for what the built-in PDF/A writer refuses; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
 | Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
@@ -2302,8 +2302,8 @@ in-process into the slide model, written from OpenDocument 1.3 Part 3 (`Odf/Draw
 presentations to PDF, PNG and JPG through the [slide renderer](#filee-renderer-slides) (the Filee renderer,
 `Slides/SlideFormats.cs`), drawings to PDF, SVG and PNG through the [drawing engine](#drawings-visio-odg).
 Presentations also reach DOCX, ODT, HWPX and text, a section per slide (`Slides/SlideDeckText.cs`: text frames,
-pictures and table cells in reading order). ODP → PPTX stays with LibreOffice; PowerPoint decks and documents reach
-ODP through the [ODP writer](#odp-writer).
+pictures and table cells in reading order), and PPTX slide for slide ([Decks as PPTX](#decks-as-pptx)); PowerPoint
+decks and documents reach ODP through the [ODP writer](#odp-writer).
 
 - `OdfDrawPackage.cs`: a package through `DocumentPackage`, a flat file through `SafeXml` (up to 256 MB); the mimetype
   must be a presentation or a drawing (or their templates); encrypted packages are refused as for ODT;
@@ -2326,8 +2326,13 @@ ODP through the [ODP writer](#odp-writer).
   graphic or presentation style → the master's outline style → the text style → paragraph → span chain; bulleted and
   numbered lists; padding, anchoring, wrapping, vertical text and columns of text frames; page number, page count,
   footer, header and date fields; tables with spans, covered cells, fills and borders.
+- **Pictures** with their crop (`fo:clip`), mirroring (`style:mirror`), opacity, colour mode, luminance and contrast.
 - **Charts:** chart objects are read by `OdfChartReader` ([Charts](#charts)) and drawn by the slide renderer; the
   ODP writer and the deck's text take a picture of the chart.
+- **To be edited** (`OdfDrawReader.Editable.cs`, for the PPTX writer): hidden slides too, slide names and speaker notes;
+  each master once with its shapes, background and placeholders (box, frame settings, the look of every text level),
+  the pages with their own shapes only; which placeholder a shape is, empty ones too; names, descriptions, links of
+  shapes, the shapes a connector joins; slide numbers as fields. Animations, transitions and videos are counted.
 - **The check** (`FirstUnsupported`, a pass of the reader that draws nothing) names the first chart it doesn't draw,
   OLE or other embedded object, 3D scene or extrusion, Fontwork, shadow, form control, shape type without a preset, or SVG / TIFF
   picture on a shown page, so such a file keeps LibreOffice's route.
@@ -2340,7 +2345,7 @@ ODP through the [ODP writer](#odp-writer).
 - Tests: `OdfDrawTests` (decks and drawings built in code by `OdpBuilder`, checked as model values and as pixels at
   72 dpi) and `OdfDrawRouteTests`.
 
-Not yet: charts `OdfChartReader` doesn't draw, OLE objects, 3D, Fontwork, shadows, form controls (named by the check), notes and animations.
+Not yet: charts `OdfChartReader` doesn't draw, OLE objects, 3D, Fontwork, shadows, form controls (named by the check) and animations.
 
 ## PPTX writer
 
@@ -2408,6 +2413,52 @@ Not yet: two-column layouts (Pandoc's `::: columns`), "Picture with Caption" sli
 contents slide, slide numbers and footers, syntax highlighting of code, and a reference deck (template) to take the
 look from.
 
+### Decks as PPTX
+
+`Slides/PptxDeckWriter*.cs` writes PresentationML from the slide model, so OpenDocument presentations (ODP, OTP, FODP, and
+SXI / STI) become PPTX, PPSX, POTX and the macro-enabled kind of each (without macros) as slides to edit, without
+LibreOffice. The counterpart of `PptxSlideReader`: a written file reads back into the same model, which the tests check
+shape by shape and as pictures. The package is the other PPTX writers' (`PresentationPackage.cs`).
+
+- **Masters and layouts.** Each master page is a slide master with a theme of its own: its background, its shapes and its
+  title, text, footer, date and number placeholders; its presentation styles are the master's text styles, nine levels
+  with their bullets. The layouts are the sets of placeholders the slides have ("Title Slide", "Title and Content",
+  "Two Content", "Title Only", "Blank", ...). A slide's placeholder says only what is different: a title in its place in
+  the master's look is its text. The fonts most text and the titles are in are the theme's, the links' colour its link
+  colour. A slide without the master's shapes hides them, one with a background of its own keeps it, hidden slides stay
+  hidden, notes go on notes pages, slide numbers stay fields.
+- **Shapes** are PowerPoint's presets where these draw the same outline: the reader says which preset a shape's
+  `draw:type` and modifiers may be (`OdfPresets.cs`), `PresetMatch.cs` compares both outlines at the shape's size, and any
+  difference makes it custom geometry, with the text area as shares of the box. Lines and connectors are connectors:
+  straight, or the elbow or curve that runs the same way, joined to the shapes at their ends where the end is at a
+  connection site of a rectangle, rounded rectangle, diamond or ellipse. Groups stay groups; a table in one goes on the
+  slide, since PowerPoint has none in groups. Pictures keep crop, mirroring and recolouring as settings.
+- **Fills, lines, effects:** solid, gradients (an ellipsoid one as a circular one), patterns, pictures stretched or tiled;
+  dashes as the preset or their lengths, caps, joins, compound lines, arrowheads in the nearest of three sizes; shadow,
+  glow, soft edges, reflection, and a turn in space with its extrusion.
+- **Text:** bullets and numbers as `buChar` and `buAutoNum` against the first run's size and colour (`startAt` where the
+  count doesn't go on), indents, spacing, line heights, tabs, right to left, vertical text and columns; links to web and
+  mail addresses, and to other slides by name; anything else a link names is dropped and its text stays. Formula
+  objects are Office Math with a picture for readers without it.
+- **Tables** in the plain table style, each cell with its own fill, borders, margins and spans.
+- **Charts** (`Charts/OoxmlChartWriter.cs`) are chart parts with their workbook: every kind the chart model has but Office
+  2016's, combinations, 3D, trendlines, error bars, data labels, axes and legend. A pie runs clockwise, as Office's always
+  do, whichever way LibreOffice drew it.
+- **Size.** Slides of a size PowerPoint doesn't take (1 to 56 inches a side) are scaled, text and lines with them.
+- **Left out:** animations and slide transitions, videos and sounds, form controls, Fontwork's curve, embedded objects
+  (their picture stays), the actions of shapes other than a link to a slide. The check names them
+  (`OdfDrawReader.FirstUnsupported`, editable), so such a deck takes LibreOffice's route where it is installed. Without
+  LibreOffice the check names nothing, because the next route leads through a Word document and would keep only text and
+  pictures: the deck is written, and its result says what was left out.
+- **Hostile input:** as the ODP writer: 512 million characters of XML, `MaxNestingDepth`, `MaxPackageBytes` of pictures;
+  broken boxes left out, coordinates cut at PowerPoint's 32 bits, names of patterns and presets from a list.
+- Tests: `PptxDeckWriterTests` (every package validated with the Open XML SDK; ODP → PPTX read back, ODP → PPTX → ODP,
+  PPTX → ODP → PPTX, charts with their workbooks) and `PptxDeckWriterFuzzTests` (mutated presentations; what is written must
+  validate).
+
+Not yet: animations and transitions, comments, custom shows, the theme colours newer LibreOffice versions store. Checked with
+the SDK's validator and Filee's own reader; not opened in PowerPoint, Keynote or LibreOffice by the tests.
+
 ## ODP writer
 
 `Odf/Draw/OdpWriter*.cs` writes OpenDocument presentations (ODF 1.3) from the slide model, the one the
@@ -2456,7 +2507,7 @@ same model, which the tests check shape by shape and as pictures.
   a deck keeps LibreOffice's route where it is installed. Every source also goes to OTP and FODP: the writer
   writes the ODP and turns it into the template or the flat file (`Odf/OdfVariants.cs`), since a `DirectOnly`
   edge can't lead on. OpenDocument presentations (ODP, OTP, FODP) are not sources: they become each other through
-  the [forms engine](#opendocument-templates-and-flat-files), and ODP → PPTX stays with LibreOffice.
+  the [forms engine](#opendocument-templates-and-flat-files), and PPTX through [its writer](#decks-as-pptx).
 - **Hostile input:** the model comes from the bounded readers; the writer caps the XML it makes (512 million
   characters), group nesting (`MaxNestingDepth`) and the pictures' bytes (`MaxPackageBytes`), refused with
   `error.document_too_large` (characters, bytes) or `error.document_too_complex` (nesting); non-finite boxes and turns are left out, coordinates cut at ±10 km, characters XML

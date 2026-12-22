@@ -17,6 +17,7 @@ using Filee.Engines.Documents;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Docx;
 using Filee.Engines.Hwp.Hwpx.Pptx;
+using Filee.Engines.Odf.Draw;
 using Filee.Engines.Office;
 using ImageMagick;
 using A = DocumentFormat.OpenXml.Drawing;
@@ -481,6 +482,12 @@ public class PptxWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 if (route?.Steps.Any(s => s.Converter is PptxWriterConverter) == true)
                 {
                     Assert.True(FormatRegistry.Get(to).Category == FormatCategory.Presentation, $"{from} → {to} goes through the PPTX writer");
+                    // An OpenDocument presentation's own slides go straight to PowerPoint's formats (PptxDeckWriter).
+                    if (OdfDrawReader.Presentations.Contains(from))
+                    {
+                        Assert.Single(route.Steps);
+                        continue;
+                    }
                     // A PPT's own slides (translated, not laid out from a document) replace LibreOffice's PPT → PPTX.
                     Assert.True(before is null || before.Steps.Any(s => s.To == "pptx" && s.Converter.Id == "pandoc") || from == "ppt", $"{from} → {to}");
                     continue;

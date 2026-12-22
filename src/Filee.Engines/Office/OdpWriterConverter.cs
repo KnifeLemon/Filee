@@ -15,8 +15,7 @@
 // here is never a step towards another format (a document → PDF stays off slides). That keeps them from leading on
 // to the template and the flat file too, so the writer makes those itself: the ODP it writes, turned into OTP or FODP
 // (Odf/OdfVariants). OpenDocument presentations themselves (ODP, OTP, FODP) are not sources: they become each other
-// through OdfVariantConverter, which keeps the whole file as it is, and keep LibreOffice's route to PPTX (there is no
-// PresentationML writer of the slide model yet).
+// through OdfVariantConverter, which keeps the whole file as it is, and PPTX through the PPTX writer.
 
 using Filee.Core.Conversion;
 using Filee.Engines.Hwp.Hwpx;
