@@ -414,7 +414,7 @@ public class PdfGrayContentTests(EngineFixture fx) : IClassFixture<EngineFixture
         var block = new Jb2Shape(16, 16);
         System.Array.Fill(block.Bits, (byte)1);
         var jbig2 = Jbig2Encoder.Encode(32, 32, [block], [new Jb2Blit(0, 0, 0)], TestContext.Current.CancellationToken);
-        var fax = CcittG4.Encode([.. Enumerable.Range(0, 128).Select(i => (byte)(i < 64 ? 0xF0 : 0x0F))], 32, 32);
+        var fax = CcittG4.Encode([.. Enumerable.Range(0, 128).Select(i => (byte)(i < 64 ? 0xF0 : 0x0F))], 32, 32, TestContext.Current.CancellationToken);
         var gray = Deflate(Smooth(1));
         var pdf = Pictures(
             p => p.Add($"{Size}/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/JBIG2Decode", jbig2),
@@ -476,7 +476,7 @@ public class PdfGrayContentTests(EngineFixture fx) : IClassFixture<EngineFixture
     {
         var (before, after, _) = await GrayAsync(Form());
         AssertGray(before, after);
-        using var document = PdfObjectNesting.Open(after, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Modify);
+        using var document = PdfObjectNesting.Open(after, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Modify, TestContext.Current.CancellationToken);
         var page = document.Pages[0];
         Assert.Equal(90, page.Rotate);
         Assert.Equal(190, page.CropBox.Width, 0.01);
@@ -484,13 +484,13 @@ public class PdfGrayContentTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.Equal(["/Widget", "/Widget", "/Link", "/Square"], annotations.Select(a => a.Elements.GetName("/Subtype")));
         Assert.Equal("Value", annotations[0].Elements.GetString("/V"));
         Assert.Matches(@"^0\.\d+ g /F1 10 Tf$", annotations[0].Elements.GetString("/DA"));
-        Assert.Equal(1, annotations[0].Elements.GetDictionary("/MK")!.Elements.GetArray("/BG")!.Elements.Count);
+        Assert.Single(annotations[0].Elements.GetDictionary("/MK")!.Elements.GetArray("/BG")!.Elements);
         // The signature would only show as broken: its look stays, its value goes.
         Assert.False(annotations[1].Elements.ContainsKey("/V"));
         Assert.True(annotations[1].Elements.ContainsKey("/AP"));
-        Assert.Equal(1, annotations[2].Elements.GetArray("/C")!.Elements.Count);
-        Assert.Equal(1, annotations[3].Elements.GetArray("/C")!.Elements.Count);
-        Assert.Equal(1, annotations[3].Elements.GetArray("/IC")!.Elements.Count);
+        Assert.Single(annotations[2].Elements.GetArray("/C")!.Elements);
+        Assert.Single(annotations[3].Elements.GetArray("/C")!.Elements);
+        Assert.Single(annotations[3].Elements.GetArray("/IC")!.Elements);
         Assert.Equal("note", annotations[3].Elements.GetString("/Contents"));
         var catalog = document.Internals.Catalog;
         Assert.True(catalog.Elements.ContainsKey("/OCProperties"));
