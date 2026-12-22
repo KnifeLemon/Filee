@@ -726,9 +726,44 @@ public class RemovedMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
 
         var broken = Path.Combine(folder, "broken.jpg");
         await File.WriteAllBytesAsync(broken, With(PlainJpeg(), ExifSegment("broken"u8.ToArray())), Token);
-        var refused = Assert.Single((await fx.ConvertAsync([broken], Conversion(new MetadataEdits { RemoveLocation = true }))).Files);
+        var refused = Assert.Single((await fx.ConvertAsync([broken], Conversion(new MetadataEdits { RemoveLocation = true }),
+            Cleaning(new MetadataCleanerConverter { LocateExifTool = () => null }))).Files);
         Assert.Equal((FileState.Failed, "error.metadata_refused"), (refused.State, refused.ErrorKey));
         Assert.Equal(3, Directory.GetFileSystemEntries(folder).Length);
+    }
+
+    private ConverterCatalog Cleaning(MetadataCleanerConverter own) => new(fx.Converters.Select(c => c is MetadataCleanerConverter ? own : c).ToArray());
+
+    /// <summary>What Filee can't read whole, ExifTool may: a file it refuses isn't lost to whoever has it.</summary>
+    [Fact]
+    public async Task A_file_Filee_refuses_goes_to_ExifTool_when_there_is_one()
+    {
+        var folder = fx.NewFolder();
+        var broken = Path.Combine(folder, "broken.jpg");
+        await File.WriteAllBytesAsync(broken, With(PlainJpeg(), ExifSegment("broken"u8.ToArray())), Token);
+        var asked = new List<string>();
+        var own = new MetadataCleanerConverter
+        {
+            LocateExifTool = () => "exiftool",
+            WriteWithExifTool = (exifTool, source, target, edits, _, _) =>
+            {
+                asked.Add($"{exifTool} {Path.GetFileName(source)} {edits.RemoveLocation}");
+                File.Copy(source, target, overwrite: true);
+                return Task.CompletedTask;
+            },
+        };
+
+        var job = await fx.ConvertAsync([broken], Conversion(new MetadataEdits { RemoveLocation = true }), Cleaning(own));
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Equal(["exiftool broken.jpg True"], asked);
+        Assert.Equal("broken_metadata.jpg", Path.GetFileName(Assert.Single(job.Outputs)));
+
+        // One that reads is Filee's own work.
+        var whole = Path.Combine(folder, "whole.jpg");
+        await File.WriteAllBytesAsync(whole, Jpeg(), Token);
+        Assert.Equal(JobState.Completed, (await fx.ConvertAsync([whole], Conversion(new MetadataEdits { RemoveLocation = true }), Cleaning(own))).State);
+        Assert.Single(asked);
     }
 
     // ───────── Beside ExifTool ─────────

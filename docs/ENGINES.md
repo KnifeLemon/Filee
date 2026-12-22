@@ -3249,7 +3249,7 @@ nothing more to take out, no place, the same picture bytes and the same orientat
   leave them: the window says so and doesn't offer Remove everything; a conversion started without the window gets
   `notice.metadata_holds_more`). Bytes of an EXIF block that no directory points at, a thumbnail's own metadata and a
   picture kept as text in XMP aren't looked at by Remove location.
-- **Refused**: segments, chunks, blocks or boxes that don't add up; for Remove location, EXIF, XMP or IPTC that can't be
+- **Refused** (and then left to ExifTool, when it is installed): segments, chunks, blocks or boxes that don't add up; for Remove location, EXIF, XMP or IPTC that can't be
   read to its end (Remove everything drops it), extended XMP with a part missing, GPS fields sharing bytes with others;
   for Remove everything, a critical PNG chunk or a HEIF box or item Filee doesn't know. Limits: 16 MB a block, packed or
   unpacked, 128 MB altogether, 200 levels of XML and no DTD.
