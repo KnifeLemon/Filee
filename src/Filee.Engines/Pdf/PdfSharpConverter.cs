@@ -91,13 +91,15 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var options = new PDFtoImage.RenderOptions(Dpi: dpi, WithAnnotations: true, WithFormFill: true, BackgroundColor: SkiaSharp.SKColors.White);
         using var document = new PdfDocument();
         var number = 0;
+        ct.ThrowIfCancellationRequested();
         foreach (var bitmap in PDFtoImage.Conversion.ToImages(pdf, pages, null, options))
         {
-            ct.ThrowIfCancellationRequested();
+            // The page's picture is disposed even when the cancellation below throws: it is owned before it is used.
             using (bitmap)
             {
+                ct.ThrowIfCancellationRequested();
                 if (number >= pages.Count)
-                    break;
+                    throw new InvalidDataException("The PDF renderer returned more pages than were asked for.");
                 var target = document.AddPage();
                 var (width, height) = VisibleSize(source.Pages[pages[number]]);
                 target.Width = XUnit.FromPoint(width);
@@ -114,6 +116,10 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             number++;
             progress?.Report((double)number / pages.Count);
         }
+        // A short run of pages is a failure, not a smaller document: nothing is saved unless every page was drawn.
+        if (number != pages.Count)
+            throw new InvalidDataException($"The PDF renderer returned {number} of the {pages.Count} pages to rasterize.");
+        ct.ThrowIfCancellationRequested();
         var path = step.Output.Allocate("pdf");
         if (path is null)
             return [];
