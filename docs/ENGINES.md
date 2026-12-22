@@ -668,8 +668,8 @@ so a separate ARM64 one would break their updates.
   PreviewColorSpace; the EXIF's ColorSpace, sRGB or (outside the standard) 2; "Uncalibrated" with the interoperability
   index R03; the colour space in a Canon's, Nikon's (type 3) or Pentax's maker note. Where none of them says (another
   maker's note, "Uncalibrated" alone), ExifTool is asked when it is installed; without it, or when it can't read the
-  file, the JPEG is used as it is and looks less colourful if it was Adobe RGB. LibRaw is told the white balance (as shot or auto)
-  and the demosaicing (AHD, modified AHD, DHT, DCB, PPG, VNG or linear); the other settings are applied to the decoded
+  file, the JPEG is used as it is and looks less colourful if it was Adobe RGB. LibRaw is told the white balance (as
+  shot or auto) and the demosaicing (AHD, modified AHD, DHT, DCB, PPG, VNG or linear); the other settings are applied to the decoded
   picture after its sRGB curve (`RawDevelop`): exposure and the temperature and tint fine-tuning in linear light, the
   tone sliders (highlights, shadows, whites, blacks) and contrast as curves that never turn back, saturation around the
   Rec. 709 luma, then wavelet noise reduction and an unsharp mask. Their curves and strengths are Filee's own, not a
