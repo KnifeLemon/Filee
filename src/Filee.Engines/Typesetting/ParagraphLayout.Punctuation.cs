@@ -15,7 +15,7 @@
 //   mode 15) the auto-spacing shrinks all the same, and so do the spaces of a justified line (#280: "约 2.2 秒" with spaces
 //   of 0.19 em instead of 0.25 em, so that one more character fits).
 //
-// Measured on the PDFs WPS made of the reporters' documents (#2452, #1823: 60 compressed lines); the amounts above are
+// Measured on the PDFs WPS made of the reporters' documents (#2452, #1823: some 60 compressed lines); the amounts above are
 // theirs. Japanese kana (compressPunctuationAndJapaneseKana) keep their width: no document to measure them on.
 //
 // What is blank comes from the glyphs: a mark counts when its glyph is a full character wide and one side of it is
