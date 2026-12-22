@@ -25,6 +25,8 @@ public sealed class UnixPortableIntegrationTests : IDisposable
         normal.SetAutostart(true, ownStartup ? Executable : Other);
         normal.SetContextMenu(true, ownMenu ? Executable : Other, "Convert");
         normal.SetThunarShortcut("<Control>space");
+        var favnyr = Path.Combine(data, "favnyr", "openers.toml");
+        File.AppendAllText(favnyr, "\n[[openers]]\nid = \"op-1-0\"\nlabel = \"Keep me\"\nprogram = \"echo\"\n");
         var accelerators = Path.Combine(config, "Thunar", "accels.scm");
         File.AppendAllText(accelerators, "(gtk_accel_path \"<Actions>/other\" \"<Alt>x\")\n");
         var thunar = Path.Combine(config, "Thunar", "uca.xml");
@@ -39,6 +41,8 @@ public sealed class UnixPortableIntegrationTests : IDisposable
         foreach (var path in new[] { "Thunar/sendto/filee.desktop", "nautilus/scripts/Filee", "nemo/actions/filee.nemo_action", "kio/servicemenus/filee.desktop" })
             Assert.Equal(!ownMenu, File.Exists(Path.Combine(data, path)));
         Assert.Equal(!ownMenu, File.Exists(Path.Combine(config, "flea", "scripts", "Filee")));
+        Assert.Equal(!ownMenu, File.ReadAllText(favnyr).Contains("id = \"filee-convert\"", StringComparison.Ordinal));
+        Assert.Contains("label = \"Keep me\"", File.ReadAllText(favnyr));
         document = XDocument.Load(thunar);
         Assert.Contains(document.Root!.Elements("action"), a => (string?)a.Element("command") == "echo keep");
         Assert.Equal(!ownMenu, document.Root.Elements("action").Any(a => (string?)a.Element("unique-id") == LinuxDesktopIntegration.ThunarActionId));

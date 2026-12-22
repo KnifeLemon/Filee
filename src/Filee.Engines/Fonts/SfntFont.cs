@@ -1,5 +1,5 @@
-// The OpenType / TrueType container (SFNT): a flavour plus a set of tables. Reads TTF / OTF (and the first font of a
-// TTC collection) and writes them back with correct checksums, head.checkSumAdjustment and search fields.
+// The OpenType / TrueType container (SFNT): a flavour plus a set of tables. Reads TTF / OTF and the fonts of a TTC
+// collection, and writes them back with correct checksums, head.checkSumAdjustment and search fields.
 
 using System.Buffers.Binary;
 using System.Numerics;
@@ -93,6 +93,39 @@ internal sealed class SfntFont
     /// <summary>True when the data starts like a TrueType/OpenType font or collection.</summary>
     public static bool IsSfnt(ReadOnlySpan<byte> data) =>
         data.Length >= 12 && BinaryPrimitives.ReadUInt32BigEndian(data) is TrueTypeFlavor or CffFlavor or AppleTrueTypeFlavor or CollectionTag;
+
+    /// <summary>True when the data is a collection of fonts (TTC, OTC).</summary>
+    public static bool IsCollection(ReadOnlySpan<byte> data) =>
+        data.Length >= 12 && BinaryPrimitives.ReadUInt32BigEndian(data) == CollectionTag;
+
+    /// <summary>Most fonts read from one collection: the largest ones in use hold a few dozen.</summary>
+    internal const int MaxCollectionFonts = 256;
+
+    /// <summary>
+    /// Where each font of a TTC / OTC collection starts, for <see cref="Read"/>. The fonts share tables, so their
+    /// offsets point into the same file.
+    /// </summary>
+    public static IReadOnlyList<int> CollectionOffsets(byte[] data)
+    {
+        var reader = new BigEndianReader(data);
+        if (data.Length < 12 || reader.U32() != CollectionTag)
+            throw new InvalidDataException("This is not a font collection.");
+        reader.Skip(4); // version
+        var count = reader.U32();
+        if (count == 0)
+            throw new InvalidDataException("The font collection is empty.");
+        if (count > MaxCollectionFonts)
+            throw new InvalidDataException($"The font collection says it holds {count} fonts, more than the {MaxCollectionFonts} Filee reads.");
+        var offsets = new int[count];
+        for (var i = 0; i < offsets.Length; i++)
+        {
+            var offset = reader.U32();
+            if (offset > data.Length - 12)
+                throw new InvalidDataException("A font of the collection lies outside the file.");
+            offsets[i] = (int)offset;
+        }
+        return offsets;
+    }
 
     /// <summary>Reads a TTF/OTF, or the first font of a TTC collection.</summary>
     public static SfntFont Read(byte[] data, int offset = 0)

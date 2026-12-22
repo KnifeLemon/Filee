@@ -330,6 +330,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _videoBitrateMbps = _edit.Media.VideoBitrateKbps / 1000m;
         _constantBitrate = _edit.Media.ConstantBitrate;
         _turnUpright = _edit.Media.TurnUpright;
+        _readPictureSubtitles = _edit.Media.ReadPictureSubtitles;
         _caption = _edit.Media.Caption;
         _translateCaptions = _edit.Media.TranslateCaptions;
         _keepOriginalCaptions = _edit.Media.KeepOriginalCaptions;
@@ -358,7 +359,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             new Choice<string>("th", "ไทย"),
             new Choice<string>("id", "Bahasa Indonesia"),
             new Choice<string>("vi", "Tiếng Việt"),
-            new Choice<string>("bn", "বাংলা")
+            new Choice<string>("bn", "বাংলা"),
+            new Choice<string>("et", "Eesti")
         ];
         _targetLanguage = TranslationLanguageChoices.FirstOrDefault(l => string.Equals(l.Value, _edit.Translate.TargetLanguage, StringComparison.OrdinalIgnoreCase))
             ?? TranslationLanguageChoices[0];
@@ -637,7 +639,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowEditableSlides), nameof(ShowMergedCells),
         nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMediaQualityRow), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
-        nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
+        nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowReadPictureSubtitles), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
         nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
@@ -1261,6 +1263,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _constantBitrate;
     /// <summary>Encode videos saved with a rotation note so they stand upright everywhere (MediaOptions.TurnUpright).</summary>
     [ObservableProperty] private bool _turnUpright;
+    /// <summary>MP4, MOV, WebM: read Blu-ray and DVD subtitles as text with OCR (MediaOptions.ReadPictureSubtitles, #2320).</summary>
+    [ObservableProperty] private bool _readPictureSubtitles;
     /// <summary>Burn subtitles from speech recognized by Whisper AI (MediaOptions.Caption).</summary>
     [ObservableProperty] private bool _caption;
     /// <summary>Then translate the captions into <see cref="TargetLanguage"/> (MediaOptions.TranslateCaptions, #1743).</summary>
@@ -1540,7 +1544,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowDocument => TargetId == "pdf";
     /// <summary>Markdown can't hold pictures: they go into a folder next to it, or are left out.</summary>
     public bool ShowLeaveOutPictures => TargetId == "md";
-    public bool ShowMedia => ShowCropFrame || ShowMediaQuality || ShowMaxHeight || ShowRemoveAudio || ShowTurnUpright || ShowAudioChannels || ShowVideoCodec || ShowAudioCodec || ShowCaption
+    public bool ShowMedia => ShowCropFrame || ShowMediaQuality || ShowMaxHeight || ShowRemoveAudio || ShowTurnUpright || ShowReadPictureSubtitles || ShowAudioChannels || ShowVideoCodec || ShowAudioCodec || ShowCaption
         || ShowRingtone;
     /// <summary>An iPhone ringtone (M4R) is a part of the sound of at most 40 s: where it starts and how long it is.</summary>
     public bool ShowRingtone => !IsTool && TargetId == "m4r";
@@ -1556,6 +1560,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowHardwareEncoding => TargetIsVideo && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue);
     /// <summary>Turn phone videos upright: any video target (MediaOptions.TurnUpright, #1586).</summary>
     public bool ShowTurnUpright => TargetIsVideo;
+
+    /// <summary>Read picture subtitles as text: the video targets that hold text subtitles but not pictures (MP4, MOV, WebM).</summary>
+    public bool ShowReadPictureSubtitles => TargetCategory == FormatCategory.Video && Filee.Engines.Media.MediaEncoding.TextSubtitleEncoder(TargetId) is not null;
     /// <summary>
     /// Generate Whisper AI subtitles for speech, or its text alone for TXT. Not while the administrator policy turns AI
     /// off: the preset would count as an AI one and go from every list, where it couldn't be unticked again (#1592).
@@ -1857,6 +1864,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         media.VideoBitrateKbps = ShowVideoBitrate && !VideoBitrateBlockedBySplit ? (int)Math.Clamp(Math.Round(VideoBitrateMbps * 1000), 0, 200_000) : 0;
         media.ConstantBitrate = media.VideoBitrateKbps > 0 && CanConstantBitrate && ConstantBitrate;
         media.TurnUpright = ShowTurnUpright && TurnUpright;
+        // As it was where the option isn't shown (MKV, a sound target), like RemoveAudio.
+        media.ReadPictureSubtitles = ReadPictureSubtitles;
         media.Caption = ShowCaption && Caption;
         // The language is the Translate one (TargetLanguage, saved below), so there's one list of languages.
         media.TranslateCaptions = media.Caption && TranslateCaptions;

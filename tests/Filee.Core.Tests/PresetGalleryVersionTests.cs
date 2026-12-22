@@ -101,6 +101,21 @@ public sealed class PresetGalleryVersionTests
         Assert.Equal("2.6.0", MinVersion(root));
     }
 
+    /// <summary>Embroidery was read before 2.8.0, never written: 2.7.0 fails the target, but knows the extension.</summary>
+    [Theory]
+    [InlineData("dst", "2.5.0")]
+    [InlineData("jef", "2.6.0")]
+    [InlineData("pes", "2.6.0")]
+    public void A_preset_that_writes_embroidery_needs_2_8_0_and_a_donut_for_it_does_not(string format, string donutNeeds)
+    {
+        var donut = new ToolbarProfile { Id = "d", Name = "D", Extensions = [format], PresetIds = ["insta"], BackPresetIds = [] };
+        Assert.Equal(donutNeeds, MinVersion(AsTheFirstVersionWroteIt(donut)));
+
+        var root = AsTheFirstVersionWroteIt();
+        root["presets"]![0]!["targetFormat"] = format;
+        Assert.Equal("2.8.0", MinVersion(root));
+    }
+
     [Theory]
     [InlineData("hgt")] // a format added in 2.6.0
     [InlineData("fa")]

@@ -1736,7 +1736,7 @@ public sealed class MediaOptions
     public int MaxHeight { get; set; }
 
     /// <summary>
-    /// Keep each video under this many MB of 1,000,000 bytes (WhatsApp 16, Discord 10, email 18 …); 0 = no limit. Its
+    /// Keep each video under this many MB of 1,000,000 bytes (WhatsApp 16, Discord 20, email 18 …); 0 = no limit. Its
     /// bitrate is capped at what its length allows, and it is encoded once more if it still misses (#553).
     /// </summary>
     public double MaxSizeMb { get; set; }
@@ -1812,6 +1812,13 @@ public sealed class MediaOptions
     /// results never change without the user asking for it.
     /// </summary>
     public bool TurnUpright { get; set; }
+
+    /// <summary>
+    /// MP4, MOV and WebM, which can't hold Blu-ray or DVD subtitles (pictures): read them with OCR after the video is
+    /// converted and add them as text tracks (#2320), which takes longer. Off, they are left out, as before. On by default,
+    /// and for presets saved before it existed.
+    /// </summary>
+    public bool ReadPictureSubtitles { get; set; } = true;
 
     /// <summary>Picture formats a video's frames can be saved as (<see cref="SaveEveryFrame"/>).</summary>
     public static readonly IReadOnlyList<string> FrameTargets = ["png", "jpg"];

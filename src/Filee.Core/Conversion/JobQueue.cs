@@ -1463,7 +1463,12 @@ public sealed partial class JobQueue : IAsyncDisposable
                                     file.MissingFonts = file.MissingFonts.Concat(fonts)
                                         .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                                     Notify(job);
-                                }, file.SourcePath, Caption: step.Caption, Translate: step.Translate)
+                                }, file.SourcePath, Caption: step.Caption, Translate: step.Translate,
+                                CountedNotice: (key, counts) =>
+                                {
+                                    file.NoticeKey = key;
+                                    file.NoticeCounts = new CountedNotice(key, counts);
+                                })
                             {
                                 NextConverterId = isLast ? null : route.Steps[s + 1].Converter.Id,
                                 ForJoining = !finalOutput,

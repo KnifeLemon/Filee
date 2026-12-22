@@ -7,6 +7,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
+using Filee.Engines.Fonts;
 using Filee.Engines.Vector;
 using SkiaSharp;
 
@@ -63,7 +64,7 @@ internal static class LabelText
     {
         _ = Fonts;
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
-            _ = Installed.Value;
+            GlyphFallback.Warm(SKFontStyle.Bold);
     }
 
     private static SKTypeface[] Fonts => _chain.Value;
@@ -552,7 +553,7 @@ internal static class LabelText
     {
         var system = SKTypeface.FromFamilyName(null, SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright)
                      ?? SKTypeface.Default;
-        if (!IsSerifOrMono(system.FamilyName))
+        if (!GlyphFallback.IsSerifOrMono(system.FamilyName))
             return system;
         foreach (var family in (string[])["DejaVu Sans", "Noto Sans", "Liberation Sans", "Ubuntu", "Cantarell", "Arial"])
         {
@@ -562,22 +563,14 @@ internal static class LabelText
         return system;
     });
 
-    private static bool IsSerifOrMono(string family) =>
-        (family.Contains("Serif", StringComparison.OrdinalIgnoreCase) && !family.Contains("Sans", StringComparison.OrdinalIgnoreCase))
-        || family.Contains("Mono", StringComparison.OrdinalIgnoreCase);
-
     private static readonly ConcurrentDictionary<int, SKTypeface?> Fallbacks = new();
 
     /// <summary>
-    /// A bold font for a letter the chain lacks, or null when no installed font has it. On Linux, when fontconfig
-    /// names no font for the letter (MatchCharacter, with fontconfig since Directory.Build.targets), the installed
-    /// families are looked through for one that has it, sans-serif ones first.
+    /// A bold font for a letter the chain lacks, or null when no installed font has it (see <see cref="GlyphFallback"/>).
     /// </summary>
     private static SKTypeface? FallbackFor(int codePoint) => Fallbacks.GetOrAdd(codePoint, static letter =>
         _fallback is { } app ? Found(app(letter)) :
-        SKFontManager.Default.MatchCharacter(null, SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright, null, letter)
-        // On Windows and macOS the system has looked through every font already.
-        ?? (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? null : Installed.Value.FirstOrDefault(face => face.ContainsGlyph(letter))));
+        GlyphFallback.Match(letter, SKFontStyle.Bold) is { } face && face.ContainsGlyph(letter) ? face : null);
 
     private static SKTypeface? Found((SKTypeface Face, bool MadeBold)? found)
     {
@@ -586,14 +579,6 @@ internal static class LabelText
         FoundFaces[face] = madeBold;
         return face;
     }
-
-    /// <summary>
-    /// The installed families' bold faces, sans-serif first: opened once, not for every letter looked for (with many
-    /// fonts that took long, under the lock the window draws with).
-    /// </summary>
-    private static readonly Lazy<SKTypeface[]> Installed = new(() =>
-        [.. SKFontManager.Default.FontFamilies.OrderBy(IsSerifOrMono).Select(family => SKFontManager.Default.MatchFamily(family, SKFontStyle.Bold))
-            .OfType<SKTypeface>()]);
 }
 
 /// <summary>

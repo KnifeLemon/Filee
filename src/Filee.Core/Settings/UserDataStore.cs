@@ -269,7 +269,7 @@ public sealed class UserDataStore
         var claimed = Profiles.Where(p => p != profile && !p.IsFallback)
             .SelectMany(p => p.Extensions)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        profile.Name = "";
+        profile.Name = builtIn.NameKey is null ? builtIn.Name : "";
         profile.NameKey = builtIn.NameKey;
         profile.Extensions = builtIn.IsFallback ? builtIn.Extensions : builtIn.Extensions.Where(e => !claimed.Contains(e)).ToList();
         profile.PresetIds = builtIn.PresetIds;
@@ -967,9 +967,7 @@ internal static class SettingsMigrations
         //      "Extract audio" replaces the plain M4A slice on the video donut's back.
         if (from < 37)
             changed |= AddMediaTools(presets, profiles);
-        // v38: Tajima embroidery designs (.dst) learn the vector donut; custom claims stay put.
-        if (from < 38)
-            changed |= LearnExtensions(profiles, out _, ["dst"]);
+        // v38 taught the vector donut Tajima embroidery designs (.dst); v143 gives them a donut of their own.
         // v39: PowerShell scripts (.ps1) learn the text donut; custom claims stay put.
         if (from < 39)
             changed |= LearnExtensions(profiles, out _, ["ps1"]);
@@ -1462,7 +1460,56 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-gb");
             changed |= LearnExtensions(profiles, out _, ["dna"]);
         }
+        // v143: embroidery designs get their own donut with DST, JEF and PES. It takes the extensions no other donut
+        //      claims, those of the vector donut included; a library from before 2.6.0 never learnt .jef and .pes, so
+        //      what the vector donut lists doesn't say which. A custom donut that took one keeps it, and so does a
+        //      vector donut with a slice of the user's own, which the new donut wouldn't have.
+        if (from < 143)
+        {
+            foreach (var preset in BuiltInData.EmbroideryPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
+                changed |= AddLikeNewLibrary(presets, preset.Id);
+            if (profiles.All(p => p.Id != "embroidery"))
+            {
+                var vector = profiles.FirstOrDefault(p => p.Id == "vector");
+                var embroidery = BuiltInData.CreateProfiles().Single(p => p.Id == "embroidery");
+                if (vector is not null && HasOwnSlices(vector, embroidery))
+                    vector = null;
+                var claimed = profiles.Where(p => !p.IsFallback && p != vector)
+                    .SelectMany(p => p.Extensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                embroidery.Extensions = embroidery.Extensions.Where(e => !claimed.Contains(e)).ToList();
+                vector?.Extensions.RemoveAll(e => embroidery.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase));
+                if (embroidery.Extensions.Count > 0)
+                {
+                    var ids = presets.Select(p => p.Id).ToHashSet();
+                    embroidery.PresetIds = embroidery.PresetIds.Where(ids.Contains).ToList();
+                    embroidery.BackPresetIds = embroidery.BackPresetIds?.Where(ids.Contains).ToList();
+                    var at = profiles.FindIndex(p => p.Id == "vector");
+                    if (at < 0)
+                        at = profiles.FindIndex(p => p.IsFallback);
+                    profiles.Insert(at < 0 ? profiles.Count : at, embroidery);
+                    changed = true;
+                }
+            }
+        }
+        // v144: Aseprite sprites (.aseprite, #2351) learn the images donut; custom claims stay put.
+        if (from < 144)
+            changed |= LearnExtensions(profiles, out _, ["aseprite"]);
+        // v145: font collections (.ttc, .otc, #2385) learn the fonts donut; custom claims stay put.
+        if (from < 145)
+            changed |= LearnExtensions(profiles, out _, ["ttc", "otc"]);
+        // v146: DWFx drawings (.dwfx, #999) learn the office donut like XPS did in v133; custom claims stay put.
+        if (from < 146)
+            changed |= LearnExtensions(profiles, out _, ["dwfx"]);
         return changed;
+    }
+
+    /// <summary>Whether <paramref name="vector"/> has a slice that neither the vector donut Filee ships nor <paramref name="embroidery"/> has.</summary>
+    private static bool HasOwnSlices(ToolbarProfile vector, ToolbarProfile embroidery)
+    {
+        static IEnumerable<string> Slices(ToolbarProfile p) => p.PresetIds.Concat(p.BackPresetIds ?? []);
+        var shipped = BuiltInData.CreateProfiles().Concat(BuiltInData.ProfilesSchema58()).Where(p => p.Id == "vector").Append(embroidery)
+            .SelectMany(Slices).ToHashSet(StringComparer.Ordinal);
+        return Slices(vector).Any(id => id.Length > 0 && !shipped.Contains(id));
     }
 
     /// <summary>
@@ -1738,17 +1785,24 @@ internal static class SettingsMigrations
         var current = BuiltInData.CreateProfiles().ToDictionary(p => p.Id);
         var ids = presets.Select(p => p.Id).ToHashSet();
         var changed = false;
-        foreach (var profile in profiles.Where(p => p.BackPresetIds is null && frozen.ContainsKey(p.Id)))
+        foreach (var profile in profiles.Where(p => p.BackPresetIds is null && current.ContainsKey(p.Id)))
         {
             var front = storedFronts?.GetValueOrDefault(profile.Id) ?? profile.PresetIds;
             var fresh = current[profile.Id];
+            if (!frozen.TryGetValue(profile.Id, out var old))
+            {
+                // A donut added after schema 58: its current back face is the only one it ever had.
+                profile.BackPresetIds = (fresh.BackPresetIds ?? []).Where(ids.Contains).ToList();
+                changed = true;
+                continue;
+            }
             // Presentations, CAD and mixed have the same front in both layouts, so the front can't tell a new library
             // from an existing one. Text: the Filee 1.0.1 front plus HWP from schema 7 is exactly the new text front.
             // Their schema 58 back faces hold every slot of the new ones.
             var isNew = front.SequenceEqual(fresh.PresetIds)
-                        && !fresh.PresetIds.SequenceEqual(frozen[profile.Id].PresetIds)
+                        && !fresh.PresetIds.SequenceEqual(old.PresetIds)
                         && profile.Id != "text";
-            profile.BackPresetIds = ((isNew ? fresh : frozen[profile.Id]).BackPresetIds ?? []).Where(ids.Contains).ToList();
+            profile.BackPresetIds = ((isNew ? fresh : old).BackPresetIds ?? []).Where(ids.Contains).ToList();
             changed = true;
         }
         return changed;

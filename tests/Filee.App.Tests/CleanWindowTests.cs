@@ -287,10 +287,10 @@ public class CleanWindowTests
             var discord = vm.SizePresets.Single(p => p.Id == "discord");
             Assert.Equal(AppHost.Get<ILocalizer>()["clean.size.discord"], discord.Name);
             vm.PickedSizePreset = discord;
-            Assert.Equal("10 MB", vm.TargetSize);
+            Assert.Equal("20 MB", vm.TargetSize);
             vm.SaveCommand.Execute(null);
             WaitFor(() => exported.Count == 1);
-            Assert.Equal(10_000_000, exported[0].Conversion.Image.TargetSizeBytes);
+            Assert.Equal(20_000_000, exported[0].Conversion.Image.TargetSizeBytes);
         }, targetSize: "200 KB");
     }
 

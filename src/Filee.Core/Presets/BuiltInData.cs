@@ -197,6 +197,7 @@ public static class BuiltInData
         new() { Id = "to-html", Name = "HTML", TargetFormat = "html" },
         .. SpreadsheetPresets(),
         .. CatalogPresets(),
+        .. EmbroideryPresets(),
         .. DataPresets(),
         .. SequenceAlignmentPresets(),
         // GenBank target from SnapGene .dna (#2259, added in settings schema 142): in the palette only, in the
@@ -222,6 +223,16 @@ public static class BuiltInData
     ];
 
     /// <summary>
+    /// Embroidery targets: a design becomes DST, Janome JEF or Brother PES.
+    /// </summary>
+    public static List<Preset> EmbroideryPresets() =>
+    [
+        new() { Id = "to-dst", Name = "DST", TargetFormat = "dst" },
+        new() { Id = "to-jef", Name = "JEF", TargetFormat = "jef" },
+        new() { Id = "to-pes", Name = "PES", TargetFormat = "pes" },
+    ];
+
+    /// <summary>
     /// Ready-made presets for where a file is sent (#553), offered only by Settings → Presets → Add: not in the library
     /// of a new install, on no donut, and with no settings migration. Each Add makes a new copy.
     /// Email: 18 MB, since an attachment grows by a third on the way and most providers stop at 25 MB.
@@ -236,7 +247,7 @@ public static class BuiltInData
         new()
         {
             Id = "for-discord", NameKey = "preset.for_discord", TargetFormat = "mp4",
-            Media = { MaxSizeMb = 10 }, Output = { FileNamePattern = "{name}_discord" },
+            Media = { MaxSizeMb = 20 }, Output = { FileNamePattern = "{name}_discord" },
         },
         new()
         {
@@ -975,6 +986,18 @@ public static class BuiltInData
             };
             (profile.PresetIds, profile.BackPresetIds) = layout;
         }
+        // Embroidery designs get their own donut, before the vector one, which gives up their extensions to it.
+        var embroidery = new ToolbarProfile
+        {
+            Id = "embroidery",
+            NameKey = "profile.embroidery",
+            Extensions = ["dst", "jef", "pes"],
+            PresetIds = ["to-dst", "to-jef", "to-pes", "to-png", "to-pdf", "to-svg"],
+            BackPresetIds = ["to-jpg", "to-webp", "to-tiff", "to-dxf", "zip-all"],
+        };
+        var vectorAt = profiles.FindIndex(p => p.Id == "vector");
+        profiles[vectorAt].Extensions.RemoveAll(e => embroidery.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase));
+        profiles.Insert(vectorAt, embroidery);
         var folders = new ToolbarProfile
         {
             Id = "folders",

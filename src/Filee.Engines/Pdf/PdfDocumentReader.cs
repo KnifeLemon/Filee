@@ -18,7 +18,8 @@
 //
 // Tables drawn with lines become tables (PdfDocumentReader.Tables). Not converted: tables without rules (their cells
 // come out as paragraphs in reading order), other vector drawings on text pages, annotations other than links, form
-// fields.
+// fields. Text light enough to be invisible without such a drawing behind it (white on a dark band) is written in the
+// automatic colour, so it stays readable on the white paper.
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -363,6 +364,13 @@ internal sealed partial class PdfDocumentReader
 
         // Plain text (TXT, page texts for slides) keeps table cells as paragraphs in reading order.
         var tables = _textOnly ? [] : RuledTables(page.Paths, words);
+        if (!_textOnly)
+        {
+            DarkenLightText(words);
+            // A cell without a fill is as white as the page (its table lay on a band or a page-wide background).
+            foreach (var cell in tables.SelectMany(t => t.Cells).Where(c => c.Fill is null))
+                DarkenLightText(cell.Words);
+        }
         content.Items = words.Count > 0 ? TextItems(words) : [];
         content.Items.AddRange(tables.Select(t => new Item { Table = t }));
         // A picture in a table cell goes into that cell, the others stay pictures of the page.
@@ -480,6 +488,40 @@ internal sealed partial class PdfDocumentReader
         var level = new PdfRectangle(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Max(c => c.X), corners.Max(c => c.Y));
         return new Letter(letter.Value, level, level, Turn(letter.StartBaseLine), Turn(letter.EndBaseLine), letter.Width, letter.FontSize,
             letter.FontDetails, letter.RenderingMode, letter.StrokeColor, letter.FillColor, letter.PointSize, letter.TextSequence);
+    }
+
+    /// <summary>
+    /// Text too light for the white paper (white, yellow, "#D9D9D9" and lighter: luminance ≥ 0.85) has a dark
+    /// background in the PDF — a colour band drawn as vectors, a picture — that a text page never writes, so it would
+    /// come out invisible. It is written in the automatic colour instead: readable and editable, though the band is
+    /// lost as it is for every page. Runs after <see cref="RuledTables"/>, so words in a shaded cell keep their
+    /// colour (the fill is written with them).
+    /// </summary>
+    private static void DarkenLightText(List<TextWord> words)
+    {
+        for (var i = 0; i < words.Count; i++)
+        {
+            var word = words[i];
+            if (word.Format.Color is { } color && Luminance(color) >= 0.85)
+                words[i] = word with { Format = word.Format with { Color = null } };
+        }
+    }
+
+    /// <summary>The perceived brightness of a "#RRGGBB" colour, 0 (black) to 1 (white); 0 for colours without RGB.</summary>
+    private static double Luminance(string color)
+    {
+        if (color.Length != 7 || color[0] != '#')
+            return 0;
+        try
+        {
+            return (0.299 * Convert.ToInt32(color[1..3], 16)
+                  + 0.587 * Convert.ToInt32(color[3..5], 16)
+                  + 0.114 * Convert.ToInt32(color[5..7], 16)) / 255;
+        }
+        catch (FormatException)
+        {
+            return 0;
+        }
     }
 
     // ───────────────────────── Text formatting ─────────────────────────

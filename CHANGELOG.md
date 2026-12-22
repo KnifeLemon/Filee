@@ -24,23 +24,63 @@ ko: 프리셋과 툴바뿐 아니라 앱 설정(테마, 단축키, 언어, 엔�
 ko: 새 형식: SnapGene(.dna)을 FASTA나 GenBank로, Deluxe Paint 그림(.lbm, .ilbm, .iff), TypeScript React 코드(.tsx)
 ko: 원시 동영상 스트림(.h264, .m2v, .m4v)으로 만든 라이브 포토와 클립이 고른 프레임에서 정확히 시작해요
 ko: 검색 가능한 PDF에 책갈피가 남고, 다른 나라 숫자로 쓴 페이지 범위도 프리셋에서 적용돼요
+ko: 블루레이·DVD 그림 자막을 MP4, MOV, WebM으로 변환할 때 빼지 않고 글자로 읽어 넣어요
+ko: 글꼴 모음(.ttc)을 글꼴별 파일로 나누고, PDF 서명 창에서 페이지를 확대할 수 있어요
+ko: 아랍어·페르시아어 화면에서 그린 PDF 서명이 좌우로 뒤집혀 저장되던 문제를 고쳤어요
+ko: 병합이나 분할이 오류로 끝나던 일부 PDF(전자 청구서 등)가 이제 잘 처리돼요
+ko: 자수 파일(.dst, .jef, .pes)을 서로 변환할 수 있고, 실의 광택과 스팽글을 살려 그려요
 en: Export and import your app settings too: theme, shortcuts, language, engine priority and more
 en: New formats: SnapGene (.dna) to FASTA or GenBank, Deluxe Paint pictures (.lbm, .ilbm, .iff) and TypeScript React code (.tsx)
 en: Live Photos and clips of raw video streams (.h264, .m2v, .m4v) start on the frame chosen
 en: Searchable PDFs keep their bookmarks, and presets read page ranges typed with other digits
+en: Blu-ray and DVD picture subtitles go into MP4, MOV and WebM, read as text, instead of being left out
+en: Font collections (.ttc) become one file per font, and the Sign PDF window can zoom in on the page
+en: A PDF signature drawn with Filee in Arabic or Persian is no longer saved mirrored
+en: Some PDFs, such as e-invoices, no longer fail to merge or split
+en: Embroidery designs (.dst, .jef, .pes) convert to each other and render with shaded threads and sequins
 zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
 zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
 zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
 zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入的页面范围
+zh: 转换为 MP4、MOV 和 WebM 时，蓝光和 DVD 的图形字幕会识别为文字并保留，不再丢弃
+zh: 字体集合（.ttc）可拆分为单个字体文件，PDF 签名窗口也能放大页面
+zh: 修复界面为阿拉伯语或波斯语时，手绘的 PDF 签名保存后左右颠倒的问题
+zh: 部分 PDF（如电子发票）合并或拆分时不再出错
+zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线迹和亮片渲染效果
 -->
 
 ### New tools and features
+
+- **Embroidery designs convert between DST, JEF and PES, and render with shaded threads** (by @Fahad090NP, #397). Tajima
+  DST, Janome JEF and Brother PES can now be written as well as read, on their own Embroidery donut. Threads get the
+  nearest colour of Janome's or Brother's chart; DST stores no colours, and the result says so. Pictures, PDF and SVG
+  of designs up to about 5,000 stitches have glossy threads and golden sequins; larger ones stay plain, so they are
+  still fast. DXF gets each thread as a line, as before. (#2364)
 
 - **Export and import your app settings** (by @adnan-bhaldar, #2334). **Export…** and **Import…** on the General page
   now ask what to take: presets and toolbars, app settings, or both. The settings are the theme, donut look, shortcuts,
   language, engine priority, turned-off fields and excluded apps. Importing replaces yours, and adds the excluded apps
   to the ones you have. Folders, the proxy, window places and anything else tied to one PC stay out of the file.
   (#2367)
+
+- **Picture subtitles kept in MP4, MOV and WebM** (by @Ugoyo). These formats can't hold Blu-ray or DVD subtitles,
+  which are pictures, so they were left out. With Tesseract (or Apple Vision on a Mac) they are now read as text after
+  the video is converted and added as subtitle tracks with their languages: the tracks in the preset's OCR language, or
+  else the first. A language the video already has as a text track (an English SRT next to an English PGS) isn't read
+  again. For a DVD, **Choose the DVD title** lets you tick the tracks to read and says it takes longer. A video made to
+  fit a size limit is kept without them if they would take it over. **Read Blu-ray and DVD subtitles as text** in the
+  video options turns it off, for a quick MKV → MP4 copy. MKV still keeps them as they are, and is faster. Without
+  Tesseract, or if reading them fails, they are left out as before. (#2320)
+
+- **Zoom in the Sign PDF window** (by @diegoorta4, #2339). To put a signature exactly on a line or in a small box,
+  zoom in on the page: Ctrl + mouse wheel or a touchpad pinch towards the pointer, Ctrl + plus / minus / 0, or the
+  buttons above the page. Then scroll, or drag an empty part of the page. (#2403)
+
+- **Linux: "Convert with Filee" in Favnyr** (by @IbrahimMohamedAbouHalima). The file manager's right-click menu gets
+  the entry, next to your own commands, which stay as they are. (#2413)
+
+- **Translate subtitles and documents into Estonian** (by @YusufMntm, #2435). **Eesti** is the last entry of the
+  target languages in a Translate preset. (#2439)
 
 ### New formats
 
@@ -53,19 +93,69 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
   transparency and exact pixels. Other IFF files, such as `8SVX` sounds and `ANIM` animations, are refused with a
   message. (#2344)
 
+- **Aseprite sprites (`.aseprite`)** (by @HarryHeYu, #2351). Aseprite and LibreSprite sprites convert to PNG, JPG and
+  the other image formats, with their layers, blend modes and palettes. Animations become GIF, WebP or APNG and keep
+  each frame's own time. Hidden layers and reference layers are left out, and sprites with tilemap layers are refused
+  with a message. (#2357)
+
 - **TypeScript React components (`.tsx`) convert like text** (by @adnan-bhaldar). A `.tsx` file is read as its source
   code, like `.jsx`, and becomes TXT, PDF, DOCX and the other text formats. Nothing in it runs. (#2349)
 
+- **Font collections (`.ttc`, `.otc`)** (#2385). A collection, such as Microsoft YaHei's `msyh.ttc`, becomes one TTF,
+  OTF, WOFF, WOFF2 or EOT file for each font in it, named after the font.
+
+- **DWFx drawings to PDF** (by @cre8ive-marketing, #999). A `.dwfx` from AutoCAD or Design Review is an XPS package,
+  so the built-in XPS reader draws each 2D sheet as a PDF page, and PNG, JPG and the other pictures come from that PDF.
+  It opens from the office donut. 3D models in a DWFx, and old binary `.dwf` files, aren't read. (#2440)
+
 ### Fixes
+
+- **PDF signatures drawn in Arabic or Persian aren't mirrored.** With Filee in one of these languages, a signature
+  drawn in the **Sign PDF** window of 2.7.0 was saved the wrong way round. Please check PDFs you signed that way.
+  (#2433)
+
+- **Merging and splitting more PDFs** (by @kaandgnsh, #2406). Some PDFs, such as e-invoices, name notes or form fields
+  that aren't in the file, and failed with "The given key '47 0' was not present in the dictionary". They now merge,
+  split and convert like the others. (#2409)
+
+- **Mac: updates install in place again** (by @ameencaslam, #2381). The update button opened filee.sh in the browser on
+  a Mac where Filee is installed. It now downloads and installs the update itself. A portable copy still opens the
+  website. (#2389)
+
+- **PDF to Word: light text stays visible** (by @zl2237). White text on a dark band or page became white text on white
+  paper, because the background doesn't come along. It is now written in Word's automatic colour. Table cells that keep
+  their fill keep their text colour too. White text hidden on a white page also becomes visible. (#2347)
+
+- **GIFs with broken colour numbers open** (by @kaandgnsh). Some GIFs name colours past the end of their palette.
+  Browsers show them, but converting them failed. (#2411)
+
+- **Linux: no more boxes instead of Chinese, Japanese or Korean text** (by @kaandgnsh). With some old bitmap fonts
+  installed, labels, watermarks, page numbers, drawings and typed signatures could use a font without the letter.
+  (#2412)
+
+- **Presets for Discord fit its new limit.** Discord's free plan takes files of up to 20 MB since August 2026, so
+  **Video for Discord** and the Discord size when shrinking files now aim for 20 MB instead of 10. Presets you
+  added before keep 10 MB until you change them.
+
+- **AAC files keep their tags** (by @cre8ive-marketing, #2404). Title, artist, album and track number were lost when a
+  song became an `.aac` file; they now stay, also when you cut a clip. Very long ones, such as lyrics, are left out,
+  because Windows can't open an AAC file with a long tag. Album art isn't kept in `.aac` either: M4A holds the same AAC
+  sound and keeps it. (#2431)
 
 - **The log says what the selection shortcut read** (by @cre8ive-marketing, #2432). After each press it notes how many
   selected items Explorer gave, how many were files, and whether they came from the active tab, the window or the
   desktop, without paths. When the shortcut picks up fewer files than were selected, the log now shows why.
+
 - **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
   failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
   opens, started 4 frames early. Such a stream has no index to seek by, so Filee now reads it from its start. Raw
   streams converted to MP4, MOV, MKV or WebM also keep each frame's own timing, so 3:2 film from a DVD and 120 fps
   H.264 keep every frame. (#2360)
+
+- **A clip starts at once when the video's sound ends early** (by @lightscape-jm, #2096). Cutting a clip from after the
+  end of a long video's sound decoded the whole rest of the video first, which took seconds and gigabytes of memory, or
+  failed for lack of memory. It now decodes only the part you cut. An MKV or MPEG-TS video is still read to its end to
+  find where the sound stops, so a long one on a slow drive can take a while to start.
 
 - **Searchable PDFs keep their bookmarks** (by @itzsaad09). Recognizing a scanned PDF dropped its bookmarks; they now
   come along, with their levels, and open the right page. With a page range, bookmarks to pages that aren't in the new
@@ -86,6 +176,25 @@ zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入�
   Filee keep one processor core busy after a Ctrl+drag that brought no files.
 
 - **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
+- **DWG to DXF keeps pictures and says what it left out** (by @cre8ive-marketing, #2387). A picture stays a link to its file, with its
+  path as it was, also where the DWG lacked the parts ACadSharp needs to write it. An OLE object of a DWG can't be
+  written back as it was, so it is left out, and the notice names what was left out and how many ("OLE objects (1)").
+
+- **HWP to TXT keeps the blank lines** (by @cre8ive-marketing, #2384). Empty paragraphs between text were lost in text
+  from an HWP: they come out as blank lines now, as many as there were, as in text from an HWPX. In both, the empty
+  paragraphs at the start and end of a table cell add no blank lines between the rows. (#2437)
+
+- **Turkish: corrected translations** (by @kaandgnsh). Wrong meanings are fixed, and one word is used for each term.
+  (#2410)
+
+- **Home: long file names no longer run under the buttons** (by @pube1). In **Recent conversions**, a long name now
+  ends in "…", the date stays visible, and the full name shows when you point at it. (#2425)
+
+- **The sidebar update button has more room for the version number** (by @gokaygurcan, #2372). Hover over it to see the
+  update level. (#2383)
+
+- **A clearer donut icon in the sidebar** (by @adnan-bhaldar). It is a ring of slices now, like the donut itself.
+  (#2392)
 
 ## 2.7.0
 

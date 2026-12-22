@@ -69,6 +69,9 @@ public sealed class FileResult
     /// <summary>The system's own words after <see cref="NoticeReasonKey"/> (not localized), or null.</summary>
     public string? NoticeDetail { get; set; }
 
+    /// <summary>What the notice counted, shown after it while <see cref="NoticeKey"/> is still its key.</summary>
+    public CountedNotice? NoticeCounts { get; set; }
+
     /// <summary>
     /// A picture it became stayed under the preset's minimum size (#662). Apart from <see cref="NoticeKey"/>, which a
     /// later note (the original kept or copied) replaces: both are shown.
@@ -213,3 +216,9 @@ public readonly record struct TransferProgress(long Bytes, long? Total)
 /// <param name="Count">Files of the job that are saved first.</param>
 /// <param name="Received">Every byte saved so far, finished files included: it only grows, for the speed.</param>
 public readonly record struct JobTransfer(long Bytes, long? Total, int Saved, int Count, long Received);
+
+/// <summary>A count in a notice: a localization key that takes it as <c>{0}</c> ("tables: {0}"), and the count.</summary>
+public sealed record NoticeCount(string Key, int Count);
+
+/// <summary>The counts of the notice <paramref name="Key"/>.</summary>
+public sealed record CountedNotice(string Key, IReadOnlyList<NoticeCount> Counts);

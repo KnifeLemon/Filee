@@ -12,6 +12,7 @@ using Filee.Engines.Vector;
 using ImageMagick;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
+using PdfSharp.Pdf.Advanced;
 using PdfSharp.Pdf.IO;
 
 namespace Filee.Engines.Pdf;
@@ -604,7 +605,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         PdfPreflight.Check(path, cancellationToken);
         try
         {
-            return PdfReader.Open(path, mode);
+            return DropDanglingReferences(PdfReader.Open(path, mode), mode);
         }
         catch (Exception ex) when (ex is not OperationCanceledException
             && !ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
@@ -615,7 +616,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             PdfPreflight.Check(repaired, cancellationToken);
             try
             {
-                var document = PdfReader.Open(new MemoryStream(repaired), mode);
+                var document = DropDanglingReferences(PdfReader.Open(new MemoryStream(repaired), mode), mode);
                 mended = repaired;
                 return document;
             }
@@ -625,6 +626,31 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 throw;
             }
         }
+    }
+
+    /// <summary>
+    /// Takes annotation and form-field references to objects the file does not have (or to its own xref stream, as e-invoice
+    /// generators write them, #2406) out of a PDF opened to import from: PDFsharp throws KeyNotFoundException on them.
+    /// </summary>
+    private static PdfDocument DropDanglingReferences(PdfDocument document, PdfDocumentOpenMode mode)
+    {
+        if (mode != PdfDocumentOpenMode.Import)
+            return document;
+        static bool Dangling(PdfItem item) => item is PdfReference reference
+            && (reference.Value is null || (reference.Value as PdfDictionary)?.Elements.GetName("/Type") == "/XRef");
+        static PdfItem? Resolve(PdfItem? item) => item is PdfReference reference ? reference.Value : item;
+        static void Prune(PdfItem? holder)
+        {
+            if (Resolve(holder) is PdfArray array)
+                for (var i = array.Elements.Count - 1; i >= 0; i--)
+                    if (Dangling(array.Elements[i]))
+                        array.Elements.RemoveAt(i);
+        }
+        foreach (var page in document.Pages)
+            Prune(page.Elements["/Annots"]);
+        if (Resolve(document.Internals.Catalog.Elements["/AcroForm"]) is PdfDictionary acroForm)
+            Prune(acroForm.Elements["/Fields"]);
+        return document;
     }
 
     /// <summary>Opens a PDF; a password-protected one fails with the message the other PDF conversions give.</summary>

@@ -1479,6 +1479,9 @@ public class ToolbarPaletteViewTests
         profiles.SelectedItem = vm.Profiles.Single(p => p.Profile == jpg);
         RenderTests.Pump();
         Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        // The profile sits under every built-in one, and bringing its row into view scrolled the face switch away.
+        view.Scroller.Offset = default;
+        RenderTests.Pump();
 
         view.ClickTab(PaletteTab.Media);
         view.Click(faces[1]);
