@@ -9,8 +9,8 @@
 // sheets take the cells' values; they keep their place among the other drawings), pictures and shapes (OdsDrawing),
 // and the notes on cells (office:annotation: their text, and the box of a shown one) with the page style's print
 // option, for the printer: "annotations" lists them after the sheet, else the shown ones print in their boxes with the
-// drawings (as Calc prints a shown note with the drawing layer; not checked against Calc). Other objects and
-// conditional formats are not read.
+// drawings (as Calc prints a shown note with the drawing layer; not checked against Calc). Conditional
+// formats and sparklines: OdsConditionalFormats. Other objects are not read.
 //
 // A small file can stand for a huge sheet (repeats of rows, cells and spaces): the cells the repeats expand to, the
 // characters of all cells as repeated, and the merged areas are counted, and a file past a limit is refused.
@@ -62,9 +62,11 @@ internal sealed class OdsReader
     private readonly Dictionary<string, XElement> _dataStyles = [];
     private readonly Dictionary<string, (CellStyle Style, string? DataStyle)> _cellStyles = [];
     private readonly Dictionary<string, string?> _formats = [];
+    private readonly Dictionary<string, DifferentialStyle?> _differentials = [];
     private readonly Dictionary<string, int> _frozenRows = [];
     private readonly NumberFormatter _formatter = new();
     private readonly Dictionary<string, XElement> _masterPages = [];
+    private readonly OdsConditionalFormats _conditional;
 
     /// <summary>Cells the repeats of all tables expand to at most.</summary>
     private const long MaxCells = 20_000_000;
@@ -103,6 +105,8 @@ internal sealed class OdsReader
     /// <summary>The document's language for dates without a data style ("en-US"), once asked for.</summary>
     private string? _language;
 
+    private OdsReader() => _conditional = new OdsConditionalFormats(name => Find("table-cell", name), Differential);
+
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
     public static Workbook Read(string path)
     {
@@ -125,11 +129,22 @@ internal sealed class OdsReader
             if (Points((string?)font.Attribute(Fo + "font-size")) is { } size and > 0 and <= 409)
                 book.DefaultFontSize = size;
         }
+        // Names of cells, for the formulas of conditional formats.
+        foreach (var name in spreadsheet.Elements(Table + "named-expressions").Elements(Table + "named-range"))
+        {
+            if ((string?)name.Attribute(Table + "name") is { } text && (string?)name.Attribute(Table + "cell-range-address") is { } address
+                && OdsFormula.Reference(address) is { } cells)
+                book.Names[text] = cells;
+        }
+        var hidden = new List<XElement>();
         foreach (var table in spreadsheet.Elements(Table + "table"))
         {
             var tableStyle = reader.Find("table", (string?)table.Attribute(Table + "style-name"));
             if ((string?)tableStyle?.Element(Style + "table-properties")?.Attribute(Table + "display") == "false")
+            {
+                hidden.Add(table);
                 continue;
+            }
             var sheet = reader.ReadTable(table);
             sheet.PageSetup = reader.PageSetup((string?)tableStyle?.Attribute(Style + "master-page-name") ?? "Default");
             sheet.PrintArea.AddRange(PrintRanges((string?)table.Attribute(Table + "print-ranges")));
@@ -144,6 +159,9 @@ internal sealed class OdsReader
             if (reader.PlaceChart(frame, row, column, sheet, Math.Min(position + before, sheet.Drawings.Count)))
                 placed[sheet] = before + 1;
         }
+        // Hidden sheets are read only when a conditional format's formula points to them.
+        if (hidden.Count > 0 && ConditionalFormatting.SheetsPointedTo(book) is { Count: > 0 } wanted)
+            book.FormulaSheets.AddRange(hidden.Where(table => wanted.Contains((string?)table.Attribute(Table + "name") ?? "")).Select(reader.ReadTable));
         return book;
     }
 
@@ -202,6 +220,26 @@ internal sealed class OdsReader
 
     private XElement? Find(string family, string? name) =>
         name is not null && _styles.TryGetValue((family, name), out var style) ? style : null;
+
+    /// <summary>What a cell style and its parents change of a cell a conditional format gives it to; null when there is none.</summary>
+    private DifferentialStyle? Differential(string name)
+    {
+        if (_differentials.TryGetValue(name, out var known))
+            return known;
+        var chain = new List<XElement>();
+        for (var style = Find("table-cell", name); style is not null && chain.Count < 20; style = Find("table-cell", (string?)style.Attribute(Style + "parent-style-name")))
+            chain.Insert(0, style);
+        var props = new StyleProperties();
+        string? dataStyle = null;
+        foreach (var style in chain)
+        {
+            props.Apply(style);
+            dataStyle = (string?)style.Attribute(Style + "data-style-name") ?? dataStyle;
+        }
+        var format = FormatOf(dataStyle);
+        return _differentials[name] = chain.Count == 0 ? null
+            : props.ToDifferentialStyle() with { NumberFormat = format is null || NumberFormatter.IsGeneral(format) ? null : format };
+    }
 
     /// <summary>A cell style with its parents and the default style applied, and its data style name.</summary>
     private (CellStyle Style, string? DataStyle) CellStyleOf(string? name)
@@ -474,6 +512,21 @@ internal sealed class OdsReader
                 _indent = margin;
         }
 
+        /// <summary>What is set, for a conditional format (which changes neither size, font nor alignment in Excel).</summary>
+        public DifferentialStyle ToDifferentialStyle() => new()
+        {
+            Fill = _fill,
+            Color = _color,
+            Bold = _bold,
+            Italic = _italic,
+            Underline = _underline,
+            Strike = _strike,
+            Left = _left,
+            Right = _right,
+            Top = _top,
+            Bottom = _bottom,
+        };
+
         public CellStyle ToCellStyle() => new()
         {
             Bold = _bold ?? false,
@@ -655,7 +708,7 @@ internal sealed class OdsReader
                 lastHeaderRow = r + count - 1;
             }
 
-            var cells = Cells(row, columns);
+            var cells = Cells(row, columns, r, count);
             Drawings(row, r, sheet, drawings);
             Notes(row, r, sheet, drawings);
             var hasText = cells.Any(run => run.Cell is { Text.Length: > 0 } || run.ColumnSpan > 1 || run.RowSpan > 1);
@@ -736,6 +789,7 @@ internal sealed class OdsReader
                 sheet.AutoRowHeights[i] = Math.Round(height, 2);
         }
         sheet.Drawings.AddRange(drawings.Drawings);
+        _conditional.Finish(table, sheet);
         sheet.FrozenRows = _frozenRows.TryGetValue(name, out var frozen) ? frozen : headerRows;
         if (firstHeaderRow is { } firstRow && lastHeaderRow is { } lastRow)
             sheet.TitleRows = (firstRow, lastRow);
@@ -892,7 +946,7 @@ internal sealed class OdsReader
     private static bool IsCollapsed(XElement element) => (string?)element.Attribute(Table + "visibility") is "collapse" or "filter";
 
     /// <summary>The cells of one row element as runs of repeated cells; covered cells (inside a merge) stay empty.</summary>
-    private List<CellRun> Cells(XElement row, List<Span> columns)
+    private List<CellRun> Cells(XElement row, List<Span> columns, int rowIndex, int rows)
     {
         var runs = new List<CellRun>();
         var rowDefault = (string?)row.Attribute(Table + "default-cell-style-name");
@@ -908,7 +962,10 @@ internal sealed class OdsReader
             if (!covered)
             {
                 var styleName = (string?)element.Attribute(Table + "style-name") ?? rowDefault ?? ColumnAt(columns, c)?.DefaultStyle;
+                _conditional.Cells(styleName, rowIndex, rows, c, count);
                 var cell = Cell(element, styleName);
+                if (cell is { Text.Length: 0, Value: null } && (string?)element.Attribute(Office + "value-type") == "string")
+                    _conditional.EmptyTexts(rowIndex, rows, c, count);
                 if (cell is { HasContent: false } || cell is { Text.Length: 0 } && count > MaxStyledRepeat)
                     cell = null;
                 // Spans past the sheet's edge end there.
@@ -976,7 +1033,13 @@ internal sealed class OdsReader
         if (type == "boolean")
             return new SheetCell(text ?? (value == 1 ? "TRUE" : "FALSE"), style) { Value = value, IsBoolean = true };
         if (value is not { } v)
-            return new SheetCell(text ?? (string?)element.Attribute(Office + "string-value") ?? "", style);
+        {
+            return new SheetCell(text ?? (string?)element.Attribute(Office + "string-value") ?? "", style)
+            {
+                // Calc writes a formula's error as text and says so on the side.
+                IsError = (string?)element.Attribute(OdsConditionalFormats.CalcExt + "value-type") == "error" && text?.StartsWith('#') == true,
+            };
+        }
 
         var format = FormatOf(dataStyle) ?? type switch
         {

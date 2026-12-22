@@ -15,6 +15,9 @@
 //  * ODS: the reader takes charts OdfChartReader draws (with their frames' replacement pictures) and the pictures and
 //    shapes OdsDrawing draws; other charts and embedded objects, and what OdsDrawing leaves out (arcs, connectors, form
 //    controls, SVG pictures, hatch fills, ...) of a visible table are named.
+//  * Conditional formats and sparklines are found in the workbook once it is read (LeftOut), so the sheets aren't
+//    parsed twice: rules ConditionalFormatting can't apply and sparklines SparklineLook can't draw, where they reach
+//    cells that print.
 // The parts are read within DocumentLimits; a file that can't be read gets no answer here (null), and the printer
 // then refuses it with the reader's own reason.
 
@@ -68,6 +71,33 @@ internal static partial class SheetCapabilities
             // A damaged or hostile file: the conversion stops with the reader's own message.
             return null;
         }
+    }
+
+    /// <summary>What the printer won't draw of the cells of <paramref name="book"/>: conditional formats and sparklines.</summary>
+    public static SheetLeftOut LeftOut(Workbook book, DateTime? now = null)
+    {
+        var result = default(SheetLeftOut);
+        foreach (var sheet in book.Sheets.Where(s => s.ConditionalFormats.Count > 0 || s.Sparklines.Count > 0))
+        {
+            // The printed cells before the pages are laid out: the print area, else the used range.
+            if (sheet.PrintArea.Count > 0)
+            {
+                result += Of(sheet, new CellRange(sheet.PrintArea.Min(a => a.Top), sheet.PrintArea.Min(a => a.Left),
+                    sheet.PrintArea.Max(a => a.Bottom), sheet.PrintArea.Max(a => a.Right)));
+            }
+            else
+            {
+                var used = sheet.UsedRange();
+                foreach (var cell in sheet.Sparklines.Select(s => new CellRange(s.Row, s.Column, s.Row, s.Column)))
+                    used = used is { } u ? u.Union(cell) : cell;
+                if (used is { } area)
+                    result += Of(sheet, area);
+            }
+        }
+        return result;
+
+        SheetLeftOut Of(Worksheet sheet, CellRange area) =>
+            new(new ConditionalFormatting(sheet, book, now ?? DateTime.Now).CountLeftOut(area), SparklineLook.Of(sheet, book, area).LeftOut);
     }
 
     private static bool IsZip(string path)

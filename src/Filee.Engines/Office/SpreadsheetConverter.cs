@@ -52,6 +52,23 @@ public sealed class SpreadsheetConverter : IConverter
     internal static LeftOutNotice PicturesLeftOut(int count) =>
         new("notice.renderer_left_out", [new LeftOutPart("notice.renderer_left_out.pictures", count)]);
 
+    /// <summary>
+    /// The notice of a printed workbook, or null when everything was drawn: one for all kinds, as a file shows only the
+    /// last one it gets.
+    /// </summary>
+    /// <param name="hint">Say that LibreOffice would draw the rest (it isn't installed, and it is what draws them).</param>
+    internal static LeftOutNotice? LeftOut(int pictures, Sheets.SheetLeftOut cells, bool hint)
+    {
+        var parts = new List<LeftOutPart>();
+        if (pictures > 0)
+            parts.Add(new LeftOutPart("notice.renderer_left_out.pictures", pictures));
+        if (cells.ConditionalFormats > 0)
+            parts.Add(new LeftOutPart("notice.renderer_left_out.conditional_formats", cells.ConditionalFormats));
+        if (cells.Sparklines > 0)
+            parts.Add(new LeftOutPart("notice.renderer_left_out.sparklines", cells.Sparklines));
+        return parts.Count == 0 ? null : new(hint && cells.Any ? "notice.renderer_left_out_libreoffice" : "notice.renderer_left_out", parts);
+    }
+
     /// <summary>Writes a workbook as the step's XLSX, XLS, XLT, ODS, CSV or TSV (also the output of PdfTablesConverter and DocumentTablesConverter).</summary>
     internal static List<string> Write(Workbook book, ConversionStep step)
     {

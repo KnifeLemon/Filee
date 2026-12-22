@@ -16,6 +16,15 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     private static string? Text(Worksheet sheet, int row, int column = 0) => sheet.Get(row, column)?.Text;
 
+    [Fact]
+    public void A_formula_that_gives_no_text_is_not_an_empty_cell()
+    {
+        var book = new BiffBuilder(8);
+        book.Sheet().Blank(0, 0).FormulaEmpty(1, 0).FormulaText(2, 0, "").FormulaText(3, 0, "x");
+
+        Assert.Equal([(1, 0), (2, 0)], Only(book).EmptyTexts.Order());
+    }
+
     // ───────────────────────── Every kind of record ─────────────────────────
 
     /// <summary>What each workbook of XlsCases holds, equal to what the package that read these files before gave.</summary>

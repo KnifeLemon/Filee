@@ -1161,10 +1161,28 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   rotation (−90° to 90°) and stacked text, text running over empty neighbours (to the next cell with text, a merged
   area or the edge of the page; clipped text is left out of the PDF), rich text, right-to-left sheets, pictures and
   shapes anchored to cells or the sheet (the printed range reaches as far as a drawing placed by its size does), and
-  conditional formats that colour cells: comparisons with constants, text contains / begins /
-  ends, blanks, errors, top / bottom N or N %, above / below average, duplicate and unique values, two- and
-  three-colour scales, with their fills, font colours, bold, italic, underline, strikethrough and borders
-  (`ConditionalFormats.cs`).
+  conditional formats and sparklines (below).
+- **Conditional formats** (`ConditionalFormats.cs` the model all four readers fill, `ConditionalFormatting.cs` the
+  rules). Comparisons, text contains / begins / ends, blanks, errors, dates (today, last week, ...), top / bottom N or
+  N %, above / below average, duplicate and unique values and formulas, in priority order with "stop if true", give
+  cells fills, gradients, font colours, bold, italic, underline, strikethrough, borders and number formats. Two- and
+  three-colour scales; data bars (Excel 2007's and 2010's: ends by number, percent, percentile, formula or automatic,
+  gradient or solid, border, colours of negative values, the axis, direction, bar only); the icon sets of Excel 2007
+  and 2010, custom ones too, reversed or without the value, in Filee's own drawings (`ConditionalIcons.cs`).
+  XLSX (conditionalFormatting and the x14 list), XLSB (`XlsbReader.ConditionalFormats.cs`), XLS (CONDFMT / CF, and
+  CFEX, CONDFMT12 and CF12 of Excel 2007 and later: `BiffConditionalFormats.cs`) and ODS (style:map conditions and
+  LibreOffice's calcext list: `OdsConditionalFormats.cs`).
+- **Formulas of rules** (`CellFormula.cs` parses, `CellFormulaEvaluator.cs` works them out; cells' own formulas are not
+  recalculated, their saved values count). References (relative and absolute, other sheets, names of cells), the
+  comparison, arithmetic and & operators and about fifty functions of the kind rules use (AND, OR, NOT, IF, IS...,
+  text, dates, COUNTIF, SUM, MOD, ROW, MATCH, ...). XLSB and XLS keep formulas as tokens, which `FormulaTokens.cs`
+  writes as text first; ODS formulas are put into the same notation (`OdsFormula.cs`). A rule with anything else is
+  not guessed at: it isn't applied and is named as left out (so are rules of XLS files that use defined names, which
+  aren't looked up there). The length, depth and work of formulas are limited; rules
+  past the limit are named too.
+- **Sparklines** (`Sparklines.cs`, `SparklineDrawer.cs`; XLSX, XLSB and ODS, XLS has none): lines, columns and win/loss with
+  their markers, highest, lowest, first, last and negative points, the axis, scales of their own, of the group or by
+  number, empty and hidden cells, right to left. Ones spaced by dates are named as left out.
 - **Headers and footers** (`HeaderFooterText`). Excel's codes: &L &C &R sections; &P (with +n / −n), &N (the pages of
   the whole PDF), &D and &T (the PC's short date and time), &F, &Z, &A; &B &I &U &E &S &X &Y; &"font,style", &nn and
   &K; &G pictures (XLSX legacyDrawingHF). Different first page and odd / even pages, scale with document, align
@@ -1234,8 +1252,8 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   numbers, indents and line spacing, inside the preset's text rectangle, with the body's anchor, insets, vertical
   text (vert, vert270, eaVert with CJK upright, stacked) and the shrink "shrink text on overflow" saved; text linked
   to a cell (textlink) shows that cell's text.
-- **Not printed yet.** Sparklines; data bars, icon sets and conditional formats
-  with formulas of their own; conditional formats of XLS and ODS files; rich text in XLS cells; text running past the
+- **Not printed yet.** Conditional formats whose formulas use something Filee doesn't work out, and sparklines spaced by
+  dates (`SheetCapabilities` finds both, and the file's notice says how many); rich text in XLS cells; text running past the
   edge of a page onto the next one; black-and-white and draft printing; the margins a real printer can't print in
   (a PDF has none).
 
@@ -5455,8 +5473,8 @@ stay, although Filee writes a PDF of every format they are about:
 - A Word document or a deck the Filee renderer checks off (OLE objects, ActiveX controls, SmartArt without its drawing,
   WordArt warps, ...) takes the HWPX writer and rhwp, which cost less than LibreOffice's fallback and keep less. Only the
   switch sends it to LibreOffice.
-- The sheet printer doesn't draw data bars, icon sets, sparklines, conditional formats with formulas, or any conditional
-  format of XLS and ODS, and neither its check nor its notice says so. LibreOffice Calc draws them.
+- The sheet printer draws conditional formats and sparklines, and its check and notice name the ones it can't. How it
+  draws them follows the formats' documents; it hasn't been compared with Excel's or Calc's own output.
 
 ### How it is run
 

@@ -94,6 +94,7 @@ internal static class XlsReader
     {
         sheet.PageSetup = layout.PageSetup;
         sheet.Drawings.AddRange(layout.Charts);
+        sheet.ConditionalFormats.AddRange(layout.ConditionalFormats);
         sheet.PrintArea.AddRange(layout.PrintArea);
         sheet.TitleRows = layout.TitleRows ?? sheet.TitleRows;
         sheet.TitleColumns = layout.TitleColumns;

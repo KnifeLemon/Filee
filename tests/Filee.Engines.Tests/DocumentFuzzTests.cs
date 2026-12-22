@@ -111,13 +111,15 @@ public class DocumentFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void SheetPrinter_prints_or_refuses_every_mutated_xlsx() =>
         Fuzz("xlsx-print", "xlsx", [File.ReadAllBytes(SheetPrintTests.RichXlsx(fx.NewFolder())),
                 File.ReadAllBytes(XlsbFuzzTests.NotesAndTables().SaveXlsx(Path.Combine(fx.NewFolder(), "notes.xlsx"))),
-                File.ReadAllBytes(XlsbFuzzTests.PivotsAndShapeText().SaveXlsx(Path.Combine(fx.NewFolder(), "pivots.xlsx")))],
+                File.ReadAllBytes(XlsbFuzzTests.PivotsAndShapeText().SaveXlsx(Path.Combine(fx.NewFolder(), "pivots.xlsx"))),
+                File.ReadAllBytes(SheetConditionalFormatTests.EveryXlsxRule(fx.NewFolder()))],
             (path, _) => SheetPrinter.ToPdf(XlsxReader.Read(path), SheetPrintSource.Of(path)));
 
     /// <summary>XLS as Filee's own writer makes it (BIFF8 in a compound file), mutated byte by byte, read and printed.</summary>
     [Fact]
     public void SheetPrinter_prints_or_refuses_every_mutated_xls_from_the_writer() =>
-        Fuzz("xls-print", "xls", [XlsSeed(XlsWriterTests.Rich()), XlsSeed(XlsxReader.Read(SheetPrintTests.RichXlsx(fx.NewFolder())))],
+        Fuzz("xls-print", "xls", [XlsSeed(XlsWriterTests.Rich()), XlsSeed(XlsxReader.Read(SheetPrintTests.RichXlsx(fx.NewFolder()))),
+                File.ReadAllBytes(SheetConditionalFormatTests.EveryXlsRule(fx.NewFolder()))],
             (path, _) => SheetPrinter.ToPdf(XlsReader.Read(path), SheetPrintSource.Of(path)), FuzzHarness.Bytes);
 
     /// <summary>The records of every version from Excel 2 on, without a compound file around them that most changes would break.</summary>
@@ -150,7 +152,8 @@ public class DocumentFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     [Fact]
     public void SheetPrinter_prints_or_refuses_every_mutated_ods() =>
-        Fuzz("ods-print", "ods", [File.ReadAllBytes(SheetPrintTests.RichOds(fx.NewFolder())), File.ReadAllBytes(OdfChartTests.SpreadsheetWithChart(fx.NewFolder(), OdfChartBuilder.Columns()))],
+        Fuzz("ods-print", "ods", [File.ReadAllBytes(SheetPrintTests.RichOds(fx.NewFolder())), File.ReadAllBytes(OdfChartTests.SpreadsheetWithChart(fx.NewFolder(), OdfChartBuilder.Columns())),
+                File.ReadAllBytes(SheetConditionalFormatTests.EveryOdsRule(fx.NewFolder()))],
             (path, _) => SheetPrinter.ToPdf(OdsReader.Read(path), SheetPrintSource.Of(path)));
 
     [Fact]

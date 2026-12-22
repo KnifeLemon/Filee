@@ -29,6 +29,18 @@ internal sealed class Workbook
             yield return ChartSheets[charts++].Sheet;
     }
 
+    /// <summary>
+    /// Sheets that don't print but that formulas of conditional formats point to (hidden ones): their cells are only
+    /// looked at.
+    /// </summary>
+    public List<Worksheet> FormulaSheets { get; } = [];
+
+    /// <summary>The workbook's defined names and the formulas they stand for, for the formulas of conditional formats.</summary>
+    public Dictionary<string, string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Shows values (<see cref="SheetCell.Value"/>) in number formats a conditional format gives them.</summary>
+    public NumberFormatter Formatter { get; set; } = new();
+
     /// <summary>The font of the Normal style: Excel measures column widths in its digits.</summary>
     public string DefaultFontName { get; set; } = "Calibri";
 
@@ -114,6 +126,15 @@ internal sealed class Worksheet(string name)
     /// <summary>Conditional formats that change how cells look (fills, font colours, borders), in priority order.</summary>
     public List<ConditionalFormat> ConditionalFormats { get; } = [];
 
+    /// <summary>The small charts inside cells (sparklines of XLSX, XLSB and ODS).</summary>
+    public List<Sparkline> Sparklines { get; } = [];
+
+    /// <summary>Cells with a formula that gives no text: they look empty, but formulas tell them from empty cells.</summary>
+    public HashSet<(int Row, int Column)> EmptyTexts { get; } = [];
+
+    /// <summary>The defined names of this sheet alone, which come before the workbook's.</summary>
+    public Dictionary<string, string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Pictures and shapes placed on the sheet, in drawing order (the last one on top).</summary>
     public List<SheetDrawing> Drawings { get; } = [];
 
@@ -188,6 +209,12 @@ internal sealed class Worksheet(string name)
 internal readonly record struct CellRange(int Top, int Left, int Bottom, int Right)
 {
     public bool Contains(int row, int column) => row >= Top && row <= Bottom && column >= Left && column <= Right;
+
+    /// <summary>The range around both.</summary>
+    public CellRange Union(CellRange other) =>
+        new(Math.Min(Top, other.Top), Math.Min(Left, other.Left), Math.Max(Bottom, other.Bottom), Math.Max(Right, other.Right));
+
+    public bool Overlaps(CellRange other) => Top <= other.Bottom && other.Top <= Bottom && Left <= other.Right && other.Left <= Right;
 
     /// <summary>Parses "B2" or "A1:C3".</summary>
     public static CellRange? Parse(string? reference)

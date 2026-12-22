@@ -4,7 +4,7 @@
 // PRINTGRIDLINES / PRINTHEADERS, HEADER / FOOTER, page breaks, WSBOOL's fit to page, the Print_Area and Print_Titles
 // names, DEFCOLWIDTH / STANDARDWIDTH / DEFAULTROWHEIGHT, WINDOW2's right-to-left flag and frozen panes with PANE).
 // Fonts, fills, borders, headers and names are read from BIFF8 (Excel 97–2003); older files get alignment, widths,
-// heights and the page setup.
+// heights and the page setup. Conditional formats: BiffConditionalFormats.
 // Charts (BIFF8): an embedded chart's substream follows its OBJ record inside the worksheet's, placed by the
 // OfficeArt client anchor of the MSODRAWING before it; a chart sheet is a substream of its own. BiffChartReader reads
 // both; the workbook's charts count against one ChartBudget.
@@ -67,6 +67,9 @@ internal static class XlsLayout
 
         /// <summary>The sheet shows (BOUNDSHEET hsState visible).</summary>
         public bool Visible { get; set; } = true;
+
+        /// <summary>The conditional formats (BiffConditionalFormats; BIFF8 only).</summary>
+        public List<ConditionalFormat> ConditionalFormats { get; } = [];
 
         /// <summary>The embedded charts BiffChartReader draws, placed by their anchors.</summary>
         public List<SheetChart> Charts { get; } = [];
@@ -227,6 +230,11 @@ internal static class XlsLayout
             var sheet = visible[i] ? ReadSheet(file, offsets[i], charts, content is null ? null : cells) : new Sheet();
             sheet.Visible = visible[i];
             sheet.Content = content;
+            if (biff8 && visible[i])
+            {
+                sheet.ConditionalFormats.AddRange(new BiffConditionalFormats(Color, Format).Read(
+                    file.Records(offsets[i]).Where(r => BiffConditionalFormats.Takes(r.Id)).Select(r => (r.Id, r.Data.ToArray()))));
+            }
             book.Sheets.Add(sheet);
         }
         foreach (var (offset, before, shows, name) in chartSheets)
@@ -616,7 +624,7 @@ internal static class XlsLayout
         };
     }
 
-    private static readonly string[] BorderStyles =
+    internal static readonly string[] BorderStyles =
     [
         "none", "thin", "medium", "dashed", "dotted", "thick", "double", "hair", "mediumDashed", "dashDot", "mediumDashDot",
         "dashDotDot", "mediumDashDotDot", "slantDashDot",

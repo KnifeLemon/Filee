@@ -1,7 +1,7 @@
 // Draws one printed page of a sheet: the print titles and the page's cells at their place inside the margins (centred
-// when the sheet says so), fills (solid, patterns as their mixed colour, gradients), the gridlines and the row and
+// when the sheet says so), fills (solid, patterns as their mixed colour, gradients), data bars, the gridlines and the row and
 // column headings when they print, borders (shared with the neighbour, merged areas only at their edges, diagonals),
-// text (aligned, indented, wrapped, justified, shrunk, rotated or stacked; text overflowing into empty cells; numbers
+// icons of icon sets, text (aligned, indented, wrapped, justified, shrunk, rotated or stacked; text overflowing into empty cells; numbers
 // too wide for their column as ####), pictures (turned, mirrored and cropped), preset and freeform shapes (filled in
 // one colour or a gradient, with their text) and charts, the shown notes on cells when they print as displayed, and the
 // header and footer with their fields. A chart sheet's page is its chart inside the margins, with the header and
@@ -26,7 +26,9 @@ internal sealed class SheetPageRenderer
     private readonly SheetPrintPlan _plan;
     private readonly SheetIndex _index;
     private readonly SheetFonts _fonts;
-    private readonly IReadOnlyDictionary<(int Row, int Column), CellStyle> _conditional;
+    private readonly ConditionalLook _conditional;
+    private readonly ILookup<int, ((int Row, int Column) Cell, SparklineFigures Figures)> _sparklines;
+    private readonly List<(CellRange Merge, SparklineFigures Figures)> _mergedSparklines = [];
     private readonly Dictionary<int, List<(int Column, CellStyle Style)>> _blanks = [];
     private readonly IReadOnlyList<(SheetDrawing Drawing, SKImage? Image)> _drawings;
     private readonly float _scale;
@@ -41,7 +43,7 @@ internal sealed class SheetPageRenderer
 
     /// <param name="cellPicture">The image of a picture in a cell, or null when it can't be decoded.</param>
     public SheetPageRenderer(Workbook book, SheetPrintPlan plan, SheetIndex index, SheetFonts fonts,
-        IReadOnlyDictionary<(int, int), CellStyle> conditional, IReadOnlyList<(SheetDrawing, SKImage?)> drawings, Func<CellPicture, SKImage?> cellPicture)
+        ConditionalLook conditional, SparklineLook sparklines, IReadOnlyList<(SheetDrawing, SKImage?)> drawings, Func<CellPicture, SKImage?> cellPicture)
     {
         _cellPicture = cellPicture;
         _book = book;
@@ -50,7 +52,7 @@ internal sealed class SheetPageRenderer
         _fonts = fonts;
         _conditional = conditional;
         // Blank cells a rule colours (containsBlanks) by row: the only conditional looks the cell index doesn't list.
-        foreach (var ((row, column), style) in conditional)
+        foreach (var ((row, column), style) in conditional.Styles)
         {
             if (index.Get(row, column) is not null)
                 continue;
@@ -59,6 +61,13 @@ internal sealed class SheetPageRenderer
             list.Add((column, style));
         }
         _drawings = drawings;
+        // By row, so that each page looks only at its own; those of merged areas may reach over several pages.
+        _sparklines = sparklines.Drawn.Where(s => index.Merge(s.Key.Row, s.Key.Column) is null).ToLookup(s => s.Key.Row, s => (s.Key, s.Value));
+        foreach (var ((row, column), figures) in sparklines.Drawn)
+        {
+            if (index.Merge(row, column) is { } merge && merge.Top == row && merge.Left == column)
+                _mergedSparklines.Add((merge, figures));
+        }
         _scale = (float)plan.Scale;
     }
 
@@ -139,9 +148,12 @@ internal sealed class SheetPageRenderer
         {
             var blocks = Blocks(columns, rows);
             DrawFills(content, blocks, columns, rows, columnAt, rowAt);
+            DrawBars(content, blocks, columns, rows, columnAt, rowAt);
             if (setup.PrintGridLines)
                 DrawGridLines(content, columns, rows, blocks);
             DrawBorders(content, blocks, columns, rows, columnAt, rowAt);
+            DrawSparklines(content, columns, rows, columnAt);
+            DrawIcons(content, blocks, columns, rows, columnAt, rowAt);
             DrawTexts(content, blocks, columns, rows, columnAt, rowAt, gridArea);
             DrawCellPictures(content, blocks, columns, rows, columnAt, rowAt);
             DrawDrawings(content, columns, rows, gridArea);
@@ -214,7 +226,7 @@ internal sealed class SheetPageRenderer
     }
 
     private CellStyle StyleAt(int row, int column, SheetCell? cell) =>
-        _conditional.TryGetValue((row, column), out var conditional) ? conditional : cell?.Style ?? CellStyle.Default;
+        _conditional.Styles.TryGetValue((row, column), out var conditional) ? conditional : cell?.Style ?? CellStyle.Default;
 
     private SKRect CellRect(Placed column, Placed row) => new(column.Start, row.Start, column.End, row.End);
 
@@ -321,6 +333,180 @@ internal sealed class SheetPageRenderer
                 canvas.DrawRect(rect, paint);
             }
         });
+    }
+
+    // ───────────────────────── Data bars and icons ─────────────────────────
+
+    /// <summary>The cells with a number on the page that a rule gave something, with their place, merged ones as one.</summary>
+    private IEnumerable<((int Row, int Column) Position, CellStyle Style, T Drawn, SKRect Whole, SKRect Shown)> Given<T>(IReadOnlyDictionary<(int, int), T> given,
+        List<(int Top, int Bottom, int Left, int Right)> blocks, List<Placed> columns, List<Placed> rows, Dictionary<int, Placed> columnAt, Dictionary<int, Placed> rowAt)
+    {
+        if (given.Count == 0)
+            yield break;
+        var mergesDone = new HashSet<CellRange>();
+        foreach (var (top, bottom, left, right) in blocks)
+        {
+            foreach (var (row, column, cell) in _index.Cells(top, bottom, left, right))
+            {
+                if (given.TryGetValue((row, column), out var drawn) && _index.Merge(row, column) is null
+                    && columnAt.TryGetValue(column, out var c) && rowAt.TryGetValue(row, out var r))
+                    yield return ((row, column), StyleAt(row, column, cell), drawn, CellRect(c, r), CellRect(c, r));
+            }
+            foreach (var merge in _index.Merges(top, bottom, left, right))
+            {
+                if (given.TryGetValue((merge.Top, merge.Left), out var drawn) && _index.Get(merge.Top, merge.Left) is { } anchor
+                    && mergesDone.Add(merge) && MergeRect(merge, columns, rows) is { } area)
+                    yield return ((merge.Top, merge.Left), StyleAt(merge.Top, merge.Left, anchor), drawn, area.Whole, area.Shown);
+            }
+        }
+    }
+
+    /// <summary>The data bars, a pixel inside their cells: over the fills, under gridlines, borders and text.</summary>
+    private void DrawBars(PageContent page, List<(int Top, int Bottom, int Left, int Right)> blocks, List<Placed> columns, List<Placed> rows,
+        Dictionary<int, Placed> columnAt, Dictionary<int, Placed> rowAt)
+    {
+        var bars = Given(_conditional.Bars, blocks, columns, rows, columnAt, rowAt).Select(b => (b.Drawn, b.Whole, b.Shown)).ToList();
+        if (bars.Count == 0)
+            return;
+        var pixel = 0.75f * _scale;
+        page.Draw(canvas =>
+        {
+            using var paint = new SKPaint { IsAntialias = true };
+            foreach (var (drawn, whole, shown) in bars)
+            {
+                var room = SKRect.Inflate(whole, -Math.Min(pixel, whole.Width / 4), -Math.Min(pixel, whole.Height / 4));
+                if (room.Width <= 0 || room.Height <= 0)
+                    continue;
+                var backwards = drawn.Bar.RightToLeft ?? Sheet.RightToLeft;
+                float X(double at) => (float)(backwards ? room.Right - at * room.Width : room.Left + at * room.Width);
+                canvas.Save();
+                canvas.ClipRect(shown);
+                var (from, to) = (X(drawn.From), X(drawn.To));
+                if (Math.Abs(to - from) > 0.01f)
+                {
+                    var rect = new SKRect(Math.Min(from, to), room.Top, Math.Max(from, to), room.Bottom);
+                    var color = SheetColors.Parse(drawn.Negative ? drawn.Bar.Negative ?? drawn.Bar.Color : drawn.Bar.Color, SKColors.Gray);
+                    paint.Style = SKPaintStyle.Fill;
+                    paint.Color = color;
+                    // A gradient fades towards the bar's end, to a tenth of its colour.
+                    using var shader = drawn.Bar.Gradient
+                        ? SKShader.CreateLinearGradient(new SKPoint(from, 0), new SKPoint(to, 0), [color, Faded(color)], SKShaderTileMode.Clamp)
+                        : null;
+                    paint.Shader = shader;
+                    canvas.DrawRect(rect, paint);
+                    paint.Shader = null;
+                    if ((drawn.Negative ? drawn.Bar.NegativeBorder ?? drawn.Bar.Border : drawn.Bar.Border) is { } border)
+                    {
+                        paint.Style = SKPaintStyle.Stroke;
+                        paint.StrokeWidth = pixel;
+                        paint.Color = SheetColors.Parse(border, color);
+                        var inset = Math.Min(pixel, Math.Min(rect.Width, rect.Height)) / 2;
+                        canvas.DrawRect(SKRect.Inflate(rect, -inset, -inset), paint);
+                    }
+                }
+                if (drawn.Axis is { } axis)
+                {
+                    paint.Style = SKPaintStyle.Stroke;
+                    paint.StrokeWidth = pixel;
+                    paint.Color = SheetColors.Parse(drawn.Bar.AxisColor, SKColors.Black);
+                    using var dashes = SKPathEffect.CreateDash([2 * pixel, pixel], 0);
+                    paint.PathEffect = dashes;
+                    canvas.DrawLine(X(axis), whole.Top, X(axis), whole.Bottom, paint);
+                    paint.PathEffect = null;
+                }
+                canvas.Restore();
+            }
+        });
+
+        static SKColor Faded(SKColor color)
+        {
+            static byte Fade(byte part) => (byte)(255 - (255 - part) / 10);
+            return new SKColor(Fade(color.Red), Fade(color.Green), Fade(color.Blue));
+        }
+    }
+
+    /// <summary>The sparklines: over the fills and lines, under the text.</summary>
+    private void DrawSparklines(PageContent page, List<Placed> columns, List<Placed> rows, Dictionary<int, Placed> columnAt)
+    {
+        var drawn = new List<(SparklineFigures Sparkline, SKRect Whole, SKRect Shown)>();
+        foreach (var row in rows)
+        {
+            foreach (var (cell, figures) in _sparklines[row.Index])
+            {
+                if (columnAt.TryGetValue(cell.Column, out var column))
+                    drawn.Add((figures, CellRect(column, row), CellRect(column, row)));
+            }
+        }
+        foreach (var (merge, figures) in _mergedSparklines)
+        {
+            if (MergeRect(merge, columns, rows) is { } area)
+                drawn.Add((figures, area.Whole, area.Shown));
+        }
+        if (drawn.Count == 0)
+            return;
+        page.Draw(canvas =>
+        {
+            foreach (var (sparkline, whole, shown) in drawn)
+            {
+                canvas.Save();
+                canvas.ClipRect(shown);
+                SparklineDrawer.Draw(canvas, sparkline, whole, _scale);
+                canvas.Restore();
+            }
+        });
+    }
+
+    /// <summary>An icon's size on a page: 16 pixels beside Excel's 11 point text, growing with it, and never higher than its cell.</summary>
+    private float IconSize(CellStyle style, SKRect cell) =>
+        (float)Math.Max(0, Math.Min((style.FontSize ?? _book.DefaultFontSize) * 12 / 11 * _scale, Math.Min(cell.Height, cell.Width) - 0.75f * _scale));
+
+    /// <summary>The icons: at the start of their cells, beside the value; an icon alone goes where the value would, if the cell says where.</summary>
+    private void DrawIcons(PageContent page, List<(int Top, int Bottom, int Left, int Right)> blocks, List<Placed> columns, List<Placed> rows,
+        Dictionary<int, Placed> columnAt, Dictionary<int, Placed> rowAt)
+    {
+        var icons = new List<(CellIcon Icon, SKRect Box, SKRect Shown)>();
+        foreach (var (position, style, icon, whole, shown) in Given(_conditional.Icons, blocks, columns, rows, columnAt, rowAt))
+        {
+            var size = IconSize(style, whole);
+            if (size <= 0 || icon.Set == ConditionalIcons.None)
+                continue;
+            var gap = Math.Min(CellText.Padding * _scale, Math.Max(0, whole.Width - size) / 2);
+            var align = _conditional.WithoutValue.Contains(position) && style.Align is CellAlign.Center or CellAlign.Right ? style.Align : Sheet.RightToLeft ? CellAlign.Right : CellAlign.Left;
+            var x = align switch
+            {
+                CellAlign.Center => whole.MidX - size / 2,
+                CellAlign.Right => whole.Right - gap - size,
+                _ => whole.Left + gap,
+            };
+            var y = style.VerticalAlign switch
+            {
+                CellVerticalAlign.Top => whole.Top + (whole.Height - size > 1.5f * _scale ? 0.75f * _scale : (whole.Height - size) / 2),
+                CellVerticalAlign.Center => whole.MidY - size / 2,
+                _ => whole.Bottom - size - (whole.Height - size > 1.5f * _scale ? 0.75f * _scale : (whole.Height - size) / 2),
+            };
+            icons.Add((icon, SKRect.Create(x, y, size, size), shown));
+        }
+        if (icons.Count == 0)
+            return;
+        page.Draw(canvas =>
+        {
+            foreach (var (icon, box, shown) in icons)
+            {
+                canvas.Save();
+                canvas.ClipRect(shown);
+                ConditionalIcons.Draw(canvas, icon, box);
+                canvas.Restore();
+            }
+        });
+    }
+
+    /// <summary>What an icon leaves of its cell for the value.</summary>
+    private SKRect BesideIcon(int row, int column, CellStyle style, SKRect cell)
+    {
+        if (!_conditional.Icons.TryGetValue((row, column), out var icon) || icon.Set == ConditionalIcons.None)
+            return cell;
+        var taken = Math.Min(IconSize(style, cell) + CellText.Padding * _scale, cell.Width);
+        return Sheet.RightToLeft ? cell with { Right = cell.Right - taken } : cell with { Left = cell.Left + taken };
     }
 
     /// <summary>A solid fill's colour; a pattern as the mix of its colour and background it looks like from afar.</summary>
@@ -554,20 +740,23 @@ internal sealed class SheetPageRenderer
         var mergesDone = new HashSet<CellRange>();
         foreach (var (top, bottom, left, right) in blocks)
         {
-            foreach (var (row, column, cell) in _index.Cells(top, bottom, left, right))
+            foreach (var (row, column, stored) in _index.Cells(top, bottom, left, right))
             {
-                if (cell.Text.Length == 0 || _index.Merge(row, column) is not null || !columnAt.TryGetValue(column, out var c) || !rowAt.TryGetValue(row, out var r))
+                var cell = _conditional.Cells.GetValueOrDefault((row, column), stored);
+                if (cell.Text.Length == 0 || _conditional.WithoutValue.Contains((row, column)) || _index.Merge(row, column) is not null || !columnAt.TryGetValue(column, out var c) || !rowAt.TryGetValue(row, out var r))
                     continue;
-                var rect = CellRect(c, r);
                 var style = StyleAt(row, column, cell);
+                var rect = BesideIcon(row, column, style, CellRect(c, r));
                 var (overflowLeft, overflowRight) = Overflow(row, column, left, right, columnAt, style, cell);
                 DrawCell(page, cell, style, rect, rect, overflowLeft, overflowRight, gridArea);
             }
             foreach (var merge in _index.Merges(top, bottom, left, right))
             {
-                if (!mergesDone.Add(merge) || _index.Get(merge.Top, merge.Left) is not { Text.Length: > 0 } anchor || MergeRect(merge, columns, rows) is not { } area)
+                if (!mergesDone.Add(merge) || (_conditional.Cells.GetValueOrDefault((merge.Top, merge.Left)) ?? _index.Get(merge.Top, merge.Left)) is not { Text.Length: > 0 } anchor || _conditional.WithoutValue.Contains((merge.Top, merge.Left))
+                    || MergeRect(merge, columns, rows) is not { } area)
                     continue;
-                DrawCell(page, anchor, StyleAt(merge.Top, merge.Left, anchor), area.Whole, area.Shown, area.Whole.Left, area.Whole.Right, gridArea);
+                var style = StyleAt(merge.Top, merge.Left, anchor);
+                DrawCell(page, anchor, style, BesideIcon(merge.Top, merge.Left, style, area.Whole), area.Shown, area.Whole.Left, area.Whole.Right, gridArea);
             }
         }
     }

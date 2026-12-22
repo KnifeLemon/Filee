@@ -198,7 +198,7 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
                 {
                     _formula = null;
                     var place = new Place(row, formulaColumn, xf);
-                    Text(place, _version == 8 && record.Id == 0x0207 ? new XlsText(record).Unicode(longLength: true)
+                    FormulaText(place, _version == 8 && record.Id == 0x0207 ? new XlsText(record).Unicode(longLength: true)
                         : new XlsText(record).Bytes(record.Id == 0x0207, EncodingOf(xf)));
                 }
                 return true;
@@ -301,7 +301,7 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
                 Error(place, result[2]);
                 break;
             default: // 3: an empty text
-                Text(place, "");
+                FormulaText(place, "");
                 break;
         }
     }
@@ -329,6 +329,14 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
     }
 
     private void Text(Place place, string text) => Set(place, new SheetCell(text, StyleOf(place)));
+
+    /// <summary>A formula's text. Without characters it isn't an empty cell to the formulas of conditional formats.</summary>
+    private void FormulaText(Place place, string text)
+    {
+        if (text.Length == 0 && place is { Row: < MaxRows, Column: < MaxColumns } && _sheet.EmptyTexts.Add((place.Row, place.Column)))
+            Count(ref _othersLeft);
+        Text(place, text);
+    }
 
     private void Bool(Place place, bool on) =>
         Set(place, new SheetCell(on ? "TRUE" : "FALSE", StyleOf(place)) { Value = on ? 1 : 0, IsBoolean = true });

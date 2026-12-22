@@ -354,9 +354,10 @@ public sealed partial class SpreadsheetPrintStudioViewModel : ObservableObject, 
             // The tool's own output setting, as for every other Filee output; Rename when it was never changed.
             var conflict = _store.FindPreset(PresetId)?.Output.Conflict ?? ConflictPolicy.Rename;
             var notices = new List<string>();
+            LeftOutNotice? leftOut = null;
             var outputs = await _service.ExportAsync(_workbook, regions, outputPath, onePerSheet, conflict, progress,
-                notices.Add, _exportCancellation.Token);
-            Notice = NoticeText(notices);
+                notices.Add, notice => leftOut = notice, _exportCancellation.Token);
+            Notice = NoticeText(notices, leftOut);
             if (outputs.Count == 0)
             {
                 Status = _loc["toast.skipped"];
@@ -410,7 +411,11 @@ public sealed partial class SpreadsheetPrintStudioViewModel : ObservableObject, 
         ? FailureText.Reason(_loc, refused.ErrorKey, refused.Detail)
         : _loc["error.conversion_failed"];
 
-    private string NoticeText(IEnumerable<string> keys) => string.Join(" ", keys.Distinct().Select(key => _loc[key]));
+    private string NoticeText(IEnumerable<string> keys, LeftOutNotice? leftOut)
+    {
+        var sentences = keys.Distinct().Select(key => _loc[key]);
+        return string.Join(" ", leftOut is null ? sentences : sentences.Append(_loc.LeftOut(leftOut)));
+    }
 
     private void SchedulePreview()
     {
@@ -454,7 +459,7 @@ public sealed partial class SpreadsheetPrintStudioViewModel : ObservableObject, 
                 Pages.Add(new SpreadsheetPreviewPage(pageNumber));
             SelectedPage = Pages.FirstOrDefault();
             Status = _loc.Format("sheet_studio.page_count", Pages.Count);
-            Notice = NoticeText(rendered.Notices);
+            Notice = NoticeText(rendered.Notices, rendered.LeftOut);
             PreviewEngine = EngineCaption(engine);
         }
         catch (OperationCanceledException) { }
