@@ -1,8 +1,8 @@
-// Camera RAW → picture keeps the RAW's EXIF (#1545): with ExifTool installed and "Keep metadata (EXIF)" on, the
-// camera's EXIF (exposure, lens, dates, GPS, copyright …) goes into the converted picture, without the maker notes and
-// the embedded previews, and saying the picture is upright. Without ExifTool, or when it fails, the picture converts as
-// before (XMP only). The class name ends in MetadataTests so CI's Linux job, which has ExifTool, runs it; the tests
-// need one on this computer (PATH or FILEE_TEST_EXIFTOOL).
+// Camera RAW → picture keeps the RAW's EXIF (#1545): with "Keep metadata (EXIF)" on, the camera's EXIF (exposure, lens,
+// dates, GPS, copyright …) goes into the converted picture, without the maker notes and the embedded previews, and saying
+// the picture is upright. Filee reads it itself (CameraExifMetadataTests); a RAW it finds none in goes to ExifTool, and
+// without one, or when it fails, the picture converts without it. The class name ends in MetadataTests so CI's Linux job,
+// which has ExifTool, runs it; most tests need one on this computer (PATH or FILEE_TEST_EXIFTOOL) to read the output.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -30,6 +30,21 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
     {
         var path = Path.Combine(fx.NewFolder(), name);
         File.WriteAllBytes(path, GraphicsBuilders.CameraDng(60, 40, orientation, Thumbnail(), description));
+        return path;
+    }
+
+    /// <summary>
+    /// <see cref="CameraRaw"/> whose EXIF directory isn't where the file says, so Filee finds none of the camera's fields
+    /// and asks ExifTool.
+    /// </summary>
+    private string RawWithoutExif()
+    {
+        var path = CameraRaw();
+        var bytes = File.ReadAllBytes(path);
+        var pointer = bytes.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x69, 0x87, 4, 0, 1, 0, 0, 0]);
+        Assert.True(pointer > 0);
+        bytes.AsSpan(pointer + 8, 4).Clear();
+        File.WriteAllBytes(path, bytes);
         return path;
     }
 
@@ -246,12 +261,15 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
         Assert.True(pixel.HasProfile);
     }
 
-    /// <summary>Without ExifTool the colour space can't be read, so the JPEG is used as it is (ENGINES.md).</summary>
+    /// <summary>
+    /// Without ExifTool a colour space Filee doesn't read (here only the XMP's) can't be told, so the JPEG is used as it
+    /// is (ENGINES.md).
+    /// </summary>
     [Fact]
     public async Task Without_ExifTool_the_camera_JPEG_is_used_as_it_is()
     {
         var exifTool = ExifToolOrSkip();
-        var raw = await TaggedCameraRaw(exifTool, null, "-ExifIFD:ColorSpace#=2");
+        var raw = await TaggedCameraRaw(exifTool, null, "-ExifIFD:ColorSpace#=65535", "-InteropIFD:InteropIndex=R98", "-XMP-exif:ColorSpace#=2");
 
         AssertNear((CameraGreen.R, CameraGreen.G, CameraGreen.B), CameraJpegPixel(raw, () => null));
     }
@@ -308,30 +326,25 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
     }
 
     [Fact]
-    public async Task Raw_without_exiftool_converts_as_before()
+    public async Task Raw_without_exif_and_exiftool_converts_as_before()
     {
         var exifTool = ExifToolOrSkip();
-        var raw = CameraRaw();
+        var raw = RawWithoutExif();
 
         var job = await fx.ConvertAsync([raw], new Preset { TargetFormat = "jpg" }, With(() => null));
 
         AssertDone(job);
         var fields = await FieldsAsync(exifTool, job.Outputs.Single());
         Assert.Null(ValueOf(fields, "ExifIFD:ExposureTime"));
-        Assert.Null(ValueOf(fields, "GPS:GPSLatitude"));
         Assert.Equal("3", ValueOf(fields, "XMP-xmp:Rating"));
         Assert.Null(job.Files.Single().NoticeKey);
     }
 
-    /// <summary>
-    /// The engines as Filee sets them up find ExifTool themselves (the user's, Filee's, one on the PATH).
-    /// </summary>
+    /// <summary>The engines as Filee sets them up copy the EXIF.</summary>
     [Fact]
-    public async Task Raw_exif_comes_through_filees_own_search()
+    public async Task Raw_exif_comes_through_filees_own_engines()
     {
         var exifTool = ExifToolOrSkip();
-        if (ExifTool.Locate() is not { } found || ExifTool.NeedsPerl(found))
-            Assert.Skip("Filee finds no ExifTool it can run on this computer.");
 
         var job = await fx.ConvertAsync([CameraRaw()], new Preset { TargetFormat = "jpg" });
 
@@ -376,7 +389,7 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
     public async Task Raw_exif_failure_leaves_the_conversion_as_before(string script)
     {
         var exifTool = ExifToolOrSkip();
-        var raw = CameraRaw();
+        var raw = RawWithoutExif();
         var fake = script == "missing" ? Path.Combine(fx.NewFolder(), "no-exiftool-here") : FakeExifTool(script);
         var log = new HardwareEncodingTests.ListLogger();
         var before = WorkFolders();
@@ -482,7 +495,7 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
         // What ExifTool says, with exit code 2, when "-if" leaves the file out; read again, the file shows no error.
         var fake = FakeExifTool("if grep -qx -- -if args.txt; then echo '    1 files failed condition'; exit 2; fi");
 
-        var job = await fx.ConvertAsync([CameraRaw()], new Preset { TargetFormat = "jpg" }, With(() => fake));
+        var job = await fx.ConvertAsync([RawWithoutExif()], new Preset { TargetFormat = "jpg" }, With(() => fake));
 
         AssertDone(job);
         Assert.Null(job.Files.Single().NoticeKey);
@@ -600,7 +613,7 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
         var fake = FakeExifTool($"touch '{started}'; sleep 30");
         using var cancel = new CancellationTokenSource();
 
-        var read = RawExif.ReadAsync(CameraRaw(), "raw", "jpg", new ImageOptions(), () => fake, null, null, cancel.Token);
+        var read = RawExif.ReadAsync(RawWithoutExif(), "raw", "jpg", new ImageOptions(), () => fake, null, null, cancel.Token);
         await WaitForAsync(started);
         await cancel.CancelAsync();
 
@@ -616,7 +629,7 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
         var finished = Path.Combine(folder, "finished");
         // Ends well inside the wait below unless it is stopped.
         var fake = FakeExifTool($"touch '{started}'; sleep 5; touch '{finished}'");
-        var raw = CameraRaw();
+        var raw = RawWithoutExif();
         var before = WorkFolders();
 
         var catalog = With(() => fake);
@@ -695,6 +708,8 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
 
         AssertDone(job);
         AssertCameraExif(await FieldsAsync(exifTool, job.Outputs.Single()));
+        // Filee read that one; ExifTool, asked for others, takes the name too.
+        Assert.NotNull(await ExifTool.ExifBlockAsync(exifTool, raw, Token));
         await AssertNoWorkFolderLeftAsync(before);
     }
 

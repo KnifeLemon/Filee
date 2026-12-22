@@ -74,7 +74,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
     internal Func<(string Ffmpeg, string Ffprobe)?> LocateFfmpeg { get; init; } = FfmpegConverter.Locate;
 
     /// <summary>
-    /// Finds the ExifTool that copies a camera RAW file's EXIF (<see cref="Metadata.RawExif"/>); null: none.
+    /// Finds the ExifTool asked for a camera RAW's EXIF when Filee finds none (<see cref="Metadata.RawExif"/>); null: none.
     /// </summary>
     internal Func<string?> LocateExifTool { get; init; } = RawExif.Locate;
 

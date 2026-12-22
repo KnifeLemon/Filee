@@ -634,29 +634,41 @@ so a separate ARM64 one would break their updates.
   it, ImageMagick or the HEIC writer only encode that frame (see *Making Live / Motion Photos* there).
 - **Camera RAW** (DNG, CR2, CR3, NEF, ARW, …, and `.raw`) is decoded by LibRaw to sRGB, by default with the camera's
   white balance and AHD demosaicing, and turned upright (EXIF orientation). LibRaw gives no EXIF, only the RAW file's
-  XMP, and ImageMagick's own `dng:*` values are rounded (#1545). So with ExifTool installed and "Keep metadata (EXIF)"
-  on, ExifTool copies the RAW's EXIF (`ExifTool.ExifBlockAsync`) while LibRaw decodes, and it is attached to the picture
-  as a JPEG's EXIF is: it goes wherever a JPEG's goes (JPG, PNG, WebP, AVIF, JPEG XL, HEIC, APNG, MNG, an upscaled
-  picture; not TIFF, JPEG 2000 or PSD, which don't get a JPEG's either) and is counted in the size limit; with "Keep
-  metadata" off nothing is copied. The maker notes and the embedded previews are left out, and Orientation is 1, as the
-  picture is upright. The values are copied as they are, not as ExifTool prints them. What describes the RAW rather than
-  the decoded picture is left out or set: no resolution (ImageMagick would write it as 0 dpi), no gamma, no Panasonic
-  IFD0 CFA pattern (a number, not an EXIF table), ColorSpace sRGB. The picture's width and height in the EXIF are its
-  own, in a HEIC too. The EXIF is copied only for those targets, when the picture is the conversion's output (not a picture
-  on its way to another engine, nor a page or frame joined into a PDF, a multi-page TIFF, a video or merged images). A
-  RAW with no EXIF (Canon CRW, old Sigma X3F, Kyocera `.raw`) has nothing to copy; one ExifTool can't read at all is
-  told apart from it by ExifTool's own error and counts as a failure. ImageMagick leaves an EXIF block longer than a
-  JPEG's segment holds (64 KB) out of a JPEG. Without ExifTool the picture converts as before, without the EXIF; when
-  ExifTool fails, too, and the file says the EXIF couldn't be copied (the reason is logged).
+  XMP, and ImageMagick's own `dng:*` values are rounded (#1545). So with "Keep metadata (EXIF)" on Filee reads the
+  RAW's EXIF itself (`Metadata/CameraExif`, next paragraph) and attaches it to the picture as a JPEG's EXIF is: it goes
+  wherever a JPEG's goes (JPG, PNG, WebP, AVIF, JPEG XL, HEIC, APNG, MNG, an upscaled picture; not TIFF, JPEG 2000 or
+  PSD, which don't get a JPEG's either) and is counted in the size limit; with "Keep metadata" off nothing is copied. The
+  maker notes and the embedded previews are left out, and Orientation is 1, as the picture is upright. The values are
+  copied as they are: a fraction keeps its two numbers. What describes the RAW rather than the decoded picture is left
+  out or set: no resolution (ImageMagick would write it as 0 dpi), no gamma, not how the camera's JPEG is coded,
+  ColorSpace sRGB. The picture's width and height in the EXIF are its own, in a HEIC too. The place (GPS) and the body's
+  and lens's serial numbers are EXIF fields and stay, as in a JPEG from the camera; those in the maker notes don't. The
+  EXIF is copied only for those targets, when the picture is the conversion's output (not a picture on its way to another
+  engine, nor a page or frame joined into a PDF, a multi-page TIFF, a video or merged images). ImageMagick leaves an EXIF
+  block longer than a JPEG's segment holds (64 KB) out of a JPEG.
+  `CameraExif` tells the container by its first bytes: **TIFF** (DNG, CR2, NEF, NRW, ARW, SR2, SRF, PEF, SRW, 3FR, FFF,
+  IIQ, ERF, MEF, MOS, DCR, KDC), **ORF**, **RW2** and **RWL** (TIFF under a number of their own; a Panasonic's embedded
+  JPEG fills in what its directories lack), **CR3** (Canon's box in `moov`), **RAF** (its JPEG's EXIF), **MRW** (its TTW
+  block) and **X3F** (a JPEG preview's EXIF, which older Sigmas don't have). It reads headers, directories and the values
+  it takes, never the whole file, a value of at most 1 MB and 4 MB together. `ExifBlock` writes a new block from a list of
+  the EXIF standard's fields, so nothing else a RAW holds can get in, and brings a value of another type to the field's
+  own or leaves it out. The files it was made with are built in the tests from the formats' public descriptions, not
+  camera files. A file in which it finds none of the camera's fields (Canon CRW, old Sigma X3F and Kyocera `.raw` have no
+  EXIF; a DNG that is a BigTIFF isn't read) goes to ExifTool when it is installed (`ExifTool.ExifBlockAsync`); without it
+  the picture converts without the EXIF, and when ExifTool fails, too, and the file says the EXIF couldn't be copied (the
+  reason is logged; a RAW ExifTool can't read at all is told apart from one without EXIF by its own error).
   A preset that makes pictures has **Camera RAW settings** (#1551, `ImageOptions.Raw`, the preset editor's Camera RAW
   card): the picture is either the RAW data developed or the **camera's JPEG**, the largest JPEG LibRaw finds in the
   file (`CameraJpeg`), used when its longer side is at least 0.9 of the picture's, given the RAW's orientation and XMP
   (and its EXIF, as above) and not changed further; otherwise the RAW data is developed, and the conversion says so
   (merged pictures can't say it). A camera set to Adobe RGB writes its JPEG in Adobe RGB with no profile and says so
-  only in the RAW's EXIF or maker notes (a DNG in its preview's colour space): ExifTool reads them, whenever the
+  only in the RAW's EXIF or maker notes (a DNG in its preview's colour space): `CameraExif` reads them, whenever the
   camera's JPEG is read (Keep metadata on or off, the Develop RAW window too), and that JPEG is turned into sRGB, which
-  is what viewers take a picture without a profile for and what the copied EXIF says. Without ExifTool, or when it can't
-  read the file, the JPEG is used as it is and looks less colourful. LibRaw is told the white balance (as shot or auto)
+  is what viewers take a picture without a profile for and what the copied EXIF says. In this order: the DNG's
+  PreviewColorSpace; the EXIF's ColorSpace, sRGB or (outside the standard) 2; "Uncalibrated" with the interoperability
+  index R03; the colour space in a Canon's, Nikon's (type 3) or Pentax's maker note. Where none of them says (another
+  maker's note, "Uncalibrated" alone), ExifTool is asked when it is installed; without it, or when it can't read the
+  file, the JPEG is used as it is and looks less colourful if it was Adobe RGB. LibRaw is told the white balance (as shot or auto)
   and the demosaicing (AHD, modified AHD, DHT, DCB, PPG, VNG or linear); the other settings are applied to the decoded
   picture after its sRGB curve (`RawDevelop`): exposure and the temperature and tint fine-tuning in linear light, the
   tone sliders (highlights, shadows, whites, blacks) and contrast as curves that never turn back, saturation around the

@@ -44,7 +44,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     internal Func<string, string, bool, IReadOnlySet<string>?, CancellationToken, Task<HardwareEncoder?>>? SelectHardware { get; init; }
 
     /// <summary>
-    /// Finds the ExifTool that copies a camera RAW file's EXIF into a HEIC (<see cref="Metadata.RawExif"/>).
+    /// Finds the ExifTool asked for a camera RAW's EXIF, for a HEIC, when Filee finds none (<see cref="Metadata.RawExif"/>).
     /// </summary>
     internal Func<string?> LocateExifTool { get; init; } = RawExif.Locate;
 

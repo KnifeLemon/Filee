@@ -2,10 +2,11 @@
 // with its colours and style, and much faster to read than a decode. LibRaw (ImageMagick's "dng:read-thumbnails")
 // returns every picture embedded in the file; the largest JPEG is used when it is about the RAW picture's size, which a
 // header-only read gives. The embedded pictures carry no orientation and no metadata, so both come from that header
-// read (the EXIF, with ExifTool, is copied as for a decoded RAW: RawExif). Anything else (no JPEG, a smaller one, one
-// that can't be read) gives null, and the RAW data is decoded instead. A camera set to Adobe RGB writes its JPEG in
-// Adobe RGB with no profile, and says so only in the RAW's EXIF or maker notes, which ExifTool reads: that JPEG is
-// turned into sRGB, which the picture then says it is, as a decoded one does. Without ExifTool it's used as it is.
+// read (the EXIF is copied as for a decoded RAW: RawExif). Anything else (no JPEG, a smaller one, one that can't be
+// read) gives null, and the RAW data is decoded instead. A camera set to Adobe RGB writes its JPEG in Adobe RGB with no
+// profile, and says so only in the RAW's EXIF or maker notes: that JPEG is turned into sRGB, which the picture then says
+// it is, as a decoded one does. Filee reads that itself (Metadata.CameraExif); where what it reads doesn't say, ExifTool
+// is asked, and without one the JPEG is used as it is.
 
 using ImageMagick;
 
@@ -23,7 +24,9 @@ internal static class CameraJpeg
     /// <summary>
     /// The camera's JPEG of <paramref name="path"/>, or null when there's none of about the picture's size.
     /// </summary>
-    /// <param name="locateExifTool">Finds the ExifTool that reads the RAW's colour space, or gives null.</param>
+    /// <param name="locateExifTool">
+    /// Finds the ExifTool asked for the RAW's colour space when Filee can't tell it, or gives null.
+    /// </param>
     public static MagickImageCollection? TryRead(string path, MagickReadSettings rawSettings, Func<string?> locateExifTool,
         CancellationToken cancellationToken = default)
     {
@@ -87,11 +90,21 @@ internal static class CameraJpeg
     }
 
     /// <summary>
-    /// Whether <paramref name="path"/> was shot in Adobe RGB (<see cref="Metadata.ExifTool.IsAdobeRgbAsync"/>); false
-    /// without ExifTool, or when it can't read the file.
+    /// Whether <paramref name="path"/> was shot in Adobe RGB (<see cref="Metadata.CameraExif.IsAdobeRgb"/>, then
+    /// <see cref="Metadata.ExifTool.IsAdobeRgbAsync"/>); false when neither can tell.
     /// </summary>
     private static bool IsAdobeRgb(string path, Func<string?> locateExifTool, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            if (Metadata.CameraExif.Read(path, cancellationToken).IsAdobeRgb is { } known)
+                return known;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // ExifTool may still read it.
+        }
         if (locateExifTool() is not { } exifTool)
             return false;
         try

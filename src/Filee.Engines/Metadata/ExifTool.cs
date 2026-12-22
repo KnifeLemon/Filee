@@ -283,8 +283,8 @@ public static partial class ExifTool
     }
 
     /// <summary>
-    /// The EXIF of <paramref name="path"/> as an EXIF block (a TIFF header and its directories) for a converted
-    /// picture: without the maker notes, the thumbnail (IFD1) and the previews, and with Orientation 1, as the picture
+    /// The EXIF of a camera RAW <paramref name="path"/> that Filee's own reader finds none in (<see cref="CameraExif"/>),
+    /// as an EXIF block (a TIFF header and its directories) for a converted picture: without the maker notes, the thumbnail (IFD1) and the previews, and with Orientation 1, as the picture
     /// is turned upright. Null when the file has no EXIF. A block too long for a JPEG's EXIF segment (64 KB) is left
     /// out of a JPEG by ImageMagick, and kept in a PNG or WebP, as a PNG's own EXIF is. Throws
     /// <see cref="MetadataTooLargeException"/> when ExifTool prints or needs far more than a file's EXIF takes,
@@ -326,7 +326,8 @@ public static partial class ExifTool
     }
 
     /// <summary>
-    /// Whether the camera's JPEG in <paramref name="path"/> holds Adobe RGB. A DNG says what its preview holds
+    /// Whether the camera's JPEG in <paramref name="path"/> holds Adobe RGB, asked when Filee's own reader can't tell
+    /// (<see cref="CameraExif.IsAdobeRgb"/>, by the same rules). A DNG says what its preview holds
     /// (PreviewColorSpace), which decides when it's there. Otherwise: a colour space ExifTool prints as "Adobe RGB"
     /// (Canon's, Nikon's, Pentax's maker notes, an EXIF colour space of 2), or the EXIF's "Uncalibrated" with the Adobe
     /// RGB interoperability index R03 (Sony), unless the EXIF says sRGB: a Samsung NX300's maker notes say Adobe RGB

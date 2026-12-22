@@ -16,7 +16,7 @@ public sealed partial class UpscalerEngine(ILogger? logger = null)
     private static readonly TimeSpan StallTimeout = TimeSpan.FromMinutes(5);
     internal const int MaxFrames = 300;
 
-    /// <summary>Finds the ExifTool that copies a camera RAW's EXIF (#1545); tests swap it.</summary>
+    /// <summary>Finds the ExifTool asked for a camera RAW's EXIF (#1545) when Filee finds none; tests swap it.</summary>
     internal Func<string?> LocateExifTool { get; init; } = Metadata.RawExif.Locate;
 
     [GeneratedRegex(@"^(\d+(?:\.\d+)?)\s*%", RegexOptions.Compiled)]

@@ -183,8 +183,8 @@ internal static class ImageReader
     /// settings, which stop at <paramref name="cancellationToken"/> before their longest steps.
     /// </summary>
     /// <param name="locateExifTool">
-    /// Finds the ExifTool that reads whether the camera's JPEG is Adobe RGB (<see cref="CameraJpeg"/>); Filee's by
-    /// default.
+    /// Finds the ExifTool asked whether the camera's JPEG is Adobe RGB when Filee can't tell (<see cref="CameraJpeg"/>);
+    /// Filee's by default.
     /// </param>
     internal static MagickImageCollection ReadRaw(string path, RawDevelopOptions raw,
         CancellationToken cancellationToken = default, Func<string?>? locateExifTool = null)
