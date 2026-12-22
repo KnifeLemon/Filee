@@ -254,7 +254,8 @@ internal sealed partial class PptxSlideReader
             if (text.Length == 0)
                 continue;
             text = Capitals(text, rPr, pPr, styles);
-            var target = _package.ExternalTarget(part, (string?)rPr?.Element(A + "hlinkClick")?.Attribute(R + "id"));
+            // A link to another slide only matters to a deck to edit.
+            var target = Link(part, rPr?.Element(A + "hlinkClick"));
             if (target is null)
             {
                 paragraph.Inlines.AddRange(SymbolFonts.Runs(text, format));

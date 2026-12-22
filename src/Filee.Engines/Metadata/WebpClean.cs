@@ -10,13 +10,13 @@ namespace Filee.Engines.Metadata;
 
 internal static class WebpClean
 {
-    private const int HeaderLength = 12;
-    private const byte ProfileFlag = 0x20, ExifFlag = 0x08, XmpFlag = 0x04;
+    internal const int HeaderLength = 12;
+    internal const byte ProfileFlag = 0x20, AlphaFlag = 0x10, ExifFlag = 0x08, XmpFlag = 0x04;
 
-    private static readonly HashSet<string> PictureChunks = ["VP8 ", "VP8L", "ALPH", "ANIM", "ANMF"];
+    internal static readonly HashSet<string> PictureChunks = ["VP8 ", "VP8L", "ALPH", "ANIM", "ANMF"];
 
     /// <summary>A chunk; <paramref name="End"/> takes in the byte that pads it to an even size, when it is there.</summary>
-    private readonly record struct Chunk(string Type, long Start, long Length, long End)
+    internal readonly record struct Chunk(string Type, long Start, long Length, long End)
     {
         public long Data => Start + 8;
     }
@@ -51,7 +51,7 @@ internal static class WebpClean
         plan.Keep(end, plan.File.Length - end);
     }
 
-    private static List<Chunk> Chunks(CleanPlan plan, long start, long end)
+    internal static List<Chunk> Chunks(CleanPlan plan, long start, long end)
     {
         var chunks = new List<Chunk>();
         Span<byte> header = stackalloc byte[8];
@@ -73,10 +73,10 @@ internal static class WebpClean
         return chunks;
     }
 
-    private static bool IsExif(Chunk chunk) => chunk.Type == "EXIF";
+    internal static bool IsExif(Chunk chunk) => chunk.Type == "EXIF";
 
     /// <summary>The name is padded with a blank; some programs wrote a nought.</summary>
-    private static bool IsXmp(Chunk chunk) => chunk.Type is "XMP " or "XMP\0";
+    internal static bool IsXmp(Chunk chunk) => chunk.Type is "XMP " or "XMP\0";
 
     private static void RemovePlaces(CleanPlan plan, List<Chunk> chunks)
     {
@@ -170,7 +170,7 @@ internal static class WebpClean
         return Chunks(plan, frame.Data + frameHeader, frame.Data + frame.Length).All(c => c.Type is "ALPH" or "VP8 " or "VP8L");
     }
 
-    private static byte[] Made(string type, byte[] data)
+    internal static byte[] Made(string type, byte[] data)
     {
         var chunk = new byte[8 + data.Length + (data.Length & 1)];
         Encoding.Latin1.GetBytes(type, chunk);

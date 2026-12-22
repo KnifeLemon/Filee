@@ -33,6 +33,9 @@ internal sealed class PptBuilder
 
         public bool Hidden { get; set; }
 
+        /// <summary>The slide transition's effect type, 0 for a plain cut.</summary>
+        public byte Transition { get; set; }
+
         /// <summary>The notes page's text, or null for none.</summary>
         public string? Notes { get; set; }
     }
@@ -380,8 +383,8 @@ internal sealed class PptBuilder
             {
                 SlideAtom(slide.OnTitleMaster && TitleMaster is not null ? titleMasterId : mainMasterId, slide.Notes is null ? 0 : (uint)(0x100 + i), slide.Flags),
             };
-            if (slide.Hidden)
-                children.Add(Atom(0x03F9, Bytes(0, 0u, (byte)0, (byte)0, (ushort)0x4, (byte)0, (byte)0, (byte)0, (byte)0), version: 0));
+            if (slide.Hidden || slide.Transition != 0)
+                children.Add(Atom(0x03F9, Bytes(0, 0u, (byte)0, slide.Transition, (ushort)(slide.Hidden ? 0x4 : 0), (byte)0, (byte)0, (byte)0, (byte)0), version: 0));
             children.Add(Drawing(slide, Spid));
             if (slide.Scheme is { } scheme)
                 children.Add(SchemeAtom(scheme));

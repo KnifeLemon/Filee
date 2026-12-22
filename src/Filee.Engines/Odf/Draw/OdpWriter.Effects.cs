@@ -128,10 +128,10 @@ internal sealed partial class OdpWriter
             return false;
         var style = Graphic(" draw:fill=\"none\"" + Stroke(shape.Line) + effects + " draw:auto-grow-height=\"false\" draw:auto-grow-width=\"false\"");
         var href = OdfXml.Escape(folder);
-        sb.Append($"<draw:frame draw:style-name=\"{style}\"{_layer} {Placement(place)}>")
+        sb.Append($"<draw:frame{Name(shape)} draw:style-name=\"{style}\"{_layer} {Placement(place)}>")
           .Append($"<draw:object xlink:href=\"./{href}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>")
           .Append($"<draw:image xlink:href=\"./ObjectReplacements/{href}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>")
-          .Append("</draw:frame>");
+          .Append(Events(shape)).Append(Description(shape)).Append("</draw:frame>");
         return true;
     }
 }

@@ -9,15 +9,18 @@ namespace Filee.Engines.Slides;
 
 internal sealed class SlideLeftOut
 {
+    /// <summary>Animations and slide transitions, which only a deck written as another one can lose: a picture has none.</summary>
+    public const string Animations = "animations";
+
     /// <summary>The kinds in the order the note names them.</summary>
     private static readonly string[] Order =
     [
         "charts", "smartart", "objects", "form_controls", "videos", "pictures", "shapes_left_out", "ink",
-        "objects_pictured", "charts_pictured", "shapes", "wordart", "effects", "animations",
+        "objects_pictured", "charts_pictured", "shapes", "wordart", "effects", Animations,
     ];
 
     /// <summary>Kinds named without a count: they are a look, not things one could count on the slide.</summary>
-    private static readonly HashSet<string> Uncounted = ["wordart", "effects", "animations"];
+    private static readonly HashSet<string> Uncounted = ["wordart", "effects", Animations];
 
     private readonly Dictionary<string, int> _counts = new(StringComparer.Ordinal);
 

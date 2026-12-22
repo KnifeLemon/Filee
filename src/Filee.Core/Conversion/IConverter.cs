@@ -66,7 +66,7 @@ namespace Filee.Core.Conversion;
 /// </param>
 /// <param name="RemovesOnly">
 /// With <paramref name="Metadata"/>: the edge takes the location or everything out and changes no single field
-/// (Filee's own code). It is used, before any other, for changes that ask for nothing else
+/// (Filee's own cleaner). It is used, before any other, for changes that ask for nothing else
 /// (<see cref="Presets.MetadataEdits.RemovesOnly"/>).
 /// </param>
 /// <param name="Checked">

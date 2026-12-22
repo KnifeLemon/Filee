@@ -19,22 +19,22 @@ public class OdpWriterFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void Every_odp_that_reads_is_written_and_reads_back() =>
         new FuzzHarness(fx, QuickIterations, 20261114).Files("odp-writer", "odp",
             [Seed(OdfDrawTests.TextDeck(), "seed.odp"), Seed(OdfDrawTests.ShapeDeck(), "seed.odp")], FuzzHarness.Packages,
-            (path, media) => WriteBack(OdfDrawReader.Read(path), null, media));
+            (path, media) => WriteBack(OdfDrawReader.Read(path), media));
 
     [Fact]
     public void Every_pptx_that_reads_is_written_with_its_notes_and_reads_back() =>
         new FuzzHarness(fx, QuickIterations, 20261114).Files("odp-writer-pptx", "pptx",
             [File.ReadAllBytes(OdpWriterTests.Sample().Save(Path.Combine(fx.NewFolder(), "seed.pptx")))], FuzzHarness.Packages,
-            (path, media) => WriteBack(PptxSlideReader.Read(path), PptxNotes.Read(path), media));
+            (path, media) => WriteBack(PptxSlideReader.Read(path, editable: true), media));
 
     private byte[] Seed(OdpBuilder builder, string name) => File.ReadAllBytes(builder.Save(Path.Combine(fx.NewFolder(), name)));
 
-    private static void WriteBack(SlideDeck deck, IReadOnlyList<IReadOnlyList<string>>? notes, string folder)
+    private static void WriteBack(SlideDeck deck, string folder)
     {
         Directory.CreateDirectory(folder);
         var output = Path.Combine(folder, "written.odp");
-        OdpWriter.Write(deck, output, notes);
+        OdpWriter.Write(deck, output);
         var back = OdfDrawReader.Read(output);
-        Assert.Equal(deck.Slides.Count, back.Slides.Count);
+        Assert.Equal(deck.Slides.Count(s => !s.Hidden), back.Slides.Count);
     }
 }

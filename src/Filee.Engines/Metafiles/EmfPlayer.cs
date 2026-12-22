@@ -871,8 +871,29 @@ internal sealed class EmfPlayer
         if (_sawEmfPlus || r.Length < 16 || r.U32(12) != EmfPlusIdentifier)
             return;
         _sawEmfPlus = true;
-        // EmfPlusHeader: Type 0x4001, Flags (bit 0: dual), Size, DataSize, Version, EmfPlusFlags, LogicalDpiX, LogicalDpiY.
-        if (r.Length >= 22 && r.U16(16) == 0x4001 && (r.U16(18) & 1) == 0)
+        if (HoldsPlusOnly(r))
             throw new NotSupportedException("This EMF+ file holds its drawing only as EMF+ records (no EMF fallback), which Filee doesn't draw yet.");
+    }
+
+    /// <summary>An EMF+ comment starts with the header of a file without EMF records for its drawing.</summary>
+    private static bool HoldsPlusOnly(MetafileRecord r) =>
+        // EmfPlusHeader: Type 0x4001, Flags (bit 0: dual), Size, DataSize, Version, EmfPlusFlags, LogicalDpiX, LogicalDpiY.
+        r.Length >= 22 && r.U16(16) == 0x4001 && (r.U16(18) & 1) == 0;
+
+    /// <summary>Whether the EMF <paramref name="data"/> holds its drawing only as EMF+ records: its first EMF+ comment says so.</summary>
+    public static bool IsPlusOnly(ReadOnlySpan<byte> data)
+    {
+        for (var offset = 0; data.Length - offset >= 8;)
+        {
+            var type = BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
+            var size = BinaryPrimitives.ReadUInt32LittleEndian(data[(offset + 4)..]);
+            if (size < 8 || size > data.Length - offset || type == 14)
+                return false;
+            var record = new MetafileRecord(data.Slice(offset, (int)size), "EMF", 70, 0, offset);
+            if (type == 70 && size >= 16 && record.U32(12) == EmfPlusIdentifier)
+                return HoldsPlusOnly(record);
+            offset += (int)size;
+        }
+        return false;
     }
 }

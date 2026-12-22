@@ -37,10 +37,10 @@ internal sealed record DrawingFormat(
     public Func<string, CancellationToken, IFixedPages>? ReadPages { get; init; }
 
     /// <summary>
-    /// Slides (a presentation format no other engine reads): also written as ODP by the ODP writer and as PPTX through
-    /// its PDF (the PDF slides engine's editable slides), as routes of their own (<see cref="DrawingFormats.SlideTargets"/>).
+    /// Slides (a presentation format no other engine reads), read here to be written as another deck: as ODP by the ODP
+    /// writer and as PPTX and its kinds by the PPTX deck writer, routes of their own (<see cref="DrawingFormats.SlideTargets"/>).
     /// </summary>
-    public bool Slides { get; init; }
+    public Func<string, CancellationToken, SlideDeck>? ReadSlides { get; init; }
 
     /// <summary>The cost of the format's edges (ConversionEdge.Cost).</summary>
     public int Cost { get; init; } = 10;
@@ -91,8 +91,14 @@ internal static class DrawingFormats
         // Excel chart templates (.crtx): the chart on one page, with sample values where the template has none.
         new("crtx", null) { ReadPages = (path, token) => ChartTemplate.Open(path, token) },
         // Interactive whiteboard files (.iwb, IEC 62874, #1665) and SMART Notebook files: a slide per page of their SVG.
-        new(IwbReader.Format, (path, token) => IwbReader.Read(path, cancellationToken: token)) { Slides = true },
-        new(SmartNotebookReader.Format, (path, token) => SmartNotebookReader.Read(path, cancellationToken: token)) { Slides = true },
+        new(IwbReader.Format, (path, token) => IwbReader.Read(path, cancellationToken: token))
+        {
+            ReadSlides = (path, token) => IwbReader.Read(path, cancellationToken: token, editable: true),
+        },
+        new(SmartNotebookReader.Format, (path, token) => SmartNotebookReader.Read(path, cancellationToken: token))
+        {
+            ReadSlides = (path, token) => SmartNotebookReader.Read(path, cancellationToken: token, editable: true),
+        },
         // Mind maps (.mm, .xmind, .mmap) drawn as maps, a page per sheet (MindMaps/; a .mm of Objective-C++ source as its text).
         // Cost 0: below the Filee renderer's outline → PDF (1).
         new(MindMapReader.FreeMind, null) { ReadPages = (path, token) => MindMapPages.Open(path, MindMapReader.FreeMind, token), Cost = 0 },
@@ -103,6 +109,6 @@ internal static class DrawingFormats
     /// <summary>What every drawing format is converted to.</summary>
     public static IReadOnlyList<string> Targets { get; } = ["pdf", "svg", "png"];
 
-    /// <summary>What formats of <see cref="DrawingFormat.Slides"/> are also converted to.</summary>
-    public static IReadOnlyList<string> SlideTargets { get; } = ["odp", "pptx"];
+    /// <summary>What formats with <see cref="DrawingFormat.ReadSlides"/> are also converted to.</summary>
+    public static IReadOnlyList<string> SlideTargets { get; } = ["odp", .. PptxDeckWriter.Targets];
 }

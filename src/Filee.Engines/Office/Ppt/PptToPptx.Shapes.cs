@@ -21,6 +21,7 @@ using System.Globalization;
 using System.Text;
 using Filee.Engines.Documents;
 using Filee.Engines.Office.OfficeArt;
+using Filee.Engines.Slides;
 
 namespace Filee.Engines.Office.Ppt;
 
@@ -466,6 +467,8 @@ internal sealed partial class PptToPptx
         {
             if (record.Type != OfficeArtRecords.ClientData || !record.IsContainer)
                 continue;
+            if (OfficeArtRecords.Child(bytes, record, PptRecords.AnimationInfo) is not null)
+                Count(SlideLeftOut.Animations);
             if (OfficeArtRecords.Child(bytes, record, PptRecords.PlaceholderAtom) is { Length: >= 8 } atom && bytes[atom.Start + 4] != 0)
                 return new PlaceholderInfo(bytes[atom.Start + 4], PptRecords.I32(bytes, atom.Start));
         }

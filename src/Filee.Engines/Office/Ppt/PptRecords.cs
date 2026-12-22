@@ -38,6 +38,7 @@ internal static class PptRecords
     public const int UserEditAtom = 0x0FF5;
     public const int CurrentUserAtom = 0x0FF6;
     public const int DateTimeMetaCharAtom = 0x0FF7;
+    public const int AnimationInfo = 0x1014;
     public const int PersistDirectoryAtom = 0x1772;
     public const int CryptSession10Container = 0x2F14;
 

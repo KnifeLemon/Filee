@@ -278,7 +278,7 @@ public sealed class PptxDeckWriterTests(EngineFixture fx) : IClassFixture<Engine
         var odp = Save(Deck());
         var pptx = Write(ReadOdp(odp, editable: true));
         var back = Path.Combine(fx.NewFolder(), "back.odp");
-        OdpWriter.Write(ReadPptx(pptx), back, PptxNotes.Read(pptx, cancellationToken: Token), cancellationToken: Token);
+        OdpWriter.Write(PptxSlideReader.Read(pptx, cancellationToken: Token, editable: true), back, cancellationToken: Token);
         Same(ReadOdp(odp), ReadOdp(back));
     }
 
@@ -349,7 +349,7 @@ public sealed class PptxDeckWriterTests(EngineFixture fx) : IClassFixture<Engine
         var agenda = Part(pptx, "ppt/slides/slide2.xml");
         Assert.Equal("slidenum", (string?)agenda.Descendants(A + "fld").Single().Attribute("type"));
         Assert.Contains(agenda.Descendants(P + "sp"), s => (string?)s.Descendants(P + "ph").FirstOrDefault()?.Attribute("type") == "ftr" && s.Value == "Harbour office");
-        Assert.Equal(["Welcome everyone", "Then the cargo"], PptxNotes.Read(pptx, cancellationToken: Token)[1]);
+        Assert.Equal(["Welcome everyone", "Then the cargo"], PptxSlideReader.Read(pptx, cancellationToken: Token, editable: true).Slides[1].Notes);
         Assert.Equal("Harbour report", OfTitle(pptx));
 
         static string? OfTitle(string file) => Part(file, "docProps/core.xml").Elements().FirstOrDefault(e => e.Name.LocalName == "title")?.Value;

@@ -22,13 +22,14 @@ internal static partial class SmartNotebookReader
     private static readonly SKSize DefaultPixels = new(1024, 768);
     private const float MaxSide = 14_400;
 
-    public static SlideDeck Read(string path, DocumentLimits? limits = null, CancellationToken cancellationToken = default)
+    /// <param name="editable">Read to be written as another deck, not to be drawn (see SlideModel.cs).</param>
+    public static SlideDeck Read(string path, DocumentLimits? limits = null, CancellationToken cancellationToken = default, bool editable = false)
     {
         limits ??= DocumentLimits.Default;
         using var package = DocumentPackage.Open(path, limits,
             () => new InvalidDataException("The file is not a SMART Notebook file: it isn't a ZIP package. It may be damaged."));
         var files = new IwbReader.PackageFiles(package);
-        var reader = new SvgSlideReader(files.Read, limits, 0, null, cancellationToken);
+        var reader = new SvgSlideReader(files.Read, limits, 0, null, cancellationToken, editable);
         var pages = PageNames(package, files, reader);
         if (pages.Count == 0)
             throw new InvalidDataException("The file is not a SMART Notebook file: it has no pages (page0.svg, ...).");

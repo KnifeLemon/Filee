@@ -14,6 +14,8 @@
 //  * Pens thinner than a pixel draw one pixel wide, as GDI never draws a line thinner than that.
 //  * Binary raster operations (SetROP2) and the common ternary ones of the blits map to blend modes: AND to multiply,
 //    OR to screen, XOR to difference. They are exact for black and white, which is what masks use.
+//  * For EMF ↔ WMF nothing is drawn on the canvas: each drawing is handed to a MetafileReplay, with how it is drawn and,
+//    where the other format can hold it, how it is written.
 //  * Hatch and pattern brushes repeat every 8 pixels of a 96 dpi device, or of the output for raster targets.
 
 using System.Runtime.InteropServices;
@@ -90,13 +92,17 @@ internal sealed class GdiPlayer : IDisposable
     private bool _inPath, _figureOpen;
     private SKPath? _effectiveClip;
     private bool _clipChanged = true;
+    private readonly MetafileReplay? _replay;
 
     /// <param name="canvas">The canvas, in device units with the picture's origin where it should be.</param>
     /// <param name="pixel">One output pixel in device units, for raster targets; 0 for vector output.</param>
     /// <param name="deviceUnitsPerMm">Device units per millimetre of the reference device (fixed map modes, patterns).</param>
     /// <param name="bounds">The picture in device units (what "the whole page" means to a clip region).</param>
-    public GdiPlayer(SKCanvas canvas, float pixel, (double X, double Y) deviceUnitsPerMm, SKRect bounds, MetafileBudget budget, MetafileText text)
+    /// <param name="replay">Takes the drawing instead of the canvas; null to draw.</param>
+    public GdiPlayer(SKCanvas canvas, float pixel, (double X, double Y) deviceUnitsPerMm, SKRect bounds, MetafileBudget budget, MetafileText text,
+        MetafileReplay? replay = null)
     {
+        _replay = replay;
         _canvas = canvas;
         _pixel = pixel;
         _deviceUnitsPerMmX = deviceUnitsPerMm.X > 0 ? deviceUnitsPerMm.X : 96 / 25.4;
@@ -567,7 +573,9 @@ internal sealed class GdiPlayer : IDisposable
         var point = Logical.MapPoint(x, y);
         var size = _pixel > 0 ? _pixel : 1;
         using var paint = new SKPaint { Color = color, Style = SKPaintStyle.Fill };
-        Paint(c => c.DrawRect(MathF.Floor(point.X / size) * size, MathF.Floor(point.Y / size) * size, size, size, paint), SKMatrix.Identity);
+        using var path = new SKPath();
+        path.AddRect(SKRect.Create(MathF.Floor(point.X / size) * size, MathF.Floor(point.Y / size) * size, size, size));
+        Paint(c => c.DrawPath(path, paint), SKMatrix.Identity, path.Bounds, write: (to, page) => to.Fill(path, page, color));
     }
 
     /// <summary>A closed shape: filled with the brush, outlined with the pen (or added to the path in a bracket).</summary>
@@ -587,21 +595,30 @@ internal sealed class GdiPlayer : IDisposable
     {
         using var paint = FillPaint(brush, matrix, rop2);
         if (paint is not null)
-            Paint(c => c.DrawPath(path, paint), matrix, clip: clip);
+        {
+            Paint(c => c.DrawPath(path, paint), matrix, path.Bounds, clip: clip, blend: paint.BlendMode, points: path.PointCount,
+                write: paint.Shader is null ? (to, page) => to.Fill(path, page, paint.Color) : null);
+        }
     }
 
     private void Stroke(SKPath logicalPath)
     {
         var matrix = Logical;
-        using var paint = StrokePaint(_dc.Pen, matrix, out var gaps);
+        using var paint = StrokePaint(_dc.Pen, matrix, out var gaps, out var dashes);
         if (paint is null)
             return;
+        var reach = Math.Max(paint.StrokeWidth, 0) * Math.Max(1, paint.StrokeJoin == SKStrokeJoin.Miter ? paint.StrokeMiter / 2 : 1);
         Paint(c =>
         {
             if (gaps is not null)
                 c.DrawPath(logicalPath, gaps);
             c.DrawPath(logicalPath, paint);
-        }, matrix, stroke: true);
+        }, matrix, SKRect.Inflate(logicalPath.Bounds, reach, reach), stroke: true, blend: paint.BlendMode, points: logicalPath.PointCount, write: (to, page) =>
+        {
+            if (gaps is not null)
+                to.Stroke(logicalPath, page, gaps, null);
+            to.Stroke(logicalPath, page, paint, dashes);
+        });
         gaps?.Dispose();
     }
 
@@ -663,7 +680,7 @@ internal sealed class GdiPlayer : IDisposable
         if (_path is null || _inPath || !Logical.TryInvert(out var inverse))
             return;
         var matrix = Logical;
-        using var paint = StrokePaint(_dc.Pen, matrix, out var gaps);
+        using var paint = StrokePaint(_dc.Pen, matrix, out var gaps, out _);
         gaps?.Dispose();
         if (paint is null)
             return;
@@ -977,7 +994,8 @@ internal sealed class GdiPlayer : IDisposable
             return;
         paint.Style = SKPaintStyle.Stroke;
         paint.StrokeWidth = Math.Max(size, _pixel) * 2;
-        Paint(c => c.DrawPath(device, paint), SKMatrix.Identity, clip: device);
+        Paint(c => c.DrawPath(device, paint), SKMatrix.Identity, device.Bounds, clip: device, blend: paint.BlendMode, points: device.PointCount,
+            write: paint.Shader is null ? (to, page) => to.Stroke(device, page, paint, null) : null);
     }
 
     public void InvertRegion(SKPath device)
@@ -985,7 +1003,7 @@ internal sealed class GdiPlayer : IDisposable
         if (_inPath)
             return;
         using var paint = new SKPaint { Color = SKColors.White, BlendMode = SKBlendMode.Difference, IsAntialias = true };
-        Paint(c => c.DrawPath(device, paint), SKMatrix.Identity);
+        Paint(c => c.DrawPath(device, paint), SKMatrix.Identity, device.Bounds, blend: paint.BlendMode);
     }
 
     // ───────────────────────── Text ─────────────────────────
@@ -1090,6 +1108,7 @@ internal sealed class GdiPlayer : IDisposable
         // For pixels, upright glyphs are drawn as text so they are hinted to the pixel grid like GDI's; otherwise (and
         // always in vector output) as their outlines.
         using var blob = _pixel > 0 && upright ? Blob(line) : null;
+        var bounds = SKRect.Union(new SKRect(0, -line.Ascent, Math.Max(line.Width, 1), line.Descent), line.Path.Bounds);
         Paint(c =>
         {
             if (background is not null)
@@ -1108,7 +1127,8 @@ internal sealed class GdiPlayer : IDisposable
                 c.DrawRect(underline, ink);
             if (line.StrikeOut is { } strike)
                 c.DrawRect(strike, ink);
-        }, placement, clip: clip);
+        }, placement, bounds, clip: clip, points: line.Path.PointCount,
+            write: (to, page) => to.Text(line, page, ink.Color, background?.Color, font.FaceName.TrimStart('@').Trim()));
         clip?.Dispose();
     }
 
@@ -1210,7 +1230,10 @@ internal sealed class GdiPlayer : IDisposable
             paint.ColorFilter = Inverted();
         // Smoothed, as GDI+ draws a metafile's bitmaps.
         var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
-        Paint(c => c.DrawImage(image, source, source, sampling, paint), matrix);
+        if (_replay is { } replay)
+            replay.Image(image, source, matrix, EffectiveClip(), alpha, paint.BlendMode, paint.ColorFilter, c => c.DrawImage(image, source, source, sampling, paint));
+        else
+            Paint(c => c.DrawImage(image, source, source, sampling, paint), matrix, source);
     }
 
     /// <summary>
@@ -1232,7 +1255,7 @@ internal sealed class GdiPlayer : IDisposable
             c.DrawRect(source, brush);
             c.DrawImage(image, source, source, new SKSamplingOptions(SKFilterMode.Nearest), mask);
             c.Restore();
-        }, matrix);
+        }, matrix, source);
     }
 
     /// <summary>PatBlt and the blits that use no source: the brush, black, white or inverting.</summary>
@@ -1259,7 +1282,7 @@ internal sealed class GdiPlayer : IDisposable
                     if (paint is null)
                         break;
                     paint.BlendMode = SKBlendMode.Difference;
-                    Paint(c => c.DrawPath(path, paint), matrix);
+                    Paint(c => c.DrawPath(path, paint), matrix, path.Bounds, blend: paint.BlendMode);
                 }
                 break;
             case 0xAA:
@@ -1282,7 +1305,7 @@ internal sealed class GdiPlayer : IDisposable
         var end = vertical ? new SKPoint(box.Left, box.Bottom) : new SKPoint(box.Right, box.Top);
         using var shader = SKShader.CreateLinearGradient(new SKPoint(box.Left, box.Top), end, [colorA, colorB], SKShaderTileMode.Clamp);
         using var paint = new SKPaint { Shader = shader, IsAntialias = false };
-        Paint(c => c.DrawRect(box, paint), Logical);
+        Paint(c => c.DrawRect(box, paint), Logical, box, write: (to, page) => to.Gradient(box, page, colorA, colorB, vertical));
     }
 
     /// <summary>
@@ -1298,6 +1321,7 @@ internal sealed class GdiPlayer : IDisposable
         var steps = (int)Math.Clamp(size / (_patternUnit * 4), 1, 24);
         Budget.Operations((long)steps * steps, "cells of gradient fills");
         using var paint = new SKPaint { IsAntialias = false, Style = SKPaintStyle.Fill };
+        var bounds = new SKRect(Math.Min(a.X, Math.Min(b.X, c.X)), Math.Min(a.Y, Math.Min(b.Y, c.Y)), Math.Max(a.X, Math.Max(b.X, c.X)), Math.Max(a.Y, Math.Max(b.Y, c.Y)));
         Paint(canvas =>
         {
             using var piece = new SKPath();
@@ -1331,7 +1355,7 @@ internal sealed class GdiPlayer : IDisposable
                 float u = (float)i / steps, v = (float)j / steps, t = 1 - u - v;
                 return (new SKPoint(a.X * t + b.X * u + c.X * v, a.Y * t + b.Y * u + c.Y * v), [t, u, v]);
             }
-        }, matrix);
+        }, matrix, bounds);
 
         static byte Mix(byte x, byte y, byte z, float[] w) => (byte)Math.Clamp(Math.Round(x * w[0] + y * w[1] + z * w[2]), 0, 255);
     }
@@ -1347,9 +1371,20 @@ internal sealed class GdiPlayer : IDisposable
     /// <summary>
     /// Draws on the canvas with the clip region (and <paramref name="clip"/>, device units) applied and
     /// <paramref name="matrix"/> mapping what is drawn to device units; strokes move to pixel centres for raster output.
+    /// For a replay, hands it over with what it covers (<paramref name="bounds"/>), how it is combined with what is there
+    /// and, where it has a form in a metafile, what writes it (given what is drawn → points).
     /// </summary>
-    private void Paint(Action<SKCanvas> draw, SKMatrix matrix, bool stroke = false, SKPath? clip = null)
+    private void Paint(Action<SKCanvas> draw, SKMatrix matrix, SKRect bounds, bool stroke = false, SKPath? clip = null, SKBlendMode blend = SKBlendMode.SrcOver,
+        int points = 4, Action<MetafileReplay, SKMatrix>? write = null)
     {
+        if (_replay is { } replay)
+        {
+            var area = EffectiveClip();
+            if (clip is not null)
+                area = area is null ? clip : Op(area, clip, SKPathOp.Intersect);
+            replay.Draw(draw, matrix, bounds, area, blend != SKBlendMode.SrcOver, write is null ? null : page => write(replay, page), points);
+            return;
+        }
         _canvas.Save();
         if (EffectiveClip() is { } region)
             _canvas.ClipPath(region, SKClipOperation.Intersect, antialias: true);
@@ -1387,11 +1422,11 @@ internal sealed class GdiPlayer : IDisposable
 
     /// <summary>
     /// A paint for the pen; null for PS_NULL or R2_NOP. <paramref name="gaps"/> is the background-coloured line under a
-    /// dashed pen in OPAQUE mode.
+    /// dashed pen in OPAQUE mode, <paramref name="dashes"/> the dashes the paint draws (null for a solid line).
     /// </summary>
-    private SKPaint? StrokePaint(GdiPen pen, SKMatrix matrix, out SKPaint? gaps)
+    private SKPaint? StrokePaint(GdiPen pen, SKMatrix matrix, out SKPaint? gaps, out float[]? dashes)
     {
-        gaps = null;
+        (gaps, dashes) = (null, null);
         if (pen.LineStyle == GdiPen.Null)
             return null;
         var paint = new SKPaint
@@ -1424,7 +1459,6 @@ internal sealed class GdiPlayer : IDisposable
         if (width == 0 && _pixel > 0)
             paint.IsAntialias = false;
 
-        float[]? dashes = null;
         // GDI draws CreatePen's dash styles solid once the pen is wider than a pixel of the device it plays on, so the
         // same file would turn solid at a higher resolution. GDI+ keeps them dashed at any width and size, measured
         // from the pen's own width and with flat ends (CreatePen's round caps would close the gaps): so does Filee.
@@ -1466,6 +1500,10 @@ internal sealed class GdiPlayer : IDisposable
                 paint.PathEffect = SKPathEffect.CreateDash(dashes, 0);
                 if (_dc.OpaqueBackground)
                     gaps = new SKPaint { Style = SKPaintStyle.Stroke, IsAntialias = true, Color = _dc.BackgroundColor, StrokeWidth = width, StrokeCap = paint.StrokeCap };
+            }
+            else
+            {
+                dashes = null;
             }
         }
         return paint;

@@ -5,6 +5,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
+using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -182,13 +183,120 @@ public sealed class IwbTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains(Flat(back.Slides[0].Elements).OfType<SlideShape>(), s => s.Text is not null && Text(s).Contains("Second line", StringComparison.Ordinal));
         Assert.Contains(Flat(back.Slides[0].Elements).OfType<SlideShape>(), s => s.IsPicture);
 
-        var pptx = Assert.Single(await new DrawingConverter().ConvertAsync(Step(source, "pptx", folder), null, Token));
+        LeftOutNotice? notice = null;
+        foreach (var target in new[] { "pptx", "ppsx", "potx" })
+        {
+            var pptx = Assert.Single(await new DrawingConverter().ConvertAsync(Step(source, target, folder, n => notice = n), null, Token));
+            PptxWriterTests.Valid(pptx);
+            Assert.Equal(2, PptxSlideReader.Read(pptx, cancellationToken: Token).Slides.Count);
+            Assert.Equal(["notice.renderer_left_out.objects", "notice.renderer_left_out.videos"], notice!.Parts.Select(p => p.Key).Order(StringComparer.Ordinal));
+        }
+    }
+
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
+
+    private static XElement Part(string pptx, string name)
+    {
         using var zip = ZipFile.OpenRead(pptx);
-        var slides = zip.Entries.Where(e => e.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)).ToList();
-        Assert.Equal(2, slides.Count);
-        using var reader = new StreamReader(zip.GetEntry("ppt/slides/slide1.xml")!.Open());
-        Assert.Contains("quarter", reader.ReadToEnd(), StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFiles(folder, "slides-*.pdf")); // the PDF on the way is removed
+        using var stream = zip.GetEntry(name)!.Open();
+        return XDocument.Load(stream).Root!;
+    }
+
+    /// <summary>A whiteboard written as PPTX (validated).</summary>
+    private string Pptx(byte[] package)
+    {
+        var path = Path.Combine(fx.NewFolder(), "board.pptx");
+        PptxDeckWriter.Write(IwbReader.Read(Write(package), cancellationToken: Token, editable: true), path, cancellationToken: Token);
+        PptxWriterTests.Valid(path);
+        return path;
+    }
+
+    [Fact]
+    public void Pptx_slides_have_shapes_and_text_to_edit_and_what_every_page_shows_on_the_master()
+    {
+        var pptx = Pptx(Lesson());
+        var master = Part(pptx, "ppt/slideMasters/slideMaster1.xml");
+        Assert.Equal("336699", (string?)Assert.Single(master.Descendants(P + "sp"), s => !s.Descendants(P + "ph").Any()).Element(P + "spPr")!.Element(A + "solidFill")!.Element(A + "srgbClr")!.Attribute("val"));
+        Assert.Equal("FFFFE0", (string?)master.Descendants(P + "bg").Descendants(A + "srgbClr").Single().Attribute("val"));
+
+        var first = Part(pptx, "ppt/slides/slide1.xml");
+        Assert.Null(first.Descendants(P + "bg").FirstOrDefault()); // the master's
+        Assert.DoesNotContain(first.Descendants(A + "srgbClr"), c => (string?)c.Attribute("val") is "336699" or "FF00FF"); // neither the banner nor the hidden square
+        Assert.Equal(["rect", "ellipse"], first.Descendants(P + "sp").Where(s => s.Element(P + "txBody") is null)
+            .Select(s => (string?)s.Element(P + "spPr")!.Element(A + "prstGeom")?.Attribute("prst")).Take(2));
+        Assert.Contains(first.Descendants(P + "sp"), s => string.Concat(s.Descendants(A + "t").Select(t => t.Value)) == "Half and quarter");
+        Assert.Single(first.Descendants(P + "pic"));
+
+        // The turned rectangle is a rectangle and a turn, its gradient along its own width.
+        var second = Part(pptx, "ppt/slides/slide2.xml");
+        Assert.Equal("E0E0FF", (string?)second.Descendants(P + "bg").Descendants(A + "srgbClr").Single().Attribute("val"));
+        var turned = second.Descendants(P + "sp").Single(s => s.Element(P + "spPr")!.Element(A + "gradFill") is not null).Element(P + "spPr")!;
+        Assert.Equal("rect", (string?)turned.Element(A + "prstGeom")!.Attribute("prst"));
+        Assert.Equal("5400000", (string?)turned.Element(A + "xfrm")!.Attribute("rot"));
+        Assert.Equal("0", (string?)turned.Descendants(A + "lin").Single().Attribute("ang"));
+    }
+
+    [Fact]
+    public void Pptx_slides_look_as_the_whiteboard_drawn()
+    {
+        using var expected = new BitmapList(SlideOutput.ToBitmaps(Read(Write(Lesson())), 48, cancellationToken: Token));
+        using var actual = new BitmapList(SlideOutput.ToBitmaps(PptxSlideReader.Read(Pptx(Lesson()), cancellationToken: Token), 48, cancellationToken: Token));
+        Assert.Equal(expected.Count, actual.Count);
+        for (var i = 0; i < expected.Count; i++)
+        {
+            Assert.Equal((expected[i].Width, expected[i].Height), (actual[i].Width, actual[i].Height));
+            var different = 0;
+            for (var y = 0; y < expected[i].Height; y++)
+            {
+                for (var x = 0; x < expected[i].Width; x++)
+                {
+                    var (a, b) = (expected[i].GetPixel(x, y), actual[i].GetPixel(x, y));
+                    different += Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue) > 90 ? 1 : 0;
+                }
+            }
+            // Text without a font of its own is in the theme's; edges move by a fraction of a pixel.
+            Assert.InRange(different, 0, expected[i].Width * expected[i].Height / 100);
+        }
+    }
+
+    /// <summary>Pictures disposed together.</summary>
+    private sealed class BitmapList(IEnumerable<SKBitmap> bitmaps) : List<SKBitmap>(bitmaps), IDisposable
+    {
+        public void Dispose() => ForEach(b => b.Dispose());
+    }
+
+    [Fact]
+    public void Lines_of_one_text_are_one_box_and_links_and_descriptions_stay()
+    {
+        const string body =
+            "<svg:pageSet><svg:page id=\"one\">" +
+            "<svg:text x=\"40\" y=\"50\" font-size=\"20\"><svg:tspan x=\"40\" y=\"50\">First</svg:tspan><svg:tspan x=\"40\" y=\"80\">second</svg:tspan><svg:tspan x=\"40\" y=\"110\">third</svg:tspan><svg:tspan x=\"200\" y=\"110\">apart</svg:tspan></svg:text>" +
+            "<svg:a xlink:href=\"https://example.com/a?b=1&amp;c=2\"><svg:rect x=\"10\" y=\"200\" width=\"60\" height=\"40\" rx=\"8\" fill=\"teal\"><svg:title>Open the page</svg:title></svg:rect></svg:a>" +
+            "<svg:a xlink:href=\"#two\"><svg:rect x=\"110\" y=\"200\" width=\"60\" height=\"40\" fill=\"navy\"/></svg:a>" +
+            "<svg:a xlink:href=\"javascript:alert(1)\"><svg:circle cx=\"240\" cy=\"220\" r=\"20\" fill=\"red\"/></svg:a>" +
+            "<svg:a xlink:href=\"file:///C:/x.exe\"><svg:circle cx=\"300\" cy=\"220\" r=\"20\" fill=\"red\"/></svg:a>" +
+            "</svg:page><svg:page id=\"two\"><svg:text x=\"40\" y=\"50\">End</svg:text></svg:page></svg:pageSet>";
+        var pptx = Pptx(Single(body));
+        var slide = Part(pptx, "ppt/slides/slide1.xml");
+        var texts = slide.Descendants(P + "sp").Where(s => s.Descendants(A + "t").Any()).Select(s => s.Descendants(A + "p").Select(p => p.Value).ToList()).ToList();
+        Assert.Equal(2, texts.Count);
+        Assert.Equal(["First", "second", "third"], texts[0]);
+        Assert.Equal(["apart"], texts[1]);
+        // 30 px apart: 22.5 pt.
+        Assert.Equal(["2250", "2250"], slide.Descendants(A + "spcPts").Where(s => s.Parent!.Name == A + "lnSpc").Select(s => (string?)s.Attribute("val")));
+
+        var linked = slide.Descendants(P + "cNvPr").Where(p => p.Element(A + "hlinkClick") is not null).ToList();
+        Assert.Equal(2, linked.Count);
+        Assert.Equal("Open the page", (string?)linked[0].Attribute("descr"));
+        Assert.Equal("roundRect", (string?)linked[0].Parent!.Parent!.Descendants(A + "prstGeom").Single().Attribute("prst"));
+        Assert.Equal("ppaction://hlinksldjump", (string?)linked[1].Element(A + "hlinkClick")!.Attribute("action"));
+        var targets = Part(pptx, "ppt/slides/_rels/slide1.xml.rels").Elements().Select(e => (string?)e.Attribute("Target")).ToList();
+        Assert.Contains("https://example.com/a?b=1&c=2", targets);
+        Assert.Contains("slide2.xml", targets);
+        Assert.DoesNotContain(targets, t => t!.Contains("javascript", StringComparison.Ordinal) || t.Contains("x.exe", StringComparison.Ordinal));
+        // Drawn, the lines are boxes of their own, as they were.
+        Assert.Equal(4, Read(Write(Single(body))).Slides[0].Elements.OfType<SlideShape>().Count(s => s.Text is not null));
     }
 
     [Fact]
@@ -198,14 +306,15 @@ public sealed class IwbTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal((FormatCategory.Presentation, false), (format.Category, format.Writable));
         Assert.Same(format, FormatRegistry.Detect("board.IWB"));
         var engine = fx.Converters.OfType<DrawingConverter>().Single();
-        Assert.Equal(["pdf", "svg", "png", "odp", "pptx", "odg", "otg", "fodg", "emf", "wmf"], engine.Edges.Where(e => e.From == "iwb").Select(e => e.To));
-        Assert.Equal(["pdf", "svg", "png", "odp", "pptx", "odg", "otg", "fodg", "emf", "wmf"], engine.Edges.Where(e => e.From == "notebook").Select(e => e.To));
+        string[] targets = ["pdf", "svg", "png", "odp", "pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "odg", "otg", "fodg", "emf", "wmf"];
+        Assert.Equal(targets, engine.Edges.Where(e => e.From == "iwb").Select(e => e.To));
+        Assert.Equal(targets, engine.Edges.Where(e => e.From == "notebook").Select(e => e.To));
         Assert.Equal(FormatCategory.Presentation, FormatRegistry.Detect("class.notebook")!.Category);
         Assert.All(engine.Edges.Where(e => e.From == "iwb" && e.To is "odp" or "pptx"), e => Assert.True(e.DirectOnly));
         Assert.False(engine.Transforms("iwb", "odp"));
 
         var planner = new RoutePlanner(fx.Converters);
-        foreach (var target in new[] { "pdf", "odp", "pptx", "png", "jpg" })
+        foreach (var target in new[] { "pdf", "odp", "pptx", "ppsx", "potx", "png", "jpg" })
             Assert.Equal("drawing", planner.Plan("iwb", target)!.Steps[0].Converter.Id);
     }
 

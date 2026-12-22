@@ -1,7 +1,8 @@
 // What the "Metadata" window changes in a file's metadata, on the conversion it starts (Preset.Metadata): fields given
 // a value or removed, the location or everything taken out at once. Only an engine that writes metadata and nothing
 // else (ConversionEdge.Metadata) applies it: Filee's own code when all that is asked is to take out the location or
-// everything (RemovesOnly) and it knows the format, otherwise ExifTool.
+// everything (RemovesOnly) and it knows the format, otherwise ExifTool; without ExifTool, Filee's own code again for the
+// common fields of the pictures it knows.
 
 using System.Text.RegularExpressions;
 
