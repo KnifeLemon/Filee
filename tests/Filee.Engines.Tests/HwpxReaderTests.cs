@@ -675,7 +675,7 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var document = new HDocument();
         document.Sections.Add(section);
         var hwpx = Path.Combine(dir, "box.hwpx");
-        HwpxWriter.Write(document, hwpx);
+        HwpxWriter.Write(document, hwpx, cancellationToken: TestContext.Current.CancellationToken);
 
         // 한글 stores a caption inside the object it belongs to, here the text box (hp:rect), or a member of a group.
         using (var zip = ZipFile.Open(hwpx, ZipArchiveMode.Update))

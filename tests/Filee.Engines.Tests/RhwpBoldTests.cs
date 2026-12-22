@@ -37,7 +37,7 @@ public class RhwpBoldTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void Only_a_pdf_with_such_bold_is_written_again()
     {
         var bold = Pdf("bold.pdf", Letter("0.5333333", "26.666666"));
-        RhwpBold.Widen(bold);
+        RhwpBold.Widen(bold, TestContext.Current.CancellationToken);
         using (var document = PdfReader.Open(bold, PdfDocumentOpenMode.Import))
         {
             var form = document.Internals.GetAllObjects().OfType<PdfDictionary>().Single(d => d.Elements.GetName("/Subtype") == "/Form");
@@ -46,12 +46,12 @@ public class RhwpBoldTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         var plain = Pdf("plain.pdf", Letter("1.5", "26.666666"));
         var before = File.ReadAllBytes(plain);
-        RhwpBold.Widen(plain);
+        RhwpBold.Widen(plain, TestContext.Current.CancellationToken);
         Assert.Equal(before, File.ReadAllBytes(plain));
 
         var broken = Path.Combine(fx.NewFolder(), "broken.pdf");
         File.WriteAllText(broken, "not a PDF");
-        RhwpBold.Widen(broken);
+        RhwpBold.Widen(broken, TestContext.Current.CancellationToken);
         Assert.Equal("not a PDF", File.ReadAllText(broken));
         Assert.Single(Directory.GetFiles(Path.GetDirectoryName(broken)!));
     }
