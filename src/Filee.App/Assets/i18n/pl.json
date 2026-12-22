@@ -725,6 +725,7 @@
   "pdf_sign.photo_choose": "Wybierz zdjęcie…",
   "pdf_sign.photo_none": "W zaznaczonej części nie znaleziono podpisu",
   "pdf_sign.photo_unreadable": "Nie można odczytać tego obrazu",
+  "pdf_sign.photo_own_colors": "Zachowaj kolory obrazu",
   "pdf_sign.sensitivity": "Czułość",
   "pdf_sign.ink": "Atrament",
   "pdf_sign.ink_blue": "Niebieski",

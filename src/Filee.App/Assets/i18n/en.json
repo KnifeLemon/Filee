@@ -721,6 +721,7 @@
   "pdf_sign.photo_choose": "Choose a photo…",
   "pdf_sign.photo_none": "No signature found in the framed part",
   "pdf_sign.photo_unreadable": "This picture can't be read",
+  "pdf_sign.photo_own_colors": "Keep the picture's colours",
   "pdf_sign.sensitivity": "Sensitivity",
   "pdf_sign.ink": "Ink",
   "pdf_sign.ink_blue": "Blue",

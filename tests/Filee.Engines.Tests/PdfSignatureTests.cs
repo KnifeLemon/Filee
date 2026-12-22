@@ -253,6 +253,39 @@ public class PdfSignatureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Null(PhotoSignature.Open("not a picture"u8.ToArray()));
     }
 
+    [Fact]
+    public void A_photo_asked_to_keep_its_own_colours_is_not_painted_one_ink()
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(400, 200));
+        surface.Canvas.Clear(new SKColor(235, 230, 215));
+        using (var pen = new SKPaint { Color = new SKColor(190, 40, 50), StrokeWidth = 6, IsAntialias = true, Style = SKPaintStyle.Stroke })
+            surface.Canvas.DrawLine(120, 80, 280, 120, pen);
+        using var jpeg = surface.Snapshot().Encode(SKEncodedImageFormat.Jpeg, 90);
+
+        using var photo = PhotoSignature.Open(jpeg.ToArray());
+        var ink = photo!.Extract(InkColor.Blue, keepColors: true);
+
+        Assert.NotNull(ink);
+        Assert.True(ink.OwnColors);
+        using var bitmap = SKBitmap.Decode(ink.Png);
+        var kept = false;
+        for (var y = 0; y < bitmap.Height && !kept; y++)
+            for (var x = 0; x < bitmap.Width && !kept; x++)
+            {
+                var pixel = bitmap.GetPixel(x, y);
+                kept = pixel.Alpha > 200 && pixel.Red > 120 && pixel.Green < 110;
+            }
+        Assert.True(kept, "The ink came out in one colour.");
+    }
+
+    [Fact]
+    public void A_signature_that_keeps_its_own_colours_keeps_them_when_the_ink_changes()
+    {
+        var raster = new RasterSignature(BluePng(40, 20), 40, 20, OwnColors: true);
+
+        Assert.Same(raster, raster.WithInk(InkColor.Black));
+    }
+
     /// <summary>Renders the first page as a viewer shows it and checks the blue ink fills <paramref name="expected"/>.</summary>
     private static void AssertInkAt(string pdf, RectD expected)
     {

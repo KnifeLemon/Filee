@@ -711,6 +711,7 @@
   "pdf_sign.photo_choose": "Fotoğraf seç…",
   "pdf_sign.photo_none": "Çerçevelenen bölümde imza bulunamadı",
   "pdf_sign.photo_unreadable": "Bu resim okunamıyor",
+  "pdf_sign.photo_own_colors": "Resmin renklerini koru",
   "pdf_sign.sensitivity": "Hassasiyet",
   "pdf_sign.ink": "Mürekkep",
   "pdf_sign.ink_blue": "Mavi",

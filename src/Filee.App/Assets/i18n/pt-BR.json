@@ -725,6 +725,7 @@
   "pdf_sign.photo_choose": "Escolher uma foto…",
   "pdf_sign.photo_none": "Nenhuma assinatura encontrada na parte enquadrada",
   "pdf_sign.photo_unreadable": "Não é possível ler esta imagem",
+  "pdf_sign.photo_own_colors": "Manter as cores da imagem",
   "pdf_sign.sensitivity": "Sensibilidade",
   "pdf_sign.ink": "Tinta",
   "pdf_sign.ink_blue": "Azul",

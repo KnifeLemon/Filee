@@ -721,6 +721,7 @@
   "pdf_sign.photo_choose": "Chọn ảnh…",
   "pdf_sign.photo_none": "Không tìm thấy chữ ký trong phần được khoanh",
   "pdf_sign.photo_unreadable": "Không đọc được hình ảnh này",
+  "pdf_sign.photo_own_colors": "Giữ màu của ảnh",
   "pdf_sign.sensitivity": "Độ nhạy",
   "pdf_sign.ink": "Mực",
   "pdf_sign.ink_blue": "Xanh",

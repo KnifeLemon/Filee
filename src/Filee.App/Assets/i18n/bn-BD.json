@@ -725,6 +725,7 @@
   "pdf_sign.photo_choose": "একটি ছবি বেছে নিন…",
   "pdf_sign.photo_none": "ফ্রেম করা অংশে কোনো স্বাক্ষর পাওয়া যায়নি",
   "pdf_sign.photo_unreadable": "এই ছবিটি পড়া যাচ্ছে না",
+  "pdf_sign.photo_own_colors": "ছবির রং রাখুন",
   "pdf_sign.sensitivity": "সংবেদনশীলতা",
   "pdf_sign.ink": "কালি",
   "pdf_sign.ink_blue": "নীল",

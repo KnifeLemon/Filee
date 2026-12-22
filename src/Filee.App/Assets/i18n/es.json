@@ -711,6 +711,7 @@
   "pdf_sign.photo_choose": "Elegir una foto…",
   "pdf_sign.photo_none": "No se ha encontrado ninguna firma en la parte enmarcada",
   "pdf_sign.photo_unreadable": "No se puede leer esta imagen",
+  "pdf_sign.photo_own_colors": "Conservar los colores de la imagen",
   "pdf_sign.sensitivity": "Sensibilidad",
   "pdf_sign.ink": "Tinta",
   "pdf_sign.ink_blue": "Azul",

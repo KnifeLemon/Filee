@@ -711,6 +711,7 @@
   "pdf_sign.photo_choose": "Foto auswählen…",
   "pdf_sign.photo_none": "Im gerahmten Bereich wurde keine Unterschrift gefunden",
   "pdf_sign.photo_unreadable": "Dieses Bild kann nicht gelesen werden",
+  "pdf_sign.photo_own_colors": "Farben des Bildes behalten",
   "pdf_sign.sensitivity": "Empfindlichkeit",
   "pdf_sign.ink": "Tinte",
   "pdf_sign.ink_blue": "Blau",

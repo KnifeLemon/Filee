@@ -715,6 +715,7 @@
   "pdf_sign.photo_choose": "Pilih foto…",
   "pdf_sign.photo_none": "Tidak ada tanda tangan di bagian yang dibingkai",
   "pdf_sign.photo_unreadable": "Gambar ini tidak dapat dibaca",
+  "pdf_sign.photo_own_colors": "Pertahankan warna gambar",
   "pdf_sign.sensitivity": "Sensitivitas",
   "pdf_sign.ink": "Tinta",
   "pdf_sign.ink_blue": "Biru",

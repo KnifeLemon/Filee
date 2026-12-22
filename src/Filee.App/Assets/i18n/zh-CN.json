@@ -721,6 +721,7 @@
   "pdf_sign.photo_choose": "选择照片…",
   "pdf_sign.photo_none": "框选部分中未找到签名",
   "pdf_sign.photo_unreadable": "无法读取此图片",
+  "pdf_sign.photo_own_colors": "保留图片原色",
   "pdf_sign.sensitivity": "灵敏度",
   "pdf_sign.ink": "墨水",
   "pdf_sign.ink_blue": "蓝色",
