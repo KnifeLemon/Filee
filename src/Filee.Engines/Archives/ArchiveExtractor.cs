@@ -5,10 +5,10 @@
 // copies out and unpacks like any ZIP. 7-Zip is an optional engine (Settings → Engines) for the long tail: when it is
 // installed it reads 7z archives with a method Filee does not decode (PPMd, RISC-V …, see
 // SevenZipReader.NeedsOtherDecoder) and is asked again when an in-process reader meets a feature it lacks (Quantum
-// CABs, cabinet sets, other LHA methods, multi-volume ARJ; NTFS or APFS in disk images) or damage it
+// CABs, other LHA methods, multi-volume ARJ; NTFS or APFS in disk images) or damage it
 // can't read past. Without it such an archive is refused with error.archive_needs_7zip, which suggests installing it; a
-// bridge disc whose UDF part fails is read by its ISO 9660 part first. Deliberate refusals (password, paths leaving the
-// folder, bombs) are final.
+// bridge disc whose UDF part fails is read by its ISO 9660 part first. Deliberate refusals (paths leaving the folder,
+// bombs) are final. An encrypted ZIP, 7z or RAR is decrypted in-process with the password the app asks for (#1791).
 // Compressed TARs (.tar.gz, .tar.lz …) and RPM payloads are unpacked stage by stage until the files appear. Every
 // stage is listed and checked first, and links are removed. A single compressed stream (.gz, .bz2 …) stops at the
 // room on the drive (ArchiveSafety.StreamLimit), in-process or written by Filee as 7-Zip decodes it. The archive's
@@ -30,8 +30,8 @@ namespace Filee.Engines.Archives;
 /// <param name="sevenZip">The optional 7-Zip (<see cref="SevenZip.Locate"/>), or null when it isn't installed.</param>
 /// <param name="logger">Notes what an MSI package's tables leave out (MsiPackage).</param>
 /// <param name="password">
-/// The password of an encrypted archive (#1791); null when none was given. Only 7-Zip decrypts: Filee's own readers
-/// refuse encrypted entries, and such an archive goes to 7-Zip when it is installed.
+/// The password of an encrypted archive (#1791); null when none was given. An archive that needs one, or another, throws
+/// <see cref="ArchivePasswordException"/>.
 /// </param>
 internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? streamLimit = null, ILogger? logger = null, string? password = null)
 {
@@ -129,20 +129,14 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
                     PassOnMark(archive, folder);
                     return;
                 }
-            // A Windows Installer package (#1960): its files by their real names from the tables, the embedded cabinets
-            // unpacked by 7-Zip.
+            // A Windows Installer package (#1960): its files by their real names from the tables, out of the cabinets.
             case "msi":
                 await MsiPackage.ExtractAsync(archive, folder, sevenZip, scratchRoot, streamLimit, logger, cancellationToken);
                 PassOnMark(archive, folder);
                 return;
         }
-        // The password of an encrypted archive was given (#1791): only 7-Zip decrypts.
-        if (password is not null && sevenZip is not null && SevenZipAlsoReads.Contains(format))
-        {
-            await WithSevenZipAsync(sevenZip, archive, format, folder, scratchRoot, cancellationToken);
-            return;
-        }
-        if (sevenZip is not null && format is "7z" or "tar7z" && SevenZipReader.NeedsOtherDecoder(archive))
+        if (sevenZip is not null && format is "7z" or "tar7z"
+            && await Task.Run(() => SevenZipReader.NeedsOtherDecoder(archive, password, cancellationToken), cancellationToken))
         {
             await WithSevenZipAsync(sevenZip, archive, format, folder, scratchRoot, cancellationToken);
             return;
@@ -150,23 +144,24 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
         try
         {
             var limit = (streamLimit ?? ArchiveSafety.StreamLimit)(folder);
-            await Task.Run(() => ExtractInProcess(archive, format, folder, cancellationToken, limit), cancellationToken);
+            await Task.Run(() => ExtractInProcess(archive, format, folder, cancellationToken, limit, password), cancellationToken);
             PassOnMark(archive, folder);
         }
-        catch (Exception ex) when (ArchiveSafety.IsEncrypted(ex) && SevenZipAlsoReads.Contains(format) && sevenZip is not null)
-        {
-            // Encrypted entries: 7-Zip asks for the password (ArchivePasswordException, #1791) and decrypts with it.
-            ArchiveFiles.TryDeleteFolder(folder);
-            Directory.CreateDirectory(folder);
-            await WithSevenZipAsync(sevenZip, archive, format, folder, scratchRoot, cancellationToken);
-        }
-        catch (Exception ex) when (MayRetry(ex) && SevenZipAlsoReads.Contains(format) && sevenZip is not null)
+        catch (Exception ex) when (ArchiveSafety.IsDamage(ex) && SevenZipAlsoReads.Contains(format) && sevenZip is not null)
         {
             ArchiveFiles.TryDeleteFolder(folder);
             Directory.CreateDirectory(folder);
-            await WithSevenZipAsync(sevenZip, archive, format, folder, scratchRoot, cancellationToken);
+            try
+            {
+                await WithSevenZipAsync(sevenZip, archive, format, folder, scratchRoot, cancellationToken);
+            }
+            catch (ArchivePasswordException again) when (again.WrongPassword && ex is not NotSupportedException)
+            {
+                // 7-Zip calls damaged encrypted data a wrong password; Filee's reader had found the password right.
+                throw Explain(ex, Path.GetFileName(archive), sevenZipWouldTry: true);
+            }
         }
-        catch (Exception ex) when (MayRetry(ex) && format == "iso" && IsoReader.HasUdf(archive))
+        catch (Exception ex) when (ArchiveSafety.IsDamage(ex) && format == "iso" && IsoReader.HasUdf(archive))
         {
             // No 7-Zip to read the UDF part: a bridge disc may still have its files in the ISO 9660 part.
             ArchiveFiles.TryDeleteFolder(folder);
@@ -176,12 +171,12 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
                 await Task.Run(() => IsoReader.Extract(archive, folder, cancellationToken), cancellationToken);
                 PassOnMark(archive, folder);
             }
-            catch (Exception other) when (MayRetry(other))
+            catch (Exception other) when (ArchiveSafety.IsDamage(other))
             {
                 throw Explain(ex, Path.GetFileName(archive), sevenZipWouldTry: true);
             }
         }
-        catch (Exception ex) when (MayRetry(ex))
+        catch (Exception ex) when (ArchiveSafety.IsDamage(ex))
         {
             throw Explain(ex, Path.GetFileName(archive), SevenZipAlsoReads.Contains(format));
         }
@@ -192,7 +187,7 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
     /// <paramref name="streamLimit"/> bytes (<see cref="ArchiveSafety.StreamLimit"/>).
     /// </summary>
     internal static void ExtractInProcess(string archive, string format, string folder, CancellationToken cancellationToken,
-        long streamLimit = long.MaxValue)
+        long streamLimit = long.MaxValue, string? password = null)
     {
         switch (format)
         {
@@ -235,7 +230,7 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
                 DiskImageReader.Extract(archive, format, folder, cancellationToken);
                 break;
             case "split":
-                ExtractSplit(archive, folder, cancellationToken);
+                ExtractSplit(archive, folder, password, cancellationToken);
                 break;
             case "cab":
                 CabReader.Extract(archive, folder, cancellationToken);
@@ -261,7 +256,7 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
             case "7z":
             case "rar":
             case "tar7z":
-                LibraryArchives.Extract(archive, folder, cancellationToken);
+                LibraryArchives.Extract(archive, folder, cancellationToken, password);
                 break;
             default:
                 if (!CompressedFile.Formats.Contains(format))
@@ -273,7 +268,7 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
     }
 
     /// <summary>The volumes as one stream: a TAR goes to the TAR reader, 7z, ZIP and RAR to SharpCompress.</summary>
-    private static void ExtractSplit(string archive, string folder, CancellationToken cancellationToken)
+    private static void ExtractSplit(string archive, string folder, string? password, CancellationToken cancellationToken)
     {
         var name = Path.GetFileName(archive);
         using var volumes = SplitVolumes.Open(archive);
@@ -283,7 +278,7 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
         if (read == header.Length && header[257..262].SequenceEqual("ustar"u8))
             TarArchiveReader.Extract(volumes, name, folder, cancellationToken);
         else
-            LibraryArchives.Extract(volumes, name, folder, cancellationToken);
+            LibraryArchives.Extract(volumes, name, folder, cancellationToken, password);
     }
 
     private async Task WithSevenZipAsync(SevenZip tool, string archive, string format, string folder, string scratchRoot,
@@ -304,22 +299,10 @@ internal sealed class ArchiveExtractor(SevenZip? sevenZip, Func<string, long>? s
     }
 
     /// <summary>
-    /// True for failures 7-Zip may get past: damage, a method or feature the in-process reader lacks. Not for
-    /// refusals, cancellation or a full or unwritable disk.
-    /// </summary>
-    private static bool MayRetry(Exception ex) => !ArchiveSafety.IsRefusal(ex) && ex switch
-    {
-        OperationCanceledException or UnauthorizedAccessException or OutOfMemoryException => false,
-        EndOfStreamException => true,
-        IOException => false,
-        _ => true,
-    };
-
-    /// <summary>
     /// The message for an in-process failure when 7-Zip can't try: what only 7-Zip unpacks is refused with
     /// <see cref="NeedsSevenZip"/> (the reader's reason as the detail), otherwise Filee's own message or a "damaged" one.
     /// </summary>
-    private static Exception Explain(Exception ex, string name, bool sevenZipWouldTry)
+    internal static Exception Explain(Exception ex, string name, bool sevenZipWouldTry)
     {
         if (ex is InvalidDataException && ex.Message.Contains(name, StringComparison.Ordinal))
             return ex;

@@ -1,13 +1,13 @@
 // Encrypted archives (#1791): the app asks for the password and tries again until it opens or is cancelled, the CLI
-// gives it up front, and the password is never part of a message.
+// gives it up front, and the password is never part of a message. 7-Zip is hidden: Filee's own readers decrypt.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
-using static Filee.Engines.Tests.ArchiveBuilders;
+using Filee.Engines.Archives;
 
 namespace Filee.Engines.Tests;
 
-public class ArchivePasswordTests(EngineFixture fx) : IClassFixture<EngineFixture>
+public sealed class ArchivePasswordTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
 {
     private const string Password = "s3cret pass-w0rd!";
 
@@ -17,19 +17,23 @@ public class ArchivePasswordTests(EngineFixture fx) : IClassFixture<EngineFixtur
 
     private static string Problems(ConversionJob job) => string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}"));
 
-    /// <summary>A ZIP (entries encrypted) and a 7z with encrypted names (-mhe: even the listing needs the password).</summary>
-    private async Task<string[]> LockedAsync(string dir)
+    private readonly IDisposable _hidden = SevenZip.Hide();
+
+    public void Dispose() => _hidden.Dispose();
+
+    private static readonly TestEntry Secret = new("secret.txt", "hidden text"u8.ToArray());
+
+    /// <summary>
+    /// A ZIP (entries encrypted), a 7z with encrypted names (even the listing needs the password) and a RAR; the 7z
+    /// second.
+    /// </summary>
+    private static async Task<string[]> LockedAsync(string dir)
     {
-        var engine = fx.Converters.Single(c => c.Id == "archive");
-        Assert.SkipUnless(fx.Catalog.StatusOf(engine).IsAvailable, "7-Zip not found (pwsh build/fetch-engines.ps1 -Only 7zip)");
-        var secret = Path.Combine(dir, "secret.txt");
-        await File.WriteAllTextAsync(secret, "hidden text", Ct);
-        var zip = Path.Combine(dir, "locked.zip");
-        var sevenZip = Path.Combine(dir, "locked7.7z");
-        await Run7zAsync("a", "-tzip", "-sccUTF-8", "-p" + Password, zip, secret);
-        await Run7zAsync("a", "-t7z", "-sccUTF-8", "-p" + Password, "-mhe=on", sevenZip, secret);
-        File.Delete(secret);
-        return [zip, sevenZip];
+        string[] paths = [Path.Combine(dir, "locked.zip"), Path.Combine(dir, "locked7.7z"), Path.Combine(dir, "lockedr.rar")];
+        await File.WriteAllBytesAsync(paths[0], EncryptedArchiveBuilders.Zip([new(Secret, ZipLock.Aes256)], Password), Ct);
+        await File.WriteAllBytesAsync(paths[1], ArchiveFormatBuilders.SevenZip([Secret], password: Password, lockNames: true), Ct);
+        await File.WriteAllBytesAsync(paths[2], EncryptedArchiveBuilders.Rar5([Secret], Password), Ct);
+        return paths;
     }
 
     [Fact]
@@ -46,12 +50,12 @@ public class ArchivePasswordTests(EngineFixture fx) : IClassFixture<EngineFixtur
 
         Assert.True(job.State == JobState.Completed, Problems(job));
         // The failed try's folder name is freed: "locked", never "locked (2)".
-        Assert.Equal(["locked", "locked7"], job.Outputs.Select(Path.GetFileName).Order());
+        Assert.Equal(["locked", "locked7", "lockedr"], job.Outputs.Select(Path.GetFileName).Order());
         // Kept only while the job runs.
         Assert.Null(job.ArchivePassword);
         foreach (var folder in job.Outputs)
             Assert.Equal("hidden text", await File.ReadAllTextAsync(Path.Combine(folder, "secret.txt"), Ct));
-        // Asked once: the other archive opened with the password that worked. Either may ask first, as files run in
+        // Asked once: the other archives opened with the password that worked. Either may ask first, as files run in
         // parallel.
         var request = Assert.Single(asked);
         Assert.False(request.WrongPassword);
@@ -124,13 +128,9 @@ public class ArchivePasswordTests(EngineFixture fx) : IClassFixture<EngineFixtur
     public async Task A_korean_password_opens_a_7z()
     {
         var dir = fx.NewFolder();
-        await LockedAsync(dir);
         const string korean = "비밀번호 열쇠";
-        var secret = Path.Combine(dir, "secret.txt");
-        await File.WriteAllTextAsync(secret, "hidden text", Ct);
         var sevenZip = Path.Combine(dir, "korean.7z");
-        // 7z (AES) keeps any password; ZipCrypto refuses non-ASCII on the command line.
-        await Run7zAsync("a", "-t7z", "-sccUTF-8", "-p" + korean, "-mhe=on", sevenZip, secret);
+        await File.WriteAllBytesAsync(sevenZip, ArchiveFormatBuilders.SevenZip([Secret], password: korean, lockNames: true), Ct);
 
         var job = await fx.ConvertAsync([sevenZip], Extract, askArchivePassword: (_, _) => Task.FromResult<string?>(korean));
 
