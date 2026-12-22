@@ -71,7 +71,7 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
     public void Xls_values_formats_and_layout_are_read_like_excel_shows_them()
     {
         using var culture = new CultureScope("en-US"); // the date's format 14 is the PC's short date
-        var book = XlsReader.Read(SalesXls(fx.NewFolder()));
+        var book = XlsReader.Read(SalesXls(fx.NewFolder()), TestContext.Current.CancellationToken);
 
         Assert.Equal(["매출", "메모"], book.Sheets.Select(s => s.Name)); // the hidden sheet is left out
         var sales = book.Sheets[0];
@@ -107,7 +107,7 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
         xls.Sheet("Sheet1").Text(0, 0, "secret");
         var path = xls.Save(Path.Combine(fx.NewFolder(), "잠금.xls"), encrypted: true);
 
-        Assert.Contains("password", Assert.Throws<InvalidDataException>(() => XlsReader.Read(path)).Message);
+        Assert.Contains("password", Assert.Throws<InvalidDataException>(() => XlsReader.Read(path, TestContext.Current.CancellationToken)).Message);
         var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "xlsx" });
         Assert.Equal(JobState.Failed, job.State);
         Assert.Contains("password", Assert.Single(job.Files).ErrorDetail);
@@ -120,7 +120,7 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
         var xls = Path.Combine(dir, "웹에서 받은 파일.xls");
         File.Copy(OfficeTests.SalesWorkbook(dir), xls);
 
-        var sales = XlsReader.Read(xls).Sheets[0];
+        var sales = XlsReader.Read(xls, TestContext.Current.CancellationToken).Sheets[0];
 
         Assert.Equal("1,350,000원", sales.Get(2, 1)!.Text);
         Assert.Equal("#1F4E79", sales.Get(1, 0)!.Style.Fill); // read by the XLSX reader
@@ -133,7 +133,7 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
         var dir = fx.NewFolder();
         var xls = SalesXls(dir, filler: 400);
         Assert.True(new FileInfo(xls).Length > 8192);
-        var source = XlsReader.Read(xls);
+        var source = XlsReader.Read(xls, TestContext.Current.CancellationToken);
 
         var xlsx = Assert.Single(await ConvertAsync(xls, "xlsx"));
 
@@ -687,7 +687,7 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
         {
             ["our ODS opened by LibreOffice"] = XlsxReader.Read(await LibreOfficeAsync(libreOffice, ods, "ods", "xlsx")),
             ["ODS by LibreOffice"] = OdsReader.Read(await LibreOfficeAsync(libreOffice, xlsx, "xlsx", "ods")),
-            ["XLS by LibreOffice"] = XlsReader.Read(await LibreOfficeAsync(libreOffice, xlsx, "xlsx", "xls")),
+            ["XLS by LibreOffice"] = XlsReader.Read(await LibreOfficeAsync(libreOffice, xlsx, "xlsx", "xls"), TestContext.Current.CancellationToken),
         };
         foreach (var (name, book) in books)
         {

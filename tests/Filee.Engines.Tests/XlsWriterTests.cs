@@ -115,7 +115,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void Values_and_number_formats_come_back_from_the_xls()
     {
         using var culture = new CultureScope("en-US");
-        var book = XlsReader.Read(WriteXls(Rich()));
+        var book = XlsReader.Read(WriteXls(Rich()), TestContext.Current.CancellationToken);
 
         Assert.Equal(["보고서", "Notes"], book.Sheets.Select(s => s.Name));
         Assert.Equal(("Arial", 10.0), (book.DefaultFontName, book.DefaultFontSize));
@@ -140,7 +140,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void Fonts_fills_borders_and_alignment_come_back_from_the_xls()
     {
-        var report = XlsReader.Read(WriteXls(Rich())).Sheets[0];
+        var report = XlsReader.Read(WriteXls(Rich()), TestContext.Current.CancellationToken).Sheets[0];
 
         var title = report.Get(0, 0)!.Style;
         Assert.Equal((true, 14.0, "Times New Roman", "#FFFFFF", "#1F4E79"), (title.Bold, title.FontSize, title.FontName, title.Color, title.Fill));
@@ -163,7 +163,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var blank = report.Get(5, 0)!;
         Assert.Equal(("", "#FFFF00", new CellBorder("thin", "#808080")), (blank.Text, blank.Style.Fill, blank.Style.DiagonalDown));
 
-        var notes = XlsReader.Read(WriteXls(Rich())).Sheets[1];
+        var notes = XlsReader.Read(WriteXls(Rich()), TestContext.Current.CancellationToken).Sheets[1];
         Assert.Equal("#123456", notes.Get(0, 0)!.Style.Color);
         var pattern = notes.Get(1, 0)!.Style;
         Assert.Equal(("lightGrid", "#FF6600", "#EEEEEE"), (pattern.FillPattern, pattern.Fill, pattern.PatternBackground));
@@ -173,7 +173,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void Merges_widths_heights_frozen_rows_and_page_setup_come_back_from_the_xls()
     {
-        var report = XlsReader.Read(WriteXls(Rich())).Sheets[0];
+        var report = XlsReader.Read(WriteXls(Rich()), TestContext.Current.CancellationToken).Sheets[0];
 
         Assert.Equal(new CellRange(0, 0, 0, 3), Assert.Single(report.Merges));
         Assert.Equal((14.0, 12.5), (report.ColumnWidth(0), report.ColumnWidth(1)));
@@ -211,7 +211,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("xlt", Core.Formats.FormatRegistry.Detect(xlt)!.Id);
         foreach (var written in new[] { xls, xlt })
         {
-            var book = XlsReader.Read(written);
+            var book = XlsReader.Read(written, TestContext.Current.CancellationToken);
             Assert.Equal(source.Sheets.Select(s => s.Name), book.Sheets.Select(s => s.Name));
             var sales = book.Sheets[0];
             Assert.Equal("1,350,000원", sales.Get(2, 1)!.Text);
@@ -228,7 +228,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var csv = Path.Combine(dir, "표.csv");
         await File.WriteAllTextAsync(csv, "이름,금액\r\n김민지,1200\r\n", TestContext.Current.CancellationToken);
         var fromCsv = Assert.Single(await ConvertAsync(csv, "xls"));
-        Assert.Equal(1200.0, XlsReader.Read(fromCsv).Sheets[0].Get(1, 1)!.Value);
+        Assert.Equal(1200.0, XlsReader.Read(fromCsv, TestContext.Current.CancellationToken).Sheets[0].Get(1, 1)!.Value);
         var back = Assert.Single(await ConvertAsync(fromCsv, "csv"));
         Assert.Equal("이름,금액\r\n김민지,1200\r\n", (await File.ReadAllTextAsync(back, TestContext.Current.CancellationToken)).TrimStart('﻿'));
     }
@@ -285,7 +285,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         Assert.True(XlsWriter.Write(book, path, cancellationToken: TestContext.Current.CancellationToken));
 
-        var back = XlsReader.Read(path).Sheets[0];
+        var back = XlsReader.Read(path, TestContext.Current.CancellationToken).Sheets[0];
         Assert.Equal(XlsWriter.MaxRows - 1, back.Rows.Keys.Max());
         Assert.Equal(XlsWriter.MaxRows - 1.0, back.Get(XlsWriter.MaxRows - 1, 0)!.Value);
         Assert.All(back.Rows.Values, cells => Assert.True(cells.Keys.Max() < XlsWriter.MaxColumns));
@@ -298,7 +298,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var job = await fx.ConvertAsync([csv], new Preset { TargetFormat = "xls" });
         Assert.Equal(JobState.Completed, job.State);
         Assert.Equal("notice.xls_limits", Assert.Single(job.Files).NoticeKey);
-        Assert.Equal(255.0, XlsReader.Read(Assert.Single(job.Outputs)).Sheets[0].Get(0, 255)!.Value);
+        Assert.Equal(255.0, XlsReader.Read(Assert.Single(job.Outputs), TestContext.Current.CancellationToken).Sheets[0].Get(0, 255)!.Value);
     }
 
     [Fact]
@@ -318,7 +318,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var globals = Records(stream, 0);
         Assert.True(globals.SkipWhile(r => r.Id != 0x00FC).Skip(1).TakeWhile(r => r.Id == 0x003C).Count() >= 3);
 
-        var back = XlsReader.Read(Save(stream)).Sheets[0];
+        var back = XlsReader.Read(Save(stream), TestContext.Current.CancellationToken).Sheets[0];
         foreach (var (row, cells) in sheet.Rows)
             foreach (var (column, cell) in cells)
                 Assert.Equal(cell.Text, back.Get(row, column)!.Text);
@@ -332,7 +332,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         for (var i = 0; i < 80; i++)
             sheet.Set(i, 0, new SheetCell($"{i}", CellStyle.Default with { Fill = $"#{i * 3:X2}{255 - i:X2}{(i * 7) % 256:X2}" }));
         book.Sheets.Add(sheet);
-        var back = XlsReader.Read(Save(XlsWriter.Build(book, false, out var clipped, TestContext.Current.CancellationToken))).Sheets[0];
+        var back = XlsReader.Read(Save(XlsWriter.Build(book, false, out var clipped, TestContext.Current.CancellationToken)), TestContext.Current.CancellationToken).Sheets[0];
         Assert.False(clipped);
         // The first 56 are exact (the default palette holds none of them); every one is a colour of the palette.
         Assert.All(Enumerable.Range(0, 56), i => Assert.Equal(sheet.Get(i, 0)!.Style.Fill, back.Get(i, 0)!.Style.Fill));
@@ -378,7 +378,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         var stream = XlsWriter.Build(book, false, out var clipped, TestContext.Current.CancellationToken);
         Assert.True(clipped); // the format too long to keep
-        var back = XlsReader.Read(Save(stream));
+        var back = XlsReader.Read(Save(stream), TestContext.Current.CancellationToken);
 
         Assert.Equal(3, back.Sheets.Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(back.Sheets, s => Assert.True(s.Name.Length <= 31));
@@ -402,7 +402,7 @@ public class XlsWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var stream = XlsWriter.Build(new Workbook(), false, out var clipped, TestContext.Current.CancellationToken);
         Assert.False(clipped);
         Assert.True(stream.Length >= 4096); // padded to the mini stream cutoff, kept out of the mini stream
-        var back = XlsReader.Read(Save(stream));
+        var back = XlsReader.Read(Save(stream), TestContext.Current.CancellationToken);
         Assert.Equal("Sheet1", Assert.Single(back.Sheets).Name);
         Assert.Empty(back.Sheets[0].Rows);
     }

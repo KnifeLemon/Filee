@@ -226,11 +226,11 @@ public class NumberFormatterTests(EngineFixture fx) : IClassFixture<EngineFixtur
 
         using (new CultureScope(CultureInfo.GetCultureInfo("ko-KR")))
         {
-            var cell = XlsReader.Read(path).Sheets[0].Get(0, 0)!;
+            var cell = XlsReader.Read(path, TestContext.Current.CancellationToken).Sheets[0].Get(0, 0)!;
             Assert.Equal(("2026년 11월 23일", Math.Floor(Evening)), (cell.Text, cell.Value));
         }
         using (new CultureScope(CultureInfo.GetCultureInfo("ja-JP")))
-            Assert.Equal("2026年11月23日", XlsReader.Read(path).Sheets[0].Get(0, 0)!.Text);
+            Assert.Equal("2026年11月23日", XlsReader.Read(path, TestContext.Current.CancellationToken).Sheets[0].Get(0, 0)!.Text);
     }
 
     [Fact]

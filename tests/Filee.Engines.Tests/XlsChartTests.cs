@@ -75,7 +75,7 @@ public sealed class XlsChartTests(EngineFixture fx) : IClassFixture<EngineFixtur
     public void An_embedded_column_chart_is_read_and_placed_by_its_anchor()
     {
         var path = Embedded(Columns());
-        var drawing = Assert.IsType<SheetChart>(Assert.Single(XlsReader.Read(path).Sheets[0].Drawings));
+        var drawing = Assert.IsType<SheetChart>(Assert.Single(XlsReader.Read(path, TestContext.Current.CancellationToken).Sheets[0].Drawings));
         Assert.Equal((1, 1), (drawing.Row, drawing.Column));
         Assert.True(drawing.OffsetX > 10 && drawing.OffsetY > 1); // half a column, half a row in
         Assert.Equal((15, 7), (drawing.To!.Value.Row, drawing.To.Value.Column));
@@ -98,7 +98,7 @@ public sealed class XlsChartTests(EngineFixture fx) : IClassFixture<EngineFixtur
     {
         var path = Embedded(Columns());
         Assert.Null(SheetCapabilities.FirstUnsupported(path, "xls"));
-        var book = XlsReader.Read(path);
+        var book = XlsReader.Read(path, TestContext.Current.CancellationToken);
         using var printed = SheetPrinter.Print(book, new SheetPrintSource("book.xls", "C:\\"), DocumentLimits.Default, DateTime.Now, null, TestContext.Current.CancellationToken);
         using var page = printed.Pages[0].Render(72);
         Assert.True(Count(page, new SKColor(0xC0, 0, 0)) > 300 && Count(page, new SKColor(0x00, 0x70, 0xC0)) > 300);
@@ -110,13 +110,13 @@ public sealed class XlsChartTests(EngineFixture fx) : IClassFixture<EngineFixtur
     public void A_chart_set_not_to_print_is_left_out_and_one_Filee_cant_read_is_named()
     {
         var path = Embedded(Columns(), prints: false);
-        Assert.Empty(XlsReader.Read(path).Sheets[0].Drawings);
+        Assert.Empty(XlsReader.Read(path, TestContext.Current.CancellationToken).Sheets[0].Drawings);
         Assert.Null(SheetCapabilities.FirstUnsupported(path, "xls"));
 
         // A chart without series isn't drawn: the check names it, as it named every chart before.
         var empty = new XlsChartBuilder { Categories = Quarters, Series = [] };
         var unread = Embedded(empty);
-        Assert.Empty(XlsReader.Read(unread).Sheets[0].Drawings);
+        Assert.Empty(XlsReader.Read(unread, TestContext.Current.CancellationToken).Sheets[0].Drawings);
         Assert.Equal("charts", SheetCapabilities.FirstUnsupported(unread, "xls"));
     }
 
@@ -365,7 +365,7 @@ public sealed class XlsChartTests(EngineFixture fx) : IClassFixture<EngineFixtur
         var path = book.Save(Path.Combine(fx.NewFolder(), "book.xls"));
         Assert.Null(SheetCapabilities.FirstUnsupported(path, "xls"));
 
-        var read = XlsReader.Read(path);
+        var read = XlsReader.Read(path, TestContext.Current.CancellationToken);
         // The worksheets keep their own cells (the chart sheet takes no worksheet's place).
         Assert.Equal(["First", "Second"], read.Sheets.Select(s => s.Name));
         Assert.Equal("two", read.Sheets[1].Get(0, 0)!.Text);
@@ -379,7 +379,7 @@ public sealed class XlsChartTests(EngineFixture fx) : IClassFixture<EngineFixtur
         var hidden = new XlsBuilder();
         hidden.Sheet("Data").Text(0, 0, "x");
         hidden.ChartSheet("Chart1", Columns().Build(), hidden: true);
-        Assert.Equal(["Data"], XlsReader.Read(hidden.Save(Path.Combine(fx.NewFolder(), "hidden.xls"))).Printed().Select(s => s.Name));
+        Assert.Equal(["Data"], XlsReader.Read(hidden.Save(Path.Combine(fx.NewFolder(), "hidden.xls")), TestContext.Current.CancellationToken).Printed().Select(s => s.Name));
         var unread = new XlsBuilder();
         unread.Sheet("Data").Text(0, 0, "x");
         unread.ChartSheet("Chart1", new XlsChartBuilder { Series = [] }.Build());
@@ -392,7 +392,7 @@ public sealed class XlsChartTests(EngineFixture fx) : IClassFixture<EngineFixtur
         // Records after the chart's substream belong to the worksheet again (WINDOW2's right-to-left flag here).
         var book = new XlsBuilder();
         book.Sheet("Data").Text(0, 0, "Sales").After([.. Columns().Embedded(1, 1, 10, 5), (0x023E, [0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0])]);
-        var read = XlsReader.Read(book.Save(Path.Combine(fx.NewFolder(), "book.xls")));
+        var read = XlsReader.Read(book.Save(Path.Combine(fx.NewFolder(), "book.xls")), TestContext.Current.CancellationToken);
         Assert.True(read.Sheets[0].RightToLeft);
         Assert.Single(read.Sheets[0].Drawings);
     }

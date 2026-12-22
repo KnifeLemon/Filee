@@ -343,7 +343,10 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
         0x24 => "#NUM!",
         0x2A => "#N/A",
         _ => "#GETTING_DATA",
-    }, StyleOf(place)) { IsError = true });
+    }, StyleOf(place))
+    {
+        IsError = true,
+    });
 
     /// <summary>A cell without a value: kept for its fill or borders, where no value was read for it.</summary>
     private void Blank(Place place)

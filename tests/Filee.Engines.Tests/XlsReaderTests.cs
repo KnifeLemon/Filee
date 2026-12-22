@@ -223,9 +223,9 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var book = XlsCases.Build(name);
         var expected = Expected[name].ReplaceLineEndings("\n");
 
-        Assert.Equal(expected, Describe(XlsReader.Read(book.Save(NewFile))));
+        Assert.Equal(expected, Describe(XlsReader.Read(book.Save(NewFile), TestContext.Current.CancellationToken)));
         // The records alone, as some programs write them.
-        Assert.Equal(expected, Describe(XlsReader.Read(book.Save(NewFile, compound: false))));
+        Assert.Equal(expected, Describe(XlsReader.Read(book.Save(NewFile, compound: false), TestContext.Current.CancellationToken)));
     }
 
     // ───────────────────────── Cells ─────────────────────────
@@ -252,7 +252,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         book.Sheet().FormulaText(0, 0, "result").FormulaBool(1, 0, true).FormulaError(2, 0, 0x07).FormulaEmpty(3, 0).Formula(4, 0, 2.5);
 
         Assert.Equal("[Sheet]\n0,0 text 'result'\n1,0 boolean 1 'TRUE'\n2,0 error '#DIV/0!'\n4,0 number 2.5 '2.5'",
-            Describe(XlsReader.Read(book.Save(NewFile))));
+            Describe(XlsReader.Read(book.Save(NewFile), TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // The attributes: XF 0, format 1, right-aligned.
         book.Sheet().Record(0x0003, [0, 0, 0, 0, 0, 1, 3, .. BitConverter.GetBytes(2.5)]);
 
-        Assert.Equal("[Sheet]\n0,0 number 2.5 '2.50' as 0.00 Right", Describe(XlsReader.Read(book.Save(NewFile))));
+        Assert.Equal("[Sheet]\n0,0 number 2.5 '2.50' as 0.00 Right", Describe(XlsReader.Read(book.Save(NewFile), TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -340,10 +340,10 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var book = XlsCases.Records(version, encryption);
         book.KeyBits = keyBits;
 
-        Assert.Equal(Describe(XlsReader.Read(XlsCases.Records(version).Save(NewFile))), Describe(XlsReader.Read(book.Save(NewFile))));
+        Assert.Equal(Describe(XlsReader.Read(XlsCases.Records(version).Save(NewFile), TestContext.Current.CancellationToken)), Describe(XlsReader.Read(book.Save(NewFile), TestContext.Current.CancellationToken)));
         book.Password = "secret";
         var locked = book.Save(NewFile);
-        Assert.Contains("password", Assert.Throws<InvalidDataException>(() => XlsReader.Read(locked)).Message);
+        Assert.Contains("password", Assert.Throws<InvalidDataException>(() => XlsReader.Read(locked, TestContext.Current.CancellationToken)).Message);
     }
 
     [Theory]
@@ -355,7 +355,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var book = XlsCases.Records(8, encryption);
         book.Sheet("Sizes").Row(1, 30).Width(1, 1, 20).Label(1, 1, "x");
 
-        var read = XlsReader.Read(book.Save(NewFile));
+        var read = XlsReader.Read(book.Save(NewFile), TestContext.Current.CancellationToken);
 
         Assert.Equal("Arial", read.DefaultFontName);
         Assert.Equal(10, read.Sheets[1].Get(1, 1)!.Style.FontSize);
@@ -378,7 +378,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var path = NewFile;
         File.WriteAllBytes(path, stream);
 
-        Assert.Contains("0,0 number 1.5 '1.5'", Describe(XlsReader.Read(path)));
+        Assert.Contains("0,0 number 1.5 '1.5'", Describe(XlsReader.Read(path, TestContext.Current.CancellationToken)));
     }
 
     [Theory]
@@ -391,11 +391,11 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         XlsxWriter.Write(XlsWriterTests.Rich(), xlsx);
         var package = File.ReadAllBytes(xlsx);
 
-        var read = XlsReader.Read(OoxmlEncryption.Save(package, BiffBuilder.DefaultPassword, agile, Path.Combine(folder, "book.xls")));
+        var read = XlsReader.Read(OoxmlEncryption.Save(package, BiffBuilder.DefaultPassword, agile, Path.Combine(folder, "book.xls")), TestContext.Current.CancellationToken);
 
         Assert.Equal(Describe(XlsxReader.Read(xlsx)), Describe(read));
         var locked = OoxmlEncryption.Save(package, "secret", agile, Path.Combine(folder, "locked.xls"));
-        Assert.Contains("password", Assert.Throws<InvalidDataException>(() => XlsReader.Read(locked)).Message);
+        Assert.Contains("password", Assert.Throws<InvalidDataException>(() => XlsReader.Read(locked, TestContext.Current.CancellationToken)).Message);
     }
 
     [Fact]
@@ -411,7 +411,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         file[at] = 0; // no longer XML
         File.WriteAllBytes(path, file);
 
-        Assert.Throws<InvalidDataException>(() => XlsReader.Read(path));
+        Assert.Throws<InvalidDataException>(() => XlsReader.Read(path, TestContext.Current.CancellationToken));
     }
 
     // ───────────────────────── Damaged and hostile files ─────────────────────────
@@ -423,7 +423,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         book.Sheet().Number(0, 0, 1).Record(0x0203, [1, 0, 0, 0, 0, 0, 1, 2]).Record(0x027E, [2, 0]).Record(0x00BD, [3, 0, 0, 0, 0])
             .Record(0x0204, [4, 0, 0, 0, 0, 0, 200, 0, 0, .. "cut"u8]).Record(0x0006, [5, 0, 0, 0, 0, 0]).Record(0x00E5, [9, 0, 1]).Number(6, 0, 2);
 
-        Assert.Equal("[Sheet1]\n0,0 number 1 '1'\n4,0 text 'cut'\n6,0 number 2 '2'", Describe(XlsReader.Read(book.Save(NewFile))));
+        Assert.Equal("[Sheet1]\n0,0 number 1 '1'\n4,0 text 'cut'\n6,0 number 2 '2'", Describe(XlsReader.Read(book.Save(NewFile), TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -444,9 +444,9 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         book.Sheet("Big").Number(0, 0, 1).Number(1, 0, 2).Label(2, 0, "twelve chars");
         var path = book.Save(NewFile);
 
-        Assert.Equal(3, XlsReader.Read(path, 3, 14).Sheets[0].Rows.Count);
-        Assert.Contains("Big: over 2 cells", Assert.Throws<ConversionRefusedException>(() => XlsReader.Read(path, 2, 14)).Message);
-        Assert.Contains("over 13 characters", Assert.Throws<ConversionRefusedException>(() => XlsReader.Read(path, 3, 13)).Message);
+        Assert.Equal(3, XlsReader.Read(path, 3, 14, TestContext.Current.CancellationToken).Sheets[0].Rows.Count);
+        Assert.Contains("Big: over 2 cells", Assert.Throws<ConversionRefusedException>(() => XlsReader.Read(path, 2, 14, TestContext.Current.CancellationToken)).Message);
+        Assert.Contains("over 13 characters", Assert.Throws<ConversionRefusedException>(() => XlsReader.Read(path, 3, 13, TestContext.Current.CancellationToken)).Message);
     }
 
     /// <summary>A few bytes for each sheet that all name the same records would make a small file a huge workbook.</summary>
@@ -471,7 +471,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var path = NewFile;
         File.WriteAllBytes(path, stream);
 
-        Assert.Contains("over and over", Assert.Throws<InvalidDataException>(() => XlsReader.Read(path)).Message);
+        Assert.Contains("over and over", Assert.Throws<InvalidDataException>(() => XlsReader.Read(path, TestContext.Current.CancellationToken)).Message);
     }
 
     [Fact]
@@ -483,7 +483,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var path = NewFile;
         File.WriteAllBytes(path, stream[..(stream.Length - 4 - 18 - 20)]);
 
-        Assert.Contains("ends before its sheets", Assert.Throws<InvalidDataException>(() => XlsReader.Read(path)).Message);
+        Assert.Contains("ends before its sheets", Assert.Throws<InvalidDataException>(() => XlsReader.Read(path, TestContext.Current.CancellationToken)).Message);
     }
 
     [Fact]
@@ -504,7 +504,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         BitConverter.GetBytes(0x00FFFFFF).CopyTo(file, directory + 76); // the root's child: an entry that isn't there
         File.WriteAllBytes(path, file);
 
-        Assert.Equal(Describe(XlsReader.Read(XlsCases.Records(8).Save(NewFile))), Describe(XlsReader.Read(path)));
+        Assert.Equal(Describe(XlsReader.Read(XlsCases.Records(8).Save(NewFile), TestContext.Current.CancellationToken)), Describe(XlsReader.Read(path, TestContext.Current.CancellationToken)));
     }
 
     /// <summary>A chain that runs in a circle, for a stream that claims 4 GB, ends where it meets itself.</summary>
